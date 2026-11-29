@@ -2,6 +2,7 @@
 // A full charge lasts about 10 minutes of active play (the `active` profile below, checked by tests/charge.test.ts).
 // Walking is free; pulses, abilities and sprinting cost charge. At zero bloombot walks on, slower, and can't pulse.
 
+import { COOKING, MEAL_IDS, RECIPES, type MealId } from './cooking';
 import { FARM_USES } from './farm';
 import { FRUIT_IDS, FRUITS, type FruitId } from './fruit';
 
@@ -10,7 +11,7 @@ const FULL = 100;
 
 export interface EdibleDef {
   /** the backpack item eaten (E23.5.1's farm items) */
-  id: 'biomass' | 'food' | FruitId | 'honey';
+  id: 'biomass' | 'food' | FruitId | 'honey' | MealId;
   name: string;
   /** charge one unit gives back (from E23.5.1's FARM_USES: its share of a full battery) */
   charge: number;
@@ -45,10 +46,13 @@ export const CHARGE = {
     ...[...FRUIT_IDS].sort((a, b) => FRUITS[b].sweet - FRUITS[a].sweet).map((f): EdibleDef => ({ id: f, name: FRUITS[f].name, charge: FARM_USES[f].charge * FULL, seconds: 3 })),
     { id: 'food', name: 'Food', charge: FARM_USES.food.charge * FULL, seconds: 3 },
     { id: 'biomass', name: 'Greens', charge: FARM_USES.biomass.charge * FULL, seconds: 2 },
+    // #874: meals from the stove, last: a snack picked for you eats the raw food first and leaves the meals (for a
+    // Keeper, or to eat on purpose from the backpack)
+    ...MEAL_IDS.map((m): EdibleDef => ({ id: m, name: RECIPES[m].name, charge: RECIPES[m].charge, seconds: COOKING.eatSeconds })),
   ] as EdibleDef[],
   /**
    * #784: the charging sources, fastest first, and the order must hold (tests/charging-order.test.ts): a Charger
-   * (the payoff for building), then a bench (a clearly felt trickle, 2 a second), then the fountain or the house
+   * (the payoff for building), then the Home's fire (#859, 3 a second), then a bench (a clearly felt trickle, 2 a second), then the fountain or the house
    * (1 a second, so Bloombot is never stuck). Knacks multiply them (Pylon the Charger, Gable both kinds of rest):
    * the Charger is quick enough that one starting Solar Panel (2/3 of its draw, less in cloud) still beats a bench
    * with Gable's Easy rest.
@@ -62,6 +66,11 @@ export const CHARGE = {
   home: { radius: 3, perSecond: 1, stillSeconds: 1.5 },
   /** E23.2.3 / #784: sitting on a bench, per second (a trickle the player can see the meter rise with) */
   benchPerSecond: 2,
+  /**
+   * #859: sitting by the Home's fire, per second: quicker than a bench, slower than a Charger (the order Charger >
+   * fire > bench > home holds, tests/charging-order.test.ts). Gable's Easy rest multiplies it, as it does a bench.
+   */
+  firePerSecond: 3,
   /**
    * #784: so the player sees Bloombot charging, from any source: it counts as charging for `holdSeconds` after the
    * last charge came in (sources tick at different points of a frame); sparkles rise from it every `sparkleEvery`

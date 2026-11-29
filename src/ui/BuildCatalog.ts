@@ -30,7 +30,7 @@ export const BUILD_TABS: readonly { id: BuildTabId; label: string; icon: IconNam
 ];
 
 /** E23.11: the build bar's default buttons 1–9 (the build board's row; the build menu pins others). */
-export const HOTBAR_DEFAULT: readonly string[] = ['solar', 'battery', 'relay', 'planter', 'compostBin', 'pump', 'pipe', 'footpath', 'road'];
+export const HOTBAR_DEFAULT: readonly string[] = ['solar', 'battery', 'relay', 'planter', 'compostBin', 'pump', 'pipe', 'footpath', ''];
 
 /** Which tab each machine sits under (and the pipe, which is laid from the Water tab). */
 export const BUILD_TAB: Record<BuildableType | 'pipe', BuildTabId> = {
