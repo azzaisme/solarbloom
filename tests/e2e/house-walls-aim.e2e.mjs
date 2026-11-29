@@ -45,6 +45,9 @@ try {
     for (const m of ['scrap', 'timber', 'glass', 'clay', 'gears', 'copper', 'sunstone']) sv.store[m] = 999;
     sv.decorMade = [...new Set([...(sv.decorMade ?? []), 'picture', 'pennant', 'wallshelf', 'curtains', 'wallclock'])].sort();
   });
+  // the objective card sits over the west wall in this view: off for the whole run, so the real mouse can reach the
+  // wall there (pointing at it over the card leaves the canvas, as it does for any square under the card)
+  await page.addStyleTag({ content: '#obj, #res { display: none !important; }' });
   await wait(1500);
 
   // ── helpers ──
@@ -139,7 +142,8 @@ try {
   // the low front wall
   await pointAtWall(3, 5, 's', 0.3);
   t = await tip();
-  check(/Aim at a wall|kept low/.test(t) && (await aim()).holo.tone !== 'ok', `the low front wall takes nothing: "${t}"`);
+  a = await aim();
+  check(/Aim at a wall|kept low/.test(t) && (!a.holo.shown || a.holo.tone === 'bad'), `the low front wall takes nothing: no green hologram (${JSON.stringify(a.holo)}), "${t}"`);
   await shot(page, '1-mouse-front-wall.png');
 
   // with a piece in hand, aimed at a piece on the wall: a click picks that one up to move it
