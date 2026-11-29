@@ -1,0 +1,202 @@
+// #857 (epic #843): a photo from Photo Mode in a frame on the wall, in the real game.
+//  - two pictures taken in Photo Mode and saved to the album (the real photo key, shutter and Save);
+//  - a photo frame aimed at a wall with the mouse: the prompt says a photo is chosen; E (a click) opens the picker
+//    with the album's pictures; choosing one hangs the frame showing it, its small copy kept in the save;
+//  - the keys work the picker (arrows, Enter); Back hangs nothing; "No photo" hangs the frame with its painting;
+//  - after a real reload the frames show the same photos;
+//  - twelve photo frames at most: aimed at a thirteenth spot, the prompt says why and nothing opens;
+//  - the save stays under its size limit with twelve frames filled.
+// Screenshots go to SHOTS_DIR (default docs/review/857). Run after `vite build`.
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { preview } from 'vite';
+import { startGame, waitForGame } from './lib/start-game.mjs';
+import { grow, shot as shotIn, wait, walkTo } from './lib/house.mjs';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const dir = process.env.SHOTS_DIR ?? 'docs/review/857';
+mkdirSync(dir, { recursive: true });
+const PORT = Number(process.env.PORT ?? 4265);
+const LONG = Number(process.env.E2E_TIMEOUT) || 240_000;
+const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const failures = [];
+const shot = (page, file) => shotIn(page, dir, file);
+const check = (ok, what) => {
+  console.log(`${ok ? '✓' : '✗'} ${what}`);
+  if (!ok) failures.push(what);
+};
+
+try {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  page.setDefaultTimeout(LONG);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await startGame(page, `http://localhost:${PORT}`, { query: 'gfx=low', settings: { hints: false, noVistas: true } });
+  await page.evaluate(() => new Promise((r) => { const q = indexedDB.deleteDatabase('solarbloom.photos'); q.onsuccess = q.onerror = q.onblocked = () => r(); }));
+  await wait(2000);
+  await page.evaluate(() => {
+    const g = window.solarbloom;
+    const sv = g.sim.state.salvage;
+    sv.tier = Math.max(1, sv.tier);
+    for (const m of ['scrap', 'timber', 'glass', 'clay', 'gears', 'copper', 'sunstone']) sv.store[m] = 999;
+    sv.decorMade = [...new Set([...(sv.decorMade ?? []), 'photoframe', 'picture'])].sort();
+  });
+  const hideCard = () => page.addStyleTag({ content: '#obj, #res { display: none !important; }' });
+  await hideCard();
+  await grow(page, 2);
+  const R = await page.evaluate(() => window.solarbloom.sim.house.room());
+  await walkTo(page, 4, 4, 4, 3);
+
+  // ── two pictures in Photo Mode, saved to the album ──
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.press('KeyP');
+    await page.waitForSelector('#photoBar.on');
+    await wait(800);
+    await page.keyboard.press('Space');
+    await page.waitForSelector('#photoShot.on', { timeout: 180_000 });
+    await page.locator('[data-shot="keep"]').click();
+    await page.waitForSelector('#photoShot:not(.on)', { state: 'attached' });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !window.solarbloom.photo.active);
+    await wait(800);
+    if (i === 0) await page.evaluate(() => window.solarbloom.camera.turnTo(90, true));
+  }
+  const album = await page.evaluate(() => window.solarbloom.photoAlbum.best.map((p) => p.id));
+  check(album.length === 2, `two pictures saved in the album (${album.length})`);
+
+  // ── helpers ──
+  const tip = () => page.evaluate(() => document.getElementById('tip')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
+  const frames = () => page.evaluate(() => window.solarbloom.cozy.wallPieces().filter((p) => p.kind === 'photoframe').map((p) => ({ at: `${p.x},${p.z} ${p.side}`, key: p.key, photo: p.photo ?? null })));
+  const pickerOn = () => page.evaluate(() => document.getElementById('wallPhoto')?.classList.contains('on') ?? false);
+  const idle = () => page.waitForFunction(() => !window.solarbloom.bot.visuals.busy, null, { timeout: 60_000, polling: 100 });
+  const pointAtWall = async (x, z, side, y) => {
+    const s = await page.evaluate(([x, z, side, y]) => {
+      const g = window.solarbloom;
+      const p = g.wallPoint({ roofId: 'house', x, z, side, high: false });
+      const v = g.camera.entity.getPosition().clone();
+      v.set(p[0], g.houseInside.floorY() + y, p[2]);
+      const s = g.camera.toScreen(v);
+      return { x: s.x, y: s.y };
+    }, [x, z, side, y]);
+    await page.mouse.move(s.x - 8, s.y - 8);
+    await page.mouse.move(s.x, s.y, { steps: 3 });
+    await wait(900);
+  };
+  const click = async () => {
+    await idle();
+    await page.mouse.down();
+    await page.mouse.up();
+    await wait(1200);
+  };
+
+  // ── the mouse: aim, E opens the picker, a photo is chosen ──
+  await page.evaluate(() => window.solarbloom.selectTool('decor:photoframe'));
+  await wait(1800);
+  await pointAtWall(4, 0, 'n', 1.15);
+  let t = await tip();
+  check(/to hang it and choose its photo/.test(t), `the prompt says a photo is chosen: "${t}"`);
+  await click();
+  check(await pickerOn(), 'pressing E opens the photo picker');
+  const thumbs = await page.locator('#wallPhoto .wp-grid button').count();
+  check(thumbs === 2, `it shows the album's two pictures (${thumbs})`);
+  await shot(page, '1-picker.png');
+  await page.locator('#wallPhoto .wp-grid button').first().click();
+  await page.waitForFunction(() => !document.getElementById('wallPhoto').classList.contains('on'));
+  await wait(1500);
+  let fs = await frames();
+  const first = fs[0];
+  check(fs.length === 1 && first.photo === album[0] && first.at === '4,0 n', `choosing the first hangs the frame with it (${JSON.stringify(fs)})`);
+  const copy = await page.evaluate((id) => window.solarbloom.cozy.photo(id), first?.photo);
+  check(!!copy && /^data:image\/jpeg;base64,/.test(copy) && copy.length <= 16000, `its small copy is in the save: a JPEG, ${copy?.length} characters`);
+  const side = await page.evaluate((d) => new Promise((r) => { const i = new Image(); i.onload = () => r(Math.max(i.width, i.height)); i.onerror = () => r(-1); i.src = d; }), copy);
+  check(side > 0 && side <= 160, `no bigger than 160 px along its longest side (${side})`);
+  await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
+  await wait(2000);
+  await shot(page, '2-photo-on-the-wall.png');
+
+  // ── the keys: arrows and Enter pick the second picture ──
+  await pointAtWall(0, 4, 'w', 1.15);
+  await click();
+  check(await pickerOn(), 'the picker opens for a frame on the west wall');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('wallPhoto').classList.contains('on'));
+  await wait(1200);
+  fs = await frames();
+  check(fs.some((f) => f.at === '0,4 w' && f.photo === album[1]), `the arrow and Enter hang it with the second picture (${JSON.stringify(fs)})`);
+
+  // Back hangs nothing; "No photo" hangs it with its painting
+  await pointAtWall(3, 0, 'n', 1.85);
+  await click();
+  check(await pickerOn(), 'the picker opens again');
+  await page.keyboard.press('Escape');
+  await wait(800);
+  check(!(await pickerOn()) && (await frames()).length === 2, 'Esc goes back and hangs nothing');
+  await click();
+  await page.locator('#wallPhoto [data-wp="none"]').click();
+  await wait(1200);
+  fs = await frames();
+  check(fs.length === 3 && fs.some((f) => f.photo === null), `"No photo" hangs a frame with its painting (${JSON.stringify(fs)})`);
+  await shot(page, '3-three-frames.png');
+
+  // ── a real reload: the same photos in the same frames ──
+  const before = JSON.stringify(await frames());
+  await page.evaluate(() => window.solarbloom.saveNow());
+  await page.goto(`http://localhost:${PORT}/?slot=1&gfx=low`);
+  await waitForGame(page);
+  await hideCard();
+  await wait(4000);
+  const after = await frames();
+  check(JSON.stringify(after) === before, `after a reload the frames show the same photos (${JSON.stringify(after)})`);
+  const shown = await page.evaluate(() => window.solarbloom.houseInside.hungNow().filter((h) => h.shown).length);
+  check(shown >= 1, `and they are drawn (${shown} in sight)`);
+  await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
+  await wait(2000);
+  await shot(page, '4-after-reload.png');
+
+  // ── twelve frames at most ──
+  const filled = await page.evaluate(() => {
+    const g = window.solarbloom;
+    const c = g.cozy;
+    const R = g.sim.house.room();
+    const data = c.photo(c.wallPieces().find((p) => p.photo)?.photo);
+    let i = 0;
+    for (const high of [false, true]) for (let z = 0; z < R; z++) for (let x = 0; x < R; x++) for (const side of ['n', 'e', 'w']) {
+      if (c.photoFrames() >= 12) break;
+      if (c.hang('photoframe', { roofId: 'house', x, z, side, high }, { id: `fill-${i}`, data }) === undefined) i++;
+    }
+    return { frames: c.photoFrames(), save: g.saver.serialize(g.sim.state).length };
+  });
+  check(filled.frames === 12, `twelve photo frames hang (${filled.frames})`);
+  check(filled.save < 1_000_000, `with all twelve filled the save is ${Math.round(filled.save / 1024)} KB, under its 1 MB limit`);
+  await walkTo(page, 4, 4, 4, 3);
+  await page.evaluate(() => window.solarbloom.selectTool('decor:photoframe'));
+  await wait(1800);
+  // a spot still free for another piece
+  const free = await page.evaluate(() => {
+    const g = window.solarbloom;
+    const c = g.cozy;
+    for (const [x, z, side] of [[3, 0, 'n'], [4, 0, 'n'], [0, 4, 'w'], [0, 3, 'w']]) if (!/window|in the way|wall is kept/.test(c.canHang('photoframe', { roofId: 'house', x, z, side, high: true }) ?? '')) return [x, z, side];
+    return null;
+  });
+  if (free) {
+    await pointAtWall(free[0], free[1], free[2], 1.85);
+    t = await tip();
+    check(/12 photo frames hang already: take one down first/.test(t), `aimed at a thirteenth spot, the prompt says why: "${t}"`);
+    await click();
+    check(!(await pickerOn()) && (await page.evaluate(() => window.solarbloom.cozy.photoFrames())) === 12, 'and pressing E opens nothing, hangs nothing');
+    await shot(page, '5-thirteenth-refused.png');
+  } else check(false, 'a spot for a thirteenth frame');
+  check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
+  void R;
+} catch (e) {
+  console.error(e);
+  failures.push(String(e));
+} finally {
+  await browser.close();
+  server.httpServer.close();
+}
+console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
+process.exit(failures.length ? 1 : 0);
