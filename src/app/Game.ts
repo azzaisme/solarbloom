@@ -54,7 +54,7 @@ import { inSurge } from '../gameplay/PowerEnv';
 import { Butterflies } from '../rendering/Butterflies';
 import { Birds } from '../rendering/Birds';
 import { BirdHeart } from '../rendering/BirdHeart';
-import { bloomGetsHeart, heartBox, type Rect } from '../rendering/HeartFlight';
+import { bloomGetsHeart, heartBox, heartPoint, outlineAt, type HeartFrame, type Rect } from '../rendering/HeartFlight';
 import { BIRD_HEART } from '../data/birdHeart';
 import { Clouds } from '../rendering/Clouds';
 import { HedgeLine } from '../rendering/HedgeLine';
@@ -587,7 +587,11 @@ export class Game {
       this.cat.rebuildAll();
     };
     this.birds = new Birds(this.scene.world, this.critters);
-    this.birdHeart = new BirdHeart(this.scene.world, this.app.graphicsDevice);
+    this.birdHeart = new BirdHeart(this.scene.world, this.app.graphicsDevice, undefined, this.critters);
+    this.birdHeart.onSparkle = (at) => {
+      const S = BIRD_HEART.sparkle;
+      this.vfx.burst(at, 1, { speed: 0.12, up: -0.1, size: S.size, life: S.life, gravity: 0, hex: S.hex, glow: 1 });
+    };
     this.clouds = new Clouds(this.scene.world, this.app.graphicsDevice, this.scene.sun.up);
     this.hedgeLine = new HedgeLine(this.sim, this.scene.world, this.app.graphicsDevice);
     this.butterflies = new Butterflies(this.sim, this.scene.world, this.app.batcher!.addGroup('butterflies', true, 400).id, this.critters);
@@ -6317,9 +6321,10 @@ export class Game {
 
   /** E21.6: a short celebration per tier: rings and sparks from the fountain, a fanfare. */
   /**
-   * #689: the heart of birds, laid out on screen so it reads from whatever camera the bloom is seen through: a third of
-   * the screen wide, centred and as high as it goes clear of the HUD (its cards, the minimap, the prompt, the bloom
-   * message and the other toasts) and of Bloombot.
+   * #689: the heart of birds. Its spot is picked on screen, so it reads from whatever camera the bloom is seen
+   * through: a third of the screen wide, centred and as high as it goes clear of the HUD (its cards, the minimap, the
+   * prompt, the bloom message and the other toasts) and of Bloombot. Then it is hung in the world there, as far off as
+   * the fountain, facing the camera, and the songbirds fly to it through the world.
    */
   private playBirdHeart() {
     const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
@@ -6344,7 +6349,56 @@ export class Game {
       ].map(([dx, dy, dz]) => this.camera.cam.worldToScreen(new pc.Vec3(p.x + dx, y + dy, p.z + dz)));
       blockers.push({ left: Math.min(...pts.map((q) => q.x)), top: Math.min(...pts.map((q) => q.y)), right: Math.max(...pts.map((q) => q.x)), bottom: Math.max(...pts.map((q) => q.y)) });
     }
-    this.birdHeart.play(cr.width, cr.height, heartBox(cr.width, cr.height, blockers), this.settings.reducedMotion);
+    const box = heartBox(cr.width, cr.height, blockers);
+    const cam = this.camera.cam;
+    const eye = cam.entity.getPosition();
+    const fwd = cam.entity.forward;
+    // as far off as the fountain (along the view), within reason
+    const D = BIRD_HEART.depth;
+    const park = this.sim.areas.landmark(PARK);
+    let depth: number = D.fallback;
+    if (park) {
+      const [x, y, z] = this.sim.grid.tileWorld(this.sim.grid.get(GROUND, park.x + 1, park.z + 1)!);
+      const along = (x - eye.x) * fwd.x + (y - eye.y) * fwd.y + (z - eye.z) * fwd.z;
+      if (along > 0) depth = Math.max(D.near, Math.min(D.far, along));
+    }
+    const cy = box.y + box.h / 2;
+    const at = (sx: number, sy: number) => cam.screenToWorld(sx, sy, depth, new pc.Vec3());
+    const mid = at(box.x + box.w / 2, cy);
+    const left = at(box.x, cy);
+    const right = at(box.x + box.w, cy);
+    const top = at(box.x + box.w / 2, box.y);
+    const width = Math.max(D.width[0], Math.min(D.width[1], left.distance(right)));
+    const r = right.clone().sub(left).normalize();
+    // the heart's up: up the screen at that depth, so the heart faces the camera as it was laid out
+    const u = top.clone().sub(mid).normalize();
+    const away = new pc.Vec3().cross(u, r).normalize();
+    if (away.dot(fwd) < 0) away.mulScalar(-1);
+    const frame: HeartFrame = { centre: [mid.x, mid.y, mid.z], width, right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], away: [away.x, away.y, away.z] };
+    // then lifted, if it must be, until the whole heart is up in the sky, clear of the ground, the hedges and the
+    // trees (a low camera looks out level: far off, the lower part of the screen is ground); and if that lifts it off
+    // the top of the screen or behind the HUD, pushed back into the distance (smaller and lower in the view) until it fits
+    const flat = new pc.Vec3(fwd.x, 0, fwd.z).normalize();
+    const base = frame.centre.slice() as [number, number, number];
+    const ring = Array.from({ length: 24 }, (_, k) => outlineAt(k / 24));
+    const p = new pc.Vec3();
+    const pad = BIRD_HEART.box.gap;
+    for (let push = 0; push <= D.push; push += 1.5) {
+      frame.centre = [base[0] + flat.x * push, base[1], base[2] + flat.z * push];
+      let lift = 0;
+      for (const [u, v] of ring) {
+        const [px, py, pz] = heartPoint(frame, u, v);
+        lift = Math.max(lift, this.groundY(px, pz) + D.clearance - py);
+      }
+      frame.centre[1] += lift;
+      const fits = ring.every(([u, v]) => {
+        const q = cam.worldToScreen(p.set(...heartPoint(frame, u, v)));
+        if (!(q.z > 0 && q.y >= BIRD_HEART.box.gap && q.x >= 0 && q.x <= cr.width)) return false;
+        return !blockers.some((b) => q.x > b.left - pad && q.x < b.right + pad && q.y > b.top - pad && q.y < b.bottom + pad);
+      });
+      if (fits) break;
+    }
+    this.birdHeart.play(frame, this.settings.reducedMotion);
   }
 
   private celebrateTier(tier: number) {
@@ -6779,7 +6833,7 @@ export class Game {
     this.pollinators.update(wdt, near);
     this.birds.resident = eco.has('birds');
     this.birds.update(wdt, this.camera.goalPoint, this.sim.progression.parkStage() >= 2 || this.birds.resident);
-    this.birdHeart.update(wdt, this.camera.cam);
+    this.birdHeart.update(wdt);
     this.fauna.update(wdt, near, { quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
     this.nightFindVisuals.update(wdt);

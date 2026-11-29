@@ -1,19 +1,15 @@
 import * as pc from 'playcanvas';
 import { BIRD_HEART } from '../data/birdHeart';
-import { HeartFlight, type Box } from './HeartFlight';
+import { playClip, type Critter, type CritterModels } from './CritterModels';
+import { HeartFlight, type HeartFrame, type V3 } from './HeartFlight';
 import { PALETTE } from './Materials';
 import { group } from './Shapes';
 
-/** One bird: a root to place, and its two wings to flap (about its forward axis). */
+/** One bird: a root to place, and its two wings to flap (about its forward axis); its songbird model once loaded. */
 export interface HeartBird {
   root: pc.Entity;
   wings: [pc.Entity, pc.Entity];
-}
-
-/** The camera the heart is laid out for: where a screen point lies at a depth, and which way it looks. */
-export interface HeartCamera {
-  screenToWorld(x: number, y: number, z: number, out?: pc.Vec3): pc.Vec3;
-  readonly entity: { forward: pc.Vec3 };
+  model?: Critter;
 }
 
 /** sRGB hex as linear bytes (the vertex colours are linear, as the chunks' are). */
@@ -49,10 +45,9 @@ interface GullKit {
 const KITS = new WeakMap<pc.GraphicsDevice, GullKit>();
 
 /**
- * The heart gull, seen from above (its back is what the camera sees): a pale tapered body, and long swept wings, soft
- * grey inside and dark at the tips like a gull's, with a slight bend so they read as a gull's M. One wingspan across
- * (GULL_SPAN). Lit, with a strong glow of its own colour, so it stays pale against any sky, and drawn over the world.
- * Three meshes, all shared.
+ * The stand-in gull, until the songbird model loads (or if it can't): a pale tapered body, and long swept wings, soft
+ * grey inside and dark at the tips, with a slight bend so they read as a gull's M. One wingspan across (GULL_SPAN).
+ * Lit, with a little glow of its own colour. Three meshes, all shared.
  */
 function gullKit(device: pc.GraphicsDevice): GullKit {
   let k = KITS.get(device);
@@ -103,21 +98,13 @@ function gullKit(device: pc.GraphicsDevice): GullKit {
   mat.emissiveVertexColor = true;
   mat.emissiveIntensity = BIRD_HEART.glow;
   mat.cull = pc.CULLFACE_NONE;
-  mat.useFog = false;
-  // the heart is drawn in the sky over everything (it sits in clear screen space, away from Bloombot and the HUD):
-  // where it comes down over near ground, the ground would otherwise swallow the lower birds. Drawn in the
-  // transparent pass, after the world, so nothing paints over it.
-  mat.depthTest = false;
-  mat.depthWrite = false;
-  mat.blendType = pc.BLEND_NORMAL;
-  mat.opacity = 1;
   mat.update();
   k = { body, wing: [fanMesh(device, wingTris(-1)), fanMesh(device, wingTris(1))], mat };
   KITS.set(device, k);
   return k;
 }
 
-function gull(parent: pc.Entity, device: pc.GraphicsDevice): HeartBird {
+function gull(parent: pc.Entity, device: pc.GraphicsDevice, models?: CritterModels): HeartBird {
   const kit = gullKit(device);
   const b = group(parent, 'heart-bird');
   b.addComponent('render', { meshInstances: [new pc.MeshInstance(kit.body, kit.mat)], castShadows: false, receiveShadows: false });
@@ -126,86 +113,109 @@ function gull(parent: pc.Entity, device: pc.GraphicsDevice): HeartBird {
     w.addComponent('render', { meshInstances: [new pc.MeshInstance(kit.wing[i], kit.mat)], castShadows: false, receiveShadows: false });
     return w;
   }) as [pc.Entity, pc.Entity];
-  return { root: b, wings };
+  const bird: HeartBird = { root: b, wings };
+  // the songbird, at the gull's wingspan: once it's in, the gull is hidden and the wings flap on its `fly` clip
+  void models?.make('songbird', { length: GULL_SPAN * BIRD_HEART.length, shadows: false }).then((m) => {
+    if (!m || !b.parent?.parent) return m?.holder.destroy(); // (the flight ended first)
+    for (const c of b.children) (c as pc.Entity).enabled = false;
+    b.addChild(m.holder);
+    playClip(m, 'fly', 0);
+    bird.model = m;
+  });
+  return bird;
 }
 /** The gull's wingspan at scale 1 (wing roots at ±0.05, each wing 0.47 long). */
 const GULL_SPAN = 1.04;
 
 /**
- * #689 (E27.5): the Great Bloom's heart of birds. `play` builds the flock and starts the flight (HeartFlight works out
- * where each bird is on screen); `update` lays each bird out at that screen point a set depth in front of the camera,
- * facing its heading with its back to the camera (so its wings show), banked into its turns and flapping. When the
- * flight ends every bird is destroyed: nothing is left over between blooms. Playing again while it flies does nothing.
+ * #689 (E27.5): the Great Bloom's heart of birds. `play` hangs the heart in the world (HeartFlight works out every
+ * bird's flight there) and builds the flock; `update` places each songbird on its trail, facing the way it flies,
+ * banked into its turns, flapping (slower as it glides in place), and drops a sparkle behind each one still flying.
+ * They are birds in the world like any other: lit, behind what stands in front of them. When the flight ends every
+ * bird is destroyed: nothing is left over between blooms. Playing again while it flies does nothing.
  */
 export class BirdHeart {
   private root?: pc.Entity;
   private birds: HeartBird[] = [];
   private flight?: HeartFlight;
   private phase: number[] = [];
+  private shed: number[] = [];
   private p = new pc.Vec3();
-  private q = new pc.Vec3();
   private f = new pc.Vec3();
-  private up = new pc.Vec3();
   private side = new pc.Vec3();
+  private up = new pc.Vec3();
   private look = new pc.Vec3();
+  private n = new pc.Vec3();
 
   private make: (parent: pc.Entity) => HeartBird;
+  /** a sparkle left on the trail at a point (the game's particles) */
+  onSparkle?: (at: pc.Vec3) => void;
 
   constructor(
     private parent: pc.Entity,
     device?: pc.GraphicsDevice,
     make?: (parent: pc.Entity) => HeartBird,
+    models?: CritterModels,
   ) {
-    this.make = make ?? ((p) => gull(p, device!));
+    this.make = make ?? ((p) => gull(p, device!, models));
   }
 
   get active(): boolean {
     return !!this.flight;
   }
 
-  /** Starts the flight on a screen `w` × `h` (CSS pixels), the heart in `box`. False if one is already flying. */
-  play(w: number, h: number, box: Box, calm: boolean): boolean {
+  /** Starts the flight with the heart hung at `frame`. False if one is already flying. */
+  play(frame: HeartFrame, calm: boolean): boolean {
     if (this.flight) return false;
-    this.flight = new HeartFlight(w, h, box, calm);
+    this.flight = new HeartFlight(frame, calm);
     this.root = group(this.parent, 'bird-heart');
     this.birds = this.flight.slots.map(() => this.make(this.root!));
     this.phase = this.birds.map((_, i) => i * 0.37);
+    this.shed = this.birds.map((_, i) => (i % 5) * 0.013);
     for (const b of this.birds) b.root.enabled = false;
     return true;
   }
 
-  update(dt: number, cam: HeartCamera) {
+  update(dt: number) {
     const fl = this.flight;
     if (!fl) return;
     fl.step(dt);
     if (fl.done) return this.stop();
-    const D = BIRD_HEART.depth;
-    // world units per screen pixel at the flock's depth, for its size
-    const mid = fl.box.y + fl.box.h / 2;
-    const perPx = cam.screenToWorld(fl.w / 2 + 50, mid, D, this.q).distance(cam.screenToWorld(fl.w / 2 - 50, mid, D, this.p)) / 100;
-    const size = (fl.spanPx * perPx) / GULL_SPAN;
-    // the birds' backs face the camera, tipped a little toward the sky, so the wings read as a V from the front
-    this.up.copy(cam.entity.forward).mulScalar(-1).normalize();
+    const size = fl.span / GULL_SPAN;
+    const v = (a: V3, out: pc.Vec3) => out.set(a[0], a[1], a[2]);
+    const S = BIRD_HEART.sparkle;
     fl.poses.forEach((ps, i) => {
       const b = this.birds[i];
       b.root.enabled = ps.shown;
       if (!ps.shown) return;
-      const P = cam.screenToWorld(ps.x, ps.y, D, this.p);
-      const A = cam.screenToWorld(ps.x + Math.cos(ps.heading) * 10, ps.y + Math.sin(ps.heading) * 10, D, this.q);
-      this.f.sub2(A, P).normalize();
-      // roll the back's normal about the heading by the bank
-      this.side.cross(this.f, this.up);
+      const P = v(ps.pos, this.p);
+      v(ps.dir, this.f);
+      // its back to the sky, rolled about its heading by the bank
+      this.side.cross(this.f, pc.Vec3.UP).normalize();
+      if (this.side.lengthSq() < 1e-6) this.side.set(1, 0, 0);
+      this.up.cross(this.side, this.f).normalize();
       const c = Math.cos(ps.bank);
       const s = Math.sin(ps.bank);
-      this.side.mulScalar(s).add(this.look.copy(this.up).mulScalar(c));
+      this.n.copy(this.up).mulScalar(c).add(this.side.mulScalar(s));
       b.root.setPosition(P);
-      // lookAt points −z at the target: aim it behind, so the gull's +z (its beak end) leads
-      b.root.lookAt(this.look.copy(P).sub(this.f), this.side);
+      // lookAt points −z at the target: aim it behind, so the bird's +z (its beak end) leads
+      b.root.lookAt(this.look.copy(P).sub(this.f), this.n);
       b.root.setLocalScale(size * ps.scale, size * ps.scale, size * ps.scale);
-      this.phase[i] += dt * ps.flap * Math.PI * 2;
-      const flap = Math.sin(this.phase[i]) * (ps.flap > BIRD_HEART.flap.glide + 0.2 ? 34 : 12);
-      b.wings[0].setLocalEulerAngles(0, 0, -flap);
-      b.wings[1].setLocalEulerAngles(0, 0, flap);
+      const flying = ps.flap > BIRD_HEART.flap.glide + 0.2;
+      if (b.model?.entity.anim) b.model.entity.anim.speed = flying ? 1.1 : 0.45;
+      else {
+        this.phase[i] += dt * ps.flap * Math.PI * 2;
+        const flap = Math.sin(this.phase[i]) * (flying ? 34 : 12);
+        b.wings[0].setLocalEulerAngles(0, 0, -flap);
+        b.wings[1].setLocalEulerAngles(0, 0, flap);
+      }
+      if (ps.moving && this.onSparkle && !fl.calm) {
+        this.shed[i] -= dt;
+        if (this.shed[i] <= 0) {
+          this.shed[i] += S.every * (1 + (i % 3) * 0.5);
+          this.onSparkle(P);
+        }
+      }
     });
   }
 
@@ -215,6 +225,7 @@ export class BirdHeart {
     this.root = undefined;
     this.birds = [];
     this.phase = [];
+    this.shed = [];
     this.flight = undefined;
   }
 }

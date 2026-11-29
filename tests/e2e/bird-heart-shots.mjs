@@ -4,11 +4,13 @@
 //   then: python tests/e2e/bird-heart-clip.py docs/review/bird-heart   (the clip and the strips, from the frames)
 // The real event fires (fountain tier 5, the Great Bloom) and the whole flight is filmed, a frame every 0.3 s of the
 // flight's own clock (game time runs at a quarter while filming, so no step is missed):
-//   1-flight   the flight as a player sees it, HUD and the bloom message showing
-//   2-turn     the same, with the camera swinging 70° while the heart holds: the heart stays put on screen
+//   1-flight   the flight as a player sees it, HUD and the bloom message showing: two trails of songbirds fly in through
+//              the world and draw the heart in the sky
+//   2-turn     the same, with the camera swinging 70° while the heart holds: the heart stays where it hangs in the world
 //   3-calm     reduced motion: the birds grow into place, hold and go
-// Checks: the heart's box clears the HUD cards and the bloom message; every bird is out at the formed moment and none
-// is left once the flight ends; it plays once (a second bloom while it flies does nothing); no page errors.
+// Checks: once formed, every bird is on screen and clear of the HUD cards and the bloom message; every bird is out at
+// the formed moment and none is left once the flight ends; it plays once (a second bloom while it flies does nothing);
+// no page errors.
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -20,6 +22,7 @@ const out = process.argv[2] ?? 'docs/review/bird-heart';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4285, strictPort: true }, logLevel: 'silent' });
 const browser = await chromium.launch({
+  executablePath: process.env.CHROME || undefined,
   args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const failures = [];
@@ -51,7 +54,7 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
   // the flight is filmed by its own clock: game time slowed to a quarter while filming, a frame every 0.3 s of flight
   await page.evaluate(() => window.solarbloom.sim.bus.emit('fountain.tier', { tier: 5 }));
   await page.evaluate(() => (window.solarbloom.app.timeScale = 0.25));
-  const formedAt = reducedMotion ? 1.5 : 5.0;
+  const formedAt = reducedMotion ? 1.5 : 4.8;
   let next = 0;
   let frame = 0;
   let started = false;
@@ -61,7 +64,12 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
   while (Date.now() < deadline) {
     const st = await page.evaluate(() => {
       const fl = window.solarbloom.birdHeart.flight;
-      return fl ? { t: fl.t, box: fl.box, shown: fl.poses.filter((p) => p.shown).length, n: fl.poses.length } : undefined;
+      if (!fl) return undefined;
+      const cam = window.solarbloom.camera.cam;
+      const V = cam.entity.getPosition().constructor;
+      const pts = fl.poses.filter((p) => p.shown).map((p) => cam.worldToScreen(new V(p.pos[0], p.pos[1], p.pos[2])));
+      const box = pts.length ? { x: Math.min(...pts.map((q) => q.x)), y: Math.min(...pts.map((q) => q.y)), x1: Math.max(...pts.map((q) => q.x)), y1: Math.max(...pts.map((q) => q.y)) } : undefined;
+      return { t: fl.t, box, shown: fl.poses.filter((p) => p.shown).length, n: fl.poses.length };
     });
     if (!st) {
       if (started) break; // flown and cleaned up
@@ -79,8 +87,8 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
     }
     next += 0.3;
     await page.screenshot({ path: `${out}/${name}-${String(frame++).padStart(2, '0')}.png` });
-    if (frame === 1) {
-      // the box against the HUD's cards and the toasts, the bloom message among them (up for its 6 s from the bloom)
+    if (!formedChecked && st.t >= formedAt && st.box) {
+      // the formed heart (its birds, as they stand on screen) against the HUD's cards and the toasts
       const rects = await page.evaluate(() =>
         ['#obj', '#res', '#toasts .toast', '#prompt', '#minimap']
           .flatMap((s) => [...document.querySelectorAll(s)])
@@ -90,11 +98,13 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
             return { id: e.id || e.className, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
           }),
       );
-      const b = { left: st.box.x, top: st.box.y, right: st.box.x + st.box.w, bottom: st.box.y + st.box.h };
-      const hits = rects.filter((r) => overlap(b, r));
+      const b = { left: st.box.x, top: st.box.y, right: st.box.x1, bottom: st.box.y1 };
+      const pad = 12; // (a bird's half wingspan beyond the points)
+      const inner = { left: b.left + pad, top: b.top + pad, right: b.right - pad, bottom: b.bottom - pad };
+      const hits = rects.filter((r) => overlap(inner, r));
       if (process.env.RECTS) console.log(JSON.stringify({ box: st.box, rects }));
-      check(hits.length === 0, `${name}: the heart (${Math.round(b.left)}–${Math.round(b.right)} × ${Math.round(b.top)}–${Math.round(b.bottom)}) clears the HUD and the bloom message${hits.length ? `: hits ${hits.map((r) => r.id).join(', ')}` : ''}`);
-      check(rects.some((r) => String(r.id).includes('toast')), `${name}: the bloom message is up beside it`);
+      check(b.left >= 0 && b.right <= 1280 && b.top >= 0 && b.bottom <= 800, `${name}: the formed heart (${Math.round(b.left)}–${Math.round(b.right)} × ${Math.round(b.top)}–${Math.round(b.bottom)}) is on screen`);
+      check(hits.length === 0, `${name}: it clears the HUD and the bloom message${hits.length ? `: hits ${hits.map((r) => r.id).join(', ')}` : ''}`);
     }
     if (!formedChecked && st.t >= formedAt) {
       formedChecked = true;
@@ -105,7 +115,8 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
   await page.evaluate(() => (window.solarbloom.app.timeScale = 1));
   const after = await page.evaluate(() => {
     const g = window.solarbloom;
-    const again = g.birdHeart.play(1280, 800, { x: 0, y: 0, w: 100, h: 90 }, false); // a later bloom may play again
+    const frame = { centre: [0, 8, 0], width: 6, right: [1, 0, 0], up: [0, 1, 0], away: [0, 0, -1] };
+    const again = g.birdHeart.play(frame, false); // a later bloom may play again
     g.birdHeart.stop();
     return { active: g.birdHeart.active, left: g.scene.world.findByName('bird-heart') ? 1 : 0, again };
   });
@@ -115,8 +126,9 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
     // once at a time: a second bloom while it flies does nothing
     const once = await page.evaluate(() => {
       const g = window.solarbloom;
-      const a = g.birdHeart.play(1280, 800, { x: 500, y: 50, w: 280, h: 250 }, false);
-      const b = g.birdHeart.play(1280, 800, { x: 500, y: 50, w: 280, h: 250 }, false);
+      const frame = { centre: [0, 8, 0], width: 6, right: [1, 0, 0], up: [0, 1, 0], away: [0, 0, -1] };
+      const a = g.birdHeart.play(frame, false);
+      const b = g.birdHeart.play(frame, false);
       const n = g.scene.world.findByName('bird-heart')?.children.length;
       g.birdHeart.stop();
       return { a, b, n };

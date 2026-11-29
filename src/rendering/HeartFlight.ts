@@ -1,13 +1,9 @@
 import { BIRD_HEART } from '../data/birdHeart';
 
 /**
- * #689 (E27.5): the flight of the Great Bloom's heart of birds, worked out on screen (pixels, y down) so the heart
- * reads the same from any camera. Pure: no PlayCanvas, so the tests can follow every bird. `BirdHeart` draws it.
- *
- * Normal: half the flock sets off from the left edge and half from the right, staggered, and each swoops on a curve
- * into its own place on the heart's outline, slowing to arrive. The heart holds, each bird bobbing gently in its
- * place so the dip and the point stay crisp, then they peel away out and up off the screen. Reduced motion: no flight across the
- * screen; the birds grow into their places, hold, and shrink away.
+ * #689 (E27.5): the flight of the Great Bloom's heart of birds. The heart is placed on screen (clear of the HUD), then
+ * hung in the world at that spot, over the fountain's distance, facing the camera; the birds fly to it through the
+ * world in two trails. Pure: no PlayCanvas, so the tests can follow every bird. `BirdHeart` draws it.
  */
 
 export interface Box {
@@ -160,158 +156,287 @@ export function onScreen(box: Box, u: number, v: number): [number, number] {
   return [box.x + box.w * (0.5 + u), box.y + box.h * (0.5 - v)];
 }
 
-// ───────────── the flight ─────────────
+// ───────────── the flight, in the world ─────────────
+
+/** A point or direction in the world. */
+export type V3 = [number, number, number];
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a: V3): V3 => {
+  const l = len(a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const lerp3 = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+/**
+ * Where the heart hangs in the world: its middle, its width (world units), and the three ways it is laid out: `right`
+ * across it, `up` up it (the heart stands in the plane of the two, turned to face the camera it was made for), and
+ * `away` from the camera through it. Fixed once the flight starts: it is a thing in the sky, seen from wherever.
+ */
+export interface HeartFrame {
+  centre: V3;
+  width: number;
+  right: V3;
+  up: V3;
+  away: V3;
+}
+
+/** A unit-box point of the heart (u across, v up) in the world. */
+export function heartPoint(f: HeartFrame, u: number, v: number): V3 {
+  return add(add(f.centre, f.right, u * f.width), f.up, v * f.width * HEART_ASPECT);
+}
 
 const smooth = (t: number) => {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
-};
-/** Eases in from rest (zero speed at 0), for the glide round and the break away. */
-const easeIn = (t: number) => {
-  const x = Math.min(1, Math.max(0, t));
-  return x * x;
 };
 /** A small seeded number per bird, 0 … 1 (the flight looks the same each time). */
 const jitter = (i: number, salt: number) => {
   const v = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
   return v - Math.floor(v);
 };
-
-export interface BirdPose {
-  x: number;
-  y: number;
-  /** 0 … 1: grown in (reduced motion fades by size) */
-  scale: number;
-  /** heading on screen, radians (atan2 of y-down motion) */
-  heading: number;
-  /** roll into the turn, radians (+ banks right) */
-  bank: number;
-  /** wing beats a second right now */
-  flap: number;
-  /** on screen at all */
-  shown: boolean;
+/** The trail's progress at p (0 … 1 of the fly-in): full speed, then slowing to rest over the last `ease` of it. */
+function progress(p: number): number {
+  const a = 1 - BIRD_HEART.ease;
+  const x = Math.min(1, Math.max(0, p));
+  const F = (q: number) => (q < a ? q : a + (q - a) - ((q - a) * (q - a)) / (2 * (1 - a)));
+  return F(x) / F(1);
 }
 
-/** Where a bird of `slot` is at time t of the flight (no heading yet: `HeartFlight` steers). */
-/** Up the screen: the way the birds face while the heart holds, like gulls hanging in the wind. */
-export const HOLD_FACING = -Math.PI / 2;
+/**
+ * One stream's path: a long swoop in from far off at its side of the world, low and in the distance, that crosses
+ * under the heart's point and climbs into it, then the heart's outline from the point up its lobe to the top dip.
+ * Sampled as a line, with the length along it at every sample.
+ */
+class Path {
+  pts: V3[] = [];
+  at: number[] = [];
+  /** the length of the swoop, where the outline begins */
+  swoop = 0;
 
-export function birdAt(i: number, slot: Slot, t: number, w: number, box: Box, calm: boolean): { x: number; y: number; scale: number; flap: number; gone: boolean; face?: number } {
-  const H = BIRD_HEART;
-  const [sx, sy] = onScreen(box, slot.u, slot.v);
-  if (calm) {
-    const { fadeIn, hold, fadeOut } = H.calm;
-    const scale = t < fadeIn ? smooth(t / fadeIn) : t < fadeIn + hold ? 1 : 1 - smooth((t - fadeIn - hold) / fadeOut);
-    return { x: sx, y: sy, scale, flap: H.flap.glide, gone: t >= fadeIn + hold + fadeOut, face: HOLD_FACING };
+  constructor(f: HeartFrame, side: -1 | 1, n: number) {
+    const A = BIRD_HEART.approach;
+    const W = f.width;
+    const H = W * HEART_ASPECT;
+    // the outline, from the point (s 0.5) to the dip, round the lobe on the far side from where the stream comes in
+    // (it crosses under the point): the stream from the right draws the left lobe (s 0.5 → 1), from the left the right
+    const steps = (n / 2) * 8;
+    const outline: V3[] = [];
+    for (let k = 0; k <= steps; k++) {
+      const s = 0.5 + (side > 0 ? 1 : -1) * (k / steps) * 0.5;
+      const [u, v] = outlineAt(s);
+      outline.push(heartPoint(f, u, v));
+    }
+    const tip = outline[0];
+    const into = norm(sub(outline[3], tip));
+    // the swoop: from far off at its side, behind the heart and below it, out wide, then curling round under the point
+    const start = add(add(add(f.centre, f.right, side * A.out * W), f.up, -A.below * H), f.away, A.behind * W);
+    const c1 = add(add(start, f.right, -side * A.out * 0.45 * W), f.up, -A.dip * H);
+    const c2 = add(add(tip, into, -A.lead * W), f.away, side * A.cross * W);
+    const swoop: V3[] = [];
+    const N = 96;
+    for (let k = 0; k <= N; k++) {
+      const p = k / N;
+      const q = 1 - p;
+      const b = [q * q * q, 3 * q * q * p, 3 * q * p * p, p * p * p];
+      const P = [start, c1, c2, tip];
+      swoop.push([0, 1, 2].map((d) => P.reduce((acc, c, m) => acc + c[d] * b[m], 0)) as V3);
+    }
+    this.pts = [...swoop, ...outline.slice(1)];
+    this.at = [0];
+    for (let k = 1; k < this.pts.length; k++) this.at.push(this.at[k - 1] + len(sub(this.pts[k], this.pts[k - 1])));
+    this.swoop = this.at[N];
   }
-  const t0 = jitter(i, 1) * H.stagger;
-  const arrive = t0 + H.flyIn;
-  const held = H.stagger + H.flyIn + H.hold;
-  if (t < arrive) {
-    // the swoop in: a curve from just off its edge, a little below its place, rising and slowing into the heart
-    const inward = -slot.side;
-    const x0 = slot.side < 0 ? -w * 0.06 : w * 1.06;
-    const y0 = sy + box.h * (0.25 + 0.5 * jitter(i, 2));
-    const dx = Math.abs(sx - x0);
-    const p = smooth((t - t0) / H.flyIn);
-    const q = 1 - p;
-    const P = [
-      [x0, y0],
-      [x0 + inward * dx * 0.45, y0 - box.h * 0.2],
-      [sx - inward * dx * 0.18, sy + box.h * 0.2],
-      [sx, sy],
-    ];
-    const b = [q * q * q, 3 * q * q * p, 3 * q * p * p, p * p * p];
-    const x = P.reduce((a, c, k) => a + c[0] * b[k], 0);
-    const y = P.reduce((a, c, k) => a + c[1] * b[k], 0);
-    return { x, y, scale: 1, flap: H.flap.fly - (H.flap.fly - H.flap.glide) * smooth(((t - t0) / H.flyIn - 0.6) / 0.4), gone: false };
+
+  get length(): number {
+    return this.at[this.at.length - 1];
   }
-  // the hold: each bird stays in its place, bobbing gently (from rest, out of step with its neighbours)
-  const since = t - arrive;
-  const bob = Math.sin(since * H.bob.hz * Math.PI * 2 + jitter(i, 4) * 0.8) - Math.sin(jitter(i, 4) * 0.8);
-  const hx = sx;
-  const hy = sy + bob * H.bob.size * box.h * Math.min(1, since / 0.6);
-  const u = slot.u;
-  const v = slot.v;
-  const t1 = held + jitter(i, 3) * 0.4;
-  if (t < t1) return { x: hx, y: hy, scale: 1, flap: H.flap.glide, gone: false, face: HOLD_FACING };
-  // breaking away: out from the heart's middle, up, and back toward its own side, faster and faster
-  let ox = u + slot.side * 0.35;
-  let oy = -v - 0.6;
-  const l = Math.hypot(ox, oy) || 1;
-  ox /= l;
-  oy /= l;
-  const k = (t - t1) / H.breakAway;
-  const d = easeIn(k) * w * 1.1;
-  return { x: hx + ox * d, y: hy + oy * d, scale: 1, flap: H.flap.fly, gone: k >= 1 };
+
+  /** The length along the path to the outline's sample `k` (0 the point … n/2·8 the dip). */
+  outlineAt(k: number): number {
+    return this.at[96 + k];
+  }
+
+  /** The point `d` along the path, and the way it heads there (before its start: straight on toward it). */
+  point(d: number): { p: V3; dir: V3 } {
+    const P = this.pts;
+    if (d <= 0) {
+      const dir = norm(sub(P[1], P[0]));
+      return { p: add(P[0], dir, d), dir };
+    }
+    let lo = 0;
+    let hi = this.at.length - 1;
+    if (d >= this.at[hi]) return { p: P[hi], dir: norm(sub(P[hi], P[hi - 1])) };
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (this.at[m] <= d) lo = m;
+      else hi = m;
+    }
+    const k = (d - this.at[lo]) / (this.at[hi] - this.at[lo] || 1);
+    return { p: lerp3(P[lo], P[hi], k), dir: norm(sub(P[hi], P[lo])) };
+  }
+}
+
+export interface BirdPose {
+  pos: V3;
+  /** the way it faces (unit) */
+  dir: V3;
+  /** roll into the turn, radians (+ banks right) */
+  bank: number;
+  /** 0 … 1: grown in (reduced motion fades by size) */
+  scale: number;
+  /** wing beats a second right now */
+  flap: number;
+  /** flying along its trail (it leaves a sparkle behind) */
+  moving: boolean;
+  shown: boolean;
 }
 
 /** The whole flight's length (seconds). */
 export function flightSeconds(calm: boolean): number {
   const H = BIRD_HEART;
-  return calm ? H.calm.fadeIn + H.calm.hold + H.calm.fadeOut : H.stagger + H.flyIn + H.hold + 0.4 + H.breakAway;
+  return calm ? H.calm.fadeIn + H.calm.hold + H.calm.fadeOut : H.flyIn + H.hold + 0.4 + H.breakAway;
 }
 
 /**
- * The flock in flight: steps time, follows each bird and steers its heading smoothly (turning at a bounded rate, so it
- * banks round rather than snapping) with a bank that leans into the turn.
+ * The flock in flight, in the world. Two streams, one from each side, fly in single file along their trails: each
+ * swoops in from far off, crosses under the heart and climbs its lobe, every bird following the one ahead along the
+ * same line, and each stops in its own place on the outline as the trail draws the heart, the leader at the top dip
+ * (so the whole heart is drawn by the time the leaders meet there). It holds, each bird gliding in place, bobbing
+ * gently, then they peel away out and up. Reduced motion: no flight; the birds grow into their places, hold and go.
  */
 export class HeartFlight {
   readonly slots: Slot[];
   readonly poses: BirdPose[];
+  /** for each bird: its stream (0 from the left, 1 from the right) and its place in the line (0 leads) */
+  readonly line: { stream: 0 | 1; k: number; stop: number }[];
+  readonly paths: [Path, Path];
+  /** the space between birds along a trail (world units): the space between their places on the heart */
+  readonly gap: number;
   t = 0;
   done = false;
 
   constructor(
-    readonly w: number,
-    readonly h: number,
-    readonly box: Box,
+    readonly frame: HeartFrame,
     readonly calm: boolean,
     n: number = BIRD_HEART.birds,
   ) {
     this.slots = heartSlots(n);
-    this.poses = this.slots.map((sl, i) => {
-      const p = birdAt(i, sl, 0, w, box, calm);
-      // flying in, a bird starts heading in from its edge; in the calm heart it faces up from the start
-      const heading = calm ? HOLD_FACING : sl.side < 0 ? 0 : Math.PI;
-      return { x: p.x, y: p.y, scale: p.scale, heading, bank: 0, flap: p.flap, shown: p.scale > 0 };
+    this.paths = [new Path(frame, -1, n), new Path(frame, 1, n)];
+    const half = n / 2;
+    // the stream from the left draws the right lobe (slots 1 … n/2, the point last); from the right, the left lobe
+    // (slots n/2+1 … n−1 and the dip, the dip first)
+    this.line = this.slots.map((_, i) => {
+      if (i >= 1 && i <= half) {
+        const k = i - 1; // slot 1 (by the dip) leads
+        return { stream: 0 as const, k, stop: this.paths[0].outlineAt((half - i) * 8) };
+      }
+      const k = i === 0 ? 0 : n - i; // the dip leads
+      const from = i === 0 ? half * 8 : (i - half) * 8;
+      return { stream: 1 as const, k, stop: this.paths[1].outlineAt(from) };
     });
+    this.gap = (this.paths[0].length - this.paths[0].swoop) / half;
+    this.poses = this.slots.map(() => ({ pos: [0, 0, 0], dir: [0, 0, 1], bank: 0, scale: calm ? 0 : 1, flap: BIRD_HEART.flap.fly, moving: false, shown: false }));
+    this.step(0);
   }
 
-  /** The bird's on-screen size: its wingspan in pixels, a share of the space between neighbours on the outline. */
-  get spanPx(): number {
-    return (BIRD_HEART.span * OUTLINE_LENGTH * this.box.w) / this.slots.length;
+  /** A bird's wingspan in the world: a share of the space between neighbours on the heart. */
+  get span(): number {
+    return BIRD_HEART.span * this.gap;
+  }
+
+  /** Where bird i sits in the heart, and the way it faces there. */
+  private place(i: number): { p: V3; dir: V3 } {
+    const L = this.line[i];
+    return this.paths[L.stream].point(L.stop);
   }
 
   step(dt: number) {
     if (this.done) return;
     this.t += dt;
-    const turnRate = 6; // rad/s
+    const H = BIRD_HEART;
+    const t = this.t;
     let gone = 0;
-    this.slots.forEach((sl, i) => {
-      const p = this.poses[i];
-      const n = birdAt(i, sl, this.t, this.w, this.box, this.calm);
-      const vx = n.x - p.x;
-      const vy = n.y - p.y;
-      const speed = Math.hypot(vx, vy) / Math.max(dt, 1e-6);
-      // in the heart, face up; flying, head where it's going; slowing to arrive, keep the heading it has
-      const want = n.face ?? (speed > 12 ? Math.atan2(vy, vx) : p.heading);
-      let d = want - p.heading;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      const turn = Math.max(-turnRate * dt, Math.min(turnRate * dt, d));
-      p.heading += turn;
-      const bankMax = (BIRD_HEART.bank * Math.PI) / 180;
-      const wantBank = Math.max(-bankMax, Math.min(bankMax, (turn / Math.max(dt, 1e-6)) * 0.35));
-      p.bank += (wantBank - p.bank) * Math.min(1, dt * 6);
-      p.x = n.x;
-      p.y = n.y;
-      p.scale = n.scale;
-      p.flap = n.flap;
-      p.shown = !n.gone && n.scale > 0.001 && n.x > -this.w * 0.2 && n.x < this.w * 1.2 && n.y > -this.h * 0.4 && n.y < this.h * 1.4;
-      if (n.gone) gone++;
+    // the right-hand stream runs half a gap behind, so where the two trails cross at the point they zip through each
+    // other rather than meet
+    const lag = [0, this.gap / 2];
+    this.poses.forEach((ps, i) => {
+      const L = this.line[i];
+      const home = this.place(i);
+      const prev = ps.dir;
+      if (this.calm) {
+        const { fadeIn, hold, fadeOut } = H.calm;
+        ps.pos = home.p;
+        ps.dir = home.dir;
+        ps.scale = t < fadeIn ? smooth(t / fadeIn) : t < fadeIn + hold ? 1 : 1 - smooth((t - fadeIn - hold) / fadeOut);
+        ps.flap = H.flap.glide;
+        ps.moving = false;
+        ps.shown = ps.scale > 0.001 && t < fadeIn + hold + fadeOut;
+        if (!ps.shown && t >= fadeIn) gone++;
+        return;
+      }
+      const formed = H.flyIn;
+      const t1 = formed + H.hold + jitter(i, 3) * 0.4;
+      if (t < t1) {
+        // along the trail: the leader's distance, less this bird's place in the line, up to its own stop
+        // (each bird's own reach, so that every one lands in its place as the fly-in ends: the places are near
+        // enough, not exactly, a gap apart round the outline)
+        const back = L.k * this.gap + lag[L.stream];
+        const d = progress(t / H.flyIn) * (L.stop + back) - back;
+        const at = this.paths[L.stream].point(Math.min(d, L.stop));
+        const settled = t >= H.flyIn - 1e-9 || d >= L.stop;
+        // in place: a gentle bob along the heart's up, from rest
+        const since = Math.max(0, t - formed);
+        const bob = settled ? (Math.sin(since * H.bob.hz * Math.PI * 2 + jitter(i, 4) * 0.8) - Math.sin(jitter(i, 4) * 0.8)) * H.bob.size * this.frame.width * Math.min(1, since / 0.6) : 0;
+        ps.pos = add(at.p, this.frame.up, bob);
+        ps.dir = at.dir;
+        ps.moving = !settled && d > -this.gap;
+        ps.flap = settled ? H.flap.glide : H.flap.fly;
+        ps.scale = 1;
+        ps.shown = true;
+      } else {
+        // breaking away: out from the heart's middle, up and off, faster and faster, turning onto it (at a bounded rate:
+        // a bird by the dip faces down into it and has to come about)
+        const out = norm(add(add(sub(home.p, this.frame.centre), this.frame.up, this.frame.width * 0.9), this.frame.away, (jitter(i, 5) - 0.5) * this.frame.width));
+        const k = (t - t1) / H.breakAway;
+        const speed = (2 * Math.min(1, k) * this.frame.width * 3) / H.breakAway;
+        ps.dir = turnToward(ps.dir, out, 3.5 * dt, this.frame.away);
+        ps.pos = add(ps.pos, ps.dir, speed * dt);
+        ps.flap = H.flap.fly;
+        ps.moving = true;
+        ps.shown = k < 1;
+        if (k >= 1) gone++;
+      }
+      // bank into the turn: how fast it swings across the heart's face
+      const turn = dt > 0 ? Math.asin(Math.max(-1, Math.min(1, dotCross(prev, ps.dir, this.frame.away)))) / dt : 0;
+      const bankMax = (H.bank * Math.PI) / 180;
+      const want = Math.max(-bankMax, Math.min(bankMax, -turn * 0.35));
+      ps.bank += (want - ps.bank) * Math.min(1, dt * 6);
     });
     if (gone === this.slots.length || this.t >= flightSeconds(this.calm) + 0.1) this.done = true;
   }
+}
+
+/** Turns unit `a` toward unit `b` by at most `max` radians (about `fallback` if they are opposite). */
+function turnToward(a: V3, b: V3, max: number, fallback: V3): V3 {
+  const dot = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+  const ang = Math.acos(dot);
+  if (ang <= max) return b;
+  let ax: V3 = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  if (len(ax) < 1e-6) ax = fallback;
+  ax = norm(ax);
+  // Rodrigues: a cos θ + (k × a) sin θ + k (k · a)(1 − cos θ)
+  const c = Math.cos(max);
+  const s = Math.sin(max);
+  const kxa: V3 = [ax[1] * a[2] - ax[2] * a[1], ax[2] * a[0] - ax[0] * a[2], ax[0] * a[1] - ax[1] * a[0]];
+  const kd = ax[0] * a[0] + ax[1] * a[1] + ax[2] * a[2];
+  return norm([a[0] * c + kxa[0] * s + ax[0] * kd * (1 - c), a[1] * c + kxa[1] * s + ax[1] * kd * (1 - c), a[2] * c + kxa[2] * s + ax[2] * kd * (1 - c)]);
+}
+
+/** (a × b) · n: how far a turns into b about n. */
+function dotCross(a: V3, b: V3, n: V3): number {
+  return (a[1] * b[2] - a[2] * b[1]) * n[0] + (a[2] * b[0] - a[0] * b[2]) * n[1] + (a[0] * b[1] - a[1] * b[0]) * n[2];
 }
 
 /** Does this fountain tier's bloom get the heart? Only the Great Bloom (the fountain's last look). */

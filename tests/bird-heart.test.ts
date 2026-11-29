@@ -1,10 +1,10 @@
-// #689 (E27.5): at the Great Bloom a flock flies in from both sides of the screen and makes a heart in the sky.
+// #689 (E27.5): at the Great Bloom a flock of songbirds flies in through the world in two trails and draws a heart in the sky.
 import * as pc from 'playcanvas';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BIRD_HEART } from '../src/data/birdHeart';
 import { TIERS } from '../src/data/salvage';
-import { BirdHeart, type HeartBird, type HeartCamera } from '../src/rendering/BirdHeart';
-import { bloomGetsHeart, flightSeconds, HEART_ASPECT, heartBox, HeartFlight, heartSlots, onScreen, outlineAt, type Box } from '../src/rendering/HeartFlight';
+import { BirdHeart, type HeartBird } from '../src/rendering/BirdHeart';
+import { bloomGetsHeart, flightSeconds, HEART_ASPECT, heartBox, HeartFlight, heartPoint, heartSlots, onScreen, outlineAt, type Box, type HeartFrame, type V3 } from '../src/rendering/HeartFlight';
 
 const W = 1280;
 const H = 800;
@@ -26,7 +26,13 @@ const BLOCKERS = [
 const box = heartBox(W, H, BLOCKERS);
 /** is every point of the heart's outline, with a bird's half-wingspan round it, clear of every rect? */
 const clearOf = (b: Box, rects: typeof BLOCKERS) => {
-  const half = new HeartFlight(W, H, b, false).spanPx / 2;
+  // half a bird's wingspan, in pixels: a share of the space between neighbours round the outline
+  let L = 0;
+  for (let k = 0; k < 360; k++) {
+    const [a, c] = [onScreen(b, ...outlineAt(k / 360)), onScreen(b, ...outlineAt((k + 1) / 360))];
+    L += Math.hypot(c[0] - a[0], c[1] - a[1]);
+  }
+  const half = (BIRD_HEART.span * L) / BIRD_HEART.birds / 2;
   for (let k = 0; k < 360; k++) {
     const [x, y] = onScreen(b, ...outlineAt(k / 360));
     for (const r of rects) if (x + half > r.left && x - half < r.right && y + half > r.top && y - half < r.bottom) return false;
@@ -35,13 +41,18 @@ const clearOf = (b: Box, rects: typeof BLOCKERS) => {
 };
 const n = BIRD_HEART.birds;
 
+/** A heart hung 14 units in front of a camera at the origin looking down −z, 6 wide. */
+const FRAME: HeartFrame = { centre: [0, 3, -14], width: 6, right: [1, 0, 0], up: [0, 1, 0], away: [0, 0, -1] };
+const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** run a flight at 60 fps to time t, returning the flight */
-const flyTo = (t: number, calm = false, b: Box = box) => {
-  const f = new HeartFlight(W, H, b, calm);
+const flyTo = (t: number, calm = false) => {
+  const f = new HeartFlight(FRAME, calm);
   const dt = 1 / 60;
   while (f.t < t - 1e-9 && !f.done) f.step(Math.min(dt, t - f.t));
   return f;
 };
+/** bird i's place on the heart */
+const placeOf = (f: HeartFlight, i: number) => heartPoint(FRAME, f.slots[i].u, f.slots[i].v);
 
 describe('#689: the heart', () => {
   it('its places are spread evenly round a heart: a dip at the top, a point at the bottom, left mirroring right', () => {
@@ -132,43 +143,74 @@ describe('#689: where the heart goes', () => {
   });
 });
 
-describe('#689: the flight', () => {
-  const formed = BIRD_HEART.stagger + BIRD_HEART.flyIn;
+describe('#689: the flight, through the world', () => {
+  const formed = BIRD_HEART.flyIn;
+  const bob = 2 * BIRD_HEART.bob.size * FRAME.width + 0.01;
 
-  it('the birds start off the screen at their own edge', () => {
+  it('two trails: half the flock from each side, starting far off in the distance, single file', () => {
     const f = flyTo(0);
-    f.slots.forEach((s, i) => {
-      const p = f.poses[i];
-      if (s.side < 0) expect(p.x).toBeLessThan(0);
-      else expect(p.x).toBeGreaterThan(W);
+    const streams = [0, 1].map((s) => f.line.map((l, i) => ({ ...l, i })).filter((l) => l.stream === s).sort((a, b) => a.k - b.k));
+    expect(streams[0]).toHaveLength(n / 2);
+    expect(streams[1]).toHaveLength(n / 2);
+    for (const [s, sd] of [[0, -1], [1, 1]] as const)
+      for (const b of streams[s]) {
+        const p = f.poses[b.i].pos;
+        // out past the heart's own side, and further from the camera than it
+        expect(Math.sign(p[0])).toBe(sd);
+        expect(Math.abs(p[0])).toBeGreaterThan(FRAME.width * 1.5);
+        expect(p[2]).toBeLessThan(FRAME.centre[2] - FRAME.width * 0.5);
+      }
+    // in a line: each bird a trail's gap behind the one ahead
+    for (const st of streams)
+      for (let k = 1; k < st.length; k++) expect(dist(f.poses[st[k].i].pos, f.poses[st[k - 1].i].pos)).toBeCloseTo(f.gap, 1);
+  });
+
+  it('the left trail draws the right lobe, the right trail the left lobe', () => {
+    const f = flyTo(0);
+    f.slots.forEach((sl, i) => {
+      if (Math.abs(sl.u) < 0.01) return;
+      expect(f.line[i].stream).toBe(sl.u > 0 ? 0 : 1);
     });
   });
 
-  it('by the time it is formed every bird is in its place on the heart', () => {
-    const f = flyTo(formed);
-    f.slots.forEach((s, i) => {
-      const [x, y] = onScreen(box, s.u, s.v);
-      // (the first to arrive have begun bobbing in place: a few pixels up or down)
-      expect(Math.abs(f.poses[i].x - x), `bird ${i}`).toBeLessThan(0.5);
-      expect(Math.abs(f.poses[i].y - y), `bird ${i}`).toBeLessThanOrEqual(2 * BIRD_HEART.bob.size * box.h + 0.5);
-    });
-  });
-
-  it('while it holds it stays a crisp heart: every bird in its own place, bobbing a few pixels, facing up', () => {
-    const bob = 2 * BIRD_HEART.bob.size * box.h + 0.5;
-    for (const t of [formed + 0.3, formed + 1, formed + BIRD_HEART.hold * 0.5, formed + BIRD_HEART.hold - 0.05]) {
-      const f = flyTo(t);
-      f.slots.forEach((s, i) => {
-        const [x, y] = onScreen(box, s.u, s.v);
-        expect(Math.abs(f.poses[i].x - x), `bird ${i} at ${t.toFixed(2)}`).toBeLessThan(0.01);
-        expect(Math.abs(f.poses[i].y - y), `bird ${i} at ${t.toFixed(2)}`).toBeLessThanOrEqual(bob);
-      });
-      if (t > formed + 1) for (const p of f.poses) expect(Math.abs(Math.atan2(Math.sin(p.heading + Math.PI / 2), Math.cos(p.heading + Math.PI / 2)))).toBeLessThan(0.05);
+  it('half way in, the trails are still flying, following their lines (not spread out across the sky)', () => {
+    const f = flyTo(formed * 0.5);
+    expect(f.poses.filter((p) => p.moving).length).toBeGreaterThan(n / 2);
+    for (const s of [0, 1]) {
+      const line = f.line.map((l, i) => ({ ...l, i })).filter((l) => l.stream === s).sort((a, b) => a.k - b.k);
+      for (let k = 1; k < line.length; k++) expect(dist(f.poses[line[k].i].pos, f.poses[line[k - 1].i].pos)).toBeLessThan(f.gap * 1.2);
     }
   });
 
-  it('they fly, not snap: no bird jumps, and headings turn smoothly with a bank kept within limits', () => {
-    const f = new HeartFlight(W, H, box, false);
+  it('by the time it is formed every bird is in its place on the heart, and stays there while it holds', () => {
+    for (const t of [formed, formed + 0.5, formed + BIRD_HEART.hold - 0.05]) {
+      const f = flyTo(t);
+      f.poses.forEach((p, i) => {
+        expect(dist(p.pos, placeOf(f, i)), `bird ${i} at ${t.toFixed(2)}`).toBeLessThan(bob);
+        expect(p.moving).toBe(false);
+        expect(p.shown).toBe(true);
+      });
+    }
+  });
+
+  it('the trails draw the whole heart as they come to rest: every bird lands in its place as the fly-in ends, the leaders at the dip', () => {
+    const f = new HeartFlight(FRAME, false);
+    const settledAt: number[] = Array(n).fill(Infinity);
+    while (f.t < formed + 0.01) {
+      f.step(1 / 60);
+      f.poses.forEach((p, i) => {
+        if (settledAt[i] === Infinity && !p.moving && dist(p.pos, placeOf(f, i)) < 1e-3) settledAt[i] = f.t;
+      });
+    }
+    for (const t of settledAt) expect(t).toBeGreaterThan(formed - 0.05);
+    for (const t of settledAt) expect(t).toBeLessThan(formed + 0.02);
+    // the leaders: the dip, and the place beside it
+    const leaders = f.line.map((l, i) => ({ ...l, i })).filter((l) => l.k === 0).map((l) => l.i).sort((a, b) => a - b);
+    expect(leaders).toEqual([0, 1]);
+  });
+
+  it('they fly, not jump: smooth steps, turning smoothly, the bank within limits', () => {
+    const f = new HeartFlight(FRAME, false);
     const dt = 1 / 60;
     let prev = f.poses.map((p) => ({ ...p }));
     const bankMax = (BIRD_HEART.bank * Math.PI) / 180;
@@ -176,32 +218,36 @@ describe('#689: the flight', () => {
       f.step(dt);
       f.poses.forEach((p, i) => {
         if (!p.shown || !prev[i].shown) return;
-        expect(Math.hypot(p.x - prev[i].x, p.y - prev[i].y), `bird ${i} at ${f.t.toFixed(2)}`).toBeLessThan(W * 0.025);
-        const d = Math.atan2(Math.sin(p.heading - prev[i].heading), Math.cos(p.heading - prev[i].heading));
-        expect(Math.abs(d)).toBeLessThanOrEqual(6 * dt + 1e-9);
+        expect(dist(p.pos, prev[i].pos), `bird ${i} at ${f.t.toFixed(2)}`).toBeLessThan(FRAME.width * 0.12);
+        const dot = p.dir[0] * prev[i].dir[0] + p.dir[1] * prev[i].dir[1] + p.dir[2] * prev[i].dir[2];
+        expect(Math.acos(Math.min(1, dot)), `bird ${i} at ${f.t.toFixed(2)}`).toBeLessThan(0.6);
         expect(Math.abs(p.bank)).toBeLessThanOrEqual(bankMax + 1e-9);
       });
       prev = f.poses.map((p) => ({ ...p }));
     }
   });
 
-  it('then they break away off the screen and the flight ends', () => {
+  it('then they break away, up and off, and the flight ends', () => {
+    const late = flyTo(formed + BIRD_HEART.hold + 0.4 + BIRD_HEART.breakAway * 0.6);
+    late.poses.forEach((p, i) => {
+      if (!p.shown) return;
+      expect(p.pos[1]).toBeGreaterThan(placeOf(late, i)[1]);
+    });
     const f = flyTo(flightSeconds(false) + 0.2);
     expect(f.done).toBe(true);
     for (const p of f.poses) expect(p.shown).toBe(false);
   });
 
-  it('reduced motion: no flight across the screen; they grow into place, hold, and go, in a few seconds', () => {
+  it('reduced motion: no flight; they grow into place, hold, and go, in a few seconds', () => {
     expect(flightSeconds(true)).toBeLessThan(4);
     expect(flightSeconds(true)).toBeLessThan(flightSeconds(false) / 2);
     const start = flyTo(0, true);
     for (const p of start.poses) expect(p.scale).toBe(0);
     const mid = flyTo(BIRD_HEART.calm.fadeIn + 1, true);
-    mid.slots.forEach((s, i) => {
-      const [x, y] = onScreen(box, s.u, s.v);
-      expect(mid.poses[i].x).toBeCloseTo(x);
-      expect(mid.poses[i].y).toBeCloseTo(y);
-      expect(mid.poses[i].scale).toBe(1);
+    mid.poses.forEach((p, i) => {
+      expect(dist(p.pos, placeOf(mid, i))).toBeLessThan(1e-3);
+      expect(p.scale).toBe(1);
+      expect(p.moving).toBe(false);
     });
     expect(flyTo(flightSeconds(true) + 0.2, true).done).toBe(true);
   });
@@ -219,14 +265,6 @@ describe('#689: once per Great Bloom, and nothing left after', () => {
     expect(with_.map((t) => t.name)).toEqual(['The Great Bloom']);
   });
 
-  // a camera looking down −z from the origin, 60° fov, on a 1280 × 800 screen
-  const cam: HeartCamera = {
-    entity: { forward: new pc.Vec3(0, 0, -1) },
-    screenToWorld(x, y, z, out = new pc.Vec3()) {
-      const t = Math.tan(Math.PI / 6);
-      return out.set(((x / W) * 2 - 1) * t * (W / H) * z, (1 - (y / H) * 2) * t * z, -z);
-    },
-  };
   const bird = (parent: pc.Entity): HeartBird => {
     const root = new pc.Entity('heart-bird');
     parent.addChild(root);
@@ -238,36 +276,45 @@ describe('#689: once per Great Bloom, and nothing left after', () => {
   it('plays once at a time, flies through, and removes every bird when it ends', () => {
     const world = new pc.Entity('world');
     const heart = new BirdHeart(world, undefined, bird);
-    expect(heart.play(W, H, box, false)).toBe(true);
-    expect(heart.play(W, H, box, false)).toBe(false); // a second call while it flies does nothing
+    expect(heart.play(FRAME, false)).toBe(true);
+    expect(heart.play(FRAME, false)).toBe(false); // a second call while it flies does nothing
     expect(world.children).toHaveLength(1);
     expect(world.children[0].children).toHaveLength(n);
     // (outside an app `enabled` is never true in the hierarchy: count each bird's own switch)
     let shownMid = 0;
-    const mid = Math.round((BIRD_HEART.stagger + BIRD_HEART.flyIn + 1) * 30);
+    const mid = Math.round((BIRD_HEART.flyIn + 1) * 30);
     for (let k = 0; k < (flightSeconds(false) + 1) * 30; k++) {
-      heart.update(1 / 30, cam);
+      heart.update(1 / 30);
       if (k === mid) shownMid = (world.children[0]?.children ?? []).filter((c) => (c as unknown as { _enabled: boolean })._enabled).length;
     }
     expect(shownMid).toBe(n);
     expect(heart.active).toBe(false);
     expect(world.children).toHaveLength(0);
     // and it can play again at the next bloom
-    expect(heart.play(W, H, box, true)).toBe(true);
-    for (let t = 0; t < flightSeconds(true) + 1; t += 1 / 30) heart.update(1 / 30, cam);
+    expect(heart.play(FRAME, true)).toBe(true);
+    for (let t = 0; t < flightSeconds(true) + 1; t += 1 / 30) heart.update(1 / 30);
     expect(world.children).toHaveLength(0);
   });
 
-  it('the birds face the camera with their backs, in front of it at the flock depth', () => {
+  it('each bird is placed in the world where its flight says, facing the way it flies, its back to the sky', () => {
     const world = new pc.Entity('world');
     const heart = new BirdHeart(world, undefined, bird);
-    heart.play(W, H, box, false);
-    for (let k = 0; k < 60 * (BIRD_HEART.stagger + BIRD_HEART.flyIn + 0.5); k++) heart.update(1 / 60, cam);
-    for (const b of world.children[0].children as pc.Entity[]) {
-      expect(b.getPosition().z).toBeCloseTo(-BIRD_HEART.depth, 4);
-      // the bird's up (its back) points back toward the camera, give or take its bank
-      expect(b.up.z).toBeGreaterThan(Math.cos((BIRD_HEART.bank * Math.PI) / 180) - 0.05);
-    }
+    const sparks: pc.Vec3[] = [];
+    heart.onSparkle = (p) => sparks.push(p.clone());
+    heart.play(FRAME, false);
+    for (let k = 0; k < 60 * (BIRD_HEART.flyIn * 0.5); k++) heart.update(1 / 60);
+    const fl = (heart as unknown as { flight: HeartFlight }).flight;
+    (world.children[0].children as pc.Entity[]).forEach((b, i) => {
+      const p = fl.poses[i];
+      const at = b.getPosition();
+      expect(dist([at.x, at.y, at.z], p.pos)).toBeLessThan(1e-4);
+      // its beak end (+z) leads
+      const fwd = b.forward.clone().mulScalar(-1);
+      expect(fwd.x * p.dir[0] + fwd.y * p.dir[1] + fwd.z * p.dir[2]).toBeGreaterThan(0.99);
+      expect(b.up.y).toBeGreaterThan(0);
+    });
+    // the trails leave sparkles behind them as they fly
+    expect(sparks.length).toBeGreaterThan(n);
     heart.stop();
     expect(world.children).toHaveLength(0);
   });
