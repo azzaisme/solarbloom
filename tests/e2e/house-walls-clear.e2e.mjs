@@ -10,7 +10,7 @@
 // Screenshots go to SHOTS_DIR (default docs/review/855). Run after `vite build`.
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { preview } from 'vite';
+import { createServer, preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
 import { grow, shot as shotIn, wait, walkTo } from './lib/house.mjs';
 
@@ -21,6 +21,10 @@ mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4263);
 const LONG = Number(process.env.E2E_TIMEOUT) || 240_000;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
+// the game's own windows (core/WallDecor windowsOn), to know where each level's windows stand: they move with the room
+// and with the furniture against the wall
+const source = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
+const { windowsOn } = await source.ssrLoadModule('/src/core/WallDecor.ts');
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const failures = [];
 const shot = (page, file) => shotIn(page, dir, file);
@@ -115,22 +119,58 @@ try {
       if (level >= 3) await shot(page, `${level}-yaw-${yaw}.png`);
     }
     check(floating.length === 0, `level ${level}: no picture is drawn where its wall has sunk below it${floating.length ? ': ' + floating.join(', ') : ''}`);
+    // a piece the middle of the room can't take in (another room's wall, off screen from here): Bloombot walks into
+    // that room, up to the piece, and the camera turns round again, as a player would
+    const walkedTo = [];
+    for (const f of faces.filter((f) => !seenAt.has(f))) {
+      const [xz, side] = f.split(' ');
+      const [x, z] = xz.split(',').map(Number);
+      const spot = await page.evaluate(([x, z]) => {
+        const reach = window.solarbloom.sim.house.reach();
+        let best;
+        for (const k of reach) {
+          const [ax, az] = k.split(',').map(Number);
+          const d = Math.abs(ax - x) + Math.abs(az - z);
+          if (!best || d < best.d) best = { x: ax, z: az, d };
+        }
+        return best;
+      }, [x, z]);
+      if (!spot) continue;
+      const [fx, fz] = side === 'n' ? [spot.x, spot.z - 1] : side === 's' ? [spot.x, spot.z + 1] : side === 'w' ? [spot.x - 1, spot.z] : [spot.x + 1, spot.z];
+      await walkTo(page, spot.x, spot.z, fx, fz);
+      walkedTo.push(`${f} from ${spot.x},${spot.z}`);
+      for (const yaw of [0, 90, 180, 270]) {
+        const ps = await lookFrom(yaw);
+        for (const p of ps) {
+          if (p.seen && !seenAt.has(p.at)) seenAt.set(p.at, yaw);
+          if (p.shown && !p.wallUp) floating.push(`${p.at} @${yaw} from ${spot.x},${spot.z}`);
+        }
+        if (seenAt.has(f)) break;
+      }
+    }
+    if (walkedTo.length) console.log(`  (level ${level}: walked up to ${walkedTo.join('; ')})`);
+    if (walkedTo.length) check(floating.length === 0, `level ${level}: walking room to room, still no picture drawn where its wall has sunk${floating.length ? ': ' + floating.join(', ') : ''}`);
     const unseen = faces.filter((f) => !seenAt.has(f));
     check(unseen.length === 0, `level ${level}: every picture comes into sight from some turn of the camera${unseen.length ? ` (never seen: ${unseen.join(', ')})` : ''}`);
     // the rules, through the game: a window, the low front wall, another piece
-    // a window on the back wall at every level: the Shed's at 1.5 along it, the others' at 2
-    const win = level === 1 ? 1 : 2;
-    const why = await page.evaluate(([R, win]) => {
+    // every window of the room (the back wall's, and from the Cottage on the side walls'): a pennant on its square
+    const room = await page.evaluate(() => window.solarbloom.cozy.wallRoom());
+    const wins = [
+      ...windowsOn(room, 'n', 0).map((w) => [Math.floor(w), 0, 'n']),
+      ...windowsOn(room, 'w', 0).map((w) => [0, Math.floor(w), 'w']),
+      ...windowsOn(room, 'e', R).map((w) => [R - 1, Math.floor(w), 'e']),
+    ];
+    const why = await page.evaluate(([R, wins]) => {
       const c = window.solarbloom.cozy;
       const s = (x, z, side) => ({ roofId: 'house', x, z, side, high: false });
       const taken = c.wallPieces()[0];
       return {
-        window: c.canHang('pennant', s(win, 0, 'n')),
+        windows: wins.map(([x, z, side]) => `${x},${z} ${side}: ${c.canHang('pennant', s(x, z, side))}`),
         front: c.canHang('pennant', s(2, R - 1, 's')),
         taken: c.canHang('pennant', { roofId: 'house', x: taken.x, z: taken.z, side: taken.side, high: false }),
       };
-    }, [R, win]);
-    check(/window is in the way/.test(why.window ?? ''), `level ${level}: not across a window ("${why.window}")`);
+    }, [R, wins]);
+    check(wins.length >= (level === 1 ? 2 : 3) && why.windows.every((w) => /window is in the way/.test(w)), `level ${level}: not across any of its ${wins.length} windows (${why.windows.join(' · ')})`);
     check(/kept low/.test(why.front ?? ''), `level ${level}: not on the low front wall by the door ("${why.front}")`);
     check(/is in the way/.test(why.taken ?? ''), `level ${level}: not over another piece ("${why.taken}")`);
     // windows by level: every window, never a picture across it
@@ -149,6 +189,7 @@ try {
         const out = {};
         out.hungCurtains = c.hang('curtains', { roofId: 'house', x: 1, z: 0, side: 'n', high: false }) ?? 'hung';
         const radio = () => g.sim.house.furniture().find((f) => f.id === 'radio');
+        const home = { x: radio().x, z: radio().z, rot: radio().rot };
         out.move1 = g.sim.house.move('radio', 1, 0, radio().rot) ?? 'moved';
         await new Promise((r) => setTimeout(r, 600));
         out.after1 = c.wallPieces().map((p) => `${p.kind} ${p.x},${p.z} ${p.side}`);
@@ -156,6 +197,8 @@ try {
         out.move2 = g.sim.house.move('radio', 2, 0, radio().rot) ?? 'moved';
         await new Promise((r) => setTimeout(r, 600));
         out.after2 = c.wallPieces().map((p) => `${p.kind} ${p.x},${p.z} ${p.side}`);
+        // (the radio goes back where it stood: it hides a window wherever it stands against the back wall)
+        if (radio().x !== home.x || radio().z !== home.z) out.back = g.sim.house.move('radio', home.x, home.z, home.rot) ?? 'moved back';
         return out;
       });
       check(moved.move1 === 'moved' && JSON.stringify(moved.after1) === JSON.stringify(['curtains 4,0 n']), `the radio moved in front of the first window: its curtains go to the other window (${JSON.stringify(moved)})`);
@@ -190,6 +233,7 @@ try {
 } finally {
   await browser.close();
   server.httpServer.close();
+  await source.close();
 }
 console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
 process.exit(failures.length ? 1 : 0);
