@@ -9,7 +9,9 @@ import { HOUSE, HOUSE_GROWTH, HOUSE_INSIDE } from '../src/data/oldcity';
 import { spotY, WALL, WALL_PIECE, WALL_PIECES } from '../src/data/wallDecor';
 import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
-import { drawWallPiece, wallFrame } from '../src/rendering/WallArt';
+import { drawWallPiece, PAINTINGS, PHOTO_DEFAULT, wallFrame } from '../src/rendering/WallArt';
+import { picUrl } from '../src/rendering/WallPics';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 /** A garden at the fountain's first step, every material in its chests and every decoration made. */
 function scene(level: number, seed = 7) {
@@ -277,5 +279,32 @@ describe('#855: wall pieces keep clear of windows, the door, the lamps, furnitur
     expect(wallProblem(cozy.wallRoom(), 'picture', pic, cozy.wallPieces().filter((p) => p.key !== pic.key))).toBeUndefined();
     // every piece hangs clear of every window still
     for (const p of cozy.wallPieces()) expect(wallProblem(cozy.wallRoom(), p.kind, p, cozy.wallPieces().filter((o) => o.key !== p.key)), p.key).toBeUndefined();
+  });
+});
+
+describe('#856: the pictures on the pieces are painted in klad', () => {
+  it('each painting, the empty photo frame’s picture and the pennant’s felt: a 256 × 192 PNG with its klad source, found by the game', () => {
+    const dir = 'assets/raw/textures/walls';
+    for (const name of [...PAINTINGS, PHOTO_DEFAULT, 'pennant']) {
+      expect(existsSync(`${dir}/${name}.klad/doc.json`), `${name}.klad`).toBe(true);
+      expect(readdirSync(`${dir}/${name}.klad/strokes`).length, `${name}: painted strokes`).toBeGreaterThan(0);
+      const png = readFileSync(`${dir}/${name}.png`);
+      expect(png.subarray(1, 4).toString(), name).toBe('PNG');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], name).toEqual([256, 192]);
+      expect(picUrl(name), name).toBeTruthy();
+    }
+  });
+
+  it('every piece draws its own shape, and the framed picture shows one of the paintings by where it hangs', () => {
+    const o: [number, number, number] = [0, 0, 0];
+    for (const p of WALL_PIECES) {
+      let boxes = 0;
+      const pics: string[] = [];
+      drawWallPiece({ add: () => void boxes++, pic: (img) => void pics.push(img) }, p.id, o, { side: 'n', line: 0, along: 2.5, high: false, inner: false, bottom: p.window ? 0.86 : undefined }, 3);
+      expect(boxes + pics.length, p.id).toBeGreaterThan(2);
+      if (p.id === 'picture') expect(PAINTINGS as readonly string[]).toContain(pics[0]);
+      if (p.id === 'photoframe') expect(pics).toEqual([PHOTO_DEFAULT]);
+      if (p.id === 'pennant') expect(pics).toEqual(['pennant']);
+    }
   });
 });

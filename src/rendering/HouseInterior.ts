@@ -376,6 +376,11 @@ export class HouseInterior {
     }
   }
 
+  /** #856: how many of the string lights' lights are on now (they light the room after dark; tests and the review). */
+  bulbLightsOn(): number {
+    return this.bulbs.filter((b) => b.light?.enabled).length;
+  }
+
   /** #843: how brightly the string lights' bulbs glow now (tests and the review). */
   bulbGlow(): number {
     return bulbMaterial().emissiveIntensity;
