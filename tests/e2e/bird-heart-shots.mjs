@@ -60,7 +60,8 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
   let started = false;
   let turned = false;
   let formedChecked = false;
-  const deadline = Date.now() + 120_000;
+  // (the software renderer, without GPU=1, is many times slower: give it longer)
+  const deadline = Date.now() + (process.env.GPU ? 120_000 : 900_000);
   while (Date.now() < deadline) {
     const st = await page.evaluate(() => {
       const fl = window.solarbloom.birdHeart.flight;
@@ -113,6 +114,8 @@ async function film(name, { reducedMotion = false, turn = false } = {}) {
   }
   check(started && formedChecked, `${name}: the flight played through (${frame} frames)`);
   await page.evaluate(() => (window.solarbloom.app.timeScale = 1));
+  // (if the filming ran out of time, let the flight finish first: a later bloom only plays once this one is done)
+  await page.waitForFunction(() => !window.solarbloom.birdHeart.active, null, { timeout: 300_000 }).catch(() => {});
   const after = await page.evaluate(() => {
     const g = window.solarbloom;
     const frame = { centre: [0, 8, 0], width: 6, right: [1, 0, 0], up: [0, 1, 0], away: [0, 0, -1] };
