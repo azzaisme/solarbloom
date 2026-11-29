@@ -40,6 +40,8 @@ export interface HoloMeshSink {
 
 const BEAM_NORMALS = new Float32Array(12 * 3).map((_, i) => (i % 3 === 1 ? 1 : 0));
 
+/** #854: how far a refused wall piece's hologram stands off the wall (m): in front of a window's frame and sill */
+export const WALL_HOLO_OUT = 0.14;
 const TONES: Record<HoloTone, string> = { ok: PALETTE.signal.holo, bad: PALETTE.signal.bad };
 
 /** The hologram look (unlit, see-through, no depth write): the build preview's, and the Power view's machines. */
@@ -182,13 +184,19 @@ export class Hologram {
       this.retone(this.tone, true);
     }
     if (tone !== this.tone) this.retone(tone);
-    this.body.setPosition(0, 0, 0);
     const f = wallFrame(o, place);
+    // refused, it stands out in front of what's in the way (a window's frame and sill stand 0.11 m off the wall), so
+    // the red is seen and not hidden behind the glass
+    const out = tone === 'bad' ? WALL_HOLO_OUT : 0;
+    const [nx, ny, nz] = f.at(0, 0, out);
+    const [ox, oy, oz] = f.at(0, 0, 0);
+    this.body.setPosition(nx - ox, ny - oy, nz - oz);
     const y = def.window ? (WALL.curtain.top + (place.bottom ?? WALL.curtain.bottom)) / 2 : spotY(place.high);
     const h = def.window ? WALL.curtain.top - (place.bottom ?? WALL.curtain.bottom) : def.h;
     const w = def.window ? 2 * (0.44 + WALL.curtain.past) : def.w;
-    this.wallBeam = [f.at(-w / 2, y - h / 2, 0.02), f.at(w / 2, y - h / 2, 0.02), f.at(w / 2, y + h / 2, 0.02), f.at(-w / 2, y + h / 2, 0.02)];
-    const c = f.at(0, y, 0.02);
+    const d = 0.02 + out;
+    this.wallBeam = [f.at(-w / 2, y - h / 2, d), f.at(w / 2, y - h / 2, d), f.at(w / 2, y + h / 2, d), f.at(-w / 2, y + h / 2, d)];
+    const c = f.at(0, y, d);
     this.at.set(c[0], c[1], c[2]);
     this.height = 0;
     this.root.enabled = true;

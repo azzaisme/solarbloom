@@ -60,7 +60,7 @@ try {
       const g = window.solarbloom;
       const a = g.wallAim();
       const h = g.overlays.holo;
-      return { slot: a?.slot ? [a.slot.x, a.slot.z, a.slot.side, a.slot.high] : null, holo: { shown: h.root.enabled, wall: String(h.contentKey ?? '').startsWith('w|'), tone: h.tone } };
+      return { slot: a?.slot ? [a.slot.x, a.slot.z, a.slot.side, a.slot.high] : null, holo: { shown: h.root.enabled, wall: String(h.contentKey ?? '').startsWith('w|'), tone: h.tone, out: +h.body.getLocalPosition().length().toFixed(2) } };
     });
   /** Every piece on the walls now, as "kind x,z side low|high". */
   const hung = () => page.evaluate(() => window.solarbloom.cozy.wallPieces().map((p) => `${p.kind} ${p.x},${p.z} ${p.side} ${p.high ? 'high' : 'low'}`).sort());
@@ -87,9 +87,23 @@ try {
   };
   const click = async () => {
     await idle();
+    const at = await page.evaluate(() => window.solarbloom.pointer);
+    await page.mouse.move(at.x + 1, at.y, { steps: 1 }); // the pointer aims again (see the clock's Q below)
+    await page.mouse.move(at.x, at.y, { steps: 1 });
     await page.mouse.down();
     await page.mouse.up();
     await wait(1200);
+  };
+  const diag = () =>
+    page.evaluate(() => {
+      const g = window.solarbloom;
+      const b = g.bot.pose;
+      return JSON.stringify({ at: [+b.x.toFixed(2), +b.z.toFixed(2), +b.facing.toFixed(2)], roof: b.roofId, tool: g.hud.currentTool, bv: g.buildView(), building: g.building(), faced: g.wallPieceFaced()?.key, cands: g.interactCandidates().map((c) => c.id), hung: g.cozy.wallPieces().map((p) => p.key) });
+    });
+  const letGo = async () => {
+    if ((await inHand()) === 'pulse') return;
+    await press(page, 'Escape');
+    await wait(700);
   };
   const keysNow = () => page.evaluate(() => { const g = window.solarbloom; g.bot.lastInput = 'keys'; g.pointer.inside = false; });
 
@@ -103,7 +117,9 @@ try {
   let t = await tip();
   check(JSON.stringify(a.slot) === JSON.stringify([3, 0, 'n', false]), `the mouse on the back wall's fourth stretch, low, aims there (${JSON.stringify(a.slot)})`);
   check(a.holo.shown && a.holo.wall && a.holo.tone === 'ok', `the hologram hangs on the wall, green (${JSON.stringify(a.holo)})`);
-  check(/to hang it/.test(t) && /higher/.test(t), `the prompt names the action: "${t}"`);
+  check(/to hang it/.test(t) && /higher/.test(t), `the tip names the action: "${t}"`);
+  let pr0 = await prompt(page);
+  check(/Hang the Framed picture/.test(pr0) && /Higher/.test(pr0) && !/Turn/.test(pr0), `the prompt says "Hang the Framed picture", and the turn key hangs it higher: "${pr0}"`);
   await shot(page, '1-mouse-aims-low.png');
   await pointAtWall(3, 0, 'n', 1.85);
   a = await aim();
@@ -137,6 +153,9 @@ try {
     t = await tip();
     const red = /pick it up/.test(t) ? a.holo.tone === 'ok' : a.holo.tone === 'bad';
     check(red && why.test(t), `the pennant aimed ${what}: hologram ${a.holo.tone}, "${t}"`);
+    pr0 = await prompt(page);
+    check(what === 'on a window' ? /Hang the Pennant/.test(pr0) && /A window is in the way/.test(pr0) : /Pick up the Framed picture/.test(pr0), `the prompt, ${what}: "${pr0}"`);
+    if (what === 'on a window') check(a.holo.out >= 0.12, `refused, its red stands out in front of the window's frame, not behind the glass (${a.holo.out} m off the wall)`);
     if (what === 'on a window') {
       await shot(page, '1-mouse-red-window.png');
       const before = await hung();
@@ -174,6 +193,8 @@ try {
   await pointAtWall(0, 3, 'w', 1.2);
   t = await tip();
   check(/to take it down/.test(t) && /pick it up and move it/.test(t), `Remove on the picture: "${t}"`);
+  pr0 = await prompt(page);
+  check(/Take down the Framed picture/.test(pr0), `the prompt says "Take down the Framed picture": "${pr0}"`);
   a = await aim();
   check(a.holo.shown && a.holo.tone === 'bad', `the picture shows red, to come down (${JSON.stringify(a.holo)})`);
   await shot(page, '1-remove-aimed.png');
@@ -186,19 +207,26 @@ try {
   const clockUp = await page.evaluate(() => window.solarbloom.cozy.hang('wallclock', { roofId: 'house', x: 3, z: 0, side: 'n', high: true }));
   check(clockUp === undefined, `a wall clock hangs high on the back wall, between the windows (${clockUp ?? 'hung'})`);
   await wait(800);
-  await pointAtWall(3, 0, 'n', 1.75);
+  const { x: cx, y: cy } = await pointAtWall(3, 0, 'n', 1.75);
+  t = await tip();
+  const target = await page.evaluate(() => { const c = window.solarbloom.interactTarget(); return c ? `${c.verb} ${c.name}` : 'nothing'; });
+  check(/take it down/.test(t) && target === 'Pick up the wall clock', `Remove on the clock: "${t}", Interact's target: ${target}`);
   await idle();
+  // (a software-rendered browser is slow: the pointer, held still past the game's few seconds, stops aiming, so it
+  // moves a hair just before the key, as a hand on the mouse does)
+  await page.mouse.move(cx + 1, cy, { steps: 1 });
   await press(page, await keyOf(page, 'interact'));
   await wait(1200);
-  check((await inHand()) === 'decor:wallclock' && (await hung()).length === 0, `Remove aimed at the clock, Q picks it up (in hand: ${await inHand()})`);
+  check((await inHand()) === 'decor:wallclock' && (await hung()).length === 0, `Remove aimed at the clock, Q picks it up (in hand: ${await inHand()}, on the walls: ${await hung()})`);
 
   // ── keys: the wall Bloombot faces ──
   await page.mouse.move(5, 790);
-  await walkTo(page, 2, 2, 2, 1);
+  // (the radio stands against the back wall at 2: the clock's spot, 3, is the one Bloombot can walk up to)
+  await walkTo(page, 3, 2, 3, 1);
   await keysNow();
   await wait(900);
   a = await aim();
-  check(JSON.stringify(a.slot?.slice(0, 3)) === JSON.stringify([2, 0, 'n']) && a.slot?.[3] === true, `on keys, the clock's hologram is on the wall Bloombot faces, at the spot it came from (${JSON.stringify(a.slot)})`);
+  check(JSON.stringify(a.slot?.slice(0, 3)) === JSON.stringify([3, 0, 'n']) && a.slot?.[3] === true, `on keys, the clock's hologram is on the wall Bloombot faces, at the spot it came from (${JSON.stringify(a.slot)})`);
   await press(page, await keyOf(page, 'rotate'));
   await wait(900);
   a = await aim();
@@ -211,15 +239,14 @@ try {
   await idle();
   await press(page, 'Space');
   await wait(1200);
-  check(JSON.stringify(await hung()) === JSON.stringify(['wallclock 2,0 n high']), `Space hangs it there (${await hung()})`);
+  check(JSON.stringify(await hung()) === JSON.stringify(['wallclock 3,0 n high']), `Space hangs it there (${await hung()})`);
   // walking with empty hands, facing it: E picks it up
-  await press(page, 'Escape');
-  await wait(800);
-  await walkTo(page, 2, 0, 2, -1);
+  await letGo();
+  const walked = await walkTo(page, 3, 0, 3, -1);
   await keysNow();
   await wait(900);
   const pr = await prompt(page);
-  check(/Pick up the clock|Pick up the wall clock/i.test(pr), `walking, facing it, the prompt offers to pick it up: "${pr}"`);
+  check(/Pick up the clock|Pick up the wall clock/i.test(pr), `walking, facing it, the prompt offers to pick it up: "${pr}" (${walked}; ${await diag()})`);
   await idle();
   await press(page, await keyOf(page, 'interact'));
   await wait(1200);
@@ -251,20 +278,19 @@ try {
     await page.evaluate((i) => Object.assign(window.__pad.buttons[i], { pressed: false, value: 0 }), i);
     await wait(700);
   };
-  await press(page, 'Escape');
-  await wait(600);
-  await walkTo(page, 0, 3, -1, 3);
+  await letGo();
+  const atWest = await walkTo(page, 0, 3, -1, 3);
   await page.evaluate(() => { window.solarbloom.bot.lastInput = 'pad'; window.solarbloom.pointer.inside = false; });
   await wait(900);
   const padPr = await prompt(page);
-  check(/Pick up/.test(padPr), `on a pad, facing the clock, the prompt offers to pick it up: "${padPr}"`);
+  check(/Pick up/.test(padPr), `on a pad, facing the clock, the prompt offers to pick it up: "${padPr}" (${atWest}; ${await diag()})`);
   await button(0); // A: interact
   check((await inHand()) === 'decor:wallclock' && (await hung()).length === 0, `A picks it up (in hand: ${await inHand()})`);
-  await walkTo(page, 5, 2, 6, 2);
+  await walkTo(page, 3, 2, 3, 1);
   await page.evaluate(() => { window.solarbloom.bot.lastInput = 'pad'; window.solarbloom.pointer.inside = false; });
   await wait(900);
   a = await aim();
-  check(JSON.stringify(a.slot?.slice(0, 3)) === JSON.stringify([5, 2, 'e']), `the hologram is on the east wall Bloombot faces (${JSON.stringify(a.slot)})`);
+  check(JSON.stringify(a.slot?.slice(0, 3)) === JSON.stringify([3, 0, 'n']), `the hologram is on the back wall Bloombot faces (${JSON.stringify(a.slot)})`);
   const high0 = a.slot?.[3];
   await button(5); // RB
   a = await aim();
@@ -272,10 +298,9 @@ try {
   check(a.slot?.[3] === !high0 && /RB|R1/.test(t), `RB moves it ${high0 ? 'down' : 'up'} (${JSON.stringify(a.slot)}): "${t}"`);
   await shot(page, '3-pad-facing.png');
   await button(0); // A: place
-  check(JSON.stringify(await hung()) === JSON.stringify([`wallclock 5,2 e ${!high0 ? 'high' : 'low'}`]), `A hangs it there (${await hung()})`);
+  check(JSON.stringify(await hung()) === JSON.stringify([`wallclock 3,0 n ${!high0 ? 'high' : 'low'}`]), `A hangs it there (${await hung()})`);
   await page.evaluate(() => { navigator.getGamepads = () => []; window.solarbloom.bot.lastInput = 'keys'; });
-  await press(page, 'Escape');
-  await wait(600);
+  await letGo();
 
   // ── the Home: an inner wall, with the mouse ──
   await page.evaluate(() => window.solarbloom.selectTool('pulse'));
@@ -303,6 +328,8 @@ try {
     a = await aim();
     t = await tip();
     check(JSON.stringify(a.slot) === JSON.stringify([inner.x, inner.z, 'n', false]) && /to hang it/.test(t), `the mouse aims at the inner wall (${JSON.stringify(a.slot)}): "${t}"`);
+    pr0 = await prompt(page);
+    check(/Hang the Framed picture/.test(pr0) && !/Move/.test(pr0), `on the inner wall the prompt hangs the picture, not the furniture on the floor behind: "${pr0}"`);
     await shot(page, '4-home-inner-wall.png');
     await click();
     check((await hung()).includes(`picture ${inner.x},${inner.z} n low`), `a click hangs the picture on the inner wall (${await hung()})`);

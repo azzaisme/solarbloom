@@ -3308,6 +3308,7 @@ export class Game {
   private buildPrompt(): PromptModel | undefined {
     const tool = this.hud.currentTool;
     const glyph = this.glyph(this.glyphs.style !== 'keys' ? 'place' : 'pulse');
+    if (this.aimsAtWall(tool)) return this.wallPrompt(glyph);
     const t = this.buildAim().p?.tile;
     const dec = t ? this.cozy.decorOf(t.occupantId) : undefined;
     const decName = dec ? (DECOR_OPTION[dec.kind]?.name ?? 'decoration') : undefined;
@@ -5146,6 +5147,26 @@ export class Game {
     const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang it ${s.high ? 'lower' : 'higher'}`;
     this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${move}</span>`}`);
     return true;
+  }
+
+  /**
+   * #854: the build prompt while a wall is aimed at: "Hang the Wall clock" with "Higher" or "Lower" under it (the turn
+   * buttons move it between the wall's two spots), "Pick up the Pennant" over a piece already there, and with Remove
+   * on, "Take down the Framed picture". The floor under the pointer is behind the wall, so its furniture never counts.
+   */
+  private wallPrompt(glyph: string): PromptModel | undefined {
+    const tool = this.hud.currentTool;
+    const aim = this.wallAim();
+    const kind = this.wallKind(tool);
+    const over = this.wallAimedPiece(aim, !kind);
+    const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
+    if (!kind) return over ? { glyph, text: `Take down the ${name(over.kind)}`, refused: this.wallProblemFar(over) } : undefined;
+    if (!aim?.slot) return { glyph, text: `Hang the ${name(kind)}`, refused: 'Aim at a wall' };
+    if (over && !this.wallProblemFar(over)) return { glyph, text: `Pick up the ${name(over.kind)}` };
+    const s = WALL_PIECE[kind].window ? curtainSlot(this.cozy.wallRoom(), aim.slot) : aim.slot;
+    const why = this.wallProblem(kind, s);
+    const move = WALL_PIECE[kind].window ? undefined : { glyph: this.turnGlyph(), text: s.high ? 'Lower' : 'Higher' };
+    return { glyph, text: `Hang the ${name(kind)}`, refused: why, pulse: move };
   }
 
   /** #854: too far to reach a piece on a wall (or undefined). */
