@@ -79,7 +79,7 @@ body.building #hud #dock { display: none; }
 #buildMenu .bm-stack { position: absolute; left: calc(16px + var(--safe-l)); top: calc(16px + var(--safe-t)); bottom: calc(16px + var(--safe-b)); display: flex; align-items: flex-start; gap: 12px; max-width: calc(100vw / var(--ui-zoom, 1) - 32px - var(--safe-l) - var(--safe-r)); }
 #buildMenu .bm-col { position: relative; box-sizing: border-box; max-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 16px 12px; border-radius: var(--r); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow), var(--inner-glow); }
 #buildMenu .bm-col[hidden] { display: none; }
-#buildMenu .bm-kinds { width: 250px; flex: none; animation: bmIn .18s ease-out; }
+#buildMenu .bm-kinds { width: 284px; flex: none; animation: bmIn .18s ease-out; }
 #buildMenu .bm-groups { width: 230px; flex: none; }
 #buildMenu .bm-pieces { width: 470px; flex: 0 1 auto; min-width: 0; }
 /* the walking HUD's top-left card would peek out between the columns: it steps aside while the menu is open */
@@ -103,7 +103,7 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-ric { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--paper-2); }
 #buildMenu .bm-row.on .bm-ric { background: var(--key-bg); }
 #buildMenu .bm-ric .icon, #buildMenu .bm-ric svg { width: 24px; height: 24px; display: block; }
-#buildMenu .bm-rnm { flex: 1; min-width: 0; }
+#buildMenu .bm-rnm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #buildMenu .bm-arrow { font-size: 24px; font-weight: 900; color: var(--ink-3); }
 #buildMenu .bm-row.on .bm-arrow { color: var(--leaf-ink); }
 /* New: a piece a gift brought, until it is first placed (and the kind and group it is in) */
@@ -170,7 +170,8 @@ body.reduced #buildMenu .bm-col { animation: none; }
 /* a narrow view (the Deck at 125 or 150%): slots and modes give up width, gaps close up */
 @media (max-width: 1100px) {
   #buildbar { gap: 8px; padding: 10px 10px 20px; }
-  #buildMenu .bm-kinds { width: 220px; }
+  #buildMenu .bm-kinds { width: 250px; }
+  #buildMenu .bm-row { gap: 8px; font-size: 16px; }
   #buildMenu .bm-groups { width: 200px; }
   #buildMenu .bm-pieces { width: 400px; }
 }

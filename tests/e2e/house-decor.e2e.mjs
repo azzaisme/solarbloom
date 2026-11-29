@@ -3,7 +3,7 @@
 //  - handing the fountain its first delivery (the real "Give all") wakes it, and after the fountain's moment a gold
 //    toast gives the first decoration, the Flower pot, saying how to put it down with the player's own key;
 //  - the pot is on a free button of the build bar, and the build menu (opened with the player's key) opens on it,
-//    under Decorations, free to place;
+//    the build menu opens right on it, free to place;
 //  - taken into Bloombot's hands, it goes down on green ground by the house (twice: as many as you like);
 //  - the gift is saved: a reload gives nothing again;
 //  - an older garden already past the first step (saved before the gift) gets it once on load, and only once.
@@ -81,7 +81,7 @@ try {
   const giftToast = t.split(' | ').find((x) => /gift for the house/i.test(x)) ?? '';
   const bmKey = await page.evaluate(() => window.solarbloom.hudKey('buildMenu'));
   console.log(`  toast: "${giftToast}"`);
-  check(/Flower pot/.test(giftToast) && /Decorations/.test(giftToast) && /by the house/.test(giftToast), 'the toast says what it is and where to put it');
+  check(/Flower pot/.test(giftToast) && /build menu opens right on it/.test(giftToast) && /by the house/.test(giftToast), 'the toast says what it is and where to put it');
   check(!/[{}]/.test(giftToast) && giftToast.includes(bmKey.replace(/<[^>]*>/g, '').trim() || '§'), `…and names the player’s own key (${bmKey.replace(/<[^>]*>/g, '')}), no {placeholders}`);
   await page.screenshot({ path: `${dir}/gift-toast.png` });
   // after it, once, the house's own hint: it can be mended now

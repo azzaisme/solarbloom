@@ -32,7 +32,7 @@ const check = (ok, what) => {
 const run = (fn, arg) => page.evaluate(fn, arg);
 const settle = (ms = 800) => page.waitForTimeout(ms);
 const shot = async (file) => {
-  await page.screenshot({ path: `${out}/${file}` });
+  await page.screenshot({ path: `${out}/${file}`, timeout: 120_000 }); // software GL on a busy machine can be slow to hand over a frame
   console.log('shot', file);
 };
 const isOpen = () => run(() => !!document.querySelector('#buildMenu.open'));
@@ -140,6 +140,18 @@ try {
   check((await run(() => window.solarbloom.sim.paths.count('road'))) === 1, 'a click on the ground lays one square of road');
   await shot('3-road-in-hand.png');
 
+  // 3b. The first decoration may arrive while the road goes down (#852): the menu opens on that gift once, then
+  // goes back to opening on what is in hand.
+  const early = await run(() => window.solarbloom.hud.buildMenu.next ?? null);
+  if (early) {
+    await page.keyboard.press('KeyQ');
+    await page.waitForSelector('#buildMenu.open');
+    await settle(500);
+    check((await focused()) === early, `a gift that came while building opens the menu once, on itself (${early})`);
+    await run(() => window.solarbloom.doAction('buildMenu'));
+    await settle(400);
+  }
+
   // 4. Q again opens the menu on the piece in hand; Esc steps back a level, then shuts it.
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open');
@@ -151,6 +163,7 @@ try {
   check(!(await isOpen()), 'Esc again shuts the menu');
 
   // 5. The keyboard all the way: down the kinds to Decorations, into its groups, down to Plants, into its pieces.
+  await run(() => window.solarbloom.sim.crafting.giveDecor('pot')); // a pot made, so Plants has one to take
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open');
   await settle(500);
@@ -175,7 +188,7 @@ try {
   await settle(400);
 
   // 6. A gift: the menu opens on it, in its own group, marked New, until it is placed once.
-  await run(() => window.solarbloom.offerDecor('decor:flowerbed'));
+  await run(() => { const g = window.solarbloom; g.sim.crafting.giveDecor('flowerbed'); g.offerDecor('decor:flowerbed'); }); // as a gift comes: made, then offered
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open');
   await settle(600);
@@ -188,6 +201,7 @@ try {
   check(gift.at === 'decor:flowerbed' && gift.group === 'plants', `a gift opens the menu on itself, under Plants (${gift.at}, ${gift.group})`);
   check(gift.pieceNew && gift.kindNew, 'marked New, and so is Decorations');
   await shot('5-gift-new.png');
+  check(await isOpen(), 'still open while its picture is taken');
   await press('Enter');
   await settle(600);
   await placeAt(home.x + 3, home.z);
