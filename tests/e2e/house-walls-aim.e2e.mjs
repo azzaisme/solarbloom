@@ -172,9 +172,10 @@ try {
   check(stillMade === undefined, `taken down, it is still made and can go up again (${stillMade})`);
 
   // Remove, Q: picks it up to move it
-  await page.evaluate(() => window.solarbloom.cozy.hang('wallclock', { roofId: 'house', x: 4, z: 0, side: 'n', high: true }));
+  const clockUp = await page.evaluate(() => window.solarbloom.cozy.hang('wallclock', { roofId: 'house', x: 3, z: 0, side: 'n', high: true }));
+  check(clockUp === undefined, `a wall clock hangs high on the back wall, between the windows (${clockUp ?? 'hung'})`);
   await wait(800);
-  await pointAtWall(4, 0, 'n', 1.75);
+  await pointAtWall(3, 0, 'n', 1.75);
   await idle();
   await press(page, await keyOf(page, 'interact'));
   await wait(1200);
