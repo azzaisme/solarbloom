@@ -119,7 +119,7 @@ export const SHOTS = [
       for (const a of st.areas) {
         if (a.open || a.d > r + 2) continue;
         a.open = true;
-        s.state.areas[a.id] = { ...(s.state.areas[a.id] ?? {}), fog: 'cleared', revealedAt: s.state.areas[a.id]?.revealedAt ?? s.time, clearedAt: s.time };
+        s.state.areas[a.id] = { ...(s.state.areas[a.id] ?? {}), fog: 'thinning', revealedAt: 0 }; // (the state the park itself starts in: no grey sheet over it)
         g.chunks.markArea(a.id, true);
         g.hedgeLine?.sync?.();
       }
@@ -128,7 +128,7 @@ export const SHOTS = [
         T.grown(t);
         g.chunks.markTile(t);
       }
-      T.move(i, n, { x: 8.5, z: 10, yaw: -12, zoom: 1.0, tilt: -2 }, { x: 8.5, z: 8, yaw: 16, zoom: 0.52, tilt: -8 });
+      T.move(i, n, { x: 8.5, z: 10, yaw: -12, zoom: 1.0, tilt: -2 }, { x: 8.5, z: 8, yaw: 18, zoom: 0.6, tilt: -10 });
     }`,
     after: `T.time(0.5); g.chunks.markAll(); await T.settle(20); T.bot(9.5, 10.5, 0);`,
   },
