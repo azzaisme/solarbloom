@@ -117,7 +117,8 @@ try {
   const ground = await run(() => ({
     tools: [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool),
     slid: document.querySelector('#bmPieces').classList.contains('slide'),
-    right: document.querySelector('#bmPieces').getBoundingClientRect().left > document.querySelector('#buildMenu .bm-kinds').getBoundingClientRect().right,
+    // where they sit once laid out (offsets: the slide-in animation's transform aside)
+    right: document.querySelector('#bmPieces').offsetLeft >= document.querySelector('#buildMenu .bm-kinds').offsetLeft + document.querySelector('#buildMenu .bm-kinds').offsetWidth,
     groups: !document.querySelector('#bmGroups').hidden,
   }));
   check(JSON.stringify(ground.tools) === JSON.stringify(['footpath', 'road', 'grass']), `Ground's pieces slide in: ${ground.tools.join(', ')}`);

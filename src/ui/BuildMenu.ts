@@ -84,7 +84,8 @@ export class BuildMenu extends HudPart {
     el.addEventListener('click', (e) => this.click(e));
     // moving onto a kind or a group opens it beside; onto a piece shows it
     el.addEventListener('focusin', (e) => this.hover(e.target as HTMLElement));
-    el.addEventListener('pointerover', (e) => {
+    // (a pointer that really moves: tiles redrawn under a still pointer don't steal the keyboard's or the pad's choice)
+    el.addEventListener('pointermove', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
       if (t) this.hover(t);
     });
@@ -121,6 +122,8 @@ export class BuildMenu extends HudPart {
     this.next = undefined;
     this.el.hidden = false;
     this.el.classList.add('open');
+    document.body.classList.add('build-menu-open');
+    this.groups.hidden = this.pieces.hidden = true; // the levels beside the kinds slide in as it opens
     this.say('');
     this.show(at.kind, at.group, at.sel as Tool | undefined, true);
     this.focus(at.focus);
@@ -130,6 +133,7 @@ export class BuildMenu extends HudPart {
     if (!this.isOpen) return;
     this.el.hidden = true;
     this.el.classList.remove('open');
+    document.body.classList.remove('build-menu-open');
     const a = document.activeElement as HTMLElement | null;
     if (a && this.el.contains(a)) a.blur(); // a shut menu keeps no focus: A and Space go back to the game
   }
@@ -277,6 +281,7 @@ export class BuildMenu extends HudPart {
 
   private renderGroups(slid: boolean) {
     const open = this.kind === 'decorations';
+    const was = !this.groups.hidden;
     this.groups.hidden = !open;
     if (!open) return;
     const fresh = (g: DecorGroupId) => levelItems(this.items, 'decorations', g).filter((i) => this.isNew(i.tool)).length;
@@ -286,12 +291,13 @@ export class BuildMenu extends HudPart {
         .map((g) => this.row('data-group', g.id, g.label, ICONS[g.icon], g.id === this.group, fresh(g.id)))
         .join('') +
       `</div>`;
-    if (slid && !this.group) this.slideIn(this.groups);
+    if (slid && !was) this.slideIn(this.groups); // a level slides in as it appears, not each time it changes
   }
 
   private renderPieces(slid: boolean) {
     const kind = BUILD_TABS.find((k) => k.id === this.kind);
     const open = !!kind && (this.kind !== 'decorations' || !!this.group);
+    const was = !this.pieces.hidden;
     this.pieces.hidden = !open;
     if (!open || !kind) return;
     const list = levelItems(this.items, kind.id, this.group);
@@ -310,10 +316,10 @@ export class BuildMenu extends HudPart {
     this.pieces.setAttribute('aria-label', title);
     this.pieces.innerHTML = `<h3 class="bm-h">${esc(title)}</h3><div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>`;
     this.renderDetail();
-    if (slid) this.slideIn(this.pieces);
+    if (slid && !was) this.slideIn(this.pieces);
   }
 
-  /** A level just opened comes in from its left (none with reduced motion: the CSS turns the animation off). */
+  /** A level that just appeared comes in from its left (none with reduced motion: the CSS turns the animation off). */
   private slideIn(col: HTMLElement) {
     col.classList.remove('slide');
     void col.offsetWidth; // restart the animation

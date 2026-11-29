@@ -8,8 +8,9 @@
 //     "How should the days go?" (#tYes: the game's own day, #tAlt: follow my clock). `?title=1` skips the splash.
 //   - The game is ready once `window.solarbloom.bot` exists and `#loading` has the class `gone`.
 //
-// The build menu (src/ui/BuildMenu.ts) is `#buildMenu`, a sheet opened with Q / pad Y (class `open` while open),
-// with tabs (`[role=tab]`, Q / E, LB / RB) and cells `[data-tool="<type>"]`. While building, the build dock is
+// The build menu (src/ui/BuildMenu.ts) is `#buildMenu`, opened with Q / pad Y (class `open` while open): levels from
+// the left, the kinds `[data-kind]` (Q / E, LB / RB step through them), Decorations' groups `[data-group]`, and the
+// pieces `[data-tool="<type>"]` of the kind or group open. While building, the build dock is
 // `#buildbar` (src/ui/Hotbar.ts BuildBar) with `#buildStop`; the shortcut dock is `#dock` (src/ui/Dock.ts).
 
 /** The parts of the calm walking HUD (old-city rules): plain walking may show these and nothing else. */
