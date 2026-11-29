@@ -5053,13 +5053,17 @@ export class Game {
     return { side, line, along, high: s.high, inner: k === 'inner', bottom: def?.window ? wallSpan(r, kind, s)?.y0 : undefined };
   }
 
-  /** #854: the piece hung where a wall is aimed at (either spot when only one holds a piece), if any. */
-  private wallAimedPiece(aim = this.wallAim()): WallPiece | undefined {
+  /**
+   * #854: the piece hung where a wall is aimed at, if any. `either`: the piece at the other spot of that stretch too
+   * when this spot is empty (Remove and Pick up reach whichever is there); with a piece in hand only the spot aimed
+   * at counts, so a second piece can go above or below the first.
+   */
+  private wallAimedPiece(aim = this.wallAim(), either = true): WallPiece | undefined {
     const s = aim?.slot;
     if (!s) return undefined;
     const r = this.cozy.wallRoom();
     const pieces = this.cozy.wallPieces();
-    return pieceOver(r, pieces, s) ?? pieceOver(r, pieces, { ...s, high: !s.high });
+    return pieceOver(r, pieces, s) ?? (either ? pieceOver(r, pieces, { ...s, high: !s.high }) : undefined);
   }
 
   /** #854: the wall piece Bloombot faces, walking (the wall of its own square, the way it faces), if any. */
@@ -5101,7 +5105,7 @@ export class Game {
     this.overlays.hideRadius();
     this.overlays.hideFrame();
     const r = this.cozy.wallRoom();
-    const over = this.wallAimedPiece(aim);
+    const over = this.wallAimedPiece(aim, !kind);
     const E = this.press('E', true);
     const Q = this.press('Q', true);
     const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
@@ -5163,7 +5167,7 @@ export class Game {
     if (!this.building() || !this.aimsAtWall(tool)) return false;
     const aim = this.wallAim()!;
     const kind = this.wallKind(tool);
-    const over = this.wallAimedPiece(aim);
+    const over = this.wallAimedPiece(aim, !kind);
     if (over && (tool === 'remove' || kind)) {
       const far = this.wallProblemFar(over);
       if (far) {

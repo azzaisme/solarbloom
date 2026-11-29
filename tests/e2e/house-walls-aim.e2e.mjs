@@ -113,6 +113,17 @@ try {
   await click();
   check(JSON.stringify(await hung()) === JSON.stringify(['picture 3,0 n low']), `a click hangs the picture there (${await hung()})`);
   check((await inHand()) === 'decor:picture', 'and it stays in hand for the next one');
+  // a second piece above the first: aimed at the empty high spot over the picture, it hangs there
+  await page.evaluate(() => window.solarbloom.selectTool('decor:pennant'));
+  await wait(800);
+  await pointAtWall(3, 0, 'n', 1.85);
+  t = await tip();
+  check(/to hang it/.test(t) && !/pick it up/.test(t), `the pennant aimed at the high spot above the picture: "${t}"`);
+  await click();
+  check(JSON.stringify(await hung()) === JSON.stringify(['pennant 3,0 n high', 'picture 3,0 n low']), `a click hangs it above the picture (${await hung()})`);
+  await shot(page, '1-two-heights.png');
+  await page.evaluate(() => window.solarbloom.cozy.takeDown('house|3|0|n|1'));
+  await wait(600);
 
   // where it can't go: red, with the reason, and a click hangs nothing
   await page.evaluate(() => window.solarbloom.selectTool('decor:pennant'));
