@@ -172,7 +172,8 @@ export const SHOTS = [
     // the park from one place through the year: the cut lands on the beat, the camera keeps drifting
     id: `i${k + 1}-${name}`,
     beats: 2,
-    card: { text, tag: true },
+    // (one label runs over a pair of shots, so it doesn't blink at the cut)
+    ...(k === 1 || k === 3 ? {} : { card: { text, tag: true, to: k === 4 ? 2 : 4 } }),
     setup: `T.bot(8.5, 11.5, 0); T.quiet(); ${how} await T.settle(10);`,
     each: `(i, n) => T.move(i + ${k} * n, 5 * n, { x: 8.5, z: 8.6, yaw: 12, zoom: 1.3, tilt: -3 }, { x: 8.5, z: 8.6, yaw: -6, zoom: 1.5, tilt: -4 }, false)`,
   })),
