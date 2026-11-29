@@ -408,8 +408,8 @@ export class Game {
   private photoShot!: PhotoShot;
   private photoAlbum!: PhotoAlbum;
   private photoPicture?: HTMLCanvasElement;
-  /** E19 (#245): plot choices and unlocks (cosmetic; never read by the sim) */
-  private cozy!: Cozy;
+  /** E19 (#245): plot choices and unlocks (cosmetic; never read by the sim). #843: open to the dev tools (sbDev.hang). */
+  cozy!: Cozy;
   /** E19.1.2: the plot the picker is open for, and the option it's previewing there */
   private pickerPlot?: PlotSpot;
   private plotPreview?: { id: string; option: string };
@@ -597,7 +597,7 @@ export class Game {
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
     this.outsideRadio = buildRadio(this.scene.world, (x, z) => this.groundY(x, z));
     // #782: the house's inside (drawn high over the park, shown while Bloombot is in it)
-    this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length);
+    this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length, () => this.cozy.wallPieces(), (id) => this.cozy.photo(id));
     this.tileFx = new TileFx(this.sim, this.scene.world, this.app.graphicsDevice);
     this.machines.onWisp = (_m, at) => this.vfx.burst(at, 1, { up: 0.5, speed: 0.12, size: 0.035, life: 1.3, gravity: 0 }); // Phase 5 E16: running machines only
     this.machines.onActivated = (_m, at) => {

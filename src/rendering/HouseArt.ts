@@ -1,4 +1,4 @@
-import { furnitureBase, HOUSE_INSIDE, houseRugs, houseWallBetween, type HouseFurniture, type HouseRoom, type HouseWall } from '../data/oldcity';
+import { furnitureBase, HOUSE_INSIDE, houseRugs, houseWallBetween, houseWallLamps, windowSpots, type HouseFurniture, type HouseRoom, type HouseWall } from '../data/oldcity';
 import { PALETTE } from './Palette';
 import type { HouseTexName } from './HouseTex';
 import type { VPrim } from './Shapes';
@@ -29,6 +29,8 @@ export interface HouseSpot {
   size: number;
   door: [number, number];
 }
+
+export { windowSpots };
 
 const H = PALETTE.house;
 const FLOWERS = PALETTE.flower;
@@ -548,9 +550,7 @@ export function drawRoom(b: HouseSink, p: RoomPlan) {
   }
   // a lamp on the back wall, warm (the room's light, HouseInterior, hangs unseen over the rug); #861: one in each room,
   // the main room's moved out of the kitchen's corner once there is a kitchen
-  const lamps: [number, number][] = [[p.rooms.some((r) => r.id === 'kitchen') ? 4.6 : 0.6, 0.05]];
-  for (const r of p.rooms.slice(1)) lamps.push([r.x + r.w - 0.5, r.z + 0.05]);
-  for (const [lx, lz] of lamps) {
+  for (const [lx, lz] of houseWallLamps(p.rooms)) {
     tbox(b, 'wood', H.beam, [ox + lx, y + 1.75, oz + lz], [0.12, 0.2, 0.08]);
     b.add('sphere', H.lamp, [ox + lx, y + 1.9, oz + lz + 0.07], 0.1, 1);
   }
@@ -624,9 +624,6 @@ export function pieceSpot(f: HouseFurniture, lx: number, lz: number): [number, n
   return [f.x + f.w / 2 + dx, f.z + f.d / 2 + dz];
 }
 
-/** #861: the pieces too tall for a window above them (a window there is left out). */
-const TALL = new Set<string>(['shelf', 'fireplace']);
-
 /** One window on a wall's inner face: the north wall (`axis` 'z', facing south) or a side wall (facing `inward`). */
 function roomWindow(b: HouseSink, axis: 'z' | 'x', x: number, y: number, z: number, inward: number) {
   if (axis === 'z') {
@@ -640,39 +637,6 @@ function roomWindow(b: HouseSink, axis: 'z' | 'x', x: number, y: number, z: numb
   b.add('box', H.glass, [x + inward * 0.04, y + 1.3, z], [0.02, 0.58, 0.68], 0.6);
   b.add('box', H.trim, [x + inward * 0.05, y + 1.3, z], [0.02, 0.58, 0.03]);
   b.add('box', H.trim, [x + inward * 0.07, y + 0.93, z], [0.12, 0.04, 0.88]);
-}
-
-/**
- * #861: the room's windows, more as it widens. Along the back wall each room's stretch has its own (one every three
- * squares or so), none behind the radio; from the Cottage on, the side walls have them too (one every four squares),
- * clear of where an inner wall meets them and of anything tall against them. `along` is in cells along the wall.
- */
-export function windowSpots(p: Pick<RoomPlan, 'room' | 'level' | 'furniture' | 'walls'>): { axis: 'z' | 'x'; at: number; along: number }[] {
-  const R = p.room;
-  const out: { axis: 'z' | 'x'; at: number; along: number }[] = [];
-  const cuts = [0, ...p.walls.filter((w) => w.axis === 'z' && w.from === 0).map((w) => w.at), R].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < cuts.length; i++) {
-    const [a, c] = [cuts[i], cuts[i + 1]];
-    const n = Math.max(1, Math.floor((c - a) / 3));
-    for (let k = 0; k < n; k++) {
-      const wx = a + ((c - a) * (k + 0.5)) / n;
-      if (p.furniture.some((f) => f.z === 0 && wx >= f.x - 0.2 && wx <= f.x + f.w + 0.2 && (f.id === 'radio' || TALL.has(f.id)))) continue;
-      out.push({ axis: 'z', at: 0, along: wx });
-    }
-  }
-  if (p.level < 2) return out;
-  for (const side of [0, R]) {
-    const n = Math.floor(R / 4);
-    const joins = p.walls.filter((w) => w.axis === 'x' && (side === 0 ? w.from === 0 : w.to === R)).map((w) => w.at);
-    const col = side === 0 ? 0 : R - 1;
-    for (let k = 0; k < n; k++) {
-      const wz = (R * (k + 0.5)) / n;
-      if (joins.some((j) => Math.abs(j - wz) < 0.6)) continue;
-      if (p.furniture.some((f) => TALL.has(f.id) && col >= f.x && col < f.x + f.w && wz >= f.z - 0.2 && wz <= f.z + f.d + 0.2)) continue;
-      out.push({ axis: 'x', at: side, along: wz });
-    }
-  }
-  return out;
 }
 
 /**

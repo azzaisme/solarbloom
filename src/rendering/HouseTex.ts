@@ -14,17 +14,18 @@ import { lin } from './ChunkRenderer';
  * Each texture is one mesh per room (boxes with UVs, the vertex colour the tint), drawn with its own material.
  */
 
-export type HouseTexName = 'wood' | 'weave' | 'coir' | 'cloth' | 'tiles' | 'brick' | 'hearth';
-export const HOUSE_TEXTURES: HouseTexName[] = ['wood', 'weave', 'coir', 'cloth', 'tiles', 'brick', 'hearth'];
+export type HouseTexName = 'wood' | 'weave' | 'coir' | 'cloth' | 'tiles' | 'brick' | 'hearth' | 'linen';
+/** #843: `linen`, the curtains' cloth */
+export const HOUSE_TEXTURES: HouseTexName[] = ['wood', 'weave', 'coir', 'cloth', 'tiles', 'brick', 'hearth', 'linen'];
 
 /** World metres one copy of each tile covers. */
-export const HOUSE_TEX_METRES: Record<HouseTexName, number> = { wood: 0.9, weave: 1.6, coir: 1.0, cloth: 0.5, tiles: 0.6, brick: 1.0, hearth: 1.2 };
+export const HOUSE_TEX_METRES: Record<HouseTexName, number> = { wood: 0.9, weave: 1.6, coir: 1.0, cloth: 0.5, tiles: 0.6, brick: 1.0, hearth: 1.2, linen: 0.45 };
 
 /**
  * Each tile's mean brightness (sRGB, measured from the PNGs): the material lifts the tint by its inverse, so a
  * textured piece averages out at its palette colour rather than a shade darker.
  */
-export const HOUSE_TEX_MEAN: Record<HouseTexName, number> = { wood: 0.846, weave: 0.893, coir: 0.802, cloth: 0.807, tiles: 0.885, brick: 0.812, hearth: 0.862 };
+export const HOUSE_TEX_MEAN: Record<HouseTexName, number> = { wood: 0.846, weave: 0.893, coir: 0.802, cloth: 0.807, tiles: 0.885, brick: 0.812, hearth: 0.862, linen: 0.888 };
 
 const FILES = import.meta.glob('../../assets/raw/textures/house/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
