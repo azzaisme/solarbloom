@@ -105,13 +105,22 @@ export const SHOTS = [
     setup: `T.noGuides(); T.quiet();`,
     each: `(i, n, st) => {
       if (!st.tiles) {
-        // the park's neighbours and theirs, nearest first
+        // every district within four chunks of the park, nearest first. A district still in the fog has no tiles
+        // to restore, so each is opened for a moment to list them, then put back until the green reaches it
         const ids = new Set();
-        for (const a of s.areas.info('park').neighbours) { ids.add(a); for (const b of s.areas.info(a).neighbours) ids.add(b); }
-        ids.delete('park');
-        st.areas = [...ids].map((id) => ({ id, tiles: T.tiles(id) })).filter((a) => a.tiles.length);
+        for (let cx = -4; cx <= 4; cx++) for (let cz = -4; cz <= 4; cz++) ids.add(s.areas.map.areaOfChunk(cx, cz));
+        for (const id of [undefined, 'park', 'sea']) ids.delete(id);
+        st.areas = [...ids].filter((id) => !id.startsWith('out_')).map((id) => {
+          const was = s.state.areas[id];
+          s.state.areas[id] = { fog: 'thinning', revealedAt: 0 };
+          const tiles = T.tiles(id);
+          if (was) s.state.areas[id] = was; else delete s.state.areas[id];
+          return { id, tiles };
+        }).filter((a) => a.tiles.length);
         for (const a of st.areas) a.d = Math.min(...a.tiles.map((t) => Math.hypot(t.x - 8, t.z - 8)));
+        for (const a of st.areas) a.far = Math.min(64, Math.max(...a.tiles.map((t) => Math.hypot(t.x - 8, t.z - 8))));
         st.tiles = st.areas.flatMap((a) => a.tiles).map((t) => ({ t, d: Math.hypot(t.x - 8, t.z - 8) })).filter((o) => o.d <= 64).sort((a, b) => a.d - b.d);
+        g.chunks.budget = 400; g.chunks.budgetMs = 1e6; // the recording is not in real time: every changed chunk is rebuilt each frame
         st.k = 0;
       }
       const r = 9 + 56 * Math.min(1, i / (n * 0.75));
@@ -119,9 +128,18 @@ export const SHOTS = [
       for (const a of st.areas) {
         if (a.open || a.d > r + 2) continue;
         a.open = true;
-        s.state.areas[a.id] = { ...(s.state.areas[a.id] ?? {}), fog: 'thinning', revealedAt: 0 }; // (the state the park itself starts in: no grey sheet over it)
-        g.chunks.markArea(a.id, true);
+        s.state.areas[a.id] = { ...(s.state.areas[a.id] ?? {}), fog: 'thinning', revealedAt: 0, sealed: undefined }; // (the state the park itself starts in: no grey sheet over it)
+        g.chunks.markArea(a.id);
         g.hedgeLine?.sync?.();
+      }
+      // and once the green has crossed all of it the district is whole again: its buildings and its landmark wake
+      for (const a of st.areas) {
+        if (!a.open || a.whole || a.far > r) continue;
+        a.whole = true;
+        s.state.areas[a.id] = { ...s.state.areas[a.id], fog: 'cleared', clearedAt: s.time };
+        const lm = s.areas.landmark(a.id);
+        if (lm) g.machines.setLandmarkState(lm.id, 'awake', true);
+        g.chunks.markArea(a.id);
       }
       while (st.k < st.tiles.length && st.tiles[st.k].d <= r) {
         const t = st.tiles[st.k++].t;
@@ -130,7 +148,7 @@ export const SHOTS = [
       }
       T.move(i, n, { x: 8.5, z: 10, yaw: -12, zoom: 1.0, tilt: -2 }, { x: 8.5, z: 8, yaw: 18, zoom: 0.6, tilt: -10 });
     }`,
-    after: `T.time(0.5); g.chunks.markAll(); await T.settle(20); T.bot(9.5, 10.5, 0);`,
+    after: `g.chunks.budget = 4; g.chunks.budgetMs = 6; T.time(0.5); g.chunks.markAll(); await T.settle(20); T.bot(9.5, 10.5, 0);`,
   },
   {
     // build mode from above: a footpath dragged round a corner, squares showing green before it is laid
@@ -138,7 +156,9 @@ export const SHOTS = [
     beats: 4,
     hud: true,
     card: { text: 'Build', tag: true },
-    setup: `T.time(0.42); T.free(); T.bot(8.5, 24.5, Math.PI); g.selectTool('footpath'); await T.pass(3);`,
+    // (the meadow south of the park is mown to plain lawn where the path goes, so the paving shows as it is laid)
+    setup: `for (let x = 2; x <= 14; x++) for (let z = 20; z <= 26; z++) { const t = s.grid.get('g', x, z); if (t && t.ground === 'restored') { t.bloom = 0; s.grid.touch(t); g.chunks.markTile(t); } }
+      T.time(0.42); T.free(); T.bot(8.5, 24.5, Math.PI); g.selectTool('footpath'); await T.settle(3);`,
     cues: drag([[4, 22], [12, 22], [12, 24]], 6, 62),
     after: `g.selectTool('pulse'); await T.pass(2);`,
   },
