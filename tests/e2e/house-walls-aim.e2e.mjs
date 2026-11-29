@@ -278,6 +278,8 @@ try {
   await wait(600);
 
   // ── the Home: an inner wall, with the mouse ──
+  await page.evaluate(() => window.solarbloom.selectTool('pulse'));
+  await wait(600);
   await grow(page, 4);
   const inner = await page.evaluate(() => {
     const g = window.solarbloom;

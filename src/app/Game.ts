@@ -3072,7 +3072,10 @@ export class Game {
     const wp = this.building() ? this.wallAimedPiece() : this.wallPieceFaced();
     if (wp && !this.wallProblemFar(wp)) {
       const nm = DECOR_OPTION[wp.kind]?.name.toLowerCase() ?? 'piece';
-      out.push({ kind: 'decoration', id: `wall:${wp.key}`, verb: 'Pick up', name: `the ${nm}`, distance: 0.4, at: front, run: () => this.botAnim(this.pickUpWall(wp)) });
+      const c: (typeof out)[number] = { kind: 'decoration', id: `wall:${wp.key}`, verb: 'Pick up', name: `the ${nm}`, distance: 0.4, at: front, run: () => this.botAnim(this.pickUpWall(wp)) };
+      // building, the piece aimed at on the wall is the one target (the floor under the pointer is behind it)
+      if (this.building()) return [c];
+      out.push(c);
     }
     const aim = this.building() ? this.buildAim() : undefined;
     const p = aim ? aim.p : this.frontPick();
