@@ -80,6 +80,7 @@ export const SHOTS = [
     each: `(i, n, st) => {
       if (!st.tiles) {
         st.at = { x: g.bot.pose.x, z: g.bot.pose.z };
+        g.chunks.budget = 400; g.chunks.budgetMs = 1e6; // not real time: every changed chunk is rebuilt each frame, so the green keeps up with the wave
         st.tiles = T.tiles('park').map((t) => ({ t, d: Math.hypot(t.x + 0.5 - st.at.x, t.z + 0.5 - st.at.z) })).sort((a, b) => a.d - b.d);
         st.k = 0;
       }
