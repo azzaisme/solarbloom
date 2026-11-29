@@ -33,7 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
-import { HOUSE, HOUSE_GROWTH, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -115,8 +115,9 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, Hud, laidTool, machineTool, type Settings, type Tool } from '../ui/Hud';
+import { decorType, furnitureType, Hud, laidTool, machineTool, type Settings, type Tool } from '../ui/Hud';
 import { dragCells, type Cell } from '../core/BuildShape';
+import { dragsAsRun } from './BuildDrag';
 import type { LaidKind } from '../core/types';
 import { LAID_A, LAID_NAME } from '../gameplay/LaidPaths';
 import { BOT } from '../gameplay/Walker';
@@ -170,7 +171,7 @@ import { buildRadio } from '../rendering/HouseRadio';
 import { downloadBlob, downloadCanvas, PhotoBar, pictureCanvas, pictureName } from '../ui/PhotoBar';
 import { PhotoShot } from '../ui/PhotoShot';
 import { ALBUM, albumStore, encodeJpeg, PhotoAlbum, shrinkBlob } from './PhotoAlbum';
-import { actionGlyph, GlyphTracker, padName, type PadStyle } from '../ui/Glyphs';
+import { actionGlyph, actionGlyphs, GlyphTracker, padName, type PadStyle } from '../ui/Glyphs';
 import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
@@ -519,6 +520,7 @@ export class Game {
       this.waterLife = new WaterLife(this.app.graphicsDevice, life, water.id);
     }
     this.cozy = new Cozy(this.sim);
+    this.houseBack = this.cozy.settleHouse(); // #860 / #862: a save from before the rooms: nothing left in furniture, across a wall or in the way (said once on screen)
     this.chunks.plots = { look: (p) => this.plotLook(p), growth: (p) => this.plotGrowth(p) };
     this.chunks.decor = { inChunk: (cx, cz) => this.decorInChunk(cx, cz) }; // E19.2
     this.chainSummary = new ChainSummary(this.sim);
@@ -1438,17 +1440,34 @@ export class Game {
     const front = s.grid.get(h.layerId, f.x, f.z);
     const out: InteractTarget[] = [];
     if (f.x === dx && (f.z === dz || f.z === dz + 1)) out.push({ kind: 'door', id: 'house:exit', verb: 'Go outside', name: '', distance: fd, at: front, run: () => this.exitHouse() });
-    const piece = h.furnitureAt(f.x, f.z);
+    // #860: nothing is used through a wall (the kitchen's stove from the main room's side of it)
+    const b = this.bot!.pose;
+    const piece = h.connected(Math.floor(b.x), Math.floor(b.z), f.x, f.z) ? h.furnitureAt(f.x, f.z) : undefined;
     if (!piece) return out;
     const frame = { roofId: h.layerId, x: piece.x, z: piece.z, size: Math.max(piece.w, piece.d) };
     const add = (t: Omit<InteractTarget, 'distance' | 'at' | 'frame'>) => out.push({ ...t, distance: fd, at: front, frame });
     if (piece.id === 'bed')
       add({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', refused: s.clock.canSleep() ? undefined : 'The bed is for the night: come back at dusk', run: () => this.sleep() });
-    else if (piece.id === 'radio') add({ kind: 'door', id: 'house:radio', verb: piece.verb, name: piece.name, run: () => this.listenToRadio() });
-    else if (piece.id === 'chest') add({ kind: 'storage', id: 'house:chest', verb: piece.verb, name: piece.name, run: () => this.oc?.openStorage('The chest in the house') });
-    else if (piece.id === 'shelf') add({ kind: 'door', id: 'house:shelf', verb: piece.verb, name: piece.name, run: () => this.lookAtShelf() });
-    else add({ kind: 'door', id: 'house:desk', verb: piece.verb, name: 'your journal', run: () => this.readAtDesk() });
+    else if (piece.id === 'radio') add({ kind: 'door', id: 'house:radio', verb: piece.verb!, name: piece.name, run: () => this.listenToRadio() });
+    else if (piece.id === 'chest') add({ kind: 'storage', id: 'house:chest', verb: piece.verb!, name: piece.name, run: () => this.oc?.openStorage('The chest in the house') });
+    else if (piece.id === 'shelf') add({ kind: 'door', id: 'house:shelf', verb: piece.verb!, name: piece.name, run: () => this.lookAtShelf() });
+    else if (piece.id === 'desk') add({ kind: 'door', id: 'house:desk', verb: piece.verb!, name: 'your journal', run: () => this.readJournal() });
+    // #858 / #874: the stove opens cooking; the kitchen counter and the table are there to look at
+    else if (piece.id === 'stove') add({ kind: 'door', id: 'house:stove', verb: piece.verb!, name: piece.name, run: () => this.oc?.stove() });
+    // #859: the Home's fire to sit by (Charge comes back quicker), and the reading nook, where the found pages are read again
+    else if (piece.id === 'fireplace') add({ kind: 'bench', id: 'house:fire', verb: piece.verb!, name: piece.name, run: () => this.resting?.sitByFire(piece) });
+    else if (piece.id === 'nook') add({ kind: 'door', id: 'house:nook', verb: piece.verb!, name: piece.name, run: () => this.readJournal() });
     return out;
+  }
+
+  /** #862: decorations taken out of the house when its rooms changed, waiting for the screen to say so */
+  private houseBack: Decoration[] = [];
+
+  /** #862: says which decorations went back to the build menu (none: nothing to say). */
+  private handBack(back: Decoration[]) {
+    if (!back.length) return;
+    const names = back.map((d) => DECOR_OPTION[d.kind]?.name ?? d.kind);
+    this.hud.toast(WORDS.house.handedBack(names), '', 6);
   }
 
   /** #782: the keepsakes standing on the shelf (the ones the Keepers have given). */
@@ -1463,7 +1482,7 @@ export class Game {
     this.hud.toast(ks.length ? `🏺 The keepsake shelf<small>${ks.join(', ')}. Each one from a friend.</small>` : '🏺 The keepsake shelf<small>Empty for now. When a Keeper gives you a keepsake, it will stand here.</small>', '', 5);
   }
 
-  private readAtDesk() {
+  private readJournal() {
     this.hud.backpack.open('journal');
     this.syncPanelPause();
   }
@@ -1477,7 +1496,7 @@ export class Game {
   private updateHouse() {
     const inside = !!this.bot && this.sim.house.isInside(this.bot.pose.roofId);
     if (inside && !this.camera.isIndoors) this.camera.indoors(true); // a game saved inside comes back inside
-    this.houseInside.update(inside);
+    this.houseInside.update(inside, inside ? { bot: this.bot!.pose, cam: this.camera.entity.getPosition() } : undefined);
     if (this.outsideRadio) this.outsideRadio.enabled = !this.sim.house.hasInside();
   }
 
@@ -1489,7 +1508,7 @@ export class Game {
     const b = this.bot;
     const h = this.sim.house;
     if (!b || !h.hasInside() || this.cinematic) return;
-    this.cozy.clearCells(h.sync());
+    this.handBack(this.cozy.settleHouse());
     const [dx, dz] = h.doorInside();
     this.outsideView = this.camera.snapshot();
     b.teleport(h.layerId, dx + 0.5, dz - 0.5);
@@ -2649,7 +2668,7 @@ export class Game {
 
   /** Is what's in hand something that turns (a decoration)? */
   private turnable(): boolean {
-    return !!this.bot && !!decorType(this.hud.currentTool);
+    return !!this.bot && (!!decorType(this.hud.currentTool) || !!furnitureType(this.hud.currentTool)); // #875: and a piece of furniture being moved
   }
 
   /** E19.2: a quarter turn of the decoration in hand (wheel, + / -, or the pad's bumpers). */
@@ -2752,6 +2771,9 @@ export class Game {
   private botAct() {
     if (!this.bot || this.cinematic || this.paused || this.hud.modalOpen || this.bot.visuals.busy === 'assemble') return;
     if (this.oc && !this.building() && this.oc.pulse(this.bot.front())) return; // E21.8: a pulse stirs a sleeping Keeper
+    // #875: in the house, Pulse at a piece of furniture picks it up to move it
+    const piece = !this.building() ? this.pieceInFront() : undefined;
+    if (piece && this.sim.house.movable(piece)) return this.pickUpFurniture(piece);
     const aim = this.building() ? this.buildAim() : undefined; // E19.2: build mode acts where the hologram is
     const p = aim ? aim.p : this.frontPick();
     if (!p || !p.tile) return;
@@ -3194,6 +3216,11 @@ export class Game {
     return actionGlyph(this.bindings, a, this.glyphs.style);
   }
 
+  /** The Turn line's keys: back and forward, only those that are bound (on keys R alone, never a dash for back). */
+  private turnGlyph(): string {
+    return actionGlyphs(this.bindings, ['rotateBack', 'rotate'], this.glyphs.style);
+  }
+
   /** E22.2: the prompt for this frame: the Interact target (or why not), and Pulse when it also applies. */
   private promptModel(target: InteractTarget | undefined): PromptModel | undefined {
     if (this.resting?.active) return this.resting.prompt();
@@ -3210,6 +3237,9 @@ export class Game {
       pulse = { glyph: this.glyph('pulse'), text };
     }
     if (this.sim.restoration.megaReady() && this.megaAim()) pulse = { glyph: this.glyph('pulse'), text: pulse ? `${pulse.text} · Hold for Mega Pulse` : 'Hold for Mega Pulse' };
+    // #875: a piece of the house's furniture in front: Pulse picks it up to move it
+    const piece = this.pieceInFront();
+    if (piece && this.sim.house.movable(piece)) pulse = { glyph: this.glyph('pulse'), text: `Move ${piece.name}` };
     if (!target) return pulse ? { glyph: pulse.glyph, text: pulse.text } : undefined;
     const hold = holdFor(target, this.settings.holdToAct !== false) || (target.ocHold && this.settings.holdToAct !== false ? target.ocHold : 0);
     const h = this.holding;
@@ -3241,13 +3271,19 @@ export class Game {
       return { glyph, text: name ? `Remove the ${name}` : 'Remove' };
     }
     if (this.drag && this.drag.cells.length > 1) return { glyph, text: this.fillOn ? 'Let go to fill the patch' : 'Let go to lay the run' };
+    // #875: a piece of furniture in hand: put it here (and turn it); a decoration in hand aimed at a piece picks it up
+    const fk = furnitureType(tool);
+    const held = fk ? this.sim.house.furniture().find((f) => f.id === fk) : undefined;
+    if (held) return { glyph, text: `Put ${held.name} here`, pulse: { glyph: this.turnGlyph(), text: 'Turn' } };
+    const aimedPiece = t && this.sim.house.isInside(t.roofId) && !dec ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
     const dk = decorType(tool);
     if (dk && decName) return { glyph, text: `Pick up the ${decName}` };
+    if (dk && aimedPiece && this.sim.house.movable(aimedPiece)) return { glyph, text: `Move ${aimedPiece.name}` };
     const name = dk ? DECOR_OPTION[dk]?.name : tool === 'pipe' ? 'pipe' : laidTool(tool) ? LAID_NAME[tool].toLowerCase() : machineTool(tool) ? MACHINES[tool].name : undefined;
     if (!name) return undefined;
     const text = dk ? `Place the ${name}` : tool === 'pipe' ? 'Lay a pipe' : laidTool(tool) ? `Lay ${LAID_A[tool]}` : `Build ${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
     // a decoration turns: the turn buttons (back, then forward) under it
-    const turn = dk ? { glyph: this.glyph('rotateBack') + this.glyph('rotate'), text: 'Turn' } : undefined;
+    const turn = dk ? { glyph: this.turnGlyph(), text: 'Turn' } : undefined;
     // E23.11: the recipe as chips ("2 of 2 Timber": leaf when you have it, clay when short)
     const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
     return { glyph, text, pulse: turn, chips };
@@ -4142,7 +4178,11 @@ export class Game {
       return;
     }
     const t = p.tile;
+    const fk = furnitureType(tool);
+    if (fk) return this.previewFurniture(p, x, y, fk);
     const dk = decorType(tool);
+    const aimedPiece = dk && this.sim.house.isInside(p.roofId) && !t.occupantId ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
+    if (aimedPiece) return this.previewPiece(p, x, y, aimedPiece);
     if (dk) return this.previewDecor(p, x, y, dk);
     if (tool === 'remove') return this.previewRemove(p, x, y);
     if (tool === 'pipe') return this.previewPipe(p, x, y);
@@ -4420,13 +4460,9 @@ export class Game {
     if (this.fillOn && this.sim.salvage.see('tip:fill')) this.hud.toast('Fill is on: hold {pulse} and move to cover a whole patch<small>Press {fillMode} again to go back to laying a run.</small>', 'gold', 4.5);
   }
 
-  /** Can what is in hand be laid by dragging? A pipe, a footpath or road, a one-square decoration, or Remove. */
+  /** Can what is in hand be laid by dragging? (app/BuildDrag: never a piece of the house's furniture) */
   private dragTool(tool: Tool): boolean {
-    if (tool === 'pipe' || tool === 'remove' || laidTool(tool)) return true;
-    const dk = decorType(tool);
-    if (!dk || LIGHT[dk]?.line) return false;
-    const [w, d] = decorSize(dk, this.buildRot);
-    return w === 1 && d === 1;
+    return dragsAsRun(tool, this.buildRot);
   }
 
   /**
@@ -4459,8 +4495,10 @@ export class Game {
     if (!this.dragTool(tool)) return false;
     const p = this.buildAim().p;
     if (!p?.tile || this.sim.grid.roof(p.roofId)?.preview) return false;
-    // a decoration in hand, aimed at one already placed: that press picks it up
+    // a decoration in hand, aimed at one already placed or at a piece of the house's furniture: that press picks it up
+    // (or says the piece is built in), never the start of a run
     if (decorType(tool) && this.cozy.decorOf(p.tile.occupantId)) return false;
+    if (decorType(tool) && this.sim.house.isInside(p.roofId) && this.sim.house.furnitureAt(p.tile.x, p.tile.z)) return false;
     const at = { x: p.tile.x, z: p.tile.z };
     this.drag = { input, tool, roofId: p.roofId, from: at, to: at, cells: [at], key: '' };
     this.buildKey = '';
@@ -4728,6 +4766,88 @@ export class Game {
     this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.2), 8, { up: 1.6, size: 0.04, life: 0.8 });
     this.buildKey = '';
     return 'select';
+  }
+
+  /** "the bed" to "The bed" */
+  private static cap(s: string): string {
+    return s[0].toUpperCase() + s.slice(1);
+  }
+
+  /** #875: the piece of the house's furniture right in front of Bloombot (not through a wall), if any. */
+  private pieceInFront() {
+    const b = this.bot;
+    const h = this.sim.house;
+    if (!b || !h.isInside(b.pose.roofId)) return undefined;
+    const f = b.front();
+    return h.connected(Math.floor(b.pose.x), Math.floor(b.pose.z), f.x, f.z) ? h.furnitureAt(f.x, f.z) : undefined;
+  }
+
+  /**
+   * #875: picks a piece of the house's furniture up to move it: it goes into Bloombot's hands as a hologram, turned as
+   * it stands, and stays where it is until it is put down somewhere new (Back leaves it where it was).
+   */
+  private pickUpFurniture(f: HouseFurniture) {
+    this.buildRot = f.rot;
+    this.selectTool(`furniture:${f.id}`);
+    this.bot?.visuals.play('interact');
+    this.hud.toast(`${Game.cap(f.name)} in hand<small>Aim where it goes and press ${this.hudKey('pulse')}. ${this.hudKey('rotate')} turns it. ${this.hudKey('cancel')} leaves it where it was.</small>`, '', 3.2);
+  }
+
+  /** #875: where a piece in hand would stand, aimed at a square: about its middle (its north-west square). */
+  private pieceAnchor(id: HouseFurniture['id'], t: { x: number; z: number }): HouseFurniture | undefined {
+    const f = this.sim.house.furniture().find((p) => p.id === id);
+    if (!f) return undefined;
+    const at = furnitureAt(f, 0, 0, this.buildRot);
+    return furnitureAt(f, t.x - Math.floor((at.w - 1) / 2), t.z - Math.floor((at.d - 1) / 2), this.buildRot);
+  }
+
+  /** #875: why the piece in hand can't go there: the house's rules, Bloombot's reach and Bloombot's own square. */
+  private furnitureProblem(roofId: string, to: HouseFurniture): string | undefined {
+    const h = this.sim.house;
+    if (!h.isInside(roofId)) return 'Furniture stays in the house';
+    const b = this.bot?.pose;
+    const why = h.placeProblem(to.id, to.x, to.z, to.rot, b && h.isInside(b.roofId) ? { x: b.x, z: b.z } : undefined);
+    if (why) return why;
+    return this.inReach(roofId, to.x, to.z, to.w, to.d) ? undefined : TOO_FAR;
+  }
+
+  /** #875: the hologram of the piece in hand where it would go, green where it can, red (and why) where it can't. */
+  private previewFurniture(p: Pick, x: number, y: number, id: HouseFurniture['id']) {
+    const to = this.pieceAnchor(id, p.tile!);
+    if (!to) return this.overlays.hideGhost();
+    const why = this.furnitureProblem(p.roofId, to);
+    this.overlays.hideRadius();
+    this.overlays.showGhost(p.roofId, to.x, to.z, [to.w, to.d], !why, 1, this.bot ? { kind: 'furniture', piece: to } : undefined);
+    this.hud.showTip(x, y, `<b>${Game.cap(to.name)}</b>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${this.press('E')} to put it here · ${this.turnHint()}</span>`}`);
+  }
+
+  /** #875: a piece of the house's furniture aimed at with a decoration in hand: it can be picked up to move (or is built in). */
+  private previewPiece(p: Pick, x: number, y: number, f: HouseFurniture) {
+    this.overlays.hideGhost();
+    this.overlays.hideRadius();
+    this.overlays.showFrame(p.roofId, f.x, f.z, [f.w, f.d], this.sim.house.movable(f) ? 'info' : 'bad');
+    this.hud.showTip(x, y, `<b>${Game.cap(f.name)}</b>${this.sim.house.movable(f) ? `<span class="ok">${this.press('E')} to pick it up and move it</span>` : `<span class="bad">${this.sim.house.placeProblem(f.id, f.x, f.z, f.rot)}</span>`}`);
+  }
+
+  /** #875: puts the piece in hand down where it is aimed: it moves there, and Bloombot's hands are free again. */
+  private placeFurnitureAt(p: Pick, x: number, y: number, id: HouseFurniture['id']): ActResult {
+    const to = this.pieceAnchor(id, p.tile!);
+    if (!to) {
+      this.selectTool('pulse');
+      return 'none';
+    }
+    const b = this.bot?.pose;
+    const h = this.sim.house;
+    const why = this.furnitureProblem(p.roofId, to) ?? h.move(id, to.x, to.z, to.rot, b && h.isInside(b.roofId) ? { x: b.x, z: b.z } : undefined);
+    if (why) {
+      this.hud.showFail(why, x, y);
+      return 'none';
+    }
+    this.sfx.build();
+    this.vfx.burst(this.tileVec(p.tile!, SLAB_TOP + 0.3), 8, { up: 1.2, size: 0.04, life: 0.7 });
+    this.selectTool('pulse');
+    this.buildKey = '';
+    return 'build';
   }
 
   /** Removes the decoration on a tile (free, instant); with `pickUp` it goes into bloombot's hands, turned as it was. */
@@ -5031,6 +5151,8 @@ export class Game {
       this.decorGift(gift);
       this.houseHintAfter = this.clock + HOUSE_HINT_WAIT; // the gift's toast first, the house's after it
     }
+    // #862: decorations a loaded game had to take out of the house (they had nowhere to go in the new rooms)
+    if (this.onScreen && this.houseBack.length) this.handBack(this.houseBack.splice(0));
     // #852: a piece for the room with each level of the house, and a Keeper's piece as each wakes (a save past them, once)
     const earned = this.onScreen ? this.cozy.giveEarnedDecor() : [];
     if (earned.length) this.houseGifts(earned);
@@ -5188,9 +5310,22 @@ export class Game {
       return 'none';
     }
     const t = p.tile;
+    // #875: a piece of the house's furniture in hand: it goes here
+    const fk = furnitureType(tool);
+    if (fk) return this.placeFurnitureAt(p, x, y, fk);
     const dk = decorType(tool);
     // E23.11: a decoration in hand, aimed at one already placed: that one comes back into bloombot's hands to move
     if (dk && this.cozy.decorOf(t.occupantId)) return this.removeDecorAt(p, x, y, true);
+    // #875: a decoration in hand, aimed at a piece of the house's furniture: that piece comes into Bloombot's hands to move
+    const aimed = dk && this.sim.house.isInside(p.roofId) ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
+    if (aimed) {
+      if (!this.sim.house.movable(aimed)) {
+        this.hud.showFail(this.sim.house.placeProblem(aimed.id, aimed.x, aimed.z, aimed.rot) ?? 'It stays where it is', x, y);
+        return 'none';
+      }
+      this.pickUpFurniture(aimed);
+      return 'select';
+    }
     if (dk) return this.placeDecorAt(p, x, y, dk);
     if (tool === 'remove') return this.removeDecorAt(p, x, y, false);
     if (tool === 'pipe') return this.layPipeAt(p, x, y);
@@ -5896,7 +6031,7 @@ export class Game {
     });
     // #782: the house grew: it is drawn anew, its room's furniture moves any decoration out of its way, and a toast says so
     b.on('house.level', ({ level }) => {
-      this.cozy.clearCells(s.house.sync());
+      this.handBack(this.cozy.settleHouse());
       const sh = PARK_SET.shed;
       for (let z = sh.z - 2; z <= sh.z + sh.size + 2; z++) for (let x = sh.x - 2; x <= sh.x + sh.size + 2; x++) {
         const t = s.grid.get(GROUND, x, z);

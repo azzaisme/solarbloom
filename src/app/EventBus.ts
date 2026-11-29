@@ -6,12 +6,16 @@ export interface GameEvents {
   'charge.empty': Record<string, never>;
   'charge.full': { source: import('../gameplay/Charge').ChargeSource };
   'charge.eat': { item: import('../data/charge').EdibleDef['id'] };
+  /** #874: a meal was cooked at the stove. */
+  'meal.cooked': { meal: import('../data/cooking').MealId };
   /** E23.2.2: the wheel picked a load; a load just ran out (the next pulse fires empty); a pulse's reveal ripple. */
   'pulse.load': { load: import('../data/pulse').PulseLoadId };
   'pulse.loadEmpty': { load: import('../data/pulse').PulseLoadId };
   /** E23.2.3: an old bench mended; bloombot sat down (on a bench, or to meditate at a charger); stood up. */
   'bench.mended': { benchId: string; x: number; z: number };
-  'rest.sat': { kind: 'bench' | 'charger' };
+  /** #875: a piece of the house's furniture was moved */
+  'house.furnitureMoved': { id: string };
+  'rest.sat': { kind: 'bench' | 'charger' | 'fire' };
   'rest.stood': Record<string, never>;
   /** E23.2.4: an animal came over while bloombot sits, and the visitor log took it in (first: a new kind) */
   'wildlife.arrived': { id: string; perch: import('../data/wildlife').Perch; area: string };

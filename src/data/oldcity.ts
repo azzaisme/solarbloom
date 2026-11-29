@@ -1169,16 +1169,49 @@ export const HOUSE_GROWTH = {
 
 /** #782: a piece of furniture inside the house (cells from the room's north-west corner; `w` × `d` cells). */
 export interface HouseFurniture {
-  id: 'bed' | 'chest' | 'radio' | 'shelf' | 'desk';
+  id: 'bed' | 'chest' | 'radio' | 'shelf' | 'desk' | 'stove' | 'counter' | 'table' | 'fireplace' | 'nook';
   name: string;
-  /** what {interact} does at it, as the prompt says it ("Sleep", "Open") */
-  verb: string;
+  /** what {interact} does at it, as the prompt says it ("Sleep", "Open"); none for a piece that is only there to look at */
+  verb?: string;
+  /** the level it arrives at */
+  level: number;
+  x: number;
+  z: number;
+  /** its footprint, as it stands now (a quarter turn swaps them) */
+  w: number;
+  d: number;
+  /** #875: quarter turns from how it is drawn by default (0 at its level's own spot) */
+  rot: number;
+  /** #875: built into the house (the fireplace: its chimney is in the wall): it can't be moved */
+  fixed?: boolean;
+}
+
+/** #860: a room of the house: the main room is the whole floor less the others (cells from the north-west corner). */
+export interface HouseRoom {
+  id: 'main' | 'kitchen' | 'bedroom';
+  /** as a sentence says it ("the kitchen") */
+  name: string;
   /** the level it arrives at */
   level: number;
   x: number;
   z: number;
   w: number;
   d: number;
+}
+
+/**
+ * #860: a straight inner wall standing on the cells' edges. `axis` 'x' runs along x on the line z = `at` (between rows
+ * at − 1 and at), from cell `from` up to `to` (not included); 'z' runs along z on the line x = `at`. `door` is the
+ * cell along it left open as the doorway.
+ */
+export interface HouseWall {
+  axis: 'x' | 'z';
+  at: number;
+  from: number;
+  to: number;
+  door?: number;
+  /** the level it arrives at */
+  level: number;
 }
 
 /**
@@ -1202,18 +1235,140 @@ export const HOUSE_INSIDE = {
  */
 export const HOUSE_GARDEN = { x: 0, z: 2, w: 2, d: 4, gate: 'e' as const, level: 3 };
 
+/**
+ * #782 / #860: where each piece stands at each level (cells from the room's north-west corner, by level 1 … 4). The
+ * Shed and the Cottage keep the spots they always had. From the House on, the kitchen fills the north-west corner, so
+ * the bed, the radio and the desk move along; at the Home the bed and the chest go into the bedroom.
+ */
+const FURNITURE: (Omit<HouseFurniture, 'x' | 'z' | 'rot'> & { at: ([number, number] | undefined)[] })[] = [
+  { id: 'bed', name: 'the bed', verb: 'Sleep', level: 1, w: 1, d: 2, at: [[0, 0], [0, 0], [5, 0], [11, 0]] },
+  { id: 'radio', name: 'the radio', verb: 'Listen to', level: 1, w: 1, d: 1, at: [[2, 0], [3, 0], [7, 0], [5, 0]] },
+  { id: 'chest', name: 'the chest', verb: 'Open', level: 1, w: 1, d: 1, at: [[5, 0], [7, 0], [9, 0], [8, 0]] },
+  { id: 'shelf', name: 'the keepsake shelf', verb: 'Look at', level: 2, w: 1, d: 2, at: [undefined, [7, 2], [9, 2], [11, 7]] },
+  { id: 'desk', name: 'the journal desk', verb: 'Read', level: 2, w: 1, d: 1, at: [undefined, [0, 3], [0, 6], [0, 6]] },
+  // #858: the kitchen (the House on): a stove in its corner and a counter along its back wall, a table with four chairs
+  { id: 'stove', name: 'the stove', verb: 'Cook at', level: 3, w: 1, d: 1, at: [undefined, undefined, [0, 0], [0, 0]] },
+  { id: 'counter', name: 'the kitchen counter', level: 3, w: 2, d: 1, at: [undefined, undefined, [1, 0], [1, 0]] },
+  { id: 'table', name: 'the kitchen table', level: 3, w: 2, d: 2, at: [undefined, undefined, [0, 2], [0, 2]] },
+  // #859: the Home's main room: a fireplace on the west wall to sit by (Charge comes back quicker there), between the
+  // journal desk and a window, and a reading nook in the south-east corner (an armchair, a standing lamp and a low
+  // bookcase under the window) for reading the journal's pages again
+  { id: 'fireplace', name: 'the fire', verb: 'Sit by', level: 4, w: 1, d: 2, fixed: true, at: [undefined, undefined, undefined, [0, 7]] },
+  { id: 'nook', name: 'the reading nook', verb: 'Read in', level: 4, w: 2, d: 2, at: [undefined, undefined, undefined, [10, 10]] },
+];
+
 /** #782: the room's furniture at a level (each piece from the level it arrives at). */
 export function houseFurniture(level: number): HouseFurniture[] {
+  if (!HOUSE[level - 1]) return [];
+  return FURNITURE.flatMap(({ at, ...f }) => {
+    const p = f.level <= level ? at[level - 1] : undefined;
+    return p ? [{ ...f, x: p[0], z: p[1], rot: 0 }] : [];
+  });
+}
+
+/**
+ * #875: a piece of furniture moved to (`x`, `z`) and turned `rot` quarter turns: its footprint swaps on an odd turn.
+ */
+export function furnitureAt(f: HouseFurniture, x: number, z: number, rot: number): HouseFurniture {
+  const base = FURNITURE.find((p) => p.id === f.id)!;
+  const r = ((rot % 4) + 4) % 4;
+  return { ...f, x, z, rot: r, w: r % 2 ? base.d : base.w, d: r % 2 ? base.w : base.d };
+}
+
+/** #875: a piece's footprint as drawn by default (before any turn): `w` × `d` cells. */
+export function furnitureBase(id: HouseFurniture['id']): { w: number; d: number } {
+  const b = FURNITURE.find((p) => p.id === id)!;
+  return { w: b.w, d: b.d };
+}
+
+/**
+ * #860: the rooms beyond the main one. The Shed and the Cottage are one room; the House adds a kitchen in the
+ * north-west corner, and the Home a bedroom in the north-east one. Each keeps its cells as the house grows (the room
+ * widens to the east and the south), so what was placed in the kitchen stays in the kitchen.
+ */
+export const HOUSE_ROOMS: HouseRoom[] = [
+  { id: 'kitchen', name: 'the kitchen', level: 3, x: 0, z: 0, w: 4, d: 4 },
+  { id: 'bedroom', name: 'the bedroom', level: 4, x: 8, z: 0, w: 4, d: 5 },
+];
+
+/** #860: the inner walls round those rooms, each with its doorway (on the south side, toward the camera). */
+export const HOUSE_WALLS: HouseWall[] = [
+  { axis: 'z', at: 4, from: 0, to: 4, level: 3 }, // the kitchen's east wall
+  { axis: 'x', at: 4, from: 0, to: 4, door: 2, level: 3 }, // the kitchen's south wall, with its doorway
+  { axis: 'z', at: 8, from: 0, to: 5, level: 4 }, // the bedroom's west wall
+  { axis: 'x', at: 5, from: 8, to: 12, door: 10, level: 4 }, // the bedroom's south wall, with its doorway
+];
+
+/** #860: the rooms at a level, the main room (the rest of the floor) first. */
+export function houseRooms(level: number): HouseRoom[] {
   const room = HOUSE[level - 1]?.room ?? 0;
   if (!room) return [];
-  const all: HouseFurniture[] = [
-    { id: 'bed', name: 'the bed', verb: 'Sleep', level: 1, x: 0, z: 0, w: 1, d: 2 },
-    { id: 'radio', name: 'the radio', verb: 'Listen to', level: 1, x: Math.floor(room / 2) - 1, z: 0, w: 1, d: 1 },
-    { id: 'chest', name: 'the chest', verb: 'Open', level: 1, x: room - 1, z: 0, w: 1, d: 1 },
-    { id: 'shelf', name: 'the keepsake shelf', verb: 'Look at', level: 2, x: room - 1, z: 2, w: 1, d: 2 },
-    { id: 'desk', name: 'the journal desk', verb: 'Read', level: 2, x: 0, z: 3, w: 1, d: 1 },
-  ];
-  return all.filter((f) => f.level <= level);
+  return [{ id: 'main', name: 'the main room', level: 1, x: 0, z: 0, w: room, d: room }, ...HOUSE_ROOMS.filter((r) => r.level <= level)];
+}
+
+/** #860: the inner walls standing at a level. */
+export function houseWalls(level: number): HouseWall[] {
+  return HOUSE[level - 1] ? HOUSE_WALLS.filter((w) => w.level <= level) : [];
+}
+
+/**
+ * #860: is there a wall between two cells side by side (not the doorway)? Diagonal neighbours: see
+ * HouseSystem.connected.
+ */
+export function houseWallBetween(level: number, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  if (Math.abs(dx) + Math.abs(dz) !== 1) return false;
+  const axis = dz ? 'x' : 'z';
+  const line = dz ? Math.max(az, bz) : Math.max(ax, bx);
+  const along = dz ? ax : az;
+  return houseWalls(level).some((w) => w.axis === axis && w.at === line && along >= w.from && along < w.to && along !== w.door);
+}
+
+/** #860: the room a cell is in at a level (the main room for any cell outside the others). */
+export function houseRoomAt(level: number, x: number, z: number): HouseRoom | undefined {
+  const rooms = houseRooms(level);
+  return rooms.slice(1).find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d) ?? rooms[0];
+}
+
+/** #861: a rug laid in the room (cells from its north-west corner; its middle and its size, edge to edge). */
+export interface HouseRug {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  colour: 'red' | 'blue' | 'green';
+}
+
+/**
+ * #861: the rugs that come with the room, more as it grows: one in the middle of the main room at every size; from
+ * the Cottage on a small one beside the bed; from the House on a runner along the kitchen's counter; at the Home one
+ * at the reading nook's armchair's feet.
+ */
+export function houseRugs(level: number, furniture: HouseFurniture[] = houseFurniture(level)): HouseRug[] {
+  const R = HOUSE[level - 1]?.room ?? 0;
+  if (!R) return [];
+  const out: HouseRug[] = [{ x: R / 2, z: R / 2 + 0.3, w: Math.min(3.2, R - 3), d: Math.min(2.2, R - 3.5), colour: 'red' }];
+  const bed = furniture.find((f) => f.id === 'bed');
+  if (level >= 2 && bed) {
+    // beside the bed's long side (#875: wherever it stands, and however it is turned)
+    if (bed.d >= bed.w) out.push({ x: bed.x + (bed.x + bed.w < R ? bed.w + 0.5 : -0.5), z: bed.z + bed.d / 2, w: 0.8, d: 1.4, colour: 'blue' });
+    else out.push({ x: bed.x + bed.w / 2, z: bed.z + (bed.z + bed.d < R ? bed.d + 0.5 : -0.5), w: 1.4, d: 0.8, colour: 'blue' });
+  }
+  if (level >= 3) out.push({ x: 2, z: 1.5, w: 3.3, d: 0.7, colour: 'green' });
+  // #859: the reading nook's, at the armchair's feet (just west of the nook, clear of it)
+  const nook = furniture.find((f) => f.id === 'nook');
+  if (nook) out.push({ x: nook.x - 0.5, z: nook.z + nook.d / 2 + 0.05, w: 0.9, d: 1.5, colour: 'green' });
+  // #875: with the furniture moved, a rug that would end up under a piece, outside the room or across a wall is left
+  // rolled up (today's layout keeps every one)
+  return out.filter((r) => {
+    const [x0, x1, z0, z1] = [r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2];
+    if (x0 < 0 || z0 < 0 || x1 > R || z1 > R) return false;
+    if (furniture.some((f) => x0 < f.x + f.w && x1 > f.x && z0 < f.z + f.d && z1 > f.z)) return false;
+    const cells: [number, number][] = [];
+    for (let x = Math.floor(x0); x < Math.ceil(x1); x++) for (let z = Math.floor(z0); z < Math.ceil(z1); z++) cells.push([x, z]);
+    return !cells.some(([ax, az]) => cells.some(([bx, bz]) => houseWallBetween(level, ax, az, bx, bz)));
+  });
 }
 
 /** #782: the room's door cell (inside, in the middle of the south wall) at a level. */
@@ -1225,8 +1380,8 @@ export function houseDoorInside(level: number): [number, number] {
 export const HOUSE: HouseLevel[] = [
   { level: 1, name: 'Shed', delivery: { scrap: 15, timber: 10 }, room: 6, decor: 12, gives: ['A bed', 'A storage chest', 'A radio by the window'] },
   { level: 2, name: 'Cottage', delivery: { timber: 30, glass: 20, clay: 20 }, room: 8, decor: 40, gives: ['Keepsake shelf', 'Journal desk'] },
-  { level: 3, name: 'House', delivery: { gears: 40, copper: 40, glass: 30 }, room: 10, decor: 80, gives: ['A fenced garden outside'] },
-  { level: 4, name: 'Home', delivery: { sunstone: 40, timber: 60, clay: 40 }, room: 12, decor: 140, gives: ['Travel home from anywhere'] },
+  { level: 3, name: 'House', delivery: { gears: 40, copper: 40, glass: 30 }, room: 10, decor: 80, gives: ['A kitchen with a stove for cooking', 'A kitchen counter', 'A table and four chairs', 'A fenced garden outside'] },
+  { level: 4, name: 'Home', delivery: { sunstone: 40, timber: 60, clay: 40 }, room: 12, decor: 140, gives: ['A bedroom', 'A fireplace to sit by', 'A reading nook', 'Travel home from anywhere'] },
 ];
 
 /** §17 one-off items. */

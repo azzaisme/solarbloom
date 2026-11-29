@@ -26,13 +26,22 @@ const check = (ok, what) => {
 };
 const run = (fn, arg) => page.evaluate(fn, arg);
 const settle = (ms = 1200) => page.waitForTimeout(ms);
+/**
+ * Waits until the game has drawn `n` more frames. Under a software-rendered browser a frame can take longer than a
+ * short wait, so an input held for a set time may fall between two frames and never be seen; holding it for frames
+ * is what a player's press always is.
+ */
+const frames = async (n = 2) => {
+  const f0 = await page.evaluate(() => window.solarbloom.frameNo);
+  await page.waitForFunction(([f0, n]) => window.solarbloom.frameNo >= f0 + n, [f0, n], { timeout: 60_000, polling: 50 });
+};
 /** Waits until the ground has been redrawn (a software-rendered browser takes a while over it). */
 const drawn = async () => {
   await page.waitForFunction(() => window.solarbloom.chunks.pending === 0, null, { timeout: 60_000 }).catch(() => {});
   await settle(400);
 };
 const shot = async (file) => {
-  await page.screenshot({ path: `${out}/${file}` });
+  await page.screenshot({ path: `${out}/${file}`, timeout: 180_000 }); // a software-rendered frame can take a while
   console.log('shot', file);
 };
 
@@ -82,6 +91,8 @@ check(!walking.build && walking.pitch < 40, `walking keeps the chase view (pitch
 await shot('1-walking.png');
 await run(() => window.solarbloom.selectTool('footpath'));
 await settle(1800);
+// the camera eases up over a second of game time; a slow software-rendered frame stretches that, so let it arrive
+await page.waitForFunction(() => window.solarbloom.camera.building && window.solarbloom.camera.pitch > 65, null, { timeout: 60_000, polling: 100 }).catch(() => {});
 const up = await run(() => ({ pitch: window.solarbloom.camera.pitch, build: window.solarbloom.camera.building, cls: document.querySelector('#hud').classList.contains('build-view'), locked: !!document.pointerLockElement }));
 check(up.build && up.pitch > 65, `with a footpath in hand the camera looks down (pitch ${up.pitch.toFixed(0)}°)`);
 check(up.cls && !up.locked, 'the pointer is free in the build view');
@@ -130,6 +141,7 @@ await page.keyboard.press('KeyX');
 await settle(300);
 s = await screenOf(a.x, a.z);
 await page.mouse.move(s.x, s.y);
+await frames(2);
 await page.mouse.down();
 s = await screenOf(b.x, b.z);
 await page.mouse.move(s.x, s.y, { steps: 8 });
@@ -139,13 +151,26 @@ await drawn();
 const lifted = await run(([a]) => ({ n: window.solarbloom.sim.paths.count('footpath'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), [a]);
 check(lifted.n === 0 && (lifted.f ?? 'lawn') === 'lawn' && !lifted.saved, 'Remove, dragged, lifts the footpath: the lawn is back and the save holds none');
 
-// 6. A run with one corner (no diagonal step).
-await run(() => window.solarbloom.selectTool('road'));
+// 6. A run with one corner (no diagonal step). The Road is taken the way a player would: the build menu (from the
+// left), Ground, then the Road. The build dock holds only the piece in hand: there are no numbered buttons.
+const dock = await run(() => [...document.querySelectorAll('#buildbar .bslot')].map((b) => b.getAttribute('aria-label')));
+check(dock.length <= 1 && !dock.some((l) => /^Button \d/.test(l ?? '')), `the build dock has no numbered buttons, only the piece in hand if any (${dock.join(' | ') || 'Remove on: none'})`);
+await page.keyboard.press('KeyQ');
+await page.waitForSelector('#buildMenu.open', { timeout: 60_000 });
+await page.click('#bmk-paths');
+await page.waitForSelector('#buildMenu.open #bm-road', { timeout: 60_000 });
+await page.click('#buildMenu.open #bm-road');
+const viaMenu = await page
+  .waitForFunction(() => window.solarbloom.hud.currentTool === 'road' && !document.querySelector('#buildMenu.open'), null, { timeout: 60_000, polling: 200 })
+  .then(() => true)
+  .catch(() => false);
+check(viaMenu, 'the build menu finds Road under Ground and puts it in hand');
 await settle(400);
 const c0 = { x: a.x, z: a.z };
 const c1 = { x: a.x + 2, z: a.z + 1 };
 s = await screenOf(c0.x, c0.z);
 await page.mouse.move(s.x, s.y);
+await frames(2);
 await page.mouse.down();
 s = await screenOf(c1.x, c1.z);
 await page.mouse.move(s.x, s.y, { steps: 8 });
@@ -166,6 +191,7 @@ check(corner.total === 4 && corner.n === 4, `a drag off the row turns one corner
 const before = await laid();
 s = await screenOf(a.x, a.z + 1);
 await page.mouse.move(s.x, s.y);
+await frames(2);
 await page.mouse.down();
 s = await screenOf(a.x + 1, a.z + 1);
 await page.mouse.move(s.x, s.y, { steps: 5 });
@@ -185,6 +211,7 @@ const f0 = { x: a.x, z: a.z };
 const f1 = { x: a.x + 3, z: a.z + 1 };
 s = await screenOf(f0.x, f0.z);
 await page.mouse.move(s.x, s.y);
+await frames(2);
 await page.mouse.down();
 s = await screenOf(f1.x, f1.z);
 await page.mouse.move(s.x, s.y, { steps: 8 });
@@ -222,10 +249,13 @@ await settle(1500);
 const front = await aimed();
 check(JSON.stringify(front) === JSON.stringify([home.x + 1, home.z]), `without the mouse the aim is the square in front of bloombot (${front})`);
 await page.keyboard.down('Space');
+await frames(2);
 await settle(200);
 await run(() => (window.solarbloom.cursor = { x: 2.6, z: 0 })); // (as the pad's right stick would leave it)
+await frames(3);
 await settle(500);
 await page.keyboard.up('Space');
+await frames(2);
 await settle(600);
 check((await laid()).footpath === 3, `holding Space while the aim moves lays a run, over the road (${(await laid()).footpath} footpath squares)`);
 await shot('8-keys-run.png');
@@ -244,7 +274,10 @@ await run(([home]) => {
   g.cursor = undefined;
   g.selectTool('footpath');
 }, [home]);
-const button = (i, down) => run(([i, down]) => Object.assign(window.__pad.buttons[i], { pressed: down, value: down ? 1 : 0 }), [i, down]);
+const button = async (i, down) => {
+  await run(([i, down]) => Object.assign(window.__pad.buttons[i], { pressed: down, value: down ? 1 : 0 }), [i, down]);
+  await frames(2); // the game reads the pad once a frame: a press (or a release) is held until it has been seen
+};
 const stick = (x, y) => run(([x, y]) => { window.__pad.axes[2] = x; window.__pad.axes[3] = y; }, [x, y]);
 /** Pushes the right stick the way that moves the build cursor along +x on the ground, until it rests on a square. */
 const cursorTo = async (x, z) => {
@@ -260,15 +293,18 @@ const cursorTo = async (x, z) => {
     await page.waitForTimeout(60);
   }
   await stick(0, 0);
+  await frames(2);
   await settle(200);
 };
 await settle(1200);
 const yaw0 = await run(() => window.solarbloom.camera.yaw);
 await stick(0.9, 0);
+await frames(3); // the game reads the stick once a frame: hold it over a few
 await settle(500);
 await stick(0, 0);
+await frames(2);
 const moved = await run(() => ({ yaw: window.solarbloom.camera.yaw, cursor: window.solarbloom.cursor, input: window.solarbloom.bot.lastInput }));
-check(Math.abs(moved.yaw - yaw0) < 0.5 && !!moved.cursor && moved.input === 'pad', 'on a pad the right stick moves the build cursor and the view stays still');
+check(Math.abs(moved.yaw - yaw0) < 0.5 && !!moved.cursor && moved.input === 'pad', `on a pad the right stick moves the build cursor and the view stays still (${JSON.stringify({ yaw0, ...moved })})`);
 await cursorTo(home.x + 1, home.z);
 check(JSON.stringify(await aimed()) === JSON.stringify([home.x + 1, home.z]), 'the build cursor rests on the square it was moved to');
 await button(0, true);
@@ -311,32 +347,43 @@ if (walk) {
   // the view glides over to where bloombot now stands: wait until the ground is still under the pointer
   for (let k = 0, was = { x: -1, y: -1 }; k < 40; k++) {
     await settle(300);
+    await frames(2); // still between two drawn frames, not two reads inside one slow frame
     const now = await screenOf(walk.x, walk.z);
     if (Math.hypot(now.x - was.x, now.y - was.y) < 0.2) break;
     was = now;
   }
   s = await screenOf(walk.x, walk.z);
   await page.mouse.move(s.x, s.y);
+  await frames(2); // the aim follows the pointer once a frame: the press starts where the pointer is
   await settle(300);
   await shot('10-paving.png');
   await page.mouse.down();
+  await frames(2);
   s = await screenOf(walk.x + 2, walk.z);
   await page.mouse.move(s.x, s.y, { steps: 8 });
+  await frames(2);
   await settle(400);
   await page.mouse.up();
+  await frames(2);
   await drawn();
   const green = await run(([w]) => [0, 1, 2].map((i) => window.solarbloom.sim.grid.get('g', w.x + i, w.z).feature), [walk]);
-  check(green.every((f) => f === 'lawn') && (await run(() => window.solarbloom.sim.paths.count('grass'))) === 3, `a drag of grass turns the paving to lawn (${green})`);
+  const grassN = await run(() => window.solarbloom.sim.paths.count('grass'));
+  if (grassN !== 3) console.log('  grass squares:', JSON.stringify(await run(() => window.solarbloom.sim.state.laid?.grass ?? [])), 'walk', JSON.stringify(walk), 'fill', await run(() => window.solarbloom.fillOn));
+  check(green.every((f) => f === 'lawn') && grassN === 3, `a drag of grass turns the paving to lawn (${green}; ${grassN} grass squares)`);
   await shot('11-grass-over-paving.png');
   await page.keyboard.press('KeyX');
   await settle(300);
   s = await screenOf(walk.x, walk.z);
   await page.mouse.move(s.x, s.y);
+  await frames(2);
   await page.mouse.down();
+  await frames(2);
   s = await screenOf(walk.x + 2, walk.z);
   await page.mouse.move(s.x, s.y, { steps: 8 });
+  await frames(2);
   await settle(400);
   await page.mouse.up();
+  await frames(2);
   await drawn();
   const back = await run(([w]) => [0, 1, 2].map((i) => window.solarbloom.sim.grid.get('g', w.x + i, w.z).feature), [walk]);
   check(back.every((f) => f === 'paving'), `Remove gives the paving back (${back})`);

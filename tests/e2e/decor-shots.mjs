@@ -65,11 +65,12 @@ const frame = async (zoom, file) => {
 await frame(1.5, 'decor-near.png');
 await frame(0.42, 'decor-far.png');
 
-// The build menu on its Decorations tab (E23.11: #buildMenu).
+// The build menu on Decorations › All (#buildMenu).
 await openBuildMenu(page);
 await page.evaluate(async () => {
   const g = window.solarbloom;
-  for (let i = 0; i < 8 && document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent !== 'Decorations'; i++) g.hud.buildMenu.tab(1);
+  for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) g.hud.buildMenu.tab(1);
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // Decorations: its All group
 });
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${out}/tray.png` });
