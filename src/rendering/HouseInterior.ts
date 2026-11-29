@@ -198,6 +198,16 @@ export class HouseInterior {
     }
   }
 
+  /**
+   * #854: how tall the wall is now at a place along a face (m): an inner wall's stretch as it has sunk for the camera,
+   * any other wall its full height. What the pointer can aim at on it.
+   */
+  wallHeightAt(side: 'n' | 'e' | 's' | 'w', line: number, along: number): number {
+    const ns = side === 'n' || side === 's';
+    const w = this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel, beam } }) => !lintel && !beam && (ns ? z0 === line && z1 === line && along >= x0 && along <= x1 : x0 === line && x1 === line && along >= z0 && along <= z1));
+    return w ? w.h : HOUSE_INSIDE.wall;
+  }
+
   /** #860: each stretch of inner wall now: where it stands (cells) and how tall it is (tests and the review). */
   wallsNow(): { line: [number, number, number, number]; h: number }[] {
     return this.walls.filter((w) => !w.piece.lintel && !w.piece.beam).map((w) => ({ line: w.piece.line, h: w.h }));

@@ -236,3 +236,102 @@ export function slotPoint(s: Pick<WallSlot, 'x' | 'z' | 'side'>): [number, numbe
   const a = alongOf(s) + 0.5;
   return side === 'n' || side === 's' ? [a, line] : [line, a];
 }
+
+// ───────────── #854: aiming at a wall ─────────────
+
+/** The boundary between the low spot and the high one (m above the floor): aimed above it, a piece goes high. */
+export const SPOT_SPLIT = (WALL.low + WALL.high) / 2;
+
+/** Where a ray from the camera meets a wall: its spot, and how far along the ray. */
+export interface WallHit {
+  x: number;
+  z: number;
+  side: WallSide;
+  high: boolean;
+  t: number;
+}
+
+/**
+ * #854: the wall under the pointer. `o` and `d`: the pointer's ray in the room's own space (cells from its north-west
+ * corner across, metres above its floor up). The nearest face of a tall wall it meets from in front, within the
+ * wall's height now (`height(side, line, along)`: an inner wall sunk for the camera is low, and can't be aimed at
+ * above that), and above the floor. Undefined when it meets none.
+ */
+export function aimWallRay(r: WallRoom, o: [number, number, number], d: [number, number, number], height: (side: WallSide, line: number, along: number) => number): WallHit | undefined {
+  let best: WallHit | undefined;
+  for (let z = 0; z < r.room; z++)
+    for (let x = 0; x < r.room; x++)
+      for (const side of WALL_SIDES) {
+        const k = wallKind(r, x, z, side);
+        if (k !== 'outer' && k !== 'inner') continue;
+        const off = k === 'inner' ? 0.06 : 0;
+        const { line } = faceOf({ x, z, side });
+        const ns = side === 'n' || side === 's';
+        const sign = side === 'n' || side === 'w' ? 1 : -1; // the face's normal, along z (n/s) or x (e/w)
+        const plane = line + sign * off;
+        const dn = (ns ? d[2] : d[0]) * sign;
+        if (dn >= -1e-6) continue; // seen from behind, or edge on
+        const t = (plane - (ns ? o[2] : o[0])) / (ns ? d[2] : d[0]);
+        if (t <= 0 || (best && t >= best.t)) continue;
+        const a = ns ? o[0] + d[0] * t : o[2] + d[2] * t;
+        const y = o[1] + d[1] * t;
+        const a0 = ns ? x : z;
+        if (a < a0 || a >= a0 + 1 || y < 0 || y > height(side, line, a)) continue;
+        best = { x, z, side, high: y >= SPOT_SPLIT, t };
+      }
+  return best;
+}
+
+/**
+ * #854: the wall nearest a point on the floor in its square (cells), when the pointer is on the floor by a wall: the
+ * walled side of the square the point is closest to, within `within` of it. Undefined in open floor.
+ */
+export function nearestWallSide(r: WallRoom, fx: number, fz: number, within = 0.5): { x: number; z: number; side: WallSide } | undefined {
+  const x = Math.floor(fx);
+  const z = Math.floor(fz);
+  let best: { x: number; z: number; side: WallSide; d: number } | undefined;
+  for (const side of WALL_SIDES) {
+    const k = wallKind(r, x, z, side);
+    if (k !== 'outer' && k !== 'inner') continue;
+    const d = side === 'n' ? fz - z : side === 's' ? z + 1 - fz : side === 'w' ? fx - x : x + 1 - fx;
+    if (d <= within && (!best || d < best.d)) best = { x, z, side, d };
+  }
+  return best && { x: best.x, z: best.z, side: best.side };
+}
+
+/**
+ * #854: the wall Bloombot faces, with the pad or the keys: from its square, straight on the way it faces (a
+ * quarter of the compass: `dx`, `dz` one of them ±1), the first tall wall within `reach` squares. Undefined when the
+ * way ahead runs into the low front wall, a doorway out of reach, or nothing.
+ */
+export function aimWallFacing(r: WallRoom, x: number, z: number, dx: number, dz: number, reach: number): { x: number; z: number; side: WallSide } | undefined {
+  const side: WallSide = dz < 0 ? 'n' : dz > 0 ? 's' : dx < 0 ? 'w' : 'e';
+  for (let i = 0; i <= reach; i++) {
+    const cx = x + dx * i;
+    const cz = z + dz * i;
+    if (cx < 0 || cz < 0 || cx >= r.room || cz >= r.room) return undefined;
+    const k = wallKind(r, cx, cz, side);
+    if (k === 'outer' || k === 'inner') return { x: cx, z: cz, side };
+    if (k === 'front') return undefined;
+  }
+  return undefined;
+}
+
+/** #854: a curtain aimed at a stretch of wall goes on the window there (by the window's own square). */
+export function curtainSlot(r: WallRoom, s: WallSlot): WallSlot {
+  const w = windowNear(r, s);
+  if (w === undefined) return { ...s, high: false };
+  const a = Math.floor(w);
+  return { ...s, ...(s.side === 'n' || s.side === 's' ? { x: a } : { z: a }), high: false };
+}
+
+/** #854: the piece hung over a spot's stretch of wall, at its height (or reaching over it, as curtains do). */
+export function pieceOver(r: WallRoom, pieces: WallPiece[], s: Pick<WallSlot, 'x' | 'z' | 'side' | 'high'>): WallPiece | undefined {
+  const { side, line } = faceOf(s);
+  const a = alongOf(s) + 0.5;
+  const y = spotY(s.high);
+  return pieces.find((p) => {
+    const sp = wallSpan(r, p.kind, p);
+    return !!sp && sp.side === side && sp.line === line && a >= sp.a0 && a <= sp.a1 && y >= sp.y0 - 0.15 && y <= sp.y1 + 0.15;
+  });
+}

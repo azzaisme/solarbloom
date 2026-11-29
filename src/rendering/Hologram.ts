@@ -4,6 +4,8 @@ import { color, PALETTE } from './Materials';
 import { MODELS } from './Models';
 import { drawDecor } from './DecorArt';
 import { drawFurniture } from './HouseArt';
+import { drawWallPiece, wallFrame, type WallPlace } from './WallArt';
+import { WALL, WALL_PIECE, spotY } from '../data/wallDecor';
 import type { HouseFurniture } from '../data/oldcity';
 import { drawPlot } from './PlotArt';
 import { group } from './Shapes';
@@ -131,6 +133,7 @@ export class Hologram {
       : shape.kind === 'furniture' ? `f|${shape.piece.id}|${shape.piece.rot}`
       : `b|${size}|${shape.height}`;
     this.at.set(x, y, z);
+    this.wallBeam = undefined;
     if (key !== this.contentKey) {
       this.content?.destroy();
       this.content = this.build(shape, size);
@@ -151,6 +154,44 @@ export class Hologram {
 
   hide() {
     this.root.enabled = false;
+    this.wallBeam = undefined;
+  }
+
+  /** #854: the corners of a wall piece's face (world), when the hologram is one: the beam fans out to them */
+  private wallBeam?: [number, number, number][];
+
+  /**
+   * #854: a wall piece's hologram, hung flat on its wall where it would go (`o`: the room's north-west corner at its
+   * floor), its beam from Bloombot's eyes to the piece's corners. A photo frame shows the photo it would hang with.
+   */
+  showWall(kind: string, o: [number, number, number], place: WallPlace, tone: HoloTone, photo?: string) {
+    const def = WALL_PIECE[kind];
+    if (!def || !this.sink) return;
+    const key = `w|${kind}|${place.side}|${place.line}|${place.along}|${place.high}|${place.inner}|${place.bottom ?? ''}|${photo ? photo.length : 0}`;
+    if (key !== this.contentKey) {
+      this.content?.destroy();
+      const b = this.sink();
+      // flat pictures and bulbs as plain shapes: the hologram is one see-through colour
+      drawWallPiece({ add: b.add.bind(b) }, kind, o, place, 0, photo);
+      const mesh = b.build(this.device);
+      const e = new pc.Entity('holo-wall');
+      if (mesh) e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, this.mats[this.tone].body)], castShadows: false, receiveShadows: false });
+      this.content = e;
+      this.contentKey = key;
+      this.body.addChild(e);
+      this.retone(this.tone, true);
+    }
+    if (tone !== this.tone) this.retone(tone);
+    this.body.setPosition(0, 0, 0);
+    const f = wallFrame(o, place);
+    const y = def.window ? (WALL.curtain.top + (place.bottom ?? WALL.curtain.bottom)) / 2 : spotY(place.high);
+    const h = def.window ? WALL.curtain.top - (place.bottom ?? WALL.curtain.bottom) : def.h;
+    const w = def.window ? 2 * (0.44 + WALL.curtain.past) : def.w;
+    this.wallBeam = [f.at(-w / 2, y - h / 2, 0.02), f.at(w / 2, y - h / 2, 0.02), f.at(w / 2, y + h / 2, 0.02), f.at(-w / 2, y + h / 2, 0.02)];
+    const c = f.at(0, y, 0.02);
+    this.at.set(c[0], c[1], c[2]);
+    this.height = 0;
+    this.root.enabled = true;
   }
 
   /** Drops what's shown, so the next `show` rebuilds it (e.g. models finished loading). */
@@ -248,8 +289,8 @@ export class Hologram {
     const still = this.reducedMotion;
     m.body.opacity = still ? 0.55 : 0.5 + 0.07 * Math.sin(this.time * 9) + (Math.sin(this.time * 31) > 0.97 ? -0.15 : 0);
     m.body.update();
-    this.scan.enabled = !still;
-    if (!still) {
+    this.scan.enabled = !still && !this.wallBeam;
+    if (!still && !this.wallBeam) {
       const k = (this.time * 0.7) % 1;
       this.scan.setPosition(this.at.x, this.at.y + k * this.height, this.at.z);
       this.scan.setLocalScale(this.size * 0.98, 0.02, this.depth * 0.98);
@@ -264,14 +305,16 @@ export class Hologram {
     const hz = this.depth / 2;
     const top = this.at.y + 0.04;
     const cs: [number, number][] = [[-h, -hz], [h, -hz], [h, hz], [-h, hz]];
+    // the corners the beam reaches: the footprint's on the ground, or (#854) a wall piece's on its wall
+    const corner = (i: number): [number, number, number] => this.wallBeam?.[i] ?? [this.at.x + cs[i][0], top, this.at.z + cs[i][1]];
     const P = this.beamPos;
     for (let i = 0; i < 4; i++) {
-      const a = cs[i];
-      const b = cs[(i + 1) % 4];
+      const a = corner(i);
+      const b = corner((i + 1) % 4);
       const o = i * 9;
       P[o] = eye.x; P[o + 1] = eye.y; P[o + 2] = eye.z;
-      P[o + 3] = this.at.x + a[0]; P[o + 4] = top; P[o + 5] = this.at.z + a[1];
-      P[o + 6] = this.at.x + b[0]; P[o + 7] = top; P[o + 8] = this.at.z + b[1];
+      P[o + 3] = a[0]; P[o + 4] = a[1]; P[o + 5] = a[2];
+      P[o + 6] = b[0]; P[o + 7] = b[1]; P[o + 8] = b[2];
     }
     for (let i = 0; i < 4; i++) {
       const o = i * 9;
