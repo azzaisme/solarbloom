@@ -95,15 +95,42 @@ export const SHOTS = [
     after: `for (const t of T.tiles('park')) T.grown(t); g.chunks.markAll(); await T.settle(20);`,
   },
   {
-    // the park alive in warm light: a slow turn round the fountain
+    // and it keeps going: the green runs on past the park's hedge through the districts round it, their fog
+    // lifting as it reaches them, while the camera climbs to take it all in
     id: 'd-alive',
     beats: 8,
-    card: { text: 'Bring it back to life.', at: 'mid', from: 1, to: 7 },
-    setup: `T.time(0.56); T.noGuides(); T.bot(9.5, 10.5, 0); await T.settle(3);`,
-    each: `(i, n) => {
-      T.move(i, n, { x: 8.5, z: 10, yaw: -12, zoom: 1.0, tilt: -2 }, { x: 8.5, z: 9.5, yaw: 14, zoom: 1.2, tilt: -4 }, false);
-      if (i === 20) g.bot.visuals.play('cheer');
+    state: true,
+    replay: true,
+    card: { text: 'Bring it back to life.', at: 'mid', from: 2, to: 7 },
+    setup: `T.noGuides(); T.quiet();`,
+    each: `(i, n, st) => {
+      if (!st.tiles) {
+        // the park's neighbours and theirs, nearest first
+        const ids = new Set();
+        for (const a of s.areas.info('park').neighbours) { ids.add(a); for (const b of s.areas.info(a).neighbours) ids.add(b); }
+        ids.delete('park');
+        st.areas = [...ids].map((id) => ({ id, tiles: T.tiles(id) })).filter((a) => a.tiles.length);
+        for (const a of st.areas) a.d = Math.min(...a.tiles.map((t) => Math.hypot(t.x - 8, t.z - 8)));
+        st.tiles = st.areas.flatMap((a) => a.tiles).map((t) => ({ t, d: Math.hypot(t.x - 8, t.z - 8) })).filter((o) => o.d <= 64).sort((a, b) => a.d - b.d);
+        st.k = 0;
+      }
+      const r = 9 + 56 * Math.min(1, i / (n * 0.75));
+      // a district's fog lifts as the green reaches it
+      for (const a of st.areas) {
+        if (a.open || a.d > r + 2) continue;
+        a.open = true;
+        s.state.areas[a.id] = { ...(s.state.areas[a.id] ?? {}), fog: 'cleared', revealedAt: s.state.areas[a.id]?.revealedAt ?? s.time, clearedAt: s.time };
+        g.chunks.markArea(a.id, true);
+        g.hedgeLine?.sync?.();
+      }
+      while (st.k < st.tiles.length && st.tiles[st.k].d <= r) {
+        const t = st.tiles[st.k++].t;
+        T.grown(t);
+        g.chunks.markTile(t);
+      }
+      T.move(i, n, { x: 8.5, z: 10, yaw: -12, zoom: 1.0, tilt: -2 }, { x: 8.5, z: 8, yaw: 16, zoom: 0.52, tilt: -8 });
     }`,
+    after: `T.time(0.5); g.chunks.markAll(); await T.settle(20); T.bot(9.5, 10.5, 0);`,
   },
   {
     // build mode from above: a footpath dragged round a corner, squares showing green before it is laid
