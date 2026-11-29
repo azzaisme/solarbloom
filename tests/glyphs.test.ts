@@ -56,6 +56,26 @@ describe('E22.3: glyphs', () => {
     }
   });
 
+  it('the build dock and the build menu name their buttons in every set', () => {
+    const b = new Bindings();
+    // the piece in hand opens the menu: Q, or Y (Triangle on a PlayStation pad)
+    expect(label(actionGlyph(b, 'buildMenu', 'keys'))).toBe('Q key');
+    expect(label(actionGlyph(b, 'buildMenu', 'xbox'))).toBe('Y button');
+    expect(label(actionGlyph(b, 'buildMenu', 'ps'))).toBe('Triangle button');
+    expect(label(actionGlyph(b, 'buildMenu', 'deck'))).toBe('Y button');
+    // on a pad, the d-pad's left and right at its sides swap it for the piece beside it
+    for (const s of PADS) {
+      expect(actionGlyph(b, 'slotPrev', s)).toBe(padGlyph(s, 14));
+      expect(actionGlyph(b, 'slotNext', s)).toBe(padGlyph(s, 15));
+    }
+    // the menu's foot: Choose and Back (Enter and Esc on the keyboard, A and B on a pad)
+    expect(label(keyGlyph('Enter'))).toBeTruthy();
+    expect(label(keyGlyph('Escape'))).toBeTruthy();
+    expect(label(actionGlyph(b, 'cancel', 'xbox'))).toBe('B button');
+    // no build bar buttons are left to draw
+    expect(ACTIONS.some((a) => /^slot\d$/.test(a.id) || (a.id as string) === 'pinSlot')).toBe(false);
+  });
+
   it('a rebound action shows its new input', () => {
     const b = new Bindings();
     b.setKey('interact', 'KeyF');

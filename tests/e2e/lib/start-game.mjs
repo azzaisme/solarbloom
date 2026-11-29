@@ -99,18 +99,25 @@ export async function closeBuildMenu(page) {
   await page.waitForSelector('#buildMenu.open', { state: 'detached', timeout: 10_000 }).catch(() => {});
 }
 
-/** Shows the tab of the build menu that holds `type` (the menu must be open). Returns false if no tab has it. */
+/**
+ * Opens the kind of the build menu that holds `type` beside its first column (the menu must be open; for a decoration,
+ * Decorations and its All group). Returns false if no kind has it.
+ */
 export async function showBuildTab(page, type) {
   return page.evaluate((type) => {
     const has = () => !!document.querySelector(`#buildMenu.open [data-tool="${CSS.escape(type)}"]`);
-    for (let i = 0; i < 8 && !has(); i++) window.solarbloom.hud.buildMenu.tab(1);
+    for (let i = 0; i < 9 && !has(); i++) {
+      const all = document.querySelector('#buildMenu [data-kind="decorations"].on') && document.querySelector('#bmGroups [data-group="all"]');
+      if (all && type.startsWith('decor:')) all.click();
+      else window.solarbloom.hud.buildMenu.tab(1);
+    }
     return has();
   }, type);
 }
 
 /**
- * Takes `type` from the build menu with the mouse (open, the right tab, a double click on its cell: E23.11's
- * click selects, a double click takes). Returns true once it is in bloombot's hands.
+ * Takes `type` from the build menu with the mouse (open, the right kind, a click on its tile; a double click's second
+ * click is swallowed, so it never builds in the world at once). Returns true once it is in bloombot's hands.
  */
 export async function pickBuild(page, type) {
   await openBuildMenu(page);

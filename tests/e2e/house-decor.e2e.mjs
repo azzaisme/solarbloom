@@ -94,31 +94,34 @@ try {
 
   s = await page.evaluate(() => {
     const g = window.solarbloom;
-    return { slots: g.hud.buildBar.slots(), made: g.sim.crafting.decorMade('pot'), unlocked: g.sim.state.cozy?.decorUnlocked ?? [] };
+    return { fresh: g.settings.buildNew ?? [], made: g.sim.crafting.decorMade('pot'), unlocked: g.sim.state.cozy?.decorUnlocked ?? [] };
   });
   check(s.made, 'the Flower pot comes made (free to place)');
-  check(s.slots.includes('decor:pot'), `it is on a free button of the build bar (${s.slots.map((x, i) => `${i + 1}:${x || '·'}`).join(' ')})`);
+  check(s.fresh.includes('decor:pot'), `it is marked New in the build menu (${s.fresh.join(', ')})`);
   await wait(1500);
   const after = await toasts(page);
   check(!/New decoration: Flower pot/.test(after), 'no second "New decoration" toast for the same pot');
 
-  // The build menu, opened with the player's key, shows the pot under Decorations
+  // The build menu, opened with the player's key, opens on the pot: Decorations, Plants, marked New
   await press(page, await keyOf(page, 'buildMenu'));
   await page.waitForFunction(() => document.querySelector('#buildMenu')?.classList.contains('open'), null, { timeout: 30_000 });
   await wait(800);
   const menu = await page.evaluate(() => ({
-    tab: document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent?.trim(),
-    sel: document.querySelector('#buildMenu [data-tool][aria-selected=true], #buildMenu [data-tool].sel, #buildMenu [data-tool][aria-pressed=true]')?.getAttribute('data-tool') ?? null,
-    detail: document.querySelector('#bmDetail')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
+    tab: document.querySelector('#buildMenu [data-kind].on .bm-rnm')?.textContent?.trim(),
+    group: document.querySelector('#buildMenu [data-group].on .bm-rnm')?.textContent?.trim(),
+    sel: document.querySelector('#buildMenu [data-tool].sel')?.getAttribute('data-tool') ?? null,
+    isNew: !!document.querySelector('#buildMenu [data-tool].sel .bm-new'),
+    detail: document.querySelector('#bmPieces .bm-detail')?.innerText.replace(/\s+/g, ' ').trim() ?? '',
   }));
   console.log('  menu:', JSON.stringify(menu).slice(0, 240));
-  check(menu.tab === 'Decorations', `the build menu opens on Decorations (${menu.tab})`);
+  check(menu.tab === 'Decorations' && menu.group === 'Plants', `the build menu opens on Decorations, Plants (${menu.tab}, ${menu.group})`);
+  check(menu.sel === 'decor:pot' && menu.isNew, `on the Flower pot, marked New (${menu.sel})`);
   check(/Flower pot/.test(menu.detail) && /Free to place/.test(menu.detail), 'with the Flower pot shown, free to place');
   await page.screenshot({ path: `${dir}/build-menu.png` });
-  await page.click('#buildMenu [data-do="take"]');
+  await page.click('#buildMenu [data-tool="decor:pot"]');
   await wait(800);
   const inHand = await page.evaluate(() => window.solarbloom.hud.currentTool);
-  check(inHand === 'decor:pot', `"Build" puts it in Bloombot's hands (${inHand})`);
+  check(inHand === 'decor:pot', `a click on it puts it in Bloombot's hands (${inHand})`);
 
   // Put it down by the house: stand near the door, see where the pot's hologram aims (the game's own aim: the view's
   // heading, within reach), make that ground green, and press the key
@@ -172,6 +175,8 @@ try {
     );
   check(spots.every(([x, z]) => Math.max(Math.abs(x - 4), Math.abs(z - 5)) <= 4), `both aimed by the house (${JSON.stringify(spots)})`);
   check(spots.length === 2 && placed.every((k) => k === 'pot'), `two Flower pots stand by the house (${placed.join(', ')})`);
+  const stillNew = await page.evaluate(() => (window.solarbloom.settings.buildNew ?? []).includes('decor:pot'));
+  check(!stillNew, 'placed once, the Flower pot is not marked New any more');
   await page.evaluate(([x, z]) => {
     const g = window.solarbloom;
     g.selectTool('inspect');
@@ -200,7 +205,7 @@ try {
     sv.decorMade = (sv.decorMade ?? []).filter((d) => d !== 'pot');
     if (g.sim.state.cozy?.decorUnlocked) g.sim.state.cozy.decorUnlocked = g.sim.state.cozy.decorUnlocked.filter((d) => d !== 'pot');
     for (const d of g.cozy.decorations()) g.cozy.removeDecor(d.roofId, d.x, d.z);
-    g.setSetting('hotbar', g.hud.buildBar.slots().map((x) => (x === 'decor:pot' ? '' : x)));
+    g.setSetting('buildNew', (g.settings.buildNew ?? []).filter((x) => x !== 'decor:pot'));
     g.cozyCheckAt = Infinity; // no gift before the save (as an older build saved it)
     g.saveNow?.();
   });
