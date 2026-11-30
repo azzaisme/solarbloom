@@ -70,7 +70,8 @@ await openBuildMenu(page);
 await page.evaluate(async () => {
   const g = window.solarbloom;
   for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) g.hud.buildMenu.tab(1);
-    document.querySelector('#bmGroups [data-group="all"]')?.click(); // Decorations: its All group
+    document.querySelector('#buildMenu [data-kind].on')?.click(); // into Decorations (its groups)
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // and into its All group
 });
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${out}/tray.png` });

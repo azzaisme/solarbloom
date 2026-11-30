@@ -1,8 +1,9 @@
-// The build menu as levels from the left (the owner's design, 29 Nov 2026): the kinds down the left, the kind chosen
-// slides its pieces in beside it, Decorations slides in its groups first. Checks choosing a kind, taking a piece and
-// placing it in the top-down build view with the real mouse and keyboard, the way back out, a gift opening the menu on
-// itself marked New until it is placed, and a locked piece saying who to wake. Review shots go to
-// docs/review/build-menu/.
+// The build menu as one panel at the left, stepped through a level at a time (the owner's design, 29 Nov and 1 Dec
+// 2026): the kinds first; the kind chosen replaces the panel with its pieces (Decorations with its groups first),
+// sliding in from the right as the old level slides out to the left, and back slides the other way. Checks choosing a
+// kind, taking a piece (the whole menu goes away) and placing it in the top-down build view with the real mouse and
+// keyboard, the way back out (Esc, and the back button at a level's top), a gift opening the menu on itself marked New
+// until it is placed, and a locked piece saying who to wake. Review shots go to docs/review/build-menu/.
 //
 //   npm run test:build-menu                                        (builds, then serves the build)
 //   BASE=http://localhost:5173 node tests/e2e/build-menu.e2e.mjs    (against a running dev server)
@@ -31,7 +32,12 @@ const check = (ok, what) => {
 };
 const run = (fn, arg) => page.evaluate(fn, arg);
 const settle = (ms = 800) => page.waitForTimeout(ms);
-const shot = async (file) => {
+const shot = async (file, still = true) => {
+  // a still: the menu's slide done (software GL can leave it partway for a while); the halfway shots keep theirs
+  if (still)
+    await page.evaluate(() => {
+      for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) a.finish();
+    });
   await page.screenshot({ path: `${out}/${file}`, timeout: 120_000 }); // software GL on a busy machine can be slow to hand over a frame
   console.log('shot', file);
 };
@@ -41,6 +47,9 @@ const focused = () => run(() => {
   const a = document.activeElement;
   return a?.dataset?.kind ?? a?.dataset?.group ?? a?.dataset?.tool ?? null;
 });
+/** the panels in view (once a step's slide is over: the level stepped away from has gone) */
+const shown = () => run(() => [...document.querySelectorAll('#buildMenu .bm-col')].filter((c) => !c.hidden).map((c) => c.id || 'bmKindsCol'));
+const level = () => run(() => window.solarbloom.hud.buildMenu.at);
 const press = async (key, n = 1) => {
   for (let i = 0; i < n; i++) {
     await page.keyboard.press(key);
@@ -109,42 +118,58 @@ try {
     await settle(700);
   };
 
-  // 1. Q opens the menu from the left: the kinds in a column, in the owner's order, one of them open beside it.
+  // 1. Q opens the menu from the left on the kinds, in the owner's order, and nothing beside them.
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open', { timeout: 10_000 });
   await settle(600);
   const first = await run(() => {
     const col = document.querySelector('#buildMenu .bm-kinds').getBoundingClientRect();
-    return { left: col.left, kinds: [...document.querySelectorAll('#buildMenu [data-kind]')].map((k) => k.querySelector('.bm-rnm').textContent), open: document.querySelector('#buildMenu [data-kind].on')?.dataset.kind, pieces: !document.querySelector('#bmPieces').hidden };
+    return { left: col.left, kinds: [...document.querySelectorAll('#buildMenu [data-kind]')].map((k) => k.querySelector('.bm-rnm').textContent) };
   });
-  check(first.left < 60, `the menu comes in from the left (its first column at ${Math.round(first.left)} px)`);
+  check(first.left < 60, `the menu comes in from the left (its panel at ${Math.round(first.left)} px)`);
   check(JSON.stringify(first.kinds) === JSON.stringify(['Power', 'Water', 'Garden', 'Ground', 'Machines', 'Storage', 'Decorations']), `the kinds, top to bottom: ${first.kinds.join(', ')}`);
-  check(!!first.open && first.pieces, `a kind is open beside them (${first.open})`);
+  check(JSON.stringify(await shown()) === '["bmKindsCol"]', `only the kinds are shown: nothing opens beside them (${await shown()})`);
+  // (the opening slide done first: under software GL it can run long, and a pointer waits for a still target)
+  await run(() => {
+    for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) a.finish();
+  });
+  await page.hover('#buildMenu [data-kind="water"]');
+  await settle(300);
+  check(JSON.stringify(await shown()) === '["bmKindsCol"]', 'pointing at a kind opens nothing beside it');
   await shot('1-kinds.png');
 
-  // 2. A click on Ground slides its pieces in beside the kinds.
+  // 2. A click on Ground steps into it: its pieces replace the kinds, sliding in from the right as the kinds slide
+  // out to the left, with a way back at the top.
+  // where each sits once laid out (offsets: a slide's transform aside)
+  const kindsLeft = await run(() => document.querySelector('#buildMenu .bm-kinds').offsetLeft);
   await page.click('#buildMenu [data-kind="paths"]');
+  const mid = await run(() => ({
+    out: document.querySelector('#buildMenu .bm-kinds').classList.contains('out-fwd'),
+    into: document.querySelector('#bmPieces').classList.contains('in-fwd'),
+    anims: document.getAnimations().map((a) => a.animationName).filter(Boolean),
+  }));
+  check(mid.out && mid.into && mid.anims.includes('bmToLeft') && mid.anims.includes('bmFromRight'), `the kinds slide out left as Ground's pieces slide in from the right (${mid.anims.join(', ')})`);
   await settle(500);
   const ground = await run(() => ({
     tools: [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool),
-    slid: document.querySelector('#bmPieces').classList.contains('slide'),
-    // where they sit once laid out (offsets: the slide-in animation's transform aside)
-    right: document.querySelector('#bmPieces').offsetLeft >= document.querySelector('#buildMenu .bm-kinds').offsetLeft + document.querySelector('#buildMenu .bm-kinds').offsetWidth,
-    groups: !document.querySelector('#bmGroups').hidden,
+    left: document.querySelector('#bmPieces').offsetLeft,
+    up: document.querySelector('#bmPieces .bm-up')?.innerText.replace(/\s+/g, ' ').trim(),
+    title: document.querySelector('#bmPieces .bm-h')?.textContent,
   }));
-  check(JSON.stringify(ground.tools) === JSON.stringify(['footpath', 'road', 'grass']), `Ground's pieces slide in: ${ground.tools.join(', ')}`);
-  check(ground.slid && ground.right, 'to the right of the kinds');
-  check(!ground.groups, 'Ground has no groups');
+  check(JSON.stringify(ground.tools) === JSON.stringify(['footpath', 'road', 'grass']), `Ground's pieces: ${ground.tools.join(', ')}`);
+  check(JSON.stringify(await shown()) === '["bmPieces"]' && Math.abs(ground.left - kindsLeft) < 2, `they take the kinds' place (${await shown()}, at ${Math.round(ground.left)} px)`);
+  check(ground.title === 'Ground' && /Build/.test(ground.up ?? ''), `headed Ground, with a way back to Build (${ground.up})`);
   await page.hover('#buildMenu [data-tool="road"]');
   await settle(300);
   const detail = await run(() => document.querySelector('#bmPieces .bm-detail')?.innerText.replace(/\s+/g, ' ') ?? '');
   check(/Road/.test(detail) && /Free to place/.test(detail), `the piece under the pointer is described (${detail.slice(0, 80)})`);
   await shot('2-ground.png');
 
-  // 3. A click on Road puts it in Bloombot's hands and the menu shuts; a click on the ground lays it.
+  // 3. A click on Road puts it in Bloombot's hands and the whole menu goes away; a click on the ground lays it.
   await page.click('#buildMenu [data-tool="road"]');
   await settle(700);
-  check(!(await isOpen()) && (await inHand()) === 'road', `a click takes the Road: in hand (${await inHand()}), the menu shut`);
+  check(!(await isOpen()) && (await inHand()) === 'road', `a click takes the Road: in hand (${await inHand()}), the menu gone`);
+  check(await run(() => document.querySelector('#buildMenu').hidden), 'no panel of it is left on screen');
   const bar = await run(() => document.querySelector('#buildbar .bslot.on')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
   check(/Road/.test(bar), `the build dock shows what is in hand (${bar})`);
   await placeAt(home.x, home.z);
@@ -163,15 +188,25 @@ try {
     await settle(400);
   }
 
-  // 4. Q again opens the menu on the piece in hand; Esc steps back a level, then shuts it.
+  // 4. Q again opens the menu on the piece in hand; Esc steps back a level (the kinds slide back in from the left),
+  // then shuts it. The back button at a level's top does the same with the mouse.
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open');
   await settle(500);
-  check((await focused()) === 'road', `it opens on the piece in hand (${await focused()})`);
+  check((await focused()) === 'road' && JSON.stringify(await shown()) === '["bmPieces"]', `it opens on the piece in hand, on its own (${await focused()})`);
+  await page.keyboard.press('Escape');
+  const backMid = await run(() => document.getAnimations().map((a) => a.animationName).filter(Boolean));
+  await settle(500);
+  check(backMid.includes('bmFromLeft') && backMid.includes('bmToRight'), `Esc slides back the other way (${backMid.join(', ')})`);
+  check((await focused()) === 'paths' && JSON.stringify(await shown()) === '["bmKindsCol"]', `back on the kinds, on its kind (${await focused()})`);
+  await press('Enter');
+  check((await level()) === 'piece', 'Enter steps into Ground again');
+  await settle(300);
+  await page.click('#bmPieces .bm-up');
+  await settle(500);
+  check((await level()) === 'kind' && JSON.stringify(await shown()) === '["bmKindsCol"]', 'a click on "Build" at the top goes back to the kinds');
   await press('Escape');
-  check((await focused()) === 'paths', `Esc steps back to its kind (${await focused()})`);
-  await press('Escape');
-  check(!(await isOpen()), 'Esc again shuts the menu');
+  check(!(await isOpen()), 'Esc on the kinds shuts the menu');
 
   // 5. The keyboard all the way: down the kinds to Decorations, into its groups, down to Plants, into its pieces.
   await run(() => window.solarbloom.sim.crafting.giveDecor('pot')); // a pot made, so Plants has one to take
@@ -182,15 +217,19 @@ try {
   for (let i = 0; i < 8 && (await focused()) !== 'decorations'; i++) await press('ArrowDown');
   check((await focused()) === 'decorations', 'the arrow keys walk down the kinds to Decorations');
   await press('Enter');
-  const groups = await run(() => ({ shown: !document.querySelector('#bmGroups').hidden, names: [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => g.querySelector('.bm-rnm').textContent) }));
-  check(groups.shown && groups.names[0] === 'All', `Enter goes into its groups: ${groups.names.join(', ')}`);
+  await settle(300);
+  const groups = await run(() => ({ names: [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => g.querySelector('.bm-rnm').textContent) }));
+  check(JSON.stringify(await shown()) === '["bmGroups"]' && groups.names[0] === 'All', `Enter steps into its groups, in the kinds' place: ${groups.names.join(', ')}`);
   check(/^(all|furniture|plants|lights|rugs|outdoors)$/.test((await focused()) ?? ''), `with the focus on a group (${await focused()})`);
   for (let i = 0; i < 6 && (await focused()) !== 'plants'; i++) await press('ArrowDown');
-  check((await focused()) === 'plants', 'down to Plants, which opens beside them');
+  check((await focused()) === 'plants' && JSON.stringify(await shown()) === '["bmGroups"]', 'down to Plants: nothing opens beside it');
   await shot('4-decor-groups.png');
   await press('Enter');
+  await settle(300);
   const plant = await focused();
-  check(plant?.startsWith('decor:'), `Enter goes into the Plants (${plant})`);
+  check(plant?.startsWith('decor:') && JSON.stringify(await shown()) === '["bmPieces"]', `Enter steps into the Plants (${plant})`);
+  check(/Decorations/.test(await run(() => document.querySelector('#bmPieces .bm-up')?.innerText ?? '')), 'whose way back names Decorations');
+  await shot('4b-plants.png');
   const plants = await run(() => [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool));
   check(plants.includes('decor:pot') && !plants.includes('decor:bench'), `Plants lists only plants (${plants.join(', ')})`);
   await press('Enter');
@@ -225,6 +264,8 @@ try {
   await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open');
   await settle(400);
+  for (let i = 0; i < 3 && (await level()) !== 'kind'; i++) await press('Escape'); // it opens on the piece in hand
+  await settle(300);
   await page.click('#buildMenu [data-kind="power"]');
   await settle(500);
   const locked = await run(() => {
@@ -239,8 +280,39 @@ try {
     check((await isOpen()) && /locked/.test(said), `taking it keeps the menu open and says why (${said})`);
   }
   await shot('6-locked.png');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+
+  // 8. Review shots of a step caught halfway, each way: the slide is held at half its length (its timer to drop the
+  // old level held too), photographed, then let go.
+  const hold = () =>
+    run(() => {
+      const m = window.solarbloom.hud.buildMenu;
+      clearTimeout(m.leaveTimer);
+      for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) {
+        a.pause();
+        a.currentTime = 100;
+      }
+      return [...document.querySelectorAll('#buildMenu .bm-col')].filter((c) => !c.hidden).length;
+    });
+  const letGo = () =>
+    run(() => {
+      for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) a.finish();
+      window.solarbloom.hud.buildMenu.settle();
+    });
+  for (let i = 0; i < 3 && (await level()) !== 'kind'; i++) await press('Escape');
+  await settle(400);
+  await run(() => document.querySelector('#buildMenu [data-kind="water"]').click());
+  const fwd = await hold();
+  check(fwd === 2, `halfway into Water both levels are on screen, one going, one coming (${fwd})`);
+  await shot('7-step-in-halfway.png', false);
+  await letGo();
+  await settle(300);
+  await shot('7b-water.png');
+  await run(() => window.solarbloom.hud.buildMenu.back());
+  const bwd = await hold();
+  check(bwd === 2, `halfway back to the kinds both are on screen too (${bwd})`);
+  await shot('8-step-back-halfway.png', false);
+  await letGo();
+  for (let i = 0; i < 3 && (await isOpen()); i++) await press('Escape');
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } catch (e) {
   console.error(e);

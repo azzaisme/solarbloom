@@ -8,6 +8,7 @@
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { reachPiece } from './lib/start-game.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -47,7 +48,6 @@ async function moveTo(page, sel, dev) {
       if (!c || c === document.body) return 'down';
       if (c.closest('[role=tablist]')) return 'down';
       // the build menu's levels are columns: from a kind or a group, a piece is in the column to the right
-      if (c.closest('#buildMenu [data-kind], #buildMenu [data-group]') && !t.closest('[data-kind], [data-group]')) return 'right';
       const a = c.getBoundingClientRect(), b = t.getBoundingClientRect();
       const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
       return Math.abs(dy) > 6 ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left';
@@ -71,17 +71,13 @@ async function pick(page, dev, tool) {
   else await page.keyboard.press('KeyQ');
   await page.waitForSelector('#buildMenu.open', { timeout: 10000 }).catch(() => {});
   const tray = await page.evaluate(() => {
-    const r = document.querySelector('#buildMenu .bm-kinds')?.getBoundingClientRect();
+    const r = document.querySelector('#buildMenu .bm-col:not([hidden])')?.getBoundingClientRect();
     return r ? { w: Math.round(r.width), h: Math.round(r.height) } : { w: 0, h: 0 };
   });
   // the build menu's kinds: RB / E until the piece's kind is open beside them; Decorations opens on its groups, so
   // A / Enter goes into them (All, the first, opens its pieces beside)
-  for (let i = 0; i < 10 && !(await page.evaluate((t) => !!document.querySelector(`#buildMenu.open [data-tool="${t}"]`), tool)); i++) {
-    if (await page.evaluate(() => document.activeElement?.dataset?.kind === 'decorations')) await (dev === 'pad' ? pressPad(page, 0) : page.keyboard.press('Enter'));
-    else if (dev === 'pad') await pressPad(page, 5);
-    else await page.keyboard.press('KeyE');
-    await page.waitForTimeout(120);
-  }
+  // a level at a time: RB / E to the piece's kind, A / Enter into it (Decorations: onto All, then in)
+  await reachPiece(page, dev, tool, moveTo);
   const ok = await moveTo(page, `#buildMenu.open [data-tool="${tool}"]`, dev);
   if (ok) await go(page, dev);
   await page.waitForTimeout(300);
