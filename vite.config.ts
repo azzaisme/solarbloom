@@ -23,6 +23,8 @@ const QUICK = [
   'build-shape', 'laid-paths',
   // #915: ground styles you lay, as data
   'ground',
+  // #923: 32 more paving styles: textures and normal maps on disk, every Keeper step given once
+  'ground-paving',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world
