@@ -48,8 +48,8 @@ describe('#918: soil rows through the surface renderer', () => {
     expect(z(3, 5)).toEqual([2.5, 1.5]);
     expect(z.turned).toBe(true);
     const layout = soilRowsLayout((cx) => (cx > 10 ? 'z' : 'x'));
-    expect(layout({ style: ROWS, x: 11, z: 0 } as Parameters<typeof layout>[0]).turned).toBe(true);
-    expect(layout({ style: ROWS, x: 4, z: 0 } as Parameters<typeof layout>[0]).turned).toBeFalsy();
+    expect(layout({ style: ROWS, x: 11, z: 0 } as unknown as Parameters<typeof layout>[0]).turned).toBe(true);
+    expect(layout({ style: ROWS, x: 4, z: 0 } as unknown as Parameters<typeof layout>[0]).turned).toBeFalsy();
   });
 
   it('registered with the game’s row directions, turned squares get turned UVs and a negative tint; the rest as ever', () => {
