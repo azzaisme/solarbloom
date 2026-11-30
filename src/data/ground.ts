@@ -68,9 +68,9 @@ export interface GroundStyle {
   /** #923 'rings': the medallion at a patch's middle (one sheet, `scale` metres across) and the rows in each look */
   rings?: { centre: string; centreNormal?: string; rows: number };
   /** #923 'strip': the stripe's looks (one picked per square, as `textures`) and its normal map */
-  strip?: { textures: string[]; normal?: string };
+  strip?: { textures: readonly string[]; normal?: string };
   /** #923: a kerb painted with these looks, a band `width` metres wide along the outline (`colour` its sides) */
-  kerb?: { textures: string[]; normal?: string; width: number; colour: string };
+  kerb?: { textures: readonly string[]; normal?: string; width: number; colour: string };
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */

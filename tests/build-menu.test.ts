@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDABLE } from '../src/data/machines';
 import { KEEPERS } from '../src/data/oldcity';
-import { DEFAULT_STYLE, GROUND_STYLES, type GroundStyle } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, stylesOfType, type GroundStyle } from '../src/data/ground';
 import { DECOR_OPTIONS } from '../src/data/cozy';
 import { LIGHTS, ROOM_LIGHTS } from '../src/data/lights';
 import {
@@ -99,18 +99,22 @@ describe('E23.11: the build menu catalogue', () => {
       for (const g of kindGroups(items, 'paths')) expect(g.icon).toContain('bm-thumb'); // each type shows a thumbnail
       expect(hasGroups('paths') && hasGroups('decorations') && !hasGroups('power')).toBe(true);
       const level = levelItems(items, 'paths', 'paving');
-      expect(level.length).toBe(32); // garden slabs, 30 test styles, the road
-      // no group first, then Brick, Stone, and the road last
-      expect(level[0].tool).toBe(`ground:${DEFAULT_STYLE.paving}`);
+      // every paving style (the catalogue's, #916's and #923's among them, and the 30 test styles), then the road
+      const paving = stylesOfType('paving');
+      expect(level.length).toBe(paving.length + 1);
+      // no group first, then each group in the order the catalogue first names it, and the road last
+      const want = [...(paving.some((s) => !s.group) ? [''] : []), ...new Set(paving.filter((s) => s.group).map((s) => s.group!)), 'Roads'];
+      expect(want).toEqual(expect.arrayContaining(['Brick', 'Stone', 'Roads']));
+      expect(level[0].tool).toBe(`ground:${DEFAULT_STYLE.paving}`); // the start style leads its group, the first
       expect(level[level.length - 1].tool).toBe('road');
       const groups = level.map((i) => i.ground!.group ?? '');
-      expect([...new Set(groups)]).toEqual(['', 'Brick', 'Stone', 'Roads']);
+      expect([...new Set(groups)]).toEqual(want);
       // within a group, open styles before locked ones
       const brick = level.filter((i) => i.ground!.group === 'Brick');
       expect(brick.findIndex((i) => i.locked)).toBe(brick.filter((i) => !i.locked).length);
       expect(brick.filter((i) => i.locked).every((i) => !!i.lockText)).toBe(true);
       // each group opens with its heading
-      expect(groundHeads(level).filter(Boolean)).toEqual(['Brick', 'Stone', 'Roads']);
+      expect(groundHeads(level).filter(Boolean)).toEqual(want.filter(Boolean));
       // every style has a thumbnail of its own
       for (const i of level.slice(0, -1)) expect(i.icon).toContain(`data-style="${i.tool.slice(7)}"`);
       // a style's place: Ground, its type; in hand, the menu opens on it
