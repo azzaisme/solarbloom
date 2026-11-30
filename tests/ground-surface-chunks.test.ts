@@ -29,6 +29,7 @@ function setup() {
   const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
   // an open square of the cleared park's lawn: nothing on it, not a pond, not a slope
   sim.areas.clear(PARK, true);
+  sim.inventory.add('stone', 40); // #925: paving costs Stone
   const t = sim.areas.tiles(PARK).find((c) => !sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, c.x, c.z));
   return { sim, r, t: t! };
 }

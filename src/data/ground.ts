@@ -32,9 +32,7 @@ export type GroundUnlock =
    * wish met, `landmark` its patch green, `settled` its landmark woken, `friend` a friend (enough gifts it liked). Each
    * Keeper has these five rewards.
    */
-  | { keeper: string; step: KeeperUnlockStep }
-  /** any other gift, by its id */
-  | { gift: string };
+  | { keeper: string; step: KeeperUnlockStep };
 
 export interface GroundStyle {
   /** stable id, saved with every laid square: never rename one that has shipped */
@@ -91,25 +89,41 @@ export const BUMP_RANGE = [0.3, 0.5] as const;
 export const normalFor = (style: GroundStyle, n: number): string | undefined => (style.normals?.length ? style.normals[n % style.normals.length] : undefined);
 
 /**
+ * #925: what laying costs, by what a style is made of (owner, 30 Nov: 1 per 4 squares, cheap materials Bloombot can
+ * always dig or make more of; Scrap stays for machines). Catalogue entries use these: `cost: LAY_COST.stone`. Grass
+ * is free (no cost). Stone paving (slabs, setts, cobbles, flags, slate, stepping stones), gravels and pebbles: Stone;
+ * brick and terracotta: Clay; decking, boardwalk, sleepers and bark chips: Timber; glazed and mosaic tile: Glass;
+ * soft sands: Sand; farm soil: Compost.
+ */
+export const LAY_COST = {
+  stone: { item: 'stone', per: 4 },
+  clay: { item: 'clay', per: 4 },
+  timber: { item: 'timber', per: 4 },
+  glass: { item: 'glass', per: 4 },
+  sand: { item: 'sand', per: 4 },
+  compost: { item: 'compost', per: 4 },
+} as const satisfies Record<string, { item: MaterialId; per: number }>;
+
+/**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', unlock: { start: true } },
-  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
-  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', cost: LAY_COST.compost, unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
   // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
   // restored, and restoring it unlocks that style.
-  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', unlock: { restore: 'glasshouse' } },
-  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', unlock: { restore: 'spireHeights' } },
-  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', unlock: { restore: 'elderGrove' } },
-  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', unlock: { restore: 'mastRow' } },
-  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', unlock: { restore: 'observatory' } },
-  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', unlock: { restore: 'terraces' } },
-  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
-  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
-  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
+  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', cost: LAY_COST.stone, unlock: { restore: 'glasshouse' } },
+  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', cost: LAY_COST.stone, unlock: { restore: 'spireHeights' } },
+  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', cost: LAY_COST.stone, unlock: { restore: 'elderGrove' } },
+  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', cost: LAY_COST.clay, unlock: { restore: 'mastRow' } },
+  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', cost: LAY_COST.clay, unlock: { restore: 'observatory' } },
+  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', cost: LAY_COST.clay, unlock: { restore: 'terraces' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', cost: LAY_COST.stone, unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', cost: LAY_COST.stone, unlock: { restore: 'clockPlaza' } },
+  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', cost: LAY_COST.timber, unlock: { restore: 'saltwind' } },
 ];
 
 let byId = new Map<string, GroundStyle>();
@@ -140,16 +154,42 @@ export function stylesOfType(type: GroundType): GroundStyle[] {
   return GROUND_STYLES.filter((s) => s.type === type);
 }
 
+/** How many squares a look walk runs before it starts again (so a square's look needs at most this many hashes). */
+const WALK_CHUNK = 12;
+
 /**
- * Which of the style's textures a square shows: a stable hash of its position, so it never changes after a reload.
- * Squares on one colour of a checkerboard take the hash as it comes; each square on the other colour then skips the
- * looks its four neighbours already show, so with five or more textures no two side-by-side squares match (with
- * fewer it picks the least used). 0 when the style has one texture or none.
+ * A walk along one axis that steps up or down by one at every square, by a hash, kept mod `n` (n >= 3). It starts at 0
+ * at the beginning of each chunk of WALK_CHUNK squares; the last step of a chunk is turned round if it would end on 0,
+ * so the step into the next chunk is never 0 either. Next-door squares on the axis are therefore never equal mod n.
+ */
+function lookWalk(h: number, salt: number, n: number, at: number): number {
+  const start = Math.floor(at / WALK_CHUNK) * WALK_CHUNK;
+  const step = (i: number) => (tileRandom(0x6a09e667, h, start + i, salt, 9) < 0.5 ? 1 : n - 1);
+  const end = at - start;
+  let v = 0;
+  for (let i = 0; i < end; i++) v = (v + step(i)) % n;
+  if (end === WALK_CHUNK - 1 && v === 0) v = (v + n - 2 * step(end - 1) + 2 * n) % n; // that last step taken the other way
+  return v;
+}
+
+/**
+ * Which of the style's textures a square shows: a stable function of its position, so it never changes after a
+ * reload. With three or more textures it is the sum of two walks, one along x and one along z (lookWalk), mod the
+ * number of textures, plus a turn per style. Squares that share an edge differ by one step of one walk, so they never
+ * show the same look, whatever is laid around them; the walks turn at random, so a run has no repeating pattern.
+ * With two, a checkerboard of hashed picks that avoids its neighbours where it can. 0 with one texture or none.
  */
 export function variantAt(style: GroundStyle, x: number, z: number): number {
   const n = style.textures.length;
   if (n <= 1) return 0;
   const h = hashString(style.id);
+  if (n >= 3) {
+    // each style's chunks begin at its own offsets, so styles' restarts don't line up
+    const ox = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 1) * WALK_CHUNK);
+    const oz = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 2) * WALK_CHUNK);
+    const turn = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 3) * n);
+    return (lookWalk(h, 1, n, x + ox) + lookWalk(h, 2, n, z + oz) + turn) % n;
+  }
   const raw = (px: number, pz: number) => Math.floor(tileRandom(0x6a09e667, h, px, pz, 9) * n) % n;
   if (((x + z) & 1) === 0) return raw(x, z);
   const used = new Array<number>(n).fill(0);

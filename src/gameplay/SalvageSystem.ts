@@ -6,8 +6,8 @@ import { SALVAGE_FIELDS } from '../data/mainland';
 
 /** A mainland salvage-field pile (`ml:<x>:<z>`, E23.8.3). */
 const isMainlandPile = (p: PileDef) => p.id.startsWith('ml:');
-import { PARK_SET, gateText, type PileDef, type RegionDef } from '../data/oldcity';
-import { MATERIALS, SALVAGE } from '../data/salvage';
+import { DIG_SPOTS, PARK_SET, gateText, type PileDef, type RegionDef } from '../data/oldcity';
+import { DIG, MATERIALS, SALVAGE } from '../data/salvage';
 import type { Sim } from './Sim';
 
 /**
@@ -24,9 +24,9 @@ export class SalvageSystem {
   }
 
 
-  /** Units a pile starts with. */
+  /** Units a pile starts with (#925: a dig spot holds DIG.units). */
   size(p: PileDef): number {
-    return SALVAGE.units[p.size];
+    return p.dig ? DIG.units : SALVAGE.units[p.size];
   }
 
   /** Units left in a pile. */
@@ -36,17 +36,28 @@ export class SalvageSystem {
     return this.sim.state.salvage!.piles[id] ?? this.size(p);
   }
 
-  /** The pile standing on a ground cell (with something left), if any. */
+  /** The pile standing on a ground cell (with something left), if any. #925: a dig spot always stands, dug out or not. */
   pileAt(x: number, z: number): PileDef | undefined {
     const sp = setPieceAt(x, z);
-    return sp?.kind === 'pile' && this.left(sp.pile.id) > 0 ? sp.pile : undefined;
+    if (sp?.kind !== 'pile' || this.skipped(sp.pile)) return undefined;
+    return sp.pile.dig || this.left(sp.pile.id) > 0 ? sp.pile : undefined;
+  }
+
+  /** #925: a dig spot this save left out (something the player made already stood on its cell when dig spots came). */
+  skipped(p: PileDef): boolean {
+    return !!p.dig && !!this.sim.state.layers.find((l) => l.kind === 'ground')?.digSkip?.includes(p.id);
+  }
+
+  /** #925: the dig spots in this game (DIG_SPOTS, less any this save left out). */
+  digSpots(): PileDef[] {
+    return DIG_SPOTS.filter((p) => !this.skipped(p));
   }
 
   /** Why a pile can't be salvaged now (undefined: it can). */
   problem(id: string): string | undefined {
     const p = pileById(id);
-    if (!p) return 'Nothing to salvage here';
-    if (this.left(id) <= 0) return 'Nothing left here';
+    if (!p || this.skipped(p)) return 'Nothing to salvage here';
+    if (this.left(id) <= 0) return p.dig ? `Dug out for now. More ${MATERIALS[p.material].name} turns up here in a few minutes` : 'Nothing left here';
     const area = this.sim.areas.map.areaOfCell(p.x, p.z);
     if (this.sim.areas.fog(area) === 'hidden') return 'Hidden in the fog. Turn the ground next to it green to push the fog back';
     if (this.sim.inventory.room(p.material) <= 0) return `Bloombot can't carry any more ${MATERIALS[p.material].name}. Leave some at the fountain or in a chest`;
@@ -75,7 +86,7 @@ export class SalvageSystem {
     }
     const p = pileById(id)!;
     const left = this.left(id);
-    const take = Math.min(SALVAGE.perTake, left);
+    const take = Math.min(p.dig ? DIG.perTake : SALVAGE.perTake, left);
     const give = this.yieldOf(p, take);
     const room = s.inventory.room(p.material);
     // take only what fits (a nearly full stack takes less from the pile)
@@ -90,7 +101,7 @@ export class SalvageSystem {
     // E23.7.4: the refill clock starts (or keeps running) from the first take
     const sv = s.state.salvage!;
     if (!sv.since?.[id]) (sv.since ??= {})[id] = s.state.time;
-    if (now <= 0) this.clearTile(p);
+    if (now <= 0 && !p.dig) this.clearTile(p); // #925: a dig spot stays where it is
     s.bus.emit('pile.salvaged', { pileId: id, material: p.material, got: fit + extra, left: now, x: p.x, z: p.z });
     return fit + extra;
   }
@@ -125,7 +136,7 @@ export class SalvageSystem {
    */
   perUnit(p: PileDef): number {
     const lore = this.sim.state.salvage?.blueprints.includes('salvageLore') ? SALVAGE.loreRefill : 1; // Terraces' blueprint
-    const days = isMainlandPile(p) ? SALVAGE_FIELDS.respawnDays : SALVAGE.refillDays;
+    const days = p.dig ? DIG.refillDays : isMainlandPile(p) ? SALVAGE_FIELDS.respawnDays : SALVAGE.refillDays; // #925: dig spots fill in minutes
     return gameDays(days) / lore / this.sim.knacks.refill / this.size(p); // #625 Beachcomber (Tide)
   }
 
@@ -234,6 +245,11 @@ export class SalvageSystem {
     // #783: the workbench beside the house
     if (this.sim.bench?.isAt(GROUND, t.x, t.z)) return { title: '🛠 Workbench', detail: "Bloombot's workbench, with its tools laid out. Walk up to it and press {interact} to make things." };
     if (!sp) return undefined;
+    if (sp.kind === 'pile' && sp.pile.dig) {
+      const m = MATERIALS[sp.pile.material];
+      const left = this.left(sp.pile.id);
+      return { title: `${m.icon} ${DIG.names[sp.pile.dig]}`, detail: left > 0 ? `${m.name} to dig: ${left} here now. Hold {interact} to dig, ${DIG.perTake} at a time.` : `Dug out for now. More ${m.name} turns up here in a few minutes.` };
+    }
     if (sp.kind === 'pile' && this.left(sp.pile.id) > 0) {
       const m = MATERIALS[sp.pile.material];
       return { title: `${m.icon} ${m.name} pile`, detail: `${this.left(sp.pile.id)} ${m.name} left. Hold {interact} to dig it out, 3 at a time.` };

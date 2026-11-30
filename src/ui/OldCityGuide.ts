@@ -1,4 +1,5 @@
 import { PARK } from '../core/Areas';
+import { pileById } from '../core/OldCityLayout';
 import type { MaterialId } from '../core/types';
 import { REGIONS } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
@@ -125,7 +126,8 @@ export function earlyPowerHint(sim: Sim): string | undefined {
 export function oldCityStep(sim: Sim): number {
   const sv = sim.state.salvage;
   if (!sv) return 0;
-  const salvaged = Object.keys(sv.piles).length > 0;
+  // a salvage pile taken from (#925: not a dig spot: digging Stone or Sand isn't the first salvage, and a spot fills again in minutes)
+  const salvaged = Object.keys(sv.piles).some((id) => !pileById(id)?.dig);
   const seeds = (sv.pack.seeds ?? 0) + (sv.store.seeds ?? 0) + (sv.delivered.seeds ?? 0) > 0 || sv.tier >= 1;
   const pried = REGIONS.some((r) => r.ring === 1 && r.gate.opensRegion !== false && sv.opened.includes(r.gate.id));
   const keeper = REGIONS.some((r) => sv.opened.includes(r.gate.id) && (sv.keepers[r.keeper]?.step ?? 'asleep') !== 'asleep');
