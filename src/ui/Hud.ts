@@ -24,7 +24,7 @@ import type { GlyphSetting, GlyphStyle } from './Glyphs';
 export type DecorTool = `decor:${string}`;
 /** #875: `furniture:<id>` holds a piece of the house's furniture being moved. */
 export type FurnitureTool = `furniture:${string}`;
-export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | LaidKind;
+export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | 'wire' | LaidKind;
 /** A footpath or road in hand (gameplay/LaidPaths): the ground itself, laid by the square, a run or a patch. */
 export const laidTool = (t: Tool): t is LaidKind => t === 'footpath' || t === 'road' || t === 'grass';
 /** E19.2: the decoration a tool holds, if it holds one. */

@@ -5,6 +5,7 @@ import type { Unlock } from '../data/crafting';
 import { BUILDABLE, MACHINES } from '../data/machines';
 import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
+import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
 import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
 import type { Sim } from '../gameplay/Sim';
@@ -266,6 +267,22 @@ function pipeItem(sim: Sim): BuildItem {
   };
 }
 
+/** A wire, placed by picking two powered pieces: it costs a Wire item (made at the workbench from copper). */
+function wireItem(sim: Sim): BuildItem {
+  return {
+    tool: 'wire',
+    tab: 'power',
+    name: 'Wire',
+    short: 'Wire',
+    icon: ICONS.wire,
+    kind: `Pick one thing, then a second · reaches ${POWER.wire.reach} squares`,
+    line: `Shares power between two things that don't touch, up to ${POWER.wire.reach} squares apart. Pick a panel, a battery, a relay or a machine, then pick the second.`,
+    locked: false,
+    cost: costOf(sim, POWER.wire.cost),
+    affordable: sim.inventory.canPay(POWER.wire.cost),
+  };
+}
+
 const LAID_LINE: Record<LaidKind, string> = {
   footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
@@ -326,6 +343,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     const it = machineItem(sim, t);
     if (it) out.push(it);
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
+    if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
   for (const k of LAID_KINDS) out.push(laidItem(k));
   for (const o of DECOR_OPTIONS) {
@@ -342,6 +360,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
 export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined {
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
+  if (tool === 'wire') return wireItem(sim);
   if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);

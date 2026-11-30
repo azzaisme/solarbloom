@@ -1700,6 +1700,7 @@ export class Game {
   private selectTool(t: Tool) {
     if (this.cinematic) return;
     this.cancelDrag();
+    this.dropWireEnd();
     this.buildKey = '';
     this.sfx.click();
     this.hud.setTool(t);
@@ -2487,6 +2488,7 @@ export class Game {
     this.camera.buildDist = BUILD_VIEW.dists[this.zoomStep] ?? BUILD_VIEW.dists[1];
     if (!view) {
       this.cancelDrag();
+      this.dropWireEnd(); // a wire's first end lets go when the build view closes
       this.cursor = undefined; // the next build starts from the square in front again
     }
     if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
@@ -2583,6 +2585,7 @@ export class Game {
   /** Esc / B: closes or puts away the nearest thing; with nothing to close, Esc (not B) opens the menu. */
   private escape(fromCancel = false) {
     if (this.drag) return this.cancelDrag(); // a run being dragged out: dropped, nothing laid
+    if (this.wireFrom) return this.dropWireEnd(); // a wire's first end: let go, nothing placed
     if (this.settingsUi.isOpen) this.settingsUi.close();
     else if (this.menu.isOpen) this.closeMenu();
     else if (this.oc?.escape()) void 0; // E21: an Old City panel or a hold
@@ -3261,9 +3264,15 @@ export class Game {
   private buildPrompt(): PromptModel | undefined {
     const tool = this.hud.currentTool;
     const glyph = this.glyph(this.glyphs.style !== 'keys' ? 'place' : 'pulse');
-    const t = this.buildAim().p?.tile;
+    const aimP = this.buildAim().p;
+    const t = aimP?.tile;
     const dec = t ? this.cozy.decorOf(t.occupantId) : undefined;
     const decName = dec ? (DECOR_OPTION[dec.kind]?.name ?? 'decoration') : undefined;
+    if (tool === 'remove' && aimP && t && !dec && !t.occupantId && this.wireAimed(aimP)) return { glyph, text: 'Take the wire down' };
+    if (tool === 'wire') {
+      const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
+      return { glyph, text: this.wireFrom ? 'Pick the second end' : 'Pick the first end', chips };
+    }
     if (tool === 'remove') {
       const occ = t && !dec ? this.sim.occupant(t) : undefined;
       const lights = occ ? this.sim.lights.onPole(occ) : undefined;
@@ -4163,6 +4172,7 @@ export class Game {
     this.powerFocus = p ? { roofId: p.roofId, x: p.fx, z: p.fz } : undefined; // E23.3.4: the Power view highlights the network here
     if (this.hud.plotPickerOpen) return; // the picker's hologram owns the preview while it's open
     const tool = this.hud.currentTool;
+    this.powerLines.hidePreview(); // the wire tool (and Remove aimed at a wire) shows it again below
     if (!p || !p.tile) {
       this.overlays.hideFrame();
       this.overlays.hideGhost();
@@ -4185,6 +4195,7 @@ export class Game {
     if (aimedPiece) return this.previewPiece(p, x, y, aimedPiece);
     if (dk) return this.previewDecor(p, x, y, dk);
     if (tool === 'remove') return this.previewRemove(p, x, y);
+    if (tool === 'wire') return this.previewWire(p, x, y);
     if (tool === 'pipe') return this.previewPipe(p, x, y);
     if (laidTool(tool)) return this.previewLaid(p, x, y, tool);
     if (machineTool(tool)) {
@@ -4338,7 +4349,7 @@ export class Game {
     if (this.updateDrag()) return true; // a run being dragged out shows its own squares
     const { p, x, y } = this.buildAim();
     const t = p?.tile;
-    const key = `${this.hud.currentTool}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
+    const key = `${this.hud.currentTool}|${this.wireFrom}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
     const now = performance.now();
     if (key === this.buildKey && now - this.buildAt < 400) return true;
     this.buildKey = key;
@@ -4369,6 +4380,124 @@ export class Game {
     const how = line ? `${this.press('E')} to hang it on this pole` : `${this.press('E')} to place${this.bot ? ` · ${this.turnHint()}` : ''}`;
     const kindNote = LIGHT[kind]?.line ? 'On the pole’s lines' : o?.solid ? 'Bloombot walks around it' : 'Bloombot can walk over it';
     this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? kind}</b>${o?.blurb ?? ''} <small>${kindNote} · free</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
+  }
+
+  // ───────────── wires placed by hand: pick one powered piece, then a second ─────────────
+
+  /** The first end picked with the wire tool (a machine id), while the second is still to pick. */
+  private wireFrom?: string;
+  /** the reach ring drawn round the first end (its id), so it isn't worked out again every frame */
+  private wireRing?: { id: string; tiles: TileData[] };
+
+  /** Lets go of a wire's first end: nothing is placed. */
+  private dropWireEnd() {
+    this.powerLines?.hidePreview(); // (also Remove's red line over a wire, once the tool changes)
+    if (!this.wireFrom) return;
+    this.wireFrom = undefined;
+    this.wireRing = undefined;
+    this.overlays.hideRadius();
+    this.buildKey = '';
+  }
+
+  /** The piece on the grid standing on the square aimed at (a panel, a battery, a relay, a charger, a powered machine). */
+  private wireEndAt(p: Pick): MachineData | undefined {
+    const m = p.tile ? this.sim.occupant(p.tile) : undefined;
+    return this.sim.wires.wireable(m) ? m : undefined;
+  }
+
+  /** In Remove mode: the wire placed by hand that runs over the point aimed at (not on a piece: that is removed itself). */
+  private wireAimed(p: Pick) {
+    return this.sim.wires.near(p.roofId, p.fx, p.fz, 0.5);
+  }
+
+  /** The squares within a wire's reach of a piece, for the ring drawn round it while its other end is picked. */
+  private wireReach(m: MachineData): TileData[] {
+    if (this.wireRing?.id === m.id) return this.wireRing.tiles;
+    const R = POWER.wire.reach;
+    const cx = m.x + m.size / 2;
+    const cz = m.z + m.size / 2;
+    const tiles: TileData[] = [];
+    for (let z = Math.floor(cz - R); z <= Math.ceil(cz + R); z++)
+      for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+        if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) > R) continue;
+        const t = this.sim.grid.peek(m.roofId, x, z);
+        if (t) tiles.push(t);
+      }
+    this.wireRing = { id: m.id, tiles };
+    return tiles;
+  }
+
+  /** The wire tool's preview: the piece aimed at framed, the line from the first end to it, and what a press would do. */
+  private previewWire(p: Pick, x: number, y: number) {
+    const t = p.tile!;
+    const m = this.wireEndAt(p);
+    if (this.wireFrom && !this.sim.machine(this.wireFrom)) this.dropWireEnd(); // taken down meanwhile
+    const from = this.wireFrom ? this.sim.machine(this.wireFrom) : undefined;
+    this.overlays.hideGhost();
+    const far = !!m && !this.inReach(m.roofId, m.x, m.z, m.size);
+    const have = this.sim.inventory.available('wire');
+    const left = `${have} Wire${have === 1 ? '' : 's'} at hand`;
+    let ok = false;
+    let line: string;
+    if (!from) {
+      this.overlays.hideRadius();
+      ok = !!m && !far;
+      line = !m ? 'Aim at a panel, a battery, a relay or a machine to start a wire from it' : far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to start a wire here · ${left}</span>`;
+    } else {
+      this.overlays.showOutline(this.wireReach(from), 'info');
+      const was = m ? this.sim.wires.between(from.id, m.id) : undefined;
+      const why = m && m.id !== from.id && !was ? this.sim.wires.problem(from, m) : undefined;
+      ok = !!m && !far && !why;
+      if (!m) line = `Now aim at a second thing to wire the ${machineName(from).toLowerCase()} to · ${this.hudKey('cancel')} lets go`;
+      else if (m.id === from.id) line = `<span class="ok">${this.press('E')} to let go of this end</span>`;
+      else if (far) line = `<span class="bad">${TOO_FAR}</span>`;
+      else if (was) line = `<span class="ok">${this.press('E')} to take this wire down</span>`;
+      else if (why) line = `<span class="bad">${why}</span>`;
+      else line = `<span class="ok">${this.press('E')} to wire it to the ${machineName(from).toLowerCase()} · ${left}</span>`;
+      let to: [number, number, number];
+      if (m && m.id !== from.id) to = this.powerLines.anchor(m, this.powerLines.anchor(from));
+      else {
+        const [wx, wy, wz] = this.sim.grid.tileWorld(t);
+        to = [wx - (t.x + 0.5) + p.fx, wy + SLAB_TOP + 0.4, wz - (t.z + 0.5) + p.fz];
+      }
+      this.powerLines.showPreview(from, to, ok);
+    }
+    if (m) this.overlays.showFrame(m.roofId, m.x, m.z, m.size, ok ? 'ok' : 'bad');
+    else this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'hover');
+    this.hud.showTip(x, y, `<b>➰ ${m ? machineName(m) : 'Wire'}</b>${line}`);
+  }
+
+  /** The wire tool's press: the first end, then the second (a wire between them, or the one already there comes down). */
+  private wireAt(p: Pick, x: number, y: number): ActResult {
+    const m = this.wireEndAt(p);
+    const from = this.wireFrom ? this.sim.machine(this.wireFrom) : undefined;
+    if (!m) {
+      this.hud.showFail(from ? 'Aim at a second thing that makes, stores or uses power' : 'Aim at something that makes, stores or uses power', x, y);
+      return 'none';
+    }
+    if (!this.inReach(m.roofId, m.x, m.z, m.size)) {
+      this.hud.showFail(TOO_FAR, x, y);
+      return 'none';
+    }
+    if (!from) {
+      this.wireFrom = m.id;
+      this.sfx.click();
+      this.buildKey = '';
+      return 'select';
+    }
+    if (from.id === m.id) {
+      this.dropWireEnd();
+      return 'none';
+    }
+    const r = this.sim.wires.connect(from, m);
+    if ('problem' in r) {
+      this.hud.showFail(r.problem, x, y);
+      return 'none';
+    }
+    this.dropWireEnd();
+    if (r.done === 'removed') this.hud.toast('Wire taken down<small>Its Wire is back in your backpack.</small>', '', 2.2);
+    this.sfx.click();
+    return 'select'; // a quick reach, not the long build: the next wire can be picked at once
   }
 
   /** E23.4.2.2: the pipe tool's ghost and tip: one tile at a time; the tool stays in hand to lay the next. */
@@ -4473,6 +4602,10 @@ export class Game {
     if (!this.buildView()) return false;
     const a = this.resolveKey(`Mouse${button}`);
     if (a !== 'pulse' && a !== 'place') {
+      if (this.wireFrom) {
+        this.dropWireEnd(); // any other button lets go of a wire's first end
+        return true;
+      }
       if (!this.drag) return false;
       this.cancelDrag();
       return true;
@@ -4701,6 +4834,17 @@ export class Game {
       this.hud.showTip(x, y, `<b>🧹 Lift the pipe</b>${this.press('E')} to lift it (its Pipe goes back into your pack)`);
       return;
     }
+    const wire = !d && !t.occupantId ? this.wireAimed(p) : undefined;
+    if (wire) {
+      // a wire placed by hand: it shows red between its ends
+      const [a, b] = [this.sim.machine(wire[0])!, this.sim.machine(wire[1])!];
+      this.overlays.hideGhost();
+      this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'bad');
+      this.powerLines.showPreview(a, this.powerLines.anchor(b), false);
+      const far = !this.inReach(p.roofId, t.x, t.z, 1);
+      this.hud.showTip(x, y, `<b>🧹 Take the wire down</b>${machineName(a)} to ${machineName(b)}<br>${far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to take it down (its Wire goes back into your pack)</span>`}`);
+      return;
+    }
     const laid = !d && p.roofId === GROUND && !t.occupantId ? t.laid : undefined;
     if (laid) {
       // a footpath or road square lifts, and the ground under it comes back
@@ -4861,6 +5005,19 @@ export class Game {
         return 'none';
       }
       return this.sim.water.pipes.lift(t.x, t.z) ? 'build' : 'none';
+    }
+    // a wire placed by hand, aimed at between its two ends, comes down (its Wire back into the pack)
+    const wire = !d && !pickUp && !t.occupantId ? this.wireAimed(p) : undefined;
+    if (wire) {
+      if (!this.inReach(p.roofId, t.x, t.z, 1)) {
+        this.hud.showFail(TOO_FAR, x, y);
+        return 'none';
+      }
+      this.sim.wires.remove(wire);
+      this.hud.toast('Wire taken down<small>Its Wire is back in your backpack.</small>', '', 2.2);
+      this.sfx.click();
+      this.buildKey = '';
+      return 'select'; // a quick reach, not the long build
     }
     // E21.3: the remove tool also takes down a machine, giving its whole recipe back
     const occ = !d && !pickUp ? this.sim.occupant(t) : undefined;
@@ -5328,6 +5485,7 @@ export class Game {
     }
     if (dk) return this.placeDecorAt(p, x, y, dk);
     if (tool === 'remove') return this.removeDecorAt(p, x, y, false);
+    if (tool === 'wire') return this.wireAt(p, x, y);
     if (tool === 'pipe') return this.layPipeAt(p, x, y);
     if (laidTool(tool)) return this.layPathAt(p, x, y, tool);
     if (machineTool(tool)) {
