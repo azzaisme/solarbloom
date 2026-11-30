@@ -27,5 +27,18 @@ for style in $styles; do
     rm -rf "$b/.cache"
     python "$here/klad_tile_check.py" "$root/$style/$look.png" "$tmp/half.png" "$tmp/repeat-$style-$look.png" || fail=1
   done
+  # relief: a height map with the same marks, seam-checked, then the normal map (128 px) through the shared filter
+  if grep -qw "$style" <(python "$here/klad_grass_textures.py" --relief | tr -d '\r'); then
+    b="$root/$style/height.klad"
+    rm -rf "$b"
+    "$KLAD" new "$b" --width 768 --height 768 --background '#808080' >/dev/null
+    python "$here/klad_grass_textures.py" "$style" --height > "$tmp/ops.jsonl"
+    "$KLAD" apply "$b" --file "$tmp/ops.jsonl" >/dev/null
+    "$KLAD" render "$b" --region 256,256,256,256 -o "$root/$style/height.png" >/dev/null
+    "$KLAD" render "$b" --region 384,384,256,256 -o "$tmp/half.png" >/dev/null
+    rm -rf "$b/.cache"
+    python "$here/klad_tile_check.py" "$root/$style/height.png" "$tmp/half.png" "$tmp/repeat-$style-height.png" || fail=1
+    python "$here/klad_height_to_normal.py" "$root/$style/height.png" "$root/$style/normal.png" 128
+  fi
 done
 exit $fail

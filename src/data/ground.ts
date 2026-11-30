@@ -98,7 +98,18 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
-  { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
+  { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: groundTextures('park-lawn', 5), scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
+  // #919: the grass styles. Grass costs nothing. Six open at Keeper steps (each of the last three regions' Keepers:
+  // their first wish met, and their landmark woken), the rest by restoring a place or the house growing.
+  { id: 'long-lawn', type: 'grass', name: 'Long grass', textures: groundTextures('long-lawn', 5), scale: 4, edge: 'soft', mapColour: '#6f9a4e', unlock: { restore: 'grove' } },
+  { id: 'daisy-lawn', type: 'grass', name: 'Daisy lawn', textures: groundTextures('daisy-lawn', 5), scale: 4, edge: 'soft', mapColour: '#8aad66', unlock: { house: 2 } },
+  { id: 'woodland-grass', type: 'grass', name: 'Woodland grass', textures: groundTextures('woodland-grass', 5), scale: 4, edge: 'soft', mapColour: '#5e8550', unlock: { restore: 'elderGrove' } },
+  { id: 'mossy-lawn', type: 'grass', name: 'Mossy lawn', textures: groundTextures('mossy-lawn', 5), normals: groundNormals('mossy-lawn'), bump: 0.3, scale: 4, edge: 'soft', mapColour: '#6b9450', unlock: { keeper: 'glasshouse', step: 'request2' } },
+  { id: 'clover-lawn', type: 'grass', name: 'Clover lawn', textures: groundTextures('clover-lawn', 5), normals: groundNormals('clover-lawn'), bump: 0.3, scale: 4, edge: 'soft', mapColour: '#76a85a', unlock: { keeper: 'glasshouse', step: 'settled' } },
+  { id: 'meadow-grass', type: 'grass', name: 'Meadow grass', textures: groundTextures('meadow-grass', 5), scale: 4, edge: 'soft', mapColour: '#7a9e4f', unlock: { keeper: 'observatory', step: 'request2' } },
+  { id: 'wildflower-meadow', type: 'grass', name: 'Wildflower meadow', textures: groundTextures('wildflower-meadow', 5), scale: 4, edge: 'soft', mapColour: '#8f9f5c', unlock: { keeper: 'observatory', step: 'settled' } },
+  { id: 'striped-lawn', type: 'grass', name: 'Striped lawn', textures: groundTextures('striped-lawn', 5), normals: groundNormals('striped-lawn'), bump: 0.3, scale: 4, edge: 'soft', mapColour: '#7cb05e', unlock: { keeper: 'spireHeights', step: 'request2' } },
+  { id: 'thyme-lawn', type: 'grass', name: 'Thyme lawn', textures: groundTextures('thyme-lawn', 5), scale: 4, edge: 'soft', mapColour: '#7d9668', unlock: { keeper: 'spireHeights', step: 'settled' } },
 ];
 
 let byId = new Map<string, GroundStyle>();

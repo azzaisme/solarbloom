@@ -43,8 +43,26 @@ LOOK_DRIFTS = {
 }
 
 
+# The height map (--height): the same marks in grey, a mark's lightness standing for its height (lit blade tips, clover
+# leaves and moss cushions high, roots and the gaps between low), round a mid-grey ground. Only the styles in RELIEF
+# get one; klad_height_to_normal.py turns it into the style's normal map.
+HEIGHT = False
+HEIGHT_GROUND = '#808080'
+RELIEF = ['clover-lawn', 'mossy-lawn', 'striped-lawn']
+
+
+def heighted(c):
+    """A colour as a height: its lightness round the grass's own, stretched, in grey (an alpha suffix is kept)."""
+    r, g, b = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    v = max(0, min(255, int(128 + (lum - 130) * 1.4)))
+    return f'#{v:02x}{v:02x}{v:02x}' + c[7:]
+
+
 def toned(c):
-    """A colour in this look's tone (an alpha suffix is kept)."""
+    """A colour in this look's tone (an alpha suffix is kept); on the height map, its height."""
+    if HEIGHT:
+        return heighted(c)
     tone, k, l = LOOK_TONE[LOOK]
     if not k and not l:
         return c
@@ -108,7 +126,9 @@ def mix(a, b, k):
 # ───────────── marks ─────────────
 
 def drifts(R, tones, n, size, opacity):
-    """Broad soft patches of lighter and darker grass."""
+    """Broad soft patches of lighter and darker grass (colour only: no relief)."""
+    if HEIGHT:
+        return
     for _ in range(n):
         x, y = R.uniform(0, S), R.uniform(0, S)
         a, l = R.uniform(0, 6.283), R.uniform(size * 0.5, size * 1.4)
@@ -364,7 +384,13 @@ if __name__ == '__main__':
     if sys.argv[1] == '--list':
         print(' '.join(STYLES))
         sys.exit(0)
-    name, LOOK = sys.argv[1], int(sys.argv[2])
+    if sys.argv[1] == '--relief':  # the styles with a height map
+        print(' '.join(RELIEF))
+        sys.exit(0)
+    if sys.argv[2] == '--height':  # the height map's ops (its background is HEIGHT_GROUND)
+        name, LOOK, HEIGHT = sys.argv[1], 0, True
+    else:
+        name, LOOK = sys.argv[1], int(sys.argv[2])
     # one layout per style (the same seed for every look), so the renderer can blend looks without doubling marks
     STYLES[name][1](random.Random(zlib.crc32(name.encode())))
     if LOOK:
