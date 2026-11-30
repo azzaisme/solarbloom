@@ -90,9 +90,20 @@ try {
       return { x: v.x, y: v.y };
     }, [x, z]);
   const placeAt = async (x, z) => {
-    const s = await screenOf(x, z);
+    // the camera glides down into the view from above when a piece is taken: wait until the square stops moving on
+    // screen (slow software frames can stretch the glide well past a fixed pause), then point at it
+    let s = await screenOf(x, z);
+    for (let i = 0; i < 40; i++) {
+      await settle(250);
+      const n = await screenOf(x, z);
+      const still = Math.hypot(n.x - s.x, n.y - s.y) < 0.5;
+      s = n;
+      if (still) break;
+    }
     await page.mouse.move(s.x, s.y);
     await settle(400);
+    const t = await screenOf(x, z);
+    if (Math.hypot(t.x - s.x, t.y - s.y) >= 0.5) await page.mouse.move(t.x, t.y), await settle(400);
     await page.mouse.down();
     await page.mouse.up();
     await settle(700);
