@@ -38,7 +38,7 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('each type's starting style and the road are under Ground: open from the start and free; garden slabs are in the first hotbar', () => {
+  it('each type’s starting style and the road are under Ground: open from the start and free; garden slabs are in the first hotbar', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');

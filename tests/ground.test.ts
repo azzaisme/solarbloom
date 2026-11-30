@@ -29,6 +29,17 @@ describe('ground styles', () => {
     expect(isGroundStyle('no-such-style')).toBe(false);
     expect(isGroundStyle(undefined)).toBe(false);
   });
+
+  it('finds styles added at run time, and forgets removed ones, even when the list keeps its length', () => {
+    const a = withTextures(2, 'test-added-a');
+    const b = withTextures(2, 'test-added-b');
+    GROUND_STYLES.push(a);
+    expect(groundStyle(a.id)).toBe(a);
+    GROUND_STYLES.splice(GROUND_STYLES.indexOf(a), 1, b);
+    expect([groundStyle(b.id), isGroundStyle(a.id)]).toEqual([b, false]);
+    GROUND_STYLES.splice(GROUND_STYLES.indexOf(b), 1);
+    expect(isGroundStyle(b.id)).toBe(false);
+  });
 });
 
 describe('variantAt: which texture a square shows', () => {
