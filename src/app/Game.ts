@@ -4970,7 +4970,7 @@ export class Game {
     const d = e.dir === 'h' ? Math.abs(p.fz - e.z) : Math.abs(p.fx - e.x);
     if (this.sim.edging.get(e) && d <= 0.25) return e;
     const t = p.tile;
-    if (t.occupantId || this.sim.water.pipes.has(t.x, t.z) || t.laid || this.wireAimed(p)) return undefined;
+    if (t.occupantId || this.sim.water.pipes.has(t.x, t.z) || this.sim.paths.styleAt(t.x, t.z) || this.wireAimed(p)) return undefined;
     const b = this.bot;
     const toward = b && b.pose.roofId === p.roofId ? { x: b.pose.x, z: b.pose.z } : { x: p.fx, z: p.fz };
     let best: Edge | undefined;
