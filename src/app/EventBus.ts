@@ -100,6 +100,8 @@ export interface GameEvents {
   /** #925: laying ground or edging paid, or lifting it gave back, whole units of an item */
   'ground.paid': { item: import('../core/types').MaterialId; units: number; squares: number };
   'ground.refunded': { item: import('../core/types').MaterialId; units: number; squares: number };
+  /** #920: ground squares whose raised-bed height changed (edging laid or lifted round them): their chunks redraw */
+  'edging.beds': { cells: { x: number; z: number }[] };
   'pile.refilled': { pileId: string; left: number; x: number; z: number; storm: boolean };
   /** E21.5: a gate opened for good (a hedge pruned through, a bridge repaired, the lock bridge risen). */
   'gate.opened': { gateId: string; region: string };
@@ -192,6 +194,8 @@ export interface GameEvents {
   'area.fogChanged': { areaId: string; fog: string };
   'area.ready': { areaId: string };
   'area.cleared': { areaId: string };
+  /** #915 (#918): a laid farm-soil square was lifted, or laid over with something that isn't soil (what grew there goes) */
+  'ground.soilGone': { x: number; z: number };
   /** City 09.1: progress on an area's specialty action. */
   'area.specialty': { areaId: string; have: number; need: number; met: boolean };
   /** Phase 5 E16: a fauna kind arrived (once per save; cosmetic). */

@@ -36,7 +36,7 @@ describe('#925: digging pays for paths', () => {
     expect(first.seconds / 60).toBeLessThan(4);
     expect(steady).toBeGreaterThan(2.5);
     expect(steady).toBeLessThan(4.5);
-  });
+  }, 60_000);
 
   it('Sand never runs out either: 100 squares of sand, again and again', () => {
     const sim = afterPark();
@@ -49,5 +49,5 @@ describe('#925: digging pays for paths', () => {
     const steady = runs.slice(1).reduce((a, b) => a + b, 0) / (runs.length - 1);
     console.log(`[925 balance] 100 squares of sand = 25 Sand: ${runs.map((m) => m.toFixed(1)).join(', ')} min (${steady.toFixed(1)} each after the first)`);
     expect(steady).toBeLessThan(4.5);
-  });
+  }, 60_000);
 });

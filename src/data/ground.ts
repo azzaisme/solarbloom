@@ -1,4 +1,4 @@
-import type { MaterialId } from '../core/types';
+import type { KeeperStep, MaterialId } from '../core/types';
 import { hashString, tileRandom } from '../core/Hash';
 import type { TileFeature } from './city';
 
@@ -13,17 +13,26 @@ import type { TileFeature } from './city';
  */
 export type GroundType = 'paving' | 'sand' | 'soil' | 'grass';
 
+/** The steps of a Keeper's story a style can unlock at (KeeperStep after waking, then becoming a friend). */
+export type KeeperUnlockStep = Exclude<KeeperStep, 'asleep'> | 'friend';
+export const KEEPER_UNLOCK_STEPS: readonly KeeperUnlockStep[] = ['request1', 'request2', 'landmark', 'settled', 'friend'];
+
 /** How a style unlocks: there from the start, or earned through play. */
 export type GroundUnlock =
   | { start: true }
-  /** restoring an area of this type (data/city AreaType: the market gives market slabs, the beach shell sand) */
+  /**
+   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
+   * of a type (data/city AreaType: `beach` gives shell sand)
+   */
   | { restore: string }
   /** the house reaching this level */
   | { house: number }
-  /** a Keeper's gift (data/keepers id) */
-  | { keeper: string }
-  /** any other gift, by its id */
-  | { gift: string };
+  /**
+   * a Keeper reaching a step of its story, by its region (data/oldcity RegionId): `request1` woken, `request2` its first
+   * wish met, `landmark` its patch green, `settled` its landmark woken, `friend` a friend (enough gifts it liked). Each
+   * Keeper has these five rewards.
+   */
+  | { keeper: string; step: KeeperUnlockStep };
 
 export interface GroundStyle {
   /** stable id, saved with every laid square: never rename one that has shipped */
@@ -107,23 +116,25 @@ export const GROUND_STYLES: GroundStyle[] = [
 
 let byId = new Map<string, GroundStyle>();
 let indexedLength = -1;
-function index(): Map<string, GroundStyle> {
-  // rebuilt if entries were added (tests add styles from data alone)
-  if (indexedLength !== GROUND_STYLES.length) {
-    byId = new Map(GROUND_STYLES.map((s) => [s.id, s]));
+/** A style by id from the index, rebuilt when the list changed length or an id is missed (entries can be added at run time). */
+function lookup(id: string): GroundStyle | undefined {
+  let s = indexedLength === GROUND_STYLES.length ? byId.get(id) : undefined;
+  if (!s || !GROUND_STYLES.includes(s)) {
+    byId = new Map(GROUND_STYLES.map((q) => [q.id, q]));
     indexedLength = GROUND_STYLES.length;
+    s = byId.get(id);
   }
-  return byId;
+  return s;
 }
 
 /** Is this a style in the catalogue? */
 export function isGroundStyle(id: string | undefined): id is string {
-  return !!id && index().has(id);
+  return !!id && !!lookup(id);
 }
 
 /** A style by id. An unknown id (a save from a newer build, a style since removed) falls back to the paving default. */
 export function groundStyle(id: string): GroundStyle {
-  return index().get(id) ?? index().get(DEFAULT_STYLE.paving)!;
+  return lookup(id) ?? lookup(DEFAULT_STYLE.paving)!;
 }
 
 /** The styles of one type, in catalogue order. */
@@ -131,16 +142,42 @@ export function stylesOfType(type: GroundType): GroundStyle[] {
   return GROUND_STYLES.filter((s) => s.type === type);
 }
 
+/** How many squares a look walk runs before it starts again (so a square's look needs at most this many hashes). */
+const WALK_CHUNK = 12;
+
 /**
- * Which of the style's textures a square shows: a stable hash of its position, so it never changes after a reload.
- * Squares on one colour of a checkerboard take the hash as it comes; each square on the other colour then skips the
- * looks its four neighbours already show, so with five or more textures no two side-by-side squares match (with
- * fewer it picks the least used). 0 when the style has one texture or none.
+ * A walk along one axis that steps up or down by one at every square, by a hash, kept mod `n` (n >= 3). It starts at 0
+ * at the beginning of each chunk of WALK_CHUNK squares; the last step of a chunk is turned round if it would end on 0,
+ * so the step into the next chunk is never 0 either. Next-door squares on the axis are therefore never equal mod n.
+ */
+function lookWalk(h: number, salt: number, n: number, at: number): number {
+  const start = Math.floor(at / WALK_CHUNK) * WALK_CHUNK;
+  const step = (i: number) => (tileRandom(0x6a09e667, h, start + i, salt, 9) < 0.5 ? 1 : n - 1);
+  const end = at - start;
+  let v = 0;
+  for (let i = 0; i < end; i++) v = (v + step(i)) % n;
+  if (end === WALK_CHUNK - 1 && v === 0) v = (v + n - 2 * step(end - 1) + 2 * n) % n; // that last step taken the other way
+  return v;
+}
+
+/**
+ * Which of the style's textures a square shows: a stable function of its position, so it never changes after a
+ * reload. With three or more textures it is the sum of two walks, one along x and one along z (lookWalk), mod the
+ * number of textures, plus a turn per style. Squares that share an edge differ by one step of one walk, so they never
+ * show the same look, whatever is laid around them; the walks turn at random, so a run has no repeating pattern.
+ * With two, a checkerboard of hashed picks that avoids its neighbours where it can. 0 with one texture or none.
  */
 export function variantAt(style: GroundStyle, x: number, z: number): number {
   const n = style.textures.length;
   if (n <= 1) return 0;
   const h = hashString(style.id);
+  if (n >= 3) {
+    // each style's chunks begin at its own offsets, so styles' restarts don't line up
+    const ox = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 1) * WALK_CHUNK);
+    const oz = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 2) * WALK_CHUNK);
+    const turn = Math.floor(tileRandom(0x3c6ef372, h, 0, 0, 3) * n);
+    return (lookWalk(h, 1, n, x + ox) + lookWalk(h, 2, n, z + oz) + turn) % n;
+  }
   const raw = (px: number, pz: number) => Math.floor(tileRandom(0x6a09e667, h, px, pz, 9) * n) % n;
   if (((x + z) & 1) === 0) return raw(x, z);
   const used = new Array<number>(n).fill(0);

@@ -4,11 +4,12 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState } from '../src/core/types';
 import { dragsAsRun } from '../src/app/BuildDrag';
 import { EDGING_LOOK, EDGING_MATERIALS, EDGING_NAME } from '../src/data/edging';
+import { GROUND_STYLES } from '../src/data/ground';
 import { BED_INSET, cornerNear, dragEdges, Edging, edgeBetween, edgeCells, edgeKey, edgeNear, type Edge } from '../src/gameplay/Edging';
 import { Sim } from '../src/gameplay/Sim';
 import { BOT, Walker } from '../src/gameplay/Walker';
 import { edgingBoxes, type EdgingBox } from '../src/rendering/EdgingVisuals';
-import { buildItem, buildItems, EDGING_TOOLS } from '../src/ui/BuildCatalog';
+import { buildItem, buildItems, EDGING_TOOLS, groundHeads, groundTypeName, kindGroups, levelItems, menuPath, stepPiece } from '../src/ui/BuildCatalog';
 import { edgingTool } from '../src/ui/Hud';
 import { bannedIn } from '../src/ui/words';
 import { makeSim, PAD } from './helpers';
@@ -152,10 +153,13 @@ describe('laying and picking up edging (#920)', () => {
     expect(Edging.paidFor('stone', 9)).toBe(3);
   });
 
-  it("stone edging is paid in Stone by the shared rule, and never draws on an old save's free ground", () => {
+  it('stone edging is paid in Stone by the shared rule, counted apart from paving laid in Stone', () => {
     const { sim, at } = park();
-    // an old save's free paving, counted in Stone: edging Stone is a count of its own
-    sim.state.groundFree = { stone: 12 };
+    // a square of stone paving: edging Stone is a count of its own
+    const paving = GROUND_STYLES.find((s) => s.cost?.item === 'stone' && sim.paths.isOpen(s.id))!;
+    sim.inventory.add('stone', 1);
+    expect(sim.paths.lay(paving.id, GROUND, at.x + 2, at.z + 2)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
     sim.inventory.add('stone', 2);
     const stone = () => sim.inventory.count('stone');
     const heard: number[] = [];
@@ -172,7 +176,7 @@ describe('laying and picking up edging (#920)', () => {
     for (let i = 0; i < 4; i++) sim.edging.lift(h(at.x + i, at.z));
     expect(stone()).toBe(2);
     expect(heard).toEqual([1, 1, -1, -1]);
-    expect(sim.state.groundFree).toEqual({ stone: 12 });
+    expect(sim.paths.styleAt(at.x + 2, at.z + 2)).toBe(paving.id);
   });
 
   it('picking up takes the top course off first', () => {
@@ -371,13 +375,16 @@ describe('edging’s shapes (#920)', () => {
 });
 
 describe('edging in the build menu (#920)', () => {
-  it('has a piece for each material, one course and two, under Ground in its own Edging group', () => {
+  it('has a piece for each material, one course and two, under Ground in its own Edging level', () => {
     const { sim } = park();
     expect(EDGING_TOOLS.length).toBe(6);
-    const items = buildItems(sim).filter((i) => edgingTool(i.tool));
+    sim.inventory.add('clay', 1);
+    const all = buildItems(sim);
+    const items = all.filter((i) => edgingTool(i.tool));
     expect(items.map((i) => i.tool)).toEqual([...EDGING_TOOLS]);
     for (const i of items) {
-      expect([i.tab, i.group, i.locked]).toEqual(['paths', 'Edging', false]);
+      expect([i.tab, i.ground?.type, i.locked]).toEqual(['paths', 'edging', false]);
+      expect(menuPath(i)).toEqual({ kind: 'paths', group: 'edging' });
       expect(bannedIn(`${i.name} ${i.kind} ${i.line}`), i.name).toEqual([]);
       expect(dragsAsRun(i.tool, 0)).toBe(true);
     }
@@ -385,6 +392,17 @@ describe('edging in the build menu (#920)', () => {
     expect(buildItem(sim, 'edging:brick:1')?.cost.map((c) => c.id)).toEqual(['clay']);
     expect(edgingTool('edging:stone:2')).toEqual({ mat: 'stone', h: 2 });
     expect(edgingTool('edging:glass:1')).toBeUndefined();
+    // Ground's second level has Edging after the ground types, with the brick icon; its level lists each material's
+    // two pieces under the material's heading
+    const rows = kindGroups(all, 'paths');
+    expect(rows.at(-1)).toMatchObject({ id: 'edging', label: 'Edging' });
+    expect(rows.slice(0, -1).map((r) => r.id)).not.toContain('edging');
+    const level = levelItems(all, 'paths', 'edging');
+    expect(level.map((i) => i.tool)).toEqual([...EDGING_TOOLS]);
+    expect(groundHeads(level)).toEqual(['Brick', undefined, 'Timber', undefined, 'Stone', undefined]);
+    expect(groundTypeName('edging')).toBe('Edging');
+    // stepping through pieces in hand stays inside Edging
+    expect(stepPiece(all, 'edging:stone:2', 1)?.tool).toBe('edging:brick:1');
   });
 });
 
@@ -403,5 +421,31 @@ describe('raised beds (#920 for #918)', () => {
     // a gap opens it
     sim.edging.lift(h(at.x + 1, at.z + 1));
     expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBe(0);
+  });
+
+  it('says which squares changed bed height (their chunks redraw), and only those', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    const heard: string[][] = [];
+    sim.bus.on('edging.beds', ({ cells }) => heard.push(cells.map((c) => `${c.x},${c.z}`).sort()));
+    const loop = dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 3, z: at.z + 3 });
+    for (const e of loop.slice(0, -1)) sim.edging.lay('brick', 1, GROUND, e);
+    // an open loop changes no bed
+    expect(heard).toEqual([]);
+    const inside = [`${at.x + 1},${at.z + 1}`, `${at.x + 1},${at.z + 2}`, `${at.x + 2},${at.z + 1}`, `${at.x + 2},${at.z + 2}`].sort();
+    // closing it raises all four squares inside
+    sim.edging.lay('brick', 1, GROUND, loop.at(-1)!);
+    expect(heard).toEqual([inside]);
+    // a second course on one length: still the lowest round it, so nothing changes
+    sim.edging.lay('brick', 1, GROUND, loop[0]);
+    expect(heard.length).toBe(1);
+    // every length two high: the bed rises
+    for (const e of loop.slice(1)) sim.edging.lay('brick', 1, GROUND, e);
+    expect(heard.at(-1)).toEqual(inside);
+    // picking up one length's top course lowers the bed; picking it up altogether opens it
+    heard.length = 0;
+    sim.edging.lift(loop[0]);
+    sim.edging.lift(loop[0]);
+    expect(heard).toEqual([inside, inside]);
   });
 });

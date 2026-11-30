@@ -1,9 +1,9 @@
-import { type Action, type Bindings, SLOTS } from '../app/Bindings';
+import type { Action, Bindings } from '../app/Bindings';
 import { actionGlyph, type GlyphStyle } from './Glyphs';
 import { ICONS } from './Icons';
 import { $, esc, HudPart } from './HudPart';
 import type { Tool } from './Hud';
-import { buildItem, HOTBAR_DEFAULT } from './BuildCatalog';
+import { buildItem, buildItems, stepPiece } from './BuildCatalog';
 import { BuildMenu } from './BuildMenu';
 
 /**
@@ -52,8 +52,6 @@ export class Hotbar extends HudPart {
   }
 }
 
-export { HOTBAR_DEFAULT };
-
 /** The Fill button's mark: a patch of squares, filled in. */
 const FILL_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor"/></svg>`;
 
@@ -63,9 +61,9 @@ export type BuildView = 'off' | 'power' | 'water';
 /**
  * E23.11: the build dock, a paper pill at the bottom centre while something is in hand to build (Build.dc.html,
  * BuildPad.dc.html). Left the view control (Water [V] and Power [O] on the keyboard; one "View" button on d-pad up
- * on a pad), then slots 1–9 (the piece in hand raised with a leaf ring, empty ones dashed, locked ones dimmed with a
- * lock; keyboard keys under them, or the d-pad's left and right at the row's ends on a pad), then Remove and All
- * builds. "Stop building" sits above its right end. Every glyph comes from the bindings, so rebinding shows.
+ * on a pad), then the piece in hand with a leaf ring (on a pad the d-pad's left and right at its sides, which change it
+ * for the piece beside it in the build menu; a click, or the build menu's key under it, opens the menu on it), then
+ * Fill and Remove. "Stop building" sits above its right end. Every glyph comes from the bindings, so rebinding shows.
  */
 export class BuildBar extends HudPart {
   private style: GlyphStyle = 'keys';
@@ -87,17 +85,9 @@ export class BuildBar extends HudPart {
 
   wire() {
     $(this.root, '#buildbar').addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-slot], [data-act]');
-      if (!el) return;
-      if (el.dataset.slot !== undefined) this.cb.buildAct(SLOTS[Number(el.dataset.slot)]);
-      else this.cb.buildAct(el.dataset.act as Action);
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      if (el) this.cb.buildAct(el.dataset.act as Action);
     });
-  }
-
-  /** What slots 1–9 hold (tool ids; '' is empty). */
-  slots(): string[] {
-    const h = this.settings.hotbar ?? HOTBAR_DEFAULT;
-    return Array.from({ length: 9 }, (_, i) => h[i] ?? '');
   }
 
   setKeys(style: GlyphStyle | undefined, b?: Bindings) {
@@ -126,21 +116,13 @@ export class BuildBar extends HudPart {
     return v[(v.indexOf(this.view) + 1) % v.length] ?? 'off';
   }
 
-  /** A slot that can go in hand: something there, and unlocked. */
-  private usable(t: string): boolean {
-    const it = buildItem(this.sim, t);
-    return !!it && !it.locked;
-  }
-
-  /** E23.11: d-pad left / right: the next usable slot from the one in hand (wrapping), or undefined if none. */
+  /**
+   * D-pad left / right in build mode: the piece beside the one in hand, in the build menu's list it came from (its
+   * kind, or the decorations' group it was taken from), skipping what can't be built yet. Undefined if none.
+   */
   step(dir: 1 | -1, from: Tool = this.tool): Tool | undefined {
-    const s = this.slots();
-    const at = s.indexOf(from);
-    for (let k = 1; k <= 9; k++) {
-      const i = (((at < 0 ? (dir > 0 ? -1 : 0) : at) + dir * k) % 9 + 9) % 9;
-      if (s[i] && s[i] !== from && this.usable(s[i])) return s[i] as Tool;
-    }
-    return undefined;
+    const inside = this.sim.house.isInside(this.sim.bot?.roofId);
+    return stepPiece(buildItems(this.sim, inside), from, dir, this.hud.buildMenu.pickedFrom)?.tool;
   }
 
   private glyph(a: Action): string {
@@ -173,19 +155,15 @@ export class BuildBar extends HudPart {
       if (views.includes('water')) left += mode('waterOverlay', ICONS.water, 'Water', this.waterOn, 'water', `Water view ${this.waterOn ? 'on' : 'off'}`);
       if (views.includes('power')) left += mode('powerOverlay', ICONS.energy, 'Power', this.powerOn, 'power', `Power view ${this.powerOn ? 'on' : 'off'}`);
     }
-    const slots = this.slots()
-      .map((t, i) => {
-        const it = buildItem(this.sim, t);
-        const key = pad ? '' : `<span class="bg" aria-hidden="true">${this.glyph(SLOTS[i])}</span>`;
-        if (!it) return `<button class="bslot empty" data-slot="${i}" aria-label="Button ${i + 1}: empty"><span class="bl">Empty</span>${key}</button>`;
-        const on = t === tool;
-        const tip = `Button ${i + 1}: ${it.name}${it.locked ? `, locked: ${it.lockText}` : ''}`;
-        return `<button class="bslot${on ? ' on' : ''}${it.locked ? ' locked' : ''}${` t-${it.tab}`}" data-slot="${i}" aria-label="${esc(tip)}" aria-pressed="${on}" title="${esc(tip)}"><span class="si" aria-hidden="true">${it.locked ? ICONS.lock : it.icon}</span><span class="bl">${esc(it.short)}</span>${key}</button>`;
-      })
-      .join('');
+    // the piece in hand: a click on it (or the build menu's key) opens the menu on it
+    const it = buildItem(this.sim, tool);
+    const hand = it
+      ? `<button class="bslot on t-${it.tab}" data-act="buildMenu" aria-label="${esc(`In hand: ${it.name}. Open the build menu`)}" title="${esc(it.name)}"><span class="si" aria-hidden="true">${it.icon}</span><span class="bl">${esc(it.short)}</span><span class="bg" aria-hidden="true">${this.glyph('buildMenu')}</span></button>`
+      : '';
     const edge = (a: Action) => (pad ? `<span class="bedge" aria-hidden="true">${this.glyph(a)}</span>` : '');
-    const right = mode('fillMode', FILL_ICON, 'Fill', this.fillOn, 'fill', `Fill a whole patch when you drag: ${this.fillOn ? 'on' : 'off'}`) + mode('removeMode', ICONS.broom, 'Remove', tool === 'remove', 'remove', `Remove ${tool === 'remove' ? 'on' : 'off'}`) + mode('buildMenu', ICONS.build, 'All', false, 'all', 'The build menu: everything you can build');
-    const html = `${left}${left ? '<span class="vsep" aria-hidden="true"></span>' : ''}${edge('slotPrev')}${slots}${edge('slotNext')}<span class="vsep" aria-hidden="true"></span>${right}`;
+    const right = mode('fillMode', FILL_ICON, 'Fill', this.fillOn, 'fill', `Fill a whole patch when you drag: ${this.fillOn ? 'on' : 'off'}`) + mode('removeMode', ICONS.broom, 'Remove', tool === 'remove', 'remove', `Remove ${tool === 'remove' ? 'on' : 'off'}`) + (hand ? '' : mode('buildMenu', ICONS.build, 'Build', false, 'all', 'The build menu: everything you can build'));
+    const hold = hand ? `${edge('slotPrev')}${hand}${edge('slotNext')}<span class="vsep" aria-hidden="true"></span>` : '';
+    const html = `${left}${left ? '<span class="vsep" aria-hidden="true"></span>' : ''}${hold}${right}`;
     el.classList.toggle('pad', pad);
     this.set('buildbar', el, 'html', html);
     this.place();
@@ -242,7 +220,8 @@ export class BuildBar extends HudPart {
     if (now - this.checkedAt < 400) return;
     this.checkedAt = now;
     this.place(); // the window or the HUD size may have changed
-    const key = this.slots().map((t) => `${t}:${buildItem(this.sim, t)?.locked ? 1 : 0}`).join() + this.views().join();
+    const it = buildItem(this.sim, this.tool);
+    const key = `${this.tool}:${it?.locked ? 1 : 0}:${it?.affordable ? 1 : 0}:` + this.views().join();
     if (this.last.get('bb-state') === key) return;
     this.last.set('bb-state', key);
     this.render(this.tool);

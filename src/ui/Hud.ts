@@ -1,6 +1,6 @@
 import type { HouseFurniture } from '../data/oldcity';
 import type { AreaMode } from '../core/types';
-import type { BuildableType, LaidKind, MachineData } from '../core/types';
+import type { BuildableType, MachineData } from '../core/types';
 import { MACHINES } from '../data/machines';
 import type { EdgingHeight, EdgingMaterial } from '../data/edging';
 import type { Sim } from '../gameplay/Sim';
@@ -25,16 +25,22 @@ import type { GlyphSetting, GlyphStyle } from './Glyphs';
 export type DecorTool = `decor:${string}`;
 /** #875: `furniture:<id>` holds a piece of the house's furniture being moved. */
 export type FurnitureTool = `furniture:${string}`;
+/** #915: ground in hand (gameplay/LaidPaths): `ground:<style id>` (data/ground), or a road. */
+export type LaidTool = 'road' | `ground:${string}`;
+export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | 'wire' | LaidTool | EdgingTool;
+/** Ground or a road in hand: the ground itself, laid by the square, a run or a patch. */
+export const laidTool = (t: Tool): t is LaidTool => t === 'road' || t.startsWith('ground:');
+/** What a ground tool lays: its style id, or `road` (gameplay/LaidPaths `Laid`). */
+export const laidOf = (t: LaidTool): string => (t === 'road' ? 'road' : t.slice(7));
+/** The tool that lays a style. */
+export const groundTool = (styleId: string): LaidTool => `ground:${styleId}`;
 /** #920: `edging:<material>:<courses>` holds edging to lay along the edges of squares. */
 export type EdgingTool = `edging:${EdgingMaterial}:${EdgingHeight}`;
-export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | 'wire' | LaidKind | EdgingTool;
 /** #920: the edging a tool holds (its material and how many courses), if it holds some. */
 export function edgingTool(t: Tool | string): { mat: EdgingMaterial; h: EdgingHeight } | undefined {
   const m = /^edging:(brick|timber|stone):([12])$/.exec(t);
   return m ? { mat: m[1] as EdgingMaterial, h: Number(m[2]) as EdgingHeight } : undefined;
 }
-/** A footpath or road in hand (gameplay/LaidPaths): the ground itself, laid by the square, a run or a patch. */
-export const laidTool = (t: Tool): t is LaidKind => t === 'footpath' || t === 'road' || t === 'grass';
 /** E19.2: the decoration a tool holds, if it holds one. */
 export const decorType = (t: Tool) => (t.startsWith('decor:') ? t.slice(6) : undefined);
 /** #875: the piece of furniture a tool holds, if it holds one. */
@@ -51,11 +57,9 @@ export interface HudCallbacks {
   keyFor(a: Action): string;
   /** E23.11: a shortcut dock button was clicked: open the backpack, the map or the pause menu (as its button does). */
   dock(a: DockAction): void;
-  /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a slot, a view, Remove,
+  /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a view, Fill, Remove,
    *  the build menu, Back). */
   buildAct(a: Action): void;
-  /** E23.11 (#344): the build menu pinned something: what hotbar slots 1–9 hold now (saved with the settings). */
-  setHotbar(slots: string[]): void;
   skipCinematic(): void;
   closeInspect(): void;
   /** Wake a city landmark (by machine id). */
@@ -138,8 +142,8 @@ export interface Settings {
   pad?: SavedBindings['pad'];
   /** E22.1: the bindings' version (older saved bindings are reset once) */
   bindingsV?: number;
-  /** E22.1: what hotbar slots 1–9 hold (tool ids; '' is empty) */
-  hotbar?: string[];
+  /** Pieces a gift brought that haven't been placed yet: the build menu marks them New (tool ids). */
+  buildNew?: string[];
   /** E22.2: holds (salvage, pry) need Interact held; false turns them into a single press. Default on. */
   holdToAct?: boolean;
   /** E22.11: pause when the window loses focus or the page is hidden. Default on. */
@@ -196,7 +200,7 @@ export class Hud {
   /** #607: the guide's line, once per idea, just above the prompt */
   readonly guide: GuideLine;
   readonly hotbar: Hotbar;
-  /** E22.5: the build hotbar (slots 1–9), above the prompt while build mode is open */
+  /** E22.5: the tool in hand and the build menu (the build dock while building, the menu from the left) */
   readonly buildBar: BuildBar;
   readonly toasts: Toasts;
   readonly panels: Panels;

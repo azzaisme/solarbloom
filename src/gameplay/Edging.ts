@@ -140,8 +140,9 @@ export type EdgingListKey = `${EdgingMaterial}${EdgingHeight}`;
  * It costs its own material (EDGING_COST), by #925's shared rule (GroundCost `cost`): what is paid for a material is
  * always one item for every `per` course lengths of it laid, rounded up, so laying charges an item each time the total
  * passes a multiple of `per` and picking up gives one back each time it drops below one. Nothing extra is saved for
- * it, and the give-back is exact. (GroundCost's `settle` isn't used: its old-save free allowance counts ground squares
- * by item, and edging lengths of the same item, Stone say, must not draw on it.)
+ * it, and the give-back is exact. Paying and giving back go through `sim.groundCost.settle` (all or nothing; the pack,
+ * crates close by, then the store). Edging lengths are counted on their own, apart from ground squares of the same
+ * item.
  *
  * Bloombot steps over one course and is stopped by two (EDGING_STEP; the Walker asks `blocks`).
  *
@@ -166,13 +167,16 @@ export class Edging {
     // a machine built over edging (inside its own footprint) takes it up, and its material comes back
     sim.bus.on('machine.built', ({ machine: m }) => {
       if (m.roofId !== GROUND || m.size < 2) return;
-      let lifted = false;
+      const under: Edge[] = [];
       for (let x = m.x; x < m.x + m.size; x++)
         for (let z = m.z; z < m.z + m.size; z++) {
-          if (x > m.x && this.at.has(edgeKey({ dir: 'v', x, z }))) lifted = this.liftAll({ dir: 'v', x, z }) || lifted;
-          if (z > m.z && this.at.has(edgeKey({ dir: 'h', x, z }))) lifted = this.liftAll({ dir: 'h', x, z }) || lifted;
+          if (x > m.x && this.at.has(edgeKey({ dir: 'v', x, z }))) under.push({ dir: 'v', x, z });
+          if (z > m.z && this.at.has(edgeKey({ dir: 'h', x, z }))) under.push({ dir: 'h', x, z });
         }
-      if (lifted) this.write();
+      if (!under.length) return;
+      const beds = this.bedsAround(under);
+      for (const e of under) this.liftAll(e);
+      this.write(under, beds);
     });
   }
 
@@ -283,16 +287,14 @@ export class Edging {
     }
     const was = this.get(e);
     const to = Edging.next(was, mat, h)!;
-    const courses = to - (was?.h ?? 0);
-    const price = this.costOf(mat, courses);
-    const units = price[EDGING_COST[mat].item] ?? 0;
-    if (units && !this.sim.inventory.pay(price)) {
+    const before = this.lengths(mat);
+    if (!this.sim.groundCost.settle(EDGING_COST[mat], before, before + to - (was?.h ?? 0))) {
       this.sim.bus.emit('action.failed', { reason: `Not enough ${this.itemName(mat)}` });
       return false;
     }
-    if (units) this.sim.bus.emit('ground.paid', { item: EDGING_COST[mat].item, units, squares: courses });
+    const beds = this.bedsAround([e]);
     this.set(e, { mat, h: to });
-    this.write();
+    this.write([e], beds);
     return true;
   }
 
@@ -306,9 +308,10 @@ export class Edging {
     const was = this.get(e);
     if (!was) return false;
     const before = this.lengths(was.mat);
+    const beds = this.bedsAround([e]);
     this.set(e, was.h === 2 ? { mat: was.mat, h: 1 } : undefined);
     this.refund(was.mat, before);
-    this.write();
+    this.write([e], beds);
     return true;
   }
 
@@ -324,12 +327,7 @@ export class Edging {
 
   /** Gives back what `mat` was paid with beyond what is still laid (`before`: its course lengths before). */
   private refund(mat: EdgingMaterial, before: number) {
-    const c = EDGING_COST[mat];
-    const after = this.lengths(mat);
-    const n = -cost(c.item, c.per, before, after);
-    if (n <= 0) return;
-    this.sim.inventory.refund({ [c.item]: n });
-    this.sim.bus.emit('ground.refunded', { item: c.item, units: n, squares: before - after });
+    this.sim.groundCost.settle(EDGING_COST[mat], before, this.lengths(mat));
   }
 
   private set(e: Edge, p: EdgingPiece | undefined) {
@@ -342,14 +340,38 @@ export class Edging {
     } else this.at.delete(k);
   }
 
-  /** Writes the saved lists (sorted, so saves are byte-identical; absent when nothing is laid). */
-  private write() {
+  /**
+   * Writes the saved lists (sorted, so saves are byte-identical; absent when nothing is laid), and says which ground
+   * squares' raised-bed height changed (`edging.beds`) by comparing the beds round the changed edges with `before`.
+   */
+  private write(changed: readonly Edge[], before: Map<string, number>) {
     const out: Partial<Record<EdgingListKey, string[]>> = {};
     for (const [k, v] of this.at) (out[`${v.mat}${v.h}`] ??= []).push(k);
     for (const list of Object.values(out)) list.sort();
     if (Object.keys(out).length) this.sim.state.edging = out;
     else delete this.sim.state.edging;
     this.version++;
+    const after = this.bedsAround(changed);
+    const cells: { x: number; z: number }[] = [];
+    for (const k of new Set([...before.keys(), ...after.keys()]))
+      if ((before.get(k) ?? 0) !== (after.get(k) ?? 0)) {
+        const [x, z] = k.split(',').map(Number);
+        cells.push({ x, z });
+      }
+    if (cells.length) this.sim.bus.emit('edging.beds', { cells });
+  }
+
+  /** The closed-in squares (and their bed height) of the patches either side of some edges. */
+  private bedsAround(edges: readonly Edge[]): Map<string, number> {
+    const out = new Map<string, number>();
+    if (!this.at.size) return out;
+    for (const e of edges)
+      for (const c of edgeCells(e)) {
+        if (out.has(`${c.x},${c.z}`)) continue;
+        const { h, cells } = this.patch(c.x, c.z);
+        if (h > 0) for (const q of cells) out.set(q, h);
+      }
+    return out;
   }
 
   /** Is any edging high enough to stop Bloombot laid at all? (The Walker skips its edge checks when not.) */
@@ -398,7 +420,16 @@ export class Edging {
     }
     const k = `${x},${z}`;
     const have = this.beds.get(k);
-    if (have !== undefined) return have;
+    return have !== undefined ? have : this.patch(x, z).h;
+  }
+
+  /** The patch of squares a flood from (x, z) reaches without crossing edging, and its bed height (bedHeight). */
+  private patch(x: number, z: number): { h: number; cells: Set<string> } {
+    if (this.bedsAt !== this.version) {
+      this.beds.clear();
+      this.bedsAt = this.version;
+    }
+    const k = `${x},${z}`;
     const seen = new Set<string>([k]);
     const todo: [number, number][] = [[x, z]];
     let low = Infinity;
@@ -425,7 +456,7 @@ export class Edging {
     const h = open || !Number.isFinite(low) ? 0 : Math.max(0, low - BED_INSET);
     // every square the flood reached is in the same patch: closed in at one height, or all open ground
     for (const q of seen) this.beds.set(q, h);
-    return h;
+    return { h, cells: seen };
   }
 
   /**
