@@ -150,11 +150,14 @@ for (const t of types) {
   check(styles.length >= 1 && styles.every((s) => s.thumb), `${t.name} slides in its styles, each with a thumbnail: ${styles.map((s) => s.tool).join(', ')}`);
   await shot(`2-styles-${t.id}.png`);
 }
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await settle(400);
-check(!(await isOpen()), 'Esc steps back out and shuts the menu');
+// Esc steps back a level at a time (pieces, types, kinds) and then shuts it; one more would open the pause menu
+let escs = 0;
+for (; escs < 4 && (await isOpen()); escs++) {
+  await page.keyboard.press('Escape');
+  await settle(300);
+}
+check(!(await isOpen()) && escs >= 2, `Esc steps back out and shuts the menu (${escs} presses)`);
+check(await run(() => !document.querySelector('#menu.open, #menu:not([hidden])')), 'and the pause menu stays shut');
 
 // 2. Garden slabs: one press lays a square, a drag lays a run.
 await takeStyle('paving', 'ground:garden-slabs', '3-garden-slabs-detail.png');

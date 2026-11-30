@@ -104,6 +104,8 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-row.on .bm-ric { background: var(--key-bg); }
 #buildMenu .bm-ric .icon, #buildMenu .bm-ric svg { width: 24px; height: 24px; display: block; }
 #buildMenu .bm-rnm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* a group or kind of ground with a long name ("Sand and gravel") wraps onto a second line rather than being cut off */
+#buildMenu .bm-groups .bm-rnm { white-space: normal; line-height: 1.15; }
 #buildMenu .bm-arrow { font-size: 24px; font-weight: 900; color: var(--ink-3); }
 #buildMenu .bm-row.on .bm-arrow { color: var(--leaf-ink); }
 /* New: a piece a gift brought, until it is first placed (and the kind and group it is in) */
