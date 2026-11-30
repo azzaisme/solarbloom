@@ -45,6 +45,8 @@ async function moveTo(page, sel, dev) {
       if (c === t) return 'here';
       if (!c || c === document.body) return 'down';
       if (c.closest('[role=tablist]')) return 'down';
+      // the build menu's levels are columns: from a kind or a group, a piece is in the column to the right
+      if (c.closest('#buildMenu [data-kind], #buildMenu [data-group]') && !t.closest('[data-kind], [data-group]')) return 'right';
       const a = c.getBoundingClientRect(), b = t.getBoundingClientRect();
       const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
       return Math.abs(dy) > 6 ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left';
@@ -157,7 +159,7 @@ try {
       await page.waitForSelector('#buildMenu.open');
       await page.screenshot({ path: `${dir}/ui-build-machines-${dev}.png` });
       await axe(page, '#buildMenu', B('Machines'));
-      // E23.11: the Solar Panel is on the Power tab
+      // the Solar Panel is under Power
       for (let i = 0; i < 8 && !(await page.evaluate(() => !!document.querySelector('#bm-solar'))); i++) await nextTab(page, dev);
       check(await moveTo(page, '#bm-solar', dev), B('reach the Solar Panel card'));
       await go(page, dev);
@@ -177,9 +179,11 @@ try {
       await page.waitForTimeout(300);
       await openMenu();
       await page.waitForSelector('#buildMenu.open');
-      // E23.11: RB / E until the Decorations tab (the menu opens on the tab used last)
-      for (let i = 0; i < 8 && (await page.evaluate(() => document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent)) !== 'Decorations'; i++) await nextTab(page, dev);
-      await page.waitForFunction(() => document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent === 'Decorations');
+      // RB / E until Decorations is open (the menu opens on the piece used last), then A / Enter into its groups
+      for (let i = 0; i < 8 && (await page.evaluate(() => document.activeElement?.dataset?.kind)) !== 'decorations'; i++) await nextTab(page, dev);
+      await page.waitForFunction(() => document.activeElement?.dataset?.kind === 'decorations');
+      await go(page, dev);
+      await page.waitForFunction(() => !!document.querySelector('#bmPieces:not([hidden]) [data-tool^="decor:"]'));
       await page.screenshot({ path: `${dir}/ui-build-decorations-${dev}.png` });
       await axe(page, '#buildMenu', B('Decorations'));
       const first = await page.evaluate(() => document.querySelector('#buildMenu .bm-card:not([aria-disabled=true])')?.id);
