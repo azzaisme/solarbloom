@@ -66,6 +66,7 @@ import { Weather } from './Weather';
 import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
+import { Edging } from './Edging';
 
 /**
  * Headless, deterministic game simulation. Owns no rendering.
@@ -130,6 +131,8 @@ export class Sim {
   readonly works: RegionWorks;
   /** Footpaths and roads Bloombot laid (build mode's drag and fill). */
   readonly paths: LaidPaths;
+  /** #920: brick, timber and stone edging Bloombot laid along the edges of squares. */
+  readonly edging: Edging;
   /** E23.4.1: water levels of ponds, canals and reservoirs (`sim.water`). */
   readonly water: WaterSystem;
   /** E23.6.1: the crafting table (components; machine and decoration recipes). */
@@ -226,6 +229,7 @@ export class Sim {
     }
     this.inventory = new Inventory(this);
     this.paths = new LaidPaths(this);
+    this.edging = new Edging(this);
     this.charge = new ChargeSystem(this);
     this.pulseLoad = new PulseLoad(this);
     this.rest = new RestSystem(this);

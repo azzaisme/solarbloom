@@ -194,7 +194,10 @@ export class BotController {
     const sink = this.walker.wading(this.pose) ? 0.07 : 0;
     // E21.24: on the Old City's terraces bloombot stands at the ground's height (sloping on ramps)
     const lift = this.sim.grid.terraced(this.pose.roofId) ? levelY(heightAt(this.pose.x, this.pose.z)) : 0;
-    let y = l.origin[1] + l.height + SLAB_TOP - sink + lift;
+    // #920: stepping over one course of edging, bloombot rises over it; inside a raised bed it stands on the soil
+    const ed = this.sim.edging;
+    const hop = this.pose.roofId === GROUND ? Math.max(ed.hop(this.pose.x, this.pose.z), ed.bedHeight(Math.floor(this.pose.x), Math.floor(this.pose.z))) : 0;
+    let y = l.origin[1] + l.height + SLAB_TOP - sink + lift + hop;
     if (this.trip) {
       const tr = this.trip;
       const k = Math.min(1, tr.t / tr.dur);

@@ -7,8 +7,10 @@ import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
 import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
+import { Edging } from '../gameplay/Edging';
+import { EDGING_COST, EDGING_MATERIALS, EDGING_NAME, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import type { Sim } from '../gameplay/Sim';
-import type { Tool } from './Hud';
+import { edgingTool, type EdgingTool, type Tool } from './Hud';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
 
@@ -153,6 +155,8 @@ export interface BuildItem {
   affordable: boolean;
   /** #847: a decoration's set (made for a room, or for the garden) */
   set?: DecorSet;
+  /** #920: the group a piece sits in within its tab ('Edging', under Ground) */
+  group?: string;
 }
 
 /** #847: the heading over each set of decorations in the build menu. */
@@ -256,6 +260,39 @@ function laidItem(kind: LaidKind): BuildItem {
   };
 }
 
+const EDGING_LINE: Record<EdgingMaterial, string> = {
+  brick: 'A low wall of bricks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
+  timber: 'Timber sleepers with a post at each corner, along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed.',
+  stone: 'Dressed stone blocks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
+};
+
+const EDGING_ICON: Record<EdgingMaterial, IconName> = { brick: 'edgingBrick', timber: 'edgingTimber', stone: 'edgingStone' };
+
+/**
+ * #920: edging in brick, timber or stone, one or two courses high (one piece each in the build menu's Edging group,
+ * under Ground). It costs its own material: one for every few lengths of a course, given back when picked up.
+ */
+function edgingItem(sim: Sim, mat: EdgingMaterial, h: EdgingHeight): BuildItem {
+  const id = Edging.item(mat);
+  const cost = id ? costOf(sim, { [id]: 1 }) : [];
+  return {
+    tool: `edging:${mat}:${h}` as EdgingTool,
+    tab: 'paths',
+    group: 'Edging',
+    name: `${EDGING_NAME[mat]}, ${h === 2 ? 'two courses' : 'one course'}`,
+    short: `${h === 2 ? 'Tall' : 'Low'} ${mat}`,
+    icon: ICONS[EDGING_ICON[mat]],
+    kind: `${id ? `1 ${cost[0]?.name ?? ''} for every ${EDGING_COST[mat].per} lengths of a course` : 'Free'} · drag along the edges of squares`,
+    line: `${EDGING_LINE[mat]} ${h === 2 ? 'Two courses are too high for Bloombot to step over.' : 'Bloombot can step over one course. Lay over it again for a second.'}`,
+    locked: false,
+    cost,
+    affordable: !id || sim.inventory.canPay({ [id]: 1 }) || sim.edging.affordable(mat) >= h,
+  };
+}
+
+/** #920: every edging piece, material by material, one course then two. */
+export const EDGING_TOOLS: readonly EdgingTool[] = EDGING_MATERIALS.flatMap((m) => [`edging:${m}:1`, `edging:${m}:2`] as EdgingTool[]);
+
 /** A decoration: open ones are free to place; one the table can make shows as locked with that; finds stay hidden. */
 function decorItem(sim: Sim, id: string): BuildItem | undefined {
   const o = DECOR_OPTION[id];
@@ -296,6 +333,10 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
   for (const k of LAID_KINDS) out.push(laidItem(k));
+  for (const t of EDGING_TOOLS) {
+    const et = edgingTool(t)!;
+    out.push(edgingItem(sim, et.mat, et.h));
+  }
   for (const o of DECOR_OPTIONS) {
     const it = decorItem(sim, o.id);
     if (it) out.push(it);
@@ -312,6 +353,8 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
   if (tool === 'pipe') return pipeItem(sim);
   if (tool === 'wire') return wireItem(sim);
   if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
+  const et = edgingTool(tool);
+  if (et) return edgingItem(sim, et.mat, et.h);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);
   return undefined;

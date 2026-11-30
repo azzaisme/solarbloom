@@ -1,0 +1,382 @@
+import { describe, expect, it } from 'vitest';
+import { PARK } from '../src/core/Areas';
+import { createInitialState, GROUND } from '../src/core/GameState';
+import type { GameState } from '../src/core/types';
+import { dragsAsRun } from '../src/app/BuildDrag';
+import { EDGING_LOOK, EDGING_MATERIALS, EDGING_NAME } from '../src/data/edging';
+import { BED_INSET, cornerNear, dragEdges, Edging, edgeBetween, edgeCells, edgeKey, edgeNear, type Edge } from '../src/gameplay/Edging';
+import { Sim } from '../src/gameplay/Sim';
+import { BOT, Walker } from '../src/gameplay/Walker';
+import { edgingBoxes, type EdgingBox } from '../src/rendering/EdgingVisuals';
+import { buildItem, buildItems, EDGING_TOOLS } from '../src/ui/BuildCatalog';
+import { edgingTool } from '../src/ui/Hud';
+import { bannedIn } from '../src/ui/words';
+import { makeSim, PAD } from './helpers';
+
+/**
+ * The park, cleared, and an open block of lawn `n` squares across where edging can go anywhere inside or round it
+ * (every square open and walkable, no slope, nothing standing). Bloombot is kept well away.
+ */
+function park(n = 6) {
+  const sim = new Sim(createInitialState(7));
+  sim.areas.clear(PARK, true);
+  const w = new Walker(sim);
+  const tiles = sim.areas.tiles(PARK);
+  const inPark = new Set(tiles.map((t) => `${t.x},${t.z}`));
+  // the park block with the most open lawn already (flat, dry, in the park), then cleared of what stands on it
+  let at: { x: number; z: number } | undefined;
+  let best = -1;
+  for (const t of tiles) {
+    let n0 = 0;
+    let ok = true;
+    for (let dx = -1; dx <= n && ok; dx++)
+      for (let dz = -1; dz <= n && ok; dz++) {
+        const q = sim.grid.get(GROUND, t.x + dx, t.z + dz);
+        ok = inPark.has(`${t.x + dx},${t.z + dz}`) && !!q && !q.ramp && q.feature !== 'water';
+        if (ok && w.walkable(GROUND, q!.x, q!.z)) n0++;
+      }
+    if (ok && n0 > best) [best, at] = [n0, { x: t.x, z: t.z }];
+  }
+  if (!at) throw new Error('no block of park ground for edging');
+  for (let dx = -1; dx <= n; dx++)
+    for (let dz = -1; dz <= n; dz++) {
+      const q = sim.grid.get(GROUND, at.x + dx, at.z + dz)!;
+      q.blocked = false;
+      q.occupantId = undefined;
+      q.prop = undefined;
+      if (q.feature !== 'lawn') q.feature = 'lawn';
+    }
+  w.solid = () => false;
+  for (let dx = -1; dx <= n; dx++) for (let dz = -1; dz <= n; dz++) if (!w.walkable(GROUND, at.x + dx, at.z + dz)) throw new Error(`not walkable ${at.x + dx},${at.z + dz}`);
+  sim.bot = { roofId: GROUND, x: at.x - 40, z: at.z - 40 };
+  return { sim, w, at };
+}
+
+const h = (x: number, z: number): Edge => ({ dir: 'h', x, z });
+const v = (x: number, z: number): Edge => ({ dir: 'v', x, z });
+
+describe('edges between squares (#920)', () => {
+  it('an edge lies between the two squares it names, and back', () => {
+    expect(edgeCells(h(3, 5))).toEqual([{ x: 3, z: 4 }, { x: 3, z: 5 }]);
+    expect(edgeCells(v(3, 5))).toEqual([{ x: 2, z: 5 }, { x: 3, z: 5 }]);
+    expect(edgeBetween(3, 4, 3, 5)).toEqual(h(3, 5));
+    expect(edgeBetween(3, 5, 2, 5)).toEqual(v(3, 5));
+    expect(edgeBetween(3, 5, 4, 6)).toBeUndefined();
+  });
+
+  it('aiming picks the side of the square nearest the aim, or Bloombot’s side from the middle', () => {
+    expect(edgeNear(3.1, 5.5)).toEqual(v(3, 5));
+    expect(edgeNear(3.9, 5.5)).toEqual(v(4, 5));
+    expect(edgeNear(3.5, 5.05)).toEqual(h(3, 5));
+    expect(edgeNear(3.5, 5.95)).toEqual(h(3, 6));
+    // a pad's aim, right in the middle: the side facing Bloombot
+    expect(edgeNear(3.5, 5.5, { x: 3.5, z: 4.4 })).toEqual(h(3, 5));
+    expect(edgeNear(3.5, 5.5, { x: 5.2, z: 5.5 })).toEqual(v(4, 5));
+    expect(cornerNear(3.4, 5.6)).toEqual({ x: 3, z: 6 });
+  });
+
+  it('a drag lays a straight run, an L with one corner, or (Fill) a whole closed loop', () => {
+    const run = dragEdges('line', { x: 0, z: 0 }, { x: 3, z: 0 });
+    expect(run.map(edgeKey)).toEqual(['h0,0', 'h1,0', 'h2,0']);
+    expect(dragEdges('line', { x: 3, z: 0 }, { x: 0, z: 0 }).map(edgeKey)).toEqual(['h2,0', 'h1,0', 'h0,0']);
+    const L = dragEdges('line', { x: 0, z: 0 }, { x: 3, z: 2 });
+    expect(L.map(edgeKey)).toEqual(['h0,0', 'h1,0', 'h2,0', 'v3,0', 'v3,1']);
+    const loop = dragEdges('fill', { x: 0, z: 0 }, { x: 3, z: 2 });
+    expect(loop.length).toBe(10);
+    expect(new Set(loop.map(edgeKey)).size).toBe(10);
+    // every corner of a closed loop has exactly two edges at it
+    const at = new Map<string, number>();
+    for (const e of loop)
+      for (const c of e.dir === 'h' ? [[e.x, e.z], [e.x + 1, e.z]] : [[e.x, e.z], [e.x, e.z + 1]]) at.set(String(c), (at.get(String(c)) ?? 0) + 1);
+    expect([...at.values()].every((n) => n === 2)).toBe(true);
+    // a fill one row high is just the run
+    expect(dragEdges('fill', { x: 0, z: 0 }, { x: 3, z: 0 }).map(edgeKey)).toEqual(run.map(edgeKey));
+    expect(dragEdges('line', { x: 1, z: 1 }, { x: 1, z: 1 })).toEqual([]);
+  });
+});
+
+describe('laying and picking up edging (#920)', () => {
+  it('lays all three materials one or two courses high, and a second course goes on the first', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 10);
+    sim.inventory.add('timber', 10);
+    for (const [i, mat] of EDGING_MATERIALS.entries()) {
+      expect(sim.edging.lay(mat, 1, GROUND, h(at.x + i, at.z))).toBe(true);
+      expect(sim.edging.lay(mat, 2, GROUND, h(at.x + i, at.z + 2))).toBe(true);
+      expect(sim.edging.get(h(at.x + i, at.z))).toEqual({ mat, h: 1 });
+      expect(sim.edging.get(h(at.x + i, at.z + 2))).toEqual({ mat, h: 2 });
+    }
+    // laying over one course of the same adds the second; two is as high as it goes
+    expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(true);
+    expect(sim.edging.get(h(at.x, at.z))).toEqual({ mat: 'brick', h: 2 });
+    expect(sim.edging.layProblem('brick', 1, GROUND, h(at.x, at.z))).toBe('skip');
+    // another material on top is refused, in plain words
+    expect(sim.edging.layProblem('stone', 1, GROUND, h(at.x + 1, at.z))).toBe('Pick up the timber edging first');
+    expect(sim.edging.count()).toBe(6);
+  });
+
+  it('costs Clay, Timber or Stone, one for every 4 lengths of a course, and gives it back exactly when picked up', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 3);
+    const clay = () => sim.inventory.count('clay');
+    // the first length takes a Clay, the next three are already paid for
+    expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(true);
+    expect(clay()).toBe(2);
+    for (let i = 1; i < 4; i++) sim.edging.lay('brick', 1, GROUND, h(at.x + i, at.z));
+    expect(clay()).toBe(2);
+    // the fifth course length (a second course on the first edge) takes another
+    sim.edging.lay('brick', 1, GROUND, h(at.x, at.z));
+    expect([clay(), sim.edging.lengths('brick')]).toEqual([1, 5]);
+    // two courses at once on a fresh edge: 7 lengths, still 2 Clay
+    sim.edging.lay('brick', 2, GROUND, v(at.x, at.z));
+    expect([clay(), sim.edging.lengths('brick')]).toEqual([1, 7]);
+    // picking up: back below 4 lengths gives one back, nothing laid gives all back
+    sim.edging.lift(v(at.x, at.z));
+    expect(clay()).toBe(1);
+    sim.edging.lift(v(at.x, at.z));
+    sim.edging.lift(h(at.x, at.z));
+    expect([clay(), sim.edging.lengths('brick')]).toEqual([2, 4]);
+    for (let i = 0; i < 4; i++) sim.edging.lift(h(at.x + i, at.z));
+    expect([clay(), sim.edging.count()]).toEqual([3, 0]);
+    // with nothing to pay with, it isn't laid
+    sim.inventory.take('clay', 3);
+    let heard = '';
+    sim.bus.on('action.failed', (e) => (heard = e.reason));
+    expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(false);
+    expect(heard).toBe('Not enough Clay');
+    expect(sim.edging.count()).toBe(0);
+    // timber is paid in Timber
+    expect(sim.edging.costOf('timber', 1)).toEqual({ timber: 1 });
+    expect(Edging.paidFor('stone', 9)).toBe(3);
+  });
+
+  it('picking up takes the top course off first', () => {
+    const { sim, at } = park();
+    sim.inventory.add('timber', 5);
+    sim.edging.lay('timber', 2, GROUND, h(at.x, at.z));
+    expect(sim.edging.lift(h(at.x, at.z))).toBe(true);
+    expect(sim.edging.get(h(at.x, at.z))).toEqual({ mat: 'timber', h: 1 });
+    expect(sim.edging.lift(h(at.x, at.z))).toBe(true);
+    expect(sim.edging.get(h(at.x, at.z))).toBeUndefined();
+    expect(sim.edging.lift(h(at.x, at.z))).toBe(false);
+    expect(sim.state.edging).toBeUndefined();
+  });
+
+  it('is saved sparsely, and a loaded game has its edging back', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 10);
+    sim.inventory.add('timber', 10);
+    for (const e of dragEdges('fill', { x: at.x, z: at.z }, { x: at.x + 3, z: at.z + 2 })) sim.edging.lay('brick', 1, GROUND, e);
+    sim.edging.lay('timber', 2, GROUND, v(at.x + 5, at.z));
+    const saved = JSON.parse(JSON.stringify(sim.state)) as GameState;
+    expect(Object.keys(saved.edging!).sort()).toEqual(['brick1', 'timber2']);
+    expect(saved.edging!.brick1!.length).toBe(10);
+    expect(saved.edging!.brick1).toEqual([...saved.edging!.brick1!].sort());
+    expect(saved.edging!.timber2).toEqual([`v${at.x + 5},${at.z}`]);
+    const back = new Sim(saved);
+    expect(back.edging.count()).toBe(11);
+    expect(back.edging.get(v(at.x + 5, at.z))).toEqual({ mat: 'timber', h: 2 });
+    expect(back.edging.lengths('brick')).toBe(10);
+    // an old save has none
+    const old = new Sim(createInitialState(7));
+    expect([old.edging.count(), old.state.edging]).toEqual([0, undefined]);
+  });
+
+  it('says why it can’t go somewhere, in plain words', () => {
+    const { sim, at } = park();
+    const tiles = sim.areas.tiles(PARK);
+    const water = tiles.find((t) => t.feature === 'water' && tiles.some((q) => q.x === t.x + 1 && q.z === t.z && q.feature === 'water'))!;
+    expect(sim.edging.layProblem('stone', 1, GROUND, v(water.x + 1, water.z))).toBe('Not in the water');
+    const roof = makeSim();
+    expect(roof.edging.layProblem('brick', 1, PAD, h(4, 4))).toBe('Edging goes on the ground');
+    // inside one machine's footprint
+    const a = sim.grid.get(GROUND, at.x, at.z)!;
+    const b = sim.grid.get(GROUND, at.x + 1, at.z)!;
+    a.occupantId = b.occupantId = 'm9';
+    expect(sim.edging.layProblem('brick', 1, GROUND, v(at.x + 1, at.z))).toBe('Something stands here');
+    a.occupantId = b.occupantId = undefined;
+    // beside a machine is fine
+    a.occupantId = 'm9';
+    expect(sim.edging.layProblem('brick', 1, GROUND, v(at.x + 1, at.z))).toBeUndefined();
+    a.occupantId = undefined;
+    // a wall two courses high can't go where Bloombot stands across it
+    sim.bot = { roofId: GROUND, x: at.x + 1.1, z: at.z + 0.5 };
+    expect(sim.edging.layProblem('brick', 2, GROUND, v(at.x + 1, at.z))).toBe('Bloombot is standing here');
+    expect(sim.edging.layProblem('brick', 1, GROUND, v(at.x + 1, at.z))).toBeUndefined();
+    const said = ['Not in the water', 'Edging goes on the ground', 'Something stands here', 'Bloombot is standing here', 'Pick up the timber edging first', 'Not along the edge of a step', 'Not on steps or a slope', 'Not on the jetty', 'Not under the fog', 'Not enough Clay', ...Object.values(EDGING_NAME)];
+    for (const s of said) expect(bannedIn(s), s).toEqual([]);
+  });
+
+  it('a machine built over edging takes it up, and gives its material back', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 5);
+    sim.edging.lay('brick', 1, GROUND, v(at.x + 1, at.z));
+    sim.edging.lay('brick', 1, GROUND, h(at.x + 4, at.z));
+    sim.bus.emit('machine.built', { machine: { id: 'm77', type: 'reservoir', roofId: GROUND, x: at.x, z: at.z, size: 2 } as never });
+    expect(sim.edging.get(v(at.x + 1, at.z))).toBeUndefined();
+    expect(sim.edging.get(h(at.x + 4, at.z))).toEqual({ mat: 'brick', h: 1 });
+    expect(sim.inventory.count('clay')).toBe(4);
+  });
+});
+
+describe('Bloombot and edging (#920: steps over one course, stopped by two)', () => {
+  it('walks straight over one course, rising over it', () => {
+    const { sim, w, at } = park();
+    sim.inventory.add('clay', 10);
+    const z = at.z + 2;
+    for (let dz = 0; dz < 5; dz++) sim.edging.lay('brick', 1, GROUND, v(at.x + 2, at.z + dz));
+    const pose = { roofId: GROUND, x: at.x + 1.5, z: z + 0.5, facing: Math.PI / 2 };
+    for (let i = 0; i < 40; i++) w.move(pose, 0.05, 0);
+    expect(pose.x).toBeGreaterThan(at.x + 3);
+    expect(sim.edging.hop(at.x + 2, z + 0.5)).toBeCloseTo(EDGING_LOOK.brick.course, 5);
+    expect(sim.edging.hop(at.x + 2.5, z + 0.5)).toBe(0);
+    expect(w.path(GROUND, at.x + 1.5, z + 0.5, (x) => x === at.x + 3, { x: at.x + 3, z })!.length).toBe(2);
+  });
+
+  it('is stopped by two courses, and walks round a wall with a gap', () => {
+    const { sim, w, at } = park();
+    sim.inventory.add('clay', 20);
+    const z = at.z + 2;
+    // a wall two high from at.z to at.z + 5 along x = at.x + 2
+    for (let dz = 0; dz < 5; dz++) sim.edging.lay('brick', 2, GROUND, v(at.x + 2, at.z + dz));
+    const pose = { roofId: GROUND, x: at.x + 1.5, z: z + 0.5, facing: Math.PI / 2 };
+    for (let i = 0; i < 40; i++) w.move(pose, 0.05, 0);
+    expect(pose.x).toBeLessThan(at.x + 2 - BOT.radius + 1e-6);
+    expect(sim.edging.hop(at.x + 2, z + 0.5)).toBe(0);
+    expect(w.stepOk(GROUND, at.x + 1, z, at.x + 2, z)).toBe(false);
+    // its way round goes past the wall's end (it can't cut through, or cut the corner diagonally)
+    const path = w.path(GROUND, at.x + 1.5, z + 0.5, (x, zz) => x === at.x + 2 && zz === z, { x: at.x + 2, z })!;
+    expect(path.length).toBeGreaterThan(4);
+    for (let i = 1; i < path.length; i++) {
+      const [a, b] = [path[i - 1], path[i]];
+      expect(sim.edging.connected(Math.floor(a.x), Math.floor(a.z), Math.floor(b.x), Math.floor(b.z))).toBe(true);
+    }
+    // a closed bed two high: the inside can't be walked to from outside
+    const { sim: s2, w: w2, at: a2 } = park(6);
+    s2.inventory.add('clay', 20);
+    for (const e of dragEdges('fill', { x: a2.x + 1, z: a2.z + 1 }, { x: a2.x + 4, z: a2.z + 4 })) s2.edging.lay('brick', 2, GROUND, e);
+    expect(w2.path(GROUND, a2.x + 0.5, a2.z + 0.5, (x, zz) => x === a2.x + 2 && zz === a2.z + 2, { x: a2.x + 2, z: a2.z + 2 })).toBeUndefined();
+    // and one course high it can
+    const { sim: s3, w: w3, at: a3 } = park(6);
+    s3.inventory.add('clay', 20);
+    for (const e of dragEdges('fill', { x: a3.x + 1, z: a3.z + 1 }, { x: a3.x + 4, z: a3.z + 4 })) s3.edging.lay('brick', 1, GROUND, e);
+    expect(w3.path(GROUND, a3.x + 0.5, a3.z + 0.5, (x, zz) => x === a3.x + 2 && zz === a3.z + 2, { x: a3.x + 2, z: a3.z + 2 })).toBeDefined();
+  });
+});
+
+describe('edging’s shapes (#920)', () => {
+  const flat = () => 0;
+  const pieces = (bs: EdgingBox[]) => bs.filter((b) => !b.backing);
+  const top = (b: EdgingBox) => b.p[1] + b.s[1] / 2;
+  const span = (b: EdgingBox, k: 0 | 2) => [b.p[k] - b.s[k] / 2, b.p[k] + b.s[k] / 2];
+
+  it('builds one course or two, as high as the look says', () => {
+    for (const mat of EDGING_MATERIALS)
+      for (const hh of [1, 2] as const) {
+        const bs = edgingBoxes([[h(0, 0), { mat, h: hh }]], flat);
+        const hi = Math.max(...pieces(bs).map(top));
+        expect(hi, `${mat} ${hh}`).toBeCloseTo(EDGING_LOOK[mat].course * hh + EDGING_LOOK[mat].postRise, 5);
+      }
+  });
+
+  it('a straight run carries on through its corners with no post and no gap', () => {
+    const run = [0, 1, 2].map((x) => [h(x, 0), { mat: 'stone' as const, h: 1 as const }] as [Edge, { mat: 'stone'; h: 1 }]);
+    const bs = edgingBoxes(run, flat);
+    // posts only at the two ends
+    const posts = bs.filter((b) => b.s[0] === b.s[2] && !b.backing);
+    expect(posts.map((b) => b.p[0]).sort()).toEqual([0, 3]);
+    // the backing covers x = 0 + w/2 .. 3 − w/2 with no gap at x = 1 or 2
+    const back = bs.filter((b) => b.backing && b.s[0] > b.s[2]).map((b) => span(b, 0)).sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < back.length; i++) expect(back[i][0]).toBeCloseTo(back[i - 1][1], 6);
+  });
+
+  it('an L, a T and a closed loop meet at posts: every edge stops at its corner post’s face', () => {
+    for (const mat of EDGING_MATERIALS) {
+      const shapes: Edge[][] = [
+        [h(0, 0), v(0, 0)], // an L
+        [h(0, 1), h(1, 1), v(1, 1)], // a T
+        dragEdges('fill', { x: 0, z: 0 }, { x: 2, z: 2 }), // a loop
+      ];
+      for (const edges of shapes) {
+        const bs = edgingBoxes(edges.map((e) => [e, { mat, h: 2 }]), flat);
+        const w = EDGING_LOOK[mat].width;
+        const straight = (c: string) => {
+          const [x, z] = c.split(',').map(Number);
+          const has = (q: Edge) => edges.some((e) => edgeKey(e) === edgeKey(q));
+          return (has(h(x - 1, z)) && has(h(x, z)) && !has(v(x, z - 1)) && !has(v(x, z))) || (has(v(x, z - 1)) && has(v(x, z)) && !has(h(x - 1, z)) && !has(h(x, z)));
+        };
+        for (const e of edges) {
+          // the pieces along this edge reach from post face to post face (or to a through corner)
+          const along = e.dir === 'h' ? 0 : 2;
+          const mine = pieces(bs).filter((b) => (e.dir === 'h' ? Math.abs(b.p[2] - e.z) < 1e-6 && b.s[0] !== b.s[2] : Math.abs(b.p[0] - e.x) < 1e-6 && b.s[0] !== b.s[2]) && span(b, along)[0] >= (e.dir === 'h' ? e.x : e.z) - 1e-6 && span(b, along)[1] <= (e.dir === 'h' ? e.x : e.z) + 1 + 1e-6);
+          expect(mine.length, `${mat} ${edgeKey(e)}`).toBeGreaterThan(0);
+          const lo = Math.min(...mine.map((b) => span(b, along)[0]));
+          const hi = Math.max(...mine.map((b) => span(b, along)[1]));
+          const s = e.dir === 'h' ? e.x : e.z;
+          // a post's face at each end, or the corner itself where the line runs straight on through
+          const [c0, c1] = e.dir === 'h' ? [`${e.x},${e.z}`, `${e.x + 1},${e.z}`] : [`${e.x},${e.z}`, `${e.x},${e.z + 1}`];
+          expect(lo, `${mat} ${edgeKey(e)} start`).toBeCloseTo(straight(c0) ? s : s + w / 2, 6);
+          expect(hi, `${mat} ${edgeKey(e)} end`).toBeCloseTo(straight(c1) ? s + 1 : s + 1 - w / 2, 6);
+        }
+        // a post at every corner of the shape (none of these corners runs straight through)
+        const corners = new Set(edges.flatMap((e) => (e.dir === 'h' ? [`${e.x},${e.z}`, `${e.x + 1},${e.z}`] : [`${e.x},${e.z}`, `${e.x},${e.z + 1}`])));
+        for (const c of corners) {
+          const [x, z] = c.split(',').map(Number);
+          const post = pieces(bs).some((b) => Math.abs(b.p[0] - x) < 1e-6 && Math.abs(b.p[2] - z) < 1e-6);
+          expect(post, `${mat} corner ${c}`).toBe(!straight(c));
+        }
+      }
+    }
+  });
+
+  it('bricks and stone are staggered course over course; timber has a post a little proud', () => {
+    const joints = (bs: EdgingBox[], y: number) =>
+      pieces(bs)
+        .filter((b) => Math.abs(b.p[1] - y) < 0.03 && b.s[0] > b.s[2])
+        .map((b) => +(b.p[0] - b.s[0] / 2).toFixed(3))
+        .sort();
+    const brick = edgingBoxes([[h(0, 0), { mat: 'brick', h: 2 }], [h(1, 0), { mat: 'brick', h: 2 }]], flat);
+    const c = EDGING_LOOK.brick.course;
+    expect(joints(brick, c * 0.5)).not.toEqual(joints(brick, c * 1.5));
+    const timber = edgingBoxes([[h(0, 0), { mat: 'timber', h: 1 }]], flat);
+    const posts = pieces(timber).filter((b) => b.s[0] === b.s[2]);
+    expect(posts.length).toBe(2);
+    for (const p of posts) expect(top(p)).toBeCloseTo(EDGING_LOOK.timber.course + EDGING_LOOK.timber.postRise, 5);
+  });
+});
+
+describe('edging in the build menu (#920)', () => {
+  it('has a piece for each material, one course and two, under Ground in its own Edging group', () => {
+    const { sim } = park();
+    expect(EDGING_TOOLS.length).toBe(6);
+    const items = buildItems(sim).filter((i) => edgingTool(i.tool));
+    expect(items.map((i) => i.tool)).toEqual([...EDGING_TOOLS]);
+    for (const i of items) {
+      expect([i.tab, i.group, i.locked]).toEqual(['paths', 'Edging', false]);
+      expect(bannedIn(`${i.name} ${i.kind} ${i.line}`), i.name).toEqual([]);
+      expect(dragsAsRun(i.tool, 0)).toBe(true);
+    }
+    expect(buildItem(sim, 'edging:timber:2')?.name).toBe('Timber edging, two courses');
+    expect(buildItem(sim, 'edging:brick:1')?.cost.map((c) => c.id)).toEqual(['clay']);
+    expect(edgingTool('edging:stone:2')).toEqual({ mat: 'stone', h: 2 });
+    expect(edgingTool('edging:glass:1')).toBeUndefined();
+  });
+});
+
+describe('raised beds (#920 for #918)', () => {
+  it('a square closed in by edging stands its soil just under the lowest edging round it; open ground is 0', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    for (const e of dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 4, z: at.z + 3 })) sim.edging.lay('brick', 2, GROUND, e);
+    const top = EDGING_LOOK.brick.course * 2 - BED_INSET;
+    for (let x = at.x + 1; x < at.x + 4; x++) for (let z = at.z + 1; z < at.z + 3; z++) expect(sim.edging.bedHeight(x, z)).toBeCloseTo(top, 6);
+    expect(sim.edging.bedHeight(at.x, at.z)).toBe(0);
+    expect(sim.edging.bedHeight(at.x + 4, at.z + 1)).toBe(0);
+    // one length of the loop one course high: the bed sits under that lowest length
+    sim.edging.lift(h(at.x + 1, at.z + 1));
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBeCloseTo(EDGING_LOOK.brick.course - BED_INSET, 6);
+    // a gap opens it
+    sim.edging.lift(h(at.x + 1, at.z + 1));
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBe(0);
+  });
+});

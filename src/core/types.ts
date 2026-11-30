@@ -629,6 +629,11 @@ export interface GameState {
    * when nothing is laid, so no save version change.
    */
   laid?: Partial<Record<LaidKind, string[]>>;
+  /**
+   * #920: edging laid along the edges of squares (gameplay/Edging): edge keys (`h3,4`, `v3,4`) listed by material and
+   * height (`brick1`, `stone2`), sorted. Optional and absent when none is laid, so no save version change.
+   */
+  edging?: Partial<Record<`${'brick' | 'timber' | 'stone'}${1 | 2}`, string[]>>;
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**
