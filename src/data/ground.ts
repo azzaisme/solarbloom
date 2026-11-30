@@ -42,6 +42,13 @@ export interface GroundStyle {
   scale: number;
   /** how the style's edge meets other ground: a soft blend, a kerb, or a clean cut */
   edge: 'soft' | 'kerb' | 'none';
+  /**
+   * normal maps for a style with relief, `assets/raw/textures/ground/<id>/normal.png` (look n uses
+   * `normals[n % length]`), made from a klad-painted height map by assets/tools/klad_height_to_normal.py; unset: flat
+   */
+  normals?: string[];
+  /** how strongly the relief shows, 0.3 (soft) to 0.5 (strong); unset: 0.35 */
+  bump?: number;
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */
@@ -64,6 +71,13 @@ export const DEFAULT_STYLE: Record<GroundType, string> = { paving: 'garden-slabs
 
 /** A style's `n` klad textures at their usual paths, for catalogue entries: `textures: groundTextures('cobbles', 4)`. */
 export const groundTextures = (id: string, n: number): string[] => Array.from({ length: n }, (_, i) => `assets/raw/textures/ground/${id}/${i}.png`);
+/** A style's normal map at its usual path, shared by all its looks: `normals: groundNormals('cobbles')`. */
+export const groundNormals = (id: string): string[] => [`assets/raw/textures/ground/${id}/normal.png`];
+/** The usual `bump`, and the range a style's may take. */
+export const DEFAULT_BUMP = 0.35;
+export const BUMP_RANGE = [0.3, 0.5] as const;
+/** The normal map look `n` of a style uses (undefined: no relief). */
+export const normalFor = (style: GroundStyle, n: number): string | undefined => (style.normals?.length ? style.normals[n % style.normals.length] : undefined);
 
 /**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
