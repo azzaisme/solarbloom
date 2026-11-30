@@ -1005,12 +1005,13 @@ def brick_edged_gravel(L, C):
 
 
 def brick_edge(L, C):
-    """The brick edge: one course of red bricks on end, short ends to the path, in a pale mortar. Outside at y = 0."""
+    """The brick edge, painted onto the kerb band along the gravel's outline: the band is one sheet wide (about 0.22 m)
+    and runs along x, so two red bricks fill a sheet, each half a sheet along the outline and nearly the band across,
+    in a pale mortar. The outline is at y = 0."""
     fill('#b6a891', rect(0, 0, S, S))
-    lay = [rect(x0, 2, x1, S - 2) for x0, x1 in [(k * 16 + 1, k * 16 + 15) for k in range(16)]]
-    for p in lay:
+    for k in range(2):
         body = tone(C, '#a95b43', 0.09)
-        piece(p, body, C, lit=0.25, dark=0.3, chips=0.1, crack=0.05, joint='#b6a891', speck=[shade(body, -0.3)])
+        piece(rect(k * 128 + 3, 6, k * 128 + 125, S - 6), body, C, lit=0.25, dark=0.3, chips=0.1, crack=0.05, joint='#b6a891', speck=[shade(body, -0.3)])
 
 
 def striped_path(L, C):

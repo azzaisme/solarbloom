@@ -99,6 +99,8 @@ import { LightVisuals } from '../rendering/LightVisuals';
 import { LIGHT, LIGHTING } from '../data/lights';
 import { SceneBuilder, SLAB_TOP } from '../rendering/SceneBuilder';
 import { pavingOverlayLift } from '../rendering/PavingSurface';
+import { laidSurface } from '../rendering/SurfaceStyles';
+import type { SurfaceStyle } from '../rendering/GroundSurface';
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
 import { CLOSE_VIEW_REACH, DAY_LIGHT, HAZE } from '../data/sky';
@@ -119,7 +121,7 @@ import { decorType, furnitureType, groundTool, Hud, laidOf, laidTool, machineToo
 import { dragCells, type Cell } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
-import { GROUND_STYLES } from '../data/ground';
+import { GROUND_STYLES, groundStyle, isGroundStyle } from '../data/ground';
 import { BOT } from '../gameplay/Walker';
 import { ROLE_INFO, ROLES } from '../gameplay/DroneRoles';
 import type { DroneStatus } from '../gameplay/DroneSystem';
@@ -607,6 +609,7 @@ export class Game {
       this.sfx.powerUp();
     };
     this.overlays = new Overlays(this.sim, this.scene.world);
+    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t, false); // #916: the preview joins up with what is laid (live, not a build's memo)
     this.waymark = new Waymark(this.sim, this.scene.world);
     // the waymark's Bloom Pulse as a goal is done: gold and mint sparks, glowing leaves and a chime, at the spot
     this.waymark.onPulse = (at) => {
@@ -4535,7 +4538,10 @@ export class Game {
     const what = laidOf(tool);
     this.overlays.hideRadius();
     const why = this.laidProblem(what, p.roofId, t.x, t.z);
-    this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
+    // #916: ground in hand shows the joined-up surface it would make, not a green square
+    const style = this.laidStyleInHand(tool);
+    if (style) this.overlays.showPath(why ? [] : [t], why ? [t] : [], style);
+    else this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
     const price = buildItem(this.sim, tool)?.cost.map((c) => c.name).join(', ');
     this.hud.showTip(x, y, `<b>${laidName(what)}</b>${LAID_TIP[laidKindOf(what)]} <small>${price ? `Costs ${price}` : 'Free'}</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
@@ -4717,8 +4723,13 @@ export class Game {
     }
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
-    this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
-    this.overlays.hideGhost();
+    // (#916: ground in hand shows the joined-up surface it would make instead)
+    const style = laidTool(d.tool) ? this.laidStyleInHand(d.tool) : undefined;
+    if (style) this.overlays.showPath(ok, bad, style);
+    else {
+      this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
+      this.overlays.hideGhost();
+    }
     this.overlays.hideFrame();
     this.overlays.hideRadius();
     const n = ok.length;
@@ -4727,6 +4738,13 @@ export class Game {
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
     this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
+  }
+
+  /** #916: the surface the ground in hand would make (undefined: a road, or a style the renderer doesn't draw yet). */
+  private laidStyleInHand(tool: LaidTool): SurfaceStyle | undefined {
+    const what = laidOf(tool);
+    if (what === 'road' || !isGroundStyle(what)) return undefined;
+    return laidSurface({ laid: groundStyle(what).type, laidStyle: what } as TileData);
   }
 
   /** What a drag is laying, for its tip. */

@@ -25,6 +25,11 @@ const QUICK = [
   'ground',
   // #923: 32 more paving styles: textures and normal maps on disk, every Keeper step given once
   'ground-paving',
+  // #923: rings round a patch, a stripe down a wide path, a painted brick kerb
+  'ground-patterns',
+  // #916: laid ground as one surface (the shared ground surface renderer)
+  'ground-surface',
+  'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world

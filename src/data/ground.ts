@@ -22,8 +22,8 @@ export const KEEPER_UNLOCK_STEPS: readonly KeeperUnlockStep[] = ['request1', 're
 export type GroundUnlock =
   | { start: true }
   /**
-   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
-   * of a type (data/city AreaType: `beach` gives shell sand)
+   * restoring a place, `restore: RegionId | AreaType`: an Old City region by id (data/oldcity RegionId: `oldMarket`
+   * gives market slabs), or any area of a type (data/city AreaType: `beach` gives shell sand)
    */
   | { restore: string }
   /** the house reaching this level */
@@ -61,6 +61,18 @@ export interface GroundStyle {
   normals?: string[];
   /** how strongly the relief shows, 0.3 (soft) to 0.5 (strong); unset: 0.35 */
   bump?: number;
+  /**
+   * #923: how the texture lies over a laid patch (rendering/GroundSurface layouts). Unset: the usual tiling in world
+   * space. 'rings': round the middle of each patch, `rings` naming the medallion there (the looks are rows of the
+   * rings). 'strip': `strip`'s looks swapped in down the middle of a path three or more squares wide.
+   */
+  layout?: 'rings' | 'strip';
+  /** #923 'rings': the medallion at a patch's middle (one sheet, `scale` metres across) and the rows in each look */
+  rings?: { centre: string; centreNormal?: string; rows: number };
+  /** #923 'strip': the stripe's looks (one picked per square, as `textures`) and its normal map */
+  strip?: { textures: string[]; normal?: string };
+  /** #923: a kerb painted with these looks, a band `width` metres wide along the outline (`colour` its sides) */
+  kerb?: { textures: string[]; normal?: string; width: number; colour: string };
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */
@@ -96,10 +108,21 @@ export const normalFor = (style: GroundStyle, n: number): string | undefined => 
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
+  // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
+  // restored, and restoring it unlocks that style.
+  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', unlock: { restore: 'glasshouse' } },
+  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', unlock: { restore: 'spireHeights' } },
+  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', unlock: { restore: 'elderGrove' } },
+  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', unlock: { restore: 'mastRow' } },
+  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', unlock: { restore: 'observatory' } },
+  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', unlock: { restore: 'terraces' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
+  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
   // #923: 32 more paving styles (data/groundPaving)
   ...MORE_PAVING,
 ];
