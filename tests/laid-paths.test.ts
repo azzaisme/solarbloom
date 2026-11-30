@@ -346,5 +346,6 @@ describe('a new style from data alone', () => {
       for (const t of run) expect(back.paths.lift(t.x, t.z)).toBe(true);
       expect(back.state.laid).toBeUndefined();
     });
-  });
+    // the build catalogue is imported inside the test, which alone can take over 5 s on a busy machine
+  }, 30_000);
 });
