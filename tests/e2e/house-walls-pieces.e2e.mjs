@@ -179,20 +179,30 @@ try {
     g.birds.wait = 0;
     g.birds.update(0.05, { x: (lo[0] + hi[0]) / 2, y: lo[1], z: (lo[2] + hi[2]) / 2 }, true);
     const byHand = g.birds.shownAt().length;
-    // ...and the game, with Bloombot inside, sends it away and starts no other
+    // ...and the game, with Bloombot inside, sends it away and starts no other. The pass started by hand shows until
+    // the game's next frame, so every look waits for two of the game's own frames, not only the clock: under heavy
+    // load (SwiftShader, other e2es) half a second can pass with no frame at all, and the hand pass was still there.
+    const frames = () => new Promise((r) => g.app.once('frameend', () => g.app.once('frameend', r)));
     const seen = new Set();
+    const flocks = [];
     let flock = 0;
+    let unframed = 0;
     for (let i = 0; i < 16; i++) {
       await new Promise((r) => setTimeout(r, 500));
-      g.birds.wait = 0;
-      flock = Math.max(flock, g.birds.shownAt().length);
+      if (g.birds.shownAt().length) unframed++; // still the hand pass: no game frame since (said, not failed)
+      await frames();
+      const shown = g.birds.shownAt();
+      flock = Math.max(flock, shown.length);
+      if (shown.length) flocks.push(`look ${i + 1}: ${shown.length} birds, ${shown.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)},${q.z.toFixed(1)}`).join(' ')} (indoors ${g.camera.isIndoors})`);
       for (const s of over()) seen.add(s);
+      g.birds.wait = 0; // the next pass due at once, for the next look
     }
     g.sim.progression.parkStage = stage;
-    return { byHand, flock, seen: [...seen], roots: roots.length, kinds: [...new Set(roots.map((r) => r.name.replace(/-.*/, '')))].join(', '), box: [lo, hi].map((v) => v.map((n) => n.toFixed(1)).join(',')) };
+    return { byHand, flock, flocks, unframed, seen: [...seen], roots: roots.length, kinds: [...new Set(roots.map((r) => r.name.replace(/-.*/, '')))].join(', '), box: [lo, hi].map((v) => v.map((n) => n.toFixed(1)).join(',')) };
   });
   check(animals.byHand === 5, `a flock passing by hand shows its five birds (${animals.byHand})`);
-  check(animals.flock === 0 && animals.seen.length === 0, `while Bloombot is inside no flock passes and no animal is over the room (${animals.roots} animals looked at: ${animals.kinds}; room ${animals.box.join(' to ')}${animals.seen.length ? ': ' + animals.seen.slice(0, 4).join(' · ') : ''})`);
+  if (animals.unframed) console.log(`  (birds still shown half a second on, before the game's next frame, at ${animals.unframed} of 16 looks: the page was starved of frames)`);
+  check(animals.flock === 0 && animals.seen.length === 0, `while Bloombot is inside no flock passes and no animal is over the room (${animals.roots} animals looked at: ${animals.kinds}; room ${animals.box.join(' to ')}${animals.seen.length ? ': ' + animals.seen.slice(0, 4).join(' · ') : ''}${animals.flocks.length ? '; flock: ' + animals.flocks.slice(0, 3).join(' · ') : ''})`);
 
   const shownDay = await page.evaluate(() => window.solarbloom.houseInside.hungNow().filter((h) => h.shown).length);
   check(shownDay > 0, `pieces are in sight (${shownDay} now)`);
