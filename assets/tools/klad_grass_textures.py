@@ -108,9 +108,11 @@ def blades(R, n, length, tones, tips, width=(0.8, 1.3), lean=None, curl=0.35, op
         c = R.uniform(-curl, curl)
         pts = [(x + math.cos(a + c * k) * l * k, y + math.sin(a + c * k) * l * k) for k in (0, 0.35, 0.7, 1.0)]
         col = R.choice(tones)
-        w = R.uniform(*width)
-        stroke('pencil', w, shade(col, -0.25), pts[:3], R.uniform(*opacity))
-        stroke('pencil', w * 0.8, R.choice(tips), pts[1:], R.uniform(*opacity))
+        # klad's pencil reads far lighter than its opacity: blades go on wide and at full strength, in two passes
+        w = R.uniform(*width) * 1.7
+        stroke('pencil', w, shade(col, -0.45), pts[:3], 1.0)
+        stroke('pencil', w * 0.85, col, pts[1:3], R.uniform(*opacity))
+        stroke('pencil', w * 0.7, R.choice(tips), pts[2:], 1.0)
 
 
 def grit(R, colours, n, size=(0.8, 1.6), opacity=(0.5, 0.95)):
@@ -173,7 +175,7 @@ TIPS = ['#a8cf7f', '#b5d68a', '#9cc674', '#c2dc95']
 
 def short_lawn(R):
     """Lawn (the park's own, the start style): fine, even, freshly cut grass, light and dark drifts and a dense fine blade."""
-    drifts(R, ['#6a9e52', '#79ad5f', '#62974c', '#80b264'], 30, 40, 0.35)
+    drifts(R, ['#5f9449', '#84b566', '#578c43', '#8cba6c'], 30, 40, 0.5)
     blades(R, 2300, (3.0, 5.0), LAWN, TIPS, (0.8, 1.1))
     grit(R, ['#3f6b2f', '#4a7a36'], 500, (0.8, 1.2), (0.4, 0.7))
 
@@ -241,10 +243,8 @@ def striped(R):
     half = S / 2
     for k in range(2):
         y0 = k * half
-        tone = ['#86b86a', '#5f944a'][k]
-        for i in range(10):  # the stripe's own soft wash, as long strokes along it
-            y = y0 + (i + 0.5) * half / 10
-            stroke('soft', half / 6, tone, [(-20, y), (S + 20, y + R.uniform(-1, 1))], 0.5)
+        # the stripe's tone as one fill the width of the tile (long strokes doubled up where their ends met)
+        fill(['#86b86a', '#5f944a'][k], [(0, y0), (S, y0), (S, y0 + half), (0, y0 + half)])
     for k in range(2):
         y0 = k * half
         lit = k == 0
@@ -255,8 +255,8 @@ def striped(R):
             a = lean + R.uniform(-0.4, 0.4)
             col = R.choice(['#8dbd70', '#9ac57a', '#82b366'] if lit else ['#5a8f45', '#63984c', '#52873f'])
             tip = R.choice(['#b9d991', '#c4df9c'] if lit else ['#76a65a', '#81ad62'])
-            stroke('pencil', 1.0, col, [(x, y), (x + math.cos(a) * l * 0.6, y + math.sin(a) * l * 0.6)], 0.85)
-            stroke('pencil', 0.9, tip, [(x + math.cos(a) * l * 0.5, y + math.sin(a) * l * 0.5), (x + math.cos(a) * l, y + math.sin(a) * l)], 0.8)
+            stroke('pencil', 1.8, shade(col, -0.3), [(x, y), (x + math.cos(a) * l * 0.6, y + math.sin(a) * l * 0.6)], 1.0)
+            stroke('pencil', 1.4, tip, [(x + math.cos(a) * l * 0.5, y + math.sin(a) * l * 0.5), (x + math.cos(a) * l, y + math.sin(a) * l)], 1.0)
 
 
 def woodland(R):

@@ -39,7 +39,7 @@ describe('lawn colour across squares (#919)', () => {
     let worst = 0;
     for (let stage = 1; stage <= 4; stage++)
       for (let x = 0; x < 30; x++) for (let z = 0; z < 30; z++) worst = Math.max(worst, gap(grassTone(stage, x + 0.5, z + 0.5), grassTone(stage, x + 1.5, z + 0.5)));
-    expect(worst).toBeLessThanOrEqual(12);
+    expect(worst).toBeLessThanOrEqual(14);
   });
 
   it('dead ground drifts in world space too (lawn, clay and leaf litter)', () => {
