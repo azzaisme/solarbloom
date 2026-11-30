@@ -16,10 +16,10 @@ import { cellLayers, pushSurfaceFan, surfaceGeo, surfaceLayer, surfaceMaterial, 
  * clover, moss and flowers, and a patch of laid grass sits in the lawn round it at the same tone.
  */
 
-const MEANS = import.meta.glob('../../assets/raw/textures/ground/*/mean.json', { import: 'default', eager: true }) as Record<string, [number, number, number]>;
+const MEANS = import.meta.glob('../../assets/raw/textures/ground/*/mean.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 /** a style's painted looks' average colour (linear rgb); unknown: white (the painting as painted) */
 export function grassMean(id: string): [number, number, number] {
-  for (const [p, m] of Object.entries(MEANS)) if (p.endsWith(`/${id}/mean.json`)) return m;
+  for (const [p, m] of Object.entries(MEANS)) if (p.endsWith(`/${id}/mean.json`)) return JSON.parse(m) as [number, number, number];
   return [1, 1, 1];
 }
 

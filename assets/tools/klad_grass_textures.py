@@ -340,13 +340,8 @@ def daisy(R):
             stroke('pencil', 2.0, '#f1d6dc', [(x, y), (x + 0.6, y - 0.4)], 0.95)
             stroke('pencil', 1.5, '#c9667e', _dot(x + 0.4, y - 0.6), 0.9)
             continue
-        r = R.uniform(2.4, 3.4)
-        stroke('soft', r * 2.6, '#0e1c08', _dot(x + r * 0.35, y + r * 0.45), 0.3)
-        a0 = R.uniform(0, 6.283)
-        for k in range(12):
-            a = a0 + k * 0.5236
-            stroke('pencil', 1.0, R.choice(['#ffffff', '#f7f3ec']), [(x + math.cos(a) * r * 0.3, y + math.sin(a) * r * 0.3), (x + math.cos(a) * r, y + math.sin(a) * r)], 0.95)
-        stroke('pencil', r * 0.6, '#f0c23c', [(x, y), (x + 0.3, y + 0.2)], 1.0)
+        # petals as filled shapes: klad's thin pencil strokes read far too faint for a daisy
+        flower(R, x, y, R.uniform(3.2, 4.4), R.choice(['#fbf8f0', '#f6f1e6', '#ffffff']), '#f0c23c', n=9)
 
 
 def thyme(R):
@@ -357,16 +352,17 @@ def thyme(R):
     mats.sort(key=lambda p: p[1])
     for x, y in mats:
         r = R.uniform(8, 15)
-        fill(hexa('#0e1a0a', 0.35), [(px + 1, py + 1.3) for px, py in blob(x, y, r, R, 0.8, 12, 0.25)])
-        fill('#6f8f62', blob(x, y, r, R, 0.8, 12, 0.25))
+        fill(hexa('#1a2a0c', 0.2), [(px + 1, py + 1.3) for px, py in blob(x, y, r, R, 0.8, 12, 0.25)])
+        fill('#76924f', blob(x, y, r, R, 0.8, 12, 0.25))
         for _ in range(int(r * r * 0.7)):
             a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.95)
             px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8
-            stroke('pencil', 1.5, R.choice(['#7fa070', '#8fae7c', '#5a7a52', '#9bb889']), [(px, py), (px + 1.0, py + 0.6)], 1.0)
-        for _ in range(int(r * 0.9)):
+            stroke('pencil', 1.5, R.choice(['#86a062', '#94ad6c', '#64803f', '#a3b878']), [(px, py), (px + 1.0, py + 0.6)], 1.0)
+        for _ in range(int(r * 1.8)):
             a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.85)
             px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8
-            stroke('pencil', 2.3, R.choice(['#b77fc0', '#c896cf', '#a36bb0', '#d6a8dc']), [(px, py), (px + 0.9, py + 0.5)], 1.0)
+            # tiny filled flowers: thin strokes read far too faint
+            fill(R.choice(['#b77fc0', '#c896cf', '#a36bb0', '#d6a8dc']), blob(px, py, R.uniform(1.3, 1.9), R, 0.9, 6, 0.1))
 
 
 STYLES = {
