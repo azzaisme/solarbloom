@@ -18,6 +18,7 @@ const tex = (id: string, n = 4, prefix = ''): string[] => Array.from({ length: n
 /** The style's one normal map, made from its klad height map by assets/tools/klad_height_to_normal.py (glazed and
  * polished styles have none: they lie flat). */
 const nrm = (id: string): string[] => [`assets/raw/textures/ground/${id}/normal.png`];
+// #925's rates, as LAY_COST in data/ground (not imported: ground.ts loads this file before it has made LAY_COST)
 const STONE = { item: 'stone', per: 4 } as const;
 const CLAY = { item: 'clay', per: 4 } as const;
 const TIMBER = { item: 'timber', per: 4 } as const;

@@ -117,8 +117,8 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, furnitureType, groundTool, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
-import { dragCells, type Cell } from '../core/BuildShape';
+import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
+import { dragCells, rowDirs, type Cell, type DragShape } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
 import { GROUND_STYLES, groundStyle, isGroundStyle } from '../data/ground';
@@ -3143,7 +3143,7 @@ export class Game {
     if (!hs.hasInside() && this.atHouse(f) && !s.clock.canSleep()) out.push({ kind: 'door', id: 'house:radio', verb: 'Listen to', name: 'the radio', distance: fd, at: front, run: () => this.listenToRadio() });
     if (!hs.hasInside() && this.atHouse(f) && s.clock.canSleep()) out.push({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', distance: fd, at: front, run: () => this.sleep() });
     const pile = s.salvage.pileAt(f.x, f.z);
-    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
+    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
     if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
     const page = s.journal.pageAt(f.x, f.z);
@@ -3345,7 +3345,7 @@ export class Game {
         else if (name === 'deliver') this.sfx.coin();
         else if (name === 'pry' || name === 'prune') this.sfx.stage('crack');
         // a sound per material
-        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
+        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', stone: 'thud', sand: 'rustle', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
         else this.sfx.click();
       },
       vista: (x: number, z: number, secs: number, done: (seen: string[]) => void) => this.vista(x, z, secs, done),
@@ -4667,7 +4667,7 @@ export class Game {
     this.buildKey = '';
     if (d.tool !== this.hud.currentTool || !this.buildView()) return;
     if (d.cells.length <= 1) return this.botAct();
-    this.commitDrag(d.tool, d.roofId, d.cells);
+    this.commitDrag(d.tool, d.roofId, d.cells, this.fillOn ? 'fill' : 'line');
   }
 
   /**
@@ -4736,7 +4736,9 @@ export class Game {
     const what = removing ? 'to lift' : 'to lay';
     const count = `${n} square${n === 1 ? '' : 's'} ${what}`;
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
-    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    // #925: what the squares that go down cost, before letting go
+    const cost = !removing && laidTool(d.tool) && this.sim.groundCost.ofStyle(laidOf(d.tool)) ? ` <small>${this.sim.groundCost.previewStyle(laidOf(d.tool), n).text}</small>` : '';
+    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${cost}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
   }
 
@@ -4753,13 +4755,21 @@ export class Game {
     return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? laidName(laidOf(tool)) : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
-  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free. */
+  /**
+   * How many squares of this the pack (and the store in reach) can pay for: pipes are made; #925: laid ground costs
+   * its material (1 per 4 squares, counted over the whole drag); the rest are free.
+   */
   private dragBudget(tool: Tool): number {
+    if (laidTool(tool)) return this.sim.groundCost.affordableStyle(laidOf(tool));
     return tool === 'pipe' ? this.sim.inventory.available('pipe') : Infinity;
   }
 
   /** What to say for the squares a drag can't pay for. */
   private dragShort(tool: Tool): string {
+    if (laidTool(tool)) {
+      const c = this.sim.groundCost.ofStyle(laidOf(tool)); // #925: laid ground costs its material
+      if (c) return `not enough ${MATERIALS[c.item].name}`;
+    }
     return tool === 'pipe' ? 'not enough Pipes (the workbench makes them)' : 'it doesn’t fit';
   }
 
@@ -4788,13 +4798,14 @@ export class Game {
    * gesture, and a note only if some squares were left out. Remove lifts decorations, pipes and paving, the top
    * thing on each square; a machine is only ever taken down by a single press on it.
    */
-  private commitDrag(tool: Tool, roofId: string, cells: Cell[]) {
+  private commitDrag(tool: Tool, roofId: string, cells: Cell[], shape: DragShape) {
+    const dirs = rowDirs(shape, cells); // which way each square's rows run (#918's tilled soil)
     const dk = decorType(tool);
     let done = 0;
     let left = 0;
     let why: string | undefined;
     const puffs: TileData[] = [];
-    for (const c of cells) {
+    for (const [i, c] of cells.entries()) {
       const t = this.sim.grid.get(roofId, c.x, c.z);
       if (!t) continue;
       const r = this.dragCheck(tool, roofId, c.x, c.z);
@@ -4812,7 +4823,7 @@ export class Game {
             if (ok) this.markLaid(c.x, c.z);
           }
         } else if (laidTool(tool)) {
-          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z);
+          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z, dirs[i]);
           if (ok) {
             this.markLaid(c.x, c.z);
             this.placedNew(tool);
@@ -5378,17 +5389,25 @@ export class Game {
 
   /** #915: ground styles Bloombot has (to spot the ones that open through play). */
   private groundOpen = new Set<string>();
-  /** Marks New every ground style that has just opened. */
+  /** Marks New every ground style that has just opened (kept with this garden's save, not the settings). */
   private groundUnlocks() {
     const opened = GROUND_STYLES.filter((g) => !this.groundOpen.has(g.id) && this.sim.paths.isOpen(g.id));
     if (!opened.length) return;
     for (const g of opened) this.groundOpen.add(g.id);
-    const fresh = this.settings.buildNew ?? [];
-    this.setSetting('buildNew', [...fresh, ...opened.map((g) => groundTool(g.id)).filter((t) => !fresh.includes(t))]);
+    const st = this.sim.state;
+    const fresh = st.groundNew ?? [];
+    st.groundNew = [...fresh, ...opened.map((g) => g.id).filter((id) => !fresh.includes(id))];
   }
 
   /** A piece marked New in the build menu has been placed: it isn't new any more. */
   private placedNew(tool: Tool) {
+    const st = this.sim.state;
+    const style = tool.startsWith('ground:') ? tool.slice('ground:'.length) : undefined;
+    if (style && st.groundNew?.includes(style)) {
+      const left = st.groundNew.filter((id) => id !== style);
+      if (left.length) st.groundNew = left;
+      else delete st.groundNew;
+    }
     const fresh = this.settings.buildNew;
     if (fresh?.includes(tool)) this.setSetting('buildNew', fresh.filter((t) => t !== tool));
   }

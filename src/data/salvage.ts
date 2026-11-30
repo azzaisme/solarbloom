@@ -110,6 +110,24 @@ export const SALVAGE = {
 };
 
 /**
+ * #925: dig spots for Stone and Sand (data/oldcity DIG_SPOTS). Unlike a salvage pile, a dig spot never goes away:
+ * dug out, it stays where it is and fills again within minutes, so laying ground never runs short for good.
+ * Starting values; the owner tunes them (see #925).
+ */
+export type DigKind = 'rubble' | 'quarry' | 'paving' | 'spoil' | 'shore';
+
+export const DIG = {
+  /** units a dig spot holds when full */
+  units: 12,
+  /** units one dig gives (holding Interact for SALVAGE.holdSeconds, as salvaging) */
+  perTake: 2,
+  /** game days for a dug-out spot to fill again, one unit at a time (0.1 is about 5 minutes of play) */
+  refillDays: 0.1,
+  /** what each kind of spot is called in prompts and on the map */
+  names: { rubble: 'Fallen rubble', quarry: 'Old quarry face', paving: 'Broken paving', spoil: 'Spoil heap', shore: 'Soft sand' } as Record<DigKind, string>,
+};
+
+/**
  * E23.7.4: what an old save's Reclaimer is worth when it is taken down on load (its E21 recipe, refunded to the
  * store), and the blueprint that replaced Reclaimer Mk 2.
  */
