@@ -25,6 +25,7 @@ const QUICK = [
   'ground',
   // #916: laid ground as one surface (the shared ground surface renderer)
   'ground-surface',
+  'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world

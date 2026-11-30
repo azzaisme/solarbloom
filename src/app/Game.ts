@@ -609,7 +609,7 @@ export class Game {
       this.sfx.powerUp();
     };
     this.overlays = new Overlays(this.sim, this.scene.world);
-    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t); // #916: the preview joins up with what is laid
+    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t, false); // #916: the preview joins up with what is laid (live, not a build's memo)
     this.waymark = new Waymark(this.sim, this.scene.world);
     // the waymark's Bloom Pulse as a goal is done: gold and mint sparks, glowing leaves and a chime, at the spot
     this.waymark.onPulse = (at) => {
