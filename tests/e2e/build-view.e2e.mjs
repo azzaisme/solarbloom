@@ -15,7 +15,7 @@ const out = process.argv[2] ?? 'docs/review/build-view';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4199, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4199';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 
