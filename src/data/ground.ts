@@ -1,6 +1,7 @@
 import type { KeeperStep, MaterialId } from '../core/types';
 import { hashString, tileRandom } from '../core/Hash';
 import type { TileFeature } from './city';
+import { MORE_PAVING } from './groundPaving';
 
 /**
  * Epic #914: the ground Bloombot can lay, as data. Four types, each with many styles; a style is one catalogue entry
@@ -110,6 +111,8 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Setts and cobbles', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
   { id: 'granite-setts', type: 'paving', name: 'Granite setts', group: 'Setts and cobbles', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
   { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
+  // #923: 32 more paving styles (data/groundPaving)
+  ...MORE_PAVING,
 ];
 
 let byId = new Map<string, GroundStyle>();
