@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
+import { DEFAULT_STYLE } from '../src/data/ground';
 import { LAID_NAME } from '../src/gameplay/LaidPaths';
 import { Sim } from '../src/gameplay/Sim';
 import { treeSpot, treeWorldOf } from '../src/rendering/TreePlacement';
@@ -30,6 +31,17 @@ describe('laid footpaths and roads', () => {
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['footpath', 'road']);
     expect([sim.paths.count(), sim.paths.count('road')]).toEqual([2, 1]);
     expect(JSON.stringify(sim.state.salvage!.pack)).toBe(pack);
+  });
+
+  it('#915: a laid square carries its ground style (roads have none), and lifting clears it', () => {
+    const { sim, lawn } = park();
+    const [a, b] = lawn;
+    sim.paths.lay('footpath', GROUND, a.x, a.z);
+    sim.paths.lay('road', GROUND, b.x, b.z);
+    expect([a.laidStyle, sim.paths.styleAt(a.x, a.z)]).toEqual([DEFAULT_STYLE.paving, DEFAULT_STYLE.paving]);
+    expect([b.laidStyle, sim.paths.styleAt(b.x, b.z)]).toEqual([undefined, undefined]);
+    sim.paths.lift(a.x, a.z);
+    expect([a.laidStyle, sim.paths.styleAt(a.x, a.z)]).toEqual([undefined, undefined]);
   });
 
   it('laying the other kind over a laid square swaps it; the same kind again is refused', () => {

@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPES, groundStyle, groundTextures, isGroundStyle, stylesOfType, variantAt, type GroundStyle } from '../src/data/ground';
+
+const withTextures = (n: number, id = `test-${n}`): GroundStyle => ({ id, type: 'paving', name: 'Test', textures: groundTextures(id, n), scale: 2, edge: 'soft', mapColour: '#888888', unlock: { start: true } });
+
+/** #915: the ground style catalogue (data/ground). */
+describe('ground styles', () => {
+  it('each type has its default, there from the start; ids are unique and not the old save keys', () => {
+    for (const type of GROUND_TYPES) {
+      const s = groundStyle(DEFAULT_STYLE[type]);
+      expect([s.id, s.type, s.unlock]).toEqual([DEFAULT_STYLE[type], type, { start: true }]);
+      expect(stylesOfType(type)).toContain(s);
+    }
+    const ids = GROUND_STYLES.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // old saves keep `footpath`, `grass` and `road` lists: no style may take those names
+    for (const old of ['footpath', 'grass', 'road']) expect(isGroundStyle(old)).toBe(false);
+    for (const s of GROUND_STYLES) {
+      expect(s.id).toMatch(/^[a-z0-9-]+$/);
+      expect(s.mapColour).toMatch(/^#[0-9a-f]{6}$/);
+      expect(s.scale).toBeGreaterThan(0);
+      expect(s.name.trim()).toBe(s.name);
+    }
+  });
+
+  it('looks a style up by id, and an unknown id falls back to the paving default', () => {
+    expect(groundStyle('park-lawn').type).toBe('grass');
+    expect(groundStyle('no-such-style').id).toBe(DEFAULT_STYLE.paving);
+    expect(isGroundStyle('no-such-style')).toBe(false);
+    expect(isGroundStyle(undefined)).toBe(false);
+  });
+});
+
+describe('variantAt: which texture a square shows', () => {
+  it('is 0 for a style with one texture or none', () => {
+    expect(variantAt(withTextures(0), 3, 4)).toBe(0);
+    expect(variantAt(withTextures(1), -7, 12)).toBe(0);
+  });
+
+  it('is a stable function of the position: the same square always shows the same look', () => {
+    const s = withTextures(6);
+    const a = [...Array(40)].map((_, i) => variantAt(s, i * 7 - 90, i * 3 - 50));
+    const b = [...Array(40)].map((_, i) => variantAt({ ...s, textures: [...s.textures] }, i * 7 - 90, i * 3 - 50));
+    expect(a).toEqual(b);
+    // pinned, so a change to the hash (which would reshuffle every laid path in every save) shows up here
+    expect([variantAt(s, 0, 0), variantAt(s, 1, 0), variantAt(s, 10, -4), variantAt(s, -33, 21)]).toMatchSnapshot();
+  });
+
+  it('stays in range and uses every texture about as often', () => {
+    for (const n of [2, 3, 4, 5, 8]) {
+      const s = withTextures(n);
+      const seen = new Array(n).fill(0);
+      for (let x = -40; x < 40; x++) for (let z = -40; z < 40; z++) {
+        const v = variantAt(s, x, z);
+        expect(Number.isInteger(v) && v >= 0 && v < n).toBe(true);
+        seen[v]++;
+      }
+      const even = 6400 / n;
+      for (const c of seen) expect(Math.abs(c - even) / even).toBeLessThan(0.25);
+    }
+  });
+
+  it('with five or more textures, no two side-by-side squares match', () => {
+    for (const n of [5, 6, 9]) {
+      const s = withTextures(n);
+      for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) {
+        const v = variantAt(s, x, z);
+        expect(v).not.toBe(variantAt(s, x + 1, z));
+        expect(v).not.toBe(variantAt(s, x, z + 1));
+      }
+    }
+  });
+
+  it('with three or four, side-by-side matches are rare', () => {
+    for (const n of [3, 4]) {
+      const s = withTextures(n);
+      let same = 0;
+      let pairs = 0;
+      for (let x = -50; x < 50; x++) for (let z = -50; z < 50; z++) {
+        const v = variantAt(s, x, z);
+        same += +(v === variantAt(s, x + 1, z)) + +(v === variantAt(s, x, z + 1));
+        pairs += 2;
+      }
+      expect(same / pairs).toBeLessThan(n === 3 ? 0.12 : 0.06);
+    }
+  });
+
+  it('two styles with the same number of textures do not share a pattern', () => {
+    const a = withTextures(5, 'style-a');
+    const b = withTextures(5, 'style-b');
+    let same = 0;
+    for (let x = 0; x < 30; x++) for (let z = 0; z < 30; z++) same += +(variantAt(a, x, z) === variantAt(b, x, z));
+    expect(same / 900).toBeLessThan(0.4);
+  });
+});
