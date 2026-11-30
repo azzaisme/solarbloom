@@ -13,7 +13,7 @@ import { CITY_GEN, PARK_LAYOUT } from '../data/city';
 import { RARE_PLANT_DEFAULT, RARE_PLANTS } from '../data/pulse';
 import { buildingPlots, generateTile, type BuildingPlot } from '../core/Generation';
 import { PALETTE } from './Materials';
-import { flowerAt, grassTone, lawnDrift, mixHex } from './Palette';
+import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
 import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
@@ -527,7 +527,7 @@ const PAINTED_DEAD: Record<string, string[]> = PALETTE.ground.painted;
 /** #919: dead ground's slab colour where it drifts at (x, z); badly polluted ground (over 80) is darker. */
 function deadShade(dead: readonly string[], t: TileData, x: number, z: number): string {
   const c = lawnDrift(dead, x, z);
-  return t.pollution > 80 ? mixHex(c, '#000000', 1 - DEAD_DARK) : c;
+  return t.pollution > 80 ? darkerHex(c, DEAD_DARK) : c;
 }
 function paintedDead(t: TileData): string[] | undefined {
   if (t.level === undefined) return undefined;

@@ -1026,6 +1026,13 @@ export function lawnDrift(tones: readonly string[], x: number, z: number): strin
   return mixHex(dark, light, valueNoise(x / 3.5 + 0.37, z / 3.5 + 0.61, 11));
 }
 
+/** #919: a colour scaled toward black by `k` (0…1; 1 leaves it), unquantised. */
+export function darkerHex(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = (sh: number) => Math.max(0, Math.min(255, Math.round(((n >> sh) & 255) * k)));
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+
 /**
  * #919: `lawnDrift` as linear rgb (0…1) without its 17 steps, for colours given per corner (a vertex colour mixes
  * smoothly between them, so quantising would bring back faint bands).
