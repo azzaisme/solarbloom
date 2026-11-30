@@ -78,7 +78,7 @@ try {
       check(s.squares === s.room * s.room, `every square of the floor is drawn (${s.squares} of ${s.room * s.room})`);
       check(s.wrong.length === 0, `each square shows the look floorLookAt picks for it${s.wrong.length ? ` (not: ${s.wrong.slice(0, 4).join(' ')})` : ''}`);
       check(s.sameAsNeighbour === 0, `no two side-by-side squares show the same look (${s.sameAsNeighbour} pairs)`);
-      check(s.looksUsed >= 4, `all four looks are on the floor (${s.looksUsed})`);
+      check(s.looksUsed === 5, `all five looks are on the floor (${s.looksUsed})`);
       check(missing.length === 0, `every texture the room wears has loaded, with its normal map where it has relief${missing.length ? ` (missing: ${missing.join(', ')})` : ` (${Object.keys(s.loaded).join(', ')})`}`);
       if (level === 4) check(['brick', 'hearth'].every((k) => s.loaded[k]?.colour && s.loaded[k]?.normal), 'the Home\'s brick and hearth stone are painted, with relief');
     }

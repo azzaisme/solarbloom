@@ -22,7 +22,7 @@ export interface HouseFloor {
   scale: number;
 }
 
-const LOOKS = 4;
+const LOOKS = 5; // five: a square can always show a look none of its four neighbours shows
 const floor = (id: HouseFloor['id'], name: string, bump: number): HouseFloor => ({
   id,
   name,
@@ -47,7 +47,7 @@ export function houseFloor(level: number): HouseFloor {
  * Which look a square of the floor shows: a stable hash of its position, so it never changes after a reload, by the
  * ground's rule (data/ground variantAt on e-ground, epic #914; this can call it once #914 is in testing). Squares on
  * one colour of a checkerboard take the hash as it comes; each square on the other colour skips the looks its four
- * neighbours show, so (with four looks) no two side-by-side squares match where it can be helped.
+ * neighbours show. With five looks there is always one left, so no two side-by-side squares ever match.
  */
 export function floorLookAt(f: HouseFloor, x: number, z: number): number {
   const n = f.textures.length;

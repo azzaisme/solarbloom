@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Paints the house's inside with klad (epic #843): the three floors (four looks each), the walls' plaster and grime,
+# Paints the house's inside with klad (epic #843): the three floors (five looks each), the walls' plaster and grime,
 # the Home's brick and hearth stone. See klad_house_inside.py.
 #   bash assets/tools/klad_house_inside.sh                  everything
 #   bash assets/tools/klad_house_inside.sh plaster brick    some of them

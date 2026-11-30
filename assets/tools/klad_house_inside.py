@@ -223,13 +223,15 @@ FLOORS = {
     'floor-oak': dict(seed=8433, rows=20, lengths=(0.4, 0.55, 0.7, 0.85, 1.0), joint=2.0, gap='#3f2a1c',
                       pal=['#b88456', '#ad784c', '#c08c5d', '#a46f45', '#b27c4f', '#ba895b'], grain=0.22, nails=False),
 }
-FLOOR_LOOKS = 4
-# what each look adds: knots, pale worn patches, dark stains, light scuffs, dust in the joints (counts per square metre)
+FLOOR_LOOKS = 5  # five, so a square can always differ from its four neighbours (see floorLookAt)
+# what each look adds: knots, pale worn patches, dark stains, light scuffs, dust in the joints, and boards a shade
+# darker or paler along part of their length (weathered or replaced; counts per square metre)
 LOOK_MARKS = {
-    0: dict(knots=1, wear=1, stain=0, scuff=2, dust=1),
-    1: dict(knots=0, wear=3, stain=1, scuff=4, dust=0),
-    2: dict(knots=2, wear=0, stain=2, scuff=1, dust=2),
-    3: dict(knots=1, wear=1, stain=1, scuff=3, dust=3),
+    0: dict(knots=1, wear=1, stain=0, scuff=2, dust=1, tone=1),
+    1: dict(knots=1, wear=3, stain=1, scuff=4, dust=0, tone=2),
+    2: dict(knots=2, wear=0, stain=2, scuff=1, dust=2, tone=1),
+    3: dict(knots=1, wear=1, stain=1, scuff=3, dust=3, tone=2),
+    4: dict(knots=2, wear=2, stain=0, scuff=2, dust=1, tone=2),
 }
 
 
@@ -335,6 +337,21 @@ def paint_floor_look(f, boards, tones, look):
                     if y <= py < y + bh and (x <= px < x + w or x <= px + S < x + w):
                         return i
                 return 0
+            for _ in range(marks['tone']):
+                # part of one board a shade darker or paler, kept inside the square and off the board's edges
+                px, py = spot(30)
+                i = board_at(px, py)
+                bx, by, bw, bh = boards[i]
+                yc = by + bh / 2
+                if not cy + bh / 2 + 2 < yc < cy + CELL - bh / 2 - 2:
+                    continue
+                m = 10 + bh * 0.31  # clear of the square's lines by the brush's own reach too
+                x0 = max(cx + m, px - R.uniform(30, 60))
+                x1 = min(cx + CELL - m, px + R.uniform(30, 60))
+                if x1 - x0 < 16:
+                    continue
+                c = shade(tones[i], R.choice((-0.14, -0.1, 0.1, 0.13)))
+                stroke([(x, yc + R.uniform(-0.5, 0.5)) for x in frange(x0, x1, 8)], c, bh * 0.62, 'soft', 0.55, None, keep=True)
             for _ in range(marks['knots']):
                 px, py = spot(26)
                 i = board_at(px, py)
@@ -349,8 +366,8 @@ def paint_floor_look(f, boards, tones, look):
                 dab(px - r * 0.2, yc - r * 0.15, shade(base, -0.25), r * 0.5, 'marker', 0.6, keep=True)
             for _ in range(marks['wear']):
                 px, py = spot(60)
-                dab(px, py, '#f4e6cf', R.uniform(70, 110), 'soft', 0.22, keep=True)
-                dab(px + R.uniform(-10, 10), py + R.uniform(-10, 10), '#f8eedc', R.uniform(35, 55), 'soft', 0.2, keep=True)
+                dab(px, py, '#f4e6cf', R.uniform(70, 110), 'soft', 0.3, keep=True)
+                dab(px + R.uniform(-10, 10), py + R.uniform(-10, 10), '#f8eedc', R.uniform(35, 55), 'soft', 0.26, keep=True)
             for _ in range(marks['stain']):
                 px, py = spot(40)
                 i = board_at(px, py)

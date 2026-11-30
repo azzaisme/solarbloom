@@ -7,7 +7,7 @@ import { GRIME, HOUSE_TEX_BUMP, HOUSE_TEX_FULL_COLOUR, HouseTexBuilder } from '.
 import { readPng } from './helpers/png';
 
 /**
- * #936 (epic #843): the house's inside textures: the floors (a finish per house, four looks each, laid square by
+ * #936 (epic #843): the house's inside textures: the floors (a finish per house, five looks each, laid square by
  * square), the plaster walls with grime low along them, and the Home's brick and hearth with relief.
  */
 const FLOORS = Object.values(HOUSE_FLOORS);
@@ -41,6 +41,13 @@ describe('#936: the floors', () => {
       expect(a).toEqual(b);
       expect(new Set(a).size, f.id).toBe(f.textures.length);
       for (const v of a) expect(v).toBeGreaterThanOrEqual(0), expect(v).toBeLessThan(f.textures.length);
+    }
+    // every room uses every look of its floor, the Shed's small one too
+    for (const level of [1, 2, 3, 4]) {
+      const f = houseFloor(level);
+      const R = HOUSE[level - 1].room;
+      const used = new Set(Array.from({ length: R * R }, (_, i) => floorLookAt(f, i % R, Math.floor(i / R))));
+      expect(used.size, `level ${level}`).toBe(f.textures.length);
     }
   });
 
