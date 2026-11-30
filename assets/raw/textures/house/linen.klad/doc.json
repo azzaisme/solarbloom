@@ -1,8 +1,8 @@
 {
   "format": "klad/7",
   "canvas": {
-    "width": 768,
-    "height": 768,
+    "width": 1024,
+    "height": 1024,
     "background": "#ebe4d8"
   },
   "timeline": {
