@@ -296,6 +296,22 @@ try {
   a = await aim();
   t = await tip();
   check(a.slot?.[3] === !high0 && /RB|R1/.test(t), `RB moves it ${high0 ? 'down' : 'up'} (${JSON.stringify(a.slot)}): "${t}"`);
+  // the Higher line's two buttons (LB and RB) sit side by side inside its chip, neither hanging out of it
+  const chip = await page.evaluate(() => {
+    const sub = document.querySelector('#prompt .pr-sub');
+    const g = sub?.querySelectorAll('.pr-glyph svg');
+    if (!sub || !g) return undefined;
+    const box = (e) => {
+      const r = e.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    };
+    return { sub: box(sub), glyphs: [...g].map(box) };
+  });
+  const inChip = (q) => q.t >= chip.sub.t - 1 && q.b <= chip.sub.b + 1 && q.l >= chip.sub.l - 1 && q.r <= chip.sub.r + 1;
+  check(
+    !!chip && chip.glyphs.length === 2 && Math.abs(chip.glyphs[0].t - chip.glyphs[1].t) < 2 && chip.glyphs[1].l >= chip.glyphs[0].r - 1 && chip.glyphs.every(inChip),
+    `the Higher line's LB and RB sit side by side inside its chip (${JSON.stringify(chip?.glyphs.map((q) => [Math.round(q.l), Math.round(q.t)]))} in ${JSON.stringify(chip && [Math.round(chip.sub.l), Math.round(chip.sub.t), Math.round(chip.sub.r), Math.round(chip.sub.b)])})`,
+  );
   await shot(page, '3-pad-facing.png');
   await button(0); // A: place
   check(JSON.stringify(await hung()) === JSON.stringify([`wallclock 3,0 n ${!high0 ? 'high' : 'low'}`]), `A hangs it there (${await hung()})`);
