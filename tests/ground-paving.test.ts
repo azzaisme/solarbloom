@@ -100,6 +100,12 @@ describe('more paving (#923)', () => {
     expect(got.size).toBe(30);
   });
 
+  it('the review shots (tests/e2e/paving-923-shots.mjs) photograph every style, in catalogue order', () => {
+    const src = readFileSync('tests/e2e/paving-923-shots.mjs', 'utf8');
+    const list = src.slice(src.indexOf('const STYLES = ['), src.indexOf('];', src.indexOf('const STYLES = [')));
+    expect([...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])).toEqual(MORE_PAVING.map((s) => s.id));
+  });
+
   it('the rest open by restoring the Old Market or growing the house', () => {
     const other = MORE_PAVING.filter((s) => !('keeper' in s.unlock));
     expect(other.map((s) => [s.id, s.unlock])).toEqual([
