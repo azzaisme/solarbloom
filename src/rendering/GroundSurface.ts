@@ -650,7 +650,8 @@ const COLOUR_SIZE: Record<SurfaceType, number> = { paving: 512, sand: 256, soil:
 const NORMAL_SIZE: Record<SurfaceType, number> = { paving: 256, sand: 128, soil: 128, grass: 128 };
 const ARRAY_STEPS = [8, 16, 32, 64];
 const ARRAY_MAX = 64;
-const FLAT_NORMAL = '#8080ff';
+/** a normal map's "straight up" (0, 0, 1), as stored: rgb 128, 128, 255 */
+const FLAT_NORMAL: Rgb = [128, 128, 255];
 
 /** Square edges: the blend into a neighbour's look is ±EDGE_BAND metres, its line wandering with the stones' brightness. */
 const EDGE_BAND = 0.1;
@@ -658,13 +659,15 @@ const EDGE_WOBBLE = 0.35;
 /** `bump` 0.35 (the usual) leaves the painted slopes as they are; 0.5 a little stronger, 0.3 a little softer. */
 const BUMP_SCALE = 1 / 0.35;
 
+/** a colour as `#rrggbb` (from the palette or the catalogue) or as rgb bytes */
+type Rgb = string | readonly [number, number, number];
 const flats = new Map<string, Uint8Array>();
 /** A layer of one colour: a look's stand-in until its PNG is decoded. */
-function flat(hex: string, size: number): Uint8Array {
-  const key = `${hex}|${size}`;
+function flat(c: Rgb, size: number): Uint8Array {
+  const key = `${c}|${size}`;
   let a = flats.get(key);
   if (!a) {
-    const v = parseInt(hex.slice(1, 7), 16);
+    const v = typeof c === 'string' ? parseInt(c.slice(1, 7), 16) : (c[0] << 16) | (c[1] << 8) | c[2];
     a = new Uint8Array(size * size * 4);
     for (let i = 0; i < a.length; i += 4) {
       a[i] = (v >> 16) & 255;
@@ -696,7 +699,7 @@ function decodeLayer(url: string, size: number): Promise<Uint8Array> {
 
 /** One texture array: layers by key, each a file decoded on first use (a flat stand-in until then). */
 class TexArray {
-  private srcs: { hex: string; px?: Uint8Array }[] = [];
+  private srcs: { hex: Rgb; px?: Uint8Array }[] = [];
   private byKey = new Map<string, number>();
   private levels: Uint8Array[] = [];
   private cap = 0;
@@ -713,7 +716,7 @@ class TexArray {
     /** the shader's sampler */
     private param: string,
     /** what unused layers hold */
-    private spare: string,
+    private spare: Rgb,
   ) {}
 
   get used() {
@@ -721,13 +724,13 @@ class TexArray {
   }
 
   /** The layer for `key` (a file at `url`, `hex` until it decodes), given out the first time it is asked for. */
-  layer(key: string, url: string | undefined, hex: string): number {
+  layer(key: string, url: string | undefined, hex: Rgb): number {
     const have = this.byKey.get(key);
     if (have !== undefined) return have;
     if (this.srcs.length >= ARRAY_MAX) return -1;
     const i = this.srcs.length;
     this.byKey.set(key, i);
-    const src: { hex: string; px?: Uint8Array } = { hex };
+    const src: { hex: Rgb; px?: Uint8Array } = { hex };
     this.srcs.push(src);
     if (url && typeof document !== 'undefined')
       decodeLayer(url, this.size).then(

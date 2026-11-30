@@ -206,7 +206,7 @@ describe('ground surface build (#916)', () => {
 
 describe('looks per square (#922 texture plan)', () => {
   const STYLE = { ...PAVE, id: 'test-looks', textures: ['a/0.png', 'a/1.png', 'a/2.png'] };
-  const layerOf = (s: SurfaceStyle, x: number, z: number) => variantAt({ ...s, name: '', mapColour: '#000000', unlock: { start: true } }, x, z) + 10;
+  const layerOf = (s: SurfaceStyle, x: number, z: number) => variantAt({ ...s, textures: [...s.textures], normals: undefined, name: '', mapColour: '#000000', unlock: { start: true } }, x, z) + 10;
 
   it('each cell shows its variantAt look, and blends only into same-style neighbours at the same height', () => {
     const w: SurfaceCells = {
@@ -358,8 +358,8 @@ describe('relief: normal maps for the styles that have it', () => {
     const before = surfaceLayersUsed().paving?.normal ?? 0;
     surfaceLayer(groundStyle('garden-slabs'), 40, 40);
     expect(surfaceLayersUsed().paving.normal).toBe(before);
-    for (let x = 0; x < 6; x++) surfaceLayer(groundStyle('cobbles'), x, 90);
-    // one normal map shared by all three looks
+    // a relief style no other test has drawn yet; all its looks share its one normal map
+    for (let x = 0; x < 6; x++) surfaceLayer(groundStyle('timber-decking'), x, 90);
     expect(surfaceLayersUsed().paving.normal).toBe(before + 1);
   });
 });
