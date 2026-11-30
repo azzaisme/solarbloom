@@ -1,7 +1,7 @@
 import { PARK } from '../core/Areas';
 import { GROUND } from '../core/GameState';
 import { WATER_NET } from '../data/water';
-import { regionOfCell } from '../core/OldCityLayout';
+import { pileById, regionOfCell } from '../core/OldCityLayout';
 import { PARK_SET, REGIONS } from '../data/oldcity';
 import type { MachineData, MachineType, PlanterState } from '../core/types';
 import { groundStyle } from '../data/ground';
@@ -65,7 +65,7 @@ export class FarmSystem {
   constructor(private sim: Sim) {
     sim.bus.on('biomass.gathered', (e) => this.onGathered(e.x, e.z));
     sim.bus.on('pile.salvaged', (e) => {
-      if (e.left <= 0) this.findIn(this.regionAt(e.x, e.z));
+      if (e.left <= 0 && !pileById(e.pileId)?.dig) this.findIn(this.regionAt(e.x, e.z)); // #925: a dig spot empties every few minutes
     });
     sim.bus.on('machine.removed', ({ machine }) => this.forget(machine.id));
     // #918: something built over a farm soil square in use covers its bed: what grew there comes back

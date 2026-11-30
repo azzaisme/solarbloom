@@ -59,6 +59,7 @@ const home = await run(() => {
     g.sim.grid.touch(t);
   }
   g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+  g.sim.inventory.add('stone', 20); // #925: paving costs Stone (1 for every 4 squares)
   // a patch of open lawn 4 squares by 2 (the park's lawns are small pockets between its paths and beds)
   const open = (x, z) => {
     const t = g.sim.grid.get('g', x, z);

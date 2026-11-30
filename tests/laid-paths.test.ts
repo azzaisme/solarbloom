@@ -22,6 +22,9 @@ const SOIL = DEFAULT_STYLE.soil;
 function park() {
   const sim = new Sim(createInitialState(7));
   sim.areas.clear(PARK, true);
+  // #925: paving and gravel cost Stone, farm soil Compost (1 for every 4 squares)
+  sim.inventory.add('stone', 40);
+  sim.inventory.add('compost', 40);
   const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem(SLABS, GROUND, t.x, t.z));
   return { sim, lawn };
 }
@@ -40,7 +43,7 @@ const cobbles: GroundStyle = { id: 'test-cobbles', type: 'paving', name: 'Test c
 
 /** Ground Bloombot lays in build mode (gameplay/LaidPaths): each type in its styles, and roads. */
 describe('laid ground', () => {
-  it('each type turns open ground into its own feature and carries its style; a road is a road; all free today', () => {
+  it('each type turns open ground into its own feature and carries its style; a road is a road; #925: what they cost', () => {
     const { sim, lawn } = park();
     expect(lawn.length).toBeGreaterThan(10);
     const [a, b, c, d] = lawn;
@@ -56,7 +59,9 @@ describe('laid ground', () => {
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['paving', 'road']);
     expect([sim.paths.styleAt(a.x, a.z), sim.paths.styleAt(b.x, b.z), sim.paths.styleAt(c.x, c.z)]).toEqual([SLABS, undefined, GRAVEL]);
     expect([sim.paths.count(), sim.paths.count('road'), sim.paths.count('soil')]).toEqual([4, 1, 1]);
-    expect(JSON.stringify(sim.state.salvage!.pack)).toBe(pack);
+    // slabs and gravel share one Stone total (2 squares: 1 Stone); soil took 1 Compost; the road nothing
+    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([39, 39]);
+    expect(Object.keys(sim.state.salvage!.pack).sort()).toEqual(Object.keys(JSON.parse(pack)).sort());
   });
 
   it('laying another style or a road over a laid path swaps it; the same style again is refused', () => {

@@ -812,6 +812,8 @@ export const PALETTE = {
   hedge: { bark: '#6e5039', barkDark: '#3f2c20', stake: '#8a6b4d', whip: '#82644a', cane: '#6b4032' },
   /** #hedge-line: the locked forcefield at an entrance: its glow, rim, lock, and the brass posts' gems */
   forcefield: { field: '#3fe06a', rim: '#9dffb0', lock: '#e8ffe8', post: '#c9a14a', gem: '#5dff8a' },
+  /** #925: the dig spots for Stone and Sand (rendering/DigSpots): a spoil heap's earth, the beach's soft sand, a spade or pick */
+  dig: { earth: '#8a6a4c', earthDark: '#6e533b', sand: '#e3cf9a', sandDark: '#cdb57e', sandShell: '#efe2b8', handle: '#8a6440', blade: '#9aa4ad' },
   vineFlower: ['#ff7eb6', '#ffffff', '#ff9fd0', '#ffd23f'],
   banner: ['#f2b13a', '#f5c04a', '#eaa233'],
   bannerFaded: '#a89a80',
