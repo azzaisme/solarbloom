@@ -110,6 +110,9 @@ describe('laid ground', () => {
     expect(sim.paths.lay('road', GROUND, water.x, water.z)).toBe(false);
     expect(heard).toBe('Not in the water');
     expect(sim.paths.count()).toBe(0);
+    // an id that isn't in the catalogue is refused, never laid as the paving it would fall back to
+    for (const old of ['footpath', 'grass', 'no-such-style']) expect(sim.paths.layProblem(old, GROUND, lawn[1].x, lawn[1].z)).toBe('That can’t be laid');
+    expect(bannedIn('That can’t be laid')).toEqual([]);
   });
 
   it('is saved by style, sparsely and sorted, and a loaded game has its ground back', () => {

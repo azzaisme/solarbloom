@@ -332,13 +332,13 @@ check(!(await run(() => window.solarbloom.fillOn)), 'and off again');
 const walk = await run(() => {
   const g = window.solarbloom;
   navigator.getGamepads = () => [];
-  const ok = (x, z) => !g.sim.paths.layProblem('grass', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
+  const ok = (x, z) => !g.sim.paths.layProblem('park-lawn', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
   for (let z = 2; z < 16; z++)
     for (let x = 2; x < 14; x++) {
       if (ok(x, z) && ok(x + 1, z) && ok(x + 2, z)) {
         g.bot.teleport('g', x + 1.5, z + 1.5);
         g.cursor = undefined;
-        g.selectTool('grass');
+        g.selectTool('ground:park-lawn');
         return { x, z, at: [g.bot.pose.x, g.bot.pose.z] };
       }
     }

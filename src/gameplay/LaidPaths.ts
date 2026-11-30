@@ -223,6 +223,7 @@ export class LaidPaths {
   /** Why this can't be laid here (undefined: it can). */
   layProblem(what: Laid, roofId: string, x: number, z: number): string | undefined {
     const s = this.sim;
+    if (what !== ROAD && !isGroundStyle(what)) return 'That can’t be laid'; // (an unknown id never falls back to paving here)
     const kind = laidKindOf(what);
     const green = kind === 'grass';
     if (roofId !== GROUND) return 'Only on the ground';
