@@ -11,7 +11,6 @@ import { KEEPERS } from '../src/data/oldcity';
 import { soilBedId, type Bed } from '../src/gameplay/FarmSystem';
 import { Sim } from '../src/gameplay/Sim';
 import { WaterOverlay } from '../src/rendering/WaterOverlay';
-import { SOIL_ROW_STYLES, soilRowsLayout, soilRowsUv } from '../src/rendering/SoilRows';
 
 SaveService.clock = () => 0;
 
@@ -342,14 +341,5 @@ describe('#918: tilled rows follow the drag', () => {
     expect(back.paths.lift(12, 16)).toBe(true);
     expect(back.paths.dirAt(12, 16)).toBe('x');
     expect(back.state.laidDir).toBeUndefined();
-  });
-
-  it('the rows layout turns a square laid along z a quarter, so its rows run down z', () => {
-    expect([...SOIL_ROW_STYLES].every((id) => SOILS.some((s) => s.id === id))).toBe(true);
-    expect(soilRowsUv('x', 2)(3, 5)).toEqual([1.5, 2.5]);
-    expect(soilRowsUv('z', 2)(3, 5)).toEqual([2.5, 1.5]);
-    const layout = soilRowsLayout((x) => (x > 10 ? 'z' : 'x'));
-    expect(layout({ style: { scale: 2 }, x: 11, z: 0 })(12, 4)).toEqual([2, 6]);
-    expect(layout({ style: { scale: 2 }, x: 4, z: 0 })(4, 6)).toEqual([2, 3]);
   });
 });

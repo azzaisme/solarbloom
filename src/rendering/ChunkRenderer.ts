@@ -1,4 +1,5 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
+import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, SurfaceBuild, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
@@ -711,6 +712,8 @@ export class ChunkRenderer {
   ) {
     this.root = new pc.Entity('city-ground');
     parent.addChild(this.root);
+    // #918: soil with rows lies the way each square was laid
+    registerSoilRows((x, z) => this.sim.paths?.dirAt(x, z) ?? 'x');
   }
 
   get loadedCount() {
@@ -2874,7 +2877,18 @@ export class ChunkRenderer {
         return f === 'lawn' || f === 'litter' || f === 'clay' || f === 'sand';
       },
       level: (x, z) => at(x, z)?.level,
+      lift: (x, z) => this.soilBedLift(at(x, z)),
     };
+  }
+
+  /**
+   * #918 with #920: laid soil inside edging is a raised bed, its surface `bedHeight` above the ground (read through
+   * `sim.edging` when the edging system is there; 0 without it). Only soil rises: edged paving stays at its own height.
+   */
+  private soilBedLift(t: TileData | undefined): number {
+    if (!t || t.laid !== 'soil') return 0;
+    const edging = (this.sim as { edging?: { bedHeight(x: number, z: number): number } }).edging;
+    return edging?.bedHeight(t.x, t.z) ?? 0;
   }
 
   /** The pebbles, grass, moss and flowers along a surface's edge and in its joints. */

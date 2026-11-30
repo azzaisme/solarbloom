@@ -58,6 +58,11 @@ export interface GroundStyle {
   normals?: string[];
   /** how strongly the relief shows, 0.3 (soft) to 0.5 (strong); unset: 0.35 */
   bump?: number;
+  /**
+   * how the texture lies, a layout the surface renderer has registered (rendering/GroundSurface
+   * `registerSurfaceLayout`); unset: 'tile', world UVs over `scale`. #918's row soils use SOIL_ROWS_LAYOUT.
+   */
+  layout?: string;
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */
@@ -103,6 +108,9 @@ export const LAY_COST = {
   compost: { item: 'compost', per: 4 },
 } as const satisfies Record<string, { item: MaterialId; per: number }>;
 
+/** #918: the layout of the soils with rows: they run the way the square was laid (LaidPaths.dirAt; rendering/SoilRows). */
+export const SOIL_ROWS_LAYOUT = 'soil-rows';
+
 /**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
@@ -132,7 +140,7 @@ export const GROUND_STYLES: GroundStyle[] = [
  * Every style costs 1 Compost per 4 squares (owner, 30 Nov), refunded on lifting.
  */
 function soilStyles(): GroundStyle[] {
-  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock, relief = false): GroundStyle => ({
+  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock, relief = false, rows = false): GroundStyle => ({
     id,
     type: 'soil',
     name,
@@ -143,21 +151,23 @@ function soilStyles(): GroundStyle[] {
     edge: 'soft',
     mapColour,
     cost: LAY_COST.compost,
+    // rows lie the way the square was laid (rendering/SoilRows)
+    ...(rows ? { layout: SOIL_ROWS_LAYOUT } : {}),
     unlock,
   });
   // the first seven regions' Keepers each give a soil style when settled (their landmark woken, #923's split)
   const settled = (keeper: string): GroundUnlock => ({ keeper, step: 'settled' });
   return [
     // the id was #915's placeholder for the start style; its look is tilled rows
-    soil('farm-soil', 'Tilled rows', '#664830', { start: true }, true),
-    soil('raked-soil', 'Raked soil', '#775339', { house: 2 }),
+    soil('farm-soil', 'Tilled rows', '#664830', { start: true }, true, true),
+    soil('raked-soil', 'Raked soil', '#775339', { house: 2 }, false, true),
     soil('straw-mulch', 'Straw mulch', '#664c2f', settled('mastRow'), true),
     soil('red-earth', 'Red earth', '#8b492d', settled('oldMarket')),
     soil('sandy-loam', 'Sandy loam', '#92704f', settled('saltwind')),
     soil('dark-compost', 'Dark compost', '#33261b', settled('elderGrove')),
     soil('wet-loam', 'Wet dark loam', '#36271d', settled('cistern')),
     soil('cracked-earth', 'Dry cracked earth', '#957453', settled('clockPlaza'), true),
-    soil('seedling-rows', 'Seedling rows', '#5a412a', settled('terraces'), true),
+    soil('seedling-rows', 'Seedling rows', '#5a412a', settled('terraces'), true, true),
     soil('woodchip-mulch', 'Wood-chip mulch', '#5e452e', { restore: 'grove' }, true),
     soil('leaf-mould', 'Leaf mould', '#3b2b1e', { house: 3 }),
   ];
