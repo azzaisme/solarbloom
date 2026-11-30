@@ -1,6 +1,7 @@
 // #916: review shots of laid paving. Lays the Done-when shapes on open ground (half of it restored, half dead, so a
 // path crossing both shows whether it looks the same on any ground), then photographs each from the build view
-// (looking down) and from the follow camera behind bloombot. With STYLES=1 it also lays a patch of each paving style.
+// (looking down) and from the follow camera behind bloombot, plus the run of 10 at night. With STYLES=1 it also lays
+// a bent run of each paving style, at noon and in low sun (for the relief). ONLY=run-10,night picks shapes.
 //
 //   BASE=http://localhost:5173 GPU=1 node tests/e2e/paving-shots.mjs [outDir]    (against a running dev server)
 //   node tests/e2e/paving-shots.mjs [outDir]                                     (after `vite build`)
@@ -33,6 +34,16 @@ async function shot(name, what) {
 
 await startGame(page, base, { query: `gfx=${process.env.GFX ?? 'high'}` });
 await page.addStyleTag({ content: '#toasts, .toast, #fail, #obj, #minimap, #dock, #res, #prompt { display: none !important; }' });
+// the time of day: noon 0.3, low sun 0.6 (late afternoon, shows the relief), night 0.83; always clear sky
+const TIME = { noon: 0.3, low: 0.6, night: 0.83 };
+const at = (f) =>
+  run((f) => {
+    const s = window.solarbloom.sim;
+    s.weather.forceForTest('sunny', 1e9);
+    (s.state.clock ??= { offset: 0 }).offset += (f - s.clock.dayFraction()) * 2880;
+    s.lights.dark = s.power.sky().dark;
+  }, f);
+await at(TIME.noon);
 
 // Open ground: the biggest block of free, natural ground at one height near bloombot. Its left half is made green.
 const area = await run(() => {
@@ -126,8 +137,17 @@ await lay(runOf(X + 9, Z + 10, 5));
 shapes.push({ name: 'machine', what: `a path running up to a machine (a solar panel${machine ? '' : ': NOT PLACED'})`, focus: [X + 12, Z + 10] });
 
 /** Stands bloombot near a spot and takes the build view from above and the follow camera behind it. */
-async function look(s) {
+async function look(s, { above = true } = {}) {
   const [fx, fz] = s.focus;
+  await standAt(fx, fz);
+  await shot(`${s.name}-follow`, `${s.what}, from the follow camera`);
+  if (!above) return;
+  await run(() => window.solarbloom.hud.setTool('footpath'));
+  await page.mouse.move(40, 40);
+  await shot(`${s.name}-above`, `${s.what}, from the build view above`);
+  await run(() => window.solarbloom.hud.setTool('inspect'));
+}
+async function standAt(fx, fz) {
   await run(([x, z]) => {
     const g = window.solarbloom;
     g.hud.setTool('inspect');
@@ -138,13 +158,15 @@ async function look(s) {
     g.bot.pose.facing = -Math.PI / 2;
     g.camera.turnTo(0, true);
   }, [fx, fz]);
-  await shot(`${s.name}-follow`, `${s.what}, from the follow camera`);
-  await run(() => window.solarbloom.hud.setTool('footpath'));
-  await page.mouse.move(40, 40);
-  await shot(`${s.name}-above`, `${s.what}, from the build view above`);
-  await run(() => window.solarbloom.hud.setTool('inspect'));
 }
-for (const s of shapes) await look(s);
+const ONLY = process.env.ONLY?.split(',');
+for (const s of shapes) if (!ONLY || ONLY.includes(s.name)) await look(s);
+// the run across dead and green ground at night: the same paving, darkened the same on both sides
+if (!ONLY || ONLY.includes('night')) {
+  await at(TIME.night);
+  await look({ ...shapes[0], name: 'run-10-night', what: 'the run of 10 across dead and green ground, at night' }, { above: false });
+  await at(TIME.noon);
+}
 
 if (process.env.STYLES) {
   const ids = ['garden-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking'];
@@ -154,7 +176,12 @@ if (process.env.STYLES) {
     const x0 = mid - 4, z0 = Z + 4;
     const cells = [...runOf(x0, z0, 8), ...runOf(x0 + 7, z0 + 1, 3, 0, 1), ...runOf(x0 + 4, z0 + 4, 4), ...runOf(x0 + 3, z0 + 1, 3, 0, 1)];
     await lay(cells, id);
-    await look({ name: `style-${String(i + 1).padStart(2, '0')}-${id}`, what: id, focus: [x0 + 4, z0 + 2] });
+    const name = `style-${String(i + 1).padStart(2, '0')}-${id}`;
+    await look({ name, what: id, focus: [x0 + 4, z0 + 2] });
+    // low sun across the path, for the relief
+    await at(TIME.low);
+    await look({ name: `${name}-low-sun`, what: `${id} in low late-afternoon sun`, focus: [x0 + 4, z0 + 2] }, { above: false });
+    await at(TIME.noon);
     await lift(cells);
   }
 }
