@@ -26,7 +26,7 @@ typical = max(np.median(rows), np.median(cols), 0.5)
 worst = max(rows[mid].max(), cols[mid].max())
 
 Image.fromarray(np.tile(tile, (3, 3, 1)).astype(np.uint8)).save(repeat_path)
-name = '/'.join(tile_path.replace('\\', '/').split('/')[-2:])
+name = tile_path.replace('\\', '/').split('/')[-1]
 verdict = 'seamless' if worst < typical * 3 + 1.5 else 'SEAM'
 print(f'{name:22s} {verdict}  (edge {worst:.1f} vs typical {typical:.1f})')
 sys.exit(0 if verdict == 'seamless' else 1)
