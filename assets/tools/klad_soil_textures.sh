@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# #918: paints the farm soil ground styles with klad (strokes and fills from klad_soil_textures.py) and
+# checks each look for seams. Writes assets/raw/textures/ground/<style>/<look>.png with its .klad bundle beside it.
+# Usage: bash assets/tools/klad_soil_textures.sh [style ...]   (all of them by default)
+# Heavy (klad renders): run it through ~/.solarbloom/heavy.sh. KLAD picks the binary.
+set -euo pipefail
+KLAD="${KLAD:-/c/Users/AaronAnnuscheit/tools/klad/target/windows/release/klad.exe}"
+LOOKS="${LOOKS:-0 1 2}"
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$here/../raw/textures/ground"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+styles="${*:-$(python "$here/klad_soil_textures.py" --list)}"
+fail=0
+for style in $styles; do
+  mkdir -p "$root/$style"
+  bg="$(python "$here/klad_soil_textures.py" --background "$style")"
+  for look in $LOOKS; do
+    b="$root/$style/$look.klad"
+    rm -rf "$b"
+    # three tiles wide, no --wrap: the painter wraps each mark itself (see its stroke())
+    "$KLAD" new "$b" --width 768 --height 768 --background "$bg" >/dev/null
+    python "$here/klad_soil_textures.py" "$style" "$look" > "$tmp/ops.jsonl"
+    "$KLAD" apply "$b" --file "$tmp/ops.jsonl" >/dev/null
+    "$KLAD" render "$b" --region 256,256,256,256 -o "$root/$style/$look.png" >/dev/null
+    "$KLAD" render "$b" --region 384,384,256,256 -o "$tmp/half.png" >/dev/null
+    rm -rf "$b/.cache"
+    python "$here/klad_tile_check.py" "$root/$style/$look.png" "$tmp/half.png" "$tmp/repeat-$style-$look.png" || fail=1
+  done
+done
+exit $fail

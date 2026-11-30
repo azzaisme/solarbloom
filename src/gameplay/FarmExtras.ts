@@ -9,6 +9,7 @@ import { BEEHIVE, type OrchardSeasonRule, type FruitPhase, DIVERSITY, FISH_POND,
 import { machineStrengthAt } from '../core/RegionStrengths';
 import type { Sim } from './Sim';
 import type { PipeNet } from './WaterPipes';
+import { isBed, type Bed } from './FarmSystem';
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -68,7 +69,7 @@ export class FarmExtras {
 
   // ───────────── looking around ─────────────
 
-  private tilesNear(m: MachineData, reach: number) {
+  private tilesNear(m: Bed, reach: number) {
     const out = [];
     for (let dx = -reach; dx <= reach + m.size - 1; dx++)
       for (let dz = -reach; dz <= reach + m.size - 1; dz++) {
@@ -78,14 +79,17 @@ export class FarmExtras {
     return out;
   }
 
-  private machinesNear(m: MachineData, reach: number, ok: (o: MachineData) => boolean): MachineData[] {
+  private machinesNear(m: Bed, reach: number, ok: (o: MachineData) => boolean): MachineData[] {
     return this.sim.state.machines.filter((o) => o.id !== m.id && o.roofId === m.roofId && ok(o) && Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) <= reach + Math.max(0, m.size - 1));
   }
 
   /** Flowering things in reach: restored ground in flower (bloom 2+) and flower or herb beds. */
   flowersNear(m: MachineData, reach: number): number {
     const ground = this.tilesNear(m, reach).filter((t) => t.ground === 'restored' && t.bloom >= 2 && !t.occupantId).length;
-    const beds = this.machinesNear(m, reach, (o) => o.type === 'planter' && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId)).length;
+    const flowering = (o: Bed) => o.type === 'planter' && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId);
+    // #918: a soil square growing flowers or herbs counts as a flower bed too
+    const soil = this.sim.farm.soilBeds().filter((o) => o.roofId === m.roofId && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId) && Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) <= reach + Math.max(0, m.size - 1)).length;
+    const beds = this.machinesNear(m, reach, flowering).length + soil;
     return ground + beds * FLOWERING.bedWeight;
   }
 
@@ -106,7 +110,7 @@ export class FarmExtras {
   }
 
   /** Crop growth multiplier from settled hives near a planter (FarmSystem reads it). */
-  cropBoost(planter: MachineData): number {
+  cropBoost(planter: Bed): number {
     return this.machinesNear(planter, BEEHIVE.reach, (o) => o.type === 'beehive' && this.hiveSettled(o)).length ? BEEHIVE.cropBoost : 1;
   }
 
@@ -128,7 +132,7 @@ export class FarmExtras {
   }
 
   /** Does a filled fish pond's water reach this planter: within `feedReach`, or piped from it (E23.4.2)? */
-  pondFeeds(planter: MachineData): boolean {
+  pondFeeds(planter: Bed): boolean {
     for (const p of this.sim.machinesOfType('fishPond')) {
       if (!this.pondFilled(p)) continue;
       if (Math.max(Math.abs(p.x - planter.x), Math.abs(p.z - planter.z)) <= FISH_POND.feedReach + p.size - 1) return true;
@@ -141,7 +145,7 @@ export class FarmExtras {
    * E23.4.2 (#430): a pond's water piped to a planter: a run of pipe that touches the pond also passes within
    * `pipeReach` of the planter.
    */
-  pipedTo(pond: MachineData, planter: MachineData): boolean {
+  pipedTo(pond: MachineData, planter: Bed): boolean {
     if (pond.roofId !== GROUND || planter.roofId !== GROUND) return false;
     const pipes = this.sim.water.pipes;
     const runs = new Set<PipeNet>();
@@ -465,9 +469,9 @@ export class FarmExtras {
 
   // ───────────── E23.5.4.6 Keeper gardens ─────────────
 
-  /** The woken Keeper whose garden this planter is (a planter within reach of it), if any. */
-  gardenOf(planter: MachineData): string | undefined {
-    if (planter.type !== 'planter' || planter.roofId !== GROUND) return undefined;
+  /** The woken Keeper whose garden this planter (or #918 soil square) is (one within reach of it), if any. */
+  gardenOf(planter: Bed): string | undefined {
+    if (!isBed(planter) || planter.roofId !== GROUND) return undefined;
     const sv = this.sim.state.salvage;
     if (!sv) return undefined;
     let best: { id: string; d: number } | undefined;
@@ -489,7 +493,7 @@ export class FarmExtras {
 
   /** Harvesting a planter that is a Keeper's garden, with the crop it asked for, fulfils the request. */
   private onHarvest(machineId: string, crop: CropId) {
-    const m = this.sim.machine(machineId);
+    const m = this.sim.farm.bedById(machineId);
     if (!m) return;
     const keeper = this.gardenOf(m);
     const req = keeper ? this.request(keeper) : undefined;
@@ -559,7 +563,7 @@ export class FarmExtras {
       }
     // E23.5.4.6: each Keeper's garden in the area (a planter tended for a woken Keeper) counts too
     const gardens = new Set<string>();
-    for (const p of this.sim.machinesOfType('planter')) {
+    for (const p of this.sim.farm.beds()) {
       if (areaId !== undefined && this.sim.areas?.areaOf(p) !== areaId) continue;
       const k = this.gardenOf(p);
       if (k) gardens.add(k);
@@ -624,7 +628,7 @@ export class FarmExtras {
   }
 
   /** The crop a planter is growing, for panels (its CropDef). */
-  cropOf(m: MachineData) {
+  cropOf(m: Bed) {
     const c = this.sim.farm.bed(m).crop as CropId | undefined;
     return c ? CROPS[c] : undefined;
   }

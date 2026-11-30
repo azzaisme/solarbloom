@@ -3,7 +3,8 @@ import { GROUND } from '../core/GameState';
 import { WATER_NET } from '../data/water';
 import { regionOfCell } from '../core/OldCityLayout';
 import { PARK_SET, REGIONS } from '../data/oldcity';
-import type { MachineData, PlanterState } from '../core/types';
+import type { MachineData, MachineType, PlanterState } from '../core/types';
+import { groundStyle } from '../data/ground';
 import type { WeatherKind } from '../data/weather';
 import { CROP_HOMES, CROP_IDS, CROPS, CROSS, crossKey, crossParents, PLANTER, SEED_FINDS, STARTING_CROPS, type CropId, type Like } from '../data/crops';
 import { DAY_SECONDS } from '../data/time';
@@ -36,6 +37,22 @@ export interface PlanterLook {
 }
 
 /**
+ * Something food grows in: a planter (a machine), or (#918) a square of laid farm soil. A soil square isn't a
+ * machine; it is the ground itself, with an id of its own (`soil:x,z`), type 'soil' and size 1, so every rule below
+ * (water, weather, likes, fertiliser, beans and herbs next door, crosses, Keeper gardens) treats both alike.
+ */
+export type Bed = Pick<MachineData, 'id' | 'roofId' | 'x' | 'z' | 'size'> & { type: MachineType | 'soil' };
+
+/** #918: a soil square's bed id. */
+export const soilBedId = (x: number, z: number) => `soil:${x},${z}`;
+/** #918: the square a soil bed id names (undefined: not a soil bed). */
+export function soilBedCell(id: string): [number, number] | undefined {
+  if (!id.startsWith('soil:')) return undefined;
+  const [x, z] = id.slice(5).split(',').map(Number);
+  return Number.isInteger(x) && Number.isInteger(z) ? [x, z] : undefined;
+}
+
+/**
  * E23.5.2 (#387, #426–#428): planter boxes. A planter is a machine; what grows in it lives in the save's
  * `salvage.planters`. A planted crop grows in game days while watered, at full rate when everything it likes is
  * met, slower when not; with no water it wilts and simply waits (crops never die). A ripe crop is harvested into
@@ -51,6 +68,11 @@ export class FarmSystem {
       if (e.left <= 0) this.findIn(this.regionAt(e.x, e.z));
     });
     sim.bus.on('machine.removed', ({ machine }) => this.forget(machine.id));
+    // #918: something built over a farm soil square in use covers its bed: what grew there comes back
+    sim.bus.on('machine.built', ({ machine: m }) => {
+      if (m.roofId !== GROUND) return;
+      for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) this.soilGone(m.x + dx, m.z + dz);
+    });
     // E21.10's caches: whoever opens them emits this (nothing on integration opens a cache yet)
     sim.bus.on('cache.opened', (e) => this.onCache(e.x, e.z));
     // exploring today: a journal page post is found once, like a cache, and holds its region's packet (or Seeds)
@@ -73,12 +95,12 @@ export class FarmSystem {
 
   // ───────────── state ─────────────
 
-  bed(m: MachineData | string): PlanterState {
+  bed(m: Bed | string): PlanterState {
     const id = typeof m === 'string' ? m : m.id;
     return this.sim.state.salvage?.planters?.[id] ?? {};
   }
 
-  private write(m: MachineData, st: PlanterState) {
+  private write(m: Bed, st: PlanterState) {
     const sv = this.sim.state.salvage!;
     const clean = Object.fromEntries(Object.entries(st).filter(([, v]) => v !== undefined && v !== false && v !== 0)) as PlanterState;
     if (Object.keys(clean).length) (sv.planters ??= {})[m.id] = clean;
@@ -87,6 +109,66 @@ export class FarmSystem {
 
   planters(): MachineData[] {
     return this.sim.machinesOfType('planter');
+  }
+
+  // ───────────── #918: farm soil squares ─────────────
+
+  /** Is this ground square laid farm soil (a #914 ground style of the soil type)? */
+  isSoil(x: number, z: number): boolean {
+    const id = this.sim.paths?.styleAt(x, z);
+    return !!id && groundStyle(id)?.type === 'soil';
+  }
+
+  /** The soil bed on a ground square: laid farm soil with nothing built on it (undefined: none). */
+  soilBed(x: number, z: number): Bed | undefined {
+    if (!this.on || !this.isSoil(x, z)) return undefined;
+    if (this.sim.grid.peek(GROUND, x, z)?.occupantId) return undefined;
+    return { id: soilBedId(x, z), type: 'soil', roofId: GROUND, x, z, size: 1 };
+  }
+
+  /** Soil squares with something in them (a crop, fertiliser, an extra): they are what grows, saves and draws. */
+  soilBeds(): Bed[] {
+    const out: Bed[] = [];
+    for (const id of Object.keys(this.sim.state.salvage?.planters ?? {})) {
+      const c = soilBedCell(id);
+      if (c) out.push({ id, type: 'soil', roofId: GROUND, x: c[0], z: c[1], size: 1 });
+    }
+    return out;
+  }
+
+  /** Every bed with something in it or able to hold it: the planters and the soil squares in use. */
+  beds(): Bed[] {
+    return [...this.planters(), ...this.soilBeds()];
+  }
+
+  /** A bed by its id: a planter (machine id) or a soil square (`soil:x,z`). */
+  bedById(id: string): Bed | undefined {
+    const c = soilBedCell(id);
+    if (c) return { id, type: 'soil', roofId: GROUND, x: c[0], z: c[1], size: 1 };
+    const m = this.sim.machine(id);
+    return m?.type === 'planter' ? m : undefined;
+  }
+
+  /**
+   * A soil square was lifted, swapped for other ground or built over: what grew there comes back to Bloombot. A
+   * ripe crop is picked into the backpack; a growing one gives its Seed back (and fertiliser not yet used, its
+   * Fertiliser). The extras built onto it come back too. Then the bed is gone.
+   */
+  soilGone(x: number, z: number) {
+    const id = soilBedId(x, z);
+    const st = this.sim.state.salvage?.planters?.[id];
+    if (!st) return;
+    const bed: Bed = { id, type: 'soil', roofId: GROUND, x, z, size: 1 };
+    const inv = this.sim.inventory;
+    const give = (k: Parameters<typeof inv.add>[0], n: number) => n > 0 && inv.addToStore(k, inv.add(k, n));
+    if (st.crop && this.look(bed).ripe) this.harvest(bed);
+    else if (st.crop) give('seeds', PLANTER.seedCost);
+    const now = this.bed(bed);
+    if (now.fed) give('fertiliser', PLANTER.feedCost);
+    for (const extra of ['trellis', 'flooded'] as const)
+      if (now[extra]) for (const [k, n] of Object.entries(PLANTER.extras[extra])) give(k as Parameters<typeof inv.add>[0], n ?? 0);
+    this.forget(id);
+    this.sim.bus.emit('planter.changed', { machineId: id });
   }
 
   /** Crops whose seeds bloombot has found (the starting ones included). */
@@ -113,14 +195,14 @@ export class FarmSystem {
 
   // ───────────── the world around a planter ─────────────
 
-  isWatered(m: MachineData): boolean {
+  isWatered(m: Bed): boolean {
     if (this.sky().rain > 0) return true; // rain and storms water every planter
     const t = this.sim.grid.get(m.roofId, m.x, m.z);
     return !!t && this.sim.water.isWatered(t);
   }
 
   /** Why a dry bed is dry, for its panel: no water within reach at all, or its water has run low. */
-  thirst(m: MachineData): 'none' | 'low' | undefined {
+  thirst(m: Bed): 'none' | 'low' | undefined {
     if (this.isWatered(m)) return undefined;
     const t = this.sim.grid.get(m.roofId, m.x, m.z);
     return t && this.sim.water.bodyNear(t) ? 'low' : 'none';
@@ -148,7 +230,7 @@ export class FarmSystem {
   private drunk = new Map<string, number>();
 
   /** E23.4: a growing bed drinks from the water near it (the sky waters it in rain: planterDrying 0). */
-  private drink(m: MachineData, days: number) {
+  private drink(m: Bed, days: number) {
     const t = this.sim.grid.get(m.roofId, m.x, m.z);
     if (!t) return;
     const drying = this.sky().planterDrying;
@@ -159,7 +241,7 @@ export class FarmSystem {
   }
 
   /** Is something tall beside the planter (a machine, a building, a blocked tile)? */
-  private shaded(m: MachineData): boolean {
+  private shaded(m: Bed): boolean {
     for (let dx = -1; dx <= 1; dx++)
       for (let dz = -1; dz <= 1; dz++) {
         if (!dx && !dz) continue;
@@ -176,7 +258,7 @@ export class FarmSystem {
    * beside it that still holds some (a canal or a restored pond). A dead silted bed, a drained pond, the sea and the
    * surf never count.
    */
-  runningWater(m: MachineData): boolean {
+  runningWater(m: Bed): boolean {
     if (m.roofId !== GROUND) return false;
     const w = this.sim.water;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -187,8 +269,9 @@ export class FarmSystem {
     return false;
   }
 
-  private near(m: MachineData, reach: number, ok: (o: MachineData) => boolean): boolean {
-    for (const o of this.sim.state.machines) {
+  private near(m: Bed, reach: number, ok: (o: Bed) => boolean): boolean {
+    // machines (a Pollinator Garden, other planters) and the soil squares in use alike
+    for (const o of [...this.sim.state.machines, ...this.soilBeds()]) {
       if (o.id === m.id || o.roofId !== m.roofId || !ok(o)) continue;
       if (Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) <= reach) return true;
     }
@@ -196,19 +279,19 @@ export class FarmSystem {
   }
 
   /** Fed with fertiliser, beans growing next door, or water from a fish pond (E23.5.4.2). */
-  fertilised(m: MachineData): boolean {
+  fertilised(m: Bed): boolean {
     if (this.bed(m).fed) return true;
     if (this.sim.farmExtras.pondFeeds(m)) return true;
-    return this.near(m, PLANTER.beansReach, (o) => o.type === 'planter' && this.bed(o).crop === 'beans');
+    return this.near(m, PLANTER.beansReach, (o) => isBed(o) && this.bed(o).crop === 'beans');
   }
 
   /** Pollinators within reach: a lavender and mint bed, or a Pollinator Garden. */
-  pollinated(m: MachineData): boolean {
-    return this.near(m, PLANTER.pollinatorReach, (o) => o.type === 'pollinator' || (o.type === 'planter' && this.bed(o).crop === 'herbs'));
+  pollinated(m: Bed): boolean {
+    return this.near(m, PLANTER.pollinatorReach, (o) => o.type === 'pollinator' || (isBed(o) && this.bed(o).crop === 'herbs'));
   }
 
   /** Is one like met at this planter right now? */
-  likeMet(m: MachineData, like: Like): boolean {
+  likeMet(m: Bed, like: Like): boolean {
     const st = this.bed(m);
     const w = this.weather();
     switch (like) {
@@ -236,7 +319,7 @@ export class FarmSystem {
   }
 
   /** Everything about a planter now: its stage, whether it wilts or rests, how fast it grows and why. */
-  look(m: MachineData): PlanterLook {
+  look(m: Bed): PlanterLook {
     const st = this.bed(m);
     const crop = st.crop as CropId | undefined;
     if (!crop || !CROPS[crop]) return { progress: 0, stage: 0, ripe: false, wilting: false, resting: false, rate: 0, met: [], unmet: [] };
@@ -274,10 +357,15 @@ export class FarmSystem {
   /** Per sim step: every planted bed grows by its rate (in game days). */
   tick(dt: number) {
     if (!this.on) return;
-    const list = this.planters();
+    const list = this.beds();
     if (!list.length) return;
     const days = dt / DAY_SECONDS;
     for (const m of list) {
+      // #918: a soil bed whose square is no longer soil (lifted, swapped, built over) gives back what grew there
+      if (m.type === 'soil' && !this.soilBed(m.x, m.z)) {
+        this.soilGone(m.x, m.z);
+        continue;
+      }
       const st = this.bed(m);
       if (!st.crop) continue;
       const lk = this.look(m);
@@ -297,7 +385,7 @@ export class FarmSystem {
    * E23.12.2 (#529): a Lucky Cat's "Ripe all around": a growing crop ripens at once (wilting or resting too: the cat
    * doesn't mind). True when it ripened (false: nothing growing, or ripe already).
    */
-  ripenNow(m: MachineData): boolean {
+  ripenNow(m: Bed): boolean {
     const st = this.bed(m);
     const crop = st.crop as CropId | undefined;
     if (!crop || !CROPS[crop] || this.look(m).ripe) return false;
@@ -310,8 +398,8 @@ export class FarmSystem {
   // ───────────── what bloombot does at a planter ─────────────
 
   /** Why a crop can't be planted here now (undefined: it can). */
-  plantProblem(m: MachineData, crop: CropId, cross?: CropId): string | undefined {
-    if (!this.on || m.type !== 'planter') return 'Not a planter';
+  plantProblem(m: Bed, crop: CropId, cross?: CropId): string | undefined {
+    if (!this.on || !isBed(m)) return 'Not a planter';
     if (this.bed(m).crop) return 'Something is already growing here';
     if (cross ? !this.knowsCross(crop, cross) : !this.knows(crop)) return 'No seeds for that yet';
     if (!this.sim.inventory.canPay({ seeds: PLANTER.seedCost })) return 'Needs Seeds';
@@ -319,7 +407,7 @@ export class FarmSystem {
   }
 
   /** Plants a crop, or (E23.6.2) a crossbreed of `crop` and `cross`, for one plain Seed. */
-  plant(m: MachineData, crop: CropId, cross?: CropId): boolean {
+  plant(m: Bed, crop: CropId, cross?: CropId): boolean {
     const why = this.plantProblem(m, crop, cross);
     if (why) {
       this.sim.bus.emit('action.failed', { reason: why });
@@ -332,7 +420,7 @@ export class FarmSystem {
   }
 
   /** Harvests a ripe bed into the backpack (anything over a stack goes to the store). Returns what it gave. */
-  harvest(m: MachineData): { food: number; biomass: number; seeds: number } | undefined {
+  harvest(m: Bed): { food: number; biomass: number; seeds: number } | undefined {
     const lk = this.look(m);
     if (!lk.ripe || !lk.crop) {
       this.sim.bus.emit('action.failed', { reason: lk.crop ? 'Not ripe yet' : 'Nothing growing here' });
@@ -354,10 +442,10 @@ export class FarmSystem {
    * E23.6.2: with the Crossbreeds research, a ripe crop harvested beside a planter growing a different crop gives a
    * cross seed of the two, the first time that pair meets.
    */
-  private findCross(m: MachineData, crop: CropId, cross?: CropId) {
+  private findCross(m: Bed, crop: CropId, cross?: CropId) {
     if ((this.sim.research?.level('crossbreed') ?? 0) < 1) return;
     const sv = this.sim.state.salvage!;
-    for (const o of this.planters()) {
+    for (const o of this.beds()) {
       if (o.id === m.id || o.roofId !== m.roofId || Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) > CROSS.reach) continue;
       const other = this.bed(o).crop as CropId | undefined;
       if (!other || !CROPS[other] || other === crop || other === cross) continue;
@@ -370,7 +458,7 @@ export class FarmSystem {
   }
 
   /** Feeds a bed one fertiliser (it lasts until the next harvest). */
-  feed(m: MachineData): boolean {
+  feed(m: Bed): boolean {
     const st = this.bed(m);
     if (st.fed) return false;
     if (!this.sim.inventory.pay({ fertiliser: PLANTER.feedCost })) {
@@ -383,7 +471,7 @@ export class FarmSystem {
   }
 
   /** Builds an extra onto a planter: a trellis (Timber) or a flooded bed (Clay). */
-  addExtra(m: MachineData, extra: 'trellis' | 'flooded'): boolean {
+  addExtra(m: Bed, extra: 'trellis' | 'flooded'): boolean {
     const st = this.bed(m);
     if (st[extra]) return false;
     if (!this.sim.inventory.pay(PLANTER.extras[extra])) {
@@ -461,3 +549,5 @@ export class FarmSystem {
 }
 
 export const isPlanter = (m: MachineData | undefined): m is MachineData => m?.type === 'planter';
+/** #918: a planter or a farm soil square. */
+export const isBed = (m: Bed | undefined): m is Bed => m?.type === 'planter' || m?.type === 'soil';
