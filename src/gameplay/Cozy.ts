@@ -6,6 +6,9 @@ import { decorAnchor, decorCells, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, FIRST_
 import { KEEPERS, PARK_SET } from '../data/oldcity';
 import type { Sim } from './Sim';
 import { DECOR_RECIPES, type DecorRecipe } from '../data/crafting';
+import { furnitureAt as furnitureMoved, type HouseFurniture } from '../data/oldcity';
+import { slotPoint, sortedRecord, wallKey, wallPiece, wallProblem, wallSlots, wallValue, type WallPiece, type WallRoom, type WallSlot } from '../core/WallDecor';
+import { isWallPiece, WALL, WALL_PIECE } from '../data/wallDecor';
 
 /** E23.6.1: a decoration's crafting recipe (made once at the table, then free to place). */
 export function decorRecipe(sim: Sim, id: string): DecorRecipe | undefined {
@@ -340,6 +343,7 @@ export class Cozy {
   canDecorate(kind: string, roofId: string, x: number, z: number, rot = 0): string | undefined {
     const o = DECOR_OPTION[kind];
     if (!o) return 'There is no such decoration';
+    if (o.wall) return 'It hangs on a wall: aim at one';
     if (!this.isDecorUnlocked(o)) return decorRecipe(this.sim, o.id) ? `Not made yet: ${this.decorHint(o)}` : `Unlocks when ${this.hint(o.unlock)}`;
     const inside = this.sim.house.isInside(roofId);
     if (this.groundOnly && roofId !== GROUND && !inside) return 'Decorations go on the city’s ground for now';
@@ -459,7 +463,10 @@ export class Cozy {
       const cells = decorCells(d.kind, d.rot, d.x, d.z);
       if (cells.some((a) => cells.some((b) => h.wallBetween(a.x, a.z, b.x, b.z)))) taken.push({ roofId: d.roofId, x: d.x, z: d.z });
     }
-    return [...this.clearCells(taken), ...this.openWays()];
+    const back = [...this.clearCells(taken), ...this.openWays()];
+    // #843: and the pieces on the walls (a stretch of wall that moved as the room grew, a new window or piece of furniture)
+    for (const p of this.settleWalls()) back.push({ roofId: p.roofId, x: p.x, z: p.z, key: p.key, kind: p.kind, rot: 0 });
+    return back;
   }
 
   /**
@@ -562,6 +569,162 @@ export class Cozy {
       if (t && t.occupantId === decorOccupant(d.key)) t.occupantId = undefined;
     }
     return d;
+  }
+
+  // ───────────── #843: pieces on the house's walls ─────────────
+
+  /** The room's walls now (what a wall piece must keep clear of). */
+  wallRoom(): WallRoom {
+    const h = this.sim.house;
+    return { level: h.level, room: h.room(), furniture: h.furniture(), walls: h.walls(), rooms: h.rooms() };
+  }
+
+  /** Every piece hung on a wall, in key order. */
+  wallPieces(): WallPiece[] {
+    return Object.entries(this.st?.wall ?? {}).flatMap(([k, v]) => wallPiece(k, v) ?? []);
+  }
+
+  wallByKey(key: string): WallPiece | undefined {
+    const v = this.st?.wall?.[key];
+    return v ? wallPiece(key, v) : undefined;
+  }
+
+  /** The piece hung at a spot, if any. */
+  wallAt(s: WallSlot): WallPiece | undefined {
+    return this.wallByKey(wallKey(s));
+  }
+
+  /** How many pieces hang on the walls of the house now. */
+  wallCount(): number {
+    const id = this.sim.house.layerId;
+    return this.wallPieces().filter((p) => p.roofId === id).length;
+  }
+
+  /** How many the walls hold at the house's level (apart from the floor's decorations). */
+  wallMax(): number {
+    return WALL.limit[this.sim.house.level - 1] ?? 0;
+  }
+
+  /** #857: photo frames hanging now. */
+  photoFrames(): number {
+    return this.wallPieces().filter((p) => WALL_PIECE[p.kind]?.photo).length;
+  }
+
+  /** #857: a photo's small copy, by id. */
+  photo(id: string | undefined): string | undefined {
+    return id ? this.st?.photos?.[id] : undefined;
+  }
+
+  /**
+   * Why a wall piece can't hang at a spot, or undefined when it can: made (or earned) first, inside the house only,
+   * within the walls' own limit for the house's level (and twelve photo frames at most), and the wall's own rules
+   * (core/WallDecor wallProblem). Curtains always hang at the low spot (round the window). `moving`: the key of a
+   * piece being moved (it doesn't count against itself).
+   */
+  canHang(kind: string, s: WallSlot, moving?: string): string | undefined {
+    const o = DECOR_OPTION[kind];
+    if (!o || !isWallPiece(kind)) return 'That doesn’t hang on a wall';
+    if (!this.isDecorUnlocked(o)) return decorRecipe(this.sim, o.id) ? `Not made yet: ${this.decorHint(o)}` : `Unlocks when ${this.hint(o.unlock)}`;
+    const h = this.sim.house;
+    if (!h.isInside(s.roofId)) return 'It hangs on a wall inside the house';
+    if (!h.hasInside()) return 'The house has no inside yet';
+    const others = this.wallPieces().filter((p) => p.key !== moving && p.roofId === s.roofId);
+    const at = WALL_PIECE[kind].window ? { ...s, high: false } : s;
+    const why = wallProblem(this.wallRoom(), kind, at, others);
+    if (why) return why;
+    if (others.length >= this.wallMax()) return `The ${h.current()!.name.toLowerCase()}’s walls hold ${this.wallMax()} pieces: take one down first, or grow the house`;
+    if (WALL_PIECE[kind].photo && others.filter((p) => WALL_PIECE[p.kind]?.photo).length >= WALL.photos) return `${WALL.photos} photo frames hang already: take one down first`;
+    return undefined;
+  }
+
+  /**
+   * Hangs a piece (free). A photo frame may show a photo: `photo` its id and `data` its small copy (a JPEG data URL,
+   * WALL.photoMaxChars at most), kept once in the save. Returns why it was refused, or undefined.
+   */
+  hang(kind: string, s: WallSlot, photo?: { id: string; data: string }): string | undefined {
+    const why = this.canHang(kind, s);
+    if (why) return why;
+    const at: WallSlot = WALL_PIECE[kind].window ? { ...s, high: false } : s;
+    if (photo && !WALL_PIECE[kind].photo) return 'Only a photo frame shows a photo';
+    if (photo && (!/^data:image\/(jpeg|png|webp);base64,/.test(photo.data) || photo.data.length > WALL.photoMaxChars)) return 'That photo is too big to keep';
+    const st = this.write();
+    if (photo) st.photos = sortedRecord({ ...(st.photos ?? {}), [photo.id]: photo.data });
+    st.wall = sortedRecord({ ...(st.wall ?? {}), [wallKey(at)]: wallValue(kind, photo?.id) });
+    return undefined;
+  }
+
+  /** Takes a piece down (free; it stays made). Returns what came down. */
+  takeDown(key: string): WallPiece | undefined {
+    const p = this.wallByKey(key);
+    const st = this.st;
+    if (!p || !st?.wall) return undefined;
+    delete st.wall[key];
+    if (!Object.keys(st.wall).length) delete st.wall;
+    this.dropUnusedPhotos();
+    return p;
+  }
+
+  /** #857: forgets the small copy of any photo no frame shows any more. */
+  private dropUnusedPhotos() {
+    const st = this.st;
+    if (!st?.photos) return;
+    const used = new Set(this.wallPieces().map((p) => p.photo));
+    for (const id of Object.keys(st.photos)) if (!used.has(id)) delete st.photos[id];
+    if (!Object.keys(st.photos).length) delete st.photos;
+  }
+
+  /**
+   * #843: keeps every piece on the walls where it can hang as the house changes (it grows, a new wall or window, a
+   * piece of furniture moved against it). One that no longer can goes to the nearest spot where it can: first the
+   * same place on the east wall when the room has widened, then the nearest along any wall (its own height and its
+   * own side first). With nowhere left, it comes down (it stays made). Returns those that came down.
+   */
+  settleWalls(): WallPiece[] {
+    const h = this.sim.house;
+    if (!this.st?.wall || !h.hasInside()) return [];
+    const r = this.wallRoom();
+    const id = h.layerId;
+    const back: WallPiece[] = [];
+    const norm = (kind: string, s: WallSlot): WallSlot => (WALL_PIECE[kind]?.window ? { ...s, high: false } : s);
+    for (const p of this.wallPieces()) {
+      if (p.roofId !== id) continue;
+      const others = () => this.wallPieces().filter((o) => o.key !== p.key && o.roofId === id);
+      const fits = (s: WallSlot) => !wallProblem(r, p.kind, norm(p.kind, s), others());
+      if (fits(p)) continue;
+      const st = this.st!;
+      delete st.wall![p.key];
+      const [px, pz] = slotPoint(p);
+      const cost = (a: WallSlot) => {
+        const [ax, az] = slotPoint(a);
+        return Math.hypot(ax - px, az - pz) + (a.high !== p.high ? 0.25 : 0) + (a.side !== p.side ? 0.5 : 0);
+      };
+      const tries: WallSlot[] = [];
+      if (p.side === 'e') tries.push({ ...p, x: r.room - 1 });
+      tries.push(...wallSlots(r, id).sort((a, b) => cost(a) - cost(b)));
+      const to = tries.find((s) => !this.wallByKey(wallKey(norm(p.kind, s))) && fits(s));
+      if (to) st.wall = sortedRecord({ ...st.wall!, [wallKey(norm(p.kind, to))]: wallValue(p.kind, p.photo) });
+      else back.push(p);
+    }
+    const st = this.st;
+    if (st?.wall && !Object.keys(st.wall).length) delete st.wall;
+    this.dropUnusedPhotos();
+    return back;
+  }
+
+  /**
+   * #843: the piece on a wall that a piece of furniture moved to `to` would stand in front of (so it can't go there
+   * until that piece is taken down), or undefined.
+   */
+  wallPieceBehind(to: HouseFurniture): WallPiece | undefined {
+    if (!this.st?.wall) return undefined;
+    const r = this.wallRoom();
+    const moved: WallRoom = { ...r, furniture: r.furniture.map((f) => (f.id === to.id ? furnitureMoved(f, to.x, to.z, to.rot) : f)) };
+    const name = to.name[0].toUpperCase() + to.name.slice(1);
+    const pieces = this.wallPieces().filter((p) => p.roofId === this.sim.house.layerId);
+    return pieces.find((p) => {
+      const others = pieces.filter((o) => o.key !== p.key);
+      return wallProblem(moved, p.kind, p, others) === `${name} is in the way`;
+    });
   }
 
   /** Bloombot (#235): is a solid decoration on this cell? (The Walker reads occupancy itself; this is for tests.) */

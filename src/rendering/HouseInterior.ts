@@ -1,6 +1,10 @@
 import * as pc from 'playcanvas';
 import { SLAB_TOP } from '../core/Picking';
 import type { Decoration } from '../core/Decor';
+import { curtainWindow, faceOf, alongOf, wallKind, wallSpan, type WallPiece, type WallRoom } from '../core/WallDecor';
+import { spotY, WALL, WALL_PIECE } from '../data/wallDecor';
+import { drawWallPiece, type WallPlace, type WallSink } from './WallArt';
+import { PicBuilder, picMaterial } from './WallPics';
 import { HOUSE_INSIDE } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
 import { MeshBuilder } from './ChunkRenderer';
@@ -38,7 +42,11 @@ export class HouseInterior {
   private flicker = 0;
   private key = '';
   /** #860: the inner walls' stretches, each its own entity so it can sink for the camera */
-  private walls: { piece: InnerWallPiece; body: pc.Entity; cap?: pc.Entity; h: number }[] = [];
+  private walls: { piece: InnerWallPiece; body: pc.Entity; cap?: pc.Entity; h: number; hung?: { e: pc.Entity; top: number }[] }[] = [];
+  /** #843: the pieces hung on the outer walls (they never sink), and every clock's hands and string of bulbs */
+  private hung: pc.Entity[] = [];
+  private clocks: { pivot: pc.Entity; hour: pc.Entity; minute: pc.Entity }[] = [];
+  private bulbs: { e: pc.Entity; light?: pc.Entity }[] = [];
   private lastT = 0;
 
   constructor(
@@ -49,6 +57,9 @@ export class HouseInterior {
     private decor: () => Decoration[],
     /** keepsakes found so far (they stand on the shelf) */
     private keepsakes: () => number,
+    /** #843: the pieces hung on its walls, and a photo frame's photo (its small copy) by id */
+    private hanging: () => WallPiece[] = () => [],
+    private photo: (id: string | undefined) => string | undefined = () => undefined,
   ) {
     this.root = new pc.Entity('house-inside');
     this.root.enabled = false;
@@ -81,11 +92,13 @@ export class HouseInterior {
     const decor = this.decor();
     // #875: and where each piece of furniture stands, and how it is turned (the player can move them)
     const layout = h.furniture().map((f) => `${f.id}@${f.x},${f.z},${f.rot}`).join(',');
-    const key = `${h.level}|${this.keepsakes()}|${decor.map((d) => `${d.key}:${d.kind}:${d.rot}`).join(',')}|${layout}|${MODELS ? 1 : 0}`;
-    if (key !== this.key) this.rebuild(decor, key);
+    const hung = this.hanging().filter((p) => h.isInside(p.roofId));
+    const key = `${h.level}|${this.keepsakes()}|${decor.map((d) => `${d.key}:${d.kind}:${d.rot}`).join(',')}|${layout}|${hung.map((p) => `${p.key}:${p.kind}:${p.photo ?? ''}`).join(',')}|${MODELS ? 1 : 0}`;
+    if (key !== this.key) this.rebuild(decor, key, hung);
     this.root.enabled = true;
     this.sinkWalls(view);
     this.burn();
+    this.tick();
   }
 
   /**
@@ -174,6 +187,8 @@ export class HouseInterior {
       const goal = low ? INNER_WALL.low : HOUSE_INSIDE.wall;
       w.h += (goal - w.h) * k;
       if (Math.abs(goal - w.h) < 0.002) w.h = goal;
+      // #843: a piece hung on this wall goes out of sight with it as it sinks (never left hanging in the air)
+      for (const g of w.hung ?? []) g.e.enabled = w.h >= g.top - 0.01;
       if (w.piece.lintel || w.piece.beam) {
         w.body.enabled = w.h > INNER_WALL.doorTop + 0.05;
         continue;
@@ -198,13 +213,180 @@ export class HouseInterior {
     return this.walls.filter((w) => w.piece.beam).map((w) => w.body.enabled);
   }
 
+  /**
+   * #843: hangs the pieces on the walls, a group to each stretch of inner wall and spot (so a group sinks out of sight
+   * with its wall) and one for the outer walls' spots, which never sink: the camera stands inside the room, above it,
+   * so an outer wall near it is behind it and out of view.
+   */
+  private hang(hung: WallPiece[]) {
+    const h = this.sim.house;
+    const room: WallRoom = { level: h.level, room: h.room(), furniture: h.furniture(), walls: h.walls(), rooms: h.rooms() };
+    const [ox, , oz] = HOUSE_INSIDE.origin;
+    const y = this.floorY();
+    type Wall = HouseInterior['walls'][number];
+    const groups = new Map<string, { wall?: Wall; top: number; pieces: { p: WallPiece; place: WallPlace }[] }>();
+    for (const p of hung) {
+      const def = WALL_PIECE[p.kind];
+      const k = wallKind(room, p.x, p.z, p.side);
+      if (!def || (k !== 'outer' && k !== 'inner')) continue;
+      const { side, line } = faceOf(p);
+      const along = def.window ? curtainWindow(room, p) : alongOf(p) + 0.5;
+      if (along === undefined) continue;
+      const ns = side === 'n' || side === 's';
+      const wall =
+        k === 'inner'
+          ? this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel, beam } }) => !lintel && !beam && (ns ? z0 === line && z1 === line && along > x0 && along < x1 : x0 === line && x1 === line && along > z0 && along < z1))
+          : undefined;
+      const top = def.window ? WALL.curtain.top : spotY(p.high) + def.h / 2;
+      // one group per stretch of inner wall (it sinks as one), and one per face of the outer walls
+      const gk = `${wall ? this.walls.indexOf(wall) : `outer-${side}${line}`}|${p.high ? 1 : 0}`;
+      const g = groups.get(gk) ?? { wall, top: 0, pieces: [] };
+      g.top = Math.max(g.top, top);
+      g.pieces.push({ p, place: { side, line, along, high: p.high, inner: k === 'inner', bottom: def.window ? wallSpan(room, p.kind, p)?.y0 : undefined } });
+      groups.set(gk, g);
+    }
+    for (const g of groups.values()) {
+      const root = new pc.Entity('house-hung');
+      this.root.addChild(root);
+      this.parts.push(root);
+      const b = new MeshBuilder();
+      const tb = new HouseTexBuilder();
+      const pb = new PicBuilder();
+      const bulbs = new MeshBuilder();
+      let lit: [number, number, number] | undefined;
+      const sink: WallSink = {
+        add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow),
+        tex: (name, hex, p, sc) => tb.box(name, hex, p, sc),
+        pic: (img, p, w, hh, r, n, shape) => pb.add(img, p, w, hh, r, n, shape),
+        bulb: (p, r) => {
+          bulbs.add('sphere', PALETTE.walls.bulb, p, r * 2, 1);
+          lit ??= p;
+        },
+        hands: (p, n, r, len) => {
+          this.clocks.push(this.clockHands(root, p, n, r, len));
+        },
+      };
+      for (const { p, place } of g.pieces) {
+        drawWallPiece(sink, p.kind, [ox, y, oz], place, p.x * 7 + p.z * 13 + (p.high ? 5 : 0), this.photo(p.photo));
+        this.hungAt.push({ key: p.key, e: root });
+      }
+      const list: pc.MeshInstance[] = [];
+      const m = b.build(this.device);
+      if (m) list.push(new pc.MeshInstance(m, vertexColourMaterial()));
+      for (const t of tb.build(this.device)) list.push(new pc.MeshInstance(t.mesh, houseTexMaterial(this.device, t.name)));
+      for (const t of pb.build(this.device)) list.push(new pc.MeshInstance(t.mesh, picMaterial(this.device, t.img)));
+      if (list.length) root.addComponent('render', { meshInstances: list, castShadows: false, receiveShadows: true });
+      const bm = bulbs.build(this.device);
+      if (bm) {
+        const e = new pc.Entity('house-bulbs');
+        e.addComponent('render', { meshInstances: [new pc.MeshInstance(bm, bulbMaterial())], castShadows: false, receiveShadows: false });
+        root.addChild(e);
+        let light: pc.Entity | undefined;
+        if (lit && this.bulbs.filter((q) => q.light).length < 4) {
+          light = new pc.Entity('house-bulbs-light');
+          light.addComponent('light', { type: 'omni', color: color(PALETTE.walls.bulb), intensity: 0, range: 2.4, castShadows: false });
+          light.setPosition(lit[0], lit[1], lit[2]);
+          root.addChild(light);
+        }
+        this.bulbs.push({ e, light });
+      }
+      if (g.wall) (g.wall.hung ??= []).push({ e: root, top: g.top });
+      else this.hung.push(root);
+    }
+  }
+
+  /** #843: which pieces hang where in the room now, and whether each is in sight (tests and the review). */
+  private hungAt: { key: string; e: pc.Entity }[] = [];
+  hungNow(): { key: string; shown: boolean }[] {
+    return this.hungAt.map(({ key, e }) => ({ key, shown: this.root.enabled && e.enabled }));
+  }
+
+  /**
+   * #843: the box (world) round what is drawn on the wall with a piece (its group: the pieces on the same stretch of
+   * wall at the same spot), for tests and the review.
+   */
+  hungBox(key: string): { min: number[]; max: number[] } | undefined {
+    const e = this.hungAt.find((h) => h.key === key)?.e;
+    const mis = e?.render?.meshInstances;
+    if (!mis?.length) return undefined;
+    const box = new pc.BoundingBox();
+    box.copy(mis[0].aabb);
+    for (const mi of mis.slice(1)) box.add(mi.aabb);
+    const lo = box.getMin();
+    const hi = box.getMax();
+    return { min: [lo.x, lo.y, lo.z], max: [hi.x, hi.y, hi.z] };
+  }
+
+  /** #843: a clock's two hands, turning about the middle of its face (`n` the way it looks, `r` its right). */
+  private clockHands(parent: pc.Entity, p: [number, number, number], n: [number, number, number], r: [number, number, number], len: number) {
+    const pivot = new pc.Entity('clock-hands');
+    // its own x along the face's right, y up, z out of the face
+    const m = new pc.Mat4();
+    m.data.set([r[0], r[1], r[2], 0, 0, 1, 0, 0, n[0], n[1], n[2], 0, 0, 0, 0, 1]);
+    parent.addChild(pivot);
+    pivot.setPosition(p[0], p[1], p[2]);
+    pivot.setRotation(new pc.Quat().setFromMat4(m));
+    const hand = (l: number, w: number, z: number) => {
+      const arm = new pc.Entity('clock-hand');
+      const e = new pc.Entity('clock-hand-bar');
+      e.addComponent('render', { type: 'box', material: handMaterial(), castShadows: false, receiveShadows: false });
+      e.setLocalScale(w, l, 0.006);
+      e.setLocalPosition(0, l / 2 - 0.01, z);
+      arm.addChild(e);
+      pivot.addChild(arm);
+      return arm;
+    };
+    return { pivot, hour: hand(len * 0.6, 0.022, 0), minute: hand(len * 0.92, 0.014, 0.004) };
+  }
+
+  /** #843: the clocks keep the garden's time; the string lights glow as the daylight goes. */
+  private tick() {
+    const c = this.sim.clock;
+    if (this.clocks.length && c) {
+      const hr = c.hour();
+      const mn = c.minute();
+      for (const k of this.clocks) {
+        k.hour.setLocalEulerAngles(0, 0, -(((hr % 12) + mn / 60) / 12) * 360);
+        k.minute.setLocalEulerAngles(0, 0, -(mn / 60) * 360);
+      }
+    }
+    if (this.bulbs.length) {
+      const dark = Math.max(0, Math.min(1, 1 - (c?.daylight() ?? 1)));
+      const m = bulbMaterial();
+      const glow = BULBS.day + (BULBS.night - BULBS.day) * dark;
+      if (Math.abs(m.emissiveIntensity - glow) > 0.01) {
+        m.emissiveIntensity = glow;
+        m.update();
+      }
+      for (const b of this.bulbs) {
+        if (!b.light) continue;
+        b.light.enabled = dark > 0.3;
+        b.light.light!.intensity = BULBS.light * dark;
+      }
+    }
+  }
+
+  /** #843: how brightly the string lights' bulbs glow now (tests and the review). */
+  bulbGlow(): number {
+    return bulbMaterial().emissiveIntensity;
+  }
+
+  /** #843: every clock's hands now (degrees clockwise from twelve: hour, minute), for tests and the review. */
+  clockHandsNow(): [number, number][] {
+    return this.clocks.map((k) => [(((-k.hour.getLocalEulerAngles().z % 360) + 360) % 360), (((-k.minute.getLocalEulerAngles().z % 360) + 360) % 360)]);
+  }
+
   /** The floor's top in the world (where Bloombot's feet and the decorations stand). */
   floorY(): number {
     return HOUSE_INSIDE.origin[1] + HOUSE_INSIDE.height + SLAB_TOP;
   }
 
-  private rebuild(decor: Decoration[], key: string) {
+  private rebuild(decor: Decoration[], key: string, hung: WallPiece[] = []) {
     for (const e of this.parts) e.destroy();
+    this.hung = [];
+    this.hungAt = [];
+    this.clocks = [];
+    this.bulbs = [];
     for (const vb of this.buffers) vb.destroy();
     this.parts = [];
     this.buffers = [];
@@ -279,6 +461,7 @@ export class HouseInterior {
       const body = mesh('house-beam', bb.build(this.device), vertexColourMaterial(), bt);
       if (body) this.walls.push({ piece, body, h: HOUSE_INSIDE.wall });
     }
+    this.hang(hung);
     mesh('house-plants', fb.build(this.device), foliageMaterial());
     if (batch?.count) {
       const bounds = new pc.BoundingBox(new pc.Vec3(ox + room / 2, y + 1, oz + room / 2), new pc.Vec3(room / 2 + 1, 2, room / 2 + 1));
@@ -350,4 +533,28 @@ function sinkOf(b: MeshBuilder, t: HouseTexBuilder): HouseSink {
     tri: (hex, a, c, d, n) => b.tri(hex, a, c, d, n),
     tex: (name, hex, p, s) => t.box(name, hex, p, s),
   };
+}
+
+/** #843: the string lights' bulbs: how brightly they glow by day and at night, and their light on the wall at night. */
+export const BULBS = { day: 0.35, night: 2.6, light: 0.9 };
+
+let bulbMat: pc.StandardMaterial | undefined;
+/** #843: the bulbs' material: warm glass that glows brighter as the daylight goes (HouseInterior.tick). */
+export function bulbMaterial(): pc.StandardMaterial {
+  if (bulbMat) return bulbMat;
+  const m = new pc.StandardMaterial();
+  m.diffuse = color(PALETTE.walls.bulb);
+  m.emissive = color(PALETTE.walls.bulb);
+  m.emissiveIntensity = BULBS.day;
+  m.update();
+  return (bulbMat = m);
+}
+
+let handMat: pc.StandardMaterial | undefined;
+function handMaterial(): pc.StandardMaterial {
+  if (handMat) return handMat;
+  const m = new pc.StandardMaterial();
+  m.diffuse = color(PALETTE.walls.clockHand);
+  m.update();
+  return (handMat = m);
 }

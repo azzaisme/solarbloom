@@ -1,6 +1,6 @@
 """Paints the house's tiles with klad brush strokes (JSON lines for `klad apply`), into a 768 x 768 bundle made
 without --wrap, the tile its middle square (see stroke). Light warm greys: the game tints
-them with the palette colour of the piece they lie on. Usage: python paint.py <wood|weave|coir|cloth|tiles|brick|hearth> > ops.jsonl"""
+them with the palette colour of the piece they lie on. Usage: python paint.py <wood|weave|coir|cloth|tiles|brick|hearth|linen> > ops.jsonl"""
 import json, math, random, sys
 
 S = 256
@@ -217,6 +217,24 @@ def hearth():
                 stroke('pencil', R.uniform(1.0, 2.0), '#a69d90', [(px, py), (px + 0.8, py + 0.5)], 0.7)
 
 
-{'wood': wood, 'weave': weave, 'coir': coir, 'cloth': cloth, 'tiles': tiles, 'brick': brick, 'hearth': hearth}[sys.argv[1]]()
+def linen():
+    """#856 (epic #843): the curtains' linen: an even plain weave of slightly uneven threads, both ways, with the odd
+    thicker slub, and a soft light and shade where the cloth hangs in folds (the game tints it the curtains' colour)."""
+    R = random.Random(856)
+    for i in range(16):  # the folds: soft bands down the cloth
+        x = i * S / 16 + R.uniform(-3, 3)
+        stroke('soft', R.uniform(12, 18), R.choice(['#ffffff', '#d9d0c2']), [(x, -20), (x + R.uniform(-2, 2), S + 20)], 0.25)
+    for k in range(S // 3):  # the threads down (warp) and across (weft), every 3 px
+        a = k * 3 + 1
+        stroke('pencil', 1.0, R.choice(['#d4cabb', '#ddd4c6', '#cfc4b3']), [(a + R.uniform(-0.3, 0.3), -4), (a + R.uniform(-0.3, 0.3), S + 4)], 0.75)
+        stroke('pencil', 1.0, R.choice(['#d8cfc0', '#e2dacd', '#cdc2b1']), [(-4, a + R.uniform(-0.3, 0.3)), (S + 4, a + R.uniform(-0.3, 0.3))], 0.75)
+    for _ in range(70):  # slubs: short thick bits of thread
+        x, y = R.uniform(0, S), R.uniform(0, S)
+        l = R.uniform(6, 18)
+        d = (l, 0) if R.random() < 0.5 else (0, l)
+        stroke('pencil', R.uniform(1.4, 2.0), R.choice(['#c7bba8', '#fbf8f2']), [(x, y), (x + d[0], y + d[1])], 0.6)
+
+
+{'wood': wood, 'weave': weave, 'coir': coir, 'cloth': cloth, 'tiles': tiles, 'brick': brick, 'hearth': hearth, 'linen': linen}[sys.argv[1]]()
 for op in out:
     print(json.dumps(op))
