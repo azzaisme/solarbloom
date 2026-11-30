@@ -54,17 +54,18 @@ export function dragCells(shape: DragShape, a: Cell, b: Cell, max = DRAG_MAX): C
 }
 
 /**
- * #918: which way a drag's farm-soil rows run: along its longer side (a run's own way, a patch's long side), along x
- * when it's square or a single press.
+ * #915 (#918): which way each square of a drag runs, for ground with rows (tilled soil). A run follows itself, square
+ * by square (the corner square goes the way the run came in); a filled patch runs along its longer side (a square
+ * patch, along x). One square on its own runs along x.
  */
-export function rowAxis(cells: readonly Cell[]): 'x' | 'z' {
-  if (cells.length < 2) return 'x';
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const c of cells) {
-    x0 = Math.min(x0, c.x);
-    x1 = Math.max(x1, c.x);
-    z0 = Math.min(z0, c.z);
-    z1 = Math.max(z1, c.z);
+export function rowDirs(shape: DragShape, cells: readonly Cell[]): ('x' | 'z')[] {
+  if (!cells.length) return [];
+  if (shape === 'fill') {
+    const xs = cells.map((c) => c.x);
+    const zs = cells.map((c) => c.z);
+    const dir = Math.max(...zs) - Math.min(...zs) > Math.max(...xs) - Math.min(...xs) ? 'z' : 'x';
+    return cells.map(() => dir);
   }
-  return z1 - z0 > x1 - x0 ? 'z' : 'x';
+  const axis = (a: Cell, b: Cell) => (a.x === b.x && a.z !== b.z ? 'z' : 'x');
+  return cells.map((c, i) => (i > 0 ? axis(cells[i - 1], c) : i + 1 < cells.length ? axis(c, cells[i + 1]) : 'x'));
 }

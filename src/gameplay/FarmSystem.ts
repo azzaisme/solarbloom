@@ -73,6 +73,8 @@ export class FarmSystem {
       if (m.roofId !== GROUND) return;
       for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) this.soilGone(m.x + dx, m.z + dz);
     });
+    // #918: a soil square lifted, or laid over with ground that isn't soil, gives back what grew in it
+    sim.bus.on('ground.soilGone', ({ x, z }) => this.soilGone(x, z));
     // E21.10's caches: whoever opens them emits this (nothing on integration opens a cache yet)
     sim.bus.on('cache.opened', (e) => this.onCache(e.x, e.z));
     // exploring today: a journal page post is found once, like a cache, and holds its region's packet (or Seeds)

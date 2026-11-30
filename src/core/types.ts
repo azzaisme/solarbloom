@@ -635,8 +635,18 @@ export interface GameState {
    * and absent when nothing is laid, so no save version change.
    */
   laid?: Record<string, string[]>;
-  /** #918: laid squares (`x,z`, sorted) whose rows run along z; the rest run along x */
+  /**
+   * #915 (#918): laid squares whose rows run along z (sorted `x,z`). Every other laid square runs along x, so only the
+   * turned ones are kept. Optional, so no save version change.
+   */
   laidDir?: string[];
+  /**
+   * #915 (#925): laid squares that were never paid for (sorted `x,z`): an old save's footpaths and grass, from before
+   * laying cost anything. Lifting or laying over one gives nothing back. Optional, so no save version change.
+   */
+  laidFree?: string[];
+  /** #915: ground styles opened in this garden and not laid yet, marked New in the build menu (style ids). */
+  groundNew?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**

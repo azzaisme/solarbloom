@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
-import { rowAxis } from '../src/core/BuildShape';
+import { rowDirs } from '../src/core/BuildShape';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { MachineData } from '../src/core/types';
 import { CROPS, PLANTER, type CropId } from '../src/data/crops';
@@ -309,15 +309,15 @@ function planterOn(sim: Sim, x: number, z: number) {
 }
 
 describe('#918: tilled rows follow the drag', () => {
-  it('a drag’s rows run along its longer side: a run its own way, a patch its long side, a single press along x', () => {
+  it('a drag’s rows run its own way, square by square; a patch along its long side; a single press along x', () => {
     const line = (n: number, dx: number, dz: number) => Array.from({ length: n }, (_, i) => ({ x: 5 + i * dx, z: 9 + i * dz }));
-    expect(rowAxis(line(1, 0, 0))).toBe('x');
-    expect(rowAxis(line(6, 1, 0))).toBe('x');
-    expect(rowAxis(line(6, 0, 1))).toBe('z');
+    expect(rowDirs('line', line(1, 0, 0))).toEqual(['x']);
+    expect(rowDirs('line', line(4, 1, 0))).toEqual(['x', 'x', 'x', 'x']);
+    expect(rowDirs('line', line(4, 0, 1))).toEqual(['z', 'z', 'z', 'z']);
     const patch = (w: number, d: number) => Array.from({ length: w * d }, (_, i) => ({ x: i % w, z: Math.floor(i / w) }));
-    expect(rowAxis(patch(3, 7))).toBe('z');
-    expect(rowAxis(patch(7, 3))).toBe('x');
-    expect(rowAxis(patch(4, 4))).toBe('x');
+    expect(new Set(rowDirs('fill', patch(3, 7)))).toEqual(new Set(['z']));
+    expect(new Set(rowDirs('fill', patch(7, 3)))).toEqual(new Set(['x']));
+    expect(new Set(rowDirs('fill', patch(4, 4)))).toEqual(new Set(['x']));
   });
 
   it('each square keeps its way through save and load; lifting forgets it', () => {
