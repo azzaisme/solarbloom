@@ -1,3 +1,4 @@
+import { LAY_COST } from './ground';
 /**
  * #920 (epic #914): edging, laid along the edges of squares in brick, timber or stone, one or two courses high. A
  * patch edged all round and filled with farm soil reads as a raised bed of any shape (the Planter stays as it is).
@@ -48,12 +49,13 @@ export const EDGING_LOOK: Record<EdgingMaterial, EdgingLook> = {
 
 /**
  * What edging costs (owner, 30 Nov 2026): its own material, not Scrap. Brick takes Clay, timber takes Timber and
- * stone takes Stone, one for every `per` lengths of edge in every course; it is given back when picked up.
+ * stone takes Stone, one for every `per` lengths of edge in every course; it is given back when picked up. The rates
+ * are #925's (data/ground LAY_COST), the same as laying ground in that material.
  */
 export const EDGING_COST: Record<EdgingMaterial, { item: 'clay' | 'timber' | 'stone'; per: number }> = {
-  brick: { item: 'clay', per: 4 },
-  timber: { item: 'timber', per: 4 },
-  stone: { item: 'stone', per: 4 },
+  brick: LAY_COST.clay,
+  timber: LAY_COST.timber,
+  stone: LAY_COST.stone,
 };
 
 /**
