@@ -123,10 +123,15 @@ describe('#925: dig spots', () => {
     expect(got).toBeGreaterThanOrEqual(5 * DIG.units);
   });
 
-  it('a dug-out spot saves and loads, and keeps filling', () => {
+  it('a spot under the fog waits to be dug', () => {
     const sim = fresh();
-    const p = spot('dg-quarry1');
-    sim.salvage.salvage(p.id);
+    expect(sim.salvage.problem('dg-quarry1')).toMatch(/fog/);
+  });
+
+  it('a dug spot saves and loads', () => {
+    const sim = fresh();
+    const p = spot('dg-sand3');
+    expect(sim.salvage.salvage(p.id)).toBe(DIG.perTake);
     const back = new Sim(saver.deserialize(saver.serialize(sim.state))!);
     expect(back.salvage.left(p.id)).toBe(DIG.units - DIG.perTake);
     expect(back.grid.get(GROUND, p.x, p.z)!.blocked).toBe(true);
