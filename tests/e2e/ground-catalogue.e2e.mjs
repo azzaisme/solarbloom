@@ -93,17 +93,22 @@ const home = await run(() => {
     g.sim.grid.touch(t);
   }
   g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+  // open lawn the ground can go on (the park's own lawns are small pockets, so the block may reach just past it)
   const open = (x, z) => {
     const t = g.sim.grid.get('g', x, z);
-    return !!t && !t.blocked && !t.occupantId && !t.ramp && (t.feature ?? 'lawn') === 'lawn' && !g.cozy.plotUnder('g', x, z, 1) && !g.sim.paths.layProblem('garden-slabs', 'g', x, z);
+    return !!t && !t.occupantId && (t.feature ?? 'lawn') === 'lawn' && !g.cozy.plotUnder('g', x, z, 1) && !g.sim.paths.layProblem('garden-slabs', 'g', x, z);
   };
   let best;
-  for (let z = 0; z < 30 && !best; z++)
-    for (let x = -4; x < 30 && !best; x++) {
+  for (let z = -10; z < 30 && !best; z++)
+    for (let x = -10; x < 30 && !best; x++) {
       let ok = true;
       for (let dz = 0; dz < 3 && ok; dz++) for (let dx = 0; dx < 6 && ok; dx++) ok = open(x + dx, z + dz);
       if (ok) best = { x, z };
     }
+  if (best) for (let dz = -2; dz < 6; dz++) for (let dx = -2; dx < 8; dx++) {
+    const t = g.sim.grid.get('g', best.x + dx, best.z + dz);
+    if (t && !t.blocked && t.feature !== 'water') { t.ground = 'restored'; t.pollution = 0; t.bloom = Math.max(1, t.bloom); g.sim.grid.touch(t); }
+  }
   if (!best) return null;
   g.bot.teleport('g', best.x + 3, best.z + 4);
   g.bot.pose.facing = Math.PI / 2;
