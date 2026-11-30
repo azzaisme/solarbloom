@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
 import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 import { DEFAULT_STYLE, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
 import { pavingOverlayLift, RESTORED_PATH_LIFT } from '../src/rendering/PavingSurface';
@@ -526,8 +526,10 @@ describe('inner-corner fills shade between both arms (#916 review)', () => {
 describe('texture memory (#916 review)', () => {
   const MiB = 1024 * 1024;
 
-  it('every ground array at its cap stays within the 56 MiB budget', () => {
-    expect(SURFACE_MEMORY_BUDGET).toBe(56 * MiB);
+  it('every ground array at its cap stays within the 68 MiB budget', () => {
+    expect(SURFACE_MEMORY_BUDGET).toBe(68 * MiB);
+    // sand, soil and grass fit 4 styles of 5 looks, each look with its own normal map
+    for (const t of ['sand', 'soil', 'grass'] as const) expect([SURFACE_ARRAY_CAP.colour[t], SURFACE_ARRAY_CAP.normal[t]]).toEqual([20, 20]);
     expect(surfaceMemoryWorstCase()).toBeLessThanOrEqual(SURFACE_MEMORY_BUDGET);
     // paving colour is the big one: 28 looks of 512², with mips
     expect(SURFACE_ARRAY_CAP.colour.paving).toBe(28);
@@ -535,7 +537,13 @@ describe('texture memory (#916 review)', () => {
 
   it('a big catalogue (40 paving styles of 4 looks, as #923 brings) never takes more layers than the cap', () => {
     const many: SurfaceStyle[] = Array.from({ length: 40 }, (_, i) => ({ ...groundStyle('cobbles'), id: `test-many-${i}`, textures: ['a/0.png', 'a/1.png', 'a/2.png', 'a/3.png'] }));
-    for (const s of many) for (let x = 0; x < 12; x++) for (let z = 0; z < 4; z++) expect(surfaceLayer(s, x, z)).toBeLessThan(SURFACE_ARRAY_CAP.colour.paving);
+    for (const s of many)
+      for (let x = 0; x < 12; x++)
+        for (let z = 0; z < 4; z++) {
+          // a layer of the array, or (past the cap) the style's flat colour
+          const l = surfaceLayer(s, x, z);
+          expect(l < SURFACE_ARRAY_CAP.colour.paving || isSurfaceFlat(l)).toBe(true);
+        }
     expect(surfaceLayersUsed().paving.colour).toBeLessThanOrEqual(SURFACE_ARRAY_CAP.colour.paving);
   });
 
@@ -549,8 +557,8 @@ describe('texture memory (#916 review)', () => {
       expect(new Set(layers).size).toBe(cap);
       // a chunk draws the first half
       holdSurfaceLayers('chunk:test', new Map([['soil', new Set(layers.slice(0, cap / 2))]]));
-      // every look was just asked for, so none can go yet: a new style shows the type's first layer for now
-      expect(surfaceLayer(soil(100), 0, 0)).toBe(0);
+      // every look was just asked for, so none can go yet: a new style draws flat in its map colour for now
+      expect(isSurfaceFlat(surfaceLayer(soil(100), 0, 0))).toBe(true);
       expect(surfaceLookLayer(soil(100), 0)).toBeUndefined();
       now += 60_000;
       const fresh = surfaceLayer(soil(101), 0, 0);
@@ -561,6 +569,87 @@ describe('texture memory (#916 review)', () => {
       now += 60_000;
       for (let i = 200; i < 200 + cap; i++) surfaceLayer(soil(i), 0, 0);
       expect(surfaceLookLayer(soil(0), 0)).toBeUndefined();
+    } finally {
+      setSurfaceClock(() => performance.now());
+    }
+  });
+
+  it('40 paving looks held at once: the first 28 get their own layers, the rest draw flat in their map colour, never another style’s look', () => {
+    let now = 5e9;
+    setSurfaceClock(() => now);
+    try {
+      const cap = SURFACE_ARRAY_CAP.colour.paving;
+      const hex = (i: number) => `#${(0x203040 + i * 0x030201).toString(16).padStart(6, '0')}`;
+      const big: SurfaceStyle[] = Array.from({ length: 40 }, (_, i) => ({ ...PAVE, id: `test-held-${i}`, textures: ['a/0.png'], mapColour: hex(i) }));
+      // a town with all 40 in view: each chunk asks for its looks, then holds them
+      const layers = big.map((s) => surfaceLayer(s, 0, 0));
+      holdSurfaceLayers('chunk:town', new Map([['paving', new Set(layers)]]));
+      const real = layers.filter((l) => !isSurfaceFlat(l));
+      const flat = layers.filter(isSurfaceFlat);
+      expect(real.length).toBe(cap);
+      expect(new Set(real).size).toBe(cap); // no two styles share a look
+      expect(real.every((l) => l >= 0 && l < cap)).toBe(true);
+      expect(flat.length).toBe(40 - cap);
+      expect(new Set(flat).size).toBe(flat.length); // each flat style its own colour
+      expect(flat.every((l) => l >= SURFACE_FLAT)).toBe(true);
+      // asked again (a rebuild), nothing changes and nothing throws
+      expect(big.map((s) => surfaceLayer(s, 0, 0))).toEqual(layers);
+      // nothing to spare while the town holds them all
+      now += 60_000;
+      expect(surfaceRoomForFlat('paving')).toBe(false);
+      // the town is left: the flat styles can take layers on the next rebuild
+      holdSurfaceLayers('chunk:town', undefined);
+      expect(surfaceRoomForFlat('paving')).toBe(true);
+      const late = big[39];
+      const l = surfaceLayer(late, 0, 0);
+      expect(isSurfaceFlat(l)).toBe(false);
+      expect(surfaceLookLayer(late, 0)).toBe(l);
+    } finally {
+      setSurfaceClock(() => performance.now());
+    }
+  });
+
+  it('4 sand styles of 5 looks in view each show the right look on every square; a 5th draws flat in its map colour', () => {
+    let now = 9e9;
+    setSurfaceClock(() => now);
+    try {
+      const files = groundStyle('cobbles').textures;
+      const sand = (i: number): SurfaceStyle => ({ ...SAND, id: `test-sand5-${i}`, textures: [0, 1, 2, 3, 4].map((v) => files[v % files.length]), mapColour: `#c0b0${(0x80 + i).toString(16)}` });
+      const styles = [0, 1, 2, 3, 4].map(sand);
+      expect(styleTextureUrls(styles[0]).length).toBe(5);
+      const held = new Set<number>();
+      const seen = new Map<string, Map<number, number>>();
+      for (const s of styles) {
+        const looks = new Map<number, number>();
+        for (let x = 0; x < 16; x++)
+          for (let z = 0; z < 16; z++) {
+            const l = surfaceLayer(s, x, z);
+            held.add(l);
+            const v = variantAt(s as never, x, z) % 5;
+            if (looks.has(v)) expect(looks.get(v)).toBe(l); // a look keeps its layer
+            looks.set(v, l);
+          }
+        seen.set(s.id, looks);
+      }
+      holdSurfaceLayers('chunk:sand5', new Map([['sand', held]]));
+      // the first four: 5 different looks each, each its own layer, no layer shared between styles
+      const all: number[] = [];
+      for (const s of styles.slice(0, 4)) {
+        const looks = seen.get(s.id)!;
+        expect(looks.size).toBe(5);
+        for (const [v, l] of looks) {
+          expect(isSurfaceFlat(l)).toBe(false);
+          expect(surfaceLookLayer(s, v)).toBe(l);
+          all.push(l);
+        }
+      }
+      expect(new Set(all).size).toBe(20);
+      // the fifth: flat on every square, never one of the others' looks or its own look 0 everywhere
+      const fifth = [...seen.get(styles[4].id)!.values()];
+      expect(new Set(fifth).size).toBe(1);
+      expect(isSurfaceFlat(fifth[0])).toBe(true);
+      expect(surfaceLookLayer(styles[4], 0)).toBeUndefined();
+      holdSurfaceLayers('chunk:sand5', undefined);
     } finally {
       setSurfaceClock(() => performance.now());
     }

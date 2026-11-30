@@ -696,22 +696,34 @@ function jointsIn(s: SurfaceStyle, x: number, z: number): XZ[] {
  * placement preview) asks for it; a built chunk holds the layers it drew (`holdSurfaceLayers`) and lets them go when
  * it is rebuilt or dropped. An array grows `ARRAY_STEP` layers at a time up to its cap (`SURFACE_ARRAY_CAP`; all caps
  * together stay within `SURFACE_MEMORY_BUDGET`), copying the layers it has on the GPU. When it is full, a new look
- * takes the layer of the look least lately used that nothing holds; if every layer is held, a style shows its first
- * look on every square, and past that the type's first layer. Each layer is uploaded on its own (texSubImage3D), a
+ * takes the layer of the look least lately used that nothing holds. A style takes layers for all its looks at once; if
+ * they don't fit (every other layer held), the style draws flat in its map colour (a layer number from
+ * `SURFACE_FLAT` up picks a colour from a small table, not the array), so a look is never shown as another style's.
+ * Chunks drawn flat are rebuilt once a layer can be had (`surfaceRoomForFlat`). Each layer is uploaded on its own (texSubImage3D), a
  * flat map colour until its PNG is decoded, and its decoded pixels are let go once they are on the GPU.
  */
 const COLOUR_SIZE: Record<SurfaceType, number> = { paving: 512, sand: 256, soil: 256, grass: 256 };
 const NORMAL_SIZE: Record<SurfaceType, number> = { paving: 256, sand: 128, soil: 128, grass: 128 };
-/** Most layers each array may hold (paving: 28 looks, about 9 styles of 3 looks on screen at once). */
+/**
+ * Most layers each array may hold. Paving: 28 looks, 7 to 9 styles of 3 or 4 looks on screen at once. Sand, soil and
+ * grass: 20, 4 styles of 5 looks (each with its own normal map).
+ */
 export const SURFACE_ARRAY_CAP: { colour: Record<SurfaceType, number>; normal: Record<SurfaceType, number> } = {
-  colour: { paving: 28, sand: 8, soil: 8, grass: 8 },
-  normal: { paving: 16, sand: 8, soil: 8, grass: 8 },
+  colour: { paving: 28, sand: 20, soil: 20, grass: 20 },
+  normal: { paving: 16, sand: 20, soil: 20, grass: 20 },
 };
-/** What every ground texture array together may take on the GPU, at most. */
-export const SURFACE_MEMORY_BUDGET = 56 * 1024 * 1024;
+/** What every ground texture array together may take on the GPU, at most (all at their caps: about 67.7 MiB). */
+export const SURFACE_MEMORY_BUDGET = 68 * 1024 * 1024;
 const ARRAY_STEP = 4;
 /** The shader's colour → normal table size (no cap is above it). */
 const ARRAY_MAX = 64;
+/**
+ * Layer numbers from here (16 of them) are not array layers but flat colours: a style's map colour, for a style
+ * that found every layer of its type's array held.
+ */
+export const SURFACE_FLAT = ARRAY_MAX;
+/** Flat colours at once per type (each a uniform vec3: kept small, the fragment shader has few uniforms to spare). */
+const FLAT_SLOTS = 16;
 /** A layer used this lately is never given to another look (a chunk being built may not have held it yet). */
 const HOLD_MS = 10_000;
 /** a normal map's "straight up" (0, 0, 1), as stored: rgb 128, 128, 255 */
@@ -740,6 +752,16 @@ export function setSurfaceClock(f: () => number) {
 
 /** a colour as `#rrggbb` (from the palette or the catalogue) or as rgb bytes */
 type Rgb = string | readonly [number, number, number];
+/** A `#rrggbb` colour in linear rgb (what an sRGB texture sample gives). */
+function linearRgb(c: string): [number, number, number] {
+  const v = parseInt(c.slice(1, 7), 16);
+  const lin = (u: number) => {
+    const x = u / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  return [lin((v >> 16) & 255), lin((v >> 8) & 255), lin(v & 255)];
+}
+
 /** A layer of one colour: a look's stand-in until its PNG is decoded (made when uploaded, not kept). */
 function flat(c: Rgb, size: number): Uint8Array {
   const v = typeof c === 'string' ? parseInt(c.slice(1, 7), 16) : (c[0] << 16) | (c[1] << 8) | c[2];
@@ -839,6 +861,23 @@ class TexArray {
   }
   slot(i: number): Slot | undefined {
     return this.slots[i];
+  }
+  /** The layer `key` already has (touched), if any; takes none. */
+  peek(key: string): number | undefined {
+    const i = this.byKey.get(key);
+    if (i !== undefined) this.slots[i]!.touched = clock();
+    return i;
+  }
+  /** How many new looks could get a layer now (free, never made yet, or held by nothing and not lately used). */
+  available(): number {
+    const now = clock();
+    let n = this.cap - this.slots.length;
+    for (const s of this.slots) if (!s || (s.holders === 0 && s.users === 0 && now - s.touched >= HOLD_MS)) n++;
+    return n;
+  }
+  /** Whether a new look could get a layer now. */
+  room(): boolean {
+    return this.available() > 0;
   }
 
   /** The layer for `key` (a file at `url`, `hex` until it decodes): its own, a free one, or one nothing holds; -1 if none. */
@@ -1039,6 +1078,11 @@ class SurfaceArrays {
   readonly colour: TexArray;
   readonly normal: TexArray;
   readonly table = new Float32Array(ARRAY_MAX).fill(-1);
+  /** flat colours (linear rgb) for styles that found the array full, by style id */
+  readonly flat = new Float32Array(FLAT_SLOTS * 3);
+  private flatOf = new Map<string, { i: number; touched: number }>();
+  /** styles drawn flat that would take a layer when one frees */
+  readonly waiting = new Set<string>();
   private mats = new Set<pc.StandardMaterial>();
 
   constructor(readonly type: SurfaceType) {
@@ -1056,15 +1100,45 @@ class SurfaceArrays {
     for (const m of this.mats) m.setParameter('gs_nmap[0]', this.table);
   }
 
-  /** The colour layer of a style's look `variant` (with its normal layer, for a style with relief). */
-  layer(s: SurfaceStyle, variant: number): number {
-    let i = this.colour.layer(`${s.id}#${variant}`, styleTextureUrls(s)[variant], styleColour(s));
-    if (i < 0 && variant > 0) {
-      // full of looks in use: the style's first look on every square
-      i = this.colour.layer(`${s.id}#0`, styleTextureUrls(s)[0], styleColour(s));
-      variant = 0;
+  /** The flat-colour layer number of a style (its map colour); a full table gives the least lately used slot. */
+  flatLayer(s: SurfaceStyle): number {
+    const now = clock();
+    this.waiting.add(s.id);
+    const have = this.flatOf.get(s.id);
+    if (have) {
+      have.touched = now;
+      return SURFACE_FLAT + have.i;
     }
-    if (i < 0) return 0; // more styles on screen than layers: the type's first layer
+    let i = this.flatOf.size;
+    if (i >= FLAT_SLOTS) {
+      let old: string | undefined;
+      for (const [id, f] of this.flatOf) if (!old || f.touched < this.flatOf.get(old)!.touched) old = id;
+      i = this.flatOf.get(old!)!.i;
+      this.flatOf.delete(old!);
+    }
+    this.flatOf.set(s.id, { i, touched: now });
+    const [r, g, b] = linearRgb(styleColour(s));
+    this.flat.set([r, g, b], i * 3);
+    for (const m of this.mats) m.setParameter('gs_flat[0]', this.flat);
+    return SURFACE_FLAT + i;
+  }
+
+  /**
+   * The colour layer of a style's look `variant` of `looks` (with its normal layer, for a style with relief). A style
+   * takes layers for all its looks at once or none: if the array can't fit the ones it lacks, every square of it draws
+   * flat in its map colour (never one look on every square, never another style's look).
+   */
+  layer(s: SurfaceStyle, variant: number, looks: number): number {
+    const urls = styleTextureUrls(s);
+    const key = (v: number) => `${s.id}#${v}`;
+    let lacking = 0;
+    // touch the looks it has (so none of them is taken for the rest), count the ones it lacks
+    for (let v = 0; v < looks; v++) if (this.colour.peek(key(v)) === undefined) lacking++;
+    if (lacking > this.colour.available()) return this.flatLayer(s);
+    for (let v = 0; v < looks; v++) if (v !== variant) this.colour.layer(key(v), urls[v], styleColour(s));
+    const i = this.colour.layer(key(variant), urls[variant], styleColour(s));
+    if (i < 0) return this.flatLayer(s);
+    this.waiting.delete(s.id);
     const nUrl = styleNormalUrl(s, variant);
     if (nUrl && this.table[i] < 0) {
       const n = this.normal.layer(nUrl, nUrl, FLAT_NORMAL);
@@ -1080,6 +1154,7 @@ class SurfaceArrays {
   attach(device: pc.GraphicsDevice, m: pc.StandardMaterial) {
     this.mats.add(m);
     m.setParameter('gs_nmap[0]', this.table);
+    m.setParameter('gs_flat[0]', this.flat);
     this.colour.attach(device, m);
     this.normal.attach(device, m);
   }
@@ -1098,7 +1173,7 @@ export const SURFACE_FILES: readonly string[] = Object.keys(FILES).map(tail);
 /** The layer a style shows on a cell: its look there (`variantAt`, data/ground) in the type's array. */
 export function surfaceLayer(s: SurfaceStyle, x: number, z: number): number {
   const n = Math.max(1, Math.min(s.textures.length, styleTextureUrls(s).length));
-  return arrayOf(s.type).layer(s, variantAt(s as GroundStyle, x, z) % n);
+  return arrayOf(s.type).layer(s, variantAt(s as GroundStyle, x, z) % n, n);
 }
 
 /** Layers a mesh draws, by type (what a holder holds). */
@@ -1116,6 +1191,14 @@ export function holdSurfaceLayers(holder: string, layers: SurfaceHeld | undefine
   if (layers?.size) HELD.set(holder, layers);
   else HELD.delete(holder);
 }
+
+/** Whether a style drawn flat (or with one look) could now get its own layers: chunks drawn so should be rebuilt. */
+export function surfaceRoomForFlat(type?: SurfaceType): boolean {
+  for (const [t, a] of ARRAYS) if ((!type || t === type) && a.waiting.size && a.colour.room()) return true;
+  return false;
+}
+/** Whether a layer number is a flat colour (no texture). */
+export const isSurfaceFlat = (l: number) => l >= SURFACE_FLAT && l < SURFACE_FLAT + FLAT_SLOTS;
 
 /** Layers in use per type, colour and normal, and the GPU bytes now (the perf notes read it). */
 export function surfaceLayersUsed(): Record<string, { colour: number; normal: number; bytes: number }> {
@@ -1148,6 +1231,7 @@ export function surfaceLookLayer(s: SurfaceStyle, variant: number): number | und
  */
 const SURFACE_DIFFUSE_PS = /* glsl */ `
 uniform highp sampler2DArray gs_array;
+uniform vec3 gs_flat[FLAT_SLOTS];
 uniform vec4 gs_edge; // band (m), wobble (m per unit of brightness)
 const vec3 GS_LUM = vec3(0.3, 0.55, 0.15);
 vec2 gsUv;
@@ -1161,6 +1245,8 @@ float gsWx0;
 float gsWx1;
 float gsWz;
 vec3 gsTex(float l) {
+	// a flat colour (a style that found the array full) or a look in the array
+	if (l > FLAT_HALF) return gs_flat[int(l - FLAT_AT)];
 	return textureGrad(gs_array, vec3(gsUv, l), gsGx, gsGy).rgb;
 }
 // the weight toward q, from p's side, d metres from the edge (antisymmetric: a half on the edge from either side)
@@ -1235,6 +1321,9 @@ void getAlbedo() {
 	dAlbedo = gsMix(a, b, c, d) * vUv1.y GS_TINT;
 }
 `
+  .replaceAll('FLAT_SLOTS', String(FLAT_SLOTS))
+  .replaceAll('FLAT_HALF', (SURFACE_FLAT - 0.5).toFixed(1))
+  .replaceAll('FLAT_AT', SURFACE_FLAT.toFixed(1))
   .replaceAll('FILL_HALF', (SURFACE_FILL - 0.5).toFixed(1))
   .replaceAll('FILL_AT', SURFACE_FILL.toFixed(1))
   .replaceAll('NONE_HALF', (SURFACE_NONE - 0.5).toFixed(1))
@@ -1266,7 +1355,7 @@ const SURFACE_NORMAL_PS = /* glsl */ `
 uniform highp sampler2DArray gs_nrm;
 uniform float gs_nmap[${ARRAY_MAX}];
 vec3 gsNormal(float layer) {
-	if (layer < 0.0) return vec3(0.0, 0.0, 1.0);
+	if (layer < 0.0 || layer >= ${SURFACE_FLAT.toFixed(1)}) return vec3(0.0, 0.0, 1.0);
 	float v = gs_nmap[int(layer)];
 	if (v < 0.0) return vec3(0.0, 0.0, 1.0);
 	vec3 n = textureGrad(gs_nrm, vec3(gsUv, floor(v)), gsGx, gsGy).xyz * 2.0 - 1.0;

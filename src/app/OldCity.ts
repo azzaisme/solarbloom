@@ -20,7 +20,7 @@ import { extraHtml } from '../ui/ExtrasPanel';
 import type { TileData } from '../core/types';
 import { flyUp, fountainHtml, houseHtml, OldCityPanel, SpeechBubble, storageAct, storageHtml, tradeHtml } from '../ui/OldCityPanel';
 import { PARK } from '../core/Areas';
-import { setPieceAt } from '../core/OldCityLayout';
+import { pileById, setPieceAt } from '../core/OldCityLayout';
 import { MOVE_LEVELS } from '../data/moveSpots';
 import { MoveSpots, type MoveTrip } from '../gameplay/MoveSpots';
 
@@ -379,7 +379,10 @@ export class OldCityController {
       this.host.hud.showFail(why, sc.x, sc.y);
       return;
     }
-    this.startHold('salvage', this.sim.upgrades.salvageHold, () => this.sim.salvage.salvage(id), viaClick);
+    const done = () => this.sim.salvage.salvage(id);
+    // #925: a dig spot is dug (Stone, Sand), a pile rummaged through
+    if (pileById(id)?.dig) this.startHold('dig', this.sim.upgrades.salvageHold, done, viaClick);
+    else this.startHold('salvage', this.sim.upgrades.salvageHold, done, viaClick);
   }
 
   /** E23.5.2: a planter: harvest a ripe bed straight away, otherwise open its panel (plant, feed, extras). */

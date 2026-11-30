@@ -3147,7 +3147,7 @@ export class Game {
     if (!hs.hasInside() && this.atHouse(f) && !s.clock.canSleep()) out.push({ kind: 'door', id: 'house:radio', verb: 'Listen to', name: 'the radio', distance: fd, at: front, run: () => this.listenToRadio() });
     if (!hs.hasInside() && this.atHouse(f) && s.clock.canSleep()) out.push({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', distance: fd, at: front, run: () => this.sleep() });
     const pile = s.salvage.pileAt(f.x, f.z);
-    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
+    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
     if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
     const page = s.journal.pageAt(f.x, f.z);
@@ -3349,7 +3349,7 @@ export class Game {
         else if (name === 'deliver') this.sfx.coin();
         else if (name === 'pry' || name === 'prune') this.sfx.stage('crack');
         // a sound per material
-        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
+        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', stone: 'thud', sand: 'rustle', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
         else this.sfx.click();
       },
       vista: (x: number, z: number, secs: number, done: (seen: string[]) => void) => this.vista(x, z, secs, done),
@@ -4712,12 +4712,18 @@ export class Game {
     const bad: TileData[] = [];
     let why: string | undefined;
     let budget = this.dragBudget(d.tool);
+    // #925: laid ground is planned over the whole run as letting go lays it (a swap's refund pays toward it), so the
+    // preview and what goes down agree: each square's other rules first, then the cost square by square
+    const laid = laidTool(d.tool) ? laidOf(d.tool) : undefined;
+    const costed = laid !== undefined && !!this.sim.groundCost.ofStyle(laid);
+    const fine: TileData[] = [];
     for (const c of d.cells) {
       const t = this.sim.grid.get(d.roofId, c.x, c.z);
       if (!t) continue;
-      const r = this.dragCheck(d.tool, d.roofId, c.x, c.z);
+      const r = costed ? this.sim.groundCost.withoutCost(() => this.dragCheck(d.tool, d.roofId, c.x, c.z)) : this.dragCheck(d.tool, d.roofId, c.x, c.z);
       if (r === 'skip') continue;
-      if (r === undefined && budget > 0) {
+      if (r === undefined && costed) fine.push(t);
+      else if (r === undefined && budget > 0) {
         budget--;
         ok.push(t);
       } else {
@@ -4725,6 +4731,15 @@ export class Game {
         why ??= r ?? this.dragShort(d.tool);
       }
     }
+    const plan = costed ? this.sim.groundCost.planDrag(laid!, fine) : undefined;
+    if (plan)
+      fine.forEach((t, i) => {
+        if (plan.ok[i]) ok.push(t);
+        else {
+          bad.push(t);
+          why ??= this.dragShort(d.tool);
+        }
+      });
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
     // (#916: ground in hand shows the joined-up surface it would make instead)
@@ -4740,7 +4755,9 @@ export class Game {
     const what = removing ? 'to lift' : 'to lay';
     const count = `${n} square${n === 1 ? '' : 's'} ${what}`;
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
-    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    // #925: what the squares that go down cost before letting go, and how many of them it runs to when short
+    const cost = !removing && plan?.text ? ` <small>${plan.text}</small>` : '';
+    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${cost}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
   }
 
@@ -4757,13 +4774,17 @@ export class Game {
     return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? laidName(laidOf(tool)) : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
-  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free. */
+  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free (#925: laid ground is planned square by square: GroundCost.planDrag). */
   private dragBudget(tool: Tool): number {
     return tool === 'pipe' ? this.sim.inventory.available('pipe') : Infinity;
   }
 
   /** What to say for the squares a drag can't pay for. */
   private dragShort(tool: Tool): string {
+    if (laidTool(tool)) {
+      const c = this.sim.groundCost.ofStyle(laidOf(tool)); // #925: laid ground costs its material
+      if (c) return `not enough ${MATERIALS[c.item].name}`;
+    }
     return tool === 'pipe' ? 'not enough Pipes (the workbench makes them)' : 'it doesn’t fit';
   }
 
