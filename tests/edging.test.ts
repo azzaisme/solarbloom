@@ -152,7 +152,7 @@ describe('laying and picking up edging (#920)', () => {
     expect(Edging.paidFor('stone', 9)).toBe(3);
   });
 
-  it('stone edging is paid in Stone by the shared rule, and never draws on an old save's free ground', () => {
+  it("stone edging is paid in Stone by the shared rule, and never draws on an old save's free ground", () => {
     const { sim, at } = park();
     // an old save's free paving, counted in Stone: edging Stone is a count of its own
     sim.state.groundFree = { stone: 12 };
