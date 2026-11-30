@@ -692,7 +692,9 @@ export function paving(c: DressCtx, t: TileData, alive: boolean, x: number, z: n
     slab(c, pick(alive ? PAVE_ALIVE : PAVE_DEAD, t.variant), [x, h, z], [1, 0.16, 1]);
     return;
   }
-  slab(c, PALETTE.grout[alive ? 0 : 1], [x, h - 0.01, z], [1, 0.16, 1]);
+  // #916: restored paving no longer sits on a full-size grout slab that framed every square (it draws through
+  // GroundSurface; this is its fallback): its slabs lie on a slab of their own stone. Dead slabs keep their dirt.
+  slab(c, alive ? pick(PAVE_ALIVE, t.variant) : PALETTE.grout[1], [x, h - 0.01, z], [1, 0.16, 1]);
   const layout = Math.floor(hash01(t.x, t.z, 3) * PAVING_LAYOUTS);
   const rot = Math.floor(hash01(t.x, t.z, 5) * 4) * (Math.PI / 2);
   c.b.addGeo(pavingGeo(layout, t.variant + Math.floor(hash01(t.x, t.z, 7) * 4), alive || swept, alive ? PAVE_ALIVE : swept ? PALETTE.paveSwept : PAVE_DEAD, c.lod === 2 ? 1 : 0), x, top, z, rot, 1);

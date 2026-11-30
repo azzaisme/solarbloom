@@ -95,7 +95,7 @@ export const normalFor = (style: GroundStyle, n: number): string | undefined => 
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: groundTextures('park-lawn', 5), scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
@@ -110,6 +110,17 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'wildflower-meadow', type: 'grass', name: 'Wildflower meadow', textures: groundTextures('wildflower-meadow', 5), scale: 4, edge: 'soft', mapColour: '#8f9f5c', unlock: { keeper: 'observatory', step: 'settled' } },
   { id: 'striped-lawn', type: 'grass', name: 'Striped lawn', textures: groundTextures('striped-lawn', 5), normals: groundNormals('striped-lawn'), bump: 0.3, scale: 4, edge: 'soft', mapColour: '#7cb05e', unlock: { keeper: 'spireHeights', step: 'request2' } },
   { id: 'thyme-lawn', type: 'grass', name: 'Thyme lawn', textures: groundTextures('thyme-lawn', 5), scale: 4, edge: 'soft', mapColour: '#7d9668', unlock: { keeper: 'spireHeights', step: 'settled' } },
+  // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
+  // restored, and restoring it unlocks that style.
+  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', unlock: { restore: 'glasshouse' } },
+  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', unlock: { restore: 'spireHeights' } },
+  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', unlock: { restore: 'elderGrove' } },
+  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', unlock: { restore: 'mastRow' } },
+  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', unlock: { restore: 'observatory' } },
+  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', unlock: { restore: 'terraces' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Setts and cobbles', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite setts', group: 'Setts and cobbles', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
+  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
 ];
 
 let byId = new Map<string, GroundStyle>();
