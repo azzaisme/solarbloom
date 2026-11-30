@@ -78,7 +78,7 @@ export const GROUND_STYLES: GroundStyle[] = [
 
 /**
  * #918: farm soil. Seeds go into any laid square of it, and it grows food as a Planter does (gameplay/FarmSystem).
- * The textures are painted with klad (assets/tools/klad_soil_textures.py), three looks a style; the styles with rows
+ * The textures are painted with klad (assets/tools/klad_soil_textures.py), five looks a style (#922: five keep neighbours from matching); the styles with rows
  * run them along the texture's x, all three looks sharing one row layout so rows meet across squares. 2 m a repeat.
  * Every style costs 1 Compost per 4 squares (owner, 30 Nov), refunded on lifting.
  */
@@ -87,7 +87,7 @@ function soilStyles(): GroundStyle[] {
     id,
     type: 'soil',
     name,
-    textures: groundTextures(id, 3),
+    textures: groundTextures(id, 5),
     scale: 2,
     edge: 'soft',
     mapColour,

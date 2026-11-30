@@ -2,7 +2,7 @@
 
     python klad_soil_textures.py <style> <look> > ops.jsonl
 
-Each style has several looks (0, 1, 2): the same soil, the same colours and the same density, but every clod,
+Each style has five looks (0 to 4): the same soil, the same colours and the same density, but every clod,
 straw and seedling somewhere else, so the game gives each square its own look without the patch showing a grid.
 
 Styles with rows (tilled rows, seedling rows, raked soil) run their rows along the tile's x axis (left to right),

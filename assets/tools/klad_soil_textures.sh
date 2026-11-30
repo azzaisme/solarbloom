@@ -5,7 +5,7 @@
 # Heavy (klad renders): run it through ~/.solarbloom/heavy.sh. KLAD picks the binary.
 set -euo pipefail
 KLAD="${KLAD:-/c/Users/AaronAnnuscheit/tools/klad/target/windows/release/klad.exe}"
-LOOKS="${LOOKS:-0 1 2}"
+LOOKS="${LOOKS:-0 1 2 3 4}"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../raw/textures/ground"
 tmp="$(mktemp -d)"
