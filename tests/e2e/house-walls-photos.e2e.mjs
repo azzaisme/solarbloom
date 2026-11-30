@@ -3,6 +3,7 @@
 //  - a photo frame aimed at a wall with the mouse: the prompt says a photo is chosen; E (a click) opens the picker
 //    with the album's pictures; choosing one hangs the frame showing it, its small copy kept in the save;
 //  - the keys work the picker (arrows, Enter); Back hangs nothing; "No photo" hangs the frame with its painting;
+//  - a pad works it too: A opens it facing a wall, the d-pad and A choose, B goes back;
 //  - after a real reload the frames show the same photos;
 //  - twelve photo frames at most: aimed at a thirteenth spot, the prompt says why and nothing opens;
 //  - the save stays under its size limit with twelve frames filled.
@@ -140,6 +141,56 @@ try {
   fs = await frames();
   check(fs.length === 3 && fs.some((f) => f.photo === null), `"No photo" hangs a frame with its painting (${JSON.stringify(fs)})`);
   await shot(page, '3-three-frames.png');
+
+  // ── a pad: facing a wall, A opens the picker; the d-pad and A choose; B goes back and hangs nothing ──
+  await page.evaluate(() => {
+    const pad = { id: 'virtual pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+    navigator.getGamepads = () => [pad, null, null, null];
+    window.__pad = pad;
+  });
+  const button = async (i) => {
+    await idle();
+    const f0 = await page.evaluate((i) => {
+      Object.assign(window.__pad.buttons[i], { pressed: true, value: 1 });
+      return window.solarbloom.frameNo;
+    }, i);
+    await page.waitForFunction((f0) => window.solarbloom.frameNo >= f0 + 2, f0, { timeout: 60_000, polling: 50 });
+    await page.evaluate((i) => Object.assign(window.__pad.buttons[i], { pressed: false, value: 0 }), i);
+    await wait(700);
+  };
+  const padMode = () => page.evaluate(() => { window.solarbloom.bot.lastInput = 'pad'; window.solarbloom.pointer.inside = false; });
+  /** Bloombot walks up to a stretch of the back wall and faces it; the spot aimed at, if a frame may go there. */
+  const faceFreeWall = async (xs) => {
+    for (const x of xs) {
+      if (!(await walkTo(page, x, 1, x, 0))) continue;
+      await padMode();
+      await wait(900);
+      const a = await page.evaluate(() => {
+        const g = window.solarbloom;
+        const s = g.wallAim()?.slot;
+        return s && !g.cozy.canHang('photoframe', s) ? `${s.x},${s.z} ${s.side}` : '';
+      });
+      if (a) return a;
+    }
+    return '';
+  };
+  const padAt = await faceFreeWall([5, 1, 7, 3]);
+  check(!!padAt, `on a pad, Bloombot faces a free stretch of wall (${padAt || 'none found'})`);
+  await button(0); // A
+  check(await pickerOn(), 'A opens the photo picker');
+  await shot(page, '3-pad-picker.png');
+  await button(15); // d-pad right: the second picture
+  await button(0); // A: choose it
+  await page.waitForFunction(() => !document.getElementById('wallPhoto').classList.contains('on'));
+  await wait(1200);
+  fs = await frames();
+  check(fs.length === 4 && fs.some((f) => f.at === padAt && f.photo === album[1]), `the d-pad and A hang it with the second picture (${JSON.stringify(fs)})`);
+  const padAt2 = await faceFreeWall([1, 5, 7, 3].filter((x) => `${x},0 n` !== padAt));
+  await button(0); // A
+  check(!!padAt2 && (await pickerOn()), `A opens the picker again (at ${padAt2})`);
+  await button(1); // B
+  check(!(await pickerOn()) && (await frames()).length === 4, 'B goes back and hangs nothing');
+  await page.evaluate(() => { navigator.getGamepads = () => []; window.solarbloom.bot.lastInput = 'keys'; });
 
   // ── a real reload: the same photos in the same frames ──
   const before = JSON.stringify(await frames());
