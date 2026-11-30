@@ -2,7 +2,7 @@
  * Bloombot (G.7): gamepad navigation for the HUD's panels. While a panel is open and the pad is in use, the
  * d-pad moves a visible focus ring between its buttons and controls (spatially: the nearest one in that
  * direction), A presses the focused one, and B is left to Cancel (which closes the panel). With no panel open
- * the d-pad keeps its game actions (E23.11: in build mode d-pad left and right walk the build dock's slots).
+ * the d-pad keeps its game actions (in build mode d-pad left and right swap the piece in hand).
  */
 import { stepStepper } from './Stepper';
 
@@ -224,9 +224,9 @@ export function firstItem(items: readonly HTMLElement[]): HTMLElement | undefine
 }
 
 /**
- * #564: a group marked `data-pad-trap` (the build menu's slot picker) keeps the d-pad among its own buttons: a press
- * past its edge stays put instead of landing on something outside, where A would do something else (take the
- * piece instead of pinning it). B leaves the group as usual.
+ * #564: a group marked `data-pad-trap` (a picker inside a panel) keeps the d-pad among its own buttons: a press
+ * past its edge stays put instead of landing on something outside, where A would do something else. B leaves the
+ * group as usual.
  */
 export function trapped(cur: HTMLElement, items: readonly HTMLElement[]): HTMLElement[] {
   const trap = cur.closest('[data-pad-trap]');
