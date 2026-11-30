@@ -77,8 +77,9 @@ function planter(sim: Sim, x: number, z: number): MachineData {
   clear(sim, x, z, 0);
   sim.state.salvage!.keepers[KEEPERS.find((k) => k.region === 'saltwind')!.id] ??= { step: 'settled' };
   sim.inventory.addToStore('planks', 3);
+  const why = sim.build.check('planter', GROUND, x, z).reason;
   const m = sim.build.place('planter', GROUND, x, z);
-  expect(m, 'planter placed').toBeDefined();
+  expect(m, `planter placed at ${x},${z}: ${why ?? ''}`).toBeDefined();
   return m!;
 }
 
@@ -141,21 +142,24 @@ describe('#918: seeds grow in any laid farm soil square, like a planter', () => 
     const sim = game();
     vi.spyOn(sim.paths, 'isOpen').mockReturnValue(true); // every style got (the unlocks are tested above)
     SOILS.forEach((s, i) => {
-      clear(sim, 10 + i, 20, 0);
-      sow(sim, laySoil(sim, 10 + i, 20, s.id), 'radish');
+      // a block of four by three by the fountain (open ground, clear of the fog and the Keepers' ponds)
+      const [x, z] = [10 + (i % 4), 15 + Math.floor(i / 4)];
+      clear(sim, x, z, 0);
+      sow(sim, laySoil(sim, x, z, s.id), 'radish');
     });
-    clear(sim, 30, 20, 0);
+    clear(sim, 13, 17, 0);
     if (PAVING.cost) sim.inventory.addToStore(PAVING.cost.item, 10);
-    expect(sim.paths.lay(PAVING.id, GROUND, 30, 20)).toBe(true);
-    expect(sim.farm.soilBed(30, 20)).toBeUndefined();
+    expect(sim.paths.lay(PAVING.id, GROUND, 13, 17), sim.paths.layProblem(PAVING.id, GROUND, 13, 17)).toBe(true);
+    expect(sim.farm.soilBed(13, 17)).toBeUndefined();
   });
 
   it('a soil square grows at a planter’s speed: same water, likes and fertiliser rules', () => {
     const sim = game();
     clear(sim, 12, 16, 2);
     const b = laySoil(sim, 12, 16);
-    const p = planter(sim, 12, 18);
+    const p = planter(sim, 12, 14);
     pond(sim, 12, 16);
+    pond(sim, 12, 14); // the planter's own water, the same kind
     sow(sim, b, 'pumpkin');
     sow(sim, p, 'pumpkin');
     expect(sim.farm.look(b).rate).toBeCloseTo(sim.farm.look(p).rate);
@@ -244,6 +248,7 @@ describe('#918: soil beds save, load, lift and build over', () => {
     const b2 = back.farm.soilBed(12, 16)!;
     expect(b2.id).toBe(soilBedId(12, 16));
     expect(back.farm.bed(b2)).toEqual(before);
+    pond(back, 12, 16); // the test's pond is set on tiles, which the save doesn't keep: water it again
     grow(back, DAY_SECONDS);
     expect(back.farm.look(b2).ripe).toBe(true);
     expect(back.farm.harvest(b2)).toEqual(CROPS.radish.harvest);
