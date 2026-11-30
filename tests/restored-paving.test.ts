@@ -80,8 +80,11 @@ describe('#921 restored paving: every place has a style', () => {
 
   it('agrees with the unlocks: a region turns to the start style or the style its own restoration unlocks', () => {
     for (const r of REGIONS) {
-      const s = groundStyle(RESTORED_PAVING.regions[r.id]);
-      if (s.id === DEFAULT_STYLE.paving) continue;
+      // looked up directly: groundStyle() falls back to the start style for an unknown id, which would pass here
+      const id = RESTORED_PAVING.regions[r.id];
+      const s = GROUND_STYLES.find((g) => g.id === id);
+      expect(s, `${r.id} → ${id} is in GROUND_STYLES`).toBeDefined();
+      if (!s || s.id === DEFAULT_STYLE.paving) continue;
       expect(s.unlock, `${r.id} → ${s.id}`).toEqual({ restore: r.id });
     }
     // and every style a region's restoration unlocks is the one that region turns to
