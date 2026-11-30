@@ -283,7 +283,7 @@ describe('paving styles (#916)', () => {
     expect(PAVING_916).toContain(DEFAULT_STYLE.paving);
   });
 
-  it('a laid footpath wears its style on any ground; restored city paving wears the area style', () => {
+  it('a laid footpath wears its style on any ground', () => {
     const t = { x: 0, z: 0, laid: 'footpath', ground: 'polluted', feature: 'paving' } as TileData;
     expect(laidSurface(t)?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, ground: 'restored' } as TileData)?.id).toBe(DEFAULT_STYLE.paving);
@@ -292,6 +292,30 @@ describe('paving styles (#916)', () => {
     expect(laidSurface({ ...t, laid: 'road' } as TileData)).toBeUndefined();
     // laid grass keeps its lawn look until its style has textures (#919)
     expect(laidSurface({ ...t, laid: 'grass', laidStyle: DEFAULT_STYLE.grass } as TileData)).toBeUndefined();
+  });
+
+  it('sand and soil laid on park lawn come out as sand and soil, not lawn (the style decides, not the feature)', () => {
+    const lawn = { x: 0, z: 0, ground: 'restored', feature: 'lawn' } as TileData;
+    // as #915 lays them: `laid` is the ground type, `laidStyle` the style
+    const sand = laidSurface({ ...lawn, laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as unknown as TileData);
+    const soil = laidSurface({ ...lawn, laid: 'soil', laidStyle: DEFAULT_STYLE.soil } as unknown as TileData);
+    expect(sand?.type).toBe('sand');
+    expect(soil?.type).toBe('soil');
+    // a square with no style yet takes its type's default; dead ground the same
+    expect(laidSurface({ ...lawn, laid: 'soil' } as unknown as TileData)?.id).toBe(DEFAULT_STYLE.soil);
+    expect(laidSurface({ ...lawn, ground: 'polluted', laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as unknown as TileData)?.type).toBe('sand');
+    // and they build into their own type's mesh, beside a paved run
+    const at = (x: number) => (x < 3 ? sand : x < 6 ? soil : x < 9 ? groundStyle(DEFAULT_STYLE.paving) : undefined);
+    const w: SurfaceCells = { style: (x, z) => (z === 0 ? at(x) : undefined), open: () => true, level: () => 0 };
+    const sb = new SurfaceBuild(w, () => 0);
+    for (let z = -1; z <= 1; z++) for (let x = -1; x <= 9; x++) if (sb.touches(x, z)) sb.cell(x, z, 0, 255, solid());
+    expect(sb.topGeo('sand')).toBeDefined();
+    expect(sb.topGeo('soil')).toBeDefined();
+    expect(sb.topGeo('paving')).toBeDefined();
+    expect(sb.topGeo('grass')).toBeUndefined();
+  });
+
+  it('restored city paving wears the area style', () => {
     setRestoredPaving((tile) => (tile.x > 5 ? 'slate' : undefined));
     expect(restoredSurface({ x: 9, z: 0 } as TileData).id).toBe('slate');
     expect(restoredSurface({ x: 0, z: 0 } as TileData).id).toBe(DEFAULT_STYLE.paving);
