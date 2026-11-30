@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { SaveService } from '../src/app/SaveService';
+import { createInitialState } from '../src/core/GameState';
+import { cost, paidFor, rateLabel, squaresFor, type LayCost } from '../src/gameplay/GroundCost';
+import { Sim } from '../src/gameplay/Sim';
+
+SaveService.clock = () => 0;
+const saver = new SaveService(undefined);
+const STONE: LayCost = { item: 'stone', per: 4 };
+const fresh = () => new Sim(createInitialState(7));
+/** Bloombot far from the store, so only the backpack pays. */
+const away = { roofId: 'ground', x: 200, z: 200 };
+
+describe('#925: the shared cost rule (with #920 edging)', () => {
+  it('what is paid is ceil(total ÷ per), so a drag is counted together', () => {
+    expect(paidFor(4, 0)).toBe(0);
+    expect(paidFor(4, 1)).toBe(1);
+    expect(paidFor(4, 4)).toBe(1);
+    expect(paidFor(4, 5)).toBe(2);
+    expect(paidFor(4, 100)).toBe(25);
+    expect(cost('stone', 4, 0, 1)).toBe(1);
+    expect(cost('stone', 4, 1, 4)).toBe(0); // the next three squares are already paid for
+    expect(cost('stone', 4, 4, 5)).toBe(1);
+    expect(cost('stone', 4, 5, 4)).toBe(-1); // lifting back below a multiple gives one back
+    expect(cost('stone', 4, 4, 1)).toBe(0);
+    expect(cost('stone', 4, 1, 0)).toBe(-1);
+    expect(squaresFor(4, 0, 3)).toBe(12);
+    expect(squaresFor(4, 1, 0)).toBe(3); // already paid for up to 4
+    expect(squaresFor(4, 1, 2, 5)).toBe(5);
+    expect(rateLabel(STONE)).toBe('1 Stone for every 4 squares');
+    expect(rateLabel({ item: 'sand', per: 1 })).toBe('1 Sand a square');
+    expect(rateLabel(undefined)).toBe('Free');
+  });
+
+  it('a single square pays 1, and the next three are already paid for', () => {
+    const sim = fresh();
+    sim.inventory.add('stone', 2);
+    expect(sim.groundCost.settle(STONE, 0, 1, away)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(1);
+    for (let n = 1; n < 4; n++) expect(sim.groundCost.settle(STONE, n, n + 1, away)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(1);
+    expect(sim.groundCost.settle(STONE, 4, 5, away)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+  });
+
+  it('a drag stops at what you can afford, and a short charge takes nothing', () => {
+    const sim = fresh();
+    sim.inventory.add('stone', 3);
+    expect(sim.groundCost.affordable(STONE, 0, 20, away)).toBe(12);
+    const p = sim.groundCost.preview(STONE, 0, 20, away);
+    expect(p.fits).toBe(12);
+    expect(p.units).toBe(3);
+    expect(p.text).toMatch(/enough for 12 of 20/);
+    expect(sim.groundCost.preview(STONE, 0, 8, away).text).toBe('🪨 2 Stone');
+    expect(sim.groundCost.settle(STONE, 0, 13, away)).toBe(false);
+    expect(sim.inventory.count('stone')).toBe(3);
+    expect(sim.groundCost.settle(STONE, 0, 12, away)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+    // what's laid already paid for its whole last unit: 2 more fit with nothing on hand
+    expect(sim.groundCost.affordable(STONE, 10, 20, away)).toBe(2);
+  });
+
+  it('takes from the store when Bloombot is near it', () => {
+    const sim = fresh();
+    sim.inventory.addToStore('stone', 5);
+    const core = sim.machinesOfType('core')[0];
+    const near = { roofId: core.roofId, x: core.x, z: core.z + 2 };
+    expect(sim.groundCost.affordable(STONE, 0, 100, away)).toBe(0);
+    expect(sim.groundCost.settle(STONE, 0, 20, near)).toBe(true);
+    expect(sim.inventory.stored('stone')).toBe(0);
+  });
+
+  it('free ground costs nothing', () => {
+    const sim = fresh();
+    expect(sim.groundCost.settle(undefined, 0, 50, away)).toBe(true);
+    expect(sim.groundCost.preview(undefined, 0, 50, away)).toMatchObject({ free: true, fits: 50, text: 'Free' });
+    expect(sim.groundCost.change(undefined, 50, 0)).toBe(0);
+  });
+});
+
+describe('#925: lifting gives the material back', () => {
+  it('lifting gives back exactly what was paid', () => {
+    const sim = fresh();
+    sim.inventory.add('stone', 10);
+    sim.groundCost.settle(STONE, 0, 10, away); // pays 3
+    expect(sim.inventory.count('stone')).toBe(7);
+    sim.groundCost.settle(STONE, 10, 8, away); // 8 is still 2
+    expect(sim.inventory.count('stone')).toBe(8);
+    sim.groundCost.settle(STONE, 8, 0, away);
+    expect(sim.inventory.count('stone')).toBe(10);
+  });
+
+  it('laying and lifting again and again never makes or loses material', () => {
+    const sim = fresh();
+    sim.inventory.add('stone', 5);
+    let total = 0;
+    for (let i = 0; i < 60; i++) {
+      const n = 1 + (i % 3);
+      const next = i % 2 ? Math.max(0, total - n) : total + n;
+      sim.groundCost.settle(STONE, total, next, away);
+      total = next;
+    }
+    sim.groundCost.settle(STONE, total, 0, away);
+    expect(sim.inventory.count('stone')).toBe(5);
+  });
+
+  it('a full backpack sends the refund to the store', () => {
+    const sim = fresh();
+    sim.inventory.add('stone', 8);
+    sim.groundCost.settle(STONE, 0, 32, away);
+    sim.inventory.add('stone', sim.inventory.stackLimit());
+    sim.groundCost.settle(STONE, 32, 0, away);
+    expect(sim.inventory.stored('stone')).toBe(8);
+  });
+});
+
+describe('#925: old saves', () => {
+  it('squares already laid stay, at no charge, and lift for nothing back', () => {
+    const state = createInitialState(7);
+    state.laid = { footpath: ['10,10', '11,10', '12,10', '13,10', '14,10', '15,10'] };
+    const sim = new Sim(saver.deserialize(saver.serialize(state))!);
+    expect(sim.paths.count()).toBe(6);
+    sim.groundCost.adoptOldSave({ stone: 6 });
+    expect(sim.groundCost.free('stone')).toBe(6);
+    // laying two more on top: only the two count
+    sim.inventory.add('stone', 1);
+    expect(sim.groundCost.settle(STONE, 6, 8, away)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+    // lifting the two paid for gives the Stone back; lifting the old ones gives nothing
+    sim.groundCost.settle(STONE, 8, 6, away);
+    expect(sim.inventory.count('stone')).toBe(1);
+    sim.groundCost.settle(STONE, 6, 2, away);
+    expect(sim.inventory.count('stone')).toBe(1);
+    expect(sim.groundCost.free('stone')).toBe(2);
+    // relaying a lifted old square costs as normal
+    sim.groundCost.settle(STONE, 2, 3, away);
+    expect(sim.inventory.count('stone')).toBe(0);
+  });
+
+  it('the free allowance is kept once, saves and loads, and a new game has none', () => {
+    const sim = fresh();
+    sim.groundCost.adoptOldSave({});
+    expect(sim.state.groundFree).toEqual({});
+    sim.groundCost.adoptOldSave({ stone: 40 }); // already adopted: nothing changes
+    expect(sim.groundCost.free('stone')).toBe(0);
+    const old = fresh();
+    old.groundCost.adoptOldSave({ stone: 12 });
+    const back = new Sim(saver.deserialize(saver.serialize(old.state))!);
+    expect(back.groundCost.free('stone')).toBe(12);
+  });
+});

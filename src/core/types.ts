@@ -392,6 +392,8 @@ export type MaterialId = 'scrap' | 'seeds' | 'copper' | 'timber' | 'glass' | 'cl
   | 'apple' | 'pear' | 'peach' | 'lemon'
   // E23.8.3.2: from the mainland's industrial ruins only
   | 'steel'
+  // #925: dug from spots that never run out, and spent laying ground (data/salvage DIG)
+  | 'stone' | 'sand'
   // #874: meals cooked at the kitchen's stove (data/cooking MEAL_IDS)
   | 'soup' | 'salad' | 'cornBake' | 'pie';
 /** E23.6.1 (#390): components made at the crafting table (data in src/data/crafting.ts). */
@@ -629,6 +631,11 @@ export interface GameState {
    * when nothing is laid, so no save version change.
    */
   laid?: Partial<Record<LaidKind, string[]>>;
+  /**
+   * #925: squares laid before laying cost anything (an old save), by the item their style costs: they stay free and
+   * are left out of the count (gameplay/GroundCost). Set once, the first time such a save loads ({} for a new game).
+   */
+  groundFree?: Partial<Record<ItemId, number>>;
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**
