@@ -54,7 +54,7 @@ export class WallPhotoPicker {
 
   /** The first photo (or, with none, the button to hang the painting). */
   private focusFirst() {
-    (this.body.querySelector<HTMLElement>('.wp-grid button:not(:disabled)') ?? this.body.querySelector<HTMLElement>('.primary:not(:disabled)'))?.focus();
+    (this.body.querySelector<HTMLElement>('.wp-grid button:not(:disabled)') ?? this.body.querySelector<HTMLElement>('.primary:not(:disabled)'))?.focus({ focusVisible: true } as FocusOptions);
   }
 
   private close() {
@@ -108,7 +108,7 @@ export class WallPhotoPicker {
     const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length) : 1;
     const inGrid = at >= 0 && !!all[at].closest('.wp-grid');
     const step = dir === 'left' ? -1 : dir === 'right' ? 1 : (dir === 'up' ? -1 : 1) * (inGrid ? cols : 1);
-    all[Math.min(all.length - 1, Math.max(0, at + step))].focus();
+    all[Math.min(all.length - 1, Math.max(0, at + step))].focus({ focusVisible: true } as FocusOptions);
   }
 
   /** Enter, Space or A: the button in focus (the first one when none is). */

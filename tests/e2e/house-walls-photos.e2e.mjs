@@ -71,6 +71,12 @@ try {
   const tip = () => page.evaluate(() => document.getElementById('tip')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
   const frames = () => page.evaluate(() => window.solarbloom.cozy.wallPieces().filter((p) => p.kind === 'photoframe').map((p) => ({ at: `${p.x},${p.z} ${p.side}`, key: p.key, photo: p.photo ?? null })));
   const pickerOn = () => page.evaluate(() => document.getElementById('wallPhoto')?.classList.contains('on') ?? false);
+  /** The picker's first photo is in focus, its ring showing (so a player on keys or a pad sees where they are). */
+  const firstInFocus = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      return !!a && a === document.querySelector('#wallPhoto .wp-grid button') && a.matches(':focus-visible');
+    });
   const idle = () => page.waitForFunction(() => !window.solarbloom.bot.visuals.busy, null, { timeout: 60_000, polling: 100 });
   const pointAtWall = async (x, z, side, y) => {
     const s = await page.evaluate(([x, z, side, y]) => {
@@ -100,6 +106,7 @@ try {
   check(/to hang it and choose its photo/.test(t), `the prompt says a photo is chosen: "${t}"`);
   await click();
   check(await pickerOn(), 'pressing E opens the photo picker');
+  check(await firstInFocus(), 'its first photo is in focus, the ring showing');
   const thumbs = await page.locator('#wallPhoto .wp-grid button').count();
   check(thumbs === 2, `it shows the album's two pictures (${thumbs})`);
   await shot(page, '1-picker.png');
@@ -193,6 +200,7 @@ try {
   check(!!padAt, `on a pad, Bloombot faces a free stretch of wall (${padAt || 'none found'})`);
   await button(0); // A
   check(await pickerOn(), 'A opens the photo picker');
+  check(await firstInFocus(), 'on a pad too, its first photo is in focus with the ring showing');
   await shot(page, '3-pad-picker.png');
   await button(15); // d-pad right: the second picture
   await button(0); // A: choose it
