@@ -20,8 +20,10 @@ export type GroundUnlock =
   | { restore: string }
   /** the house reaching this level */
   | { house: number }
-  /** a Keeper's gift (data/keepers id) */
-  | { keeper: string }
+  /** a Keeper's gift (data/keepers id); with `step`, the gift for that step of the Keeper's story (#917 writes these
+   * as the owner's `{ keeper: regionId, step }` with the step's name, e.g. 'request2', ahead of #915's follow-up
+   * that wires them up) */
+  | { keeper: string; step?: string }
   /** any other gift, by its id */
   | { gift: string };
 
@@ -71,9 +73,23 @@ export const groundTextures = (id: string, n: number): string[] => Array.from({ 
  */
 export const GROUND_STYLES: GroundStyle[] = [
   { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
-  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
+  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: groundTextures('park-gravel', 5), scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: { item: 'stone', per: 4 }, unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
+  // #917: sand and gravel, painted with klad (assets/tools/klad_sand_textures.py), five looks each so no two squares
+  // side by side match. Owner, 30 Nov: soft sands cost Sand, gravels and pebbles Stone, bark chips Timber, all 1 per
+  // 4 squares; they unlock by restoring places, by a house level and (conductor's split) by the request2 step of the
+  // first seven Keepers' stories.
+  { id: 'golden-sand', type: 'sand', name: 'Golden sand', textures: groundTextures('golden-sand', 5), scale: 2, edge: 'soft', mapColour: '#dcbd80', cost: { item: 'sand', per: 4 }, unlock: { house: 1 } },
+  { id: 'shell-sand', type: 'sand', name: 'Shell sand', textures: groundTextures('shell-sand', 5), scale: 2, edge: 'soft', mapColour: '#e8d8b2', cost: { item: 'sand', per: 4 }, unlock: { restore: 'beach' } },
+  { id: 'pea-gravel', type: 'sand', name: 'Pea gravel', textures: groundTextures('pea-gravel', 5), scale: 2, edge: 'soft', mapColour: '#bfae90', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'mastRow', step: 'request2' } },
+  { id: 'crushed-granite', type: 'sand', name: 'Crushed granite', textures: groundTextures('crushed-granite', 5), scale: 2, edge: 'soft', mapColour: '#9f9893', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'clockPlaza', step: 'request2' } },
+  { id: 'river-pebbles', type: 'sand', name: 'River pebbles', textures: groundTextures('river-pebbles', 5), scale: 2, edge: 'soft', mapColour: '#999892', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'cistern', step: 'request2' } },
+  { id: 'bark-chips', type: 'sand', name: 'Bark chips', textures: groundTextures('bark-chips', 5), scale: 2, edge: 'soft', mapColour: '#7a4f34', cost: { item: 'timber', per: 4 }, unlock: { keeper: 'elderGrove', step: 'request2' } },
+  { id: 'shingle', type: 'sand', name: 'Shingle', textures: groundTextures('shingle', 5), scale: 2, edge: 'soft', mapColour: '#a3a4a2', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'saltwind', step: 'request2' } },
+  { id: 'decomposed-granite', type: 'sand', name: 'Decomposed granite', textures: groundTextures('decomposed-granite', 5), scale: 2, edge: 'soft', mapColour: '#c4955e', cost: { item: 'sand', per: 4 }, unlock: { keeper: 'oldMarket', step: 'request2' } },
+  { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#9a4432', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'terraces', step: 'request2' } },
+  { id: 'white-quartz', type: 'sand', name: 'White quartz gravel', textures: groundTextures('white-quartz', 5), scale: 2, edge: 'soft', mapColour: '#e6e2da', cost: { item: 'stone', per: 4 }, unlock: { restore: 'downtown' } },
 ];
 
 let byId = new Map<string, GroundStyle>();

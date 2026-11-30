@@ -1,0 +1,82 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { stylesOfType, variantAt } from '../src/data/ground';
+import { REGIONS } from '../src/data/oldcity';
+
+const root = resolve(__dirname, '..');
+const sand = stylesOfType('sand');
+
+/** A PNG's width and height, from its header. */
+function pngSize(path: string): [number, number] {
+  const b = readFileSync(path);
+  expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
+/** #917: the sand and gravel styles. */
+describe('sand and gravel styles', () => {
+  it('has the eleven styles, one of them there from the start', () => {
+    expect(sand.map((s) => s.id)).toEqual(['park-gravel', 'golden-sand', 'shell-sand', 'pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'decomposed-granite', 'red-scoria', 'white-quartz']);
+    expect(sand.filter((s) => 'start' in s.unlock).map((s) => s.id)).toEqual(['park-gravel']);
+  });
+
+  it('each has five klad looks at 256 px, painted from a bundle committed beside it', () => {
+    for (const s of sand) {
+      expect(s.textures).toHaveLength(5);
+      for (const t of s.textures) {
+        const png = resolve(root, t);
+        expect(existsSync(png), t).toBe(true);
+        expect(pngSize(png), t).toEqual([256, 256]);
+        expect(existsSync(png.replace(/\.png$/, '.klad/doc.json')), `${t} bundle`).toBe(true);
+      }
+      expect(new Set(s.textures.map((t) => readFileSync(resolve(root, t)).toString('base64'))).size, `${s.id} looks differ`).toBe(5);
+    }
+  });
+
+  it('no two side-by-side squares of a patch show the same look', () => {
+    for (const s of sand)
+      for (let x = -30; x < 30; x++)
+        for (let z = -30; z < 30; z++) {
+          expect(variantAt(s, x, z)).not.toBe(variantAt(s, x + 1, z));
+          expect(variantAt(s, x, z)).not.toBe(variantAt(s, x, z + 1));
+        }
+  });
+
+  it('blends softly into the ground round it, 2 m to a repeat', () => {
+    for (const s of sand) expect([s.id, s.edge, s.scale]).toEqual([s.id, 'soft', 2]);
+  });
+
+  it('costs what the owner chose: soft sands Sand, gravel and pebbles Stone, bark chips Timber, 1 per 4 squares', () => {
+    const cost = Object.fromEntries(sand.map((s) => [s.id, s.cost && `${s.cost.item}/${s.cost.per}`]));
+    expect(cost).toEqual({
+      'park-gravel': 'stone/4', 'golden-sand': 'sand/4', 'shell-sand': 'sand/4', 'pea-gravel': 'stone/4', 'crushed-granite': 'stone/4',
+      'river-pebbles': 'stone/4', 'bark-chips': 'timber/4', shingle: 'stone/4', 'decomposed-granite': 'sand/4', 'red-scoria': 'stone/4', 'white-quartz': 'stone/4',
+    });
+  });
+
+  it('unlocks through play: the beach gives shell sand, and every unlock names a real place, house level or Keeper step', () => {
+    expect(sand.find((s) => s.id === 'shell-sand')!.unlock).toEqual({ restore: 'beach' });
+    const areaTypes = ['park', 'street', 'plaza', 'market', 'reservoir', 'grove', 'rooftops', 'beach', 'downtown'];
+    const regions = REGIONS.map((r) => r.id);
+    for (const s of sand) {
+      const u = s.unlock;
+      if ('restore' in u) expect(areaTypes, s.id).toContain(u.restore);
+      else if ('house' in u) expect(u.house >= 1 && u.house <= 4, s.id).toBe(true);
+      else if ('keeper' in u) {
+        expect(regions, s.id).toContain(u.keeper);
+        // the conductor's split: sand takes the request2 step of the first seven regions
+        expect([u.keeper, u.step], s.id).toEqual([regions.indexOf(u.keeper) < 7 ? u.keeper : 'not one of the first seven', 'request2']);
+      } else expect('start' in u, s.id).toBe(true);
+    }
+  });
+
+  it('takes one request2 Keeper step in each of the first seven regions', () => {
+    const steps = sand.flatMap((s) => ('keeper' in s.unlock ? [s.unlock.keeper] : [])).sort();
+    expect(steps).toEqual(REGIONS.slice(0, 7).map((r) => r.id).sort());
+  });
+
+  it('names read as plain words', () => {
+    for (const s of sand) expect(s.name).toMatch(/^[A-Z][a-z]+( [a-z]+)*$/);
+  });
+});
