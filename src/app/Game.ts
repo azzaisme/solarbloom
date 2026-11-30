@@ -116,7 +116,7 @@ import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
 import { decorType, furnitureType, groundTool, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
-import { dragCells, type Cell } from '../core/BuildShape';
+import { dragCells, rowAxis, type Cell } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
 import { GROUND_STYLES } from '../data/ground';
@@ -4782,6 +4782,8 @@ export class Game {
     let left = 0;
     let why: string | undefined;
     const puffs: TileData[] = [];
+    // #918: farm soil's rows follow the drag (a run's way, a patch's long side)
+    const rows = rowAxis(cells);
     for (const c of cells) {
       const t = this.sim.grid.get(roofId, c.x, c.z);
       if (!t) continue;
@@ -4800,7 +4802,7 @@ export class Game {
             if (ok) this.markLaid(c.x, c.z);
           }
         } else if (laidTool(tool)) {
-          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z);
+          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z, rows);
           if (ok) {
             this.markLaid(c.x, c.z);
             this.placedNew(tool);

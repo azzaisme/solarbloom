@@ -52,3 +52,19 @@ export function dragCells(shape: DragShape, a: Cell, b: Cell, max = DRAG_MAX): C
   const cells = shape === 'fill' ? fillCells(a, b) : lineCells(a, b);
   return cells.length > max ? cells.slice(0, max) : cells;
 }
+
+/**
+ * #918: which way a drag's farm-soil rows run: along its longer side (a run's own way, a patch's long side), along x
+ * when it's square or a single press.
+ */
+export function rowAxis(cells: readonly Cell[]): 'x' | 'z' {
+  if (cells.length < 2) return 'x';
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const c of cells) {
+    x0 = Math.min(x0, c.x);
+    x1 = Math.max(x1, c.x);
+    z0 = Math.min(z0, c.z);
+    z1 = Math.max(z1, c.z);
+  }
+  return z1 - z0 > x1 - x0 ? 'z' : 'x';
+}

@@ -104,34 +104,38 @@ export const GROUND_STYLES: GroundStyle[] = [
 /**
  * #918: farm soil. Seeds go into any laid square of it, and it grows food as a Planter does (gameplay/FarmSystem).
  * The textures are painted with klad (assets/tools/klad_soil_textures.py), five looks a style (#922: five keep neighbours from matching); the styles with rows
- * run them along the texture's x, all three looks sharing one row layout so rows meet across squares. 2 m a repeat.
+ * run them along the texture's x, all five looks sharing one row layout so rows meet across squares. 2 m a repeat.
  * Every style costs 1 Compost per 4 squares (owner, 30 Nov), refunded on lifting.
  */
 function soilStyles(): GroundStyle[] {
-  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock): GroundStyle => ({
+  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock, relief = false): GroundStyle => ({
     id,
     type: 'soil',
     name,
     textures: groundTextures(id, 5),
+    // the styles with clear relief: one normal map per look, from that look's klad height map (same marks)
+    ...(relief ? { normals: Array.from({ length: 5 }, (_, i) => `assets/raw/textures/ground/${id}/${i}-normal.png`) } : {}),
     scale: 2,
     edge: 'soft',
     mapColour,
     cost: { item: 'compost', per: 4 },
     unlock,
   });
+  // the first seven regions' Keepers each give a soil style when settled (their landmark woken, #923's split)
+  const settled = (keeper: string): GroundUnlock => ({ keeper, step: 'settled' });
   return [
     // the id was #915's placeholder for the start style; its look is tilled rows
-    soil('farm-soil', 'Tilled rows', '#664830', { start: true }),
+    soil('farm-soil', 'Tilled rows', '#664830', { start: true }, true),
     soil('raked-soil', 'Raked soil', '#775339', { house: 2 }),
-    soil('seedling-rows', 'Seedling rows', '#5a412a', { keeper: 'fern' }),
-    soil('dark-compost', 'Dark compost', '#33261b', { keeper: 'moss' }),
-    soil('straw-mulch', 'Straw mulch', '#664c2f', { keeper: 'gable' }),
-    soil('woodchip-mulch', 'Wood-chip mulch', '#5e452e', { restore: 'grove' }),
-    soil('wet-loam', 'Wet dark loam', '#36271d', { keeper: 'sluice' }),
-    soil('cracked-earth', 'Dry cracked earth', '#957453', { restore: 'street' }),
+    soil('straw-mulch', 'Straw mulch', '#664c2f', settled('mastRow'), true),
+    soil('red-earth', 'Red earth', '#8b492d', settled('oldMarket')),
+    soil('sandy-loam', 'Sandy loam', '#92704f', settled('saltwind')),
+    soil('dark-compost', 'Dark compost', '#33261b', settled('elderGrove')),
+    soil('wet-loam', 'Wet dark loam', '#36271d', settled('cistern')),
+    soil('cracked-earth', 'Dry cracked earth', '#957453', settled('clockPlaza'), true),
+    soil('seedling-rows', 'Seedling rows', '#5a412a', settled('terraces'), true),
+    soil('woodchip-mulch', 'Wood-chip mulch', '#5e452e', { restore: 'grove' }, true),
     soil('leaf-mould', 'Leaf mould', '#3b2b1e', { house: 3 }),
-    soil('sandy-loam', 'Sandy loam', '#92704f', { restore: 'beach' }),
-    soil('red-earth', 'Red earth', '#8b492d', { restore: 'downtown' }),
   ];
 }
 

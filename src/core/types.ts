@@ -635,6 +635,8 @@ export interface GameState {
    * and absent when nothing is laid, so no save version change.
    */
   laid?: Record<string, string[]>;
+  /** #918: laid squares (`x,z`, sorted) whose rows run along z; the rest run along x */
+  laidDir?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**

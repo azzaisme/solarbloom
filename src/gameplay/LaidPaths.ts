@@ -81,11 +81,14 @@ export class LaidPaths {
   version = 0;
   /** #925: what laying costs (free until then) */
   cost: LaidCost = FREE_LAYING;
+  /** #918: squares whose rows run along z (soil laid by a drag along z); every other square runs along x */
+  private alongZ = new Set<string>();
 
   constructor(private sim: Sim) {
     const saved = sim.state.laid;
     if (saved) {
       for (const key of Object.keys(saved)) for (const k of saved[key] ?? []) this.index(k, migrateLaidKey(key));
+      for (const k of sim.state.laidDir ?? []) if (this.at.has(k)) this.alongZ.add(k);
       this.write(); // an old save's lists are rewritten in the new form at once
       this.version = 0;
     }
@@ -144,6 +147,8 @@ export class LaidPaths {
     for (const key of [...lists.keys()].sort()) out[key] = lists.get(key)!.sort();
     if (lists.size) s.laid = out;
     else delete s.laid;
+    if (this.alongZ.size) s.laidDir = [...this.alongZ].sort();
+    else delete s.laidDir;
     this.version++;
   }
 
@@ -157,6 +162,14 @@ export class LaidPaths {
   styleAt(x: number, z: number): string | undefined {
     const what = this.at.get(laidKey(x, z));
     return what && what !== ROAD ? what : undefined;
+  }
+
+  /**
+   * #918: which way a square's rows run, along `x` (the texture's own way) or turned to run along `z`. Set by the drag
+   * that laid it (or the patch's long side); squares laid without one run along x.
+   */
+  dirAt(x: number, z: number): 'x' | 'z' {
+    return this.alongZ.has(laidKey(x, z)) ? 'z' : 'x';
   }
 
   /** What is laid on a square: a style id, `road`, or undefined. */
@@ -254,8 +267,11 @@ export class LaidPaths {
     return undefined;
   }
 
-  /** Lays one square. Laying another style (or a road) over a laid path swaps it, and the old one is refunded. */
-  lay(what: Laid, roofId: string, x: number, z: number): boolean {
+  /**
+   * Lays one square. Laying another style (or a road) over a laid path swaps it, and the old one is refunded. `dir`:
+   * which way its rows run (#918's farm soil; along x when unset).
+   */
+  lay(what: Laid, roofId: string, x: number, z: number, dir: 'x' | 'z' = 'x'): boolean {
     const why = this.layProblem(what, roofId, x, z);
     if (why) {
       this.sim.bus.emit('action.failed', { reason: why });
@@ -265,9 +281,13 @@ export class LaidPaths {
     const k = laidKey(x, z);
     const was = this.at.get(k);
     if (was) {
+      // #918: soil swapped for something else gives back what grew in it (soil to soil keeps the crop)
+      if (laidKindOf(was) === 'soil' && laidKindOf(what) !== 'soil') this.sim.farm?.soilGone(x, z);
       this.unindex(k);
       if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
     }
+    if (dir === 'z' && laidKindOf(what) === 'soil') this.alongZ.add(k);
+    else this.alongZ.delete(k);
     if (what !== ROAD) this.cost.pay(groundStyle(what), x, z);
     this.index(k, what);
     this.stamp(t, what);
@@ -280,7 +300,10 @@ export class LaidPaths {
     const k = laidKey(x, z);
     const was = this.at.get(k);
     if (!was) return false;
+    // #918: lifting soil picks a ripe crop or gives back its Seed, Fertiliser and extras
+    if (laidKindOf(was) === 'soil') this.sim.farm?.soilGone(x, z);
     this.unindex(k);
+    this.alongZ.delete(k);
     if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
     const t = this.sim.grid.peek(GROUND, x, z);
     if (t) {

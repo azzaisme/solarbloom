@@ -2,7 +2,7 @@
 # #918: paints the farm soil ground styles with klad (strokes and fills from klad_soil_textures.py) and
 # checks each look for seams. Writes assets/raw/textures/ground/<style>/<look>.png with its .klad bundle beside it.
 # Styles with clear relief also get a 128 px greyscale height map per look, <look>-height.png (+ .klad), painted
-# with the same marks (klad_soil_textures.py --height), for the normal map the game makes from it.
+# with the same marks (klad_soil_textures.py --height), and <look>-normal.png made from it (klad_height_to_normal.py).
 # Usage: bash assets/tools/klad_soil_textures.sh [style ...]   (all of them by default)
 #        HEIGHT_ONLY=1 bash assets/tools/klad_soil_textures.sh [style ...]   (the height maps alone)
 # Heavy (klad renders): run it through ~/.solarbloom/heavy.sh. KLAD picks the binary.
@@ -31,6 +31,8 @@ for style in $styles; do
       "$KLAD" render "$b" --region 384,384,256,256 --scale 0.5 -o "$tmp/half.png" >/dev/null
       rm -rf "$b/.cache"
       python "$here/klad_tile_check.py" "$root/$style/$look-height.png" "$tmp/half.png" "$tmp/repeat-h-$style-$look.png" || fail=1
+      # the look's normal map, 128 px, made from its height map by #916's one fixed filter
+      python "$here/klad_height_to_normal.py" "$root/$style/$look-height.png" "$root/$style/$look-normal.png" 128
     done
   fi
   [ -n "${HEIGHT_ONLY:-}" ] && continue
