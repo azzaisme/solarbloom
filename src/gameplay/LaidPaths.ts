@@ -2,12 +2,15 @@ import { GROUND } from '../core/GameState';
 import { CHUNK, generateTile } from '../core/Generation';
 import { chunkKey, type Chunk } from '../core/Grid';
 import { onJetty, regionPond } from '../core/OldCityLayout';
-import type { LaidKind, TileData } from '../core/types';
+import type { KeeperStep, LaidKind, TileData } from '../core/types';
 import { AREA_TYPES, type AreaType, type TileFeature } from '../data/city';
 import type { Unlock } from '../data/crafting';
-import { REGIONS } from '../data/oldcity';
+import { KEEPERS, REGIONS } from '../data/oldcity';
 import { DEFAULT_STYLE, GROUND_FEATURE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { Sim } from './Sim';
+
+/** A Keeper's story in order (data/ground keeper unlocks open at a step and stay open after it). */
+const KEEPER_ORDER: readonly KeeperStep[] = ['asleep', 'request1', 'request2', 'landmark', 'settled'];
 
 export const laidKey = (x: number, z: number) => `${x},${z}`;
 const parse = (k: string) => k.split(',').map(Number) as [number, number];
@@ -183,6 +186,13 @@ export class LaidPaths {
     const u = groundStyle(what).unlock;
     if ('start' in u) return true;
     if ('restore' in u) return this.sim.state.areas[u.restore]?.fog === 'cleared' || (this.sim.areas.clearedByType()[u.restore] ?? 0) > 0;
+    if ('keeper' in u) {
+      // read live, so a style opens the moment its Keeper reaches the step (the menu builds its list as it opens)
+      const k = KEEPERS.find((q) => q.region === u.keeper);
+      if (!k) return false;
+      if (u.step === 'friend') return this.sim.keepers.isFriend(k.id);
+      return KEEPER_ORDER.indexOf(this.sim.keepers.step(k.id)) >= KEEPER_ORDER.indexOf(u.step);
+    }
     return this.sim.crafting.unlocked(craftUnlock(u));
   }
 
@@ -197,6 +207,16 @@ export class LaidPaths {
       return `Restore ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
     }
     if ('start' in u) return '';
+    if ('keeper' in u) {
+      const k = KEEPERS.find((q) => q.region === u.keeper);
+      const r = REGIONS.find((q) => q.id === u.keeper);
+      const name = k?.name ?? 'the Keeper';
+      if (u.step === 'request1') return `Wake ${name} in ${r?.name ?? 'its home'}`;
+      if (u.step === 'request2') return `Bring ${name} what it asks for`;
+      if (u.step === 'landmark') return `Turn ${r?.patch.name.replace(/^The /, 'the ') ?? 'its patch'} green for ${name}`;
+      if (u.step === 'settled') return `Wake the ${r?.landmark.name ?? 'landmark'} with ${name}`;
+      return `Become friends with ${name}`;
+    }
     return this.sim.crafting.unlockLabel(craftUnlock(u)).replace('🔒 ', '');
   }
 
@@ -274,8 +294,7 @@ export class LaidPaths {
 }
 
 /** A style's unlock as the crafting table reads it (a Keeper by region, a house level, a gift). */
-function craftUnlock(u: Exclude<GroundStyle['unlock'], { start: true } | { restore: string }>): Unlock {
+function craftUnlock(u: Extract<GroundStyle['unlock'], { house: number } | { gift: string }>): Unlock {
   if ('house' in u) return { house: u.house };
-  if ('keeper' in u) return { keeper: u.keeper as never };
   return { gift: u.gift };
 }

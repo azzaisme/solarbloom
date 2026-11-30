@@ -1,4 +1,4 @@
-import type { MaterialId } from '../core/types';
+import type { KeeperStep, MaterialId } from '../core/types';
 import { hashString, tileRandom } from '../core/Hash';
 import type { TileFeature } from './city';
 
@@ -13,6 +13,10 @@ import type { TileFeature } from './city';
  */
 export type GroundType = 'paving' | 'sand' | 'soil' | 'grass';
 
+/** The steps of a Keeper's story a style can unlock at (KeeperStep after waking, then becoming a friend). */
+export type KeeperUnlockStep = Exclude<KeeperStep, 'asleep'> | 'friend';
+export const KEEPER_UNLOCK_STEPS: readonly KeeperUnlockStep[] = ['request1', 'request2', 'landmark', 'settled', 'friend'];
+
 /** How a style unlocks: there from the start, or earned through play. */
 export type GroundUnlock =
   | { start: true }
@@ -23,8 +27,12 @@ export type GroundUnlock =
   | { restore: string }
   /** the house reaching this level */
   | { house: number }
-  /** a Keeper's gift (data/keepers id) */
-  | { keeper: string }
+  /**
+   * a Keeper reaching a step of its story, by its region (data/oldcity RegionId): `request1` woken, `request2` its first
+   * wish met, `landmark` its patch green, `settled` its landmark woken, `friend` a friend (enough gifts it liked). Each
+   * Keeper has these five rewards.
+   */
+  | { keeper: string; step: KeeperUnlockStep }
   /** any other gift, by its id */
   | { gift: string };
 

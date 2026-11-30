@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
-import { DEFAULT_STYLE, GROUND_STYLES, type GroundStyle } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
+import { FRIENDSHIP } from '../src/data/keepers';
+import { KEEPERS } from '../src/data/oldcity';
 import { laidName, migrateLaidKey, type LaidCost } from '../src/gameplay/LaidPaths';
 import { Sim } from '../src/gameplay/Sim';
 import { treeSpot, treeWorldOf } from '../src/rendering/TreePlacement';
@@ -242,6 +244,44 @@ describe('style unlocks and the laying cost hook', () => {
       sim.state.areas['clockPlaza'] = { ...(sim.state.areas['clockPlaza'] ?? {}), fog: 'cleared' } as never;
       expect(sim.paths.isOpen(plaza.id)).toBe(true);
     });
+  });
+
+  it('a Keeper-step style opens when its Keeper reaches that step (and stays open after), and says what to do', () => {
+    const k = KEEPERS.find((q) => q.region === 'clockPlaza')!;
+    const said: string[] = [];
+    for (const step of KEEPER_UNLOCK_STEPS) {
+      const style: GroundStyle = { id: `test-keeper-${step}`, type: 'paving', name: `Test ${step}`, textures: [], scale: 2, edge: 'kerb', mapColour: '#999999', unlock: { keeper: 'clockPlaza', step } };
+      withStyle(style, () => {
+        const { sim } = park();
+        const keepers = sim.state.salvage!.keepers;
+        const at = (s: string, hearts = 0) => (keepers[k.id] = { step: s, hearts } as never);
+        at('asleep');
+        expect(sim.paths.isOpen(style.id), step).toBe(false);
+        const text = sim.paths.lockText(style.id);
+        said.push(text);
+        expect(text).toContain(k.name);
+        const order = ['request1', 'request2', 'landmark', 'settled'];
+        if (step === 'friend') {
+          at('settled');
+          expect(sim.paths.isOpen(style.id)).toBe(false);
+          at('settled', FRIENDSHIP.giftsToFriend);
+          expect(sim.paths.isOpen(style.id)).toBe(true);
+          return;
+        }
+        const n = order.indexOf(step);
+        if (n > 0) {
+          at(order[n - 1]);
+          expect(sim.paths.isOpen(style.id), `${step} before it`).toBe(false);
+        }
+        for (const later of order.slice(n)) {
+          at(later);
+          expect(sim.paths.isOpen(style.id), `${step} at ${later}`).toBe(true);
+        }
+      });
+    }
+    expect(new Set(said).size).toBe(5); // each step says its own thing
+    expect(said[0]).toBe(`Wake ${k.name} in Clock Plaza`);
+    for (const t of said) expect(bannedIn(t), t).toEqual([]);
   });
 
   it('a house-level style opens with the house; defaults and roads are always open', () => {
