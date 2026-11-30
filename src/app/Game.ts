@@ -6366,6 +6366,12 @@ export class Game {
       const u = RESEARCH_UPGRADES.find((x) => x.id === id);
       if (u?.branch === 'bloombot') this.grown.push(WORDS.bloombot.upgraded(u.name, level, u.levels.length));
     });
+    // #855: a piece of furniture moved: a tall one may have uncovered a window (or covered one a curtain hangs on), so
+    // a wall piece now in the way moves along its wall, or comes back to the build menu with a toast
+    b.on('house.furnitureMoved', () => {
+      const back = this.cozy.settleWalls();
+      this.handBack(back.map((p) => ({ roofId: p.roofId, x: p.x, z: p.z, key: p.key, kind: p.kind, rot: 0 })));
+    });
     // #782: the house grew: it is drawn anew, its room's furniture moves any decoration out of its way, and a toast says so
     b.on('house.level', ({ level }) => {
       this.handBack(this.cozy.settleHouse());

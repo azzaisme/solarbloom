@@ -257,4 +257,25 @@ describe('#855: wall pieces keep clear of windows, the door, the lamps, furnitur
     expect(cozy.wallPieceBehind(low)).toBeUndefined(); // the chest is low: the picture hangs above it
   });
 
+  it('furniture moved over a window hides it: its curtains move to another window; moved off, a picture there moves along', () => {
+    const { sim, cozy, id } = scene(1);
+    const h = sim.house;
+    // the Shed's back wall: windows at 1.5 and 4.5; the radio stands at 2 (clear of both)
+    expect(windowsOn(cozy.wallRoom(), 'n', 0)).toEqual([1.5, 4.5]);
+    expect(cozy.hang('curtains', at(id, 1, 0, 'n'))).toBeUndefined();
+    const radio = () => h.furniture().find((f) => f.id === 'radio')!;
+    expect(h.move('radio', 1, 0, radio().rot)).toBeUndefined();
+    expect(windowsOn(cozy.wallRoom(), 'n', 0)).toEqual([4.5]); // the radio stands in front of the first window now
+    expect(cozy.settleWalls()).toEqual([]);
+    expect(cozy.wallPieces().map((p) => `${p.kind} ${p.x},${p.z} ${p.side}`)).toEqual(['curtains 4,0 n']);
+    // a picture where the window was (above the radio), then the radio moves back: the window is there again
+    expect(cozy.hang('picture', at(id, 1, 0, 'n'))).toBeUndefined();
+    expect(h.move('radio', 2, 0, radio().rot)).toBeUndefined();
+    expect(cozy.settleWalls()).toEqual([]);
+    const pic = cozy.wallPieces().find((p) => p.kind === 'picture')!;
+    expect(pic.x !== 1 || pic.side !== 'n').toBe(true);
+    expect(wallProblem(cozy.wallRoom(), 'picture', pic, cozy.wallPieces().filter((p) => p.key !== pic.key))).toBeUndefined();
+    // every piece hangs clear of every window still
+    for (const p of cozy.wallPieces()) expect(wallProblem(cozy.wallRoom(), p.kind, p, cozy.wallPieces().filter((o) => o.key !== p.key)), p.key).toBeUndefined();
+  });
 });
