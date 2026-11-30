@@ -10,6 +10,7 @@ import { OLD_CITY, REGIONS } from '../src/data/oldcity';
 import { DEFAULT_STYLE, GROUND_STYLES, groundStyle } from '../src/data/ground';
 import { RESTORED_PAVING } from '../src/data/restoredPaving';
 import { Sim } from '../src/gameplay/Sim';
+import { restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 
 const SEED = 7;
 const placeKey = (p: PavingPlace) => (p.kind === 'region' ? `region:${p.region}` : p.kind === 'type' ? `type:${p.type}` : p.kind);
@@ -156,6 +157,14 @@ describe('#921 restored paving: the swap follows the restoration', () => {
     expect(pavingStyleAt({ ...lawn, feature: 'road' }, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...squares()[0], blocked: true }, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...squares()[0], laidStyle: 'cobbles' } as TileData, sim.grid.seed, gen)).toBe('cobbles');
+  });
+
+  it('feeds the shared surface renderer: a restored market square wears market slabs, as the game wires it', () => {
+    setRestoredPaving((t) => pavingStyleAt(t, sim.grid.seed, gen));
+    const t = squares()[0];
+    expect(t.ground).toBe('restored');
+    expect(restoredSurface(t).id).toBe('market-slabs');
+    setRestoredPaving(() => undefined);
   });
 
   it('keeps the jetty as its wooden deck', () => {
