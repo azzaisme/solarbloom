@@ -13,6 +13,7 @@ import { PAD, makeSim } from './helpers';
 function park() {
   const sim = new Sim(createInitialState(7));
   sim.areas.clear(PARK, true);
+  sim.inventory.add('stone', 40); // #925: footpaths cost Stone (1 for every 4 squares)
   const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem('footpath', GROUND, t.x, t.z));
   return { sim, lawn };
 }
@@ -20,12 +21,13 @@ const feature = (t: TileData) => t.feature ?? 'lawn';
 
 /** Footpaths and roads Bloombot lays in build mode (gameplay/LaidPaths). */
 describe('laid footpaths and roads', () => {
-  it('a footpath turns open ground to paving, a road to road, and both are free', () => {
+  it('a footpath turns open ground to paving, a road to road; #925: the footpath costs Stone, the road is free', () => {
     const { sim, lawn } = park();
     expect(lawn.length).toBeGreaterThan(10);
     const [a, b] = lawn;
-    const pack = JSON.stringify(sim.state.salvage!.pack);
     expect(sim.paths.lay('footpath', GROUND, a.x, a.z)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(39);
+    const pack = JSON.stringify(sim.state.salvage!.pack);
     expect(sim.paths.lay('road', GROUND, b.x, b.z)).toBe(true);
     expect([a.feature, a.laid, b.feature, b.laid]).toEqual(['paving', 'footpath', 'road', 'road']);
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['footpath', 'road']);

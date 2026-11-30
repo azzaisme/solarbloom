@@ -66,13 +66,28 @@ export const DEFAULT_STYLE: Record<GroundType, string> = { paving: 'garden-slabs
 export const groundTextures = (id: string, n: number): string[] => Array.from({ length: n }, (_, i) => `assets/raw/textures/ground/${id}/${i}.png`);
 
 /**
+ * #925: what laying costs, by what a style is made of (owner, 30 Nov: 1 per 4 squares, cheap materials Bloombot can
+ * always dig or make more of; Scrap stays for machines). Catalogue entries use these: `cost: LAY_COST.stone`. Grass
+ * is free (no cost). Stone paving and gravel: Stone; brick and terracotta: Clay; decking, boardwalk, sleepers and
+ * bark: Timber; glazed and mosaic tile: Glass; sand: Sand; farm soil: Compost.
+ */
+export const LAY_COST = {
+  stone: { item: 'stone', per: 4 },
+  clay: { item: 'clay', per: 4 },
+  timber: { item: 'timber', per: 4 },
+  glass: { item: 'glass', per: 4 },
+  sand: { item: 'sand', per: 4 },
+  compost: { item: 'compost', per: 4 },
+} as const satisfies Record<string, { item: MaterialId; per: number }>;
+
+/**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
-  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
-  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', cost: LAY_COST.compost, unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
 ];
 

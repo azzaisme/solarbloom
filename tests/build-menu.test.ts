@@ -36,7 +36,7 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('footpaths, roads and grass are under Ground: open from the start and free; the footpath is in the first hotbar', () => {
+  it('footpaths, roads and grass are under Ground: open from the start; the footpath is in the first hotbar', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');
@@ -44,6 +44,8 @@ describe('E23.11: the build menu catalogue', () => {
       const i = buildItem(sim, tool)!;
       expect([i.tab, i.locked, i.cost], tool).toEqual(['paths', false, []]);
       if (tool === 'footpath') expect(HOTBAR_DEFAULT).toContain(tool);
+      // #925: the footpath says what it costs; roads and grass are free
+      expect(i.kind, tool).toMatch(tool === 'footpath' ? /^1 Stone for every 4 squares/ : /^Free to lay/);
       expect(items.some((q) => q.tool === tool)).toBe(true);
     }
   });

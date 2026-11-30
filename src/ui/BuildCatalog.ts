@@ -8,6 +8,7 @@ import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
 import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
 import type { Sim } from '../gameplay/Sim';
+import { rateLabel } from '../gameplay/GroundCost';
 import type { Tool } from './Hud';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
@@ -235,24 +236,28 @@ function wireItem(sim: Sim): BuildItem {
 }
 
 const LAID_LINE: Record<LaidKind, string> = {
-  footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+  footpath: 'Paving stones for a garden walk. It takes Stone, which Bloombot digs from the rubble on the beach, and lifting a square gives it back. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   grass: 'Turn paving and bare ground into lawn: a market floor, a plaza, a walk. Hold and drag for a strip, or turn Fill on to green a whole patch. Then pulse it to bring it to life.',
 };
 
-/** A footpath, a road or grass: the ground itself, free to lay and to lift, there from the first time Bloombot builds. */
-function laidItem(kind: LaidKind): BuildItem {
+/**
+ * A footpath, a road or grass: the ground itself, there from the first time Bloombot builds. #925: a footpath costs
+ * Stone (1 for every 4 squares, given back on lifting); roads and grass are free.
+ */
+function laidItem(sim: Sim, kind: LaidKind): BuildItem {
+  const c = sim.paths.costOf(kind);
   return {
     tool: kind,
     tab: 'paths',
     name: LAID_NAME[kind],
     short: kind === 'footpath' ? 'Path' : LAID_NAME[kind],
     icon: kind === 'footpath' ? ICONS.footpath : kind === 'grass' ? ICONS.sprout : ICONS.road,
-    kind: 'Free to lay · hold and drag for a run',
+    kind: `${c ? rateLabel(c) : 'Free to lay'} · hold and drag for a run`,
     line: LAID_LINE[kind],
     locked: false,
     cost: [],
-    affordable: true,
+    affordable: sim.paths.affordable(kind) >= 1,
   };
 }
 
@@ -295,7 +300,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
     if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
-  for (const k of LAID_KINDS) out.push(laidItem(k));
+  for (const k of LAID_KINDS) out.push(laidItem(sim, k));
   for (const o of DECOR_OPTIONS) {
     const it = decorItem(sim, o.id);
     if (it) out.push(it);
@@ -311,7 +316,7 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
   if (tool === 'wire') return wireItem(sim);
-  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
+  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(sim, tool);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);
   return undefined;

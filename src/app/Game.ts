@@ -24,6 +24,7 @@ import { distToFootprint } from '../core/Grid';
 import type { DroneRole, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
+import { rateLabel } from '../gameplay/GroundCost';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GATHER } from '../data/farm';
@@ -4558,12 +4559,20 @@ export class Game {
     const why = this.laidProblem(kind, p.roofId, t.x, t.z);
     this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
-    this.hud.showTip(x, y, `<b>${LAID_NAME[kind]}</b>${kind === 'footpath' ? 'Paving stones to walk on.' : kind === 'road' ? 'A smooth road across open ground.' : 'Lawn over paving and bare ground.'} <small>Free</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
+    this.hud.showTip(x, y, `<b>${LAID_NAME[kind]}</b>${kind === 'footpath' ? 'Paving stones to walk on.' : kind === 'road' ? 'A smooth road across open ground.' : 'Lawn over paving and bare ground.'} <small>${this.laidCostLine(kind)}</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
+  }
+
+  /** #925: a laid kind's cost for its tip: "1 Stone for every 4 squares · 7 on hand", or "Free". */
+  private laidCostLine(kind: LaidKind): string {
+    const c = this.sim.paths.costOf(kind);
+    if (!c) return 'Free';
+    const m = MATERIALS[c.item];
+    return `${m.icon} ${rateLabel(c)} · ${this.sim.groundCost.available(c)} on hand`;
   }
 
   /** Why a footpath or road square can't go here: the ground's rules, a chosen plot, then bloombot's reach. */
   private laidProblem(kind: LaidKind, roofId: string, x: number, z: number): string | undefined {
-    return this.sim.paths.layProblem(kind, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
+    return this.sim.paths.layProblem(kind, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR) ?? (this.sim.paths.affordable(kind) < 1 ? this.sim.paths.shortText(kind) : undefined);
   }
 
   /** Lays one footpath or road square (free); it stays in hand for the next. */
@@ -4743,7 +4752,9 @@ export class Game {
     const what = removing ? 'to lift' : 'to lay';
     const count = `${n} square${n === 1 ? '' : 's'} ${what}`;
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
-    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    // #925: what the squares that go down cost, before letting go
+    const cost = !removing && laidTool(d.tool) && this.sim.paths.costOf(d.tool) ? ` <small>${this.sim.paths.costPreview(d.tool, n).text}</small>` : '';
+    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${cost}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
   }
 
@@ -4753,13 +4764,21 @@ export class Game {
     return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? LAID_NAME[tool] : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
-  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free. */
+  /**
+   * How many squares of this the pack (and the store in reach) can pay for: pipes are made; #925: laid ground costs
+   * its material (1 per 4 squares, counted over the whole drag); the rest are free.
+   */
   private dragBudget(tool: Tool): number {
+    if (laidTool(tool)) return this.sim.paths.affordable(tool);
     return tool === 'pipe' ? this.sim.inventory.available('pipe') : Infinity;
   }
 
   /** What to say for the squares a drag can't pay for. */
   private dragShort(tool: Tool): string {
+    if (laidTool(tool)) {
+      const c = this.sim.paths.costOf(tool); // #925: laid ground costs its material
+      if (c) return `not enough ${MATERIALS[c.item].name}`;
+    }
     return tool === 'pipe' ? 'not enough Pipes (the workbench makes them)' : 'it doesn’t fit';
   }
 
