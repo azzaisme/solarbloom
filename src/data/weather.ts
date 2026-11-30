@@ -59,7 +59,7 @@ export const WEATHER_RULES = { firstDay: 'sunny' as WeatherKind, noStormBeforeDa
 
 /** Words for the forecast and the minimap rim. */
 export const WEATHER_WORDS: Record<WeatherKind, { name: string; forecast: string }> = {
-  sunny: { name: 'Sunny', forecast: 'Tomorrow: sunshine. Full sun for the panels; planters will be thirsty.' },
+  sunny: { name: 'Sunny', forecast: 'Tomorrow: sunshine. Full sun for the panels; crops will be thirsty.' },
   cloudy: { name: 'Cloudy', forecast: 'Tomorrow: cloud. The panels will run a little low.' },
   rain: { name: 'Rain', forecast: 'Tomorrow: rain. Ponds fill and the planters water themselves.' },
   wind: { name: 'Windy', forecast: 'Tomorrow: wind. Turbines will spin, and leaves will blow about.' },

@@ -128,7 +128,7 @@ export function nearestByFoot<T>(sim: Sim, list: readonly T[], at: (t: T) => { x
 /** Machines that rest bloombot (E23.2.3 / E23.3.3): the charge hint points at the nearest. */
 const RESTING = new Set<string>(['charger', 'bench']);
 /** Farm machines (E23.5) whose neighbours the farm hint looks at. */
-const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester']);
+const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester', 'soil']);
 
 /**
  * E23.1.5: the advisor. One achievable next step, always about the new loop: bloombot's charge, the grid, water,
@@ -237,7 +237,8 @@ export class Advisor {
   /** E23.5: a farm machine with dead ground beside it. */
   farmStep(): Suggestion | undefined {
     const s = this.sim;
-    for (const m of s.state.machines) {
+    // #918: the farm soil squares in use are farm too
+    for (const m of [...s.state.machines, ...s.farm.soilBeds()]) {
       if (!FARM.has(m.type)) continue;
       const t = s.grid.tilesNear(m, 1).find((n) => n.ground !== 'restored' && s.restoration.checkPulse(n).ok);
       if (t) return { topic: 'farm', text: 'Your farm needs green ground around it. Press {pulse} on the bare soil next to it.', label: '🌱 Show me where', action: { kind: 'focus', x: t.x, z: t.z }, place: { kind: 'spot', name: 'the ground by your farm' } };

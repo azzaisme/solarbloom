@@ -4,6 +4,7 @@ import type { MachineData, MachineType } from '../core/types';
 import { COMPOST } from '../data/compost';
 import { CROP_SEEDLING, cropModels, CROPS, PLANTER, type CropId } from '../data/crops';
 import { MODELS } from './Models';
+import { SoilCrops } from './SoilCrops';
 import { soilBedCell, type Bed, type PlanterLook } from '../gameplay/FarmSystem';
 import { EXTRA_TYPES, isExtra } from '../gameplay/FarmExtras';
 import type { Sim } from '../gameplay/Sim';
@@ -92,6 +93,17 @@ export class CropVisuals {
     sim.bus.on('machine.removed', ({ machine }) => this.drop(machine.id));
   }
 
+  /** #918: soil squares' plants, batched per chunk once the crop models are in (with a GPU; tests draw them per bed). */
+  private soilCrops?: SoilCrops;
+  private soil(): SoilCrops | undefined {
+    if (this.soilCrops) return this.soilCrops.ready() ? this.soilCrops : undefined;
+    if (!this.device || !MODELS) return undefined;
+    this.soilCrops = new SoilCrops(this.sim, this.parent, this.device, MODELS, (b) => this.worldOf(b), FIELD_SOIL);
+    return this.soilCrops.ready() ? this.soilCrops : undefined;
+  }
+  /** what the last update saw: the models in, and the edging's version (a raised bed rises or falls) */
+  private seen = { models: false, edging: 0 };
+
   private worldOf(m: Bed): [number, number, number] {
     const r = this.sim.grid.roof(m.roofId)!;
     return [r.origin[0] + m.x + 0.5, r.origin[1] + r.height + SLAB_TOP + this.sim.grid.groundOffset(m.roofId, m.x, m.z) + this.raised(m), r.origin[2] + m.z + 0.5];
@@ -122,17 +134,21 @@ export class CropVisuals {
 
   /** Rebuilds one farm machine's live look (a planter's crop, a bin's heap, a digester's glow) if it changed. */
   refresh(id: string) {
-    // #918: a farm soil square in use is drawn like a planter's bed (gone once it is empty)
+    // #918: a farm soil square in use is drawn like a planter's bed (gone once it is empty). Its plants go into its
+    // chunk's batch once the models are in; only its extras (fertiliser, a trellis, a flood) stay its own entity.
     if (soilBedCell(id)) {
       const bed = this.sim.farm.bedById(id)!;
       const st = this.sim.farm.bed(bed);
-      if (!st.crop && !st.fed && !st.trellis && !st.flooded) return this.drop(id);
+      const batch = this.soil();
+      batch?.mark(bed.x, bed.z);
+      const extras = !!(st.fed || st.trellis || st.flooded);
+      if (!extras && (!st.crop || batch)) return this.drop(id);
       const lk = this.sim.farm.look(bed);
-      const key = this.keyOf(lk, bed);
+      const key = `${this.keyOf(lk, bed)}|${batch ? 'batched' : ''}`;
       if (this.views.get(id)?.key === key) return;
       this.drop(id);
       const root = group(this.parent, `crop-${id}`, this.worldOf(bed));
-      this.build(root, bed, lk);
+      this.build(root, bed, batch ? { ...lk, crop: undefined } : lk);
       this.views.set(id, { root, key });
       return;
     }
@@ -337,6 +353,7 @@ export class CropVisuals {
     for (const id of [...this.views.keys()]) this.drop(id);
     for (const type of FARM_TYPES) for (const m of this.sim.machinesOfType(type)) this.refresh(m.id);
     for (const b of this.sim.farm.soilBeds()) this.refresh(b.id);
+    this.soilCrops?.markAll();
   }
 
   private build(root: pc.Entity, m: Bed, lk: PlanterLook) {
@@ -439,20 +456,43 @@ export class CropVisuals {
       t.shown = this.reducedMotion ? want : t.shown + (want - t.shown) * Math.min(1, dt * 2);
       t.e.setLocalScale(t.shown, t.shown, t.shown);
     }
+    // #918: beds (planters and soil squares) are redrawn when they change (`planter.changed`, which the farm also
+    // sends when a bed starts or stops wilting), not polled; all of them once more when the crop models come in, and
+    // the soil ones when the edging (a raised bed) changes
+    const models = !!MODELS?.has(CROP_SEEDLING);
+    const edging = (this.sim as { edging?: { version: number } }).edging?.version ?? 0;
+    if (models !== this.seen.models) {
+      this.seen.models = models;
+      for (const m of this.sim.farm.planters()) this.refresh(m.id);
+      for (const b of this.sim.farm.soilBeds()) this.refresh(b.id);
+      this.soilCrops?.markAll();
+    } else if (edging !== this.seen.edging) {
+      for (const b of this.sim.farm.soilBeds()) this.refresh(b.id);
+      this.soilCrops?.markAll();
+    }
+    this.seen.edging = edging;
+    this.soilCrops?.update();
     this.since += dt;
     if (this.since < 0.5) return;
     this.since = 0;
+    // the other farm machines (a bin's heap, a digester's glow, the extras' creatures) change with time: polled
     const seen = new Set<string>();
-    for (const type of FARM_TYPES)
+    for (const type of FARM_TYPES) {
+      if (type === 'planter') {
+        for (const m of this.sim.machinesOfType(type)) seen.add(m.id);
+        continue;
+      }
       for (const m of this.sim.machinesOfType(type)) {
         seen.add(m.id);
         this.refresh(m.id);
       }
-    // #918: farm soil squares in use (sown, fed or with an extra)
-    for (const b of this.sim.farm.soilBeds()) {
-      seen.add(b.id);
-      this.refresh(b.id);
     }
+    for (const b of this.sim.farm.soilBeds()) seen.add(b.id);
     for (const id of [...this.views.keys()]) if (!seen.has(id)) this.drop(id);
+  }
+
+  /** #918: the soil plants' batches on screen (entities and draws), for tests and the perf notes. */
+  soilStats(): { entities: number; draws: number } {
+    return this.soilCrops?.stats() ?? { entities: 0, draws: 0 };
   }
 }

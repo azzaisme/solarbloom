@@ -121,6 +121,14 @@ export class OldCityController {
     host.sim.bus.on('machine.built', (e) => {
       if (e.machine?.type === 'planter') this.gardenAsk(e.machine);
     });
+    // #918: so does the first farm soil laid in a Keeper's garden (once a Keeper a session: a dragged run would repeat it)
+    host.sim.bus.on('ground.soilLaid', ({ x, z }) => {
+      const bed = this.sim.farm.soilBed(x, z);
+      const keeper = bed && this.sim.farmExtras.gardenOf(bed);
+      if (!keeper || this.soilAsked.has(keeper)) return;
+      this.soilAsked.add(keeper);
+      this.gardenAsk(bed);
+    });
     host.sim.bus.on('seeds.found', (e) => {
       const c = CROPS[e.crop as CropId];
       if (c) host.hud.toast(`${c.icon} ${c.name} seeds<small>Plant them in a planter or in farm soil.</small>`, '', 5);
@@ -480,7 +488,10 @@ export class OldCityController {
   }
 
   /** E21.8 + E23.5.4.6: a Keeper asks for its garden crop once a planter stands in its garden. */
-  gardenAsk(m: MachineData) {
+  /** #918: the Keepers who asked for their garden crop when soil was laid in their garden, this session */
+  private soilAsked = new Set<string>();
+
+  gardenAsk(m: Bed) {
     const keeper = this.sim.farmExtras.gardenOf(m);
     const req = keeper ? this.sim.farmExtras.request(keeper) : undefined;
     if (keeper && req) this.sim.bus.emit('keeper.said', { keeperId: keeper, lines: [req.ask] });

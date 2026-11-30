@@ -80,7 +80,10 @@ export class FarmExtras {
   }
 
   private machinesNear(m: Bed, reach: number, ok: (o: MachineData) => boolean): MachineData[] {
-    return this.sim.state.machines.filter((o) => o.id !== m.id && o.roofId === m.roofId && ok(o) && Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) <= reach + Math.max(0, m.size - 1));
+    // #918: through the farm's index of what stands where (no scan of every machine per bed)
+    const out: MachineData[] = [];
+    for (const o of this.sim.farm.around(m.roofId, m.x, m.z, reach + Math.max(0, m.size - 1))) if (o.type !== 'soil' && o.id !== m.id && ok(o as MachineData)) out.push(o as MachineData);
+    return out;
   }
 
   /** Flowering things in reach: restored ground in flower (bloom 2+) and flower or herb beds. */
@@ -88,7 +91,7 @@ export class FarmExtras {
     const ground = this.tilesNear(m, reach).filter((t) => t.ground === 'restored' && t.bloom >= 2 && !t.occupantId).length;
     const flowering = (o: Bed) => o.type === 'planter' && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId);
     // #918: a soil square growing flowers or herbs counts as a flower bed too
-    const soil = this.sim.farm.soilBeds().filter((o) => o.roofId === m.roofId && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId) && Math.max(Math.abs(o.x - m.x), Math.abs(o.z - m.z)) <= reach + Math.max(0, m.size - 1)).length;
+    const soil = this.sim.farm.around(m.roofId, m.x, m.z, reach + Math.max(0, m.size - 1)).filter((o) => o.type === 'soil' && FLOWERING.crops.includes(this.sim.farm.bed(o).crop as CropId)).length;
     const beds = this.machinesNear(m, reach, flowering).length + soil;
     return ground + beds * FLOWERING.bedWeight;
   }
