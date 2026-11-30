@@ -44,9 +44,12 @@ REG = [True]
 # ───────────── wrapped marks ─────────────
 
 def _copies(xs, ys, m):
+    """The copies of a mark that reach the tile or the half tile beyond it: the seam check renders the drawing half
+    a tile over (canvas [1.5 S, 2.5 S]), so every copy reaching into [0, 1.5 S] must be painted, not only those on
+    the tile itself."""
     for ox in ((-S, 0, S) if WRAP['x'] else (0,)):
         for oy in ((-S, 0, S) if WRAP['y'] else (0,)):
-            if min(xs) + ox - m > S or max(xs) + ox + m < 0 or min(ys) + oy - m > S or max(ys) + oy + m < 0:
+            if min(xs) + ox - m > 1.5 * S or max(xs) + ox + m < 0 or min(ys) + oy - m > 1.5 * S or max(ys) + oy + m < 0:
                 continue
             yield ox, oy
 
@@ -628,8 +631,8 @@ def scales(lattice_w, rows, radius, draw):
     REG[0] = False  # most of each disc is hidden under the next row: no wear on it
     h = S / rows
     ncols = int(S // lattice_w)
-    for r in range(rows + 2, -3, -1):
-        for c in range(-1, ncols + 2):
+    for r in range(rows * 3 // 2 + 3, -3, -1):  # to 1.5 tiles down and across, for the seam check's half-over render
+        for c in range(-1, ncols * 3 // 2 + 2):
             x = c * lattice_w + (lattice_w / 2 if r % 2 else 0)
             y = r * h
             draw(x, y, radius, random.Random((r % rows) * 1009 + (c % ncols) * 7 + 1))
