@@ -1,7 +1,6 @@
 import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import { levelY } from '../core/Height';
-import type { MachineData } from '../core/types';
 import type { Bed } from '../gameplay/FarmSystem';
 import type { Sim } from '../gameplay/Sim';
 import type { WaterBody } from '../gameplay/WaterSystem';
