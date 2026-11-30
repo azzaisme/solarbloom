@@ -264,7 +264,9 @@ def paint_floor(name, look):
     f = FLOORS[name]
     boards = floor_layout(f)
     R = random.Random(f['seed'] + 1)  # the floor's own marks: the same in every look
-    poly(rect_poly(0, 0, S, S), f['gap'])
+    # the gap between the boards: dark, but warm and a little lifted, so a joint reads as a soft shadow, not a ruled line
+    gap = mix(f['gap'], f['pal'][0], 0.25)
+    poly(rect_poly(0, 0, S, S), gap)
     tones = []
     for i, b in enumerate(boards):
         x, y, w, h = b
@@ -272,30 +274,49 @@ def paint_floor(name, look):
         tones.append(base)
         shape = board_shape(i, b, f)
         poly(shape, base)
-        # a long soft cloud or two along the board: some boards lighter at one end
+        # figure: long soft darker and lighter bands along the board, and a cloud or two (lighter at one end)
+        for _ in range(R.randint(1, 2)):
+            yy = y + h * R.uniform(0.3, 0.7)
+            x0 = x + R.uniform(0.05, 0.4) * w
+            x1 = x0 + R.uniform(0.3, 0.6) * w
+            stroke([(xx, yy + R.uniform(-0.6, 0.6)) for xx in frange(x0, min(x1, x + w - 4), 14)], shade(base, R.choice([-0.12, 0.08])), h * R.uniform(0.25, 0.45), 'soft', 0.3, (0.4, 0.4))
         for _ in range(R.randint(1, 3)):
-            dab(x + R.uniform(0.1, 0.9) * w, y + h / 2, shade(base, R.choice([-0.07, 0.06, 0.09])), h * R.uniform(1.4, 2.6), 'soft', 0.22)
-        # grain: long wavy pencil lines along the board, the odd one swerving
-        for k in range(max(3, int(h / 6))):
-            yy = y + h * (0.12 + 0.76 * k / max(1, int(h / 6) - 1)) + R.uniform(-1.2, 1.2)
-            amp, ph, per = R.uniform(0.2, 1.1), R.uniform(0, 6.28), R.uniform(20, 46)
-            x0 = x + R.uniform(2, 0.3 * w)
-            x1 = x + w - R.uniform(2, 0.3 * w)
-            pts = [(xx, yy + amp * math.sin(xx / per + ph)) for xx in frange(x0, x1, 10)]
+            dab(x + R.uniform(0.1, 0.9) * w, y + h / 2, shade(base, R.choice([-0.08, 0.07, 0.1])), h * R.uniform(1.4, 2.6), 'soft', 0.26)
+        # grain: wavy lines along the board, close together, some darker, a few light
+        n = max(4, int(h / 3.2))
+        for k in range(n):
+            yy = y + h * (0.1 + 0.8 * k / (n - 1)) + R.uniform(-0.9, 0.9)
+            amp, ph, per = R.uniform(0.2, 1.2), R.uniform(0, 6.28), R.uniform(22, 50)
+            x0 = x + R.uniform(2, 0.35 * w)
+            x1 = x + w - R.uniform(2, 0.35 * w)
+            pts = [(xx, yy + amp * math.sin(xx / per + ph)) for xx in frange(x0, x1, 8)]
             if len(pts) > 1:
-                stroke(pts, shade(base, R.choice([-0.2, -0.14, 0.1])), R.uniform(0.8, 1.4), 'pencil', f['grain'] * R.uniform(0.6, 1.1), (0.2, 0.2))
-        # soft joints: a shaded line along the board's lower and right edges, a lit one along its upper edge
+                stroke(pts, shade(base, R.choice([-0.32, -0.26, -0.2, 0.14])), R.uniform(1.1, 1.9), 'pencil', f['grain'] * R.uniform(0.8, 1.3), (0.25, 0.25))
+        # cathedral grain on some boards: a long pointed loop of darker lines
+        if R.random() < 0.4 and w > 4 * h:
+            cx = x + R.uniform(0.3, 0.7) * w
+            ln = R.uniform(1.4, 2.6) * h
+            for r in (0.32, 0.22, 0.12):
+                half = [(cx - ln * t, y + h / 2 + r * h * math.sin(math.pi * (1 - t)) ** 0.7) for t in [k / 8 for k in range(9)]]
+                back = [(cx - ln * t, y + h / 2 - r * h * math.sin(math.pi * (1 - t)) ** 0.7) for t in [k / 8 for k in range(8, -1, -1)]]
+                stroke(half + back, shade(base, -0.28), 1.2, 'pencil', f['grain'] * 1.1, None)
+        # streaks of brush grain inside a board that lies wholly in the tile (a scattering brush can't be wrapped)
+        if x > 4 and x + w < S - 4:
+            for _ in range(2):
+                yy = y + h * R.uniform(0.25, 0.75)
+                stroke([(x + 6, yy), (x + w - 6, yy + R.uniform(-1, 1))], shade(base, R.choice([-0.14, 0.1])), h * 0.35, 'dry-brush', 0.35, (0.3, 0.3))
+        # soft joints: a shadow along the board's lower and right edges, a lit line along its upper edge
         g = f['joint'] / 2
-        stroke([(x + g + 1, y + h - g - 1.2), (x + w - g - 1, y + h - g - 1.2)], shade(base, -0.28), 2.4, 'soft', 0.22, None)
-        stroke([(x + w - g - 1.2, y + g + 1), (x + w - g - 1.2, y + h - g - 1)], shade(base, -0.28), 2.4, 'soft', 0.2, None)
-        stroke([(x + g + 1, y + g + 1.2), (x + w - g - 1, y + g + 1.2)], shade(base, 0.22), 1.6, 'pencil', 0.16, None)
+        stroke([(x + g + 1, y + h - g - 1.6), (x + w - g - 1, y + h - g - 1.6)], shade(base, -0.34), 3.6, 'soft', 0.3, None)
+        stroke([(x + w - g - 1.6, y + g + 1), (x + w - g - 1.6, y + h - g - 1)], shade(base, -0.34), 3.6, 'soft', 0.28, None)
+        stroke([(x + g + 1, y + g + 1.2), (x + w - g - 1, y + g + 1.2)], shade(base, 0.24), 1.6, 'pencil', 0.2, None)
         # the end grain a shade darker
-        stroke([(x + g + 1.5, y + g + 1), (x + g + 1.5, y + h - g - 1)], shade(base, -0.18), 2.0, 'soft', 0.2, None)
+        stroke([(x + g + 2, y + g + 1), (x + g + 2, y + h - g - 1)], shade(base, -0.2), 3.0, 'soft', 0.26, None)
         if f['nails']:
             for xe in (x + 7, x + w - 7):
                 for ye in (y + h * 0.3, y + h * 0.7):
-                    dab(xe, ye, '#4f4034', 1.6, 'marker', 0.75)
-                    dab(xe - 0.4, ye - 0.4, '#8c7a66', 0.7, 'marker', 0.6)
+                    dab(xe, ye, '#4f4034', 2.0, 'marker', 0.8)
+                    dab(xe - 0.5, ye - 0.5, '#9a8670', 0.8, 'marker', 0.6)
     paint_floor_look(f, boards, tones, look)
 
 
@@ -319,26 +340,28 @@ def paint_floor_look(f, boards, tones, look):
                 i = board_at(px, py)
                 yc = boards[i][1] + h / 2 + R.uniform(-h * 0.15, h * 0.15)
                 base = tones[i]
-                r = min(h * 0.32, R.uniform(3.5, 6.5))
-                for k, t in enumerate((1.9, 1.35, 0.85)):
-                    ring = [(px + r * t * 1.7 * math.cos(a / 12 * math.tau), yc + r * t * 0.75 * math.sin(a / 12 * math.tau)) for a in range(13)]
-                    stroke(ring, shade(base, -0.12 - 0.08 * k), 1.0, 'pencil', 0.35, None, keep=True)
-                dab(px, yc, shade(base, -0.38), r * 0.9, 'marker', 0.7, keep=True)
+                r = min(h * 0.3, R.uniform(4, 7))
+                dab(px, yc, shade(base, -0.16), r * 4.2, 'soft', 0.3, keep=True)
+                for k, t in enumerate((2.2, 1.6, 1.05)):
+                    ring = [(px + r * t * 1.8 * math.cos(a / 14 * math.tau), yc + r * t * 0.7 * math.sin(a / 14 * math.tau)) for a in range(15)]
+                    stroke(ring, shade(base, -0.2 - 0.1 * k), 1.4, 'pencil', 0.5, None, keep=True)
+                dab(px, yc, shade(base, -0.5), r * 1.1, 'marker', 0.85, keep=True)
+                dab(px - r * 0.2, yc - r * 0.15, shade(base, -0.25), r * 0.5, 'marker', 0.6, keep=True)
             for _ in range(marks['wear']):
                 px, py = spot(60)
-                dab(px, py, '#f4e6cf', R.uniform(70, 110), 'soft', 0.14, keep=True)
-                dab(px + R.uniform(-10, 10), py + R.uniform(-10, 10), '#f6ead6', R.uniform(35, 55), 'soft', 0.12, keep=True)
+                dab(px, py, '#f4e6cf', R.uniform(70, 110), 'soft', 0.22, keep=True)
+                dab(px + R.uniform(-10, 10), py + R.uniform(-10, 10), '#f8eedc', R.uniform(35, 55), 'soft', 0.2, keep=True)
             for _ in range(marks['stain']):
                 px, py = spot(40)
                 i = board_at(px, py)
-                dab(px, py, shade(tones[i], -0.25), R.uniform(30, 52), 'soft', 0.2, keep=True)
-                dab(px + R.uniform(-6, 6), py + R.uniform(-4, 4), shade(tones[i], -0.3), R.uniform(10, 18), 'soft', 0.18, keep=True)
+                dab(px, py, shade(tones[i], -0.3), R.uniform(30, 52), 'soft', 0.3, keep=True)
+                dab(px + R.uniform(-6, 6), py + R.uniform(-4, 4), shade(tones[i], -0.38), R.uniform(10, 18), 'soft', 0.28, keep=True)
             for _ in range(marks['scuff']):
                 px, py = spot(22)
                 a = R.uniform(-0.5, 0.5)
                 ln = R.uniform(8, 22)
                 c = R.choice(['#f3e4cc', '#5a4534'])
-                stroke([(px - math.cos(a) * ln / 2, py - math.sin(a) * ln / 2), (px + math.cos(a) * ln / 2, py + math.sin(a) * ln / 2)], c, R.uniform(0.8, 1.4), 'pencil', R.uniform(0.12, 0.22), (0.5, 0.5), keep=True)
+                stroke([(px - math.cos(a) * ln / 2, py - math.sin(a) * ln / 2), (px + math.cos(a) * ln / 2, py + math.sin(a) * ln / 2)], c, R.uniform(1.2, 2.0), 'pencil', R.uniform(0.25, 0.4), (0.5, 0.5), keep=True)
             for _ in range(marks['dust']):
                 # pale dust caught along a long joint, part of the way
                 row = R.randrange(1, f['rows'])
@@ -378,12 +401,15 @@ def paint_plaster(_look):
     trowel sweeps, a fine speckle."""
     R = random.Random(8440)
     poly(rect_poly(0, 0, S, S), '#eee7dc')
-    for _ in range(46):
-        dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#e4dbcd', '#f6f1e8', '#e8e0d3', '#f3ede3', '#ddd3c3']), R.uniform(40, 110), 'soft', R.uniform(0.18, 0.3))
+    # broad clouds of tone, then smaller ones: limewash never dries quite even
+    for _ in range(40):
+        dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#ddd2c0', '#f8f4ec', '#e2d8c8', '#f5efe5', '#d6cab6']), R.uniform(60, 130), 'soft', R.uniform(0.3, 0.45))
+    for _ in range(60):
+        dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#e0d6c6', '#faf7f1', '#d9cebb']), R.uniform(14, 40), 'soft', R.uniform(0.25, 0.4))
     for x, y, r, a0, span, w, light, op in trowels():
         pts = arc(x, y, r, a0, span)
-        stroke(pts, '#f7f2ea' if light else '#dfd6c8', w, 'soft', op, (0.6, 0.6))
-        stroke([(px + 2, py + 2) for px, py in pts], '#d9cfbf', 1.2, 'pencil', op * 0.6, (0.6, 0.6))
+        stroke(pts, '#fbf8f2' if light else '#d8cdbb', w, 'soft', op * 2.2, (0.6, 0.6))
+        stroke([(px + 2, py + 2) for px, py in pts], '#cfc3af', 1.4, 'pencil', op * 1.4, (0.6, 0.6))
     for _ in range(420):
         dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#d8cebe', '#faf6ef', '#cfc4b2']), R.uniform(0.8, 1.6), 'pencil', R.uniform(0.12, 0.28))
     # a hairline crack or two, faint
@@ -413,8 +439,8 @@ def paint_plaster_height(_look):
     poly(rect_poly(0, 0, S, S), grey(128))
     for x, y, r, a0, span, w, light, _op in trowels():
         pts = arc(x, y, r, a0, span)
-        stroke(pts, grey(140 if light else 118), w, 'soft', 0.22, (0.6, 0.6))
-        stroke([(px + 2, py + 2) for px, py in pts], grey(114), 1.6, 'soft', 0.22, (0.6, 0.6))
+        stroke(pts, grey(168 if light else 92), w, 'soft', 0.6, (0.6, 0.6))
+        stroke([(px + 2, py + 2) for px, py in pts], grey(84), 2.4, 'soft', 0.6, (0.6, 0.6))
 
 
 # ───────────── grime ─────────────
@@ -427,17 +453,19 @@ def paint_grime(_look):
     """
     R = random.Random(8441)
     poly(rect_poly(0, 0, S, S), '#ffffff')
-    for _ in range(70):
-        y = 166 - abs(R.gauss(0, 1)) * 34
-        dab(R.uniform(0, S), y, R.choice(['#e6ddd0', '#ded3c3', '#ebe4da']), R.uniform(18, 40), 'soft', R.uniform(0.18, 0.32))
-    for _ in range(26):
+    # a broad haze from the skirting up, thinning out by about 0.3 m
+    for _ in range(140):
+        y = 168 - abs(R.gauss(0, 1)) * 30
+        dab(R.uniform(0, S), y, R.choice(['#d9cdbb', '#d0c2ac', '#e2d8ca']), R.uniform(22, 46), 'soft', R.uniform(0.3, 0.45))
+    # darker along the skirting's top, where the mop and the dust reach
+    for _ in range(40):
         x = R.uniform(0, S)
-        y = R.uniform(150, 172)
-        stroke([(x, y), (x + R.uniform(20, 60), y + R.uniform(-3, 3))], R.choice(['#d6cab8', '#ddd2c2']), R.uniform(6, 14), 'soft', R.uniform(0.2, 0.32), (0.5, 0.5))
+        y = R.uniform(156, 172)
+        stroke([(x, y), (x + R.uniform(20, 60), y + R.uniform(-3, 3))], R.choice(['#c6b59c', '#cdbda6']), R.uniform(8, 16), 'soft', R.uniform(0.35, 0.5), (0.5, 0.5))
     # the odd scuff and splash higher up
-    for _ in range(12):
-        x, y = R.uniform(0, S), R.uniform(95, 150)
-        dab(x, y, '#ddd2c2', R.uniform(4, 9), 'soft', R.uniform(0.15, 0.3))
+    for _ in range(18):
+        x, y = R.uniform(0, S), R.uniform(100, 150)
+        dab(x, y, R.choice(['#cfc1ab', '#d8ccb9']), R.uniform(4, 10), 'soft', R.uniform(0.3, 0.5))
 
 
 # ───────────── brick and hearth stone (full colour) ─────────────
@@ -446,9 +474,9 @@ def paint_brick(_look):
     """The chimney breast's brick: stretcher bond, five bricks a course and thirteen courses a metre, soft uneven
     lime joints, each brick its own red with a darker face here and a paler one there, a little soot in places."""
     R = random.Random(8450)
-    poly(rect_poly(0, 0, S, S), '#cfc3b0')
+    poly(rect_poly(0, 0, S, S), '#bfb19c')
     for _ in range(60):
-        dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#c4b6a1', '#d9cfbf']), R.uniform(8, 20), 'soft', 0.25)
+        dab(R.uniform(0, S), R.uniform(0, S), R.choice(['#b3a48e', '#cbbfac']), R.uniform(8, 20), 'soft', 0.3)
     for ps, base in bricks():
         poly(ps, base)
         xs, ys = [p[0] for p in ps], [p[1] for p in ps]

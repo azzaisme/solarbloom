@@ -26,7 +26,7 @@ export const HOUSE_TEX_METRES: Record<HouseTexName, number> = { wood: 0.9, weave
  * Each tile's mean brightness (sRGB, measured from the PNGs): the material lifts the tint by its inverse, so a
  * textured piece averages out at its palette colour rather than a shade darker. (Full-colour tiles are not lifted.)
  */
-export const HOUSE_TEX_MEAN: Record<HouseTexName, number> = { wood: 0.846, weave: 0.893, coir: 0.802, cloth: 0.807, tiles: 0.885, brick: 0.5, hearth: 0.6, linen: 0.888, plaster: 0.9, grime: 0.95 };
+export const HOUSE_TEX_MEAN: Record<HouseTexName, number> = { wood: 0.846, weave: 0.893, coir: 0.802, cloth: 0.807, tiles: 0.885, brick: 0.513, hearth: 0.637, linen: 0.888, plaster: 0.906, grime: 0.985 };
 
 /**
  * #936: tiles painted in their own colours (the chimney's brick and the hearth stone), drawn untinted; the rest are
