@@ -20,7 +20,11 @@ const QUICK = [
   // giant trees, and trees that grow over game days (26 Nov 2026)
   'giant-trees',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
-  'build-shape', 'laid-paths', 'restored-paving',
+  'build-shape', 'laid-paths',
+  // #915: ground styles you lay, as data
+  'ground',
+  // #921: restored areas' paving styles
+  'restored-paving',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world
