@@ -1,7 +1,7 @@
 import type * as pc from 'playcanvas';
 import { groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { TileData } from '../core/types';
-import { cellLayers, pushSurfaceFan, SURFACE_NONE, SURFACE_OPEN, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
+import { cellLayers, isSurfaceFlat, pushSurfaceFan, styleColour, SURFACE_NONE, SURFACE_OPEN, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
 
 /**
  * #919: the painted grass of a laid grass style, over the lawn it is laid on, drawn through #916's ground surface
@@ -36,6 +36,16 @@ export function grassMean(id: string): [number, number, number] {
  */
 export function grassPaintsNow(role: 'to' | 'from' | undefined, tr: TileData['tr']): boolean {
   return role !== 'from' && (role !== 'to' || tr?.k === 'bloom');
+}
+
+/**
+ * What a square of grass is tinted against: its painting's average, or, where the style draws flat in its map colour
+ * (the grass array full, GroundSurface), that colour (linear rgb), so either way the square shows the turf's tone.
+ */
+export function grassTintBase(s: GroundStyle, own: number): [number, number, number] {
+  if (!isSurfaceFlat(own)) return grassMean(s.id);
+  const n = parseInt(styleColour(s).slice(1, 7), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(1e-3, Math.pow(v / 255, 2.2))) as [number, number, number];
 }
 
 /** The painted grass sits this far over the turf top (which is 2 mm over the slab). */
@@ -110,7 +120,7 @@ export function addGrassTop(g: GrassTopGeo, s: GroundStyle, t: TileData, y: numb
   const layers = cellLayers(cells, s, t.x, t.z, surfaceLayer);
   for (const l of [layers.own, ...layers.nb, ...layers.dg]) if (l !== SURFACE_NONE) g.layers.add(l);
   pushSurfaceFan(g.geo, s, fan, y, 255, layers, tileUv(s));
-  const mean = grassMean(s.id);
+  const mean = grassTintBase(s, layers.own);
   const open = grassOpen(cells, s, t.x, t.z);
   for (let i = before; i < g.geo.pos.length / 3; i++) {
     const c = turfAt(g.geo.pos[i * 3], g.geo.pos[i * 3 + 2]);

@@ -24,6 +24,10 @@ const BODY: Record<ItemId | 'biomass' | 'unknown', string> = {
   sunstone: `<path d="M16 2 L19 11 L28 8 L22 16 L28 24 L19 21 L16 30 L13 21 L4 24 L10 16 L4 8 L13 11 Z"/><circle cx="16" cy="16" r="3.4" class="mi-hi"/>`,
   // Steel (E23.8.3.2, mainland only): an I-beam, end on
   steel: `<path d="M5 4 H27 V10 H19.5 V22 H27 V28 H5 V22 H12.5 V10 H5 Z"/><path d="M8 7 H24" class="mi-line"/>`,
+  // #925 Stone: two rough stones, one leaning on the other
+  stone: `<path d="M3 26 L6 17 L13 14 L19 18 L20 26 Z"/><path d="M15 26 L17 12 L23 7 L29 13 L29 26 Z" class="mi-hi"/><path d="M8 21 L12 19 M21 14 L25 12" class="mi-line"/>`,
+  // #925 Sand: a little heap with a scoop in it
+  sand: `<path d="M2 27 C6 18 11 13 16 13 C21 13 26 18 30 27 Z"/><circle cx="11" cy="22" r="1" class="mi-dot"/><circle cx="17" cy="19" r="1" class="mi-dot"/><circle cx="21" cy="24" r="1" class="mi-dot"/><path d="M20 4 L16 15" class="mi-line"/><path d="M18 3 C21 1 25 3 23 6 Z" class="mi-hi"/>`,
   // Greens (biomass): a leaf
   biomass: `<path d="M6 26 C4 12 14 4 28 4 C28 18 20 28 6 26 Z"/><path d="M7 25 C13 19 19 13 26 6" class="mi-line"/>`,
   // E23.6.1 components, each its own shape too

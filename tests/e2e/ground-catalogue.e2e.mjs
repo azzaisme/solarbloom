@@ -93,6 +93,9 @@ const home = await run(() => {
     g.sim.grid.touch(t);
   }
   g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+  // #925: laying costs (paving and gravel Stone, farm soil Compost, 1 for every 4 squares)
+  g.sim.inventory.add('stone', 30);
+  g.sim.inventory.add('compost', 30);
   // open ground the ground can go on (lawn, bare earth, litter or sand: every new game is seeded afresh, and the
   // park's own lawns are small pockets), nearest the park's middle first
   const open = (x, z) => {

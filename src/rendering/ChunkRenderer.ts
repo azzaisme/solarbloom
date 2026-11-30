@@ -1,5 +1,5 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
-import { holdSurfaceLayers, SurfaceBuild, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
+import { holdSurfaceLayers, isSurfaceFlat, SurfaceBuild, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -53,6 +53,7 @@ import { clearWaterLife, lifeForTile, outletSpots, setWaterLife, type LifeSpot }
 import { chunkBuilders, type ChunkHost, type GeoSink, type Sink, type TransitionRenderer, type TreeBloom } from './transitions/TransitionRenderer';
 import { worksOf } from '../data/works';
 import { MOVE_TRIPS } from '../data/moveSpots';
+import { drawDigSpot } from './DigSpots';
 
 /** A land tile for `waterDistance`: its corner, its rounded corners, and whether it slopes into the water as a bank. */
 export interface ShoreLand {
@@ -589,6 +590,8 @@ interface ChunkView {
   /** #916: laid and restored ground (GroundSurface): one textured mesh per style, and its soft edges */
   surf?: pc.Entity[];
   surfEdge?: pc.Entity;
+  /** #916: some of its ground drew flat in a map colour (its type's texture array was full) */
+  surfFlat?: boolean;
   /** near skyscrapers, each its own meshes so it can fade when it blocks the view */
   towers?: Tower[];
   modelVBs?: pc.VertexBuffer[];
@@ -859,6 +862,7 @@ export class ChunkRenderer {
 
   update(dt: number, rect: { x0: number; x1: number; z0: number; z1: number; poly?: [number, number][] }, focus: { x: number; z: number }, zoom = 1, wind = 0) {
     this.time += dt;
+    this.retryFlatSurfaces(dt);
     this.warmTrees();
     // Phase 5 / Look 3.16: foliage, grass, flowers, vines and banners sway; still with reduced motion or `?still`
     updateWind(ChunkRenderer.still ? 0 : this.time, this.reducedMotion || ChunkRenderer.still ? 0 : 0.65 + 1.2 * wind);
@@ -1312,6 +1316,11 @@ export class ChunkRenderer {
     if (prop.startsWith('pile:')) {
       const pile = pileById(prop.slice(5));
       if (!pile) return false;
+      // #925: a dig spot (Stone, Sand) is drawn by DigSpots: it stays put, its loose heap shrinking as it is dug
+      if (pile.dig) {
+        drawDigSpot(b, pile.dig, t.x, t.z, x, y, z, Math.max(0, this.sim.salvage.left(pile.id)) / this.sim.salvage.size(pile));
+        return true;
+      }
       const size = SALVAGE.units[pile.size];
       const k = Math.max(0, this.sim.salvage.left(pile.id)) / size;
       // the salvage-* models (#379) are made one tile across; the older scrap and seed props are smaller
@@ -2038,6 +2047,7 @@ export class ChunkRenderer {
       surf.held.set('grass', held);
     }
     holdSurfaceLayers(`chunk:${v.key}`, surf.held);
+    v.surfFlat = [...surf.held.values()].some((set) => [...set].some(isSurfaceFlat));
     v.surf = sm.tops.map(({ type, mesh }) => this.setMesh(undefined, `ground-${type}-${v.key}`, mesh, surfaceMaterial(this.device, type), false)!);
     v.surfEdge = this.setMesh(undefined, `ground-surface-edge-${v.key}`, sm.edge, surfaceEdgeMaterial(), false);
     if (this.inPark && !v.far) {
@@ -2915,6 +2925,21 @@ export class ChunkRenderer {
     surf.cell(t.x, t.z, th + 0.08, 255, b, dress, dens);
     b.grey = grey;
     fb.grey = fgrey;
+  }
+
+  private flatWait = 0;
+  /**
+   * #916: chunks whose ground drew flat (every texture layer of its type was held) are rebuilt once a layer can be
+   * had, looked at once a second.
+   */
+  private retryFlatSurfaces(dt: number) {
+    this.flatWait += dt;
+    if (this.flatWait < 1) return;
+    this.flatWait = 0;
+    let any = false;
+    for (const v of this.views.values()) if (v.surfFlat) any = true;
+    if (!any || !surfaceRoomForFlat()) return;
+    for (const v of this.views.values()) if (v.surfFlat) v.dirty = true;
   }
 
   /**

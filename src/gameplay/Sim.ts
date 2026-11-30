@@ -3,7 +3,7 @@ import { decorCellsOf, decorOccupant } from '../core/Decor';
 import { EventBus } from '../app/EventBus';
 import { Grid } from '../core/Grid';
 import { inRect } from '../core/OldCityLayout';
-import { REGIONS } from '../data/oldcity';
+import { DIG_SPOTS, REGIONS } from '../data/oldcity';
 import { hasGrowth, unpackChunk } from '../core/TilePack';
 import { Rng } from '../core/Rng';
 import type { GameState, MachineData, TileData } from '../core/types';
@@ -66,6 +66,7 @@ import { Weather } from './Weather';
 import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
+import { GroundCost } from './GroundCost';
 
 /**
  * Headless, deterministic game simulation. Owns no rendering.
@@ -130,6 +131,8 @@ export class Sim {
   readonly works: RegionWorks;
   /** Footpaths and roads Bloombot laid (build mode's drag and fill). */
   readonly paths: LaidPaths;
+  /** #925: what laying ground and edging costs, and what lifting gives back */
+  readonly groundCost: GroundCost;
   /** E23.4.1: water levels of ponds, canals and reservoirs (`sim.water`). */
   readonly water: WaterSystem;
   /** E23.6.1: the crafting table (components; machine and decoration recipes). */
@@ -187,6 +190,7 @@ export class Sim {
     readonly bus: EventBus = new EventBus(),
   ) {
     dryOccupiedPonds(state); // before any tile is generated
+    skipOccupiedDigSpots(state); // #925: likewise
     this.grid = new Grid(state.seed, state.layers);
     this.transitions = new Transitions(this);
     // Saved tile deltas are applied as each chunk is generated; occupancy is rebuilt from the machines.
@@ -225,7 +229,10 @@ export class Sim {
       this.grid.chunkAt(layer, Number(cx), Number(cz));
     }
     this.inventory = new Inventory(this);
+    this.groundCost = new GroundCost(this);
     this.paths = new LaidPaths(this);
+    // #925: laying costs (#915's hook; an old save's squares, laid when they were free, stay free: state.laidFree)
+    this.paths.cost = this.groundCost;
     this.charge = new ChargeSystem(this);
     this.pulseLoad = new PulseLoad(this);
     this.rest = new RestSystem(this);
@@ -408,6 +415,24 @@ export class Sim {
     const steps = Math.round(seconds / TUNING.simStep);
     for (let i = 0; i < steps; i++) this.tick(TUNING.simStep);
   }
+}
+
+/**
+ * #925: the dig spots for Stone and Sand came after some games began. On a save's first load since then (never again),
+ * a spot whose cell already holds something the player built, placed or laid (a machine, a decoration, a laid square)
+ * is left out of that save (`digSkip` on the ground layer): its cell stays the ground it was, and lifting a square there
+ * gives that ground back. Nothing the player made ends up under a heap of rubble. A new game has none to leave out.
+ */
+export function skipOccupiedDigSpots(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || ground.digChecked) return;
+  ground.digChecked = true;
+  const taken = new Set<string>();
+  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) taken.add(`${m.x + dx},${m.z + dz}`);
+  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) taken.add(`${at.x},${at.z}`);
+  for (const list of Object.values(state.laid ?? {})) for (const k of list ?? []) taken.add(k);
+  const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
+  if (skip.length) ground.digSkip = skip;
 }
 
 /**

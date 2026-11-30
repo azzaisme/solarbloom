@@ -7,8 +7,8 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { DEFAULT_STYLE, GROUND_FEATURE, stylesOfType } from '../src/data/ground';
 import { Sim } from '../src/gameplay/Sim';
 import { bannedIn } from '../src/ui/words';
-import { addGrassTop, emptyGrassTopGeo, grassCells, grassMean, grassOpen, grassPaintsNow, laidGrassStyle } from '../src/rendering/GrassTop';
-import { SURFACE_OPEN } from '../src/rendering/GroundSurface';
+import { addGrassTop, emptyGrassTopGeo, grassCells, grassMean, grassOpen, grassPaintsNow, grassTintBase, laidGrassStyle } from '../src/rendering/GrassTop';
+import { SURFACE_FLAT, SURFACE_OPEN } from '../src/rendering/GroundSurface';
 import type { TileData } from '../src/core/types';
 
 const grass = stylesOfType('grass');
@@ -126,6 +126,13 @@ describe('painted grass over laid lawn (#919)', () => {
     expect(grassPaintsNow('to', { k: 'unblock', t0: 0, d: 4 })).toBe(false);
     // a bloom only deepens the lawn under it
     expect(grassPaintsNow('to', { k: 'bloom', t0: 0, d: 4, from: 1 })).toBe(true);
+  });
+
+  it('a style drawn flat (the grass array full) is tinted against its map colour, so it still shows the turf', () => {
+    expect(grassTintBase(style, 0)).toEqual(grassMean(style.id));
+    const flat = grassTintBase(style, SURFACE_FLAT);
+    const n = parseInt(style.mapColour!.slice(1), 16);
+    expect(flat[1]).toBeCloseTo(Math.pow(((n >> 8) & 255) / 255, 2.2), 6);
   });
 
   it("reads each style's average once", () => {
