@@ -104,8 +104,9 @@ export const normalFor = (style: GroundStyle, n: number): string | undefined => 
 /**
  * #925: what laying costs, by what a style is made of (owner, 30 Nov: 1 per 4 squares, cheap materials Bloombot can
  * always dig or make more of; Scrap stays for machines). Catalogue entries use these: `cost: LAY_COST.stone`. Grass
- * is free (no cost). Stone paving and gravel: Stone; brick and terracotta: Clay; decking, boardwalk, sleepers and
- * bark: Timber; glazed and mosaic tile: Glass; sand: Sand; farm soil: Compost.
+ * is free (no cost). Stone paving (slabs, setts, cobbles, flags, slate, stepping stones), gravels and pebbles: Stone;
+ * brick and terracotta: Clay; decking, boardwalk, sleepers and bark chips: Timber; glazed and mosaic tile: Glass;
+ * soft sands: Sand; farm soil: Compost.
  */
 export const LAY_COST = {
   stone: { item: 'stone', per: 4 },
@@ -127,15 +128,15 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
   // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
   // restored, and restoring it unlocks that style.
-  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', unlock: { restore: 'glasshouse' } },
-  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', unlock: { restore: 'spireHeights' } },
-  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', unlock: { restore: 'elderGrove' } },
-  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', unlock: { restore: 'mastRow' } },
-  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', unlock: { restore: 'observatory' } },
-  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', unlock: { restore: 'terraces' } },
-  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
-  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
-  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
+  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', cost: LAY_COST.stone, unlock: { restore: 'glasshouse' } },
+  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', cost: LAY_COST.stone, unlock: { restore: 'spireHeights' } },
+  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', cost: LAY_COST.stone, unlock: { restore: 'elderGrove' } },
+  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', cost: LAY_COST.clay, unlock: { restore: 'mastRow' } },
+  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', cost: LAY_COST.clay, unlock: { restore: 'observatory' } },
+  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', cost: LAY_COST.clay, unlock: { restore: 'terraces' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', cost: LAY_COST.stone, unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', cost: LAY_COST.stone, unlock: { restore: 'clockPlaza' } },
+  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', cost: LAY_COST.timber, unlock: { restore: 'saltwind' } },
   // #923: 32 more paving styles (data/groundPaving)
   ...MORE_PAVING,
 ];

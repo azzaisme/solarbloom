@@ -3,7 +3,7 @@ import { decorCellsOf, decorOccupant } from '../core/Decor';
 import { EventBus } from '../app/EventBus';
 import { Grid } from '../core/Grid';
 import { inRect } from '../core/OldCityLayout';
-import { REGIONS } from '../data/oldcity';
+import { DIG_SPOTS, REGIONS } from '../data/oldcity';
 import { hasGrowth, unpackChunk } from '../core/TilePack';
 import { Rng } from '../core/Rng';
 import type { GameState, MachineData, TileData } from '../core/types';
@@ -190,6 +190,7 @@ export class Sim {
     readonly bus: EventBus = new EventBus(),
   ) {
     dryOccupiedPonds(state); // before any tile is generated
+    skipOccupiedDigSpots(state); // #925: likewise
     this.grid = new Grid(state.seed, state.layers);
     this.transitions = new Transitions(this);
     // Saved tile deltas are applied as each chunk is generated; occupancy is rebuilt from the machines.
@@ -414,6 +415,24 @@ export class Sim {
     const steps = Math.round(seconds / TUNING.simStep);
     for (let i = 0; i < steps; i++) this.tick(TUNING.simStep);
   }
+}
+
+/**
+ * #925: the dig spots for Stone and Sand came after some games began. On a save's first load since then (never again),
+ * a spot whose cell already holds something the player built, placed or laid (a machine, a decoration, a laid square)
+ * is left out of that save (`digSkip` on the ground layer): its cell stays the ground it was, and lifting a square there
+ * gives that ground back. Nothing the player made ends up under a heap of rubble. A new game has none to leave out.
+ */
+export function skipOccupiedDigSpots(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || ground.digChecked) return;
+  ground.digChecked = true;
+  const taken = new Set<string>();
+  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) taken.add(`${m.x + dx},${m.z + dz}`);
+  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) taken.add(`${at.x},${at.z}`);
+  for (const list of Object.values(state.laid ?? {})) for (const k of list ?? []) taken.add(k);
+  const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
+  if (skip.length) ground.digSkip = skip;
 }
 
 /**

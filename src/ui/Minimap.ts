@@ -1,6 +1,6 @@
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
 import { iconize } from './Icons';
-import { DIG_SPOTS, PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
+import { PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
 import { WAYMARK } from '../data/waymark';
 import { GROUND } from '../core/GameState';
@@ -556,7 +556,7 @@ export class Minimap {
     // #925: dig spots for Stone and Sand are always on the map once their ground is out of the fog (a square in the
     // material's colour): places to come back to, not finds
     if (roofId === GROUND)
-      for (const spot of DIG_SPOTS) {
+      for (const spot of this.sim.salvage.digSpots()) {
         if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(spot.x, spot.z)) === 'hidden') continue;
         const i = spot.x + 0.5 - x0;
         const j = spot.z + 0.5 - z0;

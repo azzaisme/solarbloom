@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
 import { createInitialState, GROUND } from '../src/core/GameState';
-import { allPiles, regionOfCell } from '../src/core/OldCityLayout';
-import { DIG_SPOTS, REGIONS } from '../src/data/oldcity';
+import { allPiles, regionOfCell, setPieceAt } from '../src/core/OldCityLayout';
+import { generateTile } from '../src/core/Generation';
+import { DEFAULT_STYLE } from '../src/data/ground';
+import { STASHES, VAULTS } from '../src/data/moveSpots';
+import { WORKS } from '../src/data/works';
+import { oldCityStep } from '../src/ui/OldCityGuide';
+import { DIG_SPOTS, KEEPERS, PARK_SET, REGIONS } from '../src/data/oldcity';
 import { DIG, MATERIALS, SALVAGE } from '../src/data/salvage';
 import { ITEM_IDS } from '../src/data/items';
 import { gameDays } from '../src/data/time';
@@ -145,5 +150,79 @@ describe('#925: dig spots', () => {
     while (sim.salvage.left(p.id) > 0) sim.salvage.salvage(p.id);
     expect(found).toEqual([]);
     expect(sim.state.salvage!.crops ?? []).toEqual([]);
+  });
+  it('digging Stone or Sand is not the guide’s first salvage; taking from a real pile is', () => {
+    const sim = fresh();
+    expect(oldCityStep(sim)).toBe(0);
+    sim.salvage.salvage('dg-sand1');
+    expect(oldCityStep(sim)).toBe(0);
+    const pile = allPiles().find((q) => !q.dig && !sim.salvage.problem(q.id))!;
+    sim.salvage.salvage(pile.id);
+    expect(oldCityStep(sim)).toBeGreaterThan(0);
+  });
+});
+
+describe('#925: dig spots and what is already on the map', () => {
+  it('no dig spot stands on another set piece (pages, caches, lookouts, Keepers, vaults, stashes, works, gates, piles, the shed)', () => {
+    const others = new Map<string, string>();
+    const add = (x: number, z: number, what: string) => others.set(`${x},${z}`, what);
+    for (const q of PARK_SET.piles) add(q.x, q.z, `pile ${q.id}`);
+    for (const pg of PARK_SET.pages) add(pg.x, pg.z, `page ${pg.id}`);
+    const sh = PARK_SET.shed;
+    for (let dz = 0; dz < sh.size; dz++) for (let dx = 0; dx < sh.size; dx++) add(sh.x + dx, sh.z + dz, 'shed');
+    for (const r of REGIONS) {
+      for (const q of r.piles) add(q.x, q.z, `pile ${q.id}`);
+      for (const [x, z] of r.gate.cells) add(x, z, `gate ${r.gate.id}`);
+      for (const c of r.caches) add(c.x, c.z, `cache ${c.id}`);
+      for (const c of r.pages) add(c.x, c.z, `page ${c.id}`);
+      add(r.lookout.x, r.lookout.z, `lookout ${r.lookout.id}`);
+    }
+    for (const k of KEEPERS) add(k.x, k.z, `keeper ${k.id}`);
+    for (const v of VAULTS) add(v.x, v.z, `vault ${v.id}`);
+    for (const st of STASHES) add(st.x, st.z, `stash ${st.id}`);
+    for (const w of WORKS) add(w.x, w.z, `works ${w.region}`);
+    for (const p of DIG_SPOTS) {
+      expect(others.get(`${p.x},${p.z}`), p.id).toBeUndefined();
+      const sp = setPieceAt(p.x, p.z);
+      expect(sp?.kind === 'pile' && sp.pile.id, p.id).toBe(p.id);
+    }
+  });
+
+  it('an old save with something on every spot’s cell keeps it all: those spots are left out, and the ground stays its own', () => {
+    const state = createInitialState(7);
+    const ground = state.layers.find((l) => l.kind === 'ground')!;
+    delete ground.digChecked; // as a save from before the dig spots
+    const [first, second, ...rest] = DIG_SPOTS;
+    // a machine on one, a decoration on another, laid paving on the rest
+    state.machines.push({ ...state.machines[0], id: 'm-test-solar', type: 'solar', roofId: ground.id, x: first.x, z: first.z, size: 1, starter: false });
+    state.cozy = { ...(state.cozy ?? {}), decor: { ...(state.cozy?.decor ?? {}), [`${ground.id}|${second.x}|${second.z}`]: 'pot' } } as typeof state.cozy;
+    state.laid = { [DEFAULT_STYLE.paving]: rest.map((p) => `${p.x},${p.z}`).sort() };
+    const sim = new Sim(saver.deserialize(saver.serialize(state))!);
+    const g = sim.state.layers.find((l) => l.kind === 'ground')!;
+    expect([...(g.digSkip ?? [])].sort()).toEqual(DIG_SPOTS.map((p) => p.id).sort());
+    expect(sim.salvage.digSpots()).toEqual([]);
+    for (const p of DIG_SPOTS) {
+      const t = sim.grid.get(GROUND, p.x, p.z)!;
+      expect(t.prop ?? '', p.id).not.toBe(`pile:${p.id}`);
+      expect(sim.salvage.pileAt(p.x, p.z), p.id).toBeUndefined();
+      expect(sim.salvage.problem(p.id), p.id).toBe('Nothing to salvage here');
+    }
+    // the laid squares are still laid; lifting one gives the ground it would be, not a heap
+    for (const p of rest) expect(sim.paths.laidAt(p.x, p.z), p.id).toBe(DEFAULT_STYLE.paving);
+    const q = rest[0];
+    expect(sim.paths.lift(q.x, q.z)).toBe(true);
+    const after = sim.grid.get(GROUND, q.x, q.z)!;
+    expect(after.feature).not.toBe('obstacle');
+    expect(after.feature).toBe(generateTile(sim.grid.seed, g, q.x, q.z)!.feature);
+    // checked once: a later load keeps the same, even with the cells clear by then
+    const again = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+    expect([...(again.state.layers.find((l) => l.kind === 'ground')!.digSkip ?? [])].sort()).toEqual(DIG_SPOTS.map((p) => p.id).sort());
+  });
+
+  it('a new game has every dig spot', () => {
+    const sim = fresh();
+    expect(sim.state.layers.find((l) => l.kind === 'ground')!.digSkip).toBeUndefined();
+    expect(sim.salvage.digSpots().map((p) => p.id)).toEqual(DIG_SPOTS.map((p) => p.id));
+    for (const p of DIG_SPOTS) expect(sim.grid.get(GROUND, p.x, p.z)!.prop, p.id).toBe(`pile:${p.id}`);
   });
 });

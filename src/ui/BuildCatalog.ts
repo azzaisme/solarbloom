@@ -323,7 +323,9 @@ function groundItem(sim: Sim, id: string): BuildItem {
     locked,
     lockText: locked ? sim.paths.lockText(id) : undefined,
     cost,
-    affordable: !locked && cost.every((c) => c.have >= c.need),
+    // #925: paid 1 per 4 squares over all that is laid, so the next square may already be paid for (a ground style
+    // can be picked even when it can't: a swap at the same cost, or the drag, shows what goes down)
+    affordable: !locked && sim.groundCost.affordableStyle(id) > 0,
     ground: { type: s.type, group: s.group },
   };
 }
@@ -539,6 +541,14 @@ export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1
 
 /** "1 of 2 Copper" */
 export const costWords = (c: BuildCost) => `${Math.min(c.have, c.need)} of ${c.need} ${c.name}`;
+
+/** #925: what a ground style is short of, in plain words: "Dig some Stone first", "Make some Compost first". */
+export function groundShortWords(cost: readonly BuildCost[]): string {
+  const c = cost[0];
+  if (!c) return '';
+  const how = c.id === 'stone' || c.id === 'sand' ? 'Dig' : c.id === 'compost' ? 'Make' : 'Find';
+  return `${how} some ${c.name} first`;
+}
 
 /** What a short recipe still lacks, in a plain sentence ("One more Copper.", "2 more Wire and 1 more Scrap."). */
 export function shortWords(cost: readonly BuildCost[]): string {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groundStyle, DEFAULT_STYLE } from '../src/data/ground';
+import { groundStyle, DEFAULT_STYLE, LAY_COST } from '../src/data/ground';
 import { DIG } from '../src/data/salvage';
 import { paidFor } from '../src/gameplay/GroundCost';
 import { afterPark, digFor } from './dig-balance';
@@ -38,7 +38,11 @@ describe('#925: digging pays for paths', () => {
     expect(steady).toBeLessThan(4.5);
   }, 60_000);
 
-  it('Sand never runs out either: 100 squares of sand, again and again', () => {
+  it('Sand never runs out either: 100 squares of a soft sand (the #917 sands cost Sand), again and again', () => {
+    // a soft sand costs LAY_COST.sand, as #917's golden and shell sand do (gravels and pebbles cost Stone)
+    const soft = LAY_COST.sand;
+    expect(soft).toEqual({ item: 'sand', per: 4 });
+    expect(paidFor(soft.per, PATH)).toBe(25);
     const sim = afterPark();
     const runs: number[] = [];
     for (let i = 0; i < 4; i++) {
@@ -47,7 +51,7 @@ describe('#925: digging pays for paths', () => {
       runs.push(digFor(sim, 'sand', 25).seconds / 60);
     }
     const steady = runs.slice(1).reduce((a, b) => a + b, 0) / (runs.length - 1);
-    console.log(`[925 balance] 100 squares of sand = 25 Sand: ${runs.map((m) => m.toFixed(1)).join(', ')} min (${steady.toFixed(1)} each after the first)`);
+    console.log(`[925 balance] 100 squares of soft sand = 25 Sand: ${runs.map((m) => m.toFixed(1)).join(', ')} min (${steady.toFixed(1)} each after the first)`);
     expect(steady).toBeLessThan(4.5);
   }, 60_000);
 });
