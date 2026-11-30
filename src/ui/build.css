@@ -179,3 +179,7 @@ body.reduced #buildMenu .bm-sheet { animation: none; }
 /* One live blur at a time: while a sheet is open (the game pauses under it) the dock under its veil drops its own
    blur (stacked live blurs cost every frame on a Deck or a weak GPU, and under software GL stalled for minutes). */
 body.paused #buildbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* #915: a ground style's thumbnail (its first texture over its map colour) */
+#buildMenu .bm-thumb { display: block; width: 40px; height: 40px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
+#buildMenu .bm-dic .bm-thumb { width: 52px; height: 52px; border-radius: 10px; }

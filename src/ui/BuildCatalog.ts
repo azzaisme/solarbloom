@@ -376,6 +376,27 @@ export function setHeads(items: readonly BuildItem[]): (DecorSet | undefined)[] 
   return items.map((i, n) => (both && i.set && i.set !== items[n - 1]?.set ? i.set : undefined));
 }
 
+/**
+ * #915: the pieces of one ground type, as its level of the menu lists them: open styles before locked ones, styles
+ * with no group first, then each group together (in catalogue order of first appearance), the road last with paving.
+ */
+export function groundLevel(items: readonly BuildItem[], type: GroundType): BuildItem[] {
+  const of = items.filter((i) => i.ground?.type === type);
+  const groups: (string | undefined)[] = [];
+  for (const i of of) if (!groups.includes(i.ground!.group)) groups.push(i.ground!.group);
+  groups.sort((a, b) => (a === undefined ? -1 : b === undefined ? 1 : a === 'Roads' ? 1 : b === 'Roads' ? -1 : 0));
+  return of
+    .map((i, n) => ({ i, n }))
+    .sort((a, b) => groups.indexOf(a.i.ground!.group) - groups.indexOf(b.i.ground!.group) || +a.i.locked - +b.i.locked || a.n - b.n)
+    .map((x) => x.i);
+}
+
+/** #915: the group heading to put before each piece of a ground level (undefined: none; a level of one group has none). */
+export function groundHeads(level: readonly BuildItem[]): (string | undefined)[] {
+  const many = new Set(level.map((i) => i.ground?.group)).size > 1;
+  return level.map((i, n) => (many && i.ground?.group && i.ground.group !== level[n - 1]?.ground?.group ? i.ground.group : undefined));
+}
+
 /** The tabs that have something in them now. */
 export function buildTabs(items: readonly BuildItem[]): (typeof BUILD_TABS)[number][] {
   return BUILD_TABS.filter((t) => items.some((i) => i.tab === t.id));

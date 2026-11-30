@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDABLE } from '../src/data/machines';
 import { KEEPERS } from '../src/data/oldcity';
-import { BUILD_TAB, BUILD_TABS, buildItem, buildItems, buildTabs, costWords, HOTBAR_DEFAULT, shortWords, unlockText } from '../src/ui/BuildCatalog';
+import { migrateTool, parseSettings } from '../src/app/Settings';
+import { DEFAULT_STYLE } from '../src/data/ground';
+import { BUILD_TAB, BUILD_TABS, buildItem, buildItems, buildTabs, costWords, groundTypes, HOTBAR_DEFAULT, shortWords, unlockText } from '../src/ui/BuildCatalog';
 import { bannedIn } from '../src/ui/words';
 import { makeSim, unlockAll } from './helpers';
 
@@ -36,16 +38,28 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('footpaths, roads and grass are under Ground: open from the start and free; the footpath is in the first hotbar', () => {
+  it('each type's starting style and the road are under Ground: open from the start and free; garden slabs are in the first hotbar', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');
-    for (const tool of ['footpath', 'road', 'grass'] as const) {
+    const tools = [...Object.values(DEFAULT_STYLE).map((id) => `ground:${id}`), 'road'];
+    for (const tool of tools) {
       const i = buildItem(sim, tool)!;
       expect([i.tab, i.locked, i.cost], tool).toEqual(['paths', false, []]);
-      if (tool === 'footpath') expect(HOTBAR_DEFAULT).toContain(tool);
       expect(items.some((q) => q.tool === tool)).toBe(true);
     }
+    expect(HOTBAR_DEFAULT).toContain(`ground:${DEFAULT_STYLE.paving}`);
+    // the Ground tab's first level: the four types, each with its styles
+    const types = groundTypes(items);
+    expect(types.map((t) => t.name)).toEqual(['Paving', 'Sand and gravel', 'Farm soil', 'Grass']);
+    for (const t of types) expect(t.open).toBeGreaterThanOrEqual(1);
+    expect(buildItem(sim, 'ground:no-such-style')).toBeUndefined();
+  });
+
+  it('old build bars keep their footpath and grass, as the starting styles', () => {
+    expect(['footpath', 'grass', 'road', 'solar'].map(migrateTool)).toEqual([`ground:${DEFAULT_STYLE.paving}`, `ground:${DEFAULT_STYLE.grass}`, 'road', 'solar']);
+    const s = parseSettings(JSON.stringify({ hotbar: ['solar', 'footpath', 'grass', ''] }));
+    expect(s.hotbar).toEqual(['solar', `ground:${DEFAULT_STYLE.paving}`, `ground:${DEFAULT_STYLE.grass}`, '']);
   });
 
   it('says what is short in plain words, never with a slash', () => {
