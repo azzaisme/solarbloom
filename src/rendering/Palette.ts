@@ -989,40 +989,15 @@ export function valueNoise(x: number, z: number, salt = 0): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** #919: a tone list's darkest and lightest colours, the two ends a lawn drifts between. */
-const toneEnds = new Map<readonly string[], [string, string]>();
-const lum = (hex: string) => {
-  const n = parseInt(hex.slice(1, 7), 16);
-  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11;
-};
-function stageEnds(tones: readonly string[]): [string, string] {
-  let e = toneEnds.get(tones);
-  if (!e) {
-    const sorted = [...tones].sort((a, b) => lum(a) - lum(b));
-    toneEnds.set(tones, (e = [sorted[0], sorted[sorted.length - 1]]));
-  }
-  return e;
-}
-
 /**
- * #919: a lawn's own colour at a world point, from a list of tones (a bloom stage's, or wilted grass): a smooth
- * drift between the list's darkest and lightest over a few squares. It depends on the point only, never on which
- * square it is in, so two squares meeting at a corner or an edge agree there.
- */
-export function lawnDrift(tones: readonly string[], x: number, z: number): string {
-  const [dark, light] = stageEnds(tones);
-  return mixHex(dark, light, valueNoise(x / 3.5 + 0.37, z / 3.5 + 0.61, 11));
-}
-
-/**
- * Look 2.2: the grass colour at a point (x, z) for a bloom stage (1–4). #919: it is a smooth function of world
- * position, so it never steps at a square's edge (a tone picked per square by hash made the lawn a chequerboard
- * seen from above). Three levels of variation, all continuous: the stage's tones drift from darkest to lightest
- * over a few squares, soft large patches (sunlit / shaded lawns, about 7 squares across), and a faint second octave.
- * Shade goes cool and dark (toward `lawn.shadow`), never grey. Called at a square's corner or middle alike.
+ * Look 2.2: the grass colour of a tile at (x, z) for a bloom stage (1–4). Three levels of variation:
+ * a tone per tile chosen by hash (no `variant % n` pattern), soft large patches (sunlit / shaded lawns, about
+ * 7 tiles across), and a faint second octave so neighbouring tiles never match exactly. Shade goes cool and dark
+ * (toward `lawn.shadow`), never grey.
  */
 export function grassTone(stage: number, x: number, z: number): string {
-  const base = lawnDrift(lawn.stage[Math.max(1, Math.min(4, stage | 0))], x, z);
+  const tones = lawn.stage[Math.max(1, Math.min(4, stage | 0))];
+  const base = tones[Math.floor(hash2(x, z, 11) * tones.length) % tones.length];
   const patch = valueNoise(x / 7, z / 7, 23) * 0.75 + valueNoise(x / 2.5, z / 2.5, 29) * 0.25;
   // 0.5 is neutral; above leans sunlit, below leans into cool shade.
   return patch >= 0.5 ? mixHex(base, lawn.sunlit, (patch - 0.5) * 0.6) : mixHex(base, lawn.shadow, (0.5 - patch) * 0.55);

@@ -28,8 +28,6 @@ import { LOOK } from '../../data/look';
  *   their shape changes by trLeaf.xyz over their opening window (trA.w to trB.w). trC.w is the target tree stage.
  *   trLeaf.w carries wind flex for transitioning foliage, with TreeGen's LEAF_FLAG (2) and SEASON_FLAG (4) on top
  *   (#830: a deciduous tree's leaves follow the seasons while it grows, as they do once grown).
- *   #919: a surface vertex carries its own tile's square in trLeaf.xy (trLeaf.z = 1 when set), so a lawn's fringe,
- *   which lies over the next square, changes with its own tile. Surface noise is taken in world space.
  * Surface kinds: 0 none · 1 soften · 2 moss · 3 restore · 4 bloom · 5 unblock. States: 0 concrete · 1 moss ·
  * 2 soil · 3 grass · 4 hard (water, clean paving: no cracks).
  */
@@ -48,7 +46,6 @@ varying vec4 vTrA;
 varying vec4 vTrB;
 varying vec4 vTrC;
 varying vec4 vTrSeason;
-varying vec3 vTrCell;
 uniform float uTrTime;
 uniform float uTrDurScale;
 uniform float uTrMotion;
@@ -163,7 +160,6 @@ const MAIN_END_VS = /* glsl */ `
 	vTrB = vertex_trB;
 	vTrC = vertex_trC;
 	vTrSeason = vec4(trRestW, trSeasonF + trClumpF * 2.0);
-	vTrCell = vertex_trLeaf.xyz;
 `;
 
 const DECL_PS = /* glsl */ `
@@ -171,7 +167,6 @@ varying vec4 vTrA;
 varying vec4 vTrB;
 varying vec4 vTrC;
 varying vec4 vTrSeason;
-varying vec3 vTrCell;
 ${SEASON_GLSL}
 uniform float uTrTime;
 uniform float uTrDurScale;
@@ -296,11 +291,8 @@ void trAlbedo() {
 	// E27.1 (#679): the open sea's day lift fades back out by night (Water.seaTintAt)
 	if (vTrC.y > 7.5) dAlbedo *= uTrSea;
 	vec3 to = dAlbedo;
-	// #919: a surface knows its own square (a lawn's fringe lies over the next one); older geometry takes the pixel's
-	vec2 cell = vTrCell.z > 0.5 ? vTrCell.xy : floor(vPositionW.xz + 0.0001);
+	vec2 cell = floor(vPositionW.xz + 0.0001);
 	vec2 l = vPositionW.xz - cell;
-	// #919: noise patterns are taken in world space (wp), never offset per square, so none steps at a square's edge
-	vec2 wp = vPositionW.xz;
 	float p = clamp((uTrTime - vTrA.x) / max(vTrA.y * uTrDurScale, 0.001), 0.0, 1.0);
 	if (uTrScrub.w > 0.5 && cell.x == uTrScrub.x && cell.y == uTrScrub.y) p = uTrScrub.z;
 	float code = vTrB.w;
@@ -314,7 +306,7 @@ void trAlbedo() {
 	vec3 from = kind < 0.5 ? to : trUnpack(vTrB.x);
 	float dir = vTrC.x;
 	float detail = uTrDetail;
-	float n = detail > 0.5 && kind > 0.5 ? trNoise(wp * 5.0) : 0.5;
+	float n = detail > 0.5 && kind > 0.5 ? trNoise(l * 5.0 + cell * 1.7) : 0.5;
 	float creep = trCreep(l, dir, p, n);
 	vec3 col = to;
 	vec3 soil = uTrSoil * 0.55;
@@ -333,7 +325,7 @@ void trAlbedo() {
 		float k = clamp((uTrTime - vTrA.x) / secs, 0.0, 1.0);
 		float rad = uTrWave.x + (R - uTrWave.x) * (1.0 - pow(1.0 - k, uTrWave.y));
 		float dist = length(vPositionW.xz - (cell + 0.5 + off));
-		float n2 = detail > 0.5 ? trNoise(wp * 13.0 + n * 7.0) : 0.5;
+		float n2 = detail > 0.5 ? trNoise(l * 13.0 + n * 7.0) : 0.5;
 		float edge = dist + (n - 0.5) * 0.22 + (n2 - 0.5) * 0.1;
 		// once started, where the rim has passed; and all of it by the end, whatever the rim did
 		float wet = (1.0 - smoothstep(rad - 0.18, rad + 0.04, edge)) * step(0.0001, uTrTime - vTrA.x);
@@ -369,7 +361,7 @@ void trAlbedo() {
 		col = mix(slab, soil, inCrack);
 		if (cr > 0.98) col = soil;
 		// soil gets clods
-		col *= 0.85 + 0.3 * trNoise(wp * 14.0);
+		col *= 0.85 + 0.3 * trNoise(l * 14.0 + cell);
 		// turf knits from the cracks and the edges
 		// roads (Look 6.17): green verges creep in from both kerbs rather than from every edge
 		float edge = feat > 1.5 && feat < 2.5 ? min(l.x, 1.0 - l.x) : min(min(l.x, 1.0 - l.x), min(l.y, 1.0 - l.y));
@@ -385,9 +377,9 @@ void trAlbedo() {
 		float m = kind > 1.5 && kind < 2.5 ? creep : base;
 		vec3 c = mix(from, to, kind > 1.5 && kind < 2.5 ? creep : (kind > 4.5 ? creep : 1.0));
 		if (detail > 0.5 && state < 0.5) {
-			float stain = smoothstep(0.45, 0.75, trNoise(wp * 3.0 + 0.5));
+			float stain = smoothstep(0.45, 0.75, trNoise(l * 3.0 + cell * 0.9));
 			c *= 1.0 - 0.38 * g * stain;
-			float rust = smoothstep(0.86, 0.95, trNoise(vec2(wp.x * 9.0, wp.y * 1.5)));
+			float rust = smoothstep(0.86, 0.95, trNoise(vec2(l.x * 9.0, l.y * 1.5) + cell));
 			c = mix(c, uTrRust * 0.55, rust * g * 0.5);
 			// pale, clean limestone as the grime goes
 			c = mix(c, c * 1.18 + 0.02, (1.0 - g) * 0.6);
@@ -399,14 +391,14 @@ void trAlbedo() {
 			if (dir > 0.5) reveal = max(reveal, 0.45);
 			float d = trCracks(cell, l, dir, reveal);
 			float w = 0.008 + 0.012 * (1.0 - g) + 0.012 * m;
-			float rough = (trNoise(wp * 38.0) - 0.5) * w * 0.7; // ragged crack edges
+			float rough = (trNoise(l * 38.0 + cell) - 0.5) * w * 0.7; // ragged crack edges
 			float inCrack = 1.0 - smoothstep(w * 0.5, w, d + rough);
 			float lip = (1.0 - smoothstep(w, w * 2.2, d)) * (1.0 - inCrack);
 			vec3 cc = mix(crackCol, moss * 1.3, m);
 			col = mix(col * (1.0 + 0.12 * lip), cc, inCrack);
 			glow += inCrack * (1.0 - m) * (1.0 - g) * 0.18;
 			// moss patches spread out from the cracks with a fuzzy edge
-			float patchN = 0.65 * trNoise(wp * 7.0 + 2.3) + 0.35 * trNoise(wp * 19.0 + 4.1);
+			float patchN = 0.65 * trNoise(l * 7.0 + cell * 2.3) + 0.35 * trNoise(l * 19.0 + cell * 4.1);
 			float cover = m * smoothstep(0.75, 0.25, patchN - (0.18 - d) * 1.5);
 			col = mix(col, moss * (0.85 + 0.4 * patchN), cover * 0.75);
 			// the creeping front itself is fresh moss green
@@ -414,7 +406,7 @@ void trAlbedo() {
 		}
 	} else if (kind > 3.5 && kind < 4.5) {
 		// ── bloom: the grass deepens from patches outward ──
-		float m = smoothstep(p * 1.3 - 0.15, p * 1.3, (detail > 0.5 ? trNoise(wp * 4.0) : 0.5) * 0.7 + trNoise(wp * 0.9 + 9.1) * 0.5);
+		float m = smoothstep(p * 1.3 - 0.15, p * 1.3, (detail > 0.5 ? trNoise(l * 4.0 + cell) : 0.5) * 0.7 + length(l - 0.5) * 0.5);
 		col = mix(to, from, m);
 	} else if (kind > 0.5) {
 		col = mix(from, to, creep);
@@ -425,11 +417,11 @@ void trAlbedo() {
 	if (lushUntil > uTrTime && top) {
 		float soak = clamp((uTrTime - lushAt) / uTrLush.x, 0.0, 1.0);
 		float dry = clamp((lushUntil - uTrTime) / uTrLush.y, 0.0, 1.0);
-		float wn = detail > 0.5 ? trNoise(wp * 4.0 + 3.0) : 0.5;
+		float wn = detail > 0.5 ? trNoise(l * 4.0 + cell * 3.0) : 0.5;
 		float wet = smoothstep(wn * 0.6, wn * 0.6 + 0.25, soak) * smoothstep(wn * 0.5, wn * 0.5 + 0.3, dry);
 		col = mix(col, col * vec3(0.42, 0.55, 0.62), wet);
 		if (detail > 0.5) {
-			float sp = trHash(floor(wp * 22.0) + floor(uTrTime * 1.5));
+			float sp = trHash(floor(l * 22.0) + cell * 13.0 + floor(uTrTime * 1.5));
 			glow += step(0.992, sp) * wet * 2.0;
 		}
 	}

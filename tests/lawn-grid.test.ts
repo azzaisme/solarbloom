@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { grassTone, lawnDrift } from '../src/rendering/Palette';
 import { PALETTE } from '../src/rendering/Materials';
-import { lawnFringe, PAVE_CREEP_LIFT, turfTop, type DressCtx, type SolidSink } from '../src/rendering/Surfaces';
+import { lawnFringe, turfTop, type DressCtx, type SolidSink } from '../src/rendering/Surfaces';
 import { TrMeshBuilder } from '../src/rendering/transitions/TrMeshBuilder';
 import type { TileData } from '../src/core/types';
 
@@ -94,37 +94,12 @@ describe('turf tops of neighbouring squares (#919)', () => {
     expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.05);
   });
 
-  it('lawn meeting the paving creeps over the kerb in a wandering line, above the stones', () => {
+  it('lawn beside paving draws no fringe of its own (the path corners round that edge)', () => {
     tiles.clear();
-    // lawn west of x = 3, the plaza's paving from x = 3 on
-    for (let x = 0; x < 6; x++) for (let z = 0; z < 5; z++) Object.assign(tile(x, z, 2, x + z), x >= 3 ? { feature: 'paving' } : {});
+    for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) Object.assign(tile(x, z, 2, x * z), x === 3 && z === 3 ? { feature: 'paving' } : x >= 4 ? { feature: 'paving' } : {});
     quads.length = 0;
-    lawnFringe(ctx, tiles.get('2,2')!, 0.08);
-    // five pieces along the one side that meets paving, nothing else (no corners: lawn north and south of it)
-    expect(quads.length).toBe(5);
-    for (const q of quads) for (let i = 1; i < 12; i += 3) expect(q.p[i]).toBeCloseTo(0.08 + PAVE_CREEP_LIFT, 5);
-    const reach = quads.map((q) => Math.max(...[0, 3, 6, 9].map((i) => q.p[i])) - 3);
-    for (const r of reach) expect(r).toBeGreaterThan(0.02);
-    for (const r of reach) expect(r).toBeLessThan(0.2);
-    expect(Math.max(...reach) - Math.min(...reach)).toBeGreaterThan(0.01);
-  });
-
-  it("a plaza's corner wrapped in lawn is filled in a curve, so its outline doesn't step", () => {
-    tiles.clear();
-    // one paving square at (3,3), lawn all round it
-    for (let x = 0; x < 6; x++) for (let z = 0; z < 6; z++) Object.assign(tile(x, z, 2, x * z), x === 3 && z === 3 ? { feature: 'paving' } : {});
-    quads.length = 0;
-    // the lawn square diagonal to it, south-west: lawn on both its sides toward the paving
-    lawnFringe(ctx, tiles.get('2,2')!, 0.08);
-    // a fan of five pieces, all inside the paving square's corner and lifted over it
-    expect(quads.length).toBe(5);
-    for (const q of quads)
-      for (let i = 0; i < 12; i += 3) {
-        expect(q.p[i]).toBeGreaterThanOrEqual(3 - 1e-6);
-        expect(q.p[i + 2]).toBeGreaterThanOrEqual(3 - 1e-6);
-        expect(q.p[i]).toBeLessThan(3.5);
-        expect(q.p[i + 1]).toBeCloseTo(0.08 + PAVE_CREEP_LIFT, 5);
-      }
+    for (const k of ['2,2', '3,2', '2,3']) lawnFringe(ctx, tiles.get(k)!, 0.08);
+    expect(quads.length).toBe(0);
   });
 
   it('no fringe between two green squares', () => {

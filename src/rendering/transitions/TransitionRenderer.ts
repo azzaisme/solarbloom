@@ -48,11 +48,6 @@ export interface ChunkHost {
   /** Look 3.8 (#135): draws one tile's area-edge dressing (rail, ivy, banners, clutter) into `sink` */
   edges(sink: Sink, t: TileData, h: number): void;
   slabCap?: (hex: string, p: [number, number, number], s: [number, number, number]) => void;
-  /**
-   * #919: while set, a tile drawn into the transition builder hands its blended ground quads (a lawn's turf top and
-   * its ragged fringe) here instead of dropping them; they are laid into the living surface with the tile's slab.
-   */
-  quadCap?: (p: number[], cols: number[]) => void;
   /** E23.13: draws the tile's ground slab into `sink` (as a box, or rounded off where it pokes out into water) */
   slab?(sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]): void;
   /** A tree that grew a stage as it aged (TreeGrowth) and is growing into it on screen: a bloom transition for its tree only. */
@@ -305,7 +300,6 @@ export class TransitionRenderer {
     const treeBloom = treeTransition ? { transition: treeTransition, mesh: tb, staticFoliage: B.fb, reducedMotion: this.reducedMotion } : undefined;
     host.treeBloom = treeBloom;
     let end = 0;
-    const quads: [number[], number[]][] = [];
     const gAdapter: GeoSink = { add: (g, x, y, z, r, s) => tb.addGeo(g, x, y, z, r, s), grey: tb.grey };
     if (waking) {
       // old prop out, woken prop in
@@ -322,11 +316,8 @@ export class TransitionRenderer {
       const w = tr.w ? WINDOWS.wash : WINDOWS[tr.k];
       host.setFoliage(gAdapter);
       this.pen(tb, tr.t0, tr.d * this.durScale, 1, w.in, [2, 3], top);
-      // #919: the incoming look's turf top and fringe go into the living surface (below), not lost
-      host.quadCap = (p, c) => quads.push([p.slice(), c.slice()]);
       if (far) host.far(tb, t, h);
       else host.tile(tb, t, h);
-      host.quadCap = undefined;
     } else {
       host.setFoliage(B.fb);
       if (far) host.far(B.b, t, h);
@@ -384,12 +375,9 @@ export class TransitionRenderer {
       feature: SEA_HEXES.has(to.hex) ? FEATURE.sea : (FEATURE[t.feature ?? 'lawn'] ?? 0),
       lushAt: lush ? (t.lushAt ?? lush - TUNING.neighbourhood.reservoir.lushSeconds) : 0,
       lushUntil: lush,
-      cell: [t.x, t.z],
     };
     if (host.slab) host.slab(sb, to.hex, to.p, to.s);
     else sb.add('box', to.hex, to.p, to.s);
-    // #919: the blended turf over it, changing with the same transition (a wave uncovers it pixel by pixel)
-    for (const [p, c] of quads) sb.quad(p, c);
     sb.surf = undefined;
     return end;
   }
