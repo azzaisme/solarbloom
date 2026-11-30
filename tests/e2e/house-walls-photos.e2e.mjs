@@ -93,6 +93,9 @@ try {
    *  the frame cut out of that view at full size; beside it, the photo it came from. */
   const closeOnFrame = async (key, yaw, name, photoData) => {
     const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
+    // the pointer off the wall first, so no aim lines or tooltip cover the frame
+    await page.mouse.move(5, 5);
+    await page.evaluate(() => (window.solarbloom.pointer.inside = false));
     await page.evaluate((y) => {
       const c = window.solarbloom.camera;
       c.turnTo(y, true);
@@ -109,8 +112,8 @@ try {
       return { x: p.x, y: p.y, w: innerWidth, h: innerHeight };
     }, key);
     if (at) {
-      const cw = 360;
-      const ch = 260;
+      const cw = 520;
+      const ch = 380;
       await page.screenshot({ path: `${dir}/${name}.png`, clip: { x: Math.max(0, Math.min(at.w - cw, at.x - cw / 2)), y: Math.max(0, Math.min(at.h - ch, at.y - ch / 2)), width: cw, height: ch } });
     }
     if (photoData) writeFileSync(`${dir}/${name}-the-photo.jpg`, Buffer.from(photoData.split(',')[1], 'base64'));
