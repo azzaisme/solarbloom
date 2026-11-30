@@ -4,7 +4,8 @@ import { chunkKey, type Chunk } from '../core/Grid';
 import { onJetty, regionPond } from '../core/OldCityLayout';
 import type { LaidKind, TileData } from '../core/types';
 import type { TileFeature } from '../data/city';
-import { DEFAULT_STYLE } from '../data/ground';
+import { DEFAULT_STYLE, groundStyle } from '../data/ground';
+import type { LayCost } from './GroundCost';
 import type { Sim } from './Sim';
 
 export const laidKey = (x: number, z: number) => `${x},${z}`;
@@ -46,6 +47,55 @@ export class LaidPaths {
     for (const kind of LAID_KINDS) for (const k of sim.state.laid?.[kind] ?? []) this.index(k, kind);
     // chunks that loaded before this system existed
     for (const c of sim.grid.loadedChunks(GROUND)) this.stampChunk(c);
+    // #925: a save laid before laying cost anything keeps those squares free (gameplay/GroundCost); once per save
+    sim.groundCost.adoptOldSave(this.totals());
+  }
+
+  // ───────────── #925: what laying costs ─────────────
+
+  /** What one square of this kind costs to lay (undefined: free, as roads and grass are). */
+  costOf(kind: LaidKind): LayCost | undefined {
+    const style = this.styleOfKind(kind);
+    return style ? groundStyle(style).cost : undefined;
+  }
+
+  /** Squares laid now whose style costs the same (item and rate): the total the shared cost rule counts. */
+  laidAt(cost: LayCost): number {
+    let n = 0;
+    for (const kind of this.at.values()) {
+      const c = this.costOf(kind);
+      if (c && c.item === cost.item && c.per === cost.per) n++;
+    }
+    return n;
+  }
+
+  /** Squares laid now, by the item their style costs (for an old save's free allowance). */
+  private totals(): Partial<Record<string, number>> {
+    const out: Partial<Record<string, number>> = {};
+    for (const kind of this.at.values()) {
+      const c = this.costOf(kind);
+      if (c) out[c.item] = (out[c.item] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  /** How many more squares of this kind can be paid for here (a drag stops there). Infinity when free. */
+  affordable(kind: LaidKind): number {
+    const c = this.costOf(kind);
+    return c ? this.sim.groundCost.affordable(c, this.laidAt(c), Infinity) : Infinity;
+  }
+
+  /** The line a drag of `squares` new squares shows: what they cost, or how many of them can be paid for. */
+  costPreview(kind: LaidKind, squares: number) {
+    const c = this.costOf(kind);
+    return this.sim.groundCost.preview(c, c ? this.laidAt(c) : 0, squares);
+  }
+
+  /** "Needs Stone 🪨 from …": what to say when a square can't be paid for. */
+  shortText(kind: LaidKind): string {
+    const c = this.costOf(kind);
+    if (!c) return '';
+    return this.sim.build.missingLabelFor(c.item);
   }
 
   private ck(k: string): string {
@@ -156,16 +206,32 @@ export class LaidPaths {
     return undefined;
   }
 
-  /** Lays one square (free). Laying the other kind over a laid square swaps it. */
+  /**
+   * Lays one square. #925: it costs its style's material (1 per `per` squares, counted over everything laid, so a
+   * drag is counted together): nothing is laid when it can't be paid for here. Laying the other kind over a laid
+   * square swaps it (the one lifted gives back what it cost).
+   */
   lay(kind: LaidKind, roofId: string, x: number, z: number): boolean {
     const why = this.layProblem(kind, roofId, x, z);
     if (why) {
       this.sim.bus.emit('action.failed', { reason: why });
       return false;
     }
+    const cost = this.costOf(kind);
+    const before = cost ? this.laidAt(cost) : 0;
+    if (cost && this.sim.groundCost.affordable(cost, before, 1) < 1) {
+      this.sim.bus.emit('action.failed', { reason: this.shortText(kind) });
+      return false;
+    }
     const t = this.sim.grid.get(GROUND, x, z)!;
     const k = laidKey(x, z);
-    if (this.at.has(k)) this.unindex(k);
+    const was = this.at.get(k);
+    if (was) {
+      const wc = this.costOf(was);
+      if (wc) this.sim.groundCost.settle(wc, this.laidAt(wc), this.laidAt(wc) - 1);
+      this.unindex(k);
+    }
+    if (cost) this.sim.groundCost.settle(cost, before, before + 1);
     this.index(k, kind);
     this.stamp(t, kind);
     this.write();
@@ -175,7 +241,11 @@ export class LaidPaths {
   /** Lifts one laid square: the ground the seed made comes back, as green or as dead as it was. */
   lift(x: number, z: number): boolean {
     const k = laidKey(x, z);
-    if (!this.at.has(k)) return false;
+    const kind = this.at.get(k);
+    if (!kind) return false;
+    // #925: lifting gives back what the square cost (an old save's free squares give nothing back)
+    const cost = this.costOf(kind);
+    if (cost) this.sim.groundCost.settle(cost, this.laidAt(cost), this.laidAt(cost) - 1);
     this.unindex(k);
     const t = this.sim.grid.peek(GROUND, x, z);
     if (t) {

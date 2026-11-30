@@ -86,6 +86,7 @@ const plot = await run(() => {
     for (let dz = -1; dz <= 9; dz++) if (!g.bot.walker.walkable('g', best.x + dx, best.z + dz)) return { x: best.x, z: best.z, notWalkable: [best.x + dx, best.z + dz] };
   g.sim.inventory.add('clay', 20);
   g.sim.inventory.add('timber', 20);
+  g.sim.inventory.add('stone', 20);
   g.bot.teleport('g', best.x + 4.5, best.z + 8.5);
   g.bot.pose.facing = Math.PI;
   g.bot.following = true;
@@ -106,7 +107,7 @@ await settle(1500);
 const state = () =>
   run(() => {
     const g = window.solarbloom;
-    return { edges: g.sim.edging.count(), clay: g.sim.inventory.count('clay'), timber: g.sim.inventory.count('timber'), saved: JSON.stringify(g.sim.state.edging ?? null), shown: g.edgingVis.previewShown };
+    return { edges: g.sim.edging.count(), clay: g.sim.inventory.count('clay'), timber: g.sim.inventory.count('timber'), stone: g.sim.inventory.count('stone'), saved: JSON.stringify(g.sim.state.edging ?? null), shown: g.edgingVis.previewShown };
   });
 /** Where a point of the ground (cell units) is on screen. */
 const screenOf = (x, z) =>
@@ -191,13 +192,15 @@ await drag([X + 6, Z + 1], [X + 8, Z + 4], '3-drag-timber-L.png');
 s = await state();
 check(JSON.parse(s.saved).timber2?.length === 5, `a drag lays an L of timber, two courses (${s.saved})`);
 
-// 5. Stone, one course: a straight run (Stone comes with #925; free until it lands).
+// 5. Stone, one course: a straight run, paid in Stone (4 lengths, 1 Stone), then two courses (2 × 2 lengths, 1 more).
 await tool('edging:stone:1');
 await drag([X + 1, Z + 6], [X + 5, Z + 6]);
 s = await state();
-check(JSON.parse(s.saved).stone1?.length === 4, `a straight run of stone (${s.saved})`);
+check(JSON.parse(s.saved).stone1?.length === 4 && s.stone === 19, `a straight run of stone, for a Stone (${s.saved}, ${s.stone} Stone)`);
 await tool('edging:stone:2');
 await drag([X + 1, Z + 7], [X + 3, Z + 7]);
+s = await state();
+check(s.stone === 18, `two lengths two courses high take one more Stone (${s.stone} left)`);
 await run(() => window.solarbloom.selectTool('inspect'));
 await settle(800);
 await shot('4-build-view-all.png');

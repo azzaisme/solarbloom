@@ -10,6 +10,7 @@ import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
 import { Edging } from '../gameplay/Edging';
 import { EDGING_COST, EDGING_MATERIALS, EDGING_NAME, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import type { Sim } from '../gameplay/Sim';
+import { rateLabel } from '../gameplay/GroundCost';
 import { edgingTool, type EdgingTool, type Tool } from './Hud';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
@@ -239,24 +240,28 @@ function wireItem(sim: Sim): BuildItem {
 }
 
 const LAID_LINE: Record<LaidKind, string> = {
-  footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+  footpath: 'Paving stones for a garden walk. It takes Stone, which Bloombot digs from the rubble on the beach, and lifting a square gives it back. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   grass: 'Turn paving and bare ground into lawn: a market floor, a plaza, a walk. Hold and drag for a strip, or turn Fill on to green a whole patch. Then pulse it to bring it to life.',
 };
 
-/** A footpath, a road or grass: the ground itself, free to lay and to lift, there from the first time Bloombot builds. */
-function laidItem(kind: LaidKind): BuildItem {
+/**
+ * A footpath, a road or grass: the ground itself, there from the first time Bloombot builds. #925: a footpath costs
+ * Stone (1 for every 4 squares, given back on lifting); roads and grass are free.
+ */
+function laidItem(sim: Sim, kind: LaidKind): BuildItem {
+  const c = sim.paths.costOf(kind);
   return {
     tool: kind,
     tab: 'paths',
     name: LAID_NAME[kind],
     short: kind === 'footpath' ? 'Path' : LAID_NAME[kind],
     icon: kind === 'footpath' ? ICONS.footpath : kind === 'grass' ? ICONS.sprout : ICONS.road,
-    kind: 'Free to lay · hold and drag for a run',
+    kind: `${c ? rateLabel(c) : 'Free to lay'} · hold and drag for a run`,
     line: LAID_LINE[kind],
     locked: false,
     cost: [],
-    affordable: true,
+    affordable: sim.paths.affordable(kind) >= 1,
   };
 }
 
@@ -274,7 +279,7 @@ const EDGING_ICON: Record<EdgingMaterial, IconName> = { brick: 'edgingBrick', ti
  */
 function edgingItem(sim: Sim, mat: EdgingMaterial, h: EdgingHeight): BuildItem {
   const id = Edging.item(mat);
-  const cost = id ? costOf(sim, { [id]: 1 }) : [];
+  const cost = costOf(sim, { [id]: 1 });
   return {
     tool: `edging:${mat}:${h}` as EdgingTool,
     tab: 'paths',
@@ -282,11 +287,11 @@ function edgingItem(sim: Sim, mat: EdgingMaterial, h: EdgingHeight): BuildItem {
     name: `${EDGING_NAME[mat]}, ${h === 2 ? 'two courses' : 'one course'}`,
     short: `${h === 2 ? 'Tall' : 'Low'} ${mat}`,
     icon: ICONS[EDGING_ICON[mat]],
-    kind: `${id ? `1 ${cost[0]?.name ?? ''} for every ${EDGING_COST[mat].per} lengths of a course` : 'Free'} · drag along the edges of squares`,
+    kind: `${rateLabel(EDGING_COST[mat], 'lengths of a course')} · drag along the edges of squares`,
     line: `${EDGING_LINE[mat]} ${h === 2 ? 'Two courses are too high for Bloombot to step over.' : 'Bloombot can step over one course. Lay over it again for a second.'}`,
     locked: false,
     cost,
-    affordable: !id || sim.inventory.canPay({ [id]: 1 }) || sim.edging.affordable(mat) >= h,
+    affordable: sim.edging.affordable(mat) >= h,
   };
 }
 
@@ -332,7 +337,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
     if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
-  for (const k of LAID_KINDS) out.push(laidItem(k));
+  for (const k of LAID_KINDS) out.push(laidItem(sim, k));
   for (const t of EDGING_TOOLS) {
     const et = edgingTool(t)!;
     out.push(edgingItem(sim, et.mat, et.h));
@@ -352,7 +357,7 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
   if (tool === 'wire') return wireItem(sim);
-  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
+  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(sim, tool);
   const et = edgingTool(tool);
   if (et) return edgingItem(sim, et.mat, et.h);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));

@@ -89,6 +89,8 @@ const QUICK = [
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
   // #920: edging along the edges of squares
   'edging',
+  // #925: Stone and Sand dig spots, and what laying ground costs
+  'dig-spots', 'ground-cost', 'dig-balance',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

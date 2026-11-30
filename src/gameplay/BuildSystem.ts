@@ -5,7 +5,7 @@ import { GROUND, machinesRemoved } from '../core/GameState';
 import { MATERIALS, STORE, type MaterialCost } from '../data/salvage';
 import { regionById, regionOfCell, regionPond } from '../core/OldCityLayout';
 import { isMainlandCell } from '../core/Mainland';
-import type { MaterialId } from '../core/types';
+import type { ItemId, MaterialId } from '../core/types';
 import { isMaterial, itemDef } from '../data/items';
 import { fountainLock } from './Crafting';
 import { gameSecondsOf } from './Clock';
@@ -133,6 +133,11 @@ export class BuildSystem {
     if (!r) return undefined;
     const m = this.sim.inventory.shortfall(r);
     if (!m) return undefined;
+    return this.missingLabelFor(m);
+  }
+
+  /** What to say when an item is short ("Needs Copper 🔧 from Mast Row"). #925: laying ground says this too. */
+  missingLabelFor(m: ItemId): string {
     if (m === 'biomass') return 'Needs more Greens 🌿: hold {interact} on flowering ground to gather them';
     // E23.6.1: a component is made at the crafting table (no region to name)
     if (!isMaterial(m)) return `Needs ${itemDef(m).name} ${itemDef(m).icon}: make it at the workbench beside the house`;
@@ -142,6 +147,8 @@ export class BuildSystem {
   /** ". Salvage it in Mast Row." once a region holding the material has been seen (revealed), else nothing; a place outside the regions always (steel's industrial ruins). */
   whereFrom(m: MaterialId): string {
     if (MATERIALS[m].place) return ` from ${MATERIALS[m].place}`;
+    // #925: farm items (Compost for farm soil) say where they come from
+    if (MATERIALS[m].from) return `: ${MATERIALS[m].from!.charAt(0).toLowerCase()}${MATERIALS[m].from!.slice(1)}`;
     for (const home of MATERIALS[m].home) {
       if (home === 'park' || home === 'backstreet') continue;
       const r = regionById(home);

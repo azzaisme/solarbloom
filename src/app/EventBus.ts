@@ -97,6 +97,9 @@ export interface GameEvents {
   /** E21.3: a machine was taken down (its recipe refunded). */
   'machine.removed': { machine: MachineData };
   /** E23.7.4: a pile gained units back (slowly over game days, or all at once in a storm); `left` units now. */
+  /** #925: laying ground or edging paid, or lifting it gave back, whole units of an item */
+  'ground.paid': { item: import('../core/types').MaterialId; units: number; squares: number };
+  'ground.refunded': { item: import('../core/types').MaterialId; units: number; squares: number };
   'pile.refilled': { pileId: string; left: number; x: number; z: number; storm: boolean };
   /** E21.5: a gate opened for good (a hedge pruned through, a bridge repaired, the lock bridge risen). */
   'gate.opened': { gateId: string; region: string };

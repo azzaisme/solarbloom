@@ -67,6 +67,7 @@ import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
 import { Edging } from './Edging';
+import { GroundCost } from './GroundCost';
 
 /**
  * Headless, deterministic game simulation. Owns no rendering.
@@ -133,6 +134,8 @@ export class Sim {
   readonly paths: LaidPaths;
   /** #920: brick, timber and stone edging Bloombot laid along the edges of squares. */
   readonly edging: Edging;
+  /** #925: what laying ground and edging costs, and what lifting gives back */
+  readonly groundCost: GroundCost;
   /** E23.4.1: water levels of ponds, canals and reservoirs (`sim.water`). */
   readonly water: WaterSystem;
   /** E23.6.1: the crafting table (components; machine and decoration recipes). */
@@ -228,6 +231,7 @@ export class Sim {
       this.grid.chunkAt(layer, Number(cx), Number(cz));
     }
     this.inventory = new Inventory(this);
+    this.groundCost = new GroundCost(this);
     this.paths = new LaidPaths(this);
     this.edging = new Edging(this);
     this.charge = new ChargeSystem(this);

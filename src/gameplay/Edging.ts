@@ -1,9 +1,10 @@
 import { GROUND } from '../core/GameState';
 import { canStep } from '../core/Height';
 import { onJetty } from '../core/OldCityLayout';
-import type { TileData } from '../core/types';
+import type { MaterialId, TileData } from '../core/types';
 import { EDGING_COST, EDGING_LOOK, EDGING_MATERIALS, EDGING_STEP, EDGING_WORD, type EdgingHeight, type EdgingMaterial } from '../data/edging';
-import { ITEM_DEFS } from '../data/items';
+import { MATERIALS } from '../data/salvage';
+import { cost, paidFor, squaresFor } from './GroundCost';
 import type { MaterialCost } from '../data/salvage';
 import type { Sim } from './Sim';
 
@@ -136,9 +137,11 @@ export type EdgingListKey = `${EdgingMaterial}${EdgingHeight}`;
  * soil, machines and Bloombot. Laying over a course of the same material adds the second course; picking it up takes
  * the top course off.
  *
- * It costs its own material (EDGING_COST): what is paid for a material is always one item for every `per` course
- * lengths of it laid, rounded up, so laying charges an item each time the total passes a multiple of `per` and picking
- * up gives one back each time it drops below one. Nothing extra is saved for it, and the give-back is exact.
+ * It costs its own material (EDGING_COST), by #925's shared rule (GroundCost `cost`): what is paid for a material is
+ * always one item for every `per` course lengths of it laid, rounded up, so laying charges an item each time the total
+ * passes a multiple of `per` and picking up gives one back each time it drops below one. Nothing extra is saved for
+ * it, and the give-back is exact. (GroundCost's `settle` isn't used: its old-save free allowance counts ground squares
+ * by item, and edging lengths of the same item, Stone say, must not draw on it.)
  *
  * Bloombot steps over one course and is stopped by two (EDGING_STEP; the Walker asks `blocks`).
  *
@@ -198,37 +201,28 @@ export class Edging {
     return n;
   }
 
-  /** Items paid for `n` course lengths of a material (one per `per`, rounded up). */
+  /** Items paid for `n` course lengths of a material (one per `per`, rounded up: GroundCost `paidFor`). */
   static paidFor(mat: EdgingMaterial, n: number): number {
-    return Math.ceil(n / EDGING_COST[mat].per);
+    return paidFor(EDGING_COST[mat].per, n);
   }
 
-  /**
-   * The item a material's edging is paid in, while the game has it (Stone comes with #925: until then stone edging
-   * is free, and the shared cost takes over once it lands).
-   */
-  static item(mat: EdgingMaterial): keyof typeof ITEM_DEFS | undefined {
-    const id = EDGING_COST[mat].item;
-    return id in ITEM_DEFS ? (id as keyof typeof ITEM_DEFS) : undefined;
+  /** The item a material's edging is paid in (Clay, Timber, Stone). */
+  static item(mat: EdgingMaterial): MaterialId {
+    return EDGING_COST[mat].item;
   }
 
   /** What `courses` more course lengths of a material cost now (empty when they're already paid for). */
   costOf(mat: EdgingMaterial, courses: number): MaterialCost {
-    const id = Edging.item(mat);
-    if (!id || courses <= 0) return {};
+    if (courses <= 0) return {};
     const have = this.lengths(mat);
-    const n = Edging.paidFor(mat, have + courses) - Edging.paidFor(mat, have);
-    return n > 0 ? { [id]: n } : {};
+    const n = cost(EDGING_COST[mat].item, EDGING_COST[mat].per, have, have + courses);
+    return n > 0 ? { [EDGING_COST[mat].item]: n } : {};
   }
 
-  /** How many more course lengths the pack and the store in reach can pay for, beyond what is laid. */
+  /** How many more course lengths the pack, the crates close by and the store in reach can pay for. */
   affordable(mat: EdgingMaterial): number {
-    const id = Edging.item(mat);
-    if (!id) return Infinity;
-    const have = this.lengths(mat);
-    const items = this.sim.inventory.available(id);
-    // course lengths already paid for but not yet laid, then `per` for every item in hand
-    return Edging.paidFor(mat, have) * EDGING_COST[mat].per - have + items * EDGING_COST[mat].per;
+    const c = EDGING_COST[mat];
+    return squaresFor(c.per, this.lengths(mat), this.sim.groundCost.available(c));
   }
 
   /** What laying `mat` `h` courses high on an edge makes of it: its new height (undefined: nothing changes). */
@@ -289,11 +283,14 @@ export class Edging {
     }
     const was = this.get(e);
     const to = Edging.next(was, mat, h)!;
-    const cost = this.costOf(mat, to - (was?.h ?? 0));
-    if (Object.keys(cost).length && !this.sim.inventory.pay(cost)) {
+    const courses = to - (was?.h ?? 0);
+    const price = this.costOf(mat, courses);
+    const units = price[EDGING_COST[mat].item] ?? 0;
+    if (units && !this.sim.inventory.pay(price)) {
       this.sim.bus.emit('action.failed', { reason: `Not enough ${this.itemName(mat)}` });
       return false;
     }
+    if (units) this.sim.bus.emit('ground.paid', { item: EDGING_COST[mat].item, units, squares: courses });
     this.set(e, { mat, h: to });
     this.write();
     return true;
@@ -301,8 +298,7 @@ export class Edging {
 
   /** The item a material is paid in, by name ("Clay"). */
   itemName(mat: EdgingMaterial): string {
-    const id = Edging.item(mat);
-    return id ? ITEM_DEFS[id].name : EDGING_COST[mat].item;
+    return MATERIALS[EDGING_COST[mat].item].name;
   }
 
   /** Picks up the top course of an edge; what it was paid with comes back. True if there was edging there. */
@@ -328,10 +324,12 @@ export class Edging {
 
   /** Gives back what `mat` was paid with beyond what is still laid (`before`: its course lengths before). */
   private refund(mat: EdgingMaterial, before: number) {
-    const id = Edging.item(mat);
-    if (!id) return;
-    const n = Edging.paidFor(mat, before) - Edging.paidFor(mat, this.lengths(mat));
-    if (n > 0) this.sim.inventory.refund({ [id]: n });
+    const c = EDGING_COST[mat];
+    const after = this.lengths(mat);
+    const n = -cost(c.item, c.per, before, after);
+    if (n <= 0) return;
+    this.sim.inventory.refund({ [c.item]: n });
+    this.sim.bus.emit('ground.refunded', { item: c.item, units: n, squares: before - after });
   }
 
   private set(e: Edge, p: EdgingPiece | undefined) {

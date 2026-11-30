@@ -100,6 +100,7 @@ describe('laying and picking up edging (#920)', () => {
     const { sim, at } = park();
     sim.inventory.add('clay', 10);
     sim.inventory.add('timber', 10);
+    sim.inventory.add('stone', 10);
     for (const [i, mat] of EDGING_MATERIALS.entries()) {
       expect(sim.edging.lay(mat, 1, GROUND, h(at.x + i, at.z))).toBe(true);
       expect(sim.edging.lay(mat, 2, GROUND, h(at.x + i, at.z + 2))).toBe(true);
@@ -145,9 +146,33 @@ describe('laying and picking up edging (#920)', () => {
     expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(false);
     expect(heard).toBe('Not enough Clay');
     expect(sim.edging.count()).toBe(0);
-    // timber is paid in Timber
+    // timber is paid in Timber, stone in Stone
     expect(sim.edging.costOf('timber', 1)).toEqual({ timber: 1 });
+    expect(sim.edging.costOf('stone', 1)).toEqual({ stone: 1 });
     expect(Edging.paidFor('stone', 9)).toBe(3);
+  });
+
+  it('stone edging is paid in Stone by the shared rule, and never draws on an old save's free ground', () => {
+    const { sim, at } = park();
+    // an old save's free paving, counted in Stone: edging Stone is a count of its own
+    sim.state.groundFree = { stone: 12 };
+    sim.inventory.add('stone', 2);
+    const stone = () => sim.inventory.count('stone');
+    const heard: number[] = [];
+    sim.bus.on('ground.paid', (e) => heard.push(e.units));
+    sim.bus.on('ground.refunded', (e) => heard.push(-e.units));
+    expect(sim.edging.affordable('stone')).toBe(8);
+    expect(sim.edging.lay('stone', 2, GROUND, h(at.x, at.z))).toBe(true);
+    expect(stone()).toBe(1);
+    for (let i = 1; i < 4; i++) sim.edging.lay('stone', 2, GROUND, h(at.x + i, at.z));
+    expect([stone(), sim.edging.lengths('stone'), sim.edging.affordable('stone')]).toEqual([0, 8, 0]);
+    expect(sim.edging.lay('stone', 1, GROUND, h(at.x + 4, at.z))).toBe(false);
+    for (let i = 0; i < 4; i++) sim.edging.lift(h(at.x + i, at.z));
+    expect([stone(), sim.edging.lengths('stone')]).toEqual([1, 4]);
+    for (let i = 0; i < 4; i++) sim.edging.lift(h(at.x + i, at.z));
+    expect(stone()).toBe(2);
+    expect(heard).toEqual([1, 1, -1, -1]);
+    expect(sim.state.groundFree).toEqual({ stone: 12 });
   });
 
   it('picking up takes the top course off first', () => {
