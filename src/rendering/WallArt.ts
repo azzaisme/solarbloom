@@ -94,8 +94,8 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
     }
     case 'photoframe': {
       frame(W.frameDark, def.w, def.h, 0.035, def.d);
-      box(W.mount, 0, y, 0.008, def.w - 0.06, def.h - 0.06, 0.012); // the cream mount round the photo
-      picture(photo ?? PHOTO_DEFAULT, 0, y, 0.016, def.w - 0.16, def.h - 0.16);
+      box(W.mount, 0, y, 0.008, def.w - 0.06, def.h - 0.06, 0.012); // a thin cream mount round the photo
+      picture(photo ?? PHOTO_DEFAULT, 0, y, 0.016, def.w - 0.1, def.h - 0.1); // the photo as big as the mount lets it be
       return;
     }
     case 'wallshelf': {

@@ -4,7 +4,7 @@ import type { Decoration } from '../core/Decor';
 import { curtainWindow, faceOf, alongOf, wallKind, wallSpan, type WallPiece, type WallRoom } from '../core/WallDecor';
 import { spotY, WALL, WALL_PIECE } from '../data/wallDecor';
 import { drawWallPiece, wallFrame, type WallPlace, type WallSink } from './WallArt';
-import { PicBuilder, picMaterial } from './WallPics';
+import { PicBuilder, picLoaded, picMaterial } from './WallPics';
 import { HOUSE_INSIDE } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
 import { MeshBuilder } from './ChunkRenderer';
@@ -269,7 +269,10 @@ export class HouseInterior {
       const sink: WallSink = {
         add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow),
         tex: (name, hex, p, sc) => tb.box(name, hex, p, sc),
-        pic: (img, p, w, hh, r, n, shape) => pb.add(img, p, w, hh, r, n, shape),
+        pic: (img, p, w, hh, r, n, shape) => {
+          if (drawing) (this.picsAt.get(drawing) ?? this.picsAt.set(drawing, []).get(drawing)!).push(img);
+          pb.add(img, p, w, hh, r, n, shape);
+        },
         bulb: (p, r) => {
           bulbs.add('sphere', PALETTE.walls.bulb, p, r * 2, 1);
         },
@@ -277,8 +280,11 @@ export class HouseInterior {
           this.clocks.push(this.clockHands(root, p, n, r, len));
         },
       };
+      let drawing = '';
       for (const { p, place } of g.pieces) {
+        drawing = p.key;
         drawWallPiece(sink, p.kind, [ox, y, oz], place, p.x * 7 + p.z * 13 + (p.high ? 5 : 0), this.photo(p.photo));
+        drawing = '';
         if (WALL_PIECE[p.kind]?.glows) lit.push(wallFrame([ox, y, oz], place).at(0, spotY(place.high) - BULBS.below, BULBS.out));
         this.hungAt.push({ key: p.key, e: root });
       }
@@ -306,6 +312,17 @@ export class HouseInterior {
       if (g.wall) (g.wall.hung ??= []).push({ e: root, top: g.top });
       else this.hung.push(root);
     }
+  }
+
+  /** #857: the pictures drawn on each hung piece (a painting's name, or a photo's small copy), by its key */
+  private picsAt = new Map<string, string[]>();
+
+  /**
+   * #857: the pictures drawn on a hung piece now (a painting's name, or a photo's data URL) and whether each one's
+   * image has loaded onto its material (tests and the review).
+   */
+  picsOn(key: string): { img: string; loaded: boolean }[] {
+    return (this.picsAt.get(key) ?? []).map((img) => ({ img, loaded: picLoaded(img) }));
   }
 
   /** #843: which pieces hang where in the room now, and whether each is in sight (tests and the review). */
@@ -403,6 +420,7 @@ export class HouseInterior {
     for (const e of this.parts) e.destroy();
     this.hung = [];
     this.hungAt = [];
+    this.picsAt.clear();
     this.clocks = [];
     this.bulbs = [];
     for (const vb of this.buffers) vb.destroy();

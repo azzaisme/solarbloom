@@ -148,7 +148,8 @@ import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OP
 import { chunkKey } from '../core/Grid';
 import { decorChunkKey, type Decoration } from '../core/Decor';
 import { aimWallFacing, aimWallRay, alongOf, curtainSlot, curtainWindow, faceOf, nearestWallSide, pieceOver, slotPoint, wallKey, wallKind, wallSpan, type WallPiece, type WallSide, type WallSlot } from '../core/WallDecor';
-import { isWallPiece, spotY, WALL_PIECE } from '../data/wallDecor';
+import { isWallPiece, spotY, WALL, WALL_PIECE } from '../data/wallDecor';
+import { WallPhotoPicker } from '../ui/WallPhotoPicker';
 import type { WallPlace } from '../rendering/WallArt';
 import type { PlotSpot } from '../core/Plots';
 import { type LoadResult, type SavedSketch, SaveService, type Slot } from './SaveService';
@@ -409,6 +410,8 @@ export class Game {
   private photoBar!: PhotoBar;
   /** #photo-2: the picture just taken (Save or Dismiss), and the album the saved ones go to */
   private photoShot!: PhotoShot;
+  /** #857: which photo a photo frame shows, chosen as it is hung */
+  private wallPicker!: WallPhotoPicker;
   private photoAlbum!: PhotoAlbum;
   private photoPicture?: HTMLCanvasElement;
   /** E19 (#245): plot choices and unlocks (cosmetic; never read by the sim). #843: open to the dev tools (sbDev.hang). */
@@ -740,12 +743,14 @@ export class Game {
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
       bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
-      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
+      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
       bot.onPad = (i) => {
         // #photo-2: in photo mode the d-pad works the panel (Tide's lesson has no panel: its buttons keep their actions)
         if (this.photoShot?.open) return PHOTO_NAV_PAD[i] ? this.photoShot.nav(PHOTO_NAV_PAD[i]) : i === 0 ? this.photoShot.press() : i === 1 ? this.photoShot.back() : undefined;
+        // #857: the photo frame's picker: the d-pad moves, A chooses, B goes back
+        if (this.wallPicker?.open) return PHOTO_NAV_PAD[i] ? this.wallPicker.nav(PHOTO_NAV_PAD[i]) : i === 0 ? this.wallPicker.press() : i === 1 ? this.wallPicker.back() : undefined;
         if (this.photo?.active && !this.photo.tutorial && PHOTO_NAV_PAD[i]) return this.photo.nav(PHOTO_NAV_PAD[i]);
         // and A presses the row in hand (with none in hand it keeps its shortcut: hide bloombot)
         if (this.photo?.active && i === 0 && this.photo.pressRow()) return;
@@ -1754,6 +1759,14 @@ export class Game {
         if (saved && this.photo.active) this.photoBar.sketchNotice('Saved. It’s in Backpack → Collection.');
       },
     });
+    this.wallPicker = new WallPhotoPicker({
+      photos: () => [...this.photoAlbum.best, ...this.photoAlbum.others].map((p) => ({ id: p.id, url: this.photoAlbum.url(p.id) })),
+      choose: (id) => this.hangPickedPhoto(id),
+      closed: () => {
+        this.wallPicking = undefined;
+        this.buildKey = '';
+      },
+    });
     this.hud.backpack.album = {
       best: () => this.photoAlbum.best,
       others: () => this.photoAlbum.others,
@@ -2011,6 +2024,14 @@ export class Game {
         this.keyListener(e.code);
         return;
       }
+      // #857: the photo frame's picker is up: the keys are its buttons'
+      if (this.wallPicker?.open) {
+        e.preventDefault();
+        if (PHOTO_NAV_KEYS[e.code]) this.wallPicker.nav(PHOTO_NAV_KEYS[e.code]);
+        else if (e.code === FIXED_KEY) this.wallPicker.back();
+        else if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) this.wallPicker.press();
+        return;
+      }
       if (this.bot && this.photo.active) {
         // #photo-2: the picture just taken is up: the keys are its buttons' (arrows move, Enter or Space press, Esc dismisses)
         if (this.photoShot.open) {
@@ -2103,6 +2124,7 @@ export class Game {
   private doAction(a: Action) {
     this.bot?.wake(); // #671: no idle moment while it plays
     if (this.photoShot?.open) return; // #photo-2: the picture just taken has the keys and buttons
+    if (this.wallPicker?.open) return; // #857: so does the photo frame's picker
     if ((this.photo.active && a !== 'debug') || a === 'photo') {
       if (!this.cinematic || this.photo.active) this.photo.action(a);
       return;
@@ -3564,10 +3586,11 @@ export class Game {
       if (this.photo.active) this.photoBar.render(this.photo.state); // its key names follow the device too
       this.hud.setKeyMap(this.glyphs.style, this.bindings);
     }
-    if (this.cinematic || this.photo.active || this.panelOpen()) {
+    if (this.cinematic || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
+      if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
     if (this.updateMegaHold()) return;
@@ -5145,7 +5168,8 @@ export class Game {
     if (pl) this.overlays.showWallGhost(kind, pl, !why, WALL_PIECE[kind].photo ? this.wallPhoto?.data : undefined);
     else this.overlays.hideGhost();
     const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang it ${s.high ? 'lower' : 'higher'}`;
-    this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${move}</span>`}`);
+    const pick = WALL_PIECE[kind].photo && !this.wallPhoto ? ' and choose its photo' : '';
+    this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${pick}${move}</span>`}`);
     return true;
   }
 
@@ -5213,8 +5237,37 @@ export class Game {
       this.hud.showFail(why, aim.x, aim.y);
       return true;
     }
+    if (WALL_PIECE[kind].photo && !this.wallPhoto) {
+      // #857: a new photo frame: which photo it shows is chosen first (or none: its little painting)
+      this.wallPicking = { kind, s };
+      this.wallPicker.show();
+      return true;
+    }
     this.hangWallPiece(kind, s);
     return true;
+  }
+
+  /** #857: the frame waiting on the picker: its kind and where it goes. */
+  private wallPicking?: { kind: string; s: WallSlot };
+
+  /**
+   * #857: the picker's choice: the frame waiting goes up with that photo's small copy (WALL.photoSide pixels along
+   * its longest side, as a JPEG no bigger than WALL.photoMaxChars), or with none. Why it couldn't, or undefined.
+   */
+  private async hangPickedPhoto(id: string | undefined): Promise<string | undefined> {
+    const w = this.wallPicking;
+    if (!w) return 'Aim at a wall';
+    const why = this.cozy.canHang(w.kind, w.s);
+    if (why) return why;
+    let photo: { id: string; data: string } | undefined;
+    if (id) {
+      const p = this.photoAlbum.find(id);
+      if (!p) return 'That photo isn’t in your album any more';
+      const data = await smallPhoto(p.blob);
+      if (!data) return 'That photo couldn’t be made small enough to hang';
+      photo = { id, data };
+    }
+    return this.hangWallPiece(w.kind, w.s, photo) ? undefined : (this.cozy.canHang(w.kind, w.s) ?? 'It couldn’t go up there');
   }
 
   /** #854: hangs the piece in hand at a spot (free; it stays in hand for the next one). */
@@ -7278,4 +7331,22 @@ export class Game {
 /** E22.11: what the desktop (Steam Deck) build's preload offers the page, if anything. */
 export function desktopApi(): { quit?: () => void; onPower?: (cb: (state: 'suspend' | 'resume') => void) => void; deck?: boolean } | undefined {
   return (globalThis as { solarbloomDesktop?: { quit?: () => void; onPower?: (cb: (state: 'suspend' | 'resume') => void) => void; deck?: boolean } }).solarbloomDesktop;
+}
+
+/**
+ * #857: a photo's small copy for a frame on the wall: no bigger than WALL.photoSide along its longest side, a JPEG
+ * as a data URL within WALL.photoMaxChars (a little lower quality each try until it fits). Undefined if none fits.
+ */
+async function smallPhoto(blob: Blob): Promise<string | undefined> {
+  for (const q of [WALL.photoQuality, 0.6, 0.5, 0.4]) {
+    const e = await shrinkBlob(blob, WALL.photoSide, q);
+    const data = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(e.blob);
+    });
+    if (data.length <= WALL.photoMaxChars) return data;
+  }
+  return undefined;
 }
