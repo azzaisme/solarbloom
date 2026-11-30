@@ -12,6 +12,7 @@ import type { TileData } from '../core/types';
 import type { BuildingPlot } from '../core/Generation';
 import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
+import { lawnDrift } from './Palette';
 import type { VPrim } from './Shapes';
 import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
@@ -130,9 +131,14 @@ export const STAGE_GRASS: string[][] = PALETTE.stageGrass;
 /** One of a palette list by a (possibly negative) variant: lists differ in length now that Look 2 owns them. */
 const pick = (a: string[], v: number) => a[((v % a.length) + a.length) % a.length];
 const isTurf = (t: TileData | undefined) => !!t && t.ground === 'restored' && !t.blocked && (t.feature ?? 'lawn') !== 'paving' && (t.feature ?? 'lawn') !== 'water' && (t.feature ?? 'lawn') !== 'road';
-const turfColour = (c: DressCtx, t: TileData) => {
+/**
+ * A lawn's turf colour at the world point (x, z) (a corner of `t`), for `t`'s stage. #919: taken at the point, not
+ * per square (it was one tone per square by `variant`), so every square meeting at a corner of the same stage gives
+ * it the same colour and the lawn shows no grid; only a real difference (stage, wilting) blends over the corner.
+ */
+const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
   const stage = Math.max(1, Math.min(4, (c.bloom?.(t) ?? t.bloom) || 1));
-  return lin(pick(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], t.variant));
+  return lin(lawnDrift(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], x, z));
 };
 
 /**
@@ -179,13 +185,13 @@ function turfCorners(c: DressCtx, t: TileData): number[] {
         ns++;
         continue;
       }
-      const k = turfColour(c, n2);
+      const k = turfColour(c, n2, t.x + cx, t.z + cz);
       r += k[0];
       g += k[1];
       b += k[2];
       n++;
     }
-    const k = n ? [r / n, g / n, b / n] : ns ? [0, 0, 0] : turfColour(c, t);
+    const k = n ? [r / n, g / n, b / n] : ns ? [0, 0, 0] : turfColour(c, t, t.x + cx, t.z + cz);
     // a soft mottling across the lawn, a few tiles wide
     // Phase 6: with no blades shading it, the bare turf is a touch deeper, and the light / dark patches are stronger
     // so a big lawn reads as soft sunlit and shaded areas rather than one flat green
