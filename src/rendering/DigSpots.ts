@@ -10,12 +10,7 @@ function h(x: number, z: number, salt: number): number {
 }
 
 const STONES = [PALETTE.stone.grey, PALETTE.stone.dark, PALETTE.stone.shadow, PALETTE.stone.mid, PALETTE.stone.dark];
-const EARTH = '#8a6a4c';
-const EARTH_DARK = '#6e533b';
-const SAND = '#e3cf9a';
-const SAND_DARK = '#cdb57e';
-const HANDLE = '#8a6440';
-const BLADE = '#9aa4ad';
+const { earth: EARTH, earthDark: EARTH_DARK, sand: SAND, sandDark: SAND_DARK, sandShell: SHELL, handle: HANDLE, blade: BLADE } = PALETTE.dig;
 
 /**
  * #925: a dig spot for Stone or Sand, drawn on its tile. Unlike a salvage pile it never goes away: the part you dig
@@ -112,7 +107,7 @@ export function drawDigSpot(b: Sink, kind: DigKind, tx: number, tz: number, x: n
       // soft sand heaped up where the tide leaves it, a spade in it; dug out it is a shallow scoop
       b.add('sphere', SAND_DARK, [x, y + 0.01, z], [1.0, 0.04, 0.9]);
       b.add('sphere', SAND, [x, y + 0.08 * heap, z], [0.9 * heap + 0.1, 0.36 * heap, 0.82 * heap + 0.1]);
-      for (let i = 0; i < 3; i++) b.add('sphere', '#efe2b8', [x + (h(tx, tz, 101 + i) - 0.5) * 0.6, y + 0.02, z + (h(tx, tz, 111 + i) - 0.5) * 0.6], [0.06, 0.03, 0.05]);
+      for (let i = 0; i < 3; i++) b.add('sphere', SHELL, [x + (h(tx, tz, 101 + i) - 0.5) * 0.6, y + 0.02, z + (h(tx, tz, 111 + i) - 0.5) * 0.6], [0.06, 0.03, 0.05]);
       spade(b, x - 0.2, y + 0.15 * heap, z + 0.1);
       break;
     }
