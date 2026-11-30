@@ -1,4 +1,3 @@
-import { DEFAULT_STYLE } from '../data/ground';
 import type { Settings } from '../ui/Hud';
 
 /** Where the player's settings live, apart from the game save. */
@@ -21,17 +20,11 @@ export function parseSettings(raw: string | null, prefersReducedMotion = false):
   if (!raw) return def;
   try {
     const saved = JSON.parse(raw);
-    if (!saved || typeof saved !== 'object') return def;
-    const s: Settings = { ...def, ...saved };
-    if (Array.isArray(s.hotbar)) s.hotbar = s.hotbar.map(migrateTool);
-    return s;
+    return saved && typeof saved === 'object' ? { ...def, ...saved } : def;
   } catch {
     return def;
   }
 }
-
-/** #915: tools saved before ground styles (a build bar slot): a footpath is the default paving, grass the default lawn. */
-export const migrateTool = (t: string): string => (t === 'footpath' ? `ground:${DEFAULT_STYLE.paving}` : t === 'grass' ? `ground:${DEFAULT_STYLE.grass}` : t);
 
 /** E19.4.2 / E20.7: the calm HUD is on unless the player chose "Show numbers". */
 export function calmHud(s: Settings): boolean {

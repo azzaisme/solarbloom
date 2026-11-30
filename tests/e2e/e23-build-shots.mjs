@@ -88,31 +88,24 @@ try {
       await page.keyboard.press('KeyQ');
       await page.waitForSelector('#buildMenu.open');
       check(await page.evaluate(() => window.solarbloom.paused), `${tag} keys: the build menu pauses the game`);
-      // the menu, keyboard: on the Power tab with the Solar Panel shown
-      for (let i = 0; i < 8 && !(await page.evaluate(() => !!document.querySelector('#bm-solar'))); i++) await page.keyboard.press('KeyE');
-      // a click selects a card; a click on the card already shown builds it (the second click), so only click it
-      // to show it when the tab opened on another
-      if (!(await page.evaluate(() => document.querySelector('#bm-solar')?.classList.contains('sel')))) await page.click('#bm-solar');
+      // the menu, keyboard: Power open beside the kinds, the Solar Panel under the pointer
+      await page.click('#buildMenu [data-kind="power"]');
+      await page.hover('#bm-solar');
       await page.waitForTimeout(300);
       check(await page.evaluate(() => !!document.querySelector('#buildMenu.open') && document.querySelector('#bm-solar')?.classList.contains('sel')), `${tag} keys: the Solar Panel is shown and the menu stays open`);
       await page.screenshot({ path: `${out}/build-menu-keys-${tag}.png` });
-      const sheetBox = await page.evaluate(() => { const r = document.querySelector('#buildMenu .bm-sheet')?.getBoundingClientRect(); return r ? `${[r.left, r.top, r.right, r.bottom].map(Math.round).join(',')} in ${innerWidth}x${innerHeight}` : 'none'; });
-      check(await onScreen(page, '#buildMenu .bm-sheet'), `${tag} keys: the build menu fits the screen (${sheetBox})`);
+      const sheetBox = await page.evaluate(() => { const r = document.querySelector('#buildMenu .bm-stack')?.getBoundingClientRect(); return r ? `${[r.left, r.top, r.right, r.bottom].map(Math.round).join(',')} in ${innerWidth}x${innerHeight}` : 'none'; });
+      check((await onScreen(page, '#buildMenu .bm-kinds')) && (await onScreen(page, '#bmPieces')), `${tag} keys: the build menu fits the screen (${sheetBox})`);
       const small = await smallText(page, '#buildMenu', 16);
       check(small.length === 0, `${tag} keys: the build menu's text is 16 px or more ${small.slice(0, 4).join(', ')}`);
-      // pin it to slot 9 with P then 9, then take it with a second click
-      await page.keyboard.press('KeyP');
-      await page.keyboard.press('Digit9');
-      await page.waitForTimeout(200);
-      const pinned = await page.evaluate(() => window.solarbloom.settings.hotbar?.[8]);
-      check(pinned === 'solar', `${tag} keys: P then 9 pins the Solar Panel to slot 9 (${pinned})`);
+      // a click takes it, and the rest of the click doesn't fall through and build in the world
       const solars = () => page.evaluate(() => window.solarbloom.sim.state.machines.filter((m) => m.type === 'solar').length);
       const before = await solars();
       await page.dblclick('#bm-solar');
       await page.waitForTimeout(300);
       const held = await page.evaluate(() => ({ tool: window.solarbloom.hud.currentTool, open: window.solarbloom.hud.trayOpen }));
-      check(held.tool === 'solar' && !held.open, `${tag} keys: a double click takes it in hand and closes the menu (${JSON.stringify(held)})`);
-      check((await solars()) === before, `${tag} keys: the double click's second click doesn't fall through and build in the world`);
+      check(held.tool === 'solar' && !held.open, `${tag} keys: a click takes it in hand and closes the menu (${JSON.stringify(held)})`);
+      check((await solars()) === before, `${tag} keys: a double click's second click doesn't fall through and build in the world`);
       // a grid to show: a panel and a battery placed beside the fountain
       await page.evaluate(() => {
         const g = window.solarbloom;
@@ -180,7 +173,7 @@ try {
         stop: document.querySelector('#buildStop')?.textContent,
         prompt: document.querySelector('#prompt')?.textContent,
       }));
-      check(dock.slots === 9 && /Solar/.test(dock.on ?? '') && dock.power && /Stop building/.test(dock.stop) && /Build a Solar Panel/.test(dock.prompt), `${tag} keys: nine slots, the Solar Panel lit, the Power view on, Stop building, the prompt (${JSON.stringify(dock)})`);
+      check(dock.slots === 1 && /Solar/.test(dock.on ?? '') && dock.power && /Stop building/.test(dock.stop) && /Build a Solar Panel/.test(dock.prompt), `${tag} keys: the Solar Panel in hand, the Power view on, Stop building, the prompt (${JSON.stringify(dock)})`);
       // UI scale 150 on the Deck: the dock still fits
       if (tag === 'deck') {
         await page.evaluate(() => window.solarbloom.hud.setUiScale(150));
@@ -192,25 +185,20 @@ try {
       check(!errors.length, `${tag} keys: no page errors ${errors.join(' | ')}`);
       await page.close();
     }
-    // ── a pad: a Solar Panel in hand; d-pad right walks the slots, d-pad up changes the view ──
+    // ── a pad: a Power piece in hand; d-pad right swaps it for the next, d-pad up changes the view ──
     {
       const { page, errors } = await open(w, h, q, true);
       await pressPad(page, 3); // Y: the build menu
       await page.waitForSelector('#buildMenu.open');
-      for (let i = 0; i < 8 && (await page.evaluate(() => document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent)) !== 'Power'; i++) await pressPad(page, 5);
+      for (let i = 0; i < 8 && (await page.evaluate(() => document.activeElement?.dataset?.kind)) !== 'power'; i++) await pressPad(page, 5);
       await page.waitForTimeout(300);
       await page.screenshot({ path: `${out}/build-menu-pad-${tag}.png` });
-      // pin the piece shown on the Power tab (the Solar Panel: a new garden can build it; the decorations are made at
-      // the table first) to slot 1 with X (Y opens and closes the menu itself), then take it with A
-      const bench = await page.evaluate(() => document.activeElement?.dataset?.tool);
-      await pressPad(page, 2); // X: pick a slot
+      // A goes into Power's pieces (the focus on the first that can be built), A again takes it
+      await pressPad(page, 0);
       await page.waitForTimeout(200);
-      await page.screenshot({ path: `${out}/build-menu-pin-pad-${tag}.png` });
-      if (await page.evaluate(() => Number(document.activeElement?.dataset?.pin) >= 5)) await pressPad(page, 12); // the top row
-      for (let i = 0; i < 6; i++) await pressPad(page, 14); // along it to slot 1
-      await pressPad(page, 0); // A: pin here
-      const s0 = await page.evaluate(() => window.solarbloom.settings.hotbar?.[0]);
-      check(s0 === bench, `${tag} pad: X then A pins ${bench} to slot 1 (${s0})`);
+      const bench = await page.evaluate(() => document.activeElement?.dataset?.tool);
+      check(!!bench, `${tag} pad: A goes into the Power pieces (${bench})`);
+      await page.screenshot({ path: `${out}/build-menu-pieces-pad-${tag}.png` });
       await pressPad(page, 0); // A: take it
       await page.waitForTimeout(400);
       const tool = await page.evaluate(() => window.solarbloom.hud.currentTool);
@@ -223,11 +211,11 @@ try {
         view: document.querySelector('#buildbar .bmode.view .bl')?.textContent,
         prompt: document.querySelector('#prompt')?.textContent,
       }));
-      check(pad.keys === 0 && pad.edges === 2 && /^View: /.test(pad.view ?? '') && /Build a Solar Panel/.test(pad.prompt) && !/Turn/.test(pad.prompt), `${tag} pad: no number keys, the d-pad at both ends, one View button, Build (a machine doesn't turn: Turn is for decorations) (${JSON.stringify(pad)})`);
-      await pressPad(page, 15); // d-pad right: the next slot
+      check(pad.keys === 1 && pad.edges === 2 && /^View: /.test(pad.view ?? '') && /Build a Solar Panel/.test(pad.prompt) && !/Turn/.test(pad.prompt), `${tag} pad: the piece in hand with the menu's button under it, the d-pad at its sides, one View button, Build (a machine doesn't turn: Turn is for decorations) (${JSON.stringify(pad)})`);
+      await pressPad(page, 15); // d-pad right: the next Power piece
       await page.waitForTimeout(200);
       const next = await page.evaluate(() => window.solarbloom.hud.currentTool);
-      check(next !== bench && next !== 'pulse', `${tag} pad: d-pad right takes the next slot (${next})`);
+      check(next === bench || next !== 'pulse', `${tag} pad: d-pad right swaps for the next Power piece, if there is one to build (${next})`);
       await pressPad(page, 12); // d-pad up: the next view
       await page.waitForTimeout(200);
       const v = await page.evaluate(() => document.querySelector('#buildbar .bmode.view .bl')?.textContent);

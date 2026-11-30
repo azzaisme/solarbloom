@@ -151,17 +151,17 @@ await drawn();
 const lifted = await run(([a]) => ({ n: window.solarbloom.sim.paths.count('paving'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), [a]);
 check(lifted.n === 0 && (lifted.f ?? 'lawn') === 'lawn' && !lifted.saved, 'Remove, dragged, lifts the footpath: the lawn is back and the save holds none');
 
-// 6. A run with one corner (no diagonal step). Road is not on the default build bar (button 9 stays free for the
-// first gift, #782), so it is taken the way a player would: the build menu, its Ground tab, the Road card.
-const onBar = await run(() => window.solarbloom.hud.buildBar.slots());
-// button 9 starts free and the first gift decoration (the Flower pot, #782) goes there, so it is empty or a gift
-check(!onBar.includes('road') && (onBar[8] === '' || onBar[8].startsWith('decor:')), `Road is not on the build bar; button 9 is free or holds the first gift (${onBar.map((x, i) => `${i + 1}:${x || '·'}`).join(' ')})`);
+// 6. A run with one corner (no diagonal step). The Road is taken the way a player would: the build menu (from the
+// left), Ground, Paving, then the Road. The build dock holds only the piece in hand: there are no numbered buttons.
+const dock = await run(() => [...document.querySelectorAll('#buildbar .bslot')].map((b) => b.getAttribute('aria-label')));
+check(dock.length <= 1 && !dock.some((l) => /^Button \d/.test(l ?? '')), `the build dock has no numbered buttons, only the piece in hand if any (${dock.join(' | ') || 'Remove on: none'})`);
 await page.keyboard.press('KeyQ');
 await page.waitForSelector('#buildMenu.open', { timeout: 60_000 });
-await page.click('#bmtab-paths');
+await page.click('#bmk-paths');
+await page.waitForSelector('#buildMenu.open #bmg-paving', { timeout: 60_000 });
+await page.click('#buildMenu.open #bmg-paving');
 await page.waitForSelector('#buildMenu.open #bm-road', { timeout: 60_000 });
 await page.click('#buildMenu.open #bm-road');
-await page.keyboard.press('Enter');
 const viaMenu = await page
   .waitForFunction(() => window.solarbloom.hud.currentTool === 'road' && !document.querySelector('#buildMenu.open'), null, { timeout: 60_000, polling: 200 })
   .then(() => true)
