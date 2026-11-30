@@ -104,6 +104,11 @@ export interface TileData {
    * `laid` lists as the chunk loads; never packed with the tile.
    */
   laid?: LaidKind;
+  /**
+   * #915: the ground style laid here (data/ground GROUND_STYLES id), set with `laid` (unset on a road). Stamped as
+   * the chunk loads; never packed with the tile.
+   */
+  laidStyle?: string;
   /** City ground obstacles: which prop stands here (bench, stall, stump…), for the renderer. */
   prop?: string;
   /** A generated obstacle was cleared so a fogged area stays reachable (saved). */

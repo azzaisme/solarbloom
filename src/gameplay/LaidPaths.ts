@@ -4,6 +4,7 @@ import { chunkKey, type Chunk } from '../core/Grid';
 import { onJetty, regionPond } from '../core/OldCityLayout';
 import type { LaidKind, TileData } from '../core/types';
 import type { TileFeature } from '../data/city';
+import { DEFAULT_STYLE } from '../data/ground';
 import type { Sim } from './Sim';
 
 export const laidKey = (x: number, z: number) => `${x},${z}`;
@@ -81,6 +82,18 @@ export class LaidPaths {
   private stamp(t: TileData, kind: LaidKind) {
     t.laid = kind;
     t.feature = LAID_FEATURE[kind];
+    t.laidStyle = this.styleOfKind(kind);
+  }
+
+  /** The style a kind lays (roads have none). */
+  private styleOfKind(kind: LaidKind): string | undefined {
+    return kind === 'road' ? undefined : kind === 'grass' ? DEFAULT_STYLE.grass : DEFAULT_STYLE.paving;
+  }
+
+  /** #915: the ground style laid on a square (data/ground id), or undefined (nothing laid, or a road). */
+  styleAt(x: number, z: number): string | undefined {
+    const kind = this.at.get(laidKey(x, z));
+    return kind && this.styleOfKind(kind);
   }
 
   /** Writes the saved lists from the index (sorted, so saves are byte-identical; absent when nothing is laid). */
@@ -168,6 +181,7 @@ export class LaidPaths {
     if (t) {
       const layer = this.sim.grid.layer(GROUND)!;
       t.laid = undefined;
+      t.laidStyle = undefined;
       t.feature = generateTile(this.sim.grid.seed, layer, x, z)?.feature;
     }
     this.write();
