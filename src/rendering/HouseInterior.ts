@@ -13,7 +13,8 @@ import { decorSize } from '../data/cozy';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
 import { ceilingBeams, drawCeilingBeam, drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, wallSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
 import { HouseTexBuilder, houseTexMaterial } from './HouseTex';
-import { color, PALETTE } from './Materials';
+import { color, glow, PALETTE } from './Materials';
+import { LIGHTING } from '../data/lights';
 import { MODELS, ModelBatch } from './Models';
 import { vertexColourMaterial } from './Shapes';
 import type { Lod, TreeGeo } from './TreeGen';
@@ -550,8 +551,11 @@ function sinkOf(b: MeshBuilder, t: HouseTexBuilder): HouseSink {
   };
 }
 
-/** #843: the string lights' bulbs: how brightly they glow by day and at night, and their light on the wall at night. */
-export const BULBS = { day: 0.35, night: 2.6, light: 0.9 };
+/**
+ * #843: the string lights' bulbs: how brightly they glow by day and at night, and their light on the wall at night.
+ * At night they glow as brightly as a lit lamp in the garden (LIGHTING.bulb, into the bloom range), so they halo.
+ */
+export const BULBS = { day: 0.35, night: glow(LIGHTING.bulb.glow[1]), light: 0.9 };
 
 let bulbMat: pc.StandardMaterial | undefined;
 /** #843: the bulbs' material: warm glass that glows brighter as the daylight goes (HouseInterior.tick). */

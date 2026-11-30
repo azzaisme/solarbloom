@@ -99,9 +99,11 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
       return;
     }
     case 'wallshelf': {
-      const top = y - 0.04;
+      // the board a little below the spot's middle, so the brackets under it and the things on it both stay inside the
+      // shelf's own height
+      const top = y - 0.035;
       wood(W.shelf, 0, top, def.d / 2, def.w, 0.04, def.d);
-      for (const s of [-1, 1]) wood(W.frameDark, s * (def.w / 2 - 0.1), top - 0.09, 0.07, 0.035, 0.15, 0.13); // the brackets
+      for (const s of [-1, 1]) wood(W.frameDark, s * (def.w / 2 - 0.1), top - 0.075, 0.07, 0.035, 0.12, 0.13); // the brackets
       // on it: a jar, a little pot of green, two books leaning
       b.add('cylinder', W.jar, f.at(-0.24, top + 0.1, 0.11), [0.09, 0.16, 0.09]);
       b.add('cylinder', W.pot, f.at(0.02, top + 0.07, 0.11), [0.11, 0.1, 0.11]);
@@ -111,9 +113,10 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
       return;
     }
     case 'pennant': {
-      wood(W.stick, 0, y + def.h / 2 - 0.02, 0.02, def.w + 0.06, 0.03, 0.03); // the stick it hangs from
-      b.add('box', W.cord, f.at(0, y + def.h / 2 + 0.06, 0.01), f.size(0.01, 0.14, 0.01));
-      picture('pennant', 0, y, 0.025, def.w, def.h - 0.06, 'pennant');
+      // the cord it hangs by, the stick and the felt under it, all inside the pennant's own height
+      b.add('box', W.cord, f.at(0, y + def.h / 2 - 0.02, 0.01), f.size(0.01, 0.04, 0.01));
+      wood(W.stick, 0, y + def.h / 2 - 0.055, 0.02, def.w + 0.06, 0.03, 0.03); // the stick it hangs from
+      picture('pennant', 0, y - 0.025, 0.025, def.w, def.h - 0.09, 'pennant');
       return;
     }
     case 'mirror': {
@@ -147,8 +150,9 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
       let s = 843 + seed;
       const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
       for (let i = 0; i < 9; i++) b.add('sphere', W.leaf[i % 3], f.at((rnd() - 0.5) * 0.24, y + (rnd() * 0.08 - 0.01), def.d - 0.06 + (rnd() - 0.5) * 0.16), 0.055 + rnd() * 0.03);
+      // trailing down no lower than the piece's own height, so a piece hung low below it stays clear
       for (const side of [-1, 1])
-        for (let k = 0; k < 5; k++) b.add('sphere', W.leaf[(k + (side > 0 ? 1 : 0)) % 3], f.at(side * (0.1 + 0.015 * k), y - 0.08 - k * 0.055, def.d - 0.06 + 0.06), 0.035);
+        for (let k = 0; k < 4; k++) b.add('sphere', W.leaf[(k + (side > 0 ? 1 : 0)) % 3], f.at(side * (0.1 + 0.015 * k), y - 0.08 - k * 0.045, def.d - 0.06 + 0.06), 0.035);
       return;
     }
     case 'stringlights': {

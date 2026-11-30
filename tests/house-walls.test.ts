@@ -307,4 +307,33 @@ describe('#856: the pictures on the pieces are painted in klad', () => {
       if (p.id === 'pennant') expect(pics).toEqual(['pennant']);
     }
   });
+
+  it('every piece is drawn inside its own height, so one hung high never reaches one hung low below it', () => {
+    const o: [number, number, number] = [0, 0, 0];
+    const half = (s: [number, number, number] | number) => (typeof s === 'number' ? s / 2 : s[1] / 2);
+    for (const p of WALL_PIECES.filter((q) => !q.window))
+      for (const high of [false, true]) {
+        let lo = Infinity;
+        let hi = -Infinity;
+        const span = (y: number, h: number) => ((lo = Math.min(lo, y - h)), (hi = Math.max(hi, y + h)));
+        drawWallPiece(
+          {
+            add: (_t, _h, at, s) => span(at[1], half(s)),
+            tex: (_n, _h, at, s) => span(at[1], half(s)),
+            pic: (_i, at, _w, h) => span(at[1], h / 2),
+            bulb: (at, r) => span(at[1], r),
+          },
+          p.id,
+          o,
+          { side: 'n', line: 0, along: 2.5, high, inner: false },
+          3,
+        );
+        const y = spotY(high);
+        expect.soft(lo, `${p.id} ${high ? 'high' : 'low'}: its bottom`).toBeGreaterThanOrEqual(y - p.h / 2 - 0.005);
+        expect.soft(hi, `${p.id} ${high ? 'high' : 'low'}: its top`).toBeLessThanOrEqual(y + p.h / 2 + 0.005);
+      }
+    // so the two spots never meet
+    expect(spotY(true) - spotY(false)).toBeGreaterThanOrEqual(WALL.maxH);
+    for (const p of WALL_PIECES.filter((q) => !q.window)) expect(p.h, p.id).toBeLessThanOrEqual(WALL.maxH);
+  });
 });

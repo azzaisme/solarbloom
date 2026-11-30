@@ -41,7 +41,8 @@ try {
   page.setDefaultTimeout(LONG);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await startGame(page, `http://localhost:${PORT}`, { query: 'gfx=low', settings: { hints: false, noVistas: true } });
+  // low graphics through the setting (not the URL), so the night shots can turn glow on as a player would
+  await startGame(page, `http://localhost:${PORT}`, { settings: { gfx: 'low', hints: false, noVistas: true } });
   await wait(2000);
   await page.evaluate(() => {
     const g = window.solarbloom;
@@ -156,12 +157,19 @@ try {
   const [h, mm] = lightsDay.hands[0] ?? [NaN, NaN];
   const wantH = ((lightsDay.hour % 12) + lightsDay.minute / 60) * 30;
   check(lightsDay.hands.length > 0 && Math.abs(((h - wantH + 540) % 360) - 180) < 8 && Math.abs(((mm - lightsDay.minute * 6 + 540) % 360) - 180) < 8, `the wall clock's hands show the garden's time (${lightsDay.hour}:${String(lightsDay.minute).padStart(2, '0')} → hour ${h?.toFixed(0)}°, minute ${mm?.toFixed(0)}°)`);
+  // the night shots with glow on (Medium), so the bulbs halo as they do in the garden
+  const tierWas = await page.evaluate(() => window.solarbloom.gfxTier);
+  await page.evaluate(() => window.solarbloom.setGraphics('medium'));
+  await wait(2500);
+  const tierNight = await page.evaluate(() => window.solarbloom.gfxTier);
+  check(tierWas === 'low' && tierNight === 'medium', `the night shots have glow on (graphics ${tierWas} → ${tierNight})`);
   for (const [name, [x, z], yaws] of views.slice(0, 3)) {
     await walkTo(page, x, z, x, z - 1);
     await page.evaluate((y) => window.solarbloom.camera.turnTo(((y % 360) + 360) % 360, true), yaws[0]);
     await wait(2000);
     await shot(page, `4-${name}-night.png`);
   }
+  await page.evaluate(() => window.solarbloom.setGraphics('low'));
   await daytime(page, 0.42);
 
   // the build menu lists them (the tray, as the player opens it)
