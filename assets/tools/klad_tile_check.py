@@ -27,6 +27,14 @@ worst = max(rows[mid].max(), cols[mid].max())
 
 Image.fromarray(np.tile(tile, (3, 3, 1)).astype(np.uint8)).save(repeat_path)
 name = tile_path.replace('\\', '/').split('/')[-1]
+# #917: if the painter only draws the wrapped copies that overlap the tile itself, the half-over render is missing most
+# marks, so the typical difference balloons and a seam can never stand out above it. A truly seamless tile differs
+# from its half-over render only by brush grain (typical about 0.5), so a large typical means the check saw nothing.
+# Fix in the painter: draw every copy whose marks reach into [0, 1.5 x tile] (not just [0, tile]).
+if typical > 2.0:
+    print(f'{name:22s} BROKEN-CHECK  (typical {typical:.1f} > 2: the half-over render is missing marks; '
+          'paint the wrapped copies across [0, 1.5 x tile] and render again)')
+    sys.exit(2)
 verdict = 'seamless' if worst < typical * 3 + 1.5 else 'SEAM'
 print(f'{name:22s} {verdict}  (edge {worst:.1f} vs typical {typical:.1f})')
 sys.exit(0 if verdict == 'seamless' else 1)
