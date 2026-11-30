@@ -16,7 +16,10 @@ export type GroundType = 'paving' | 'sand' | 'soil' | 'grass';
 /** How a style unlocks: there from the start, or earned through play. */
 export type GroundUnlock =
   | { start: true }
-  /** restoring an area of this type (data/city AreaType: the market gives market slabs, the beach shell sand) */
+  /**
+   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
+   * of a type (data/city AreaType: `beach` gives shell sand)
+   */
   | { restore: string }
   /** the house reaching this level */
   | { house: number }
@@ -92,23 +95,25 @@ export const GROUND_STYLES: GroundStyle[] = [
 
 let byId = new Map<string, GroundStyle>();
 let indexedLength = -1;
-function index(): Map<string, GroundStyle> {
-  // rebuilt if entries were added (tests add styles from data alone)
-  if (indexedLength !== GROUND_STYLES.length) {
-    byId = new Map(GROUND_STYLES.map((s) => [s.id, s]));
+/** A style by id from the index, rebuilt when the list changed length or an id is missed (entries can be added at run time). */
+function lookup(id: string): GroundStyle | undefined {
+  let s = indexedLength === GROUND_STYLES.length ? byId.get(id) : undefined;
+  if (!s || !GROUND_STYLES.includes(s)) {
+    byId = new Map(GROUND_STYLES.map((q) => [q.id, q]));
     indexedLength = GROUND_STYLES.length;
+    s = byId.get(id);
   }
-  return byId;
+  return s;
 }
 
 /** Is this a style in the catalogue? */
 export function isGroundStyle(id: string | undefined): id is string {
-  return !!id && index().has(id);
+  return !!id && !!lookup(id);
 }
 
 /** A style by id. An unknown id (a save from a newer build, a style since removed) falls back to the paving default. */
 export function groundStyle(id: string): GroundStyle {
-  return index().get(id) ?? index().get(DEFAULT_STYLE.paving)!;
+  return lookup(id) ?? lookup(DEFAULT_STYLE.paving)!;
 }
 
 /** The styles of one type, in catalogue order. */

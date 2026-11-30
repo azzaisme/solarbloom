@@ -21,7 +21,7 @@ import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/Cat
 import type { Box } from '../core/Solids';
 import { SightPicker } from '../rendering/SightPicker';
 import { distToFootprint } from '../core/Grid';
-import type { DroneRole, LayerData, MachineData, MaterialId, TileData } from '../core/types';
+import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { actForVerb } from '../data/botActs';
@@ -115,17 +115,16 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, furnitureType, Hud, laidTool, machineTool, type Settings, type Tool } from '../ui/Hud';
+import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
 import { dragCells, type Cell } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
-import type { LaidKind } from '../core/types';
-import { LAID_A, LAID_NAME } from '../gameplay/LaidPaths';
+import { laidKindOf, laidName } from '../gameplay/LaidPaths';
 import { BOT } from '../gameplay/Walker';
 import { ROLE_INFO, ROLES } from '../gameplay/DroneRoles';
 import type { DroneStatus } from '../gameplay/DroneSystem';
 import { EventBus } from './EventBus';
 import { BotController } from './BotController';
-import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings, SLOTS } from './Bindings';
+import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
 import { type Candidate, holdFor, pickTarget, promptText } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
 import { Pause, runSimFrame, volumesFor } from './Pause';
@@ -171,7 +170,6 @@ import { buildRadio } from '../rendering/HouseRadio';
 import { downloadBlob, downloadCanvas, PhotoBar, pictureCanvas, pictureName } from '../ui/PhotoBar';
 import { PhotoShot } from '../ui/PhotoShot';
 import { ALBUM, albumStore, encodeJpeg, PhotoAlbum, shrinkBlob } from './PhotoAlbum';
-import { HOTBAR_DEFAULT } from '../ui/Hotbar';
 import { actionGlyph, actionGlyphs, GlyphTracker, padName, type PadStyle } from '../ui/Glyphs';
 import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
@@ -256,6 +254,8 @@ function loadSettings(): Settings {
 /** Glue between the headless Sim, PlayCanvas rendering, DOM HUD, input, audio and persistence. */
 /** E19.1: the message when a build would cover a chosen plot. */
 const PLOT_IN_WAY = 'A plot is here: clear it first (it’s free)';
+/** #915: one short line about each kind of ground, for the tip over the square aimed at */
+const LAID_TIP: Record<LaidKind, string> = { paving: 'Paving to walk on.', sand: 'Sand or gravel underfoot.', soil: 'Dark farm soil.', grass: 'Lawn over paving and bare ground.', road: 'A smooth road across open ground.' };
 /** E19.2: a build aimed beyond bloombot's reach */
 const TOO_FAR = 'Too far: walk closer';
 
@@ -632,10 +632,6 @@ export class Game {
         keyFor: (a) => this.hudKey(a),
         // E23.11: the build dock's and the build menu's buttons do what their bound input does
         buildAct: (a) => this.doAction(a),
-        setHotbar: (h) => {
-          this.setSetting('hotbar', [...h]);
-          this.hud.buildBar.render(this.hud.currentTool);
-        },
         dock: (a) => this.doAction(a), // E23.11: the shortcut dock does what its button does
         skipCinematic: () => this.skipCinematic(),
         closeInspect: () => this.select(undefined),
@@ -2105,8 +2101,6 @@ export class Game {
       return;
     }
     if (this.resting?.action(a)) return; // E23.2.3: sitting: Interact or Back stands, Pulse runs time faster
-    const slot = SLOTS.indexOf(a as (typeof SLOTS)[number]);
-    if (slot >= 0) return this.useSlot(slot);
     switch (a) {
       case 'pulse':
       case 'place':
@@ -2116,12 +2110,9 @@ export class Game {
       case 'buildMenu':
         this.hud.toggleTray();
         return this.syncPanelPause(); // E23.11: the build menu pauses like the other sheets
-      case 'pinSlot':
-        if (this.hud.trayOpen) this.hud.buildMenu.startPin();
-        return;
       case 'slotPrev':
       case 'slotNext': {
-        // E23.11: d-pad left / right in build mode: the next usable hotbar slot goes in hand
+        // d-pad left / right in build mode: the piece beside the one in hand (in the build menu's list) goes in hand
         const t = this.hud.buildBar.step(a === 'slotNext' ? 1 : -1, this.hud.currentTool);
         if (t && this.building()) this.selectTool(t);
         return;
@@ -2235,20 +2226,6 @@ export class Game {
     if (a || ctx[0] !== 'panel') return a;
     const w = this.bindings.actionForButton(i, ['world']);
     return w && this.togglesOpenPanel(w) ? w : undefined;
-  }
-
-  /** E22.1: hotbar slots 1–9 take a pinned build card into bloombot's hands (again: put it away). */
-  private useSlot(i: number) {
-    const t = (this.settings.hotbar ?? HOTBAR_DEFAULT)[i] as Tool | '' | undefined;
-    if (!t) {
-      this.hud.toast(`Button ${i + 1} on your build bar is empty<small>Open the build menu with {buildMenu}, choose something and press {pinSlot} to put it here.</small>`, '', 3.5);
-      return;
-    }
-    if (machineTool(t) && !this.sim.build.isUnlocked(t)) {
-      this.hud.showFail(this.sim.build.lockLabel(t));
-      return;
-    }
-    this.selectTool(this.hud.currentTool === t ? 'pulse' : t);
   }
 
   /**
@@ -2614,7 +2591,7 @@ export class Game {
     else if (this.menu.isOpen) this.closeMenu();
     else if (this.oc?.escape()) void 0; // E21: an Old City panel or a hold
     else if (this.resting?.active) this.resting.stand(); // E23.2.3: Back stands bloombot up before any menu
-    else if (this.hud.trayOpen) this.hud.buildMenu.back(); // E23.11: the slot picker first, then the menu
+    else if (this.hud.trayOpen) this.hud.buildMenu.back(); // back a level, then the menu shuts
     else if (this.hud.plotPickerOpen) this.hud.closePlotPicker();
     else if (this.hud.backpackOpen) this.hud.backpack.back();
     else if (this.hud.craft.isOpen) this.hud.craft.close();
@@ -3300,7 +3277,7 @@ export class Game {
     if (tool === 'remove') {
       const occ = t && !dec ? this.sim.occupant(t) : undefined;
       const lights = occ ? this.sim.lights.onPole(occ) : undefined;
-      const name = decName ?? (lights ? (DECOR_OPTION[lights]?.name ?? 'lights') : occ && occ.type !== 'core' && !occ.starter ? machineName(occ) : t && t.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z) ? 'pipe' : t && t.roofId === GROUND && !t.occupantId && t.laid ? LAID_NAME[t.laid].toLowerCase() : undefined);
+      const name = decName ?? (lights ? (DECOR_OPTION[lights]?.name ?? 'lights') : occ && occ.type !== 'core' && !occ.starter ? machineName(occ) : t && t.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z) ? 'pipe' : t && t.roofId === GROUND && !t.occupantId && t.laid ? laidName(this.sim.paths.laidAt(t.x, t.z) ?? 'road').toLowerCase() : undefined);
       return { glyph, text: name ? `Remove the ${name}` : 'Remove' };
     }
     if (this.drag && this.drag.cells.length > 1) return { glyph, text: this.fillOn ? 'Let go to fill the patch' : 'Let go to lay the run' };
@@ -3312,9 +3289,9 @@ export class Game {
     const dk = decorType(tool);
     if (dk && decName) return { glyph, text: `Pick up the ${decName}` };
     if (dk && aimedPiece && this.sim.house.movable(aimedPiece)) return { glyph, text: `Move ${aimedPiece.name}` };
-    const name = dk ? DECOR_OPTION[dk]?.name : tool === 'pipe' ? 'pipe' : laidTool(tool) ? LAID_NAME[tool].toLowerCase() : machineTool(tool) ? MACHINES[tool].name : undefined;
+    const name = dk ? DECOR_OPTION[dk]?.name : tool === 'pipe' ? 'pipe' : laidTool(tool) ? laidName(laidOf(tool)).toLowerCase() : machineTool(tool) ? MACHINES[tool].name : undefined;
     if (!name) return undefined;
-    const text = dk ? `Place the ${name}` : tool === 'pipe' ? 'Lay a pipe' : laidTool(tool) ? `Lay ${LAID_A[tool]}` : `Build ${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
+    const text = dk ? `Place the ${name}` : tool === 'pipe' ? 'Lay a pipe' : laidTool(tool) ? `Lay ${laidOf(tool) === 'road' ? 'a road' : name}` : `Build ${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
     // a decoration turns: the turn buttons (back, then forward) under it
     const turn = dk ? { glyph: this.turnGlyph(), text: 'Turn' } : undefined;
     // E23.11: the recipe as chips ("2 of 2 Timber": leaf when you have it, clay when short)
@@ -4551,30 +4528,33 @@ export class Game {
     return this.sim.water.pipes.lay(p.roofId, t.x, t.z) ? 'build' : 'none';
   }
 
-  /** A footpath or road in hand: the square it would pave, and why not where it can't. */
-  private previewLaid(p: Pick, x: number, y: number, kind: LaidKind) {
+  /** Ground or a road in hand: the square it would cover, and why not where it can't. */
+  private previewLaid(p: Pick, x: number, y: number, tool: LaidTool) {
     const t = p.tile!;
+    const what = laidOf(tool);
     this.overlays.hideRadius();
-    const why = this.laidProblem(kind, p.roofId, t.x, t.z);
+    const why = this.laidProblem(what, p.roofId, t.x, t.z);
     this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
-    this.hud.showTip(x, y, `<b>${LAID_NAME[kind]}</b>${kind === 'footpath' ? 'Paving stones to walk on.' : kind === 'road' ? 'A smooth road across open ground.' : 'Lawn over paving and bare ground.'} <small>Free</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
+    const price = buildItem(this.sim, tool)?.cost.map((c) => c.name).join(', ');
+    this.hud.showTip(x, y, `<b>${laidName(what)}</b>${LAID_TIP[laidKindOf(what)]} <small>${price ? `Costs ${price}` : 'Free'}</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
   }
 
-  /** Why a footpath or road square can't go here: the ground's rules, a chosen plot, then bloombot's reach. */
-  private laidProblem(kind: LaidKind, roofId: string, x: number, z: number): string | undefined {
-    return this.sim.paths.layProblem(kind, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
+  /** Why a square of ground (or road) can't go here: the ground's rules, a chosen plot, then bloombot's reach. */
+  private laidProblem(what: string, roofId: string, x: number, z: number): string | undefined {
+    return this.sim.paths.layProblem(what, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
   }
 
-  /** Lays one footpath or road square (free); it stays in hand for the next. */
-  private layPathAt(p: Pick, x: number, y: number, kind: LaidKind): ActResult {
+  /** Lays one square of ground or road; it stays in hand for the next. */
+  private layPathAt(p: Pick, x: number, y: number, tool: LaidTool): ActResult {
     const t = p.tile!;
-    const why = this.laidProblem(kind, p.roofId, t.x, t.z);
+    const what = laidOf(tool);
+    const why = this.laidProblem(what, p.roofId, t.x, t.z);
     if (why) {
       this.hud.showFail(why, x, y);
       return 'none';
     }
-    if (!this.sim.paths.lay(kind, p.roofId, t.x, t.z)) return 'none';
+    if (!this.sim.paths.lay(what, p.roofId, t.x, t.z)) return 'none';
     this.markLaid(t.x, t.z);
     this.sfx.build();
     this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.1), 6, { up: 1.0, size: 0.035, life: 0.6 });
@@ -4750,7 +4730,7 @@ export class Game {
   /** What a drag is laying, for its tip. */
   private dragName(tool: Tool): string {
     const dk = decorType(tool);
-    return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? LAID_NAME[tool] : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
+    return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? laidName(laidOf(tool)) : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
   /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free. */
@@ -4774,7 +4754,7 @@ export class Game {
       const has = !!this.cozy.decorOf(t.occupantId) || (roofId === GROUND && !t.occupantId && (this.sim.water.pipes.has(x, z) || !!t.laid));
       return !has ? 'skip' : this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR;
     }
-    if (laidTool(tool)) return t.laid === tool ? 'skip' : this.laidProblem(tool, roofId, x, z);
+    if (laidTool(tool)) return roofId === GROUND && this.sim.paths.laidAt(x, z) === laidOf(tool) ? 'skip' : this.laidProblem(laidOf(tool), roofId, x, z);
     if (tool === 'pipe') {
       if (roofId === GROUND && this.sim.water.pipes.has(x, z)) return 'skip';
       return this.sim.water.pipes.layProblem(roofId, x, z) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
@@ -4812,12 +4792,15 @@ export class Game {
             if (ok) this.markLaid(c.x, c.z);
           }
         } else if (laidTool(tool)) {
-          ok = this.sim.paths.lay(tool, roofId, c.x, c.z);
+          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z);
           if (ok) this.markLaid(c.x, c.z);
         } else if (tool === 'pipe') ok = this.sim.water.pipes.lay(roofId, c.x, c.z);
         else if (dk) {
           ok = !this.cozy.placeDecor(dk, this.buildRot, roofId, c.x, c.z);
-          if (ok) this.markDecor(roofId, c.x, c.z);
+          if (ok) {
+            this.markDecor(roofId, c.x, c.z);
+            this.placedNew(tool);
+          }
         }
       }
       if (ok) {
@@ -4868,10 +4851,10 @@ export class Game {
     }
     const laid = !d && p.roofId === GROUND && !t.occupantId ? t.laid : undefined;
     if (laid) {
-      // a footpath or road square lifts, and the ground under it comes back
+      // a laid square (ground or a road) lifts, and the ground under it comes back
       this.overlays.showGhost(p.roofId, t.x, t.z, 1, false, 0.08);
       const far = !this.inReach(p.roofId, t.x, t.z, 1);
-      this.hud.showTip(x, y, `<b>🧹 Lift the ${LAID_NAME[laid].toLowerCase()}</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to lift it · hold and move to lift a run`}`);
+      this.hud.showTip(x, y, `<b>🧹 Lift the ${laidName(this.sim.paths.laidAt(t.x, t.z) ?? 'road').toLowerCase()}</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to lift it · hold and move to lift a run`}`);
       return;
     }
     if (!d) {
@@ -4919,6 +4902,7 @@ export class Game {
       this.hud.showFail(why, x, y);
       return 'none';
     }
+    this.placedNew(`decor:${kind}`);
     if (line) {
       this.sfx.build();
       this.vfx.burst(this.tileVec(t, SLAB_TOP + 1.0), 8, { up: 1.2, size: 0.04, life: 0.8 });
@@ -5352,8 +5336,8 @@ export class Game {
   private houseHintAfter = 0;
 
   /**
-   * #782: the first decoration arrived. One toast says what it is and how to put it down; the build menu opens on it
-   * next time; and it goes on a free button of the build bar (when one is free and it isn't there already).
+   * #782: the first decoration arrived. One toast says what it is and how to put it down, and the build menu opens on
+   * it next time, marked New until it is first placed.
    */
   private decorGift(o: DecorOption) {
     const tool: Tool = `decor:${o.id}`;
@@ -5361,22 +5345,23 @@ export class Game {
     this.offerDecor(tool);
   }
 
-  /** A gift decoration: the build menu opens on it next time, and it goes on a free build bar button (if not there). */
+  /** A gift decoration: the build menu opens on it next time, and it is marked New there until it is first placed. */
   private offerDecor(tool: Tool) {
     this.hud.buildMenu.showNext(tool);
-    const slots = this.hud.buildBar.slots();
-    const free = slots.indexOf('');
-    if (!slots.includes(tool) && free >= 0) {
-      slots[free] = tool;
-      this.setSetting('hotbar', slots);
-      this.hud.buildBar.render(this.hud.currentTool);
-    }
+    const fresh = this.settings.buildNew ?? [];
+    if (!fresh.includes(tool)) this.setSetting('buildNew', [...fresh, tool]);
     this.save();
+  }
+
+  /** A piece marked New in the build menu has been placed: it isn't new any more. */
+  private placedNew(tool: Tool) {
+    const fresh = this.settings.buildNew;
+    if (fresh?.includes(tool)) this.setSetting('buildNew', fresh.filter((t) => t !== tool));
   }
 
   /**
    * #852: pieces for the room arrived made. One says what it is and who it's from; several (a save already past them)
-   * share one toast. Either way the build menu opens on the first next time and it goes on a free build bar button.
+   * share one toast. Either way the build menu opens on the first next time, marked New.
    */
   private houseGifts(gifts: DecorGift[]) {
     const [g] = gifts;

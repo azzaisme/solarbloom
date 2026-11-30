@@ -144,9 +144,9 @@ try {
   await page.keyboard.press('KeyQ');
   await page.waitForTimeout(800);
   const tray = await run(() => {
-    // E23.11: the build menu sheet; the water pieces sit on its Water tab
+    // the build menu: the water pieces sit under Water
     const t = document.querySelector('#buildMenu');
-    for (let i = 0; i < 8 && document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent !== 'Water'; i++) window.solarbloom.hud.buildMenu.tab(1);
+    for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'water'; i++) window.solarbloom.hud.buildMenu.tab(1);
     const vis = (sel) => {
       const e = document.querySelector(sel);
       return !!e && e.getBoundingClientRect().width > 0;
@@ -298,7 +298,7 @@ try {
     await run(() => {
       for (let i = 0; i < 8 && !document.querySelector('#buildMenu [data-tool="pipe"]'); i++) window.solarbloom.hud.buildMenu.tab(1);
     });
-    await page.dblclick('#buildMenu [data-tool="pipe"]'); // E23.11: a click selects, a double click takes it
+    await page.dblclick('#buildMenu [data-tool="pipe"]'); // a click takes it (the second click is swallowed)
     await page.waitForTimeout(400);
     await page.keyboard.press('KeyV');
     await settle(2500);
@@ -341,7 +341,7 @@ try {
     await page.waitForFunction(() => window.solarbloom.machines.holos.power.parts.size === 0, null, { timeout: 10000 }).catch(() => {});
     const back = await run(() => ({ water: window.solarbloom.waterView, power: window.solarbloom.machines.holos.power.parts.size }));
     check(back.water && back.power === 0, `V brings the Water view back and the yellow goes (${JSON.stringify(back)})`);
-    // on a pad, d-pad up cycles the views in build mode (off, Power, Water; E23.11); d-pad left walks the hotbar
+    // on a pad, d-pad up cycles the views in build mode (off, Power, Water; E23.11); d-pad left swaps the piece in hand
     const view = () => run(() => ({ water: window.solarbloom.waterView, hud: window.solarbloom.hud.buildBar.view }));
     await press(12);
     await page.waitForFunction(() => !window.solarbloom.waterView, null, { timeout: 5000 }).catch(() => {});

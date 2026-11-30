@@ -3,47 +3,89 @@ import { CHUNK, generateTile } from '../core/Generation';
 import { chunkKey, type Chunk } from '../core/Grid';
 import { onJetty, regionPond } from '../core/OldCityLayout';
 import type { LaidKind, TileData } from '../core/types';
-import type { TileFeature } from '../data/city';
-import { DEFAULT_STYLE } from '../data/ground';
+import { AREA_TYPES, type AreaType, type TileFeature } from '../data/city';
+import type { Unlock } from '../data/crafting';
+import { REGIONS } from '../data/oldcity';
+import { DEFAULT_STYLE, GROUND_FEATURE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { Sim } from './Sim';
 
 export const laidKey = (x: number, z: number) => `${x},${z}`;
 const parse = (k: string) => k.split(',').map(Number) as [number, number];
 
-/** What each kind turns the ground into (the renderer, the walker and the map read the tile's feature as ever). */
-export const LAID_FEATURE: Record<LaidKind, TileFeature> = { footpath: 'paving', road: 'road', grass: 'lawn' };
-export const LAID_KINDS: readonly LaidKind[] = ['footpath', 'road', 'grass'];
-export const LAID_NAME: Record<LaidKind, string> = { footpath: 'Footpath', road: 'Road', grass: 'Grass' };
-/** The name inside a sentence: "a footpath", "a road", "grass". */
-export const LAID_A: Record<LaidKind, string> = { footpath: 'a footpath', road: 'a road', grass: 'grass' };
+/**
+ * What can be laid: a ground style's id (data/ground GROUND_STYLES), or `road`. Roads aren't in the catalogue: they
+ * stay the one smooth road they always were.
+ */
+export type Laid = string;
+export const ROAD = 'road';
 
-/** Ground a path may be laid over: open, natural ground (what the seed made it). */
+/** The kind a laid thing is: its style's type, or a road. */
+export const laidKindOf = (what: Laid): LaidKind => (what === ROAD ? 'road' : groundStyle(what).type);
+/** What each kind turns the ground into (the renderer, the walker and the map read the tile's feature as ever). */
+export const LAID_FEATURE: Record<LaidKind, TileFeature> = { ...GROUND_FEATURE, road: 'road' };
+/** Its name in the build menu and in tips: the style's name, or Road. */
+export const laidName = (what: Laid): string => (what === ROAD ? 'Road' : groundStyle(what).name);
+
+/**
+ * Old saves (before #915) kept `footpath`, `road` and `grass` lists. A footpath becomes the default paving and grass
+ * the default lawn; roads stay. A style this build doesn't know (since removed) becomes the default paving.
+ */
+export function migrateLaidKey(key: string): Laid {
+  if (key === ROAD) return ROAD;
+  if (key === 'footpath') return DEFAULT_STYLE.paving;
+  if (key === 'grass') return DEFAULT_STYLE.grass;
+  return isGroundStyle(key) ? key : DEFAULT_STYLE.paving;
+}
+
+/** Ground a path, sand, soil or a road may be laid over: open, natural ground (what the seed made it). */
 const NATURAL = new Set<TileFeature>(['lawn', 'clay', 'litter', 'sand']);
 /** Ground grass may be laid over: the city's paving (a market, a plaza, a walk) and bare ground. Its roads stay. */
 const GRASSABLE = new Set<TileFeature>(['paving', 'clay', 'litter', 'sand']);
 
 /**
- * Footpaths, roads and grass Bloombot lays in build mode, square by square (a drag lays a run or fills a patch: see
- * core/BuildShape). A laid square is the ground itself, not something standing on it: it turns the tile's
- * `feature` to paving or road, so it draws, walks and maps like the park's own paths, and Bloombot, machines and
- * decorations go on top as before. Grass is the other way round: it turns the city's paving (a market's floor, a
- * plaza) or bare ground into lawn, which is dead or green as the square was, and is pulsed and planted like any lawn. Free to lay and to lift; lifting gives back the ground the seed made.
+ * #915 (#925 fills it): what laying ground costs. `short` says why a square can't be paid for (undefined: it can);
+ * `pay` takes it when a square is laid, `refund` gives it back when one is lifted or laid over. Roads are free.
+ * The default charges nothing.
+ */
+export interface LaidCost {
+  short(style: GroundStyle, x: number, z: number): string | undefined;
+  pay(style: GroundStyle, x: number, z: number): void;
+  refund(style: GroundStyle, x: number, z: number): void;
+}
+export const FREE_LAYING: LaidCost = { short: () => undefined, pay: () => {}, refund: () => {} };
+
+/**
+ * Ground Bloombot lays in build mode, square by square (a drag lays a run or fills a patch: see core/BuildShape):
+ * paving, sand and gravel, farm soil and grass, each in a style from the catalogue (data/ground), and roads. A laid
+ * square is the ground itself, not something standing on it: it turns the tile's `feature` (paving, sand, clay or
+ * lawn), so it draws, walks and maps like the park's own ground, and Bloombot, machines and decorations go on top as
+ * before. Its style (`tile.laidStyle`) is only the look. Grass turns the city's paving or bare ground into lawn,
+ * which is dead or green as the square was, and is pulsed and planted like any lawn. Lifting gives back the ground
+ * the seed made.
  *
- * Saved sparsely (`state.laid`, sorted `x,z` lists), and stamped onto tiles as their chunks load, as machines'
- * occupancy is. The tile's `laid` and overridden `feature` are never packed with the tile.
+ * Saved sparsely (`state.laid`: sorted `x,z` lists by style id, roads under `road`), and stamped onto tiles as their
+ * chunks load, as machines' occupancy is. The tile's `laid`, `laidStyle` and overridden `feature` are never packed
+ * with the tile.
  *
  * `onPath` is what BotController's sprint asks (E23.6.7: sprinting along a laid path costs less charge).
  */
 export class LaidPaths {
-  /** kind by `x,z` */
-  private at = new Map<string, LaidKind>();
+  /** style id (or `road`) by `x,z` */
+  private at = new Map<string, Laid>();
   /** laid squares by ground chunk, for stamping a chunk as it loads */
   private byChunk = new Map<string, string[]>();
   /** bumped whenever a square is laid or lifted */
   version = 0;
+  /** #925: what laying costs (free until then) */
+  cost: LaidCost = FREE_LAYING;
 
   constructor(private sim: Sim) {
-    for (const kind of LAID_KINDS) for (const k of sim.state.laid?.[kind] ?? []) this.index(k, kind);
+    const saved = sim.state.laid;
+    if (saved) {
+      for (const key of Object.keys(saved)) for (const k of saved[key] ?? []) this.index(k, migrateLaidKey(key));
+      this.write(); // an old save's lists are rewritten in the new form at once
+      this.version = 0;
+    }
     // chunks that loaded before this system existed
     for (const c of sim.grid.loadedChunks(GROUND)) this.stampChunk(c);
   }
@@ -53,8 +95,8 @@ export class LaidPaths {
     return chunkKey(GROUND, Math.floor(x / CHUNK), Math.floor(z / CHUNK));
   }
 
-  private index(k: string, kind: LaidKind) {
-    this.at.set(k, kind);
+  private index(k: string, what: Laid) {
+    this.at.set(k, what);
     const ck = this.ck(k);
     const list = this.byChunk.get(ck);
     if (!list) this.byChunk.set(ck, [k]);
@@ -79,68 +121,102 @@ export class LaidPaths {
     }
   }
 
-  private stamp(t: TileData, kind: LaidKind) {
+  private stamp(t: TileData, what: Laid) {
+    const kind = laidKindOf(what);
     t.laid = kind;
     t.feature = LAID_FEATURE[kind];
-    t.laidStyle = this.styleOfKind(kind);
-  }
-
-  /** The style a kind lays (roads have none). */
-  private styleOfKind(kind: LaidKind): string | undefined {
-    return kind === 'road' ? undefined : kind === 'grass' ? DEFAULT_STYLE.grass : DEFAULT_STYLE.paving;
-  }
-
-  /** #915: the ground style laid on a square (data/ground id), or undefined (nothing laid, or a road). */
-  styleAt(x: number, z: number): string | undefined {
-    const kind = this.at.get(laidKey(x, z));
-    return kind && this.styleOfKind(kind);
+    t.laidStyle = what === ROAD ? undefined : what;
   }
 
   /** Writes the saved lists from the index (sorted, so saves are byte-identical; absent when nothing is laid). */
   private write() {
     const s = this.sim.state;
-    const out: Partial<Record<LaidKind, string[]>> = {};
-    for (const kind of LAID_KINDS) {
-      const list = [...this.at].filter(([, v]) => v === kind).map(([k]) => k).sort();
-      if (list.length) out[kind] = list;
+    const lists = new Map<Laid, string[]>();
+    for (const [k, v] of this.at) {
+      const l = lists.get(v);
+      if (l) l.push(k);
+      else lists.set(v, [k]);
     }
-    if (Object.keys(out).length) s.laid = out;
+    const out: Record<string, string[]> = {};
+    for (const key of [...lists.keys()].sort()) out[key] = lists.get(key)!.sort();
+    if (lists.size) s.laid = out;
     else delete s.laid;
     this.version++;
   }
 
-  /** What is laid on a ground square. */
+  /** What kind is laid on a ground square (its style's type, or a road). */
   kindAt(x: number, z: number): LaidKind | undefined {
+    const what = this.at.get(laidKey(x, z));
+    return what ? laidKindOf(what) : undefined;
+  }
+
+  /** The ground style laid on a square (data/ground id), or undefined (nothing laid, or a road). */
+  styleAt(x: number, z: number): string | undefined {
+    const what = this.at.get(laidKey(x, z));
+    return what && what !== ROAD ? what : undefined;
+  }
+
+  /** What is laid on a square: a style id, `road`, or undefined. */
+  laidAt(x: number, z: number): Laid | undefined {
     return this.at.get(laidKey(x, z));
   }
 
-  /** How many squares are laid (of one kind, or of both). */
+  /** How many squares are laid (of one kind, or of all). */
   count(kind?: LaidKind): number {
     if (!kind) return this.at.size;
     let n = 0;
-    for (const v of this.at.values()) if (v === kind) n++;
+    for (const v of this.at.values()) if (laidKindOf(v) === kind) n++;
     return n;
   }
 
-  /** E23.6.7: is this point (ground cell units) on a laid footpath or road? */
+  /** E23.6.7: is this point (ground cell units) on a laid path (paving, sand and gravel, or a road)? */
   onPath(px: number, pz: number): boolean {
-    const k = this.at.get(laidKey(Math.floor(px), Math.floor(pz)));
-    return !!k && k !== 'grass';
+    const what = this.at.get(laidKey(Math.floor(px), Math.floor(pz)));
+    if (!what) return false;
+    const kind = laidKindOf(what);
+    return kind === 'paving' || kind === 'sand' || kind === 'road';
   }
 
-  /** Why this kind can't be laid here (undefined: it can). */
-  layProblem(kind: LaidKind, roofId: string, x: number, z: number): string | undefined {
+  /** Has Bloombot got this style yet? (One basic style per type is there from the start; roads always are.) */
+  isOpen(what: Laid): boolean {
+    if (what === ROAD) return true;
+    const u = groundStyle(what).unlock;
+    if ('start' in u) return true;
+    if ('restore' in u) return this.sim.state.areas[u.restore]?.fog === 'cleared' || (this.sim.areas.clearedByType()[u.restore] ?? 0) > 0;
+    return this.sim.crafting.unlocked(craftUnlock(u));
+  }
+
+  /** How a locked style is got, in plain words ("Restore a market", "Wake Tock in Clock Plaza"); '' when open. */
+  lockText(what: Laid): string {
+    if (this.isOpen(what)) return '';
+    const u = groundStyle(what).unlock;
+    if ('restore' in u) {
+      const region = REGIONS.find((r) => r.id === u.restore);
+      if (region) return `Restore ${region.name}`;
+      const name = AREA_TYPES[u.restore as AreaType]?.name.toLowerCase() ?? u.restore;
+      return `Restore ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+    }
+    if ('start' in u) return '';
+    return this.sim.crafting.unlockLabel(craftUnlock(u)).replace('🔒 ', '');
+  }
+
+  /** Why this can't be laid here (undefined: it can). */
+  layProblem(what: Laid, roofId: string, x: number, z: number): string | undefined {
     const s = this.sim;
-    if (roofId !== GROUND) return kind === 'grass' ? 'Grass goes on the ground' : `A ${LAID_NAME[kind].toLowerCase()} goes on the ground`;
+    const kind = laidKindOf(what);
+    const green = kind === 'grass';
+    if (roofId !== GROUND) return 'Only on the ground';
+    if (!this.isOpen(what)) return `${this.lockText(what)} first`;
     const t = s.grid.get(GROUND, x, z);
     if (!t) return 'Nothing here';
-    if (t.laid === kind) return kind === 'grass' ? 'Grass is already here' : `A ${LAID_NAME[kind].toLowerCase()} is already here`;
+    const here = t.laid ? this.at.get(laidKey(x, z)) : undefined;
+    if (here === what) return 'Already laid here';
     // grass over a laid path, or a path over laid grass: lifting it gives that ground back
-    if (t.laid && (t.laid === 'grass') !== (kind === 'grass')) return `Lift the ${LAID_NAME[t.laid].toLowerCase()} first`;
+    if (here && (laidKindOf(here) === 'grass') !== green) return `Lift the ${laidName(here).toLowerCase()} first`;
     // what the seed made this square (a laid square shows what was laid, not what is under it)
     const f = (t.laid ? generateTile(s.grid.seed, s.grid.layer(GROUND)!, x, z)?.feature : t.feature) ?? 'lawn';
     if (f === 'water') return 'Not in the water';
-    if (kind === 'grass') {
+    if (green) {
       if (f === 'lawn') return 'Grass already grows here';
       if (f === 'road') return 'The city’s roads stay';
       if (onJetty(x, z)) return 'Not on the jetty';
@@ -153,30 +229,38 @@ export class LaidPaths {
     if (regionPond(x, z, s.state.layers.find((l) => l.kind === 'ground')?.dryPonds)) return 'That’s a Keeper’s pond';
     if (s.areas.fog(s.areas.map.areaOfCell(x, z)) === 'hidden') return 'Not under the fog';
     if (t.occupantId) return 'Something stands here';
+    if (what !== ROAD) return this.cost.short(groundStyle(what), x, z);
     return undefined;
   }
 
-  /** Lays one square (free). Laying the other kind over a laid square swaps it. */
-  lay(kind: LaidKind, roofId: string, x: number, z: number): boolean {
-    const why = this.layProblem(kind, roofId, x, z);
+  /** Lays one square. Laying another style (or a road) over a laid path swaps it, and the old one is refunded. */
+  lay(what: Laid, roofId: string, x: number, z: number): boolean {
+    const why = this.layProblem(what, roofId, x, z);
     if (why) {
       this.sim.bus.emit('action.failed', { reason: why });
       return false;
     }
     const t = this.sim.grid.get(GROUND, x, z)!;
     const k = laidKey(x, z);
-    if (this.at.has(k)) this.unindex(k);
-    this.index(k, kind);
-    this.stamp(t, kind);
+    const was = this.at.get(k);
+    if (was) {
+      this.unindex(k);
+      if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
+    }
+    if (what !== ROAD) this.cost.pay(groundStyle(what), x, z);
+    this.index(k, what);
+    this.stamp(t, what);
     this.write();
     return true;
   }
 
-  /** Lifts one laid square: the ground the seed made comes back, as green or as dead as it was. */
+  /** Lifts one laid square: the ground the seed made comes back, as green or as dead as it was, and its cost is refunded. */
   lift(x: number, z: number): boolean {
     const k = laidKey(x, z);
-    if (!this.at.has(k)) return false;
+    const was = this.at.get(k);
+    if (!was) return false;
     this.unindex(k);
+    if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
     const t = this.sim.grid.peek(GROUND, x, z);
     if (t) {
       const layer = this.sim.grid.layer(GROUND)!;
@@ -187,4 +271,11 @@ export class LaidPaths {
     this.write();
     return true;
   }
+}
+
+/** A style's unlock as the crafting table reads it (a Keeper by region, a house level, a gift). */
+function craftUnlock(u: Exclude<GroundStyle['unlock'], { start: true } | { restore: string }>): Unlock {
+  if ('house' in u) return { house: u.house };
+  if ('keeper' in u) return { keeper: u.keeper as never };
+  return { gift: u.gift };
 }
