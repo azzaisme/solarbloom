@@ -14,6 +14,10 @@ The tile is S px square and drawn in the middle of a canvas three tiles wide (as
 assets/raw/textures/house/paint.py): klad 0.2.0's --wrap drops the overhang of a dab across the edge, so every mark
 that reaches past an edge is painted again a tile over, and `klad render --region S,S,S,S` cuts out the middle.
 Light falls from the upper left, as on the game's other painted ground.
+
+    python klad_soil_textures.py --height <style> <look> > ops.jsonl
+
+paints that look's height map instead (the styles with clear relief only: see HEIGHT_STYLES and H()).
 """
 import json
 import math
@@ -33,15 +37,43 @@ LAYOUT = random.Random(0)
 # ───────────── wrapped marks ─────────────
 
 def _copies(xs, ys, m):
+    """The tile offsets a mark is painted at: every copy that reaches into [0, 1.5 S], not just the tile itself, so
+    the seam check's render half a tile over ([S/2, 3S/2]) holds the same marks as the tile."""
     for ox in (-S, 0, S):
         for oy in (-S, 0, S):
-            if min(xs) + ox - m > S or max(xs) + ox + m < 0 or min(ys) + oy - m > S or max(ys) + oy + m < 0:
+            if min(xs) + ox - m > 1.5 * S or max(xs) + ox + m < 0 or min(ys) + oy - m > 1.5 * S or max(ys) + oy + m < 0:
                 continue
             yield ox, oy
 
 
+# ───────────── height maps ─────────────
+# `--height` paints the same marks as the colour, as a greyscale height map (white high, black low) for the normal
+# map the game makes from it. A mark takes part only when its colour carries a height, H(colour, h); everything else
+# (drifts, grit, painted shadows and highlights) is left out. No extra random draws: the marks land where they do in
+# the colour, so the relief sits under them. shade() and hexa() pass a height on, nudged up or down a little.
+HEIGHT = False
+
+
+def H(color, h):
+    """A colour that also stands at height h (0 low … 1 high) in the height map."""
+    return f'h:{h:.3f}' if HEIGHT else color
+
+
+def _paint(color):
+    """The colour a mark is painted in: in the height map, its grey (None: the mark sits out)."""
+    if not HEIGHT:
+        return color
+    if not color.startswith('h:'):
+        return None
+    v = int(max(0.0, min(1.0, float(color[2:]))) * 255)
+    return f'#{v:02x}{v:02x}{v:02x}'
+
+
 def stroke(brush, size, color, pts, opacity=1.0, pressure=None):
     """A brush stroke, with a copy a tile over wherever it reaches past an edge."""
+    color = _paint(color)
+    if color is None:
+        return
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
     for ox, oy in _copies(xs, ys, size / 2 + 2):
         d = 'M ' + ' L '.join(f'{x + ox + O:.1f} {y + oy + O:.1f}' for x, y in pts)
@@ -54,6 +86,9 @@ def stroke(brush, size, color, pts, opacity=1.0, pressure=None):
 def fill(color, pts):
     """A filled polygon, wrapped like a stroke. Kept to shapes a few px across: a fill that covers no pixel aborts
     the whole apply."""
+    color = _paint(color)
+    if color is None:
+        return
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
     if max(xs) - min(xs) < 1.2 or max(ys) - min(ys) < 1.2:
         return
@@ -63,11 +98,15 @@ def fill(color, pts):
 
 def hexa(c, a):
     """A colour with an alpha, 0…1."""
+    if c.startswith('h:'):
+        return c
     return c + f'{max(0, min(255, int(a * 255))):02x}'
 
 
 def shade(c, k):
     """A colour made lighter (k > 0, towards white) or darker (k < 0, towards black)."""
+    if c.startswith('h:'):
+        return f'h:{float(c[2:]) + k * 0.3:.3f}'
     r, g, b = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
     if k >= 0:
         r, g, b = r + (255 - r) * k, g + (255 - g) * k, b + (255 - b) * k
@@ -204,8 +243,8 @@ def seedling(x, y, R, size, greens):
 def tilled_rows(R):
     """Freshly turned earth in straight rows: warm brown ridges, dark furrows, clods along the crests."""
     drifts(R, ['#6e4b33', '#5f4029', '#7a563b'], 20, 44, 0.35)
-    crests = furrows(R, '#7b5639', '#3f2a1b', '#a07a57')
-    row_clods(R, crests, ['#8a6445', '#6e4b31', '#946e4d', '#5c3d27'], 16)
+    crests = furrows(R, H('#7b5639', 0.72), H('#3f2a1b', 0.22), H('#a07a57', 0.82))
+    row_clods(R, crests, [H('#8a6445', 0.9), H('#6e4b31', 0.86), H('#946e4d', 0.92), H('#5c3d27', 0.84)], 16)
     grit(R, ['#4a3020', '#3a2516', '#2f1f13'], 700, (0.8, 1.5), (0.45, 0.85))
     grit(R, ['#b08c68', '#a3805d'], 420, (0.8, 1.4), (0.4, 0.8))
     pebbles(R, 6, ['#9a8f82', '#857a6c', '#b0a596'])
@@ -214,11 +253,11 @@ def tilled_rows(R):
 def seedling_rows(R):
     """Fine raked rows with young seedlings coming up along each crest."""
     drifts(R, ['#5e412b', '#6a4a32'], 16, 44, 0.3)
-    crests = furrows(R, '#694a31', '#3a2618', '#8d6a4b', wob=1.0)
-    row_clods(R, crests, ['#765437', '#5c3f29'], 8, (1.0, 2.0))
+    crests = furrows(R, H('#694a31', 0.7), H('#3a2618', 0.22), H('#8d6a4b', 0.8), wob=1.0)
+    row_clods(R, crests, [H('#765437', 0.86), H('#5c3f29', 0.84)], 8, (1.0, 2.0))
     grit(R, ['#3d281a', '#2c1c11'], 650, (0.8, 1.4), (0.45, 0.85))
     grit(R, ['#a5825f'], 300, (0.8, 1.3), (0.35, 0.7))
-    greens = ['#6fa84a', '#7fb850', '#5e9a40', '#8cc45a']
+    greens = [H('#6fa84a', 0.95), H('#7fb850', 0.97), H('#5e9a40', 0.94), H('#8cc45a', 0.98)]
     for y, f in crests:
         n = 9
         off = R.uniform(0, S / n)
@@ -262,7 +301,8 @@ def straw_mulch(R):
     """Straw mulch laid thick over the soil: golden stalks every way, darker ones beneath, earth showing between."""
     drifts(R, ['#5a3e29', '#4c3322'], 20, 40, 0.4)
     grit(R, ['#2e1f14'], 400, (0.8, 1.6), (0.5, 0.85))
-    layers = [(['#8c7038', '#7a612e', '#9a7c40'], 0.75, 260), (['#c9a656', '#b89548', '#d6b464'], 0.85, 320), (['#e6c978', '#dcbd68', '#f0d690', '#cfae5c'], 0.95, 300)]
+    layers = [([H(c, 0.45) for c in ('#8c7038', '#7a612e', '#9a7c40')], 0.75, 260), ([H(c, 0.68) for c in ('#c9a656', '#b89548', '#d6b464')], 0.85, 320),
+              ([H(c, 0.9) for c in ('#e6c978', '#dcbd68', '#f0d690', '#cfae5c')], 0.95, 300)]
     for tones, op, n in layers:
         for _ in range(n):
             x, y = R.uniform(0, S), R.uniform(0, S)
@@ -299,7 +339,8 @@ def woodchip_mulch(R):
             px *= l * R.uniform(0.9, 1.1)
             py *= w * R.uniform(0.85, 1.15)
             pts.append((x + px * ca - py * sa, y + px * sa + py * ca))
-        body = R.choice(tones)
+        # the chips pile up: each sits a little higher or lower than the next (from its place, not a new draw)
+        body = H(R.choice(tones), 0.62 + 0.25 * (((int(x) * 7 + int(y) * 13) % 11) / 10))
         fill(hexa('#120a05', 0.55), [(px + 1.2, py + 1.5) for px, py in pts])
         fill(body, pts)
         # the grain along the chip, and its lit upper edge
@@ -346,7 +387,7 @@ def cracked_earth(R):
     drifts(R, ['#5e4330'], 8, 40, 0.3)
     tones = ['#b08a62', '#a68058', '#ba956c', '#9c774f', '#c29f76']
     for (cx, cy), poly in plates(R, 9, 0.38):
-        body = R.choice(tones)
+        body = H(R.choice(tones), 0.72)
         gap = R.uniform(1.6, 2.6)
         inner = [(cx + (x - cx) * (1 - gap / 14), cy + (y - cy) * (1 - gap / 14)) for x, y in poly]
         fill(body, inner)
@@ -364,7 +405,7 @@ def cracked_earth(R):
         if R.random() < 0.45:
             a0 = R.uniform(0, TAU)
             l = R.uniform(5, 10)
-            stroke('pencil', 0.9, '#5a4230', [(cx, cy), (cx + l * 0.5 * math.cos(a0) + R.uniform(-1, 1), cy + l * 0.5 * math.sin(a0)), (cx + l * math.cos(a0), cy + l * math.sin(a0))], 0.7)
+            stroke('pencil', 0.9, H('#5a4230', 0.4), [(cx, cy), (cx + l * 0.5 * math.cos(a0) + R.uniform(-1, 1), cy + l * 0.5 * math.sin(a0)), (cx + l * math.cos(a0), cy + l * math.sin(a0))], 0.7)
     grit(R, ['#d8bc96', '#e2c8a4'], 300, (0.7, 1.2), (0.3, 0.6))
 
 
@@ -430,6 +471,9 @@ def red_earth(R):
     pebbles(R, 8, ['#c9b49a', '#a8977f'])
 
 
+# the height map's ground level (the furrow floor, the soil under a mulch, the gap between plates)
+HEIGHT_STYLES = {'farm-soil': '#383838', 'seedling-rows': '#383838', 'straw-mulch': '#2a2a2a', 'woodchip-mulch': '#2a2a2a', 'cracked-earth': '#0c0c0c'}
+
 STYLES = {
     'farm-soil': ('#6b4a32', tilled_rows),  # the start style (#915's default soil id): tilled rows
     'seedling-rows': ('#5c4029', seedling_rows),
@@ -451,6 +495,15 @@ if __name__ == '__main__':
     if sys.argv[1] == '--list':
         print(' '.join(STYLES))
         sys.exit(0)
+    if sys.argv[1] == '--height-background':
+        print(HEIGHT_STYLES[sys.argv[2]])
+        sys.exit(0)
+    if sys.argv[1] == '--height-list':
+        print(' '.join(HEIGHT_STYLES))
+        sys.exit(0)
+    if sys.argv[1] == '--height':
+        HEIGHT = True
+        sys.argv.pop(1)
     name, look = sys.argv[1], int(sys.argv[2])
     LAYOUT.seed(zlib.crc32(name.encode()))
     STYLES[name][1](random.Random(zlib.crc32(name.encode()) + 7919 * look))
