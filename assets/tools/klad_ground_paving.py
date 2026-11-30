@@ -237,7 +237,7 @@ def look_tint(c, look):
     return c
 
 
-def paint_stones(polys, R, pal, look, edge_light=0.35, edge_dark=0.35, mottle=3, speck=None, round_r=3.0):
+def paint_stones(polys, R, pal, look, edge_light=0.35, edge_dark=0.35, mottle=3, speck=None, round_r=3.0, wob=0.0, grain=1.0, bedding=0):
     """
     Each stone: a fill in its own tone (gentle, low contrast), a lit edge to the upper left and a shaded one to the
     lower right, soft mottling, worn patches; then the look's lichen and stains. `polys` are the stones' outlines,
@@ -248,6 +248,9 @@ def paint_stones(polys, R, pal, look, edge_light=0.35, edge_dark=0.35, mottle=3,
             continue
         base = look_tint(pal[R.randrange(len(pal))], look)
         base = shade(base, R.uniform(-0.05, 0.05))
+        # worn edges: the outline nudged a little, seeded by the stone (the same in every look, so the joints match)
+        if wob:
+            ps = wobble(ps, random.Random(i * 7919 + 17), wob, 9)
         shape = rounded(ps, round_r) if round_r else ps
         poly(shape, base)
         cx, cy = centroid(ps)
@@ -275,7 +278,21 @@ def paint_stones(polys, R, pal, look, edge_light=0.35, edge_dark=0.35, mottle=3,
         for _ in range(mottle):
             px = cx + R.uniform(-0.45, 0.45) * span
             py = cy + R.uniform(-0.45, 0.45) * span
-            dab(px, py, shade(base, R.choice([-0.08, 0.08, 0.12])), span * R.uniform(0.4, 0.8), 'soft', 0.18)
+            dab(px, py, shade(base, R.choice([-0.09, 0.08, 0.12])), span * R.uniform(0.35, 0.7), 'sponge', 0.22)
+        # grain: fine light and dark specks over the face of the stone
+        for _ in range(int(span * span / 26 * grain)):
+            px = cx + R.uniform(-0.75, 0.75) * span
+            py = cy + R.uniform(-0.75, 0.75) * span
+            if inside_poly(ps, px, py, 1.5):
+                dab(px, py, shade(base, R.choice([-0.16, -0.1, 0.1, 0.16])), R.uniform(1.0, 1.8), 'pencil', R.uniform(0.25, 0.5))
+        # bedding: a faint line or two along the stone, where it split from the quarry
+        for _ in range(bedding):
+            yy = cy + R.uniform(-0.4, 0.4) * span
+            x0 = min(p[0] for p in ps) + 3
+            x1 = max(p[0] for p in ps) - 3
+            if x1 - x0 > 8:
+                pts = [(x, yy + R.uniform(-0.8, 0.8)) for x in frange(x0, x1, 10)]
+                stroke(pts, shade(base, R.choice([-0.12, 0.1])), R.uniform(1.2, 2.2), 'dry-brush', 0.35)
         # worn: a paler patch where feet go
         if R.random() < look.wear:
             dab(cx + R.uniform(-0.2, 0.2) * span, cy + R.uniform(-0.2, 0.2) * span, shade(base, 0.12), span * 0.7, 'soft', 0.22)
@@ -480,13 +497,13 @@ def sandstone_slabs(look):
     R = random.Random(9161)  # the layout
     m = px_per_m('sandstone-slabs')
     polys = courses(R, [0.45 * m, 0.6 * m, 0.75 * m], 0.45 * m, 0.95 * m)
-    return polys, 3.0, '#c9b593', ['#ecdfc6', '#e6d6b8', '#f0e5cf', '#e0cdab', '#e9dabe', '#e3d1b0'], dict(round_r=2.5)
+    return polys, 3.0, '#c9b593', ['#ecdfc6', '#e6d6b8', '#f0e5cf', '#e0cdab', '#e9dabe', '#e3d1b0'], dict(round_r=2.5, wob=1.1, bedding=2)
 
 
 def crazy_paving(look):
     R = random.Random(9162)
     polys = voronoi(R, 7, 0.9)
-    return polys, 4.0, '#bba987', ['#e6d8bd', '#ddcaa9', '#ebdec7', '#d6c29f', '#e2d0b2', '#d9c7a7'], dict(round_r=4)
+    return polys, 4.0, '#bba987', ['#e6d8bd', '#ddcaa9', '#ebdec7', '#d6c29f', '#e2d0b2', '#d9c7a7'], dict(round_r=4, wob=1.4)
 
 
 def herringbone_brick(look):
@@ -531,7 +548,7 @@ def granite_setts(look):
     R = random.Random(9166)
     m = px_per_m('granite-setts')
     polys = courses(R, [0.1 * m], 0.17 * m, 0.24 * m)
-    return polys, 2.4, '#978c7c', ['#bdb5aa', '#b0a89c', '#c6beb2', '#a59d91', '#b9ae9f', '#c2b6a5'], dict(round_r=2, mottle=1, speck=['#8a8278', '#e6e0d6', '#6f675e', '#d2c6b4'])
+    return polys, 2.4, '#978c7c', ['#bdb5aa', '#b0a89c', '#c6beb2', '#a59d91', '#b9ae9f', '#c2b6a5'], dict(round_r=2, mottle=1, wob=0.7, speck=['#8a8278', '#e6e0d6', '#6f675e', '#d2c6b4'])
 
 
 def terracotta_tiles(look):
@@ -546,7 +563,7 @@ def slate(look):
     R = random.Random(9168)
     m = px_per_m('slate')
     polys = courses(R, [0.3 * m, 0.4 * m, 0.5 * m], 0.35 * m, 0.8 * m)
-    return polys, 2.0, '#5d5853', ['#77767a', '#807876', '#6e7470', '#857f84', '#7a766f', '#73737a'], dict(round_r=1.2, mottle=3)
+    return polys, 2.0, '#5d5853', ['#77767a', '#807876', '#6e7470', '#857f84', '#7a766f', '#73737a'], dict(round_r=1.2, mottle=3, wob=0.8, bedding=3)
 
 
 def stepping_stones(look):
@@ -614,7 +631,7 @@ def paint(style, n):
     if opt.get('wood'):
         paint_boards(inner, R, pal, look)
     else:
-        paint_stones(inner, R, pal, look, mottle=opt.get('mottle', 3), speck=opt.get('speck'), round_r=opt.get('round_r', 3))
+        paint_stones(inner, R, pal, look, mottle=opt.get('mottle', 3), speck=opt.get('speck'), round_r=opt.get('round_r', 3), wob=opt.get('wob', 0), grain=opt.get('grain', 1.0), bedding=opt.get('bedding', 0))
     if not opt.get('gravel') and not opt.get('wood'):
         paint_joints(edges_of(polys), R, joint, look, max(joint_w, 2.4))
     if opt.get('gravel') and look.moss > 0.2:

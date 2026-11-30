@@ -7,6 +7,8 @@ import { SLAB_TOP } from './SceneBuilder';
 import { glowMaterial, glowTileMesh } from './TileFx';
 import { pavingOverlayLift } from './PavingSurface';
 import { Hologram, type HoloShape } from './Hologram';
+import { PathPreview } from './PathPreview';
+import type { SurfaceStyle } from './GroundSurface';
 import { faceTileMarker, markerShimmerMesh, tileMarkerMesh, type MarkerView, type TileMarkerKind } from './TileMarker';
 
 export type OverlayTone = 'hover' | 'ok' | 'bad' | 'info' | 'mega';
@@ -49,6 +51,10 @@ export class Overlays {
   private gridLines: pc.Entity;
   /** E19: the build hologram (replaces the plain ghost box when given a shape). */
   readonly holo: Hologram;
+  /** #916: laid ground's placement preview: the joined-up shape it would make, see-through, in its style */
+  readonly path: PathPreview;
+  /** #916: the surface already laid on a cell (the game hands in ChunkRenderer.styleFor), so the preview joins it */
+  pathStyleOf?: (t: TileData | undefined) => SurfaceStyle | undefined;
 
   constructor(
     private sim: Sim,
@@ -70,6 +76,7 @@ export class Overlays {
     this.ghostBox = shape(this.ghost, 'box', mat(TONE.ok, { opacity: 0.5, unlit: true }), { receive: false });
     this.ghost.enabled = false;
     this.holo = new Hologram(this.device, root);
+    this.path = new PathPreview(this.device, root, sim.grid, (t) => this.pathStyleOf?.(t));
     // Faint tile boundaries, shown only while building.
     this.gridLines = group(root, 'buildGrid');
     const lineMat = mat(PALETTE.signal.gridLine, { opacity: 0.45, unlit: true });
@@ -159,6 +166,19 @@ export class Overlays {
   hideGhost() {
     this.ghost.enabled = false;
     this.holo.hide();
+    this.path.hide();
+  }
+
+  /**
+   * #916: laid ground's preview in place of the green square: `ok` squares as the joined-up path they would make
+   * (see-through, in `style`, rounding and filling with what is laid beside them), `bad` ones faintly red, with the
+   * hover frame round the square aimed at when it is just one.
+   */
+  showPath(ok: readonly TileData[], bad: readonly TileData[], style: SurfaceStyle) {
+    this.ghost.enabled = false;
+    this.holo.hide();
+    this.hideDragTiles();
+    this.path.show(ok, bad, style);
   }
 
   showRadius(tiles: TileData[], tone: OverlayTone = 'info') {
@@ -252,12 +272,17 @@ export class Overlays {
   }
 
   hideDrag() {
+    this.hideDragTiles();
+    this.path.hide();
+  }
+
+  private hideDragTiles() {
     for (const d of this.drag) d.e.enabled = false;
   }
 
-  /** How many drag squares are showing (tests and the review shots read it). */
+  /** How many drag squares are showing (tests and the review shots read it): glow squares, or a path's preview. */
   get dragShown(): number {
-    return this.drag.filter((d) => d.e.enabled).length;
+    return this.drag.filter((d) => d.e.enabled).length + this.path.shown;
   }
 
   update(dt: number, view?: MarkerView) {

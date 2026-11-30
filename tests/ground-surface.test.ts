@@ -124,7 +124,10 @@ describe('ground surface shape (#916)', () => {
       for (const [x, z] of cells) fills += surfaceCell(w, x, z).fills.length;
       expect(fills).toBeGreaterThanOrEqual(2);
       const { segs } = survey(rows);
+      const onGrid = (v: number) => Math.abs(v - Math.round(v)) < 1e-6;
       const inner = segs.filter((s) => {
+        // a straight stretch on a line between two squares (curves lie inside a square, round its cut-off corner)
+        if (!((onGrid(s.a[0]) && onGrid(s.b[0])) || (onGrid(s.a[1]) && onGrid(s.b[1])))) return false;
         const m: XZ = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
         const l = [m[0] - s.na[0] * 0.05, m[1] - s.na[1] * 0.05];
         const r = [m[0] + s.na[0] * 0.05, m[1] + s.na[1] * 0.05];

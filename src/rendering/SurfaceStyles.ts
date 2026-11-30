@@ -1,5 +1,6 @@
 import type { TileData } from '../core/types';
 import type { SurfaceStyle } from './GroundSurface';
+import { PALETTE } from './Palette';
 
 /**
  * #916: which surface a tile wears, for the ground surface renderer (GroundSurface).
@@ -13,17 +14,19 @@ import type { SurfaceStyle } from './GroundSurface';
 
 /** The first ten paving styles (#916). Their textures are in assets/raw/textures/ground/<id>/. */
 export const PAVING_SURFACES: SurfaceStyle[] = [
-  { id: 'sandstone-slabs', type: 'paving', textures: tex('sandstone-slabs'), scale: 3, edge: 'soft', mapColour: '#e6d7bb' },
-  { id: 'crazy-paving', type: 'paving', textures: tex('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9' },
-  { id: 'herringbone-brick', type: 'paving', textures: tex('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f' },
-  { id: 'basketweave-brick', type: 'paving', textures: tex('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a' },
-  { id: 'cobbles', type: 'paving', textures: tex('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c' },
-  { id: 'granite-setts', type: 'paving', textures: tex('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d' },
-  { id: 'terracotta-tiles', type: 'paving', textures: tex('terracotta-tiles'), scale: 2, edge: 'kerb', mapColour: '#c97a55' },
-  { id: 'slate', type: 'paving', textures: tex('slate'), scale: 3, edge: 'soft', mapColour: '#76736f' },
-  { id: 'stepping-stones', type: 'paving', textures: tex('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5' },
-  { id: 'timber-decking', type: 'paving', textures: tex('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f' },
+  { id: 'sandstone-slabs', type: 'paving', textures: tex('sandstone-slabs'), scale: 3, edge: 'soft' },
+  { id: 'crazy-paving', type: 'paving', textures: tex('crazy-paving'), scale: 3, edge: 'soft' },
+  { id: 'herringbone-brick', type: 'paving', textures: tex('herringbone-brick'), scale: 2, edge: 'kerb' },
+  { id: 'basketweave-brick', type: 'paving', textures: tex('basketweave-brick'), scale: 2, edge: 'kerb' },
+  { id: 'cobbles', type: 'paving', textures: tex('cobbles'), scale: 2, edge: 'soft' },
+  { id: 'granite-setts', type: 'paving', textures: tex('granite-setts'), scale: 2, edge: 'kerb' },
+  { id: 'terracotta-tiles', type: 'paving', textures: tex('terracotta-tiles'), scale: 2, edge: 'kerb' },
+  { id: 'slate', type: 'paving', textures: tex('slate'), scale: 3, edge: 'soft' },
+  { id: 'stepping-stones', type: 'paving', textures: tex('stepping-stones'), scale: 3, edge: 'soft' },
+  { id: 'timber-decking', type: 'paving', textures: tex('timber-decking'), scale: 2, edge: 'none' },
 ];
+
+for (const s of PAVING_SURFACES) s.mapColour = PALETTE.laid.map[s.id];
 
 function tex(id: string): string[] {
   return [0, 1, 2].map((n) => `${id}/${n}.png`);
@@ -50,9 +53,11 @@ export function setRestoredPaving(f: (t: TileData) => string | undefined) {
 
 /** The laid surface on a tile: a laid footpath's style. */
 export function laidSurface(t: TileData): SurfaceStyle | undefined {
-  if (t.laid !== 'footpath') return undefined;
-  const id = (t as TileData & { laidStyle?: string }).laidStyle;
-  return surfaceStyle(id) ?? BY_ID.get(DEFAULT_PAVING);
+  if (!t.laid || t.laid === 'road') return undefined;
+  const style = surfaceStyle((t as TileData & { laidStyle?: string }).laidStyle);
+  if (style) return style;
+  // a footpath without a style is sandstone slabs; other laid ground without one keeps its old look
+  return t.laid === 'footpath' ? BY_ID.get(DEFAULT_PAVING) : undefined;
 }
 
 /** The surface restored city paving wears. */

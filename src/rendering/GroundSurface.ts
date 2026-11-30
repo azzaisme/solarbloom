@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { SURFACE_LIFT } from './PavingSurface';
+import { PALETTE } from './Palette';
 
 /**
  * #916 (epic #914): the shared ground surface renderer. Laid ground (paving, sand and gravel, farm soil, grass) and
@@ -251,7 +252,7 @@ function scaleHex(hex: string, k: number): string {
 
 /** The colour standing in for a style where its texture isn't drawn (the far view, the lip, the kerb). */
 export const styleColour = (s: SurfaceStyle) => s.mapColour ?? FALLBACK_COLOUR[s.type];
-const FALLBACK_COLOUR: Record<SurfaceType, string> = { paving: '#e3d4b8', sand: '#dcc9a2', soil: '#7a5a3e', grass: '#8fb46a' };
+const FALLBACK_COLOUR: Record<SurfaceType, string> = PALETTE.laid.fallback;
 
 /**
  * One chunk's surfaces while it is built: `cell` adds a cell (its top or its fills, and its edges); `meshes` makes a
@@ -433,10 +434,10 @@ export class SurfaceBuild {
 // ───────────── textures and joints ─────────────
 
 const FILES = import.meta.glob('../../assets/raw/textures/ground/*/*.{png,webp,jpg}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const JOINTS = import.meta.glob('../../assets/raw/textures/ground/*/joints.json', { import: 'default', eager: true }) as Record<string, [number, number][]>;
+const JOINTS = import.meta.glob('../../assets/raw/textures/ground/*/joints.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const tail = (p: string) => p.replace(/\\/g, '/').split('/').slice(-2).join('/');
 const FILE_BY_TAIL = new Map(Object.entries(FILES).map(([p, url]) => [tail(p), url]));
-const JOINTS_BY_ID = new Map(Object.entries(JOINTS).map(([p, pts]) => [p.replace(/\\/g, '/').split('/').slice(-2)[0], pts]));
+const JOINTS_BY_ID = new Map(Object.entries(JOINTS).map(([p, raw]) => [p.replace(/\\/g, '/').split('/').slice(-2)[0], JSON.parse(raw) as XZ[]]));
 
 /** The URLs of a style's looks that are in the build (a style whose files are missing draws in its map colour). */
 export function styleTextureUrls(s: SurfaceStyle): string[] {

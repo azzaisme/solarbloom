@@ -22,15 +22,19 @@ const stone = {
 };
 
 const paving = {
-  /** restored slab; each slab takes one of `slabs` by hash, set in darker grout */
-  alive: '#b4afa5',
-  slabs: ['#b4afa5', '#aba69b', '#bab6ac', '#a4a095'] as string[],
+  /**
+   * restored slab; each slab takes one of `slabs` by hash. #916: warm ivory and cream sandstone (was a cool grey,
+   * #b4afa5), gentle variation, low contrast between stones. Restored and laid paving draws through GroundSurface now;
+   * these are its plain stand-ins (a tile under a machine, the far view of untextured paving).
+   */
+  alive: '#e3d4b7',
+  slabs: ['#e3d4b7', '#dccbab', '#e8dbc1', '#d8c6a5'] as string[],
   /** swept but not yet restored */
   swept: '#9d978c',
   grout: '#766f67',
   crack: '#58534d',
   /** raised border where restored paving meets lawn */
-  border: '#dfdad2',
+  border: '#efe5d1',
   roadLine: '#b9b19a',
   /** Look 2.5: a restored road keeps its (cleaner) surface */
   roadAlive: '#696662',
@@ -629,7 +633,19 @@ const cozy = {
   waterShallow: '#7fd0f0',
 };
 
-const families = { cozy, retaining, stone, paving, ground, roof, lawn, flowers, leaf, wood, soil, metal, plastic, trim, solar, aqua, glow, building, props, core, sky, fauna, signal, tileMarker, light, surfaces, pure };
+/**
+ * #916 (epic #914): laid ground (rendering/GroundSurface). `map`: each style's far-view and placeholder colour, the
+ * average of its painted looks; `fallback`: by type, for a style without one.
+ */
+const laid = {
+  map: {
+    'sandstone-slabs': '#e6d7bb', 'crazy-paving': '#dccaa9', 'herringbone-brick': '#bd7a5f', 'basketweave-brick': '#c2826a', cobbles: '#b3a48c',
+    'granite-setts': '#b1a99d', 'terracotta-tiles': '#c97a55', slate: '#76736f', 'stepping-stones': '#d3c3a5', 'timber-decking': '#b48a5f',
+  } as Record<string, string>,
+  fallback: { paving: '#e3d4b8', sand: '#dcc9a2', soil: '#7a5a3e', grass: '#8fb46a' },
+};
+
+const families = { laid, cozy, retaining, stone, paving, ground, roof, lawn, flowers, leaf, wood, soil, metal, plastic, trim, solar, aqua, glow, building, props, core, sky, fauna, signal, tileMarker, light, surfaces, pure };
 
 export const PALETTE = {
   ...families,
@@ -825,7 +841,7 @@ export const PALETTE = {
   paveDead: ground.dead.paving,
   paveSwept: ['#b4b1a8', '#aaa79e', '#bdbab1'],
   /** grout / dirt between slabs: restored, dead */
-  grout: ['#a59d8c', '#5f5b52'],
+  grout: ['#c4b394', '#5f5b52'],
   stoneCream: stone.cream,
   stoneCreamTop: stone.bright,
   stoneDead: stone.dark,

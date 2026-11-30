@@ -1979,7 +1979,8 @@ export class ChunkRenderer {
       if (ws && !v.far) this.waterLife(t, h, th, ws);
       // painted ground over each dead Old City tile's slab (sand on the beach, dry earth elsewhere)
       // (not the jetty: its tiles are paving underneath, but its wooden deck is the model's)
-      const gt = !v.far && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) ? this.paintedGround(t) : undefined;
+      // (#916: not under laid ground, which draws its own base and surface)
+      const gt = !v.far && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) && !this.styleFor(t) ? this.paintedGround(t) : undefined;
       if (gt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
         const cut = this.landCuts(t);
@@ -2845,8 +2846,11 @@ export class ChunkRenderer {
   private surfaceBase(b: Sink, t: TileData, h: number, x: number, z: number) {
     const nat = t.laid ? (generateTile(this.sim.grid.seed, this.sim.grid.layer(GROUND)!, t.x, t.z)?.feature ?? 'lawn') : 'lawn';
     if (t.ground === 'restored') {
+      // restored ground beside it is lawn (a beach's sand only by the sea): the same blended turf top as the lawn
       const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1));
-      this.slab(b, nat === 'sand' ? PALETTE.beachSand[t.variant % 3] : grassTone(stage, t.x, t.z), [x, h, z], [1, 0.16, 1]);
+      const beach = nat === 'sand' && zoneOf(this.ctx, t.x, t.z) === 'beach';
+      this.slab(b, beach ? PALETTE.beachSand[t.variant % 3] : grassTone(stage, t.x, t.z), [x, h, z], [1, 0.16, 1]);
+      if (!beach) turfTop(this.ctx, t, h + 0.08);
       return;
     }
     const gt = t.level !== undefined ? groundTexFor(nat) : undefined;
@@ -2874,6 +2878,7 @@ export class ChunkRenderer {
 
   /** The painted texture a tile's top wears now (dead, unoccupied Old City ground), if any. */
   private paintedTop(t: TileData | undefined): GroundTexName | undefined {
+    if (this.styleFor(t)) return undefined; // #916: laid ground wears its own surface
     return t && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) ? this.paintedGround(t) : undefined;
   }
 
