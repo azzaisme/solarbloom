@@ -73,8 +73,8 @@ export interface TileTransition {
   w?: [number, number, number, number];
 }
 
-/** What Bloombot can lay on the ground in build mode: a paved footpath, or a road. */
-export type LaidKind = 'footpath' | 'road' | 'grass';
+/** What kind of ground Bloombot laid on a square in build mode: a ground type (data/ground, in one of its styles), or a road. */
+export type LaidKind = import('../data/ground').GroundType | 'road';
 
 export interface TileData {
   id: string;
@@ -100,7 +100,7 @@ export interface TileData {
   /** City ground: what the tile is made of (generated, not saved). */
   feature?: import('../data/city').TileFeature;
   /**
-   * A footpath or road Bloombot laid here (gameplay/LaidPaths): it overrides `feature`. Stamped from the save's
+   * The kind of ground Bloombot laid here (gameplay/LaidPaths): it overrides `feature`. Stamped from the save's
    * `laid` lists as the chunk loads; never packed with the tile.
    */
   laid?: LaidKind;
@@ -632,10 +632,11 @@ export interface GameState {
     pipes?: string[];
   };
   /**
-   * Footpaths and roads Bloombot laid on the ground (gameplay/LaidPaths): `x,z` lists, sorted. Optional and absent
-   * when nothing is laid, so no save version change.
+   * Ground Bloombot laid (gameplay/LaidPaths): sorted `x,z` lists by ground style id (data/ground), roads under
+   * `road`. Saves from before #915 have `footpath` and `grass` lists, read as the default paving and lawn. Optional
+   * and absent when nothing is laid, so no save version change.
    */
-  laid?: Partial<Record<LaidKind, string[]>>;
+  laid?: Record<string, string[]>;
   /**
    * #925: squares laid before laying cost anything (an old save), by the item their style costs: they stay free and
    * are left out of the count (gameplay/GroundCost). Set once, the first time such a save loads ({} for a new game).

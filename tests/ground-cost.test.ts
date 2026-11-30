@@ -29,7 +29,7 @@ describe('#925: the shared cost rule (with #920 edging)', () => {
     expect(squaresFor(4, 0, 3)).toBe(12);
     expect(squaresFor(4, 1, 0)).toBe(3); // already paid for up to 4
     expect(squaresFor(4, 1, 2, 5)).toBe(5);
-    expect(rateLabel(STONE)).toBe('1 Stone for every 4 squares');
+    expect(rateLabel(STONE)).toBe('1 Stone for 4 squares');
     expect(rateLabel({ item: 'sand', per: 1 })).toBe('1 Sand a square');
     expect(rateLabel(undefined)).toBe('Free');
   });
@@ -153,12 +153,16 @@ describe('#925: old saves', () => {
   });
 });
 
+const SLABS = DEFAULT_STYLE.paving;
+const GRAVEL = DEFAULT_STYLE.sand;
+const SOIL = DEFAULT_STYLE.soil;
+
 /** The park cleared, Bloombot far from the store (only the backpack pays), and its open lawn squares. */
 function parkLawn() {
   const sim = fresh();
   sim.areas.clear(PARK, true);
   sim.bot = away;
-  const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem('footpath', GROUND, t.x, t.z));
+  const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem(SLABS, GROUND, t.x, t.z));
   return { sim, lawn };
 }
 
@@ -171,20 +175,20 @@ describe('#925: laying and lifting ground in the game', () => {
     for (const c of Object.values(LAY_COST)) expect(c.per).toBe(4);
   });
 
-  it('laying footpath squares charges 1 Stone for every 4, and lifting gives it back', () => {
+  it('laying paving squares charges 1 Stone for every 4, and lifting gives it back', () => {
     const { sim, lawn } = parkLawn();
     sim.inventory.add('stone', 3);
-    for (let i = 0; i < 5; i++) expect(sim.paths.lay('footpath', GROUND, lawn[i].x, lawn[i].z)).toBe(true);
+    for (let i = 0; i < 5; i++) expect(sim.paths.lay(SLABS, GROUND, lawn[i].x, lawn[i].z)).toBe(true);
     expect(sim.inventory.count('stone')).toBe(1); // 5 squares: 2 Stone
     for (let i = 0; i < 5; i++) expect(sim.paths.lift(lawn[i].x, lawn[i].z)).toBe(true);
     expect(sim.inventory.count('stone')).toBe(3);
   });
 
-  it('with no Stone a footpath square is refused and says where Stone comes from; a road is still free', () => {
+  it('with no Stone a paving square is refused and says where Stone comes from; a road is still free', () => {
     const { sim, lawn } = parkLawn();
     const fails: string[] = [];
     sim.bus.on('action.failed', (e) => fails.push(e.reason));
-    expect(sim.paths.lay('footpath', GROUND, lawn[0].x, lawn[0].z)).toBe(false);
+    expect(sim.paths.lay(SLABS, GROUND, lawn[0].x, lawn[0].z)).toBe(false);
     expect(fails[0]).toMatch(/^Needs Stone 🪨 from the rubble at the top of Saltwind Beach/);
     expect(sim.paths.count()).toBe(0);
     expect(sim.paths.lay('road', GROUND, lawn[0].x, lawn[0].z)).toBe(true);
@@ -193,11 +197,11 @@ describe('#925: laying and lifting ground in the game', () => {
   it('a drag stops at what you can afford: the squares after the last paid one are left', () => {
     const { sim, lawn } = parkLawn();
     sim.inventory.add('stone', 2);
-    expect(sim.paths.affordable('footpath')).toBe(8);
-    expect(sim.paths.costPreview('footpath', 12)).toMatchObject({ fits: 8, units: 2 });
-    expect(sim.paths.costPreview('footpath', 12).text).toMatch(/enough for 8 of 12/);
+    expect(sim.groundCost.affordableStyle(SLABS)).toBe(8);
+    expect(sim.groundCost.previewStyle(SLABS, 12)).toMatchObject({ fits: 8, units: 2 });
+    expect(sim.groundCost.previewStyle(SLABS, 12).text).toMatch(/enough for 8 of 12/);
     let laid = 0;
-    for (let i = 0; i < 12; i++) if (sim.paths.lay('footpath', GROUND, lawn[i].x, lawn[i].z)) laid++;
+    for (let i = 0; i < 12; i++) if (sim.paths.lay(SLABS, GROUND, lawn[i].x, lawn[i].z)) laid++;
     expect(laid).toBe(8);
     expect(sim.inventory.count('stone')).toBe(0);
   });
@@ -210,20 +214,47 @@ describe('#925: laying and lifting ground in the game', () => {
     delete state.groundFree; // as a save from before #925
     const sim = new Sim(saver.deserialize(saver.serialize(state))!);
     sim.bot = away;
-    expect(sim.paths.count('footpath')).toBe(6);
+    expect(sim.paths.count('paving')).toBe(6); // (#915 reads an old footpath list as the default slabs)
     expect(sim.groundCost.free('stone')).toBe(6);
     expect(sim.inventory.count('stone')).toBe(0);
     // lifting one of the old squares gives nothing; relaying it costs as normal
     const [x, z] = keys[0].split(',').map(Number);
     expect(sim.paths.lift(x, z)).toBe(true);
     expect(sim.inventory.count('stone')).toBe(0);
-    expect(sim.paths.lay('footpath', GROUND, x, z)).toBe(false);
+    expect(sim.paths.lay(SLABS, GROUND, x, z)).toBe(false);
     sim.inventory.add('stone', 1);
-    expect(sim.paths.lay('footpath', GROUND, x, z)).toBe(true);
+    expect(sim.paths.lay(SLABS, GROUND, x, z)).toBe(true);
     expect(sim.inventory.count('stone')).toBe(0);
     // it loads again the same: the free allowance is kept once, not taken again
     const again = new Sim(saver.deserialize(saver.serialize(sim.state))!);
     expect(again.groundCost.free('stone')).toBe(5);
+  });
+
+  it('styles at the same cost share one total; a swap at the same cost is free, a swap to another refunds one and pays the other', () => {
+    const { sim, lawn } = parkLawn();
+    sim.inventory.add('stone', 1);
+    sim.inventory.add('compost', 1);
+    // 2 slabs and 2 gravel: 4 squares of Stone, 1 Stone
+    sim.paths.lay(SLABS, GROUND, lawn[0].x, lawn[0].z);
+    sim.paths.lay(SLABS, GROUND, lawn[1].x, lawn[1].z);
+    sim.paths.lay(GRAVEL, GROUND, lawn[2].x, lawn[2].z);
+    expect(sim.paths.lay(GRAVEL, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+    expect(sim.groundCost.affordableStyle(GRAVEL)).toBe(0);
+    // slabs over gravel with no Stone left: the same cost, nothing to pay
+    expect(sim.paths.layProblem(SLABS, GROUND, lawn[3].x, lawn[3].z)).toBeUndefined();
+    expect(sim.paths.lay(SLABS, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+    // farm soil over a slab: 3 squares of Stone now (still 1 paid), and 1 Compost
+    expect(sim.paths.lay(SOIL, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
+    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([0, 0]);
+    // lifting the soil and one more slab: 2 squares of Stone (1 paid), the Compost back
+    sim.paths.lift(lawn[3].x, lawn[3].z);
+    sim.paths.lift(lawn[0].x, lawn[0].z);
+    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([0, 1]);
+    sim.paths.lift(lawn[1].x, lawn[1].z);
+    sim.paths.lift(lawn[2].x, lawn[2].z);
+    expect(sim.inventory.count('stone')).toBe(1);
   });
 
   it('a new game has no free allowance', () => {
