@@ -1,7 +1,7 @@
 import type * as pc from 'playcanvas';
 import { groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { TileData } from '../core/types';
-import { cellLayers, pushSurfaceFan, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
+import { cellLayers, pushSurfaceFan, SURFACE_OPEN, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
 
 /**
  * #919: the painted grass of a laid grass style, over the lawn it is laid on, drawn through #916's ground surface
@@ -17,10 +17,25 @@ import { cellLayers, pushSurfaceFan, surfaceGeo, surfaceLayer, surfaceMaterial, 
  */
 
 const MEANS = import.meta.glob('../../assets/raw/textures/ground/*/mean.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-/** a style's painted looks' average colour (linear rgb); unknown: white (the painting as painted) */
+const meanOf = new Map<string, [number, number, number]>();
+/** a style's painted looks' average colour (linear rgb); unknown: white (the painting as painted). Read once a style. */
 export function grassMean(id: string): [number, number, number] {
-  for (const [p, m] of Object.entries(MEANS)) if (p.endsWith(`/${id}/mean.json`)) return JSON.parse(m) as [number, number, number];
-  return [1, 1, 1];
+  let m = meanOf.get(id);
+  if (!m) {
+    m = [1, 1, 1];
+    for (const [p, raw] of Object.entries(MEANS)) if (p.endsWith(`/${id}/mean.json`)) m = JSON.parse(raw) as [number, number, number];
+    meanOf.set(id, m);
+  }
+  return m;
+}
+
+/**
+ * Whether a tile drawn in this part of a transition (ChunkHost.role) wears its painting: never the look a transition
+ * takes away (two paintings would fight); while its ground is restored it waits for the end (it would cover the
+ * wave); a bloom only deepens the lawn's colour, so the painting stays on through it.
+ */
+export function grassPaintsNow(role: 'to' | 'from' | undefined, tr: TileData['tr']): boolean {
+  return role !== 'from' && (role !== 'to' || tr?.k === 'bloom');
 }
 
 /** The painted grass sits this far over the turf top (which is 2 mm over the slab). */
@@ -34,7 +49,10 @@ export function laidGrassStyle(t: TileData | undefined): GroundStyle | undefined
   return s.type === 'grass' && s.textures.length > 0 ? s : undefined;
 }
 
-/** A chunk's painted grass: the surface geo (all grass styles share the grass array) and its rgb tint per vertex. */
+/**
+ * A chunk's painted grass: the surface geo (all grass styles share the grass array) and its tint per vertex: rgb, then
+ * the square's side mask (`SURFACE_OPEN`) where its painting fades out into the turf.
+ */
 export interface GrassTopGeo {
   geo: SurfaceGeo;
   tint: number[];
@@ -50,9 +68,30 @@ export function grassCells(peek: (x: number, z: number) => TileData | undefined)
   };
 }
 
+/** Which sides and corners of a square of painted grass meet ground without the same painting at its height. */
+export function grassOpen(cells: SurfaceCells, s: GroundStyle, x: number, z: number): number {
+  const lv = cells.level(x, z);
+  const same = (dx: number, dz: number) => cells.style(x + dx, z + dz)?.id === s.id && cells.level(x + dx, z + dz) === lv;
+  const O = SURFACE_OPEN;
+  let m = 0;
+  if (!same(1, 0)) m |= O.px;
+  if (!same(-1, 0)) m |= O.nx;
+  if (!same(0, 1)) m |= O.pz;
+  if (!same(0, -1)) m |= O.nz;
+  // a corner only where both sides go on (else a side already fades it)
+  if (same(1, 0) && same(0, 1) && !same(1, 1)) m |= O.pxpz;
+  if (same(1, 0) && same(0, -1) && !same(1, -1)) m |= O.pxnz;
+  if (same(-1, 0) && same(0, 1) && !same(-1, 1)) m |= O.nxpz;
+  if (same(-1, 0) && same(0, -1) && !same(-1, -1)) m |= O.nxnz;
+  return m;
+}
+
 /**
  * Adds a tile's painted grass at height y: a fan from the square's middle round its corners, each point tinted by
- * the turf's colour there (`turfAt`, linear) over the style's average, so the lawn's own tone shows.
+ * the turf's colour there (`turfAt`, linear) over the style's average, so the lawn's own tone shows. Where the next
+ * square isn't the same painting (plain lawn, or another grass style), it fades into that turf across ±10 cm.
+ * (Two styles never blend their looks into each other: GroundSurface blends a square only into its own style's
+ * looks, so each look is tinted by its own style's average.)
  */
 export function addGrassTop(g: GrassTopGeo, s: GroundStyle, t: TileData, y: number, cells: SurfaceCells, turfAt: (x: number, z: number) => readonly number[]) {
   const fan: Fan = {
@@ -68,9 +107,10 @@ export function addGrassTop(g: GrassTopGeo, s: GroundStyle, t: TileData, y: numb
   const before = g.geo.pos.length / 3;
   pushSurfaceFan(g.geo, s, fan, y, 255, cellLayers(cells, s, t.x, t.z, surfaceLayer), tileUv(s));
   const mean = grassMean(s.id);
+  const open = grassOpen(cells, s, t.x, t.z);
   for (let i = before; i < g.geo.pos.length / 3; i++) {
     const c = turfAt(g.geo.pos[i * 3], g.geo.pos[i * 3 + 2]);
-    g.tint.push(c[0] / mean[0], c[1] / mean[1], c[2] / mean[2]);
+    g.tint.push(c[0] / mean[0], c[1] / mean[1], c[2] / mean[2], open);
   }
 }
 

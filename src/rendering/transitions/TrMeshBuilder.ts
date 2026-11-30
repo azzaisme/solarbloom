@@ -191,7 +191,8 @@ export class TrMeshBuilder {
         const f = (this.foliage ??= new Grow(new Float32Array(1 << 12)));
         f.n = k;
         f.reserve(4);
-        f.a[k] = s.cell[0]; f.a[k + 1] = s.cell[1]; f.a[k + 2] = 1; f.a[k + 3] = 0;
+        // (2: an overlay quad, shown only where its tile's change has reached)
+        f.a[k] = s.cell[0]; f.a[k + 1] = s.cell[1]; f.a[k + 2] = this.overlay ? 2 : 1; f.a[k + 3] = 0;
       }
     } else {
       A[k] = p.t0; A[k + 1] = p.d; A[k + 2] = p.mode; A[k + 3] = seed;
@@ -240,9 +241,11 @@ export class TrMeshBuilder {
   /**
    * #919: an upward quad with its own colour per corner (linear 0–1; corners as the chunk builder's `quad`), such as
    * a lawn's blended turf top. Drawn into the living surface (pen mode 3 with `surf` set) it changes with its tile's
-   * transition, pixel by pixel, so a pulse's wave uncovers the blended turf rather than a flat square.
+   * transition, pixel by pixel, so a pulse's wave uncovers the blended turf rather than a flat square. `overlay`: it lies
+   * over the square next door (a lawn's fringe), so the shader hides it wherever its tile's change hasn't reached yet.
    */
-  quad(p: number[], cols: number[]) {
+  quad(p: number[], cols: number[], overlay = false) {
+    this.overlay = overlay;
     this.reserve(4, 6);
     const base = this.pos.n / 3;
     const P = this.pos.a, N = this.nrm.a, C = this.col.a;
@@ -278,7 +281,10 @@ export class TrMeshBuilder {
     I[q++] = base; I[q++] = base + 2; I[q++] = base + 3;
     this.idx.n = q;
     this.verts += 4;
+    this.overlay = false;
   }
+  /** #919: the quad being streamed lies over ground beyond its own square (see `quad`) */
+  private overlay = false;
 
   /** Cached tree/shrub geometry (as the foliage builder stamps it), growing from its base. */
   addGeo(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number, morph?: TreeMorph) {

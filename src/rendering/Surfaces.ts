@@ -12,7 +12,7 @@ import type { TileData } from '../core/types';
 import type { BuildingPlot } from '../core/Generation';
 import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
-import { lawnDrift } from './Palette';
+import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
 import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
@@ -23,8 +23,12 @@ export interface SolidSink {
   grey: number;
   add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow?: number): void;
   addGeo(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
-  /** a quad from 4 corners (x, y, z ×4, counter-clockwise from above) with linear colours (r, g, b ×4) */
-  quad(p: number[], cols: number[]): void;
+  /**
+   * a quad from 4 corners (x, y, z ×4, counter-clockwise from above) with linear colours (r, g, b ×4). `overlay`: it
+   * lies over ground that isn't its tile's (a lawn's fringe over the dead square next door), so while its tile changes
+   * it shows only where the change has reached (#919).
+   */
+  quad(p: number[], cols: number[], overlay?: boolean): void;
 }
 export interface FoliageSink {
   add(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
@@ -64,6 +68,8 @@ export interface DressCtx {
   landmark?: readonly [number, number];
   /** P7-E28: a cell's planting zone (the renderer memoises it per build). Defaults to `zoneAt(x, z, ctx)`. */
   zone?(x: number, z: number): PlantingZone;
+  /** #919: turf corner colours worked out this build, per tile object (a build's tiles don't change while it runs) */
+  turfMemo?: Map<TileData, number[]>;
 }
 
 /** P7-E28: a cell's planting zone through the context (memoised when the renderer provides it). */
@@ -167,8 +173,45 @@ export function turfAt(c: DressCtx, t: TileData, x: number, z: number): [number,
   return [0, 1, 2].map((ch) => f[0] * k[ch] + f[1] * k[3 + ch] + f[2] * k[6 + ch] + f[3] * k[9 + ch]) as [number, number, number];
 }
 
+/** #919: badly polluted dead ground (over 80) is darker than the rest. */
+export const DEAD_DARK = 0.84;
+/**
+ * #919: plain dead ground's top (not painted ground): one quad whose corners take the dead tones' drift at the world
+ * point, so dead ground drifts across the squares rather than one shade a square. Badly polluted squares are darker
+ * (`DEAD_DARK`); each corner averages the squares that meet there and `same` says draw alike, so that patch has soft
+ * edges too.
+ */
+export function deadTop(c: DressCtx, t: TileData, top: number, tones: readonly string[], same: (n: TileData) => boolean) {
+  const pos: number[] = [];
+  const cols: number[] = [];
+  for (const [cx, cz] of TURF_CORNERS) {
+    const x = t.x + cx, z = t.z + cz;
+    let k = 0, n = 0;
+    for (const [ox, oz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+      const q = x + ox === t.x && z + oz === t.z ? t : c.peek(x + ox, z + oz);
+      if (!q || (q !== t && !same(q))) continue;
+      k += q.pollution > 80 ? DEAD_DARK : 1;
+      n++;
+    }
+    const d = lawnDriftLinear(tones, x, z);
+    const m = n ? k / n : 1;
+    pos.push(x, top + 0.002, z);
+    cols.push(d[0] * m, d[1] * m, d[2] * m);
+  }
+  c.b.quad(pos, cols);
+}
+
 /** A lawn tile's four corner colours (linear, corners (0,0) (0,1) (1,1) (1,0)), for `turfTop` and `turfAt`. */
 function turfCorners(c: DressCtx, t: TileData): number[] {
+  // #919: once per tile a build (turfAt asks for every point of the fringe and the painted grass)
+  const have = c.turfMemo?.get(t);
+  if (have) return have;
+  const cols = cornerColours(c, t);
+  c.turfMemo?.set(t, cols);
+  return cols;
+}
+
+function cornerColours(c: DressCtx, t: TileData): number[] {
   const cols: number[] = [];
   for (const [cx, cz] of TURF_CORNERS) {
     let r = 0, g = 0, b = 0, n = 0;
@@ -223,7 +266,8 @@ export function lawnFringe(c: DressCtx, t: TileData, top: number) {
   /** whether the turf spills onto the ground beside it, one square along (dx, dz) */
   const spills = (dx: number, dz: number) => {
     const n = c.peek(t.x + dx, t.z + dz);
-    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) return false;
+    // #919: never over a laid square (its own surface lies there: gravel, soil, paving, or a grass style's painting)
+    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || n.laid || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) return false;
     const nf = n.feature ?? 'lawn';
     return nf === 'lawn' || nf === 'sand' || nf === 'clay' || nf === 'litter';
   };
@@ -242,7 +286,7 @@ export function lawnFringe(c: DressCtx, t: TileData, top: number) {
       p.push(pts[k][0], h, pts[k][1]);
       col.push(...cols[k]);
     }
-    c.b.quad(p, col);
+    c.b.quad(p, col, true);
   };
   /** a rounded fan round the tile's corner (px, pz), out along (sx, 0) by rx and along (0, sz) by rz */
   const fan = (px: number, pz: number, sx: number, sz: number, rx: number, rz: number, h: number) => {
@@ -284,7 +328,8 @@ export function lawnFringe(c: DressCtx, t: TileData, top: number) {
   // #919: at an outer corner (dead ground on both sides) the two tongues are joined by a rounded fan, so a patch of
   // new grass has round corners and doesn't read as a stack of squares from above
   for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-    if (!spills(sx, 0) || !spills(0, sz)) continue;
+    // the fan reaches into the diagonal square too: it has to be ground the turf may spill onto, at this height
+    if (!spills(sx, 0) || !spills(0, sz) || !spills(sx, sz)) continue;
     const px = sx > 0 ? t.x + 1 : t.x, pz = sz > 0 ? t.z + 1 : t.z;
     fan(px, pz, sx, sz, reachAt(px, pz, sx, 0), reachAt(px, pz, 0, sz), y);
   }

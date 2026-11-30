@@ -52,7 +52,13 @@ export interface ChunkHost {
    * #919: while set, a tile drawn into the transition builder hands its blended ground quads (a lawn's turf top and
    * its ragged fringe) here instead of dropping them; they are laid into the living surface with the tile's slab.
    */
-  quadCap?: (p: number[], cols: number[]) => void;
+  quadCap?: (p: number[], cols: number[], overlay?: boolean) => void;
+  /**
+   * #919: what the tile being drawn is to its transition while one plays: 'to' the look it is changing into, 'from'
+   * the look it is leaving (drawn as a ghost the transition takes away). Undefined when it isn't changing. Things that
+   * aren't part of the transition (the painted grass of a laid grass style) draw for 'to' only, or wait for its end.
+   */
+  role?: 'to' | 'from';
   /** E23.13: draws the tile's ground slab into `sink` (as a box, or rounded off where it pokes out into water) */
   slab?(sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]): void;
   /** A tree that grew a stage as it aged (TreeGrowth) and is growing into it on screen: a bloom transition for its tree only. */
@@ -305,7 +311,10 @@ export class TransitionRenderer {
     const treeBloom = treeTransition ? { transition: treeTransition, mesh: tb, staticFoliage: B.fb, reducedMotion: this.reducedMotion } : undefined;
     host.treeBloom = treeBloom;
     let end = 0;
-    const quads: [number[], number[]][] = [];
+    const quads: [number[], number[], boolean][] = [];
+    // #919: a tile's blended ground quads (a lawn's turf top and fringe, dead ground's top) lie in the living surface
+    // with its slab, so they change with it (the far view's too) and the shader's cracks and moss draw on them
+    const capture = (p: number[], c: number[], overlay?: boolean) => quads.push([p.slice(), c.slice(), !!overlay]);
     const gAdapter: GeoSink = { add: (g, x, y, z, r, s) => tb.addGeo(g, x, y, z, r, s), grey: tb.grey };
     if (waking) {
       // old prop out, woken prop in
@@ -323,14 +332,20 @@ export class TransitionRenderer {
       host.setFoliage(gAdapter);
       this.pen(tb, tr.t0, tr.d * this.durScale, 1, w.in, [2, 3], top);
       // #919: the incoming look's turf top and fringe go into the living surface (below), not lost
-      host.quadCap = (p, c) => quads.push([p.slice(), c.slice()]);
+      host.quadCap = capture;
+      host.role = 'to';
       if (far) host.far(tb, t, h);
       else host.tile(tb, t, h);
       host.quadCap = undefined;
+      host.role = undefined;
     } else {
       host.setFoliage(B.fb);
+      host.quadCap = capture;
+      host.role = live && tr ? 'to' : undefined;
       if (far) host.far(B.b, t, h);
       else host.tile(B.b, t, h);
+      host.quadCap = undefined;
+      host.role = undefined;
     }
     const to = rec;
     rec = undefined;
@@ -339,6 +354,7 @@ export class TransitionRenderer {
     if (live && tr) {
       const ft = fromTile(t, tr);
       if (ft) {
+        host.role = 'from';
         if (decoLive) {
           const w = tr.w ? WINDOWS.wash : WINDOWS[tr.k];
           this.pen(tb, tr.t0, tr.d * this.durScale, 1, [0, 0], w.out, top);
@@ -348,6 +364,7 @@ export class TransitionRenderer {
           if (far) host.far(NULL_SINK, ft, h);
           else host.tile(NULL_SINK, ft, h);
         }
+        host.role = undefined;
         fromHex = (rec as typeof to)?.hex ?? fromHex;
       }
       if (decoLive && tr.k === 'restore' && !tr.w) this.restorePieces(tb, t, tr, h, fromHex ?? '#8a8a8a');
@@ -389,7 +406,7 @@ export class TransitionRenderer {
     if (host.slab) host.slab(sb, to.hex, to.p, to.s);
     else sb.add('box', to.hex, to.p, to.s);
     // #919: the blended turf over it, changing with the same transition (a wave uncovers it pixel by pixel)
-    for (const [p, c] of quads) sb.quad(p, c);
+    for (const [p, c, o] of quads) sb.quad(p, c, o);
     sb.surf = undefined;
     return end;
   }

@@ -379,12 +379,19 @@ export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number,
   });
 }
 
-/** The vertex stream a tinted surface (`surfaceMaterial(…, { tint: true })`) reads its rgb from. */
+/**
+ * #919: the bits of a tinted surface's side mask: the sides (+x, -x, +z, -z) and corners (+x+z, +x-z, -x+z, -x-z)
+ * of its square where the painting ends (the ground there isn't the same painting at the same height).
+ */
+export const SURFACE_OPEN = { px: 1, nx: 2, pz: 4, nz: 8, pxpz: 16, pxnz: 32, nxpz: 64, nxnz: 128 } as const;
+
+/** The vertex stream a tinted surface (`surfaceMaterial(…, { tint: true })`) reads its rgb and side mask from. */
 export const SURFACE_TINT_SEMANTIC = pc.SEMANTIC_ATTR11;
 
 /**
- * A surface geo as a mesh (drawn with `surfaceMaterial` of its type). `tint`: an rgb per vertex (0..1, three numbers
- * a vertex) the texture is multiplied by, for a material made with `{ tint: true }` (#919's lawn colours).
+ * A surface geo as a mesh (drawn with `surfaceMaterial` of its type). `tint`: four numbers a vertex for a material made
+ * with `{ tint: true }` (#919's painted grass): an rgb (0..1) the texture is multiplied by, and a mask of the square's
+ * sides and corners (`SURFACE_OPEN`) where the painting ends, so it fades out into the plain turf there.
  */
 export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo, tint?: ArrayLike<number>): pc.Mesh {
   const m = new pc.Mesh(device);
@@ -393,7 +400,7 @@ export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo, tint?: Arr
   m.setUvs(0, g.uv);
   m.setUvs(1, g.uv1);
   m.setColors32(g.col);
-  if (tint) m.setVertexStream(SURFACE_TINT_SEMANTIC, Array.from(tint), 3);
+  if (tint) m.setVertexStream(SURFACE_TINT_SEMANTIC, Array.from(tint), 4);
   m.setIndices(g.idx);
   m.update(pc.PRIMITIVE_TRIANGLES);
   return m;
@@ -906,6 +913,7 @@ float gsOx;
 float gsOz;
 float gsWx;
 float gsWz;
+float gsFade = 1.0;
 float gsSide(vec3 a, float other, float d, inout vec3 b) {
 	if (other == gsOwn || d > gs_edge.x * 2.0) return 0.0;
 	b = textureGrad(gs_array, vec3(gsUv, other), gsGx, gsGy).rgb;
@@ -926,20 +934,46 @@ void getAlbedo() {
 	vec3 bz = a;
 	gsWx = gsSide(a, gsOx, min(f.x, 1.0 - f.x), bx);
 	gsWz = gsSide(a, gsOz, min(f.y, 1.0 - f.y), bz);
-	dAlbedo = mix(mix(a, bx, gsWx), bz, gsWz) * vUv1.y GS_TINT;
+	GS_ALBEDO
 }
 `;
+const PLAIN_ALBEDO = /* glsl */ `dAlbedo = mix(mix(a, bx, gsWx), bz, gsWz) * vUv1.y;`;
+/**
+ * #919: a tinted surface (painted grass over the lawn) fades out into the turf where its painting ends: across ±band of
+ * an open side or corner it goes to its own look's average (the top mip), times the tint, which is the turf's colour
+ * there, and its line wanders with the blades' brightness, so a laid patch has no square edge.
+ */
+const TINT_ALBEDO = /* glsl */ `vec3 paint = mix(mix(a, bx, gsWx), bz, gsWz);
+	vec3 avg = textureLod(gs_array, vec3(0.5, 0.5, gsOwn), 16.0).rgb;
+	float open = gsOpenDist(floor(vGsTint.w + 0.5), fract(vPositionW.xz));
+	float wob = clamp(gs_edge.y * (dot(paint, GS_LUM) - dot(avg, GS_LUM)), -gs_edge.x, gs_edge.x);
+	gsFade = smoothstep(0.0, 2.0 * gs_edge.x, open + wob);
+	dAlbedo = mix(avg, paint, gsFade) * vUv1.y * vGsTint.rgb;`;
 
-/** A tinted surface's own vertex colour (rgb), passed through to the diffuse chunk. */
+/** A tinted surface's own vertex colour (rgb) and side mask (w), passed through to the diffuse chunk. */
 const TINT_DECL_VS = /* glsl */ `
-attribute vec3 vertex_gsTint;
-varying vec3 vGsTint;
+attribute vec4 vertex_gsTint;
+varying vec4 vGsTint;
 `;
 const TINT_MAIN_END_VS = /* glsl */ `
 	vGsTint = vertex_gsTint;
 `;
 const TINT_DECL_PS = /* glsl */ `
-varying vec3 vGsTint;
+varying vec4 vGsTint;
+float gsBit(float m, float b) { return mod(floor(m / b), 2.0); }
+// how far (m) a point of its square (f, 0…1) is from the nearest side or corner where the painting ends (SURFACE_OPEN)
+float gsOpenDist(float m, vec2 f) {
+	float d = 9.0;
+	if (gsBit(m, 1.0) > 0.5) d = min(d, 1.0 - f.x);
+	if (gsBit(m, 2.0) > 0.5) d = min(d, f.x);
+	if (gsBit(m, 4.0) > 0.5) d = min(d, 1.0 - f.y);
+	if (gsBit(m, 8.0) > 0.5) d = min(d, f.y);
+	if (gsBit(m, 16.0) > 0.5) d = min(d, length(vec2(1.0 - f.x, 1.0 - f.y)));
+	if (gsBit(m, 32.0) > 0.5) d = min(d, length(vec2(1.0 - f.x, f.y)));
+	if (gsBit(m, 64.0) > 0.5) d = min(d, length(vec2(f.x, 1.0 - f.y)));
+	if (gsBit(m, 128.0) > 0.5) d = min(d, length(vec2(f.x, f.y)));
+	return d;
+}
 `;
 
 const SURFACE_NORMAL_PS = /* glsl */ `
@@ -955,6 +989,7 @@ void getNormal() {
 	vec3 n = gsNormal(gsOwn);
 	if (gsWx > 0.0) n = mix(n, gsNormal(gsOx), gsWx);
 	if (gsWz > 0.0) n = mix(n, gsNormal(gsOz), gsWz);
+	n = mix(vec3(0.0, 0.0, 1.0), n, gsFade);
 	dNormalW = normalize(vec3(n.x, n.z, n.y));
 }
 `;
@@ -994,7 +1029,7 @@ export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, op
     m.emissive = new pc.Color(0.1, 0.09, 0.06);
   }
   const chunks = m.getShaderChunks(pc.SHADERLANGUAGE_GLSL);
-  chunks.set('diffusePS', SURFACE_DIFFUSE_PS.replace('GS_TINT', opts.tint ? '* vGsTint' : ''));
+  chunks.set('diffusePS', SURFACE_DIFFUSE_PS.replace('GS_ALBEDO', opts.tint ? TINT_ALBEDO : PLAIN_ALBEDO));
   chunks.set('normalMapPS', SURFACE_NORMAL_PS);
   if (opts.tint) {
     m.name += '-tint';

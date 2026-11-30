@@ -7,7 +7,8 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { DEFAULT_STYLE, GROUND_FEATURE, stylesOfType } from '../src/data/ground';
 import { Sim } from '../src/gameplay/Sim';
 import { bannedIn } from '../src/ui/words';
-import { addGrassTop, emptyGrassTopGeo, grassCells, grassMean, laidGrassStyle } from '../src/rendering/GrassTop';
+import { addGrassTop, emptyGrassTopGeo, grassCells, grassMean, grassOpen, grassPaintsNow, laidGrassStyle } from '../src/rendering/GrassTop';
+import { SURFACE_OPEN } from '../src/rendering/GroundSurface';
 import type { TileData } from '../src/core/types';
 
 const grass = stylesOfType('grass');
@@ -83,12 +84,52 @@ describe('painted grass over laid lawn (#919)', () => {
     addGrassTop(g, style, tiles.get('1,1')!, 0.1, cells, () => [0.2, 0.4, 0.1]);
     const verts = g.geo.pos.length / 3;
     expect(verts).toBeGreaterThanOrEqual(5);
-    expect(g.tint.length).toBe(verts * 3);
+    // rgb and the side mask, a vertex
+    expect(g.tint.length).toBe(verts * 4);
     for (let i = 1; i < g.geo.pos.length; i += 3) expect(g.geo.pos[i]).toBe(0.1);
     // the painting's own average is divided out: a mid-grey painting under the same turf gives the turf's tone
     const mean = grassMean(style.id);
     expect(mean.every((v) => v > 0 && v < 1)).toBe(true);
     expect(g.tint[1]).toBeCloseTo(0.4 / mean[1], 5);
+    // in the middle of a patch, nothing to fade into
+    for (let i = 3; i < g.tint.length; i += 4) expect(g.tint[i]).toBe(0);
+  });
+
+  it('fades into the turf where the next square is plain lawn, another grass style or another height', () => {
+    const O = SURFACE_OPEN;
+    const tiles = new Map<string, TileData>();
+    for (let x = 0; x < 4; x++) for (let z = 0; z < 4; z++) tiles.set(`${x},${z}`, sq(x, z));
+    const cells = grassCells((x, z) => tiles.get(`${x},${z}`));
+    expect(grassOpen(cells, style, 1, 1)).toBe(0);
+    // a lone square: all four sides
+    expect(grassOpen(cells, style, 3, 3) & (O.px | O.pz)).toBe(O.px | O.pz);
+    tiles.set('2,1', sq(2, 1, { laid: undefined, laidStyle: undefined }));
+    tiles.set('1,2', sq(1, 2, { laidStyle: 'mossy-lawn' }));
+    tiles.set('0,1', sq(0, 1, { level: 1 }));
+    expect(grassOpen(cells, style, 1, 1)).toBe(O.px | O.pz | O.nx);
+    // a corner only where both sides carry on and the diagonal doesn't
+    tiles.set('2,1', sq(2, 1));
+    tiles.set('1,2', sq(1, 2));
+    tiles.set('0,1', sq(0, 1));
+    tiles.set('2,2', sq(2, 2, { ground: 'polluted', pollution: 50 }));
+    expect(grassOpen(cells, style, 1, 1)).toBe(O.pxpz);
+    // and the mask rides with every vertex of the square
+    const g = emptyGrassTopGeo();
+    addGrassTop(g, style, tiles.get('1,1')!, 0.1, cells, () => [0.2, 0.4, 0.1]);
+    for (let i = 3; i < g.tint.length; i += 4) expect(g.tint[i]).toBe(O.pxpz);
+  });
+
+  it('wears its painting as itself only: not the look a transition takes away, and not until its ground is restored', () => {
+    expect(grassPaintsNow(undefined, undefined)).toBe(true);
+    expect(grassPaintsNow('from', undefined)).toBe(false);
+    expect(grassPaintsNow('to', { k: 'restore', t0: 0, d: 4 })).toBe(false);
+    expect(grassPaintsNow('to', { k: 'unblock', t0: 0, d: 4 })).toBe(false);
+    // a bloom only deepens the lawn under it
+    expect(grassPaintsNow('to', { k: 'bloom', t0: 0, d: 4, from: 1 })).toBe(true);
+  });
+
+  it("reads each style's average once", () => {
+    expect(grassMean(style.id)).toBe(grassMean(style.id));
   });
 
   it('every painted grass style has its average measured (mean.json)', () => {

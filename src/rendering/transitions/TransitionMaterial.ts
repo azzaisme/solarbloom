@@ -203,7 +203,12 @@ float trNoise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(trHash(i), trHash(i + vec2(1.0, 0.0)), f.x), mix(trHash(i + vec2(0.0, 1.0)), trHash(i + vec2(1.0, 1.0)), f.x), f.y);
+	// #919: the lattice wraps every 256 points, so the hash keeps its precision far from the origin (world-space noise
+	// at the Old City reached about 4000 points, where trHash's products lose the fraction and show a pattern); the
+	// corners wrap together, so the noise stays continuous where it does
+	vec2 a = mod(i, 256.0);
+	vec2 b = mod(i + 1.0, 256.0);
+	return mix(mix(trHash(a), trHash(vec2(b.x, a.y)), f.x), mix(trHash(vec2(a.x, b.y)), trHash(b), f.x), f.y);
 }
 vec3 trUnpack(float c) {
 	float r = mod(c, 256.0);
@@ -299,6 +304,9 @@ void trAlbedo() {
 	// #919: a surface knows its own square (a lawn's fringe lies over the next one); older geometry takes the pixel's
 	vec2 cell = vTrCell.z > 0.5 ? vTrCell.xy : floor(vPositionW.xz + 0.0001);
 	vec2 l = vPositionW.xz - cell;
+	// #919: a quad lying over the next square (a lawn's fringe) takes its own square's nearest point for the creep and
+	// the knit (outside 0…1 they reached too far or never)
+	if (vTrCell.z > 0.5) l = clamp(l, 0.0, 1.0);
 	// #919: noise patterns are taken in world space (wp), never offset per square, so none steps at a square's edge
 	vec2 wp = vPositionW.xz;
 	float p = clamp((uTrTime - vTrA.x) / max(vTrA.y * uTrDurScale, 0.001), 0.0, 1.0);
@@ -317,6 +325,8 @@ void trAlbedo() {
 	float n = detail > 0.5 && kind > 0.5 ? trNoise(wp * 5.0) : 0.5;
 	float creep = trCreep(l, dir, p, n);
 	vec3 col = to;
+	// #919: how far the change has reached here (1 settled); an overlay quad shows only where it has
+	float shown = 1.0;
 	vec3 soil = uTrSoil * 0.55;
 	vec3 moss = uTrMoss * 0.8;
 	vec3 crackCol = uTrCrack * 0.55;
@@ -339,6 +349,7 @@ void trAlbedo() {
 		float wet = (1.0 - smoothstep(rad - 0.18, rad + 0.04, edge)) * step(0.0001, uTrTime - vTrA.x);
 		wet = max(wet, smoothstep(0.9, 1.0, p));
 		col = mix(from, to, wet);
+		shown = wet;
 		float fringe = wet * (1.0 - wet) * 4.0 * (1.0 - smoothstep(0.85, 1.0, k));
 		col = mix(col, vec3(0.42, 0.95, 0.05), fringe * 0.55);
 		glow = fringe * 1.4 + wet * (1.0 - smoothstep(0.0, 0.6, (uTrTime - vTrA.x) / secs - 1.0)) * 0.12;
@@ -375,6 +386,7 @@ void trAlbedo() {
 		float edge = feat > 1.5 && feat < 2.5 ? min(l.x, 1.0 - l.x) : min(min(l.x, 1.0 - l.x), min(l.y, 1.0 - l.y));
 		float knit = smoothstep(kn * 1.2 - 0.1, kn * 1.2 + 0.05, min(d * 1.6, edge * 2.2) + (n - 0.5) * 0.3);
 		col = mix(col, to, (1.0 - knit) * step(0.001, kn));
+		shown = kn >= 1.0 ? 1.0 : (1.0 - knit) * step(0.001, kn);
 		if (kn >= 1.0) col = to;
 		// the first fracture flashes green-gold (life underneath)
 		glow = (1.0 - smoothstep(0.0, 1.0, fr)) * step(0.0001, p) * inCrack * 1.6 + inCrack * (1.0 - smoothstep(0.0, 0.3, cr)) * 0.06;
@@ -418,7 +430,9 @@ void trAlbedo() {
 		col = mix(to, from, m);
 	} else if (kind > 0.5) {
 		col = mix(from, to, creep);
+		shown = creep;
 	}
+	if (vTrCell.z > 1.5 && shown < 0.5) discard;
 	// ── lush: soaks in, then dries back before the bonus ends ──
 	float lushAt = vTrC.z;
 	float lushUntil = vTrC.w;
@@ -429,7 +443,7 @@ void trAlbedo() {
 		float wet = smoothstep(wn * 0.6, wn * 0.6 + 0.25, soak) * smoothstep(wn * 0.5, wn * 0.5 + 0.3, dry);
 		col = mix(col, col * vec3(0.42, 0.55, 0.62), wet);
 		if (detail > 0.5) {
-			float sp = trHash(floor(wp * 22.0) + floor(uTrTime * 1.5));
+			float sp = trHash(mod(floor(wp * 22.0) + floor(uTrTime * 1.5), 256.0));
 			glow += step(0.992, sp) * wet * 2.0;
 		}
 	}

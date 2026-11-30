@@ -1027,6 +1027,19 @@ export function lawnDrift(tones: readonly string[], x: number, z: number): strin
 }
 
 /**
+ * #919: `lawnDrift` as linear rgb (0…1) without its 17 steps, for colours given per corner (a vertex colour mixes
+ * smoothly between them, so quantising would bring back faint bands).
+ */
+export function lawnDriftLinear(tones: readonly string[], x: number, z: number): [number, number, number] {
+  const [dark, light] = stageEnds(tones);
+  const k = Math.max(0, Math.min(1, valueNoise(x / 3.5 + 0.37, z / 3.5 + 0.61, 11)));
+  const A = parseInt(dark.slice(1, 7), 16);
+  const B = parseInt(light.slice(1, 7), 16);
+  const ch = (sh: number) => Math.pow((((A >> sh) & 255) + (((B >> sh) & 255) - ((A >> sh) & 255)) * k) / 255, 2.2);
+  return [ch(16), ch(8), ch(0)];
+}
+
+/**
  * Look 2.2: the grass colour at a point (x, z) for a bloom stage (1–4). #919: it is a smooth function of world
  * position, so it never steps at a square's edge (a tone picked per square by hash made the lawn a chequerboard
  * seen from above). Three levels of variation, all continuous: the stage's tones drift from darkest to lightest
