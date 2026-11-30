@@ -15,7 +15,7 @@ import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
-import { createInitialState, GROUND, OLD_CITY_GEN } from '../core/GameState';
+import { createInitialState, GROUND } from '../core/GameState';
 import { AREA_TYPES } from '../data/city';
 import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/CatSight';
 import type { Box } from '../core/Solids';
@@ -122,7 +122,7 @@ import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type Laid
 import { dragCells, rowDirs, type Cell, type DragShape } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
-import { GROUND_STYLES } from '../data/ground';
+import { GROUND_STYLES, groundStyle, isGroundStyle } from '../data/ground';
 import { BOT } from '../gameplay/Walker';
 import { ROLE_INFO, ROLES } from '../gameplay/DroneRoles';
 import type { DroneStatus } from '../gameplay/DroneSystem';
@@ -458,7 +458,7 @@ export class Game {
     }
     this.sim = new Sim(state, this.bus);
     // #921: restored world paving draws in its area's clean style (data/restoredPaving); dead paving keeps its worn look
-    const pavingGen = this.sim.grid.layer(GROUND)?.gen ?? OLD_CITY_GEN;
+    const pavingGen = this.sim.grid.layer(GROUND)?.gen ?? 1;
     setRestoredPaving((t) => pavingStyleAt(t, this.sim.grid.seed, pavingGen));
     // E23.7.1.2: a new game's choice of day (the game's own, or the real clock's); Settings shows the save's
     if (!loaded && opts.realClock) this.sim.clock.real = true;
@@ -613,7 +613,7 @@ export class Game {
       this.sfx.powerUp();
     };
     this.overlays = new Overlays(this.sim, this.scene.world);
-    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t); // #916: the preview joins up with what is laid
+    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t, false); // #916: the preview joins up with what is laid (live, not a build's memo)
     this.waymark = new Waymark(this.sim, this.scene.world);
     // the waymark's Bloom Pulse as a goal is done: gold and mint sparks, glowing leaves and a chime, at the spot
     this.waymark.onPulse = (at) => {
@@ -4542,8 +4542,8 @@ export class Game {
     const what = laidOf(tool);
     this.overlays.hideRadius();
     const why = this.laidProblem(what, p.roofId, t.x, t.z);
-    // #916: a footpath shows the joined-up path it would make, not a green square
-    const style = laidKindOf(what) === 'paving' ? this.laidStyleInHand(what) : undefined;
+    // #916: ground in hand shows the joined-up surface it would make, not a green square
+    const style = this.laidStyleInHand(tool);
     if (style) this.overlays.showPath(why ? [] : [t], why ? [t] : [], style);
     else this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
@@ -4727,8 +4727,8 @@ export class Game {
     }
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
-    // (#916: a footpath shows the joined-up path it would make instead)
-    const style = laidTool(d.tool) && laidKindOf(laidOf(d.tool)) === 'paving' ? this.laidStyleInHand(laidOf(d.tool)) : undefined;
+    // (#916: ground in hand shows the joined-up surface it would make instead)
+    const style = laidTool(d.tool) ? this.laidStyleInHand(d.tool) : undefined;
     if (style) this.overlays.showPath(ok, bad, style);
     else {
       this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
@@ -4744,9 +4744,11 @@ export class Game {
     return true;
   }
 
-  /** #916: the surface of the paving in hand (the style the build menu picked, #915). */
-  private laidStyleInHand(style: string): SurfaceStyle | undefined {
-    return laidSurface({ laid: 'paving', laidStyle: style } as TileData);
+  /** #916: the surface the ground in hand would make (undefined: a road, or a style the renderer doesn't draw yet). */
+  private laidStyleInHand(tool: LaidTool): SurfaceStyle | undefined {
+    const what = laidOf(tool);
+    if (what === 'road' || !isGroundStyle(what)) return undefined;
+    return laidSurface({ laid: groundStyle(what).type, laidStyle: what } as TileData);
   }
 
   /** What a drag is laying, for its tip. */

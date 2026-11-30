@@ -1,5 +1,5 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
-import { SurfaceBuild, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
+import { holdSurfaceLayers, SurfaceBuild, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -746,6 +746,14 @@ export class ChunkRenderer {
         const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
         if (n) n.fogDirty = true;
       }
+    // #916: laid ground and city paving join across chunk edges (fills, rims, lips, the blend into a neighbour's
+    // look): a square on an edge rebuilds the chunks round it
+    if ((lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1) && (t.laid || t.feature === 'paving'))
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
+          if (n && n !== v) n.dirty = true;
+        }
     // P7-E30 (#743): a wall over this tile is drawn by the higher tile beside it, in its own chunk: rebuild that one
     // when this tile's restoration changes how the wall is dressed
     if ((lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1) && t.level !== undefined && this.rockyRegion(t))
@@ -954,6 +962,7 @@ export class ChunkRenderer {
     v.gtex?.forEach((e) => e?.destroy());
     v.surf?.forEach((e) => e.destroy());
     v.surfEdge?.destroy();
+    holdSurfaceLayers(`chunk:${v.key}`, undefined);
     for (const t of v.towers ?? []) for (const e of t.entities) e.destroy();
     v.trees?.destroy();
     v.fog?.destroy();
@@ -1904,7 +1913,7 @@ export class ChunkRenderer {
     const pool: PoolGeo = { pos: [], col: [], idx: [], tr: [] };
     const gtex = GROUND_TEXTURES.map(emptyGroundTexGeo);
     this.gtexNow = gtex;
-    this.surfMemo.clear();
+    this.surfMemo = new WeakMap();
     // #916: laid and restored ground, one continuous surface per style (GroundSurface)
     const surf = new SurfaceBuild(this.surfaceCells());
     const dress = this.surfaceDress(b, fb);
@@ -1952,10 +1961,7 @@ export class ChunkRenderer {
         }
       }
       if (!v.far && fog !== 'hidden') this.pathCorners(b, t, th, gtex);
-      if (!v.far && fog !== 'hidden' && surf.touches(t.x, t.z)) {
-        const k = Math.round(255 * (1 - 0.3 * (t.laid || t.ground === 'restored' ? 0 : b.grey)));
-        surf.cell(t.x, t.z, th + 0.08, k, b, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
-      }
+      if (!v.far && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
       // E23.13: ground poking out into water is rounded off (its slab, in `slabInto`): the water fills the corner
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
@@ -2004,6 +2010,8 @@ export class ChunkRenderer {
     v.surf?.forEach((e) => e.destroy());
     v.surfEdge?.destroy();
     const sm = surf.meshes(this.device);
+    // the looks this chunk shows stay in the texture arrays while it does
+    holdSurfaceLayers(`chunk:${v.key}`, surf.held);
     v.surf = sm.tops.map(({ type, mesh }) => this.setMesh(undefined, `ground-${type}-${v.key}`, mesh, surfaceMaterial(this.device, type), false)!);
     v.surfEdge = this.setMesh(undefined, `ground-surface-edge-${v.key}`, sm.edge, surfaceEdgeMaterial(), false);
     if (this.inPark && !v.far) {
@@ -2693,6 +2701,12 @@ export class ChunkRenderer {
     // the surface itself is drawn over it by GroundSurface, the same on any ground
     const surface = this.styleFor(t);
     if (surface) {
+      if (b instanceof TrMeshBuilder && !t.laid) {
+        // restored paving fading in through its transition: its colour, flat; the textured surface comes with the
+        // rebuild when the transition ends
+        this.slab(b, styleColour(surface), [x, h, z], [1, 0.16, 1]);
+        return;
+      }
       this.surfaceBase(b, t, h, x, z);
       if (!t.laid && !t.occupantId && t.ground === 'restored') {
         if (treeSpot(t, this.areaType, treeWorldOf(this.sim))?.planter) planterBed(this.ctx, t, true, x, z, h + 0.08 + SURFACE_LIFT[surface.type], 0.62, 0.62);
@@ -2792,24 +2806,50 @@ export class ChunkRenderer {
 
   /** The painted-ground meshes of the chunk being built (a surface's base can lay painted earth). */
   private gtexNow?: GroundTexGeo[];
-  /** Surfaces looked up during one build, by cell (a cell is asked about by its neighbours several times). */
-  private surfMemo = new Map<string, SurfaceStyle | null>();
+  /**
+   * Surfaces looked up during one build, by tile (a cell is asked about by its neighbours several times). Keyed by the
+   * tile object, so a transition's old tile (a copy) is judged by its own state, not the live one's.
+   */
+  private surfMemo = new WeakMap<TileData, SurfaceStyle | null>();
 
   /**
    * #916: the surface a tile wears (GroundSurface): a laid footpath's style on any ground, or restored city paving's.
    * Not under the fog, on the jetty or over water, nor roads (they keep their own look).
    */
-  styleFor(t: TileData | undefined): SurfaceStyle | undefined {
+  styleFor(t: TileData | undefined, cached = true): SurfaceStyle | undefined {
     if (!t || t.blocked || t.roofId !== GROUND) return undefined;
-    const k = `${t.x},${t.z}`;
-    const memo = this.surfMemo.get(k);
+    const memo = cached ? this.surfMemo.get(t) : undefined;
     if (memo !== undefined) return memo ?? undefined;
     let s: SurfaceStyle | undefined;
-    if (this.fog === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
+    // the fog of the cell's own area (a neighbour may lie in another area's chunk)
+    if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(t.x, t.z)) === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
     else if (t.laid) s = laidSurface(t);
     else if (t.feature === 'paving' && t.ground === 'restored') s = restoredSurface(t);
-    this.surfMemo.set(k, s ?? null);
+    if (cached) this.surfMemo.set(t, s ?? null);
     return s;
+  }
+
+  /**
+   * #916: draws a cell's part of the surface (its own top, or fills reaching into it from the squares beside it). A
+   * surface is laid or restored ground and is never greyed, so its fills, lips and dressing take its full colour too,
+   * whatever the grey of the open cell they are drawn from.
+   */
+  private surfaceCell(surf: SurfaceBuild, t: TileData, th: number, b: MeshBuilder, fb: FoliageBuilder, dress: SurfaceDress | undefined, dens: number) {
+    const grey = b.grey;
+    const fgrey = fb.grey;
+    b.grey = fb.grey = 0;
+    surf.cell(t.x, t.z, th + 0.08, 255, b, dress, dens);
+    b.grey = grey;
+    fb.grey = fgrey;
+  }
+
+  /**
+   * #916: a tile whose ground is mid-transition and not laid (restored city paving fading in): the transition draws
+   * it (its old slabs fading out, the new surface's colour fading in), so the chunk's static surface leaves it out
+   * until the transition ends and the chunk is rebuilt.
+   */
+  private surfaceFading(t: TileData): boolean {
+    return !t.laid && this.transitions?.fadeWindow(t) !== undefined;
   }
 
   /** What GroundSurface asks about the cells round the one it draws. */
@@ -2817,7 +2857,10 @@ export class ChunkRenderer {
     const g = this.sim.grid;
     const at = (x: number, z: number) => g.peek(GROUND, x, z);
     return {
-      style: (x, z) => this.styleFor(at(x, z)),
+      style: (x, z) => {
+        const n = at(x, z);
+        return n && this.surfaceFading(n) ? undefined : this.styleFor(n);
+      },
       open: (x, z) => {
         const n = at(x, z);
         if (!n || n.blocked || n.occupantId || n.ramp || this.styleFor(n) || this.overWater(n)) return false;

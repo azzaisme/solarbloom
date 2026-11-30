@@ -1,12 +1,15 @@
 import type { TileData } from '../core/types';
-import { DEFAULT_STYLE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
+import { DEFAULT_STYLE, GROUND_TYPES, groundStyle, isGroundStyle, type GroundStyle, type GroundType } from '../data/ground';
+
+const isGroundType = (k: string): k is GroundType => (GROUND_TYPES as readonly string[]).includes(k);
 
 /**
  * #916: which surface a tile wears, for the ground surface renderer (GroundSurface). Styles come from the catalogue
  * in data/ground.ts (#915).
  *
- *  - a laid square: its style (`tile.laidStyle`). Paving always draws as a surface; sand, soil and grass join once
- *    their style has textures (until then laid grass keeps its lawn look);
+ *  - a laid square: its style (`tile.laidStyle`, or its type's default), whatever `tile.feature` says (the feature
+ *    only decides the unlaid world's ground). Paving, sand and soil always draw as their own surface (a style
+ *    without textures yet shows its map colour); laid grass never does: it stays lawn, which #919 draws;
  *  - restored city paving (a plaza, a market, the park's walks): the place's restored style, which #921 sets through
  *    `setRestoredPaving`; the paving default until then.
  *
@@ -28,15 +31,16 @@ export function setRestoredPaving(f: (t: TileData) => string | undefined) {
   restoredPaving = f;
 }
 
-/** The laid surface on a tile, or undefined (nothing laid, a road, or a type the renderer doesn't draw yet). */
+/** The laid surface on a tile, or undefined (nothing laid, a road, or laid grass still on the lawn's turf). */
 export function laidSurface(t: TileData): GroundStyle | undefined {
   if (!t.laid || t.laid === 'road') return undefined;
-  // the style decides (#915 turns `laid` into the ground type); a paved square without one is the paving default
-  const kind: string = t.laid;
-  const id = isGroundStyle(t.laidStyle) ? t.laidStyle : kind === 'footpath' || kind === 'paving' ? DEFAULT_STYLE.paving : undefined;
+  // the style decides (`laid` is only its ground type, #915); a square without one takes its type's default
+  const id = isGroundStyle(t.laidStyle) ? t.laidStyle : isGroundType(t.laid) ? DEFAULT_STYLE[t.laid] : undefined;
   if (!id) return undefined;
   const s = groundStyle(id);
-  return s.type === 'paving' || s.textures.length > 0 ? s : undefined;
+  // laid grass stays lawn (dead until pulsed, the pulse, bloom, drift, wilting, plants): #919 draws it in the lawn
+  // path, with these arrays through a tinted surface material
+  return s.type === 'grass' ? undefined : s;
 }
 
 /** The surface restored city paving wears. */

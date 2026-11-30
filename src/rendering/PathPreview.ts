@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import type { Grid } from '../core/Grid';
 import type { TileData } from '../core/types';
-import { cellLayers, fillLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceStyle, type XZ } from './GroundSurface';
+import { cellLayers, fillLayers, holdSurfaceLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceHeld, type SurfaceLayerOf, type SurfaceStyle, type XZ } from './GroundSurface';
 import { SURFACE_LIFT } from './PavingSurface';
 import { SLAB_TOP } from './SceneBuilder';
 import { glowMaterial } from './TileFx';
@@ -56,11 +56,21 @@ export class PathPreview {
       },
       level: (x, z) => at(x, z)?.level,
     });
-    this.build(cellsFor(okSet), okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat);
-    if (badSet.size) this.build(cellsFor(badSet), badSet, style, this.badMat, this.badMat, true);
+    // the looks it shows stay in the texture arrays while it is up
+    const held: SurfaceHeld = new Map();
+    const layerOf: SurfaceLayerOf = (s, x, z) => {
+      const l = surfaceLayer(s, x, z);
+      let set = held.get(s.type);
+      if (!set) held.set(s.type, (set = new Set()));
+      set.add(l);
+      return l;
+    };
+    this.build(cellsFor(okSet), okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, layerOf);
+    if (badSet.size) this.build(cellsFor(badSet), badSet, style, this.badMat, this.badMat, layerOf, true);
+    holdSurfaceLayers('path-preview', held);
   }
 
-  private build(cells: SurfaceCells, set: Set<string>, style: SurfaceStyle, mat: pc.Material, line: pc.Material, bad = false) {
+  private build(cells: SurfaceCells, set: Set<string>, style: SurfaceStyle, mat: pc.Material, line: pc.Material, layerOf: SurfaceLayerOf, bad = false) {
     const top = surfaceGeo();
     const plain = { pos: [] as number[], col: [] as number[], idx: [] as number[] };
     const edge = { pos: [] as number[], col: [] as number[], idx: [] as number[] };
@@ -79,16 +89,16 @@ export class PathPreview {
       if (!t) continue;
       const cs = surfaceCell(cells, x, z);
       const y = this.grid.tileWorld(t)[1] + SLAB_TOP + lift;
-      const fans: { fan: (typeof cs.fills)[number]['fan']; ox: number }[] = [];
-      if (cs.top && set.has(k)) fans.push({ fan: cs.top.fan, ox: x });
+      const fans: { fan: (typeof cs.fills)[number]['fan']; ox: number; oz: number }[] = [];
+      if (cs.top && set.has(k)) fans.push({ fan: cs.top.fan, ox: x, oz: z });
       // fills: only those reaching from a previewed square (not the crooks of what is already laid)
       for (const f of cs.fills) {
         const [px, pz] = f.fan.o;
         const sx = px > x + 0.5 ? 1 : -1;
         const sz = pz > z + 0.5 ? 1 : -1;
-        if (set.has(`${x + sx},${z}`) || set.has(`${x},${z + sz}`)) fans.push({ fan: f.fan, ox: x + sx });
+        if (set.has(`${x + sx},${z}`) || set.has(`${x},${z + sz}`)) fans.push({ fan: f.fan, ox: x + sx, oz: z + sz });
       }
-      for (const { fan: f, ox } of fans) {
+      for (const { fan: f, ox, oz } of fans) {
         if (bad) {
           // squares that can't be laid: a faint red shape
           const i = plain.pos.length / 3;
@@ -100,7 +110,7 @@ export class PathPreview {
           continue;
         }
         // the looks the laid path will show (a fill: those of the square it reaches out of)
-        const l = ox === x ? cellLayers(cells, style, x, z, surfaceLayer) : fillLayers(style, ox, z, surfaceLayer);
+        const l = ox === x ? cellLayers(cells, style, x, z, layerOf) : fillLayers(cells, style, x, z, ox, oz, layerOf);
         pushSurfaceFan(top, style, f, y, 255, l, layoutUv(cells, style, ox, z));
       }
       if (!fans.length) continue;
@@ -161,5 +171,6 @@ export class PathPreview {
     this.key = '';
     this.shown = 0;
     this.clear();
+    holdSurfaceLayers('path-preview', undefined);
   }
 }

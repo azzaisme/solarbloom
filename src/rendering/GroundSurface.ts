@@ -239,35 +239,51 @@ export const SURFACE_EDGE = { shadow: 0.14, shadowAlpha: 0.34, rim: 0.08, rimAlp
 
 /**
  * A surface top's vertex data (one mesh per type per chunk, #922): `uv` the world position over the style's scale (so
- * joints ignore squares), `uv1` (the array layer of the cell's variant, tint 0…1), `col` the array layers of its four
- * neighbours (+x, -x, +z, -z; the cell's own where a neighbour isn't the same style), which its edges blend into.
+ * joints ignore squares), `uv1` (the array layer of the cell's variant, +128 on a fill; tint 0…1), `col` the array
+ * layers of its four neighbours (+x, -x, +z, -z) and `dg` of its four diagonal ones (+x+z, -x+z, +x-z, -x-z), each
+ * `SURFACE_NONE` where that cell isn't the same style at the same height. Edges and corners blend into them.
  */
 export interface SurfaceGeo {
   pos: number[];
   uv: number[];
   uv1: number[];
   col: number[];
+  dg: number[];
   idx: number[];
 }
-export const surfaceGeo = (): SurfaceGeo => ({ pos: [], uv: [], uv1: [], col: [], idx: [] });
+export const surfaceGeo = (): SurfaceGeo => ({ pos: [], uv: [], uv1: [], col: [], dg: [], idx: [] });
 
 /** The texture-array layer a style's variant on a cell shows (`variantAt`, then the type's array). */
 export type SurfaceLayerOf = (s: SurfaceStyle, x: number, z: number) => number;
-/** Layers of a cell and of its four neighbours (+x, -x, +z, -z). */
-export type SurfaceLayers = { own: number; nb: [number, number, number, number] };
+/** No neighbour to blend into (not the same style at the same height). */
+export const SURFACE_NONE = 255;
+/** On a fill, its own layer is the x arm's look plus this (its z arm's look is in `nb`). */
+export const SURFACE_FILL = 128;
+/**
+ * Layers of a cell, of its four neighbours (+x, -x, +z, -z) and of its four diagonal ones (+x+z, -x+z, +x-z, -x-z);
+ * `SURFACE_NONE` for one that isn't the same style at the same height. A fill (`fill`): `own` is its x arm's look and
+ * every `nb` its z arm's; it shades from one to the other across its corner.
+ */
+export type SurfaceLayers = { own: number; nb: [number, number, number, number]; dg: [number, number, number, number]; fill?: boolean };
 const NB: readonly XZ[] = [
   [1, 0],
   [-1, 0],
   [0, 1],
   [0, -1],
 ];
+const DG: readonly XZ[] = [
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+  [-1, -1],
+];
 
-/** The layers a surface cell's top shows: its variant's, and each same-style neighbour's (others: its own). */
+/** The layers a surface cell's top shows: its variant's, and each same-style neighbour's (edge and diagonal). */
 export function cellLayers(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, layerOf: SurfaceLayerOf): SurfaceLayers {
   const own = layerOf(s, x, z);
   const lv = c.level(x, z);
-  const nb = NB.map(([dx, dz]) => (c.style(x + dx, z + dz)?.id === s.id && c.level(x + dx, z + dz) === lv ? layerOf(s, x + dx, z + dz) : own));
-  return { own, nb: nb as SurfaceLayers['nb'] };
+  const of = ([dx, dz]: XZ) => (c.style(x + dx, z + dz)?.id === s.id && c.level(x + dx, z + dz) === lv ? layerOf(s, x + dx, z + dz) : SURFACE_NONE);
+  return { own, nb: NB.map(of) as SurfaceLayers['nb'], dg: DG.map(of) as SurfaceLayers['dg'] };
 }
 
 /** Adds a fan to a surface geo, facing up. `k` 0…255 tint (the fog). */
@@ -276,8 +292,9 @@ export function pushSurfaceFan(g: SurfaceGeo, s: SurfaceStyle, f: Fan, y: number
   for (const [x, z] of [f.o, ...f.rim]) {
     g.pos.push(x, y, z);
     g.uv.push(...uv(x, z));
-    g.uv1.push(l.own, k / 255);
+    g.uv1.push(l.fill ? l.own + SURFACE_FILL : l.own, k / 255);
     g.col.push(l.nb[0], l.nb[1], l.nb[2], l.nb[3]);
+    g.dg.push(l.dg[0], l.dg[1], l.dg[2], l.dg[3]);
   }
   for (let j = 1; j < f.rim.length; j++) {
     const [ax, az] = f.rim[j - 1];
@@ -379,14 +396,24 @@ export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number,
   });
 }
 
-/** A surface geo as a mesh (drawn with `surfaceMaterial` of its type). */
-export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo): pc.Mesh {
+/** The vertex stream a tinted surface (`surfaceMaterial(…, { tint: true })`) reads its rgb from. */
+export const SURFACE_TINT_SEMANTIC = pc.SEMANTIC_ATTR11;
+/** The vertex stream of the four diagonal neighbours' layers (`SurfaceGeo.dg`). */
+export const SURFACE_DIAG_SEMANTIC = pc.SEMANTIC_ATTR10;
+
+/**
+ * A surface geo as a mesh (drawn with `surfaceMaterial` of its type). `tint`: an rgb per vertex (0..1, three numbers
+ * a vertex) the texture is multiplied by, for a material made with `{ tint: true }` (#919's lawn colours).
+ */
+export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo, tint?: ArrayLike<number>): pc.Mesh {
   const m = new pc.Mesh(device);
   m.setPositions(g.pos);
   m.setNormals(g.pos.map((_, i) => (i % 3 === 1 ? 1 : 0)));
   m.setUvs(0, g.uv);
   m.setUvs(1, g.uv1);
   m.setColors32(g.col);
+  m.setVertexStream(SURFACE_DIAG_SEMANTIC, g.dg, 4);
+  if (tint) m.setVertexStream(SURFACE_TINT_SEMANTIC, Array.from(tint), 3);
   m.setIndices(g.idx);
   m.update(pc.PRIMITIVE_TRIANGLES);
   return m;
@@ -422,11 +449,23 @@ export class SurfaceBuild {
   /** cells added (tests and the perf notes read it) */
   cells = 0;
 
+  /** the array layers this build drew, by type (the chunk holds them while it shows: `holdSurfaceLayers`) */
+  readonly held: SurfaceHeld = new Map();
+  private layerOf: SurfaceLayerOf;
+
   constructor(
     private c: SurfaceCells,
     /** which array layer a cell shows (the game's: its variant in the type's texture array; tests pass their own) */
-    private layerOf: SurfaceLayerOf = surfaceLayer,
-  ) {}
+    layerOf: SurfaceLayerOf = surfaceLayer,
+  ) {
+    this.layerOf = (s, x, z) => {
+      const l = layerOf(s, x, z);
+      let set = this.held.get(s.type);
+      if (!set) this.held.set(s.type, (set = new Set()));
+      set.add(l);
+      return l;
+    };
+  }
 
   /** Is there anything of a surface on this cell (its own, or a fill from a neighbour)? */
   touches(x: number, z: number): boolean {
@@ -449,9 +488,10 @@ export class SurfaceBuild {
       this.fan(s, cs.top.fan, base + SURFACE_LIFT[s.type], k, cellLayers(this.c, s, x, z, this.layerOf), layoutUv(this.c, s, x, z, this.patches));
     }
     for (const f of cs.fills) {
-      // a fill lies as the surface cell it reaches out of (across its x side)
+      // a fill lies as the surface cell it reaches out of across its x side, and shades into its z arm's look
       const ox = f.fan.o[0] > x + 0.5 ? x + 1 : x - 1;
-      this.fan(f.style, f.fan, base + SURFACE_LIFT[f.style.type] - 0.001, k, fillLayers(f.style, ox, z, this.layerOf), layoutUv(this.c, f.style, ox, z, this.patches));
+      const oz = f.fan.o[1] > z + 0.5 ? z + 1 : z - 1;
+      this.fan(f.style, f.fan, base + SURFACE_LIFT[f.style.type] - 0.001, k, fillLayers(this.c, f.style, x, z, ox, oz, this.layerOf), layoutUv(this.c, f.style, ox, z, this.patches));
     }
     for (const e of cs.edges) this.edgeOf(e, base, solid, dress, dens, x, z);
     if (cs.top && dress && dens > 0) this.joints(cs.top.style, x, z, base + SURFACE_LIFT[cs.top.style.type], dress, dens);
@@ -575,15 +615,26 @@ export class SurfaceBuild {
   }
 }
 
-/** A fill shows the look of the surface cell it reaches out of (ox, oz), with no edge blend of its own. */
-export function fillLayers(s: SurfaceStyle, ox: number, oz: number, layerOf: SurfaceLayerOf): SurfaceLayers {
-  const own = layerOf(s, ox, oz);
-  return { own, nb: [own, own, own, own] };
+/**
+ * A fill in open cell (x, z), in the inner corner of its arms (ox, z) and (x, oz): it shows the x arm's look along
+ * the x arm and the z arm's along the z arm, shading between them across the corner, so an L-bend has no tone break.
+ * An arm of another style of the same type lends its own look.
+ */
+export function fillLayers(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, ox: number, oz: number, layerOf: SurfaceLayerOf): SurfaceLayers {
+  const arm = (ax: number, az: number) => {
+    const a = c.style(ax, az);
+    return layerOf(a && a.type === s.type ? a : s, ax, az);
+  };
+  const own = arm(ox, z);
+  const zl = arm(x, oz);
+  return { own, nb: [zl, zl, zl, zl], dg: [SURFACE_NONE, SURFACE_NONE, SURFACE_NONE, SURFACE_NONE], fill: true };
 }
 
 // ───────────── textures and joints ─────────────
 
-const FILES = import.meta.glob('../../assets/raw/textures/ground/*/*.{png,webp,jpg}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// the looks and normal maps the game draws; klad's height maps (`height.png`, `<n>-height.png`) are only the
+// normal maps' source and never ship
+const FILES = import.meta.glob(['../../assets/raw/textures/ground/*/*.{png,webp,jpg}', '!**/*height.png'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const JOINTS = import.meta.glob('../../assets/raw/textures/ground/*/joints.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const tail = (p: string) => p.replace(/\\/g, '/').split('/').slice(-2).join('/');
 const FILE_BY_TAIL = new Map(Object.entries(FILES).map(([p, url]) => [tail(p), url]));
@@ -638,20 +689,42 @@ function jointsIn(s: SurfaceStyle, x: number, z: number): XZ[] {
  * Laid ground's textures (#922's plan): one colour texture array per type, each layer one look of one style, so a
  * chunk draws one mesh per type however many styles it shows. Paving colour is 512², the rest 256² (an array's layers
  * share a size). Styles with relief (`normals`) also get a layer in the type's normal array (paving 256², the rest
- * 128², linear), made the first time a relief style is used; a table per type maps each colour layer to its normal
- * layer and strength (`bump`), so no vertex data is added, and styles without relief fetch no normals.
+ * 128², linear); a table per type maps each colour layer to its normal layer and strength (`bump`), so no vertex data
+ * is added, and styles without relief fetch no normals.
  *
- * Layers are given out the first time a cell (or the placement preview) asks for a look; until its PNG is decoded a
- * layer is the style's map colour (a flat normal), so nothing pops in pink or black. An array grows in steps (8, 16,
- * 32, 64 layers) and is rebuilt from the decoded pixels kept on the CPU; a file is never decoded twice. Layers stay
- * reserved once used (no churn while dragging).
+ * Memory: only the looks of styles actually on screen are held. A look takes a layer the first time a cell (or the
+ * placement preview) asks for it; a built chunk holds the layers it drew (`holdSurfaceLayers`) and lets them go when
+ * it is rebuilt or dropped. An array grows `ARRAY_STEP` layers at a time up to its cap (`SURFACE_ARRAY_CAP`; all caps
+ * together stay within `SURFACE_MEMORY_BUDGET`), copying the layers it has on the GPU. When it is full, a new look
+ * takes the layer of the look least lately used that nothing holds; if every layer is held, a style shows its first
+ * look on every square, and past that the type's first layer. Each layer is uploaded on its own (texSubImage3D), a
+ * flat map colour until its PNG is decoded, and its decoded pixels are let go once they are on the GPU.
  */
 const COLOUR_SIZE: Record<SurfaceType, number> = { paving: 512, sand: 256, soil: 256, grass: 256 };
 const NORMAL_SIZE: Record<SurfaceType, number> = { paving: 256, sand: 128, soil: 128, grass: 128 };
-const ARRAY_STEPS = [8, 16, 32, 64];
+/** Most layers each array may hold (paving: 28 looks, about 9 styles of 3 looks on screen at once). */
+export const SURFACE_ARRAY_CAP: { colour: Record<SurfaceType, number>; normal: Record<SurfaceType, number> } = {
+  colour: { paving: 28, sand: 8, soil: 8, grass: 8 },
+  normal: { paving: 16, sand: 8, soil: 8, grass: 8 },
+};
+/** What every ground texture array together may take on the GPU, at most. */
+export const SURFACE_MEMORY_BUDGET = 56 * 1024 * 1024;
+const ARRAY_STEP = 4;
+/** The shader's colour → normal table size (no cap is above it). */
 const ARRAY_MAX = 64;
+/** A layer used this lately is never given to another look (a chunk being built may not have held it yet). */
+const HOLD_MS = 10_000;
 /** a normal map's "straight up" (0, 0, 1), as stored: rgb 128, 128, 255 */
 const FLAT_NORMAL: Rgb = [128, 128, 255];
+
+/** GPU bytes of an array of `layers` RGBA8 layers of `size`², with mips. */
+const arrayBytes = (size: number, layers: number) => Math.ceil(size * size * 4 * layers * (4 / 3));
+/** The most every ground array together can take, with each at its cap. */
+export function surfaceMemoryWorstCase(): number {
+  let n = 0;
+  for (const t of Object.keys(COLOUR_SIZE) as SurfaceType[]) n += arrayBytes(COLOUR_SIZE[t], SURFACE_ARRAY_CAP.colour[t]) + arrayBytes(NORMAL_SIZE[t], SURFACE_ARRAY_CAP.normal[t]);
+  return n;
+}
 
 /** Square edges: the blend into a neighbour's look is ±EDGE_BAND metres, its line wandering with the stones' brightness. */
 const EDGE_BAND = 0.1;
@@ -659,23 +732,23 @@ const EDGE_WOBBLE = 0.35;
 /** `bump` 0.35 (the usual) leaves the painted slopes as they are; 0.5 a little stronger, 0.3 a little softer. */
 const BUMP_SCALE = 1 / 0.35;
 
+let clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Tests: the clock layers are aged by (ms). */
+export function setSurfaceClock(f: () => number) {
+  clock = f;
+}
+
 /** a colour as `#rrggbb` (from the palette or the catalogue) or as rgb bytes */
 type Rgb = string | readonly [number, number, number];
-const flats = new Map<string, Uint8Array>();
-/** A layer of one colour: a look's stand-in until its PNG is decoded. */
+/** A layer of one colour: a look's stand-in until its PNG is decoded (made when uploaded, not kept). */
 function flat(c: Rgb, size: number): Uint8Array {
-  const key = `${c}|${size}`;
-  let a = flats.get(key);
-  if (!a) {
-    const v = typeof c === 'string' ? parseInt(c.slice(1, 7), 16) : (c[0] << 16) | (c[1] << 8) | c[2];
-    a = new Uint8Array(size * size * 4);
-    for (let i = 0; i < a.length; i += 4) {
-      a[i] = (v >> 16) & 255;
-      a[i + 1] = (v >> 8) & 255;
-      a[i + 2] = v & 255;
-      a[i + 3] = 255;
-    }
-    flats.set(key, a);
+  const v = typeof c === 'string' ? parseInt(c.slice(1, 7), 16) : (c[0] << 16) | (c[1] << 8) | c[2];
+  const a = new Uint8Array(size * size * 4);
+  for (let i = 0; i < a.length; i += 4) {
+    a[i] = (v >> 16) & 255;
+    a[i + 1] = (v >> 8) & 255;
+    a[i + 2] = v & 255;
+    a[i + 3] = 255;
   }
   return a;
 }
@@ -697,17 +770,49 @@ function decodeLayer(url: string, size: number): Promise<Uint8Array> {
   });
 }
 
-/** One texture array: layers by key, each a file decoded on first use (a flat stand-in until then). */
+/** One look in an array: its file, its stand-in colour, its pixels until uploaded, and who holds it. */
+interface Slot {
+  key: string;
+  url?: string;
+  hex: Rgb;
+  px?: Uint8Array;
+  decoding?: boolean;
+  /** built chunks (and the preview) drawing it */
+  holders: number;
+  /** colour layers using it (normal arrays) */
+  users: number;
+  touched: number;
+}
+
+/** The WebGL 2 calls a per-layer upload needs (PlayCanvas's device and texture internals). */
+interface GlDevice {
+  gl: WebGL2RenderingContext;
+  activeFramebuffer: unknown;
+  setTexture(t: pc.Texture, unit: number): void;
+  activeTexture(unit: number): void;
+  bindTexture(t: pc.Texture): void;
+  setUnpackFlipY(b: boolean): void;
+  setUnpackPremultiplyAlpha(b: boolean): void;
+  setUnpackAlignment(n: number): void;
+}
+const glOf = (device: pc.GraphicsDevice | undefined): GlDevice | undefined => {
+  const d = device as unknown as Partial<GlDevice> | undefined;
+  return d?.gl && typeof d.gl.texSubImage3D === 'function' && typeof d.setTexture === 'function' ? (d as GlDevice) : undefined;
+};
+const glTex = (t: pc.Texture) => (t as unknown as { impl: { _glTexture: WebGLTexture } }).impl._glTexture;
+
+/** One texture array: looks by key, each decoded on first use (a flat stand-in until then), held while drawn. */
 class TexArray {
-  private srcs: { hex: Rgb; px?: Uint8Array }[] = [];
+  private slots: (Slot | undefined)[] = [];
   private byKey = new Map<string, number>();
-  private levels: Uint8Array[] = [];
-  private cap = 0;
   private tex?: pc.Texture;
   private dummy?: pc.Texture;
   private device?: pc.GraphicsDevice;
   private mats = new Set<pc.StandardMaterial>();
+  private dirty = new Set<number>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** a look lost its layer to another (its users let go of what it pointed at) */
+  onEvict?: (i: number) => void;
 
   constructor(
     private name: string,
@@ -717,96 +822,210 @@ class TexArray {
     private param: string,
     /** what unused layers hold */
     private spare: Rgb,
+    readonly cap: number,
   ) {}
 
+  /** Looks holding a layer now. */
   get used() {
-    return this.srcs.length;
+    return this.slots.filter(Boolean).length;
+  }
+  /** Layers on the GPU now. */
+  get layers() {
+    return this.tex ? this.tex.arrayLength : 0;
+  }
+  /** GPU bytes now. */
+  get bytes() {
+    return this.tex ? arrayBytes(this.size, this.tex.arrayLength) : 0;
+  }
+  slot(i: number): Slot | undefined {
+    return this.slots[i];
   }
 
-  /** The layer for `key` (a file at `url`, `hex` until it decodes), given out the first time it is asked for. */
+  /** The layer for `key` (a file at `url`, `hex` until it decodes): its own, a free one, or one nothing holds; -1 if none. */
   layer(key: string, url: string | undefined, hex: Rgb): number {
+    const now = clock();
     const have = this.byKey.get(key);
-    if (have !== undefined) return have;
-    if (this.srcs.length >= ARRAY_MAX) return -1;
-    const i = this.srcs.length;
+    if (have !== undefined) {
+      this.slots[have]!.touched = now;
+      return have;
+    }
+    let i = this.slots.findIndex((s) => !s);
+    if (i < 0 && this.slots.length < this.cap) i = this.slots.length;
+    if (i < 0) {
+      // full: the look least lately used that nothing holds
+      let best = -1;
+      for (let j = 0; j < this.slots.length; j++) {
+        const s = this.slots[j]!;
+        if (s.holders > 0 || s.users > 0 || now - s.touched < HOLD_MS) continue;
+        if (best < 0 || s.touched < this.slots[best]!.touched) best = j;
+      }
+      if (best < 0) return -1;
+      i = best;
+      this.byKey.delete(this.slots[i]!.key);
+      this.onEvict?.(i);
+    }
+    const slot: Slot = { key, url, hex, holders: 0, users: 0, touched: now };
+    this.slots[i] = slot;
     this.byKey.set(key, i);
-    const src: { hex: Rgb; px?: Uint8Array } = { hex };
-    this.srcs.push(src);
-    if (url && typeof document !== 'undefined')
-      decodeLayer(url, this.size).then(
-        (px) => {
-          src.px = px;
-          this.refresh();
-        },
-        () => {
-          /* the file didn't load: the stand-in stays */
-        },
-      );
-    this.refresh();
+    this.load(i);
     return i;
   }
 
-  /** A material that samples this array (it gets the texture now and whenever the array is rebuilt). */
+  /** Starts decoding a layer's file (once), and sends its stand-in now. */
+  private load(i: number) {
+    const slot = this.slots[i]!;
+    this.dirty.add(i);
+    if (slot.url && !slot.px && !slot.decoding && typeof document !== 'undefined') {
+      slot.decoding = true;
+      decodeLayer(slot.url, this.size).then(
+        (px) => {
+          slot.decoding = false;
+          if (this.slots[i] !== slot) return;
+          slot.px = px;
+          this.dirty.add(i);
+          this.refresh();
+        },
+        () => {
+          // the file didn't load: the stand-in stays
+          slot.decoding = false;
+          slot.url = undefined;
+        },
+      );
+    }
+    this.refresh();
+  }
+
+  /** A built chunk (or the preview) starts (+1) or stops (-1) drawing layer `i`. */
+  hold(i: number, by: 1 | -1) {
+    const s = this.slots[i];
+    if (s) s.holders = Math.max(0, s.holders + by);
+  }
+  /** Colour layers (+1 / -1) using normal layer `i`. */
+  use(i: number, by: 1 | -1) {
+    const s = this.slots[i];
+    if (s) s.users = Math.max(0, s.users + by);
+  }
+
+  /** A material that samples this array (it gets the texture now and whenever the array is replaced). */
   attach(device: pc.GraphicsDevice, m: pc.StandardMaterial) {
-    this.device = device;
+    if (!this.device) {
+      this.device = device;
+      // a lost context comes back with empty textures: send every layer again
+      (device as unknown as { on?: (e: string, f: () => void) => void }).on?.('devicerestored', () => {
+        this.tex = undefined;
+        this.slots.forEach((s, i) => s && this.load(i));
+      });
+    }
     this.mats.add(m);
-    this.apply();
+    this.refresh(true);
   }
 
   /** Uploads soon (files decode one by one; a short wait sends them together). */
-  private refresh() {
-    if (!this.device || this.timer !== undefined) return;
+  private refresh(now = false) {
+    if (!this.device) return;
+    if (now) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      this.flush();
+      return;
+    }
+    if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      this.apply();
+      this.flush();
     }, 40);
   }
 
-  private apply() {
+  private bind(t: pc.Texture) {
+    for (const m of this.mats) m.setParameter(this.param, t);
+  }
+
+  private flush() {
     const device = this.device;
     if (!device) return;
-    if (!this.srcs.length) {
+    const need = this.slots.length;
+    if (!need) {
       // nothing in use yet: a 1×1 stand-in, so an array is only made when a layer is wanted
-      this.dummy ??= new pc.Texture(device, {
-        name: `${this.name}-none`,
-        width: 1,
-        height: 1,
-        arrayLength: 1,
-        format: pc.PIXELFORMAT_RGBA8,
-        mipmaps: false,
-        levels: [[flat(this.spare, 1)]],
-      });
-      for (const m of this.mats) m.setParameter(this.param, this.dummy);
+      this.dummy ??= new pc.Texture(device, { name: `${this.name}-none`, width: 1, height: 1, arrayLength: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, levels: [[flat(this.spare, 1)]] });
+      this.bind(this.dummy);
       return;
     }
-    const need = this.srcs.length;
-    if (!this.tex || need > this.cap) {
-      this.cap = ARRAY_STEPS.find((n) => n >= need) ?? ARRAY_MAX;
-      this.levels = [];
-      this.tex?.destroy();
-      this.tex = undefined;
+    const gl = glOf(device);
+    if (!gl) return this.flushWhole(device, need);
+    if (!this.tex || this.tex.arrayLength < need) this.grow(device, gl, Math.min(this.cap, Math.ceil(need / ARRAY_STEP) * ARRAY_STEP));
+    if (!this.dirty.size) return;
+    const g = gl.gl;
+    gl.setTexture(this.tex!, 0);
+    gl.activeTexture(0);
+    gl.bindTexture(this.tex!);
+    gl.setUnpackFlipY(false);
+    gl.setUnpackPremultiplyAlpha(false);
+    gl.setUnpackAlignment(1);
+    for (const i of this.dirty) {
+      const s = this.slots[i];
+      if (!s) continue;
+      g.texSubImage3D(g.TEXTURE_2D_ARRAY, 0, 0, 0, i, this.size, this.size, 1, g.RGBA, g.UNSIGNED_BYTE, s.px ?? flat(s.hex, this.size));
+      // on the GPU now: the decoded copy goes (a layer sent again is decoded again)
+      s.px = undefined;
     }
-    for (let i = 0; i < this.cap; i++) this.levels[i] = this.srcs[i] ? (this.srcs[i].px ?? flat(this.srcs[i].hex, this.size)) : flat(this.spare, this.size);
-    if (!this.tex) {
-      this.tex = new pc.Texture(device, {
-        name: this.name,
-        width: this.size,
-        height: this.size,
-        arrayLength: this.cap,
-        format: this.srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8,
-        mipmaps: true,
-        anisotropy: 8,
-        addressU: pc.ADDRESS_REPEAT,
-        addressV: pc.ADDRESS_REPEAT,
-        minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
-        magFilter: pc.FILTER_LINEAR,
-        levels: [this.levels],
-      });
-    } else this.tex.upload();
-    for (const m of this.mats) m.setParameter(this.param, this.tex);
+    this.dirty.clear();
+    g.generateMipmap(g.TEXTURE_2D_ARRAY);
+  }
+
+  /** A bigger array: the layers already on the GPU are copied across, the rest sent as they come. */
+  private grow(device: pc.GraphicsDevice, gl: GlDevice, layers: number) {
+    const old = this.tex;
+    const tex = new pc.Texture(device, {
+      name: this.name,
+      width: this.size,
+      height: this.size,
+      arrayLength: layers,
+      format: this.srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8,
+      mipmaps: true,
+      anisotropy: 8,
+      addressU: pc.ADDRESS_REPEAT,
+      addressV: pc.ADDRESS_REPEAT,
+      minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR,
+      magFilter: pc.FILTER_LINEAR,
+    });
+    gl.setTexture(tex, 0); // makes its storage
+    if (old) {
+      const g = gl.gl;
+      gl.activeTexture(0);
+      gl.bindTexture(tex);
+      const fb = g.createFramebuffer();
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, fb);
+      for (let i = 0; i < old.arrayLength; i++) {
+        if (!this.slots[i] || this.dirty.has(i)) continue;
+        g.framebufferTextureLayer(g.READ_FRAMEBUFFER, g.COLOR_ATTACHMENT0, glTex(old), 0, i);
+        g.copyTexSubImage3D(g.TEXTURE_2D_ARRAY, 0, 0, 0, i, 0, 0, this.size, this.size);
+      }
+      g.bindFramebuffer(g.READ_FRAMEBUFFER, (gl.activeFramebuffer as WebGLFramebuffer | null) ?? null);
+      g.deleteFramebuffer(fb);
+      old.destroy();
+    } else this.slots.forEach((s, i) => s && this.dirty.add(i));
+    this.tex = tex;
+    this.bind(tex);
+  }
+
+  /** Without WebGL 2 (never in the game): the whole array from CPU copies, kept. */
+  private flushWhole(device: pc.GraphicsDevice, need: number) {
+    const cap = Math.min(this.cap, Math.ceil(need / ARRAY_STEP) * ARRAY_STEP);
+    const levels = Array.from({ length: cap }, (_, i) => {
+      const s = this.slots[i];
+      return s ? (s.px ?? flat(s.hex, this.size)) : flat(this.spare, this.size);
+    });
+    if (!this.tex || this.tex.arrayLength !== cap) {
+      this.tex?.destroy();
+      this.tex = new pc.Texture(device, { name: this.name, width: this.size, height: this.size, arrayLength: cap, format: this.srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8, mipmaps: true, addressU: pc.ADDRESS_REPEAT, addressV: pc.ADDRESS_REPEAT, minFilter: pc.FILTER_LINEAR_MIPMAP_LINEAR, magFilter: pc.FILTER_LINEAR, levels: [levels] });
+    } else {
+      (this.tex as unknown as { _levels: Uint8Array[][] })._levels = [levels];
+      this.tex.upload();
+    }
+    this.dirty.clear();
+    this.bind(this.tex);
   }
 }
-
 
 /** The URL of the normal map a style's look `variant` uses (`normals[variant % n]`), if the style has relief. */
 export function styleNormalUrl(s: SurfaceStyle, variant: number): string | undefined {
@@ -823,24 +1042,36 @@ class SurfaceArrays {
   private mats = new Set<pc.StandardMaterial>();
 
   constructor(readonly type: SurfaceType) {
-    this.colour = new TexArray(`ground-${type}`, COLOUR_SIZE[type], true, 'gs_array', PALETTE.laid.fallback[type]);
-    this.normal = new TexArray(`ground-${type}-normal`, NORMAL_SIZE[type], false, 'gs_nrm', FLAT_NORMAL);
+    this.colour = new TexArray(`ground-${type}`, COLOUR_SIZE[type], true, 'gs_array', PALETTE.laid.fallback[type], SURFACE_ARRAY_CAP.colour[type]);
+    this.normal = new TexArray(`ground-${type}-normal`, NORMAL_SIZE[type], false, 'gs_nrm', FLAT_NORMAL, SURFACE_ARRAY_CAP.normal[type]);
+    // a colour layer given to another look lets go of its normal layer
+    this.colour.onEvict = (i) => {
+      if (this.table[i] >= 0) this.normal.use(Math.floor(this.table[i]), -1);
+      this.table[i] = -1;
+      this.sendTable();
+    };
+  }
+
+  private sendTable() {
+    for (const m of this.mats) m.setParameter('gs_nmap[0]', this.table);
   }
 
   /** The colour layer of a style's look `variant` (with its normal layer, for a style with relief). */
   layer(s: SurfaceStyle, variant: number): number {
-    const i = this.colour.layer(`${s.id}#${variant}`, styleTextureUrls(s)[variant], styleColour(s));
-    if (i < 0) {
-      // full (64 looks of one type in use at once): the style's first look if it has one, else the first layer
-      const first = this.colour.layer(`${s.id}#0`, undefined, styleColour(s));
-      return first < 0 ? 0 : first;
+    let i = this.colour.layer(`${s.id}#${variant}`, styleTextureUrls(s)[variant], styleColour(s));
+    if (i < 0 && variant > 0) {
+      // full of looks in use: the style's first look on every square
+      i = this.colour.layer(`${s.id}#0`, styleTextureUrls(s)[0], styleColour(s));
+      variant = 0;
     }
+    if (i < 0) return 0; // more styles on screen than layers: the type's first layer
     const nUrl = styleNormalUrl(s, variant);
     if (nUrl && this.table[i] < 0) {
       const n = this.normal.layer(nUrl, nUrl, FLAT_NORMAL);
       if (n >= 0) {
+        this.normal.use(n, 1);
         this.table[i] = n + Math.min(0.99, Math.max(0.01, s.bump ?? DEFAULT_BUMP));
-        for (const m of this.mats) m.setParameter('gs_nmap[0]', this.table);
+        this.sendTable();
       }
     }
     return i;
@@ -861,26 +1092,59 @@ const arrayOf = (type: SurfaceType) => {
   return a;
 };
 
+/** The files the game bundles for ground (tests check no height map ships). */
+export const SURFACE_FILES: readonly string[] = Object.keys(FILES).map(tail);
+
 /** The layer a style shows on a cell: its look there (`variantAt`, data/ground) in the type's array. */
 export function surfaceLayer(s: SurfaceStyle, x: number, z: number): number {
   const n = Math.max(1, Math.min(s.textures.length, styleTextureUrls(s).length));
   return arrayOf(s.type).layer(s, variantAt(s as GroundStyle, x, z) % n);
 }
 
-/** Layers in use per type, colour and normal (the perf notes read it). */
-export function surfaceLayersUsed(): Record<string, { colour: number; normal: number }> {
-  return Object.fromEntries([...ARRAYS].map(([t, a]) => [t, { colour: a.colour.used, normal: a.normal.used }]));
+/** Layers a mesh draws, by type (what a holder holds). */
+export type SurfaceHeld = Map<SurfaceType, Set<number>>;
+const HELD = new Map<string, SurfaceHeld>();
+
+/**
+ * `holder` (a built chunk, the preview) now draws `layers` (undefined: nothing; it was dropped). Layers nobody holds
+ * may go to other looks once they haven't been asked for in a while.
+ */
+export function holdSurfaceLayers(holder: string, layers: SurfaceHeld | undefined) {
+  const before = HELD.get(holder);
+  for (const [t, set] of layers ?? []) for (const i of set) arrayOf(t).colour.hold(i, 1);
+  for (const [t, set] of before ?? []) for (const i of set) arrayOf(t).colour.hold(i, -1);
+  if (layers?.size) HELD.set(holder, layers);
+  else HELD.delete(holder);
+}
+
+/** Layers in use per type, colour and normal, and the GPU bytes now (the perf notes read it). */
+export function surfaceLayersUsed(): Record<string, { colour: number; normal: number; bytes: number }> {
+  return Object.fromEntries([...ARRAYS].map(([t, a]) => [t, { colour: a.colour.used, normal: a.normal.used, bytes: a.colour.bytes + a.normal.bytes }]));
+}
+
+/** Tests: whether a look holds a layer now, and nothing held. */
+export function surfaceLookLayer(s: SurfaceStyle, variant: number): number | undefined {
+  const a = ARRAYS.get(s.type)?.colour;
+  if (!a) return undefined;
+  for (let i = 0; i < a.cap; i++) if (a.slot(i)?.key === `${s.id}#${variant}`) return i;
+  return undefined;
 }
 
 /**
- * The look of a type's surface. Colour: the cell's look from the array, blended over ±EDGE_BAND into a same-style
- * neighbour's look at each square edge (so a change of look never cuts a stone along the square line; the blend's
- * line wanders with the stones' brightness), times the tint. Only pixels in that band fetch a second look (a third
- * near a corner). The weights are kept for the normal, which blends the same way and is fetched only for looks with
- * relief (the tangent frame is fixed: u along +X, v along +Z).
+ * The look of a type's surface. Colour: the cell's look from the array. Within ±EDGE_BAND of a square edge it blends
+ * into a same-style neighbour's look (so a change of look never cuts a stone along the square line; the blend's line
+ * wanders with the stones' brightness), and near a corner it blends the four squares round that corner: first along x
+ * in the cell's own row and in the row across the z edge, then between the two rows. Every square round a corner
+ * works out the same four values the same way, so a 2×2 patch has no step at its middle corner. An edge neighbour
+ * that isn't there (not the same style at the same height) stands in as the cell's own look (so an open side never
+ * blends), a missing diagonal one as the mean of the two edge neighbours. Interior pixels fetch one look, edge pixels
+ * two, corner pixels up to four. A fill (inner corner or diagonal waist) shades from its x arm's look to its z arm's
+ * across the corner. The normal blends with the same weights and is fetched only for looks with relief (the tangent
+ * frame is fixed: u along +X, v along +Z). Times the tint (uv1.y; and the vertex rgb on a tinted material).
  *
- * uv0: world UV; uv1: (layer, tint); vertex colour: the neighbours' layers (+x, -x, +z, -z). The engine passes uv0 and
- * uv1 to the shader because of two white 1×1 maps (AO and gloss) that change nothing else.
+ * uv0: world UV; uv1: (layer, +128 on a fill; tint); vertex colour: the edge neighbours' layers (+x, -x, +z, -z);
+ * vertex_gsDiag: the diagonal ones' (+x+z, -x+z, +x-z, -x-z); 255: none. The engine passes uv0 and uv1 to the shader
+ * because of two white 1×1 maps (AO and gloss) that change nothing else.
  */
 const SURFACE_DIFFUSE_PS = /* glsl */ `
 uniform highp sampler2DArray gs_array;
@@ -889,48 +1153,136 @@ const vec3 GS_LUM = vec3(0.3, 0.55, 0.15);
 vec2 gsUv;
 vec2 gsGx;
 vec2 gsGy;
-float gsOwn;
-float gsOx;
-float gsOz;
-float gsWx;
+// the four looks round the corner the pixel is nearest: own, x side, z side, diagonal (-1: not there)
+vec4 gsL;
+// 0 one look, 1 a blend (gsWx0 in the own row, gsWx1 in the z row, gsWz between the rows), 2 a fill (gsWz)
+float gsMode;
+float gsWx0;
+float gsWx1;
 float gsWz;
-float gsSide(vec3 a, float other, float d, inout vec3 b) {
-	if (other == gsOwn || d > gs_edge.x * 2.0) return 0.0;
-	b = textureGrad(gs_array, vec3(gsUv, other), gsGx, gsGy).rgb;
-	float wob = clamp(gs_edge.y * (dot(b, GS_LUM) - dot(a, GS_LUM)), -gs_edge.x, gs_edge.x);
+vec3 gsTex(float l) {
+	return textureGrad(gs_array, vec3(gsUv, l), gsGx, gsGy).rgb;
+}
+// the weight toward q, from p's side, d metres from the edge (antisymmetric: a half on the edge from either side)
+float gsW(vec3 p, vec3 q, float d) {
+	float wob = clamp(gs_edge.y * (dot(q, GS_LUM) - dot(p, GS_LUM)), -gs_edge.x, gs_edge.x);
 	return smoothstep(-gs_edge.x, gs_edge.x, wob - d);
+}
+// the four values round a corner, the missing ones filled in
+void gsFill(vec3 a, inout vec3 b, inout vec3 c, inout vec3 d) {
+	bool hb = gsL.y >= 0.0;
+	bool hc = gsL.z >= 0.0;
+	bool hd = gsL.w >= 0.0;
+	if (!hd) d = hb && hc ? (b + c) * 0.5 : hb ? b : hc ? c : a;
+	if (!hb) b = a;
+	if (!hc) c = a;
+}
+vec3 gsMix(vec3 a, vec3 b, vec3 c, vec3 d) {
+	return mix(mix(a, b, gsWx0), mix(c, d, gsWx1), gsWz);
 }
 void getAlbedo() {
 	gsUv = vUv0;
 	gsGx = dFdx(gsUv);
 	gsGy = dFdy(gsUv);
-	gsOwn = floor(vUv1.x + 0.5);
-	vec3 a = textureGrad(gs_array, vec3(gsUv, gsOwn), gsGx, gsGy).rgb;
+	float own = floor(vUv1.x + 0.5);
 	vec4 nb = floor(vVertexColor * 255.0 + 0.5);
 	vec2 f = fract(vPositionW.xz);
-	gsOx = f.x > 0.5 ? nb.x : nb.y;
-	gsOz = f.y > 0.5 ? nb.z : nb.w;
-	vec3 bx = a;
-	vec3 bz = a;
-	gsWx = gsSide(a, gsOx, min(f.x, 1.0 - f.x), bx);
-	gsWz = gsSide(a, gsOz, min(f.y, 1.0 - f.y), bz);
-	dAlbedo = mix(mix(a, bx, gsWx), bz, gsWz) * vUv1.y;
+	float dx = min(f.x, 1.0 - f.x);
+	float dz = min(f.y, 1.0 - f.y);
+	gsMode = 0.0;
+	gsWx0 = 0.0;
+	gsWx1 = 0.0;
+	gsWz = 0.0;
+	if (own > FILL_HALF) {
+		// a fill: the x arm's look along the x arm, the z arm's along the z arm
+		gsL = vec4(own - FILL_AT, nb.z, -1.0, -1.0);
+		vec3 ax = gsTex(gsL.x);
+		gsMode = 2.0;
+		gsWz = gsL.y == gsL.x ? 0.0 : smoothstep(0.0, 1.0, dx / max(dx + dz, 1e-4));
+		dAlbedo = (gsWz > 0.0 ? mix(ax, gsTex(gsL.y), gsWz) : ax) * vUv1.y GS_TINT;
+		return;
+	}
+	gsL = vec4(own, -1.0, -1.0, -1.0);
+	vec3 a = gsTex(own);
+	float band2 = gs_edge.x * 2.0;
+	bool nearX = dx < band2;
+	bool nearZ = dz < band2;
+	if (!nearX && !nearZ) {
+		dAlbedo = a * vUv1.y GS_TINT;
+		return;
+	}
+	float sx = f.x > 0.5 ? 1.0 : 0.0;
+	float sz = f.y > 0.5 ? 1.0 : 0.0;
+	vec4 dg = floor(vGsDiag + 0.5);
+	float lb = nearX ? mix(nb.y, nb.x, sx) : NONE_AT;
+	float lc = nearZ ? mix(nb.w, nb.z, sz) : NONE_AT;
+	float ld = nearX && nearZ ? mix(mix(dg.w, dg.z, sx), mix(dg.y, dg.x, sx), sz) : NONE_AT;
+	gsL.y = lb > NONE_HALF ? -1.0 : lb;
+	gsL.z = lc > NONE_HALF ? -1.0 : lc;
+	gsL.w = ld > NONE_HALF ? -1.0 : ld;
+	if (gsL.y < 0.0 && gsL.z < 0.0 && gsL.w < 0.0) {
+		dAlbedo = a * vUv1.y GS_TINT;
+		return;
+	}
+	vec3 b = gsL.y < 0.0 || gsL.y == own ? a : gsTex(gsL.y);
+	vec3 c = gsL.z < 0.0 || gsL.z == own ? a : gsL.z == gsL.y ? b : gsTex(gsL.z);
+	vec3 d = gsL.w < 0.0 || gsL.w == own ? a : gsL.w == gsL.y ? b : gsL.w == gsL.z ? c : gsTex(gsL.w);
+	gsFill(a, b, c, d);
+	gsMode = 1.0;
+	gsWx0 = nearX ? gsW(a, b, dx) : 0.0;
+	gsWx1 = nearX ? gsW(c, d, dx) : 0.0;
+	gsWz = nearZ ? gsW(mix(a, b, gsWx0), mix(c, d, gsWx1), dz) : 0.0;
+	dAlbedo = gsMix(a, b, c, d) * vUv1.y GS_TINT;
 }
+`
+  .replaceAll('FILL_HALF', (SURFACE_FILL - 0.5).toFixed(1))
+  .replaceAll('FILL_AT', SURFACE_FILL.toFixed(1))
+  .replaceAll('NONE_HALF', (SURFACE_NONE - 0.5).toFixed(1))
+  .replaceAll('NONE_AT', SURFACE_NONE.toFixed(1));
+
+/** Every surface's own vertex data (the diagonal layers), and a tinted surface's rgb, passed to the fragment. */
+const SURFACE_DECL_VS = /* glsl */ `
+attribute vec4 vertex_gsDiag;
+varying vec4 vGsDiag;
+`;
+const SURFACE_MAIN_END_VS = /* glsl */ `
+	vGsDiag = vertex_gsDiag;
+`;
+const SURFACE_DECL_PS = /* glsl */ `
+varying vec4 vGsDiag;
+`;
+const TINT_DECL_VS = /* glsl */ `
+attribute vec3 vertex_gsTint;
+varying vec3 vGsTint;
+`;
+const TINT_MAIN_END_VS = /* glsl */ `
+	vGsTint = vertex_gsTint;
+`;
+const TINT_DECL_PS = /* glsl */ `
+varying vec3 vGsTint;
 `;
 
 const SURFACE_NORMAL_PS = /* glsl */ `
 uniform highp sampler2DArray gs_nrm;
 uniform float gs_nmap[${ARRAY_MAX}];
 vec3 gsNormal(float layer) {
+	if (layer < 0.0) return vec3(0.0, 0.0, 1.0);
 	float v = gs_nmap[int(layer)];
 	if (v < 0.0) return vec3(0.0, 0.0, 1.0);
 	vec3 n = textureGrad(gs_nrm, vec3(gsUv, floor(v)), gsGx, gsGy).xyz * 2.0 - 1.0;
 	return vec3(n.xy * fract(v) * ${BUMP_SCALE.toFixed(4)}, n.z);
 }
 void getNormal() {
-	vec3 n = gsNormal(gsOwn);
-	if (gsWx > 0.0) n = mix(n, gsNormal(gsOx), gsWx);
-	if (gsWz > 0.0) n = mix(n, gsNormal(gsOz), gsWz);
+	vec3 n = gsNormal(gsL.x);
+	if (gsMode > 1.5) {
+		if (gsWz > 0.0) n = mix(n, gsNormal(gsL.y), gsWz);
+	} else if (gsMode > 0.5) {
+		vec3 b = gsL.y < 0.0 ? n : gsNormal(gsL.y);
+		vec3 c = gsL.z < 0.0 ? n : gsNormal(gsL.z);
+		vec3 d = gsL.w < 0.0 ? n : gsNormal(gsL.w);
+		gsFill(n, b, c, d);
+		n = gsMix(n, b, c, d);
+	}
 	dNormalW = normalize(vec3(n.x, n.z, n.y));
 }
 `;
@@ -941,9 +1293,13 @@ const whiteTex = (device: pc.GraphicsDevice) =>
 
 const materials = new Map<string, pc.StandardMaterial>();
 
-/** A type's surface material (shared by every chunk). `opacity` < 1 makes a see-through copy (the placement preview). */
-export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, opacity = 1): pc.StandardMaterial {
-  const key = `${type}|${opacity}`;
+/**
+ * A type's surface material (shared by every chunk). `opacity` < 1 makes a see-through copy (the placement preview).
+ * `{ tint: true }`: the texture is also multiplied by an rgb per vertex (`surfaceMesh(…, tint)`), for ground whose
+ * colour changes from point to point (the lawn's turf colours, #919); the scalar tint in uv1 still applies.
+ */
+export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, opacity = 1, opts: { tint?: boolean } = {}): pc.StandardMaterial {
+  const key = `${type}|${opacity}|${opts.tint ? 'tint' : ''}`;
   const have = materials.get(key);
   if (have) return have;
   const m = new pc.StandardMaterial();
@@ -966,8 +1322,16 @@ export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, op
     m.emissive = new pc.Color(0.1, 0.09, 0.06);
   }
   const chunks = m.getShaderChunks(pc.SHADERLANGUAGE_GLSL);
-  chunks.set('diffusePS', SURFACE_DIFFUSE_PS);
+  chunks.set('diffusePS', SURFACE_DIFFUSE_PS.replaceAll('GS_TINT', opts.tint ? '* vGsTint' : ''));
   chunks.set('normalMapPS', SURFACE_NORMAL_PS);
+  m.setAttribute('vertex_gsDiag', SURFACE_DIAG_SEMANTIC);
+  if (opts.tint) {
+    m.name += '-tint';
+    m.setAttribute('vertex_gsTint', SURFACE_TINT_SEMANTIC);
+  }
+  chunks.set('litUserDeclarationVS', SURFACE_DECL_VS + (opts.tint ? TINT_DECL_VS : ''));
+  chunks.set('litUserMainEndVS', SURFACE_MAIN_END_VS + (opts.tint ? TINT_MAIN_END_VS : ''));
+  chunks.set('litUserDeclarationPS', SURFACE_DECL_PS + (opts.tint ? TINT_DECL_PS : ''));
   m.setParameter('gs_edge', [EDGE_BAND, EDGE_WOBBLE, 0, 0]);
   m.update();
   materials.set(key, m);
