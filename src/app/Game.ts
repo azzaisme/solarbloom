@@ -118,8 +118,8 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, furnitureType, groundTool, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
-import { dragCells, type Cell } from '../core/BuildShape';
+import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
+import { dragCells, rowDirs, type Cell, type DragShape } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
 import { GROUND_STYLES } from '../data/ground';
@@ -4671,7 +4671,7 @@ export class Game {
     this.buildKey = '';
     if (d.tool !== this.hud.currentTool || !this.buildView()) return;
     if (d.cells.length <= 1) return this.botAct();
-    this.commitDrag(d.tool, d.roofId, d.cells);
+    this.commitDrag(d.tool, d.roofId, d.cells, this.fillOn ? 'fill' : 'line');
   }
 
   /**
@@ -4790,13 +4790,14 @@ export class Game {
    * gesture, and a note only if some squares were left out. Remove lifts decorations, pipes and paving, the top
    * thing on each square; a machine is only ever taken down by a single press on it.
    */
-  private commitDrag(tool: Tool, roofId: string, cells: Cell[]) {
+  private commitDrag(tool: Tool, roofId: string, cells: Cell[], shape: DragShape) {
+    const dirs = rowDirs(shape, cells); // which way each square's rows run (#918's tilled soil)
     const dk = decorType(tool);
     let done = 0;
     let left = 0;
     let why: string | undefined;
     const puffs: TileData[] = [];
-    for (const c of cells) {
+    for (const [i, c] of cells.entries()) {
       const t = this.sim.grid.get(roofId, c.x, c.z);
       if (!t) continue;
       const r = this.dragCheck(tool, roofId, c.x, c.z);
@@ -4814,7 +4815,7 @@ export class Game {
             if (ok) this.markLaid(c.x, c.z);
           }
         } else if (laidTool(tool)) {
-          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z);
+          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z, dirs[i]);
           if (ok) {
             this.markLaid(c.x, c.z);
             this.placedNew(tool);
@@ -5380,17 +5381,25 @@ export class Game {
 
   /** #915: ground styles Bloombot has (to spot the ones that open through play). */
   private groundOpen = new Set<string>();
-  /** Marks New every ground style that has just opened. */
+  /** Marks New every ground style that has just opened (kept with this garden's save, not the settings). */
   private groundUnlocks() {
     const opened = GROUND_STYLES.filter((g) => !this.groundOpen.has(g.id) && this.sim.paths.isOpen(g.id));
     if (!opened.length) return;
     for (const g of opened) this.groundOpen.add(g.id);
-    const fresh = this.settings.buildNew ?? [];
-    this.setSetting('buildNew', [...fresh, ...opened.map((g) => groundTool(g.id)).filter((t) => !fresh.includes(t))]);
+    const st = this.sim.state;
+    const fresh = st.groundNew ?? [];
+    st.groundNew = [...fresh, ...opened.map((g) => g.id).filter((id) => !fresh.includes(id))];
   }
 
   /** A piece marked New in the build menu has been placed: it isn't new any more. */
   private placedNew(tool: Tool) {
+    const st = this.sim.state;
+    const style = tool.startsWith('ground:') ? tool.slice('ground:'.length) : undefined;
+    if (style && st.groundNew?.includes(style)) {
+      const left = st.groundNew.filter((id) => id !== style);
+      if (left.length) st.groundNew = left;
+      else delete st.groundNew;
+    }
     const fresh = this.settings.buildNew;
     if (fresh?.includes(tool)) this.setSetting('buildNew', fresh.filter((t) => t !== tool));
   }
