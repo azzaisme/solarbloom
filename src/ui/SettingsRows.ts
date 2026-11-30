@@ -104,12 +104,12 @@ export function settingsRows(tab: SettingsTab, c: RowContext): Row[] {
           key: 'mouseMode',
           // the golden rule: say what the player will see happen, not what the code does
           label: 'Turning the camera with the mouse',
-          hint: 'Hold to look: hold the right mouse button and move the mouse to turn the camera; let go and the mouse pointer is back for the menus. Mouse capture: press a mouse button on the world and the pointer disappears, so the mouse always turns the camera; press Esc to bring the pointer back',
+          hint: 'Just move the mouse: press a mouse button on the world once and the pointer disappears, so the mouse always turns the camera; press Esc to bring the pointer back. Hold to look: hold the right mouse button and move the mouse to turn the camera; let go and the mouse pointer is back for the menus',
           options: [
+            ['capture', 'Just move the mouse'],
             ['hold', 'Hold to look'],
-            ['capture', 'Mouse capture'],
           ],
-          fallback: 'hold',
+          fallback: 'capture',
         },
         { kind: 'check', key: 'invertX', label: 'Invert camera left and right' },
         { kind: 'check', key: 'invertY', label: 'Invert camera up and down' },

@@ -877,7 +877,7 @@ export class Game {
       look: (dx, dy) => this.mouseLook(dx, dy),
       // Third person: a press on the world while the mouse is free captures it (and does nothing else).
       capture: () => this.captureMouse(),
-      // Desktop default: holding the look button (right mouse) captures the mouse just while it is held
+      // 'Hold to look' (a setting): holding the look button (right mouse) captures the mouse just while it is held
       holdLook: (b) => this.holdLook(b),
       // Bloombot: the camera's distance is fixed; the wheel turns what you're building (E19.2).
       // E22.1: in build mode the wheel turns the piece (and the camera's zoom waits); otherwise it zooms.
@@ -2447,12 +2447,13 @@ export class Game {
   }
 
   /**
-   * Player feedback ("the controls on desktop seemed geared for mobile: I had to press Esc to click on menus"): by
-   * default the cursor stays free for the HUD and the mouse is captured only while the look button is held. The older
-   * click-to-capture look is the 'capture' setting (a save that switched mouse look off gets the free cursor too).
+   * How the mouse turns the camera (Settings › Camera). 'capture', the default (owner, 30 Nov 2026): a press on the
+   * world takes the mouse and it turns the camera with nothing held; Esc gives the pointer back. 'hold': the cursor
+   * stays free for the HUD and the mouse is captured only while the look button is held (player feedback: "I had to
+   * press Esc to click on menus"). A save that switched mouse look off keeps the free cursor.
    */
   private mouseMode(): 'hold' | 'capture' {
-    return this.settings.mouseMode === 'capture' && this.settings.mouseLook !== false ? 'capture' : 'hold';
+    return this.settings.mouseMode === 'hold' || this.settings.mouseLook === false ? 'hold' : 'capture';
   }
 
   /** May the mouse be captured now (bloombot's walking view with nothing open on top)? */

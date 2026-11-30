@@ -66,7 +66,7 @@ rebound in Settings → Controls.
 | Backpack (discoveries) | `Tab` | D-pad up |
 | Previous / next tool | `1` / `2` | Bumpers |
 | Zoom, only while placing something (the camera pulls back by itself; in play its distance is fixed) | Mouse wheel, `+` / `-` | Right stick up / down |
-| Turn the view around bloombot | Drag with the right mouse button | Right stick left / right |
+| Turn the view around bloombot | Move the mouse (click the world once to take it, Esc to free it); or hold the right mouse button, a setting | Right stick left / right |
 | Recentre the view | `C` | Right stick click |
 | Overview (and back) | `M`; in the overview, click a woken landmark to travel there | View |
 | Settings / pause | `P` | Menu |

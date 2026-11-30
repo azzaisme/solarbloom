@@ -1,7 +1,8 @@
 // Player feedback: "the controls on desktop seemed geared for mobile: I had to press Esc to click on menus".
-// In bloombot's view on desktop the cursor now stays free by default: a left click on the world acts and never takes the
-// mouse, so a HUD button can be clicked straight after; holding the right mouse button captures the mouse for looking
-// and letting go frees it. The older click-to-capture look is Settings › Accessibility › Mouse look › Always.
+// Owner, 30 Nov 2026: hold to look is a setting, not the default. By default a click on the world takes the mouse and
+// it turns the camera with nothing held (Esc frees it). With Settings › Camera › Hold to look the cursor stays free: a
+// left click on the world acts and never takes the mouse, so a HUD button can be clicked straight after; holding the
+// right mouse button captures the mouse for looking and letting go frees it.
 // Pointer lock itself is spied on (headless Chromium may refuse a real lock). Run after `vite build`.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
@@ -50,10 +51,28 @@ try {
   });
   const lock = () => page.evaluate(() => ({ ...window.__lock, locked: !!document.pointerLockElement }));
 
-  // 1. a left click on the world: acts, never captures
+  // 1. the default: a click on the world takes the mouse, and it turns the view with nothing held; Esc frees it
+  check(await page.evaluate(() => window.solarbloom.settings.mouseMode === undefined), 'a new game has no mouse setting of its own: the default applies');
   await page.mouse.click(canvas.x, canvas.y);
   await page.waitForTimeout(300);
   let l = await lock();
+  check(l.locked, `by default a click captures the mouse (${JSON.stringify(l)})`);
+  const y0 = await page.evaluate(() => window.solarbloom.camera.yaw);
+  await page.evaluate(() => window.solarbloom.app.graphicsDevice.canvas.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', movementX: 120, movementY: 0, bubbles: true })));
+  await page.waitForTimeout(300);
+  const y1 = await page.evaluate(() => window.solarbloom.camera.yaw);
+  check(Math.abs(y1 - y0) > 1, `and moving it turns the view, no button held (${y0.toFixed(1)} → ${y1.toFixed(1)})`);
+  await page.evaluate(() => document.exitPointerLock());
+  await page.waitForTimeout(200);
+
+  // Settings › Camera › Hold to look: the cursor stays free
+  await page.evaluate(() => window.solarbloom.setSetting?.('mouseMode', 'hold') ?? (window.solarbloom.settings.mouseMode = 'hold'));
+  await page.evaluate(() => (window.__lock.req = 0, window.__lock.exit = 0));
+
+  // 2. a left click on the world: acts, never captures
+  await page.mouse.click(canvas.x, canvas.y);
+  await page.waitForTimeout(300);
+  l = await lock();
   check(l.req === 0 && !l.locked, `a left click on the world leaves the cursor free (${JSON.stringify(l)})`);
 
   // the HUD is clickable straight away: the element under a HUD button is the button, not a locked canvas
@@ -66,7 +85,7 @@ try {
   });
   check(hudFree === 'ok', `a HUD button can be clicked right after (${hudFree})`);
 
-  // 2. hold the right button: captured while held, free again on release
+  // 3. hold the right button: captured while held, free again on release
   await page.mouse.move(canvas.x, canvas.y);
   await page.mouse.down({ button: 'right' });
   await page.waitForTimeout(200);
@@ -82,12 +101,6 @@ try {
   l = await lock();
   check(l.exit >= 1 && !l.locked, `letting go frees the mouse at once (${JSON.stringify(l)})`);
 
-  // 3. the older behaviour, chosen in Settings: a click takes the mouse
-  await page.evaluate(() => window.solarbloom.setSetting?.('mouseMode', 'capture') ?? (window.solarbloom.settings.mouseMode = 'capture'));
-  await page.mouse.click(canvas.x, canvas.y);
-  await page.waitForTimeout(300);
-  l = await lock();
-  check(l.locked, `Mouse look › Always: a click captures the mouse, as before (${JSON.stringify(l)})`);
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } catch (e) {
   console.error(e);

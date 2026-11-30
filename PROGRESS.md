@@ -2,6 +2,10 @@
 
 Moved out of the `azzaisme/mouthwash-brigade` repo (where it started in a `solarbloom/` folder) with its full history.
 
+# Mouse look: hold to look is a setting, not the default (30 Nov 2026)
+
+Owner, 30 Nov 2026: by default the mouse turns the camera with nothing held. Settings › Camera › "Turning the camera with the mouse": **Just move the mouse** (the default: a press on the world takes the mouse, Esc gives the pointer back) or **Hold to look** (the pointer stays free; hold the right button to turn). ✅ `Game.mouseMode`, `tests/e2e/mouse-hold.e2e.mjs`. A save that never chose gets the new default; one that chose Hold to look, or switched mouse look off, keeps the free pointer. This reverses the default from the earlier player feedback ("I had to press Esc to click on menus"): panels and build mode still free the mouse on their own.
+
 # The waterfall's creek runs dry until the fall does (30 Nov 2026)
 
 Owner, 30 Nov 2026: the creek from the waterfall should stay dry until the waterfall runs again, and its return should get a little fanfare.

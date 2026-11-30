@@ -121,8 +121,9 @@ export interface Settings {
   /** Third person: a click on the world captures the mouse to look around (on unless switched off) */
   mouseLook?: boolean;
   /**
-   * Desktop mouse (player feedback: "I had to press Esc to click on menus"): 'hold' (default) keeps the cursor free
-   * for the HUD and captures it only while the look button is held; 'capture' is the older click-to-capture look.
+   * Desktop mouse: 'capture' (the default) takes the mouse on a press over the world, so it turns the camera with
+   * nothing held (Esc frees it); 'hold' keeps the cursor free for the HUD and captures it only while the look button
+   * is held.
    */
   mouseMode?: 'hold' | 'capture';
   /** Bloombot (G.16): rebound keys and gamepad buttons (only what differs from the default map). */
