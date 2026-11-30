@@ -108,7 +108,7 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-upar { font-size: 22px; line-height: 1; font-weight: 900; }
 
 /* a kind or a group: icon, name, an arrow to the level it opens; the open one is lit leaf */
-#buildMenu .bm-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 4px; margin: -4px; }
+#buildMenu .bm-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; padding: 10px; margin: -10px; }
 #buildMenu .bm-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px 6px 8px; border: 0; border-radius: var(--r-tile); background: none; font-weight: 800; font-size: 18px; text-align: left; }
 #buildMenu .bm-row:hover { background: var(--paper-2); }
 #buildMenu .bm-row.on { background: var(--leaf-soft); color: var(--leaf-ink); box-shadow: inset 0 0 0 3px var(--leaf); }
@@ -130,7 +130,7 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-g svg.glyph { width: 34px; height: 26px; }
 
 /* the pieces: a grid of tiles, and the one in focus described under them */
-#buildMenu .bm-cells { flex: 0 1 auto; min-height: 120px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; overflow-y: auto; padding: 8px; margin: -8px; }
+#buildMenu .bm-cells { flex: 0 1 auto; min-height: 120px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; overflow-y: auto; padding: 10px; margin: -10px; }
 #buildMenu .bm-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 108px; padding: 10px 8px; border: 0; border-radius: var(--r-tile); background: var(--paper-2); font-weight: 800; font-size: 16px; line-height: 1.15; text-align: center; }
 /* #847: a heading over each set of decorations, starting its own row */
 #buildMenu .bm-set { grid-column: 1 / -1; margin: 4px 2px -4px; font-size: 16px; font-weight: 800; color: var(--ink-2); }
