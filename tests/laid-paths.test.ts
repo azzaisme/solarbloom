@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
-import { DEFAULT_STYLE, GROUND_STYLES, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
 import { FRIENDSHIP } from '../src/data/keepers';
 import { AREA_TYPES } from '../src/data/city';
 import { KEEPERS, REGIONS } from '../src/data/oldcity';
@@ -165,17 +165,19 @@ describe('laid ground', () => {
     // it is lawn like any other: a dead square can be pulsed green
     paved.ground = 'polluted';
     expect(sim.restoration.isEligible(paved)).toBe(true);
-    // a path over it, or grass over a laid path: lift first
-    expect(sim.paths.layProblem(SLABS, GROUND, paved.x, paved.z)).toBe('Lift the lawn first');
+    // a path over it, or grass over a laid path: lift first (the text follows the styles' names, so it survives renames)
+    const liftLawn = `Lift the ${groundStyle(LAWN).name.toLowerCase()} first`;
+    const liftSlabs = `Lift the ${groundStyle(SLABS).name.toLowerCase()} first`;
+    expect(sim.paths.layProblem(SLABS, GROUND, paved.x, paved.z)).toBe(liftLawn);
     sim.paths.lay(SLABS, GROUND, lawn[0].x, lawn[0].z);
-    expect(why(lawn[0])).toBe('Lift the garden slabs first');
+    expect(why(lawn[0])).toBe(liftSlabs);
     // saved and loaded
     const back = new Sim(JSON.parse(JSON.stringify(sim.state)) as GameState);
     expect(back.state.laid![LAWN]).toEqual([`${paved.x},${paved.z}`]);
     expect(back.grid.get(GROUND, paved.x, paved.z)!.feature).toBe('lawn');
     expect(sim.paths.lift(paved.x, paved.z)).toBe(true);
     expect([paved.feature, paved.laid]).toEqual(['paving', undefined]);
-    for (const s of ['Grass already grows here', 'The city’s roads stay', 'Not on the jetty', 'Lift the lawn first', 'Lift the garden slabs first']) expect(bannedIn(s), s).toEqual([]);
+    for (const s of ['Grass already grows here', 'The city’s roads stay', 'Not on the jetty', liftLawn, liftSlabs]) expect(bannedIn(s), s).toEqual([]);
   });
 
   it('knows when Bloombot stands on a path (paving, gravel or a road: sprinting there costs less charge)', () => {
