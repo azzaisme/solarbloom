@@ -58,7 +58,7 @@ export function restoredPavingStyle(seed: number, gen: number, x: number, z: num
  * with (`laidStyle`, #915); restored world paving draws in its place's clean style, so the swap spreads square by
  * square as the restoration reaches it.
  */
-export function pavingStyleAt(t: TileData & { laidStyle?: string }, seed: number, gen: number): string | undefined {
+export function pavingStyleAt(t: TileData, seed: number, gen: number): string | undefined {
   if (t.feature !== 'paving' || t.blocked) return undefined;
   if (t.laidStyle) return t.laidStyle; // #915: laid ground is read through its style, never `tile.laid`'s values
   if (t.ground !== 'restored') return undefined;

@@ -20,6 +20,7 @@
 // over paving cells), sand, lawn, clay and litter.
 
 import type { AreaType } from './city';
+import { DEFAULT_STYLE } from './ground';
 import type { RegionId } from './oldcity';
 
 /** The style a place's paving takes once restored (a paving style id in data/ground GROUND_STYLES). */
@@ -38,29 +39,38 @@ export interface RestoredPaving {
   types: Record<AreaType, string>;
 }
 
+/** The start style (the park is where the player begins, and the backstreets belong to no one place). */
+const START = DEFAULT_STYLE.paving;
+
+/**
+ * Owner, 30 Nov (#921, option A): each Old City region turns to its own style, and restoring that region unlocks the
+ * same style for laying (its catalogue entry's `unlock: { restore: regionId }`, data/ground). The park and the
+ * backstreets use the start style. tests/restored-paving checks the two agree.
+ */
 export const RESTORED_PAVING: RestoredPaving = {
-  parkPlaza: 'granite-setts',
-  parkWalks: 'sandstone-slabs',
-  backstreets: 'cobbles',
-  lanes: 'crazy-paving',
+  parkPlaza: START,
+  parkWalks: START,
+  backstreets: START,
+  lanes: START,
   regions: {
     mastRow: 'herringbone-brick',
-    oldMarket: 'sandstone-slabs',
+    oldMarket: 'market-slabs',
     saltwind: 'timber-decking',
     elderGrove: 'stepping-stones',
-    cistern: 'slate',
+    cistern: 'cobbles',
     clockPlaza: 'granite-setts',
     terraces: 'terracotta-tiles',
     glasshouse: 'crazy-paving',
     observatory: 'basketweave-brick',
     spireHeights: 'slate',
   },
+  // the mainland's districts (closed for now) and the old generator's areas, by type: not tied to an unlock
   types: {
-    park: 'sandstone-slabs',
+    park: START,
     street: 'herringbone-brick',
     plaza: 'granite-setts',
-    market: 'sandstone-slabs',
-    reservoir: 'slate',
+    market: 'market-slabs',
+    reservoir: 'cobbles',
     grove: 'stepping-stones',
     rooftops: 'terracotta-tiles',
     beach: 'timber-decking',

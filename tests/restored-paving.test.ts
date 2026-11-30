@@ -7,6 +7,7 @@ import { pavingPlace, pavingStyleAt, placeStyle, restoredPavingStyle, type Pavin
 import type { TileData } from '../src/core/types';
 import { AREA_TYPES } from '../src/data/city';
 import { OLD_CITY, REGIONS } from '../src/data/oldcity';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle } from '../src/data/ground';
 import { RESTORED_PAVING } from '../src/data/restoredPaving';
 import { Sim } from '../src/gameplay/Sim';
 
@@ -51,13 +52,45 @@ describe('#921 restored paving: every place has a style', () => {
     for (const k of ['parkPlaza', 'parkWalks', 'backstreets', 'lanes'] as const) expect(RESTORED_PAVING[k]).toBeTruthy();
   });
 
-  it('suits the place: the market gets slabs, plazas get setts, the park walks get sandstone', () => {
+  it('suits the place: the market gets slabs, the plaza setts, the park and backstreets the start style', () => {
     const market = REGIONS.find((r) => r.id === 'oldMarket')!;
     const plaza = REGIONS.find((r) => r.id === 'clockPlaza')!;
-    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, market.landmark.x + 3, market.landmark.z + 3)).toBe('sandstone-slabs');
+    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, market.landmark.x + 3, market.landmark.z + 3)).toBe('market-slabs');
     expect(restoredPavingStyle(SEED, OLD_CITY_GEN, plaza.landmark.x + 3, plaza.landmark.z + 3)).toBe('granite-setts');
-    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, 8, 1)).toBe('sandstone-slabs'); // the north walk
-    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, 9, 9)).toBe('granite-setts'); // beside the fountain
+    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, 8, 1)).toBe(DEFAULT_STYLE.paving); // the north walk
+    expect(restoredPavingStyle(SEED, OLD_CITY_GEN, 9, 9)).toBe(DEFAULT_STYLE.paving); // beside the fountain
+    const back = tiles.find(({ place }) => place.kind === 'backstreets')!;
+    expect(placeStyle(back.place)).toBe(DEFAULT_STYLE.paving);
+  });
+
+  it('gives each region a style of its own', () => {
+    const styles = REGIONS.map((r) => RESTORED_PAVING.regions[r.id]);
+    expect(new Set(styles).size).toBe(REGIONS.length);
+    expect(styles).not.toContain(DEFAULT_STYLE.paving);
+  });
+
+  it('names only paving styles in the catalogue', () => {
+    const ids = new Set(GROUND_STYLES.map((s) => s.id));
+    const all = [RESTORED_PAVING.parkPlaza, RESTORED_PAVING.parkWalks, RESTORED_PAVING.backstreets, RESTORED_PAVING.lanes, ...Object.values(RESTORED_PAVING.regions), ...Object.values(RESTORED_PAVING.types)];
+    for (const id of all) {
+      expect(ids.has(id), `${id} is in GROUND_STYLES`).toBe(true);
+      expect(groundStyle(id).type, id).toBe('paving');
+    }
+  });
+
+  it('agrees with the unlocks: a region turns to the start style or the style its own restoration unlocks', () => {
+    for (const r of REGIONS) {
+      const s = groundStyle(RESTORED_PAVING.regions[r.id]);
+      if (s.id === DEFAULT_STYLE.paving) continue;
+      expect(s.unlock, `${r.id} → ${s.id}`).toEqual({ restore: r.id });
+    }
+    // and every style a region's restoration unlocks is the one that region turns to
+    for (const s of GROUND_STYLES) {
+      const u = s.unlock as { restore?: string };
+      const region = REGIONS.find((r) => r.id === u.restore);
+      if (region && s.type === 'paving') expect(RESTORED_PAVING.regions[region.id], s.id).toBe(s.id);
+    }
+    for (const k of ['parkPlaza', 'parkWalks', 'backstreets'] as const) expect(groundStyle(RESTORED_PAVING[k]).unlock).toEqual({ start: true });
   });
 
   it('reads the old generator too: its lanes and its paved areas', () => {
@@ -107,11 +140,11 @@ describe('#921 restored paving: the swap follows the restoration', () => {
   it('turns each market square to clean slabs as it is restored, one square at a time', () => {
     const run = squares();
     sim.restoration.complete(run[0], 'pulse');
-    expect(pavingStyleAt(run[0], sim.grid.seed, gen)).toBe('sandstone-slabs');
+    expect(pavingStyleAt(run[0], sim.grid.seed, gen)).toBe('market-slabs');
     // its neighbours were only softened by the restore next door: still worn
     for (const t of run.slice(1)) if (t.ground !== 'restored') expect(pavingStyleAt(t, sim.grid.seed, gen)).toBeUndefined();
     for (const t of run) sim.restoration.complete(t, 'pulse');
-    for (const t of run) expect(pavingStyleAt(t, sim.grid.seed, gen)).toBe('sandstone-slabs');
+    for (const t of run) expect(pavingStyleAt(t, sim.grid.seed, gen)).toBe('market-slabs');
   });
 
   it('leaves lawn, roads and blocked squares alone, and a laid square keeps its own style', () => {
