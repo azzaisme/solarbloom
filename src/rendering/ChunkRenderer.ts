@@ -11,7 +11,7 @@ import { CITY_GEN, PARK_LAYOUT } from '../data/city';
 import { RARE_PLANT_DEFAULT, RARE_PLANTS } from '../data/pulse';
 import { buildingPlots, type BuildingPlot } from '../core/Generation';
 import { PALETTE } from './Materials';
-import { flowerAt, grassTone } from './Palette';
+import { flowerAt, grassTone, lawnDrift } from './Palette';
 import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
@@ -186,6 +186,11 @@ export function lin(hex: string): [number, number, number] {
     linCache.set(hex, c);
   }
   return c;
+}
+
+/** linear 0–1 → sRGB hex (the inverse of `lin`) */
+function srgbHex(c: readonly number[]): string {
+  return '#' + c.slice(0, 3).map((v) => Math.round(Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0')).join('');
 }
 
 type V3 = [number, number, number];
@@ -2093,8 +2098,10 @@ export class ChunkRenderer {
     // E21.4: the open sea stays sea zoomed out
     if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
-    const col = t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? dead[t.variant % dead.length] : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
+    const col = t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : lawnDrift(dead, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
     this.slab(b, col, [t.x + 0.5, f === 'water' && !t.blocked ? h - WATER.drop : h, t.z + 0.5], [1, 0.16, 1]);
+    // #919: far off, a lawn keeps its blended turf top too (one quad), so zoomed out it shows no grid either
+    if (t.ground === 'restored' && !t.blocked && f !== 'water' && f !== 'paving' && f !== 'road') turfTop(this.ctx, t, h + 0.08);
     // Phase 5 E16: stages stay apart zoomed out too: a colour patch for Blooming, a gold disc for Radiant.
     if (t.ground === 'restored' && f !== 'water' && f !== 'paving' && f !== 'road') {
       if (stage === 2) b.add('box', flowerAt(t.x, t.z), [t.x + 0.4, h + 0.085, t.z + 0.55], [0.34, 0.02, 0.3]);
@@ -2126,7 +2133,8 @@ export class ChunkRenderer {
     const b = this.sink;
     if (b instanceof MeshBuilder) return b;
     // area-wave edges (#135): rails and clutter go through the transition builder so they grow in with the ivy
-    if (b instanceof TrMeshBuilder) return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow), addGeo: (g, x, y, z, r, s) => b.addGeo(g, x, y, z, r, s), quad() {} };
+    // #919: a transitioning tile's blended quads (turf top, fringe) go to the living surface through `quadCap`
+    if (b instanceof TrMeshBuilder) return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow), addGeo: (g, x, y, z, r, s) => b.addGeo(g, x, y, z, r, s), quad: (p, cols) => this.quadCap?.(p, cols) };
     return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type as 'box', hex, p, sc, glow), addGeo() {}, quad() {} };
   }
 
@@ -2357,6 +2365,8 @@ export class ChunkRenderer {
   /** E28.W01: the water's clock (held still for reduced motion), read by Game for WaterSurface */
   waterTime = 0;
   private slabCap?: (hex: string, p: [number, number, number], s: [number, number, number]) => void;
+  /** #919: see ChunkHost.quadCap */
+  private quadCap?: (p: number[], cols: number[]) => void;
 
   /** E23.7.1: the fog sheets' tint by the time of day (unlit, so the light can't dim them): DayNight sets it */
   fogTint = new pc.Color(1, 1, 1);
@@ -2560,6 +2570,12 @@ export class ChunkRenderer {
       set slabCap(v) {
         self.slabCap = v;
       },
+      get quadCap() {
+        return self.quadCap;
+      },
+      set quadCap(v) {
+        self.quadCap = v;
+      },
     };
   })();
   private chunkFb = new FoliageBuilder();
@@ -2667,13 +2683,16 @@ export class ChunkRenderer {
     }
     if (t.occupantId || this.plotCells.has(`${t.x},${t.z}`)) {
       this.slab(b, t.ground === 'restored' ? (t.feature === 'paving' ? this.slabTone(t) : grassTone(Math.max(1, this.sim.water.bloomShown(t) || 1), t.x, t.z)) : PALETTE.soil, [x, h, z], [1, 0.16, 1]);
+      // #919: a machine on restored lawn stands on the same blended turf as the lawn round it, not on a flat square
+      if (t.ground === 'restored' && t.occupantId && (t.feature ?? 'lawn') === 'lawn') turfTop(this.ctx, t, h + 0.08);
       return;
     }
     const top = h + 0.08;
     if (f === 'water') return this.waterTile(b, t, h, x, z, r);
     switch (t.ground) {
       case 'polluted': {
-        const shade = t.pollution > 80 ? dead[(t.variant + 1) % dead.length] : dead[t.variant % dead.length];
+        // #919: dead ground's colour drifts over the ground in world space, not one shade per square
+        const shade = lawnDrift(dead, x, z);
         if (f === 'paving' && !paintedDead(t)) {
           // Look 3.2: cracked slabs with weeds in the gaps (scrubbed lighter once the park is swept)
           paving(this.ctx, t, false, x, z, h, this.inPark && this.level >= 1);
@@ -2884,7 +2903,10 @@ export class ChunkRenderer {
       const raised = !paved && this.raisedPaving(from);
       const y = raised ? top + 0.002 + PAVING_RAISE.lift : top + (alive ? PATH_CURVE.lift : PATH_CURVE.liftDead);
       b.grey = this.greyOf(from);
-      b.prism(raised ? PALETTE.ground.pavingKerb : this.topColour(from), [cx, cz], rim(R), false, y, top - 0.02);
+      // #919: restored lawn filling a path's crook takes the blended turf's colour at that corner, as the turf beside it
+      // shows it (the lawn's flat tone there made a lighter or darker triangle in the grass)
+      const turf = !paved && !raised && from.ground === 'restored' && !from.blocked && (from.feature ?? 'lawn') === 'lawn';
+      b.prism(raised ? PALETTE.ground.pavingKerb : turf ? srgbHex(turfAt(this.ctx, from, cx, cz)) : this.topColour(from), [cx, cz], rim(R), false, y, top - 0.02);
       // the same painted ground as the tile it extends (as `build` lays it over that tile's slab)
       const gt = gtex ? this.paintedTop(from) : undefined;
       if (gt) {

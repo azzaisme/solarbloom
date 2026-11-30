@@ -106,6 +106,11 @@ export interface SurfaceData {
   feature: number;
   lushAt: number;
   lushUntil: number;
+  /**
+   * #919: the tile's own square (x, z). The shader otherwise takes the square under each pixel, but a lawn's ragged
+   * fringe lies over the square next door and has to change with its own tile (the same wave centre and timing).
+   */
+  cell?: [number, number];
 }
 
 /** The two cached poses around a tree's current age and the fraction between them. */
@@ -181,6 +186,13 @@ export class TrMeshBuilder {
       A[k] = s.t0; A[k + 1] = s.d; A[k + 2] = 3; A[k + 3] = 0;
       B[k] = s.from; B[k + 1] = s.fromPol; B[k + 2] = s.toPol; B[k + 3] = s.code;
       C[k] = s.dir; C[k + 1] = s.feature; C[k + 2] = s.lushAt; C[k + 3] = s.lushUntil;
+      if (s.cell) {
+        // in the leaf stream, unused by surfaces (its w, the wind flex, stays 0): x, z and a flag that it is set
+        const f = (this.foliage ??= new Grow(new Float32Array(1 << 12)));
+        f.n = k;
+        f.reserve(4);
+        f.a[k] = s.cell[0]; f.a[k + 1] = s.cell[1]; f.a[k + 2] = 1; f.a[k + 3] = 0;
+      }
     } else {
       A[k] = p.t0; A[k + 1] = p.d; A[k + 2] = p.mode; A[k + 3] = seed;
       B[k] = p.inA; B[k + 1] = p.inB; B[k + 2] = p.outA; B[k + 3] = p.outB;
@@ -223,6 +235,49 @@ export class TrMeshBuilder {
     for (let i = 0; i < t.idx.length; i++) I[k++] = base + t.idx[i];
     this.idx.n = k;
     this.verts += nv;
+  }
+
+  /**
+   * #919: an upward quad with its own colour per corner (linear 0–1; corners as the chunk builder's `quad`), such as
+   * a lawn's blended turf top. Drawn into the living surface (pen mode 3 with `surf` set) it changes with its tile's
+   * transition, pixel by pixel, so a pulse's wave uncovers the blended turf rather than a flat square.
+   */
+  quad(p: number[], cols: number[]) {
+    this.reserve(4, 6);
+    const base = this.pos.n / 3;
+    const P = this.pos.a, N = this.nrm.a, C = this.col.a;
+    let o = this.pos.n, c = this.col.n;
+    const k = this.grey;
+    for (let i = 0; i < 4; i++, o += 3, c += 4) {
+      P[o] = p[i * 3];
+      P[o + 1] = p[i * 3 + 1];
+      P[o + 2] = p[i * 3 + 2];
+      N[o] = 0;
+      N[o + 1] = 1;
+      N[o + 2] = 0;
+      let r = cols[i * 3], g = cols[i * 3 + 1], b = cols[i * 3 + 2];
+      if (k > 0) {
+        const l = 0.3 * r + 0.59 * g + 0.11 * b;
+        r += (l * 0.85 - r) * k;
+        g += (l * 0.88 - g) * k;
+        b += (l * 0.95 - b) * k;
+      }
+      C[c] = Math.round(Math.min(1, r) * 255);
+      C[c + 1] = Math.round(Math.min(1, g) * 255);
+      C[c + 2] = Math.round(Math.min(1, b) * 255);
+      C[c + 3] = 255;
+      this.stream(P[o], P[o + 1], P[o + 2], 0);
+    }
+    this.pos.n = o;
+    this.nrm.n = o;
+    this.col.n = c;
+    // corners run (x0,z0) (x0,z1) (x1,z1) (x1,z0): counter-clockwise seen from above
+    const I = this.idx.a;
+    let q = this.idx.n;
+    I[q++] = base; I[q++] = base + 1; I[q++] = base + 2;
+    I[q++] = base; I[q++] = base + 2; I[q++] = base + 3;
+    this.idx.n = q;
+    this.verts += 4;
   }
 
   /** Cached tree/shrub geometry (as the foliage builder stamps it), growing from its base. */
