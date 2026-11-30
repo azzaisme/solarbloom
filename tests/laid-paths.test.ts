@@ -292,8 +292,8 @@ describe('style unlocks and the laying cost hook', () => {
       const { sim, lawn } = park();
       const t = lawn[0];
       expect(sim.paths.isOpen(market.id)).toBe(false);
-      expect(sim.paths.lockText(market.id)).toBe('Restore a market');
-      expect(sim.paths.layProblem(market.id, GROUND, t.x, t.z)).toBe('Restore a market first');
+      expect(sim.paths.lockText(market.id)).toBe('Finish restoring a market');
+      expect(sim.paths.layProblem(market.id, GROUND, t.x, t.z)).toBe('Finish restoring a market first');
       expect(sim.paths.lay(market.id, GROUND, t.x, t.z)).toBe(false);
       sim.areas.clearedByType()['market'] = 1; // as if a market were restored (the count is cached per clear)
       expect(sim.paths.isOpen(market.id)).toBe(true);
@@ -307,9 +307,10 @@ describe('style unlocks and the laying cost hook', () => {
     withStyle(plaza, () => {
       const { sim } = park();
       expect(sim.paths.isOpen(plaza.id)).toBe(false);
-      expect(sim.paths.lockText(plaza.id)).toBe('Restore Clock Plaza');
+      expect(sim.paths.lockText(plaza.id)).toBe('Finish restoring Clock Plaza');
       sim.state.areas['clockPlaza'] = { ...(sim.state.areas['clockPlaza'] ?? {}), fog: 'cleared' } as never;
       expect(sim.paths.isOpen(plaza.id)).toBe(true);
+      expect(bannedIn('Finish restoring Clock Plaza'), 'plain words').toEqual([]);
     });
   });
 

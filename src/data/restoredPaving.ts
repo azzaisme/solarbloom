@@ -64,16 +64,18 @@ export const RESTORED_PAVING: RestoredPaving = {
     observatory: 'basketweave-brick',
     spireHeights: 'slate',
   },
-  // the mainland's districts (closed for now) and the old generator's areas, by type: not tied to an unlock
+  // the mainland's districts (closed for now) and the old generator's areas, by type: the start style for now, as no
+  // unlock goes with them (conductor's review, 1 Dec): a style the world shows should be one the player can get. The
+  // mainland ticket gives them their own styles, each with an unlock to match.
   types: {
     park: START,
-    street: 'herringbone-brick',
-    plaza: 'granite-setts',
-    market: 'market-slabs',
-    reservoir: 'cobbles',
-    grove: 'stepping-stones',
-    rooftops: 'terracotta-tiles',
-    beach: 'timber-decking',
-    downtown: 'slate',
+    street: START,
+    plaza: START,
+    market: START,
+    reservoir: START,
+    grove: START,
+    rooftops: START,
+    beach: START,
+    downtown: START,
   },
 };

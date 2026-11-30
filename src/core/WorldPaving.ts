@@ -53,14 +53,14 @@ export function restoredPavingStyle(seed: number, gen: number, x: number, z: num
 }
 
 /**
- * The paving style a ground tile draws in now, or undefined where it keeps its own look: dead world paving keeps
- * its worn painted pavers, and the jetty is its wooden deck. A square Bloombot laid draws in the style it was laid
- * with (`laidStyle`, #915); restored world paving draws in its place's clean style, so the swap spreads square by
- * square as the restoration reaches it.
+ * The clean style the world's own paving on a ground tile draws in now, or undefined where it keeps its own look:
+ * dead world paving keeps its worn painted pavers, and the jetty is its wooden deck. Restored world paving draws in
+ * its place's clean style, so the swap spreads square by square as the restoration reaches it. Only ever a paving
+ * style: a square Bloombot laid gives undefined, as the renderer draws laid ground from its own `laidStyle` first
+ * (ChunkRenderer.styleFor) and never asks here.
  */
 export function pavingStyleAt(t: TileData, seed: number, gen: number): string | undefined {
-  if (t.feature !== 'paving' || t.blocked) return undefined;
-  if (t.laidStyle) return t.laidStyle; // #915: laid ground is read through its style, never `tile.laid`'s values
+  if (t.feature !== 'paving' || t.blocked || t.laid) return undefined;
   if (t.ground !== 'restored') return undefined;
   if (genKey(gen) === 5 && onJetty(t.x, t.z)) return undefined;
   return restoredPavingStyle(seed, gen, t.x, t.z);

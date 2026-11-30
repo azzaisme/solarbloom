@@ -10,6 +10,9 @@ import { OLD_CITY, REGIONS } from '../src/data/oldcity';
 import { DEFAULT_STYLE, GROUND_STYLES, groundStyle } from '../src/data/ground';
 import { RESTORED_PAVING } from '../src/data/restoredPaving';
 import { Sim } from '../src/gameplay/Sim';
+import * as pc from 'playcanvas';
+import { ChunkRenderer } from '../src/rendering/ChunkRenderer';
+import type { SurfaceStyle } from '../src/rendering/GroundSurface';
 import { restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 
 const SEED = 7;
@@ -68,6 +71,11 @@ describe('#921 restored paving: every place has a style', () => {
     const styles = REGIONS.map((r) => RESTORED_PAVING.regions[r.id]);
     expect(new Set(styles).size).toBe(REGIONS.length);
     expect(styles).not.toContain(DEFAULT_STYLE.paving);
+  });
+
+  it('shows no style the player cannot get: the mainland and the old generator keep the start style for now', () => {
+    for (const [type, id] of Object.entries(RESTORED_PAVING.types)) expect(id, type).toBe(DEFAULT_STYLE.paving);
+    expect(RESTORED_PAVING.lanes).toBe(DEFAULT_STYLE.paving);
   });
 
   it('names only paving styles in the catalogue', () => {
@@ -151,12 +159,12 @@ describe('#921 restored paving: the swap follows the restoration', () => {
     for (const t of run) expect(pavingStyleAt(t, sim.grid.seed, gen)).toBe('market-slabs');
   });
 
-  it('leaves lawn, roads and blocked squares alone, and a laid square keeps its own style', () => {
+  it('leaves lawn, roads, blocked and laid squares alone (the renderer draws a laid square from its own style)', () => {
     const lawn = { ...squares()[0], feature: 'lawn' as const };
     expect(pavingStyleAt(lawn, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...lawn, feature: 'road' }, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...squares()[0], blocked: true }, sim.grid.seed, gen)).toBeUndefined();
-    expect(pavingStyleAt({ ...squares()[0], laidStyle: 'cobbles' } as TileData, sim.grid.seed, gen)).toBe('cobbles');
+    expect(pavingStyleAt({ ...squares()[0], laid: 'paving', laidStyle: 'cobbles' } as TileData, sim.grid.seed, gen)).toBeUndefined();
   });
 
   it('feeds the shared surface renderer: a restored market square wears market slabs, as the game wires it', () => {
@@ -171,5 +179,51 @@ describe('#921 restored paving: the swap follows the restoration', () => {
     const t = sim.grid.get(GROUND, 8, 46)!;
     expect(onJetty(8, 46)).toBe(true);
     expect(pavingStyleAt({ ...t, ground: 'restored' }, sim.grid.seed, gen)).toBeUndefined();
+  });
+});
+
+describe('#921 restored paving in the renderer', () => {
+  type R = { styleFor(t: TileData | undefined, cached?: boolean): SurfaceStyle | undefined };
+  const sim = new Sim(createInitialState(SEED));
+  const gen = sim.grid.layer(GROUND)!.gen ?? 1;
+  sim.areas.fog = () => 'cleared';
+  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const market = REGIONS.find((x) => x.id === 'oldMarket')!;
+  const open = (): TileData[] => {
+    const out: TileData[] = [];
+    for (let z = market.landmark.z - 6; z < market.landmark.z + 8; z++)
+      for (let x = market.landmark.x - 6; x < market.landmark.x + 8; x++) {
+        const t = sim.grid.get(GROUND, x, z);
+        if (t && t.feature === 'paving' && !t.blocked && !t.occupantId && !t.ramp && pavingPlace(sim.grid.seed, gen, x, z).kind === 'region') out.push(t);
+      }
+    return out;
+  };
+
+  it('draws restored market paving in market slabs, dead paving in its worn look, and a laid square in the player’s style', () => {
+    setRestoredPaving((t) => pavingStyleAt(t, sim.grid.seed, gen));
+    try {
+      const [dead, restored, grassed] = open();
+      expect(r.styleFor(dead, false)).toBeUndefined();
+      sim.restoration.complete(restored, 'pulse');
+      expect(r.styleFor(restored, false)?.id).toBe('market-slabs');
+      // paving the player lays on open ground in a region whose own paving turns to another style (Elder Grove's
+      // turns to stepping stones) wears the player's style
+      const grove = sim.areas.tiles('elderGrove').filter((t) => t.feature !== 'paving' && !t.blocked && sim.areas.areaOf(t) === 'elderGrove');
+      const ground = grove.find((t) => !sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, t.x, t.z));
+      expect(ground, `open ground in Elder Grove (${grove.length} squares; first refusal: ${grove[0] && sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, grove[0].x, grove[0].z)})`).toBeDefined();
+      sim.restoration.complete(ground!, 'pulse');
+      expect(sim.paths.lay(DEFAULT_STYLE.paving, GROUND, ground!.x, ground!.z)).toBe(true);
+      expect([ground!.feature, ground!.ground]).toEqual(['paving', 'restored']);
+      expect(restoredPavingStyle(sim.grid.seed, gen, ground!.x, ground!.z)).toBe('stepping-stones');
+      expect(r.styleFor(ground!, false)?.id).toBe(DEFAULT_STYLE.paving);
+      // grass laid over the market's restored paving is lawn, not market slabs; lifted, the slabs come back
+      sim.restoration.complete(grassed, 'pulse');
+      expect(sim.paths.lay(DEFAULT_STYLE.grass, GROUND, grassed.x, grassed.z), sim.paths.layProblem(DEFAULT_STYLE.grass, GROUND, grassed.x, grassed.z)).toBe(true);
+      expect(r.styleFor(grassed, false)?.id).not.toBe('market-slabs');
+      expect(sim.paths.lift(grassed.x, grassed.z)).toBe(true);
+      expect(r.styleFor(grassed, false)?.id).toBe('market-slabs');
+    } finally {
+      setRestoredPaving(() => undefined);
+    }
   });
 });
