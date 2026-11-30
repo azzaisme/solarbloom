@@ -233,6 +233,17 @@ describe('style unlocks and the laying cost hook', () => {
     });
   });
 
+  it('a style that unlocks by restoring one Old City region opens once that region is clear, and names it', () => {
+    const plaza: GroundStyle = { id: 'test-plaza-setts', type: 'paving', name: 'Test setts', textures: [], scale: 2, edge: 'kerb', mapColour: '#999999', unlock: { restore: 'clockPlaza' } };
+    withStyle(plaza, () => {
+      const { sim } = park();
+      expect(sim.paths.isOpen(plaza.id)).toBe(false);
+      expect(sim.paths.lockText(plaza.id)).toBe('Restore Clock Plaza');
+      sim.state.areas['clockPlaza'] = { ...(sim.state.areas['clockPlaza'] ?? {}), fog: 'cleared' } as never;
+      expect(sim.paths.isOpen(plaza.id)).toBe(true);
+    });
+  });
+
   it('a house-level style opens with the house; defaults and roads are always open', () => {
     const porch: GroundStyle = { id: 'test-porch', type: 'paving', name: 'Test porch tiles', textures: [], scale: 1, edge: 'none', mapColour: '#bbbbbb', unlock: { house: 2 } };
     withStyle(porch, () => {

@@ -16,7 +16,10 @@ export type GroundType = 'paving' | 'sand' | 'soil' | 'grass';
 /** How a style unlocks: there from the start, or earned through play. */
 export type GroundUnlock =
   | { start: true }
-  /** restoring an area of this type (data/city AreaType: the market gives market slabs, the beach shell sand) */
+  /**
+   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
+   * of a type (data/city AreaType: `beach` gives shell sand)
+   */
   | { restore: string }
   /** the house reaching this level */
   | { house: number }

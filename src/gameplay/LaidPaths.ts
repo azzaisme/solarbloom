@@ -5,6 +5,7 @@ import { onJetty, regionPond } from '../core/OldCityLayout';
 import type { LaidKind, TileData } from '../core/types';
 import { AREA_TYPES, type AreaType, type TileFeature } from '../data/city';
 import type { Unlock } from '../data/crafting';
+import { REGIONS } from '../data/oldcity';
 import { DEFAULT_STYLE, GROUND_FEATURE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { Sim } from './Sim';
 
@@ -181,7 +182,7 @@ export class LaidPaths {
     if (what === ROAD) return true;
     const u = groundStyle(what).unlock;
     if ('start' in u) return true;
-    if ('restore' in u) return (this.sim.areas.clearedByType()[u.restore] ?? 0) > 0;
+    if ('restore' in u) return this.sim.state.areas[u.restore]?.fog === 'cleared' || (this.sim.areas.clearedByType()[u.restore] ?? 0) > 0;
     return this.sim.crafting.unlocked(craftUnlock(u));
   }
 
@@ -190,6 +191,8 @@ export class LaidPaths {
     if (this.isOpen(what)) return '';
     const u = groundStyle(what).unlock;
     if ('restore' in u) {
+      const region = REGIONS.find((r) => r.id === u.restore);
+      if (region) return `Restore ${region.name}`;
       const name = AREA_TYPES[u.restore as AreaType]?.name.toLowerCase() ?? u.restore;
       return `Restore ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
     }
