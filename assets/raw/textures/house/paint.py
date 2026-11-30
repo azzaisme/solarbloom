@@ -1,17 +1,17 @@
-"""Paints the house's tiles with klad brush strokes (JSON lines for `klad apply`), into a 768 x 768 bundle made
-without --wrap, the tile its middle square (see stroke). Light warm greys: the game tints
+"""Paints the house's tiles with klad brush strokes (JSON lines for `klad apply`), into a 1024 x 1024 bundle made
+without --wrap, the tile its middle (see stroke), rendered at half size. Light warm greys: the game tints
 them with the palette colour of the piece they lie on. Usage: python paint.py <wood|weave|coir|cloth|tiles|linen> > ops.jsonl
 (The Home's brick and hearth stone, the floors, the plaster and the grime are painted by assets/tools/klad_house_inside.py.)"""
 import json, math, random, sys
 
-S = 256
-O = S  # where the tile starts on the canvas (see stroke)
+S = 256  # the tile, in the drawing's own px (the PNG's)
+O = S // 2  # where the tile starts on the canvas, in the same px
+K = 2  # the canvas is painted at twice the size and rendered at half (see stroke)
 out = []
 # brushes whose dabs scatter by the stroke's own seed and the paper's grain: a copy a tile over never matches the
 # original, so such a mark is first moved wholly inside the tile (its copies then all lie outside the tile the game uses)
 SCATTER = {'sponge', 'chalk', 'dry-brush', 'flat-bristle', 'round-bristle'}
-# a scattering mark too long to fit inside the tile (a band or grain line right across it) is painted with the nearest
-# brush whose copies match instead
+# a long scattering mark across an edge (a band or a grain line) is painted with the nearest brush whose copies match
 EVEN = {'sponge': 'soft', 'chalk': 'pencil', 'dry-brush': 'pencil', 'flat-bristle': 'soft', 'round-bristle': 'soft'}
 
 
@@ -24,29 +24,44 @@ def _nudge(lo, hi):
     return 0.0
 
 
-def stroke(brush, size, color, pts, opacity=1.0, pressure=None):
+def _px(v, o):
+    return round((v + o + O) * K, 1)
+
+
+def stroke(brush, size, color, pts, opacity=1.0, pressure=None, wrap='xy'):
     """A stroke, and a copy of it a tile over wherever that copy lands on the canvas. The bundle doesn't wrap
     (klad 0.2.0's --wrap brings a path back across the edge but drops the part of a dab hanging over it), so the
-    tile is made seamless here: each copy paints the overhang on the far side. Everything is drawn a tile right and
-    down (O) on a canvas three tiles wide, as klad 0.2.0 also mis-draws dabs centred at negative coordinates; the
-    tile is the middle square (klad render --region 256,256,256,256). The copies cover the whole canvas, not only
-    the tile, so the render half a tile over (the seam check, klad_tile_check.py) has every mark. A scattering
-    brush's mark that reaches past an edge is moved inside first (its grain would differ from its copy's), or, too
-    long to fit, painted with an even brush (EVEN)."""
+    tile is made seamless here: each copy paints the overhang on the far side. Everything is drawn half a tile right
+    and down (O) on a canvas two tiles wide, as klad 0.2.0 also mis-draws dabs centred at negative coordinates; the
+    tile is the middle (klad render --region 256,256,512,512 --scale 0.5). The copies cover the whole canvas, not
+    only the tile, so the render half a tile over (the seam check, klad_tile_check.py) has every mark.
+
+    The canvas is painted at twice the size (K), so a copy lies 512 px from its original: klad's brushes take their
+    grain from a paper fixed to the canvas, and at 256 px over a copy's grain didn't match its original's (the wood
+    and the weave showed seams); at 512 it does, as the floors' tiles show.
+
+    A scattering brush's mark that reaches past an edge is moved inside first if it is small (its grain would differ
+    from its copy's), or, if long, painted with an even brush (EVEN) where it lies. `wrap`: the axes it is copied
+    along; a band drawn right across the canvas, its wobble repeating every tile, is copied only across it ('y' for
+    one across, 'x' for one down), as copies along it would overlap it and paint a stripe at the tile's edge."""
     m = size / 2 + 2
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
-    if brush in SCATTER:
-        sx, sy = _nudge(min(xs) - m, max(xs) + m), _nudge(min(ys) - m, max(ys) + m)
-        pts = [(x + sx, y + sy) for x, y in pts]
-        xs, ys = [x for x, _ in pts], [y for _, y in pts]
-        if min(xs) - m < 0 or max(xs) + m > S or min(ys) - m < 0 or max(ys) + m > S:
+    if brush in SCATTER and (min(xs) - m < 0 or max(xs) + m > S or min(ys) - m < 0 or max(ys) + m > S):
+        if max(max(xs) - min(xs), max(ys) - min(ys)) + 2 * m < S / 8:
+            # a small mark: moved inside the tile (a few moved to the edge don't show)
+            sx, sy = _nudge(min(xs) - m, max(xs) + m), _nudge(min(ys) - m, max(ys) + m)
+            pts = [(x + sx, y + sy) for x, y in pts]
+            xs, ys = [x for x, _ in pts], [y for _, y in pts]
+        else:
+            # a long one (a grain line, a band): moved, many would end in a line along the edge, so it keeps its
+            # place and is painted with an even brush whose copies match
             brush = EVEN[brush]
-    for ox in (-S, 0, S):
-        for oy in (-S, 0, S):
+    for ox in ((-S, 0, S) if 'x' in wrap else (0,)):
+        for oy in ((-S, 0, S) if 'y' in wrap else (0,)):
             if min(xs) + ox - m > S + O or max(xs) + ox + m < -O or min(ys) + oy - m > S + O or max(ys) + oy + m < -O:
                 continue
-            d = 'M ' + ' L '.join(f'{x + ox + O:.1f} {y + oy + O:.1f}' for x, y in pts)
-            op = {'op': 'stroke', 'layer': 'l1', 'brush': brush, 'size': size, 'color': color, 'path': d, 'opacity': opacity}
+            d = 'M ' + ' L '.join(f'{_px(x, ox)} {_px(y, oy)}' for x, y in pts)
+            op = {'op': 'stroke', 'layer': 'l1', 'brush': brush, 'size': round(size * K, 2), 'color': color, 'path': d, 'opacity': opacity}
             if pressure:
                 op['pressure'] = [float(v) for v in pressure.split(',')]
             out.append(op)
@@ -59,7 +74,7 @@ def wood():
     y = 0.0
     while y < S:
         h = R.uniform(10, 26)
-        stroke('flat-bristle', h, R.choice(tones[:2] + ['#f3ead9', '#cdb895']), [(x, y + h / 2 + 2 * math.sin(x / 40 + y)) for x in range(-20, S + 21, 8)], 0.45)
+        stroke('soft', h, R.choice(tones[:2] + ['#f3ead9', '#cdb895']), [(x, y + h / 2 + 2 * math.sin(x * 6 * math.pi / S + y)) for x in range(-O, S + O + 1, 8)], 0.45, wrap='y')
         y += h * 0.8
     knots = [(R.uniform(0, S), R.uniform(0, S)) for _ in range(2)]
     y = 1.0
@@ -118,38 +133,40 @@ def coir():
     # ribs across the mat, then the bristle tufts in them
     for i in range(16):
         y = i * 16 + 8
-        stroke('flat-bristle', 12, R.choice(['#efe3cc', '#e0cfb2']), [(x, y + R.uniform(-0.6, 0.6)) for x in range(-10, S + 11, 16)], 0.8)
-        stroke('pencil', 2.6, '#8a7252', [(x, y + 7.5) for x in range(-10, S + 11, 16)], 0.7)
+        jit = [R.uniform(-0.6, 0.6) for _ in range(S // 16)]  # the rib's wobble, the same every tile
+        stroke('soft', 12, R.choice(['#efe3cc', '#e0cfb2']), [(x, y + jit[(x // 16) % len(jit)]) for x in range(-O, S + O + 1, 16)], 0.8, wrap='y')
+        stroke('pencil', 2.6, '#8a7252', [(x, y + 7.5) for x in range(-O, S + O + 1, 16)], 0.7, wrap='y')
     for _ in range(1800):
         x, y = R.uniform(0, S), R.uniform(0, S)
         a = R.gauss(math.pi / 2, 0.7)
         l = R.uniform(4, 9)
-        stroke(R.choice(['pencil', 'dry-brush']), R.uniform(1.4, 2.6), R.choice(['#fbf4e6', '#d8c39e', '#c0a47a', '#a8895f', '#f0e2c8', '#927552']),
+        # pencil (the choice is still drawn, so the tufts stay where they were): with 1800 of them, dry-brush grain that
+        # differs copy to copy hid the tile's seams from klad_tile_check.py
+        R.choice(['pencil', 'dry-brush'])
+        stroke('pencil', R.uniform(1.4, 2.6), R.choice(['#fbf4e6', '#d8c39e', '#c0a47a', '#a8895f', '#f0e2c8', '#927552']),
                [(x, y), (x + l * math.cos(a), y + l * math.sin(a))], R.uniform(0.6, 1.0))
 
 
-def fill(color, pts):
+def fill(color, pts, wrap='xy'):
     """A filled polygon (crisp edges, for checks and tiles), wrapped like a stroke: a copy a tile over wherever it
-    lands on the canvas (klad's fills never wrap), drawn a tile right and down (O)."""
+    lands on the canvas (klad's fills never wrap), drawn as a stroke is (see stroke; `wrap` as there)."""
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
-    for ox in (-S, 0, S):
-        for oy in (-S, 0, S):
+    for ox in ((-S, 0, S) if 'x' in wrap else (0,)):
+        for oy in ((-S, 0, S) if 'y' in wrap else (0,)):
             if min(xs) + ox >= S + O or max(xs) + ox <= -O or min(ys) + oy >= S + O or max(ys) + oy <= -O:
                 continue
-            out.append({'op': 'fill', 'layer': 'l1', 'polygon': [[round(x + ox + O, 1), round(y + oy + O, 1)] for x, y in pts], 'color': color})
+            out.append({'op': 'fill', 'layer': 'l1', 'polygon': [[_px(x, ox), _px(y, oy)] for x, y in pts], 'color': color})
 
 
-def band(x0, y0, x1, y1, R, wob=0.8):
-    """A rectangle whose long edges wobble a little, as cloth is woven, not ruled."""
-    across = (x1 - x0) > (y1 - y0)
+def band(a0, a1, across, R, wob=0.8):
+    """A band of the cloth from a0 to a1 (across it), right across the canvas, its long edges wobbling a little as
+    cloth is woven, not ruled; the wobble repeats every tile (eight points a tile), so the band meets itself."""
     n = 8
-    if across:
-        top = [(x0 + (x1 - x0) * k / n, y0 + R.uniform(-wob, wob)) for k in range(n + 1)]
-        bot = [(x0 + (x1 - x0) * k / n, y1 + R.uniform(-wob, wob)) for k in range(n, -1, -1)]
-        return top + bot
-    left = [(x0 + R.uniform(-wob, wob), y0 + (y1 - y0) * k / n) for k in range(n + 1)]
-    right = [(x1 + R.uniform(-wob, wob), y0 + (y1 - y0) * k / n) for k in range(n, -1, -1)]
-    return left + right
+    w0 = [R.uniform(-wob, wob) for _ in range(n)]
+    w1 = [R.uniform(-wob, wob) for _ in range(n)]
+    ks = range(-n // 2, n + n // 2 + 1)  # the canvas: half a tile either side
+    one = [(S * k / n, a0 + w0[k % n]) for k in ks] + [(S * k / n, a1 + w1[k % n]) for k in reversed(ks)]
+    return one if across else [(y, x) for x, y in one]
 
 
 def cloth():
@@ -158,8 +175,8 @@ def cloth():
     B = 32  # a check is 32 px: 8 across the tile
     for i in range(S // B):
         a = i * B
-        fill('#a8987e70', band(-2, a, S + 2, a + B / 2, R))
-        fill('#a8987e70', band(a, -2, a + B / 2, S + 2, R))
+        fill('#a8987e70', band(a, a + B / 2, True, R), wrap='y')
+        fill('#a8987e70', band(a, a + B / 2, False, R), wrap='x')
     # the cotton's threads, fine, both ways
     for _ in range(360):
         x, y = R.uniform(0, S), R.uniform(0, S)
@@ -194,11 +211,20 @@ def linen():
     R = random.Random(856)
     for i in range(16):  # the folds: soft bands down the cloth
         x = i * S / 16 + R.uniform(-3, 3)
-        stroke('soft', R.uniform(12, 18), R.choice(['#ffffff', '#d9d0c2']), [(x, -20), (x + R.uniform(-2, 2), S + 20)], 0.25)
+        w, c = R.uniform(12, 18), R.choice(['#ffffff', '#d9d0c2'])
+        R.uniform(-2, 2)  # (was a lean; a fold now hangs straight, so it meets itself a tile down)
+        stroke('soft', w, c, [(x, -O), (x, S + O)], 0.25, wrap='x')
     for k in range(S // 3):  # the threads down (warp) and across (weft), every 3 px
         a = k * 3 + 1
-        stroke('pencil', 1.0, R.choice(['#d4cabb', '#ddd4c6', '#cfc4b3']), [(a + R.uniform(-0.3, 0.3), -4), (a + R.uniform(-0.3, 0.3), S + 4)], 0.75)
-        stroke('pencil', 1.0, R.choice(['#d8cfc0', '#e2dacd', '#cdc2b1']), [(-4, a + R.uniform(-0.3, 0.3)), (S + 4, a + R.uniform(-0.3, 0.3))], 0.75)
+        # each thread straight, right across the canvas, so it meets itself a tile on
+        c = R.choice(['#d4cabb', '#ddd4c6', '#cfc4b3'])
+        u = R.uniform(-0.3, 0.3)
+        R.uniform(-0.3, 0.3)
+        stroke('pencil', 1.0, c, [(a + u, -O), (a + u, S + O)], 0.75, wrap='x')
+        c = R.choice(['#d8cfc0', '#e2dacd', '#cdc2b1'])
+        u = R.uniform(-0.3, 0.3)
+        R.uniform(-0.3, 0.3)
+        stroke('pencil', 1.0, c, [(-O, a + u), (S + O, a + u)], 0.75, wrap='y')
     for _ in range(70):  # slubs: short thick bits of thread
         x, y = R.uniform(0, S), R.uniform(0, S)
         l = R.uniform(6, 18)
