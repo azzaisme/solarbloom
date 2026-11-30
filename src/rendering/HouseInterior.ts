@@ -11,7 +11,7 @@ import { MeshBuilder } from './ChunkRenderer';
 import { drawDecor } from './DecorArt';
 import { decorSize } from '../data/cozy';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
-import { ceilingBeams, drawCeilingBeam, drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, wallSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
+import { ceilingBeams, drawCeilingBeam, drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, pieceSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
 import { HouseTexBuilder, houseTexHasRelief, houseTexLoaded, houseTexMaterial, type HouseTexKey } from './HouseTex';
 import { floorLookAt, houseFloor } from '../data/houseInside';
 import { color, glow, PALETTE } from './Materials';
@@ -185,7 +185,8 @@ export class HouseInterior {
     const y = this.floorY();
     const k = 1 - Math.exp(-10 * dt);
     for (const w of this.walls) {
-      const low = !!view && wallSinks(w.piece, [view.bot.x, view.bot.z], [view.cam.x - ox, view.cam.z - oz]);
+      // a stretch of inner wall and its doorway's lintel sink as the whole wall does (a wall is one piece)
+      const low = !!view && pieceSinks(w.piece, [view.bot.x, view.bot.z], [view.cam.x - ox, view.cam.z - oz]);
       const goal = low ? INNER_WALL.low : HOUSE_INSIDE.wall;
       w.h += (goal - w.h) * k;
       if (Math.abs(goal - w.h) < 0.002) w.h = goal;

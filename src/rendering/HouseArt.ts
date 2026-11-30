@@ -682,6 +682,10 @@ export interface InnerWallPiece {
   line: [number, number, number, number];
   /** the beam over the doorway (shown only while the wall stands tall) */
   lintel?: boolean;
+  /** which ends of a stretch are a side of its wall's doorway (framed in wood there; elsewhere the plaster runs on) */
+  jambs?: [boolean, boolean];
+  /** the whole wall this stretch is part of: the wall sinks for the camera as one, never a stretch on its own */
+  wall?: [number, number, number, number];
   /** #861: a ceiling beam (shown only while it isn't between the camera and Bloombot) */
   beam?: boolean;
 }
@@ -689,17 +693,19 @@ export interface InnerWallPiece {
 /** #860: an inner wall's stretches: each side of its doorway, and the lintel over it. */
 export function innerWallPieces(w: HouseWall): InnerWallPiece[] {
   const line = (a: number, c: number): [number, number, number, number] => (w.axis === 'x' ? [a, w.at, c, w.at] : [w.at, a, w.at, c]);
-  if (w.door === undefined) return [{ line: line(w.from, w.to) }];
+  const wall = line(w.from, w.to);
+  if (w.door === undefined) return [{ line: wall, wall }];
   const out: InnerWallPiece[] = [];
-  if (w.door > w.from) out.push({ line: line(w.from, w.door) });
-  if (w.door + 1 < w.to) out.push({ line: line(w.door + 1, w.to) });
-  out.push({ line: line(w.door, w.door + 1), lintel: true });
+  if (w.door > w.from) out.push({ line: line(w.from, w.door), jambs: [false, true], wall });
+  if (w.door + 1 < w.to) out.push({ line: line(w.door + 1, w.to), jambs: [true, false], wall });
+  out.push({ line: line(w.door, w.door + 1), lintel: true, wall });
   return out;
 }
 
 /**
  * #860: a stretch of inner wall, drawn one unit high from the floor (the caller stretches it to its height): plaster
- * faces, a post at each end. A lintel is drawn at its own height, a beam over the doorway.
+ * faces, and a wooden jamb at a doorway's side lining the opening. A lintel is drawn at its own height: plaster over
+ * the doorway, the frame's wooden head under it and the wall's cap on top, so the wall reads as one piece.
  */
 export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
   const [x0, z0, x1, z1] = piece.line;
@@ -712,7 +718,9 @@ export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
   if (piece.lintel) {
     const h = HOUSE_INSIDE.wall - INNER_WALL.doorTop;
     tbox(b, 'plaster', H.wallIn, [cx, o[1] + INNER_WALL.doorTop + h / 2, cz], size(len, h, T));
-    tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + 0.04, cz], size(len + 0.1, 0.08, T + 0.04));
+    tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + 0.04, cz], size(len + 0.16, 0.08, T + 0.04));
+    // the wall's cap runs on over the doorway, as on the stretches each side (drawInnerWallCap)
+    tbox(b, 'wood', H.beam, [cx, o[1] + HOUSE_INSIDE.wall + 0.03, cz], size(len, 0.06, T + 0.05));
     return;
   }
   // #936: plaster laid over the wall's full height (it is drawn a unit high and stretched), grime low on both faces
@@ -724,12 +732,19 @@ export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
       const e: [number, number] = alongX ? [o[0] + x1, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + z1];
       b.grime(a, e, n, o[1], 0, 1 / HOUSE_INSIDE.wall);
     }
-  // a post at each end (the doorway's frame, or where it meets the outer wall)
+  // the doorway's frame: a jamb lining each side of the opening, its faces proud of the plaster as the head's are
+  // (no post where the wall meets another: the plaster runs on into it)
   for (const e of [0, 1]) {
+    if (!piece.jambs?.[e]) continue;
     const px = o[0] + (alongX ? (e ? x1 - 0.04 : x0 + 0.04) : x0);
     const pz = o[2] + (alongX ? z0 : e ? z1 - 0.04 : z0 + 0.04);
     tbox(b, 'wood', H.beam, [px, o[1] + 0.5, pz], alongX ? [0.08, 1, T + 0.04] : [T + 0.04, 1, 0.08]);
   }
+}
+
+/** A stretch of inner wall (or its doorway's lintel) sinks when its whole wall does: a wall is one piece. */
+export function pieceSinks(piece: InnerWallPiece, bot: [number, number], cam: [number, number]): boolean {
+  return wallSinks(piece.wall ? { line: piece.wall } : piece, bot, cam);
 }
 
 /** #860: the cap along an inner wall's top, drawn at y = 0 (the caller lifts it to the wall's height). */

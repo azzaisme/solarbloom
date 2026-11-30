@@ -8,7 +8,7 @@ import { HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, houseDoorInside, houseFurniture, hou
 import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
 import { Walker, type BotPose } from '../src/gameplay/Walker';
-import { innerWallPieces, wallSinks } from '../src/rendering/HouseArt';
+import { drawInnerWall, innerWallPieces, pieceSinks, wallSinks } from '../src/rendering/HouseArt';
 
 /** A garden at the fountain's first step, every material in its chests and every decoration made. */
 function scene(level: number, seed = 7) {
@@ -255,5 +255,47 @@ describe('#860: the camera sees over the inner walls', () => {
       [[3, 4, 4, 4], false],
       [[2, 4, 3, 4], true],
     ]);
+  });
+
+  it('a wall sinks as one piece: its stretches and its lintel always together, wherever the camera and Bloombot are', () => {
+    let split = 0; // places where the stretches on their own would have disagreed
+    for (const level of [2, 3, 4])
+      for (const w of houseWalls(level)) {
+        const pieces = innerWallPieces(w);
+        for (const p of pieces) expect(p.wall).toEqual(pieces[0].wall);
+        for (let bx = 0.5; bx < 12; bx += 1)
+          for (let bz = 0.5; bz < 12; bz += 1)
+            for (const [dx, dz] of [[0, 6], [6, 0], [-4, 4], [4, 4]]) {
+              const bot: [number, number] = [bx, bz];
+              const cam: [number, number] = [bx + dx, bz + dz];
+              const all = pieces.map((p) => pieceSinks(p, bot, cam));
+              expect(new Set(all).size, `level ${level} wall ${w.axis}${w.at} bot ${bot}`).toBe(1);
+              if (new Set(pieces.filter((p) => !p.lintel).map((p) => wallSinks(p, bot, cam))).size > 1) split++;
+            }
+      }
+    expect(split).toBeGreaterThan(0); // the case the owner saw: one stretch low, the other tall
+  });
+
+  it('the doorway is framed in wood (a jamb each side, the head across), and the cap runs on over it; no post where a wall meets another', () => {
+    const w = houseWalls(3)[1];
+    const draw = (p: ReturnType<typeof innerWallPieces>[number]) => {
+      const boxes: { name: string; p: number[]; s: number[] }[] = [];
+      drawInnerWall({ add: () => undefined, tex: (name, _h, p, s) => boxes.push({ name, p: [...p], s: [...(s as number[])] }) }, p, [0, 0, 0]);
+      return boxes;
+    };
+    const [west, east, lintel] = innerWallPieces(w);
+    expect(west.jambs).toEqual([false, true]);
+    expect(east.jambs).toEqual([true, false]);
+    // each stretch: its plaster and one jamb, at its doorway end
+    for (const [p, at] of [[west, w.door!], [east, w.door! + 1]] as const) {
+      const wood = draw(p).filter((b) => b.name === 'wood');
+      expect(wood.length).toBe(1);
+      expect(Math.abs(wood[0].p[0] - at)).toBeLessThan(0.05);
+    }
+    // the lintel: plaster, the frame's head (reaching over both jambs) and the cap at the wall's top
+    const l = draw(lintel);
+    expect(l.map((b) => b.name)).toEqual(['plaster', 'wood', 'wood']);
+    expect(l[1].s[0]).toBeGreaterThanOrEqual(1 + 0.16 - 1e-9);
+    expect(l[2].p[1] - l[2].s[1] / 2).toBeCloseTo(HOUSE_INSIDE.wall, 5);
   });
 });
