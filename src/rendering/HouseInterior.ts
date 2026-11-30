@@ -444,7 +444,6 @@ export class HouseInterior {
       walls: h.walls(),
       rooms: h.rooms(),
       keepsakes: this.keepsakes(),
-      variant: (x, z) => this.sim.grid.get(h.layerId, x, z)?.variant ?? x * 7 + z,
     });
     const fb = new FoliageBuilder();
     const batch = MODELS ? new ModelBatch(MODELS, false) : undefined;
@@ -562,12 +561,14 @@ export function fireMaterial(): pc.StandardMaterial {
   return (fireMat = m);
 }
 
-/** #861: a sink drawing plain pieces into the vertex-coloured mesh and painted ones (wood, weave, coir) apart. */
+/** #861: a sink drawing plain pieces into the vertex-coloured mesh and painted ones (wood, weave, coir; #936 the floor, plaster and grime) apart. */
 function sinkOf(b: MeshBuilder, t: HouseTexBuilder): HouseSink {
   return {
     add: (type, hex, p, s, glow) => b.add(type, hex, p, s, glow),
     tri: (hex, a, c, d, n) => b.tri(hex, a, c, d, n),
-    tex: (name, hex, p, s) => t.box(name, hex, p, s),
+    tex: (name, hex, p, s, uv) => t.box(name, hex, p, s, uv),
+    floor: (f, look, x0, z0, y, rx, rz) => t.floor(f, look, x0, z0, y, rx, rz),
+    grime: (a, c, n, y, u0, k) => t.grime(a, c, n, y, u0, k),
   };
 }
 

@@ -1,24 +1,49 @@
 """Paints the house's tiles with klad brush strokes (JSON lines for `klad apply`), into a 768 x 768 bundle made
 without --wrap, the tile its middle square (see stroke). Light warm greys: the game tints
-them with the palette colour of the piece they lie on. Usage: python paint.py <wood|weave|coir|cloth|tiles|brick|hearth|linen> > ops.jsonl"""
+them with the palette colour of the piece they lie on. Usage: python paint.py <wood|weave|coir|cloth|tiles|linen> > ops.jsonl
+(The Home's brick and hearth stone, the floors, the plaster and the grime are painted by assets/tools/klad_house_inside.py.)"""
 import json, math, random, sys
 
 S = 256
 O = S  # where the tile starts on the canvas (see stroke)
 out = []
+# brushes whose dabs scatter by the stroke's own seed and the paper's grain: a copy a tile over never matches the
+# original, so such a mark is first moved wholly inside the tile (its copies then all lie outside the tile the game uses)
+SCATTER = {'sponge', 'chalk', 'dry-brush', 'flat-bristle', 'round-bristle'}
+# a scattering mark too long to fit inside the tile (a band or grain line right across it) is painted with the nearest
+# brush whose copies match instead
+EVEN = {'sponge': 'soft', 'chalk': 'pencil', 'dry-brush': 'pencil', 'flat-bristle': 'soft', 'round-bristle': 'soft'}
+
+
+def _nudge(lo, hi):
+    """How far to move a span [lo, hi] so it lies inside the tile."""
+    if lo < 0:
+        return min(-lo, max(0.0, S - hi))
+    if hi > S:
+        return -min(hi - S, max(0.0, lo))
+    return 0.0
 
 
 def stroke(brush, size, color, pts, opacity=1.0, pressure=None):
-    """A stroke, and a copy of it a tile over in each direction it reaches past an edge. The bundle doesn't wrap
+    """A stroke, and a copy of it a tile over wherever that copy lands on the canvas. The bundle doesn't wrap
     (klad 0.2.0's --wrap brings a path back across the edge but drops the part of a dab hanging over it), so the
     tile is made seamless here: each copy paints the overhang on the far side. Everything is drawn a tile right and
     down (O) on a canvas three tiles wide, as klad 0.2.0 also mis-draws dabs centred at negative coordinates; the
-    tile is the middle square (klad render --region 256,256,256,256)."""
+    tile is the middle square (klad render --region 256,256,256,256). The copies cover the whole canvas, not only
+    the tile, so the render half a tile over (the seam check, klad_tile_check.py) has every mark. A scattering
+    brush's mark that reaches past an edge is moved inside first (its grain would differ from its copy's), or, too
+    long to fit, painted with an even brush (EVEN)."""
     m = size / 2 + 2
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
+    if brush in SCATTER:
+        sx, sy = _nudge(min(xs) - m, max(xs) + m), _nudge(min(ys) - m, max(ys) + m)
+        pts = [(x + sx, y + sy) for x, y in pts]
+        xs, ys = [x for x, _ in pts], [y for _, y in pts]
+        if min(xs) - m < 0 or max(xs) + m > S or min(ys) - m < 0 or max(ys) + m > S:
+            brush = EVEN[brush]
     for ox in (-S, 0, S):
         for oy in (-S, 0, S):
-            if min(xs) + ox - m > S or max(xs) + ox + m < 0 or min(ys) + oy - m > S or max(ys) + oy + m < 0:
+            if min(xs) + ox - m > S + O or max(xs) + ox + m < -O or min(ys) + oy - m > S + O or max(ys) + oy + m < -O:
                 continue
             d = 'M ' + ' L '.join(f'{x + ox + O:.1f} {y + oy + O:.1f}' for x, y in pts)
             op = {'op': 'stroke', 'layer': 'l1', 'brush': brush, 'size': size, 'color': color, 'path': d, 'opacity': opacity}
@@ -104,12 +129,12 @@ def coir():
 
 
 def fill(color, pts):
-    """A filled polygon (crisp edges, for checks and tiles), wrapped like a stroke: a copy a tile over in each
-    direction it reaches past an edge (klad's fills never wrap), drawn a tile right and down (O)."""
+    """A filled polygon (crisp edges, for checks and tiles), wrapped like a stroke: a copy a tile over wherever it
+    lands on the canvas (klad's fills never wrap), drawn a tile right and down (O)."""
     xs, ys = [x for x, _ in pts], [y for _, y in pts]
     for ox in (-S, 0, S):
         for oy in (-S, 0, S):
-            if min(xs) + ox >= S or max(xs) + ox <= 0 or min(ys) + oy >= S or max(ys) + oy <= 0:
+            if min(xs) + ox >= S + O or max(xs) + ox <= -O or min(ys) + oy >= S + O or max(ys) + oy <= -O:
                 continue
             out.append({'op': 'fill', 'layer': 'l1', 'polygon': [[round(x + ox + O, 1), round(y + oy + O, 1)] for x, y in pts], 'color': color})
 
@@ -163,60 +188,6 @@ def tiles():
 
 
 
-def brick():
-    """#859: the Home's fireplace: bricks in a running bond, each its own fired shade, with mortar between (the
-    background). Each brick is a filled shape with soft corners, darker at its foot, with a few mottles and chips."""
-    R = random.Random(859)
-    W, H = 64, 32  # four bricks across, eight courses down
-    g = 2.6  # half the mortar's width
-    for row in range(S // H):
-        shift = (W / 2) * (row % 2)
-        for k in range(-1, S // W + 1):
-            x0, y0 = k * W + shift + g, row * H + g
-            x1, y1 = (k + 1) * W + shift - g, (row + 1) * H - g
-            if x1 <= 0 or x0 >= S:
-                continue
-            c = 2.5  # the corners, a little worn
-            j = lambda: R.uniform(-0.7, 0.7)
-            fill(R.choice(['#f2e6dc', '#e8d6c8', '#ddc6b4', '#f6ede4', '#d4b9a6']),
-                 [(x0 + c, y0 + j()), (x1 - c, y0 + j()), (x1 + j(), y0 + c), (x1 + j(), y1 - c), (x1 - c, y1 + j()), (x0 + c, y1 + j()), (x0 + j(), y1 - c), (x0 + j(), y0 + c)])
-            fill('#9c806a60', [(x0 + 2, y1 - 5), (x1 - 2, y1 - 5), (x1 - 2, y1 - 0.5), (x0 + 2, y1 - 0.5)])  # its foot in shade
-            for _ in range(3):  # mottles from the kiln
-                mx, my = R.uniform(x0 + 6, x1 - 6), R.uniform(y0 + 5, y1 - 7)
-                stroke('soft', R.uniform(5, 10), R.choice(['#c8a892', '#fbf3ea', '#b8967e']), [(mx, my), (mx + R.uniform(3, 9), my + R.uniform(-1, 1))], 0.45)
-            if R.random() < 0.35:  # a chip off an edge
-                cx = R.uniform(x0 + 8, x1 - 8)
-                stroke('pencil', 2.0, '#a78c76', [(cx, y0 + 1), (cx + 3, y0 + 3), (cx + 6, y0 + 1)], 0.8)
-    for _ in range(140):  # grit in the mortar
-        x, y = R.uniform(0, S), R.uniform(0, S)
-        stroke('pencil', 1.0, R.choice(['#9a8f80', '#ffffff']), [(x, y), (x + 1.2, y + 0.6)], 0.5)
-
-
-def hearth():
-    """#859: the hearth in front of the fire: big flagstones, uneven, with a thin dark joint between (the
-    background), each stone its own grey with soft patches and a few pits."""
-    R = random.Random(8590)
-    N = 3  # three stones across the tile, three down, the corners nudged so none is square
-    g = 2.0
-    jit = {(i % N, k % N): (R.uniform(-14, 14), R.uniform(-14, 14)) for i in range(N) for k in range(N)}
-    def corner(i, k):
-        dx, dy = jit[(i % N, k % N)]
-        return (i * S / N + dx, k * S / N + dy)
-    for k in range(N):
-        for i in range(N):
-            a, b, c, d = corner(i, k), corner(i + 1, k), corner(i + 1, k + 1), corner(i, k + 1)
-            cx, cy = (a[0] + b[0] + c[0] + d[0]) / 4, (a[1] + b[1] + c[1] + d[1]) / 4
-            shrink = lambda p: (p[0] + (cx - p[0]) * g / 60, p[1] + (cy - p[1]) * g / 60)
-            pts = [shrink(p) for p in (a, b, c, d)]
-            fill(R.choice(['#efeae2', '#e4ded4', '#f5f1ea', '#dcd5ca']), pts)
-            for _ in range(5):  # patches where the stone is lighter or darker
-                px, py = cx + R.uniform(-28, 28), cy + R.uniform(-28, 28)
-                stroke('soft', R.uniform(12, 24), R.choice(['#fbf8f3', '#cfc7ba', '#e0d9ce']), [(px, py), (px + R.uniform(-10, 10), py + R.uniform(-6, 6))], 0.35)
-            for _ in range(10):  # pits
-                px, py = cx + R.uniform(-30, 30), cy + R.uniform(-30, 30)
-                stroke('pencil', R.uniform(1.0, 2.0), '#a69d90', [(px, py), (px + 0.8, py + 0.5)], 0.7)
-
-
 def linen():
     """#856 (epic #843): the curtains' linen: an even plain weave of slightly uneven threads, both ways, with the odd
     thicker slub, and a soft light and shade where the cloth hangs in folds (the game tints it the curtains' colour)."""
@@ -235,6 +206,6 @@ def linen():
         stroke('pencil', R.uniform(1.4, 2.0), R.choice(['#c7bba8', '#fbf8f2']), [(x, y), (x + d[0], y + d[1])], 0.6)
 
 
-{'wood': wood, 'weave': weave, 'coir': coir, 'cloth': cloth, 'tiles': tiles, 'brick': brick, 'hearth': hearth, 'linen': linen}[sys.argv[1]]()
+{'wood': wood, 'weave': weave, 'coir': coir, 'cloth': cloth, 'tiles': tiles, 'linen': linen}[sys.argv[1]]()
 for op in out:
     print(json.dumps(op))

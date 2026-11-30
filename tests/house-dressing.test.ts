@@ -28,7 +28,6 @@ function room(level: number): Box[] {
     walls: houseWalls(level),
     rooms: houseRooms(level),
     keepsakes: 0,
-    variant: (x, z) => x * 7 + z,
   });
   return boxes;
 }
@@ -233,7 +232,7 @@ describe('#861: the house’s painted textures (klad)', () => {
         tex: (name, hex) => tex[name].push(hex),
       };
       const furniture = houseFurniture(level);
-      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0, variant: (x, z) => x * 7 + z });
+      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0 });
       const rugs = houseRugs(level).length;
       expect(tex.weave.length, `level ${level}: each rug's edge and middle`).toBe(rugs * 2);
       expect(tex.coir, `level ${level}: the doormat and its two bands`).toEqual([H.doormat, H.doormatDark, H.doormatDark]);
