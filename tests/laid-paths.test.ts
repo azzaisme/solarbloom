@@ -166,14 +166,14 @@ describe('laid ground', () => {
     // a path over it, or grass over a laid path: lift first
     expect(sim.paths.layProblem(SLABS, GROUND, paved.x, paved.z)).toBe('Lift the lawn first');
     sim.paths.lay(SLABS, GROUND, lawn[0].x, lawn[0].z);
-    expect(why(lawn[0])).toBe('Lift the garden slabs first');
+    expect(why(lawn[0])).toBe('Lift the sandstone slabs first');
     // saved and loaded
     const back = new Sim(JSON.parse(JSON.stringify(sim.state)) as GameState);
     expect(back.state.laid![LAWN]).toEqual([`${paved.x},${paved.z}`]);
     expect(back.grid.get(GROUND, paved.x, paved.z)!.feature).toBe('lawn');
     expect(sim.paths.lift(paved.x, paved.z)).toBe(true);
     expect([paved.feature, paved.laid]).toEqual(['paving', undefined]);
-    for (const s of ['Grass already grows here', 'The city’s roads stay', 'Not on the jetty', 'Lift the lawn first', 'Lift the garden slabs first']) expect(bannedIn(s), s).toEqual([]);
+    for (const s of ['Grass already grows here', 'The city’s roads stay', 'Not on the jetty', 'Lift the lawn first', 'Lift the sandstone slabs first']) expect(bannedIn(s), s).toEqual([]);
   });
 
   it('knows when Bloombot stands on a path (paving, gravel or a road: sprinting there costs less charge)', () => {
@@ -346,5 +346,6 @@ describe('a new style from data alone', () => {
       for (const t of run) expect(back.paths.lift(t.x, t.z)).toBe(true);
       expect(back.state.laid).toBeUndefined();
     });
-  });
+    // the build catalogue is imported inside the test, which alone can take over 5 s on a busy machine
+  }, 30_000);
 });

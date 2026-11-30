@@ -21,8 +21,8 @@ export const KEEPER_UNLOCK_STEPS: readonly KeeperUnlockStep[] = ['request1', 're
 export type GroundUnlock =
   | { start: true }
   /**
-   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
-   * of a type (data/city AreaType: `beach` gives shell sand)
+   * restoring a place, `restore: RegionId | AreaType`: an Old City region by id (data/oldcity RegionId: `oldMarket`
+   * gives market slabs), or any area of a type (data/city AreaType: `beach` gives shell sand)
    */
   | { restore: string }
   /** the house reaching this level */
@@ -118,8 +118,8 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', unlock: { restore: 'mastRow' } },
   { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', unlock: { restore: 'observatory' } },
   { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', unlock: { restore: 'terraces' } },
-  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Setts and cobbles', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
-  { id: 'granite-setts', type: 'paving', name: 'Granite setts', group: 'Setts and cobbles', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', unlock: { restore: 'clockPlaza' } },
   { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', unlock: { restore: 'saltwind' } },
 ];
 

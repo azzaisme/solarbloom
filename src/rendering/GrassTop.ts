@@ -1,7 +1,7 @@
 import type * as pc from 'playcanvas';
 import { groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { TileData } from '../core/types';
-import { cellLayers, pushSurfaceFan, SURFACE_OPEN, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
+import { cellLayers, pushSurfaceFan, SURFACE_NONE, SURFACE_OPEN, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, tileUv, type Fan, type SurfaceCells, type SurfaceGeo } from './GroundSurface';
 
 /**
  * #919: the painted grass of a laid grass style, over the lawn it is laid on, drawn through #916's ground surface
@@ -56,8 +56,10 @@ export function laidGrassStyle(t: TileData | undefined): GroundStyle | undefined
 export interface GrassTopGeo {
   geo: SurfaceGeo;
   tint: number[];
+  /** the grass array's layers it draws (the chunk holds them while it shows them, GroundSurface.holdSurfaceLayers) */
+  layers: Set<number>;
 }
-export const emptyGrassTopGeo = (): GrassTopGeo => ({ geo: surfaceGeo(), tint: [] });
+export const emptyGrassTopGeo = (): GrassTopGeo => ({ geo: surfaceGeo(), tint: [], layers: new Set() });
 
 /** What the surface renderer asks about the squares round one: which carry painted grass, and at what height. */
 export function grassCells(peek: (x: number, z: number) => TileData | undefined): SurfaceCells {
@@ -105,7 +107,9 @@ export function addGrassTop(g: GrassTopGeo, s: GroundStyle, t: TileData, y: numb
     ],
   };
   const before = g.geo.pos.length / 3;
-  pushSurfaceFan(g.geo, s, fan, y, 255, cellLayers(cells, s, t.x, t.z, surfaceLayer), tileUv(s));
+  const layers = cellLayers(cells, s, t.x, t.z, surfaceLayer);
+  for (const l of [layers.own, ...layers.nb, ...layers.dg]) if (l !== SURFACE_NONE) g.layers.add(l);
+  pushSurfaceFan(g.geo, s, fan, y, 255, layers, tileUv(s));
   const mean = grassMean(s.id);
   const open = grassOpen(cells, s, t.x, t.z);
   for (let i = before; i < g.geo.pos.length / 3; i++) {
