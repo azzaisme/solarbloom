@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stylesOfType, variantAt } from '../src/data/ground';
@@ -12,6 +13,41 @@ function pngSize(path: string): [number, number] {
   const b = readFileSync(path);
   expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
   return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
+/** The mean colour of an 8-bit RGB or RGBA PNG (klad's renders), decoded here: no image library in the repo. */
+function pngMean(path: string): [number, number, number] {
+  const b = readFileSync(path);
+  const [w, h] = pngSize(path);
+  const type = b[25];
+  expect([b[24], b[28]], `${path}: 8-bit, not interlaced`).toEqual([8, 0]);
+  const ch = type === 6 ? 4 : type === 2 ? 3 : 0;
+  expect(ch, `${path}: RGB or RGBA`).toBeGreaterThan(0);
+  const idat: Buffer[] = [];
+  for (let o = 8; o < b.length; ) {
+    const len = b.readUInt32BE(o);
+    if (b.toString('latin1', o + 4, o + 8) === 'IDAT') idat.push(b.subarray(o + 8, o + 8 + len));
+    o += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const row = w * ch;
+  const px = new Uint8Array(row * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (row + 1)];
+    for (let i = 0; i < row; i++) {
+      const v = raw[y * (row + 1) + 1 + i];
+      const a = i >= ch ? px[y * row + i - ch] : 0;
+      const up = y ? px[(y - 1) * row + i] : 0;
+      const c = y && i >= ch ? px[(y - 1) * row + i - ch] : 0;
+      const p = a + up - c;
+      const pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c);
+      const pred = f === 0 ? 0 : f === 1 ? a : f === 2 ? up : f === 3 ? (a + up) >> 1 : pa <= pb && pa <= pc ? a : pb <= pc ? up : c;
+      px[y * row + i] = (v + pred) & 255;
+    }
+  }
+  const sum = [0, 0, 0];
+  for (let i = 0; i < px.length; i += ch) for (let k = 0; k < 3; k++) sum[k] += px[i + k];
+  return sum.map((v) => v / (w * h)) as [number, number, number];
 }
 
 /** #917: the sand and gravel styles. */
@@ -35,7 +71,7 @@ describe('sand and gravel styles', () => {
   });
 
   it('the styles with clear relief have a gentle normal map per look, made from a klad height map of the same marks', () => {
-    const bumpy = ['pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'red-scoria'];
+    const bumpy = ['pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'red-scoria', 'white-quartz'];
     expect(sand.filter((s) => s.normals?.length).map((s) => s.id)).toEqual(bumpy);
     for (const s of sand.filter((x) => x.normals?.length)) {
       expect(s.normals).toHaveLength(s.textures.length);
@@ -57,6 +93,16 @@ describe('sand and gravel styles', () => {
           expect(variantAt(s, x, z)).not.toBe(variantAt(s, x + 1, z));
           expect(variantAt(s, x, z)).not.toBe(variantAt(s, x, z + 1));
         }
+  });
+
+  it('shows on the map in the colour its looks average to, so a patch reads the same near and far', () => {
+    for (const s of sand) {
+      const means = s.textures.map((t) => pngMean(resolve(root, t)));
+      const mean = [0, 1, 2].map((k) => means.reduce((a, m) => a + m[k], 0) / means.length);
+      const map = [1, 3, 5].map((i) => parseInt(s.mapColour.slice(i, i + 2), 16));
+      const dist = Math.hypot(...map.map((v, k) => v - mean[k]));
+      expect(dist, `${s.id} map ${s.mapColour} vs looks (${mean.map(Math.round).join(', ')})`).toBeLessThan(8);
+    }
   });
 
   it('blends softly into the ground round it, 2 m to a repeat', () => {

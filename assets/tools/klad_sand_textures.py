@@ -26,7 +26,7 @@ out = []
 # the rest (the colour's light and speckle) are left out.
 HEIGHT = False
 HEIGHT_BG = '#1f1f1f'  # the bed between the stones: low
-HEIGHT_STYLES = ('pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'red-scoria')
+HEIGHT_STYLES = ('pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'red-scoria', 'white-quartz')
 
 
 def _height_colour(color, h):
@@ -342,12 +342,13 @@ def red_scoria(R):
 
 def white_quartz(R):
     """White quartz gravel: milky white and cream chips with soft grey shade and a glint on their faces."""
-    gravel_bed(R, '#8e8a83', ['#85817a', '#9a968f'])
-    tones = ['#f4f1ea', '#e9e5dc', '#faf8f2', '#ddd8cd', '#efe8dc', '#e6e2da', '#f2ebe2']
-    for x, y in packed(R, 9.5, 0.55):
+    # a pale bed of white grit, so the patch reads white from afar rather than grey
+    gravel_bed(R, '#c9c4ba', ['#bfbab0', '#d3cec5'])
+    tones = ['#f7f5f0', '#eeebe4', '#fcfbf8', '#e5e1d8', '#f3eee5', '#ebe8e1', '#f6f1ea']
+    for x, y in packed(R, 8.5, 0.55):
         r = R.uniform(5.0, 6.8)
         body = R.choice(tones)
-        stone(x, y, r, body, R, R.uniform(0.62, 0.95), R.uniform(0, 3.14), wob=0.16, sharp=0.9, gloss=0.9, shadow=0.42, n=8)
+        stone(x, y, r, body, R, R.uniform(0.62, 0.95), R.uniform(0, 3.14), wob=0.16, sharp=0.9, gloss=0.9, shadow=0.28, n=8)
         if R.random() < 0.3:
             stroke('pencil', 0.9, '#ffffff', [(x - r * 0.3, y - r * 0.4)] * 2, 1.0)
 
@@ -363,7 +364,7 @@ STYLES = {
     'shingle': ('#6b6965', shingle),
     'decomposed-granite': ('#c4955e', decomposed_granite),
     'red-scoria': ('#4a221a', red_scoria),
-    'white-quartz': ('#8e8a83', white_quartz),
+    'white-quartz': ('#c9c4ba', white_quartz),
 }
 
 if __name__ == '__main__':
