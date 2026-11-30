@@ -7,8 +7,10 @@ wear, lichen and moss differ. The game blends the looks by position (rendering/G
 the same in every look the blend never shows doubled joints.
 
     python assets/tools/klad_ground_paving.py --list               the style ids
-    python assets/tools/klad_ground_paving.py sandstone-slabs 1    the klad ops (JSON lines) for look 1
-    python assets/tools/klad_ground_paving.py sandstone-slabs --joints   joint points (JSON), for the flowers
+    python assets/tools/klad_ground_paving.py garden-slabs 1    the klad ops (JSON lines) for look 1
+    python assets/tools/klad_ground_paving.py garden-slabs --joints   joint points (JSON), for the flowers
+    python assets/tools/klad_ground_paving.py --relief             the styles with relief (a height map each)
+    python assets/tools/klad_ground_paving.py cobbles --height     the klad ops for the height map
 
 `assets/tools/klad_ground_paving.sh` pipes the ops into `klad apply`, renders the middle 512 px to
 `assets/raw/textures/ground/<id>/<look>.png`, and checks the seams with `klad_tile_check.py`.
@@ -31,7 +33,7 @@ LOOKS = 3
 
 # metres of ground one tile covers (the game's GroundStyle.scale)
 SCALE = {
-    'sandstone-slabs': 3, 'crazy-paving': 3, 'herringbone-brick': 2, 'basketweave-brick': 2, 'cobbles': 2,
+    'garden-slabs': 3, 'crazy-paving': 3, 'herringbone-brick': 2, 'basketweave-brick': 2, 'cobbles': 2,
     'granite-setts': 2, 'terracotta-tiles': 2, 'slate': 3, 'stepping-stones': 3, 'timber-decking': 2,
 }
 
@@ -39,6 +41,19 @@ ops = []
 
 
 # ───────────── output, wrapped ─────────────
+
+# brushes whose dabs scatter by the stroke's own seed and the paper's grain (they can't be wrapped by copying)
+SCATTER = {'sponge', 'chalk', 'dry-brush', 'splatter'}
+
+
+def _nudge(lo, hi):
+    """How far to move a span [lo, hi] so it lies inside the tile (as far in from an edge as it reached past it)."""
+    if lo < 0:
+        return min(-lo, max(0.0, S - hi))
+    if hi > S:
+        return -min(hi - S, max(0.0, lo))
+    return 0.0
+
 
 def out(op):
     """One op in tile coordinates, painted again a tile over wherever it reaches past an edge (and so across the
@@ -54,6 +69,17 @@ def out(op):
     nums = [float(n) for n in _NUM.findall(op['path'])]
     xs, ys = nums[0::2], nums[1::2]
     pad = op['size'] / 2 + 6
+    if op.get('brush') in SCATTER:
+        # a scattering brush's grain comes from the stroke and the paper, so a copy a tile over never matches the
+        # original: such a mark is first nudged wholly inside the tile, so its copies (still painted below, for the
+        # half-over seam check) all lie outside the tile the game uses
+        sx = _nudge(min(xs) - pad, max(xs) + pad)
+        sy = _nudge(min(ys) - pad, max(ys) + pad)
+        if sx or sy:
+            k = iter(range(len(nums)))
+            op = {**op, 'path': _NUM.sub(lambda m: f'{float(m.group()) + (sx if next(k) % 2 == 0 else sy):.1f}', op['path'])}
+            xs = [x + sx for x in xs]
+            ys = [y + sy for y in ys]
     for dx in (0, -S, S):
         for dy in (0, -S, S):
             if max(xs) + dx < -O - pad or min(xs) + dx > S + O + pad or max(ys) + dy < -O - pad or min(ys) + dy > S + O + pad:
@@ -493,9 +519,10 @@ def px_per_m(style):
     return S / SCALE[style]
 
 
-def sandstone_slabs(look):
+def garden_slabs(look):
+    # the start paving (DEFAULT_STYLE.paving): warm sandstone flags in random courses
     R = random.Random(9161)  # the layout
-    m = px_per_m('sandstone-slabs')
+    m = px_per_m('garden-slabs')
     polys = courses(R, [0.45 * m, 0.6 * m, 0.75 * m], 0.45 * m, 0.95 * m)
     return polys, 3.0, '#c9b593', ['#ecdfc6', '#e6d6b8', '#f0e5cf', '#e0cdab', '#e9dabe', '#e3d1b0'], dict(round_r=2.5, wob=1.1, bedding=2)
 
@@ -600,7 +627,7 @@ def timber_decking(look):
 
 
 STYLES = {
-    'sandstone-slabs': sandstone_slabs, 'crazy-paving': crazy_paving, 'herringbone-brick': herringbone_brick,
+    'garden-slabs': garden_slabs, 'crazy-paving': crazy_paving, 'herringbone-brick': herringbone_brick,
     'basketweave-brick': basketweave_brick, 'cobbles': cobbles, 'granite-setts': granite_setts,
     'terracotta-tiles': terracotta_tiles, 'slate': slate, 'stepping-stones': stepping_stones, 'timber-decking': timber_decking,
 }
@@ -701,10 +728,86 @@ def joints(style):
     return joint_points(edges_of(polys), every)
 
 
+# ───────────── height (for the normal map) ─────────────
+
+# The styles with real relief, and how their stones stand: `dome` rings of rise from the edge in, over `bevel` px
+# (cobbles: most of the stone), from `low` to `high` grey; `var` how much one stone stands above or below the next.
+RELIEF = {
+    'crazy-paving': dict(dome=3, bevel=4, low=150, high=178, var=22),
+    'herringbone-brick': dict(dome=3, bevel=2.5, low=160, high=190, var=10),
+    'basketweave-brick': dict(dome=3, bevel=2.5, low=160, high=190, var=10),
+    'cobbles': dict(dome=7, bevel=0.42, low=120, high=225, var=14),
+    'granite-setts': dict(dome=4, bevel=3.5, low=150, high=196, var=16),
+    'slate': dict(dome=2, bevel=2.5, low=160, high=182, var=26),
+    'stepping-stones': dict(dome=4, bevel=6, low=168, high=205, var=12),
+    'timber-decking': dict(dome=2, bevel=1.5, low=165, high=190, var=8),
+}
+
+
+def grey(v):
+    v = max(0, min(255, round(v)))
+    return f'#{v:02x}{v:02x}{v:02x}'
+
+
+def paint_height(style):
+    """
+    A greyscale height map of the style's stones, painted with the same outlines as its colour looks: joints low,
+    stones high, domed or bevelled at the edges, one stone a little above or below the next. Every look of a style
+    shares it. klad_height_to_normal.py turns it into the normal map.
+    """
+    rl = RELIEF[style]
+    polys, joint_w, _joint, _pal, opt = STYLES[style](LOOK_OF[0])
+    R = random.Random(sum(map(ord, style)) * 131 + 5)
+    # the bed: mortar or sand, low; gravel a rough middle
+    poly(rect_poly(0, 0, S, S), grey(38))
+    if opt.get('gravel'):
+        for _ in range(2600):
+            dab(R.uniform(0, S), R.uniform(0, S), grey(R.uniform(70, 135)), R.uniform(2.2, 4.2), 'marker', R.uniform(0.5, 0.9))
+    inner = [inset(p, max(joint_w / 2, opt.get('cell_inset', 0))) if joint_w or opt.get('cell_inset') else p for p in polys]
+    for i, ps in enumerate(inner):
+        if len(ps) < 3:
+            continue
+        if opt.get('wob'):
+            ps = wobble(ps, random.Random(i * 7919 + 17), opt['wob'], 9)
+        round_r = 1.0 if opt.get('wood') else opt.get('round_r', 3)
+        shape = rounded(ps, round_r) if round_r else ps
+        lift = R.uniform(-rl['var'], rl['var'])
+        cx, cy = centroid(shape)
+        span = min(math.hypot(p[0] - cx, p[1] - cy) for p in shape)
+        # a bevel in px, or (cobbles, below 1) a share of the stone's size: domed
+        reach = rl['bevel'] * span if rl['bevel'] < 1 else min(rl['bevel'], span * 0.6)
+        for k in range(rl['dome'] + 1):
+            t = k / rl['dome']
+            ring = inset(shape, reach * t) if k else shape
+            if len(ring) < 3:
+                break
+            # a rounded rise: steep at the edge, flat on top
+            v = rl['low'] + (rl['high'] - rl['low']) * math.sin(t * math.pi / 2) + lift
+            poly(ring, grey(v))
+        if opt.get('wood'):
+            # grain: shallow grooves along the board
+            x0, x1 = min(p[0] for p in ps), max(p[0] for p in ps)
+            y0, y1 = min(p[1] for p in ps), max(p[1] for p in ps)
+            for k in range(4):
+                yy = y0 + (y1 - y0) * (0.2 + 0.6 * k / 3) + R.uniform(-1, 1)
+                stroke([(x0 + 3, yy), (x1 - 3, yy)], grey(rl['high'] - 22 + lift), R.uniform(0.8, 1.3), 'pencil', 0.3)
+        else:
+            # pits and chips: a few soft dents in each stone
+            for _ in range(R.randrange(1, 4)):
+                a = R.uniform(0, 6.283)
+                d = R.uniform(0, span * 0.6)
+                dab(cx + math.cos(a) * d, cy + math.sin(a) * d, grey(rl['low'] - 10 + lift), R.uniform(3, 7), 'soft', 0.25)
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
     if args == ['--list']:
         print('\n'.join(STYLES))
+    elif args == ['--relief']:
+        print(chr(10).join(RELIEF))
+    elif len(args) == 2 and args[1] == '--height':
+        paint_height(args[0])
+        sys.stdout.write(chr(10).join(json.dumps(o) for o in ops) + chr(10))
     elif len(args) == 2 and args[1] == '--joints':
         json.dump(joints(args[0]), sys.stdout)
     elif len(args) == 2:

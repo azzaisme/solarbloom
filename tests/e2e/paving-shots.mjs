@@ -147,7 +147,7 @@ async function look(s) {
 for (const s of shapes) await look(s);
 
 if (process.env.STYLES) {
-  const ids = ['sandstone-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking'];
+  const ids = ['garden-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking'];
   await lift(shapes.flatMap((s) => s.cells ?? []));
   for (const [i, id] of ids.entries()) {
     // a bent run with a crook in it, half on green, half on dead ground

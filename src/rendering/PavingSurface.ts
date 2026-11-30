@@ -17,7 +17,7 @@ const isPath = (tile: TileData | undefined): tile is TileData & { feature: "pavi
 
 function pathLift(tile: TileData): number {
   // #916: a laid footpath is the same clean surface on any ground, dead or green
-  return tile.ground === 'restored' || tile.laid === 'footpath' ? RESTORED_PATH_LIFT + PAINT_LIFT : RAISED_PAVING_LIFT + PAINT_LIFT;
+  return tile.ground === 'restored' || (!!tile.laid && tile.laid !== 'road') ? RESTORED_PATH_LIFT + PAINT_LIFT : RAISED_PAVING_LIFT + PAINT_LIFT;
 }
 
 /** Clearance above the slab for raised bricks and paved corners spilling into neighbouring soil. */

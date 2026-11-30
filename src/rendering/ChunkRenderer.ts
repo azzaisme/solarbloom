@@ -2004,7 +2004,7 @@ export class ChunkRenderer {
     v.surf?.forEach((e) => e.destroy());
     v.surfEdge?.destroy();
     const sm = surf.meshes(this.device);
-    v.surf = sm.tops.map(({ style, mesh }) => this.setMesh(undefined, `ground-${style.id}-${v.key}`, mesh, surfaceMaterial(this.device, style), false)!);
+    v.surf = sm.tops.map(({ type, mesh }) => this.setMesh(undefined, `ground-${type}-${v.key}`, mesh, surfaceMaterial(this.device, type), false)!);
     v.surfEdge = this.setMesh(undefined, `ground-surface-edge-${v.key}`, sm.edge, surfaceEdgeMaterial(), false);
     if (this.inPark && !v.far) {
       b.grey = fb.grey = 0;

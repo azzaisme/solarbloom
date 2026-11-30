@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SurfaceBuild, surfaceCell, styleTextureUrls, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
-import { PAVING_SURFACES, laidSurface, restoredSurface, setRestoredPaving, surfaceStyle } from '../src/rendering/SurfaceStyles';
+import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
+import { DEFAULT_STYLE, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
 import { pavingOverlayLift, RESTORED_PATH_LIFT } from '../src/rendering/PavingSurface';
 import type { TileData } from '../src/core/types';
 
@@ -29,6 +30,9 @@ const W = (rows: string[]) => {
   for (let z = -1; z <= rows.length; z++) for (let x = -1; x <= Math.max(...rows.map((r) => r.length)); x++) cells.push([x, z]);
   return { w, cells };
 };
+
+/** A solid sink that counts its triangles. */
+const solid = (): SurfaceSolidSink & { tris: number } => ({ grey: 0, tris: 0, tri() { this.tris++; } });
 
 /** Area of a fan (its rim around its centre). */
 function fanArea(o: XZ, rim: XZ[]): number {
@@ -169,9 +173,8 @@ describe('ground surface shape (#916)', () => {
 });
 
 describe('ground surface build (#916)', () => {
-  const solid = (): SurfaceSolidSink & { tris: number } => ({ grey: 0, tris: 0, tri() { this.tris++; } });
 
-  it('builds one textured mesh per style, a lip and soft edges along the outline only', () => {
+  it('builds one textured mesh per type, a lip and soft edges along the outline only', () => {
     const w = world(['###', '#..']);
     const sb = new SurfaceBuild(w);
     const s = solid();
@@ -182,11 +185,67 @@ describe('ground surface build (#916)', () => {
     expect(st.edgeTris).toBeGreaterThan(0);
     expect(s.tris).toBeGreaterThan(0);
     // texture coordinates are world metres over the style's scale: joints ignore the squares
-    const g = sb.topGeo('test-pave')!;
+    const g = sb.topGeo('paving')!;
     for (let i = 0; i < g.pos.length / 3; i++) {
       expect(g.uv[i * 2]).toBeCloseTo(g.pos[i * 3] / PAVE.scale, 6);
       expect(g.uv[i * 2 + 1]).toBeCloseTo(g.pos[i * 3 + 2] / PAVE.scale, 6);
+      expect(g.uv1[i * 2 + 1]).toBe(1); // full tint
     }
+  });
+
+  it('two styles of one type share one mesh (one draw per type per chunk)', () => {
+    const OTHER: SurfaceStyle = { ...PAVE, id: 'test-pave-2' };
+    const w: SurfaceCells = { style: (x) => (x < 3 ? PAVE : x < 6 ? OTHER : undefined), open: () => true, level: () => 0 };
+    const sb = new SurfaceBuild(w, () => 0);
+    for (let z = -1; z <= 1; z++) for (let x = -1; x <= 7; x++) if (sb.touches(x, z)) sb.cell(x, z, 0, 255, solid());
+    expect(Object.keys(sb.stats().styles).sort()).toEqual(['test-pave', 'test-pave-2']);
+    expect(sb.topGeo('paving')).toBeDefined();
+    expect(sb.topGeo('sand')).toBeUndefined();
+  });
+});
+
+describe('looks per square (#922 texture plan)', () => {
+  const STYLE = { ...PAVE, id: 'test-looks', textures: ['a/0.png', 'a/1.png', 'a/2.png'] };
+  const layerOf = (s: SurfaceStyle, x: number, z: number) => variantAt({ ...s, name: '', mapColour: '#000000', unlock: { start: true } }, x, z) + 10;
+
+  it('each cell shows its variantAt look, and blends only into same-style neighbours at the same height', () => {
+    const w: SurfaceCells = {
+      style: (x, z) => (z === 0 && x >= 0 && x < 4 ? STYLE : x === 4 && z === 0 ? PAVE : undefined),
+      open: () => true,
+      level: (x) => (x === 3 ? 1 : 0),
+    };
+    const l = cellLayers(w, STYLE, 1, 0, layerOf);
+    expect(l.own).toBe(layerOf(STYLE, 1, 0));
+    // +x is the same style (its own look), -x the same style, +z and -z nothing (its own layer: no blend)
+    expect(l.nb).toEqual([layerOf(STYLE, 2, 0), layerOf(STYLE, 0, 0), l.own, l.own]);
+    // a terrace step up, and another style beside it: no blend
+    expect(cellLayers(w, STYLE, 2, 0, layerOf).nb[0]).toBe(layerOf(STYLE, 2, 0));
+    expect(cellLayers(w, STYLE, 3, 0, layerOf).nb[0]).toBe(layerOf(STYLE, 3, 0));
+  });
+
+  it('writes each vertex its cell look (uv1) and its neighbours (colour)', () => {
+    const w = world(['####'], STYLE);
+    const sb = new SurfaceBuild(w, layerOf);
+    for (let z = -1; z <= 1; z++) for (let x = -1; x <= 4; x++) if (sb.touches(x, z)) sb.cell(x, z, 0, 200, solid());
+    const g = sb.topGeo('paving')!;
+    for (let i = 0; i < g.pos.length / 3; i++) {
+      const x = g.pos[i * 3];
+      if (x === 0.5 || x === 1.5 || x === 2.5) {
+        // a cell's centre vertex
+        const cx = Math.floor(x);
+        expect(g.uv1[i * 2]).toBe(layerOf(STYLE, cx, 0));
+        expect(g.uv1[i * 2 + 1]).toBeCloseTo(200 / 255, 6);
+        expect(g.col.slice(i * 4, i * 4 + 2)).toEqual([cx < 3 ? layerOf(STYLE, cx + 1, 0) : layerOf(STYLE, cx, 0), cx > 0 ? layerOf(STYLE, cx - 1, 0) : layerOf(STYLE, cx, 0)]);
+      }
+    }
+  });
+
+  it('the game picks layers from the type array: a look keeps its layer, each look of a style gets one', () => {
+    const s = groundStyle('cobbles');
+    const seen = new Set<number>();
+    for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) seen.add(surfaceLayer(s, x, z));
+    expect(seen.size).toBe(3);
+    expect(surfaceLayer(s, 5, 7)).toBe(surfaceLayer(s, 5, 7));
   });
 
   it('dresses the edge lightly: a few pebbles and tufts on a long run, all just outside the outline', () => {
@@ -209,22 +268,34 @@ describe('ground surface build (#916)', () => {
 });
 
 describe('paving styles (#916)', () => {
-  it('has the first ten styles, each with three looks in the build', () => {
-    expect(PAVING_SURFACES.map((s) => s.id)).toEqual(['sandstone-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking']);
-    for (const s of PAVING_SURFACES) expect(styleTextureUrls(s), s.id).toHaveLength(3);
+  it('has the first ten styles in the catalogue, each with three looks in the build', () => {
+    for (const id of PAVING_916) {
+      expect(isGroundStyle(id), id).toBe(true);
+      const s = groundStyle(id);
+      expect(s.type).toBe('paving');
+      expect(s.textures, id).toHaveLength(3);
+      expect(styleTextureUrls(s), id).toHaveLength(3);
+      // the start style, or restoring its Old City region
+      if (id === DEFAULT_STYLE.paving) expect(s.unlock).toEqual({ start: true });
+      else expect(Object.keys(s.unlock)).toEqual(['restore']);
+    }
+    expect(PAVING_916).toHaveLength(10);
+    expect(PAVING_916).toContain(DEFAULT_STYLE.paving);
   });
 
   it('a laid footpath wears its style on any ground; restored city paving wears the area style', () => {
     const t = { x: 0, z: 0, laid: 'footpath', ground: 'polluted', feature: 'paving' } as TileData;
-    expect(laidSurface(t)?.id).toBe('sandstone-slabs');
-    expect(laidSurface({ ...t, ground: 'restored' } as TileData)?.id).toBe('sandstone-slabs');
-    expect(laidSurface({ ...t, laidStyle: 'cobbles' } as TileData & { laidStyle: string })?.id).toBe('cobbles');
+    expect(laidSurface(t)?.id).toBe(DEFAULT_STYLE.paving);
+    expect(laidSurface({ ...t, ground: 'restored' } as TileData)?.id).toBe(DEFAULT_STYLE.paving);
+    expect(laidSurface({ ...t, laidStyle: 'cobbles' })?.id).toBe('cobbles');
+    expect(laidSurface({ ...t, laidStyle: 'no-such-style' })?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, laid: 'road' } as TileData)).toBeUndefined();
+    // laid grass keeps its lawn look until its style has textures (#919)
+    expect(laidSurface({ ...t, laid: 'grass', laidStyle: DEFAULT_STYLE.grass } as TileData)).toBeUndefined();
     setRestoredPaving((tile) => (tile.x > 5 ? 'slate' : undefined));
-    expect(restoredSurface({ x: 9, z: 0 } as TileData)?.id).toBe('slate');
-    expect(restoredSurface({ x: 0, z: 0 } as TileData)?.id).toBe('sandstone-slabs');
+    expect(restoredSurface({ x: 9, z: 0 } as TileData).id).toBe('slate');
+    expect(restoredSurface({ x: 0, z: 0 } as TileData).id).toBe(DEFAULT_STYLE.paving);
     setRestoredPaving(() => undefined);
-    expect(surfaceStyle('nope')).toBeUndefined();
   });
 
   it('markers stand on a laid path at the same height on dead and green ground', () => {
@@ -233,5 +304,62 @@ describe('paving styles (#916)', () => {
     const green = { ...dead, ground: 'restored' } as TileData;
     expect(pavingOverlayLift(grid, dead)).toBe(pavingOverlayLift(grid, green));
     expect(pavingOverlayLift(grid, dead)).toBeGreaterThan(RESTORED_PATH_LIFT);
+  });
+});
+
+describe('layouts: how a style lies (#923 extension point)', () => {
+  it('a style names a registered layout, which gets its patch centre and run direction', () => {
+    const RINGS: SurfaceStyle = { ...PAVE, id: 'test-rings', layout: 'test-rings' };
+    const seen: { centre: XZ; run: XZ }[] = [];
+    registerSurfaceLayout('test-rings', (ctx) => {
+      const p = ctx.patch();
+      seen.push({ centre: p.centre, run: ctx.run() });
+      return (x, z) => [Math.hypot(x - p.centre[0], z - p.centre[1]), 0];
+    });
+    // a 3 × 3 patch: its centre is the middle of the middle square
+    const w = world(['###', '###', '###'], RINGS);
+    const sb = new SurfaceBuild(w, () => 0);
+    for (let z = -1; z <= 3; z++) for (let x = -1; x <= 3; x++) if (sb.touches(x, z)) sb.cell(x, z, 0, 255, solid());
+    expect(seen.length).toBeGreaterThan(0);
+    for (const s of seen) expect(s.centre).toEqual([1.5, 1.5]);
+    const g = sb.topGeo('paving')!;
+    for (let i = 0; i < g.pos.length / 3; i++) expect(g.uv[i * 2]).toBeCloseTo(Math.hypot(g.pos[i * 3] - 1.5, g.pos[i * 3 + 2] - 1.5), 6);
+  });
+
+  it('an unknown layout lies as tiles', () => {
+    const w = world(['##'], { ...PAVE, layout: 'no-such-layout' });
+    const uv = layoutUv(w, { ...PAVE, layout: 'no-such-layout' }, 0, 0);
+    expect(uv(3, 6)).toEqual([1, 2]);
+  });
+
+  it('finds the run direction: along a straight run, the diagonal of a bend', () => {
+    const w = world(['###', '..#']);
+    expect(surfaceRun(w, PAVE, 1, 0)).toEqual([1, 0]);
+    expect(surfaceRun(w, PAVE, 2, 1)).toEqual([0, 1]);
+    const bend = surfaceRun(w, PAVE, 2, 0);
+    expect(Math.hypot(bend[0], bend[1])).toBeCloseTo(1, 6);
+    expect(Math.abs(bend[0])).toBeCloseTo(Math.SQRT1_2, 6);
+    expect(surfacePatch(w, PAVE, 0, 0)).toHaveLength(4);
+  });
+});
+
+describe('relief: normal maps for the styles that have it', () => {
+  const RELIEF = ['crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'slate', 'stepping-stones', 'timber-decking'];
+
+  it('the styles with real relief have a painted normal map in the build; smooth ones have none', () => {
+    for (const id of PAVING_916) {
+      const s = groundStyle(id);
+      if (RELIEF.includes(id)) expect(styleNormalUrl(s, 0), id).toBeTruthy();
+      else expect(s.normals, id).toBeUndefined();
+    }
+  });
+
+  it('a relief style takes a normal layer the first time it is used; a smooth one never does', () => {
+    const before = surfaceLayersUsed().paving?.normal ?? 0;
+    surfaceLayer(groundStyle('garden-slabs'), 40, 40);
+    expect(surfaceLayersUsed().paving.normal).toBe(before);
+    for (let x = 0; x < 6; x++) surfaceLayer(groundStyle('cobbles'), x, 90);
+    // one normal map shared by all three looks
+    expect(surfaceLayersUsed().paving.normal).toBe(before + 1);
   });
 });

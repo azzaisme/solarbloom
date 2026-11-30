@@ -634,14 +634,10 @@ const cozy = {
 };
 
 /**
- * #916 (epic #914): laid ground (rendering/GroundSurface). `map`: each style's far-view and placeholder colour, the
- * average of its painted looks; `fallback`: by type, for a style without one.
+ * #916 (epic #914): laid ground (rendering/GroundSurface). A style's own colour is its `mapColour` (data/ground);
+ * `fallback`: by type, for a style without one.
  */
 const laid = {
-  map: {
-    'sandstone-slabs': '#e6d7bb', 'crazy-paving': '#dccaa9', 'herringbone-brick': '#bd7a5f', 'basketweave-brick': '#c2826a', cobbles: '#b3a48c',
-    'granite-setts': '#b1a99d', 'terracotta-tiles': '#c97a55', slate: '#76736f', 'stepping-stones': '#d3c3a5', 'timber-decking': '#b48a5f',
-  } as Record<string, string>,
   fallback: { paving: '#e3d4b8', sand: '#dcc9a2', soil: '#7a5a3e', grass: '#8fb46a' },
 };
 

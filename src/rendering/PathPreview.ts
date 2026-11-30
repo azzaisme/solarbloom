@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import type { Grid } from '../core/Grid';
 import type { TileData } from '../core/types';
-import { surfaceCell, surfaceMaterial, type SurfaceCells, type SurfaceStyle, type XZ } from './GroundSurface';
+import { cellLayers, fillLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceStyle, type XZ } from './GroundSurface';
 import { SURFACE_LIFT } from './PavingSurface';
 import { SLAB_TOP } from './SceneBuilder';
 import { glowMaterial } from './TileFx';
@@ -56,12 +56,13 @@ export class PathPreview {
       },
       level: (x, z) => at(x, z)?.level,
     });
-    this.build(cellsFor(okSet), okSet, style, surfaceMaterial(this.device, style, 0.62), this.lineMat);
+    this.build(cellsFor(okSet), okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat);
     if (badSet.size) this.build(cellsFor(badSet), badSet, style, this.badMat, this.badMat, true);
   }
 
   private build(cells: SurfaceCells, set: Set<string>, style: SurfaceStyle, mat: pc.Material, line: pc.Material, bad = false) {
-    const top = { pos: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
+    const top = surfaceGeo();
+    const plain = { pos: [] as number[], col: [] as number[], idx: [] as number[] };
     const edge = { pos: [] as number[], col: [] as number[], idx: [] as number[] };
     const seen = new Set<string>();
     const lift = SURFACE_LIFT[style.type] + 0.008;
@@ -78,23 +79,29 @@ export class PathPreview {
       if (!t) continue;
       const cs = surfaceCell(cells, x, z);
       const y = this.grid.tileWorld(t)[1] + SLAB_TOP + lift;
-      const fans = [];
-      if (cs.top && set.has(k)) fans.push(cs.top.fan);
+      const fans: { fan: (typeof cs.fills)[number]['fan']; ox: number }[] = [];
+      if (cs.top && set.has(k)) fans.push({ fan: cs.top.fan, ox: x });
       // fills: only those reaching from a previewed square (not the crooks of what is already laid)
       for (const f of cs.fills) {
         const [px, pz] = f.fan.o;
         const sx = px > x + 0.5 ? 1 : -1;
         const sz = pz > z + 0.5 ? 1 : -1;
-        if (set.has(`${x + sx},${z}`) || set.has(`${x},${z + sz}`)) fans.push(f.fan);
+        if (set.has(`${x + sx},${z}`) || set.has(`${x},${z + sz}`)) fans.push({ fan: f.fan, ox: x + sx });
       }
-      for (const f of fans) {
-        const i = top.pos.length / 3;
-        for (const [px, pz] of [f.o, ...f.rim]) {
-          top.pos.push(px, y, pz);
-          top.uv.push(px / style.scale, pz / style.scale);
-          top.col.push(255, 255, 255, bad ? 90 : 255);
+      for (const { fan: f, ox } of fans) {
+        if (bad) {
+          // squares that can't be laid: a faint red shape
+          const i = plain.pos.length / 3;
+          for (const [px, pz] of [f.o, ...f.rim]) {
+            plain.pos.push(px, y, pz);
+            plain.col.push(255, 255, 255, 90);
+          }
+          for (let j = 1; j < f.rim.length; j++) plain.idx.push(i, i + j, i + j + 1);
+          continue;
         }
-        for (let j = 1; j < f.rim.length; j++) top.idx.push(i, i + j, i + j + 1);
+        // the looks the laid path will show (a fill: those of the square it reaches out of)
+        const l = ox === x ? cellLayers(cells, style, x, z, surfaceLayer) : fillLayers(style, ox, z, surfaceLayer);
+        pushSurfaceFan(top, style, f, y, 255, l, layoutUv(cells, style, ox, z));
       }
       if (!fans.length) continue;
       // a soft light line along the outline (only the previewed squares' own outline)
@@ -116,18 +123,17 @@ export class PathPreview {
         edge.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
       }
     }
-    const mk = (pos: number[], idx: number[], col: number[], uv?: number[]) => {
+    const mk = (pos: number[], idx: number[], col: number[]) => {
       if (!idx.length) return;
       const m = new pc.Mesh(this.device);
       m.setPositions(pos);
       m.setNormals(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)));
-      if (uv) m.setUvs(0, uv);
       m.setColors32(col);
       m.setIndices(idx);
       m.update(pc.PRIMITIVE_TRIANGLES);
       return m;
     };
-    const tm = mk(top.pos, top.idx, top.col, top.uv);
+    const tm = top.idx.length ? surfaceMesh(this.device, top) : mk(plain.pos, plain.idx, plain.col);
     const em = mk(edge.pos, edge.idx, edge.col);
     for (const [m, material] of [
       [tm, mat],

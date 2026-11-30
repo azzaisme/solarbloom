@@ -4758,7 +4758,7 @@ export class Game {
     return true;
   }
 
-  /** #916: the style of footpath in hand (what the build menu picked; sandstone slabs until there is a choice). */
+  /** #916: the style of footpath in hand (what the build menu picked; the start style, sandstone slabs, until there is a choice). */
   private laidStyleInHand(): SurfaceStyle | undefined {
     return laidSurface({ laid: 'footpath' } as TileData);
   }

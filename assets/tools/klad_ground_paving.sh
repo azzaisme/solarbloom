@@ -35,7 +35,23 @@ for s in "${names[@]}"; do
     "$klad" render "$b" --region 512,512,512,512 --scale 1 -o "$review/$s-$n-half.png" >/dev/null
     rm -rf "$b/.cache"
     python "$here/klad_tile_check.py" "$dest/$n.png" "$review/$s-$n-half.png" "$review/$s-$n-repeat.png" || fail=1
-    rm -f "$review/$s-$n-half.png"
+    [ -n "${KEEP_HALF:-}" ] || rm -f "$review/$s-$n-half.png"
   done
+  # relief: a height map painted with the same outlines (height.klad / height.png), seam-checked, then one normal
+  # map from it for every look (normal.png, 256 px) through the shared filter, klad_height_to_normal.py
+  if grep -qx "$s" <(python "$here/klad_ground_paving.py" --relief | tr -d '\r'); then
+    b="$dest/height.klad"
+    rm -rf "$b"
+    "$klad" new "$b" --width 1024 --height 1024 >/dev/null
+    python "$here/klad_ground_paving.py" "$s" --height > "$review/$s-height.ops.jsonl"
+    "$klad" apply "$b" --file "$review/$s-height.ops.jsonl" >/dev/null
+    rm -f "$review/$s-height.ops.jsonl"
+    "$klad" render "$b" --region 256,256,512,512 --scale 1 -o "$dest/height.png" >/dev/null
+    "$klad" render "$b" --region 512,512,512,512 --scale 1 -o "$review/$s-height-half.png" >/dev/null
+    rm -rf "$b/.cache"
+    python "$here/klad_tile_check.py" "$dest/height.png" "$review/$s-height-half.png" "$review/$s-height-repeat.png" || fail=1
+    [ -n "${KEEP_HALF:-}" ] || rm -f "$review/$s-height-half.png"
+    python "$here/klad_height_to_normal.py" "$dest/height.png" "$dest/normal.png" 256
+  fi
 done
 exit $fail
