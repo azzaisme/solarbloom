@@ -1,5 +1,24 @@
-import { type Bindings, SLOTS } from '../app/Bindings';
-import { buildItems, buildTabs, type BuildItem, type BuildTabId, costWords, DECOR_SET_LABEL, HOTBAR_DEFAULT, setHeads, shortWords } from './BuildCatalog';
+import type { Bindings } from '../app/Bindings';
+import {
+  buildItems,
+  buildTabs,
+  type BuildItem,
+  type BuildTabId,
+  BUILD_TABS,
+  costWords,
+  DECOR_GROUPS,
+  DECOR_SET_LABEL,
+  type DecorGroupId,
+  groundHeads,
+  hasGroups,
+  kindGroups,
+  levelItems,
+  type MenuGroup,
+  openAt,
+  setHeads,
+  shortWords,
+} from './BuildCatalog';
+import { GROUND_TYPE_NAME, type GroundType } from '../data/ground';
 import { actionGlyph, keyGlyph, padGlyph, type GlyphStyle } from './Glyphs';
 import { ICONS } from './Icons';
 import { $, esc, HudPart } from './HudPart';
@@ -9,32 +28,39 @@ import { materialIcon } from './MaterialIcons';
 /** E23.11: how long after a mouse click takes a piece the world ignores the mouse (the rest of a double click). */
 const SWALLOW_MS = 450;
 
+/** Which level of the menu a button belongs to. */
+type Level = 'kind' | 'group' | 'piece';
+
 /**
- * E23.11 (#344): the build menu (BuildMenu.dc.html). Q, or Y on the pad, opens a sheet "Build" over the paused
- * world: tabs (LB / RB, Q / E) for the kinds of thing there are, a grid of cells (a locked one says who to wake),
- * and a detail pane with the recipe as chips ("1 of 2 Copper"), a line about it and its hotbar slot.
+ * The build menu, in levels that come in from the left of the screen (the owner's design, 29 Nov 2026, after the
+ * category-then-item build bars of cozy life sims; the idea only). The first column lists the kinds of thing there
+ * are (Power, Water, Garden, Ground, Machines, Storage, Decorations). Choosing one slides its pieces in to the right
+ * of it; Decorations slides in its groups first (All, Furniture, Plants, Lights, Rugs, Outdoors), and Ground its types
+ * (#915: Paving, Sand and gravel, Farm soil, Grass), then the pieces of the one chosen. The pieces' column ends with the one in focus: its line, its recipe as have-of-need, and while it
+ * is locked, who to wake for it.
  *
- * Choosing: the d-pad or the arrow keys move between cells (PadFocus), and the cell under the focus is the one
- * shown. A (Enter) builds it: it goes into bloombot's hands and the menu closes. A mouse click selects; a double
- * click, or the Build button, takes it. Y (P) pins it to a hotbar slot: pick 1–9 and it replaces what is there.
+ * Moving onto a kind or a group (the d-pad, the arrow keys, the mouse) opens it beside; A, Enter or a click goes into
+ * it. A piece taken (A, Enter, a click) goes into Bloombot's hands and the menu shuts; the next time it opens, it opens
+ * on that piece. B or Esc steps back a level, and from the first column shuts the menu. LB / RB (Q / E) step through
+ * the kinds. A piece a gift has just brought is marked New until it is first placed, and the menu opens on it once.
  */
 export class BuildMenu extends HudPart {
   private el!: HTMLElement;
-  private cells!: HTMLElement;
-  private detail!: HTMLElement;
-  private tabsEl!: HTMLElement;
+  private kinds!: HTMLElement;
+  private groups!: HTMLElement;
+  private pieces!: HTMLElement;
   private live!: HTMLElement;
   private items: BuildItem[] = [];
-  private current: BuildTabId = 'machines';
+  /** the kind open beside the first column (none until one is chosen) */
+  private kind?: BuildTabId;
+  /** the group open beside it (Decorations' group, or Ground's type) */
+  private group?: MenuGroup;
+  /** the piece in focus (its detail is shown) */
   private sel?: Tool;
-  /** picking a slot to pin the selected piece to */
-  private picking = false;
+  /** the group the piece in hand was taken from (d-pad left / right walk that list) */
+  private takenFrom?: DecorGroupId;
   private style: GlyphStyle = 'keys';
   private b?: Bindings;
-  /** which cell was selected when the mouse went down (a click on it takes it) */
-  private downSel?: Tool;
-  /** the slot button last focused while picking (the footer's "Pin here" pins there) */
-  private pinAt = 0;
 
   wire() {
     const el = document.createElement('div');
@@ -46,43 +72,26 @@ export class BuildMenu extends HudPart {
     el.setAttribute('aria-labelledby', 'bmTitle');
     el.innerHTML =
       `<div class="bm-veil" data-back></div>` +
-      `<section class="bm-sheet">` +
-      `<header class="bm-head"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span><h2 id="bmTitle">Build</h2><span class="bm-grow"></span><button class="bm-act bm-back" data-back><span class="bm-g" data-g="back"></span>Back</button></header>` +
-      `<div class="bm-tabrow"><span class="bm-g bm-bump" data-g="prev" aria-hidden="true"></span><div class="bm-tabs" role="tablist" aria-label="Kinds of build"></div><span class="bm-g bm-bump" data-g="next" aria-hidden="true"></span></div>` +
-      `<div class="bm-body"><div class="bm-cells" id="bmCells" role="tabpanel"></div><aside class="bm-detail" id="bmDetail" aria-live="polite"></aside></div>` +
-      `<footer class="bm-foot"><p class="bm-live" role="status" aria-live="polite"></p><span class="bm-grow"></span><button class="bm-act" data-do="take"><span class="bm-g" data-g="take"></span><span class="bm-al">Build</span></button><button class="bm-act" data-do="pin"><span class="bm-g" data-g="pin"></span><span class="bm-al">Put on the build bar</span></button><button class="bm-act" data-back><span class="bm-g" data-g="back"></span>Back</button></footer>` +
-      `</section>`;
+      `<div class="bm-stack">` +
+      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span>Build</h2><div class="bm-list" id="bmKinds"></div>` +
+      `<footer class="bm-keys"><span class="bm-key"><span class="bm-g" data-g="take"></span>Choose</span><span class="bm-key"><span class="bm-g" data-g="back"></span>Back</span></footer></section>` +
+      `<section class="bm-col bm-groups" id="bmGroups" hidden></section>` +
+      `<section class="bm-col bm-pieces" id="bmPieces" hidden></section>` +
+      `</div>` +
+      `<p class="bm-live" role="status" aria-live="polite"></p>`;
     this.root.appendChild(el);
     this.el = el;
-    this.cells = $(el, '#bmCells');
-    this.detail = $(el, '#bmDetail');
-    this.tabsEl = $(el, '.bm-tabs');
+    this.kinds = $(el, '#bmKinds');
+    this.groups = $(el, '#bmGroups');
+    this.pieces = $(el, '#bmPieces');
     this.live = $(el, '.bm-live');
     el.addEventListener('click', (e) => this.click(e));
-    this.cells.addEventListener('pointerdown', () => (this.downSel = this.sel));
-    this.cells.addEventListener('dblclick', (e) => {
-      if (this.isOpen && (e.target as HTMLElement).closest('[data-tool]')) this.take();
-    });
-    this.cells.addEventListener('focusin', (e) => {
-      const c = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
-      if (c && c.dataset.tool !== this.sel) this.select(c.dataset.tool as Tool);
-    });
-    this.tabsEl.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      e.stopPropagation();
-      this.tab(e.key === 'ArrowRight' ? 1 : -1, true);
-    });
-    this.detail.addEventListener('focusin', (e) => {
-      const p = (e.target as HTMLElement).closest<HTMLElement>('[data-pin]');
-      if (p) this.pinAt = Number(p.dataset.pin);
-    });
-    // the number row pins straight to that slot while picking
-    el.addEventListener('keydown', (e) => {
-      const n = /^Digit([1-9])$/.exec(e.code) ?? /^Numpad([1-9])$/.exec(e.code);
-      if (!n || !this.picking) return;
-      e.preventDefault();
-      this.pin(Number(n[1]) - 1);
+    // moving onto a kind or a group opens it beside; onto a piece shows it
+    el.addEventListener('focusin', (e) => this.hover(e.target as HTMLElement));
+    // (a pointer that really moves: tiles redrawn under a still pointer don't steal the keyboard's or the pad's choice)
+    el.addEventListener('pointermove', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tool]');
+      if (t) this.hover(t);
     });
   }
 
@@ -90,67 +99,64 @@ export class BuildMenu extends HudPart {
     return !!this.el && !this.el.hidden;
   }
 
-  /** #782: a piece to show the next time the menu opens (a gift just given), whatever is in hand. */
+  /** #782: a piece to open on the next time the menu opens (a gift just given), whatever is in hand. */
   private next?: Tool;
   showNext(tool: Tool) {
     this.next = tool;
   }
 
-  /** #847: is Bloombot in the house? Its decorations lead with the pieces made for a room. */
+  /** Pieces a gift brought that haven't been placed yet (the game keeps the list with the settings). */
+  private isNew(t: string): boolean {
+    return !!this.settings.buildNew?.includes(t);
+  }
+
+  /** #847: is Bloombot in the house? Decorations then opens first, its pieces made for a room leading. */
   private inside = false;
 
   /**
-   * Opens on a piece just given (once), else the tab of the piece in hand, else (#847: inside the house, where only
-   * decorations go) Decorations, else the tab last used, else the first.
+   * Opens on a piece just given (once), else on the piece in hand, else (#847: inside the house, where only decorations
+   * go) on Decorations' All, else on the kind last open, else on the first. The focus goes to the piece when there is
+   * one to open on, else to the kind.
    */
   open(inHand?: Tool) {
     if (!this.el) return;
     this.inside = this.sim.house.isInside(this.sim.bot?.roofId);
     this.items = buildItems(this.sim, this.inside);
-    const tabs = buildTabs(this.items);
-    const want = this.next && this.items.some((i) => i.tool === this.next) ? this.next : inHand;
+    const at = openAt(this.items, { gift: this.next, inHand, takenFrom: this.takenFrom, inside: this.inside, lastKind: this.kind, lastGroup: this.group });
     this.next = undefined;
-    const held = this.items.find((i) => i.tool === want);
-    const home: BuildTabId | undefined = this.inside && tabs.some((t) => t.id === 'decorations') ? 'decorations' : undefined;
-    this.current = held?.tab ?? home ?? (tabs.some((t) => t.id === this.current) ? this.current : (tabs[0]?.id ?? 'machines'));
-    this.sel = held?.tool;
-    this.picking = false;
     this.el.hidden = false;
     this.el.classList.add('open');
+    document.body.classList.add('build-menu-open');
+    this.groups.hidden = this.pieces.hidden = true; // the levels beside the kinds slide in as it opens
     this.say('');
-    this.show(this.current);
-    this.focusSel();
+    this.show(at.kind, at.group, at.sel as Tool | undefined, true);
+    this.focus(at.focus);
   }
 
   close() {
     if (!this.isOpen) return;
-    this.picking = false;
     this.el.hidden = true;
     this.el.classList.remove('open');
+    document.body.classList.remove('build-menu-open');
     const a = document.activeElement as HTMLElement | null;
     if (a && this.el.contains(a)) a.blur(); // a shut menu keeps no focus: A and Space go back to the game
   }
 
-  /** B / Esc: leaves the slot picker first, then the menu. */
+  /** B / Esc: back a level (pieces to the group or kind they came from, groups to the kinds), then shut. */
   back() {
-    if (this.picking) {
-      this.picking = false;
-      this.renderDetail();
-      this.renderFoot();
-      this.focusSel();
-      return;
-    }
+    const lv = this.levelOf(document.activeElement as HTMLElement | null);
+    if (lv === 'piece') return this.focus(hasGroups(this.kind) ? 'group' : 'kind');
+    if (lv === 'group') return this.focus('kind');
     this.close();
   }
 
-  /** LB / RB, Q / E: the next tab that has something in it. */
-  tab(dir: number, focusTab = false) {
-    const tabs = buildTabs(this.items);
-    if (!tabs.length) return;
-    const i = Math.max(0, tabs.findIndex((t) => t.id === this.current));
-    this.picking = false;
-    this.show(tabs[(i + dir + tabs.length) % tabs.length].id, focusTab);
-    if (!focusTab) this.focusSel();
+  /** LB / RB, Q / E: the kind above or below, opened beside, with the focus on it. */
+  tab(dir: number) {
+    const kinds = buildTabs(this.items);
+    if (!kinds.length) return;
+    const i = Math.max(0, kinds.findIndex((k) => k.id === this.kind));
+    this.show(kinds[(i + dir + kinds.length) % kinds.length].id);
+    this.focus('kind');
   }
 
   setKeys(style: GlyphStyle | undefined, b?: Bindings) {
@@ -158,92 +164,106 @@ export class BuildMenu extends HudPart {
     this.style = style ?? 'keys';
     this.b = b;
     this.renderGlyphs();
-    if (this.isOpen) {
-      // the device changed with the menu open: redraw, keeping the focus where it was
-      const a = document.activeElement as HTMLElement | null;
-      const id = a?.id;
-      const pinAt = a?.dataset?.pin;
-      this.renderCells();
-      this.renderDetail();
-      const back = id ? this.el.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : pinAt !== undefined ? this.detail.querySelector<HTMLElement>(`[data-pin="${pinAt}"]`) : null;
-      back?.focus({ focusVisible: true } as FocusOptions);
-    }
   }
 
-  /** Y / P: pick a slot for the piece shown. */
-  startPin() {
-    const it = this.selected();
-    if (!it) return;
+  /** The group the piece last taken came from (Decorations' All, or one group), for d-pad left / right. */
+  get pickedFrom(): DecorGroupId | undefined {
+    return this.takenFrom;
+  }
+
+  /** A: the piece in focus goes into Bloombot's hands and the menu shuts (not while it can't be built yet). */
+  take(tool: Tool | undefined = this.sel): boolean {
+    const it = this.items.find((i) => i.tool === tool);
+    if (!it) return false;
+    this.select(it.tool);
     if (it.locked) {
       this.say(`${it.name} is locked: ${it.lockText}.`);
-      return;
-    }
-    this.picking = true;
-    this.renderDetail();
-    this.renderFoot();
-    const slots = this.slots();
-    const at = slots.indexOf(it.tool);
-    const first = at >= 0 ? at : Math.max(0, slots.indexOf(''));
-    this.pinAt = first;
-    this.detail.querySelector<HTMLElement>(`[data-pin="${first}"]`)?.focus({ focusVisible: true } as FocusOptions);
-  }
-
-  /** Puts the piece shown in a slot (replacing what was there; it leaves any other slot it was in). */
-  pin(i: number) {
-    const it = this.selected();
-    if (!it || i < 0 || i > 8) return;
-    const slots = this.slots().map((t) => (t === it.tool ? '' : t));
-    const was = slots[i];
-    slots[i] = it.tool;
-    this.cb.setHotbar(slots);
-    this.picking = false;
-    const wasItem = was ? this.items.find((x) => x.tool === was) : undefined;
-    this.say(`${it.name} is on button ${i + 1} of the build bar${wasItem ? `, in place of the ${wasItem.name}` : ''}.`);
-    this.renderCells();
-    this.renderDetail();
-    this.renderFoot();
-    this.focusSel();
-  }
-
-  /** A: the piece shown goes into bloombot's hands and the menu closes (not when it can't be built yet). */
-  take() {
-    const it = this.selected();
-    if (!it) return;
-    if (it.locked) {
-      this.say(`${it.name} is locked: ${it.lockText}.`);
-      return;
+      return false;
     }
     if (!it.affordable) {
       this.say(`Not enough to build the ${it.name} yet. ${shortWords(it.cost)}`);
-      return;
+      return false;
     }
+    this.takenFrom = it.tab === 'decorations' ? (this.group as DecorGroupId) : undefined;
     this.close();
     this.cb.selectTool(it.tool);
+    return true;
   }
 
-  // ───────── drawing ─────────
+  // ───────── the levels ─────────
 
-  private slots(): string[] {
-    const h = this.settings.hotbar ?? HOTBAR_DEFAULT;
-    return Array.from({ length: 9 }, (_, i) => h[i] ?? '');
+  /** Opens a kind (and for Decorations or Ground a group) beside the first column, with a piece in focus if given. */
+  private show(kind: BuildTabId | undefined, group?: MenuGroup, sel?: Tool, full = false) {
+    const kindMoved = kind !== this.kind;
+    const slid = kindMoved || group !== this.group;
+    this.kind = kind;
+    this.group = hasGroups(kind) ? group : undefined;
+    const list = this.kind && (!hasGroups(this.kind) || this.group) ? levelItems(this.items, this.kind, this.group) : [];
+    this.sel = sel && list.some((i) => i.tool === sel) ? sel : (list.find((i) => !i.locked) ?? list[0])?.tool;
+    // a list the focus may be in is never redrawn under it: only its open row moves
+    if (full) this.renderKinds();
+    else markOpen(this.kinds, 'kind', this.kind);
+    if (full || kindMoved) this.renderGroups(slid);
+    else markOpen(this.groups, 'group', this.group);
+    if (full || slid) this.renderPieces(slid);
+    this.renderGlyphs();
   }
 
-  private selected(): BuildItem | undefined {
-    return this.items.find((i) => i.tool === this.sel);
+  private levelOf(el: HTMLElement | null): Level | undefined {
+    if (!el || !this.el.contains(el)) return undefined;
+    if (el.closest('[data-kind]')) return 'kind';
+    if (el.closest('[data-group]')) return 'group';
+    if (el.closest('[data-tool]')) return 'piece';
+    return undefined;
+  }
+
+  /** Puts the focus on a level's open button (the kind or group open, the piece in focus), ringed. */
+  private focus(lv: Level) {
+    const q =
+      lv === 'kind'
+        ? `[data-kind="${this.kind}"]`
+        : lv === 'group'
+          ? `[data-group="${this.group}"]`
+          : this.sel
+            ? `[data-tool="${CSS.escape(this.sel)}"]`
+            : '[data-tool]';
+    const box = lv === 'kind' ? this.kinds : lv === 'group' ? this.groups : this.pieces;
+    (box.querySelector<HTMLElement>(q) ?? box.querySelector<HTMLElement>('button'))?.focus({ focusVisible: true } as FocusOptions);
+  }
+
+  /** The focus or the pointer moved onto something: a kind or group opens beside, a piece shows its detail. */
+  private hover(t: HTMLElement) {
+    if (!this.isOpen) return;
+    const k = t.closest<HTMLElement>('[data-kind]');
+    if (k && k.dataset.kind !== this.kind) return this.show(k.dataset.kind as BuildTabId);
+    const g = t.closest<HTMLElement>('[data-group]');
+    if (g && g.dataset.group !== this.group) return this.show(this.kind, g.dataset.group as MenuGroup);
+    const p = t.closest<HTMLElement>('[data-tool]');
+    if (p && p.dataset.tool !== this.sel) this.select(p.dataset.tool as Tool);
+  }
+
+  private select(t: Tool) {
+    this.sel = t;
+    for (const c of this.pieces.querySelectorAll<HTMLElement>('[data-tool]')) {
+      const on = c.dataset.tool === t;
+      c.classList.toggle('sel', on);
+      c.setAttribute('aria-current', String(on));
+    }
+    this.renderDetail();
   }
 
   private say(text: string) {
     if (this.live) this.live.textContent = text;
   }
 
-  private glyph(which: 'take' | 'pin' | 'back' | 'prev' | 'next'): string {
+  // ───────── drawing ─────────
+
+  private glyph(which: 'take' | 'back'): string {
     const b = this.b;
     if (!b) return '';
     const pad = this.style !== 'keys';
     if (which === 'take') return pad ? padGlyph(this.style as Exclude<GlyphStyle, 'keys'>, 0) : keyGlyph('Enter');
-    if (which === 'pin') return actionGlyph(b, 'pinSlot', this.style);
-    if (which === 'back') return pad ? actionGlyph(b, 'cancel', this.style) : keyGlyph('Escape');
-    return actionGlyph(b, which === 'prev' ? 'prevTab' : 'nextTab', this.style);
+    return pad ? actionGlyph(b, 'cancel', this.style) : keyGlyph('Escape');
   }
 
   private renderGlyphs() {
@@ -251,133 +271,112 @@ export class BuildMenu extends HudPart {
     for (const g of this.el.querySelectorAll<HTMLElement>('[data-g]')) g.innerHTML = this.glyph(g.dataset.g as 'take');
   }
 
-  private show(tab: BuildTabId, focusTab = false) {
-    this.current = tab;
-    const tabs = buildTabs(this.items);
-    this.tabsEl.innerHTML = tabs
-      .map((t) => `<button role="tab" id="bmtab-${t.id}" data-tab="${t.id}" aria-controls="bmCells" aria-selected="${t.id === tab}" tabindex="${t.id === tab ? 0 : -1}"${t.id === tab ? ' class="on"' : ''}>${t.id === tab ? `<span class="bm-tic" aria-hidden="true">${ICONS[t.icon]}</span>` : ''}${t.label}</button>`)
+  /** A row in a list (a kind or a group): its icon, its name, how many pieces are new in it, and an arrow. */
+  private row(attr: string, id: string, label: string, icon: string, on: boolean, fresh: number): string {
+    const badge = fresh ? `<span class="bm-new">New</span>` : '';
+    return `<button class="bm-row${on ? ' on' : ''}" id="${attr === 'data-kind' ? 'bmk' : 'bmg'}-${id}" ${attr}="${id}" aria-expanded="${on}"${fresh ? ` aria-label="${esc(`${label}, something new`)}"` : ''}><span class="bm-ric" aria-hidden="true">${icon}</span><span class="bm-rnm">${esc(label)}</span>${badge}<span class="bm-arrow" aria-hidden="true">›</span></button>`;
+  }
+
+  private renderKinds() {
+    this.kinds.innerHTML = buildTabs(this.items)
+      .map((k) => this.row('data-kind', k.id, k.label, ICONS[k.icon], k.id === this.kind, this.items.filter((i) => i.tab === k.id && this.isNew(i.tool)).length))
       .join('');
-    this.cells.setAttribute('aria-labelledby', `bmtab-${tab}`);
-    const inTab = this.items.filter((i) => i.tab === tab);
-    if (!inTab.some((i) => i.tool === this.sel)) this.sel = (inTab.find((i) => !i.locked) ?? inTab[0])?.tool;
-    this.renderCells();
-    this.renderDetail();
-    this.renderFoot();
-    this.renderGlyphs();
-    if (focusTab) this.tabsEl.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ focusVisible: true } as FocusOptions);
   }
 
-  private focusSel() {
-    const c = this.sel ? this.cells.querySelector<HTMLElement>(`[data-tool="${CSS.escape(this.sel)}"]`) : undefined;
-    (c ?? this.cells.querySelector<HTMLElement>('[data-tool]'))?.focus({ focusVisible: true } as FocusOptions);
+  private renderGroups(slid: boolean) {
+    const kind = this.kind;
+    const open = hasGroups(kind);
+    const was = !this.groups.hidden;
+    this.groups.hidden = !open;
+    if (!open || !kind) return;
+    const label = BUILD_TABS.find((k) => k.id === kind)?.label ?? '';
+    const fresh = (g: MenuGroup) => levelItems(this.items, kind, g).filter((i) => this.isNew(i.tool)).length;
+    this.groups.setAttribute('aria-label', kind === 'paths' ? 'Kinds of ground' : 'Kinds of decoration');
+    this.groups.innerHTML =
+      `<h3 class="bm-h">${esc(label)}</h3><div class="bm-list">` +
+      kindGroups(this.items, kind)
+        .map((g) => this.row('data-group', g.id, g.label, g.icon, g.id === this.group, fresh(g.id)))
+        .join('') +
+      `</div>`;
+    if (slid && !was) this.slideIn(this.groups); // a level slides in as it appears, not each time it changes
   }
 
-  private select(t: Tool) {
-    this.sel = t;
-    this.picking = false;
-    for (const c of this.cells.querySelectorAll<HTMLElement>('[data-tool]')) c.classList.toggle('sel', c.dataset.tool === t);
-    this.renderDetail();
-    this.renderFoot();
-  }
-
-  private renderCells() {
-    const slots = this.slots();
-    const inTab = this.items.filter((i) => i.tab === this.current);
-    // #847: with both sets of decorations listed, each starts its own row under a heading (the leading set first)
-    const heads = setHeads(inTab);
-    this.cells.innerHTML = inTab
+  private renderPieces(slid: boolean) {
+    const kind = BUILD_TABS.find((k) => k.id === this.kind);
+    const open = !!kind && (!hasGroups(this.kind) || !!this.group);
+    const was = !this.pieces.hidden;
+    this.pieces.hidden = !open;
+    if (!open || !kind) return;
+    const list = levelItems(this.items, kind.id, this.group);
+    const title =
+      this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : this.kind === 'paths' && this.group ? GROUND_TYPE_NAME[this.group as GroundType] : kind.label;
+    const heads = setHeads(list);
+    // #915: a type with many styles shows them in their groups (Brick, Stone…), each under its heading
+    const groundHead = this.kind === 'paths' ? groundHeads(list) : [];
+    const cells = list
       .map((i, n) => {
         const set = heads[n];
-        const head = set ? `<h3 class="bm-set" data-set="${set}">${DECOR_SET_LABEL[set]}</h3>` : '';
-        const at = slots.indexOf(i.tool);
-        const note = i.locked ? `<span class="bm-why">${esc(i.lockText ?? '')}</span>` : at >= 0 ? `<span class="bm-slot">Button ${at + 1}</span>` : '';
-        const label = `${i.name}${i.locked ? `, locked: ${i.lockText}` : at >= 0 ? `, on build bar button ${at + 1}` : ''}${!i.locked && !i.affordable ? ', not enough yet' : ''}`;
-        return `${head}<button class="bm-card t-${i.tab}${i.tool === this.sel ? ' sel' : ''}${i.locked ? ' locked' : ''}${!i.locked && !i.affordable ? ' short' : ''}" id="bm-${esc(i.tool.replace(':', '-'))}" data-tool="${esc(i.tool)}" aria-label="${esc(label)}"${i.locked ? ' aria-disabled="true"' : ''}><span class="bm-ic" aria-hidden="true">${i.locked ? ICONS.lock : i.icon}</span><span class="bm-nm">${esc(i.name)}</span>${note}</button>`;
+        const head = set ? `<h4 class="bm-set" data-set="${set}">${DECOR_SET_LABEL[set]}</h4>` : groundHead[n] ? `<h4 class="bm-set">${esc(groundHead[n]!)}</h4>` : '';
+        const fresh = this.isNew(i.tool);
+        const label = `${i.name}${i.locked ? `, locked: ${i.lockText}` : ''}${!i.locked && !i.affordable ? ', not enough yet' : ''}${fresh ? ', new' : ''}`;
+        const on = i.tool === this.sel;
+        return `${head}<button class="bm-card t-${i.tab}${on ? ' sel' : ''}${i.locked ? ' locked' : ''}${!i.locked && !i.affordable ? ' short' : ''}" id="bm-${esc(i.tool.replace(':', '-'))}" data-tool="${esc(i.tool)}" aria-label="${esc(label)}" aria-current="${on}"${i.locked ? ' aria-disabled="true"' : ''}><span class="bm-ic" aria-hidden="true">${i.locked ? ICONS.lock : i.icon}</span><span class="bm-nm">${esc(i.name)}</span>${i.locked ? `<span class="bm-why">${esc(i.lockText ?? '')}</span>` : ''}${fresh ? '<span class="bm-new">New</span>' : ''}</button>`;
       })
       .join('');
+    this.pieces.setAttribute('aria-label', title);
+    this.pieces.innerHTML = `<h3 class="bm-h">${esc(title)}</h3><div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>`;
+    this.renderDetail();
+    if (slid && !was) this.slideIn(this.pieces);
+  }
+
+  /** A level that just appeared comes in from its left (none with reduced motion: the CSS turns the animation off). */
+  private slideIn(col: HTMLElement) {
+    col.classList.remove('slide');
+    void col.offsetWidth; // restart the animation
+    col.classList.add('slide');
   }
 
   private renderDetail() {
-    const it = this.selected();
+    const box = this.pieces.querySelector<HTMLElement>('.bm-detail');
+    if (!box) return;
+    const it = this.items.find((i) => i.tool === this.sel);
     if (!it) {
-      this.detail.innerHTML = `<p class="bm-line">Nothing to build here yet.</p>`;
+      box.innerHTML = '';
       return;
     }
     const chips = it.cost.length
-      ? `<div class="bm-label">You need</div><div class="bm-chips">${it.cost.map((c) => `<span class="bm-chip ${c.have >= c.need ? 'ok' : 'need'}">${materialIcon(c.id as never, 18)}${esc(costWords(c))}</span>`).join('')}</div>`
-      : `<div class="bm-label">You need</div><div class="bm-chips"><span class="bm-chip ok">Nothing: free to place</span></div>`;
+      ? `<div class="bm-chips">${it.cost.map((c) => `<span class="bm-chip ${c.have >= c.need ? 'ok' : 'need'}">${materialIcon(c.id as never, 18)}${esc(costWords(c))}</span>`).join('')}</div>`
+      : `<div class="bm-chips"><span class="bm-chip ok">Free to place</span></div>`;
     // #852: a locked decoration says how to get it in a sentence of its own ("A gift when you wake Tock in Clock Plaza.")
-    const short = it.locked ? `<p class="bm-warn">${esc(it.lockText ?? '')}${it.tab === 'decorations' ? '.' : ' to build it.'}</p>` : !it.affordable ? `<p class="bm-warn">${esc(shortWords(it.cost))}</p>` : '';
-    const slots = this.slots();
-    const at = slots.indexOf(it.tool);
-    let foot: string;
-    if (this.picking) {
-      foot =
-        `<div class="bm-label" id="bmPickLabel">Choose a button on the build bar for the ${esc(it.name)}</div>` +
-        `<div class="bm-pick" role="group" data-pad-trap aria-labelledby="bmPickLabel">${slots
-          .map((t, i) => {
-            const there = t ? this.items.find((x) => x.tool === t) : undefined;
-            const what = there ? there.name : t ? 'something' : 'empty';
-            return `<button class="bm-pslot${t === it.tool ? ' here' : ''}${t ? '' : ' empty'}" data-pin="${i}" aria-label="Button ${i + 1}, ${esc(what)}"><span class="bm-pn">${i + 1}</span><span class="bm-pi" aria-hidden="true">${there ? (there.locked ? ICONS.lock : there.icon) : ''}</span></button>`;
-          })
-          .join('')}</div>`;
-    } else {
-      const key = at >= 0 && this.style === 'keys' && this.b ? actionGlyph(this.b, SLOTS[at], 'keys') : `<span class="bm-n">${at + 1}</span>`;
-      foot = at >= 0 ? `<div class="bm-onbar">${key}<span>On your build bar, button ${at + 1}</span></div>` : `<div class="bm-onbar off"><span>Not on your build bar yet</span></div>`;
-    }
-    this.detail.innerHTML =
-      `<div class="bm-dhead"><span class="bm-dic t-${it.tab}" aria-hidden="true">${it.locked ? ICONS.lock : it.icon}</span><div><h3 class="bm-dname">${esc(it.name)}</h3><div class="bm-kind">${esc(it.kind)}</div></div></div>` +
-      `<p class="bm-line">${esc(it.line)}</p>${chips}${short}<span class="bm-grow"></span>${foot}`;
-  }
-
-  /** The footer: Build dims with its reason, and while picking a slot it reads Pin here / Cancel. */
-  private renderFoot() {
-    const it = this.selected();
-    const take = $(this.el, '[data-do="take"]');
-    const pin = $(this.el, '[data-do="pin"]');
-    const can = !!it && !it.locked && it.affordable;
-    take.classList.toggle('dim', !can);
-    take.setAttribute('aria-disabled', String(!can));
-    $(take, '.bm-al').textContent = this.picking ? 'Put it here' : 'Build';
-    pin.hidden = this.picking;
-    pin.classList.toggle('dim', !it || it.locked);
-    pin.setAttribute('aria-disabled', String(!it || it.locked));
-    take.title = !it ? '' : it.locked ? (it.tab === 'decorations' ? `${it.lockText}` : `${it.lockText} first`) : !it.affordable ? shortWords(it.cost) : '';
+    const warn = it.locked ? `<p class="bm-warn">${esc(it.lockText ?? '')}${it.tab === 'decorations' ? '.' : ' to build it.'}</p>` : !it.affordable ? `<p class="bm-warn">${esc(shortWords(it.cost))}</p>` : '';
+    box.innerHTML = `<h4 class="bm-dname">${esc(it.name)}</h4><div class="bm-kind">${esc(it.kind)}</div><p class="bm-line">${esc(it.line)}</p>${chips}${warn}`;
   }
 
   private click(e: MouseEvent) {
     const t = e.target as HTMLElement;
     if (t.closest('[data-back]')) return this.cb.buildAct('cancel');
-    const tab = t.closest<HTMLElement>('[data-tab]');
-    if (tab) {
-      this.picking = false;
-      return this.show(tab.dataset.tab as BuildTabId, true);
+    // The keyboard and the pad press a button with no pointer (detail 0): that goes into the level it opens.
+    const keys = e.detail === 0;
+    const k = t.closest<HTMLElement>('[data-kind]');
+    if (k) {
+      this.show(k.dataset.kind as BuildTabId, k.dataset.kind === this.kind ? this.group : undefined);
+      if (keys) this.focus(hasGroups(this.kind) ? 'group' : 'piece');
+      return;
     }
-    const p = t.closest<HTMLElement>('[data-pin]');
-    if (p) return this.pin(Number(p.dataset.pin));
-    const d = t.closest<HTMLElement>('[data-do]');
-    if (d?.dataset.do === 'pin') return this.startPin();
-    if (d?.dataset.do === 'take') {
-      if (this.picking) return this.pin(this.pinAt);
-      this.take();
-      if (e.detail > 0 && !this.isOpen) this.swallowFollowUp();
+    const g = t.closest<HTMLElement>('[data-group]');
+    if (g) {
+      this.show(this.kind, g.dataset.group as MenuGroup);
+      if (keys) this.focus('piece');
       return;
     }
     const c = t.closest<HTMLElement>('[data-tool]');
     if (!c) return;
-    const tool = c.dataset.tool as Tool;
-    // The keyboard and the pad press a cell (no pointer: detail 0): that builds it. A mouse click selects it, and a
-    // second click (or a double click) on the one already shown builds it.
-    if (e.detail === 0 || this.downSel === tool) {
-      this.take();
-      if (e.detail > 0 && !this.isOpen) this.swallowFollowUp();
-    } else this.select(tool);
-    this.downSel = undefined;
+    if (this.take(c.dataset.tool as Tool) && !keys) this.swallowFollowUp();
   }
 
   /**
-   * A mouse click that takes a piece closes the menu under the pointer: the rest of that double click (or a quick
-   * second click) must not fall through to the world, where it would build the piece at once wherever the pointer is.
+   * A mouse click that takes a piece shuts the menu under the pointer: the rest of that click (or a quick second one)
+   * must not fall through to the world, where it would build the piece at once wherever the pointer is.
    */
   private swallowFollowUp() {
     const stop = (e: Event) => {
@@ -389,5 +388,14 @@ export class BuildMenu extends HudPart {
     setTimeout(() => {
       for (const ev of evs) window.removeEventListener(ev, stop, true);
     }, SWALLOW_MS);
+  }
+}
+
+/** Moves a list's open row (a kind or a group) without redrawing it. */
+function markOpen(box: HTMLElement, attr: 'kind' | 'group', id: string | undefined) {
+  for (const r of box.querySelectorAll<HTMLElement>(`[data-${attr}]`)) {
+    const on = r.dataset[attr] === id;
+    r.classList.toggle('on', on);
+    r.setAttribute('aria-expanded', String(on));
   }
 }
