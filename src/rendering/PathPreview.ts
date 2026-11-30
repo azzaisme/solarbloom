@@ -68,11 +68,11 @@ export class PathPreview {
         set.add(l);
         return l;
       };
-    const ok = cellsFor(okSet);
-    this.build(ok, okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, track(ok));
+    const okCells = cellsFor(okSet);
+    this.build(okCells, okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, track(okCells));
     if (badSet.size) {
-      const bad = cellsFor(badSet);
-      this.build(bad, badSet, style, this.badMat, this.badMat, track(bad), true);
+      const badCells = cellsFor(badSet);
+      this.build(badCells, badSet, style, this.badMat, this.badMat, track(badCells), true);
     }
     holdSurfaceLayers('path-preview', held);
   }

@@ -64,7 +64,7 @@ export interface GroundStyle {
    * space. 'rings': round the middle of each patch, `rings` naming the medallion there (the looks are rows of the
    * rings). 'strip': `strip`'s looks swapped in down the middle of a path three or more squares wide.
    */
-  layout?: 'rings' | 'strip';
+  layout?: string;
   /** #923 'rings': the medallion at a patch's middle (one sheet, `scale` metres across) and the rows in each look */
   rings?: { centre: string; centreNormal?: string; rows: number };
   /** #923 'strip': the stripe's looks (one picked per square, as `textures`) and its normal map */

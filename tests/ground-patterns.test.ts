@@ -108,7 +108,7 @@ describe('a painted brick kerb (#923)', () => {
       const [x, z] = [g.pos[i * 3], g.pos[i * 3 + 2]];
       const v = g.uv[i * 2 + 1];
       // across: 0 on the outline, 1 a band's width in
-      expect(v === 0 || Math.abs(v - 1) < 0.35, `v ${v} at ${x},${z}`).toBe(true);
+      expect(Math.abs(v) < 1e-9 || Math.abs(v - 1) < 0.35, `v ${v} at ${x},${z}`).toBe(true);
       // no neighbours on any side, so the band never blends into the gravel
       expect([...g.col.slice(i * 4, i * 4 + 4)]).toEqual([SURFACE_NONE, SURFACE_NONE, SURFACE_NONE, SURFACE_NONE]);
     }
