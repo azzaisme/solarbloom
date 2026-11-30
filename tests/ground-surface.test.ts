@@ -284,7 +284,7 @@ describe('paving styles (#916)', () => {
   });
 
   it('a laid footpath wears its style on any ground; restored city paving wears the area style', () => {
-    const t = { x: 0, z: 0, laid: 'footpath', ground: 'polluted', feature: 'paving' } as TileData;
+    const t = { x: 0, z: 0, laid: 'paving', ground: 'polluted', feature: 'paving' } as TileData;
     expect(laidSurface(t)?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, ground: 'restored' } as TileData)?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, laidStyle: 'cobbles' })?.id).toBe('cobbles');
@@ -300,7 +300,7 @@ describe('paving styles (#916)', () => {
 
   it('markers stand on a laid path at the same height on dead and green ground', () => {
     const grid = { peek: () => undefined };
-    const dead = { laid: 'footpath', feature: 'paving', ground: 'polluted' } as TileData;
+    const dead = { laid: 'paving', feature: 'paving', ground: 'polluted' } as TileData;
     const green = { ...dead, ground: 'restored' } as TileData;
     expect(pavingOverlayLift(grid, dead)).toBe(pavingOverlayLift(grid, green));
     expect(pavingOverlayLift(grid, dead)).toBeGreaterThan(RESTORED_PATH_LIFT);

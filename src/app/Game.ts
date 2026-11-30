@@ -4543,7 +4543,7 @@ export class Game {
     this.overlays.hideRadius();
     const why = this.laidProblem(what, p.roofId, t.x, t.z);
     // #916: a footpath shows the joined-up path it would make, not a green square
-    const style = laidKindOf(what) === 'paving' ? this.laidStyleInHand() : undefined;
+    const style = laidKindOf(what) === 'paving' ? this.laidStyleInHand(what) : undefined;
     if (style) this.overlays.showPath(why ? [] : [t], why ? [t] : [], style);
     else this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
@@ -4728,7 +4728,7 @@ export class Game {
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
     // (#916: a footpath shows the joined-up path it would make instead)
-    const style = d.tool === 'footpath' ? this.laidStyleInHand() : undefined;
+    const style = laidTool(d.tool) && laidKindOf(laidOf(d.tool)) === 'paving' ? this.laidStyleInHand(laidOf(d.tool)) : undefined;
     if (style) this.overlays.showPath(ok, bad, style);
     else {
       this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
@@ -4744,9 +4744,9 @@ export class Game {
     return true;
   }
 
-  /** #916: the style of footpath in hand (what the build menu picked; the start style, sandstone slabs, until there is a choice). */
-  private laidStyleInHand(): SurfaceStyle | undefined {
-    return laidSurface({ laid: 'footpath' } as TileData);
+  /** #916: the surface of the paving in hand (the style the build menu picked, #915). */
+  private laidStyleInHand(style: string): SurfaceStyle | undefined {
+    return laidSurface({ laid: 'paving', laidStyle: style } as TileData);
   }
 
   /** What a drag is laying, for its tip. */
