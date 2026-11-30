@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
 import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 import { DEFAULT_STYLE, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
 import { pavingOverlayLift, RESTORED_PATH_LIFT } from '../src/rendering/PavingSurface';
@@ -290,8 +290,11 @@ describe('paving styles (#916)', () => {
     expect(laidSurface({ ...t, laidStyle: 'cobbles' })?.id).toBe('cobbles');
     expect(laidSurface({ ...t, laidStyle: 'no-such-style' })?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, laid: 'road' } as TileData)).toBeUndefined();
-    // laid grass keeps its lawn look until its style has textures (#919)
+    // laid grass stays lawn (dead until pulsed, bloom, wilting, plants), drawn by the lawn path (#919), textures or not
     expect(laidSurface({ ...t, laid: 'grass', laidStyle: DEFAULT_STYLE.grass } as TileData)).toBeUndefined();
+    const lawnWithLooks = { ...groundStyle(DEFAULT_STYLE.grass), id: 'test-lawn-looks', textures: ['x/0.png'] };
+    expect(lawnWithLooks.type).toBe('grass');
+    expect(laidSurface({ ...t, laid: 'grass', laidStyle: lawnWithLooks.id } as TileData)).toBeUndefined();
   });
 
   it('sand and soil laid on park lawn come out as sand and soil, not lawn (the style decides, not the feature)', () => {
@@ -385,5 +388,26 @@ describe('relief: normal maps for the styles that have it', () => {
     // a relief style no other test has drawn yet; all its looks share its one normal map
     for (let x = 0; x < 6; x++) surfaceLayer(groundStyle('timber-decking'), x, 90);
     expect(surfaceLayersUsed().paving.normal).toBe(before + 1);
+  });
+});
+
+describe('ground files the game ships', () => {
+  it('bundles the looks and normal maps, never a klad height map', () => {
+    expect(SURFACE_FILES).toContain('cobbles/0.png');
+    expect(SURFACE_FILES).toContain('cobbles/normal.png');
+    expect(SURFACE_FILES.filter((f) => /height\.png$/.test(f))).toEqual([]);
+  });
+
+  it('a style with one normal map per look gives each look its own normal layer', () => {
+    const before = surfaceLayersUsed().paving?.normal ?? 0;
+    const s: SurfaceStyle = {
+      ...groundStyle('crazy-paving'),
+      id: 'test-normal-per-look',
+      normals: ['crazy-paving/normal.png', 'herringbone-brick/normal.png', 'basketweave-brick/normal.png'],
+    };
+    expect([0, 1, 2].map((n) => styleNormalUrl(s, n))).toHaveLength(3);
+    expect(new Set([0, 1, 2].map((n) => styleNormalUrl(s, n))).size).toBe(3);
+    for (let x = 0; x < 40; x++) surfaceLayer(s, x, 120);
+    expect(surfaceLayersUsed().paving.normal).toBe(before + 3);
   });
 });

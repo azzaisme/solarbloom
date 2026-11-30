@@ -379,14 +379,21 @@ export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number,
   });
 }
 
-/** A surface geo as a mesh (drawn with `surfaceMaterial` of its type). */
-export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo): pc.Mesh {
+/** The vertex stream a tinted surface (`surfaceMaterial(…, { tint: true })`) reads its rgb from. */
+export const SURFACE_TINT_SEMANTIC = pc.SEMANTIC_ATTR11;
+
+/**
+ * A surface geo as a mesh (drawn with `surfaceMaterial` of its type). `tint`: an rgb per vertex (0..1, three numbers
+ * a vertex) the texture is multiplied by, for a material made with `{ tint: true }` (#919's lawn colours).
+ */
+export function surfaceMesh(device: pc.GraphicsDevice, g: SurfaceGeo, tint?: ArrayLike<number>): pc.Mesh {
   const m = new pc.Mesh(device);
   m.setPositions(g.pos);
   m.setNormals(g.pos.map((_, i) => (i % 3 === 1 ? 1 : 0)));
   m.setUvs(0, g.uv);
   m.setUvs(1, g.uv1);
   m.setColors32(g.col);
+  if (tint) m.setVertexStream(SURFACE_TINT_SEMANTIC, Array.from(tint), 3);
   m.setIndices(g.idx);
   m.update(pc.PRIMITIVE_TRIANGLES);
   return m;
@@ -583,7 +590,9 @@ export function fillLayers(s: SurfaceStyle, ox: number, oz: number, layerOf: Sur
 
 // ───────────── textures and joints ─────────────
 
-const FILES = import.meta.glob('../../assets/raw/textures/ground/*/*.{png,webp,jpg}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// the looks and normal maps the game draws; klad's height maps (`height.png`, `<n>-height.png`) are only the
+// normal maps' source and never ship
+const FILES = import.meta.glob(['../../assets/raw/textures/ground/*/*.{png,webp,jpg}', '!**/*height.png'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const JOINTS = import.meta.glob('../../assets/raw/textures/ground/*/joints.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const tail = (p: string) => p.replace(/\\/g, '/').split('/').slice(-2).join('/');
 const FILE_BY_TAIL = new Map(Object.entries(FILES).map(([p, url]) => [tail(p), url]));
@@ -861,6 +870,9 @@ const arrayOf = (type: SurfaceType) => {
   return a;
 };
 
+/** The files the game bundles for ground (tests check no height map ships). */
+export const SURFACE_FILES: readonly string[] = Object.keys(FILES).map(tail);
+
 /** The layer a style shows on a cell: its look there (`variantAt`, data/ground) in the type's array. */
 export function surfaceLayer(s: SurfaceStyle, x: number, z: number): number {
   const n = Math.max(1, Math.min(s.textures.length, styleTextureUrls(s).length));
@@ -914,8 +926,20 @@ void getAlbedo() {
 	vec3 bz = a;
 	gsWx = gsSide(a, gsOx, min(f.x, 1.0 - f.x), bx);
 	gsWz = gsSide(a, gsOz, min(f.y, 1.0 - f.y), bz);
-	dAlbedo = mix(mix(a, bx, gsWx), bz, gsWz) * vUv1.y;
+	dAlbedo = mix(mix(a, bx, gsWx), bz, gsWz) * vUv1.y GS_TINT;
 }
+`;
+
+/** A tinted surface's own vertex colour (rgb), passed through to the diffuse chunk. */
+const TINT_DECL_VS = /* glsl */ `
+attribute vec3 vertex_gsTint;
+varying vec3 vGsTint;
+`;
+const TINT_MAIN_END_VS = /* glsl */ `
+	vGsTint = vertex_gsTint;
+`;
+const TINT_DECL_PS = /* glsl */ `
+varying vec3 vGsTint;
 `;
 
 const SURFACE_NORMAL_PS = /* glsl */ `
@@ -941,9 +965,13 @@ const whiteTex = (device: pc.GraphicsDevice) =>
 
 const materials = new Map<string, pc.StandardMaterial>();
 
-/** A type's surface material (shared by every chunk). `opacity` < 1 makes a see-through copy (the placement preview). */
-export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, opacity = 1): pc.StandardMaterial {
-  const key = `${type}|${opacity}`;
+/**
+ * A type's surface material (shared by every chunk). `opacity` < 1 makes a see-through copy (the placement preview).
+ * `{ tint: true }`: the texture is also multiplied by an rgb per vertex (`surfaceMesh(…, tint)`), for ground whose
+ * colour changes from point to point (the lawn's turf colours, #919); the scalar tint in uv1 still applies.
+ */
+export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, opacity = 1, opts: { tint?: boolean } = {}): pc.StandardMaterial {
+  const key = `${type}|${opacity}|${opts.tint ? 'tint' : ''}`;
   const have = materials.get(key);
   if (have) return have;
   const m = new pc.StandardMaterial();
@@ -966,8 +994,15 @@ export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, op
     m.emissive = new pc.Color(0.1, 0.09, 0.06);
   }
   const chunks = m.getShaderChunks(pc.SHADERLANGUAGE_GLSL);
-  chunks.set('diffusePS', SURFACE_DIFFUSE_PS);
+  chunks.set('diffusePS', SURFACE_DIFFUSE_PS.replace('GS_TINT', opts.tint ? '* vGsTint' : ''));
   chunks.set('normalMapPS', SURFACE_NORMAL_PS);
+  if (opts.tint) {
+    m.name += '-tint';
+    m.setAttribute('vertex_gsTint', SURFACE_TINT_SEMANTIC);
+    chunks.set('litUserDeclarationVS', TINT_DECL_VS);
+    chunks.set('litUserMainEndVS', TINT_MAIN_END_VS);
+    chunks.set('litUserDeclarationPS', TINT_DECL_PS);
+  }
   m.setParameter('gs_edge', [EDGE_BAND, EDGE_WOBBLE, 0, 0]);
   m.update();
   materials.set(key, m);
