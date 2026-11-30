@@ -217,23 +217,60 @@ function turfCorners(c: DressCtx, t: TileData): number[] {
 export function lawnFringe(c: DressCtx, t: TileData, top: number) {
   if (c.lod === 0) return;
   const SEG = 5;
-  for (const [dx, dz] of SIDES) {
+  // #919: 2.5 cm up (it was 1.2): lower than about 2 cm the dead ground next door (its painted top and the living
+  // surface over it) covered the tongue, so new grass met dead ground in a ruler-straight square edge
+  const y = top + 0.025;
+  /** whether the turf spills onto the ground beside it, one square along (dx, dz) */
+  const spills = (dx: number, dz: number) => {
     const n = c.peek(t.x + dx, t.z + dz);
-    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) continue;
+    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) return false;
     const nf = n.feature ?? 'lawn';
-    if (nf !== 'lawn' && nf !== 'sand' && nf !== 'clay' && nf !== 'litter') continue;
+    return nf === 'lawn' || nf === 'sand' || nf === 'clay' || nf === 'litter';
+  };
+  /** how far the tongue reaches out along (dx, dz) at the world point (wx, wz) on the tile's edge */
+  const reachAt = (wx: number, wz: number, dx: number, dz: number) =>
+    // world-position noise, so the line is continuous across tiles; never zero, so it always softens the edge
+    // #919: reaching up to half a square (it was a third), so from above the new grass's edge wanders well clear of
+    // the squares' lines
+    Math.min(0.48, 0.07 + 0.38 * noise2(wx * 1.3 + dx * 0.3, wz * 1.3 + dz * 0.3, 411) * noise2(wx * 0.5, wz * 0.5, 413) * 1.6);
+  /** a flat quad (or a triangle, with a corner repeated), wound to face up, coloured like the turf inside */
+  const lay = (pts: [number, number][], cols: number[][]) => {
+    let area = 0;
+    for (let k = 0; k < 4; k++) area += pts[k][0] * pts[(k + 1) % 4][1] - pts[(k + 1) % 4][0] * pts[k][1];
+    const p: number[] = [], col: number[] = [];
+    for (const k of area < 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]) {
+      p.push(pts[k][0], y, pts[k][1]);
+      col.push(...cols[k]);
+    }
+    c.b.quad(p, col);
+  };
+  // #919: at an outer corner (dead ground on both sides) the two tongues are joined by a rounded fan, so a patch of
+  // new grass has round corners and doesn't read as a stack of squares from above
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    if (!spills(sx, 0) || !spills(0, sz)) continue;
+    const px = sx > 0 ? t.x + 1 : t.x, pz = sz > 0 ? t.z + 1 : t.z;
+    const rx = reachAt(px, pz, sx, 0), rz = reachAt(px, pz, 0, sz);
+    const inner = turfAt(c, t, px - sx * 0.01, pz - sz * 0.01);
+    const outer = inner.map((v) => v * 0.9);
+    const STEPS = 4;
+    for (let i = 0; i < STEPS; i++) {
+      const a0 = (i / STEPS) * Math.PI / 2, a1 = ((i + 1) / STEPS) * Math.PI / 2;
+      const r0 = rx + (rz - rx) * (i / STEPS), r1 = rx + (rz - rx) * ((i + 1) / STEPS);
+      lay(
+        [[px, pz], [px + sx * Math.cos(a0) * r0, pz + sz * Math.sin(a0) * r0], [px + sx * Math.cos(a1) * r1, pz + sz * Math.sin(a1) * r1], [px, pz]],
+        [inner, outer, outer, inner],
+      );
+    }
+  }
+  for (const [dx, dz] of SIDES) {
+    if (!spills(dx, dz)) continue;
     // the edge runs along u (0…1) from corner a; the tongue reaches out along (dx, dz)
     const ax = dx > 0 ? t.x + 1 : t.x, az = dz > 0 ? t.z + 1 : t.z;
     const ux = dz !== 0 ? 1 : 0, uz = dx !== 0 ? 1 : 0;
-    const y = top + 0.012;
-    const reach = (u: number) => {
-      const wx = ax + ux * u, wz = az + uz * u;
-      // world-position noise, so the line is continuous across tiles; never zero, so it always softens the edge
-      return 0.05 + 0.24 * noise2(wx * 1.7 + dx * 0.3, wz * 1.7 + dz * 0.3, 411) * noise2(wx * 0.6, wz * 0.6, 413) * 1.6;
-    };
+    const reach = (u: number) => reachAt(ax + ux * u, az + uz * u, dx, dz);
     for (let i = 0; i < SEG; i++) {
       const u0 = i / SEG, u1 = (i + 1) / SEG;
-      const d0 = Math.min(0.32, reach(u0)), d1 = Math.min(0.32, reach(u1));
+      const d0 = reach(u0), d1 = reach(u1);
       const pts: [number, number][] = [
         [ax + ux * u0, az + uz * u0],
         [ax + ux * u1, az + uz * u1],
@@ -241,16 +278,8 @@ export function lawnFringe(c: DressCtx, t: TileData, top: number) {
         [ax + ux * u0 + dx * d0, az + uz * u0 + dz * d0],
       ];
       const inside = (k: number) => turfAt(c, t, pts[k][0] - dx * 0.01, pts[k][1] - dz * 0.01);
-      const cols = [inside(0), inside(1), inside(1).map((v) => v * 0.9), inside(0).map((v) => v * 0.9)];
-      // wind like turfTop's corners ((0,0) (0,1) (1,1) (1,0): a negative shoelace sum in x, z)
-      let area = 0;
-      for (let k = 0; k < 4; k++) area += pts[k][0] * pts[(k + 1) % 4][1] - pts[(k + 1) % 4][0] * pts[k][1];
-      const p: number[] = [], col: number[] = [];
-      for (const k of area < 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]) {
-        p.push(pts[k][0], y, pts[k][1]);
-        col.push(...cols[k]);
-      }
-      c.b.quad(p, col);
+      // (wound like turfTop's corners ((0,0) (0,1) (1,1) (1,0): a negative shoelace sum in x, z))
+      lay(pts, [inside(0), inside(1), inside(1).map((v) => v * 0.9), inside(0).map((v) => v * 0.9)]);
     }
     // a few young tufts straddling the edge
     const tufts = Math.round(2 * Math.max(0.5, c.dens));

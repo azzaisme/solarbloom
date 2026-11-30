@@ -21,6 +21,8 @@ const QUICK = [
   'giant-trees',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
   'build-shape', 'laid-paths',
+  // #919: lawn without the grid
+  'lawn-grid',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world
