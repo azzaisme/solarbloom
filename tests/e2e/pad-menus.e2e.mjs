@@ -309,7 +309,12 @@ try {
     await press(Y);
     await opened(T('build'), '#buildMenu.open');
     if (time === 'day') await walk(T('build'), '#buildMenu.open');
-    await press(B);
+    // B steps back a level at a time (pieces, groups, kinds), and from the kinds shuts the menu
+    for (let i = 0; i < 3 && (await page.evaluate(() => !!document.querySelector('#buildMenu.open'))); i++) {
+      await press(B);
+      await page.waitForTimeout(200);
+    }
+    check(!(await page.evaluate(() => !!document.querySelector('#buildMenu.open'))), T('build: B steps back out and shuts the menu'));
     await page.waitForTimeout(400);
 
     // the crafting table and the fountain (opened as A at them opens them)

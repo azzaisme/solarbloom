@@ -15,7 +15,7 @@ const out = process.argv[2] ?? 'docs/review/build-view';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4199, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4199';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 
@@ -89,7 +89,7 @@ await settle(1500);
 const walking = await run(() => ({ pitch: window.solarbloom.camera.pitch, build: window.solarbloom.camera.building }));
 check(!walking.build && walking.pitch < 40, `walking keeps the chase view (pitch ${walking.pitch.toFixed(0)}°)`);
 await shot('1-walking.png');
-await run(() => window.solarbloom.selectTool('footpath'));
+await run(() => window.solarbloom.selectTool('ground:garden-slabs'));
 await settle(1800);
 // the camera eases up over a second of game time; a slow software-rendered frame stretches that, so let it arrive
 await page.waitForFunction(() => window.solarbloom.camera.building && window.solarbloom.camera.pitch > 65, null, { timeout: 60_000, polling: 100 }).catch(() => {});
@@ -105,7 +105,7 @@ const screenOf = (x, z) =>
     const v = g.camera.toScreen(g.tileVec(t, 0.1));
     return { x: v.x, y: v.y };
   }, [x, z]);
-const laid = () => run(() => ({ footpath: window.solarbloom.sim.paths.count('footpath'), road: window.solarbloom.sim.paths.count('road') }));
+const laid = () => run(() => ({ footpath: window.solarbloom.sim.paths.count('paving'), road: window.solarbloom.sim.paths.count('road') }));
 const aimed = () => run(() => { const t = window.solarbloom.buildAim().p?.tile; return t ? [t.x, t.z] : null; });
 
 // 2. The pointer picks the square.
@@ -148,20 +148,20 @@ await page.mouse.move(s.x, s.y, { steps: 8 });
 await settle(400);
 await page.mouse.up();
 await drawn();
-const lifted = await run(([a]) => ({ n: window.solarbloom.sim.paths.count('footpath'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), [a]);
+const lifted = await run(([a]) => ({ n: window.solarbloom.sim.paths.count('paving'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), [a]);
 check(lifted.n === 0 && (lifted.f ?? 'lawn') === 'lawn' && !lifted.saved, 'Remove, dragged, lifts the footpath: the lawn is back and the save holds none');
 
-// 6. A run with one corner (no diagonal step). Road is not on the default build bar (button 9 stays free for the
-// first gift, #782), so it is taken the way a player would: the build menu, its Ground tab, the Road card.
-const onBar = await run(() => window.solarbloom.hud.buildBar.slots());
-// button 9 starts free and the first gift decoration (the Flower pot, #782) goes there, so it is empty or a gift
-check(!onBar.includes('road') && (onBar[8] === '' || onBar[8].startsWith('decor:')), `Road is not on the build bar; button 9 is free or holds the first gift (${onBar.map((x, i) => `${i + 1}:${x || '·'}`).join(' ')})`);
+// 6. A run with one corner (no diagonal step). The Road is taken the way a player would: the build menu (from the
+// left), Ground, Paving, then the Road. The build dock holds only the piece in hand: there are no numbered buttons.
+const dock = await run(() => [...document.querySelectorAll('#buildbar .bslot')].map((b) => b.getAttribute('aria-label')));
+check(dock.length <= 1 && !dock.some((l) => /^Button \d/.test(l ?? '')), `the build dock has no numbered buttons, only the piece in hand if any (${dock.join(' | ') || 'Remove on: none'})`);
 await page.keyboard.press('KeyQ');
 await page.waitForSelector('#buildMenu.open', { timeout: 60_000 });
-await page.click('#bmtab-paths');
+await page.click('#bmk-paths');
+await page.waitForSelector('#buildMenu.open #bmg-paving', { timeout: 60_000 });
+await page.click('#buildMenu.open #bmg-paving');
 await page.waitForSelector('#buildMenu.open #bm-road', { timeout: 60_000 });
 await page.click('#buildMenu.open #bm-road');
-await page.keyboard.press('Enter');
 const viaMenu = await page
   .waitForFunction(() => window.solarbloom.hud.currentTool === 'road' && !document.querySelector('#buildMenu.open'), null, { timeout: 60_000, polling: 200 })
   .then(() => true)
@@ -229,7 +229,7 @@ check(!(await run(() => window.solarbloom.fillOn)), 'F turns Fill off again');
 
 // 9. Saved: what is laid is in the save.
 const saved = await run(() => JSON.parse(JSON.stringify(window.solarbloom.sim.state.laid ?? {})));
-check(Array.isArray(saved.road) && saved.road.length === 8 && !saved.footpath, `the save holds what is laid (${saved.road?.length} road squares, no footpath)`);
+check(Array.isArray(saved.road) && saved.road.length === 8 && !saved['garden-slabs'], `the save holds what is laid (${saved.road?.length} road squares, no footpath)`);
 
 // 10. Leaving build mode: back down to the chase view.
 await page.keyboard.press('Escape');
@@ -245,7 +245,7 @@ await run(([home]) => {
   g.bot.teleport('g', home.x + 0.5, home.z + 0.5);
   g.bot.pose.facing = Math.PI / 2; // facing +x, along the first row
   g.pointer.inside = false;
-  g.selectTool('footpath');
+  g.selectTool('ground:garden-slabs');
 }, [home]);
 await settle(1500);
 const front = await aimed();
@@ -266,7 +266,7 @@ await shot('8-keys-run.png');
 // of the right stick turns Fill on and off.
 await run(([home]) => {
   const g = window.solarbloom;
-  for (const k of ['footpath', 'road']) for (const q of [...(g.sim.state.laid?.[k] ?? [])]) g.sim.paths.lift(...q.split(',').map(Number));
+  for (const k of ['garden-slabs', 'road']) for (const q of [...(g.sim.state.laid?.[k] ?? [])]) g.sim.paths.lift(...q.split(',').map(Number));
   g.chunks.markAll();
   const pad = { id: 'virtual pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
   navigator.getGamepads = () => [pad, null, null, null];
@@ -274,7 +274,7 @@ await run(([home]) => {
   g.bot.teleport('g', home.x + 0.5, home.z + 0.5);
   g.bot.pose.facing = Math.PI / 2;
   g.cursor = undefined;
-  g.selectTool('footpath');
+  g.selectTool('ground:garden-slabs');
 }, [home]);
 const button = async (i, down) => {
   await run(([i, down]) => Object.assign(window.__pad.buttons[i], { pressed: down, value: down ? 1 : 0 }), [i, down]);
@@ -332,13 +332,13 @@ check(!(await run(() => window.solarbloom.fillOn)), 'and off again');
 const walk = await run(() => {
   const g = window.solarbloom;
   navigator.getGamepads = () => [];
-  const ok = (x, z) => !g.sim.paths.layProblem('grass', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
+  const ok = (x, z) => !g.sim.paths.layProblem('park-lawn', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
   for (let z = 2; z < 16; z++)
     for (let x = 2; x < 14; x++) {
       if (ok(x, z) && ok(x + 1, z) && ok(x + 2, z)) {
         g.bot.teleport('g', x + 1.5, z + 1.5);
         g.cursor = undefined;
-        g.selectTool('grass');
+        g.selectTool('ground:park-lawn');
         return { x, z, at: [g.bot.pose.x, g.bot.pose.z] };
       }
     }

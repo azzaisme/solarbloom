@@ -79,18 +79,12 @@ const area = await run(() => {
 console.log('open ground', area);
 
 const STYLE = process.env.STYLE ?? '';
-/** Lays footpath squares (the game's own laying, without bloombot's reach), in a style when given. */
+/** Lays paving squares (the game's own laying, without bloombot's reach), in a style (unset: the start style). */
 const lay = (cells, style = STYLE) =>
   run(([cells, style]) => {
     const g = window.solarbloom;
     let n = 0;
-    for (const [x, z] of cells) {
-      if (!g.sim.paths.lay('footpath', 'g', x, z)) continue;
-      n++;
-      const t = g.sim.grid.get('g', x, z);
-      if (style && g.sim.paths.setStyle) g.sim.paths.setStyle(x, z, style);
-      else if (style) t.laidStyle = style;
-    }
+    for (const [x, z] of cells) if (g.sim.paths.lay(style || 'garden-slabs', 'g', x, z)) n++;
     g.chunks.markAll();
     return n;
   }, [cells, style]);
@@ -142,7 +136,7 @@ async function look(s, { above = true } = {}) {
   await standAt(fx, fz);
   await shot(`${s.name}-follow`, `${s.what}, from the follow camera`);
   if (!above) return;
-  await run(() => window.solarbloom.hud.setTool('footpath'));
+  await run(() => window.solarbloom.hud.setTool('ground:garden-slabs'));
   await page.mouse.move(40, 40);
   await shot(`${s.name}-above`, `${s.what}, from the build view above`);
   await run(() => window.solarbloom.hud.setTool('inspect'));
@@ -186,7 +180,7 @@ if (process.env.STYLES) {
   }
 }
 
-const info = await run(() => ({ laid: window.solarbloom.sim.paths.count('footpath') }));
+const info = await run(() => ({ laid: window.solarbloom.sim.paths.count('paving') }));
 console.log('laid now', info, 'shapes', shapes.map((s) => `${s.name}:${s.n ?? '-'}`).join(' '));
 if (errors.length) console.log('PAGE ERRORS\n' + errors.join('\n'));
 await browser.close();

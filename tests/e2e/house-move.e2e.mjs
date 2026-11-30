@@ -248,7 +248,7 @@ try {
   }, [x, z]);
   const aimedAt = () => page.evaluate(() => { const t = window.solarbloom.buildAim().p?.tile; return t ? [t.x, t.z] : null; });
   const inHand = () => page.evaluate(() => window.solarbloom.hud.currentTool);
-  const counts = () => page.evaluate(() => ({ decor: window.solarbloom.cozy.decorCount(), laid: ['footpath', 'road', 'grass'].reduce((n, k) => n + window.solarbloom.sim.paths.count(k), 0) }));
+  const counts = () => page.evaluate(() => ({ decor: window.solarbloom.cozy.decorCount(), laid: ['paving', 'sand', 'soil', 'road', 'grass'].reduce((n, k) => n + window.solarbloom.sim.paths.count(k), 0) }));
   /** Squares of room `rid` where piece `id` (as turned now) would fit whole, on screen, nearest Bloombot first. */
   const fitsIn = (id, rid) => page.evaluate(([id, rid]) => {
     const g = window.solarbloom;

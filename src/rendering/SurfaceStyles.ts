@@ -34,9 +34,8 @@ export function setRestoredPaving(f: (t: TileData) => string | undefined) {
 /** The laid surface on a tile, or undefined (nothing laid, a road, or laid grass still on the lawn's turf). */
 export function laidSurface(t: TileData): GroundStyle | undefined {
   if (!t.laid || t.laid === 'road') return undefined;
-  // the style decides (#915 turns `laid` into the ground type); a square without one takes its type's default
-  const kind: string = t.laid;
-  const id = isGroundStyle(t.laidStyle) ? t.laidStyle : kind === 'footpath' ? DEFAULT_STYLE.paving : isGroundType(kind) ? DEFAULT_STYLE[kind] : undefined;
+  // the style decides (`laid` is only its ground type, #915); a square without one takes its type's default
+  const id = isGroundStyle(t.laidStyle) ? t.laidStyle : isGroundType(t.laid) ? DEFAULT_STYLE[t.laid] : undefined;
   if (!id) return undefined;
   const s = groundStyle(id);
   return s.type !== 'grass' || s.textures.length > 0 ? s : undefined;

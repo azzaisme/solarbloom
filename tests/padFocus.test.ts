@@ -1,5 +1,5 @@
-// PadFocus: the d-pad / arrow keys move the focus ring between a panel's buttons, spatially. Tested on a small fake
-// page laid out like the build menu (cards on the left, the detail pane with its slot picker on the right).
+// PadFocus: the d-pad / arrow keys move the focus ring between a panel's buttons, spatially. Tested on small fake
+// pages: the build menu (its levels in columns from the left) and a sheet (tabs, cards, a detail pane, Back buttons).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PadFocus } from '../src/ui/PadFocus';
 
@@ -96,7 +96,24 @@ const hadInput = (globalThis as Record<string, unknown>).HTMLInputElement;
 
 const btn = (name: string, x: number, y: number, w = 100, h = 60) => new El(name, { x, y, w, h }, true);
 
-/** The build menu, roughly as it sits at 1280×800: a row of cards, the detail pane with the slot picker, Back and Build. */
+/**
+ * The build menu, roughly as it sits at 1280×800: the kinds down the left, Decorations' groups beside them, the
+ * pieces of the group open beside those (two rows of tiles), and the detail under the tiles.
+ */
+function levels() {
+  const root = new El('hud');
+  const menu = new El('menu', { x: 0, y: 0, w: 1280, h: 800 });
+  menu.fixed = true; // #buildMenu is position: fixed
+  const kinds = new El('kinds').add(...['power', 'water', 'farm', 'paths', 'machines', 'storage', 'decorations'].map((k, i) => btn(`kind-${k}`, 28, 80 + i * 56, 226, 52)));
+  const groups = new El('groups').add(...['all', 'furniture', 'plants', 'lights', 'rugs', 'outdoors'].map((g, i) => btn(`group-${g}`, 290, 70 + i * 56, 206, 52)));
+  const pieces = new El('pieces').add(...['bench', 'armchair', 'stool', 'clock', 'bookshelf', 'coatstand'].map((t, i) => btn(`piece-${t}`, 532 + (i % 3) * 142, 70 + Math.floor(i / 3) * 118, 132, 108)));
+  menu.add(kinds, groups, pieces);
+  root.add(menu);
+  const by = (n: string) => root.all().find((e) => e.name === n)!;
+  return { focus: new PadFocus(root as unknown as HTMLElement, ['#buildMenu.open']), by };
+}
+
+/** A sheet, roughly as one sits at 1280×800: tabs, a row of cards, a detail pane (a picker in it), Back and Build. */
 function buildMenu(picking: boolean) {
   const root = new El('hud');
   const menu = new El('menu', { x: 80, y: 60, w: 1120, h: 680 });
@@ -132,24 +149,53 @@ afterEach(() => {
 
 describe('#564: the build menu takes the d-pad and A', () => {
   it('a position: fixed panel (the build menu) still counts as open', () => {
-    const { focus, by } = buildMenu(false);
-    by('card-cultivator').focus();
+    const { focus, by } = levels();
+    by('piece-bench').focus();
     expect(focus.panel()).toBeDefined();
     expect(focus.button(RIGHT)).toBe(true);
-    expect(doc.activeElement?.name).toBe('card-hub');
+    expect(doc.activeElement?.name).toBe('piece-armchair');
     expect(focus.button(A)).toBe(true);
-    expect(clicks).toEqual(['card-hub']);
+    expect(clicks).toEqual(['piece-armchair']);
   });
 
   it('a hidden panel does not', () => {
-    const { focus, by } = buildMenu(false);
+    const { focus, by } = levels();
     by('menu').hidden = true;
     expect(focus.panel()).toBeUndefined();
     expect(focus.button(RIGHT)).toBe(false);
   });
 });
 
-describe('#564: the slot picker keeps the d-pad on its slots', () => {
+describe('the build menu\'s levels: the d-pad steps between the columns', () => {
+  it('down the kinds stays in the kinds; right goes into the level beside, left comes back', () => {
+    const { focus, by } = levels();
+    by('kind-power').focus();
+    focus.button(13);
+    expect(doc.activeElement?.name).toBe('kind-water');
+    by('kind-decorations').focus();
+    focus.button(RIGHT);
+    expect(doc.activeElement?.name).toMatch(/^group-/);
+    by('group-all').focus();
+    focus.button(RIGHT);
+    expect(doc.activeElement?.name).toBe('piece-bench');
+    focus.button(LEFT);
+    expect(doc.activeElement?.name).toBe('group-all');
+    focus.button(LEFT);
+    expect(doc.activeElement?.name).toMatch(/^kind-/);
+  });
+
+  it('among the pieces the d-pad walks the tiles: right along the row, down to the next row', () => {
+    const { focus, by } = levels();
+    by('piece-bench').focus();
+    focus.button(RIGHT);
+    focus.button(RIGHT);
+    expect(doc.activeElement?.name).toBe('piece-stool');
+    focus.button(13);
+    expect(doc.activeElement?.name).toBe('piece-coatstand');
+  });
+});
+
+describe('#564: a group marked data-pad-trap keeps the d-pad on its own buttons', () => {
   it('left past slot 1 stays on slot 1, so A pins there instead of taking a card', () => {
     const { focus, by } = buildMenu(true);
     by('slot1').focus();

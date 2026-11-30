@@ -283,8 +283,8 @@ describe('paving styles (#916)', () => {
     expect(PAVING_916).toContain(DEFAULT_STYLE.paving);
   });
 
-  it('a laid footpath wears its style on any ground', () => {
-    const t = { x: 0, z: 0, laid: 'footpath', ground: 'polluted', feature: 'paving' } as TileData;
+  it('laid paving wears its style on any ground', () => {
+    const t = { x: 0, z: 0, laid: 'paving', laidStyle: DEFAULT_STYLE.paving, ground: 'polluted', feature: 'paving' } as TileData;
     expect(laidSurface(t)?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, ground: 'restored' } as TileData)?.id).toBe(DEFAULT_STYLE.paving);
     expect(laidSurface({ ...t, laidStyle: 'cobbles' })?.id).toBe('cobbles');
@@ -297,13 +297,13 @@ describe('paving styles (#916)', () => {
   it('sand and soil laid on park lawn come out as sand and soil, not lawn (the style decides, not the feature)', () => {
     const lawn = { x: 0, z: 0, ground: 'restored', feature: 'lawn' } as TileData;
     // as #915 lays them: `laid` is the ground type, `laidStyle` the style
-    const sand = laidSurface({ ...lawn, laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as unknown as TileData);
-    const soil = laidSurface({ ...lawn, laid: 'soil', laidStyle: DEFAULT_STYLE.soil } as unknown as TileData);
+    const sand = laidSurface({ ...lawn, laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as TileData);
+    const soil = laidSurface({ ...lawn, laid: 'soil', laidStyle: DEFAULT_STYLE.soil } as TileData);
     expect(sand?.type).toBe('sand');
     expect(soil?.type).toBe('soil');
     // a square with no style yet takes its type's default; dead ground the same
-    expect(laidSurface({ ...lawn, laid: 'soil' } as unknown as TileData)?.id).toBe(DEFAULT_STYLE.soil);
-    expect(laidSurface({ ...lawn, ground: 'polluted', laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as unknown as TileData)?.type).toBe('sand');
+    expect(laidSurface({ ...lawn, laid: 'soil' } as TileData)?.id).toBe(DEFAULT_STYLE.soil);
+    expect(laidSurface({ ...lawn, ground: 'polluted', laid: 'sand', laidStyle: DEFAULT_STYLE.sand } as TileData)?.type).toBe('sand');
     // and they build into their own type's mesh, beside a paved run
     const at = (x: number) => (x < 3 ? sand : x < 6 ? soil : x < 9 ? groundStyle(DEFAULT_STYLE.paving) : undefined);
     const w: SurfaceCells = { style: (x, z) => (z === 0 ? at(x) : undefined), open: () => true, level: () => 0 };
@@ -324,7 +324,7 @@ describe('paving styles (#916)', () => {
 
   it('markers stand on a laid path at the same height on dead and green ground', () => {
     const grid = { peek: () => undefined };
-    const dead = { laid: 'footpath', feature: 'paving', ground: 'polluted' } as TileData;
+    const dead = { laid: 'paving', laidStyle: DEFAULT_STYLE.paving, feature: 'paving', ground: 'polluted' } as TileData;
     const green = { ...dead, ground: 'restored' } as TileData;
     expect(pavingOverlayLift(grid, dead)).toBe(pavingOverlayLift(grid, green));
     expect(pavingOverlayLift(grid, dead)).toBeGreaterThan(RESTORED_PATH_LIFT);
