@@ -33,7 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
-import { furnitureAt, HOUSE, HOUSE_GROWTH, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -147,6 +147,9 @@ import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
 import { chunkKey } from '../core/Grid';
 import { decorChunkKey, type Decoration } from '../core/Decor';
+import { aimWallFacing, aimWallRay, alongOf, curtainSlot, curtainWindow, faceOf, nearestWallSide, pieceOver, slotPoint, wallKey, wallKind, wallSpan, type WallPiece, type WallSide, type WallSlot } from '../core/WallDecor';
+import { isWallPiece, spotY, WALL_PIECE } from '../data/wallDecor';
+import type { WallPlace } from '../rendering/WallArt';
 import type { PlotSpot } from '../core/Plots';
 import { type LoadResult, type SavedSketch, SaveService, type Slot } from './SaveService';
 import { tideDrawsPhoto } from './TidePhotoStory';
@@ -1704,6 +1707,7 @@ export class Game {
 
   private selectTool(t: Tool) {
     if (this.cinematic) return;
+    if (!this.wallKind(t) || !WALL_PIECE[this.wallKind(t)!].photo) this.wallPhoto = undefined; // #857
     this.cancelDrag();
     this.buildKey = '';
     this.sfx.click();
@@ -2698,6 +2702,15 @@ export class Game {
   /** E19.2: a quarter turn of the decoration in hand (wheel, + / -, or the pad's bumpers). */
   private turnBuild(step: number) {
     if (!this.turnable() || this.cinematic || this.hud.modalOpen) return;
+    const wk = this.wallKind();
+    if (wk) {
+      // #854: a wall piece doesn't turn: the turn keys move it between the wall's low spot and its high one
+      if (WALL_PIECE[wk].window) return;
+      this.wallHigh = !this.wallHigh;
+      this.buildKey = '';
+      this.sfx.click();
+      return;
+    }
     this.buildRot = (this.buildRot + (step > 0 ? 1 : 3)) % 4;
     this.buildKey = '';
     this.sfx.click();
@@ -2798,6 +2811,7 @@ export class Game {
     // #875: in the house, Pulse at a piece of furniture picks it up to move it
     const piece = !this.building() ? this.pieceInFront() : undefined;
     if (piece && this.sim.house.movable(piece)) return this.pickUpFurniture(piece);
+    if (this.actOnWall()) return; // #854: a wall aimed at in the build view
     const aim = this.building() ? this.buildAim() : undefined; // E19.2: build mode acts where the hologram is
     const p = aim ? aim.p : this.frontPick();
     if (!p || !p.tile) return;
@@ -3054,6 +3068,15 @@ export class Game {
         run: () => this.rideLift(lift),
       });
     }
+    // #854: a piece on a wall: the one aimed at while building, else the one on the wall Bloombot faces
+    const wp = this.building() ? this.wallAimedPiece() : this.wallPieceFaced();
+    if (wp && !this.wallProblemFar(wp)) {
+      const nm = DECOR_OPTION[wp.kind]?.name.toLowerCase() ?? 'piece';
+      const c: (typeof out)[number] = { kind: 'decoration', id: `wall:${wp.key}`, verb: 'Pick up', name: `the ${nm}`, distance: 0.4, at: front, run: () => this.botAnim(this.pickUpWall(wp)) };
+      // building, the piece aimed at on the wall is the one target (the floor under the pointer is behind it)
+      if (this.building()) return [c];
+      out.push(c);
+    }
     const aim = this.building() ? this.buildAim() : undefined;
     const p = aim ? aim.p : this.frontPick();
     if (!p?.tile) return out;
@@ -3285,6 +3308,7 @@ export class Game {
   private buildPrompt(): PromptModel | undefined {
     const tool = this.hud.currentTool;
     const glyph = this.glyph(this.glyphs.style !== 'keys' ? 'place' : 'pulse');
+    if (this.aimsAtWall(tool)) return this.wallPrompt(glyph);
     const t = this.buildAim().p?.tile;
     const dec = t ? this.cozy.decorOf(t.occupantId) : undefined;
     const decName = dec ? (DECOR_OPTION[dec.kind]?.name ?? 'decoration') : undefined;
@@ -4360,6 +4384,7 @@ export class Game {
     if (!this.building() || this.cinematic || this.hud.modalOpen || this.hud.plotPickerOpen) return false;
     const b = this.bot!;
     if (this.updateDrag()) return true; // a run being dragged out shows its own squares
+    if (this.updateWallPreview()) return true; // #854: a wall aimed at (a wall piece in hand, or Remove at one)
     const { p, x, y } = this.buildAim();
     const t = p?.tile;
     const key = `${this.hud.currentTool}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
@@ -4517,6 +4542,7 @@ export class Game {
     if (!this.buildView() || this.paused || this.hud.modalOpen) return false;
     const tool = this.hud.currentTool;
     if (!this.dragTool(tool)) return false;
+    if (this.aimsAtWall(tool)) return false; // #854: a wall piece never drags into a run (nor Remove aimed at one)
     const p = this.buildAim().p;
     if (!p?.tile || this.sim.grid.roof(p.roofId)?.preview) return false;
     // a decoration in hand, aimed at one already placed or at a piece of the house's furniture: that press picks it up
@@ -4828,6 +4854,9 @@ export class Game {
     const b = this.bot?.pose;
     const why = h.placeProblem(to.id, to.x, to.z, to.rot, b && h.isInside(b.roofId) ? { x: b.x, z: b.z } : undefined);
     if (why) return why;
+    // #855: never in front of a piece hung on the wall there
+    const hung = this.cozy.wallPieceBehind(to);
+    if (hung) return `The ${(DECOR_OPTION[hung.kind]?.name ?? 'piece').toLowerCase()} on the wall is in the way: take it down first`;
     return this.inReach(roofId, to.x, to.z, to.w, to.d) ? undefined : TOO_FAR;
   }
 
@@ -4938,6 +4967,295 @@ export class Game {
       this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim where it goes and press ${this.hudKey('pulse')}. ${this.hudKey('cancel')} puts it away.</small>`, '', 2.6);
     } else this.sfx.click();
     this.buildKey = '';
+    return 'select';
+  }
+
+  // ───────────── #854: pieces hung on the house's walls ─────────────
+
+  /** #854: a wall piece in hand hangs at the high spot (the turn keys move it up and down; aiming at a wall sets it) */
+  private wallHigh = false;
+  /** #857: the photo a photo frame picked up off a wall still shows (it goes back up with it): its id and small copy */
+  private wallPhoto?: { id: string; data: string };
+
+  /** #854: the wall piece in hand, if any. */
+  private wallKind(tool: Tool = this.hud.currentTool): string | undefined {
+    const dk = decorType(tool);
+    return dk && isWallPiece(dk) ? dk : undefined;
+  }
+
+  /** #854: is a wall what the build view aims at now: a wall piece in hand, or Remove aimed at a piece on a wall? */
+  private aimsAtWall(tool: Tool = this.hud.currentTool): boolean {
+    if (!this.bot || !this.sim.house.isInside(this.bot.pose.roofId)) return false;
+    if (this.wallKind(tool)) return true;
+    return tool === 'remove' && !!this.wallAimedPiece();
+  }
+
+  /**
+   * #854: the spot on a wall aimed at, and where on screen to say so: the wall under the pointer with the mouse (or
+   * the wall by the square under it), else the wall Bloombot faces (or, once the pad's stick has moved the cursor,
+   * the wall by the cursor's square). Undefined outside the house.
+   */
+  private wallAim(): { slot?: WallSlot; x: number; y: number } | undefined {
+    const b = this.bot;
+    const h = this.sim.house;
+    if (!b || !h.isInside(b.pose.roofId)) return undefined;
+    const r = this.cozy.wallRoom();
+    const id = h.layerId;
+    const [ox, , oz] = HOUSE_INSIDE.origin;
+    const floor = this.houseInside.floorY();
+    const screen = (s: WallSlot | undefined, fx: number, fy: number) => {
+      if (!s) return { x: fx, y: fy };
+      const v = this.camera.toScreen(new pc.Vec3(...this.wallPoint(s)));
+      return { x: v.x, y: v.y };
+    };
+    if (this.mouseAims()) {
+      const { o, d } = this.camera.ray(this.pointer.x, this.pointer.y);
+      const hit = aimWallRay(r, [o.x - ox, o.y - floor, o.z - oz], [d.x, d.y, d.z], (side, line, along) => this.houseInside.wallHeightAt(side, line, along));
+      if (hit) {
+        this.wallHigh = hit.high;
+        return { slot: { roofId: id, x: hit.x, z: hit.z, side: hit.side, high: hit.high }, x: this.pointer.x, y: this.pointer.y };
+      }
+      const p = this.pick(this.pointer.x, this.pointer.y);
+      const n = p?.tile && p.roofId === id ? nearestWallSide(r, p.fx, p.fz) : undefined;
+      return { slot: n && { roofId: id, ...n, high: this.wallHigh }, x: this.pointer.x, y: this.pointer.y };
+    }
+    // the pad or the keys: the way Bloombot faces, to a quarter of the compass
+    const sx = Math.sin(b.pose.facing);
+    const sz = Math.cos(b.pose.facing);
+    const [dx, dz] = Math.abs(sx) > Math.abs(sz) ? [Math.sign(sx), 0] : [0, Math.sign(sz)];
+    let n: { x: number; z: number; side: WallSide } | undefined;
+    if (this.cursor) {
+      const fx = b.pose.x + this.cursor.x;
+      const fz = b.pose.z + this.cursor.z;
+      n = nearestWallSide(r, fx, fz) ?? aimWallFacing(r, Math.floor(fx), Math.floor(fz), dx, dz, 0);
+    } else n = aimWallFacing(r, Math.floor(b.pose.x), Math.floor(b.pose.z), dx, dz, DECOR_GEN.reach);
+    const slot = n && { roofId: id, ...n, high: this.wallHigh };
+    const sc = screen(slot, innerWidth / 2, innerHeight / 2);
+    return { slot, ...sc };
+  }
+
+  /** #854: the middle of a spot on its wall, in the world. */
+  private wallPoint(s: WallSlot, kind?: string): [number, number, number] {
+    const r = this.cozy.wallRoom();
+    const [ox, , oz] = HOUSE_INSIDE.origin;
+    const { side, line } = faceOf(s);
+    const along = kind && WALL_PIECE[kind]?.window ? (curtainWindow(r, s) ?? alongOf(s) + 0.5) : alongOf(s) + 0.5;
+    const ns = side === 'n' || side === 's';
+    const y = this.houseInside.floorY() + (kind && WALL_PIECE[kind]?.window ? 1.4 : spotY(s.high));
+    return ns ? [ox + along, y, oz + line] : [ox + line, y, oz + along];
+  }
+
+  /** #854: how a piece hangs at a spot (for its drawing and its hologram). */
+  private wallPlace(kind: string, s: WallSlot): WallPlace | undefined {
+    const r = this.cozy.wallRoom();
+    const k = wallKind(r, s.x, s.z, s.side);
+    if (k !== 'outer' && k !== 'inner') return undefined;
+    const { side, line } = faceOf(s);
+    const def = WALL_PIECE[kind];
+    const along = def?.window ? curtainWindow(r, s) : alongOf(s) + 0.5;
+    if (along === undefined) return undefined;
+    return { side, line, along, high: s.high, inner: k === 'inner', bottom: def?.window ? wallSpan(r, kind, s)?.y0 : undefined };
+  }
+
+  /**
+   * #854: the piece hung where a wall is aimed at, if any. `either`: the piece at the other spot of that stretch too
+   * when this spot is empty (Remove and Pick up reach whichever is there); with a piece in hand only the spot aimed
+   * at counts, so a second piece can go above or below the first.
+   */
+  private wallAimedPiece(aim = this.wallAim(), either = true): WallPiece | undefined {
+    const s = aim?.slot;
+    if (!s) return undefined;
+    const r = this.cozy.wallRoom();
+    const pieces = this.cozy.wallPieces();
+    return pieceOver(r, pieces, s) ?? (either ? pieceOver(r, pieces, { ...s, high: !s.high }) : undefined);
+  }
+
+  /** #854: the wall piece Bloombot faces, walking (the wall of its own square, the way it faces), if any. */
+  private wallPieceFaced(): WallPiece | undefined {
+    const b = this.bot;
+    if (!b || !this.sim.house.isInside(b.pose.roofId)) return undefined;
+    const r = this.cozy.wallRoom();
+    const sx = Math.sin(b.pose.facing);
+    const sz = Math.cos(b.pose.facing);
+    const [dx, dz] = Math.abs(sx) > Math.abs(sz) ? [Math.sign(sx), 0] : [0, Math.sign(sz)];
+    const n = aimWallFacing(r, Math.floor(b.pose.x), Math.floor(b.pose.z), dx, dz, 0);
+    if (!n) return undefined;
+    const pieces = this.cozy.wallPieces();
+    const s = { roofId: this.sim.house.layerId, ...n, high: false };
+    return pieceOver(r, pieces, s) ?? pieceOver(r, pieces, { ...s, high: true });
+  }
+
+  /** #854: why the piece in hand can't hang at a spot (the house's rules, and Bloombot's reach), or undefined. */
+  private wallProblem(kind: string, s: WallSlot): string | undefined {
+    const why = this.cozy.canHang(kind, s);
+    if (why) return why;
+    const b = this.bot;
+    const [px, pz] = slotPoint(s);
+    if (b && Math.hypot(b.pose.x - px, b.pose.z - pz) > DECOR_GEN.reach) return TOO_FAR;
+    return undefined;
+  }
+
+  /** #854: the build view's preview while a wall is aimed at: the hologram on the wall, and what E does there. */
+  private updateWallPreview(): boolean {
+    const tool = this.hud.currentTool;
+    if (!this.aimsAtWall(tool)) return false;
+    const aim = this.wallAim()!;
+    const kind = this.wallKind(tool);
+    const key = `wall|${tool}|${this.wallHigh}|${aim.slot ? wallKey(aim.slot) : '-'}|${Math.round(aim.x)},${Math.round(aim.y)}|${this.cozy.wallPieces().length}|${this.bot?.lastInput}`;
+    const now = performance.now();
+    if (key === this.buildKey && now - this.buildAt < 400) return true;
+    this.buildKey = key;
+    this.buildAt = now;
+    this.overlays.hideRadius();
+    this.overlays.hideFrame();
+    const r = this.cozy.wallRoom();
+    const over = this.wallAimedPiece(aim, !kind);
+    const E = this.press('E', true);
+    const Q = this.press('Q', true);
+    const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
+    const showPiece = (p: WallPiece, ok: boolean) => {
+      const pl = this.wallPlace(p.kind, p);
+      if (pl) this.overlays.showWallGhost(p.kind, pl, ok, this.cozy.photo(p.photo));
+      else this.overlays.hideGhost();
+    };
+    if (!kind) {
+      // Remove, aimed at a piece on a wall
+      if (!over) return false;
+      showPiece(over, false);
+      const far = this.wallProblemFar(over);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b>${far ? `<span class="bad">${far}</span>` : `<span class="ok">${E} to take it down · ${Q} to pick it up and move it</span>`}`);
+      return true;
+    }
+    const o = DECOR_OPTION[kind];
+    const head = `<b>${o?.icon ?? ''} ${o?.name ?? kind}</b>${o?.blurb ?? ''} <small>On the wall · free</small><br>`;
+    if (!aim.slot) {
+      this.overlays.hideGhost();
+      this.hud.showTip(aim.x, aim.y, `${head}<span class="bad">Aim at a wall</span>`);
+      return true;
+    }
+    const s = WALL_PIECE[kind].window ? curtainSlot(r, aim.slot) : aim.slot;
+    if (over && !this.wallProblemFar(over)) {
+      // a piece already hangs here: E picks that one up to move it
+      showPiece(over, true);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b><span class="ok">${E} to pick it up and move it</span>`);
+      return true;
+    }
+    const why = this.wallProblem(kind, s);
+    const pl = this.wallPlace(kind, s);
+    if (pl) this.overlays.showWallGhost(kind, pl, !why, WALL_PIECE[kind].photo ? this.wallPhoto?.data : undefined);
+    else this.overlays.hideGhost();
+    const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang it ${s.high ? 'lower' : 'higher'}`;
+    this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${move}</span>`}`);
+    return true;
+  }
+
+  /**
+   * #854: the build prompt while a wall is aimed at: "Hang the Wall clock" with "Higher" or "Lower" under it (the turn
+   * buttons move it between the wall's two spots), "Pick up the Pennant" over a piece already there, and with Remove
+   * on, "Take down the Framed picture". The floor under the pointer is behind the wall, so its furniture never counts.
+   */
+  private wallPrompt(glyph: string): PromptModel | undefined {
+    const tool = this.hud.currentTool;
+    const aim = this.wallAim();
+    const kind = this.wallKind(tool);
+    const over = this.wallAimedPiece(aim, !kind);
+    const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
+    if (!kind) return over ? { glyph, text: `Take down the ${name(over.kind)}`, refused: this.wallProblemFar(over) } : undefined;
+    if (!aim?.slot) return { glyph, text: `Hang the ${name(kind)}`, refused: 'Aim at a wall' };
+    if (over && !this.wallProblemFar(over)) return { glyph, text: `Pick up the ${name(over.kind)}` };
+    const s = WALL_PIECE[kind].window ? curtainSlot(this.cozy.wallRoom(), aim.slot) : aim.slot;
+    const why = this.wallProblem(kind, s);
+    const move = WALL_PIECE[kind].window ? undefined : { glyph: this.turnGlyph(), text: s.high ? 'Lower' : 'Higher' };
+    return { glyph, text: `Hang the ${name(kind)}`, refused: why, pulse: move };
+  }
+
+  /** #854: too far to reach a piece on a wall (or undefined). */
+  private wallProblemFar(p: WallPiece): string | undefined {
+    const b = this.bot;
+    const [px, pz] = slotPoint(p);
+    return b && Math.hypot(b.pose.x - px, b.pose.z - pz) > DECOR_GEN.reach ? TOO_FAR : undefined;
+  }
+
+  /** #854: the turn keys' names, for the input used last ("R", "LB / RB"). */
+  private turnKeys(): string {
+    if (this.glyphs.style !== 'keys') return `${this.hudKey('rotateBack')} / ${this.hudKey('rotate')}`;
+    return this.bindings.keys.rotate.map(keyLabel).join(' or ');
+  }
+
+  /**
+   * #854: Place in the build view while a wall is aimed at: the piece in hand hangs there (or the one already there
+   * comes into Bloombot's hands to move), or Remove takes the piece there down. False when no wall is aimed at.
+   */
+  private actOnWall(): boolean {
+    const tool = this.hud.currentTool;
+    if (!this.building() || !this.aimsAtWall(tool)) return false;
+    const aim = this.wallAim()!;
+    const kind = this.wallKind(tool);
+    const over = this.wallAimedPiece(aim, !kind);
+    if (over && (tool === 'remove' || kind)) {
+      const far = this.wallProblemFar(over);
+      if (far) {
+        this.hud.showFail(far, aim.x, aim.y);
+        return true;
+      }
+      if (tool === 'remove') this.takeDownWall(over, false);
+      else this.botAnim(this.pickUpWall(over));
+      return true;
+    }
+    if (!kind) return false;
+    if (!aim.slot) {
+      this.hud.showFail('Aim at a wall', aim.x, aim.y);
+      return true;
+    }
+    const s = WALL_PIECE[kind].window ? curtainSlot(this.cozy.wallRoom(), aim.slot) : aim.slot;
+    const why = this.wallProblem(kind, s);
+    if (why) {
+      this.hud.showFail(why, aim.x, aim.y);
+      return true;
+    }
+    this.hangWallPiece(kind, s);
+    return true;
+  }
+
+  /** #854: hangs the piece in hand at a spot (free; it stays in hand for the next one). */
+  private hangWallPiece(kind: string, s: WallSlot, photo?: { id: string; data: string }): boolean {
+    const keep = photo ?? (WALL_PIECE[kind].photo ? this.wallPhoto : undefined);
+    const why = this.cozy.hang(kind, s, keep);
+    if (why) {
+      this.hud.showFail(why);
+      return false;
+    }
+    this.wallPhoto = undefined;
+    const b = this.bot;
+    const [px, pz] = slotPoint(s);
+    if (b && !b.walking) b.faceToward(px, pz);
+    this.sfx.build();
+    this.vfx.burst(new pc.Vec3(...this.wallPoint(s, kind)), 8, { up: 0.6, size: 0.035, life: 0.7 });
+    this.botAnim('select');
+    this.buildKey = '';
+    return true;
+  }
+
+  /** #854: takes a piece off its wall (free; it stays made). */
+  private takeDownWall(p: WallPiece, quiet: boolean) {
+    this.cozy.takeDown(p.key);
+    this.vfx.burst(new pc.Vec3(...this.wallPoint(p, p.kind)), 6, { up: 0.6, size: 0.03, life: 0.6 });
+    if (!quiet) this.sfx.click();
+    this.botAnim('select');
+    this.buildKey = '';
+  }
+
+  /** #854: picks a piece off its wall into Bloombot's hands, to hang somewhere else (a photo frame keeps its photo). */
+  private pickUpWall(p: WallPiece): ActResult {
+    const o = DECOR_OPTION[p.kind];
+    if (!o) return 'none';
+    // the photo's small copy leaves the save once no frame shows it: it stays with the frame in hand
+    const data = this.cozy.photo(p.photo);
+    this.wallPhoto = p.photo && data ? { id: p.photo, data } : undefined;
+    this.takeDownWall(p, true);
+    this.wallHigh = p.high;
+    this.selectTool(`decor:${p.kind}`);
+    this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim at a wall and press ${this.hudKey('pulse')}. ${this.hudKey('cancel')} puts it away.</small>`, '', 2.6);
     return 'select';
   }
 
