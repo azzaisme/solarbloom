@@ -188,3 +188,5 @@ body.paused #buildbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* #915: a ground style's thumbnail (its first texture over its map colour) */
 #buildMenu .bm-thumb { display: block; width: 48px; height: 48px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
 #buildMenu .bm-ric .bm-thumb { width: 36px; height: 36px; border-radius: 50%; }
+/* the ground style in hand shows its swatch in the build dock too */
+#buildbar .bslot .si .bm-thumb { display: block; width: 30px; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
