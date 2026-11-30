@@ -6,7 +6,8 @@ Each style has several looks (0, 1, 2): the same soil, the same colours and the 
 straw and seedling somewhere else, so the game gives each square its own look without the patch showing a grid.
 
 Styles with rows (tilled rows, seedling rows, raked soil) run their rows along the tile's x axis (left to right),
-a whole number of rows down the tile so they repeat without a seam. The game turns the texture a quarter turn on
+a whole number of rows down the tile so they repeat without a seam. A style's looks share one row layout (the
+#922 texture plan: variants share their joints), so rows run on unbroken from one square's look to the next. The game turns the texture a quarter turn on
 squares whose rows run the other way (the drag direction, or else the patch's long side).
 
 The tile is S px square and drawn in the middle of a canvas three tiles wide (as the house tiles are, see
@@ -24,6 +25,9 @@ S = 256
 O = S
 TAU = 2 * math.pi
 out = []
+# The row layout (where each row runs and how it wobbles) is the style's, shared by all its looks: the game switches
+# look at a square's edge while the texture runs on in world space, so rows must meet across the joint. Set in main.
+LAYOUT = random.Random(0)
 
 
 # ───────────── wrapped marks ─────────────
@@ -151,7 +155,7 @@ def furrows(R, ridge, furrow, lit, rows=ROWS, wob=1.6):
     crests = []
     for i in range(rows):
         y = (i + 0.5) * step
-        f = wave(R, wob)
+        f = wave(LAYOUT, wob)
         # the furrow below this ridge: a broad dark band, then its deepest line
         fy = y + step / 2
         stroke('flat-bristle', step * 0.5, furrow, along(fy, f), 0.85)
@@ -225,7 +229,7 @@ def raked_soil(R):
     tines = 32
     for i in range(tines):
         y = (i + 0.5) * S / tines
-        f = wave(R, 1.2)
+        f = wave(LAYOUT, 1.2)
         stroke('pencil', R.uniform(1.6, 2.4), '#4b3220', along(y, f, 6), R.uniform(0.45, 0.7))
         stroke('pencil', R.uniform(1.0, 1.6), '#a17a57', along(y - 2.2, f, 6), R.uniform(0.3, 0.5))
     grit(R, ['#4c3322', '#3b2718'], 500, (0.8, 1.4), (0.4, 0.8))
@@ -445,6 +449,7 @@ if __name__ == '__main__':
         print(' '.join(STYLES))
         sys.exit(0)
     name, look = sys.argv[1], int(sys.argv[2])
+    LAYOUT.seed(zlib.crc32(name.encode()))
     STYLES[name][1](random.Random(zlib.crc32(name.encode()) + 7919 * look))
     for op in out:
         print(json.dumps(op))
