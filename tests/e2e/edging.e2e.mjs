@@ -55,18 +55,35 @@ const plot = await run(() => {
     g.sim.grid.touch(t);
   }
   const park = new Set(g.sim.areas.tiles('park').map((t) => `${t.x},${t.z}`));
-  const free = (x, z) => {
+  // every square must be park ground that nothing is built on (no machine, ramp, water, laid path or garden plot);
+  // of those blocks, the one with the most open lawn already, then cleared of loose props and rocks
+  const usable = (x, z) => {
     const t = g.sim.grid.get('g', x, z);
-    return park.has(`${x},${z}`) && !!t && !t.blocked && !t.occupantId && !t.ramp && t.feature !== 'water' && !t.laid && !g.cozy.plotUnder('g', x, z, 1) && g.bot.walker.walkable('g', x, z);
+    return park.has(`${x},${z}`) && !!t && !t.occupantId && !t.ramp && t.feature !== 'water' && !g.sim.paths.styleAt(x, z) && !g.cozy.plotUnder('g', x, z, 1);
   };
   let best;
-  for (let z = -30; z < 30 && !best; z++)
-    for (let x = -30; x < 30 && !best; x++) {
-      let ok = true;
-      for (let dx = -1; dx <= 9 && ok; dx++) for (let dz = -1; dz <= 9 && ok; dz++) ok = free(x + dx, z + dz);
-      if (ok) best = { x, z };
-    }
+  let score = -1;
+  for (const t of g.sim.areas.tiles('park')) {
+    let n = 0;
+    let ok = true;
+    for (let dx = -1; dx <= 9 && ok; dx++)
+      for (let dz = -1; dz <= 9 && ok; dz++) {
+        ok = usable(t.x + dx, t.z + dz);
+        if (ok && !g.sim.grid.get('g', t.x + dx, t.z + dz).blocked && g.bot.walker.walkable('g', t.x + dx, t.z + dz)) n++;
+      }
+    if (ok && n > score) [score, best] = [n, { x: t.x, z: t.z }];
+  }
   if (!best) return null;
+  for (let dx = -1; dx <= 9; dx++)
+    for (let dz = -1; dz <= 9; dz++) {
+      const t = g.sim.grid.get('g', best.x + dx, best.z + dz);
+      t.blocked = false;
+      t.prop = undefined;
+      if (t.feature !== 'lawn') t.feature = 'lawn';
+      g.sim.grid.touch(t);
+    }
+  for (let dx = -1; dx <= 9; dx++)
+    for (let dz = -1; dz <= 9; dz++) if (!g.bot.walker.walkable('g', best.x + dx, best.z + dz)) return { x: best.x, z: best.z, notWalkable: [best.x + dx, best.z + dz] };
   g.sim.inventory.add('clay', 20);
   g.sim.inventory.add('timber', 20);
   g.bot.teleport('g', best.x + 4.5, best.z + 8.5);
@@ -77,6 +94,10 @@ const plot = await run(() => {
 });
 if (!plot) {
   console.log('FAIL no open block of park lawn for edging');
+  process.exit(1);
+}
+if (plot.notWalkable) {
+  console.log(`FAIL the cleared park block still has a square Bloombot can't walk on: ${JSON.stringify(plot)}`);
   process.exit(1);
 }
 console.log('plot', JSON.stringify(plot));
