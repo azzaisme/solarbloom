@@ -94,13 +94,23 @@ export class CropVisuals {
 
   private worldOf(m: Bed): [number, number, number] {
     const r = this.sim.grid.roof(m.roofId)!;
-    return [r.origin[0] + m.x + 0.5, r.origin[1] + r.height + SLAB_TOP + this.sim.grid.groundOffset(m.roofId, m.x, m.z), r.origin[2] + m.z + 0.5];
+    return [r.origin[0] + m.x + 0.5, r.origin[1] + r.height + SLAB_TOP + this.sim.grid.groundOffset(m.roofId, m.x, m.z) + this.raised(m), r.origin[2] + m.z + 0.5];
+  }
+
+  /**
+   * #918 with #920: a soil square inside edging is a raised bed, its soil (and so its crop) `bedHeight` above the
+   * ground. Read through `sim.edging` when the edging system is there (it comes with #920); 0 without it.
+   */
+  private raised(m: Bed): number {
+    if (m.type !== 'soil') return 0;
+    const edging = (this.sim as { edging?: { bedHeight(x: number, z: number): number } }).edging;
+    return edging?.bedHeight(m.x, m.z) ?? 0;
   }
 
   private keyOf(lk: PlanterLook, m: Bed): string {
     const st = this.sim.farm.bed(m);
     const models = lk.crop && MODELS?.has(cropModels(lk.crop)[0]) ? 1 : 0; // rebuild once the crop models load
-    return `${lk.crop ?? ''}|${lk.stage}|${lk.wilting ? 1 : 0}|${st.trellis ? 1 : 0}|${st.flooded ? 1 : 0}|${st.fed ? 1 : 0}|${models}`;
+    return `${lk.crop ?? ''}|${lk.stage}|${lk.wilting ? 1 : 0}|${st.trellis ? 1 : 0}|${st.flooded ? 1 : 0}|${st.fed ? 1 : 0}|${models}|${this.raised(m)}`;
   }
 
   private drop(id: string) {

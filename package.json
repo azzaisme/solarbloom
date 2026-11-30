@@ -44,6 +44,7 @@
     "test:wire-tool": "vite build && node tests/e2e/wire-tool.e2e.mjs",
     "test:build-menu": "vite build && node tests/e2e/build-menu.e2e.mjs",
     "test:ground-catalogue": "vite build && node tests/e2e/ground-catalogue.e2e.mjs",
+    "test:farm-soil": "vite build && node tests/e2e/farm-soil.e2e.mjs",
     "test:build-menu-tour": "vite build && node tests/e2e/build-menu-tour.e2e.mjs",
     "test:drone-fuel": "vite build && node tests/e2e/drone-fuel.e2e.mjs",
     "test:audio": "vite build && node tests/e2e/audio.e2e.mjs",

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
+import { rowAxis } from '../src/core/BuildShape';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { MachineData } from '../src/core/types';
 import { CROPS, PLANTER, type CropId } from '../src/data/crops';
@@ -10,6 +11,7 @@ import { KEEPERS } from '../src/data/oldcity';
 import { soilBedId, type Bed } from '../src/gameplay/FarmSystem';
 import { Sim } from '../src/gameplay/Sim';
 import { WaterOverlay } from '../src/rendering/WaterOverlay';
+import { SOIL_ROW_STYLES, soilRowsLayout, soilRowsUv } from '../src/rendering/SoilRows';
 
 SaveService.clock = () => 0;
 
@@ -46,9 +48,9 @@ function pond(sim: Sim, x: number, z: number) {
 }
 
 /** Lays farm soil (a style, the first by default) on a square, the way build mode does, paying its cost. */
-function laySoil(sim: Sim, x: number, z: number, style = SOILS[0].id): Bed {
+function laySoil(sim: Sim, x: number, z: number, style = SOILS[0].id, dir: 'x' | 'z' = 'x'): Bed {
   sim.inventory.addToStore('compost', 10);
-  expect(sim.paths.lay(style, GROUND, x, z), `soil at ${x},${z}: ${sim.paths.layProblem(style, GROUND, x, z) ?? ''}`).toBe(true);
+  expect(sim.paths.lay(style, GROUND, x, z, dir), `soil at ${x},${z}: ${sim.paths.layProblem(style, GROUND, x, z) ?? ''}`).toBe(true);
   const bed = sim.farm.soilBed(x, z);
   expect(bed, 'a soil bed').toBeDefined();
   return bed!;
@@ -90,6 +92,29 @@ describe('#918: farm soil styles', () => {
     }
     // one basic style from the start, the rest through play
     expect(SOILS.filter((s) => 'start' in s.unlock).length).toBe(1);
+    // five looks each; the styles with relief carry one normal map per look
+    for (const s of SOILS) expect(s.textures.length, s.id).toBe(5);
+    expect(SOILS.filter((s) => s.normals).map((s) => s.id).sort()).toEqual(['cracked-earth', 'farm-soil', 'seedling-rows', 'straw-mulch', 'woodchip-mulch']);
+    for (const s of SOILS.filter((q) => q.normals)) expect(s.normals!.length, s.id).toBe(5);
+  });
+
+  it('the first seven regions’ Keepers each give a soil style when settled; the rest come by place or house', () => {
+    const sim = game();
+    const keepers = SOILS.filter((s) => 'keeper' in s.unlock).map((s) => (s.unlock as { keeper: string; step: string }).keeper);
+    expect(keepers.sort()).toEqual(['cistern', 'clockPlaza', 'elderGrove', 'mastRow', 'oldMarket', 'saltwind', 'terraces']);
+    for (const s of SOILS.filter((q) => 'keeper' in q.unlock)) expect((s.unlock as { step: string }).step, s.id).toBe('settled');
+    for (const s of SOILS) {
+      if ('start' in s.unlock) expect(sim.paths.isOpen(s.id), s.id).toBe(true);
+      else {
+        expect(sim.paths.isOpen(s.id), s.id).toBe(false);
+        expect(sim.paths.lockText(s.id), s.id).not.toBe('');
+      }
+    }
+    // straw mulch opens the moment Mast Row's Keeper settles
+    sim.state.salvage!.keepers[KEEPERS.find((k) => k.region === 'mastRow')!.id] = { step: 'settled' };
+    expect(sim.paths.isOpen('straw-mulch')).toBe(true);
+    clear(sim, 12, 16, 0);
+    laySoil(sim, 12, 16, 'straw-mulch');
   });
 });
 
@@ -114,15 +139,13 @@ describe('#918: seeds grow in any laid farm soil square, like a planter', () => 
 
   it('every soil style takes seeds, with or without edging; paving does not', () => {
     const sim = game();
+    vi.spyOn(sim.paths, 'isOpen').mockReturnValue(true); // every style got (the unlocks are tested above)
     SOILS.forEach((s, i) => {
       clear(sim, 10 + i, 20, 0);
       sow(sim, laySoil(sim, 10 + i, 20, s.id), 'radish');
     });
     clear(sim, 30, 20, 0);
-    sim.inventory.addToStore('stone', 10);
-    sim.inventory.addToStore('clay', 10);
-    sim.inventory.addToStore('timber', 10);
-    sim.inventory.addToStore('glass', 10);
+    if (PAVING.cost) sim.inventory.addToStore(PAVING.cost.item, 10);
     expect(sim.paths.lay(PAVING.id, GROUND, 30, 20)).toBe(true);
     expect(sim.farm.soilBed(30, 20)).toBeUndefined();
   });
@@ -249,6 +272,22 @@ describe('#918: soil beds save, load, lift and build over', () => {
     expect(sim.state.salvage!.planters?.[c.id]).toBeUndefined();
   });
 
+  it('swapping soil for another soil style keeps the crop; for paving, gives its Seed back', () => {
+    const sim = game();
+    vi.spyOn(sim.paths, 'isOpen').mockReturnValue(true);
+    clear(sim, 12, 16, 0);
+    const b = laySoil(sim, 12, 16);
+    sow(sim, b, 'radish');
+    laySoil(sim, 12, 16, 'dark-compost');
+    expect(sim.farm.bed(b).crop).toBe('radish');
+    const seeds = sim.inventory.available('seeds');
+    if (PAVING.cost) sim.inventory.addToStore(PAVING.cost.item, 10);
+    expect(sim.paths.lay(PAVING.id, GROUND, 12, 16)).toBe(true);
+    expect(sim.farm.soilBed(12, 16)).toBeUndefined();
+    expect(sim.state.salvage!.planters?.[b.id]).toBeUndefined();
+    expect(sim.inventory.available('seeds')).toBe(seeds + PLANTER.seedCost);
+  });
+
   it('building on a sown soil square covers it: what grew comes back, and it is no bed while built over', () => {
     const sim = game();
     clear(sim, 12, 16, 0);
@@ -268,3 +307,44 @@ function planterOn(sim: Sim, x: number, z: number) {
   sim.inventory.addToStore('planks', 3);
   expect(sim.build.place('planter', GROUND, x, z), `planter on ${x},${z}: ${sim.build.check('planter', GROUND, x, z).reason ?? ''}`).toBeDefined();
 }
+
+describe('#918: tilled rows follow the drag', () => {
+  it('a drag’s rows run along its longer side: a run its own way, a patch its long side, a single press along x', () => {
+    const line = (n: number, dx: number, dz: number) => Array.from({ length: n }, (_, i) => ({ x: 5 + i * dx, z: 9 + i * dz }));
+    expect(rowAxis(line(1, 0, 0))).toBe('x');
+    expect(rowAxis(line(6, 1, 0))).toBe('x');
+    expect(rowAxis(line(6, 0, 1))).toBe('z');
+    const patch = (w: number, d: number) => Array.from({ length: w * d }, (_, i) => ({ x: i % w, z: Math.floor(i / w) }));
+    expect(rowAxis(patch(3, 7))).toBe('z');
+    expect(rowAxis(patch(7, 3))).toBe('x');
+    expect(rowAxis(patch(4, 4))).toBe('x');
+  });
+
+  it('each square keeps its way through save and load; lifting forgets it', () => {
+    const sim = game();
+    clear(sim, 12, 16, 1);
+    laySoil(sim, 12, 16, 'farm-soil', 'z');
+    laySoil(sim, 13, 16, 'farm-soil', 'x');
+    expect(sim.paths.dirAt(12, 16)).toBe('z');
+    expect(sim.paths.dirAt(13, 16)).toBe('x');
+    expect(sim.state.laidDir).toEqual(['12,16']);
+    const saver = new SaveService(undefined);
+    const json = saver.serialize(sim.state);
+    const back = new Sim(saver.deserialize(json)!);
+    expect(saver.serialize(back.state)).toBe(json);
+    expect(back.paths.dirAt(12, 16)).toBe('z');
+    expect(back.paths.dirAt(13, 16)).toBe('x');
+    expect(back.paths.lift(12, 16)).toBe(true);
+    expect(back.paths.dirAt(12, 16)).toBe('x');
+    expect(back.state.laidDir).toBeUndefined();
+  });
+
+  it('the rows layout turns a square laid along z a quarter, so its rows run down z', () => {
+    expect([...SOIL_ROW_STYLES].every((id) => SOILS.some((s) => s.id === id))).toBe(true);
+    expect(soilRowsUv('x', 2)(3, 5)).toEqual([1.5, 2.5]);
+    expect(soilRowsUv('z', 2)(3, 5)).toEqual([2.5, 1.5]);
+    const layout = soilRowsLayout((x) => (x > 10 ? 'z' : 'x'));
+    expect(layout({ style: { scale: 2 }, x: 11, z: 0 })(12, 4)).toEqual([2, 6]);
+    expect(layout({ style: { scale: 2 }, x: 4, z: 0 })(4, 6)).toEqual([2, 3]);
+  });
+});
