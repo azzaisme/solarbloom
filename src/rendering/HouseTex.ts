@@ -205,7 +205,7 @@ export class HouseTexBuilder {
       m.setUvs(0, g.uv);
       m.setColors32(g.col);
       // #936: the tiles with relief need tangents for their normal maps
-      if (hasRelief(name)) m.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(g.pos, g.nrm, g.uv, g.idx), 4);
+      if (houseTexHasRelief(name)) m.setVertexStream(pc.SEMANTIC_TANGENT, pc.calculateTangents(g.pos, g.nrm, g.uv, g.idx), 4);
       m.setIndices(g.idx);
       m.update(pc.PRIMITIVE_TRIANGLES);
       out.push({ name, mesh: m });
@@ -219,7 +219,8 @@ export function floorOfKey(key: HouseTexKey): { f: HouseFloor; look: number } | 
   const m = /^floor:(\w+):(\d+)$/.exec(key);
   return m ? { f: HOUSE_FLOORS[m[1] as HouseFloor['id']], look: +m[2] } : undefined;
 }
-const hasRelief = (key: HouseTexKey) => !!floorOfKey(key) || !!HOUSE_TEX_BUMP[key as HouseTexName];
+/** #936: does a texture have relief (a normal map)? */
+export const houseTexHasRelief = (key: HouseTexKey) => !!floorOfKey(key) || !!HOUSE_TEX_BUMP[key as HouseTexName];
 
 function loadTexture(device: pc.GraphicsDevice, url: string, name: string, clampV: boolean, then: (t: pc.Texture) => void) {
   const img = new Image();
