@@ -105,8 +105,12 @@ export class BuildMenu extends HudPart {
     this.next = tool;
   }
 
-  /** Pieces a gift brought that haven't been placed yet (the game keeps the list with the settings). */
+  /**
+   * Pieces a gift brought that haven't been placed yet (the game keeps the list with the settings), and ground styles
+   * opened in this garden that haven't been laid yet (kept with the save, so they don't follow into another slot).
+   */
   private isNew(t: string): boolean {
+    if (t.startsWith('ground:')) return !!this.sim.state.groundNew?.includes(t.slice('ground:'.length));
     return !!this.settings.buildNew?.includes(t);
   }
 

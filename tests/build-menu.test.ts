@@ -61,14 +61,18 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('each type’s starting style and the road are under Ground: open from the start and free', () => {
+  it('each type’s starting style and the road are under Ground: open from the start; #925: paving, gravel and soil cost, grass and the road are free', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');
     const tools = [...Object.values(DEFAULT_STYLE).map((id) => `ground:${id}`), 'road'];
     for (const tool of tools) {
       const i = buildItem(sim, tool)!;
-      expect([i.tab, i.locked, i.cost], tool).toEqual(['paths', false, []]);
+      expect([i.tab, i.locked], tool).toEqual(['paths', false]);
+      // #925: option C, 1 for every 4 squares
+      const paid = { 'ground:garden-slabs': 'Stone', 'ground:park-gravel': 'Stone', 'ground:farm-soil': 'Compost' }[tool];
+      expect(i.cost.map((c) => c.name), tool).toEqual(paid ? [paid] : []);
+      expect(i.kind, tool).toMatch(paid ? new RegExp(`^1 ${paid} for 4 squares · given back when lifted`) : /^Free to lay/);
       expect(items.some((q) => q.tool === tool)).toBe(true);
     }
     // the Ground tab's first level: the four types, each with its styles

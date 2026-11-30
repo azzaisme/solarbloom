@@ -1,6 +1,7 @@
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
 import { iconize } from './Icons';
-import { PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
+import { DIG_SPOTS, PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
+import { MATERIALS } from '../data/salvage';
 import { WAYMARK } from '../data/waymark';
 import { GROUND } from '../core/GameState';
 import type { TileData } from '../core/types';
@@ -551,6 +552,20 @@ export class Minimap {
         ctx.lineWidth = 1;
         ctx.strokeStyle = p['dead-2'];
         ctx.stroke();
+      }
+    // #925: dig spots for Stone and Sand are always on the map once their ground is out of the fog (a square in the
+    // material's colour): places to come back to, not finds
+    if (roofId === GROUND)
+      for (const spot of DIG_SPOTS) {
+        if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(spot.x, spot.z)) === 'hidden') continue;
+        const i = spot.x + 0.5 - x0;
+        const j = spot.z + 0.5 - z0;
+        if (!inside(i, j)) continue;
+        ctx.fillStyle = MATERIALS[spot.material].colour;
+        ctx.fillRect(i * RES - 3, j * RES - 3, 6, 6);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = p['dead-2'];
+        ctx.strokeRect(i * RES - 3, j * RES - 3, 6, 6);
       }
     if ((keen || this.sim.landmarks.has('starLens')) && roofId === GROUND)
       for (const c of (this.sim.landmarks.has('starLens') ? REGIONS : open).flatMap((r) => r.caches)) {
