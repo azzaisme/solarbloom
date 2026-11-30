@@ -24,6 +24,7 @@ function park() {
   sim.areas.clear(PARK, true);
   // #925: paving and gravel cost Stone, farm soil Compost (1 for every 4 squares)
   sim.inventory.add('stone', 40);
+  sim.inventory.add('sand', 40);
   sim.inventory.add('compost', 40);
   const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem(SLABS, GROUND, t.x, t.z));
   return { sim, lawn };
@@ -60,7 +61,7 @@ describe('laid ground', () => {
     expect([sim.paths.styleAt(a.x, a.z), sim.paths.styleAt(b.x, b.z), sim.paths.styleAt(c.x, c.z)]).toEqual([SLABS, undefined, GRAVEL]);
     expect([sim.paths.count(), sim.paths.count('road'), sim.paths.count('soil')]).toEqual([4, 1, 1]);
     // slabs and gravel share one Stone total (2 squares: 1 Stone); soil took 1 Compost; the road nothing
-    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([39, 39]);
+    expect(['stone', 'sand', 'compost'].map((m) => sim.inventory.count(m as 'stone'))).toEqual([39, 40, 39]);
     expect(Object.keys(sim.state.salvage!.pack).sort()).toEqual(Object.keys(JSON.parse(pack)).sort());
   });
 
@@ -239,7 +240,9 @@ describe('old saves', () => {
     const seen: string[] = [];
     back.paths.cost = {
       short: (st, _x, _z, replacing) => (stock + (replacing ? 1 : 0) < 1 ? `Not enough for ${st.id}` : undefined),
-      pay: () => stock--,
+      pay: () => {
+        stock--;
+      },
       refund: (st, x, z) => {
         stock++;
         seen.push(`${st.id} ${x},${z}`);
@@ -385,7 +388,9 @@ describe('style unlocks and the laying cost hook', () => {
     let short: string | undefined;
     const hook: LaidCost = {
       short: (s) => short && `${short} ${s.id}`,
-      pay: (s, x, z) => log.push(`pay ${s.id} ${x},${z}`),
+      pay: (s, x, z) => {
+        log.push(`pay ${s.id} ${x},${z}`);
+      },
       refund: (s, x, z) => log.push(`refund ${s.id} ${x},${z}`),
     };
     sim.paths.cost = hook;
@@ -412,7 +417,9 @@ describe('style unlocks and the laying cost hook', () => {
         // charges 1 of the style's item a square; what laying over gives back first counts toward it
         sim.paths.cost = {
           short: (st, _x, _z, replacing) => (stock + (replacing?.cost?.item === st.cost?.item ? 1 : 0) < 1 ? 'Not enough Stone' : undefined),
-          pay: () => stock--,
+          pay: () => {
+            stock--;
+          },
           refund: () => stock++,
         };
         expect(sim.paths.lay(slate.id, GROUND, a.x, a.z)).toBe(true);

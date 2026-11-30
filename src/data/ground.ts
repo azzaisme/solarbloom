@@ -91,8 +91,9 @@ export const normalFor = (style: GroundStyle, n: number): string | undefined => 
 /**
  * #925: what laying costs, by what a style is made of (owner, 30 Nov: 1 per 4 squares, cheap materials Bloombot can
  * always dig or make more of; Scrap stays for machines). Catalogue entries use these: `cost: LAY_COST.stone`. Grass
- * is free (no cost). Stone paving and gravel: Stone; brick and terracotta: Clay; decking, boardwalk, sleepers and
- * bark: Timber; glazed and mosaic tile: Glass; sand: Sand; farm soil: Compost.
+ * is free (no cost). Stone paving (slabs, setts, cobbles, flags, slate, stepping stones), gravels and pebbles: Stone;
+ * brick and terracotta: Clay; decking, boardwalk, sleepers and bark chips: Timber; glazed and mosaic tile: Glass;
+ * soft sands: Sand; farm soil: Compost.
  */
 export const LAY_COST = {
   stone: { item: 'stone', per: 4 },

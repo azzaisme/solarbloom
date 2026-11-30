@@ -6,7 +6,7 @@ import { SALVAGE_FIELDS } from '../data/mainland';
 
 /** A mainland salvage-field pile (`ml:<x>:<z>`, E23.8.3). */
 const isMainlandPile = (p: PileDef) => p.id.startsWith('ml:');
-import { PARK_SET, gateText, type PileDef, type RegionDef } from '../data/oldcity';
+import { DIG_SPOTS, PARK_SET, gateText, type PileDef, type RegionDef } from '../data/oldcity';
 import { DIG, MATERIALS, SALVAGE } from '../data/salvage';
 import type { Sim } from './Sim';
 
@@ -39,13 +39,24 @@ export class SalvageSystem {
   /** The pile standing on a ground cell (with something left), if any. #925: a dig spot always stands, dug out or not. */
   pileAt(x: number, z: number): PileDef | undefined {
     const sp = setPieceAt(x, z);
-    return sp?.kind === 'pile' && (sp.pile.dig || this.left(sp.pile.id) > 0) ? sp.pile : undefined;
+    if (sp?.kind !== 'pile' || this.skipped(sp.pile)) return undefined;
+    return sp.pile.dig || this.left(sp.pile.id) > 0 ? sp.pile : undefined;
+  }
+
+  /** #925: a dig spot this save left out (something the player made already stood on its cell when dig spots came). */
+  skipped(p: PileDef): boolean {
+    return !!p.dig && !!this.sim.state.layers.find((l) => l.kind === 'ground')?.digSkip?.includes(p.id);
+  }
+
+  /** #925: the dig spots in this game (DIG_SPOTS, less any this save left out). */
+  digSpots(): PileDef[] {
+    return DIG_SPOTS.filter((p) => !this.skipped(p));
   }
 
   /** Why a pile can't be salvaged now (undefined: it can). */
   problem(id: string): string | undefined {
     const p = pileById(id);
-    if (!p) return 'Nothing to salvage here';
+    if (!p || this.skipped(p)) return 'Nothing to salvage here';
     if (this.left(id) <= 0) return p.dig ? `Dug out for now. More ${MATERIALS[p.material].name} turns up here in a few minutes` : 'Nothing left here';
     const area = this.sim.areas.map.areaOfCell(p.x, p.z);
     if (this.sim.areas.fog(area) === 'hidden') return 'Hidden in the fog. Turn the ground next to it green to push the fog back';
