@@ -103,17 +103,23 @@ def drifts(R, tones, n, size, opacity):
     for _ in range(n):
         x, y = R.uniform(0, S), R.uniform(0, S)
         a, l = R.uniform(0, TAU), R.uniform(size * 0.5, size * 1.4)
-        stroke('soft', R.uniform(size * 0.7, size * 1.3), R.choice(tones), [(x, y), (x + l * math.cos(a), y + l * math.sin(a))], opacity)
+        c = R.choice(tones)
+        pts = [(x, y), (x + l * math.cos(a), y + l * math.sin(a))]
+        # klad's soft brush reads far lighter than its opacity: a sponge pass gives the patch its body
+        stroke('sponge', R.uniform(size * 0.5, size * 0.9), c, pts, min(0.9, opacity * 1.2))
+        stroke('soft', R.uniform(size * 0.7, size * 1.3), c, pts, min(0.95, opacity * 2))
 
 
 def grit(R, colours, n, size=(0.8, 1.6), opacity=(0.5, 0.95)):
     """Grains: tiny dabs scattered all over."""
     for _ in range(n):
         x, y = R.uniform(0, S), R.uniform(0, S)
-        stroke('pencil', R.uniform(*size), R.choice(colours), [(x, y), (x + R.uniform(0.3, 1.2), y + R.uniform(-0.4, 0.4))], R.uniform(*opacity))
+        # a marker dab (the pencil reads too faint at grain size)
+        stroke('marker', R.uniform(*size) * 1.4, R.choice(colours), [(x, y), (x + R.uniform(0.3, 1.2), y + R.uniform(-0.4, 0.4))], R.uniform(*opacity))
 
 
 def crumbs(R, tones, n, r=(1.2, 2.6), shadow=0.45):
+    r = (r[0] * 1.5, r[1] * 1.6)
     """Crumbs and small clods of earth scattered over the tile."""
     for _ in range(n):
         clod(R.uniform(0, S), R.uniform(0, S), R.uniform(*r), R.choice(tones), R, R.uniform(0.6, 0.95), shadow)
@@ -220,7 +226,7 @@ def seedling_rows(R):
             x = (off + k * S / n + R.uniform(-4, 4)) % S
             if R.random() < 0.12:
                 continue  # a gap where one didn't come up
-            seedling(x, y + f(x) + R.uniform(-1.2, 1.2), R, R.uniform(3.6, 5.2), greens)
+            seedling(x, y + f(x) + R.uniform(-1.2, 1.2), R, R.uniform(6.5, 9.0), greens)
 
 
 def raked_soil(R):
@@ -230,18 +236,18 @@ def raked_soil(R):
     for i in range(tines):
         y = (i + 0.5) * S / tines
         f = wave(LAYOUT, 1.2)
-        stroke('pencil', R.uniform(1.6, 2.4), '#4b3220', along(y, f, 6), R.uniform(0.45, 0.7))
-        stroke('pencil', R.uniform(1.0, 1.6), '#a17a57', along(y - 2.2, f, 6), R.uniform(0.3, 0.5))
+        stroke('marker', R.uniform(2.2, 3.2), '#4b3220', along(y, f, 6), R.uniform(0.55, 0.75))
+        stroke('marker', R.uniform(1.4, 2.0), '#a8805c', along(y - 2.6, f, 6), R.uniform(0.4, 0.6))
     grit(R, ['#4c3322', '#3b2718'], 500, (0.8, 1.4), (0.4, 0.8))
     grit(R, ['#b48f6b', '#a8845f'], 380, (0.8, 1.3), (0.35, 0.75))
-    crumbs(R, ['#8d6647', '#6f4d33'], 26, (1.0, 2.0))
+    crumbs(R, ['#8d6647', '#6f4d33', '#9c7454'], 60, (1.0, 2.0))
 
 
 def dark_compost(R):
     """Rich dark compost: crumbly, almost black, with bits of woody stalk and leaf still in it."""
     drifts(R, ['#2c2018', '#3a2b20', '#251a13', '#433224'], 34, 36, 0.45)
     grit(R, ['#1a120c', '#140d08'], 900, (1.0, 2.0), (0.5, 0.9))
-    crumbs(R, ['#3d2c20', '#4a3626', '#33251a', '#54402e'], 260, (1.3, 3.2), 0.55)
+    crumbs(R, ['#4a3828', '#5a4430', '#3a2a1e', '#665038'], 320, (1.3, 3.2), 0.6)
     for _ in range(70):  # woody bits and stalks
         x, y, a, l = R.uniform(0, S), R.uniform(0, S), R.uniform(0, TAU), R.uniform(3, 9)
         c = R.choice(['#7a5a3a', '#8c6a44', '#6b4c30', '#a08058'])
@@ -363,25 +369,22 @@ def cracked_earth(R):
 
 
 def wet_loam(R):
-    """Wet dark loam after rain: smooth and heavy, glistening, with shallow puddles catching the sky."""
+    """Wet dark loam after rain: smooth and heavy, glistening where the light catches it."""
     drifts(R, ['#33231a', '#3f2c20', '#2a1d15', '#47332a'], 34, 42, 0.45)
     drifts(R, ['#241911', '#4a362a'], 30, 16, 0.35)
     grit(R, ['#1a110b'], 500, (1.0, 1.8), (0.4, 0.8))
     crumbs(R, ['#3f2d21', '#4c3829'], 60, (1.4, 2.8), 0.35)
-    for _ in range(4):  # a shallow puddle: the dark wet rim, then the sky's pale sheen on the water
+    for _ in range(14):  # a wet sheen where the soil lies smoothest: broad, faint and pale
         x, y = R.uniform(0, S), R.uniform(0, S)
-        l, a = R.uniform(14, 26), R.uniform(-0.4, 0.4)
-        pts = [(x - l * math.cos(a), y - l * math.sin(a)), (x + l * math.cos(a), y + l * math.sin(a))]
-        stroke('soft', R.uniform(12, 18), '#1c130d', pts, 0.55)
-        stroke('soft', R.uniform(7, 11), '#7a8a96', pts, 0.35)
-        stroke('pencil', 1.0, '#c6d2da', [(x - l * 0.5, y - 2), (x + l * 0.2, y - 2.5)], 0.6)
+        l = R.uniform(10, 22)
+        stroke('sponge', R.uniform(8, 14), '#6a625c', [(x, y), (x + l, y - R.uniform(0, 3))], 0.25)
     for _ in range(160):  # glints where the wet soil catches the light
         x, y = R.uniform(0, S), R.uniform(0, S)
-        stroke('pencil', R.uniform(0.8, 1.4), R.choice(['#9aa4aa', '#b7bfc4', '#7f8a90']), [(x, y), (x + R.uniform(0.6, 2.2), y - R.uniform(0, 0.6))], R.uniform(0.35, 0.7))
+        stroke('marker', R.uniform(1.2, 2.0), R.choice(['#8a949a', '#a7afb4', '#6f7a80']), [(x, y), (x + R.uniform(0.8, 3.0), y - R.uniform(0, 0.6))], R.uniform(0.4, 0.7))
     for _ in range(10):  # a worm cast
         x, y = R.uniform(0, S), R.uniform(0, S)
         for k in range(4):
-            clod(x + R.uniform(-1.5, 1.5), y + R.uniform(-1.5, 1.5) - k * 0.6, 1.3, '#4a3628', R, 0.8, 0.4, 0.25)
+            clod(x + R.uniform(-2.5, 2.5), y + R.uniform(-2.5, 2.5) - k, 2.4, '#5a4434', R, 0.8, 0.45, 0.3)
 
 
 def leaf_mould(R):
@@ -390,9 +393,9 @@ def leaf_mould(R):
     grit(R, ['#1e150e', '#58442f'], 900, (0.9, 1.8), (0.45, 0.85))
     crumbs(R, ['#4a3727', '#3a2a1d', '#5a4532'], 120, (1.2, 2.6), 0.45)
     tones = ['#7a5230', '#8a6038', '#6a4428', '#9a6c3c', '#5c3c24', '#a4783e']
-    for _ in range(46):
+    for _ in range(70):
         x, y = R.uniform(0, S), R.uniform(0, S)
-        l, w, a = R.uniform(7, 12), R.uniform(3.5, 6), R.uniform(0, TAU)
+        l, w, a = R.uniform(13, 22), R.uniform(6.5, 11), R.uniform(0, TAU)
         ca, sa = math.cos(a), math.sin(a)
         pts = []
         for i in range(10):
@@ -414,7 +417,7 @@ def sandy_loam(R):
     drifts(R, ['#9a7655', '#8a6747', '#a7835f', '#93704f'], 28, 44, 0.38)
     grit(R, ['#5e4430', '#6c4f38'], 900, (0.8, 1.5), (0.45, 0.85))
     grit(R, ['#d8bf98', '#e4cea8', '#cdb088'], 1100, (0.7, 1.3), (0.4, 0.85))
-    crumbs(R, ['#a07c5a', '#8c6a4c', '#b38f6c'], 90, (1.2, 2.6), 0.4)
+    crumbs(R, ['#a87f5a', '#85623f', '#bc9670', '#7a5a3c'], 220, (1.2, 2.6), 0.45)
     pebbles(R, 26, ['#b7aa98', '#9c9182', '#c9bfb0', '#8a8072', '#d3c2a2'], (1.4, 3.2))
 
 
@@ -423,12 +426,12 @@ def red_earth(R):
     drifts(R, ['#9a4f30', '#8a4429', '#a85a38', '#7c3c24'], 28, 44, 0.4)
     grit(R, ['#5a2a18', '#4a2214'], 900, (0.9, 1.6), (0.45, 0.85))
     grit(R, ['#c98260', '#d49470'], 500, (0.8, 1.4), (0.4, 0.8))
-    crumbs(R, ['#9c5232', '#86452a', '#b0613d', '#723a22'], 210, (1.4, 3.4), 0.5)
+    crumbs(R, ['#a85a38', '#7e4026', '#bf6c46', '#6a321d'], 300, (1.4, 3.4), 0.55)
     pebbles(R, 8, ['#c9b49a', '#a8977f'])
 
 
 STYLES = {
-    'tilled-rows': ('#6b4a32', tilled_rows),
+    'farm-soil': ('#6b4a32', tilled_rows),  # the start style (#915's default soil id): tilled rows
     'seedling-rows': ('#5c4029', seedling_rows),
     'raked-soil': ('#7a553a', raked_soil),
     'dark-compost': ('#30231a', dark_compost),

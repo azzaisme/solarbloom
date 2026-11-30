@@ -72,9 +72,43 @@ export const groundTextures = (id: string, n: number): string[] => Array.from({ 
 export const GROUND_STYLES: GroundStyle[] = [
   { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
-  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
+  ...soilStyles(),
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
 ];
+
+/**
+ * #918: farm soil. Seeds go into any laid square of it, and it grows food as a Planter does (gameplay/FarmSystem).
+ * The textures are painted with klad (assets/tools/klad_soil_textures.py), three looks a style; the styles with rows
+ * run them along the texture's x, all three looks sharing one row layout so rows meet across squares. 2 m a repeat.
+ * Every style costs 1 Compost per 4 squares (owner, 30 Nov), refunded on lifting.
+ */
+function soilStyles(): GroundStyle[] {
+  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock): GroundStyle => ({
+    id,
+    type: 'soil',
+    name,
+    textures: groundTextures(id, 3),
+    scale: 2,
+    edge: 'soft',
+    mapColour,
+    cost: { item: 'compost', per: 4 },
+    unlock,
+  });
+  return [
+    // the id was #915's placeholder for the start style; its look is tilled rows
+    soil('farm-soil', 'Tilled rows', '#664830', { start: true }),
+    soil('raked-soil', 'Raked soil', '#775339', { house: 2 }),
+    soil('seedling-rows', 'Seedling rows', '#5a412a', { keeper: 'fern' }),
+    soil('dark-compost', 'Dark compost', '#33261b', { keeper: 'moss' }),
+    soil('straw-mulch', 'Straw mulch', '#664c2f', { keeper: 'gable' }),
+    soil('woodchip-mulch', 'Wood-chip mulch', '#5e452e', { restore: 'grove' }),
+    soil('wet-loam', 'Wet dark loam', '#36271d', { keeper: 'sluice' }),
+    soil('cracked-earth', 'Dry cracked earth', '#957453', { restore: 'street' }),
+    soil('leaf-mould', 'Leaf mould', '#3b2b1e', { house: 3 }),
+    soil('sandy-loam', 'Sandy loam', '#92704f', { restore: 'beach' }),
+    soil('red-earth', 'Red earth', '#8b492d', { restore: 'downtown' }),
+  ];
+}
 
 let byId = new Map<string, GroundStyle>();
 let indexedLength = -1;
