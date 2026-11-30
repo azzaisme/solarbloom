@@ -7102,7 +7102,8 @@ export class Game {
     this.pollinators.quality = quality;
     this.pollinators.update(wdt, near);
     this.birds.resident = eco.has('birds');
-    this.birds.update(wdt, this.camera.goalPoint, this.sim.progression.parkStage() >= 2 || this.birds.resident);
+    // #856: never while the room's inside view shows (a flock passes just over the camera there, huge in front of the room)
+    this.birds.update(wdt, this.camera.goalPoint, (this.sim.progression.parkStage() >= 2 || this.birds.resident) && !this.camera.isIndoors);
     this.birdHeart.update(wdt, this.camera.cam);
     this.fauna.update(wdt, near, { quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
