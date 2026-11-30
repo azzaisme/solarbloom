@@ -24,7 +24,6 @@ import { distToFootprint } from '../core/Grid';
 import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
-import { rateLabel } from '../gameplay/GroundCost';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GATHER } from '../data/farm';

@@ -4,6 +4,7 @@ import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { DEFAULT_STYLE, groundStyle, LAY_COST } from '../src/data/ground';
 import { cost, paidFor, rateLabel, squaresFor, type LayCost } from '../src/gameplay/GroundCost';
+import { FREE_LAYING } from '../src/gameplay/LaidPaths';
 import { Sim } from '../src/gameplay/Sim';
 
 SaveService.clock = () => 0;
@@ -162,7 +163,11 @@ function parkLawn() {
   const sim = fresh();
   sim.areas.clear(PARK, true);
   sim.bot = away;
+  // the open lawn whatever is in the pack (laying is free for the look, then costs again)
+  const hook = sim.paths.cost;
+  sim.paths.cost = FREE_LAYING;
   const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem(SLABS, GROUND, t.x, t.z));
+  sim.paths.cost = hook;
   return { sim, lawn };
 }
 
