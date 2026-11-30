@@ -1097,13 +1097,18 @@ export class Game {
   }
 
   private setSetting(k: keyof Settings, v: boolean | string | number | string[]) {
+    this.keepSetting(k, v);
+    this.applySettings();
+  }
+
+  /** Stores a setting that changes nothing on screen (the build menu's New marks): no need to apply them all again. */
+  private keepSetting(k: keyof Settings, v: boolean | string | number | string[]) {
     (this.settings as unknown as Record<string, unknown>)[k] = v;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...this.settings, speed: undefined, realClock: this.titleRealClock }));
     } catch {
       /* private mode */
     }
-    this.applySettings();
   }
 
   private applySettings() {
@@ -5345,14 +5350,14 @@ export class Game {
   private offerDecor(tool: Tool) {
     this.hud.buildMenu.showNext(tool);
     const fresh = this.settings.buildNew ?? [];
-    if (!fresh.includes(tool)) this.setSetting('buildNew', [...fresh, tool]);
+    if (!fresh.includes(tool)) this.keepSetting('buildNew', [...fresh, tool]);
     this.save();
   }
 
   /** A piece marked New in the build menu has been placed: it isn't new any more. */
   private placedNew(tool: Tool) {
     const fresh = this.settings.buildNew;
-    if (fresh?.includes(tool)) this.setSetting('buildNew', fresh.filter((t) => t !== tool));
+    if (fresh?.includes(tool)) this.keepSetting('buildNew', fresh.filter((t) => t !== tool));
   }
 
   /**
