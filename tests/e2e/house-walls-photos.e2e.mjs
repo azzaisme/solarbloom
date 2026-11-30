@@ -91,17 +91,29 @@ try {
     );
   /** A close look at a hung frame: the camera as close and as level as the player can bring it, facing its wall, and
    *  the frame cut out of that view at full size; beside it, the photo it came from. */
-  const closeOnFrame = async (key, yaw, name, photoData) => {
-    const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
-    // the pointer off the wall first, so no aim lines or tooltip cover the frame
+  /**
+   * A close look at a hung frame: the tool put down (no aim lines, no tooltip), Bloombot a square off the wall facing
+   * it (`stand`: [x, z], or the free square nearest it), the camera in as close as it goes and level; a crop round the frame, and the photo
+   * it came from beside it. Then back to `back` with the frame in hand again.
+   */
+  const closeOnFrame = async (key, stand, back, name, photoData) => {
+    await page.evaluate(() => window.solarbloom.selectTool('inspect'));
     await page.mouse.move(5, 5);
     await page.evaluate(() => (window.solarbloom.pointer.inside = false));
-    await page.evaluate((y) => {
+    // the free square nearest the wall in front of the frame
+    const spot = await page.evaluate(([x, z]) => {
+      const reach = window.solarbloom.sim.house.reach();
+      for (let d = 0; d < 4; d++) for (const dx of [0, -1, 1]) if (reach.has(`${x + dx},${z + d}`)) return [x + dx, z + d];
+      return [x, z];
+    }, stand);
+    await walkTo(page, spot[0], spot[1], spot[0], spot[1] - 1);
+    const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
+    await page.evaluate(() => {
       const c = window.solarbloom.camera;
-      c.turnTo(y, true);
+      c.turnTo(0, true);
       c.zoomTo(99);
       c.pitchBy(-90);
-    }, yaw);
+    });
     await wait(2500);
     const at = await page.evaluate((key) => {
       const g = window.solarbloom;
@@ -109,7 +121,7 @@ try {
       if (!b) return undefined;
       const V = g.camera.cam.entity.getPosition().constructor;
       const p = g.camera.cam.worldToScreen(new V((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2));
-      return { x: p.x, y: p.y, w: innerWidth, h: innerHeight };
+      return { x: p.x, y: p.y, w: innerWidth, h: innerHeight, tip: getComputedStyle(document.getElementById('tip')).display };
     }, key);
     if (at) {
       const cw = 520;
@@ -122,8 +134,10 @@ try {
       c.zoomTo(z);
       c.pitchBy(90);
     }, zoom);
-    await wait(1200);
-    return !!at;
+    await walkTo(page, ...back);
+    await page.evaluate(() => window.solarbloom.selectTool('decor:photoframe'));
+    await wait(1800);
+    return at && at.tip === 'none' ? at : undefined;
   };
   const idle = () => page.waitForFunction(() => !window.solarbloom.bot.visuals.busy, null, { timeout: 60_000, polling: 100 });
   const pointAtWall = async (x, z, side, y) => {
@@ -176,7 +190,7 @@ try {
   // the frame shows that photo itself (its small copy, loaded), not the frame's own painting
   let fp = await page.waitForFunction(([key, id]) => window.solarbloom.houseInside.picsOn(key).some((p) => p.loaded && p.img === window.solarbloom.cozy.photo(id)), [first?.key, first?.photo], { timeout: 30_000, polling: 250 }).then(() => framePic(first?.key, first?.photo), () => framePic(first?.key, first?.photo));
   check(fp.photo && fp.loaded && !fp.painting, `the frame shows the chosen photo, loaded, and not its painting (${JSON.stringify(fp)})`);
-  check(await closeOnFrame(first?.key, 0, '2b-frame-close', copy), 'a close look at the frame, beside the photo it came from');
+  check(!!(await closeOnFrame(first?.key, [4, 1], [4, 4, 4, 3], '2b-frame-close', copy)), 'a close look at the frame, beside the photo it came from, with no tooltip or aim lines over it');
 
   // ── the keys: arrows and Enter pick the second picture ──
   await pointAtWall(0, 4, 'w', 1.15);
