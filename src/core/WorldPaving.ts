@@ -60,7 +60,7 @@ export function restoredPavingStyle(seed: number, gen: number, x: number, z: num
  */
 export function pavingStyleAt(t: TileData & { laidStyle?: string }, seed: number, gen: number): string | undefined {
   if (t.feature !== 'paving' || t.blocked) return undefined;
-  if (t.laid) return t.laidStyle;
+  if (t.laidStyle) return t.laidStyle; // #915: laid ground is read through its style, never `tile.laid`'s values
   if (t.ground !== 'restored') return undefined;
   if (genKey(gen) === 5 && onJetty(t.x, t.z)) return undefined;
   return restoredPavingStyle(seed, gen, t.x, t.z);

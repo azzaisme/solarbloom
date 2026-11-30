@@ -119,7 +119,7 @@ describe('#921 restored paving: the swap follows the restoration', () => {
     expect(pavingStyleAt(lawn, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...lawn, feature: 'road' }, sim.grid.seed, gen)).toBeUndefined();
     expect(pavingStyleAt({ ...squares()[0], blocked: true }, sim.grid.seed, gen)).toBeUndefined();
-    expect(pavingStyleAt({ ...squares()[0], laid: 'footpath', laidStyle: 'cobbles' } as TileData, sim.grid.seed, gen)).toBe('cobbles');
+    expect(pavingStyleAt({ ...squares()[0], laidStyle: 'cobbles' } as TileData, sim.grid.seed, gen)).toBe('cobbles');
   });
 
   it('keeps the jetty as its wooden deck', () => {
