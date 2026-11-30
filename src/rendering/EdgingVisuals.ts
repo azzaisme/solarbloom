@@ -160,7 +160,7 @@ const TEX_METRES: Record<EdgingMaterial, number> = { brick: 0.45, timber: 0.9, s
 type FaceName = 'clay' | 'stone';
 const FACE_FILES = import.meta.glob('../../assets/raw/textures/edging/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** Each face tile's mean brightness (sRGB, measured from the PNGs): the material lifts the tint by its inverse. */
-export const EDGING_TEX_MEAN: Record<FaceName, number> = { clay: 0.87, stone: 0.87 };
+export const EDGING_TEX_MEAN: Record<FaceName, number> = { clay: 0.85, stone: 0.862 };
 
 const faceMats = new Map<FaceName, pc.StandardMaterial>();
 
