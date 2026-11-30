@@ -128,8 +128,17 @@ try {
   fs = await frames();
   check(fs.some((f) => f.at === '0,4 w' && f.photo === album[1]), `the arrow and Enter hang it with the second picture (${JSON.stringify(fs)})`);
 
-  // Back hangs nothing; "No photo" hangs it with its painting
-  await pointAtWall(3, 0, 'n', 1.85);
+  // Back hangs nothing; "No photo" hangs it with its painting (on the back wall, high, where a frame may go)
+  const spot = await page.evaluate(() => {
+    const c = window.solarbloom.cozy;
+    for (const x of [3, 4, 5, 1, 7]) {
+      const s = { roofId: 'house', x, z: 0, side: 'n', high: true };
+      if (!c.canHang('photoframe', s)) return x;
+    }
+    return -1;
+  });
+  check(spot >= 0, `a free spot high on the back wall (${spot},0)`);
+  await pointAtWall(spot, 0, 'n', 1.85);
   await click();
   check(await pickerOn(), 'the picker opens again');
   await page.keyboard.press('Escape');

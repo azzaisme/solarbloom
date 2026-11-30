@@ -46,6 +46,15 @@ export class WallPhotoPicker {
     this.open = true;
     this.el.classList.add('on');
     this.render();
+    // the click that hung the frame lands after the picker opens and takes the focus with it: take it back
+    requestAnimationFrame(() => {
+      if (this.open && !this.body.contains(document.activeElement)) this.focusFirst();
+    });
+  }
+
+  /** The first photo (or, with none, the button to hang the painting). */
+  private focusFirst() {
+    (this.body.querySelector<HTMLElement>('.wp-grid button:not(:disabled)') ?? this.body.querySelector<HTMLElement>('.primary:not(:disabled)'))?.focus();
   }
 
   private close() {
@@ -67,7 +76,7 @@ export class WallPhotoPicker {
       `<div class="wp-row"><button class="pn-btn${photos.length ? '' : ' primary'}" data-wp="none">No photo, just the painting</button><button class="pn-btn" data-wp="back">Back${glyph('cancel')}</button></div>`;
     fillGlyphs(this.body);
     for (const b of this.buttons()) b.disabled ||= this.busy;
-    (this.body.querySelector<HTMLElement>('.wp-grid button:not(:disabled)') ?? this.body.querySelector<HTMLElement>('.primary:not(:disabled)'))?.focus();
+    this.focusFirst();
   }
 
   private buttons(): HTMLButtonElement[] {
@@ -93,12 +102,13 @@ export class WallPhotoPicker {
   nav(dir: PhotoDir) {
     const all = this.buttons().filter((b) => !b.disabled);
     if (!all.length) return;
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    // nothing in focus: as if the first button were (it is the one Enter would press)
+    const at = Math.max(0, all.indexOf(document.activeElement as HTMLButtonElement));
     const grid = this.body.querySelector('.wp-grid');
     const cols = grid ? Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').length) : 1;
     const inGrid = at >= 0 && !!all[at].closest('.wp-grid');
     const step = dir === 'left' ? -1 : dir === 'right' ? 1 : (dir === 'up' ? -1 : 1) * (inGrid ? cols : 1);
-    all[Math.min(all.length - 1, Math.max(0, at < 0 ? 0 : at + step))].focus();
+    all[Math.min(all.length - 1, Math.max(0, at + step))].focus();
   }
 
   /** Enter, Space or A: the button in focus (the first one when none is). */
