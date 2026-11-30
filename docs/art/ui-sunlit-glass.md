@@ -36,10 +36,10 @@ design's stylesheet). The owner reviewed them on the design canvas before the bu
 | Right stick | moves the build cursor over the ground (build mode looks down from above) |
 | Click right stick | Fill: a drag covers the whole patch (on / off) |
 | LB / RB | turn the piece |
-| D-pad left / right | previous / next hotbar slot |
+| D-pad left / right | swap the piece in hand for the one before / after it in the build menu |
 | D-pad up | view: off → power → water |
 | RT | remove mode |
-| Y | the build menu (all builds; pin to a slot) |
+| Y | the build menu, from the left: kinds, then (Decorations) groups, then pieces |
 | B | stop building |
 
 Walking keeps its own d-pad jobs (eat, pin, backpack).
