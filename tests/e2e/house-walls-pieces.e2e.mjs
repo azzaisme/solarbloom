@@ -144,16 +144,76 @@ try {
       await shot(page, `4-${name}-${i ? 'aside' : 'straight'}.png`);
     }
   }
+  // no bird or other animal over the room while Bloombot is inside: a flock asked for now (the park as lively as can
+  // be, the next pass due at once) never comes, and nothing else stands in the house's footprint either
+  const animals = await page.evaluate(async () => {
+    const g = window.solarbloom;
+    // the room's footprint: round everything hung on its walls, every height above its floor
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const p of g.cozy.wallPieces()) {
+      const b = g.houseInside.hungBox(p.key);
+      if (!b) continue;
+      for (let i = 0; i < 3; i++) (lo[i] = Math.min(lo[i], b.min[i])), (hi[i] = Math.max(hi[i], b.max[i]));
+    }
+    const floor = lo[1] - 2.5;
+    const inRoom = (q) => q.x > lo[0] - 0.5 && q.x < hi[0] + 0.5 && q.z > lo[2] - 0.5 && q.z < hi[2] + 0.5 && q.y > floor;
+    // every animal the game draws: the passing flocks, the Great Bloom's heart of birds, the fauna (koi, robots...),
+    // the visitors, the bees, hoverflies and moths, the butterflies and the lucky cats
+    const KINDS = ['birds', 'bird-heart', 'fauna', 'visitors', 'bee', 'hoverfly', 'moth', 'butterfly'];
+    const roots = g.app.root.find((e) => KINDS.includes(e.name) || e.name.startsWith('luckyCat-'));
+    const over = () => {
+      const seen = [];
+      for (const r of roots)
+        for (const e of r.find((c) => !!c.render)) {
+          if (!e.enabled || !e.render.enabled) continue;
+          const p = e.getPosition();
+          if (inRoom({ x: p.x, y: p.y, z: p.z })) seen.push(`${r.name}/${e.name} ${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`);
+        }
+      for (const q of g.birds.shownAt()) if (inRoom(q)) seen.push(`flock ${q.x.toFixed(1)},${q.y.toFixed(1)},${q.z.toFixed(1)}`);
+      return seen;
+    };
+    const stage = g.sim.progression.parkStage;
+    g.sim.progression.parkStage = () => 4;
+    // the flock's own reckoning works: a pass started by hand over the room shows its birds there...
+    g.birds.wait = 0;
+    g.birds.update(0.05, { x: (lo[0] + hi[0]) / 2, y: lo[1], z: (lo[2] + hi[2]) / 2 }, true);
+    const byHand = g.birds.shownAt().length;
+    // ...and the game, with Bloombot inside, sends it away and starts no other
+    const seen = new Set();
+    let flock = 0;
+    for (let i = 0; i < 16; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      g.birds.wait = 0;
+      flock = Math.max(flock, g.birds.shownAt().length);
+      for (const s of over()) seen.add(s);
+    }
+    g.sim.progression.parkStage = stage;
+    return { byHand, flock, seen: [...seen], roots: roots.length, kinds: [...new Set(roots.map((r) => r.name.replace(/-.*/, '')))].join(', '), box: [lo, hi].map((v) => v.map((n) => n.toFixed(1)).join(',')) };
+  });
+  check(animals.byHand === 5, `a flock passing by hand shows its five birds (${animals.byHand})`);
+  check(animals.flock === 0 && animals.seen.length === 0, `while Bloombot is inside no flock passes and no animal is over the room (${animals.roots} animals looked at: ${animals.kinds}; room ${animals.box.join(' to ')}${animals.seen.length ? ': ' + animals.seen.slice(0, 4).join(' · ') : ''})`);
+
   const shownDay = await page.evaluate(() => window.solarbloom.houseInside.hungNow().filter((h) => h.shown).length);
   check(shownDay > 0, `pieces are in sight (${shownDay} now)`);
 
   // string lights and the clock: soft by day, glowing at night with real light
   const lightsDay = await page.evaluate(() => ({ glow: window.solarbloom.houseInside.bulbGlow(), hands: window.solarbloom.houseInside.clockHandsNow(), hour: window.solarbloom.sim.clock.hour(), minute: window.solarbloom.sim.clock.minute() }));
   await daytime(page, 0.86);
-  const lightsNight = await page.evaluate(() => ({ glow: window.solarbloom.houseInside.bulbGlow(), night: window.solarbloom.sim.clock.isNight(), lights: window.solarbloom.houseInside.bulbLightsOn() }));
+  const lightsNight = await page.evaluate(() => ({
+    glow: window.solarbloom.houseInside.bulbGlow(),
+    night: window.solarbloom.sim.clock.isNight(),
+    lights: window.solarbloom.houseInside.bulbLightsOn(),
+    // the strings in sight: one on an inner wall the camera has sunk is hidden, its light with it
+    strings: (() => {
+      const g = window.solarbloom;
+      const keys = new Set(g.cozy.wallPieces().filter((p) => p.kind === 'stringlights').map((p) => p.key));
+      return g.houseInside.hungNow().filter((h) => h.shown && keys.has(h.key)).length;
+    })(),
+  }));
   check(lightsDay.glow < 0.6, `by day the string lights glow softly (${lightsDay.glow.toFixed(2)})`);
   check(lightsNight.night && lightsNight.glow > 2, `at night they glow bright (${lightsNight.glow.toFixed(2)})`);
-  check(lightsNight.lights > 0, `and light the room (${lightsNight.lights} lights on)`);
+  check(lightsNight.lights > 0 && lightsNight.lights === Math.min(lightsNight.strings, 8), `and every string lights the room round it, up to eight at once (${lightsNight.lights} lights on for the ${lightsNight.strings} strings in sight)`);
   const [h, mm] = lightsDay.hands[0] ?? [NaN, NaN];
   const wantH = ((lightsDay.hour % 12) + lightsDay.minute / 60) * 30;
   check(lightsDay.hands.length > 0 && Math.abs(((h - wantH + 540) % 360) - 180) < 8 && Math.abs(((mm - lightsDay.minute * 6 + 540) % 360) - 180) < 8, `the wall clock's hands show the garden's time (${lightsDay.hour}:${String(lightsDay.minute).padStart(2, '0')} → hour ${h?.toFixed(0)}°, minute ${mm?.toFixed(0)}°)`);
@@ -169,6 +229,46 @@ try {
     await wait(2000);
     await shot(page, `4-${name}-night.png`);
   }
+  // close up on one string of lights at night: Bloombot two squares off its wall, facing it, the camera in close
+  const ORDER = { w: 0, n: 1, e: 2 };
+  const strings = await page.evaluate(() => window.solarbloom.cozy.wallPieces().filter((p) => p.kind === 'stringlights' && p.side !== 's').map((p) => [p.x, p.z, p.side, p.key]));
+  strings.sort((a, b) => ORDER[a[2]] - ORDER[b[2]]);
+  const STAND = { n: [0, 2, 0], w: [2, 0, 90], e: [-2, 0, 270] };
+  let close = '';
+  for (const [x, z, side, key] of strings) {
+    const [dx, dz, yaw] = STAND[side];
+    if (!(await walkTo(page, x + dx, z + dz, x, z))) continue;
+    await page.evaluate((y) => window.solarbloom.camera.turnTo(y, true), yaw);
+    // as close and as level as the player can bring the camera indoors (zoom: bigger is closer)
+    const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
+    await page.evaluate(() => {
+      window.solarbloom.camera.zoomTo(99);
+      window.solarbloom.camera.pitchBy(-90);
+    });
+    await wait(2500);
+    await shot(page, '4-lights-close-night.png');
+    // and the string itself, cut out of that view at full size
+    const at = await page.evaluate((key) => {
+      const g = window.solarbloom;
+      const b = g.houseInside.hungBox(key);
+      if (!b) return undefined;
+      const p = g.camera.cam.worldToScreen(new (g.camera.cam.entity.getPosition().constructor)((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2));
+      return { x: p.x, y: p.y, w: innerWidth, h: innerHeight };
+    }, key);
+    if (at) {
+      const cw = 520;
+      const ch = 320;
+      const clip = { x: Math.max(0, Math.min(at.w - cw, at.x - cw / 2)), y: Math.max(0, Math.min(at.h - ch, at.y - ch / 2)), width: cw, height: ch };
+      await page.screenshot({ path: `${dir}/4-lights-close-night-detail.png`, clip });
+    }
+    await page.evaluate((z) => {
+      window.solarbloom.camera.zoomTo(z);
+      window.solarbloom.camera.pitchBy(90);
+    }, zoom);
+    close = `${x},${z} ${side}${at ? `, on screen at ${Math.round(at.x)},${Math.round(at.y)}` : ''}`;
+    break;
+  }
+  check(!!close, `a close look at a string of lights at night (${close || 'none reachable'})`);
   await page.evaluate(() => window.solarbloom.setGraphics('low'));
   await daytime(page, 0.42);
 

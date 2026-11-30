@@ -174,8 +174,8 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
       for (let i = 1; i < n; i++) {
         const [u, yy] = pts[i];
         const p = f.at(u, yy - 0.035, 0.03);
-        if (b.bulb) b.bulb(p, 0.028);
-        else b.add('sphere', W.bulb, p, 0.056);
+        if (b.bulb) b.bulb(p, 0.04);
+        else b.add('sphere', W.bulb, p, 0.08);
       }
       return;
     }

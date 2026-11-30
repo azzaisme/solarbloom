@@ -3,7 +3,7 @@ import { SLAB_TOP } from '../core/Picking';
 import type { Decoration } from '../core/Decor';
 import { curtainWindow, faceOf, alongOf, wallKind, wallSpan, type WallPiece, type WallRoom } from '../core/WallDecor';
 import { spotY, WALL, WALL_PIECE } from '../data/wallDecor';
-import { drawWallPiece, type WallPlace, type WallSink } from './WallArt';
+import { drawWallPiece, wallFrame, type WallPlace, type WallSink } from './WallArt';
 import { PicBuilder, picMaterial } from './WallPics';
 import { HOUSE_INSIDE } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
@@ -264,14 +264,14 @@ export class HouseInterior {
       const tb = new HouseTexBuilder();
       const pb = new PicBuilder();
       const bulbs = new MeshBuilder();
-      let lit: [number, number, number] | undefined;
+      /** where each string of lights shines from: the middle of its loop, out in the room (BULBS.out) */
+      const lit: [number, number, number][] = [];
       const sink: WallSink = {
         add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow),
         tex: (name, hex, p, sc) => tb.box(name, hex, p, sc),
         pic: (img, p, w, hh, r, n, shape) => pb.add(img, p, w, hh, r, n, shape),
         bulb: (p, r) => {
           bulbs.add('sphere', PALETTE.walls.bulb, p, r * 2, 1);
-          lit ??= p;
         },
         hands: (p, n, r, len) => {
           this.clocks.push(this.clockHands(root, p, n, r, len));
@@ -279,6 +279,7 @@ export class HouseInterior {
       };
       for (const { p, place } of g.pieces) {
         drawWallPiece(sink, p.kind, [ox, y, oz], place, p.x * 7 + p.z * 13 + (p.high ? 5 : 0), this.photo(p.photo));
+        if (WALL_PIECE[p.kind]?.glows) lit.push(wallFrame([ox, y, oz], place).at(0, spotY(place.high) - BULBS.below, BULBS.out));
         this.hungAt.push({ key: p.key, e: root });
       }
       const list: pc.MeshInstance[] = [];
@@ -292,14 +293,15 @@ export class HouseInterior {
         const e = new pc.Entity('house-bulbs');
         e.addComponent('render', { meshInstances: [new pc.MeshInstance(bm, bulbMaterial())], castShadows: false, receiveShadows: false });
         root.addChild(e);
-        let light: pc.Entity | undefined;
-        if (lit && this.bulbs.filter((q) => q.light).length < 4) {
-          light = new pc.Entity('house-bulbs-light');
-          light.addComponent('light', { type: 'omni', color: color(PALETTE.walls.bulb), intensity: 0, range: 2.4, castShadows: false });
-          light.setPosition(lit[0], lit[1], lit[2]);
+        this.bulbs.push({ e });
+        for (const at of lit) {
+          if (this.bulbs.filter((q) => q.light).length >= BULBS.max) break;
+          const light = new pc.Entity('house-bulbs-light');
+          light.addComponent('light', { type: 'omni', color: color(PALETTE.walls.bulb), intensity: 0, range: BULBS.range, castShadows: false });
+          light.setPosition(at[0], at[1], at[2]);
           root.addChild(light);
+          this.bulbs.push({ e, light });
         }
-        this.bulbs.push({ e, light });
       }
       if (g.wall) (g.wall.hung ??= []).push({ e: root, top: g.top });
       else this.hung.push(root);
@@ -555,7 +557,18 @@ function sinkOf(b: MeshBuilder, t: HouseTexBuilder): HouseSink {
  * #843: the string lights' bulbs: how brightly they glow by day and at night, and their light on the wall at night.
  * At night they glow as brightly as a lit lamp in the garden (LIGHTING.bulb, into the bloom range), so they halo.
  */
-export const BULBS = { day: 0.35, night: glow(LIGHTING.bulb.glow[1]), light: 0.9 };
+export const BULBS = {
+  day: 0.35,
+  night: glow(LIGHTING.bulb.glow[1]),
+  /** each string's real light at night: how strong, how far it reaches (a warm pool on the wall and the floor round it) */
+  light: 2.4,
+  range: 4.5,
+  /** where it shines from: this far out from the wall into the room, and below the spot's middle (m) */
+  out: 0.4,
+  below: 0.05,
+  /** strings that cast light at once (the rest still glow) */
+  max: 8,
+};
 
 let bulbMat: pc.StandardMaterial | undefined;
 /** #843: the bulbs' material: warm glass that glows brighter as the daylight goes (HouseInterior.tick). */
