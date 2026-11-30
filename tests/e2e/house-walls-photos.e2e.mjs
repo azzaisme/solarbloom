@@ -8,7 +8,7 @@
 //  - twelve photo frames at most: aimed at a thirteenth spot, the prompt says why and nothing opens;
 //  - the save stays under its size limit with twelve frames filled.
 // Screenshots go to SHOTS_DIR (default docs/review/857). Run after `vite build`.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame, waitForGame } from './lib/start-game.mjs';
@@ -77,6 +77,51 @@ try {
       const a = document.activeElement;
       return !!a && a === document.querySelector('#wallPhoto .wp-grid button') && a.matches(':focus-visible');
     });
+  /** What a hung frame draws: its photo's small copy (loaded onto its material), never the frame's own painting. */
+  const framePic = (key, photoId) =>
+    page.evaluate(
+      ([key, photoId]) => {
+        const g = window.solarbloom;
+        const want = g.cozy.photo(photoId);
+        const pics = g.houseInside.picsOn(key);
+        const photo = pics.find((p) => p.img === want);
+        return { photo: !!want && !!photo, loaded: !!photo?.loaded, painting: pics.some((p) => !p.img.startsWith('data:')), pics: pics.map((p) => p.img.slice(0, 22)) };
+      },
+      [key, photoId],
+    );
+  /** A close look at a hung frame: the camera as close and as level as the player can bring it, facing its wall, and
+   *  the frame cut out of that view at full size; beside it, the photo it came from. */
+  const closeOnFrame = async (key, yaw, name, photoData) => {
+    const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
+    await page.evaluate((y) => {
+      const c = window.solarbloom.camera;
+      c.turnTo(y, true);
+      c.zoomTo(99);
+      c.pitchBy(-90);
+    }, yaw);
+    await wait(2500);
+    const at = await page.evaluate((key) => {
+      const g = window.solarbloom;
+      const b = g.houseInside.hungBox(key);
+      if (!b) return undefined;
+      const V = g.camera.cam.entity.getPosition().constructor;
+      const p = g.camera.cam.worldToScreen(new V((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2));
+      return { x: p.x, y: p.y, w: innerWidth, h: innerHeight };
+    }, key);
+    if (at) {
+      const cw = 360;
+      const ch = 260;
+      await page.screenshot({ path: `${dir}/${name}.png`, clip: { x: Math.max(0, Math.min(at.w - cw, at.x - cw / 2)), y: Math.max(0, Math.min(at.h - ch, at.y - ch / 2)), width: cw, height: ch } });
+    }
+    if (photoData) writeFileSync(`${dir}/${name}-the-photo.jpg`, Buffer.from(photoData.split(',')[1], 'base64'));
+    await page.evaluate((z) => {
+      const c = window.solarbloom.camera;
+      c.zoomTo(z);
+      c.pitchBy(90);
+    }, zoom);
+    await wait(1200);
+    return !!at;
+  };
   const idle = () => page.waitForFunction(() => !window.solarbloom.bot.visuals.busy, null, { timeout: 60_000, polling: 100 });
   const pointAtWall = async (x, z, side, y) => {
     const s = await page.evaluate(([x, z, side, y]) => {
@@ -107,6 +152,8 @@ try {
   await click();
   check(await pickerOn(), 'pressing E opens the photo picker');
   check(await firstInFocus(), 'its first photo is in focus, the ring showing');
+  const behind = await page.evaluate(() => ({ tip: getComputedStyle(document.getElementById('tip')).display, prompt: document.getElementById('prompt').hidden }));
+  check(behind.tip === 'none' && behind.prompt, `nothing shows behind it: no tooltip, no prompt (${JSON.stringify(behind)})`);
   const thumbs = await page.locator('#wallPhoto .wp-grid button').count();
   check(thumbs === 2, `it shows the album's two pictures (${thumbs})`);
   await shot(page, '1-picker.png');
@@ -123,6 +170,10 @@ try {
   await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
   await wait(2000);
   await shot(page, '2-photo-on-the-wall.png');
+  // the frame shows that photo itself (its small copy, loaded), not the frame's own painting
+  let fp = await page.waitForFunction(([key, id]) => window.solarbloom.houseInside.picsOn(key).some((p) => p.loaded && p.img === window.solarbloom.cozy.photo(id)), [first?.key, first?.photo], { timeout: 30_000, polling: 250 }).then(() => framePic(first?.key, first?.photo), () => framePic(first?.key, first?.photo));
+  check(fp.photo && fp.loaded && !fp.painting, `the frame shows the chosen photo, loaded, and not its painting (${JSON.stringify(fp)})`);
+  check(await closeOnFrame(first?.key, 0, '2b-frame-close', copy), 'a close look at the frame, beside the photo it came from');
 
   // ── the keys: arrows and Enter pick the second picture ──
   await pointAtWall(0, 4, 'w', 1.15);
@@ -229,6 +280,10 @@ try {
   check(JSON.stringify(after) === before, `after a reload the frames show the same photos (${JSON.stringify(after)})`);
   const shown = await page.evaluate(() => window.solarbloom.houseInside.hungNow().filter((h) => h.shown).length);
   check(shown >= 1, `and they are drawn (${shown} in sight)`);
+  // after the reload the first frame still shows its photo, not the painting
+  const firstAfter = after.find((f) => f.key === first?.key);
+  fp = await page.waitForFunction(([key, id]) => window.solarbloom.houseInside.picsOn(key).some((p) => p.loaded && p.img === window.solarbloom.cozy.photo(id)), [firstAfter?.key, firstAfter?.photo], { timeout: 30_000, polling: 250 }).then(() => framePic(firstAfter?.key, firstAfter?.photo), () => framePic(firstAfter?.key, firstAfter?.photo));
+  check(!!firstAfter && fp.photo && fp.loaded && !fp.painting, `after the reload the frame still shows that photo, loaded (${JSON.stringify(fp)})`);
   await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
   await wait(2000);
   await shot(page, '4-after-reload.png');

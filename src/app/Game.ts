@@ -3586,10 +3586,11 @@ export class Game {
       if (this.photo.active) this.photoBar.render(this.photo.state); // its key names follow the device too
       this.hud.setKeyMap(this.glyphs.style, this.bindings);
     }
-    if (this.cinematic || this.photo.active || this.panelOpen()) {
+    if (this.cinematic || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
+      if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
     if (this.updateMegaHold()) return;
