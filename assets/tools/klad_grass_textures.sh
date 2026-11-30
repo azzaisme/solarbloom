@@ -5,7 +5,7 @@
 # Heavy (klad renders): run it through ~/.solarbloom/heavy.sh. KLAD picks the binary.
 set -euo pipefail
 KLAD="${KLAD:-/c/Users/AaronAnnuscheit/tools/klad/target/windows/release/klad.exe}"
-LOOKS="${LOOKS:-0 1 2}"
+LOOKS="${LOOKS:-0 1 2 3 4}"
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../raw/textures/ground"
 tmp="$(mktemp -d)"
@@ -14,8 +14,8 @@ styles="${*:-$(python "$here/klad_grass_textures.py" --list)}"
 fail=0
 for style in $styles; do
   mkdir -p "$root/$style"
-  bg="$(python "$here/klad_grass_textures.py" --background "$style")"
   for look in $LOOKS; do
+    bg="$(python "$here/klad_grass_textures.py" --background "$style" "$look")"
     b="$root/$style/$look.klad"
     rm -rf "$b"
     # three tiles wide, no --wrap: the painter wraps each mark itself (see its stroke())

@@ -2,9 +2,9 @@
 
     python klad_grass_textures.py <style> <look> > ops.jsonl
 
-Each style has several looks (0, 1, 2): the same blades, clover, flowers and moss in the same places, in different
-tones and wear: look 0 as painted, look 1 a little sun-dried and warmer, look 2 a little deeper and lusher, each with
-its own soft patches. The ground renderer (#916, GroundSurface) blends the looks by position in the shader, so a lawn
+Each style has five looks (0 to 4): the same blades, clover, flowers and moss in the same places, in different
+tones and wear: look 0 as painted, look 1 a little sun-dried and warmer, look 2 a little deeper and lusher, look 3 a
+little cooler and bluer, look 4 a little fresher and brighter, each with its own soft patches. The ground renderer (#916, GroundSurface) blends the looks by position in the shader, so a lawn
 drifts between them with no square showing; marks in the same places keep that blend from doubling them.
 
 The tile is S px square and drawn in the middle of a canvas three tiles wide (as the house tiles and the other ground
@@ -27,7 +27,20 @@ O = S
 out = []
 LOOK = 0
 # per look: mix every colour towards a tone by an amount, then lighten (+) or darken (-) it
-LOOK_TONE = {0: ('#000000', 0.0, 0.0), 1: ('#c9bd6a', 0.14, 0.03), 2: ('#2f6b3c', 0.10, -0.06)}
+LOOK_TONE = {
+    0: ('#000000', 0.0, 0.0),
+    1: ('#c9bd6a', 0.14, 0.03),
+    2: ('#2f6b3c', 0.10, -0.06),
+    3: ('#4f7f6c', 0.12, -0.02),
+    4: ('#a6c95c', 0.12, 0.04),
+}
+# per look: its own wear, a few broad soft patches lighter or darker
+LOOK_DRIFTS = {
+    1: ['#d8cf86', '#3f7a3a', '#9cc06a'],
+    2: ['#2c5a2a', '#6fa457', '#4a8240'],
+    3: ['#3d6b55', '#7aa77e', '#4f8060'],
+    4: ['#b7d46e', '#5e9a42', '#cfe08a'],
+}
 
 
 def toned(c):
@@ -41,10 +54,16 @@ def toned(c):
 
 # ───────────── wrapped marks ─────────────
 
+# The tile is cut out at [0, S] and the seam check cuts the half-over square at [S/2, 3S/2], so every copy of a mark
+# that reaches into [0, 3S/2] is painted. (Drawing only the copies over [0, S] left the half-over cut with marks
+# missing past S, and the check passed anything.)
+REACH = 1.5 * S
+
+
 def _copies(xs, ys, m):
     for ox in (-S, 0, S):
         for oy in (-S, 0, S):
-            if min(xs) + ox - m > S or max(xs) + ox + m < 0 or min(ys) + oy - m > S or max(ys) + oy + m < 0:
+            if min(xs) + ox - m > REACH or max(xs) + ox + m < 0 or min(ys) + oy - m > REACH or max(ys) + oy + m < 0:
                 continue
             yield ox, oy
 
@@ -338,8 +357,9 @@ STYLES = {
 }
 
 if __name__ == '__main__':
-    if sys.argv[1] == '--background':  # the bundle's background colour, for the shell script
-        print(STYLES[sys.argv[2]][0])
+    if sys.argv[1] == '--background':  # the bundle's background colour in a look, for the shell script
+        LOOK = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+        print(toned(STYLES[sys.argv[2]][0]))
         sys.exit(0)
     if sys.argv[1] == '--list':
         print(' '.join(STYLES))
@@ -350,6 +370,6 @@ if __name__ == '__main__':
     if LOOK:
         # the look's own wear: a few broad soft patches, lighter or darker, seeded by the look
         W = random.Random(zlib.crc32(name.encode()) + 7919 * LOOK)
-        drifts(W, ['#d8cf86', '#3f7a3a', '#9cc06a'] if LOOK == 1 else ['#2c5a2a', '#6fa457', '#4a8240'], 14, 60, 0.16)
+        drifts(W, LOOK_DRIFTS[LOOK], 14, 60, 0.16)
     for op in out:
         print(json.dumps(op))

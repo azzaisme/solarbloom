@@ -4,6 +4,9 @@
 //   2 pulsing: a patch of lawn just pulsed, its squares still changing (transitions slowed so the shot catches them)
 //   3 wave: one pulse's wave part way across the lawn
 //   4 green: the whole park restored, its stages mixed square by square as play leaves them
+//   5 owner: the owner's own view: the build camera zoomed right out over the park, dead and fully restored
+//
+//   SCENES=1,5 picks scenes (all by default).
 //
 //   BASE=http://localhost:5173 node tests/e2e/lawn-grid-shots.mjs docs/review/919/after
 //   (without BASE it serves the last `vite build` on port 4196)
@@ -19,6 +22,8 @@ const server = process.env.BASE ? undefined : await preview({ preview: { port: 4
 const base = process.env.BASE ?? 'http://localhost:4196';
 const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const errors = [];
+const SCENES = (process.env.SCENES ?? '1,2,3,4,5').split(',').map(Number);
+const want = (n) => SCENES.includes(n);
 const run = async (page, fn, arg) => page.evaluate(fn, arg);
 const drawn = async (page) => {
   await page.waitForFunction(() => window.solarbloom.chunks.pending === 0, null, { timeout: 120_000 }).catch(() => {});
@@ -37,6 +42,22 @@ const buildView = async (page, x, z) => {
     g.selectTool('grass');
   }, [x, z]);
   await page.waitForFunction(() => window.solarbloom.camera.building && window.solarbloom.camera.pitch > 65, null, { timeout: 60_000, polling: 100 }).catch(() => {});
+  await drawn(page);
+};
+/** The owner's view: the build camera zoomed right out (the far zoom step), the wire tool in hand, over the park's middle. */
+const ownerView = async (page) => {
+  await run(page, () => {
+    const g = window.solarbloom;
+    const s = g.sim;
+    let sx = 0, sz = 0, n = 0;
+    for (const t of s.areas.tiles('park')) { sx += t.x; sz += t.z; n++; }
+    g.bot.teleport('g', Math.round(sx / n), Math.round(sz / n));
+    g.bot.following = true;
+    g.zoomStep = 2; // the far step: the whole hedge ring on screen
+    g.selectTool('wire');
+  });
+  await page.waitForFunction(() => window.solarbloom.camera.building && window.solarbloom.camera.pitch > 65, null, { timeout: 60_000, polling: 100 }).catch(() => {});
+  await page.waitForTimeout(2500);
   await drawn(page);
 };
 /** The follow camera behind Bloombot at (x, z), looking along `yaw` (degrees). */
@@ -77,14 +98,18 @@ const pulseLawn = (page) =>
   });
 
 try {
+  let page;
   // 1 dead
-  let page = await fresh();
+  if (want(1)) {
+  page = await fresh();
   await buildView(page, 8, 9);
   await shot(page, '1-dead-build.png');
   await followView(page, 12, 9, 225);
   await shot(page, '1-dead-follow.png');
   await page.close();
+  }
 
+  if (want(2)) {
   // 2 pulsing: transitions slowed tenfold, so the squares are still changing when the shots are taken
   page = await fresh();
   await run(page, () => {
@@ -99,7 +124,9 @@ try {
   await followView(page, 12, 9, 225);
   await shot(page, '2-pulsing-follow.png');
   await page.close();
+  }
 
+  if (want(3)) {
   // 3 wave: one pulse with the reach of a wide pulse, its wave caught part way (slowed)
   page = await fresh();
   await run(page, () => {
@@ -118,7 +145,9 @@ try {
   await page.waitForTimeout(2500);
   await shot(page, '3-wave-build.png');
   await page.close();
+  }
 
+  if (want(4)) {
   // 4 green: the whole park restored, stages mixed square by square (as many pulses over time leave them)
   page = await fresh();
   await run(page, () => {
@@ -139,6 +168,26 @@ try {
   await followView(page, 12, 9, 225);
   await shot(page, '4-green-follow.png');
   await page.close();
+  }
+
+  // 5 owner: the build camera zoomed right out, as the owner plays: first dead, then the park fully restored
+  if (want(5)) {
+    page = await fresh();
+    await ownerView(page);
+    await shot(page, '5-owner-dead.png');
+    await run(page, () => {
+      const g = window.solarbloom;
+      const s = g.sim;
+      for (const t of s.areas.tiles('park')) if (s.restoration.isEligible(t)) s.restoration.complete(t, 'pulse');
+      g.chunks.markAll();
+    });
+    await shot(page, '5-owner-changing.png'); // every square at once, part way through coming back
+    // then let every square finish coming back (a whole park at once takes a while), as the owner saw it
+    await page.waitForTimeout(30_000);
+    await drawn(page);
+    await shot(page, '5-owner-green.png');
+    await page.close();
+  }
 } finally {
   await browser.close();
   await server?.close();

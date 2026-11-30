@@ -2096,7 +2096,7 @@ export class ChunkRenderer {
     const col = t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : lawnDrift(dead, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
     this.slab(b, col, [t.x + 0.5, f === 'water' && !t.blocked ? h - WATER.drop : h, t.z + 0.5], [1, 0.16, 1]);
     // #919: far off, a lawn keeps its blended turf top too (one quad), so zoomed out it shows no grid either
-    if (t.ground === 'restored' && !t.blocked && !t.occupantId && f !== 'water' && f !== 'paving' && f !== 'road') turfTop(this.ctx, t, h + 0.08);
+    if (t.ground === 'restored' && !t.blocked && f !== 'water' && f !== 'paving' && f !== 'road') turfTop(this.ctx, t, h + 0.08);
     // Phase 5 E16: stages stay apart zoomed out too: a colour patch for Blooming, a gold disc for Radiant.
     if (t.ground === 'restored' && f !== 'water' && f !== 'paving' && f !== 'road') {
       if (stage === 2) b.add('box', flowerAt(t.x, t.z), [t.x + 0.4, h + 0.085, t.z + 0.55], [0.34, 0.02, 0.3]);
@@ -2678,6 +2678,8 @@ export class ChunkRenderer {
     }
     if (t.occupantId || this.plotCells.has(`${t.x},${t.z}`)) {
       this.slab(b, t.ground === 'restored' ? (t.feature === 'paving' ? this.slabTone(t) : grassTone(Math.max(1, this.sim.water.bloomShown(t) || 1), t.x, t.z)) : PALETTE.soil, [x, h, z], [1, 0.16, 1]);
+      // #919: a machine on restored lawn stands on the same blended turf as the lawn round it, not on a flat square
+      if (t.ground === 'restored' && t.occupantId && (t.feature ?? 'lawn') === 'lawn') turfTop(this.ctx, t, h + 0.08);
       return;
     }
     const top = h + 0.08;
