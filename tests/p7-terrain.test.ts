@@ -7,7 +7,7 @@ import { TERRAIN } from '../src/data/terrain';
 import { Sim } from '../src/gameplay/Sim';
 import { fallClearing } from '../src/data/terrain';
 import { zoneAt } from '../src/rendering/PlantingZones';
-import { fallFlow, showcaseFall, wastelandPieces } from '../src/rendering/Terrain';
+import { creekCell, fallFlow, fallRuns, showcaseFall, wastelandPieces } from '../src/rendering/Terrain';
 import { treeSpot, treeWorldOf } from '../src/rendering/TreePlacement';
 import type { LifeSpot } from '../src/rendering/WaterLife';
 import { spawnPose, Walker } from '../src/gameplay/Walker';
@@ -142,23 +142,52 @@ const counter = () => {
 };
 
 describe('P7-E30: the showcase waterfall (#745)', () => {
-  it('runs as a trickle while its source is dead, and full once it is restored', () => {
+  it('is dry while its source is dead, a thin sheet part restored, and full once it all is', () => {
     const sim = oldSim();
     const peek = (x: number, z: number) => sim.grid.peek(GROUND, x, z);
     expect(fallFlow(peek)).toBe(0);
+    expect(fallRuns(peek)).toBe(false);
     const dead = showcaseFall(counter().sink, 0, 0);
     const s = TERRAIN.fall.source;
+    sim.grid.get(GROUND, s.x, s.z)!.ground = 'restored';
+    expect(fallRuns(peek)).toBe(false); // part of the source is not enough to fill the creek
+    const part = showcaseFall(counter().sink, 0, fallFlow(peek));
     for (let z = s.z; z < s.z + s.d; z++) for (let x = s.x; x < s.x + s.w; x++) sim.grid.get(GROUND, x, z)!.ground = 'restored';
     expect(fallFlow(peek)).toBe(1);
+    expect(fallRuns(peek)).toBe(true);
     const full = showcaseFall(counter().sink, 0, 1);
     const sheets = (l: LifeSpot[]) => l.filter((q) => q.kind === 'sheet');
-    // dead: the fall's sheet alone, thin; restored: the rill too, and a sheet about eight times as wide
-    expect(sheets(dead.life).length).toBe(1);
+    const splash = (l: LifeSpot[]) => l.filter((q) => q.kind === 'foam' || q.kind === 'spray');
+    // dead: no moving water at all; part: the rill and a thin sheet onto the dry bed (no foam, no mist, no rings);
+    // full: a sheet several times as wide, landing in foam and mist
+    expect(dead.life.length).toBe(0);
+    expect(sheets(part.life).length).toBe(2);
+    expect(splash(part.life).length).toBe(0);
+    expect(part.rocks.length).toBe(dead.rocks.length);
+    expect(part.width).toBeLessThan(0.5);
     expect(sheets(full.life).length).toBe(2);
-    expect(dead.width).toBeLessThan(0.3);
     expect(full.width).toBeGreaterThan(1.4);
-    expect(full.life.filter((q) => q.kind === 'spray').length).toBeGreaterThan(0);
-    expect(dead.life.filter((q) => q.kind === 'spray').length).toBe(0);
+    expect(splash(full.life).length).toBeGreaterThan(0);
+    expect(full.rocks.length).toBeGreaterThan(dead.rocks.length);
+  });
+
+  it('feeds a creek that is the canal\'s narrow run from its foot, all of it deep water cells', () => {
+    const sim = oldSim();
+    const c = TERRAIN.fall.creek;
+    let water = 0;
+    for (let z = c.z; z < c.z + c.d; z++)
+      for (let x = c.x; x < c.x + c.w; x++) {
+        expect(creekCell(x, z)).toBe(true);
+        const t = sim.grid.get(GROUND, x, z)!;
+        if (t.feature === 'water') water++;
+        else expect(z).toBeGreaterThanOrEqual(36); // (the dead hedge across the boardwalk bridge stands in it)
+      }
+    expect(water).toBeGreaterThan(c.w * c.d - 5);
+    expect(creekCell(c.x - 1, c.z)).toBe(false);
+    expect(creekCell(c.x, c.z + c.d)).toBe(false);
+    // the fall lands in it
+    const f = showcaseFall(counter().sink, 0, 1);
+    expect(creekCell(Math.floor(f.foot.x), Math.floor(f.foot.z))).toBe(true);
   });
 
   it('pours from the lip two levels down into the canal, landing on its water, centred on it', () => {

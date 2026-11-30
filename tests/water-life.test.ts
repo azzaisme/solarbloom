@@ -344,14 +344,10 @@ describe('the chunks feed it from the real world', () => {
 
   it('the canal under a dead shore has none', () => {
     const life = build(false);
-    // P7-E30 (#745): only the showcase fall's trickle off the Falls overlook (its source is dead too)
-    const fallFoot = (s: LifeSpot) => s.kind === 'sheet' || ((s.kind === 'foam' || s.kind === 'spray') && s.z > 15.9 && s.z < 17.2);
-    const near = [...life.values()].flat().filter((s) => s.x > -4 && s.x < -1 && s.z > 14 && s.z < 36 && !fallFoot(s));
+    // P7-E30 (#745): the showcase fall off the Falls overlook is dry too (its source is dead), and so is its creek
+    const near = [...life.values()].flat().filter((s) => s.x > -4 && s.x < -1 && s.z > 14 && s.z < 36);
     expect(near).toEqual([]);
-    // (the chunk registers its own life as well as the test's copy: count distinct sheets)
-    const sheets = [...new Map(life.get('sheet')!.map((q) => [JSON.stringify(q), q])).values()];
-    expect(sheets.length).toBe(1); // no rill while the source is dead: the sheet alone, a trickle
-    expect(sheets[0].size).toBeLessThan(0.3);
+    expect(life.get('sheet') ?? []).toEqual([]);
   });
 
   it("restored, the canal lives: pads and fish, none on the sea; an outlet only at the canal's head", () => {

@@ -21,6 +21,13 @@ export const TERRAIN = {
     spring: 13.1,
     lip: 16,
     source: { x: -3, z: 13, w: 2, d: 3 },
+    /**
+     * The creek the fall feeds: the canal's narrow run from the plunge down the beach to where it opens out toward
+     * the surf. A dry, silted bed until the fall runs full; then the water runs down it at `creekSpeed` tiles a
+     * second. (The mouth below it is the sea's and always holds water.) Looks only: it is deep either way.
+     */
+    creek: { x: -3, z: 16, w: 2, d: 24 },
+    creekSpeed: 6,
     /** the sheet's width at a trickle and at full flow (tiles) */
     trickle: 0.2,
     full: 1.55,

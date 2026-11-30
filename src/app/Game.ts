@@ -40,7 +40,9 @@ import { HouseInterior } from '../rendering/HouseInterior';
 const HOUSE_HINT = 'house:canMend';
 /** #782: seconds the house's hint waits after the gift's toast, so the two never crowd the toast queue together */
 const HOUSE_HINT_WAIT = 20;
-import { allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { allPiles, inRect, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { TERRAIN } from '../data/terrain';
+import { fallRuns } from '../rendering/Terrain';
 import { TUNING } from '../data/tuning';
 import { LOAD_WHEEL, RIPPLE } from '../data/pulse';
 import { REST } from '../data/rest';
@@ -5827,6 +5829,11 @@ export class Game {
     };
     b.on('tile.restoring', ({ tile }) => stageSounds(tile));
     b.on('tile.restored', ({ tile, source }) => source !== 'pulse' && source !== 'broad' && stageSounds(tile));
+    // the showcase fall: the restore that sets it running full sends its water down the dry creek, with a little fanfare
+    b.on('tile.restored', ({ tile }) => {
+      if (tile.roofId !== GROUND || !inRect(TERRAIN.fall.source, tile.x, tile.z)) return;
+      if (this.creekRun === undefined && fallRuns((x, z) => s.grid.peek(GROUND, x, z))) this.startCreek();
+    });
     // #608: greening the park counts toward the fountain, and the count shows where the player is looking
     b.on('tile.restored', ({ tile }) => {
       const t = s.fountain.next();
@@ -6347,6 +6354,51 @@ export class Game {
     this.birdHeart.play(cr.width, cr.height, heartBox(cr.width, cr.height, blockers), this.settings.reducedMotion);
   }
 
+  /** The creek's water on its way down from the fall: the z row it has reached (undefined at rest). */
+  private creekRun?: number;
+
+  /**
+   * The showcase fall runs again: its water rolls down the dry creek to the sea, with rings and spray at the plunge,
+   * a light cue and a line. (A game loaded with the fall already running shows the creek full: nothing plays.)
+   */
+  private startCreek() {
+    const F = TERRAIN.fall;
+    const c = F.creek;
+    const markCreek = () => this.chunks.markRect(c.x - 1, c.z - 1, c.x + c.w, c.z + c.d);
+    this.hud.toast(`${WORDS.fall.runs}<small>${WORDS.fall.detail}</small>`, 'gold', 5);
+    this.sfx.areaOpen();
+    if (this.settings.reducedMotion) return markCreek(); // no roll: the creek is simply full
+    this.creekRun = c.z;
+    this.chunks.creekFront = c.z;
+    markCreek();
+    const y = this.groundY(F.x, c.z);
+    const foot = new pc.Vec3(F.x, y + 0.15, c.z + 0.6);
+    for (let i = 0; i < 3; i++)
+      this.tweens.add(0.01, () => {}, {
+        delay: i * 0.35,
+        done: () => {
+          this.vfx.ring(foot, i % 2 ? PALETTE.gold : PALETTE.coreGlow, 1.6 + i * 1.2, 1.1);
+          this.vfx.burst(new pc.Vec3(foot.x, foot.y + 0.4, foot.z), 14, { up: 3, speed: 1.6, size: 0.06, life: 1.2, hex: PALETTE.coreGlow });
+        },
+      });
+  }
+
+  /** Rolls the creek's water front down the bed, a splash of spray riding it, until it reaches the mouth. */
+  private updateCreek(dt: number) {
+    if (this.creekRun === undefined) return;
+    const F = TERRAIN.fall;
+    const c = F.creek;
+    const before = Math.floor(this.creekRun);
+    this.creekRun += dt * F.creekSpeed;
+    const done = this.creekRun >= c.z + c.d;
+    const row = Math.floor(this.creekRun);
+    if (!done && row === before) return;
+    this.chunks.creekFront = done ? Infinity : this.creekRun;
+    this.chunks.markRect(c.x - 1, before - 1, c.x + c.w, Math.min(row, c.z + c.d - 1) + 1);
+    if (done) this.creekRun = undefined;
+    else this.vfx.burst(new pc.Vec3(F.x, this.groundY(F.x, row) + 0.2, row + 0.5), 6, { up: 1.6, speed: 1.2, size: 0.05, life: 0.7, hex: PALETTE.coreGlow });
+  }
+
   private celebrateTier(tier: number) {
     const park = this.sim.areas.landmark(PARK);
     if (!park) return;
@@ -6811,6 +6863,7 @@ export class Game {
     // E24 (#609): the old gold arrow is retired; the waymark (a soft light on the goal spot) took its place
     this.overlays.update(dt, camP);
     this.waterLevels.update();
+    this.updateCreek(wdt);
     this.pipes.update(dt);
     this.waterOverlay.visible = this.waterView && this.building();
     if (this.bot) this.waterOverlay.update(dt, this.bot.pose);

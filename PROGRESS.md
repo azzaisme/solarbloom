@@ -2,6 +2,18 @@
 
 Moved out of the `azzaisme/mouthwash-brigade` repo (where it started in a `solarbloom/` folder) with its full history.
 
+# The waterfall's creek runs dry until the fall does (30 Nov 2026)
+
+Owner, 30 Nov 2026: the creek from the waterfall should stay dry until the waterfall runs again, and its return should get a little fanfare.
+
+| What | Status |
+|---|---|
+| Dry creek | 🟡 The canal's narrow run below the showcase fall (`TERRAIN.fall.creek`, x −3…−2, z 16…39) is a cracked silt bed until the fall runs full; its wide mouth below is the sea's and keeps its water. Looks only (`ChunkRenderer.dryCreek`): the cells are deep either way, so nothing walks the bed |
+| The fall | 🟡 Dead it is dry (it used to trickle). Part of its source restored: the rill and a thin sheet onto the dry bed, no foam. All six source cells restored (`fallRuns`): full, with foam, mist and rings |
+| The fanfare | 🟡 The restore that sets it running (`Game.startCreek`): a gold line ("The waterfall runs again"), the light area cue, three rings and spray at the plunge, and the water rolls down the bed to the sea at 6 tiles a second with spray on its front. Reduced motion: the creek is simply full. A game loaded with the fall running shows it full, nothing plays |
+
+Open: checked in headless stills only (dry, part, rolling, full), not played; the "water's too deep to wade" refusal still names water on the dry bed; pipes and pumps treat the bed as water as before.
+
 # Photo mode 2 (#photo-2)
 
 Photo mode is a camera now, not only a freed view. Code: `app/PhotoMode.ts` (the model: tabs of rows, tested in `tests/photo-lens.test.ts`), `ui/PhotoBar.ts` (the panel, the frame's matte and the guides), `data/photo.ts` (the lens's ranges, shapes, poses). Review shots and checks: `npm run shots:photo` → `docs/review/photo-2/`.

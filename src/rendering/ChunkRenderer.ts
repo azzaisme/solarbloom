@@ -37,7 +37,7 @@ import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
 import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
 import { WATER } from './Water';
-import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
+import { FALL_ANCHOR, creekCell, fallFlow, fallLip, fallRuns, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
 import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
 import { alongRun, bankHeight, bankPoint, bankSize, bankStrip, leanGeo, runLength, shoreHash, shoreRuns, waterlineAt, type BankColours, type BankGeo, type ShoreRoom } from './Shore';
@@ -1953,6 +1953,11 @@ export class ChunkRenderer {
           addGroundQuad(gtex[GROUND_TEXTURES.indexOf('silt-bed')], 'silt-bed', t.x, t.z, th + 0.08 - WATER.drop + 0.002, [k, k, k]);
         }
       }
+      // the creek below the showcase fall, dry until the fall runs: the same cracked silt down its bed
+      if (!v.far && fog !== 'hidden' && this.dryCreek(t)) {
+        const k = Math.round(255 * (1 - 0.3 * b.grey));
+        addGroundQuad(gtex[GROUND_TEXTURES.indexOf('silt-bed')], 'silt-bed', t.x, t.z, th + 0.08 - WATER.drop + 0.002, [k, k, k]);
+      }
       // E28.W01: the water's surface over every stretch of live water (the sea, its shallows, the surf, restored pools,
       // a pond that holds any), on its own layer. Always, even mid-transition: nothing rebuilds the chunk when a
       // transition ends, so a tile skipped now would keep its bare slab (restored surf clears in one step)
@@ -3271,6 +3276,7 @@ export class ChunkRenderer {
    * Dead canals and dried beds have none: their slabs and silt show as they are.
    */
   private liveWater(t: TileData): number | undefined {
+    if (this.dryCreek(t)) return undefined;
     // under the jetty the water is as clear as the surf round it (restoring the jetty's paving doesn't clear it)
     if (t.level !== undefined && this.overWater(t)) return surfCell(t.x, t.z) && !this.surfRestoredBy(t) ? WATER_CLARITY.murky : WATER_CLARITY.clear;
     if (t.feature !== 'water' || t.occupantId) return undefined;
@@ -3278,6 +3284,18 @@ export class ChunkRenderer {
     if (t.ground === 'restored' || pondCell(t.x, t.z)) return WATER_CLARITY.clear;
     if (t.level !== undefined && surfCell(t.x, t.z)) return WATER_CLARITY.murky;
     return undefined;
+  }
+
+  /**
+   * How far down the creek below the showcase fall the water has run (a z row; cells north of it hold water). The
+   * game rolls it down the bed when the fall starts to run; at rest it is past the creek's end.
+   */
+  creekFront = Infinity;
+
+  /** A creek cell with no water in it: the fall above is not running, or its water has not reached this far yet. */
+  private dryCreek(t: TileData): boolean {
+    if (t.roofId !== GROUND || t.level === undefined || !creekCell(t.x, t.z)) return false;
+    return t.z >= this.creekFront || !fallRuns((x, z) => this.sim.grid.peek(GROUND, x, z));
   }
 
   /** E28.W01: whether a restored stretch of surf lies beside a tile (the water under the jetty follows it). */

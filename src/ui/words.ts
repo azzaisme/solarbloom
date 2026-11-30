@@ -229,6 +229,11 @@ export const WORDS = {
     /** what a level brings, as one line ("A bed, a storage chest, a radio by the window") */
     gives: (gives: readonly string[] | string) => [gives].flat().map((g, i) => (i ? g[0].toLowerCase() + g.slice(1) : g)).join(', '),
   },
+  /** the showcase fall off the Falls overlook, when its water comes back */
+  fall: {
+    runs: 'The waterfall runs again',
+    detail: 'Its creek is filling, all the way down to the sea',
+  },
   toasts: {
     controlsReset: 'The controls changed in this update, so your own keys are back to the defaults.',
     saved: 'Saved',

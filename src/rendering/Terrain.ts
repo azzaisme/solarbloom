@@ -51,6 +51,17 @@ export function fallFlow(peek: (x: number, z: number) => Pick<TileData, 'ground'
   return n ? live / n : 0;
 }
 
+/** Does the fall run full (every cell of its source restored)? Only then does it feed the creek below. */
+export function fallRuns(peek: (x: number, z: number) => Pick<TileData, 'ground'> | undefined): boolean {
+  return fallFlow(peek) >= 1;
+}
+
+/** A cell of the creek the fall feeds (dry until the fall runs). */
+export function creekCell(x: number, z: number): boolean {
+  const c = F.creek;
+  return x >= c.x && x < c.x + c.w && z >= c.z && z < c.z + c.d;
+}
+
 export interface FallParts {
   life: LifeSpot[];
   rocks: { x: number; z: number; r: number; strength: number }[];
@@ -63,7 +74,8 @@ export interface FallParts {
 /**
  * The fall, drawn once from its anchor cell: the spring and its rill across the overlook (dry and cracked while the
  * source is dead), the lip, the wet face behind the sheet with moss either side, rocks at the plunge; and its moving
- * water as WaterLife spots (the rill, the sheet, foam across the plunge and mist), all scaled by `flow`.
+ * water as WaterLife spots (the rill, the sheet, foam across the plunge and mist), all scaled by `flow`. Dead, it is
+ * dry: no sheet at all. Part restored, a thin sheet falls onto the dry bed. Full, it pours into the creek's water.
  * `h` is the chunk's base height (the overlook's top is level 2 over it, the canal's water level 0).
  */
 export function showcaseFall(b: Sink, h: number, flow: number): FallParts {
@@ -144,18 +156,20 @@ export function showcaseFall(b: Sink, h: number, flow: number): FallParts {
     b.add('box', wood.mid, [(x0 + x1) / 2, top + 0.2, railZ], [x1 - x0, 0.035, 0.04]);
   }
 
-  // the moving water: the rill (while anything of the source lives), the sheet (a trickle at the least), foam, mist
+  // the moving water: the rill and the sheet (while anything of the source lives), foam and mist (once it runs full)
   if (wet) life.push(spot('sheet', x, z0, top + 0.03, F.water * (0.4 + 0.6 * k), 0.012, south, len + 0.02));
   const reach = Math.max(0.12, drop * F.reach) * (0.55 + 0.45 * k);
-  life.push(spot('sheet', x, face, water, width, drop, south, reach));
+  if (wet) life.push(spot('sheet', x, face, water, width, drop, south, reach));
   const landZ = face + reach;
-  const nFoam = Math.max(1, Math.round(F.foam * (0.34 + 0.66 * k)));
+  // foam, rings and mist only where it lands on water: the creek is a dry bed until the fall runs full
+  const pool = k >= 1;
+  const nFoam = pool ? F.foam : 0;
   for (let i = 0; i < nFoam; i++) {
-    const across = nFoam === 1 ? 0 : (i / (nFoam - 1) - 0.5) * width * 0.75;
-    life.push(spot('foam', x + across, landZ + (i % 2) * 0.12, water, F.foamSize * (0.35 + 0.65 * k), 0, i * 1.3));
+    const across = (i / Math.max(1, nFoam - 1) - 0.5) * width * 0.75;
+    life.push(spot('foam', x + across, landZ + (i % 2) * 0.12, water, F.foamSize, 0, i * 1.3));
   }
-  rocks.push({ x, z: landZ, r: 0.1 + 0.3 * k, strength: LOOK.waterLife.falls.ring * (0.4 + 0.6 * k) });
-  if (k > 0.15)
+  if (pool) rocks.push({ x, z: landZ, r: 0.4, strength: LOOK.waterLife.falls.ring });
+  if (pool)
     for (let i = 0; i < F.mist; i++) {
       const across = (i / Math.max(1, F.mist - 1) - 0.5) * width * 0.9;
       life.push(spot('spray', x + across, landZ + 0.05 + (i % 2) * 0.1, water, F.mistSize * (0.5 + 0.5 * k), 0, i));
