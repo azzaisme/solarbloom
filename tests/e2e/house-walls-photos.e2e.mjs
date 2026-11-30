@@ -128,24 +128,27 @@ try {
   fs = await frames();
   check(fs.some((f) => f.at === '0,4 w' && f.photo === album[1]), `the arrow and Enter hang it with the second picture (${JSON.stringify(fs)})`);
 
-  // Back hangs nothing; "No photo" hangs it with its painting (on the back wall, high, where a frame may go)
+  // Back hangs nothing; "No photo" hangs it with its painting (on the back wall where a frame may go: the pointer
+  // picks the stretch of wall, R or the wheel the height, so low)
   const spot = await page.evaluate(() => {
     const c = window.solarbloom.cozy;
-    for (const x of [3, 4, 5, 1, 7]) {
-      const s = { roofId: 'house', x, z: 0, side: 'n', high: true };
+    for (const x of [5, 3, 1, 7]) {
+      const s = { roofId: 'house', x, z: 0, side: 'n', high: false };
       if (!c.canHang('photoframe', s)) return x;
     }
     return -1;
   });
-  check(spot >= 0, `a free spot high on the back wall (${spot},0)`);
-  await pointAtWall(spot, 0, 'n', 1.85);
+  check(spot >= 0, `a free spot low on the back wall (${spot},0)`);
+  await pointAtWall(spot, 0, 'n', 1.15);
+  t = await tip();
   await click();
-  check(await pickerOn(), 'the picker opens again');
+  check(await pickerOn(), `the picker opens again (aimed: "${t}")`);
   await page.keyboard.press('Escape');
   await wait(800);
   check(!(await pickerOn()) && (await frames()).length === 2, 'Esc goes back and hangs nothing');
   await click();
-  await page.locator('#wallPhoto [data-wp="none"]').click();
+  check(await pickerOn(), 'and once more');
+  if (await pickerOn()) await page.locator('#wallPhoto [data-wp="none"]').click();
   await wait(1200);
   fs = await frames();
   check(fs.length === 3 && fs.some((f) => f.photo === null), `"No photo" hangs a frame with its painting (${JSON.stringify(fs)})`);
