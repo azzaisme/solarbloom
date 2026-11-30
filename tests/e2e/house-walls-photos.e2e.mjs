@@ -171,10 +171,11 @@ try {
     await wait(700);
   };
   const padMode = () => page.evaluate(() => { window.solarbloom.bot.lastInput = 'pad'; window.solarbloom.pointer.inside = false; });
-  /** Bloombot walks up to a stretch of the back wall and faces it; the spot aimed at, if a frame may go there. */
-  const faceFreeWall = async (xs) => {
-    for (const x of xs) {
-      if (!(await walkTo(page, x, 1, x, 0))) continue;
+  /** Bloombot walks to each square in turn and faces the wall beside it ([x, z, face x, face z]); the first spot
+   *  aimed at where a frame may go. */
+  const faceFreeWall = async (spots) => {
+    for (const [x, z, fx, fz] of spots) {
+      if (!(await walkTo(page, x, z, fx, fz))) continue;
       await padMode();
       await wait(900);
       const a = await page.evaluate(() => {
@@ -186,7 +187,9 @@ try {
     }
     return '';
   };
-  const padAt = await faceFreeWall([5, 1, 7, 3]);
+  // the back wall (z 0), then the east wall (x 7 in the Cottage)
+  const SPOTS = [5, 1, 7, 3].map((x) => [x, 1, x, 0]).concat([3, 4, 2, 5].map((z) => [6, z, 7, z]));
+  const padAt = await faceFreeWall(SPOTS);
   check(!!padAt, `on a pad, Bloombot faces a free stretch of wall (${padAt || 'none found'})`);
   await button(0); // A
   check(await pickerOn(), 'A opens the photo picker');
@@ -197,11 +200,14 @@ try {
   await wait(1200);
   fs = await frames();
   check(fs.length === 4 && fs.some((f) => f.at === padAt && f.photo === album[1]), `the d-pad and A hang it with the second picture (${JSON.stringify(fs)})`);
-  const padAt2 = await faceFreeWall([1, 5, 7, 3].filter((x) => `${x},0 n` !== padAt));
-  await button(0); // A
-  check(!!padAt2 && (await pickerOn()), `A opens the picker again (at ${padAt2})`);
-  await button(1); // B
-  check(!(await pickerOn()) && (await frames()).length === 4, 'B goes back and hangs nothing');
+  const padAt2 = await faceFreeWall(SPOTS);
+  check(!!padAt2, `Bloombot faces another free stretch of wall (${padAt2 || 'none found'})`);
+  if (padAt2) {
+    await button(0); // A
+    check(await pickerOn(), `A opens the picker again (at ${padAt2})`);
+    await button(1); // B
+    check(!(await pickerOn()) && (await frames()).length === 4, 'B goes back and hangs nothing');
+  }
   await page.evaluate(() => { navigator.getGamepads = () => []; window.solarbloom.bot.lastInput = 'keys'; });
 
   // ── a real reload: the same photos in the same frames ──
