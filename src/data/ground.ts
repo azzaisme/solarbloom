@@ -91,6 +91,12 @@ export const BUMP_RANGE = [0.3, 0.5] as const;
 export const normalFor = (style: GroundStyle, n: number): string | undefined => (style.normals?.length ? style.normals[n % style.normals.length] : undefined);
 
 /**
+ * #917: normal maps one per look, `assets/raw/textures/ground/<id>/<n>-normal.png`, for a style whose looks each put
+ * their stones somewhere else (so each look's relief is its own): `normals: lookNormals('pea-gravel', 5)`.
+ */
+export const lookNormals = (id: string, n: number): string[] => Array.from({ length: n }, (_, i) => `assets/raw/textures/ground/${id}/${i}-normal.png`);
+
+/**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
@@ -105,13 +111,13 @@ export const GROUND_STYLES: GroundStyle[] = [
   // first seven Keepers' stories.
   { id: 'golden-sand', type: 'sand', name: 'Golden sand', textures: groundTextures('golden-sand', 5), scale: 2, edge: 'soft', mapColour: '#dcbd80', cost: { item: 'sand', per: 4 }, unlock: { house: 1 } },
   { id: 'shell-sand', type: 'sand', name: 'Shell sand', textures: groundTextures('shell-sand', 5), scale: 2, edge: 'soft', mapColour: '#e8d8b2', cost: { item: 'sand', per: 4 }, unlock: { restore: 'beach' } },
-  { id: 'pea-gravel', type: 'sand', name: 'Pea gravel', textures: groundTextures('pea-gravel', 5), scale: 2, edge: 'soft', mapColour: '#bfae90', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'mastRow', step: 'request2' } },
-  { id: 'crushed-granite', type: 'sand', name: 'Crushed granite', textures: groundTextures('crushed-granite', 5), scale: 2, edge: 'soft', mapColour: '#9f9893', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'clockPlaza', step: 'request2' } },
-  { id: 'river-pebbles', type: 'sand', name: 'River pebbles', textures: groundTextures('river-pebbles', 5), scale: 2, edge: 'soft', mapColour: '#999892', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'cistern', step: 'request2' } },
-  { id: 'bark-chips', type: 'sand', name: 'Bark chips', textures: groundTextures('bark-chips', 5), scale: 2, edge: 'soft', mapColour: '#7a4f34', cost: { item: 'timber', per: 4 }, unlock: { keeper: 'elderGrove', step: 'request2' } },
-  { id: 'shingle', type: 'sand', name: 'Shingle', textures: groundTextures('shingle', 5), scale: 2, edge: 'soft', mapColour: '#a3a4a2', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'saltwind', step: 'request2' } },
+  { id: 'pea-gravel', type: 'sand', name: 'Pea gravel', textures: groundTextures('pea-gravel', 5), normals: lookNormals('pea-gravel', 5), scale: 2, edge: 'soft', mapColour: '#bfae90', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'mastRow', step: 'request2' } },
+  { id: 'crushed-granite', type: 'sand', name: 'Crushed granite', textures: groundTextures('crushed-granite', 5), normals: lookNormals('crushed-granite', 5), scale: 2, edge: 'soft', mapColour: '#9f9893', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'clockPlaza', step: 'request2' } },
+  { id: 'river-pebbles', type: 'sand', name: 'River pebbles', textures: groundTextures('river-pebbles', 5), normals: lookNormals('river-pebbles', 5), scale: 2, edge: 'soft', mapColour: '#999892', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'cistern', step: 'request2' } },
+  { id: 'bark-chips', type: 'sand', name: 'Bark chips', textures: groundTextures('bark-chips', 5), normals: lookNormals('bark-chips', 5), scale: 2, edge: 'soft', mapColour: '#7a4f34', cost: { item: 'timber', per: 4 }, unlock: { keeper: 'elderGrove', step: 'request2' } },
+  { id: 'shingle', type: 'sand', name: 'Shingle', textures: groundTextures('shingle', 5), normals: lookNormals('shingle', 5), scale: 2, edge: 'soft', mapColour: '#a3a4a2', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'saltwind', step: 'request2' } },
   { id: 'decomposed-granite', type: 'sand', name: 'Decomposed granite', textures: groundTextures('decomposed-granite', 5), scale: 2, edge: 'soft', mapColour: '#c4955e', cost: { item: 'sand', per: 4 }, unlock: { keeper: 'oldMarket', step: 'request2' } },
-  { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#9a4432', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'terraces', step: 'request2' } },
+  { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), normals: lookNormals('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#9a4432', cost: { item: 'stone', per: 4 }, unlock: { keeper: 'terraces', step: 'request2' } },
   { id: 'white-quartz', type: 'sand', name: 'White quartz gravel', textures: groundTextures('white-quartz', 5), scale: 2, edge: 'soft', mapColour: '#e6e2da', cost: { item: 'stone', per: 4 }, unlock: { restore: 'downtown' } },
 ];
 

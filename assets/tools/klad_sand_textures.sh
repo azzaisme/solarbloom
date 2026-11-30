@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # #917: paints the sand and gravel ground styles with klad (strokes and fills from klad_sand_textures.py) and
 # checks each look for seams. Writes assets/raw/textures/ground/<style>/<look>.png with its .klad bundle beside it,
-# and for the styles with clear relief <look>-height.png (128 px, the same marks in grey: high stones, low gaps).
+# and for the styles with clear relief <look>-height.png (128 px, the same marks in grey: high stones, low gaps) with
+# <look>-normal.png made from it by klad_height_to_normal.py.
 # Usage: bash assets/tools/klad_sand_textures.sh [style ...]   (all of them by default)
 # Heavy (klad renders): run it through ~/.solarbloom/heavy.sh. KLAD picks the binary.
 set -euo pipefail
@@ -39,6 +40,8 @@ for style in $styles; do
       "$KLAD" render "$hb" --region 384,384,256,256 --scale 0.5 -o "$tmp/half.png" >/dev/null
       rm -rf "$hb/.cache"
       python "$here/klad_tile_check.py" "$root/$style/$look-height.png" "$tmp/half.png" "$tmp/repeat-$style-$look-h.png" || fail=1
+      # and the normal map the game reads, measured from it by the shared script (128 px for sand, #922's plan)
+      python "$here/klad_height_to_normal.py" "$root/$style/$look-height.png" "$root/$style/$look-normal.png" 128 >/dev/null
     ;; esac
   done
 done

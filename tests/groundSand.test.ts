@@ -34,6 +34,22 @@ describe('sand and gravel styles', () => {
     }
   });
 
+  it('the styles with clear relief have a gentle normal map per look, made from a klad height map of the same marks', () => {
+    const bumpy = ['pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'red-scoria'];
+    expect(sand.filter((s) => s.normals?.length).map((s) => s.id)).toEqual(bumpy);
+    for (const s of sand.filter((x) => x.normals?.length)) {
+      expect(s.normals).toHaveLength(s.textures.length);
+      expect(s.bump, s.id).toBeUndefined(); // the default, gentle bump (owner: "not too much")
+      s.normals!.forEach((n, i) => {
+        expect(n).toBe(s.textures[i].replace(/\.png$/, '-normal.png'));
+        expect(pngSize(resolve(root, n)), n).toEqual([128, 128]);
+        const height = resolve(root, s.textures[i].replace(/\.png$/, '-height.png'));
+        expect(pngSize(height), `${s.id} height ${i}`).toEqual([128, 128]);
+        expect(existsSync(height.replace(/\.png$/, '.klad/doc.json')), `${s.id} height ${i} bundle`).toBe(true);
+      });
+    }
+  });
+
   it('no two side-by-side squares of a patch show the same look', () => {
     for (const s of sand)
       for (let x = -30; x < 30; x++)
