@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPES, groundStyle, groundTextures, isGroundStyle, stylesOfType, variantAt, type GroundStyle } from '../src/data/ground';
+import { BUMP_RANGE, DEFAULT_BUMP, DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPES, groundNormals, groundStyle, groundTextures, isGroundStyle, normalFor, stylesOfType, variantAt, type GroundStyle } from '../src/data/ground';
 
 const withTextures = (n: number, id = `test-${n}`): GroundStyle => ({ id, type: 'paving', name: 'Test', textures: groundTextures(id, n), scale: 2, edge: 'soft', mapColour: '#888888', unlock: { start: true } });
 
@@ -71,28 +71,36 @@ describe('variantAt: which texture a square shows', () => {
     }
   });
 
-  it('with five or more textures, no two side-by-side squares match', () => {
-    for (const n of [5, 6, 9]) {
-      const s = withTextures(n);
-      for (let x = -60; x < 60; x++) for (let z = -60; z < 60; z++) {
+  it('with three or more looks, a square never shares a look with any of its four edge neighbours (60 by 60)', () => {
+    const styles = [...[3, 4, 5, 6, 7, 9].map((n) => withTextures(n)), ...GROUND_STYLES.filter((s) => s.textures.length >= 3)];
+    for (const s of styles) {
+      let clashes = 0;
+      for (let x = -30; x < 30; x++) for (let z = -30; z < 30; z++) {
         const v = variantAt(s, x, z);
-        expect(v).not.toBe(variantAt(s, x + 1, z));
-        expect(v).not.toBe(variantAt(s, x, z + 1));
+        clashes += +(v === variantAt(s, x + 1, z)) + +(v === variantAt(s, x, z + 1));
       }
+      expect(clashes, `${s.id}: squares sharing a look with an edge neighbour`).toBe(0);
     }
   });
 
-  it('with three or four, side-by-side matches are rare', () => {
-    for (const n of [3, 4]) {
+  it('a straight one-wide run has no neighbour repeats and no short repeating pattern', () => {
+    for (const n of [3, 4, 6]) {
       const s = withTextures(n);
-      let same = 0;
-      let pairs = 0;
-      for (let x = -50; x < 50; x++) for (let z = -50; z < 50; z++) {
-        const v = variantAt(s, x, z);
-        same += +(v === variantAt(s, x + 1, z)) + +(v === variantAt(s, x, z + 1));
-        pairs += 2;
+      // runs along x and along z, at many places (a run crosses the walks' 12-square restarts)
+      for (let k = -20; k < 20; k += 3) {
+        for (const along of ['x', 'z'] as const) {
+          const run = [...Array(36)].map((_, i) => (along === 'x' ? variantAt(s, k * 5 + i, k) : variantAt(s, k, k * 5 + i)));
+          for (let i = 1; i < run.length; i++) expect(run[i]).not.toBe(run[i - 1]);
+          // not periodic with any period up to 6 (ABCABC… or ABAB… all the way along)
+          for (let p = 1; p <= 6; p++) expect(run.some((v, i) => i + p < run.length && v !== run[i + p]), `${n} looks, period ${p} along ${along} at ${k}`).toBe(true);
+        }
       }
-      expect(same / pairs).toBeLessThan(n === 3 ? 0.12 : 0.06);
+      // and a long run does not repeat itself: its 12-square stretches are nearly all different
+      for (const along of ['x', 'z'] as const) {
+        const at = (i: number) => (along === 'x' ? variantAt(s, i, 7) : variantAt(s, 7, i));
+        const stretches = new Set([...Array(30)].map((_, k) => [...Array(12)].map((_, i) => at(k * 12 + i - 200)).join('')));
+        expect(stretches.size, `${n} looks along ${along}`).toBeGreaterThan(25);
+      }
     }
   });
 
@@ -102,5 +110,29 @@ describe('variantAt: which texture a square shows', () => {
     let same = 0;
     for (let x = 0; x < 30; x++) for (let z = 0; z < 30; z++) same += +(variantAt(a, x, z) === variantAt(b, x, z));
     expect(same / 900).toBeLessThan(0.4);
+  });
+});
+
+describe('relief: normal maps and bump (#916)', () => {
+  it('groundNormals names the one normal map at its usual path, and every look uses it', () => {
+    expect(groundNormals('cobbles')).toEqual(['assets/raw/textures/ground/cobbles/normal.png']);
+    const s: GroundStyle = { ...withTextures(4, 'test-relief'), normals: groundNormals('test-relief') };
+    for (let n = 0; n < 4; n++) expect(normalFor(s, n)).toBe('assets/raw/textures/ground/test-relief/normal.png');
+  });
+
+  it('look n uses normals[n % length]; a style without normals is flat', () => {
+    const s: GroundStyle = { ...withTextures(4, 'test-two'), normals: ['a.png', 'b.png'] };
+    expect([0, 1, 2, 3].map((n) => normalFor(s, n))).toEqual(['a.png', 'b.png', 'a.png', 'b.png']);
+    expect(normalFor(withTextures(3), 0)).toBeUndefined();
+  });
+
+  it('every style with relief keeps bump in its range (unset: the usual)', () => {
+    expect(DEFAULT_BUMP).toBeGreaterThanOrEqual(BUMP_RANGE[0]);
+    expect(DEFAULT_BUMP).toBeLessThanOrEqual(BUMP_RANGE[1]);
+    for (const s of GROUND_STYLES) {
+      if (s.bump === undefined) continue;
+      expect(s.bump, s.id).toBeGreaterThanOrEqual(BUMP_RANGE[0]);
+      expect(s.bump, s.id).toBeLessThanOrEqual(BUMP_RANGE[1]);
+    }
   });
 });

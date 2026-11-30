@@ -2,12 +2,14 @@ import { GROUND } from '../core/GameState';
 import { CHUNK, generateTile } from '../core/Generation';
 import { chunkKey, type Chunk } from '../core/Grid';
 import { onJetty, regionPond } from '../core/OldCityLayout';
-import type { LaidKind, TileData } from '../core/types';
+import type { KeeperStep, LaidKind, TileData } from '../core/types';
 import { AREA_TYPES, type AreaType, type TileFeature } from '../data/city';
-import type { Unlock } from '../data/crafting';
-import { REGIONS } from '../data/oldcity';
+import { KEEPERS, REGIONS } from '../data/oldcity';
 import { DEFAULT_STYLE, GROUND_FEATURE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
 import type { Sim } from './Sim';
+
+/** A Keeper's story in order (data/ground keeper unlocks open at a step and stay open after it). */
+const KEEPER_ORDER: readonly KeeperStep[] = ['asleep', 'request1', 'request2', 'landmark', 'settled'];
 
 export const laidKey = (x: number, z: number) => `${x},${z}`;
 const parse = (k: string) => k.split(',').map(Number) as [number, number];
@@ -26,16 +28,20 @@ export const LAID_FEATURE: Record<LaidKind, TileFeature> = { ...GROUND_FEATURE, 
 /** Its name in the build menu and in tips: the style's name, or Road. */
 export const laidName = (what: Laid): string => (what === ROAD ? 'Road' : groundStyle(what).name);
 
+/** The keys old saves (before #915) kept, and the style each becomes. */
+const OLD_KEYS: Record<string, string> = { footpath: DEFAULT_STYLE.paving, grass: DEFAULT_STYLE.grass };
+
 /**
  * Old saves (before #915) kept `footpath`, `road` and `grass` lists. A footpath becomes the default paving and grass
- * the default lawn; roads stay. A style this build doesn't know (since removed) becomes the default paving.
+ * the default lawn; roads stay. Any other key stays as it is: a style this build doesn't know (a save from a newer
+ * build) keeps its squares and its id, and only draws as the default of its kind (data/ground groundStyle).
  */
 export function migrateLaidKey(key: string): Laid {
-  if (key === ROAD) return ROAD;
-  if (key === 'footpath') return DEFAULT_STYLE.paving;
-  if (key === 'grass') return DEFAULT_STYLE.grass;
-  return isGroundStyle(key) ? key : DEFAULT_STYLE.paving;
+  return OLD_KEYS[key] ?? key;
 }
+
+/** Which way a laid square's rows run (tilled soil, brick courses): along x (the default) or along z. */
+export type RowDir = 'x' | 'z';
 
 /** Ground a path, sand, soil or a road may be laid over: open, natural ground (what the seed made it). */
 const NATURAL = new Set<TileFeature>(['lawn', 'clay', 'litter', 'sand']);
@@ -43,12 +49,14 @@ const NATURAL = new Set<TileFeature>(['lawn', 'clay', 'litter', 'sand']);
 const GRASSABLE = new Set<TileFeature>(['paving', 'clay', 'litter', 'sand']);
 
 /**
- * #915 (#925 fills it): what laying ground costs. `short` says why a square can't be paid for (undefined: it can);
- * `pay` takes it when a square is laid, `refund` gives it back when one is lifted or laid over. Roads are free.
- * The default charges nothing.
+ * #915 (#925 fills it): what laying ground costs, square by square. `short` says why the square at x, z can't be paid
+ * for (undefined: it can); `replacing` is the style laid there now that laying would give back first (undefined when
+ * the square is bare, a road, or one that was never paid for), so a swap is checked against what it costs net. `pay`
+ * takes it when a square is laid, `refund` gives it back when one is lifted or laid over. Roads, squares never paid
+ * for (`state.laidFree`) and styles this build doesn't know are never refunded. The default charges nothing.
  */
 export interface LaidCost {
-  short(style: GroundStyle, x: number, z: number): string | undefined;
+  short(style: GroundStyle, x: number, z: number, replacing?: GroundStyle): string | undefined;
   pay(style: GroundStyle, x: number, z: number): void;
   refund(style: GroundStyle, x: number, z: number): void;
 }
@@ -78,11 +86,26 @@ export class LaidPaths {
   version = 0;
   /** #925: what laying costs (free until then) */
   cost: LaidCost = FREE_LAYING;
+  /** squares whose rows run along z (state.laidDir) */
+  private turned = new Set<string>();
+  /** squares never paid for (state.laidFree) */
+  private free = new Set<string>();
 
   constructor(private sim: Sim) {
     const saved = sim.state.laid;
+    for (const k of sim.state.laidDir ?? []) this.turned.add(k);
+    for (const k of sim.state.laidFree ?? []) this.free.add(k);
     if (saved) {
-      for (const key of Object.keys(saved)) for (const k of saved[key] ?? []) this.index(k, migrateLaidKey(key));
+      for (const key of Object.keys(saved))
+        for (const k of saved[key] ?? []) {
+          this.index(k, migrateLaidKey(key));
+          if (key in OLD_KEYS) this.free.add(k); // laid before laying cost anything: never paid for
+        }
+    }
+    // keep only what is laid (a hand-edited save could list others)
+    for (const k of [...this.turned]) if (!this.at.has(k)) this.turned.delete(k);
+    for (const k of [...this.free]) if (!this.at.has(k)) this.free.delete(k);
+    if (saved || this.turned.size || this.free.size) {
       this.write(); // an old save's lists are rewritten in the new form at once
       this.version = 0;
     }
@@ -141,7 +164,35 @@ export class LaidPaths {
     for (const key of [...lists.keys()].sort()) out[key] = lists.get(key)!.sort();
     if (lists.size) s.laid = out;
     else delete s.laid;
+    if (this.turned.size) s.laidDir = [...this.turned].sort();
+    else delete s.laidDir;
+    if (this.free.size) s.laidFree = [...this.free].sort();
+    else delete s.laidFree;
     this.version++;
+  }
+
+  /** Which way the rows of a laid square run: 'z' where it was laid turned, else 'x' (also on bare ground). */
+  dirAt(x: number, z: number): RowDir {
+    return this.turned.has(laidKey(x, z)) ? 'z' : 'x';
+  }
+
+  /** Was this laid square never paid for (an old save's footpath or grass)? */
+  isFree(x: number, z: number): boolean {
+    return this.free.has(laidKey(x, z));
+  }
+
+  /** The style whose cost lifting this square gives back (none for a road, a free square or an unknown style). */
+  private refundable(k: string, was: Laid | undefined): GroundStyle | undefined {
+    return was && was !== ROAD && !this.free.has(k) && isGroundStyle(was) ? groundStyle(was) : undefined;
+  }
+
+  /** A square stops being what it was: its refund, its row direction, its free mark, and soil's crop (#918). */
+  private clear(k: string, was: Laid, x: number, z: number, next: Laid | undefined) {
+    const back = this.refundable(k, was);
+    if (back) this.cost.refund(back, x, z);
+    this.free.delete(k);
+    this.turned.delete(k);
+    if (laidKindOf(was) === 'soil' && (!next || laidKindOf(next) !== 'soil')) this.sim.bus.emit('ground.soilGone', { x, z });
   }
 
   /** What kind is laid on a ground square (its style's type, or a road). */
@@ -161,10 +212,13 @@ export class LaidPaths {
     return this.at.get(laidKey(x, z));
   }
 
-  /** #925: how many squares of these styles are laid (GroundCost counts what is laid at one cost). */
-  countStyles(ids: ReadonlySet<string>): number {
+  /**
+   * #925: how many squares of these styles are laid (GroundCost counts what is laid at one cost); with `paidOnly`,
+   * leaving out the squares never paid for (state.laidFree).
+   */
+  countStyles(ids: ReadonlySet<string>, paidOnly = false): number {
     let n = 0;
-    for (const v of this.at.values()) if (ids.has(v)) n++;
+    for (const [k, v] of this.at) if (ids.has(v) && !(paidOnly && this.free.has(k))) n++;
     return n;
   }
 
@@ -190,7 +244,14 @@ export class LaidPaths {
     const u = groundStyle(what).unlock;
     if ('start' in u) return true;
     if ('restore' in u) return this.sim.state.areas[u.restore]?.fog === 'cleared' || (this.sim.areas.clearedByType()[u.restore] ?? 0) > 0;
-    return this.sim.crafting.unlocked(craftUnlock(u));
+    if ('keeper' in u) {
+      // read live, so a style opens the moment its Keeper reaches the step (the menu builds its list as it opens)
+      const k = KEEPERS.find((q) => q.region === u.keeper);
+      if (!k) return false;
+      if (u.step === 'friend') return this.sim.keepers.isFriend(k.id);
+      return KEEPER_ORDER.indexOf(this.sim.keepers.step(k.id)) >= KEEPER_ORDER.indexOf(u.step);
+    }
+    return this.sim.crafting.unlocked({ house: u.house });
   }
 
   /** How a locked style is got, in plain words ("Restore a market", "Wake Tock in Clock Plaza"); '' when open. */
@@ -204,12 +265,23 @@ export class LaidPaths {
       return `Restore ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
     }
     if ('start' in u) return '';
-    return this.sim.crafting.unlockLabel(craftUnlock(u)).replace('🔒 ', '');
+    if ('keeper' in u) {
+      const k = KEEPERS.find((q) => q.region === u.keeper);
+      const r = REGIONS.find((q) => q.id === u.keeper);
+      const name = k?.name ?? 'the Keeper';
+      if (u.step === 'request1') return `Wake ${name} in ${r?.name ?? 'its home'}`;
+      if (u.step === 'request2') return `Bring ${name} what it asks for`;
+      if (u.step === 'landmark') return `Turn ${r?.patch.name.replace(/^The /, 'the ') ?? 'its patch'} green for ${name}`;
+      if (u.step === 'settled') return `Wake the ${r?.landmark.name.replace(/^The /, '') ?? 'landmark'} with ${name}`;
+      return `Become friends with ${name}`;
+    }
+    return this.sim.crafting.unlockLabel({ house: u.house }).replace('🔒 ', '');
   }
 
   /** Why this can't be laid here (undefined: it can). */
   layProblem(what: Laid, roofId: string, x: number, z: number): string | undefined {
     const s = this.sim;
+    if (what !== ROAD && !isGroundStyle(what)) return 'That can’t be laid'; // (an unknown id never falls back to paving here)
     const kind = laidKindOf(what);
     const green = kind === 'grass';
     if (roofId !== GROUND) return 'Only on the ground';
@@ -236,12 +308,15 @@ export class LaidPaths {
     if (regionPond(x, z, s.state.layers.find((l) => l.kind === 'ground')?.dryPonds)) return 'That’s a Keeper’s pond';
     if (s.areas.fog(s.areas.map.areaOfCell(x, z)) === 'hidden') return 'Not under the fog';
     if (t.occupantId) return 'Something stands here';
-    if (what !== ROAD) return this.cost.short(groundStyle(what), x, z);
+    if (what !== ROAD) return this.cost.short(groundStyle(what), x, z, here ? this.refundable(laidKey(x, z), here) : undefined);
     return undefined;
   }
 
-  /** Lays one square. Laying another style (or a road) over a laid path swaps it, and the old one is refunded. */
-  lay(what: Laid, roofId: string, x: number, z: number): boolean {
+  /**
+   * Lays one square, its rows running along `dir` (a drag passes its axis, a fill the patch's longer side; 'x' when
+   * unsaid). Laying another style (or a road) over a laid path swaps it, and the old one is refunded.
+   */
+  lay(what: Laid, roofId: string, x: number, z: number, dir: RowDir = 'x'): boolean {
     const why = this.layProblem(what, roofId, x, z);
     if (why) {
       this.sim.bus.emit('action.failed', { reason: why });
@@ -252,9 +327,10 @@ export class LaidPaths {
     const was = this.at.get(k);
     if (was) {
       this.unindex(k);
-      if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
+      this.clear(k, was, x, z, what);
     }
     if (what !== ROAD) this.cost.pay(groundStyle(what), x, z);
+    if (dir === 'z') this.turned.add(k);
     this.index(k, what);
     this.stamp(t, what);
     this.write();
@@ -267,7 +343,7 @@ export class LaidPaths {
     const was = this.at.get(k);
     if (!was) return false;
     this.unindex(k);
-    if (was !== ROAD) this.cost.refund(groundStyle(was), x, z);
+    this.clear(k, was, x, z, undefined);
     const t = this.sim.grid.peek(GROUND, x, z);
     if (t) {
       const layer = this.sim.grid.layer(GROUND)!;
@@ -278,11 +354,4 @@ export class LaidPaths {
     this.write();
     return true;
   }
-}
-
-/** A style's unlock as the crafting table reads it (a Keeper by region, a house level, a gift). */
-function craftUnlock(u: Exclude<GroundStyle['unlock'], { start: true } | { restore: string }>): Unlock {
-  if ('house' in u) return { house: u.house };
-  if ('keeper' in u) return { keeper: u.keeper as never };
-  return { gift: u.gift };
 }

@@ -15,9 +15,9 @@ import type { Sim } from './Sim';
  * up each time: laying pays 1 only when the total passes a multiple of `per`, and lifting gives 1 back when it drops
  * below one. Refunds come out exact and can't be gamed. `cost(item, per, before, after)` is that rule.
  *
- * Old saves: squares laid before laying cost anything stay, at no charge. The first time such a save loads, the totals
- * then laid are kept as `state.groundFree` and left out of the count; lifting one of them lowers that free allowance
- * (it never comes back), so relaying it costs as normal and lifting never gives back more than was paid.
+ * Old saves: squares laid before laying cost anything stay, at no charge. #915 keeps them in `state.laidFree`; they
+ * are left out of the count (`countStyles(ids, true)`) and LaidPaths never asks for a refund on them, so lifting
+ * never gives back more than was paid and relaying one costs as normal.
  *
  * Laying takes from the backpack first, then supply crates close by, then the store when near a way into it (the same
  * as building, Inventory.pay). Lifting gives back to the backpack, anything over a stack to the store.
@@ -92,13 +92,18 @@ export class GroundCost implements LaidCost {
 
   // ───────────── #915's hook (LaidPaths calls these, a square at a time) ─────────────
 
-  /** Why a square of this style can't be paid for here (undefined: it can). Laying over a square at the same cost is a swap: nothing to pay. */
-  short(style: GroundStyle, x: number, z: number): string | undefined {
+  /**
+   * Why a square of this style can't be paid for here (undefined: it can). `replacing` is the style laying over the
+   * square gives back first: one at the same cost nets out, so it always passes, even with nothing on hand.
+   */
+  short(style: GroundStyle, _x: number, _z: number, replacing?: GroundStyle): string | undefined {
     const c = style.cost;
     if (!c || c.per <= 0) return undefined;
-    const here = this.sim.paths.laidAt(x, z);
-    if (here && STYLES_AT.get(keyOf(c))?.has(here)) return undefined;
-    return this.affordable(c, this.laidAt(c), 1) < 1 ? this.shortText(c.item) : undefined;
+    const r = replacing?.cost;
+    const n = this.laidAt(c);
+    // the swap's refund comes first: one square fewer at its cost
+    const before = r && keyOf(r) === keyOf(c) ? n - 1 : n;
+    return this.affordable(c, before, 1) < 1 ? this.shortText(c.item) : undefined;
   }
 
   /** A square of this style is being laid (it isn't counted yet). */
@@ -126,10 +131,10 @@ export class GroundCost implements LaidCost {
     return c && c.per > 0 ? c : undefined;
   }
 
-  /** Squares laid now at this cost (every style that shares it). */
+  /** Squares laid now and paid for at this cost (every style that shares it; an old save's free squares left out). */
   laidAt(c: LayCost): number {
     const ids = STYLES_AT.get(keyOf(c));
-    return ids ? this.sim.paths.countStyles(ids) : 0;
+    return ids ? this.sim.paths.countStyles(ids, true) : 0;
   }
 
   /** The most new squares of a style that can be paid for here (Infinity when it's free). */
@@ -149,46 +154,6 @@ export class GroundCost implements LaidCost {
     return this.sim.build.missingLabelFor(item);
   }
 
-  /** What is laid now by the item it costs (for an old save's free allowance). */
-  totals(): Partial<Record<ItemId, number>> {
-    const out: Partial<Record<ItemId, number>> = {};
-    for (const ids of STYLES_AT.values()) {
-      const c = groundStyle([...ids][0]).cost!;
-      out[c.item] = (out[c.item] ?? 0) + this.sim.paths.countStyles(ids);
-    }
-    return out;
-  }
-
-  /** Old-save squares of an item still counted free (see the class note). */
-  free(item: ItemId): number {
-    return this.sim.state.groundFree?.[item] ?? 0;
-  }
-
-  /**
-   * Once per save: an old save (one laid before laying cost anything) keeps what it had laid free. `totals` are the
-   * squares laid now, by the item their style costs. A new game, or a save that has already been through this,
-   * changes nothing.
-   */
-  adoptOldSave(totals: Partial<Record<ItemId, number>>) {
-    const s = this.sim.state;
-    if (s.groundFree) return;
-    const out: Partial<Record<ItemId, number>> = {};
-    for (const [k, n] of Object.entries(totals) as [ItemId, number][]) if (n > 0) out[k] = n;
-    s.groundFree = out;
-  }
-
-  /** The squares of a total that count toward paying (the old save's free ones left out). */
-  private counted(item: ItemId, total: number): number {
-    return Math.max(0, total - this.free(item));
-  }
-
-  /** Lifting below the free allowance uses it up: those squares were lifted, and relaying them costs as normal. */
-  private shrinkFree(item: ItemId, total: number) {
-    const f = this.sim.state.groundFree;
-    if (!f?.[item] || total >= f[item]!) return;
-    if (total > 0) f[item] = total;
-    else delete f[item];
-  }
 
   /** Items on hand here for laying (backpack, crates close by, the store when near it). */
   available(c: LayCost | undefined, at: BotAt | undefined = this.sim.bot): number {
@@ -198,13 +163,13 @@ export class GroundCost implements LaidCost {
   /** Items to pay (+) or give back (−) when the total laid at this cost goes from `before` to `after`. */
   change(c: LayCost | undefined, before: number, after: number): number {
     if (!c || c.per <= 0) return 0;
-    return cost(c.item, c.per, this.counted(c.item, before), this.counted(c.item, after));
+    return cost(c.item, c.per, before, after);
   }
 
   /** The most new squares, up to `want`, that can be paid for here on top of `total` laid. A drag stops there. */
   affordable(c: LayCost | undefined, total: number, want: number, at: BotAt | undefined = this.sim.bot): number {
     if (!c || c.per <= 0) return want;
-    return squaresFor(c.per, this.counted(c.item, total), this.available(c, at), want);
+    return squaresFor(c.per, total, this.available(c, at), want);
   }
 
   /**
@@ -221,7 +186,6 @@ export class GroundCost implements LaidCost {
       this.sim.inventory.refund({ [c.item]: -d });
       this.sim.bus.emit('ground.refunded', { item: c.item, units: -d, squares: before - after });
     }
-    if (after < before) this.shrinkFree(c.item, after);
     return true;
   }
 

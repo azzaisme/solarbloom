@@ -104,6 +104,8 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-row.on .bm-ric { background: var(--key-bg); }
 #buildMenu .bm-ric .icon, #buildMenu .bm-ric svg { width: 24px; height: 24px; display: block; }
 #buildMenu .bm-rnm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* a group or kind of ground with a long name ("Sand and gravel") wraps onto a second line rather than being cut off */
+#buildMenu .bm-groups .bm-rnm { white-space: normal; line-height: 1.15; }
 #buildMenu .bm-arrow { font-size: 24px; font-weight: 900; color: var(--ink-3); }
 #buildMenu .bm-row.on .bm-arrow { color: var(--leaf-ink); }
 /* New: a piece a gift brought, until it is first placed (and the kind and group it is in) */
@@ -186,3 +188,5 @@ body.paused #buildbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
 /* #915: a ground style's thumbnail (its first texture over its map colour) */
 #buildMenu .bm-thumb { display: block; width: 48px; height: 48px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }
 #buildMenu .bm-ric .bm-thumb { width: 36px; height: 36px; border-radius: 50%; }
+/* the ground style in hand shows its swatch in the build dock too */
+#buildbar .bslot .si .bm-thumb { display: block; width: 30px; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.18); }

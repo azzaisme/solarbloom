@@ -230,9 +230,8 @@ export class Sim {
     this.inventory = new Inventory(this);
     this.groundCost = new GroundCost(this);
     this.paths = new LaidPaths(this);
-    // #925: laying costs (#915's hook); an old save's squares, laid when they were free, stay free
+    // #925: laying costs (#915's hook; an old save's squares, laid when they were free, stay free: state.laidFree)
     this.paths.cost = this.groundCost;
-    this.groundCost.adoptOldSave(this.groundCost.totals());
     this.charge = new ChargeSystem(this);
     this.pulseLoad = new PulseLoad(this);
     this.rest = new RestSystem(this);

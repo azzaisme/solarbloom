@@ -117,43 +117,6 @@ describe('#925: lifting gives the material back', () => {
   });
 });
 
-describe('#925: old saves', () => {
-  it('squares already laid stay, at no charge, and lift for nothing back', () => {
-    const state = createInitialState(7);
-    state.laid = { footpath: ['10,10', '11,10', '12,10', '13,10', '14,10', '15,10'] };
-    const sim = new Sim(saver.deserialize(saver.serialize(state))!);
-    expect(sim.paths.count()).toBe(6);
-    sim.groundCost.adoptOldSave({ stone: 6 });
-    expect(sim.groundCost.free('stone')).toBe(6);
-    // laying two more on top: only the two count
-    sim.inventory.add('stone', 1);
-    expect(sim.groundCost.settle(STONE, 6, 8, away)).toBe(true);
-    expect(sim.inventory.count('stone')).toBe(0);
-    // lifting the two paid for gives the Stone back; lifting the old ones gives nothing
-    sim.groundCost.settle(STONE, 8, 6, away);
-    expect(sim.inventory.count('stone')).toBe(1);
-    sim.groundCost.settle(STONE, 6, 2, away);
-    expect(sim.inventory.count('stone')).toBe(1);
-    expect(sim.groundCost.free('stone')).toBe(2);
-    // relaying a lifted old square costs as normal
-    sim.groundCost.settle(STONE, 2, 3, away);
-    expect(sim.inventory.count('stone')).toBe(0);
-  });
-
-  it('the free allowance is kept once, saves and loads, and a new game has none', () => {
-    const sim = fresh();
-    sim.groundCost.adoptOldSave({});
-    expect(sim.state.groundFree).toEqual({});
-    sim.groundCost.adoptOldSave({ stone: 40 }); // already adopted: nothing changes
-    expect(sim.groundCost.free('stone')).toBe(0);
-    const old = fresh();
-    delete old.state.groundFree; // as a save from before #925
-    old.groundCost.adoptOldSave({ stone: 12 });
-    const back = new Sim(saver.deserialize(saver.serialize(old.state))!);
-    expect(back.groundCost.free('stone')).toBe(12);
-  });
-});
-
 const SLABS = DEFAULT_STYLE.paving;
 const GRAVEL = DEFAULT_STYLE.sand;
 const SOIL = DEFAULT_STYLE.soil;
@@ -211,28 +174,39 @@ describe('#925: laying and lifting ground in the game', () => {
     expect(sim.inventory.count('stone')).toBe(0);
   });
 
-  it('an old save: its footpaths load and stay, at no charge, and lifting them gives nothing back', () => {
+  it('an old save: its footpaths load and stay, at no charge; lifting them gives nothing back, and laying more costs as normal', () => {
     const { sim: maker, lawn } = parkLawn();
     const keys = lawn.slice(0, 6).map((t) => `${t.x},${t.z}`).sort();
     const state = maker.state;
-    state.laid = { footpath: keys };
-    delete state.groundFree; // as a save from before #925
+    state.laid = { footpath: keys }; // as a save from before #915 and #925
+    delete state.laidFree;
     const sim = new Sim(saver.deserialize(saver.serialize(state))!);
     sim.bot = away;
-    expect(sim.paths.count('paving')).toBe(6); // (#915 reads an old footpath list as the default slabs)
-    expect(sim.groundCost.free('stone')).toBe(6);
-    expect(sim.inventory.count('stone')).toBe(0);
-    // lifting one of the old squares gives nothing; relaying it costs as normal
+    expect(sim.paths.count('paving')).toBe(6); // (#915 reads an old footpath list as the default slabs, never paid for)
+    expect(sim.state.laidFree).toEqual(keys);
+    expect(sim.groundCost.laidAt(LAY_COST.stone)).toBe(0); // none of them counts toward what is paid
+    // a new square costs as if nothing were laid: 1 Stone pays for it and the next three
+    sim.inventory.add('stone', 1);
+    expect(sim.groundCost.affordableStyle(SLABS)).toBe(4);
+    // lifting an old square gives nothing; relaying it is a new square like any other
     const [x, z] = keys[0].split(',').map(Number);
     expect(sim.paths.lift(x, z)).toBe(true);
-    expect(sim.inventory.count('stone')).toBe(0);
-    expect(sim.paths.lay(SLABS, GROUND, x, z)).toBe(false);
-    sim.inventory.add('stone', 1);
+    expect(sim.inventory.count('stone')).toBe(1);
     expect(sim.paths.lay(SLABS, GROUND, x, z)).toBe(true);
     expect(sim.inventory.count('stone')).toBe(0);
-    // it loads again the same: the free allowance is kept once, not taken again
+    // laying over an old square (gravel on old slabs) gives nothing back for it, and is paid within the same Stone
+    const [x2, z2] = keys[1].split(',').map(Number);
+    expect(sim.paths.lay(GRAVEL, GROUND, x2, z2)).toBe(true);
+    expect([sim.inventory.count('stone'), sim.groundCost.laidAt(LAY_COST.stone)]).toEqual([0, 2]);
+    // lifting the two paid squares gives the 1 Stone back; the four old ones still give nothing
+    sim.paths.lift(x, z);
+    sim.paths.lift(x2, z2);
+    expect(sim.inventory.count('stone')).toBe(1);
+    for (const k of keys.slice(2)) sim.paths.lift(...(k.split(',').map(Number) as [number, number]));
+    expect(sim.inventory.count('stone')).toBe(1);
+    // it loads again the same: what is still free stays free
     const again = new Sim(saver.deserialize(saver.serialize(sim.state))!);
-    expect(again.groundCost.free('stone')).toBe(5);
+    expect(again.state.laidFree ?? []).toEqual([]);
   });
 
   it('styles at the same cost share one total; a swap at the same cost is free, a swap to another refunds one and pays the other', () => {
@@ -262,8 +236,8 @@ describe('#925: laying and lifting ground in the game', () => {
     expect(sim.inventory.count('stone')).toBe(1);
   });
 
-  it('a new game has no free allowance', () => {
+  it('a new game has no free squares', () => {
     const sim = fresh();
-    expect(sim.state.groundFree).toEqual({});
+    expect(sim.state.laidFree ?? []).toEqual([]);
   });
 });

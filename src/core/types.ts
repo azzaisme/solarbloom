@@ -397,8 +397,6 @@ export type MaterialId = 'scrap' | 'seeds' | 'copper' | 'timber' | 'glass' | 'cl
   | 'apple' | 'pear' | 'peach' | 'lemon'
   // E23.8.3.2: from the mainland's industrial ruins only
   | 'steel'
-  // #925: dug from spots that never run out, and spent laying ground (data/salvage DIG)
-  | 'stone' | 'sand'
   // #874: meals cooked at the kitchen's stove (data/cooking MEAL_IDS)
   | 'soup' | 'salad' | 'cornBake' | 'pie';
 /** E23.6.1 (#390): components made at the crafting table (data in src/data/crafting.ts). */
@@ -638,10 +636,17 @@ export interface GameState {
    */
   laid?: Record<string, string[]>;
   /**
-   * #925: squares laid before laying cost anything (an old save), by the item their style costs: they stay free and
-   * are left out of the count (gameplay/GroundCost). Set once, the first time such a save loads ({} for a new game).
+   * #915 (#918): laid squares whose rows run along z (sorted `x,z`). Every other laid square runs along x, so only the
+   * turned ones are kept. Optional, so no save version change.
    */
-  groundFree?: Partial<Record<ItemId, number>>;
+  laidDir?: string[];
+  /**
+   * #915 (#925): laid squares that were never paid for (sorted `x,z`): an old save's footpaths and grass, from before
+   * laying cost anything. Lifting or laying over one gives nothing back. Optional, so no save version change.
+   */
+  laidFree?: string[];
+  /** #915: ground styles opened in this garden and not laid yet, marked New in the build menu (style ids). */
+  groundNew?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**
