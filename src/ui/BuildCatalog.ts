@@ -1,4 +1,4 @@
-import type { BuildableType, ItemId, LaidKind } from '../core/types';
+import type { BuildableType, ItemId } from '../core/types';
 import { DECOR_OPTION, DECOR_OPTIONS, decorSet, type DecorSet } from '../data/cozy';
 import type { Unlock } from '../data/crafting';
 import { BUILDABLE, MACHINES } from '../data/machines';
@@ -6,9 +6,12 @@ import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
-import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
+import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, groundStyle, isGroundStyle, type GroundType } from '../data/ground';
+import { itemDef } from '../data/items';
+import { ROAD } from '../gameplay/LaidPaths';
+import { groundThumb } from './GroundThumbs';
 import type { Sim } from '../gameplay/Sim';
-import type { Tool } from './Hud';
+import { groundTool, type Tool } from './Hud';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
 
@@ -31,7 +34,7 @@ export const BUILD_TABS: readonly { id: BuildTabId; label: string; icon: IconNam
 ];
 
 /** E23.11: the build bar's default buttons 1–9 (the build board's row; the build menu pins others). */
-export const HOTBAR_DEFAULT: readonly string[] = ['solar', 'battery', 'relay', 'planter', 'compostBin', 'pump', 'pipe', 'footpath', ''];
+export const HOTBAR_DEFAULT: readonly string[] = ['solar', 'battery', 'relay', 'planter', 'compostBin', 'pump', 'pipe', `ground:${DEFAULT_STYLE.paving}`, ''];
 
 /** Which tab each machine sits under (and the pipe, which is laid from the Water tab). */
 export const BUILD_TAB: Record<BuildableType | 'pipe', BuildTabId> = {
@@ -153,6 +156,8 @@ export interface BuildItem {
   affordable: boolean;
   /** #847: a decoration's set (made for a room, or for the garden) */
   set?: DecorSet;
+  /** #915: ground's place in the Ground tab: its type, then its group within the type (none: straight under the type) */
+  ground?: { type: GroundType; group?: string };
 }
 
 /** #847: the heading over each set of decorations in the build menu. */
@@ -234,26 +239,69 @@ function wireItem(sim: Sim): BuildItem {
   };
 }
 
-const LAID_LINE: Record<LaidKind, string> = {
-  footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
-  road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+/** #915: one plain line for each type of ground (the menu's detail pane). */
+const GROUND_LINE: Record<GroundType, string> = {
+  paving: 'Paving for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+  sand: 'Sand or gravel underfoot. Hold and drag to lay a whole run at once, or turn Fill on to cover a patch.',
+  soil: 'Dark farm soil, dug and ready. Hold and drag for a row, or turn Fill on to lay a whole bed.',
   grass: 'Turn paving and bare ground into lawn: a market floor, a plaza, a walk. Hold and drag for a strip, or turn Fill on to green a whole patch. Then pulse it to bring it to life.',
 };
+const ROAD_LINE = 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.';
 
-/** A footpath, a road or grass: the ground itself, free to lay and to lift, there from the first time Bloombot builds. */
-function laidItem(kind: LaidKind): BuildItem {
+/** What laying a square costs, as a kind line ("1 Stone for 4 squares · hold and drag for a run"). */
+function groundKind(cost: { item: ItemId; per: number } | undefined): string {
+  if (!cost) return 'Free to lay · hold and drag for a run';
+  const name = itemDef(cost.item).name;
+  return `${cost.per === 1 ? `1 ${name} a square` : `1 ${name} for ${cost.per} squares`} · given back when lifted`;
+}
+
+/**
+ * #915: a ground style from the catalogue (data/ground): its thumbnail, its type and group in the Ground tab, and
+ * what laying it costs (#925). A locked style shows, saying how it is got.
+ */
+function groundItem(sim: Sim, id: string): BuildItem {
+  const s = groundStyle(id);
+  const locked = !sim.paths.isOpen(id);
+  const cost = s.cost ? costOf(sim, { [s.cost.item]: 1 }) : [];
   return {
-    tool: kind,
+    tool: groundTool(id),
     tab: 'paths',
-    name: LAID_NAME[kind],
-    short: kind === 'footpath' ? 'Path' : LAID_NAME[kind],
-    icon: kind === 'footpath' ? ICONS.footpath : kind === 'grass' ? ICONS.sprout : ICONS.road,
+    name: s.name,
+    short: s.name,
+    icon: groundThumb(s),
+    kind: groundKind(s.cost),
+    line: GROUND_LINE[s.type],
+    locked,
+    lockText: locked ? sim.paths.lockText(id) : undefined,
+    cost,
+    affordable: !locked && cost.every((c) => c.have >= c.need),
+    ground: { type: s.type, group: s.group },
+  };
+}
+
+/** A road: free, there from the start, listed with paving. */
+function roadItem(): BuildItem {
+  return {
+    tool: ROAD,
+    tab: 'paths',
+    name: 'Road',
+    short: 'Road',
+    icon: ICONS.road,
     kind: 'Free to lay · hold and drag for a run',
-    line: LAID_LINE[kind],
+    line: ROAD_LINE,
     locked: false,
     cost: [],
     affordable: true,
+    ground: { type: 'paving', group: 'Roads' },
   };
+}
+
+/** #915: the Ground tab's first level: each type of ground, with how many of its styles Bloombot has. */
+export function groundTypes(items: readonly BuildItem[]): { type: GroundType; name: string; open: number; total: number }[] {
+  return (Object.keys(GROUND_TYPE_NAME) as GroundType[]).map((type) => {
+    const of = items.filter((i) => i.ground?.type === type);
+    return { type, name: GROUND_TYPE_NAME[type], open: of.filter((i) => !i.locked).length, total: of.length };
+  });
 }
 
 /** A decoration: open ones are free to place; one the table can make shows as locked with that; finds stay hidden. */
@@ -295,7 +343,8 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
     if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
-  for (const k of LAID_KINDS) out.push(laidItem(k));
+  for (const s of GROUND_STYLES) out.push(groundItem(sim, s.id));
+  out.push(roadItem());
   for (const o of DECOR_OPTIONS) {
     const it = decorItem(sim, o.id);
     if (it) out.push(it);
@@ -311,7 +360,8 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
   if (tool === 'wire') return wireItem(sim);
-  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
+  if (tool === ROAD) return roadItem();
+  if (tool.startsWith('ground:')) return isGroundStyle(tool.slice(7)) ? groundItem(sim, tool.slice(7)) : undefined;
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);
   return undefined;
