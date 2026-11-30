@@ -74,7 +74,7 @@ describe('sand and gravel styles', () => {
   it('unlocks through play: the beach gives shell sand, and every unlock names a real place, house level or Keeper step', () => {
     expect(sand.find((s) => s.id === 'shell-sand')!.unlock).toEqual({ restore: 'beach' });
     const areaTypes = ['park', 'street', 'plaza', 'market', 'reservoir', 'grove', 'rooftops', 'beach', 'downtown'];
-    const regions = REGIONS.map((r) => r.id);
+    const regions: string[] = REGIONS.map((r) => r.id);
     for (const s of sand) {
       const u = s.unlock;
       if ('restore' in u) expect(areaTypes, s.id).toContain(u.restore);
