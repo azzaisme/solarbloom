@@ -24,7 +24,7 @@ const QUICK = [
   // #915: ground styles you lay, as data
   'ground',
   // #919: lawn without the grid
-  'lawn-grid',
+  'lawn-grid', 'grass-styles',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world

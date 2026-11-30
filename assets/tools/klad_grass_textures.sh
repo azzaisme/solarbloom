@@ -27,6 +27,8 @@ for style in $styles; do
     rm -rf "$b/.cache"
     python "$here/klad_tile_check.py" "$root/$style/$look.png" "$tmp/half.png" "$tmp/repeat-$style-$look.png" || fail=1
   done
+  # the looks' average colour (mean.json): the game divides it out, so laid grass keeps the lawn's tone
+  python "$here/klad_grass_mean.py" "$root/$style"
   # relief: a height map with the same marks, seam-checked, then the normal map (128 px) through the shared filter
   if grep -qw "$style" <(python "$here/klad_grass_textures.py" --relief | tr -d '\r'); then
     b="$root/$style/height.klad"

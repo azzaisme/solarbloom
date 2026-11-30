@@ -7,6 +7,8 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { DEFAULT_STYLE, GROUND_FEATURE, stylesOfType } from '../src/data/ground';
 import { Sim } from '../src/gameplay/Sim';
 import { bannedIn } from '../src/ui/words';
+import { addGrassTop, emptyGrassTopGeo, grassCells, grassMean, laidGrassStyle } from '../src/rendering/GrassTop';
+import type { TileData } from '../src/core/types';
 
 const grass = stylesOfType('grass');
 
@@ -57,5 +59,39 @@ describe('grass styles (#919)', () => {
     }
     expect(sim.paths.lay(DEFAULT_STYLE.grass, GROUND, t.x, t.z)).toBeTruthy();
     expect([t.feature, t.laid, t.laidStyle]).toEqual([GROUND_FEATURE.grass, 'grass', DEFAULT_STYLE.grass]);
+  });
+});
+
+describe('painted grass over laid lawn (#919)', () => {
+  const style = grass.find((s) => s.id === 'clover-lawn')!;
+  const sq = (x: number, z: number, o: Partial<TileData> = {}): TileData =>
+    ({ id: `g:${x},${z}`, roofId: 'g', x, z, ground: 'restored', pollution: 0, variant: 0, blocked: false, growthRemainingSec: 0, bloom: 2, feature: 'lawn', laid: 'grass', laidStyle: style.id, ...o }) as TileData;
+
+  it('only green laid grass in a painted style wears a painting (dead laid grass stays dead lawn)', () => {
+    expect(laidGrassStyle(sq(0, 0))?.id).toBe(style.id);
+    expect(laidGrassStyle(sq(0, 0, { ground: 'polluted', pollution: 60 }))).toBeUndefined();
+    expect(laidGrassStyle(sq(0, 0, { laid: undefined, laidStyle: undefined }))).toBeUndefined();
+    expect(laidGrassStyle(sq(0, 0, { laid: 'paving', laidStyle: DEFAULT_STYLE.paving }))).toBeUndefined();
+  });
+
+  it("is laid through the ground surface in the turf's colours over the painting's average, over the turf", () => {
+    const tiles = new Map<string, TileData>();
+    for (let x = 0; x < 3; x++) for (let z = 0; z < 3; z++) tiles.set(`${x},${z}`, sq(x, z));
+    const cells = grassCells((x, z) => tiles.get(`${x},${z}`));
+    expect(cells.style(1, 1)?.id).toBe(style.id);
+    const g = emptyGrassTopGeo();
+    addGrassTop(g, style, tiles.get('1,1')!, 0.1, cells, () => [0.2, 0.4, 0.1]);
+    const verts = g.geo.pos.length / 3;
+    expect(verts).toBeGreaterThanOrEqual(5);
+    expect(g.tint.length).toBe(verts * 3);
+    for (let i = 1; i < g.geo.pos.length; i += 3) expect(g.geo.pos[i]).toBe(0.1);
+    // the painting's own average is divided out: a mid-grey painting under the same turf gives the turf's tone
+    const mean = grassMean(style.id);
+    expect(mean.every((v) => v > 0 && v < 1)).toBe(true);
+    expect(g.tint[1]).toBeCloseTo(0.4 / mean[1], 5);
+  });
+
+  it('every painted grass style has its average measured (mean.json)', () => {
+    for (const s of grass) expect(grassMean(s.id), s.id).not.toEqual([1, 1, 1]);
   });
 });

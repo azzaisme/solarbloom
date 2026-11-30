@@ -15,6 +15,7 @@ import { flowerAt, grassTone, lawnDrift } from './Palette';
 import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
+import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
 import { edgeHeight, levelAt, levelY, rampAt } from '../core/Height';
@@ -576,6 +577,8 @@ interface ChunkView {
   water?: pc.Entity;
   /** painted ground (GroundTex): one mesh per texture over the chunk's dead sand and dead earth */
   gtex?: (pc.Entity | undefined)[];
+  /** #919: laid grass styles' paintings over their lawn (one mesh: they share the grass array) */
+  grass?: pc.Entity;
   /** near skyscrapers, each its own meshes so it can fade when it blocks the view */
   towers?: Tower[];
   modelVBs?: pc.VertexBuffer[];
@@ -952,6 +955,7 @@ export class ChunkRenderer {
     clearWaterDisturbers(`rocks:${v.key}`);
     clearWaterLife(`life:${v.key}`);
     v.gtex?.forEach((e) => e?.destroy());
+    v.grass?.destroy();
     for (const t of v.towers ?? []) for (const e of t.entities) e.destroy();
     v.trees?.destroy();
     v.fog?.destroy();
@@ -1901,6 +1905,7 @@ export class ChunkRenderer {
       }
     const pool: PoolGeo = { pos: [], col: [], idx: [], tr: [] };
     const gtex = GROUND_TEXTURES.map(emptyGroundTexGeo);
+    this.grassTops = emptyGrassTopGeo();
     for (const t of c.tiles) {
       if (!t) continue;
       // Hidden ground is grey; fogged ground is greyed unless restored.
@@ -1988,6 +1993,10 @@ export class ChunkRenderer {
     setWaterDisturbers(`rocks:${v.key}`, this.rocks);
     setWaterLife(`life:${v.key}`, this.life);
     v.gtex = GROUND_TEXTURES.map((name, i) => this.setMesh(v.gtex?.[i], `ground-${name}-${v.key}`, groundTexMesh(this.device, gtex[i]), groundTexMaterial(this.device, name), false));
+    // #919: laid grass styles' paintings over their lawn
+    const grassTop = grassTopMesh(this.device, this.grassTops);
+    if (grassTop) v.grass = this.setMesh(v.grass, `grass-${v.key}`, grassTop.mesh, grassTop.material, false);
+    else v.grass = void v.grass?.destroy();
     if (this.inPark && !v.far) {
       b.grey = fb.grey = 0;
       for (const p of PARK_LAYOUT.pergolas) this.pergola(b, fb, p, h + 0.08);
@@ -2089,6 +2098,17 @@ export class ChunkRenderer {
   }
 
   /** Far level of detail: one coloured slab per tile, with a bump for full bloom. */
+  /** #919: the laid grass styles' paintings in the chunk being built */
+  private grassTops: GrassTopGeo = emptyGrassTopGeo();
+
+  /** #919: a green square of laid grass in a painted style: the painting over its turf, in the turf's colours. */
+  private grassTop(t: TileData, top: number) {
+    const s = laidGrassStyle(t);
+    if (!s) return;
+    const peek = (x: number, z: number) => this.sim.grid.peek(t.roofId, x, z);
+    addGrassTop(this.grassTops, s, t, top + 0.002 + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
+  }
+
   private farTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     this.cutNow = undefined; // far off, ground stays square
@@ -3899,6 +3919,7 @@ export class ChunkRenderer {
     } else {
       this.slab(b, grass, [x, h, z], [1, 0.16, 1]);
       turfTop(c, t, top); // Look 3.3: corner-blended turf, no square seams between lawns
+      this.grassTop(t, top);
       lawnFringe(c, t, top); // P7-E28: a ragged grass edge over dead ground next door, not a grid of squares
       this.edges(b, t, x, z, top, false);
       // Look 3.9: some reservoir clay becomes a raised bed

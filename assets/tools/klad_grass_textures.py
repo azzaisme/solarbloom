@@ -94,6 +94,11 @@ def stroke(brush, size, color, pts, opacity=1.0):
         out.append({'op': 'stroke', 'layer': 'l1', 'brush': brush, 'size': round(size, 2), 'color': toned(color), 'path': d, 'opacity': round(opacity, 3)})
 
 
+def _dot(x, y):
+    """A dab's path: klad draws nothing for a stroke that doesn't move, so a dot is a stroke half a pixel long."""
+    return [(x, y), (x + 0.6, y + 0.35)]
+
+
 def fill(color, pts):
     """A filled polygon, wrapped like a stroke. Kept to shapes a few px across: a fill that covers no pixel aborts
     the whole apply."""
@@ -185,7 +190,7 @@ def clover_leaf(R, x, y, r, col):
 
 def flower(R, x, y, r, petals, centre, n=5):
     """A small flower from above: petals round a centre, a soft shadow below right."""
-    stroke('soft', r * 2.6, '#0e1c08', [(x + r * 0.35, y + r * 0.45)] * 2, 0.3)
+    stroke('soft', r * 2.6, '#0e1c08', _dot(x + r * 0.35, y + r * 0.45), 0.3)
     a0 = R.uniform(0, 6.283)
     for k in range(n):
         a = a0 + k * 6.283 / n
@@ -203,7 +208,8 @@ def moss_cushion(R, x, y, r, col):
         a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.9)
         px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.85
         lit = (px - x) + (py - y) < 0
-        stroke('pencil', R.uniform(0.8, 1.3), shade(col, 0.35 if lit else -0.25), [(px, py)] * 2, 0.7)
+        # a dab is a short stroke: klad draws nothing for a stroke that doesn't move
+        stroke('pencil', R.uniform(1.3, 1.9), shade(col, 0.35 if lit else -0.3), [(px, py), (px + 0.9, py + 0.5)], 1.0)
 
 
 # ───────────── the styles ─────────────
@@ -235,10 +241,10 @@ def clover(R):
         clover_leaf(R, x, y, R.uniform(3.2, 4.6), R.choice(['#4f8a3c', '#5a9645', '#467f35', '#609c4a']))
     for _ in range(9):
         x, y = R.uniform(0, S), R.uniform(0, S)
-        stroke('soft', 7, '#0e1c08', [(x + 1.5, y + 2)] * 2, 0.25)
+        stroke('soft', 7, '#0e1c08', _dot(x + 1.5, y + 2), 0.25)
         for k in range(14):
             a, d = R.uniform(0, 6.283), R.uniform(0, 2.8)
-            stroke('pencil', 1.1, R.choice(['#f6f3ea', '#ffffff', '#efe3e6']), [(x + math.cos(a) * d, y + math.sin(a) * d)] * 2, 0.95)
+            stroke('pencil', 1.7, R.choice(['#f6f3ea', '#ffffff', '#efe3e6']), _dot(x + math.cos(a) * d, y + math.sin(a) * d), 0.95)
 
 
 def mossy(R):
@@ -260,7 +266,7 @@ def meadow(R):
         x, y = R.uniform(0, S), R.uniform(0, S)
         a = R.uniform(-2.4, -0.7)
         for k in range(4):
-            stroke('pencil', 1.3, R.choice(['#e2d199', '#d4bf7c', '#ebdeaf']), [(x + math.cos(a) * k * 1.4, y + math.sin(a) * k * 1.4)] * 2, 0.9)
+            stroke('pencil', 1.6, R.choice(['#e2d199', '#d4bf7c', '#ebdeaf']), _dot(x + math.cos(a) * k * 1.4, y + math.sin(a) * k * 1.4), 0.9)
 
 
 FLOWERS = [('#f4f1e8', '#e8c24a'), ('#f2c9d6', '#c9667e'), ('#f3d35a', '#c38f2a'), ('#b9a1e0', '#6e4f9e'), ('#ef8f7c', '#b2453a'), ('#ffffff', '#f0c840')]
@@ -330,12 +336,12 @@ def daisy(R):
     spots.sort(key=lambda p: p[1])
     for x, y in spots:
         if R.random() < 0.2:
-            stroke('soft', 4, '#0e1c08', [(x + 0.8, y + 1)] * 2, 0.3)
+            stroke('soft', 4, '#0e1c08', _dot(x + 0.8, y + 1), 0.3)
             stroke('pencil', 2.0, '#f1d6dc', [(x, y), (x + 0.6, y - 0.4)], 0.95)
-            stroke('pencil', 1.0, '#c9667e', [(x + 0.4, y - 0.6)] * 2, 0.9)
+            stroke('pencil', 1.5, '#c9667e', _dot(x + 0.4, y - 0.6), 0.9)
             continue
         r = R.uniform(2.4, 3.4)
-        stroke('soft', r * 2.6, '#0e1c08', [(x + r * 0.35, y + r * 0.45)] * 2, 0.3)
+        stroke('soft', r * 2.6, '#0e1c08', _dot(x + r * 0.35, y + r * 0.45), 0.3)
         a0 = R.uniform(0, 6.283)
         for k in range(12):
             a = a0 + k * 0.5236
@@ -356,11 +362,11 @@ def thyme(R):
         for _ in range(int(r * r * 0.7)):
             a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.95)
             px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8
-            stroke('pencil', 1.1, R.choice(['#7fa070', '#8fae7c', '#62835a', '#9bb889']), [(px, py), (px + 0.5, py + 0.3)], 0.85)
+            stroke('pencil', 1.5, R.choice(['#7fa070', '#8fae7c', '#5a7a52', '#9bb889']), [(px, py), (px + 1.0, py + 0.6)], 1.0)
         for _ in range(int(r * 0.9)):
             a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.85)
             px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8
-            stroke('pencil', 1.6, R.choice(['#b77fc0', '#c896cf', '#a36bb0', '#d6a8dc']), [(px, py), (px + 0.4, py + 0.2)], 0.95)
+            stroke('pencil', 2.3, R.choice(['#b77fc0', '#c896cf', '#a36bb0', '#d6a8dc']), [(px, py), (px + 0.9, py + 0.5)], 1.0)
 
 
 STYLES = {
