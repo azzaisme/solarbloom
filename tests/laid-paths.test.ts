@@ -4,7 +4,9 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
 import { DEFAULT_STYLE, GROUND_STYLES, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
 import { FRIENDSHIP } from '../src/data/keepers';
-import { KEEPERS } from '../src/data/oldcity';
+import { AREA_TYPES } from '../src/data/city';
+import { KEEPERS, REGIONS } from '../src/data/oldcity';
+import { rowDirs } from '../src/core/BuildShape';
 import { laidName, migrateLaidKey, type LaidCost } from '../src/gameplay/LaidPaths';
 import { Sim } from '../src/gameplay/Sim';
 import { treeSpot, treeWorldOf } from '../src/rendering/TreePlacement';
@@ -194,7 +196,67 @@ describe('old saves', () => {
   it('a footpath becomes the default paving, grass the default lawn; roads stay', () => {
     expect([migrateLaidKey('footpath'), migrateLaidKey('grass'), migrateLaidKey('road')]).toEqual([SLABS, LAWN, 'road']);
     expect(migrateLaidKey(GRAVEL)).toBe(GRAVEL);
-    expect(migrateLaidKey('a-style-since-removed')).toBe(SLABS);
+    // a style this build doesn't know (a save from a newer build) keeps its id
+    expect(migrateLaidKey('a-style-from-a-newer-build')).toBe('a-style-from-a-newer-build');
+  });
+
+  it('a style this build does not know keeps its squares in the save, draws as paving, and is never laid anew', () => {
+    const { sim, lawn } = park();
+    const [a, b] = lawn;
+    const old = JSON.parse(JSON.stringify(sim.state)) as GameState;
+    old.laid = { 'a-style-from-a-newer-build': [`${a.x},${a.z}`] };
+    const back = new Sim(old);
+    expect(back.state.laid).toEqual({ 'a-style-from-a-newer-build': [`${a.x},${a.z}`] });
+    const t = back.grid.get(GROUND, a.x, a.z)!;
+    expect([t.feature, t.laid, back.paths.styleAt(a.x, a.z)]).toEqual(['paving', 'paving', 'a-style-from-a-newer-build']);
+    expect(back.paths.layProblem('a-style-from-a-newer-build', GROUND, b.x, b.z)).toBe('That can’t be laid');
+    // saved again, it is still there
+    back.paths.lay(SLABS, GROUND, b.x, b.z);
+    expect(back.state.laid!['a-style-from-a-newer-build']).toEqual([`${a.x},${a.z}`]);
+    // lifting it gives nothing back (this build can't know what it cost)
+    const log: string[] = [];
+    back.paths.cost = { short: () => undefined, pay: () => {}, refund: (st) => log.push(st.id) };
+    back.paths.lift(a.x, a.z);
+    expect(log).toEqual([]);
+  });
+
+  it('an old save’s squares were never paid for: lifting them all, or laying over them, gives nothing back', () => {
+    const { sim, lawn } = park();
+    const paved = sim.areas.tiles(PARK).find((t) => t.feature === 'paving' && !t.blocked && !t.occupantId && !t.ramp)!;
+    const squares = lawn.slice(0, 6);
+    const old = JSON.parse(JSON.stringify(sim.state)) as GameState;
+    old.laid = { footpath: squares.slice(0, 5).map((t) => `${t.x},${t.z}`).sort(), grass: [`${paved.x},${paved.z}`] };
+    const back = new Sim(old);
+    expect(back.state.laidFree).toEqual([...squares.slice(0, 5), paved].map((t) => `${t.x},${t.z}`).sort());
+    expect(back.paths.isFree(squares[0].x, squares[0].z)).toBe(true);
+    expect([back.paths.countStyles(new Set([SLABS])), back.paths.countStyles(new Set([SLABS]), true)]).toEqual([5, 0]);
+    let stock = 0;
+    const seen: string[] = [];
+    back.paths.cost = {
+      short: (st, _x, _z, replacing) => (stock + (replacing ? 1 : 0) < 1 ? `Not enough for ${st.id}` : undefined),
+      pay: () => stock--,
+      refund: (st, x, z) => {
+        stock++;
+        seen.push(`${st.id} ${x},${z}`);
+      },
+    };
+    // reloaded, it is still free (the list is in the save)
+    const again = new Sim(JSON.parse(JSON.stringify(back.state)) as GameState);
+    expect(again.paths.isFree(squares[1].x, squares[1].z)).toBe(true);
+    // laying over a free square refunds nothing, so it costs in full (here: refused with nothing in stock)
+    expect(back.paths.layProblem(GRAVEL, GROUND, squares[0].x, squares[0].z)).toBe(`Not enough for ${GRAVEL}`);
+    stock = 1;
+    expect(back.paths.lay(GRAVEL, GROUND, squares[0].x, squares[0].z)).toBe(true);
+    expect([stock, seen, back.paths.isFree(squares[0].x, squares[0].z)]).toEqual([0, [], false]);
+    // lift every old square: nothing comes back
+    for (const t of [...squares.slice(1, 5), paved]) expect(back.paths.lift(t.x, t.z)).toBe(true);
+    expect([stock, seen]).toEqual([0, []]);
+    expect(back.state.laidFree).toBeUndefined();
+    // the gravel laid over one was paid for: lifting it gives that back
+    back.paths.lift(squares[0].x, squares[0].z);
+    expect([stock, seen]).toEqual([1, [`${GRAVEL} ${squares[0].x},${squares[0].z}`]]);
+    // and a new game has nothing free
+    expect(park().sim.state.laidFree).toBeUndefined();
   });
 
   it('loads an old save with its footpaths, grass and roads on the ground in the default styles, and saves it anew', () => {
@@ -287,6 +349,16 @@ describe('style unlocks and the laying cost hook', () => {
     for (const t of said) expect(bannedIn(t), t).toEqual([]);
   });
 
+  it('a landmark named "The …" reads naturally: "Wake the Sea Lock with Tide", not "Wake the The Sea Lock"', () => {
+    const k = KEEPERS.find((q) => q.region === 'saltwind')!;
+    const style: GroundStyle = { id: 'test-sealock', type: 'paving', name: 'Test sea lock', textures: [], scale: 2, edge: 'kerb', mapColour: '#999999', unlock: { keeper: 'saltwind', step: 'settled' } };
+    withStyle(style, () => {
+      const { sim } = park();
+      sim.state.salvage!.keepers[k.id] = { step: 'asleep', hearts: 0 } as never;
+      expect(sim.paths.lockText(style.id)).toBe(`Wake the Sea Lock with ${k.name}`);
+    });
+  });
+
   it('a house-level style opens with the house; defaults and roads are always open', () => {
     const porch: GroundStyle = { id: 'test-porch', type: 'paving', name: 'Test porch tiles', textures: [], scale: 1, edge: 'none', mapColour: '#bbbbbb', unlock: { house: 2 } };
     withStyle(porch, () => {
@@ -322,6 +394,100 @@ describe('style unlocks and the laying cost hook', () => {
     expect(sim.paths.layProblem(SOIL, GROUND, a.x, a.z)).toBe(`Not enough for ${SOIL}`);
     expect(sim.paths.lay(SOIL, GROUND, a.x, a.z)).toBe(false);
     expect(sim.paths.lay('road', GROUND, a.x, a.z)).toBe(true);
+  });
+
+  it('a swap is checked against its net cost: Stone for Stone with no Stone left is fine', () => {
+    const slate: GroundStyle = { id: 'test-slate', type: 'paving', name: 'Test slate', textures: [], scale: 2, edge: 'kerb', mapColour: '#555555', cost: { item: 'scrap', per: 1 }, unlock: { start: true } };
+    const slabs: GroundStyle = { ...slate, id: 'test-slabs2', name: 'Test slabs' };
+    withStyle(slate, () =>
+      withStyle(slabs, () => {
+        const { sim, lawn } = park();
+        const [a, b] = lawn;
+        let stock = 1;
+        // charges 1 of the style's item a square; what laying over gives back first counts toward it
+        sim.paths.cost = {
+          short: (st, _x, _z, replacing) => (stock + (replacing?.cost?.item === st.cost?.item ? 1 : 0) < 1 ? 'Not enough Stone' : undefined),
+          pay: () => stock--,
+          refund: () => stock++,
+        };
+        expect(sim.paths.lay(slate.id, GROUND, a.x, a.z)).toBe(true);
+        expect(stock).toBe(0);
+        expect(sim.paths.layProblem(slabs.id, GROUND, b.x, b.z)).toBe('Not enough Stone'); // bare ground: the full cost
+        expect(sim.paths.layProblem(slabs.id, GROUND, a.x, a.z)).toBeUndefined(); // over slate: it pays for itself
+        expect(sim.paths.lay(slabs.id, GROUND, a.x, a.z)).toBe(true);
+        expect([stock, sim.paths.styleAt(a.x, a.z)]).toEqual([0, slabs.id]);
+      }),
+    );
+  });
+});
+
+/** #915 (#918): which way a laid square's rows run, and soil's crop when soil goes. */
+describe('row direction and soil going', () => {
+  it('lay takes a row direction; only the turned squares are kept, and dirAt reads x everywhere else', () => {
+    const { sim, lawn } = park();
+    const [a, b, c] = lawn;
+    sim.paths.lay(SOIL, GROUND, a.x, a.z, 'z');
+    sim.paths.lay(SOIL, GROUND, b.x, b.z, 'x');
+    sim.paths.lay(SLABS, GROUND, c.x, c.z);
+    expect([sim.paths.dirAt(a.x, a.z), sim.paths.dirAt(b.x, b.z), sim.paths.dirAt(c.x, c.z)]).toEqual(['z', 'x', 'x']);
+    expect(sim.paths.dirAt(9999, 9999)).toBe('x');
+    expect(sim.state.laidDir).toEqual([`${a.x},${a.z}`]);
+    // saved and loaded
+    const back = new Sim(JSON.parse(JSON.stringify(sim.state)) as GameState);
+    expect(back.paths.dirAt(a.x, a.z)).toBe('z');
+    // laid over along x, it runs along x again; lifted, it is gone from the save
+    sim.paths.lay(GRAVEL, GROUND, a.x, a.z, 'x');
+    expect([sim.paths.dirAt(a.x, a.z), sim.state.laidDir]).toEqual(['x', undefined]);
+    sim.paths.lay(GRAVEL, GROUND, b.x, b.z, 'z');
+    sim.paths.lift(b.x, b.z);
+    expect([sim.paths.dirAt(b.x, b.z), sim.state.laidDir]).toEqual(['x', undefined]);
+  });
+
+  it('a drag gives each square its direction: a run follows itself, a patch its longer side', () => {
+    expect(rowDirs('line', [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 1 }, { x: 2, z: 2 }])).toEqual(['x', 'x', 'x', 'z', 'z']);
+    expect(rowDirs('line', [{ x: 4, z: 0 }, { x: 4, z: -1 }])).toEqual(['z', 'z']);
+    expect(rowDirs('line', [{ x: 4, z: 0 }])).toEqual(['x']);
+    const patch = (w: number, d: number) => [...Array(w * d)].map((_, i) => ({ x: i % w, z: Math.floor(i / w) }));
+    expect(new Set(rowDirs('fill', patch(2, 5)))).toEqual(new Set(['z']));
+    expect(new Set(rowDirs('fill', patch(5, 2)))).toEqual(new Set(['x']));
+    expect(new Set(rowDirs('fill', patch(3, 3)))).toEqual(new Set(['x']));
+  });
+
+  it('soilGone fires when farm soil is lifted or laid over with something else, not when it stays soil', () => {
+    const soil2: GroundStyle = { id: 'test-loam', type: 'soil', name: 'Test loam', textures: [], scale: 2, edge: 'soft', mapColour: '#443322', unlock: { start: true } };
+    withStyle(soil2, () => {
+      const { sim, lawn } = park();
+      const [a, b, c] = lawn;
+      const gone: string[] = [];
+      sim.bus.on('ground.soilGone', ({ x, z }) => gone.push(`${x},${z}`));
+      sim.paths.lay(SOIL, GROUND, a.x, a.z);
+      sim.paths.lay(SOIL, GROUND, b.x, b.z);
+      sim.paths.lay(SLABS, GROUND, c.x, c.z);
+      sim.paths.lay(soil2.id, GROUND, a.x, a.z); // soil to soil: what grows stays
+      expect(gone).toEqual([]);
+      sim.paths.lift(a.x, a.z);
+      sim.paths.lay(GRAVEL, GROUND, b.x, b.z);
+      sim.paths.lift(c.x, c.z); // slabs were never soil
+      expect(gone).toEqual([`${a.x},${a.z}`, `${b.x},${b.z}`]);
+    });
+  });
+});
+
+/** #915: the catalogue's unlocks must point at real places and Keepers (50 Keeper-step entries depend on it). */
+describe('the catalogue’s unlocks', () => {
+  it('every restore names a real region or area type, every keeper a real region with a step, every house a level', () => {
+    const regions = new Set<string>(REGIONS.map((r) => r.id));
+    const types = new Set<string>(Object.keys(AREA_TYPES));
+    const keeperRegions = new Set<string>(KEEPERS.map((k) => k.region));
+    for (const s of GROUND_STYLES) {
+      const u = s.unlock;
+      if ('restore' in u) expect(regions.has(u.restore) || types.has(u.restore), `${s.id}: restore ${u.restore}`).toBe(true);
+      else if ('keeper' in u) {
+        expect(regions.has(u.keeper) && keeperRegions.has(u.keeper), `${s.id}: keeper ${u.keeper}`).toBe(true);
+        expect(KEEPER_UNLOCK_STEPS, `${s.id}: step ${u.step}`).toContain(u.step);
+      } else if ('house' in u) expect(Number.isInteger(u.house) && u.house >= 1, `${s.id}: house ${u.house}`).toBe(true);
+      else expect(u, s.id).toEqual({ start: true });
+    }
   });
 });
 
