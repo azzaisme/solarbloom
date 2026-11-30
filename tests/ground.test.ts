@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPES, groundStyle, groundTextures, isGroundStyle, stylesOfType, variantAt, type GroundStyle } from '../src/data/ground';
+import { BUMP_RANGE, DEFAULT_BUMP, DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPES, groundNormals, groundStyle, groundTextures, isGroundStyle, normalFor, stylesOfType, variantAt, type GroundStyle } from '../src/data/ground';
 
 const withTextures = (n: number, id = `test-${n}`): GroundStyle => ({ id, type: 'paving', name: 'Test', textures: groundTextures(id, n), scale: 2, edge: 'soft', mapColour: '#888888', unlock: { start: true } });
 
@@ -102,5 +102,29 @@ describe('variantAt: which texture a square shows', () => {
     let same = 0;
     for (let x = 0; x < 30; x++) for (let z = 0; z < 30; z++) same += +(variantAt(a, x, z) === variantAt(b, x, z));
     expect(same / 900).toBeLessThan(0.4);
+  });
+});
+
+describe('relief: normal maps and bump (#916)', () => {
+  it('groundNormals names the one normal map at its usual path, and every look uses it', () => {
+    expect(groundNormals('cobbles')).toEqual(['assets/raw/textures/ground/cobbles/normal.png']);
+    const s: GroundStyle = { ...withTextures(4, 'test-relief'), normals: groundNormals('test-relief') };
+    for (let n = 0; n < 4; n++) expect(normalFor(s, n)).toBe('assets/raw/textures/ground/test-relief/normal.png');
+  });
+
+  it('look n uses normals[n % length]; a style without normals is flat', () => {
+    const s: GroundStyle = { ...withTextures(4, 'test-two'), normals: ['a.png', 'b.png'] };
+    expect([0, 1, 2, 3].map((n) => normalFor(s, n))).toEqual(['a.png', 'b.png', 'a.png', 'b.png']);
+    expect(normalFor(withTextures(3), 0)).toBeUndefined();
+  });
+
+  it('every style with relief keeps bump in its range (unset: the usual)', () => {
+    expect(DEFAULT_BUMP).toBeGreaterThanOrEqual(BUMP_RANGE[0]);
+    expect(DEFAULT_BUMP).toBeLessThanOrEqual(BUMP_RANGE[1]);
+    for (const s of GROUND_STYLES) {
+      if (s.bump === undefined) continue;
+      expect(s.bump, s.id).toBeGreaterThanOrEqual(BUMP_RANGE[0]);
+      expect(s.bump, s.id).toBeLessThanOrEqual(BUMP_RANGE[1]);
+    }
   });
 });
