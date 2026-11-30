@@ -42,6 +42,9 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   sunstone: { id: 'sunstone', name: 'Sunstone', icon: '✨', models: ['salvage-sunstone'], home: ['terraces', 'observatory', 'saltwind'], colour: '#f2c84a' },
   // E23.8.3.2: steel, from the mainland's industrial ruins only
   steel: { id: 'steel', name: 'Steel', icon: '🔩', models: ['salvage-steel'], home: [], colour: '#8d9aa5', mainlandOnly: true, place: 'the industrial ruins past the causeway' },
+  // #925: dug, never salvaged: from dig spots that fill again (data/oldcity DIG_SPOTS). Laying ground spends them.
+  stone: { id: 'stone', name: 'Stone', icon: '🪨', models: [], home: ['saltwind', 'mastRow', 'oldMarket', 'cistern'], colour: '#a9a196', place: 'the rubble at the top of Saltwind Beach, the quarry in Mast Row or the broken paving in the Old Market' },
+  sand: { id: 'sand', name: 'Sand', icon: '⏳', models: [], home: ['saltwind'], colour: '#e3cf9a', place: 'the soft sand on Saltwind Beach' },
   // E23.5.1: farm items (data/farm). Never lying in piles: gathered from restored ground, grown or composted.
   biomass: { id: 'biomass', name: 'Greens', icon: '🌿', models: [], home: [], colour: '#94e46e', from: 'Gathered from restored ground' },
   food: { id: 'food', name: 'Food', icon: '🥕', models: [], home: [], colour: '#f0a04a', from: 'Grown in planters' },
