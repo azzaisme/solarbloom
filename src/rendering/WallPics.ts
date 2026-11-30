@@ -67,11 +67,6 @@ export class PicBuilder {
 const materials = new Map<string, pc.StandardMaterial>();
 
 /** The material of one picture: its texture once loaded (cream until then), lit like the walls. */
-/** #857: whether a picture's image has loaded onto its material (tests and the review). */
-export function picLoaded(img: string): boolean {
-  return !!materials.get(img)?.diffuseMap;
-}
-
 export function picMaterial(device: pc.GraphicsDevice, img: string): pc.StandardMaterial {
   const have = materials.get(img);
   if (have) return have;
