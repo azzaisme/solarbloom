@@ -16,7 +16,7 @@ const out = process.argv[2] ?? 'docs/review/ground-catalogue';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4201, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4201';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 
@@ -93,23 +93,31 @@ const home = await run(() => {
     g.sim.grid.touch(t);
   }
   g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
-  // open lawn the ground can go on (the park's own lawns are small pockets, so the block may reach just past it)
+  // open ground the ground can go on (lawn, bare earth, litter or sand: every new game is seeded afresh, and the
+  // park's own lawns are small pockets), nearest the park's middle first
   const open = (x, z) => {
     const t = g.sim.grid.get('g', x, z);
-    return !!t && !t.occupantId && (t.feature ?? 'lawn') === 'lawn' && !g.cozy.plotUnder('g', x, z, 1) && !g.sim.paths.layProblem('garden-slabs', 'g', x, z);
+    return !!t && !t.occupantId && !g.cozy.plotUnder('g', x, z, 1) && !g.sim.paths.layProblem('garden-slabs', 'g', x, z);
   };
   let best;
-  for (let z = -10; z < 30 && !best; z++)
-    for (let x = -10; x < 30 && !best; x++) {
+  let bestD = Infinity;
+  for (let z = -40; z < 50; z++)
+    for (let x = -40; x < 50; x++) {
+      const d = Math.abs(x - 5) + Math.abs(z - 5);
+      if (d >= bestD) continue;
       let ok = true;
       for (let dz = 0; dz < 3 && ok; dz++) for (let dx = 0; dx < 6 && ok; dx++) ok = open(x + dx, z + dz);
-      if (ok) best = { x, z };
+      if (ok) {
+        best = { x, z };
+        bestD = d;
+      }
     }
   if (best) for (let dz = -2; dz < 6; dz++) for (let dx = -2; dx < 8; dx++) {
     const t = g.sim.grid.get('g', best.x + dx, best.z + dz);
     if (t && !t.blocked && t.feature !== 'water') { t.ground = 'restored'; t.pollution = 0; t.bloom = Math.max(1, t.bloom); g.sim.grid.touch(t); }
   }
   if (!best) return null;
+  best.under = g.sim.grid.get('g', best.x + 5, best.z).feature ?? 'lawn';
   g.bot.teleport('g', best.x + 3, best.z + 4);
   g.bot.pose.facing = Math.PI / 2;
   g.bot.following = true;
@@ -142,11 +150,14 @@ for (const t of types) {
   check(styles.length >= 1 && styles.every((s) => s.thumb), `${t.name} slides in its styles, each with a thumbnail: ${styles.map((s) => s.tool).join(', ')}`);
   await shot(`2-styles-${t.id}.png`);
 }
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await page.keyboard.press('Escape');
-await settle(400);
-check(!(await isOpen()), 'Esc steps back out and shuts the menu');
+// Esc steps back a level at a time (pieces, types, kinds) and then shuts it; one more would open the pause menu
+let escs = 0;
+for (; escs < 4 && (await isOpen()); escs++) {
+  await page.keyboard.press('Escape');
+  await settle(300);
+}
+check(!(await isOpen()) && escs >= 2, `Esc steps back out and shuts the menu (${escs} presses)`);
+check(await run(() => !document.querySelector('#menu.open, #menu:not([hidden])')), 'and the pause menu stays shut');
 
 // 2. Garden slabs: one press lays a square, a drag lays a run.
 await takeStyle('paving', 'ground:garden-slabs', '3-garden-slabs-detail.png');
@@ -180,7 +191,8 @@ await drag({ x: a.x + 3, z: a.z + 1 }, { x: a.x + 5, z: a.z + 1 });
 check(JSON.stringify(await tileOf(a.x + 4, a.z + 1)) === JSON.stringify({ feature: 'clay', laid: 'soil', style: 'farm-soil' }), `farm soil laid (${JSON.stringify(await tileOf(a.x + 4, a.z + 1))})`);
 await shot('5-three-types.png');
 
-// 5. Remove lifts one square, and the lawn comes back.
+// 5. Remove lifts one square, and the ground the seed made comes back.
+const seedFeature = home.under;
 await page.keyboard.press('KeyX');
 await settle(300);
 s = await screenOf(a.x + 5, a.z);
@@ -189,7 +201,8 @@ await frames(2);
 await page.mouse.down();
 await page.mouse.up();
 await drawn();
-check(JSON.stringify(await tileOf(a.x + 5, a.z)) === JSON.stringify({ feature: 'lawn', laid: null, style: null }), 'Remove lifts a slab and the lawn is back');
+const lifted = await tileOf(a.x + 5, a.z);
+check(lifted.laid === null && lifted.style === null && lifted.feature === seedFeature, `Remove lifts a slab and the ground under it is back (${lifted.feature})`);
 
 // 6. Put the tools away: the follow camera on the new ground.
 await page.keyboard.press('Escape');

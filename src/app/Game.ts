@@ -115,10 +115,11 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
+import { decorType, furnitureType, groundTool, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
 import { dragCells, type Cell } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
+import { GROUND_STYLES } from '../data/ground';
 import { BOT } from '../gameplay/Walker';
 import { ROLE_INFO, ROLES } from '../gameplay/DroneRoles';
 import type { DroneStatus } from '../gameplay/DroneSystem';
@@ -4555,6 +4556,7 @@ export class Game {
       return 'none';
     }
     if (!this.sim.paths.lay(what, p.roofId, t.x, t.z)) return 'none';
+    this.placedNew(tool);
     this.markLaid(t.x, t.z);
     this.sfx.build();
     this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.1), 6, { up: 1.0, size: 0.035, life: 0.6 });
@@ -4793,7 +4795,10 @@ export class Game {
           }
         } else if (laidTool(tool)) {
           ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z);
-          if (ok) this.markLaid(c.x, c.z);
+          if (ok) {
+            this.markLaid(c.x, c.z);
+            this.placedNew(tool);
+          }
         } else if (tool === 'pipe') ok = this.sim.water.pipes.lay(roofId, c.x, c.z);
         else if (dk) {
           ok = !this.cozy.placeDecor(dk, this.buildRot, roofId, c.x, c.z);
@@ -5353,6 +5358,17 @@ export class Game {
     this.save();
   }
 
+  /** #915: ground styles Bloombot has (to spot the ones that open through play). */
+  private groundOpen = new Set<string>();
+  /** Marks New every ground style that has just opened. */
+  private groundUnlocks() {
+    const opened = GROUND_STYLES.filter((g) => !this.groundOpen.has(g.id) && this.sim.paths.isOpen(g.id));
+    if (!opened.length) return;
+    for (const g of opened) this.groundOpen.add(g.id);
+    const fresh = this.settings.buildNew ?? [];
+    this.setSetting('buildNew', [...fresh, ...opened.map((g) => groundTool(g.id)).filter((t) => !fresh.includes(t))]);
+  }
+
   /** A piece marked New in the build menu has been placed: it isn't new any more. */
   private placedNew(tool: Tool) {
     const fresh = this.settings.buildNew;
@@ -5766,6 +5782,10 @@ export class Game {
   private wireEvents() {
     const b = this.bus;
     const s = this.sim;
+    // #915: a ground style that opens through play (a Keeper's step, a place restored, the house grown, a gift) is
+    // marked New in the build menu until it is first laid
+    this.groundOpen = new Set(GROUND_STYLES.filter((g) => s.paths.isOpen(g.id)).map((g) => g.id));
+    for (const ev of ['keeper.step', 'keeper.friend', 'keeper.gift', 'area.cleared', 'house.level'] as const) b.on(ev, () => this.groundUnlocks());
     for (const ev of ['tile.restoring', 'tile.restored', 'tile.prepared', 'tile.softened', 'tile.nurtured', 'tile.decayChanged', 'tile.lush', 'tile.knocked', 'tile.transition'] as const) b.on(ev, ({ tile }) => this.chunks.markTile(tile));
     b.on('tile.decayChanged', ({ tile }) => this.grid.refresh(tile, false));
     // trees grow over game days: one that grew a stage grows into it on screen

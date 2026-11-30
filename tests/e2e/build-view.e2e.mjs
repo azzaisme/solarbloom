@@ -15,7 +15,7 @@ const out = process.argv[2] ?? 'docs/review/build-view';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4199, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4199';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 
@@ -332,13 +332,13 @@ check(!(await run(() => window.solarbloom.fillOn)), 'and off again');
 const walk = await run(() => {
   const g = window.solarbloom;
   navigator.getGamepads = () => [];
-  const ok = (x, z) => !g.sim.paths.layProblem('grass', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
+  const ok = (x, z) => !g.sim.paths.layProblem('park-lawn', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
   for (let z = 2; z < 16; z++)
     for (let x = 2; x < 14; x++) {
       if (ok(x, z) && ok(x + 1, z) && ok(x + 2, z)) {
         g.bot.teleport('g', x + 1.5, z + 1.5);
         g.cursor = undefined;
-        g.selectTool('grass');
+        g.selectTool('ground:park-lawn');
         return { x, z, at: [g.bot.pose.x, g.bot.pose.z] };
       }
     }
