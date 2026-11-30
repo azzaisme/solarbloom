@@ -432,12 +432,15 @@ export function setHeads(items: readonly BuildItem[]): (DecorSet | undefined)[] 
  */
 export function groundLevel(items: readonly BuildItem[], type: GroundType): BuildItem[] {
   const of = items.filter((i) => i.ground?.type === type);
-  const groups: (string | undefined)[] = [];
-  for (const i of of) if (!groups.includes(i.ground!.group)) groups.push(i.ground!.group);
-  groups.sort((a, b) => (a === undefined ? -1 : b === undefined ? 1 : a === 'Roads' ? 1 : b === 'Roads' ? -1 : 0));
+  // (keyed by '' for no group: Array sort always puts undefined last, whatever the comparator says)
+  const key = (i: BuildItem) => i.ground!.group ?? '';
+  const rank = (g: string) => (g === '' ? 0 : g === 'Roads' ? 2 : 1);
+  const groups: string[] = [];
+  for (const i of of) if (!groups.includes(key(i))) groups.push(key(i));
+  const order = groups.map((g, n) => ({ g, n })).sort((a, b) => rank(a.g) - rank(b.g) || a.n - b.n).map((x) => x.g);
   return of
     .map((i, n) => ({ i, n }))
-    .sort((a, b) => groups.indexOf(a.i.ground!.group) - groups.indexOf(b.i.ground!.group) || +a.i.locked - +b.i.locked || a.n - b.n)
+    .sort((a, b) => order.indexOf(key(a.i)) - order.indexOf(key(b.i)) || +a.i.locked - +b.i.locked || a.n - b.n)
     .map((x) => x.i);
 }
 
