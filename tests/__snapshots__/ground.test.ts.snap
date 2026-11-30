@@ -1,0 +1,10 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`variantAt: which texture a square shows > is a stable function of the position: the same square always shows the same look 1`] = `
+[
+  2,
+  4,
+  2,
+  4,
+]
+`;

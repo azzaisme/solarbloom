@@ -21,6 +21,8 @@ const QUICK = [
   'giant-trees',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
   'build-shape', 'laid-paths',
+  // #915: ground styles you lay, as data
+  'ground',
   // #919: lawn without the grid
   'lawn-grid',
   // E21: the Old City
