@@ -35,7 +35,6 @@ function clear(sim: Sim, x: number, z: number, r = 1) {
 }
 
 function laySoil(sim: Sim, x: number, z: number, style = 'farm-soil', dir: 'x' | 'z' = 'x'): Bed {
-  sim.inventory.addToStore('compost', 10);
   expect(sim.paths.lay(style, GROUND, x, z, dir), `soil at ${x},${z}: ${sim.paths.layProblem(style, GROUND, x, z) ?? ''}`).toBe(true);
   return sim.farm.soilBed(x, z)!;
 }

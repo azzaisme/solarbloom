@@ -117,7 +117,7 @@ const bed = (x, z) => run(([x, z]) => { const s = window.solarbloom.sim; const b
 await startGame(page, base);
 await page.addStyleTag({ content: '#toasts, .toast, #fail { display: none !important; }' });
 
-// Green park ground, Bloombot beside a block of open ground 3 squares by 5, and Compost and Seeds in the store.
+// Green park ground, Bloombot beside a block of open ground 3 squares by 5, and Seeds in the backpack.
 const a = await run(() => {
   const g = window.solarbloom;
   for (const t of g.sim.areas.tiles('park')) {
@@ -128,7 +128,6 @@ const a = await run(() => {
     g.sim.grid.touch(t);
   }
   g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 3);
-  g.sim.inventory.addToStore('compost', 10);
   g.sim.inventory.add('seeds', 6);
   const open = (x, z) => {
     const t = g.sim.grid.get('g', x, z);
@@ -167,7 +166,7 @@ await drag({ x: a.x + 1, z: a.z }, { x: a.x + 1, z: a.z + 4 });
 const laid = await run(([a]) => [0, 1, 2, 3, 4].map((d) => ({ style: window.solarbloom.sim.paths.styleAt(a.x + 1, a.z + d), dir: window.solarbloom.sim.paths.dirAt(a.x + 1, a.z + d) })), [a]);
 check(laid.every((q) => q.style === 'farm-soil'), `a drag lays a run of five soil squares (${laid.map((q) => q.style).join(', ')})`);
 check(laid.every((q) => q.dir === 'z'), `their rows run along the drag (${laid.map((q) => q.dir).join('')})`);
-check((await run(() => window.solarbloom.sim.inventory.available('compost'))) < compost, 'laying soil costs Compost');
+check((await run(() => window.solarbloom.sim.inventory.available('compost'))) === compost, 'laying soil costs nothing (Compost stays a fertiliser)');
 await shot('1-soil-laid-build-view.png');
 await page.keyboard.press('Escape');
 await drawn();

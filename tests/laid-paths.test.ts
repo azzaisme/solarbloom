@@ -59,8 +59,9 @@ describe('laid ground', () => {
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['paving', 'road']);
     expect([sim.paths.styleAt(a.x, a.z), sim.paths.styleAt(b.x, b.z), sim.paths.styleAt(c.x, c.z)]).toEqual([SLABS, undefined, GRAVEL]);
     expect([sim.paths.count(), sim.paths.count('road'), sim.paths.count('soil')]).toEqual([4, 1, 1]);
-    // slabs and gravel share one Stone total (2 squares: 1 Stone); soil took 1 Compost; the road nothing
-    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([39, 39]);
+    // slabs and gravel share one Stone total (2 squares: 1 Stone); soil and the road nothing (owner, 2 Dec: Compost
+    // stays a fertiliser)
+    expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([39, 40]);
     expect(Object.keys(sim.state.salvage!.pack).sort()).toEqual(Object.keys(JSON.parse(pack)).sort());
   });
 

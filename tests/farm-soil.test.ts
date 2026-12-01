@@ -46,9 +46,8 @@ function pond(sim: Sim, x: number, z: number) {
   expect(sim.water.isWatered(sim.grid.get(GROUND, x, z)!), 'water in reach').toBe(true);
 }
 
-/** Lays farm soil (a style, the first by default) on a square, the way build mode does, paying its cost. */
+/** Lays farm soil (a style, the first by default) on a square, the way build mode does (free). */
 function laySoil(sim: Sim, x: number, z: number, style = SOILS[0].id, dir: 'x' | 'z' = 'x'): Bed {
-  sim.inventory.addToStore('compost', 10);
   expect(sim.paths.lay(style, GROUND, x, z, dir), `soil at ${x},${z}: ${sim.paths.layProblem(style, GROUND, x, z) ?? ''}`).toBe(true);
   const bed = sim.farm.soilBed(x, z);
   expect(bed, 'a soil bed').toBeDefined();
@@ -83,11 +82,11 @@ function planter(sim: Sim, x: number, z: number): MachineData {
 }
 
 describe('#918: farm soil styles', () => {
-  it('about ten soil styles, each with several looks and Compost as its cost', () => {
+  it('about ten soil styles, each with several looks, free to lay', () => {
     expect(SOILS.length).toBeGreaterThanOrEqual(10);
     for (const s of SOILS) {
       expect(s.textures.length, s.id).toBeGreaterThanOrEqual(3);
-      expect(s.cost?.item, s.id).toBe('compost');
+      expect(s.cost, s.id).toBeUndefined();
       expect(s.name, s.id).not.toMatch(/tier|soil-|_/i);
     }
     // one basic style from the start, the rest through play
@@ -119,6 +118,17 @@ describe('#918: farm soil styles', () => {
 });
 
 describe('#918: seeds grow in any laid farm soil square, like a planter', () => {
+  it('laying farm soil costs nothing and lifting gives nothing back: Compost stays a fertiliser (owner, 2 Dec)', () => {
+    const sim = game();
+    clear(sim, 12, 16, 1);
+    const compost = sim.inventory.available('compost');
+    expect(compost).toBe(0);
+    for (const x of [11, 12, 13]) laySoil(sim, x, 16);
+    expect(sim.inventory.available('compost')).toBe(0);
+    for (const x of [11, 12, 13]) expect(sim.paths.lift(x, 16)).toBe(true);
+    expect(sim.inventory.available('compost')).toBe(0);
+  });
+
   it('plant, water, grow, pick: a radish ripens in a game day in soil and picks into the backpack', () => {
     const sim = game();
     clear(sim, 12, 16);
