@@ -1,8 +1,8 @@
-// Player feedback: "the controls on desktop seemed geared for mobile: I had to press Esc to click on menus".
-// In bloombot's view on desktop the cursor now stays free by default: a left click on the world acts and never takes the
-// mouse, so a HUD button can be clicked straight after; holding the right mouse button captures the mouse for looking
-// and letting go frees it. The older click-to-capture look is Settings › Accessibility › Mouse look › Always.
-// Pointer lock itself is spied on (headless Chromium may refuse a real lock). Run after `vite build`.
+// Reddit feedback (Dec 2026): the mouse should turn and tilt the camera like any third-person game, and let go for menus.
+// By default (Settings › Turning the camera with the mouse › Always) a click on the world captures the mouse; opening a
+// panel frees it and closing the panel takes it back; Esc on its own leaves it free. The other choice, Hold to look
+// (earlier feedback: "I had to press Esc to click on menus"), keeps the cursor free and captures only while the right
+// button is held. Pointer lock itself is spied on (headless Chromium may refuse a real lock). Run after `vite build`.
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
 
@@ -50,11 +50,46 @@ try {
   });
   const lock = () => page.evaluate(() => ({ ...window.__lock, locked: !!document.pointerLockElement }));
 
-  // 1. a left click on the world: acts, never captures
+  // 1. the default: a click on the world takes the mouse for looking
   await page.mouse.click(canvas.x, canvas.y);
   await page.waitForTimeout(300);
   let l = await lock();
-  check(l.req === 0 && !l.locked, `a left click on the world leaves the cursor free (${JSON.stringify(l)})`);
+  check(l.req === 1 && l.locked, `Always (default): a click on the world captures the mouse (${JSON.stringify(l)})`);
+  const yaw0 = await page.evaluate(() => window.solarbloom.camera.yaw);
+  await page.evaluate(() => window.solarbloom.app.graphicsDevice.canvas.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', movementX: 120, movementY: 0, bubbles: true })));
+  await page.waitForTimeout(300);
+  const yaw1 = await page.evaluate(() => window.solarbloom.camera.yaw);
+  check(Math.abs(yaw1 - yaw0) > 1, `moving the captured mouse turns the view (${yaw0.toFixed(1)} → ${yaw1.toFixed(1)})`);
+
+  // 2. a menu opens: the mouse is let go; it closes: the camera takes the mouse back
+  // (the game lets go on its next frames, which SwiftShader draws slowly: wait for the state, not a fixed time)
+  const until = (fn) => page.waitForFunction(fn, null, { timeout: 20000, polling: 100 }).catch(() => {});
+  // (opened the way the backpack key does it: the key itself is covered by the bindings tests)
+  const backpack = (open) => page.evaluate((o) => { const g = window.solarbloom; g.hud.toggleBackpack(o); g.syncPanelPause?.(); }, open);
+  await backpack(true);
+  await until(() => window.solarbloom.hud.backpackOpen && !document.pointerLockElement);
+  l = await lock();
+  const open = await page.evaluate(() => window.solarbloom.hud.backpackOpen);
+  check(open && l.exit >= 1 && !l.locked, `opening the backpack frees the mouse for the menu (${JSON.stringify(l)})`);
+  await backpack(false);
+  await until(() => !window.solarbloom.hud.backpackOpen && !!document.pointerLockElement);
+  l = await lock();
+  const closed = await page.evaluate(() => ({ open: window.solarbloom.hud.backpackOpen, may: window.solarbloom.mayCapture?.(), relock: window.solarbloom.relockWanted, paused: window.solarbloom.paused }));
+  check(l.req === 2 && l.locked, `closing it takes the mouse back for the camera (${JSON.stringify({ ...l, ...closed })})`);
+
+  // 3. Esc with nothing open: the player wants the pointer, so it stays free
+  await page.evaluate(() => document.exitPointerLock());
+  await page.waitForTimeout(2000); // a few frames: nothing takes it back
+  l = await lock();
+  check(!l.locked && l.req === 2, `Esc on its own leaves the pointer free (${JSON.stringify(l)})`);
+
+  // 4. Hold to look, chosen in Settings: a left click acts and never captures
+  await page.evaluate(() => window.solarbloom.setSetting?.('mouseMode', 'hold') ?? (window.solarbloom.settings.mouseMode = 'hold'));
+  const req0 = (await lock()).req;
+  await page.mouse.click(canvas.x, canvas.y);
+  await page.waitForTimeout(300);
+  l = await lock();
+  check(l.req === req0 && !l.locked, `Hold to look: a left click on the world leaves the cursor free (${JSON.stringify(l)})`);
 
   // the HUD is clickable straight away: the element under a HUD button is the button, not a locked canvas
   const hudFree = await page.evaluate(() => {
@@ -66,28 +101,17 @@ try {
   });
   check(hudFree === 'ok', `a HUD button can be clicked right after (${hudFree})`);
 
-  // 2. hold the right button: captured while held, free again on release
+  // holding the right button: captured while held, free again on release
   await page.mouse.move(canvas.x, canvas.y);
   await page.mouse.down({ button: 'right' });
   await page.waitForTimeout(200);
   l = await lock();
-  check(l.req === 1 && l.locked, `holding the right button captures the mouse for looking (${JSON.stringify(l)})`);
-  const yaw0 = await page.evaluate(() => window.solarbloom.camera.yaw);
-  await page.evaluate(() => window.solarbloom.app.graphicsDevice.canvas.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'mouse', movementX: 120, movementY: 0, bubbles: true })));
-  await page.waitForTimeout(300);
-  const yaw1 = await page.evaluate(() => window.solarbloom.camera.yaw);
-  check(Math.abs(yaw1 - yaw0) > 1, `moving the mouse while held turns the view (${yaw0.toFixed(1)} → ${yaw1.toFixed(1)})`);
+  check(l.req === req0 + 1 && l.locked, `holding the right button captures the mouse for looking (${JSON.stringify(l)})`);
+  const exits = l.exit;
   await page.mouse.up({ button: 'right' });
   await page.waitForTimeout(200);
   l = await lock();
-  check(l.exit >= 1 && !l.locked, `letting go frees the mouse at once (${JSON.stringify(l)})`);
-
-  // 3. the older behaviour, chosen in Settings: a click takes the mouse
-  await page.evaluate(() => window.solarbloom.setSetting?.('mouseMode', 'capture') ?? (window.solarbloom.settings.mouseMode = 'capture'));
-  await page.mouse.click(canvas.x, canvas.y);
-  await page.waitForTimeout(300);
-  l = await lock();
-  check(l.locked, `Mouse look › Always: a click captures the mouse, as before (${JSON.stringify(l)})`);
+  check(l.exit > exits && !l.locked, `letting go frees the mouse at once (${JSON.stringify(l)})`);
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } catch (e) {
   console.error(e);
