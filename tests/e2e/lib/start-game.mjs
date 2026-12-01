@@ -125,16 +125,17 @@ export async function showBuildTab(page, type) {
 
 /**
  * What a player does next to reach `type`'s card in the open build menu with keys or a pad, one press at a time:
- * 'here' (its card is in view: move onto it), 'back' (B / Esc: a list of pieces it isn't in), 'all' (on Decorations'
- * groups: move onto All, then A / Enter), 'in' (A / Enter: the kind in focus holds it) or 'next' (RB / E: try the next
- * kind).
+ * 'here' (its card is in view: move onto it), 'back' (B / Esc: a list of pieces it isn't in, or Decorations' groups
+ * for anything but a decoration), 'all' (on Decorations' groups, for a decoration: move onto All, then A / Enter),
+ * 'in' (A / Enter: the kind in focus holds it) or 'next' (RB / E: try the next kind).
  */
 export async function menuStep(page, type) {
   return page.evaluate((type) => {
     const m = window.solarbloom.hud.buildMenu;
     const has = !!document.querySelector(`#buildMenu.open [data-tool="${CSS.escape(type)}"]`);
     if (m.at === 'piece') return has ? 'here' : 'back';
-    if (m.at === 'group') return 'all';
+    // on Decorations' groups: into All for a decoration, else back to the kinds
+    if (m.at === 'group') return type.startsWith('decor:') ? 'all' : 'back';
     const kind = document.activeElement?.closest?.('#buildMenu [data-kind]')?.dataset.kind;
     const holds = type.startsWith('decor:') ? kind === 'decorations' : has && kind === document.querySelector('#buildMenu [data-kind].on')?.dataset.kind;
     return holds ? 'in' : 'next';
