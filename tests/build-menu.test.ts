@@ -231,6 +231,8 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     const slabs = `ground:${DEFAULT_STYLE.paving}`;
     expect(stepPiece(fresh, slabs, 1)?.tool).toBe('road');
     expect(stepPiece(fresh, 'road', 1)?.tool).toBe(slabs); // wraps
+    // #925: the slabs cost Stone and a new game has none: dimmed, but the d-pad still reaches them
+    expect(fresh.find((i) => i.tool === slabs)!.affordable).toBe(false);
     expect(stepPiece(fresh, `ground:${DEFAULT_STYLE.sand}`, 1)).toBeUndefined(); // nothing else of that type yet
     unlockAll(sim);
     sim.state.salvage!.decorMade = DECOR_OPTIONS.filter((o) => !('cat' in o.unlock)).map((o) => o.id); // every decoration made

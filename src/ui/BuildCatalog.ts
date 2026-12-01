@@ -525,7 +525,7 @@ export function levelItems(items: readonly BuildItem[], kind: BuildTabId, group?
 /**
  * D-pad left / right in build mode: the next piece that can go in hand from the list the piece in hand was taken from
  * (its kind; for a decoration the group it was picked under, else its own), wrapping, the locked and the unaffordable
- * skipped. Undefined when there is no other.
+ * skipped (but never an open ground style: #925). Undefined when there is no other.
  */
 export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1, group?: DecorGroupId): BuildItem | undefined {
   const at = items.find((i) => i.tool === from);
@@ -534,7 +534,8 @@ export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1
   const n = list.indexOf(at);
   for (let k = 1; k < list.length; k++) {
     const i = list[(((n + dir * k) % list.length) + list.length) % list.length];
-    if (!i.locked && i.affordable) return i;
+    // #925: a ground style is always reachable, short or not (it can be picked: the drag shows what goes down)
+    if (!i.locked && (i.affordable || i.ground)) return i;
   }
   return undefined;
 }
