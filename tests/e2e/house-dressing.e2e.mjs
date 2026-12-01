@@ -58,11 +58,12 @@ try {
       const h = g.sim.house;
       return {
         mine: g.cozy.insideCount(),
-        beams: g.houseInside.beamsShown().length,
+        beams: g.app.root.find((e) => e.name === 'house-beam').length,
         rooms: h.rooms().map((r) => r.id),
       };
     });
     check(d.mine === 0, `the ${name}: no decorations of the player's inside (${d.mine})`);
+    check(d.beams === 0, `the ${name}: no ceiling beams over the rooms (${d.beams})`);
     console.log(`  ${name}: ${JSON.stringify(d)}`);
     await shot(page, `inside-${level}-${name}.png`);
     await daytime(page, 0.83);

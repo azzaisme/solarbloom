@@ -133,7 +133,7 @@ try {
   await run(() => {
     for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) a.finish();
   });
-  await page.hover('#buildMenu [data-kind="water"]');
+  await page.hover('#buildMenu [data-kind="water"]', { force: true }); // under software GL a row can read as never still
   await settle(300);
   check(JSON.stringify(await shown()) === '["bmKindsCol"]', 'pointing at a kind opens nothing beside it');
   await shot('1-kinds.png');
@@ -220,7 +220,7 @@ try {
   await settle(300);
   const groups = await run(() => ({ names: [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => g.querySelector('.bm-rnm').textContent) }));
   check(JSON.stringify(await shown()) === '["bmGroups"]' && groups.names[0] === 'All', `Enter steps into its groups, in the kinds' place: ${groups.names.join(', ')}`);
-  check(/^(all|furniture|plants|lights|rugs|outdoors)$/.test((await focused()) ?? ''), `with the focus on a group (${await focused()})`);
+  check(/^(all|furniture|plants|lights|rugs|walls|outdoors)$/.test((await focused()) ?? ''), `with the focus on a group (${await focused()})`);
   for (let i = 0; i < 6 && (await focused()) !== 'plants'; i++) await press('ArrowDown');
   check((await focused()) === 'plants' && JSON.stringify(await shown()) === '["bmGroups"]', 'down to Plants: nothing opens beside it');
   await shot('4-decor-groups.png');
@@ -236,6 +236,30 @@ try {
   check((await inHand()) === plant && !(await isOpen()), `Enter takes it (${await inHand()})`);
   await page.keyboard.press('Escape');
   await settle(400);
+
+  // 5b. #843: the pieces that hang on the house's walls have their own group, Walls, between Rugs and Outdoors.
+  check(groups.names.join(',').includes('Rugs,Walls,Outdoors'), `Decorations has a Walls group after Rugs (${groups.names.join(', ')})`);
+  await page.keyboard.press('KeyQ');
+  await page.waitForSelector('#buildMenu.open');
+  await settle(500);
+  if ((await level()) === 'piece') await press('Escape');
+  if ((await level()) !== 'group') {
+    for (let i = 0; i < 8 && (await focused()) !== 'decorations'; i++) await press('ArrowDown');
+    await press('Enter');
+    await settle(300);
+  }
+  await page.click('#bmGroups [data-group="walls"]');
+  await settle(500);
+  const hung = await run(() => ({
+    pieces: [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool),
+  }));
+  await shot('4c-walls.png');
+  const wallIds = ['picture', 'photoframe', 'wallshelf', 'pennant', 'mirror', 'curtains', 'hangingplant', 'wallclock', 'stringlights'];
+  check(wallIds.every((id) => hung.pieces.includes(`decor:${id}`)), `Walls lists every piece that hangs on a wall (${hung.pieces.join(', ')})`);
+  check(hung.pieces.every((t) => wallIds.includes(t.replace('decor:', ''))), 'and nothing else');
+  await run(() => window.solarbloom.hud.buildMenu.close()); // shut, still building (an Esc too many would stop building)
+  await settle(500);
+  check(!(await isOpen()), 'the menu shuts again');
 
   // 6. A gift: the menu opens on it, in its own group, marked New, until it is placed once.
   await run(() => { const g = window.solarbloom; g.sim.crafting.giveDecor('flowerbed'); g.offerDecor('decor:flowerbed'); }); // as a gift comes: made, then offered

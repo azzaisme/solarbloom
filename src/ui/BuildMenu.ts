@@ -34,7 +34,7 @@ type Level = 'kind' | 'group' | 'piece';
  * 29 Nov and 1 Dec 2026, after the category-then-item build menus of cozy life sims; the idea only). The first level
  * lists the kinds of thing there are (Power, Water, Garden, Ground, Machines, Storage, Decorations). Choosing one
  * replaces the panel with its pieces, sliding in from the right as the kinds slide out to the left; Decorations steps
- * to its groups first (All, Furniture, Plants, Lights, Rugs, Outdoors), then to the pieces of the group chosen. The
+ * to its groups first (All, Furniture, Plants, Lights, Rugs, Walls, Outdoors), then to the pieces of the group chosen. The
  * pieces' panel ends with the one in focus: its line, its recipe as have-of-need, and while it is locked, who to wake
  * for it. Each level past the first has a button at its top naming the level it goes back to.
  *
