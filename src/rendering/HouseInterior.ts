@@ -211,9 +211,17 @@ export class HouseInterior {
     return w ? w.h : HOUSE_INSIDE.wall;
   }
 
-  /** #860: each stretch of inner wall now: where it stands (cells) and how tall it is (tests and the review). */
-  wallsNow(): { line: [number, number, number, number]; h: number }[] {
-    return this.walls.filter((w) => !w.piece.lintel && !w.piece.beam).map((w) => ({ line: w.piece.line, h: w.h }));
+  /**
+   * #860: each stretch of inner wall now: where it stands (cells), the whole wall it is part of and how tall it is
+   * (tests and the review).
+   */
+  wallsNow(): { line: [number, number, number, number]; wall: [number, number, number, number]; h: number }[] {
+    return this.walls.filter((w) => !w.piece.lintel && !w.piece.beam).map((w) => ({ line: w.piece.line, wall: w.piece.wall ?? w.piece.line, h: w.h }));
+  }
+
+  /** Each doorway's lintel now: the wall it is part of, the height it follows and whether it shows (tests and the review). */
+  lintelsNow(): { wall: [number, number, number, number]; h: number; shown: boolean }[] {
+    return this.walls.filter((w) => w.piece.lintel).map((w) => ({ wall: w.piece.wall ?? w.piece.line, h: w.h, shown: w.body.enabled }));
   }
 
   /** #860: is a stretch of inner wall standing tall now (for tests and the review)? */
