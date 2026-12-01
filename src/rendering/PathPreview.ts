@@ -47,6 +47,8 @@ export class PathPreview {
     const g = this.grid;
     const at = (x: number, z: number) => g.peek(GROUND, x, z);
     const cellsFor = (set: Set<string>): SurfaceCells => ({
+      // #923: patches (a ring's middle) found once for this drag's squares, not once per cell
+      patches: new Map(),
       style: (x, z) => (set.has(`${x},${z}`) ? style : this.laidStyle(at(x, z))),
       open: (x, z) => {
         const t = at(x, z);
