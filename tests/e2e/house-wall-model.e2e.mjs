@@ -2,7 +2,8 @@
 //  - a wall's stretches each side of its doorway, and the lintel over it, sink and stand together: wherever Bloombot
 //    stands and the camera turns, every stretch of one wall is the same height, and its lintel shows only while the
 //    wall stands tall; the doorway framed in wood; no ceiling beams;
-//  - review shots from the follow camera: the Home's main room as the owner saw it, and the kitchen's doorway up close.
+//  - review shots from the follow camera: the Home's main room as the owner saw it, the kitchen's doorway up close and
+//    the fireplace, its bricks in level courses on every face of the chimney breast.
 // Shots go to SHOTS_DIR (default docs/review/wall-model). Run after `vite build`.
 // BEFORE=1 only takes the shots (for a build from before the change, which has none of this to check).
 import { mkdirSync } from 'node:fs';
@@ -77,6 +78,21 @@ try {
     await page.evaluate((z) => window.solarbloom.camera.zoomTo(z), zoom);
     await wait(1500);
   }
+
+  // the fireplace on the west wall (at 0,7 to 0,8): Bloombot a little east of it, the camera turned to look west at it
+  check(await walkTo(page, 3, 8, 2, 8), 'Bloombot stands by the fireplace (3,8)');
+  await page.evaluate(() => window.solarbloom.camera.turnTo(270, true));
+  await wait(2500);
+  await shot(page, `4-fireplace-${tag}.png`);
+  await page.evaluate(() => window.solarbloom.camera.zoomTo(99));
+  await wait(2500);
+  await shot(page, `5-fireplace-close-${tag}.png`);
+  await page.evaluate(() => {
+    const c = window.solarbloom.camera;
+    c.zoomTo(1);
+    c.turnTo(0, true);
+  });
+  await wait(1500);
 
   if (!BEFORE) {
     // every wall one piece: walk Bloombot round the Home's rooms, turn the camera each way, and look at the walls

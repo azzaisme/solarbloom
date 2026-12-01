@@ -175,6 +175,28 @@ describe('#861: the house’s painted textures (klad)', () => {
     expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.06 / 0.9, 5);
   });
 
+  it('brick, tiles, plaster and the hearth stone lie upright on every side face: courses level, whichever way the box is longest (owner, 1 Dec: the chimney breast’s bricks stood on end)', () => {
+    // a tall chimney breast: 0.5 wide, 2.4 high, 0.3 deep
+    for (const upright of [true, false]) {
+      const g = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
+      addTexBox(g, [1, 1, 1], [0, 1.2, 0], [0.5, 2.4, 0.3], 1.5, 0, [0.5, 2.4, 0.3], upright);
+      let level = 0;
+      let sides = 0;
+      for (let f = 0; f < g.pos.length / 12; f++) {
+        const n = [g.nrm[f * 12], g.nrm[f * 12 + 1], g.nrm[f * 12 + 2]];
+        if (n[1] !== 0) continue; // the top and bottom
+        sides++;
+        // along the face's first edge (corner 0 to 1) U changes and V doesn't: is that edge level?
+        const dy = g.pos[f * 12 + 3 + 1] - g.pos[f * 12 + 1];
+        if (Math.abs(dy) < 1e-9) level++;
+      }
+      expect(sides).toBe(4);
+      expect(level, upright ? 'upright: U level on every side' : 'grain: U up the tall box').toBe(upright ? 4 : 0);
+    }
+    for (const n of ['brick', 'hearth', 'plaster', 'tiles'] as const) expect(HOUSE_TEX_UPRIGHT.has(n)).toBe(true);
+    for (const n of ['wood', 'weave', 'coir', 'cloth', 'linen'] as const) expect(HOUSE_TEX_UPRIGHT.has(n as never)).toBe(false);
+  });
+
   it('with textures, the dressing is painted: rugs woven, the doormat coir, beams, plates, joists, posts and skirting wood', () => {
     for (const level of [1, 2, 3, 4]) {
       const plain: string[] = [];
