@@ -66,13 +66,24 @@ try {
   check(!!door, `the Home has a doorway in an east-west wall (${JSON.stringify(door)})`);
   if (door) {
     check(await walkTo(page, Math.floor(door.x), door.z + 1, Math.floor(door.x), door.z), `Bloombot stands by the doorway (${Math.floor(door.x)},${door.z + 1})`);
-    await page.evaluate(() => window.solarbloom.camera.turnTo(20, true));
+    await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
     await wait(2500);
     await shot(page, `2-doorway-${tag}.png`);
-    await page.evaluate(() => window.solarbloom.camera.zoomTo?.(99));
+    // up close, as the #857 frame shot does: zoomed right in and tilted down as low as the camera goes
+    const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
+    await page.evaluate(() => {
+      const c = window.solarbloom.camera;
+      c.zoomTo(99);
+      c.pitchBy(-90);
+    });
     await wait(2500);
     await shot(page, `3-doorway-close-${tag}.png`);
-    await page.evaluate(() => window.solarbloom.camera.zoomTo?.(0));
+    await page.evaluate((z) => {
+      const c = window.solarbloom.camera;
+      c.zoomTo(z);
+      c.pitchBy(90);
+    }, zoom);
+    await wait(1500);
   }
 
   if (!BEFORE) {
