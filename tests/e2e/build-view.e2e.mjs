@@ -157,6 +157,11 @@ const dock = await run(() => [...document.querySelectorAll('#buildbar .bslot')].
 check(dock.length <= 1 && !dock.some((l) => /^Button \d/.test(l ?? '')), `the build dock has no numbered buttons, only the piece in hand if any (${dock.join(' | ') || 'Remove on: none'})`);
 await page.keyboard.press('KeyQ');
 await page.waitForSelector('#buildMenu.open', { timeout: 60_000 });
+// a gift that came meanwhile (the first decoration, #852) opens the menu once on itself: "‹" back up to the kinds
+for (let i = 0; i < 3 && (await run(() => window.solarbloom.hud.buildMenu.at)) !== 'kind'; i++) {
+  await page.click('#buildMenu .bm-col:not([hidden]):not(.out-fwd):not(.out-back) .bm-up');
+  await settle(400);
+}
 await page.click('#bmk-paths');
 await page.waitForSelector('#buildMenu.open #bm-road', { timeout: 60_000 });
 await page.click('#buildMenu.open #bm-road');
