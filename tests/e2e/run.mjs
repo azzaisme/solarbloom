@@ -3,6 +3,7 @@
 //   npm run e2e                          every check
 //   npm run e2e -- ground                the checks of one area (or topic, or any words from a check's name)
 //   npm run e2e -- build-menu house      several
+//   npm run e2e -- topic:camera area:ground   exactly one topic / exactly one area
 //   npm run e2e -- "build-menu: takes a piece"   one check
 //   npm run e2e -- --list [filters]      print the list (nothing runs)
 //   npm run e2e -- --failed              only the checks that failed last time
@@ -17,6 +18,7 @@
 // Results go to docs/review/e2e/last-run.json (for --failed) and shots to docs/review/e2e/<topic>/.
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { preview } from 'vite';
 import { launchBrowser, rendererOf, inSoftware } from './lib/browser.mjs';
 import { TOPICS } from './list.mjs';
@@ -39,9 +41,14 @@ const all = TOPICS.flatMap((topic) => Object.entries(topic.checks).map(([name, d
   }
 }
 
-/** A word picks a topic, an area, or the checks whose "topic: name" holds it. */
+/**
+ * A word picks a topic, an area, or the checks whose "topic: name" holds it. `topic:<name>` picks that one topic
+ * only and `area:<name>` that one area only (a bare word like "camera" is a topic, an area and part of other names).
+ */
 const matches = (c, w) => {
   const l = w.toLowerCase();
+  if (l.startsWith('topic:')) return c.topic.topic === l.slice(6);
+  if (l.startsWith('area:')) return (c.topic.areas ?? []).includes(l.slice(5));
   return c.topic.topic === l || (c.topic.areas ?? []).includes(l) || c.id.toLowerCase().includes(l);
 };
 let chosen = words.length ? all.filter((c) => words.some((w) => matches(c, w))) : all;
@@ -72,13 +79,24 @@ if (!chosen.length) {
   process.exit(0);
 }
 
+/** A port nothing is listening on. */
+const freePort = () =>
+  new Promise((done, no) => {
+    const srv = createServer();
+    srv.once('error', no);
+    srv.listen(0, () => {
+      const { port } = srv.address();
+      srv.close(() => done(port));
+    });
+  });
+
 // --- build and serve, once per build mode the chosen topics need -------------------------------------------------
 const t0 = Date.now();
 const secs = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const modes = [...new Set(chosen.map((c) => c.topic.mode ?? 'production'))];
 const bases = {};
 const servers = [];
-for (const [i, mode] of modes.entries()) {
+for (const mode of modes) {
   const outDir = mode === 'production' ? 'dist' : `dist-${mode}`;
   if (process.env.BASE && mode === 'production') {
     bases[mode] = process.env.BASE.replace(/\/$/, '');
@@ -89,7 +107,7 @@ for (const [i, mode] of modes.entries()) {
     execSync(`npx vite build --mode ${mode} --outDir ${outDir} --emptyOutDir --logLevel error`, { stdio: 'inherit' });
     console.log(`built ${mode} in ${secs(Date.now() - b0)}`);
   }
-  const port = 4300 + i;
+  const port = await freePort(); // never a fixed port: two runs side by side must not collide
   servers.push(await preview({ mode, build: { outDir }, preview: { port, strictPort: true }, logLevel: 'silent' }));
   bases[mode] = `http://localhost:${port}`;
 }

@@ -34,7 +34,8 @@ export default {
         g.camera.glide(x + 1, 0, z + 1, 1.2);
         for (let i = 0; i < 200; i++) g.camera.update(0.05);
         const V = g.camera.target.constructor;
-        return g.camera.toScreen(new V(x + 1, 0.3, z + 1));
+        // aim at the landmark where it stands: the Old City's terraces put some landmarks below the old flat ground
+        return g.camera.toScreen(new V(x + 1, g.groundY(x + 1, z + 1) + 0.3, z + 1));
       }, id);
       await t.settle(300);
       await t.page.mouse.click(xy.x, xy.y);
