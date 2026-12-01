@@ -480,7 +480,7 @@ export class HouseInterior {
     const [ox, , oz] = HOUSE_INSIDE.origin;
     const y = this.floorY();
     const b = new MeshBuilder();
-    const tb = new HouseTexBuilder();
+    const tb = new HouseTexBuilder(y); // the room's built textures count their courses up from its floor
     drawRoom(sinkOf(b, tb, (x, z, look) => this.floorLooks.set(`${x},${z}`, look)), {
       origin: [ox, y, oz],
       room,
@@ -525,10 +525,11 @@ export class HouseInterior {
       for (const piece of innerWallPieces(w)) {
         const wb = new MeshBuilder();
         const wt = new HouseTexBuilder();
-        drawInnerWall(sinkOf(wb, wt), piece, [ox, piece.lintel ? y : 0, oz]);
+        // drawn from 0 and lifted to the floor, the lintel too, so its plaster's courses meet the stretches'
+        drawInnerWall(sinkOf(wb, wt), piece, [ox, 0, oz]);
         const body = mesh('house-wall', wb.build(this.device), vertexColourMaterial(), wt);
         if (!body) continue;
-        if (!piece.lintel) body.setLocalPosition(0, y, 0);
+        body.setLocalPosition(0, y, 0);
         let cap: pc.Entity | undefined;
         if (!piece.lintel) {
           const cb = new MeshBuilder();

@@ -2,9 +2,10 @@ import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOUSE, HOUSE_INSIDE, houseDoorInside, houseFurniture, houseRooms, houseRugs, houseWallBetween, houseWalls } from '../src/data/oldcity';
 import { RUG } from '../src/rendering/DecorArt';
+type V3 = [number, number, number];
 import * as HouseArt from '../src/rendering/HouseArt';
 import { drawRoom, windowSpots, type HouseSink } from '../src/rendering/HouseArt';
-import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
+import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEX_UPRIGHT, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
 import { PALETTE } from '../src/rendering/Palette';
 import { readPng } from './helpers/png';
 
@@ -175,7 +176,7 @@ describe('#861: the house’s painted textures (klad)', () => {
     expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.06 / 0.9, 5);
   });
 
-  it('brick, tiles, plaster and the hearth stone lie upright on every side face: courses level, whichever way the box is longest (owner, 1 Dec: the chimney breast’s bricks stood on end)', () => {
+  it('brick, tiles, plaster and the hearth stone lie upright on every side face, laid where they stand: courses level and running on from box to box (owner, 1 Dec: the chimney breast’s bricks stood on end and didn’t line up)', () => {
     // a tall chimney breast: 0.5 wide, 2.4 high, 0.3 deep
     for (const upright of [true, false]) {
       const g = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
@@ -193,6 +194,24 @@ describe('#861: the house’s painted textures (klad)', () => {
       expect(sides).toBe(4);
       expect(level, upright ? 'upright: U level on every side' : 'grain: U up the tall box').toBe(upright ? 4 : 0);
     }
+    // and laid where they stand: a box on top of another, and one beside it, carry its courses on (the chimney breast is
+    // several boxes); V counts up from the floor (yBase)
+    const uvAt = (p: V3, s: V3, at: V3, normal: V3) => {
+      const g = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
+      addTexBox(g, [1, 1, 1], p, s, 1.5, 7, s, true, 400);
+      for (let i = 0; i < g.pos.length / 3; i++)
+        if ([0, 1, 2].every((k) => Math.abs(g.pos[i * 3 + k] - at[k]) < 1e-9 && g.nrm[i * 3 + k] === normal[k])) return [g.uv[i * 2], g.uv[i * 2 + 1]];
+      throw new Error(`no corner at ${at}`);
+    };
+    // the front (+z) face's corner where a lower box (floor to 1 m) meets an upper one (1 m to 2.4 m)
+    const low = uvAt([0, 400.5, 0], [0.8, 1, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    const high = uvAt([0, 401.7, 0], [0.8, 1.4, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    expect(high[0]).toBeCloseTo(low[0], 9);
+    expect(high[1]).toBeCloseTo(low[1], 9);
+    expect(low[1]).toBeCloseTo(1 / 1.5, 9); // 1 m above the floor
+    // side by side along the face
+    const beside = uvAt([0.8, 400.5, 0], [0.8, 1, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    expect(beside).toEqual(low.map((v) => expect.closeTo(v, 9)));
     for (const n of ['brick', 'hearth', 'plaster', 'tiles'] as const) expect(HOUSE_TEX_UPRIGHT.has(n)).toBe(true);
     for (const n of ['wood', 'weave', 'coir', 'cloth', 'linen'] as const) expect(HOUSE_TEX_UPRIGHT.has(n as never)).toBe(false);
   });

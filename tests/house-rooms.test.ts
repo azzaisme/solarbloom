@@ -296,19 +296,19 @@ describe('#860: the camera sees over the inner walls', () => {
       const wood = boxes.filter((b) => b.name === 'wood');
       expect(wood.length).toBe(1);
       const j = wood[0];
-      expect(j.p[0] + (side * F.w) / 2).toBeCloseTo(at, 5); // its face is the opening's side
+      expect(j.p[0] - (side * F.w) / 2).toBeCloseTo(at, 5); // its face is the opening's side
       expect(j.s[0]).toBeCloseTo(F.w, 5);
       expect(j.s[2]).toBeCloseTo(F.deep, 5);
       expect(j.s[1] * HOUSE_INSIDE.wall).toBeCloseTo(INNER_WALL.doorTop, 5); // up to the door's top, never past the head
       // the plaster runs on half the wall's thickness into the wall it meets at the other end, and stops at the door
       const pl = boxes.find((b) => b.name === 'plaster')!;
       const [lo, hi] = [pl.p[0] - pl.s[0] / 2, pl.p[0] + pl.s[0] / 2];
-      if (side < 0) expect([lo, hi]).toEqual([w.from - T / 2, w.door].map((v) => expect.closeTo(v, 5)));
+      if (side < 0) expect([lo, hi]).toEqual([w.from - T / 2, w.door!].map((v) => expect.closeTo(v, 5)));
       else expect([lo, hi]).toEqual([w.door! + 1, w.to + T / 2].map((v) => expect.closeTo(v, 5)));
       // the cap over it: the same, a little past the plaster into the corner, and right up to the door
       const c = draw(p, true)[0];
       const [clo, chi] = [c.p[0] - c.s[0] / 2, c.p[0] + c.s[0] / 2];
-      if (side < 0) expect([clo, chi]).toEqual([w.from - T / 2 - 0.025, w.door].map((v) => expect.closeTo(v, 5)));
+      if (side < 0) expect([clo, chi]).toEqual([w.from - T / 2 - 0.025, w.door!].map((v) => expect.closeTo(v, 5)));
       else expect([clo, chi]).toEqual([w.door! + 1, w.to + T / 2 + 0.025].map((v) => expect.closeTo(v, 5)));
     }
     // the lintel: plaster, the frame's head across the opening and both jambs (closing the corners), sitting on the
