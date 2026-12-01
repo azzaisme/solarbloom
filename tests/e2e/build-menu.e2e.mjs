@@ -133,7 +133,7 @@ try {
   await run(() => {
     for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('#buildMenu'))) a.finish();
   });
-  await page.hover('#buildMenu [data-kind="water"]');
+  await page.hover('#buildMenu [data-kind="water"]', { force: true }); // under software GL a row can read as never still
   await settle(300);
   check(JSON.stringify(await shown()) === '["bmKindsCol"]', 'pointing at a kind opens nothing beside it');
   await shot('1-kinds.png');
