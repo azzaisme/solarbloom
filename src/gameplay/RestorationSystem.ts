@@ -49,7 +49,7 @@ export class RestorationSystem {
     const piece = t.blocked ? this.sim.salvage?.describe(t) : undefined; // E21: a pile, a gate, a Keeper
     if (piece) return { ok: false, reason: piece.detail };
     if (t.blocked) return { ok: false, reason: t.feature === 'building' ? 'An old building: its roof garden wakes when this area clears' : 'A rusty vent: nothing grows here' };
-    if (this.sim.isCoreTile(t)) return { ok: false, reason: 'An old flower engine: it wakes once the ground around it is green' };
+    if (this.sim.isCoreTile(t)) return { ok: false, reason: 'An old flower engine that wakes once the ground around it is green' };
     if (!mega && t.ground === 'restored' && t.bloom >= TUNING.restore.maxBloom && !this.sim.decay.thirsty(t)) return { ok: false, reason: 'Already in flower' };
     // E23.2.1: out of charge, no pulse (bloombot walks on; eat, sit or find a charger)
     if (!this.sim.charge.canUse('pulse')) return { ok: false, reason: 'Out of Charge: press {eat} for a snack, or sit on a bench to rest' };

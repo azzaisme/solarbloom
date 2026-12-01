@@ -12,10 +12,10 @@ export function fruitSay(kind: FruitId, phase: FruitPhase, rule: OrchardSeasonRu
   switch (phase) {
     case 'young':
       return rule.ripens || !rule.first
-        ? `A young ${f.name.toLowerCase()} tree, still growing. Once it’s grown it flowers, then bears ${f.plural}.`
-        : `A young ${f.name.toLowerCase()} tree, still growing. It rests through the winter and bears its first ${f.plural} in spring.`;
+        ? `A young ${f.name.toLowerCase()} tree, still growing. Once grown, the tree flowers, then bears ${f.plural}.`
+        : `A young ${f.name.toLowerCase()} tree, still growing. The tree rests through the winter and bears its first ${f.plural} in spring.`;
     case 'bare':
-      if (!rule.ripens) return rule.first ? `Resting for the winter. In spring it flowers and bears its first ${f.plural}.` : `Resting for the winter. It flowers again in spring, and ${f.plural} come in summer.`;
+      if (!rule.ripens) return rule.first ? `Resting for the winter. Come spring, the tree flowers and bears its first ${f.plural}.` : `Resting for the winter. Flowers come back in spring, and ${f.plural} in summer.`;
       return rule.blossom ? 'Picked clean. The branches rest a little, then flower again.' : `Picked clean. New ${f.plural} will set again soon.`;
     case 'blossom':
       return rule.ripens ? `In flower. Little green ${f.plural} will set soon.` : `In flower for the spring. ${Some} come in summer.`;
@@ -39,5 +39,5 @@ export function fruitTip(kind: FruitId, phase: FruitPhase, overgrown: boolean, c
   const say = fruitSay(kind, phase, rule);
   const what = phase === 'ripe' ? `<span class="ok">${say} Hold {interact} to pick them.</span>` : say;
   if (!overgrown) return what;
-  return `${what}<br>${cozy ? 'It’s getting shaggy: prune it for Timber.' : 'It’s getting shaggy and will fruit less until it’s pruned for Timber.'}`;
+  return `${what}<br>${cozy ? 'Shaggy branches: prune them for Timber.' : 'Shaggy branches mean less fruit until you prune them for Timber.'}`;
 }

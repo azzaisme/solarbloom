@@ -133,7 +133,7 @@ export const DECOR_OPTIONS: DecorOption[] = [
   // each is earned (a house level, a Keeper's gift or the workbench).
   { id: 'armchair', name: 'Armchair', icon: '🛋️', blurb: 'A deep, soft chair to sink into.', solid: true, unlock: { house: true }, indoor: true },
   { id: 'stool', name: 'Stool', icon: '🥁', blurb: 'A little round stool on three legs.', solid: true, unlock: { house: true }, indoor: true },
-  { id: 'diningtable', name: 'Dining table', icon: '🍽️', blurb: 'A long table with room for friends. It takes two squares.', solid: true, unlock: { house: true }, indoor: true, size: [2, 1] },
+  { id: 'diningtable', name: 'Dining table', icon: '🍽️', blurb: 'A long table with room for friends. Takes up two squares.', solid: true, unlock: { house: true }, indoor: true, size: [2, 1] },
   { id: 'sidetable', name: 'Side table', icon: '🫖', blurb: 'A small round table for a teapot or a book.', solid: true, unlock: { house: true }, indoor: true },
   { id: 'bookshelf', name: 'Bookshelf', icon: '📚', blurb: 'A tall shelf of well-read books.', solid: true, unlock: { house: true }, indoor: true },
   { id: 'coatstand', name: 'Coat stand', icon: '🧥', blurb: 'Somewhere by the door for a coat and a hat.', solid: true, unlock: { house: true }, indoor: true },

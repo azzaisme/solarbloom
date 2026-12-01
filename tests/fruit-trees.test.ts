@@ -140,7 +140,7 @@ describe('#785 fruit trees: timing', () => {
     // spring: once grown it is in flower, and no fruit ripens however long it waits
     expect(phases(sim, tree, 2 * DAY_SECONDS, 'spring')).toEqual(['young', 'blossom']);
     expect(x.fruitReady(tree)).toBe(false);
-    expect(x.pickProblem(tree)).toBe('It’s flowering: fruit comes in summer');
+    expect(x.pickProblem(tree)).toBe('Flowering now: fruit comes in summer');
     // summer: fruit sets and ripens within a day
     // summer: the flowers fall, fruit sets, and it is ripe within a day
     expect(phases(sim, tree, ORCHARD.fruitDays * DAY_SECONDS + 30, 'summer')).toEqual(['blossom', 'bare', 'green', 'nearly', 'ripe']);
@@ -149,7 +149,7 @@ describe('#785 fruit trees: timing', () => {
     expect(x.fruitPhase(tree)).toBe('ripe');
     expect(x.pick(tree)).toBe(ORCHARD.fruit);
     expect(phases(sim, tree, 2 * DAY_SECONDS, 'winter')).toEqual(['bare']);
-    expect(x.pickProblem(tree)).toBe('It’s resting until spring');
+    expect(x.pickProblem(tree)).toBe('Resting until spring');
     // unripe fruit doesn't carry over a rest: a tree green in autumn starts afresh after winter
     run(sim, 0.5 * DAY_SECONDS, 'autumn');
     expect(x.fruitPhase(tree)).toBe('green');
@@ -181,7 +181,7 @@ describe('#785 fruit trees: timing', () => {
     expect(extraHtml(sim, tree)).toContain(say);
     expect(extraHtml(sim, tree)).not.toMatch(/in summer/);
     expect(x.pickProblem(tree)).toBe('The fruit isn’t ripe yet');
-    expect(fruitSay(kind, 'young', x.seasonRule(tree))).toMatch(/Once it’s grown it flowers, then bears/);
+    expect(fruitSay(kind, 'young', x.seasonRule(tree))).toMatch(/Once grown, the tree flowers, then bears/);
   });
 
   it('#831 the second crop follows the seasons: after the first picking in spring it flowers until summer', () => {
@@ -193,7 +193,7 @@ describe('#785 fruit trees: timing', () => {
     expect(x.st(tree).crops).toBe(1);
     expect(phases(sim, tree, 2 * DAY_SECONDS, 'spring')).toEqual(['blossom']);
     expect(x.fruitReady(tree)).toBe(false);
-    expect(x.pickProblem(tree)).toBe('It’s flowering: fruit comes in summer');
+    expect(x.pickProblem(tree)).toBe('Flowering now: fruit comes in summer');
     expect(fruitSay(x.fruitOf(tree), 'blossom', x.seasonRule(tree))).toMatch(/come in summer/);
     // summer: its second crop is ripe within a day
     expect(phases(sim, tree, ORCHARD.fruitDays * DAY_SECONDS + 30, 'summer')).toEqual(['blossom', 'bare', 'green', 'nearly', 'ripe']);
@@ -210,8 +210,8 @@ describe('#785 fruit trees: timing', () => {
     expect(phases(sim, tree, 2 * DAY_SECONDS, 'winter')).toEqual(['young', 'bare']);
     expect(x.fruitReady(tree)).toBe(false);
     expect(x.st(tree).growing ?? 0).toBe(0);
-    expect(x.pickProblem(tree)).toBe('It’s resting until spring');
-    expect(fruitSay(kind, 'bare', x.seasonRule(tree))).toBe(`Resting for the winter. In spring it flowers and bears its first ${FRUITS[kind].plural}.`);
+    expect(x.pickProblem(tree)).toBe('Resting until spring');
+    expect(fruitSay(kind, 'bare', x.seasonRule(tree))).toBe(`Resting for the winter. Come spring, the tree flowers and bears its first ${FRUITS[kind].plural}.`);
     // spring: it flowers, and its first fruit is ripe a day later
     expect(phases(sim, tree, ORCHARD.fruitDays * DAY_SECONDS + 30, 'spring')).toEqual(['bare', 'blossom', 'green', 'nearly', 'ripe']);
   });
@@ -351,10 +351,10 @@ describe('#785 fruit trees: picking', () => {
     expect(sim.farmExtras.overgrown(tree)).toBe(true);
     expect(got).toEqual(got.map(() => ORCHARD.fruit));
     // the words don't threaten less fruit either
-    expect(extraHtml(sim, tree)).toContain('It’s getting shaggy.');
-    expect(extraHtml(sim, tree)).not.toMatch(/fruit less/);
-    expect(fruitTip('apple', 'bare', true, true)).not.toMatch(/fruit less/);
-    expect(fruitTip('apple', 'bare', true, false)).toMatch(/fruit less/);
+    expect(extraHtml(sim, tree)).toContain('The branches are getting shaggy.');
+    expect(extraHtml(sim, tree)).not.toMatch(/less fruit|fruit less/);
+    expect(fruitTip('apple', 'bare', true, true)).not.toMatch(/less fruit/);
+    expect(fruitTip('apple', 'bare', true, false)).toMatch(/less fruit/);
   });
 });
 

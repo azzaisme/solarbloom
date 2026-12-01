@@ -221,7 +221,7 @@ export function fountainHtml(sim: Sim): string {
     cardHead({ icon: '⛲', title: 'The fountain', mood: `Step ${t.tier}: ${t.name}`, badge: 'sky', choose: 'Give' }) +
     `<div class="oc-content"><h3 class="pn-label">Bring</h3><ul class="oc-needs">${rows}` +
     `<li class="oc-need${c.done ? ' done' : ''}">${icon('sprout')}<span class="grow">${escHtml(c.label)}</span><span class="pn-chip ${c.done ? 'ok' : 'need'}">${c.done ? icon('check', 's') : ''}${Math.min(c.have, c.need)} of ${c.need}</span></li></ul>` +
-    `<h3 class="pn-label">It brings</h3><ul class="oc-gives">${tierGives(t).map((g) => `<li>${icon('spark', 's')}${escHtml(g)}</li>`).join('')}</ul>` +
+    `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${tierGives(t).map((g) => `<li>${icon('spark', 's')}${escHtml(g)}</li>`).join('')}</ul>` +
     `<div class="oc-row"><button class="pn-btn primary" data-act="giveAll" ${canGive ? '' : 'disabled'}>Give all I have</button><button class="pn-btn" data-act="storage">${icon('pack', 's')}Storage</button></div></div>`
   );
 }
@@ -242,7 +242,7 @@ export function houseHtml(sim: Sim): string {
       cardHead({ icon: '🏡', title, mood: 'Bloombot’s house is a home now, with room for all it loves.', tone: 'leaf', badge: 'sky' }) +
       `<div class="oc-content"><div class="oc-row"><button class="pn-btn" data-act="storage">${icon('pack', 's')}Storage</button></div></div>`
     );
-  const mood = !h.open() ? 'It can be mended once the fountain flows again.' : now ? `Grow it into a ${n.name.toLowerCase()}` : 'Mend it into a little shed of your own';
+  const mood = !h.open() ? 'The shed can be mended once the fountain flows again.' : now ? `Grow it into a ${n.name.toLowerCase()}` : 'Mend it into a little shed of your own';
   const rows = h
     .wants()
     .map(({ id, given, need }) => {

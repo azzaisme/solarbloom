@@ -59,7 +59,7 @@ describe('#875: the house’s built-in furniture can be moved', () => {
       if (f.fixed) {
         expect(f.id).toBe('fireplace');
         expect(h.movable(f)).toBe(false);
-        expect(h.placeProblem(f.id, 5, 5, 0)).toBe('The fire is built into the house: it stays where it is');
+        expect(h.placeProblem(f.id, 5, 5, 0)).toBe('The fire is built into the house and stays put');
         expect(h.move(f.id, 5, 5, 0)).toBeDefined();
         continue;
       }
@@ -97,8 +97,8 @@ describe('#875: the house’s built-in furniture can be moved', () => {
     expect(h.placeProblem('bed', 3, 5, 1)).toBe(undefined); // below the kitchen: clear of its wall
     expect(h.placeProblem('bed', 3, 2, 1)).toBe('A wall is in the way');
     expect(h.placeProblem('chest', 0, 0, 0)).toBe('The stove stands here');
-    expect(h.placeProblem('chest', 12, 3, 0)).toBe('It doesn’t fit here');
-    expect(h.placeProblem('bed', 11, 11, 0)).toBe('It doesn’t fit here');
+    expect(h.placeProblem('chest', 12, 3, 0)).toBe('Not enough room here');
+    expect(h.placeProblem('bed', 11, 11, 0)).toBe('Not enough room here');
     // a decoration where it would go
     expect(cozy.placeDecor('houseplant', 0, ID, 6, 3)).toBeUndefined();
     expect(h.placeProblem('radio', 6, 3, 0)).toBe('A decoration stands here: move it first');

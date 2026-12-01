@@ -75,11 +75,11 @@ describe('E27.2: the gather, prune and regrow loop', () => {
     expect(said).toEqual([{ plotId: p.id, verb: 'gather', got, x: p.x + 1, z: p.z + 1 }]);
     // picked: nothing more until it grows back, and it says so in plain words
     expect(sim.plotWork.growth(p)).toBe(0);
-    expect(sim.plotWork.problem(p)).toBe('Picked not long ago. It grows back in about 12 minutes.');
+    expect(sim.plotWork.problem(p)).toBe('Picked not long ago. Grows back in about 12 minutes.');
     expect(sim.plotWork.work(p)).toBe(0);
     sim.advance(gameDays(GATHER.regrowDays) / 2);
     expect(sim.plotWork.growth(p)).toBeCloseTo(0.5, 1);
-    expect(sim.plotWork.problem(p)).toMatch(/^Picked not long ago\. It grows back in about \d+ minutes\.$/);
+    expect(sim.plotWork.problem(p)).toMatch(/^Picked not long ago\. Grows back in about \d+ minutes\.$/);
     sim.advance(gameDays(GATHER.regrowDays) / 2 + 1);
     expect(sim.plotWork.growth(p)).toBe(1);
     expect(sim.plotWork.problem(p)).toBeUndefined();
@@ -93,7 +93,7 @@ describe('E27.2: the gather, prune and regrow loop', () => {
     sim.bus.on('plot.worked', (e) => said.push(e));
     expect(sim.plotWork.work(p)).toBe(4 * GATHER.base);
     expect(said[0].verb).toBe('prune');
-    expect(sim.plotWork.problem(p)).toBe('Pruned not long ago. It grows back in about 12 minutes.');
+    expect(sim.plotWork.problem(p)).toBe('Pruned not long ago. Grows back in about 12 minutes.');
   });
 
   it('a full Greens stack refuses, and a nearly full one takes what fits', () => {

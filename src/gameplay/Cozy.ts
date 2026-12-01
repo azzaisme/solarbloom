@@ -355,7 +355,7 @@ export class Cozy {
     const big = cells.length > 1;
     for (const c of cells) {
       const why = this.cellProblem(roofId, c.x, c.z, inside);
-      if (why) return big && why === 'Nothing to stand it on here' ? 'It doesn’t fit here' : why;
+      if (why) return big && why === 'Nothing to stand it on here' ? 'Not enough room here' : why;
     }
     if (inside) return this.roomProblem(kind, cells);
     return undefined;

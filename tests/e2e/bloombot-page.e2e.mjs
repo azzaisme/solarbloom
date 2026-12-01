@@ -129,7 +129,7 @@ try {
     // #625: ten knacks, one per Keeper; only Tide, on the beach beside the park, can be reached yet
     check(p.rows.slice(11, 21).every((r, i) => (i === 2 ? r === 'Beachcomber · Next' : / · Later$/.test(r))), `${L}: #625: ten knacks, Tide's next (${p.rows.slice(11, 21).join(' | ')})`);
     check(p.rows.slice(21).every((r) => / · Level 0 of [235]$/.test(r)) && p.rows.length === 31, `${L}: ten upgrades, none started (${p.rows.slice(21).join(' | ')})`);
-    check(/Bring the fountain what it asks for and it teaches this/.test(p.detail) && /Show me where/.test(p.detail), `${L}: Pry says how to learn it, with Show me where ("${p.detail}")`);
+    check(/The fountain teaches this once you bring everything on its list/.test(p.detail) && /Show me where/.test(p.detail), `${L}: Pry says how to learn it, with Show me where ("${p.detail}")`);
     await shot('3-page-early');
     // the detail's end is above the footer, or the detail scrolls to it (the wheel, and Show me where at its foot)
     const reach = await page.evaluate(() => {
@@ -175,7 +175,7 @@ try {
     await page.focus('#bb-backpack');
     await page.waitForTimeout(200);
     p = await page.evaluate(pageNow);
-    check(/Roomier backpack/.test(p.detail) && /Go to the crafting table in the house and make level 3 in its Upgrade tab\. It takes /.test(p.detail), `${L}: the upgrade in focus says how to get its next level ("${p.detail}")`);
+    check(/Roomier backpack/.test(p.detail) && /Go to the crafting table in the house and make level 3 in the Upgrade tab\. You’ll need /.test(p.detail), `${L}: the upgrade in focus says how to get its next level ("${p.detail}")`);
     await shot('6-page-late');
     // #625: a knack's detail, and the next one's way
     await page.focus('#bb-knack-moss');
@@ -213,7 +213,7 @@ try {
     await page.focus('#bb-knack-tide');
     await page.waitForTimeout(200);
     p = await page.evaluate(pageNow);
-    check(/Beachcomber/.test(p.detail) && /Tide is a robot asleep in Saltwind Beach\. Pulse it to stir it, then bring it 5 of anything to wake it\./.test(p.detail) && /Show me where/.test(p.detail), `${L}: #625: the next knack says how to wake its Keeper, with Show me where ("${p.detail}")`);
+    check(/Beachcomber/.test(p.detail) && /Tide is a robot asleep in Saltwind Beach\. Pulse beside Tide, then bring 5 of anything\./.test(p.detail) && /Show me where/.test(p.detail), `${L}: #625: the next knack says how to wake its Keeper, with Show me where ("${p.detail}")`);
     await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(200);
     p = await page.evaluate(pageNow);

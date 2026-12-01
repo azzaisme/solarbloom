@@ -297,7 +297,7 @@ describe('#626: the Bloombot page shows the second levels', () => {
     learn(sim, 'prune', 'hover');
     let pry = moveTwoRows(sim)[0];
     expect(pry.state).toBe('next');
-    expect(pry.how).toBe('Go to the workbench beside the house and start “Pry bar” in its Research tab. Then Bloombot learns it.');
+    expect(pry.how).toBe('Go to the workbench beside the house and start “Pry bar” in the Research tab. Then Bloombot learns the move.');
     expect(pry.where?.name).toBe('the workbench');
     levelTwo(sim, 'prune');
     pry = moveTwoRows(sim)[0];

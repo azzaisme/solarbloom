@@ -470,7 +470,7 @@ export class Automation {
     const r = this.recipe(this.recipeOf(m));
     if (!r) return 'Choose what it makes';
     const { input, output } = this.io(m);
-    if (!input) return 'Put a supply crate beside it for what it uses';
+    if (!input) return 'Put a supply crate alongside for what it uses';
     if (this.stateOf(m)?.left === undefined) for (const [k, v] of Object.entries(r.cost) as [ItemId, number][]) if (this.count(input.id, k) < v) return `Waiting for ${itemDef(k).name}`;
     if (output && this.room(output.id) < r.makes) return 'The crate it fills is full';
     if (!this.sim.power.isPowered(m)) return 'Waiting for power';

@@ -87,7 +87,7 @@ export class PlotWork {
     if (at !== undefined) {
       const mins = Math.max(1, Math.round((at - this.sim.time) / 60));
       const when = mins === 1 ? 'in about a minute' : `in about ${mins} minutes`;
-      return w.verb === 'prune' ? `Pruned not long ago. It grows back ${when}.` : `Picked not long ago. It grows back ${when}.`;
+      return w.verb === 'prune' ? `Pruned not long ago. Grows back ${when}.` : `Picked not long ago. Grows back ${when}.`;
     }
     if (this.sim.inventory.room('biomass') <= 0) return "Bloombot can't carry any more Greens. Leave some at the fountain or in a chest";
     return undefined;
