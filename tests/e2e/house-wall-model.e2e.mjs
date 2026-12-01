@@ -79,19 +79,15 @@ try {
     await wait(1500);
   }
 
-  // the fireplace on the west wall (at 0,7 to 0,8): Bloombot a little east of it, the camera turned to look west at it
-  check(await walkTo(page, 3, 8, 2, 8), 'Bloombot stands by the fireplace (3,8)');
-  await page.evaluate(() => window.solarbloom.camera.turnTo(270, true));
-  await wait(2500);
-  await shot(page, `4-fireplace-${tag}.png`);
-  await page.evaluate(() => window.solarbloom.camera.zoomTo(99));
-  await wait(2500);
-  await shot(page, `5-fireplace-close-${tag}.png`);
-  await page.evaluate(() => {
-    const c = window.solarbloom.camera;
-    c.zoomTo(1);
-    c.turnTo(0, true);
-  });
+  // the fireplace on the west wall (at 0,7 to 0,8): Bloombot a little east of it facing it, the camera behind looking
+  // west (yaw 90; 270 looks east), then from the south-east, onto the chimney breast's end
+  check(await walkTo(page, 3, 9, 2, 9), 'Bloombot stands by the fireplace (3,9)');
+  for (const [i, yaw] of [[4, 90], [5, 125]]) {
+    await page.evaluate((y) => window.solarbloom.camera.turnTo(y, true), yaw);
+    await wait(2500);
+    await shot(page, `${i}-fireplace${i === 5 ? '-end' : ''}-${tag}.png`);
+  }
+  await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
   await wait(1500);
 
   if (!BEFORE) {
