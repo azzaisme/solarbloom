@@ -43,11 +43,9 @@ export interface HudCallbacks {
   keyFor(a: Action): string;
   /** E23.11: a shortcut dock button was clicked: open the backpack, the map or the pause menu (as its button does). */
   dock(a: DockAction): void;
-  /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a slot, a view, Remove,
+  /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a view, Fill, Remove,
    *  the build menu, Back). */
   buildAct(a: Action): void;
-  /** E23.11 (#344): the build menu pinned something: what hotbar slots 1–9 hold now (saved with the settings). */
-  setHotbar(slots: string[]): void;
   skipCinematic(): void;
   closeInspect(): void;
   /** Wake a city landmark (by machine id). */
@@ -130,8 +128,8 @@ export interface Settings {
   pad?: SavedBindings['pad'];
   /** E22.1: the bindings' version (older saved bindings are reset once) */
   bindingsV?: number;
-  /** E22.1: what hotbar slots 1–9 hold (tool ids; '' is empty) */
-  hotbar?: string[];
+  /** Pieces a gift brought that haven't been placed yet: the build menu marks them New (tool ids). */
+  buildNew?: string[];
   /** E22.2: holds (salvage, pry) need Interact held; false turns them into a single press. Default on. */
   holdToAct?: boolean;
   /** E22.11: pause when the window loses focus or the page is hidden. Default on. */
@@ -188,7 +186,7 @@ export class Hud {
   /** #607: the guide's line, once per idea, just above the prompt */
   readonly guide: GuideLine;
   readonly hotbar: Hotbar;
-  /** E22.5: the build hotbar (slots 1–9), above the prompt while build mode is open */
+  /** E22.5: the tool in hand and the build menu (the build dock while building, the menu from the left) */
   readonly buildBar: BuildBar;
   readonly toasts: Toasts;
   readonly panels: Panels;

@@ -143,11 +143,13 @@ const frame = async (zoom, file) => {
 await frame(1.7, 'cat-decor-near.png');
 await frame(0.5, 'cat-decor-far.png');
 
-// The build menu's Decorations tab lists them (E23.11: #buildMenu).
+// The build menu's Decorations › All lists them (#buildMenu).
 await page.evaluate(async () => {
   const g = window.solarbloom;
   g.hud.toggleTray(true);
-  for (let i = 0; i < 8 && document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent !== 'Decorations'; i++) g.hud.buildMenu.tab(1);
+  for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) g.hud.buildMenu.tab(1);
+    document.querySelector('#buildMenu [data-kind].on')?.click(); // into Decorations (its groups)
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // and into its All group
 });
 await page.waitForTimeout(800);
 const tray = await page.evaluate(() =>
