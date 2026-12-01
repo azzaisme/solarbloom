@@ -33,6 +33,11 @@ export const HOUSE_TEX_MEAN: Record<HouseTexName, number> = { wood: 0.846, weave
  * light warm greys the piece's palette colour tints.
  */
 export const HOUSE_TEX_FULL_COLOUR: ReadonlySet<HouseTexName> = new Set(['brick', 'hearth']);
+/**
+ * Built things, not grain: laid upright on every side of a box (courses of brick, rows of tiles, the plaster, the
+ * hearth's flags run level, whichever way the box is longest), where wood's grain runs along the box's longest side.
+ */
+export const HOUSE_TEX_UPRIGHT: ReadonlySet<HouseTexName> = new Set(['brick', 'hearth', 'plaster', 'tiles']);
 
 /** #936: the tiles with relief: a normal map (`<name>-normal.png`, from its klad height map) and how strongly it shows. */
 export const HOUSE_TEX_BUMP: Partial<Record<HouseTexName, number>> = { plaster: 0.25, brick: 0.45, hearth: 0.4 };
@@ -89,15 +94,16 @@ const AXES = [0, 1, 2] as const;
  * side by side don't show the same knot. `uvSize` (#936): the size the texture is laid over, when the box is drawn at
  * another (an inner wall is drawn a unit high and stretched to its height).
  */
-export function addTexBox(g: TexGeo, rgb: V3, p: V3, s: V3, metres: number, seed = 0, uvSize: V3 = s) {
+export function addTexBox(g: TexGeo, rgb: V3, p: V3, s: V3, metres: number, seed = 0, uvSize: V3 = s, upright = false, yBase = 0) {
   const long = AXES.reduce((a, b) => (s[b] > s[a] ? b : a), 0);
   const shift = (((seed * 0.6180339) % 1) + 1) % 1;
   const R = Math.round(rgb[0] * 255), G = Math.round(rgb[1] * 255), B = Math.round(rgb[2] * 255);
   for (const axis of AXES)
     for (const sign of [-1, 1]) {
       const [a, b] = AXES.filter((k) => k !== axis);
-      // U along the long side if it's in this face, else the face's longer side; V the other
-      const u = a === long || b === long ? long : s[a] >= s[b] ? a : b;
+      // U along the long side if it's in this face, else the face's longer side; V the other. Upright: on a side face
+      // U runs level and V up (a top or bottom face as before)
+      const u = upright && axis !== 1 ? (a === 1 ? b : a) : a === long || b === long ? long : s[a] >= s[b] ? a : b;
       const v = u === a ? b : a;
       const base = g.pos.length / 3;
       for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
@@ -109,7 +115,11 @@ export function addTexBox(g: TexGeo, rgb: V3, p: V3, s: V3, metres: number, seed
         const n: V3 = [0, 0, 0];
         n[axis] = sign;
         g.nrm.push(...n);
-        g.uv.push(((du + 1) / 2) * (uvSize[u] / metres) + shift, ((dv + 1) / 2) * (uvSize[v] / metres) + shift * 0.37);
+        // upright: laid where the box stands (U along the ground, V the height above yBase, each in the box's own scale
+        // where it is drawn stretched), so courses and rows run on level from box to box and round corners; grain:
+        // each box its own piece, shifted by its seed
+        if (upright) g.uv.push((q[u] * (uvSize[u] / s[u])) / metres, (((v === 1 ? q[v] - yBase : q[v]) * uvSize[v]) / s[v]) / metres);
+        else g.uv.push(((du + 1) / 2) * (uvSize[u] / metres) + shift, ((dv + 1) / 2) * (uvSize[v] / metres) + shift * 0.37);
         g.col.push(R, G, B, 255);
       }
       // wind each face so it faces out along its normal: (q1 − q0) × (q2 − q0) along the normal's axis
@@ -135,6 +145,9 @@ export class HouseTexBuilder {
   readonly geo = new Map<HouseTexKey, TexGeo>();
   private n = 0;
 
+  /** `yBase`: where the room's floor is, in the geometry's own height (built textures' courses count up from it) */
+  constructor(readonly yBase = 0) {}
+
   private g(key: HouseTexKey): TexGeo {
     let g = this.geo.get(key);
     if (!g) this.geo.set(key, (g = newGeo()));
@@ -143,7 +156,7 @@ export class HouseTexBuilder {
 
   box(name: HouseTexName, hex: string, p: V3, s: V3, uvSize?: V3) {
     const rgb: V3 = HOUSE_TEX_FULL_COLOUR.has(name) ? [1, 1, 1] : lin(hex);
-    addTexBox(this.g(name), rgb, p, s, HOUSE_TEX_METRES[name], ++this.n + Math.round(p[0] * 7 + p[2] * 13), uvSize);
+    addTexBox(this.g(name), rgb, p, s, HOUSE_TEX_METRES[name], ++this.n + Math.round(p[0] * 7 + p[2] * 13), uvSize, HOUSE_TEX_UPRIGHT.has(name), this.yBase);
   }
 
   /**
