@@ -8,8 +8,10 @@
 //     "How should the days go?" (#tYes: the game's own day, #tAlt: follow my clock). `?title=1` skips the splash.
 //   - The game is ready once `window.solarbloom.bot` exists and `#loading` has the class `gone`.
 //
-// The build menu (src/ui/BuildMenu.ts) is `#buildMenu`, a sheet opened with Q / pad Y (class `open` while open),
-// with tabs (`[role=tab]`, Q / E, LB / RB) and cells `[data-tool="<type>"]`. While building, the build dock is
+// The build menu (src/ui/BuildMenu.ts) is `#buildMenu`, opened with Q / pad Y (class `open` while open): one panel at
+// the left, stepped through a level at a time (`hud.buildMenu.at`: 'kind', 'group' or 'piece'): the kinds `[data-kind]`
+// (Q / E, LB / RB step through them; Enter or a click steps in), Decorations' groups `[data-group]`, and the pieces
+// `[data-tool="<type>"]` of the kind or group chosen (drawn, hidden, while their kind is in focus). While building, the build dock is
 // `#buildbar` (src/ui/Hotbar.ts BuildBar) with `#buildStop`; the shortcut dock is `#dock` (src/ui/Dock.ts).
 
 /** The parts of the calm walking HUD (old-city rules): plain walking may show these and nothing else. */
@@ -99,18 +101,84 @@ export async function closeBuildMenu(page) {
   await page.waitForSelector('#buildMenu.open', { state: 'detached', timeout: 10_000 }).catch(() => {});
 }
 
-/** Shows the tab of the build menu that holds `type` (the menu must be open). Returns false if no tab has it. */
+/**
+ * Steps the build menu to the pieces of the kind that holds `type` (the menu must be open; for a decoration,
+ * Decorations and its All group): back to the kinds, Q / E to the kind, then into it as Enter would. Returns false if
+ * no kind has it.
+ */
 export async function showBuildTab(page, type) {
-  return page.evaluate((type) => {
+  const ok = await page.evaluate((type) => {
+    const m = window.solarbloom.hud.buildMenu;
     const has = () => !!document.querySelector(`#buildMenu.open [data-tool="${CSS.escape(type)}"]`);
-    for (let i = 0; i < 8 && !has(); i++) window.solarbloom.hud.buildMenu.tab(1);
-    return has();
+    // a decoration is under Decorations (its All group lists every one); anything else is among its kind's pieces
+    const here = () => (type.startsWith('decor:') ? document.querySelector('#buildMenu [data-kind].on')?.dataset.kind === 'decorations' : has());
+    for (let i = 0; i < 3 && m.at !== 'kind'; i++) m.back();
+    for (let i = 0; i < 9 && !here(); i++) m.tab(1);
+    if (!here()) return false;
+    document.querySelector('#buildMenu [data-kind].on')?.click();
+    if (m.at === 'group') document.querySelector('#bmGroups [data-group="all"]')?.click();
+    return m.at === 'piece' && has();
   }, type);
+  if (ok) await page.waitForSelector(`#buildMenu.open #bmPieces:not(.out-fwd):not(.out-back) [data-tool="${type}"]`, { state: 'visible', timeout: 10_000 }).catch(() => {});
+  return ok;
 }
 
 /**
- * Takes `type` from the build menu with the mouse (open, the right tab, a double click on its cell: E23.11's
- * click selects, a double click takes). Returns true once it is in bloombot's hands.
+ * What a player does next to reach `type`'s card in the open build menu with keys or a pad, one press at a time:
+ * 'here' (its card is in view: move onto it), 'back' (B / Esc: a list of pieces it isn't in, or Decorations' groups
+ * for anything but a decoration), 'all' (on Decorations' groups, for a decoration: move onto All, then A / Enter),
+ * 'in' (A / Enter: the kind in focus holds it) or 'next' (RB / E: try the next kind).
+ */
+export async function menuStep(page, type) {
+  return page.evaluate((type) => {
+    const m = window.solarbloom.hud.buildMenu;
+    const has = !!document.querySelector(`#buildMenu.open [data-tool="${CSS.escape(type)}"]`);
+    if (m.at === 'piece') return has ? 'here' : 'back';
+    // on Decorations' groups: into All for a decoration, else back to the kinds
+    if (m.at === 'group') return type.startsWith('decor:') ? 'all' : 'back';
+    const kind = document.activeElement?.closest?.('#buildMenu [data-kind]')?.dataset.kind;
+    const holds = type.startsWith('decor:') ? kind === 'decorations' : has && kind === document.querySelector('#buildMenu [data-kind].on')?.dataset.kind;
+    return holds ? 'in' : 'next';
+  }, type);
+}
+
+/** A button on the virtual pad, pressed and let go over a few frames (the page has the gamepad driver). */
+async function padPress(page, b) {
+  await page.evaluate(async (b) => {
+    const frames = (n) => new Promise((r) => (function f(k) { k ? requestAnimationFrame(() => f(k - 1)) : r(); })(n));
+    window.__pad.buttons[b].pressed = true;
+    window.__pad.buttons[b].value = 1;
+    await frames(2);
+    window.__pad.buttons[b].pressed = false;
+    window.__pad.buttons[b].value = 0;
+    await frames(2);
+  }, b);
+}
+
+/**
+ * Steps the open build menu to `type`'s card with keys or a pad, as a player does (see menuStep), using the test's own
+ * `moveTo(page, selector, dev)` for the arrows / d-pad. Returns true once its card is in view.
+ */
+export async function reachPiece(page, dev, type, moveTo) {
+  const press = (key, button) => (dev === 'pad' ? padPress(page, button) : page.keyboard.press(key));
+  for (let i = 0; i < 16; i++) {
+    const s = await menuStep(page, type);
+    if (s === 'here') {
+      await page.waitForTimeout(260); // the panel that slid out is gone
+      return true;
+    }
+    if (s === 'back') await press('Escape', 1);
+    else if (s === 'in') await press('Enter', 0);
+    else if (s === 'next') await press('KeyE', 5);
+    else if (await moveTo(page, '#buildMenu.open [data-group="all"]', dev)) await press('Enter', 0);
+    await page.waitForTimeout(120);
+  }
+  return false;
+}
+
+/**
+ * Takes `type` from the build menu with the mouse (open, the right kind, a click on its tile; a double click's second
+ * click is swallowed, so it never builds in the world at once). Returns true once it is in bloombot's hands.
  */
 export async function pickBuild(page, type) {
   await openBuildMenu(page);

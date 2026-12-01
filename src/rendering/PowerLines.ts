@@ -3,7 +3,8 @@ import type { PowerNetwork, PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
 import { mat, PALETTE } from './Materials';
 import { bezier, part, tube } from './MachineParts';
-import { group } from './Shapes';
+import { group, shape } from './Shapes';
+import { glowMaterial } from './TileFx';
 
 /** How high a cable meets a machine, by type (world units above its base). Poles carry theirs on the crossarm. */
 const CABLE_Y: Record<string, number> = { windTurbine: 0.5, battery: 0.85, solar: 0.3, charger: 0.6 };
@@ -51,11 +52,46 @@ export class PowerLines {
     this.seen = nets;
     for (const c of [...this.root.children]) c.destroy();
     const line = mat(PALETTE.grille, { gloss: 0.4 });
+    const copper = mat(PALETTE.house.copper, { gloss: 0.55 });
     for (const n of nets) {
       for (const [a, b] of n.links) this.cable(a, b, line, 0.022, 0.08);
       // Lights are wired underground (no web of drop cables over a lit path); the Power overlay still shows them.
       for (const [p, m] of n.feeds) if (!m.type.startsWith('light:')) this.cable(p, m, line, 0.012, 0.12);
+      // wires placed by hand: a copper cable a little heavier than a pole line, so it reads from the build view above
+      for (const [a, b] of n.wires) this.cable(a, b, copper, 0.028, 0.06);
     }
+  }
+
+  private previewLine?: pc.Entity;
+  private previewMats = { ok: glowMaterial(PALETTE.signal.ok, 1.4), bad: glowMaterial(PALETTE.signal.bad, 1.4) };
+
+  /**
+   * The wire tool's preview: a straight glowing line from the first end picked to `to` (a world point: the second
+   * piece's anchor, or the ground aimed at), green when a wire can go there, red when not.
+   */
+  showPreview(from: PowerNode, to: V3, ok: boolean): void {
+    const pa = this.worldOf(from);
+    const A = anchorOf(from, pa, to);
+    const len = Math.hypot(to[0] - A[0], to[1] - A[1], to[2] - A[2]);
+    let e = this.previewLine;
+    if (!e) {
+      e = this.previewLine = group(this.root.parent as pc.Entity, 'wirePreview');
+      shape(e, 'box', this.previewMats.ok, { receive: false, pos: [0, 0, -0.5] }); // along −z, which lookAt turns to the far end
+    }
+    (e.children[0] as pc.Entity).render!.meshInstances[0].material = ok ? this.previewMats.ok : this.previewMats.bad;
+    e.setPosition(A[0], A[1], A[2]);
+    if (len > 1e-3) e.lookAt(new pc.Vec3(to[0], to[1], to[2]));
+    e.setLocalScale(0.05, 0.05, Math.max(0.01, len));
+    e.enabled = true;
+  }
+
+  hidePreview(): void {
+    if (this.previewLine) this.previewLine.enabled = false;
+  }
+
+  /** Where a cable meets this piece, facing `toward` (for the wire tool's preview). */
+  anchor(m: PowerNode, toward?: V3): V3 {
+    return anchorOf(m, this.worldOf(m), toward);
   }
 
   private cable(a: PowerNode, b: PowerNode, m: pc.Material, r: number, sagPerTile: number) {

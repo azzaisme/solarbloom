@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, type Action, BINDINGS_VERSION, Bindings, defaultKeys, defaultPad, keyLabel, migrateBindings, padLabel, SLOTS } from '../src/app/Bindings';
+import { ACTIONS, type Action, BINDINGS_VERSION, Bindings, defaultKeys, defaultPad, keyLabel, migrateBindings, padLabel } from '../src/app/Bindings';
 
 /**
  * E22.1 (#338): every default from the epic's table (docs/E22_CONTROLS_UI.md, "The new map"), on both devices,
@@ -52,9 +52,8 @@ const PAD: [Action, number | undefined][] = [
   ['powerOverlay', undefined], // E23.11: O on the keyboard; the pad's d-pad up changes the view instead
   ['waterOverlay', undefined],
   ['viewCycle', 12], // E23.11: d-pad up in build mode: off, Power, Water
-  ['slotPrev', 14], // d-pad left in build mode
-  ['slotNext', 15], // d-pad right in build mode
-  ['pinSlot', 2], // X in the build menu (Y opens and closes it)
+  ['slotPrev', 14], // d-pad left in build mode: the piece before the one in hand
+  ['slotNext', 15], // d-pad right in build mode: the piece after it
   ['backpack', 12], // d-pad up
   ['map', 8], // View
   ['cancel', 1], // B
@@ -69,7 +68,8 @@ describe('E22.1: the new button map', () => {
     it('matches every keyboard and mouse default in the epic', () => {
       const b = new Bindings();
       for (const [a, k] of KEYS) expect(keys(b, a), a).toEqual(k);
-      for (let i = 0; i < 9; i++) expect(keys(b, SLOTS[i])).toEqual([`Digit${i + 1}`]);
+      // the build menu (29 Nov 2026) has no numbered buttons: the number row is free
+      for (let i = 1; i <= 9; i++) expect(b.actionForCode(`Digit${i}`, ['build', 'world', 'any'])).toBeUndefined();
       // E23.2.1: F eats a snack (bloombot's charge); E23.1.4: Harvest Sunlight is gone, not just unbound
       expect(keys(b, 'eat')).toEqual(['KeyF']);
       expect(ACTIONS.map((a) => a.id) as string[]).not.toContain('harvest');
@@ -96,7 +96,6 @@ describe('E22.1: the new button map', () => {
     it('matches every gamepad default in the epic', () => {
       const b = new Bindings();
       for (const [a, p] of PAD) expect(b.pad[a], a).toBe(p);
-      for (const s of SLOTS) expect(b.pad[s]).toBeUndefined(); // the pad uses the build menu
       expect(b.pad.pinNext).toBe(15); // d-pad right
       expect(b.pad.eat).toBe(14); // d-pad left eats (E23.2.1)
       expect(b.actionForButton(14)).toBe('eat');
@@ -128,20 +127,19 @@ describe('E22.1: the new button map', () => {
     // E23.3.4 / E23.4.5: the Power and Water views are O and V in build mode
     expect(b.actionForCode('KeyO', ['build', 'world', 'any'])).toBe('powerOverlay');
     expect(b.actionForCode('KeyV', ['build', 'world', 'any'])).toBe('waterOverlay');
-    // E23.11: in build mode the d-pad walks the hotbar (left / right) and changes the view (up); walking, the same
-    // buttons eat, pin the next request and open the backpack
+    // E23.11: in build mode the d-pad swaps the piece in hand (left / right) and changes the view (up); walking, the
+    // same buttons eat, pin the next request and open the backpack
     expect(b.actionForButton(14, ['build', 'world', 'any'])).toBe('slotPrev');
     expect(b.actionForButton(15, ['build', 'world', 'any'])).toBe('slotNext');
     expect(b.actionForButton(12, ['build', 'world', 'any'])).toBe('viewCycle');
     expect(b.actionForButton(14, ['world', 'any'])).toBe('eat');
     expect(b.actionForButton(15, ['world', 'any'])).toBe('pinNext');
     expect(b.actionForButton(12, ['world', 'any'])).toBe('backpack');
-    // the build menu: Y pins to a slot, P on the keyboard; walking, Y opens the menu and P takes a photo
-    expect(b.actionForButton(2, ['panel', 'any'])).toBe('pinSlot');
+    // the build menu has nothing to pin: X and P mean nothing in a panel; walking, Y opens the menu and P takes a photo
+    expect(b.actionForButton(2, ['panel', 'any'])).toBeUndefined();
+    expect(b.actionForCode('KeyP', ['panel', 'any'])).toBeUndefined();
     // Y is free in a panel, so the build menu's own button closes it again
     expect(b.actionForButton(3, ['panel', 'any'])).toBeUndefined();
-    expect(b.actionForButton(3, ['world', 'any'])).toBe('buildMenu');
-    expect(b.actionForCode('KeyP', ['panel', 'any'])).toBe('pinSlot');
     expect(b.actionForButton(3, ['world', 'any'])).toBe('buildMenu');
     expect(b.actionForCode('KeyP', ['world', 'any'])).toBe('photo');
     expect(b.actionForCode('KeyE', ['panel', 'any'])).toBe('nextTab');
@@ -181,12 +179,17 @@ describe('E22.1: the new button map', () => {
     expect(reloaded.conflicts()).toEqual([]);
   });
 
-  it('the hotbar slots are ordinary actions: the number row can be rebound', () => {
-    const b = new Bindings();
-    expect(b.actionForCode('KeyJ')).toBeUndefined(); // a free key (Z turns the load wheel since E23.2.2)
-    expect(b.bindKey('slot3', 'KeyJ')).toEqual({ ok: true, swapped: undefined });
-    expect(b.actionForCode('KeyJ')).toBe('slot3');
-    expect(b.actionForCode('Digit3')).toBeUndefined();
+  it('a save from before the build menu (29 Nov 2026) keeps its other binds; its build bar buttons are dropped', () => {
+    const b = new Bindings({ v: BINDINGS_VERSION, keys: { slot3: ['KeyJ'], eat: ['KeyH'] } as never, pad: { pinSlot: 6, slot1: 13 } as never });
+    expect(Object.keys(b.keys)).not.toContain('slot3');
+    expect(Object.keys(b.pad)).not.toContain('pinSlot');
+    expect(b.actionForCode('KeyJ')).toBeUndefined();
+    expect(b.keys.eat).toEqual(['KeyH']);
+    expect(b.actionForButton(13)).toBe('zoomCamera'); // d-pad down is the camera's again
+    expect(ACTIONS.map((a) => a.id) as string[]).not.toContain('pinSlot');
+    expect(b.conflicts()).toEqual([]);
+    // the d-pad's left and right in build mode swap the piece in hand, and say so on the rebinding screen
+    expect(ACTIONS.find((a) => a.id === 'slotNext')!.label).toBe('Swap for the piece after it in the build menu');
   });
 
   it('E23.11: the new build-mode defaults reach a player with custom binds, with no reset', () => {
@@ -210,9 +213,9 @@ describe('E22.1: the new button map', () => {
     // and so it stays after a save and a reload
     const again = new Bindings(JSON.parse(JSON.stringify(b.save())));
     expect([again.pad.rotate, again.pad.slotPrev]).toEqual([14, undefined]);
-    // a key works the same way: the Water view moved to P in build mode, Pin to a slot (a menu key) is unaffected
+    // a key works the same way: the Water view moved to P in build mode, Photo (walking) keeps P too
     const k = new Bindings({ v: BINDINGS_VERSION, keys: { waterOverlay: ['KeyP'] } });
-    expect(k.keys.pinSlot).toEqual(['KeyP']);
+    expect(k.keys.photo).toEqual(['KeyP']);
     expect(k.conflicts()).toEqual([]);
   });
 

@@ -28,7 +28,7 @@ const QUICK = [
   // E23.7: time, weather and salvage
   'clock', 'timers', 'photo-scene', 'photo-lens', 'photo-album', 'weather',
   // E23.3: the power grid
-  'power-grid', 'power-helpers', 'power-lights', 'moonlit-night', 'sun-moon', 'twilight-sky', 'sunlit-look',
+  'power-grid', 'power-wires', 'power-helpers', 'power-lights', 'moonlit-night', 'sun-moon', 'twilight-sky', 'sunlit-look',
   // E23.8: regions and the mainland
   'region-strengths', 'region-unlocks-e23',
   // E23.8.3: the mainland

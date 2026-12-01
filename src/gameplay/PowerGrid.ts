@@ -45,6 +45,8 @@ export interface PowerNetwork {
   links: [PowerNode, PowerNode][];
   /** Each machine fed by a pole, with the nearest pole that reaches it, as [pole, machine] (for drawn cables). */
   feeds: [PowerNode, PowerNode][];
+  /** Wires the player placed by hand (gameplay/PowerWires), as [a, b] pairs (drawn like pole lines). */
+  wires: [PowerNode, PowerNode][];
   /** Last solve: total supply (W), total wanted draw (W), draw served (W), battery flow (+ charging, − draining). */
   supply: number;
   demand: number;
@@ -67,7 +69,7 @@ const byId = (a: PowerNode, b: PowerNode) => idNum(a) - idNum(b) || (a.id < b.id
 const KEEP_ORDER = [...SHED_ORDER].reverse(); // served first = shed last
 
 /**
- * E23.3.1: the power grid (`sim.power`). Machines join networks through poles in range (flood fill), or by touching. Each tick a network sums its supply, serves its consumers from the most
+ * E23.3.1: the power grid (`sim.power`). Machines join networks through poles in range (flood fill), by touching, or by a wire placed by hand. Each tick a network sums its supply, serves its consumers from the most
  * important (chargers) to the least (lamps), covers any deficit from its batteries and stores any surplus.
  * When short, consumers go dark one at a time in shed order and come back by themselves. Deterministic and
  * headless; networks are cached until a machine is built or removed (or `invalidate()` is called).
@@ -169,7 +171,7 @@ export class PowerGrid {
         const d = Math.hypot(Math.max(m.x - x, 0, x - (m.x + m.size)), Math.max(m.z - z, 0, z - (m.z + m.size)));
         if (d <= bestD) [best, bestD] = [n, d];
       }
-      for (const [a, b] of [...n.links, ...n.feeds]) {
+      for (const [a, b] of [...n.links, ...n.feeds, ...n.wires]) {
         if (a.roofId !== roofId || b.roofId !== roofId) continue;
         const d = toSeg(a, b);
         if (d <= bestD) [best, bestD] = [n, d];
@@ -404,6 +406,16 @@ export class PowerGrid {
         if (joined) union(i, j);
       }
     }
+    // Wires placed by hand join their two ends on top of all that (an end that is off the grid, or a tripped pole, carries nothing).
+    const wired: [PowerNode, PowerNode][] = [];
+    for (const [ia, ib] of sim.state.power?.wires ?? []) {
+      const i = index.get(ia);
+      const j = index.get(ib);
+      if (i === undefined || j === undefined) continue;
+      if (this.roles.get(members[i].type)!.standalone || this.roles.get(members[j].type)!.standalone) continue;
+      union(i, j);
+      wired.push([members[i], members[j]]);
+    }
 
     const groups = new Map<number, PowerNetwork>();
     this.nets = [];
@@ -412,7 +424,7 @@ export class PowerGrid {
       const r = find(i);
       let n = groups.get(r);
       if (!n) {
-        n = { id: `net:${members[r].id}`, members: [], poles: [], sources: [], batteries: [], consumers: [], links: [], feeds: [], supply: 0, demand: 0, served: 0, batteryFlow: 0, stored: 0, capacity: 0 };
+        n = { id: `net:${members[r].id}`, members: [], poles: [], sources: [], batteries: [], consumers: [], links: [], feeds: [], wires: [], supply: 0, demand: 0, served: 0, batteryFlow: 0, stored: 0, capacity: 0 };
         groups.set(r, n);
         this.nets.push(n);
       }
@@ -425,6 +437,7 @@ export class PowerGrid {
       this.netOf.set(m.id, n);
     });
     for (const l of links) this.netOf.get(l[0].id)!.links.push(l);
+    for (const w of wired) this.netOf.get(w[0].id)!.wires.push(w);
     for (const m of members) {
       const f = feed.get(m.id);
       if (f) this.netOf.get(m.id)!.feeds.push([f.pole, m]);

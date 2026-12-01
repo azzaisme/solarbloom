@@ -645,6 +645,8 @@ export interface GameState {
     cells?: Record<string, number>;
     /** E23.3.5: set once lights placed before night lighting have been carried over (see Lights.carryOver) */
     lights?: number;
+    /** wires placed by hand between two pieces on the grid (gameplay/PowerWires): machine id pairs, lower id first */
+    wires?: [string, string][];
   };
   /** E23.2.1: bloombot's charge (absent = full). Optional, so no save version change. */
   charge?: ChargeState;
