@@ -1797,7 +1797,7 @@ export class Game {
           play: (pose) => {
             if (pose !== 'stand') b.visuals.play(pose === 'wave' ? 'interact' : pose);
           },
-          setFace: (face) => b.visuals.setFace(face === 'auto' ? 'happy' : face),
+          setFace: (face) => (face === 'auto' ? b.visuals.clearFace() : b.visuals.setFace(face)),
           faceCamera: (on) => {
             if (on) {
               facedWas ??= b.pose.facing;
