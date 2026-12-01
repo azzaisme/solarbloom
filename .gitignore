@@ -19,3 +19,4 @@ tests/e2e/tmp-*
 
 # klad bundles: the render cache
 *.klad/.cache/
+dist-*/
