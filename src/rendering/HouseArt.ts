@@ -660,9 +660,10 @@ export const DOOR_FRAME = { w: 0.1, deep: INNER_WALL.thick + 0.05 };
 /**
  * How far each end of a stretch reaches past its line (m): half the wall's thickness where it meets another wall, so
  * the plaster and the cap run on into the corner (no notch where two walls meet at their middles); none at a doorway's
- * side, where the frame is.
+ * side, where the frame is, nor on the lintel over it.
  */
 export function stretchEnds(piece: InnerWallPiece): [number, number] {
+  if (piece.lintel) return [0, 0]; // over the doorway, between its jambs: it meets the stretches, not another wall
   const T = INNER_WALL.thick;
   return [piece.jambs?.[0] ? 0 : T / 2, piece.jambs?.[1] ? 0 : T / 2];
 }
