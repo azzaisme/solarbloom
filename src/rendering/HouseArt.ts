@@ -652,27 +652,21 @@ function roomWindow(b: HouseSink, axis: 'z' | 'x', x: number, y: number, z: numb
   b.add('box', H.trim, [x + inward * 0.07, y + 0.93, z], [0.12, 0.04, 0.88]);
 }
 
-/**
- * #861: the ceiling's beams, across the room from the west wall to the east one (more as it grows: one in the
- * Cottage, two in the House, three in the Home). They hang at the walls' tops, so the camera sees past them: like an
- * inner wall, one between the camera and Bloombot is put out of sight (HouseInterior).
- */
-export function ceilingBeams(level: number, room: number): InnerWallPiece[] {
-  const n = Math.max(0, level - 1);
-  return Array.from({ length: n }, (_, i) => {
-    const z = Math.round(((room * (i + 1)) / (n + 1)) * 2) / 2 + 0.25;
-    return { line: [0, z, room, z] as [number, number, number, number], beam: true };
-  });
-}
-
-/** #861: a ceiling beam, drawn at its height (just under the walls' top). */
-export function drawCeilingBeam(b: HouseSink, piece: InnerWallPiece, o: V3) {
-  const [x0, z0, x1] = piece.line;
-  tbox(b, 'wood', H.beam, [o[0] + (x0 + x1) / 2, o[1] + HOUSE_INSIDE.wall - 0.1, o[2] + z0], [x1 - x0, 0.16, 0.14]);
-}
-
 /** #860: the inner walls' size: thinner than the outer ones; a doorway's top (the lintel) and how low a wall sinks. */
 export const INNER_WALL = { thick: 0.12, doorTop: 1.55, low: 0.45 };
+/** A doorway's wooden frame: each jamb and the head this wide, and as deep as the wall's cap (proud of the plaster). */
+export const DOOR_FRAME = { w: 0.1, deep: INNER_WALL.thick + 0.05 };
+
+/**
+ * How far each end of a stretch reaches past its line (m): half the wall's thickness where it meets another wall, so
+ * the plaster and the cap run on into the corner (no notch where two walls meet at their middles); none at a doorway's
+ * side, where the frame is, nor on the lintel over it.
+ */
+export function stretchEnds(piece: InnerWallPiece): [number, number] {
+  if (piece.lintel) return [0, 0]; // over the doorway, between its jambs: it meets the stretches, not another wall
+  const T = INNER_WALL.thick;
+  return [piece.jambs?.[0] ? 0 : T / 2, piece.jambs?.[1] ? 0 : T / 2];
+}
 
 /**
  * #860: one stretch of an inner wall, on the room's cells' edges (`line`: from x0, z0 to x1, z1, in cells from the
@@ -682,37 +676,51 @@ export interface InnerWallPiece {
   line: [number, number, number, number];
   /** the beam over the doorway (shown only while the wall stands tall) */
   lintel?: boolean;
-  /** #861: a ceiling beam (shown only while it isn't between the camera and Bloombot) */
-  beam?: boolean;
+  /** which ends of a stretch are a side of its wall's doorway (framed in wood there; elsewhere the plaster runs on) */
+  jambs?: [boolean, boolean];
+  /** the whole wall this stretch is part of: the wall sinks for the camera as one, never a stretch on its own */
+  wall?: [number, number, number, number];
 }
 
 /** #860: an inner wall's stretches: each side of its doorway, and the lintel over it. */
 export function innerWallPieces(w: HouseWall): InnerWallPiece[] {
   const line = (a: number, c: number): [number, number, number, number] => (w.axis === 'x' ? [a, w.at, c, w.at] : [w.at, a, w.at, c]);
-  if (w.door === undefined) return [{ line: line(w.from, w.to) }];
+  const wall = line(w.from, w.to);
+  if (w.door === undefined) return [{ line: wall, wall }];
   const out: InnerWallPiece[] = [];
-  if (w.door > w.from) out.push({ line: line(w.from, w.door) });
-  if (w.door + 1 < w.to) out.push({ line: line(w.door + 1, w.to) });
-  out.push({ line: line(w.door, w.door + 1), lintel: true });
+  if (w.door > w.from) out.push({ line: line(w.from, w.door), jambs: [false, true], wall });
+  if (w.door + 1 < w.to) out.push({ line: line(w.door + 1, w.to), jambs: [true, false], wall });
+  out.push({ line: line(w.door, w.door + 1), lintel: true, wall });
   return out;
 }
 
 /**
  * #860: a stretch of inner wall, drawn one unit high from the floor (the caller stretches it to its height): plaster
- * faces, a post at each end. A lintel is drawn at its own height, a beam over the doorway.
+ * faces running on into the walls it meets, and a wooden jamb at a doorway's side lining the opening up to the door's
+ * top. A lintel is drawn at its own height: plaster over the doorway, the frame's head across the top of both jambs
+ * (closing the frame's corners) and the wall's cap on top, so the wall reads as one piece.
  */
 export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
-  const [x0, z0, x1, z1] = piece.line;
+  const [lx0, z0, lx1, z1] = piece.line;
   const alongX = z0 === z1;
+  const [e0, e1] = stretchEnds(piece);
+  // the stretch as drawn: its line, run on at the ends where it meets another wall
+  const x0 = alongX ? lx0 - e0 : lx0;
+  const x1 = alongX ? lx1 + e1 : lx1;
+  const za = alongX ? z0 : z0 - e0;
+  const zb = alongX ? z1 : z1 + e1;
   const cx = o[0] + (x0 + x1) / 2;
-  const cz = o[2] + (z0 + z1) / 2;
-  const len = alongX ? x1 - x0 : z1 - z0;
+  const cz = o[2] + (za + zb) / 2;
+  const len = alongX ? x1 - x0 : zb - za;
   const T = INNER_WALL.thick;
+  const F = DOOR_FRAME;
   const size = (l: number, h: number, t: number): V3 => (alongX ? [l, h, t] : [t, h, l]);
   if (piece.lintel) {
     const h = HOUSE_INSIDE.wall - INNER_WALL.doorTop;
     tbox(b, 'plaster', H.wallIn, [cx, o[1] + INNER_WALL.doorTop + h / 2, cz], size(len, h, T));
-    tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + 0.04, cz], size(len + 0.1, 0.08, T + 0.04));
+    tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + F.w / 2, cz], size(len + 2 * F.w, F.w, F.deep));
+    // the wall's cap runs on over the doorway, as on the stretches each side (drawInnerWallCap)
+    tbox(b, 'wood', H.beam, [cx, o[1] + HOUSE_INSIDE.wall + 0.03, cz], size(len, 0.06, T + 0.05));
     return;
   }
   // #936: plaster laid over the wall's full height (it is drawn a unit high and stretched), grime low on both faces
@@ -720,24 +728,39 @@ export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
   if (b.grime)
     for (const side of [-1, 1]) {
       const n: [number, number] = alongX ? [0, side] : [side, 0];
-      const a: [number, number] = alongX ? [o[0] + x0, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + z0];
-      const e: [number, number] = alongX ? [o[0] + x1, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + z1];
+      const a: [number, number] = alongX ? [o[0] + x0, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + za];
+      const e: [number, number] = alongX ? [o[0] + x1, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + zb];
       b.grime(a, e, n, o[1], 0, 1 / HOUSE_INSIDE.wall);
     }
-  // a post at each end (the doorway's frame, or where it meets the outer wall)
+  // the doorway's frame: a jamb lining each side of the opening up to the door's top, where the lintel's head sits
+  // across both, its faces proud of the plaster as the head's and the cap's are (no post where the wall meets another:
+  // the plaster runs on into it). Drawn in the stretch's unit height, so it is the door's height when the wall stands.
+  const jh = INNER_WALL.doorTop / HOUSE_INSIDE.wall;
   for (const e of [0, 1]) {
-    const px = o[0] + (alongX ? (e ? x1 - 0.04 : x0 + 0.04) : x0);
-    const pz = o[2] + (alongX ? z0 : e ? z1 - 0.04 : z0 + 0.04);
-    tbox(b, 'wood', H.beam, [px, o[1] + 0.5, pz], alongX ? [0.08, 1, T + 0.04] : [T + 0.04, 1, 0.08]);
+    if (!piece.jambs?.[e]) continue;
+    const px = o[0] + (alongX ? (e ? x1 - F.w / 2 : x0 + F.w / 2) : x0);
+    const pz = o[2] + (alongX ? z0 : e ? zb - F.w / 2 : za + F.w / 2);
+    tbox(b, 'wood', H.beam, [px, o[1] + jh / 2, pz], alongX ? [F.w, jh, F.deep] : [F.deep, jh, F.w]);
   }
+}
+
+/** A stretch of inner wall (or its doorway's lintel) sinks when its whole wall does: a wall is one piece. */
+export function pieceSinks(piece: InnerWallPiece, bot: [number, number], cam: [number, number]): boolean {
+  return wallSinks(piece.wall ? { line: piece.wall } : piece, bot, cam);
 }
 
 /** #860: the cap along an inner wall's top, drawn at y = 0 (the caller lifts it to the wall's height). */
 export function drawInnerWallCap(b: HouseSink, piece: InnerWallPiece, o: V3) {
   const [x0, z0, x1, z1] = piece.line;
   const alongX = z0 === z1;
-  const len = (alongX ? x1 - x0 : z1 - z0) + 0.04;
-  tbox(b, 'wood', H.beam, [o[0] + (x0 + x1) / 2, o[1] + 0.03, o[2] + (z0 + z1) / 2], alongX ? [len, 0.06, INNER_WALL.thick + 0.05] : [INNER_WALL.thick + 0.05, 0.06, len]);
+  // over the plaster as drawn (run on into the walls it meets, a little past them), and right up to a doorway's side,
+  // where the lintel's cap carries on
+  const [e0, e1] = stretchEnds(piece).map((e) => (e ? e + 0.025 : 0));
+  const a = (alongX ? x0 : z0) - e0;
+  const c = (alongX ? x1 : z1) + e1;
+  const mid = (a + c) / 2;
+  const len = c - a;
+  tbox(b, 'wood', H.beam, [o[0] + (alongX ? mid : x0), o[1] + 0.03, o[2] + (alongX ? z0 : mid)], alongX ? [len, 0.06, DOOR_FRAME.deep] : [DOOR_FRAME.deep, 0.06, len]);
 }
 
 /**
