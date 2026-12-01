@@ -2,7 +2,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOUSE, HOUSE_INSIDE, houseDoorInside, houseFurniture, houseRooms, houseRugs, houseWallBetween, houseWalls } from '../src/data/oldcity';
 import { RUG } from '../src/rendering/DecorArt';
-import { ceilingBeams, drawCeilingBeam, drawRoom, windowSpots, wallSinks, type HouseSink } from '../src/rendering/HouseArt';
+import * as HouseArt from '../src/rendering/HouseArt';
+import { drawRoom, windowSpots, type HouseSink } from '../src/rendering/HouseArt';
 import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
 import { PALETTE } from '../src/rendering/Palette';
 import { readPng } from './helpers/png';
@@ -98,22 +99,6 @@ describe('#861: the built-in dressing grows with the room', () => {
     for (const w of windowSpots(plan(1))) expect(w.along < radio.x - 0.2 || w.along > radio.x + 1.2).toBe(true);
   });
 
-  it('ceiling beams across the room, more as it grows, each put out of sight while it hangs between the camera and Bloombot', () => {
-    expect([1, 2, 3, 4].map((l) => ceilingBeams(l, HOUSE[l - 1].room).length)).toEqual([0, 1, 2, 3]);
-    for (const level of [2, 3, 4]) {
-      const R = HOUSE[level - 1].room;
-      for (const b of ceilingBeams(level, R)) {
-        expect(b.beam).toBe(true);
-        expect(b.line[0]).toBe(0);
-        expect(b.line[2]).toBe(R);
-        const z = b.line[1];
-        // Bloombot north of it with the camera south: out of sight; south of it: shown
-        expect(wallSinks(b, [R / 2, z - 1.5], [R / 2, z + 5])).toBe(true);
-        expect(wallSinks(b, [R / 2, z + 1.5], [R / 2, z + 8])).toBe(false);
-      }
-    }
-  });
-
   it('each room has its own lamp, and each level is better furnished than the one before', () => {
     const lamps = (level: number) => room(level).filter((b) => b.hex === H.beam && Math.abs(b.p[1] - 1.75) < 1e-6).length;
     expect([1, 2, 3, 4].map(lamps)).toEqual([1, 1, 2, 3]);
@@ -123,6 +108,13 @@ describe('#861: the built-in dressing grows with the room', () => {
 });
 
 const TEX_DIR = 'assets/raw/textures/house';
+
+describe('no ceiling beams (owner, 1 Dec)', () => {
+  it('the house has no ceiling beams: across the whole house they ran over the inner walls', () => {
+    expect('ceilingBeams' in HouseArt).toBe(false);
+    expect('drawCeilingBeam' in HouseArt).toBe(false);
+  });
+});
 
 describe('#861: the house’s painted textures (klad)', () => {
   it('each texture is a painted tile with its klad source beside it, and the game finds it', () => {
@@ -201,10 +193,6 @@ describe('#861: the house’s painted textures (klad)', () => {
       expect(tex.wood.filter((h) => h === H.skirting).length, `level ${level}: skirting`).toBeGreaterThanOrEqual(5);
       expect(tex.wood.filter((h) => h === H.beam).length, `level ${level}: plates, joists, posts, lamps`).toBeGreaterThanOrEqual(7);
       for (const hex of [H.skirting, H.doormat, H.doormatDark, H.rug, H.rugBlue, H.rugGreen]) expect(plain, `level ${level}: no plain ${hex} left`).not.toContain(hex);
-      // the ceiling beams too
-      const beams: string[] = [];
-      for (const piece of ceilingBeams(level, HOUSE[level - 1].room)) drawCeilingBeam({ add: () => beams.push('plain'), tex: (n) => beams.push(n) }, piece, [0, 0, 0]);
-      expect(beams).toEqual(Array(level - 1).fill('wood'));
     }
   });
 });

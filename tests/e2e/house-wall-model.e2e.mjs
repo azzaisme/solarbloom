@@ -1,7 +1,7 @@
 // The inner walls read as one piece (owner, 1 Dec), in the real game:
 //  - a wall's stretches each side of its doorway, and the lintel over it, sink and stand together: wherever Bloombot
 //    stands and the camera turns, every stretch of one wall is the same height, and its lintel shows only while the
-//    wall stands tall;
+//    wall stands tall; the doorway framed in wood; no ceiling beams;
 //  - review shots from the follow camera: the Home's main room as the owner saw it, and the kitchen's doorway up close.
 // Shots go to SHOTS_DIR (default docs/review/wall-model). Run after `vite build`.
 // BEFORE=1 only takes the shots (for a build from before the change, which has none of this to check).
@@ -69,20 +69,12 @@ try {
     await page.evaluate(() => window.solarbloom.camera.turnTo(0, true));
     await wait(2500);
     await shot(page, `2-doorway-${tag}.png`);
-    // up close, as the #857 frame shot does: zoomed right in and tilted down as low as the camera goes
+    // up close: zoomed right in (the camera's nearest), at its usual tilt
     const zoom = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
-    await page.evaluate(() => {
-      const c = window.solarbloom.camera;
-      c.zoomTo(99);
-      c.pitchBy(-90);
-    });
+    await page.evaluate(() => window.solarbloom.camera.zoomTo(99));
     await wait(2500);
     await shot(page, `3-doorway-close-${tag}.png`);
-    await page.evaluate((z) => {
-      const c = window.solarbloom.camera;
-      c.zoomTo(z);
-      c.pitchBy(90);
-    }, zoom);
+    await page.evaluate((z) => window.solarbloom.camera.zoomTo(z), zoom);
     await wait(1500);
   }
 
@@ -118,6 +110,7 @@ try {
     check(sunk >= 5 && lowWalls >= 5, `walls sank for the camera along the way, so the check means something (${sunk} looks with a low wall)`);
     check(bad.length === 0, `every wall sinks and stands as one piece, its lintel with it${bad.length ? ': ' + bad.slice(0, 4).join(' · ') : ''}`);
   }
+  if (!BEFORE) check((await page.evaluate(() => window.solarbloom.app.root.find((e) => e.name === 'house-beam').length)) === 0, 'no ceiling beams run over the rooms');
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
 } finally {
   await browser.close();

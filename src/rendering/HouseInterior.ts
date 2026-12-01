@@ -11,7 +11,7 @@ import { MeshBuilder } from './ChunkRenderer';
 import { drawDecor } from './DecorArt';
 import { decorSize } from '../data/cozy';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
-import { ceilingBeams, drawCeilingBeam, drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, pieceSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
+import { drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, pieceSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
 import { HouseTexBuilder, houseTexHasRelief, houseTexLoaded, houseTexMaterial, type HouseTexKey } from './HouseTex';
 import { floorLookAt, houseFloor } from '../data/houseInside';
 import { color, glow, PALETTE } from './Materials';
@@ -192,7 +192,7 @@ export class HouseInterior {
       if (Math.abs(goal - w.h) < 0.002) w.h = goal;
       // #843: a piece hung on this wall goes out of sight with it as it sinks (never left hanging in the air)
       for (const g of w.hung ?? []) g.e.enabled = w.h >= g.top - 0.01;
-      if (w.piece.lintel || w.piece.beam) {
+      if (w.piece.lintel) {
         w.body.enabled = w.h > INNER_WALL.doorTop + 0.05;
         continue;
       }
@@ -207,7 +207,7 @@ export class HouseInterior {
    */
   wallHeightAt(side: 'n' | 'e' | 's' | 'w', line: number, along: number): number {
     const ns = side === 'n' || side === 's';
-    const w = this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel, beam } }) => !lintel && !beam && (ns ? z0 === line && z1 === line && along >= x0 && along <= x1 : x0 === line && x1 === line && along >= z0 && along <= z1));
+    const w = this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel } }) => !lintel && (ns ? z0 === line && z1 === line && along >= x0 && along <= x1 : x0 === line && x1 === line && along >= z0 && along <= z1));
     return w ? w.h : HOUSE_INSIDE.wall;
   }
 
@@ -216,7 +216,7 @@ export class HouseInterior {
    * (tests and the review).
    */
   wallsNow(): { line: [number, number, number, number]; wall: [number, number, number, number]; h: number }[] {
-    return this.walls.filter((w) => !w.piece.lintel && !w.piece.beam).map((w) => ({ line: w.piece.line, wall: w.piece.wall ?? w.piece.line, h: w.h }));
+    return this.walls.filter((w) => !w.piece.lintel).map((w) => ({ line: w.piece.line, wall: w.piece.wall ?? w.piece.line, h: w.h }));
   }
 
   /** Each doorway's lintel now: the wall it is part of, the height it follows and whether it shows (tests and the review). */
@@ -226,12 +226,7 @@ export class HouseInterior {
 
   /** #860: is a stretch of inner wall standing tall now (for tests and the review)? */
   wallHeights(): number[] {
-    return this.walls.filter((w) => !w.piece.lintel && !w.piece.beam).map((w) => w.h);
-  }
-
-  /** #861: is each ceiling beam shown now (for tests and the review)? */
-  beamsShown(): boolean[] {
-    return this.walls.filter((w) => w.piece.beam).map((w) => w.body.enabled);
+    return this.walls.filter((w) => !w.piece.lintel).map((w) => w.h);
   }
 
   /**
@@ -256,7 +251,7 @@ export class HouseInterior {
       const ns = side === 'n' || side === 's';
       const wall =
         k === 'inner'
-          ? this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel, beam } }) => !lintel && !beam && (ns ? z0 === line && z1 === line && along > x0 && along < x1 : x0 === line && x1 === line && along > z0 && along < z1))
+          ? this.walls.find(({ piece: { line: [x0, z0, x1, z1], lintel } }) => !lintel && (ns ? z0 === line && z1 === line && along > x0 && along < x1 : x0 === line && x1 === line && along > z0 && along < z1))
           : undefined;
       const top = def.window ? WALL.curtain.top : spotY(p.high) + def.h / 2;
       // one group per stretch of inner wall (it sinks as one), and one per face of the outer walls
@@ -543,14 +538,7 @@ export class HouseInterior {
         }
         this.walls.push({ piece, body, cap, h: HOUSE_INSIDE.wall });
       }
-    // #861: the ceiling's beams, each its own entity so one between the camera and Bloombot can go out of sight
-    for (const piece of ceilingBeams(h.level, room)) {
-      const bb = new MeshBuilder();
-      const bt = new HouseTexBuilder();
-      drawCeilingBeam(sinkOf(bb, bt), piece, [ox, y, oz]);
-      const body = mesh('house-beam', bb.build(this.device), vertexColourMaterial(), bt);
-      if (body) this.walls.push({ piece, body, h: HOUSE_INSIDE.wall });
-    }
+    // (no ceiling beams: across the whole house they ran over the inner walls; the owner had them taken out, 1 Dec)
     this.hang(hung);
     mesh('house-plants', fb.build(this.device), foliageMaterial());
     if (batch?.count) {
