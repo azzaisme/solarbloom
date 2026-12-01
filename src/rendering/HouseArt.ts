@@ -1,6 +1,7 @@
 import { furnitureBase, HOUSE_INSIDE, houseRugs, houseWallBetween, houseWallLamps, windowSpots, type HouseFurniture, type HouseRoom, type HouseWall } from '../data/oldcity';
 import { PALETTE } from './Palette';
 import type { HouseTexName } from './HouseTex';
+import { floorLookAt, houseFloor, type HouseFloor } from '../data/houseInside';
 import type { VPrim } from './Shapes';
 
 type V3 = [number, number, number];
@@ -13,12 +14,16 @@ export interface HouseSink {
   add(type: VPrim, hex: string, p: V3, s: V3 | number, glow?: number): void;
   tri?(hex: string, a: V3, b: V3, c: V3, n: V3): void;
   /** #861: a box wearing one of the house's painted textures (HouseTex), tinted `hex`; a plain box without it */
-  tex?(name: HouseTexName, hex: string, p: V3, s: V3): void;
+  tex?(name: HouseTexName, hex: string, p: V3, s: V3, uvSize?: V3): void;
+  /** #936: one square of the floor in look `look` of floor `f`, its top at `y` from (x0, z0); (rx, rz) the square in the room */
+  floor?(f: HouseFloor, look: number, x0: number, z0: number, y: number, rx: number, rz: number): void;
+  /** #936: the grime low along a wall's face from `a` to `b` (x, z) facing `n`, its floor at `y` (HouseTex GRIME) */
+  grime?(a: [number, number], b: [number, number], n: [number, number], y: number, u0?: number, k?: number): void;
 }
 
-/** #861: a box in a painted texture when the sink has them, else in plain colour. */
-function tbox(b: HouseSink, name: HouseTexName, hex: string, p: V3, s: V3) {
-  if (b.tex) b.tex(name, hex, p, s);
+/** #861: a box in a painted texture when the sink has them, else in plain colour (`uvSize`: HouseTex addTexBox). */
+function tbox(b: HouseSink, name: HouseTexName, hex: string, p: V3, s: V3, uvSize?: V3) {
+  if (b.tex) b.tex(name, hex, p, s, uvSize);
   else b.add('box', hex, p, s);
 }
 
@@ -493,8 +498,6 @@ export interface RoomPlan {
   rooms: HouseRoom[];
   /** keepsakes found (stand on the shelf) */
   keepsakes: number;
-  /** the floorboards' variety, per cell (stable) */
-  variant: (x: number, z: number) => number;
 }
 
 /**
@@ -508,19 +511,26 @@ export function drawRoom(b: HouseSink, p: RoomPlan) {
   // the lawn round it, a step below the floor, edged
   b.add('box', H.apron, [ox + R / 2, y - 0.3, oz + R / 2], [R + 30, 0.4, R + 30]);
   b.add('box', H.apronEdge, [ox + R / 2, y - 0.08, oz + R / 2], [R + 0.9, 0.1, R + 0.9]);
-  // the floor: a board per cell, a little different each, with a gap between them
+  // #936: the floor, painted boards (data/houseInside: the house's finish) laid across the squares, each square in a
+  // look of its own; under them the slab. Without the painted floor (the plain sink): a board per cell.
+  const floor = houseFloor(p.level);
   b.add('box', H.floorGap, [ox + R / 2, y - 0.06, oz + R / 2], [R, 0.1, R]);
   for (let z = 0; z < R; z++)
     for (let x = 0; x < R; x++) {
-      const v = p.variant(x, z);
-      b.add('box', H.floor[v % H.floor.length], [ox + x + 0.5, y - 0.03, oz + z + 0.5], [0.98, 0.06, 0.96]);
-      b.add('box', H.floorGap, [ox + x + 0.5, y + 0.001, oz + z + 0.5 + ((v >> 3) % 2 ? 0.2 : -0.2)], [0.98, 0.004, 0.02]);
+      if (b.floor) b.floor(floor, floorLookAt(floor, x, z), ox + x, oz + z, y, x, z);
+      else b.add('box', H.floor[(x * 7 + z) % H.floor.length], [ox + x + 0.5, y - 0.03, oz + z + 0.5], [0.98, 0.06, 0.96]);
     }
-  // the walls: tall at the back and the sides, low at the front so the camera looks in
+  // the walls: tall at the back and the sides, low at the front so the camera looks in; #936: in painted plaster, with
+  // grime low along their faces
   const T = 0.18;
   const tall = p.wall;
-  b.add('box', H.wallIn, [ox + R / 2, y + tall / 2, oz - T / 2], [R + 2 * T, tall, T]);
-  for (const s of [-1, 1]) b.add('box', s < 0 ? H.wallIn : H.wallInShade, [ox + (s < 0 ? -T / 2 : R + T / 2), y + tall / 2, oz + R / 2], [T, tall, R + T]);
+  tbox(b, 'plaster', H.wallIn, [ox + R / 2, y + tall / 2, oz - T / 2], [R + 2 * T, tall, T]);
+  for (const s of [-1, 1]) tbox(b, 'plaster', s < 0 ? H.wallIn : H.wallInShade, [ox + (s < 0 ? -T / 2 : R + T / 2), y + tall / 2, oz + R / 2], [T, tall, R + T]);
+  if (b.grime) {
+    b.grime([ox, oz], [ox + R, oz], [0, 1], y);
+    b.grime([ox, oz + R], [ox, oz], [1, 0], y);
+    b.grime([ox + R, oz], [ox + R, oz + R], [-1, 0], y);
+  }
   for (const [x, z, w, d] of [[ox + R / 2, oz + 0.015, R, 0.03], [ox + 0.015, oz + R / 2, 0.03, R], [ox + R - 0.015, oz + R / 2, 0.03, R]] as [number, number, number, number][]) tbox(b, 'wood', H.skirting, [x, y + 0.06, z], [w, 0.12, d]);
   // #861: a wall plate along the top of each tall wall, and the ends of the ceiling's joists along the back
   tbox(b, 'wood', H.beam, [ox + R / 2, y + tall - 0.08, oz + 0.03], [R, 0.12, 0.06]);
@@ -528,8 +538,11 @@ export function drawRoom(b: HouseSink, p: RoomPlan) {
   for (let k = 0.75; k < R; k += 1.5) tbox(b, 'wood', H.beam, [ox + k, y + tall - 0.2, oz + 0.08], [0.1, 0.12, 0.16]);
   const [dx] = p.door;
   const low = 0.45;
-  if (dx > 0) b.add('box', H.wallIn, [ox + dx / 2 - T / 2, y + low / 2, oz + R + T / 2], [dx + T, low, T]);
-  if (dx + 1 < R) b.add('box', H.wallIn, [ox + (dx + 1 + R) / 2 + T / 2, y + low / 2, oz + R + T / 2], [R - dx - 1 + T, low, T]);
+  if (dx > 0) tbox(b, 'plaster', H.wallIn, [ox + dx / 2 - T / 2, y + low / 2, oz + R + T / 2], [dx + T, low, T]);
+  if (dx + 1 < R) tbox(b, 'plaster', H.wallIn, [ox + (dx + 1 + R) / 2 + T / 2, y + low / 2, oz + R + T / 2], [R - dx - 1 + T, low, T]);
+  // the low wall's grime, kept below its top
+  if (b.grime && dx > 0) b.grime([ox + dx, oz + R], [ox, oz + R], [0, -1], y, 0, (low - 0.05) / 0.5);
+  if (b.grime && dx + 1 < R) b.grime([ox + R, oz + R], [ox + dx + 1, oz + R], [0, -1], y, 0, (low - 0.05) / 0.5);
   for (const k of [dx, dx + 1]) tbox(b, 'wood', H.beam, [ox + k, y + 0.5, oz + R + T / 2], [0.1, 1.0, T + 0.04]); // the door's posts
   // #861: skirting along the low front wall too, each side of the door
   if (dx > 0) tbox(b, 'wood', H.skirting, [ox + dx / 2, y + 0.06, oz + R - 0.015], [dx, 0.12, 0.03]);
@@ -698,11 +711,19 @@ export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
   const size = (l: number, h: number, t: number): V3 => (alongX ? [l, h, t] : [t, h, l]);
   if (piece.lintel) {
     const h = HOUSE_INSIDE.wall - INNER_WALL.doorTop;
-    b.add('box', H.wallIn, [cx, o[1] + INNER_WALL.doorTop + h / 2, cz], size(len, h, T));
+    tbox(b, 'plaster', H.wallIn, [cx, o[1] + INNER_WALL.doorTop + h / 2, cz], size(len, h, T));
     tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + 0.04, cz], size(len + 0.1, 0.08, T + 0.04));
     return;
   }
-  b.add('box', H.wallIn, [cx, o[1] + 0.5, cz], size(len, 1, T));
+  // #936: plaster laid over the wall's full height (it is drawn a unit high and stretched), grime low on both faces
+  tbox(b, 'plaster', H.wallIn, [cx, o[1] + 0.5, cz], size(len, 1, T), size(len, HOUSE_INSIDE.wall, T));
+  if (b.grime)
+    for (const side of [-1, 1]) {
+      const n: [number, number] = alongX ? [0, side] : [side, 0];
+      const a: [number, number] = alongX ? [o[0] + x0, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + z0];
+      const e: [number, number] = alongX ? [o[0] + x1, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + z1];
+      b.grime(a, e, n, o[1], 0, 1 / HOUSE_INSIDE.wall);
+    }
   // a post at each end (the doorway's frame, or where it meets the outer wall)
   for (const e of [0, 1]) {
     const px = o[0] + (alongX ? (e ? x1 - 0.04 : x0 + 0.04) : x0);

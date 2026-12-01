@@ -86,10 +86,10 @@ describe('#858: the kitchen is furnished at the House', () => {
   it('the kitchen wears painted textures: a gingham cloth on the table, tiles behind the stove and counter, wood for the rest', () => {
     const H = PALETTE.house;
     for (const level of [3, 4]) {
-      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [] };
+      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [], plaster: [] };
       const plain: string[] = [];
       const sink: HouseSink = { add: (type, hex) => type === 'box' && plain.push(hex), tex: (name, hex) => tex[name].push(hex) };
-      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture: houseFurniture(level), walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0, variant: (x, z) => x * 7 + z });
+      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture: houseFurniture(level), walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0 });
       expect(tex.cloth, `level ${level}: the cloth's top and its two hanging sides`).toEqual([H.cloth, H.cloth, H.cloth]);
       expect(tex.tiles, `level ${level}: behind the stove and the counter`).toEqual([H.tileWhite, H.tileWhite]);
       for (const hex of [H.plank, H.plankLight, H.plankDark]) expect(tex.wood, `level ${level}: the counter's ${hex}`).toContain(hex);

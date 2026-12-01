@@ -1,11 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
+import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOUSE, HOUSE_INSIDE, houseDoorInside, houseFurniture, houseRooms, houseRugs, houseWallBetween, houseWalls } from '../src/data/oldcity';
 import { RUG } from '../src/rendering/DecorArt';
 import { ceilingBeams, drawCeilingBeam, drawRoom, windowSpots, wallSinks, type HouseSink } from '../src/rendering/HouseArt';
 import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
 import { PALETTE } from '../src/rendering/Palette';
+import { readPng } from './helpers/png';
 
 const H = PALETTE.house;
 type Box = { hex: string; p: [number, number, number]; s: [number, number, number] };
@@ -28,7 +28,6 @@ function room(level: number): Box[] {
     walls: houseWalls(level),
     rooms: houseRooms(level),
     keepsakes: 0,
-    variant: (x, z) => x * 7 + z,
   });
   return boxes;
 }
@@ -123,44 +122,6 @@ describe('#861: the built-in dressing grows with the room', () => {
   });
 });
 
-/** Decodes an 8-bit RGB or RGBA PNG (no interlace) to its size and RGBA pixels. */
-function readPng(file: string): { w: number; h: number; px: Uint8Array } {
-  const buf = readFileSync(file);
-  let o = 8;
-  let w = 0, h = 0, ch = 4;
-  const idat: Buffer[] = [];
-  while (o < buf.length) {
-    const len = buf.readUInt32BE(o);
-    const type = buf.toString('ascii', o + 4, o + 8);
-    const data = buf.subarray(o + 8, o + 8 + len);
-    if (type === 'IHDR') {
-      w = data.readUInt32BE(0);
-      h = data.readUInt32BE(4);
-      expect(data[8]).toBe(8);
-      ch = data[9] === 6 ? 4 : 3;
-    } else if (type === 'IDAT') idat.push(data);
-    o += 12 + len;
-  }
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = w * ch;
-  const out = new Uint8Array(w * h * ch);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)];
-    for (let x = 0; x < stride; x++) {
-      const v = raw[y * (stride + 1) + 1 + x];
-      const a = x >= ch ? out[y * stride + x - ch] : 0;
-      const b = y ? out[(y - 1) * stride + x] : 0;
-      const c = x >= ch && y ? out[(y - 1) * stride + x - ch] : 0;
-      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
-      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-      out[y * stride + x] = (v + pred) & 255;
-    }
-  }
-  const px = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) for (let k = 0; k < 4; k++) px[i * 4 + k] = k < ch ? out[i * ch + k] : 255;
-  return { w, h, px };
-}
-
 const TEX_DIR = 'assets/raw/textures/house';
 
 describe('#861: the house’s painted textures (klad)', () => {
@@ -225,7 +186,7 @@ describe('#861: the house’s painted textures (klad)', () => {
   it('with textures, the dressing is painted: rugs woven, the doormat coir, beams, plates, joists, posts and skirting wood', () => {
     for (const level of [1, 2, 3, 4]) {
       const plain: string[] = [];
-      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [] };
+      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [], plaster: [] };
       const sink: HouseSink = {
         add: (type, hex) => {
           if (type === 'box') plain.push(hex);
@@ -233,7 +194,7 @@ describe('#861: the house’s painted textures (klad)', () => {
         tex: (name, hex) => tex[name].push(hex),
       };
       const furniture = houseFurniture(level);
-      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0, variant: (x, z) => x * 7 + z });
+      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0 });
       const rugs = houseRugs(level).length;
       expect(tex.weave.length, `level ${level}: each rug's edge and middle`).toBe(rugs * 2);
       expect(tex.coir, `level ${level}: the doormat and its two bands`).toEqual([H.doormat, H.doormatDark, H.doormatDark]);

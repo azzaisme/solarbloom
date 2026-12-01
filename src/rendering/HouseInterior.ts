@@ -12,7 +12,8 @@ import { drawDecor } from './DecorArt';
 import { decorSize } from '../data/cozy';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
 import { ceilingBeams, drawCeilingBeam, drawInnerWall, drawInnerWallCap, drawCoals, drawFlameTongue, drawRoom, pieceSpot, FIRE_BASE, FIRE_TONGUES, fireX, FIREPLACE, INNER_WALL, innerWallPieces, NOOK_LAMP, wallSinks, type HouseSink, type InnerWallPiece } from './HouseArt';
-import { HouseTexBuilder, houseTexMaterial } from './HouseTex';
+import { HouseTexBuilder, houseTexHasRelief, houseTexLoaded, houseTexMaterial, type HouseTexKey } from './HouseTex';
+import { floorLookAt, houseFloor } from '../data/houseInside';
 import { color, glow, PALETTE } from './Materials';
 import { LIGHTING } from '../data/lights';
 import { MODELS, ModelBatch } from './Models';
@@ -316,6 +317,9 @@ export class HouseInterior {
 
   /** #857: the pictures drawn on each hung piece (a painting's name, or a photo's small copy), by its key */
   private picsAt = new Map<string, string[]>();
+  /** #936: the look each square of the floor was drawn in (`x,z` → look), and every texture the room's meshes wear */
+  private floorLooks = new Map<string, number>();
+  private texKeys = new Set<HouseTexKey>();
 
   /**
    * #857: the pictures drawn on a hung piece now (a painting's name, or a photo's data URL) and whether each one's
@@ -412,6 +416,43 @@ export class HouseInterior {
   }
 
   /** The floor's top in the world (where Bloombot's feet and the decorations stand). */
+  /**
+   * #936: the floor as drawn (its finish, the look on each square, whether each look is the one floorLookAt picks and
+   * how many side-by-side squares share a look) and whether each texture the room wears has loaded its maps (tests and
+   * the review).
+   */
+  insideNow() {
+    const h = this.sim.house;
+    const f = houseFloor(h.level);
+    const room = h.room();
+    const looks: number[][] = [];
+    const wrong: string[] = [];
+    let same = 0;
+    for (let z = 0; z < room; z++) {
+      looks.push([]);
+      for (let x = 0; x < room; x++) {
+        const l = this.floorLooks.get(`${x},${z}`) ?? -1;
+        looks[z].push(l);
+        if (l !== floorLookAt(f, x, z)) wrong.push(`${x},${z}`);
+        if (x && looks[z][x - 1] === l) same++;
+        if (z && looks[z - 1][x] === l) same++;
+      }
+    }
+    const loaded: Record<string, { colour: boolean; normal: boolean; wantsNormal: boolean }> = {};
+    for (const k of this.texKeys) loaded[k] = { ...houseTexLoaded(k), wantsNormal: houseTexHasRelief(k) };
+    return {
+      floor: f.id,
+      name: f.name,
+      room,
+      squares: this.floorLooks.size,
+      looks,
+      wrong,
+      sameAsNeighbour: same,
+      looksUsed: new Set(this.floorLooks.values()).size,
+      loaded,
+    };
+  }
+
   floorY(): number {
     return HOUSE_INSIDE.origin[1] + HOUSE_INSIDE.height + SLAB_TOP;
   }
@@ -421,6 +462,8 @@ export class HouseInterior {
     this.hung = [];
     this.hungAt = [];
     this.picsAt.clear();
+    this.floorLooks.clear();
+    this.texKeys.clear();
     this.clocks = [];
     this.bulbs = [];
     for (const vb of this.buffers) vb.destroy();
@@ -434,7 +477,7 @@ export class HouseInterior {
     const y = this.floorY();
     const b = new MeshBuilder();
     const tb = new HouseTexBuilder();
-    drawRoom(sinkOf(b, tb), {
+    drawRoom(sinkOf(b, tb, (x, z, look) => this.floorLooks.set(`${x},${z}`, look)), {
       origin: [ox, y, oz],
       room,
       wall: HOUSE_INSIDE.wall,
@@ -444,7 +487,6 @@ export class HouseInterior {
       walls: h.walls(),
       rooms: h.rooms(),
       keepsakes: this.keepsakes(),
-      variant: (x, z) => this.sim.grid.get(h.layerId, x, z)?.variant ?? x * 7 + z,
     });
     const fb = new FoliageBuilder();
     const batch = MODELS ? new ModelBatch(MODELS, false) : undefined;
@@ -462,7 +504,10 @@ export class HouseInterior {
     const mesh = (name: string, m: pc.Mesh | undefined, material: pc.Material, tex?: HouseTexBuilder) => {
       // #861: with the painted pieces (wood, weave, coir) drawn in the same entity, each texture its own mesh
       const list = m ? [new pc.MeshInstance(m, material)] : [];
-      for (const t of tex?.build(this.device) ?? []) list.push(new pc.MeshInstance(t.mesh, houseTexMaterial(this.device, t.name)));
+      for (const t of tex?.build(this.device) ?? []) {
+        list.push(new pc.MeshInstance(t.mesh, houseTexMaterial(this.device, t.name)));
+        this.texKeys.add(t.name);
+      }
       if (!list.length) return undefined;
       const e = new pc.Entity(name);
       e.addComponent('render', { meshInstances: list, castShadows: false, receiveShadows: true });
@@ -562,12 +607,17 @@ export function fireMaterial(): pc.StandardMaterial {
   return (fireMat = m);
 }
 
-/** #861: a sink drawing plain pieces into the vertex-coloured mesh and painted ones (wood, weave, coir) apart. */
-function sinkOf(b: MeshBuilder, t: HouseTexBuilder): HouseSink {
+/** #861: a sink drawing plain pieces into the vertex-coloured mesh and painted ones (wood, weave, coir; #936 the floor, plaster and grime) apart. */
+function sinkOf(b: MeshBuilder, t: HouseTexBuilder, drawn?: (x: number, z: number, look: number) => void): HouseSink {
   return {
     add: (type, hex, p, s, glow) => b.add(type, hex, p, s, glow),
     tri: (hex, a, c, d, n) => b.tri(hex, a, c, d, n),
-    tex: (name, hex, p, s) => t.box(name, hex, p, s),
+    tex: (name, hex, p, s, uv) => t.box(name, hex, p, s, uv),
+    floor: (f, look, x0, z0, y, rx, rz) => {
+      t.floor(f, look, x0, z0, y, rx, rz);
+      drawn?.(rx, rz, look);
+    },
+    grime: (a, c, n, y, u0, k) => t.grime(a, c, n, y, u0, k),
   };
 }
 
