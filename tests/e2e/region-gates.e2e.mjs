@@ -14,6 +14,7 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame, waitForGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -22,7 +23,7 @@ mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4253);
 const server = await preview({ preview: { port: PORT, strictPort: false }, logLevel: 'silent' });
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const TIMEOUT = Number(process.env.E2E_TIMEOUT) || 240_000;
 const failures = [];
 const check = (ok, what) => {

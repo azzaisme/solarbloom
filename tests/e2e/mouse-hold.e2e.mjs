@@ -3,14 +3,12 @@
 // mouse, so a HUD button can be clicked straight after; holding the right mouse button captures the mouse for looking
 // and letting go frees it. The older click-to-capture look is Settings › Accessibility › Mouse look › Always.
 // Pointer lock itself is spied on (headless Chromium may refuse a real lock). Run after `vite build`.
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const PORT = Number(process.env.PORT ?? 4243);
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

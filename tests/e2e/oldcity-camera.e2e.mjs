@@ -7,6 +7,7 @@
 // Run after a build: `node tests/e2e/oldcity-camera.e2e.mjs` (also in `npm run test:e2e`).
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 const require = createRequire(import.meta.url);
 let chromium;
 try {
@@ -17,7 +18,7 @@ try {
 }
 const DRAW_LIMIT = 450;
 const server = await preview({ preview: { port: 4185, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failures = 0;
 const check = (ok, msg) => {
   console.log(`  ${ok ? '✓' : '✗'} ${msg}`);

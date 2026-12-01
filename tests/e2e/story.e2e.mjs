@@ -7,17 +7,15 @@
 //            bloombot walks out along the causeway.
 // Screenshots go to $SHOTS_DIR (default docs/review/story). The script fails on a page error or a failed check.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/story';
 mkdirSync(dir, { recursive: true });
 const scenes = process.argv.slice(2).length ? process.argv.slice(2) : ['journal', 'keepers', 'bench', 'ending'];
 const port = Number(process.env.STORY_PORT ?? 4251);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

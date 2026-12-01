@@ -8,16 +8,14 @@
 // The final output (after the limiter) is recorded to docs/audio/captures/dead-to-living.webm, and the sound-state
 // log to docs/audio/captures/dead-to-living.json. Run after `vite build` (npm run test:audio).
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = 'docs/audio/captures';
 mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4241);
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await launchBrowser({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

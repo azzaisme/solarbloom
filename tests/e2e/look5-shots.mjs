@@ -2,16 +2,14 @@
 // `node tests/e2e/look5-shots.mjs <outDir> <prefix>` after `vite build`. Scenes: a busy desktop HUD (1280×800)
 // with a combo and its breakdown, the same on a phone (390×844), an inspect panel,
 // settings, and a world event with the Lucky Cat panel.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/look5';
 const prefix = process.argv[3] ?? 'after';
 mkdirSync(out, { recursive: true });
 const server = await preview({ root: process.cwd(), preview: { port: 4211, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errs = [];
 async function open(w, h) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });

@@ -7,13 +7,11 @@
 // Shots go to SHOTS_DIR (default docs/review/wall-model). Run after `vite build`.
 // BEFORE=1 only takes the shots (for a build from before the change, which has none of this to check).
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
 import { grow, shot as shotIn, wait, walkTo } from './lib/house.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/wall-model';
 const BEFORE = !!process.env.BEFORE;
 const tag = BEFORE ? 'before' : 'after';
@@ -21,7 +19,7 @@ mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4267);
 const LONG = Number(process.env.E2E_TIMEOUT) || 240_000;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const shot = (page, file) => shotIn(page, dir, file);
 const check = (ok, what) => {

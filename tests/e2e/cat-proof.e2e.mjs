@@ -13,17 +13,15 @@
 //   npm run build && node tests/e2e/cat-proof.e2e.mjs        (serves the build)
 //   BASE=http://localhost:5181 node tests/e2e/cat-proof.e2e.mjs
 //   GPU=1 runs on the real GPU (d3d11); without it, SwiftShader (slow, but the same on every machine).
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e23-12';
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.PORT ?? 4392);
 const server = process.env.BASE ? undefined : await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? `http://localhost:${port}`;
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let page;
 const errors = [];
 /** A new game in a fresh browser context (an empty save), loaded and past the intro. */

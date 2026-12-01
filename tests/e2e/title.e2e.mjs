@@ -4,18 +4,16 @@
 // world are compared), a slot can be renamed and deleted (each confirmed), and the title keeps its frame rate.
 // Screenshots go to docs/review/ui-title-*.png and ui-loading.png. Run after `vite build` (npm run test:title).
 import { readFileSync, mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const PAD = driver + '\ninstallVirtualPad(); window.padDriver = padDriver; window.installVirtualPad = installVirtualPad;';
 const URL_ = 'http://localhost:4233/';
 const server = await preview({ preview: { port: 4233, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

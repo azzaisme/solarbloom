@@ -1,16 +1,14 @@
 // City 14.5: no HUD overlap on phone and desktop at near, mid and far zoom, with the busiest HUD we can make
 // (an objective, an open area panel and a toast; E23.11: with the minimap, the prompt and the shortcut dock). Screenshots go to
 // docs/review/hud-*.png.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { BUILD_HUD, WALKING_HUD } from './lib/start-game.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let fails = 0;
 // E23.11: the walking HUD, the area panel and the cat panel, and the build dock (#buildbar, #buildStop) when it is up
 const PANELS = [...WALKING_HUD, '#inspect', '#catPanel', ...BUILD_HUD];

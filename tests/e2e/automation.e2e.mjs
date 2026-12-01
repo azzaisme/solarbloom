@@ -10,12 +10,10 @@
 //   Copper into Wire in its output crate.
 // Screenshots go to SHOTS_DIR (default docs/review). Run after `vite build`, or against a dev server with BASE_URL.
 import { readFileSync, mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { reachPiece } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
@@ -23,7 +21,7 @@ const PAD = driver + '\ninstallVirtualPad(); window.padDriver = padDriver; windo
 const port = Number(process.env.PORT ?? 4241);
 const server = process.env.BASE_URL ? undefined : await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE_URL ?? `http://localhost:${port}`;
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const innerHeightThird = (size) => Math.round(size.frame[1] / 4); // "about a third": at least a quarter of the height
 const check = (ok, what) => {

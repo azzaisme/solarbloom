@@ -5,19 +5,17 @@
 // ring on each click. The pad run does the same with Y, the d-pad, A and B, each press shown as a chip.
 //
 //   npx vite build && node tests/e2e/build-menu-gif.mjs [outDir]       (writes <outDir>/menu-mouse.gif, menu-pad.gif)
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/build-menu';
 mkdirSync(out, { recursive: true });
 const tmp = `${out}/.frames`;
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4197';
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launchBrowser();
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 
 /** The pointer as a dot, and a ring where it clicks (a screen recording shows no cursor of its own). */

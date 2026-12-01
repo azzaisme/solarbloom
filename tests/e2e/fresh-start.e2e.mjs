@@ -4,16 +4,14 @@
 // fresh on slot 1, and Load on slot 2 (whose question says why it starts fresh). Started with no title (?slot=2), the
 // game says so in one gentle line instead. All end in a new Old City game, with no errors on the console. Screenshots go to docs/review/fresh-start-*.png. Run after `vite build`.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const URL_ = 'http://localhost:4241/';
 const server = await preview({ preview: { port: 4241, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

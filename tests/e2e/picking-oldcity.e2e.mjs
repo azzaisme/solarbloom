@@ -4,6 +4,7 @@
 // Run with `npm run test:e2e` (builds first).
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -18,7 +19,7 @@ const OFFSETS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.2], [0.2, 0.85], [0.85, 0.85
 const SPOTS = [[8, 14], [26, -22], [8, 26], [27, -27]];
 
 const server = await preview({ preview: { port: 4181, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failures = 0;
 let checks = 0;
 let hidden = 0;

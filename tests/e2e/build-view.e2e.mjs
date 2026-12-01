@@ -5,17 +5,15 @@
 //
 //   npm run test:build-view                                        (builds, then serves the build)
 //   BASE=http://localhost:5173 node tests/e2e/build-view.e2e.mjs    (against a running dev server)
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/build-view';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4199, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4199';
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 page.on('pageerror', (e) => console.log('PAGE ERROR', e.message));
 

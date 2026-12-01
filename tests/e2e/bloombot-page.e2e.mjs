@@ -9,16 +9,14 @@
 // Shots go to docs/review/e25/ (SHOTS_DIR overrides; #620's first set is in docs/review/e24-620/).
 //   npm run build && node tests/e2e/bloombot-page.e2e.mjs      (GPU=1: the real GPU, d3d11; otherwise SwiftShader)
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.env.SHOTS_DIR ?? 'docs/review/e25';
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.PORT ?? 4266);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = 0;
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

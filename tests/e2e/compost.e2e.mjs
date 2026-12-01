@@ -3,15 +3,13 @@
 // driven with real key presses and clicks; the sim is only nudged to set the scene (restored ground, materials, woken
 // Keepers) and to bring on the night.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.argv[2] ?? 'docs/review/compost';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4252, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const errors = [];
 const check = (ok, what) => {

@@ -3,6 +3,7 @@
 //   npm i -D playwright && npx playwright install chromium
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -25,7 +26,7 @@ const OFFSETS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.2], [0.2, 0.85], [0.85, 0.85
 const server = await preview({ preview: { port: 4179, strictPort: true }, logLevel: 'silent' });
 // Bloombot (G.17): this checks pointer picking itself, so it runs the internal cursor path.
 const url = 'http://localhost:4179/?slot=1&cursor=1'; // flat ground around the landing (tests/e2e/picking-oldcity.e2e.mjs covers terraces)
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failures = 0;
 let checks = 0;
 const fail = (msg) => {

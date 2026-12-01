@@ -9,13 +9,11 @@
 //  - a tall piece of furniture can't be moved in front of a piece on the wall: the reason says to take it down.
 // Screenshots go to SHOTS_DIR (default docs/review/855). Run after `vite build`.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { createServer, preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
 import { grow, shot as shotIn, wait, walkTo } from './lib/house.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/855';
 mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4263);
@@ -25,7 +23,7 @@ const server = await preview({ preview: { port: PORT, strictPort: true }, logLev
 // and with the furniture against the wall
 const source = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
 const { windowsOn } = await source.ssrLoadModule('/src/core/WallDecor.ts');
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const shot = (page, file) => shotIn(page, dir, file);
 const check = (ok, what) => {

@@ -7,6 +7,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 const require = createRequire(import.meta.url);
 let chromium;
 try {
@@ -18,7 +19,7 @@ try {
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 const check = (ok, msg) => {
   console.log(`  ${ok ? '✓' : '✗'} ${msg}`);

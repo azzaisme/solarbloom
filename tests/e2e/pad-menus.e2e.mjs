@@ -13,20 +13,16 @@
 // Screenshots go to docs/review/e24-pad-menus/ (SHOTS_DIR to change). Run after `vite build`:
 //   GPU=1 node tests/e2e/pad-menus.e2e.mjs
 import { mkdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/e24-pad-menus';
 mkdirSync(dir, { recursive: true });
 const port = Number(process.env.PORT ?? 4254);
 const base = `http://localhost:${port}`;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const browser = await launchBrowser();
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const failures = [];
 const check = (ok, what) => {

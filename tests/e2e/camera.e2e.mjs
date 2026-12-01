@@ -4,13 +4,11 @@
 //  - the camera can't be panned so the visible edges leave the bounds (plus the allowed slack)
 //  - world points behind the camera are reported as hidden (labels never draw there)
 // Run after `vite build`.
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failures = 0;
 let checks = 0;
 const check = (ok, msg) => {

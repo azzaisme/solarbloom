@@ -15,11 +15,9 @@
 //   NOREFLECT=1    the High-tier planar reflection off (to measure what it costs on its own)
 //   PRE='js'       run a snippet in the page before the shots (`water`: the water material, `g`: the game)
 //   STRIP=1        also 6 frames 0.25 s apart after each shot (`…-f0.png` …), for motion strips and GIFs
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/e28-694';
 mkdirSync(dir, { recursive: true });
 const TAG = process.env.TAG ?? 'after';
@@ -27,8 +25,7 @@ const ALL = { day: 0.3, afternoon: 0.45, evening: 0.52, golden: 0.6, night: 0.83
 const TIMES = process.env.ONLY ? Object.fromEntries(Object.entries(ALL).filter(([k]) => process.env.ONLY.split(',').includes(k))) : { day: ALL.day, golden: ALL.golden, night: ALL.night };
 const SPOTS = (process.env.SPOTS ?? 'sea,shore,overview').split(',');
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4244, strictPort: true }, logLevel: 'silent' });
-const gpu = ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
-const browser = await chromium.launch({ args: process.env.GPU ? gpu : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 const fail = (msg) => {
   failed = true;

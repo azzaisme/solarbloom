@@ -4,11 +4,9 @@
 // plays each new bloombot clip, and saves screenshots to docs/review/e23-models-*.png. Look at them: this proves
 // the files load and draw in the engine. Placing them for real is each system's job (E23.3, E23.5, E23.2.3).
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const MACHINES = ['charger', 'compost-bin', 'watering-can'];
@@ -25,7 +23,7 @@ const KEEPERS = ['atlas', 'fern', 'gable', 'moss', 'pylon', 'sluice', 'tally', '
 const KEEPER_CLIPS = 'idle,sit,sit-down,sleep,stand-up,wave';
 const CLIPS = ['meditate', 'sit-down', 'sit', 'stand-up', 'doze'];
 const server = await preview({ preview: { port: 4251, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

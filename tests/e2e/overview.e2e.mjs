@@ -1,11 +1,9 @@
 // City 08.3: from the overview, any cleared area is reachable in two taps (tap its label → the camera flies there
 // and its panel opens; the second tap is on the area itself).
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let fails = 0;
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

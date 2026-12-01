@@ -9,16 +9,14 @@
 // Also checks the advisor's "land is fading" line only where land actually fades.
 // Prints ✓/✗ checks and exits non-zero if any fails. Requires Playwright.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.argv[2] ?? 'docs/review/ponds';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4261, strictPort: false }, logLevel: 'silent' });
 const base = server.resolvedUrls.local[0].replace(/\/$/, '');
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

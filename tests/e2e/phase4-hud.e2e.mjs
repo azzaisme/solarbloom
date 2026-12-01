@@ -5,17 +5,15 @@
 // walking may show only the five parts in the table. Also opens the build menu, the backpack, the pause menu and
 // Settings (each tab) and checks they stay on screen. Screenshots go to docs/review/hud-*.png. Run after
 // `vite build`; STRICT=1 fails on any problem.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { BUILD_HUD, WALKING_HUD } from './lib/start-game.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 const strict = !!process.env.STRICT;
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 /** Everything that can be on the walking view (E23.11: the build dock #buildbar / #buildStop and the build menu sheet
  *  #buildMenu show only while building or on purpose, so they must not be up while plainly walking). */
 const PARTS = [...WALKING_HUD, ...BUILD_HUD, '#buildMenu'];

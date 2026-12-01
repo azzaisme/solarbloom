@@ -7,16 +7,14 @@
 // Screenshots go to SHOTS_DIR (default docs/review). Run after `vite build` (npm run test:drone-fuel), or against a
 // dev server with BASE_URL.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const server = process.env.BASE_URL ? undefined : await preview({ preview: { port: Number(process.env.PORT ?? 4237), strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE_URL ?? `http://localhost:${process.env.PORT ?? 4237}`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

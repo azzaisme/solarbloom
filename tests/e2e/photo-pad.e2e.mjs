@@ -6,19 +6,14 @@
 // with the sticks, takes a picture with X, saves one and dismisses one on the card, leaves with B, and finds the
 // saved picture in the Backpack's Collection. Shots go to docs/review/photo-2/ (or argv[2]).
 // CHROME_PATH: a Chromium to use in place of Playwright's own.
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/photo-2';
 mkdirSync(dir, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const server = await preview({ preview: { port: 4241, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.env.CHROME_PATH ? ['--headless', '--no-sandbox'] : [])],
-});
+const browser = await launchBrowser({ args: process.env.CHROME_PATH ? ['--headless', '--no-sandbox'] : [] });
 let failed = false;
 const check = (ok, what) => {
   console.log(`  ${ok ? '✓' : '✗'} ${what}`);

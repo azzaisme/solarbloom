@@ -1,10 +1,8 @@
 // The area panel opens from an area's label in the overview and from its landmark (City 14.2).
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const server = await preview({ preview: { port: 4190, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let ok = true;
 const fail = (m) => { ok = false; console.error('  ✗', m); };
 try {

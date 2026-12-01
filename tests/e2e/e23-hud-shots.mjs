@@ -5,17 +5,15 @@
 // what it shows, and a new request puts the dot on the backpack. Shots go to docs/review/e23-ui/ (SHOTS_DIR
 // overrides). Run after `vite build` (DIST picks another build folder): node tests/e2e/e23-hud-shots.mjs
 import { mkdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.env.SHOTS_DIR ?? 'docs/review/e23-ui';
 mkdirSync(out, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const PAD = driver + '\ninstallVirtualPad();';
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4256, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);
