@@ -257,16 +257,9 @@ try {
   const wallIds = ['picture', 'photoframe', 'wallshelf', 'pennant', 'mirror', 'curtains', 'hangingplant', 'wallclock', 'stringlights'];
   check(wallIds.every((id) => hung.pieces.includes(`decor:${id}`)), `Walls lists every piece that hangs on a wall (${hung.pieces.join(', ')})`);
   check(hung.pieces.every((t) => wallIds.includes(t.replace('decor:', ''))), 'and nothing else');
-  await page.keyboard.press('Escape');
-  await settle(400);
-  if (await isOpen()) {
-    await page.keyboard.press('Escape');
-    await settle(300);
-  }
-  if (await isOpen()) {
-    await page.keyboard.press('Escape');
-    await settle(300);
-  }
+  await run(() => window.solarbloom.hud.buildMenu.close()); // shut, still building (an Esc too many would stop building)
+  await settle(500);
+  check(!(await isOpen()), 'the menu shuts again');
 
   // 6. A gift: the menu opens on it, in its own group, marked New, until it is placed once.
   await run(() => { const g = window.solarbloom; g.sim.crafting.giveDecor('flowerbed'); g.offerDecor('decor:flowerbed'); }); // as a gift comes: made, then offered
