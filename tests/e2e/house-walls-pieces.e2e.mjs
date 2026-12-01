@@ -285,7 +285,12 @@ try {
   // the build menu lists them under Decorations' Walls group (as the player opens it: the menu, Decorations, Walls)
   await page.evaluate(() => window.solarbloom.hud.toggleTray());
   await wait(1200);
-  if (!(await page.$('#bmGroups [data-group="walls"]:not([hidden])'))) await page.click('#buildMenu [data-kind="decorations"]');
+  const at = () => page.evaluate(() => window.solarbloom.hud.buildMenu.at);
+  if ((await at()) === 'piece') await page.evaluate(() => window.solarbloom.hud.buildMenu.back());
+  await wait(800);
+  if ((await at()) === 'kind') await page.click('#buildMenu [data-kind="decorations"]');
+  await wait(800);
+  if ((await at()) === 'piece') await page.evaluate(() => window.solarbloom.hud.buildMenu.back()); // a kind opens on its pieces when it remembers one
   await wait(800);
   await page.click('#bmGroups [data-group="walls"]');
   await wait(1200);
