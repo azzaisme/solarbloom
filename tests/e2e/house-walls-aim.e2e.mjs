@@ -6,8 +6,9 @@
 //  - a piece already on the wall, aimed at with a piece in hand: the prompt says E picks it up to move it;
 //  - Remove aimed at a piece: E takes it down, Q picks it up to move it;
 //  - keys: the hologram is on the wall Bloombot faces; R moves it between the low and high spot; Space hangs it;
-//    walking, E facing a piece picks it up;
-//  - a pad: the same with RB, A and the face buttons;
+//    walking, E facing a piece picks it up; with Remove in hand, Space facing a piece takes it down;
+//  - a pad: the same with RB, A and the face buttons; with Remove in hand, A takes a piece down;
+//  - a piece taken down is gone from the save and from the wall;
 //  - in the Home, an inner wall is aimed at and hung on like the outer ones.
 // Screenshots go to SHOTS_DIR (default docs/review/854). Run after `vite build`.
 import { mkdirSync } from 'node:fs';
@@ -105,6 +106,14 @@ try {
     await press(page, 'Escape');
     await wait(700);
   };
+  /** Is the piece at `key` still in the save, and still drawn? (#854: taken down, it is gone from both) */
+  const pieceLeft = (key) =>
+    page.evaluate((key) => {
+      const g = window.solarbloom;
+      const save = JSON.stringify(g.sim.state.cozy?.wall ?? {});
+      return { saved: save.includes(key), drawn: g.houseInside.hungNow().some((h) => h.key === key) };
+    }, key);
+  const keyOfPiece = (kind) => page.evaluate((kind) => window.solarbloom.cozy.wallPieces().find((p) => p.kind === kind)?.key, kind);
   const keysNow = () => page.evaluate(() => { const g = window.solarbloom; g.bot.lastInput = 'keys'; g.pointer.inside = false; });
 
   // ── the Shed, the mouse ──
@@ -258,6 +267,27 @@ try {
   await press(page, 'Space');
   await wait(1200);
   check(JSON.stringify(await hung()) === JSON.stringify(['wallclock 0,3 w high']), `and Space hangs it on the west wall it now faces (${await hung()})`);
+  // Remove in hand, facing it on keys: Space takes it down, out of the save and off the wall
+  const keysKey = await keyOfPiece('wallclock');
+  check(!!keysKey && JSON.stringify(await pieceLeft(keysKey)) === JSON.stringify({ saved: true, drawn: true }), `the clock is in the save and drawn (${keysKey})`);
+  await page.evaluate(() => window.solarbloom.selectTool('remove'));
+  await keysNow();
+  await wait(900);
+  const keysRm = await prompt(page);
+  check(/Take down the wall clock/i.test(keysRm), `with Remove, facing the clock on keys, the prompt says "Take down": "${keysRm}"`);
+  await idle();
+  await press(page, 'Space');
+  await wait(1200);
+  const keysGone = await pieceLeft(keysKey);
+  check((await hung()).length === 0 && !keysGone.saved && !keysGone.drawn, `Space takes it down: gone from the save and the wall (${JSON.stringify(keysGone)}, hung: ${await hung()})`);
+  // back up where it was, for the pad (the way the game hangs it)
+  await page.evaluate(() => window.solarbloom.selectTool('decor:wallclock'));
+  await keysNow();
+  await wait(900);
+  await idle();
+  await press(page, 'Space');
+  await wait(1200);
+  check(JSON.stringify(await hung()) === JSON.stringify(['wallclock 0,3 w high']), `Space hangs it on the west wall again (${await hung()})`);
   // facing the low front wall: nothing to hang on
   await walkTo(page, 3, 5, 3, 6);
   await keysNow();
@@ -315,6 +345,17 @@ try {
   await shot(page, '3-pad-facing.png');
   await button(0); // A: place
   check(JSON.stringify(await hung()) === JSON.stringify([`wallclock 3,0 n ${!high0 ? 'high' : 'low'}`]), `A hangs it there (${await hung()})`);
+  // Remove in hand, facing it on a pad: A takes it down, out of the save and off the wall
+  const padKey = await keyOfPiece('wallclock');
+  await page.evaluate(() => window.solarbloom.selectTool('remove'));
+  await page.evaluate(() => { window.solarbloom.bot.lastInput = 'pad'; window.solarbloom.pointer.inside = false; });
+  await wait(900);
+  const padRm = await prompt(page);
+  check(/Take down the wall clock/i.test(padRm), `with Remove, facing the clock on a pad, the prompt says "Take down": "${padRm}"`);
+  await button(0); // A: Remove's action
+  await wait(500);
+  const padGone = await pieceLeft(padKey);
+  check(!!padKey && (await hung()).length === 0 && !padGone.saved && !padGone.drawn, `A takes it down: gone from the save and the wall (${padKey}: ${JSON.stringify(padGone)}, hung: ${await hung()})`);
   await page.evaluate(() => { navigator.getGamepads = () => []; window.solarbloom.bot.lastInput = 'keys'; });
   await letGo();
 
