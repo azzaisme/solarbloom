@@ -1,9 +1,11 @@
 import type { BuildableType, ItemId, LaidKind } from '../core/types';
 import { DECOR_OPTION, DECOR_OPTIONS, decorSet, type DecorSet } from '../data/cozy';
+import { LIGHTS, ROOM_LIGHTS } from '../data/lights';
 import type { Unlock } from '../data/crafting';
 import { BUILDABLE, MACHINES } from '../data/machines';
 import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
+import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
 import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
 import type { Sim } from '../gameplay/Sim';
@@ -19,18 +21,69 @@ import type { IconName } from './Icons';
  */
 export type BuildTabId = 'machines' | 'power' | 'water' | 'farm' | 'storage' | 'paths' | 'decorations';
 
+/** The build menu's first level, the column on its left, top to bottom (the owner's order, 29 Nov 2026). */
 export const BUILD_TABS: readonly { id: BuildTabId; label: string; icon: IconName }[] = [
-  { id: 'machines', label: 'Machines', icon: 'wrench' },
   { id: 'power', label: 'Power', icon: 'energy' },
   { id: 'water', label: 'Water', icon: 'water' },
-  { id: 'farm', label: 'Farm', icon: 'sprout' },
-  { id: 'storage', label: 'Storage', icon: 'parcel' },
+  { id: 'farm', label: 'Garden', icon: 'sprout' },
   { id: 'paths', label: 'Ground', icon: 'road' },
+  { id: 'machines', label: 'Machines', icon: 'wrench' },
+  { id: 'storage', label: 'Storage', icon: 'parcel' },
   { id: 'decorations', label: 'Decorations', icon: 'flower' },
 ];
 
-/** E23.11: the build bar's default buttons 1–9 (the build board's row; the build menu pins others). */
-export const HOTBAR_DEFAULT: readonly string[] = ['solar', 'battery', 'relay', 'planter', 'compostBin', 'pump', 'pipe', 'footpath', ''];
+/**
+ * Decorations has a level more: a group, then the pieces. All holds every decoration; the others split them by what
+ * they are.
+ */
+export type DecorGroupId = 'all' | 'furniture' | 'plants' | 'lights' | 'rugs' | 'walls' | 'outdoors';
+
+export const DECOR_GROUPS: readonly { id: DecorGroupId; label: string; icon: IconName }[] = [
+  { id: 'all', label: 'All', icon: 'sparkle' },
+  { id: 'furniture', label: 'Furniture', icon: 'armchair' },
+  { id: 'plants', label: 'Plants', icon: 'houseplant' },
+  { id: 'lights', label: 'Lights', icon: 'bulb' },
+  { id: 'rugs', label: 'Rugs', icon: 'rugRound' },
+  { id: 'walls', label: 'Walls', icon: 'frame' }, // #843: the pieces that hang on the house's walls
+  { id: 'outdoors', label: 'Outdoors', icon: 'bird' },
+];
+
+/** The decorations that aren't lights, by group (a light is always under Lights; anything unlisted is Outdoors). */
+const DECOR_GROUP_OF: Record<string, Exclude<DecorGroupId, 'all' | 'lights' | 'walls'>> = {
+  bench: 'furniture',
+  catbench: 'furniture',
+  cratestack: 'furniture',
+  armchair: 'furniture',
+  stool: 'furniture',
+  diningtable: 'furniture',
+  sidetable: 'furniture',
+  bookshelf: 'furniture',
+  coatstand: 'furniture',
+  clock: 'furniture',
+  pot: 'plants',
+  flowerbed: 'plants',
+  trough: 'plants',
+  barrel: 'plants',
+  topiary: 'plants',
+  houseplant: 'plants',
+  pottedtree: 'plants',
+  rug: 'rugs',
+  roundrug: 'rugs',
+  hallrunner: 'rugs',
+  bigrug: 'rugs',
+  patternrug: 'rugs',
+  cushions: 'rugs',
+};
+const LIGHT_IDS = new Set<string>([...LIGHTS, ...ROOM_LIGHTS].map((l) => l.id).concat('goldlantern'));
+
+/**
+ * The group a decoration sits in (never All: every decoration is in All as well as its own group). A piece that hangs
+ * on a wall is under Walls, string lights too.
+ */
+export function decorGroup(id: string): Exclude<DecorGroupId, 'all'> {
+  if (DECOR_OPTION[id]?.wall) return 'walls';
+  return LIGHT_IDS.has(id) ? 'lights' : (DECOR_GROUP_OF[id] ?? 'outdoors');
+}
 
 /** Which tab each machine sits under (and the pipe, which is laid from the Water tab). */
 export const BUILD_TAB: Record<BuildableType | 'pipe', BuildTabId> = {
@@ -152,6 +205,8 @@ export interface BuildItem {
   affordable: boolean;
   /** #847: a decoration's set (made for a room, or for the garden) */
   set?: DecorSet;
+  /** a decoration's group in the build menu */
+  group?: Exclude<DecorGroupId, 'all'>;
 }
 
 /** #847: the heading over each set of decorations in the build menu. */
@@ -217,6 +272,22 @@ function pipeItem(sim: Sim): BuildItem {
   };
 }
 
+/** A wire, placed by picking two powered pieces: it costs a Wire item (made at the workbench from copper). */
+function wireItem(sim: Sim): BuildItem {
+  return {
+    tool: 'wire',
+    tab: 'power',
+    name: 'Wire',
+    short: 'Wire',
+    icon: ICONS.wire,
+    kind: `Pick one thing, then a second · reaches ${POWER.wire.reach} squares`,
+    line: `Shares power between two things that don't touch, up to ${POWER.wire.reach} squares apart. Pick a panel, a battery, a relay or a machine, then pick the second.`,
+    locked: false,
+    cost: costOf(sim, POWER.wire.cost),
+    affordable: sim.inventory.canPay(POWER.wire.cost),
+  };
+}
+
 const LAID_LINE: Record<LaidKind, string> = {
   footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
   road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
@@ -255,13 +326,14 @@ function decorItem(sim: Sim, id: string): BuildItem | undefined {
     name: o.name,
     short: o.name,
     icon: iconize(o.icon),
-    kind: o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
+    kind: o.wall ? 'Free to place · hangs on a wall' : o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
     line: o.blurb,
     locked: !open,
     lockText: open ? undefined : known && !r!.gift ? 'Make it at the workbench' : sim.crafting.decorLock(id).replace('🔒 ', ''),
     cost: [],
     affordable: open,
     set: decorSet(o),
+    group: decorGroup(id),
   };
 }
 
@@ -276,6 +348,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     const it = machineItem(sim, t);
     if (it) out.push(it);
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
+    if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
   for (const k of LAID_KINDS) out.push(laidItem(k));
   for (const o of DECOR_OPTIONS) {
@@ -292,6 +365,7 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
 export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined {
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
+  if (tool === 'wire') return wireItem(sim);
   if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);
@@ -307,9 +381,72 @@ export function setHeads(items: readonly BuildItem[]): (DecorSet | undefined)[] 
   return items.map((i, n) => (both && i.set && i.set !== items[n - 1]?.set ? i.set : undefined));
 }
 
-/** The tabs that have something in them now. */
+/** The kinds that have something in them now. */
 export function buildTabs(items: readonly BuildItem[]): (typeof BUILD_TABS)[number][] {
   return BUILD_TABS.filter((t) => items.some((i) => i.tab === t.id));
+}
+
+/** The decoration groups that have something in them now (All first, whenever there is any decoration). */
+export function decorGroups(items: readonly BuildItem[]): (typeof DECOR_GROUPS)[number][] {
+  return DECOR_GROUPS.filter((g) => items.some((i) => i.tab === 'decorations' && (g.id === 'all' || i.group === g.id)));
+}
+
+/** Where a piece sits in the menu: its kind and, for a decoration, its own group. */
+export interface MenuPath {
+  kind: BuildTabId;
+  group?: DecorGroupId;
+}
+export const menuPath = (i: BuildItem): MenuPath => (i.tab === 'decorations' ? { kind: i.tab, group: i.group } : { kind: i.tab });
+
+/** Where the build menu opens, and which level has the focus. */
+export interface OpenAt extends MenuPath {
+  sel?: string;
+  focus: 'kind' | 'piece';
+}
+
+/**
+ * Where the build menu opens: on a piece a gift just brought (#782: its kind and own group, so it is easy to find),
+ * else on the piece in hand (a decoration under the group it was taken from: All stays All), else inside the house
+ * (#847: where only decorations go) on Decorations' All, else on the kind last open (and its group), else the first.
+ */
+export function openAt(
+  items: readonly BuildItem[],
+  o: { gift?: string; inHand?: string; takenFrom?: DecorGroupId; inside?: boolean; lastKind?: BuildTabId; lastGroup?: DecorGroupId },
+): OpenAt {
+  const gift = o.gift ? items.find((i) => i.tool === o.gift) : undefined;
+  if (gift) return { ...menuPath(gift), sel: gift.tool, focus: 'piece' };
+  const held = o.inHand ? items.find((i) => i.tool === o.inHand) : undefined;
+  if (held) {
+    const p = menuPath(held);
+    if (p.kind === 'decorations' && (o.takenFrom === 'all' || (o.takenFrom && o.takenFrom === held.group))) p.group = o.takenFrom;
+    return { ...p, sel: held.tool, focus: 'piece' };
+  }
+  const kinds = buildTabs(items);
+  if (o.inside && kinds.some((k) => k.id === 'decorations')) return { kind: 'decorations', group: 'all', focus: 'piece' };
+  const kind = kinds.some((k) => k.id === o.lastKind) ? o.lastKind! : (kinds[0]?.id ?? 'power');
+  return { kind, group: kind === 'decorations' && kind === o.lastKind ? o.lastGroup : undefined, focus: 'kind' };
+}
+
+/** The pieces one level of the menu lists: a kind's, or for Decorations one group's (All, or none given: every one). */
+export function levelItems(items: readonly BuildItem[], kind: BuildTabId, group?: DecorGroupId): BuildItem[] {
+  return items.filter((i) => i.tab === kind && (kind !== 'decorations' || !group || group === 'all' || i.group === group));
+}
+
+/**
+ * D-pad left / right in build mode: the next piece that can go in hand from the list the piece in hand was taken from
+ * (its kind; for a decoration the group it was picked under, else its own), wrapping, the locked and the unaffordable
+ * skipped. Undefined when there is no other.
+ */
+export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1, group?: DecorGroupId): BuildItem | undefined {
+  const at = items.find((i) => i.tool === from);
+  if (!at) return undefined;
+  const list = levelItems(items, at.tab, at.tab === 'decorations' ? (group ?? at.group) : undefined);
+  const n = list.indexOf(at);
+  for (let k = 1; k < list.length; k++) {
+    const i = list[(((n + dir * k) % list.length) + list.length) % list.length];
+    if (!i.locked && i.affordable) return i;
+  }
+  return undefined;
 }
 
 /** "1 of 2 Copper" */

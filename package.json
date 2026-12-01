@@ -41,6 +41,8 @@
     "test:e23models": "vite build && node tests/e2e/e23-models.e2e.mjs",
     "test:workshop": "vite build && node tests/e2e/workshop.e2e.mjs",
     "test:build-view": "vite build && node tests/e2e/build-view.e2e.mjs",
+    "test:build-menu": "vite build && node tests/e2e/build-menu.e2e.mjs",
+    "test:wire-tool": "vite build && node tests/e2e/wire-tool.e2e.mjs",
     "test:drone-fuel": "vite build && node tests/e2e/drone-fuel.e2e.mjs",
     "test:audio": "vite build && node tests/e2e/audio.e2e.mjs",
     "test:mouse": "vite build && node tests/e2e/mouse-hold.e2e.mjs",

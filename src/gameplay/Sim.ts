@@ -11,6 +11,7 @@ import { BloomChainSystem } from './BloomChainSystem';
 import { BuildSystem } from './BuildSystem';
 import { RelaySystem } from './RelaySystem';
 import { PowerGrid } from './PowerGrid';
+import { PowerWires } from './PowerWires';
 import { ChargerSystem } from './ChargerSystem';
 import { Lights } from './Lights';
 import { DroneSystem } from './DroneSystem';
@@ -91,6 +92,8 @@ export class Sim {
   readonly relays: RelaySystem;
   /** E23.3: the power grid (networks of poles, sources, batteries and consumers). */
   readonly power: PowerGrid;
+  /** wires the player placed by hand between two pieces on the grid */
+  readonly wires: PowerWires;
   /** E23.3.3: chargers (bloombot recharges on a powered pad). */
   readonly chargers: ChargerSystem;
   /** E23.3.5: night lights (decorations on the grid, solar or glow-pods). */
@@ -262,6 +265,7 @@ export class Sim {
     this.decay = new DecaySystem(this);
     this.relays = new RelaySystem(this);
     this.power = new PowerGrid(this);
+    this.wires = new PowerWires(this);
     this.automation = new Automation(this); // E23.6.4: after the grid (the Assembler is a consumer)
     this.chargers = new ChargerSystem(this);
     this.lights = new Lights(this);
