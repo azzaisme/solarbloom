@@ -379,7 +379,7 @@ try {
   const beforePlant = await counts();
   await pointAt(ch.x, ch.z);
   const onChest = await page.evaluate(() => document.getElementById('tip')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
-  check(/pick it up and move it/.test(onChest), `a houseplant in hand, pointed at the chest: "${onChest}"`);
+  check(/pick up and move/.test(onChest), `a houseplant in hand, pointed at the chest: "${onChest}"`);
   await idle();
   await page.mouse.down();
   const sideways = await screenOf(Math.min(ch.x + 3, 11), ch.z);

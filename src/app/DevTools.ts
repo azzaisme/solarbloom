@@ -26,6 +26,7 @@ import type { LightPresetName } from '../data/sky';
  *   sbDev.tr.speed(4)          every transition plays 4× slower (1 = normal), for tuning
  *   sbDev.tr.stats()           tiles mid-transition (sim) and drawn as transitions (renderer)
  *   sbDev.plots()              E19.1: fill every revealed plot (sbDev.plots('cafe') one option, sbDev.plots(null) clears)
+ *   sbDev.hang('picture', 2, 0, 'n', true) #843: hang a piece on the house's wall (sbDev.hang() lists them)
  *   sbDev.decor(5)             E19.2: decorate every 5th restored free tile in the revealed city (sbDev.decor(null) clears)
  *   sbDev.roads(12)            toggle the City 16 road-network overview, 12 chunks round the camera
  *   sbDev.water(14)            restore the water tiles within 14 tiles of the view (to hear the 3D brook)
@@ -174,6 +175,15 @@ export function installDevTools(game: Game) {
     /** E19.2: decorate every n-th restored free tile of the revealed city with every decoration in turn; null clears. */
     decor(every?: number | null) {
       return `${game.fillDecor(every === undefined ? 5 : every)} decorations stand`;
+    },
+    /**
+     * #843: hangs a wall piece on the house's wall: the square in front of it, the side its wall is on (n, e, s, w)
+     * and its spot (high or low). `sbDev.hang()` lists what hangs now.
+     */
+    hang(kind?: string, x = 0, z = 0, side: 'n' | 'e' | 's' | 'w' = 'n', high = false) {
+      const c = game.cozy;
+      if (!kind) return c.wallPieces().map((p) => `${p.kind} at ${p.x},${p.z} ${p.side} ${p.high ? 'high' : 'low'}`);
+      return c.hang(kind, { roofId: game.sim.house.layerId, x, z, side, high }) ?? 'hung';
     },
     /** P7-E27.7 (#725): the lighting panel (dev only, nothing saved). */
     light() {

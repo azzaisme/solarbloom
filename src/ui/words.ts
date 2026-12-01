@@ -199,17 +199,17 @@ export const WORDS = {
   decor: {
     /** the first decoration, a gift: what it is, then how to put it down (the key named) */
     gift: (icon: string, name: string) =>
-      `${icon} A gift for the house: ${name}<small>Press {buildMenu} and look under Decorations, then set it down on green ground by the house. Put down as many as you like: they’re free.</small>`,
+      `${icon} A gift for the house: ${name}<small>Press {buildMenu} and the build menu opens right on the gift. Set the piece down on green ground by the house, as many as you like: they’re free.</small>`,
     /** #852: a piece for the room, given with a level of the house ("the cottage") */
     houseGift: (icon: string, name: string, house: string) =>
-      `${icon} Something for the ${house}: ${name}<small>Press {buildMenu} and look under Decorations. Set it down inside, or anywhere you like. Put down as many as you like: they’re free.</small>`,
+      `${icon} Something for the ${house}: ${name}<small>Press {buildMenu} and the build menu opens right on the gift. Set the piece down inside, or anywhere you like; they’re free.</small>`,
     /** #852: a piece for the room, handed over by a Keeper as they wake */
     keeperGift: (icon: string, name: string, keeper: string) =>
-      `${icon} ${keeper} gave you a ${String(name).toLowerCase()}<small>Press {buildMenu} and look under Decorations. Put down as many as you like: they’re free.</small>`,
+      `${icon} ${keeper} gave you a ${String(name).toLowerCase()}<small>Press {buildMenu} and the build menu opens right on the gift. Put down as many as you like: they’re free.</small>`,
     /** #852: several at once (a save already past them): one toast names them all */
     gifts: (list: readonly string[] | string) => {
       const names = [list].flat().map(String);
-      return `🏡 New things for the house: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}<small>They’re under Decorations when you press {buildMenu}, free to place.</small>`;
+      return `🏡 New things for the house: ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}<small>Press {buildMenu} to find them in the build menu, marked New. They’re free to place.</small>`;
     },
   },
   /** #782: the house grows */
