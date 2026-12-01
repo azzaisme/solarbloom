@@ -7,7 +7,7 @@ import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
-import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, groundStyle, isGroundStyle, type GroundType } from '../data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, groundStyle, isGroundStyle, layGet, type GroundType } from '../data/ground';
 import { itemDef } from '../data/items';
 import { ROAD } from '../gameplay/LaidPaths';
 import { groundThumb } from './GroundThumbs';
@@ -543,12 +543,11 @@ export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1
 /** "1 of 2 Copper" */
 export const costWords = (c: BuildCost) => `${Math.min(c.have, c.need)} of ${c.need} ${c.name}`;
 
-/** #925: what a ground style is short of, in plain words: "Dig some Stone first", "Make some Compost first". */
+/** #925: what a ground style is short of, in plain words: "Dig some Stone first", "Make some Glass first". */
 export function groundShortWords(cost: readonly BuildCost[]): string {
   const c = cost[0];
   if (!c) return '';
-  const how = c.id === 'stone' || c.id === 'sand' ? 'Dig' : c.id === 'compost' ? 'Make' : 'Find';
-  return `${how} some ${c.name} first`;
+  return `${layGet(c.id)} some ${c.name} first`;
 }
 
 /** What a short recipe still lacks, in a plain sentence ("One more Copper.", "2 more Wire and 1 more Scrap."). */

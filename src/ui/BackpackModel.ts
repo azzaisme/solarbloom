@@ -66,7 +66,7 @@ export function neededNext(sim: Sim, m: MaterialId): string {
   // E23.6.1: the first known machine or component recipe that takes it
   for (const r of sim.crafting.machines()) if (r.builds && r.cost[m]) return `A ${MACHINES[r.builds].name} takes ${r.cost[m]}`;
   for (const r of sim.crafting.components()) if (r.cost[m]) return `${itemDef(r.id).name} takes ${r.cost[m]}`;
-  // #925: laying ground (Stone for paving and gravel, Sand for sand, Compost for farm soil)
+  // #925: laying ground (Stone for paving and gravel, Sand for soft sand, Clay for brick, Glass for tile, Timber for decking)
   const lay = GROUND_STYLES.find((st) => st.cost?.item === m);
   if (lay) return `Laying ${GROUND_TYPE_NAME[lay.type].toLowerCase()} takes 1 for every ${lay.cost!.per} squares`;
   return 'Nothing needs it yet';

@@ -35,13 +35,18 @@ export function afterPark(seed = 7): Sim {
   return sim;
 }
 
-/** Digs `need` of a material (backpack and store together), from the fountain. */
-export function digFor(sim: Sim, material: MaterialId, need: number): DigRun {
+/**
+ * Digs `need` of a material (backpack and store together), from the fountain. #925: `opts.want` digs for something a
+ * dig turns up as well (Clay) instead, at the spots of every material in `opts.spots`.
+ */
+export function digFor(sim: Sim, material: MaterialId, need: number, opts: { want?: MaterialId; spots?: MaterialId[] } = {}): DigRun {
+  const want = opts.want ?? material;
+  const mats = opts.spots ?? [material];
   const w = new Walker(sim);
   const core = sim.machinesOfType('core')[0];
   const home = { x: core.x + Math.floor(core.size / 2), z: core.z + core.size + 1 };
   // the spots Bloombot may dig (not under the fog); one dug out for now still counts, it is filling again
-  const spots = DIG_SPOTS.filter((p) => p.material === material && (sim.salvage.left(p.id) <= 0 || !sim.salvage.problem(p.id)));
+  const spots = DIG_SPOTS.filter((p) => mats.includes(p.material) && (sim.salvage.left(p.id) <= 0 || !sim.salvage.problem(p.id)));
   // where Bloombot stands to dig each spot (the reachable cell beside it nearest the fountain)
   const fromHome = w.costsFrom(GROUND, home.x, home.z, 40000, 400);
   const stand = new Map(
@@ -78,29 +83,32 @@ export function digFor(sim: Sim, material: MaterialId, need: number): DigRun {
     pass(d / BOT.walk);
     return to;
   };
-  const have = () => sim.inventory.count(material) + sim.inventory.stored(material);
+  const have = () => sim.inventory.count(want) + sim.inventory.stored(want);
+  const room = (m: MaterialId) => sim.inventory.room(m) > 0 && sim.inventory.room(want) > 0;
   let at = home;
   const hold = sim.upgrades.salvageHold;
   for (let guard = 0; have() < need && guard < 2000; guard++) {
-    if (sim.inventory.room(material) <= 0) {
+    if (!mats.some(room)) {
       // put it away at the fountain (unless the dig spot is already within reach of the store)
       if (!nearStore(at)) at = walk(at, home);
-      sim.inventory.deposit(material);
+      for (const m of new Set([...mats, want])) sim.inventory.deposit(m);
       run.trips++;
       continue;
     }
     // the spot that gives soonest: walking there plus waiting for a dig's worth to come back
     let best: { id: string; t: number } | undefined;
     for (const p of reachable) {
+      if (!room(p.material)) continue;
       const t = dist(at, stand.get(p.id)!) / BOT.walk;
       const left = sim.salvage.left(p.id);
       const wait = left > 0 ? 0 : Math.max(0, sim.salvage.perUnit(p) - t);
       if (!best || t + wait < best.t) best = { id: p.id, t: t + wait };
     }
-    if (!best) throw new Error(`no ${material} spot to dig`);
+    if (!best) throw new Error(`no ${mats.join('/')} spot to dig`);
     at = walk(at, stand.get(best.id)!);
     while (sim.salvage.left(best.id) <= 0) pass(1);
-    while (sim.salvage.left(best.id) > 0 && sim.inventory.room(material) > 0 && have() < need) {
+    const dug = DIG_SPOTS.find((p) => p.id === best!.id)!.material;
+    while (sim.salvage.left(best.id) > 0 && room(dug) && have() < need) {
       pass(hold);
       sim.salvage.salvage(best.id);
       run.digs++;
