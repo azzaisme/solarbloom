@@ -203,6 +203,8 @@ const BODIES = {
   houseplant: P('M7.5 14h9l-1.4 7H8.9z', 'orange') + P('M12 14c-.5-4-3.5-6.5-7.5-6 .4 3.8 3.4 6 7.5 6z', 'leaf') + P('M12 14c.3-4.6 3.4-7.6 7.6-7.2-.2 4.2-3.4 7-7.6 7.2z', 'leaf') + P('M12 13.5c-1-3.6-.4-7.6 1.6-10 1.4 3 1 7-1.6 10z', 'leaf'),
   pottedTree: P('M7 15.5h10l-1.6 6H8.6z', 'orange') + L('M12 15.5v-4', '#3a2a1a', 1.8) + C(12, 8, 5.6, 'leaf'),
   cushions: E(12, 17.5, 8, 3, 'red') + E(10, 13.5, 6, 2.6, 'water') + E(13.5, 10, 5, 2.3, 'sun'),
+  // #843: a framed picture, for the Walls group of Decorations
+  frame: L('M9 4.5 12 2l3 2.5', '#3a2a1a', 1.4) + R(3.5, 4.5, 17, 15, 1.2, 'wood') + R(6, 7, 12, 10, 0.6, 'water') + P('M6 17l4.2-5 3 3.4 1.8-2 3 3.6z', 'leaf') + C(15.2, 9.6, 1.4, 'sun'),
   clock: R(7, 2.5, 10, 19, 1.4, 'wood') + C(12, 8, 3.4, 'cream') + L('M12 8V6M12 8l1.5 1', '#3a2a1a', 1.4) + L('M12 13v4', '#3a2a1a', 1.4) + C(12, 17.6, 1.4, 'gold'),
   // #843: the pieces for the house's walls
   wallPicture: L('M8 5.5 12 2.5l4 3', '#3a2a1a', 1.3) + R(3, 5.5, 18, 14, 1, 'wood') + R(5.5, 8, 13, 9, 0.4, 'water') + P('M5.5 17l4.2-4.6 3 3 2-2 3.8 3.6z', 'leaf') + C(15.4, 10.6, 1.4, 'sun'),
