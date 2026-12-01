@@ -282,11 +282,15 @@ try {
   await page.evaluate(() => window.solarbloom.setGraphics('low'));
   await daytime(page, 0.42);
 
-  // the build menu lists them (the tray, as the player opens it)
+  // the build menu lists them under Decorations' Walls group (as the player opens it: the menu, Decorations, Walls)
   await page.evaluate(() => window.solarbloom.hud.toggleTray());
   await wait(1200);
-  const tray = await page.evaluate((kinds) => kinds.filter((k) => !!document.querySelector(`[data-tool="decor:${k}"]`)), KINDS);
-  check(tray.length === KINDS.length, `the build menu has every piece for the walls (${tray.join(', ')})`);
+  if (!(await page.$('#bmGroups [data-group="walls"]:not([hidden])'))) await page.click('#buildMenu [data-kind="decorations"]');
+  await wait(800);
+  await page.click('#bmGroups [data-group="walls"]');
+  await wait(1200);
+  const tray = await page.evaluate((kinds) => kinds.filter((k) => !!document.querySelector(`#bmPieces [data-tool="decor:${k}"]`)), KINDS);
+  check(tray.length === KINDS.length, `the build menu has every piece for the walls, under Walls (${tray.join(', ')})`);
   await shot(page, '4-build-menu.png');
   await page.evaluate(() => window.solarbloom.hud.toggleTray());
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
