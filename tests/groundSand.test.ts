@@ -52,9 +52,9 @@ function pngMean(path: string): [number, number, number] {
 
 /** #917: the sand and gravel styles. */
 describe('sand and gravel styles', () => {
-  it('has the eleven styles, one of them there from the start', () => {
+  it('has the eleven styles; park gravel and golden sand are there from the start (owner, 1 Dec)', () => {
     expect(sand.map((s) => s.id)).toEqual(['park-gravel', 'golden-sand', 'shell-sand', 'pea-gravel', 'crushed-granite', 'river-pebbles', 'bark-chips', 'shingle', 'decomposed-granite', 'red-scoria', 'white-quartz']);
-    expect(sand.filter((s) => 'start' in s.unlock).map((s) => s.id)).toEqual(['park-gravel']);
+    expect(sand.filter((s) => 'start' in s.unlock).map((s) => s.id)).toEqual(['park-gravel', 'golden-sand']);
   });
 
   it('each has five klad looks at 256 px, painted from a bundle committed beside it', () => {

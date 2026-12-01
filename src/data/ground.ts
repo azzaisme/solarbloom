@@ -120,9 +120,10 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
   // #917: sand and gravel, painted with klad (assets/tools/klad_sand_textures.py), five looks each so no two squares
   // side by side match. Owner, 30 Nov: soft sands cost Sand, gravels and pebbles Stone, bark chips Timber, all 1 per
-  // 4 squares; they unlock by restoring the beach, by house levels and (conductor's split) by the request2 step of the
+  // 4 squares; golden sand is there from the start beside park gravel (owner, 1 Dec: so dug Sand has a use straight away); the
+  // rest unlock by restoring the beach, by a house level and (conductor's split) by the request2 step of the
   // first seven Keepers' stories.
-  { id: 'golden-sand', type: 'sand', name: 'Golden sand', textures: groundTextures('golden-sand', 5), scale: 2, edge: 'soft', mapColour: '#dcbd81', cost: LAY_COST.sand, unlock: { house: 1 } },
+  { id: 'golden-sand', type: 'sand', name: 'Golden sand', textures: groundTextures('golden-sand', 5), scale: 2, edge: 'soft', mapColour: '#dcbd81', cost: LAY_COST.sand, unlock: { start: true } },
   { id: 'shell-sand', type: 'sand', name: 'Shell sand', textures: groundTextures('shell-sand', 5), scale: 2, edge: 'soft', mapColour: '#e7d6b0', cost: LAY_COST.sand, unlock: { restore: 'beach' } },
   { id: 'pea-gravel', type: 'sand', name: 'Pea gravel', textures: groundTextures('pea-gravel', 5), normals: lookNormals('pea-gravel', 5), scale: 2, edge: 'soft', mapColour: '#9c8d78', cost: LAY_COST.stone, unlock: { keeper: 'mastRow', step: 'request2' } },
   { id: 'crushed-granite', type: 'sand', name: 'Crushed granite', textures: groundTextures('crushed-granite', 5), normals: lookNormals('crushed-granite', 5), scale: 2, edge: 'soft', mapColour: '#7f7772', cost: LAY_COST.stone, unlock: { keeper: 'clockPlaza', step: 'request2' } },
