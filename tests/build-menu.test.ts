@@ -121,6 +121,8 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     expect(decorGroup('stringlights')).toBe('walls');
     for (const o of DECOR_OPTIONS) if (!hung.has(o.id)) expect(decorGroup(o.id), o.id).not.toBe('walls');
     expect(DECOR_GROUPS.find((g) => g.id === 'walls')).toEqual({ id: 'walls', label: 'Walls', icon: 'frame' });
+    const sim = makeSim();
+    for (const id of hung) expect(buildItem(sim, `decor:${id}`)?.kind, id).toBe('Free to place · hangs on a wall');
   });
 
   it('Decorations opens on its groups, All first; All lists every decoration and each group only its own', () => {

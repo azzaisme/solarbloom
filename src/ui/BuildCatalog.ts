@@ -326,7 +326,7 @@ function decorItem(sim: Sim, id: string): BuildItem | undefined {
     name: o.name,
     short: o.name,
     icon: iconize(o.icon),
-    kind: o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
+    kind: o.wall ? 'Free to place · hangs on a wall' : o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
     line: o.blurb,
     locked: !open,
     lockText: open ? undefined : known && !r!.gift ? 'Make it at the workbench' : sim.crafting.decorLock(id).replace('🔒 ', ''),
