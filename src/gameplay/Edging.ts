@@ -6,6 +6,7 @@ import { EDGING_COST, EDGING_LOOK, EDGING_MATERIALS, EDGING_STEP, EDGING_WORD, t
 import { MATERIALS } from '../data/salvage';
 import { cost, paidFor, squaresFor } from './GroundCost';
 import type { MaterialCost } from '../data/salvage';
+import { KEEPERS } from '../data/oldcity';
 import type { Sim } from './Sim';
 
 /**
@@ -125,6 +126,21 @@ export const BED_MAX = 400;
 /** How far the soil in a raised bed sits below the top of its edging (world units). */
 export const BED_INSET = 0.025;
 
+/** A patch of ground squares closed off from the rest (or not: `open`), and the raised-bed height of its soil. */
+interface Region {
+  open: boolean;
+  /** the soil's height in a closed patch (just under its lowest rim edging) */
+  rim: number;
+  cells: Set<string>;
+}
+
+const DIRS: readonly [number, number][] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 /** Edging laid on one edge, or why not: 'skip' when there's nothing to do (it's already as high). */
 export type EdgeCheck = undefined | 'skip' | string;
 
@@ -164,6 +180,15 @@ export class Edging {
           this.at.set(k, { mat, h });
           if (h >= EDGING_STEP.blocksFrom) this.walls++;
         }
+    // a square that closes a patch changed (a house wall built, rubble cleared, a pond filled): patches are redone
+    sim.grid.touchListeners.push((t) => {
+      if (t.roofId !== GROUND || !this.regions.size) return;
+      const k = `${t.x},${t.z}`;
+      if (this.watch.has(k) || this.regions.has(k)) {
+        this.regions.clear();
+        this.watch.clear();
+      }
+    });
     // a machine built over edging (inside its own footprint) takes it up, and its material comes back
     sim.bus.on('machine.built', ({ machine: m }) => {
       if (m.roofId !== GROUND || m.size < 2) return;
@@ -229,11 +254,14 @@ export class Edging {
     return squaresFor(c.per, this.lengths(mat), this.sim.groundCost.available(c));
   }
 
-  /** What laying `mat` `h` courses high on an edge makes of it: its new height (undefined: nothing changes). */
+  /**
+   * What laying `mat` `h` courses high on an edge makes of it: its new height (undefined: nothing changes). A tool only
+   * lays its own height: the one-course tool over one course does nothing, and only the two-course tool raises it.
+   */
   static next(was: EdgingPiece | undefined, mat: EdgingMaterial, h: EdgingHeight): EdgingHeight | undefined {
     if (!was) return h;
-    if (was.mat !== mat || was.h >= 2) return undefined;
-    return 2; // a second course on the first
+    if (was.mat !== mat || was.h >= h) return undefined;
+    return h;
   }
 
   /** Why this ground square can't have edging beside it (undefined: it can). */
@@ -251,7 +279,7 @@ export class Edging {
     if (roofId !== GROUND) return 'Edging goes on the ground';
     const was = this.get(e);
     if (was && was.mat !== mat) return `Pick up the ${EDGING_WORD[was.mat]} edging first`;
-    if (was && was.h >= 2) return 'skip';
+    if (was && was.h >= h) return 'skip';
     const [a, b] = edgeCells(e);
     const ta = this.sim.grid.get(GROUND, a.x, a.z);
     const tb = this.sim.grid.get(GROUND, b.x, b.z);
@@ -262,9 +290,8 @@ export class Edging {
     if (ta!.occupantId && ta!.occupantId === tb!.occupantId) return 'Something stands here';
     const solid = (t: TileData) => t.blocked || t.feature === 'building';
     if (solid(ta!) && solid(tb!)) return 'Something is in the way';
-    // a wall two courses high where Bloombot stands would shut it in where it is
-    const bot = this.sim.bot;
-    if (Edging.next(was, mat, h) === 2 && bot && bot.roofId === GROUND && Edging.crosses(e, bot.x, bot.z, 0.3)) return 'Bloombot is standing here';
+    // a wall two courses high where Bloombot or a Keeper stands would cut through them
+    if (Edging.next(was, mat, h) === 2) for (const w of this.walkers()) if (Edging.crosses(e, w.x, w.z, 0.3)) return `${w.name} is standing here`;
     return undefined;
   }
 
@@ -275,27 +302,54 @@ export class Edging {
   }
 
   /**
-   * Lays `mat` on an edge, `h` courses high (or a second course on the first), and pays for it. False (and the reason
-   * said) when it can't go there or can't be paid for; false with no reason when it's already there.
+   * Lays `mat` on an edge, `h` courses high (or raises one course to two with the two-course tool), and pays for it.
+   * False (and the reason said) when it can't go there or can't be paid for; false with no reason when it's already
+   * there.
    */
   lay(mat: EdgingMaterial, h: EdgingHeight, roofId: string, e: Edge): boolean {
-    const why = this.layProblem(mat, h, roofId, e);
-    if (why === 'skip') return false;
-    if (why) {
-      this.sim.bus.emit('action.failed', { reason: why });
-      return false;
+    const r = this.layMany(mat, h, roofId, [e]);
+    if (r.why) this.sim.bus.emit('action.failed', { reason: r.why });
+    return r.done.length === 1;
+  }
+
+  /**
+   * Lays a whole drag at once: every edge that can go (in order, as far as the material on hand pays), paid for
+   * together, saved once and its beds worked out once. Nothing is laid when the walls it puts up would shut Bloombot
+   * or a Keeper in. `why` is the first reason an edge was left (undefined when none was).
+   */
+  layMany(mat: EdgingMaterial, h: EdgingHeight, roofId: string, edges: readonly Edge[]): { done: Edge[]; left: number; why?: string } {
+    const done: Edge[] = [];
+    const seen = new Set<string>();
+    let left = 0;
+    let why: string | undefined;
+    let budget = this.affordable(mat);
+    for (const e of edges) {
+      const k = edgeKey(e);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const r = this.layProblem(mat, h, roofId, e);
+      if (r === 'skip') continue;
+      const adds = h - (this.get(e)?.h ?? 0);
+      if (r || budget < adds) {
+        left++;
+        why ??= r ?? `Not enough ${this.itemName(mat)}`;
+        continue;
+      }
+      budget -= adds;
+      done.push(e);
     }
-    const was = this.get(e);
-    const to = Edging.next(was, mat, h)!;
+    if (!done.length) return { done, left, why };
+    // two courses that would close a ring round Bloombot or a Keeper: none of the drag goes down
+    const walls = new Set(h >= EDGING_STEP.blocksFrom ? done.map(edgeKey) : []);
+    const shut = walls.size ? this.walkers().find((w) => !this.shutIn(w.x, w.z) && this.shutIn(w.x, w.z, walls)) : undefined;
+    if (shut) return { done: [], left: left + done.length, why: `That would shut ${shut.name} in` };
     const before = this.lengths(mat);
-    if (!this.sim.groundCost.settle(EDGING_COST[mat], before, before + to - (was?.h ?? 0))) {
-      this.sim.bus.emit('action.failed', { reason: `Not enough ${this.itemName(mat)}` });
-      return false;
-    }
-    const beds = this.bedsAround([e]);
-    this.set(e, { mat, h: to });
-    this.write([e], beds);
-    return true;
+    const after = before + done.reduce((n, e) => n + h - (this.get(e)?.h ?? 0), 0);
+    if (!this.sim.groundCost.settle(EDGING_COST[mat], before, after)) return { done: [], left: left + done.length, why: `Not enough ${this.itemName(mat)}` };
+    const beds = this.bedsAround(done);
+    for (const e of done) this.set(e, { mat, h });
+    this.write(done, beds);
+    return { done, left, why };
   }
 
   /** The item a material is paid in, by name ("Clay"). */
@@ -305,14 +359,59 @@ export class Edging {
 
   /** Picks up the top course of an edge; what it was paid with comes back. True if there was edging there. */
   lift(e: Edge): boolean {
-    const was = this.get(e);
-    if (!was) return false;
-    const before = this.lengths(was.mat);
-    const beds = this.bedsAround([e]);
-    this.set(e, was.h === 2 ? { mat: was.mat, h: 1 } : undefined);
-    this.refund(was.mat, before);
-    this.write([e], beds);
-    return true;
+    return this.liftMany([e]).length === 1;
+  }
+
+  /** Picks up the top course of every edge given that has edging (a Remove drag): given back, saved once. */
+  liftMany(edges: readonly Edge[]): Edge[] {
+    const done: Edge[] = [];
+    const seen = new Set<string>();
+    for (const e of edges) {
+      const k = edgeKey(e);
+      if (seen.has(k) || !this.at.has(k)) continue;
+      seen.add(k);
+      done.push(e);
+    }
+    if (!done.length) return done;
+    const beds = this.bedsAround(done);
+    const before = new Map(EDGING_MATERIALS.map((m) => [m, this.lengths(m)]));
+    for (const e of done) {
+      const was = this.get(e)!;
+      this.set(e, was.h === 2 ? { mat: was.mat, h: 1 } : undefined);
+    }
+    for (const m of EDGING_MATERIALS) this.refund(m, before.get(m)!);
+    this.write(done, beds);
+    return done;
+  }
+
+  /** Bloombot and every Keeper out in the world (on the ground), where they stand: what a wall mustn't cut or close. */
+  private walkers(): { name: string; x: number; z: number }[] {
+    const out: { name: string; x: number; z: number }[] = [];
+    const bot = this.sim.bot;
+    if (bot && bot.roofId === GROUND) out.push({ name: 'Bloombot', x: bot.x, z: bot.z });
+    const ks = this.sim.keepers;
+    if (ks)
+      for (const k of KEEPERS) {
+        if (!ks.visible(k.id)) continue;
+        const p = ks.pose(k.id);
+        out.push({ name: k.name, x: p.x, z: p.z });
+      }
+    return out;
+  }
+
+  /**
+   * Is a walker at (px, pz) closed in by walls two courses high (and `extra` edges about to be), the house's walls,
+   * water and rubble: a patch of at most `BED_MAX` squares it can't walk out of?
+   */
+  shutIn(px: number, pz: number, extra?: ReadonlySet<string>): boolean {
+    if (!this.walls && !extra?.size) return false;
+    const wall = (e: Edge) => {
+      const k = edgeKey(e);
+      if (extra?.has(k)) return true;
+      const p = this.at.get(k);
+      return !!p && p.h >= EDGING_STEP.blocksFrom;
+    };
+    return !this.flood(Math.floor(px), Math.floor(pz), wall).open;
   }
 
   /** Takes all of an edge up (both courses), giving its material back. Doesn't save (the caller writes). */
@@ -351,6 +450,8 @@ export class Edging {
     if (Object.keys(out).length) this.sim.state.edging = out;
     else delete this.sim.state.edging;
     this.version++;
+    this.regions.clear();
+    this.watch.clear();
     const after = this.bedsAround(changed);
     const cells: { x: number; z: number }[] = [];
     for (const k of new Set([...before.keys(), ...after.keys()]))
@@ -361,15 +462,24 @@ export class Edging {
     if (cells.length) this.sim.bus.emit('edging.beds', { cells });
   }
 
-  /** The closed-in squares (and their bed height) of the patches either side of some edges. */
+  /**
+   * The raised-bed squares (soil inside a closed bed) and their height in the patches either side of some edges: each
+   * patch is flooded once, however many of the edges touch it.
+   */
   private bedsAround(edges: readonly Edge[]): Map<string, number> {
     const out = new Map<string, number>();
     if (!this.at.size) return out;
+    const done = new Set<Region>();
     for (const e of edges)
       for (const c of edgeCells(e)) {
-        if (out.has(`${c.x},${c.z}`)) continue;
-        const { h, cells } = this.patch(c.x, c.z);
-        if (h > 0) for (const q of cells) out.set(q, h);
+        const r = this.regionAt(c.x, c.z);
+        if (!r || done.has(r)) continue;
+        done.add(r);
+        if (r.open) continue;
+        for (const q of r.cells) {
+          const [x, z] = q.split(',').map(Number);
+          if (this.isSoil(x, z)) out.set(q, r.rim);
+        }
       }
     return out;
   }
@@ -402,61 +512,103 @@ export class Edging {
     return (open(ax, az, bx, az) && open(bx, az, bx, bz)) || (open(ax, az, ax, bz) && open(ax, bz, bx, bz));
   }
 
-  /** bedHeight's answers, by square, for the edging as it is now (cleared when edging is laid or picked up) */
-  private beds = new Map<string, number>();
-  private bedsAt = -1;
+  /** Each square's patch (bedHeight), for the edging as it is now: cleared when edging changes, or a square of one does */
+  private regions = new Map<string, Region>();
+  /** squares that close a cached patch: when one of them changes (a wall built, rubble cleared), the patches are redone */
+  private watch = new Set<string>();
+  /** squares flooded so far (tests count the work a drag does) */
+  floodSteps = 0;
 
   /**
-   * #920 for #918: how high the soil in a raised bed stands at a ground square (world units above the ground): when the
-   * square is closed in all round by edging (a flood over squares, stopped only by edging, of at most `BED_MAX`
-   * squares), just under the lowest edging round that patch (`BED_INSET` below its top); 0 when it isn't closed in.
-   * Every square of one patch gets the same height.
+   * #920 for #918: how high the soil of a raised bed stands at a ground square (world units above the ground). A bed is
+   * laid farm soil inside a closed patch: a flood over squares, stopped by edging, by the house's walls, water and
+   * rubble, that can't get out (at most `BED_MAX` squares, with edging on its rim). The soil stands just under the
+   * lowest edging on the patch's rim (`BED_INSET` below its top), so it is level across the bed; edging with the patch
+   * on both sides (a spur, or a run across it that doesn't close) doesn't count. Anything but soil, or soil that isn't
+   * closed in, is 0: Bloombot walks on lawn and paving inside a ring at ground level.
    */
   bedHeight(x: number, z: number): number {
-    if (!this.at.size) return 0;
-    if (this.bedsAt !== this.version) {
-      this.beds.clear();
-      this.bedsAt = this.version;
-    }
-    const k = `${x},${z}`;
-    const have = this.beds.get(k);
-    return have !== undefined ? have : this.patch(x, z).h;
+    if (!this.at.size || !this.isSoil(x, z)) return 0;
+    const r = this.regionAt(x, z);
+    return r && !r.open ? r.rim : 0;
   }
 
-  /** The patch of squares a flood from (x, z) reaches without crossing edging, and its bed height (bedHeight). */
-  private patch(x: number, z: number): { h: number; cells: Set<string> } {
-    if (this.bedsAt !== this.version) {
-      this.beds.clear();
-      this.bedsAt = this.version;
-    }
+  /** Is this ground square laid farm soil (#918's styles of type 'soil')? */
+  private isSoil(x: number, z: number): boolean {
+    return this.sim.paths?.kindAt(x, z) === 'soil';
+  }
+
+  /** Does this square close a patch as a side of it (a wall of the house, water, rubble), rather than belong to it? */
+  private closes(t: TileData): boolean {
+    return t.feature === 'water' || t.feature === 'building' || !!t.blocked;
+  }
+
+  /** The patch a ground square is in (cached until edging or one of its squares changes); undefined on a closing square. */
+  private regionAt(x: number, z: number): Region | undefined {
     const k = `${x},${z}`;
-    const seen = new Set<string>([k]);
+    const have = this.regions.get(k);
+    if (have) return have;
+    const t = this.sim.grid.peek(GROUND, x, z);
+    if (!t || this.closes(t)) return undefined;
+    const f = this.flood(x, z, (e) => this.at.has(edgeKey(e)));
+    let rim = Infinity;
+    // the rim: edging with the patch on one side only (a spur or a run inside the patch has it on both)
+    for (const ek of f.edges) {
+      const [a, b] = edgeCells(parseEdge(ek));
+      if (f.cells.has(`${a.x},${a.z}`) && f.cells.has(`${b.x},${b.z}`)) continue;
+      const p = this.at.get(ek)!;
+      rim = Math.min(rim, EDGING_LOOK[p.mat].course * p.h);
+    }
+    const closed = !f.open && Number.isFinite(rim);
+    const r: Region = { open: !closed, rim: closed ? Math.max(0, rim - BED_INSET) : 0, cells: f.cells };
+    for (const q of f.cells) this.regions.set(q, r);
+    for (const q of f.closers) this.watch.add(q);
+    return r;
+  }
+
+  /**
+   * A flood from a square over ground squares, side to side, not across an edge `stops` says is shut, nor onto a
+   * closing square (kept as `closers`), nor off the loaded ground (open). Breadth first, so a patch that turns out open
+   * has its nearest squares cached (the ones a long run's next edges are likely beside). Open once it passes `BED_MAX`
+   * squares. `edges`: the shut edges it met.
+   */
+  private flood(x: number, z: number, stops: (e: Edge) => boolean): { open: boolean; cells: Set<string>; edges: Set<string>; closers: Set<string> } {
+    const cells = new Set<string>([`${x},${z}`]);
+    const edges = new Set<string>();
+    const closers = new Set<string>();
     const todo: [number, number][] = [[x, z]];
-    let low = Infinity;
     let open = false;
-    while (todo.length && !open) {
-      const [cx, cz] = todo.pop()!;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const e = edgeBetween(cx, cz, cx + dx, cz + dz)!;
-        const p = this.get(e);
-        if (p) {
-          low = Math.min(low, EDGING_LOOK[p.mat].course * p.h);
+    for (let i = 0; i < todo.length && !open; i++) {
+      const [cx, cz] = todo[i];
+      this.floodSteps++;
+      for (const [dx, dz] of DIRS) {
+        const nx = cx + dx;
+        const nz = cz + dz;
+        const nk = `${nx},${nz}`;
+        if (cells.has(nk)) continue;
+        const e = edgeBetween(cx, cz, nx, nz)!;
+        if (stops(e)) {
+          edges.add(edgeKey(e));
           continue;
         }
-        const nk = `${cx + dx},${cz + dz}`;
-        if (seen.has(nk)) continue;
-        if (seen.size >= BED_MAX) {
+        const t = this.sim.grid.peek(GROUND, nx, nz);
+        if (!t) {
           open = true;
           break;
         }
-        seen.add(nk);
-        todo.push([cx + dx, cz + dz]);
+        if (this.closes(t)) {
+          closers.add(nk);
+          continue;
+        }
+        if (cells.size >= BED_MAX) {
+          open = true;
+          break;
+        }
+        cells.add(nk);
+        todo.push([nx, nz]);
       }
     }
-    const h = open || !Number.isFinite(low) ? 0 : Math.max(0, low - BED_INSET);
-    // every square the flood reached is in the same patch: closed in at one height, or all open ground
-    for (const q of seen) this.beds.set(q, h);
-    return { h, cells: seen };
+    return { open, cells, edges, closers };
   }
 
   /**

@@ -1,11 +1,11 @@
 // #920: the edging tool in the build view, with the real mouse: a press lays one edge, a drag lays a run or an L,
-// Fill drags out a whole closed bed; brick, timber and stone, one or two courses (laying over one course adds the
-// second). Picking up with Remove, the cost in Clay and Timber and its give-back, saving and loading, and Bloombot
+// Fill drags out a whole closed bed; brick, timber and stone, one or two high (the one-high tool over low edging does
+// nothing; the two-high tool raises it). Picking up with Remove, the cost in Clay and Timber and its give-back, saving and loading, and Bloombot
 // stepping over one course but stopped by two. Takes review shots (build view and follow camera) into
 // docs/review/edging/.
 //
-//   npm run build && node tests/e2e/edging.e2e.mjs                (serves the build)
-//   BASE=http://localhost:5173 node tests/e2e/edging.e2e.mjs       (against a running dev server)
+//   npm run build && GPU=1 node tests/e2e/edging.e2e.mjs                (serves the build, on the real GPU)
+//   GPU=1 BASE=http://localhost:5173 node tests/e2e/edging.e2e.mjs       (against a running dev server)
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
@@ -178,13 +178,17 @@ await fill(true);
 await drag([X + 1, Z + 1], [X + 4, Z + 4], '2-drag-closed-bed.png');
 s = await state();
 check(s.edges === 12, `a Fill drag lays the bed's whole outline, 12 lengths (${s.edges})`);
-check(s.clay === 17, `12 lengths of one course cost 3 Clay (${s.clay} left)`);
+check(s.clay === 17, `12 edges one brick high cost 3 Clay (${s.clay} left)`);
 await fill(false);
 
-// 3. Laying over the bed again adds a second course.
+// 3. The one-high tool over the bed does nothing; the two-high tool raises a side of it (3 edges: 15 in all, 4 Clay).
 await drag([X + 1, Z + 1], [X + 4, Z + 1]);
 s = await state();
-check(JSON.parse(s.saved).brick2?.length === 3, `laying over a course adds the second (${s.saved})`);
+check(!JSON.parse(s.saved).brick2 && s.clay === 17, `one high over one high lays nothing (${s.saved}, ${s.clay} Clay)`);
+await tool('edging:brick:2');
+await drag([X + 1, Z + 1], [X + 4, Z + 1]);
+s = await state();
+check(JSON.parse(s.saved).brick2?.length === 3 && s.clay === 16, `the two-high tool raises that side (${s.saved}, ${s.clay} Clay)`);
 
 // 4. Timber two courses high: an L with one corner.
 await tool('edging:timber:2');

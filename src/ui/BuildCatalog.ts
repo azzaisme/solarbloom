@@ -14,8 +14,7 @@ import { groundThumb } from './GroundThumbs';
 import type { Sim } from '../gameplay/Sim';
 import { edgingTool, groundTool, type EdgingTool, type Tool } from './Hud';
 import { Edging } from '../gameplay/Edging';
-import { EDGING_COST, EDGING_MATERIALS, EDGING_NAME, type EdgingHeight, type EdgingMaterial } from '../data/edging';
-import { rateLabel } from '../gameplay/GroundCost';
+import { EDGING_MATERIALS, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
 
@@ -350,7 +349,7 @@ function roadItem(): BuildItem {
 
 const EDGING_LINE: Record<EdgingMaterial, string> = {
   brick: 'A low wall of bricks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
-  timber: 'Timber sleepers with a post at each corner, along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed.',
+  timber: 'Timber planks with a post at each corner, along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed.',
   stone: 'Dressed stone blocks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
 };
 
@@ -369,11 +368,11 @@ function edgingItem(sim: Sim, mat: EdgingMaterial, h: EdgingHeight): BuildItem {
     tool: `edging:${mat}:${h}` as EdgingTool,
     tab: 'paths',
     ground: { type: 'edging', group: EDGING_GROUP[mat] },
-    name: `${EDGING_NAME[mat]}, ${h === 2 ? 'two courses' : 'one course'}`,
-    short: `${h === 2 ? 'Tall' : 'Low'} ${mat}`,
+    name: edgingTitle(mat, h),
+    short: edgingHigh(mat, h).replace(/^./, (c) => c.toUpperCase()),
     icon: ICONS[EDGING_ICON[mat]],
-    kind: `${rateLabel(EDGING_COST[mat], 'lengths of a course')} · drag along the edges of squares`,
-    line: `${EDGING_LINE[mat]} ${h === 2 ? 'Two courses are too high for Bloombot to step over.' : 'Bloombot can step over one course. Lay over it again for a second.'}`,
+    kind: `${edgingRate(mat, h)} · drag along the edges of squares`,
+    line: `${EDGING_LINE[mat]} ${h === 2 ? 'Too high for Bloombot to step over. Lay it over low edging to raise it.' : 'Low enough for Bloombot to step over.'}`,
     locked: false,
     cost,
     affordable: sim.edging.affordable(mat) >= h,

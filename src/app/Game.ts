@@ -24,7 +24,6 @@ import { distToFootprint } from '../core/Grid';
 import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
-import { rateLabel } from '../gameplay/GroundCost';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GATHER } from '../data/farm';
@@ -74,7 +73,7 @@ import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
 import { EdgingVisuals } from '../rendering/EdgingVisuals';
 import { cornerNear, dragEdges, Edging, edgeCells, edgeNear, edgeKey, type Corner, type Edge, type EdgeCheck } from '../gameplay/Edging';
-import { EDGING_COST, EDGING_NAME, EDGING_WORD, type EdgingHeight, type EdgingMaterial } from '../data/edging';
+import { EDGING_COST, EDGING_WORD, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { WaterOverlay } from '../rendering/WaterOverlay';
 import { ChunkRenderer, MeshBuilder, SINK } from '../rendering/ChunkRenderer';
 import { GiantTrees } from '../rendering/GiantTrees';
@@ -4909,10 +4908,10 @@ export class Game {
     return this.sim.edging.layProblem(et.mat, et.h, roofId, e) ?? (this.edgeInReach(roofId, e) ? undefined : TOO_FAR);
   }
 
-  /** "🧱 1 Clay for every 4 lengths of a course · 7 on hand" (what a material's edging costs, as #925's laid ground says it). */
-  private edgingCostWords(mat: EdgingMaterial): string {
-    const c = EDGING_COST[mat];
-    return `${MATERIALS[c.item].icon} ${rateLabel(c, 'lengths of a course')} · ${this.sim.groundCost.available(c)} on hand`;
+  /** "🧱 1 Clay for 4 edges · 7 on hand" (what a piece of edging costs, as #925's laid ground says it). */
+  private edgingCostWords(et: { mat: EdgingMaterial; h: EdgingHeight }): string {
+    const c = EDGING_COST[et.mat];
+    return `${MATERIALS[c.item].icon} ${edgingRate(et.mat, et.h)} · ${this.sim.groundCost.available(c)} on hand`;
   }
 
   /** What laying `et` on an edge costs now (nothing when it's already paid for, or it can't go there). */
@@ -4932,20 +4931,20 @@ export class Game {
     const was = this.sim.edging.get(e);
     const to = (Edging.next(was, et.mat, et.h) ?? Math.max(was?.h ?? 0, et.h)) as EdgingHeight;
     this.edgingVis.showPreview([{ edge: e, piece: { mat: et.mat, h: to }, ok: !why }]);
-    const second = !why && !!was;
+    const raise = !why && !!was;
     const n = Object.values(this.edgingCost(et, e))[0];
     const pay = !why && n ? ` (uses ${n} ${this.sim.edging.itemName(et.mat)})` : '';
-    const bad = why === 'skip' ? 'Already two courses high here' : why;
-    const how = `${this.press('E')} to lay${second ? ' a second course' : ''}${pay} · hold and move to lay a run${this.fillOn ? ' (Fill is on: a closed bed)' : ''}`;
-    this.hud.showTip(x, y, `<b>${EDGING_NAME[et.mat]}, ${et.h === 2 ? 'two courses' : 'one course'}</b>${et.h === 2 ? 'Too high for Bloombot to step over.' : 'Low enough for Bloombot to step over.'} <small>${this.edgingCostWords(et.mat)}</small><br>${bad ? `<span class="bad">${bad}</span>` : `<span class="ok">${how}</span>`}`);
+    const bad = why === 'skip' ? `Already ${edgingHigh(et.mat, was!.h)} here` : why;
+    const how = `${this.press('E')} to ${raise ? 'raise it' : 'lay'}${pay} · hold and move to lay a run${this.fillOn ? ' (Fill is on: a closed bed)' : ''}`;
+    this.hud.showTip(x, y, `<b>${edgingTitle(et.mat, et.h)}</b>${et.h === 2 ? 'Too high for Bloombot to step over.' : 'Low enough for Bloombot to step over.'} <small>${this.edgingCostWords(et)}</small><br>${bad ? `<span class="bad">${bad}</span>` : `<span class="ok">${how}</span>`}`);
   }
 
-  /** Lays edging on the edge aimed at (or a second course on the first); it stays in hand for the next. */
+  /** Lays edging on the edge aimed at (or raises low edging, with the two-high tool); it stays in hand for the next. */
   private layEdgingAt(p: Pick, x: number, y: number, et: { mat: EdgingMaterial; h: EdgingHeight }): ActResult {
     const e = this.edgeAim(p);
     const why = this.edgingProblem(et, p.roofId, e);
     if (why) {
-      this.hud.showFail(why === 'skip' ? 'Already two courses high here' : why, x, y);
+      this.hud.showFail(why === 'skip' ? `Already ${edgingHigh(et.mat, this.sim.edging.get(e)!.h)} here` : why, x, y);
       return 'none';
     }
     if (!this.sim.inventory.canPay(this.edgingCost(et, e))) {
@@ -5005,7 +5004,7 @@ export class Game {
     this.edgingVis.showPreview([{ edge: e, piece: was, ok: false }]);
     const far = !this.edgeInReach(p.roofId, e);
     const back = ` (its ${this.sim.edging.itemName(was.mat)} goes back into your pack)`;
-    this.hud.showTip(x, y, `<b>🧹 Pick up the ${EDGING_WORD[was.mat]} edging</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to pick up ${was.h === 2 ? 'the top course' : 'it'}${back} · hold and move to pick up a run`}`);
+    this.hud.showTip(x, y, `<b>🧹 Pick up the ${EDGING_WORD[was.mat]} edging</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to pick up ${was.h === 2 ? 'the top row' : 'it'}${back} · hold and move to pick up a run`}`);
   }
 
   private liftEdgingAt(p: Pick, x: number, y: number, e: Edge): ActResult {
@@ -5068,8 +5067,8 @@ export class Game {
     this.overlays.hideFrame();
     this.overlays.hideRadius();
     this.overlays.hideDrag();
-    const name = removing ? '🧹 Pick up edging' : `${EDGING_NAME[et!.mat]}, ${et!.h === 2 ? 'two courses' : 'one course'}`;
-    const count = `${n} length${n === 1 ? '' : 's'} ${removing ? 'to pick up' : 'to lay'}`;
+    const name = removing ? '🧹 Pick up edging' : edgingTitle(et!.mat, et!.h);
+    const count = `${n} edge${n === 1 ? '' : 's'} ${removing ? 'to pick up' : 'to lay'}`;
     const rest = bad ? `<br><span class="bad">${bad} can’t go: ${why}</span>` : '';
     this.hud.showTip(x, y, `<b>${name}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'pick them up' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
@@ -5079,29 +5078,30 @@ export class Game {
   private commitEdgeDrag(tool: Tool, roofId: string, edges: readonly Edge[]) {
     const removing = tool === 'remove';
     const et = edgingTool(tool);
-    let done = 0;
+    // Bloombot's reach first (the sim's own rules are checked as the whole drag goes down at once)
     let left = 0;
     let why: string | undefined;
-    const puffs: Edge[] = [];
+    const reach: Edge[] = [];
     const seen = new Set<string>();
     for (const e of edges) {
       if (seen.has(edgeKey(e))) continue;
       seen.add(edgeKey(e));
-      const r = this.edgeDragCheck(tool, roofId, e);
-      if (r === 'skip') continue;
-      let ok = r === undefined;
-      if (ok) {
-        if (removing) ok = this.sim.edging.lift(e);
-        else if (et) {
-          ok = this.sim.inventory.canPay(this.edgingCost(et, e)) && this.sim.edging.lay(et.mat, et.h, roofId, e);
-          if (!ok) why ??= `not enough ${this.sim.edging.itemName(et.mat)}`;
-        }
-      } else why ??= r;
-      if (ok) {
-        done++;
-        puffs.push(e);
-      } else left++;
+      if (removing && !this.sim.edging.get(e)) continue;
+      if (this.edgeInReach(roofId, e)) reach.push(e);
+      else if (removing || this.sim.edging.layProblem(et!.mat, et!.h, roofId, e) !== 'skip') {
+        left++;
+        why ??= TOO_FAR;
+      }
     }
+    let puffs: Edge[] = [];
+    if (removing) puffs = this.sim.edging.liftMany(reach);
+    else if (et) {
+      const r = this.sim.edging.layMany(et.mat, et.h, roofId, reach);
+      puffs = r.done;
+      left += r.left;
+      why ??= r.why;
+    }
+    const done = puffs.length;
     this.buildKey = '';
     this.botPreviewKey = '';
     if (!done) {
@@ -5115,7 +5115,7 @@ export class Game {
     const last = edges[edges.length - 1];
     if (b && roofId === b.pose.roofId && !b.walking) b.faceToward(last.x + 0.5, last.z + 0.5);
     this.botAnim('select'); // a light gesture, so the next run can begin straight away
-    if (left) this.hud.toast(`${done} of ${done + left} lengths ${removing ? 'picked up' : 'laid'}<small>The rest were left: ${why}.</small>`, '', 3.2);
+    if (left) this.hud.toast(`${done} of ${done + left} edges ${removing ? 'picked up' : 'laid'}<small>The rest were left. ${why}.</small>`, '', 3.2);
   }
 
   private previewRemove(p: Pick, x: number, y: number) {

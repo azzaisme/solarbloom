@@ -5,7 +5,8 @@ import type { GameState } from '../src/core/types';
 import { dragsAsRun } from '../src/app/BuildDrag';
 import { EDGING_LOOK, EDGING_MATERIALS, EDGING_NAME } from '../src/data/edging';
 import { GROUND_STYLES } from '../src/data/ground';
-import { BED_INSET, cornerNear, dragEdges, Edging, edgeBetween, edgeCells, edgeKey, edgeNear, type Edge } from '../src/gameplay/Edging';
+import { BED_INSET, cornerNear, dragEdges, EDGE_DRAG_MAX, Edging, edgeBetween, edgeCells, edgeKey, edgeNear, type Edge } from '../src/gameplay/Edging';
+import { KEEPERS } from '../src/data/oldcity';
 import { Sim } from '../src/gameplay/Sim';
 import { BOT, Walker } from '../src/gameplay/Walker';
 import { edgingBoxes, type EdgingBox } from '../src/rendering/EdgingVisuals';
@@ -97,7 +98,7 @@ describe('edges between squares (#920)', () => {
 });
 
 describe('laying and picking up edging (#920)', () => {
-  it('lays all three materials one or two courses high, and a second course goes on the first', () => {
+  it('lays all three materials one or two courses high; only the two-high tool raises low edging', () => {
     const { sim, at } = park();
     sim.inventory.add('clay', 10);
     sim.inventory.add('timber', 10);
@@ -108,13 +109,22 @@ describe('laying and picking up edging (#920)', () => {
       expect(sim.edging.get(h(at.x + i, at.z))).toEqual({ mat, h: 1 });
       expect(sim.edging.get(h(at.x + i, at.z + 2))).toEqual({ mat, h: 2 });
     }
-    // laying over one course of the same adds the second; two is as high as it goes
-    expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(true);
-    expect(sim.edging.get(h(at.x, at.z))).toEqual({ mat: 'brick', h: 2 });
+    // a tool lays only its own height: one high over one high does nothing, the two-high tool raises it
     expect(sim.edging.layProblem('brick', 1, GROUND, h(at.x, at.z))).toBe('skip');
+    expect(sim.edging.lay('brick', 1, GROUND, h(at.x, at.z))).toBe(false);
+    expect(sim.edging.get(h(at.x, at.z))).toEqual({ mat: 'brick', h: 1 });
+    expect(sim.edging.lay('brick', 2, GROUND, h(at.x, at.z))).toBe(true);
+    expect(sim.edging.get(h(at.x, at.z))).toEqual({ mat: 'brick', h: 2 });
+    // and nothing lowers it
+    expect(sim.edging.layProblem('brick', 1, GROUND, h(at.x, at.z))).toBe('skip');
+    expect(sim.edging.layProblem('brick', 2, GROUND, h(at.x, at.z))).toBe('skip');
+    // a drag of the one-high tool over a run that is partly one high lays only the bare edges
+    const r = sim.edging.layMany('brick', 1, GROUND, [h(at.x, at.z + 4), h(at.x + 1, at.z + 4), h(at.x, at.z + 4)]);
+    expect(r.done.length).toBe(2);
+    expect(sim.edging.layMany('brick', 1, GROUND, [h(at.x, at.z + 4), h(at.x + 1, at.z + 4), h(at.x + 2, at.z + 4)]).done).toEqual([h(at.x + 2, at.z + 4)]);
     // another material on top is refused, in plain words
     expect(sim.edging.layProblem('stone', 1, GROUND, h(at.x + 1, at.z))).toBe('Pick up the timber edging first');
-    expect(sim.edging.count()).toBe(6);
+    expect(sim.edging.count()).toBe(9);
   });
 
   it('costs Clay, Timber or Stone, one for every 4 lengths of a course, and gives it back exactly when picked up', () => {
@@ -126,8 +136,8 @@ describe('laying and picking up edging (#920)', () => {
     expect(clay()).toBe(2);
     for (let i = 1; i < 4; i++) sim.edging.lay('brick', 1, GROUND, h(at.x + i, at.z));
     expect(clay()).toBe(2);
-    // the fifth course length (a second course on the first edge) takes another
-    sim.edging.lay('brick', 1, GROUND, h(at.x, at.z));
+    // the fifth course length (the first edge raised to two high) takes another
+    sim.edging.lay('brick', 2, GROUND, h(at.x, at.z));
     expect([clay(), sim.edging.lengths('brick')]).toEqual([1, 5]);
     // two courses at once on a fresh edge: 7 lengths, still 2 Clay
     sim.edging.lay('brick', 2, GROUND, v(at.x, at.z));
@@ -232,7 +242,7 @@ describe('laying and picking up edging (#920)', () => {
     sim.bot = { roofId: GROUND, x: at.x + 1.1, z: at.z + 0.5 };
     expect(sim.edging.layProblem('brick', 2, GROUND, v(at.x + 1, at.z))).toBe('Bloombot is standing here');
     expect(sim.edging.layProblem('brick', 1, GROUND, v(at.x + 1, at.z))).toBeUndefined();
-    const said = ['Not in the water', 'Edging goes on the ground', 'Something stands here', 'Bloombot is standing here', 'Pick up the timber edging first', 'Not along the edge of a step', 'Not on steps or a slope', 'Not on the jetty', 'Not under the fog', 'Not enough Clay', ...Object.values(EDGING_NAME)];
+    const said = ['Not in the water', 'Edging goes on the ground', 'Something stands here', 'Bloombot is standing here', 'That would shut Bloombot in', 'Pick up the timber edging first', 'Not along the edge of a step', 'Not on steps or a slope', 'Not on the jetty', 'Not under the fog', 'Not enough Clay', ...Object.values(EDGING_NAME)];
     for (const s of said) expect(bannedIn(s), s).toEqual([]);
   });
 
@@ -388,7 +398,13 @@ describe('edging in the build menu (#920)', () => {
       expect(bannedIn(`${i.name} ${i.kind} ${i.line}`), i.name).toEqual([]);
       expect(dragsAsRun(i.tool, 0)).toBe(true);
     }
-    expect(buildItem(sim, 'edging:timber:2')?.name).toBe('Timber edging, two courses');
+    expect(buildItem(sim, 'edging:timber:2')?.name).toBe('Timber edging, two planks high');
+    expect(buildItem(sim, 'edging:brick:1')).toMatchObject({ name: 'Brick edging, one brick high', short: 'One brick high' });
+    expect(buildItem(sim, 'edging:stone:2')).toMatchObject({ name: 'Stone edging, two stones high', short: 'Two stones high' });
+    expect(buildItem(sim, 'edging:brick:1')?.kind).toMatch(/^1 Clay for 4 edges/);
+    expect(buildItem(sim, 'edging:brick:2')?.kind).toMatch(/^1 Clay for 2 edges/);
+    // plain words: no "course", "length" or "lay over it again"
+    for (const i of items) expect(`${i.name} ${i.short} ${i.kind} ${i.line}`, i.tool).not.toMatch(/course|length|again for a second/i);
     expect(buildItem(sim, 'edging:brick:1')?.cost.map((c) => c.id)).toEqual(['clay']);
     expect(edgingTool('edging:stone:2')).toEqual({ mat: 'stone', h: 2 });
     expect(edgingTool('edging:glass:1')).toBeUndefined();
@@ -407,25 +423,103 @@ describe('edging in the build menu (#920)', () => {
 });
 
 describe('raised beds (#920 for #918)', () => {
-  it('a square closed in by edging stands its soil just under the lowest edging round it; open ground is 0', () => {
+  /** Lays farm soil on squares (#918's soil style), paid for. */
+  const soil = (sim: Sim, cells: [number, number][]) => {
+    const style = GROUND_STYLES.find((q) => q.type === 'soil' && sim.paths.isOpen(q.id))!;
+    if (style.cost) sim.inventory.add(style.cost.item, cells.length);
+    for (const [x, z] of cells) expect(sim.paths.lay(style.id, GROUND, x, z), `soil ${x},${z}`).toBe(true);
+  };
+  const block = (x0: number, z0: number, x1: number, z1: number) => {
+    const out: [number, number][] = [];
+    for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) out.push([x, z]);
+    return out;
+  };
+  const ring = (sim: Sim, mat: 'brick' | 'stone', hh: 1 | 2, x0: number, z0: number, x1: number, z1: number) =>
+    sim.edging.layMany(mat, hh, GROUND, dragEdges('fill', { x: x0, z: z0 }, { x: x1, z: z1 }));
+
+  it('only farm soil inside a closed ring is a bed; lawn and paving inside it stay at ground level', () => {
     const { sim, at } = park();
     sim.inventory.add('clay', 20);
-    for (const e of dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 4, z: at.z + 3 })) sim.edging.lay('brick', 2, GROUND, e);
+    ring(sim, 'brick', 2, at.x + 1, at.z + 1, at.x + 4, at.z + 3);
+    // lawn inside the ring: no bed (Bloombot doesn't float over it)
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBe(0);
+    // paving inside it: none either
+    const paving = GROUND_STYLES.find((q) => q.type === 'paving' && sim.paths.isOpen(q.id))!;
+    if (paving.cost) sim.inventory.add(paving.cost.item, 1);
+    expect(sim.paths.lay(paving.id, GROUND, at.x + 3, at.z + 2)).toBe(true);
+    expect(sim.edging.bedHeight(at.x + 3, at.z + 2)).toBe(0);
+    // soil inside it: the bed, just under the top of the edging
+    soil(sim, [[at.x + 1, at.z + 1], [at.x + 2, at.z + 1]]);
     const top = EDGING_LOOK.brick.course * 2 - BED_INSET;
-    for (let x = at.x + 1; x < at.x + 4; x++) for (let z = at.z + 1; z < at.z + 3; z++) expect(sim.edging.bedHeight(x, z)).toBeCloseTo(top, 6);
-    expect(sim.edging.bedHeight(at.x, at.z)).toBe(0);
-    expect(sim.edging.bedHeight(at.x + 4, at.z + 1)).toBe(0);
-    // one length of the loop one course high: the bed sits under that lowest length
+    expect(sim.edging.bedHeight(at.x + 1, at.z + 1)).toBeCloseTo(top, 6);
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 1)).toBeCloseTo(top, 6);
+    // soil outside any ring: none
+    soil(sim, [[at.x + 6, at.z + 1]]);
+    expect(sim.edging.bedHeight(at.x + 6, at.z + 1)).toBe(0);
+    // a gap opens the ring
     sim.edging.lift(h(at.x + 1, at.z + 1));
+    sim.edging.lift(h(at.x + 1, at.z + 1));
+    expect(sim.edging.bedHeight(at.x + 1, at.z + 1)).toBe(0);
+  });
+
+  it('a ring bed and the hole in its middle are each their own patch', () => {
+    const { sim, at } = park(8);
+    sim.inventory.add('clay', 40);
+    ring(sim, 'brick', 2, at.x, at.z, at.x + 5, at.z + 5); // the outer ring
+    ring(sim, 'brick', 1, at.x + 2, at.z + 2, at.x + 3, at.z + 3); // round the middle square
+    soil(sim, [[at.x + 1, at.z + 1], [at.x + 2, at.z + 2]]);
+    // the ring of soil between them: its rim is both rings, the lower one inside
+    expect(sim.edging.bedHeight(at.x + 1, at.z + 1)).toBeCloseTo(EDGING_LOOK.brick.course - BED_INSET, 6);
+    // the middle: closed in by the inner ring alone
     expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBeCloseTo(EDGING_LOOK.brick.course - BED_INSET, 6);
-    // a gap opens it
-    sim.edging.lift(h(at.x + 1, at.z + 1));
+    // lawn in the middle hole would be 0 (only soil is a bed)
+    sim.paths.lift(at.x + 2, at.z + 2);
     expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBe(0);
   });
 
-  it('says which squares changed bed height (their chunks redraw), and only those', () => {
+  it('a wall of the house, water or rubble can be a side of a bed', () => {
     const { sim, at } = park();
     sim.inventory.add('clay', 20);
+    // three sides edged, the fourth (along x = at.x + 1) against squares that close it
+    const side = [0, 1, 2].map((d) => sim.grid.get(GROUND, at.x, at.z + 1 + d)!);
+    const edges = dragEdges('line', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 3, z: at.z + 1 })
+      .concat(dragEdges('line', { x: at.x + 3, z: at.z + 1 }, { x: at.x + 3, z: at.z + 4 }))
+      .concat(dragEdges('line', { x: at.x + 3, z: at.z + 4 }, { x: at.x + 1, z: at.z + 4 }));
+    sim.edging.layMany('brick', 2, GROUND, edges);
+    soil(sim, [[at.x + 1, at.z + 2]]);
+    expect(sim.edging.bedHeight(at.x + 1, at.z + 2)).toBe(0); // open on the fourth side
+    for (const [i, f] of (['building', 'water', 'rubble'] as const).entries()) {
+      for (const t of side) {
+        if (f === 'rubble') t.blocked = true;
+        else t.feature = f;
+        sim.grid.touch(t);
+      }
+      expect(sim.edging.bedHeight(at.x + 1, at.z + 2), f).toBeCloseTo(EDGING_LOOK.brick.course * 2 - BED_INSET, 6);
+      for (const t of side) {
+        t.blocked = false;
+        t.feature = 'lawn';
+        sim.grid.touch(t);
+      }
+      expect(sim.edging.bedHeight(at.x + 1, at.z + 2), `${f} gone ${i}`).toBe(0);
+    }
+  });
+
+  it('the rim sets the height: a low spur inside a tall bed doesn’t drop it', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    ring(sim, 'brick', 2, at.x + 1, at.z + 1, at.x + 5, at.z + 4);
+    sim.edging.layMany('brick', 1, GROUND, [v(at.x + 3, at.z + 1)]); // a short spur from the rim, inside the bed
+    soil(sim, [[at.x + 2, at.z + 2]]);
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBeCloseTo(EDGING_LOOK.brick.course * 2 - BED_INSET, 6);
+    // one length of the rim one high: the soil is level with that lowest side, all across the bed
+    sim.edging.lift(h(at.x + 4, at.z + 4));
+    expect(sim.edging.bedHeight(at.x + 2, at.z + 2)).toBeCloseTo(EDGING_LOOK.brick.course - BED_INSET, 6);
+  });
+
+  it('says which soil squares changed bed height (their chunks redraw), and only those', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    soil(sim, block(at.x + 1, at.z + 1, at.x + 3, at.z + 3));
     const heard: string[][] = [];
     sim.bus.on('edging.beds', ({ cells }) => heard.push(cells.map((c) => `${c.x},${c.z}`).sort()));
     const loop = dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 3, z: at.z + 3 });
@@ -433,19 +527,86 @@ describe('raised beds (#920 for #918)', () => {
     // an open loop changes no bed
     expect(heard).toEqual([]);
     const inside = [`${at.x + 1},${at.z + 1}`, `${at.x + 1},${at.z + 2}`, `${at.x + 2},${at.z + 1}`, `${at.x + 2},${at.z + 2}`].sort();
-    // closing it raises all four squares inside
+    // closing it raises all four soil squares inside
     sim.edging.lay('brick', 1, GROUND, loop.at(-1)!);
     expect(heard).toEqual([inside]);
-    // a second course on one length: still the lowest round it, so nothing changes
-    sim.edging.lay('brick', 1, GROUND, loop[0]);
+    // one length raised: the lowest side is still one high, so nothing changes
+    sim.edging.lay('brick', 2, GROUND, loop[0]);
     expect(heard.length).toBe(1);
-    // every length two high: the bed rises
-    for (const e of loop.slice(1)) sim.edging.lay('brick', 1, GROUND, e);
+    // every length two high (one drag): the bed rises, once
+    sim.edging.layMany('brick', 2, GROUND, loop.slice(1));
+    expect(heard.length).toBe(2);
     expect(heard.at(-1)).toEqual(inside);
-    // picking up one length's top course lowers the bed; picking it up altogether opens it
+    // picking up one length's top row lowers the bed; picking it up altogether opens it
     heard.length = 0;
     sim.edging.lift(loop[0]);
     sim.edging.lift(loop[0]);
     expect(heard).toEqual([inside, inside]);
+  });
+
+  it('a 240-edge drag floods each patch once, and saves once', () => {
+    const { sim, at } = park(8);
+    sim.inventory.add('clay', 200);
+    sim.bot = { roofId: GROUND, x: at.x - 40, z: at.z - 40 };
+    // a long zig-zag of runs through open park: as long a drag as there is
+    const edges: Edge[] = [];
+    for (let z = 0; edges.length < EDGE_DRAG_MAX && z < 8; z++) for (let x = -12; x < 20 && edges.length < EDGE_DRAG_MAX; x++) edges.push(h(at.x + x, at.z + z));
+    expect(edges.length).toBe(EDGE_DRAG_MAX);
+    const v0 = sim.edging.version;
+    let writes = 0;
+    sim.bus.on('edging.beds', () => writes++);
+    sim.edging.floodSteps = 0;
+    const r = sim.edging.layMany('brick', 1, GROUND, edges);
+    expect(r.done.length + r.left).toBe(EDGE_DRAG_MAX);
+    expect(sim.edging.version).toBe(v0 + 1); // saved once
+    expect(writes).toBeLessThanOrEqual(1);
+    // before and after, each patch once: far under one flood per edge side (240 × 2 × 400 squares)
+    expect(sim.edging.floodSteps).toBeLessThan(20_000);
+    // a Remove drag over the same: picked up together
+    sim.edging.floodSteps = 0;
+    expect(sim.edging.liftMany(edges).length).toBe(r.done.length);
+    expect(sim.edging.version).toBe(v0 + 2);
+    expect(sim.edging.floodSteps).toBeLessThan(20_000);
+  });
+});
+
+describe('edging never shuts anyone in (#920)', () => {
+  it('Bloombot can’t ring itself in with two-high edging', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    sim.bot = { roofId: GROUND, x: at.x + 2.5, z: at.z + 2.5 };
+    const loop = dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 4, z: at.z + 4 });
+    let heard = '';
+    sim.bus.on('action.failed', (e) => (heard = e.reason));
+    const r = sim.edging.layMany('brick', 2, GROUND, loop);
+    expect([r.done.length, r.why]).toEqual([0, 'That would shut Bloombot in']);
+    expect(sim.edging.count()).toBe(0);
+    // one edge at a time: the last one that would close it is refused
+    for (const e of loop.slice(0, -1)) expect(sim.edging.lay('brick', 2, GROUND, e)).toBe(true);
+    expect(sim.edging.lay('brick', 2, GROUND, loop.at(-1)!)).toBe(false);
+    expect(heard).toBe('That would shut Bloombot in');
+    // one high is fine: Bloombot steps over it
+    expect(sim.edging.lay('brick', 1, GROUND, loop.at(-1)!)).toBe(true);
+    // and from outside, the same ring closes
+    sim.edging.lift(loop.at(-1)!);
+    sim.bot = { roofId: GROUND, x: at.x - 30, z: at.z - 30 };
+    expect(sim.edging.lay('brick', 2, GROUND, loop.at(-1)!)).toBe(true);
+  });
+
+  it('nor a Keeper, standing or walking: a wall can’t go through one or ring one in', () => {
+    const { sim, at } = park();
+    sim.inventory.add('clay', 20);
+    const k = KEEPERS.find((q) => sim.keepers.visible(q.id)) ?? KEEPERS[0];
+    sim.areas.clear(k.region as never, true);
+    expect(sim.keepers.visible(k.id)).toBe(true);
+    const pose = sim.keepers.pose(k.id);
+    [pose.x, pose.z] = [at.x + 2.5, at.z + 2.5];
+    expect(sim.edging.layProblem('brick', 2, GROUND, v(at.x + 2, at.z + 2))).toBeUndefined();
+    pose.x = at.x + 2.05;
+    expect(sim.edging.layProblem('brick', 2, GROUND, v(at.x + 2, at.z + 2))).toBe(`${k.name} is standing here`);
+    pose.x = at.x + 2.5;
+    const r = sim.edging.layMany('brick', 2, GROUND, dragEdges('fill', { x: at.x + 1, z: at.z + 1 }, { x: at.x + 4, z: at.z + 4 }));
+    expect([r.done.length, r.why]).toEqual([0, `That would shut ${k.name} in`]);
+    expect(bannedIn(`That would shut ${k.name} in`)).toEqual([]);
   });
 });

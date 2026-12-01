@@ -1,4 +1,5 @@
 import { LAY_COST } from './ground';
+import { MATERIALS } from './salvage';
 /**
  * #920 (epic #914): edging, laid along the edges of squares in brick, timber or stone, one or two courses high. A
  * patch edged all round and filled with farm soil reads as a raised bed of any shape (the Planter stays as it is).
@@ -57,6 +58,22 @@ export const EDGING_COST: Record<EdgingMaterial, { item: 'clay' | 'timber' | 'st
   timber: LAY_COST.timber,
   stone: LAY_COST.stone,
 };
+
+/** One piece of each material, for saying how high edging is: "one brick high", "two planks high". */
+export const EDGING_UNIT: Record<EdgingMaterial, string> = { brick: 'brick', timber: 'plank', stone: 'stone' };
+
+/** How high edging is, in plain words: "one brick high", "two planks high". */
+export const edgingHigh = (mat: EdgingMaterial, h: EdgingHeight): string => (h === 2 ? `two ${EDGING_UNIT[mat]}s high` : `one ${EDGING_UNIT[mat]} high`);
+
+/** A piece's name, the same in the menu, its tips and the dock: "Brick edging, two bricks high". */
+export const edgingTitle = (mat: EdgingMaterial, h: EdgingHeight): string => `${EDGING_NAME[mat]}, ${edgingHigh(mat, h)}`;
+
+/** What a piece costs, in plain words: "1 Clay for 4 edges" (two high: "1 Clay for 2 edges"). */
+export function edgingRate(mat: EdgingMaterial, h: EdgingHeight): string {
+  const c = EDGING_COST[mat];
+  const n = c.per / h;
+  return `1 ${MATERIALS[c.item].name} for ${n === 1 ? 'each edge' : `${n} edges`}`;
+}
 
 /**
  * Bloombot and edging (#920's decision): one course is low enough to step over (a brick course is under 9 cm, a

@@ -87,7 +87,7 @@ export function walkCost(sim: Sim, x: number, z: number, size = 1): number | und
   const roof = sim.bot?.roofId ?? sim.state.bot?.roofId ?? GROUND;
   if (roof !== GROUND) return undefined;
   const sv = sim.state.salvage;
-  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}`;
+  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}`;
   let c = reachCache.get(sim);
   if (!c || c.key !== key) {
     c = { key, costs: new Walker(sim).costsFrom(GROUND, b.x + 0.5, b.z + 0.5) };
