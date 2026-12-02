@@ -45,8 +45,9 @@ export function digFor(sim: Sim, material: MaterialId, need: number, opts: { wan
   const w = new Walker(sim);
   const core = sim.machinesOfType('core')[0];
   const home = { x: core.x + Math.floor(core.size / 2), z: core.z + core.size + 1 };
-  // the spots Bloombot may dig (not under the fog); one dug out for now still counts, it is filling again
-  const spots = DIG_SPOTS.filter((p) => mats.includes(p.material) && (sim.salvage.left(p.id) <= 0 || !sim.salvage.problem(p.id)));
+  // the spots Bloombot may dig (not under the fog); one dug out for now still counts, it is filling again, and so does
+  // one whose material the backpack is full of (a trip to the store makes room)
+  const spots = DIG_SPOTS.filter((p) => mats.includes(p.material) && (sim.salvage.left(p.id) <= 0 || sim.inventory.room(p.material) <= 0 || !sim.salvage.problem(p.id)));
   // where Bloombot stands to dig each spot (the reachable cell beside it nearest the fountain)
   const fromHome = w.costsFrom(GROUND, home.x, home.z, 40000, 400);
   const stand = new Map(

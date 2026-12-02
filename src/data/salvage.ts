@@ -128,7 +128,7 @@ export const DIG = {
    * with this chance (the sim's own dice, so a save plays the same). Set by tests/dig-balance: 100 squares of brick
    * (25 Clay) in about 5 to 6 minutes of digging.
    */
-  clay: { chance: 0.5, n: 1 },
+  clay: { chance: 0.6, n: 1 },
   /** what each kind of spot is called in prompts and on the map */
   names: { rubble: 'Fallen rubble', quarry: 'Old quarry face', paving: 'Broken paving', spoil: 'Spoil heap', shore: 'Soft sand' } as Record<DigKind, string>,
 };
