@@ -16,12 +16,10 @@
 // the jetty spot and the overview by day, printed as `perf …`. Run it on base and branch alternately.
 //   ONLY=day,night just these times;   SPOTS=jetty,canal just these spots
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/e28-696';
 mkdirSync(dir, { recursive: true });
 const TAG = process.env.TAG ?? 'after';
@@ -39,8 +37,7 @@ const PLACES = {
 };
 const port = 4247;
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const gpu = ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
-const browser = await chromium.launch({ args: process.env.GPU ? gpu : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

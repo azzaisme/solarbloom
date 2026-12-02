@@ -201,7 +201,9 @@ export class PadFocus {
  * #616: scrolls a control into its list so it shows: all of it, with room for its ring; or, when it is taller
  * than the list (a long card of the backpack's Collection), its top, so the player sees which one it is.
  */
-export function reveal(el: HTMLElement): void {
+export function reveal(focused: HTMLElement): void {
+  // a settings row wears the ring around the whole line (data-ring-host): show the row, not just its switch or slider
+  const el = focused.closest<HTMLElement>('[data-ring-host]') ?? focused;
   let box: HTMLElement | null = el.parentElement;
   while (box && box.scrollHeight <= box.clientHeight + 1) box = box.parentElement;
   const tall = !!box && box !== document.body && el.getBoundingClientRect().height > box.clientHeight - 32;
