@@ -5,18 +5,16 @@
 // says why not and where to get it), the prompt with it, the trip part way, where it lands, the stash there opened,
 // and the way back. Then a vault forced with Pry II, and the Bloombot page's new group. Fails on any page error, a
 // prompt that reads wrong, a trip that doesn't land, or a stash or vault that gives nothing.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/move-levels';
 mkdirSync(dir, { recursive: true });
 const port = Number(process.env.PORT ?? 4226);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = 0;
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

@@ -13,12 +13,10 @@
 // triangles.   TAG=before|after (default after)   ONLY=day,golden,night (default day)   STAGES=early,mid,late
 //   CAMS=third,iso,shore   NOUI=1 skips the HUD shots   DIST=dist-base serves another build
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { CHROME_ARGS, measure, openGame, placeCam, setStage, setTime, shoot, TIMES as ALL } from './lib/p7-scene.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const TAG = process.env.TAG ?? 'after';
 const dir = process.argv[2] ?? `docs/review/p7/${TAG}`;
 mkdirSync(dir, { recursive: true });
@@ -27,7 +25,7 @@ const STAGES = (process.env.STAGES ?? 'early,mid,late').split(',');
 const CAMS = (process.env.CAMS ?? 'third,iso,shore').split(',');
 const port = +(process.env.PORT ?? 4251);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: CHROME_ARGS });
+const browser = await launchBrowser({ args: CHROME_ARGS });
 const metrics = {};
 let failed = false;
 

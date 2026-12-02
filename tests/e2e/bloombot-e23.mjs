@@ -1,17 +1,15 @@
 // E23.2 (#356): a headless play-through of bloombot's charge, the loaded pulse, the reveal ripple and buried finds,
 // driven by real key presses where there is a key for it. `node tests/e2e/bloombot-e23.mjs [outDir]` after `vite build` (DIST=<dir> serves a copied build).
 // Writes JPEG screenshots at the key moments and prints what each shows; fails on page errors or broken checks.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e23-2';
 mkdirSync(out, { recursive: true });
 // any free port: other sessions run previews on this machine too
 const server = await preview({ root: process.cwd(), build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4251 + Math.floor(Math.random() * 400), strictPort: false }, logLevel: 'silent' });
 const URL0 = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const checks = [];
 const check = (ok, what) => {
