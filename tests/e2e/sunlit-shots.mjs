@@ -14,11 +14,9 @@
 // Looking out to sea at noon, dusk and midnight it also measures the horizon: the biggest brightness step between
 // rows where the sea meets the sky (#683 took the skyline away; the far sea must fade into the sky, not cut off),
 // and at noon that the open sea is a clear aqua and the sky blue.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/e27-679';
 mkdirSync(dir, { recursive: true });
 const TAG = process.env.TAG ?? 'after';
@@ -26,7 +24,7 @@ const LOOKSET = process.env.LOOKSET ? JSON.parse(process.env.LOOKSET) : undefine
 const QUICK = !!process.env.QUICK;
 const CLARITY = process.env.CLARITY !== undefined ? Number(process.env.CLARITY) : undefined;
 const server = await preview({ preview: { port: 4241, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 const SIZES = [
   { name: 'high', width: 1920, height: 1080, query: '&gfx=high' },

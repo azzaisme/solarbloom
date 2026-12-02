@@ -1,11 +1,13 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
+import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOUSE, HOUSE_INSIDE, houseDoorInside, houseFurniture, houseRooms, houseRugs, houseWallBetween, houseWalls } from '../src/data/oldcity';
 import { RUG } from '../src/rendering/DecorArt';
-import { ceilingBeams, drawCeilingBeam, drawRoom, windowSpots, wallSinks, type HouseSink } from '../src/rendering/HouseArt';
-import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
+type V3 = [number, number, number];
+import * as HouseArt from '../src/rendering/HouseArt';
+import { drawRoom, windowSpots, type HouseSink } from '../src/rendering/HouseArt';
+import { addTexBox, HOUSE_TEX_MEAN, HOUSE_TEX_UPRIGHT, HOUSE_TEXTURES, houseTexUrl } from '../src/rendering/HouseTex';
 import { PALETTE } from '../src/rendering/Palette';
+import { readPng } from './helpers/png';
 
 const H = PALETTE.house;
 type Box = { hex: string; p: [number, number, number]; s: [number, number, number] };
@@ -28,7 +30,6 @@ function room(level: number): Box[] {
     walls: houseWalls(level),
     rooms: houseRooms(level),
     keepsakes: 0,
-    variant: (x, z) => x * 7 + z,
   });
   return boxes;
 }
@@ -99,22 +100,6 @@ describe('#861: the built-in dressing grows with the room', () => {
     for (const w of windowSpots(plan(1))) expect(w.along < radio.x - 0.2 || w.along > radio.x + 1.2).toBe(true);
   });
 
-  it('ceiling beams across the room, more as it grows, each put out of sight while it hangs between the camera and Bloombot', () => {
-    expect([1, 2, 3, 4].map((l) => ceilingBeams(l, HOUSE[l - 1].room).length)).toEqual([0, 1, 2, 3]);
-    for (const level of [2, 3, 4]) {
-      const R = HOUSE[level - 1].room;
-      for (const b of ceilingBeams(level, R)) {
-        expect(b.beam).toBe(true);
-        expect(b.line[0]).toBe(0);
-        expect(b.line[2]).toBe(R);
-        const z = b.line[1];
-        // Bloombot north of it with the camera south: out of sight; south of it: shown
-        expect(wallSinks(b, [R / 2, z - 1.5], [R / 2, z + 5])).toBe(true);
-        expect(wallSinks(b, [R / 2, z + 1.5], [R / 2, z + 8])).toBe(false);
-      }
-    }
-  });
-
   it('each room has its own lamp, and each level is better furnished than the one before', () => {
     const lamps = (level: number) => room(level).filter((b) => b.hex === H.beam && Math.abs(b.p[1] - 1.75) < 1e-6).length;
     expect([1, 2, 3, 4].map(lamps)).toEqual([1, 1, 2, 3]);
@@ -123,45 +108,14 @@ describe('#861: the built-in dressing grows with the room', () => {
   });
 });
 
-/** Decodes an 8-bit RGB or RGBA PNG (no interlace) to its size and RGBA pixels. */
-function readPng(file: string): { w: number; h: number; px: Uint8Array } {
-  const buf = readFileSync(file);
-  let o = 8;
-  let w = 0, h = 0, ch = 4;
-  const idat: Buffer[] = [];
-  while (o < buf.length) {
-    const len = buf.readUInt32BE(o);
-    const type = buf.toString('ascii', o + 4, o + 8);
-    const data = buf.subarray(o + 8, o + 8 + len);
-    if (type === 'IHDR') {
-      w = data.readUInt32BE(0);
-      h = data.readUInt32BE(4);
-      expect(data[8]).toBe(8);
-      ch = data[9] === 6 ? 4 : 3;
-    } else if (type === 'IDAT') idat.push(data);
-    o += 12 + len;
-  }
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = w * ch;
-  const out = new Uint8Array(w * h * ch);
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)];
-    for (let x = 0; x < stride; x++) {
-      const v = raw[y * (stride + 1) + 1 + x];
-      const a = x >= ch ? out[y * stride + x - ch] : 0;
-      const b = y ? out[(y - 1) * stride + x] : 0;
-      const c = x >= ch && y ? out[(y - 1) * stride + x - ch] : 0;
-      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
-      const pred = [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][f];
-      out[y * stride + x] = (v + pred) & 255;
-    }
-  }
-  const px = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) for (let k = 0; k < 4; k++) px[i * 4 + k] = k < ch ? out[i * ch + k] : 255;
-  return { w, h, px };
-}
-
 const TEX_DIR = 'assets/raw/textures/house';
+
+describe('no ceiling beams (owner, 1 Dec)', () => {
+  it('the house has no ceiling beams: across the whole house they ran over the inner walls', () => {
+    expect('ceilingBeams' in HouseArt).toBe(false);
+    expect('drawCeilingBeam' in HouseArt).toBe(false);
+  });
+});
 
 describe('#861: the house’s painted textures (klad)', () => {
   it('each texture is a painted tile with its klad source beside it, and the game finds it', () => {
@@ -222,10 +176,50 @@ describe('#861: the house’s painted textures (klad)', () => {
     expect(Math.max(...vs) - Math.min(...vs)).toBeCloseTo(0.06 / 0.9, 5);
   });
 
+  it('brick, tiles, plaster and the hearth stone lie upright on every side face, laid where they stand: courses level and running on from box to box (owner, 1 Dec: the chimney breast’s bricks stood on end and didn’t line up)', () => {
+    // a tall chimney breast: 0.5 wide, 2.4 high, 0.3 deep
+    for (const upright of [true, false]) {
+      const g = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
+      addTexBox(g, [1, 1, 1], [0, 1.2, 0], [0.5, 2.4, 0.3], 1.5, 0, [0.5, 2.4, 0.3], upright);
+      let level = 0;
+      let sides = 0;
+      for (let f = 0; f < g.pos.length / 12; f++) {
+        const n = [g.nrm[f * 12], g.nrm[f * 12 + 1], g.nrm[f * 12 + 2]];
+        if (n[1] !== 0) continue; // the top and bottom
+        sides++;
+        // along the face's first edge (corner 0 to 1) U changes and V doesn't: is that edge level?
+        const dy = g.pos[f * 12 + 3 + 1] - g.pos[f * 12 + 1];
+        if (Math.abs(dy) < 1e-9) level++;
+      }
+      expect(sides).toBe(4);
+      expect(level, upright ? 'upright: U level on every side' : 'grain: U up the tall box').toBe(upright ? 4 : 0);
+    }
+    // and laid where they stand: a box on top of another, and one beside it, carry its courses on (the chimney breast is
+    // several boxes); V counts up from the floor (yBase)
+    const uvAt = (p: V3, s: V3, at: V3, normal: V3) => {
+      const g = { pos: [] as number[], nrm: [] as number[], uv: [] as number[], col: [] as number[], idx: [] as number[] };
+      addTexBox(g, [1, 1, 1], p, s, 1.5, 7, s, true, 400);
+      for (let i = 0; i < g.pos.length / 3; i++)
+        if ([0, 1, 2].every((k) => Math.abs(g.pos[i * 3 + k] - at[k]) < 1e-9 && g.nrm[i * 3 + k] === normal[k])) return [g.uv[i * 2], g.uv[i * 2 + 1]];
+      throw new Error(`no corner at ${at}`);
+    };
+    // the front (+z) face's corner where a lower box (floor to 1 m) meets an upper one (1 m to 2.4 m)
+    const low = uvAt([0, 400.5, 0], [0.8, 1, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    const high = uvAt([0, 401.7, 0], [0.8, 1.4, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    expect(high[0]).toBeCloseTo(low[0], 9);
+    expect(high[1]).toBeCloseTo(low[1], 9);
+    expect(low[1]).toBeCloseTo(1 / 1.5, 9); // 1 m above the floor
+    // side by side along the face
+    const beside = uvAt([0.8, 400.5, 0], [0.8, 1, 0.3], [0.4, 401, 0.15], [0, 0, 1]);
+    expect(beside).toEqual(low.map((v) => expect.closeTo(v, 9)));
+    for (const n of ['brick', 'hearth', 'plaster', 'tiles'] as const) expect(HOUSE_TEX_UPRIGHT.has(n)).toBe(true);
+    for (const n of ['wood', 'weave', 'coir', 'cloth', 'linen'] as const) expect(HOUSE_TEX_UPRIGHT.has(n as never)).toBe(false);
+  });
+
   it('with textures, the dressing is painted: rugs woven, the doormat coir, beams, plates, joists, posts and skirting wood', () => {
     for (const level of [1, 2, 3, 4]) {
       const plain: string[] = [];
-      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [] };
+      const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [], plaster: [] };
       const sink: HouseSink = {
         add: (type, hex) => {
           if (type === 'box') plain.push(hex);
@@ -233,17 +227,13 @@ describe('#861: the house’s painted textures (klad)', () => {
         tex: (name, hex) => tex[name].push(hex),
       };
       const furniture = houseFurniture(level);
-      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0, variant: (x, z) => x * 7 + z });
+      drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture, walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0 });
       const rugs = houseRugs(level).length;
       expect(tex.weave.length, `level ${level}: each rug's edge and middle`).toBe(rugs * 2);
       expect(tex.coir, `level ${level}: the doormat and its two bands`).toEqual([H.doormat, H.doormatDark, H.doormatDark]);
       expect(tex.wood.filter((h) => h === H.skirting).length, `level ${level}: skirting`).toBeGreaterThanOrEqual(5);
       expect(tex.wood.filter((h) => h === H.beam).length, `level ${level}: plates, joists, posts, lamps`).toBeGreaterThanOrEqual(7);
       for (const hex of [H.skirting, H.doormat, H.doormatDark, H.rug, H.rugBlue, H.rugGreen]) expect(plain, `level ${level}: no plain ${hex} left`).not.toContain(hex);
-      // the ceiling beams too
-      const beams: string[] = [];
-      for (const piece of ceilingBeams(level, HOUSE[level - 1].room)) drawCeilingBeam({ add: () => beams.push('plain'), tex: (n) => beams.push(n) }, piece, [0, 0, 0]);
-      expect(beams).toEqual(Array(level - 1).fill('wood'));
     }
   });
 });

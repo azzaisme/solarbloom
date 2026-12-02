@@ -6,18 +6,13 @@
 // double-size file measured, the picture saved to the album and found in the Collection, and the view, the look
 // and the HUD checked back as they were after leaving.
 // CHROME_PATH: a Chromium to use in place of Playwright's own.
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/photo-2';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4239, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.env.CHROME_PATH ? ['--headless', '--no-sandbox'] : [])],
-});
+const browser = await launchBrowser({ args: process.env.CHROME_PATH ? ['--headless', '--no-sandbox'] : [] });
 const SIZES = [
   { name: 'desktop', width: 1920, height: 1080, query: '&gfx=high' },
   { name: 'deck', width: 1280, height: 800, query: '&gfx=deck' },

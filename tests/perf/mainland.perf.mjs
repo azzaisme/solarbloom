@@ -15,6 +15,7 @@
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from '../e2e/lib/browser.mjs';
 const require = createRequire(import.meta.url);
 let chromium;
 try {
@@ -35,7 +36,7 @@ const LIMITS = { loadMs: 15000, updateMedianMs: 20, hitchMs: 50, hitches: { pan:
 
 const PORT = Number(process.env.PORT ?? 4191);
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const results = {};
 const T0 = Date.now();
