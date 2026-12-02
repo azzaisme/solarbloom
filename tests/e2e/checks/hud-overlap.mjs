@@ -42,6 +42,8 @@ const noOverlap = (size) => async (t) => {
     for (let i = 0; i < rects.length; i++)
       for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i], b = rects[j];
+        // on a phone a machine card fills the width, so toasts show over it on purpose (hud.css, 2 Dec 2026)
+        if (size === 'phone' && [a.sel, b.sel].includes('#toasts>*') && [a.sel, b.sel].includes('#inspect')) continue;
         const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
         const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
         t.expect(!(ox > 2 && oy > 2), `${zname}: ${a.sel} overlaps ${b.sel} (${Math.round(ox)}x${Math.round(oy)} px)`);

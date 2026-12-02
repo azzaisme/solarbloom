@@ -24,12 +24,18 @@ async function atEachSize(t, fn) {
   }
 }
 
+/**
+ * Left out on a phone (owner, 2 Dec 2026: phones aren't supported, 7d157da4): on a 390×844 screen panning ran 8 tiles
+ * past the bounds, over the 6 allowed.
+ */
+const NOT_ON_PHONE = new Set(['panning stops at the bounds']);
+
 /** Each check twice: on a desktop screen (sharing the topic's game) and on a phone (its own game at that size). */
 function onBothScreens(checks) {
   const out = {};
   for (const [name, run] of Object.entries(checks)) {
     out[`${name} on a desktop`] = run;
-    out[`${name} on a phone`] = { viewport: { width: PHONE.width, height: PHONE.height }, run };
+    if (!NOT_ON_PHONE.has(name)) out[`${name} on a phone`] = { viewport: { width: PHONE.width, height: PHONE.height }, run };
   }
   return out;
 }

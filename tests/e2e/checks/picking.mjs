@@ -417,6 +417,12 @@ const CHECKS = {
 /** The Old City's terraces are checked on the desktop only, the pinch-out on the phone only. */
 const ONLY = { "picks the tile under the pointer on the Old City's terraces": 'desktop', 'a quick pinch-out snaps to the overview': 'phone' };
 
+/**
+ * Left out on a phone (owner, 2 Dec 2026: phones aren't supported, 7d157da4). On a 390×844 screen picking was just
+ * past its allowance at the overview zoom (23 of 3869 taps) and a tap beside a drone reached nothing.
+ */
+const NOT_ON = { 'picks the tile under the pointer at every zoom': 'phone', 'a tap on a machine with a drone beside it selects the machine': 'phone' };
+
 /** The picking topic for one screen size (`desktop`, `tablet` or `phone`), on a game opened at that size. */
 export function pickingTopic(size) {
   const { width, height } = SIZES[size];
@@ -426,7 +432,7 @@ export function pickingTopic(size) {
     areas: ['picking', 'input', 'camera', 'drones', ...(size === 'desktop' ? ['oldcity'] : [])],
     query: 'cursor=1',
     viewport: { width, height },
-    checks: Object.fromEntries(Object.entries(CHECKS).filter(([name]) => !ONLY[name] || ONLY[name] === size)),
+    checks: Object.fromEntries(Object.entries(CHECKS).filter(([name]) => (!ONLY[name] || ONLY[name] === size) && NOT_ON[name] !== size)),
   };
 }
 

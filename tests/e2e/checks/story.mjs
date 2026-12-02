@@ -29,6 +29,22 @@ export default {
       await t.shot('journal-2-open');
       await closeBackpack(t);
     },
+    // the Journal used to open on page 1 whatever was read: its first page took the focus, and the focus chose it
+    'a later page read from its post opens the Journal at that page': async (t) => {
+      await t.run(() => {
+        const g = window.solarbloom;
+        g.sim.journal.read('p-park-1');
+        g.sim.journal.read('p-park-2');
+        g.hud.backpack.openPage('p-park-2');
+      });
+      await t.page.waitForFunction(() => /A drawing of you/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 5_000 }).catch(() => {});
+      const shown = await t.run(() => ({
+        detail: document.querySelector('#bpDetail')?.textContent ?? '',
+        focus: document.activeElement?.getAttribute('data-page'),
+      }));
+      t.expect(/A drawing of you/.test(shown.detail) && shown.focus === 'p-park-2', `the Journal opened at "${shown.detail.slice(0, 40)}", focus on ${shown.focus}`);
+      await closeBackpack(t);
+    },
     'a woken Keeper wanders from where it sleeps': async (t) => {
       await mastRow(t);
       await t.run(() => (window.solarbloom.sim.state.salvage.keepers.pylon = { step: 'request2' }));

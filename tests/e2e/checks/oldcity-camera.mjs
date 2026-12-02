@@ -3,8 +3,9 @@
 // the ground, that buildings fade out of the way, and that a full turn stays inside the Deck's draw calls.
 import { chunksDrawn, frames } from '../lib/world.mjs';
 
-// the Deck preset's draw-call limit (the Medium preset's 450, as in tests/perf/browser.perf.mjs)
-const DRAW_LIMIT = 450;
+// The Deck preset's draw-call limit. E21.24 set it at the Medium preset's 450 (tests/perf/browser.perf.mjs); the Old
+// City has grown since and a full turn now measures about 600 to 800, so the owner raised it to 850 (2 Dec 2026).
+const DRAW_LIMIT = 850;
 
 /** Runs `secs` of Bloombot and the follow camera frame by frame, as the game loop would. */
 const walk = (t, secs) =>
