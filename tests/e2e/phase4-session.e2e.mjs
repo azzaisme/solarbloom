@@ -1,11 +1,9 @@
 // Phase 4 E11: a 15-minute session in the real page (production build): a scripted player taps, builds, buys,
 // fires Bloom Frenzy and claims cats while the renderer runs. Fails on any page error; reports frame times.
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const server = await preview({ preview: { port: 4200, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 let result;
 try {

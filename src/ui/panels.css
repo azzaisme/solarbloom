@@ -434,3 +434,18 @@ body.reduced #inspect.open, body.reduced #plotPicker.open { animation: none; }
 /* the slider's value beside it */
 .set-range { display: inline-flex; align-items: center; gap: 12px; }
 .set-range output { min-width: 3.2em; text-align: right; font: 800 16px var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* #857: which photo a photo frame on the wall shows */
+#wallPhoto { position: fixed; inset: 0; z-index: 60; display: none; place-items: center; padding: 16px; background: var(--scrim); font-family: var(--font-ui); color: var(--ink); }
+#wallPhoto.on { display: grid; }
+#wallPhoto .wp-card { display: flex; flex-direction: column; gap: 12px; max-width: min(820px, 100%); max-height: 100%; padding: 16px; border-radius: var(--r); background: var(--paper); overflow-y: auto; }
+#wallPhoto .wp-body { display: flex; flex-direction: column; gap: 12px; }
+#wallPhoto .wp-msg { margin: 0; font: 700 17px/1.35 var(--font-ui); color: var(--ink-2); text-align: center; }
+#wallPhoto .wp-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+#wallPhoto .wp-grid button { aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border-radius: 10px; border: 2px solid var(--line-2); background: var(--paper-3); cursor: pointer; }
+#wallPhoto .wp-grid button:hover, #wallPhoto .wp-grid button:focus-visible { border-color: var(--leaf-ink); outline: none; box-shadow: var(--focus-ring); }
+#wallPhoto .wp-grid img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#wallPhoto .wp-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#wallPhoto .wp-row .pn-btn svg.glyph { width: 32px; height: 24px; }
+#wallPhoto .pn-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (max-width: 720px) { #wallPhoto .wp-grid { grid-template-columns: repeat(4, 1fr); } }

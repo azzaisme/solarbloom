@@ -1282,6 +1282,13 @@ const FURNITURE: (Omit<HouseFurniture, 'x' | 'z' | 'rot'> & { at: ([number, numb
   { id: 'nook', name: 'the reading nook', verb: 'Read in', level: 4, w: 2, d: 2, at: [undefined, undefined, undefined, [10, 10]] },
 ];
 
+/**
+ * #843: how high each piece of furniture reaches up a wall it stands against (m above the floor), as HouseArt draws it:
+ * a wall piece hung on that square's stretch of wall must start above it (the bed's headboard, the counter's tiles,
+ * the stove's flue and the fireplace's chimney breast, which goes up to the ceiling).
+ */
+export const FURNITURE_TOP: Record<HouseFurniture['id'], number> = { bed: 0.75, radio: 0.6, chest: 0.55, shelf: 1.65, desk: 0.8, stove: 2.1, counter: 1.25, table: 0.9, fireplace: 2.2, nook: 0.9 };
+
 /** #782: the room's furniture at a level (each piece from the level it arrives at). */
 export function houseFurniture(level: number): HouseFurniture[] {
   if (!HOUSE[level - 1]) return [];
@@ -1354,6 +1361,52 @@ export function houseWallBetween(level: number, ax: number, az: number, bx: numb
 export function houseRoomAt(level: number, x: number, z: number): HouseRoom | undefined {
   const rooms = houseRooms(level);
   return rooms.slice(1).find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d) ?? rooms[0];
+}
+
+/** #861: the pieces too tall for a window above them (a window there is left out). */
+const TALL = new Set<string>(['shelf', 'fireplace']);
+
+/**
+ * #861: the room's windows, more as it widens. Along the back wall each room's stretch has its own (one every three
+ * squares or so), none behind the radio; from the Cottage on, the side walls have them too (one every four squares),
+ * clear of where an inner wall meets them and of anything tall against them. `along` is in cells along the wall.
+ */
+export function windowSpots(p: { room: number; level: number; furniture: HouseFurniture[]; walls: HouseWall[] }): { axis: 'z' | 'x'; at: number; along: number }[] {
+  const R = p.room;
+  const out: { axis: 'z' | 'x'; at: number; along: number }[] = [];
+  const cuts = [0, ...p.walls.filter((w) => w.axis === 'z' && w.from === 0).map((w) => w.at), R].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [a, c] = [cuts[i], cuts[i + 1]];
+    const n = Math.max(1, Math.floor((c - a) / 3));
+    for (let k = 0; k < n; k++) {
+      const wx = a + ((c - a) * (k + 0.5)) / n;
+      if (p.furniture.some((f) => f.z === 0 && wx >= f.x - 0.2 && wx <= f.x + f.w + 0.2 && (f.id === 'radio' || TALL.has(f.id)))) continue;
+      out.push({ axis: 'z', at: 0, along: wx });
+    }
+  }
+  if (p.level < 2) return out;
+  for (const side of [0, R]) {
+    const n = Math.floor(R / 4);
+    const joins = p.walls.filter((w) => w.axis === 'x' && (side === 0 ? w.from === 0 : w.to === R)).map((w) => w.at);
+    const col = side === 0 ? 0 : R - 1;
+    for (let k = 0; k < n; k++) {
+      const wz = (R * (k + 0.5)) / n;
+      if (joins.some((j) => Math.abs(j - wz) < 0.6)) continue;
+      if (p.furniture.some((f) => TALL.has(f.id) && col >= f.x && col < f.x + f.w && wz >= f.z - 0.2 && wz <= f.z + f.d + 0.2)) continue;
+      out.push({ axis: 'x', at: side, along: wz });
+    }
+  }
+  return out;
+}
+
+/**
+ * #861: the lamps on the back walls (cells from the room's north-west corner, along x and the wall's z): one in each
+ * room, the main room's moved out of the kitchen's corner once there is a kitchen. Each hangs at 1.75–2.0 m (HouseArt).
+ */
+export function houseWallLamps(rooms: HouseRoom[]): [number, number][] {
+  const lamps: [number, number][] = [[rooms.some((r) => r.id === 'kitchen') ? 4.6 : 0.6, 0.05]];
+  for (const r of rooms.slice(1)) lamps.push([r.x + r.w - 0.5, r.z + 0.05]);
+  return lamps;
 }
 
 /** #861: a rug laid in the room (cells from its north-west corner; its middle and its size, edge to edge). */

@@ -4,6 +4,7 @@
 // made at the table. A machine recipe may name a machine another sub-epic hasn't built yet (`builds` unset): it is
 // listed and checked here, and becomes buildable once its machine type exists.
 
+import { WALL_PIECES } from './wallDecor';
 import type { BuildableType, ComponentId, ItemId, MaterialId } from '../core/types';
 import type { RegionId } from './oldcity';
 import { LIGHTS, type LightDef } from './lights';
@@ -201,6 +202,8 @@ export const DECOR_RECIPES: DecorRecipe[] = [
   { id: 'clock', cost: {}, unlock: { keeper: 'clockPlaza' }, gift: true }, // Tock
   { id: 'pottedtree', cost: {}, unlock: { keeper: 'elderGrove' }, gift: true }, // Moss
   { id: 'patternrug', cost: {}, unlock: { keeper: 'oldMarket' }, gift: true }, // Tally
+  // #843: the pieces for the walls, each made at the workbench as its data says (data/wallDecor)
+  ...WALL_PIECES.map((p) => ({ id: p.id, cost: p.cost, unlock: p.unlock })),
 ];
 
 /** Where a light's recipe is known: the starting set from home, a cache find, or Decor research. */

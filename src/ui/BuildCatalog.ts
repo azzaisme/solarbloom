@@ -39,7 +39,7 @@ export const BUILD_TABS: readonly { id: BuildTabId; label: string; icon: IconNam
  * Decorations has a level more: a group, then the pieces. All holds every decoration; the others split them by what
  * they are.
  */
-export type DecorGroupId = 'all' | 'furniture' | 'plants' | 'lights' | 'rugs' | 'outdoors';
+export type DecorGroupId = 'all' | 'furniture' | 'plants' | 'lights' | 'rugs' | 'walls' | 'outdoors';
 
 export const DECOR_GROUPS: readonly { id: DecorGroupId; label: string; icon: IconName }[] = [
   { id: 'all', label: 'All', icon: 'sparkle' },
@@ -47,11 +47,12 @@ export const DECOR_GROUPS: readonly { id: DecorGroupId; label: string; icon: Ico
   { id: 'plants', label: 'Plants', icon: 'houseplant' },
   { id: 'lights', label: 'Lights', icon: 'bulb' },
   { id: 'rugs', label: 'Rugs', icon: 'rugRound' },
+  { id: 'walls', label: 'Walls', icon: 'frame' }, // #843: the pieces that hang on the house's walls
   { id: 'outdoors', label: 'Outdoors', icon: 'bird' },
 ];
 
 /** The decorations that aren't lights, by group (a light is always under Lights; anything unlisted is Outdoors). */
-const DECOR_GROUP_OF: Record<string, Exclude<DecorGroupId, 'all' | 'lights'>> = {
+const DECOR_GROUP_OF: Record<string, Exclude<DecorGroupId, 'all' | 'lights' | 'walls'>> = {
   bench: 'furniture',
   catbench: 'furniture',
   cratestack: 'furniture',
@@ -78,8 +79,12 @@ const DECOR_GROUP_OF: Record<string, Exclude<DecorGroupId, 'all' | 'lights'>> = 
 };
 const LIGHT_IDS = new Set<string>([...LIGHTS, ...ROOM_LIGHTS].map((l) => l.id).concat('goldlantern'));
 
-/** The group a decoration sits in (never All: every decoration is in All as well as its own group). */
+/**
+ * The group a decoration sits in (never All: every decoration is in All as well as its own group). A piece that hangs
+ * on a wall is under Walls, string lights too.
+ */
 export function decorGroup(id: string): Exclude<DecorGroupId, 'all'> {
+  if (DECOR_OPTION[id]?.wall) return 'walls';
   return LIGHT_IDS.has(id) ? 'lights' : (DECOR_GROUP_OF[id] ?? 'outdoors');
 }
 
@@ -371,7 +376,7 @@ function decorItem(sim: Sim, id: string): BuildItem | undefined {
     name: o.name,
     short: o.name,
     icon: iconize(o.icon),
-    kind: o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
+    kind: o.wall ? 'Free to place · hangs on a wall' : o.solid ? 'Free to place · stands in the way' : 'Free to place · walk right over it',
     line: o.blurb,
     locked: !open,
     lockText: open ? undefined : known && !r!.gift ? 'Make it at the workbench' : sim.crafting.decorLock(id).replace('🔒 ', ''),

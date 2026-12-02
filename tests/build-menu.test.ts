@@ -4,6 +4,7 @@ import { KEEPERS } from '../src/data/oldcity';
 import { DEFAULT_STYLE, GROUND_STYLES, type GroundStyle } from '../src/data/ground';
 import { DECOR_OPTIONS } from '../src/data/cozy';
 import { LIGHTS, ROOM_LIGHTS } from '../src/data/lights';
+import { WALL_PIECES } from '../src/data/wallDecor';
 import {
   BUILD_TAB,
   BUILD_TABS,
@@ -173,13 +174,24 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     expect(['pot', 'houseplant', 'pottedtree'].map(decorGroup)).toEqual(['plants', 'plants', 'plants']);
   });
 
+  it('#843: every piece that hangs on a wall is under Walls, string lights too, and nothing else is', () => {
+    const hung = new Set(WALL_PIECES.map((p) => p.id));
+    expect(hung.size).toBeGreaterThanOrEqual(8);
+    for (const id of hung) expect(decorGroup(id), id).toBe('walls');
+    expect(decorGroup('stringlights')).toBe('walls');
+    for (const o of DECOR_OPTIONS) if (!hung.has(o.id)) expect(decorGroup(o.id), o.id).not.toBe('walls');
+    expect(DECOR_GROUPS.find((g) => g.id === 'walls')).toEqual({ id: 'walls', label: 'Walls', icon: 'frame' });
+    const sim = makeSim();
+    for (const id of hung) expect(buildItem(sim, `decor:${id}`)?.kind, id).toBe('Free to place · hangs on a wall');
+  });
+
   it('Decorations opens on its groups, All first; All lists every decoration and each group only its own', () => {
     const sim = makeSim();
     unlockAll(sim);
     const items = buildItems(sim);
     const decor = items.filter((i) => i.tab === 'decorations');
     const groups = decorGroups(items).map((g) => g.label);
-    expect(groups).toEqual(['All', 'Furniture', 'Plants', 'Lights', 'Rugs', 'Outdoors']);
+    expect(groups).toEqual(['All', 'Furniture', 'Plants', 'Lights', 'Rugs', 'Walls', 'Outdoors']);
     expect(levelItems(items, 'decorations', 'all')).toEqual(decor);
     let total = 0;
     for (const g of DECOR_GROUPS.filter((x) => x.id !== 'all')) {
