@@ -28,14 +28,34 @@ export async function resize(t, width, height) {
 let fixtures;
 /**
  * A Vite dev server for the stand-alone test pages in tests/e2e/fixtures/ (they import the game's source, which the
- * built game in dist/ does not serve). One for the whole run; it never keeps the run's process alive.
+ * built game in dist/ does not serve). One for the whole run (every topic and every --alone game shares it); it never
+ * keeps the run's process alive.
+ *
+ * A cold dev server is slow on its first page: it pre-bundles the packages (PlayCanvas) and compiles the game's source
+ * as the page asks for it, and a package it only finds then makes it re-bundle and reload the page. So it is warmed
+ * before any page opens: the test pages are scanned for packages up front, and every module they import is compiled
+ * (with what those import) before this resolves. It watches no files: nothing the run writes reloads a page.
  */
 export function fixtureServer() {
   fixtures ??= (async () => {
-    const server = await createServer({ server: { port: 4259, strictPort: false }, logLevel: 'silent' });
+    const pages = ['tests/e2e/fixtures/tide-photo.html', 'tests/e2e/fixtures/tide-sketch.html'];
+    const server = await createServer({
+      server: { port: 4259, strictPort: false, watch: null, hmr: false },
+      optimizeDeps: { entries: pages, holdUntilCrawlEnd: true },
+      logLevel: 'silent',
+    });
     await server.listen();
     server.httpServer.unref();
-    return server.resolvedUrls.local[0].replace(/\/$/, '');
+    const base = server.resolvedUrls.local[0].replace(/\/$/, '');
+    // the pages themselves (Vite reads their inline modules), then each module they import from the source
+    const { readFileSync } = await import('node:fs');
+    for (const p of pages) {
+      await fetch(`${base}/${p}`).then((r) => r.text()).catch(() => '');
+      for (const [, url] of readFileSync(p, 'utf8').matchAll(/from '(\/[^']+)'/g)) await server.warmupRequest(url).catch(() => {});
+      await server.warmupRequest(`/${p}`).catch(() => {});
+    }
+    await server.waitForRequestsIdle?.().catch(() => {});
+    return base;
   })();
   return fixtures;
 }

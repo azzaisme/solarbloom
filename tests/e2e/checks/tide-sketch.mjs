@@ -10,7 +10,7 @@ const button = (t, name, exact = false) => t.page.getByRole('button', { name, ex
 
 /** The test page fresh, with Tide's sketchbook open on a page; that page's image and note. */
 async function openBook(t) {
-  await t.page.goto(`${await fixtureServer()}/tests/e2e/fixtures/tide-sketch.html`, { timeout: 120_000 });
+  await t.page.goto(`${await fixtureServer()}/tests/e2e/fixtures/tide-sketch.html`, { timeout: 120_000, waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof window.tide === 'function', null, { timeout: 120_000 });
   // nothing kept from an earlier check: the Collection holds only what this check saves
   await t.run(() => {
@@ -48,6 +48,8 @@ export default {
   areas: ['photo', 'ui', 'save'],
   start: 'none',
   setup: async (t) => {
+    // the fixture server warms up here (once per run), not inside the first check
+    await fixtureServer();
     // only the local server: nothing from outside
     await t.page.route('**/*', (route) => (new URL(route.request().url()).hostname === 'localhost' ? route.continue() : route.abort()));
     // a shader or framebuffer error in the console fails the check it happens in

@@ -48,6 +48,10 @@ export async function catHelpers(t, { grow = true } = {}) {
     /** A cat hides at a free spot (the camera is on the park, so the usual out-of-view pick is skipped). */
     window.__nextSpot = 0;
     window.hide = (variant) => {
+      // a cat still hiding goes, and so does its drawn view: a view left behind stays in Interact's list (CatVisuals
+      // views), and a new cat at the same spot would lose Interact to it (the old one comes first, claims nothing)
+      const prev = s.state.cat.active;
+      if (prev) g.cat.hide(prev.id, false);
       s.state.cat.active = undefined;
       const spots = s.cat.candidates();
       const a = spots[window.__nextSpot++ % spots.length];
@@ -276,18 +280,14 @@ export async function findWith(t, c, label) {
       px: c ? Math.round(g.catSeenPixels(c.id)) : null,
       dist: a ? +Math.hypot(a.pos[0] - b.x, a.pos[2] - b.z).toFixed(2) : null,
       catPanel: !!document.querySelector('#catPanel') && !document.querySelector('#catPanel').hidden,
+      // the cats Interact can pick from (drawn views) against the one hiding
+      views: g.cat.ids(), active: c?.id ?? null,
       modal: g.hud.modalOpen,
       paused: !!g.paused,
     };
   });
   await page.keyboard.press('e');
   await page.waitForFunction((n) => window.solarbloom.sim.state.cat.found > n, found0, { timeout: 5_000 }).catch(() => {});
-  // still there and still offered: a player presses again
-  if ((await t.run(() => window.solarbloom.sim.state.cat.found)) === found0 && (await hello())) {
-    t.log(`${label}: the first press of Interact did not find the cat; pressing again`);
-    await page.keyboard.press('e');
-    await page.waitForFunction((n) => window.solarbloom.sim.state.cat.found > n, found0, { timeout: 5_000 }).catch(() => {});
-  }
   // the panel opens
   await page.waitForFunction(() => document.querySelector('#catPanel')?.hidden === false && (document.querySelector('#catPanelBody')?.innerText ?? '').trim(), null, { timeout: 5_000 }).catch(() => {});
   await frames(t, 5);

@@ -305,13 +305,36 @@ export const reviewShot = async (t, name) => {
 };
 
 /**
- * Keeps every toast's text as it appeared, in `window.__toastLog` (a toast can be gone before a check looks), on this
- * page and every page it loads after. Call once, in a topic's setup.
+ * Keeps every toast's text in `window.__toastLog`, on this page and every page it loads after. Call once, in a topic's
+ * setup. Toasts take turns (a new garden queues its own welcome news, only a few wait and the oldest waiting is
+ * dropped), so a toast can wait its turn for many seconds, be gone before a check looks, or never show at all: each is
+ * kept as the game raises it (its words, keys filled in), and again as it shows on screen.
  */
 export async function recordToasts(page) {
   const install = () => {
     if (window.__toastLog) return;
     window.__toastLog = [];
+    // as the game raises it
+    const wrap = () => {
+      const ts = window.solarbloom?.hud?.toasts;
+      if (!ts) return false;
+      if (ts.__logged) return true;
+      ts.__logged = true;
+      const raise = ts.toast.bind(ts);
+      ts.toast = (html, ...rest) => {
+        try {
+          const el = document.createElement('div');
+          el.innerHTML = String(html).replace(/<small>/g, ' <small>');
+          window.__toastLog.push((el.textContent ?? '').replace(/\s+/g, ' ').trim());
+        } catch {}
+        return raise(html, ...rest);
+      };
+      return true;
+    };
+    if (!wrap()) {
+      const timer = setInterval(() => wrap() && clearInterval(timer), 20);
+    }
+    // as it shows
     const seen = new WeakSet();
     const grab = () =>
       document.querySelectorAll('#toasts .toast').forEach((el) => {

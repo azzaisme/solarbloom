@@ -139,18 +139,35 @@ export default {
 
     'a Solar Panel built beside the box wakes it, and a toast says so': async (t) => {
       if (await t.run(() => window.solarbloom.sim.works.running('mastRow'))) t.fail("Mast Row's works were already running");
+      // A new garden queues its own welcome toasts (the house's gift, the old shed), and toasts take turns: let those
+      // go, and keep a record of every toast shown from now (several can come at once)
+      await t.run(() => {
+        const toasts = window.solarbloom.hud.toasts;
+        toasts.queue.length = 0;
+        toasts.readUntil = 0;
+        document.querySelector('#toasts')?.replaceChildren();
+        window.__toasts = [];
+        if (window.__toastWatch) return;
+        window.__toastWatch = new MutationObserver(() => {
+          for (const el of document.querySelectorAll('.toast')) {
+            const text = el.innerText.replace(/\s+/g, ' ').trim();
+            if (text && !window.__toasts.includes(text)) window.__toasts.push(text);
+          }
+        });
+        window.__toastWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      });
       const built = await buildPanel(t);
       if (!t.expect(built, 'no Solar Panel could be built beside the box')) return;
       t.expect(await stepUntilRunning(t), "Mast Row's works never started running");
       await frames(t, 6);
       await t.shot('3-junction-running');
       const running = t.state.works.running;
-      const toasted = await t.page
-        .waitForFunction((s) => [...document.querySelectorAll('.toast')].some((e) => e.innerText.replace(/\s+/g, ' ').includes(s)), running, { timeout: 20_000, polling: 100 })
-        .then(() => true)
-        .catch(() => false);
-      const toast = await t.run(() => [...document.querySelectorAll('.toast')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' | '));
-      t.expect(toasted && !/\{/.test(toast), `the toasts: "${toast.slice(0, 160)}", wanted "${running}"`);
+      const toast = await t.page
+        .waitForFunction((s) => window.__toasts.find((x) => x.includes(s)), running, { timeout: 20_000, polling: 100 })
+        .then((h) => h.jsonValue())
+        .catch(() => '');
+      const seen = await t.run(() => window.__toasts.join(' | '));
+      t.expect(toast && !/\{/.test(toast), `the toasts shown: "${seen.slice(0, 200)}", wanted "${running}"`);
       await t.shot('4-junction-running-toast');
     },
 

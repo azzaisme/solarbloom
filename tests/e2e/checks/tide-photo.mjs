@@ -27,7 +27,9 @@ export default {
   start: 'none',
   viewport: { width: 960, height: 600 },
   setup: async (t) => {
-    await t.page.goto(`${await fixtureServer()}/tests/e2e/fixtures/tide-photo.html`, { timeout: 120_000 });
+    // the first test page of the run waits for the fixture server to warm up (once per run)
+    const base = await fixtureServer();
+    await t.page.goto(`${base}/tests/e2e/fixtures/tide-photo.html`, { timeout: 120_000, waitUntil: 'domcontentloaded' });
     await t.page.waitForFunction(() => typeof window.shoot === 'function', null, { timeout: 120_000 });
   },
   checks: {

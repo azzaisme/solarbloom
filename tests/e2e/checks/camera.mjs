@@ -1,22 +1,19 @@
 // The camera's maths under the perspective view (Look 4, #148, #150, #154; from camera.e2e.mjs), on a desktop and a
 // phone screen: a drag keeps the ground under the pointer, a zoom keeps the ground under the cursor, panning stops at
-// the bounds, and a point behind the camera is never on screen.
-import { resize } from '../lib/world.mjs';
-
-const SIZES = [
-  { name: 'desktop', width: 1280, height: 800 },
-  { name: 'phone', width: 390, height: 844 },
-];
+// the bounds, and a point behind the camera is never on screen. Each check runs once on a desktop screen and once on
+// a phone, the phone ones on a game opened at the phone's size (as the old script did: a page per size, not a
+// resized page).
+const DESKTOP = { name: 'desktop', width: 1280, height: 800 };
+const PHONE = { name: 'phone', width: 390, height: 844 };
 const ZOOMS = [0.3, 0.6, 1, 1.4, 1.9];
 
-/** Runs `fn(size)` on each screen size with the camera's bounds as they were, then puts the desktop size back. */
+/** Runs `fn(size)` on the page's own screen size, then puts the camera's bounds and view back. */
 async function atEachSize(t, fn) {
+  const { width, height } = t.page.viewportSize();
+  const size = width === PHONE.width ? PHONE : { ...DESKTOP, width, height };
   const bounds = await t.run(() => ({ ...window.solarbloom.camera.bounds }));
   try {
-    for (const size of SIZES) {
-      await resize(t, size.width, size.height);
-      await fn(size);
-    }
+    await fn(size);
   } finally {
     await t.run((b) => {
       const c = window.solarbloom.camera;
@@ -24,15 +21,24 @@ async function atEachSize(t, fn) {
       c.glide(8, 0, 8, 1);
       for (let i = 0; i < 200; i++) c.update(0.05);
     }, bounds);
-    await resize(t, 1280, 800);
   }
+}
+
+/** Each check twice: on a desktop screen (sharing the topic's game) and on a phone (its own game at that size). */
+function onBothScreens(checks) {
+  const out = {};
+  for (const [name, run] of Object.entries(checks)) {
+    out[`${name} on a desktop`] = run;
+    out[`${name} on a phone`] = { viewport: { width: PHONE.width, height: PHONE.height }, run };
+  }
+  return out;
 }
 
 export default {
   topic: 'camera',
   about: 'The camera keeps the ground under the pointer, stops at the bounds and never shows what is behind it.',
   areas: ['camera', 'input'],
-  checks: {
+  checks: onBothScreens({
     'a drag keeps the ground under the pointer': async (t) => {
       await atEachSize(t, async ({ name, width, height }) => {
         for (const zoom of ZOOMS) {
@@ -153,5 +159,5 @@ export default {
         t.expect(!!r.front, `${name}: the point the camera looks at was reported off screen`);
       });
     },
-  },
+  }),
 };

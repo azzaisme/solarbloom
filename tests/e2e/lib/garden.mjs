@@ -48,10 +48,12 @@ export async function closePanel(t) {
 }
 
 /**
- * Stands Bloombot on a free tile beside (x, z), facing it, and waits until a drawn frame shows it facing that tile
- * (something early in a fresh game can still turn it: it is set again until it stays). Returns false if it can't.
+ * Closes any open panel, then stands Bloombot on a free tile beside (x, z), facing it, and waits until a drawn frame
+ * shows it facing that tile (something early in a fresh game can still turn it: it is set again until it stays).
+ * Returns false if it can't.
  */
 export async function face(t, x, z) {
+  await closePanel(t); // a panel left open (a check that stopped early) hides the prompt and takes Interact
   for (let tries = 0; tries < 5; tries++) {
     const ok = await game(
       t,

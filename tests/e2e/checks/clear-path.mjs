@@ -97,6 +97,14 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         await atBarricade(t);
         await clear(t, 'the refusal');
       },
+      "a guide line showing over the barricade's refusal stays clear of the card": async (t) => {
+        // the guide's line rides up above the prompt (src/ui/GuideLine.ts place), and a refusal makes the prompt tall
+        await atBarricade(t);
+        await t.run(() => window.solarbloom.hud.guide.show('Hold E beside a glinting pile to dig out what the fountain needs.'));
+        await clear(t, 'the guide line above the refusal');
+        await t.shot('3b-guide-over-refusal');
+        await guideGone(t);
+      },
 
       // ── greening the park ──
       "greening the park shows the park's count": async (t) => {
@@ -253,13 +261,15 @@ function layout() {
   const nb = box('#minimap .mm-n');
   const minimap = mm && nb ? new DOMRect(Math.min(mm.left, nb.left), Math.min(mm.top, nb.top), Math.max(mm.right, nb.right) - Math.min(mm.left, nb.left), Math.max(mm.bottom, nb.bottom) - Math.min(mm.top, nb.top)) : mm;
   const others = { prompt: box('#prompt'), charge: box('#res'), dock: box('#dock'), minimap };
+  // where each box is (screen px: left,top to right,bottom), so a failure says what overlaps by how much
+  const at = (r) => `${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`;
   const bad = [];
   for (const [n, r] of Object.entries(mine)) {
-    if (!inside(r)) bad.push(`${n} off screen`);
-    for (const [m, o] of Object.entries(others)) if (hit(r, o)) bad.push(`${n} covers ${m}`);
+    if (!inside(r)) bad.push(`${n} off screen (${at(r)})`);
+    for (const [m, o] of Object.entries(others)) if (hit(r, o)) bad.push(`${n} covers ${m} (${n} ${at(r)}, ${m} ${at(o)})`);
   }
-  if (hit(mine.guide, mine.tally)) bad.push('guide covers tally');
-  if (hit(mine.guide, mine.card) || hit(mine.tally, mine.card)) bad.push('a line covers the card');
+  if (hit(mine.guide, mine.tally)) bad.push(`guide covers tally (guide ${at(mine.guide)}, tally ${at(mine.tally)})`);
+  for (const n of ['guide', 'tally']) if (hit(mine[n], mine.card)) bad.push(`a line covers the card (${n}: "${document.querySelector(n === 'guide' ? '#guideText' : '#tallyText')?.textContent}" ${at(mine[n])}, card ${at(mine.card)}, prompt ${others.prompt ? at(others.prompt) : 'none'})`);
   return bad;
 }
 
@@ -294,6 +304,12 @@ async function clear(t, what) {
 /** The card's advice asked again at once (it is asked at most twice a second). */
 const freshAdvice = (t) => t.run(() => (window.solarbloom.hud.objective.adviceAt = -Infinity));
 
+/** Fades the guide's line now, if one shows, and waits until it has gone. */
+async function guideGone(t) {
+  await t.run(() => window.solarbloom.hud.guide.hide());
+  await t.page.waitForFunction(() => window.solarbloom.hud.guide.text === undefined, null, { timeout: 5_000 }).catch(() => {});
+}
+
 /** Bloombot facing a dead hedge the first goal hasn't opened yet. Returns the prompt's refusal and the game's own words. */
 async function atBarricade(t) {
   const gate = await t.run(() => {
@@ -313,6 +329,9 @@ async function atBarricade(t) {
     return undefined;
   });
   await t.page.waitForFunction(() => !!document.querySelector('#prompt .pr-why'), null, { timeout: 10_000 }).catch(() => {});
+  // the refusal on its own: a guide line left from before (each shows for 9 s, the first from the game's start) has had
+  // its moment; the next check puts one back on purpose
+  await guideGone(t);
   await laidOut(t);
   const why = await t.run(() => document.querySelector('#prompt .pr-why')?.textContent ?? '');
   return { why, gate };

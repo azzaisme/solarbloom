@@ -12,7 +12,7 @@
 //   SOFTWARE=1 npm run e2e -- ground     draw in software (no GPU)
 //   BASE=http://localhost:5173 npm run e2e -- ground   against a running dev server (no build)
 //
-// It builds once, serves once and opens one browser for the whole run. A topic's checks share one game: the topic's
+// It builds once and serves once for the whole run, and starts a fresh browser for each game. A topic's checks share one game: the topic's
 // `setup` runs once, then each check in turn (with --alone each check gets its own game and setup). A check passes when
 // it finishes without a failed `t.expect`, a thrown error or a page error, inside its time limit.
 // Results go to docs/review/e2e/last-run.json (for --failed) and shots to docs/review/e2e/<topic>/.
@@ -112,11 +112,10 @@ for (const mode of modes) {
   bases[mode] = `http://localhost:${port}`;
 }
 
-const browser = await launchBrowser();
 {
-  const p = await browser.newPage();
-  console.log(`drawing with ${await rendererOf(p)}`);
-  await p.close();
+  const b = await launchBrowser();
+  console.log(`drawing with ${await rendererOf(await b.newPage())}`);
+  await b.close();
 }
 
 // --- run ---------------------------------------------------------------------------------------------------------
@@ -142,6 +141,9 @@ async function runTopic(topic, list) {
 
 async function runBatch(topic, batch) {
   const viewport = (typeof batch[0].def === 'object' && batch[0].def.viewport) || topic.viewport || { width: 1280, height: 800 };
+  // A fresh browser for every game: one Chrome kept for the whole run held on to every game's textures and grew past
+  // 4 GB, enough to push the owner's PC into swapping (2 Dec 2026). Starting one takes about a second.
+  const browser = await launchBrowser();
   const context = await browser.newContext({ viewport, ...(topic.context ?? {}) });
   const page = await context.newPage();
   const errors = [];
@@ -173,6 +175,7 @@ async function runBatch(topic, batch) {
     }
   }
   await context.close();
+  await browser.close();
 }
 
 function report(c, ok, problems, ms) {
@@ -186,7 +189,6 @@ try {
   for (const c of chosen) byTopic.set(c.topic, [...(byTopic.get(c.topic) ?? []), c]);
   for (const [topic, list] of byTopic) await runTopic(topic, list);
 } finally {
-  await browser.close();
   for (const s of servers) s.httpServer.close();
 }
 

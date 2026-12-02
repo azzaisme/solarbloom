@@ -97,8 +97,13 @@ async function stress(t) {
   if (!t.state.stress) {
     t.state.stress = await t.run(async () => {
       const s = window.solarbloom.sfx;
+      const v = s.director.voices;
+      // the pool's own rule (src/audio/AudioMath.ts VoiceLimiter.admit): once it is full, only sounds of priority 4 and
+      // up (events, the cat, the interface, building, restoring) still start; the rest wait
+      const low = () => v.total - Object.entries(v.rules).reduce((a, [fam, r]) => a + (r.priority >= 4 ? v.count(fam) : 0), 0);
       s.landmark();
       let maxVoices = 0;
+      let maxLow = 0;
       let peak = -120;
       for (let i = 1; i <= 50; i++) {
         s.bloom(i);
@@ -107,6 +112,7 @@ async function stress(t) {
         await new Promise((r) => setTimeout(r, 40));
         const d = window.__audio();
         maxVoices = Math.max(maxVoices, d.voices);
+        maxLow = Math.max(maxLow, low());
         peak = Math.max(peak, d.out.peak);
       }
       s.chainEnd(50);
@@ -114,7 +120,7 @@ async function stress(t) {
         await new Promise((r) => setTimeout(r, 100));
         peak = Math.max(peak, window.__audio().out.peak);
       }
-      return { maxVoices, peak };
+      return { maxVoices, maxLow, pool: v.maxVoices, peak };
     });
     t.log('stress:', JSON.stringify(t.state.stress));
   }
@@ -241,9 +247,11 @@ export default {
         t.expect(w.back.snap.beds.wind > t.state.alive.snap.beds.wind, `wind ${t.state.alive.snap.beds.wind} -> ${w.back.snap.beds.wind}`);
       },
     },
-    'a 50-bloom chain stays within the voice pool': async (t) => {
+    // The pool is 24 voices for everyday sounds; a sound that matters more (a landmark's cue, a restore) may still
+    // start on a full pool by design (203504a0), so the old "never more than 24 in all" saw 25 at times.
+    'a 50-bloom chain keeps its everyday sounds within the voice pool': async (t) => {
       const s = await stress(t);
-      t.expect(s.maxVoices <= 24, `${s.maxVoices} voices`);
+      t.expect(s.maxLow <= s.pool, `${s.maxLow} everyday voices at once, over the pool of ${s.pool} (${s.maxVoices} in all)`);
     },
     'a 50-bloom chain over a landmark never clips': async (t) => {
       const s = await stress(t);

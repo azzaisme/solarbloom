@@ -2,27 +2,26 @@
 // picked at every screen size and zoom, on flat ground and on the Old City's terraces; real clicks and taps act on
 // what is under them (a tile, a machine, a drone), never on the HUD or on the animals. Plays without Bloombot
 // (cursor=1): this checks pointer picking itself.
-import { frames, resize } from '../lib/world.mjs';
+//
+// One topic per screen size, each on a game opened at that size, as the old script opened a page per size (a resized
+// page picked wrongly on the tablet and the phone): this file is the desktop's; picking-tablet.mjs and
+// picking-phone.mjs build theirs with `pickingTopic` below. The Old City's terraces are checked on the desktop only,
+// and the pinch-out to the overview on the phone only, as before.
+import { frames } from '../lib/world.mjs';
 
-const SIZES = [
-  { name: 'desktop', width: 1280, height: 800 },
-  { name: 'tablet', width: 820, height: 1180 },
-  { name: 'phone', width: 390, height: 844 },
-];
+export const SIZES = {
+  desktop: { name: 'desktop', width: 1280, height: 800 },
+  tablet: { name: 'tablet', width: 820, height: 1180 },
+  phone: { name: 'phone', width: 390, height: 844 },
+};
 const ZOOMS = [0.6, 1, 1.8];
 // points inside a tile (fractions of a tile): the corners as well as the centre
 const OFFSETS = [[0.5, 0.5], [0.15, 0.15], [0.85, 0.2], [0.2, 0.85], [0.85, 0.85]];
 
-/** Runs `fn(size)` at each screen size, then puts the desktop size back. */
+/** Runs `fn(size)` for the screen size this page was opened at. */
 async function atEachSize(t, fn) {
-  try {
-    for (const size of SIZES) {
-      await resize(t, size.width, size.height);
-      await fn(size);
-    }
-  } finally {
-    await resize(t, 1280, 800);
-  }
+  const { width } = t.page.viewportSize();
+  await fn(Object.values(SIZES).find((s) => s.width === width) ?? SIZES.desktop);
 }
 
 /**
@@ -186,13 +185,9 @@ const HOW = {
     }, p),
 };
 
-export default {
-  topic: 'picking',
-  about: 'The tile under the pointer is the one picked, and clicks and taps act on what is under them.',
-  areas: ['picking', 'input', 'camera', 'oldcity', 'drones'],
-  query: 'cursor=1',
-  checks: {
-    'picks the tile under the pointer at every size and zoom': {
+/** Every picking check; `pickingTopic` leaves out the ones that belong to one screen size only. */
+const CHECKS = {
+    'picks the tile under the pointer at every zoom': {
       timeout: 240_000,
       run: async (t) => {
         await atEachSize(t, async (size) => {
@@ -321,7 +316,7 @@ export default {
           clicked++;
           t.expect(after > before, `${size.name}: a real click on a songbird at ${bird.want} didn't nurture its tile (${before} → ${after})`);
         });
-        t.expect(clicked > 0, 'no songbird stood on a tile in view at any size');
+        t.expect(clicked > 0, 'no songbird stood on a tile in view');
         await t.run(() => (window.solarbloom.paused = false));
       },
     },
@@ -389,9 +384,8 @@ export default {
       await t.settle(1500); // the chunks rebuild and draw: any page error fails the check
     },
 
-    'a quick pinch-out on a phone snaps to the overview': async (t) => {
+    'a quick pinch-out snaps to the overview': async (t) => {
       try {
-        await resize(t, 390, 844);
         const zoom = await t.run(async () => {
           const g = window.solarbloom;
           g.camera.setZoom(1.2);
@@ -415,9 +409,25 @@ export default {
         });
         t.expect(zoom <= 0.25, `a quick pinch-out left the camera at zoom ${zoom.toFixed(2)} instead of the overview`);
       } finally {
-        await resize(t, 1280, 800);
         await frameThePark(t);
       }
     },
-  },
 };
+
+/** The Old City's terraces are checked on the desktop only, the pinch-out on the phone only. */
+const ONLY = { "picks the tile under the pointer on the Old City's terraces": 'desktop', 'a quick pinch-out snaps to the overview': 'phone' };
+
+/** The picking topic for one screen size (`desktop`, `tablet` or `phone`), on a game opened at that size. */
+export function pickingTopic(size) {
+  const { width, height } = SIZES[size];
+  return {
+    topic: size === 'desktop' ? 'picking' : `picking-${size}`,
+    about: `On a ${size} screen, the tile under the pointer is the one picked, and clicks and taps act on what is under them.`,
+    areas: ['picking', 'input', 'camera', 'drones', ...(size === 'desktop' ? ['oldcity'] : [])],
+    query: 'cursor=1',
+    viewport: { width, height },
+    checks: Object.fromEntries(Object.entries(CHECKS).filter(([name]) => !ONLY[name] || ONLY[name] === size)),
+  };
+}
+
+export default pickingTopic('desktop');

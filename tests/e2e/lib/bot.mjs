@@ -419,27 +419,39 @@ export function automationTopic(dev) {
             }
           }
         }, ids);
-        // game time runs in small steps until a courier is half way along the route; photo mode (E19.4.1) freezes the
-        // game there and frees the camera from bloombot
-        const flying = await t.run(() => {
-          const g = window.solarbloom;
-          for (let s = 0; s < 600; s += 0.05) {
-            g.sim.advance(0.05);
-            const d = g.sim.state.drones.find((x) => x.cargo?.length);
-            if (!d) continue;
-            const r = g.sim.automation.routes()[0];
-            const a = g.sim.machine(r.from), b = g.sim.machine(r.to);
-            const k = Math.hypot(d.px - (a.x + 0.5), d.pz - (a.z + 0.5)) / Math.hypot(b.x - a.x, b.z - a.z);
-            if (!(k > 0.3 && k < 0.75)) continue;
-            g.photo.hideBot = true;
-            g.photo.clean = true; // nothing but the picture: no controls bar
-            g.photo.enter();
-            g.photo.freeze = true;
-            return { id: d.id, px: d.px, pz: d.pz, cargo: d.cargo };
-          }
-          return undefined;
-        });
-        t.expect(!!flying?.id, 'no courier was caught half way from crate A to crate B in 10 minutes of game time');
+        // game time runs at once only until a courier sets off on the route (before it has loaded anything); the
+        // flight itself plays in frames, so the drone drawn on screen (which eases toward the game's drone each frame,
+        // and stands still while the game is frozen) is where the game's drone is, with its basket, when it is caught
+        await stepUntil(t, () => window.solarbloom.sim.state.drones.some((d) => d.route && !d.cargo?.length), undefined, { max: 600, chunk: 0.1 });
+        // caught half way, photo mode (E19.4.1) freezes the game there and frees the camera from bloombot
+        const flying = await t.page
+          .waitForFunction(
+            () => {
+              const g = window.solarbloom;
+              const d = g.sim.state.drones.find((x) => x.cargo?.length);
+              if (!d) return false;
+              const r = g.sim.automation.routes()[0];
+              const a = g.sim.machine(r.from), b = g.sim.machine(r.to);
+              const k = Math.hypot(d.px - (a.x + 0.5), d.pz - (a.z + 0.5)) / Math.hypot(b.x - a.x, b.z - a.z);
+              if (!(k > 0.3 && k < 0.75)) return false;
+              // the drawn drone has caught up with it (it eases after the game's drone)
+              const p = g.drones.views.get(d.id)?.root.getPosition();
+              const w = g.sim.drones.worldOf(d);
+              if (!p || Math.hypot(p.x - w[0], p.z - w[2]) > 0.6) return false;
+              g.photo.hideBot = true;
+              g.photo.clean = true; // nothing but the picture: no controls bar
+              g.photo.enter();
+              g.photo.freeze = true;
+              return { id: d.id, px: d.px, pz: d.pz, cargo: d.cargo };
+            },
+            null,
+            { timeout: 90_000, polling: 'raf' },
+          )
+          .then((h) => h.jsonValue())
+          .catch(() => undefined);
+        t.expect(!!flying?.id, 'no courier was caught half way from crate A to crate B');
+        // a frame or two so the drawn drone shows its basket (the drones' views update every frame, frozen or not)
+        if (flying?.id) await until(t, (id) => !!window.solarbloom.drones.views.get(id)?.basket?.root.enabled, flying.id, 3_000);
         try {
           if (flying?.id) {
             // close on the courier: a short boom straight at it (no lead, no shoulder), a little above, drone and basket big

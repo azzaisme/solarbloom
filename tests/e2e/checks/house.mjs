@@ -60,8 +60,7 @@ const closePanels = async (t) => {
 /** Grows to `level` (from the one below), then in by the door: the room's size and its furniture. */
 const grownRoom = (level) => async (t) => {
   await atLevel(t, level - 1, { inside: false });
-  await t.run(() => window.solarbloom.sim.house.giveAll());
-  await t.page.waitForFunction((l) => window.solarbloom.sim.house.level === l, level, { timeout: 30_000 });
+  await growTo(t.page, level, { inside: false }); // the real delivery, Bloombot at the door in reach of the chests
   await houseShot(t, `house-${level}-${HOUSE_NAMES[level]}`);
   if (level === 3) await gardenShot(t, 'house-3-garden');
   await goIn(t.page);
@@ -131,14 +130,15 @@ export default {
       await closePanels(t);
     },
     "the Shed's toast names the key to go inside": async (t) => {
-      // the toast of the mend just made (or of one made here, on a fresh garden)
-      if ((await levelOf(t.page)) === 0) await t.run(() => window.solarbloom.sim.house.giveAll());
-      else if (!(await toastLog(t.page)).some((x) => /house is a shed now/i.test(x))) {
-        await restart(t);
-        await t.run(() => window.solarbloom.sim.house.giveAll());
-      }
-      const t1 = await toastLike(t.page, /house is a shed now/i);
-      t.expect(/house is a shed now/i.test(t1) && /press [A-Z]/i.test(t1) && !/[{}]/.test(t1), `the toast: "${t1.slice(0, 150)}"`);
+      // the toast of the mend just made (or of one made here, on a fresh garden). The delivery is made the way growTo
+      // makes it, Bloombot at the door: "Give all" takes from the chests only when Bloombot is in reach of them, so a
+      // bare giveAll from where a fresh garden starts hands nothing in, and the house never grows
+      const shed = /house is a shed now/i;
+      if ((await levelOf(t.page)) > 0 && !(await toastLog(t.page)).some((x) => shed.test(x))) await restart(t);
+      if ((await levelOf(t.page)) === 0) await growTo(t.page, 1, { inside: false });
+      const t1 = await toastLike(t.page, shed);
+      const seen = t1 ? '' : ` (level ${await levelOf(t.page)}; toasts recorded: ${(await toastLog(t.page)).map((x) => `"${x.slice(0, 60)}"`).join(' | ') || 'none'})`;
+      t.expect(shed.test(t1) && /press [A-Z]/i.test(t1) && !/[{}]/.test(t1), `the toast: "${t1.slice(0, 150)}"${seen}`);
       await houseShot(t, 'house-1-shed');
     },
     'the Shed\'s door offers "Go inside the shed"': async (t) => {

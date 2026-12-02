@@ -100,6 +100,8 @@ async function behind(t, kind) {
     const hid = await t.run((p) => {
       const s = window.solarbloom.sim;
       if (s.state.cat.active?.anchorId !== p.anchor) {
+        // the cat hiding before goes, with its drawn view (a view left behind would still be drawn and picked)
+        if (s.state.cat.active) window.solarbloom.cat.hide(s.state.cat.active.id, false);
         s.state.cat.active = undefined;
         s.cat.spawn(p.anchor);
       }

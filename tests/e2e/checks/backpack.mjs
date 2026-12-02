@@ -4,6 +4,7 @@
 // contrast: backpack-contrast.)
 import { createRequire } from 'node:module';
 import { reachPiece } from '../lib/start-game.mjs';
+import { PAD, frames, greenPark, lookingDown, padButton, standHome, stillOn, stopBuilding } from '../lib/build.mjs';
 import { BTN, closeAll, moveTo, padPress, usePad } from '../lib/ui.mjs';
 
 const require = createRequire(import.meta.url);
@@ -14,22 +15,74 @@ const go = (page, dev) => (dev === 'pad' ? padPress(page, BTN.A) : page.keyboard
 const nextTab = (page, dev) => (dev === 'pad' ? padPress(page, BTN.RB) : page.keyboard.press('KeyE'));
 const back = (page, dev) => (dev === 'pad' ? padPress(page, BTN.B) : page.keyboard.press('Escape'));
 /**
- * Places what is in hand at the square in front of bloombot, as a player without a mouse does (the build view's own
- * checks do the same): no pointer over the page, the camera settled into the view from above, then Place (Space / A)
- * held a few frames and let go.
+ * Ready to build: the backpack's materials (seedBackpack), and Bloombot on build-view's patch of green park lawn
+ * (tests/e2e/lib/build.mjs greenPark), facing +x. A fresh game's ground by the fountain is still dead, and machines and
+ * decorations go only on green ground (BuildSystem.footprintProblem: "Needs green or mossy ground"): the old script
+ * built beside the fountain and placed nothing there.
  */
-async function act(page, dev) {
-  await page.evaluate(() => {
+async function readyToBuild(t) {
+  await seedBackpack(t);
+  if (!t.state.home) await greenPark(t);
+  else await standHome(t);
+}
+
+/**
+ * Places what is in hand on the square in front of Bloombot, as a player without a mouse does (as build-view's "keys
+ * alone" checks do): no pointer over the page, the camera settled into the view from above, then Place (Space / A)
+ * held over a few frames and let go.
+ */
+async function act(t, dev, type) {
+  await t.run(() => {
     const g = window.solarbloom;
     g.pointer.inside = false;
     g.pointerAt = 0;
   });
-  await page.waitForTimeout(600); // the camera lifts to look down
-  if (dev === 'pad') return padPress(page, BTN.A, 4);
-  await page.keyboard.down('Space');
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-  await page.keyboard.up('Space');
+  await lookingDown(t);
+  const h = t.state.home;
+  await stillOn(t, h.x + 3, h.z + 1);
+  // Game.botAct does nothing while Bloombot is still in the assemble clip of the last build (the Solar Panel check
+  // just before this one plays it, and the clock behind it stops while the build menu pauses the game), nor while
+  // the game is paused or a modal is up: a press then is lost, so wait for Bloombot to be free first
+  await t.page
+    .waitForFunction(() => {
+      const g = window.solarbloom;
+      return !g.paused && !g.hud.modalOpen && g.bot.visuals.busy !== 'assemble';
+    }, null, { timeout: 10_000 })
+    .catch(() => {});
+  const why = await aimWhy(t, type);
+  if (dev === 'pad') await padButton(t, PAD.A, true);
+  else await t.page.keyboard.down('Space');
+  // a decoration of one square drags as a run (Game.beginDrag): it is placed when Place is let go, not when pressed
+  const held = await t.run(() => !!window.solarbloom.drag);
+  await frames(t, 3);
+  if (dev === 'pad') await padButton(t, PAD.A, false);
+  else await t.page.keyboard.up('Space');
+  await frames(t, 2);
+  const after = await t.run(() => {
+    const g = window.solarbloom;
+    const fail = document.querySelector('#fail');
+    return {
+      said: fail && fail.style.display !== 'none' ? fail.innerText.trim() : '',
+      tool: g.hud.currentTool,
+      paused: g.paused,
+      busy: g.bot.visuals.busy ?? 'nothing',
+      drag: !!g.drag,
+    };
+  });
+  return `${why}; Place held as a run: ${held}; then in hand ${after.tool}, paused ${after.paused}, Bloombot busy with ${after.busy}, a run still held ${after.drag}${after.said ? `; the game said "${after.said}"` : ''}`;
 }
+/** Where the build aim is, and (for a machine) what the game says about building there: for a failure's message. */
+const aimWhy = (t, type) =>
+  t.run((type) => {
+    const g = window.solarbloom;
+    const tile = g.buildAim().p?.tile;
+    if (!tile) return 'no square aimed at';
+    const c = type ? g.sim.build.check(type, tile.roofId, tile.x, tile.z) : undefined;
+    // for a decoration, what its hologram's tip says is wrong there (Game.previewDecor), if anything
+    const tip = document.querySelector('#tip');
+    const bad = !type && tip && tip.style.display !== 'none' ? tip.querySelector('.bad')?.textContent?.trim() : '';
+    return `aimed at ${tile.x},${tile.z} (${tile.ground})${c && !c.ok ? `: ${c.reason}` : ''}${bad ? `: ${bad}` : ''}`;
+  }, type);
 const openBuild = (page, dev) => (dev === 'pad' ? padPress(page, BTN.Y) : page.keyboard.press('KeyQ'));
 
 /**
@@ -75,13 +128,23 @@ const selectedTab = (t) => t.run(() => document.querySelector('#bpScreen [role=t
 async function openBackpack(t, dev) {
   await seedBackpack(t);
   if (dev === 'pad') {
-    await padPress(t.page, BTN.UP);
-    if (!(await t.page.waitForSelector('#bpScreen.open', { timeout: 2000 }).then(() => true, () => false))) {
-      t.log('the first d-pad up after the keyboard did not open the backpack; pressing again');
-      await padPress(t.page, BTN.UP);
-    }
+    // held over two of the game's own frames (it reads the pad once a frame: BotController.readPad acts on the press
+    // as it goes down, the keyboard before it or not)
+    await padButton(t, PAD.up, true);
+    await padButton(t, PAD.up, false);
   } else await t.page.keyboard.press('Tab');
-  await t.page.waitForSelector('#bpScreen.open', { timeout: 10_000 });
+  if (!(await t.page.waitForSelector('#bpScreen.open', { timeout: 5000 }).then(() => true, () => false))) {
+    // what took the press instead: an open panel the pad's focus ring works (PadFocus), a modal, the device, the tool
+    const why = await t.run(() => {
+      const g = window.solarbloom;
+      const panel = ['#settings.open', '#bpScreen.open', '#craftScreen.open', '#crateScreen.open', '#menu.open', '#ocPanel.open', '#catPanel:not([hidden])', '#plotPicker.open', '#buildMenu.open', '#inspect.open'].filter((s) => {
+        const e = document.querySelector(s);
+        return e && !e.hidden && e.getClientRects().length > 0;
+      });
+      return JSON.stringify({ panels: panel, focus: document.activeElement?.id || document.activeElement?.tagName, device: g.bot.lastInput, tool: g.hud.currentTool, paused: g.pause.list?.(), dialog: !!document.querySelector('[role=alertdialog]') });
+    });
+    t.fail(`${dev === 'pad' ? 'd-pad up' : 'Tab'} did not open the backpack: ${why}`);
+  }
   // it opens on the tab used last: each check starts from Items, as a fresh game does
   await toTab(t, dev, 'Items');
 }
@@ -163,18 +226,36 @@ function checksFor(dev) {
       t.expect(!small.length, `smaller text: ${small.slice(0, 4).join(', ')}`);
       await closeAll(t.page);
     },
-    [`${D}: closing the backpack resumes the game, and the objective shows the pinned request`]: async (t) => {
+    // #605 (68bb68c4): the goal is the fountain's step, and the pinned request is the step under it (#objNext,
+    // ObjectiveCard nextStep). Since b8e9d169, once Bloombot can prune and no hedge is pruned through yet, the hedge is
+    // the whole card ("the step after can wait"), so this check takes Prune away while it looks (and gives it back).
+    [`${D}: closing the backpack resumes the game, and the step under the goal is the pinned request`]: async (t) => {
       await openBackpack(t, dev);
       await pinTide(t, dev);
-      await back(t.page, dev);
-      await t.page.waitForFunction(() => !document.querySelector('#bpScreen.open'));
-      const after = await t.run(() => ({ paused: window.solarbloom.paused, obj: document.querySelector('#objTitle').innerText }));
-      t.expect(!after.paused, 'the game is still paused');
-      t.expect(/Tide/.test(after.obj), `the objective shows "${after.obj.replace(/\s+/g, ' ')}"`);
+      const hadPrune = await t.run(() => {
+        const a = window.solarbloom.sim.state.salvage.abilities;
+        const had = a.includes('prune');
+        if (had) a.splice(a.indexOf('prune'), 1);
+        return had;
+      });
+      try {
+        await back(t.page, dev);
+        await t.page.waitForFunction(() => !document.querySelector('#bpScreen.open'));
+        const paused = await t.run(() => window.solarbloom.paused);
+        t.expect(!paused, 'the game is still paused');
+        // Tide's request in the Keeper's own words (the step names the request, not the Keeper); the card asks again
+        // twice a second
+        const want = await t.run(() => window.solarbloom.sim.keepers.requests().find((r) => r.id === 'tide')?.text ?? '');
+        const shown = await t.page.waitForFunction((want) => !!want && (document.querySelector('#objNext')?.textContent ?? '').includes(want), want, { timeout: 5000 }).then(() => true, () => false);
+        const obj = await t.run(() => ({ title: document.querySelector('#objTitle')?.innerText ?? '', next: document.querySelector('#objNext')?.textContent ?? '' }));
+        t.expect(shown, `under the goal "${obj.title.replace(/\s+/g, ' ')}" the step says "${obj.next.replace(/\s+/g, ' ')}", not Tide's request "${want}"`);
+      } finally {
+        if (hadPrune) await t.run(() => window.solarbloom.sim.state.salvage.abilities.push('prune'));
+      }
     },
     [`${D}: a Solar Panel is built from the build menu`]: async (t) => {
       const { page } = t;
-      await seedBackpack(t);
+      await readyToBuild(t);
       await openBuild(page, dev);
       await page.waitForSelector('#buildMenu.open');
       // the Solar Panel is under Power: RB / E to Power, A / Enter steps into it
@@ -183,7 +264,7 @@ function checksFor(dev) {
       await go(page, dev);
       await page.waitForFunction(() => window.solarbloom.hud.currentTool === 'solar' && !document.querySelector('#buildMenu.open'), null, { timeout: 10_000 });
       const before = await t.run(() => window.solarbloom.sim.state.machines.filter((m) => m.type === 'solar' && !m.starter).map((m) => m.id));
-      await act(page, dev);
+      const why = await act(t, dev, 'solar');
       await t.settle(400);
       const built = await t.run((before) => {
         const s = window.solarbloom.sim;
@@ -192,13 +273,12 @@ function checksFor(dev) {
         for (const m of fresh) s.build.remove(m.id); // put the spot back for the next check
         return { n: fresh.length, scrap };
       }, before);
-      t.expect(built.n === 1, `${built.n} Solar Panels were built (${built.scrap} Scrap left)`);
-      await closeAll(page);
+      t.expect(built.n === 1, `${built.n} Solar Panels were built (${built.scrap} Scrap left; ${why})`);
+      await stopBuilding(t);
     },
     [`${D}: a decoration is placed from the build menu`]: async (t) => {
       const { page } = t;
-      await seedBackpack(t);
-      await t.run(() => (window.solarbloom.bot.pose.facing = Math.PI / 2));
+      await readyToBuild(t);
       await openBuild(page, dev);
       await page.waitForSelector('#buildMenu.open');
       // B / Esc back to the kinds, RB / E to Decorations, A / Enter into its groups, then onto All and in
@@ -217,7 +297,7 @@ function checksFor(dev) {
       await go(page, dev);
       await page.waitForFunction(() => window.solarbloom.hud.currentTool.startsWith('decor:'), null, { timeout: 10_000 });
       const d0 = await t.run(() => Object.keys(window.solarbloom.sim.state.cozy?.decor ?? {}));
-      await act(page, dev);
+      const why = await act(t, dev);
       await t.settle(400);
       const placed = await t.run((d0) => {
         const g = window.solarbloom;
@@ -228,8 +308,8 @@ function checksFor(dev) {
         }
         return fresh.length;
       }, d0);
-      t.expect(placed === 1, `${placed} decorations were placed`);
-      await closeAll(page);
+      t.expect(placed === 1, `${placed} decorations were placed (${why})`);
+      await stopBuilding(t);
     },
     [`${D}: the build menu passes axe-core on Machines and Decorations`]: async (t) => {
       const { page } = t;

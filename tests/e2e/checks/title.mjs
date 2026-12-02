@@ -17,7 +17,7 @@ export function titleTopic(dev) {
   const checks = {
     'the splash shows the logo, with no world behind it': (t) => t.expect(t.state.splash, 'the splash or its logo is missing, or a world exists behind it'),
     'the splash is gone once the title shows': (t) => t.expect(t.state.splashGone, 'the splash is still up with the title'),
-    "the title holds the Deck preset's 30 frames a second": (t) => t.expect(t.state.fps >= 30, `the title ran at ${t.state.fps.toFixed(0)} frames a second`),
+    "the title holds the Deck preset's 30 frames a second": (t) => t.expect(t.state.fps >= 30, `the title ran at ${t.state.fps.toFixed(0)} frames a second (${t.state.fpsWhy})`),
     'the title menu is Play and Settings': (t) => t.expect(t.state.menuOk, `the menu is ${t.state.menuIds}`),
     'the title panel covers the left third': (t) => t.expect(t.state.leftThird, 'the panel is not the left third of the screen'),
     [`${pad ? 'the d-pad' : 'the arrow keys'} reach Play and slot 1`]: (t) => {
@@ -139,8 +139,15 @@ export function titleTopic(dev) {
       if (!pad) await t.shot('splash', { still: false });
       await page.waitForSelector('#tPress', { timeout: 6000 });
       s.splashGone = await t.run(() => !document.querySelector('#splash:not(.gone)'));
-      // the title keeps its frame rate (it draws no 3D)
-      s.fps = await t.run(() => new Promise((r) => { let n = 0; const t0 = performance.now(); (function f() { n++; performance.now() - t0 < 2000 ? requestAnimationFrame(f) : r(n / 2); })(); }));
+      // the title keeps its frame rate (it draws no 3D). Measured with the tab in front and showing, once the splash's
+      // fade is over. A combined run once measured 1 a second here for the pad: the most likely cause is Chromium
+      // treating the page as in the background (it then gives about one animation frame a second); the keyboard's run
+      // takes a screenshot just before, the pad's took none. The failure message says how the page stood.
+      await page.bringToFront();
+      await t.settle(300);
+      const m = await t.run(() => new Promise((r) => { let n = 0; const t0 = performance.now(); (function f() { n++; performance.now() - t0 < 2000 ? requestAnimationFrame(f) : r({ fps: n / 2, seen: document.visibilityState, focus: document.hasFocus() }); })(); }));
+      s.fps = m.fps;
+      s.fpsWhy = `the page was ${m.seen}${m.focus ? ', focused' : ', not focused'}`;
       if (!pad) await t.shot('title-press');
       // "Press any button", then a new game on slot 1
       await anyButton(page);

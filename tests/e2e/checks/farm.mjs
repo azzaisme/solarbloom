@@ -5,8 +5,11 @@
 // days quickly. Converted from the old farm.e2e.mjs.
 import { closePanel, days, daysUntil, face, frames, game, morning, panel, panelFor, pressE, prompt, promptFor } from '../lib/garden.mjs';
 
-/** Saltwind's rock pool beside Tide (`ponds` in data/oldcity; tests/farm-extras checks every Keeper's). */
-const POOL = { x: 7, z: 16, w: 2, d: 3 };
+/**
+ * Saltwind's rock pool beside Tide (10, 19): Saltwind's `ponds` in src/data/oldcity.ts (tests/farm-extras checks every
+ * Keeper's). #763 moved it just east of Tide, off the foot of the park's beach steps (it was at x 7–8, z 16–18).
+ */
+const POOL = { x: 12, z: 18, w: 2, d: 3 };
 
 export default {
   topic: 'farm',
@@ -272,7 +275,7 @@ export default {
 
     // ── E23.5.4: hives, fruit, mushrooms, homes ──
     'bees settle by the flowers and the hive offers its honey': async (t) => {
-      const hive = placedOne(t, 'beehive');
+      const hive = await flowersRoundHive(t);
       await daysUntil(t, (g, s, id) => (s.farmExtras.st(id).ready ?? 0) >= 1, hive.id, { max: 8, step: 0.5 });
       await face(t, hive.x, hive.z);
       const text = await promptFor(t, /Harvest the Beehive/);
@@ -281,7 +284,7 @@ export default {
       await t.shot('beehive');
     },
     'takes honey from the hive panel': async (t) => {
-      const hive = placedOne(t, 'beehive');
+      const hive = await flowersRoundHive(t);
       await daysUntil(t, (g, s, id) => (s.farmExtras.st(id).ready ?? 0) >= 1, hive.id, { max: 8, step: 0.5 });
       const before = await game(t, (g, s) => s.inventory.count('honey') + s.inventory.stored('honey'));
       await face(t, hive.x, hive.z);
@@ -297,9 +300,11 @@ export default {
     'the fruit tree comes into ripe fruit': async (t) => {
       const tree = placedOne(t, 'orchard');
       await daysUntil(t, (g, s, id) => s.farmExtras.fruitReady(s.machine(id)), tree.id, { max: 8, step: 0.5 });
-      await face(t, tree.x, tree.z);
-      const text = await promptFor(t, /Pick the ripe fruit|Pick the ripe/);
-      t.expect(/Pick the ripe/.test(text), `the prompt reads "${text}"`);
+      const stood = await face(t, tree.x, tree.z);
+      // #785: the prompt names the tree's own kind of fruit ("Pick the ripe apples"), no longer "the ripe fruit"
+      const text = await promptFor(t, /Pick the ripe/);
+      const ripe = await game(t, (g, s, id) => s.farmExtras.fruitReady(s.machine(id)), tree.id);
+      t.expect(/Pick the ripe/.test(text), `the prompt reads "${text}" (ripe ${ripe}, Bloombot stood facing it: ${stood})`);
       await t.shot('fruit-tree');
     },
     'a mushroom log takes compost from its panel': async (t) => {
@@ -308,14 +313,15 @@ export default {
         s.inventory.add('compost', 6);
         if (s.state.salvage.extras) delete s.state.salvage.extras[id]; // a spent log again
       }, log.id);
-      await face(t, log.x, log.z);
+      const stood = await face(t, log.x, log.z);
       await pressE(t);
-      await panelFor(t, /log/i);
+      const text = await panelFor(t, /Feed it Compost/i);
       await t.page.locator('#ocPanel button[data-act=inoculate]').click({ timeout: 5_000 }).catch(() => {});
       await frames(t, 3);
       await closePanel(t);
       const flushes = await game(t, (g, s, id) => s.farmExtras.st(id).flushes ?? 0, log.id);
-      t.expect(flushes > 0, `the log has ${flushes} crops of mushrooms to come`);
+      const compost = await game(t, (g, s) => s.inventory.available('compost'));
+      t.expect(flushes > 0, `the log has ${flushes} crops of mushrooms to come (Bloombot stood facing it: ${stood}; ${compost} Compost; the panel read "${text.slice(0, 100)}")`);
       await game(t, (g, s) => void s.weather.forceForTest('fog', 1e9));
       await days(t, 0.6);
       await t.shot('mushroom-log');
@@ -397,6 +403,31 @@ function placedOne(t, type) {
   const m = t.state.placed[type]?.[0];
   if (!m) t.fail(`the farm has no ${type}`);
   return m;
+}
+
+/**
+ * The farm's hive, with flowering ground round it for the bees (at least BEEHIVE.minFlowers flowering tiles in its
+ * reach of 3). The patch round Bloombot's start is mostly built over near the hive (a machine on every other square), and
+ * the squares between that the patch left out (piles near, another level) are dead ground, so they are greened here.
+ */
+async function flowersRoundHive(t) {
+  const hive = placedOne(t, 'beehive');
+  await game(
+    t,
+    (g, s, id) => {
+      const m = s.machine(id);
+      for (let dx = -3; dx <= 3; dx++)
+        for (let dz = -3; dz <= 3; dz++) {
+          const u = s.grid.get('g', m.x + dx, m.z + dz);
+          if (!u || u.blocked || u.occupantId || u.feature === 'water') continue;
+          s.restoration.complete(u, 'pulse');
+          u.bloom = Math.max(2, u.bloom);
+          s.grid.touch(u);
+        }
+    },
+    hive.id,
+  );
+  return hive;
 }
 
 /** What the hive's bees see: whether they have settled, the flowers in reach, the honey, and the ground round it. */

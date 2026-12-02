@@ -17,6 +17,7 @@ import {
   turn,
   unplugPad,
   walk,
+  wallScreen,
 } from "../lib/walls.mjs";
 
 export default {
@@ -323,38 +324,114 @@ export default {
     "aimed at a thirteenth spot, the prompt says why and a click hangs nothing":
       async (t) => {
         await mouseFrame(t);
-        await fillFrames(t);
+        // A stretch of wall in sight kept empty, low and high, for the thirteenth frame (so the pointer can't land on a
+        // frame hung there already). It is chosen before the walls fill: the fill hangs low spots first, row by row,
+        // and with the earlier checks' frames it takes every low spot on the back wall and the west wall's near end.
+        // The stretch must take a frame now, so once twelve hang only the limit stops one there; and it must hold
+        // only fill frames or nothing (taking those down later leaves the earlier checks' frames as they were).
+        const free = await t.run(() => {
+          const c = window.solarbloom.cozy;
+          const spots = [3, 5, 2, 6, 1, 4]
+            .map((x) => [x, 0, "n"])
+            .concat([4, 3, 5, 2].map((z) => [0, z, "w"]));
+          for (const [x, z, side] of spots) {
+            const s = (high) => ({ roofId: "house", x, z, side, high });
+            const here = c
+              .wallPieces()
+              .filter((p) => p.x === x && p.z === z && p.side === side);
+            if (here.some((p) => !String(p.photo ?? "").startsWith("fill-")))
+              continue;
+            for (const p of here) c.takeDown(p.key);
+            if (c.canHang("photoframe", s(true)) === undefined)
+              return [x, z, side];
+          }
+          return null;
+        });
+        if (!free)
+          t.fail(
+            "no stretch of wall in sight to keep free for a thirteenth frame",
+          );
+        const filled = await fillFrames(t, free);
         try {
+          if (filled.frames !== 12)
+            t.fail(`only ${filled.frames} photo frames hang`);
+          const why = await t.run(
+            ([x, z, side]) =>
+              window.solarbloom.cozy.canHang("photoframe", {
+                roofId: "house",
+                x,
+                z,
+                side,
+                high: true,
+              }),
+            free,
+          );
+          if (!/12 photo frames/.test(why ?? ""))
+            t.fail(
+              `the spot kept free at ${free.join(",")} is refused for another reason: "${why}"`,
+            );
+          const onKept = await t.run(
+            ([x, z, side]) =>
+              window.solarbloom.cozy
+                .wallPieces()
+                .filter((p) => p.x === x && p.z === z && p.side === side)
+                .map((p) => `${p.kind} ${p.high ? "high" : "low"}`),
+            free,
+          );
+          if (onKept.length)
+            t.fail(
+              `the stretch kept free at ${free.join(",")} holds ${onKept.join(", ")}`,
+            );
           await standInMiddle(t);
-          // a stretch of wall in sight with nothing on it, low or high, where only the limit stops another frame (so
-          // the pointer can't land on a frame hung there already)
-          const free = await t.run(() => {
-            const c = window.solarbloom.cozy;
-            const spots = [3, 4, 5, 2, 6, 1]
-              .map((x) => [x, 0, "n"])
-              .concat([4, 3, 5, 2].map((z) => [0, z, "w"]));
-            for (const [x, z, side] of spots) {
-              const s = (high) => ({ roofId: "house", x, z, side, high });
-              if (c.wallAt(s(false)) || c.wallAt(s(true))) continue;
-              if (
-                /12 photo frames/.test(c.canHang("photoframe", s(true)) ?? "")
-              )
-                return [x, z, side];
-            }
-            return null;
-          });
-          if (!free) t.fail("no spot for a thirteenth frame");
-          await pointAtWall(t, free[0], free[1], free[2], 1.85);
+          // The pointer was last on the frame at 4,0 (hung with the mouse), and the tooltip floats beside it, over the
+          // back wall's high spots. Sliding the mouse from there, the move lands on the tooltip, not the game, and
+          // the game's pointer stays on that frame ("pick it up and move it"). So the mouse goes out to the edge of
+          // the view first (the tooltip follows it there), then jumps straight onto the kept stretch's high spot.
+          const s = await wallScreen(t, free[0], free[1], free[2], 1.85);
+          await t.page.mouse.move(5, 400);
+          await t.settle(300);
+          await t.page.mouse.move(s.x, s.y);
+          await t.page.mouse.move(s.x + 1, s.y);
+          await t.settle(500);
           const said = await tip(t);
+          const seen = await t.run(
+            ([x, y]) => {
+              const g = window.solarbloom;
+              const a = g.wallAim()?.slot;
+              const under = document.elementFromPoint(x, y);
+              return {
+                aimed: a
+                  ? `${a.x},${a.z} ${a.side} ${a.high ? "high" : "low"}`
+                  : null,
+                pointer: [Math.round(g.pointer.x), Math.round(g.pointer.y)],
+                under: under
+                  ? `${under.tagName.toLowerCase()}${under.id ? "#" + under.id : ""}`
+                  : null,
+                there: g.cozy
+                  .wallPieces()
+                  .filter(
+                    (p) =>
+                      `${p.x},${p.z} ${p.side}` ===
+                      `${a?.x},${a?.z} ${a?.side}`,
+                  )
+                  .map(
+                    (p) =>
+                      `${p.kind} ${p.high ? "high" : "low"} ${p.photo ?? ""}`,
+                  ),
+              };
+            },
+            [s.x, s.y],
+          );
+          const log = `kept ${free.join(",")} high, on screen at ${Math.round(s.x)},${Math.round(s.y)}; the pointer at ${seen.pointer}, over ${seen.under}; aimed at ${seen.aimed}, which holds ${JSON.stringify(seen.there)}`;
           t.expect(
             /12 photo frames hang already: take one down first/.test(said),
-            `aimed at a thirteenth spot the tip says "${said}"`,
+            `aimed at a thirteenth spot the tip says "${said}" (${log})`,
           );
           await click(t);
           t.expect(
             !(await pickerOn(t)) &&
               (await t.run(() => window.solarbloom.cozy.photoFrames())) === 12,
-            "a click opened the picker or hung a frame",
+            `a click opened the picker or hung a frame (${log})`,
           );
           await t.shot("5-thirteenth-refused");
         } finally {
@@ -643,9 +720,12 @@ async function faceFreeWall(t) {
   return "";
 }
 
-/** Photo frames hung round the walls, with the first frame's photo, until twelve hang; how many, and the save's size. */
-const fillFrames = (t) =>
-  t.run(() => {
+/**
+ * Photo frames hung round the walls, with the first frame's photo, until twelve hang; how many, and the save's size.
+ * `avoid` ([x, z, side]) is a stretch of wall left empty, low and high.
+ */
+const fillFrames = (t, avoid = null) =>
+  t.run((avoid) => {
     const g = window.solarbloom;
     const c = g.cozy;
     const R = g.sim.house.room();
@@ -656,6 +736,8 @@ const fillFrames = (t) =>
         for (let x = 0; x < R; x++)
           for (const side of ["n", "e", "w"]) {
             if (c.photoFrames() >= 12) break;
+            if (avoid && x === avoid[0] && z === avoid[1] && side === avoid[2])
+              continue;
             if (
               c.hang(
                 "photoframe",
@@ -669,7 +751,7 @@ const fillFrames = (t) =>
       frames: c.photoFrames(),
       save: g.saver.serialize(g.sim.state).length,
     };
-  });
+  }, avoid);
 
 /** Takes down the frames fillFrames hung. */
 const takeDownFill = (t) =>

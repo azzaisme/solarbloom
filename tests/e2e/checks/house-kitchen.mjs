@@ -184,6 +184,10 @@ export default {
       await meals(t);
       const pylon = await t.run(() => {
         const g = window.solarbloom;
+        // the salad the only meal carried (a Keeper takes the first thing it loves that Bloombot carries, and a soup
+        // comes before a salad: as in play, where the soup was eaten first)
+        const soups = g.sim.inventory.count('soup');
+        if (soups) g.sim.inventory.take('soup', soups);
         g.sim.state.salvage.keepers.pylon = { step: 'settled' };
         g.sim.gates.open('g-mastRow', true);
         g.sim.areas.clear('mastRow', true); // its fog lifted, so Pylon and Bloombot are in sight for the shot
