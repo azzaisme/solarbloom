@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { gameUrl, waitForGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
 const out = process.env.SHOTS_DIR ?? 'docs/review/market-guidance';
 const port = Number(process.env.ART_PORT ?? 4212);
@@ -13,9 +14,7 @@ const server = await preview({
   build: { outDir: process.env.ART_BUILD ?? 'dist' },
   preview: { port, strictPort: true }, logLevel: 'silent',
 });
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM, args: [
-  '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
-] });
+const browser = await launchBrowser({ executablePath: process.env.CHROMIUM });
 try {
   const page = await browser.newPage({ viewport: { width: 1120, height: 700 } });
   const errors = [];

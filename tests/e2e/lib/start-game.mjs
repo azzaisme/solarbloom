@@ -38,7 +38,12 @@ const LOAD_MS = Number(process.env.E2E_TIMEOUT) || 240_000;
 
 /** Waits until the game is built and the loading screen has faded. */
 export async function waitForGame(page, timeout = LOAD_MS) {
-  await page.waitForFunction(() => window.solarbloom?.bot && document.querySelector('#loading')?.classList.contains('gone'), null, { timeout });
+  // `cursor=1` plays without Bloombot (src/app/Game.ts botMode), so there is no bot to wait for then
+  await page.waitForFunction(
+    () => (window.solarbloom?.bot || (window.solarbloom && new URLSearchParams(location.search).get('cursor') === '1')) && document.querySelector('#loading')?.classList.contains('gone'),
+    null,
+    { timeout },
+  );
 }
 
 /**

@@ -1,11 +1,9 @@
 // The park from dilapidated to lush (City 05.2): one screenshot per stage (0, 25, 50, 75%, fountain awake) into docs/review/.
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review';
 const server = await preview({ preview: { port: 4193, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
 await page.goto('http://localhost:4193/?slot=1');
 await page.evaluate(() => localStorage.clear());

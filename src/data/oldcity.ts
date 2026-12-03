@@ -321,11 +321,12 @@ export const REGIONS: RegionDef[] = [
     // the first pile: right in front of bloombot as it steps off the jetty
     piles: [
       P('sw-s1', 8, 44, 'scrap', 'small', 'crate'),
-      P('sw-t1', -15, 44, 'timber', 'large', 'salvage-driftwood'),
-      P('sw-t2', 3, 44, 'timber', 'large', 'salvage-driftwood'),
+      // sw-t1, sw-t2 and sw-t5 sit a row up from z 44, which the shallows cover since the E28 shoreline (2 Dec 2026)
+      P('sw-t1', -16, 43, 'timber', 'large', 'salvage-driftwood'),
+      P('sw-t2', 3, 43, 'timber', 'large', 'salvage-driftwood'),
       P('sw-t3', -15, 29, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t4', -15, 16, 'timber', 'medium', 'salvage-driftwood'),
-      P('sw-t5', 14, 44, 'timber', 'medium', 'salvage-driftwood'),
+      P('sw-t5', 13, 43, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t6', 1, 34, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t7', -5, 24, 'timber', 'small', 'salvage-driftwood'),
       P('sw-t8', 14, 34, 'timber', 'small', 'salvage-driftwood'),

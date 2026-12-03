@@ -2,17 +2,15 @@
 // slices in view is slid along its ray each such frame (Ruins.update); this times that call in-page while the camera
 // turns a degree per call (pure JS plus the vertex upload, so software GL's slow rendering doesn't skew it).
 //   npx vite build && node tests/e2e/p7-ruins-cpu.mjs        CAMS=third,shore   CALLS=240
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { CHROME_ARGS, openGame, placeCam, setTime, TIMES } from './lib/p7-scene.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const CAMS = (process.env.CAMS ?? 'third,shore').split(',');
 const CALLS = +(process.env.CALLS ?? 240);
 const port = +(process.env.PORT ?? 4262);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: CHROME_ARGS });
+const browser = await launchBrowser({ args: CHROME_ARGS });
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

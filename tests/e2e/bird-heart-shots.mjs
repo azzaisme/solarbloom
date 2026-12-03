@@ -10,18 +10,14 @@
 // Checks: the heart's box clears the HUD cards and the bloom message; every bird is out at the formed moment and none
 // is left once the flight ends; it plays once (a second bloom while it flies does nothing); no page errors.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.argv[2] ?? 'docs/review/bird-heart';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4285, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

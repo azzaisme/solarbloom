@@ -172,8 +172,11 @@ export class Backpack {
     this.el.classList.add('open');
     this.say('');
     this.show(storage ? 'items' : tab);
-    // #616: the focus starts on the tab's first cell or row, not on the tab (d-pad up still reaches the tabs)
-    const first = this.body.querySelector<HTMLElement>('.bp-cell, button:not([disabled]), [tabindex="0"]');
+    // #616: the focus starts on the tab's first cell or row, not on the tab (d-pad up still reaches the tabs); in the
+    // journal on the page chosen (a page just read from its post: focusing page 1 would choose page 1 instead)
+    const first =
+      this.body.querySelector<HTMLElement>('[data-page][aria-selected="true"]') ??
+      this.body.querySelector<HTMLElement>('.bp-cell, button:not([disabled]), [tabindex="0"]');
     if (first) {
       first.focus({ focusVisible: true } as FocusOptions);
       reveal(first);

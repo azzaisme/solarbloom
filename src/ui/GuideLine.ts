@@ -18,7 +18,7 @@ export class GuideLine extends HudPart {
   static template(): string {
     return (
       `<div id="guide" class="sg-card" role="status" aria-live="polite" hidden><span class="sg-badge sm" aria-hidden="true"><span class="sg-ic s i-sprout"></span></span><p id="guideText"></p></div>` +
-      `<div id="tally" class="sg-card" aria-live="off" hidden><span class="tl-ic" id="tallyIc" aria-hidden="true">🌿</span><span id="tallyText"></span><span class="sg-bar" aria-hidden="true"><i id="tallyBar"></i></span></div>`
+      `<div id="tally" class="sg-card" aria-live="off" hidden><span class="sg-ic s i-sprout" id="tallyIc" aria-hidden="true"></span><span id="tallyText"></span><span class="sg-bar" aria-hidden="true"><i id="tallyBar"></i></span></div>`
     );
   }
 
@@ -27,18 +27,20 @@ export class GuideLine extends HudPart {
    * the prompt and the guide line.
    */
   tally(label: string, have: number, need: number, secs = 2.6) {
-    this.chip('🌿', `${esc(label)} <b>${have} of ${need}</b>`, have / Math.max(1, need), secs);
+    this.chip('i-sprout', `${esc(label)} <b>${have} of ${need}</b>`, have / Math.max(1, need), secs);
   }
 
-  /** #613: while bloombot rests at home, so the player knows to stand still: "⚡ Charging up" and how full. */
+  /** #613: while bloombot rests at home, so the player knows to stand still: "Charging up" (the cell) and how full. */
   charging(text: string, share: number) {
-    this.chip('⚡', esc(text), share, 0.4);
+    this.chip('i-cell', esc(text), share, 0.4);
   }
 
+  /** `icon` is a drawn HUD icon's class (docs/art/hud.md: drawn icons, never emoji). */
   private chip(icon: string, html: string, share: number, secs: number) {
     const el = $(this.root, '#tally');
     const ic = $(this.root, '#tallyIc');
-    if (ic.textContent !== icon) ic.textContent = icon;
+    const cls = `sg-ic s ${icon}`;
+    if (ic.className !== cls) ic.className = cls;
     const t = $(this.root, '#tallyText');
     if (t.innerHTML !== html) t.innerHTML = html;
     $(this.root, '#tallyBar').style.width = `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`;
@@ -130,7 +132,8 @@ export class GuideLine extends HudPart {
     const me = el.getBoundingClientRect();
     const left = box('#minimap');
     const toasts = box('#toasts');
-    const rights = [box('#dock'), toasts && me.height && toasts.bottom > me.top && toasts.top < me.bottom ? toasts : undefined];
+    // and an open machine card, docked right from top to bottom
+    const rights = [box('#dock'), box('#hud > .side.open'), toasts && me.height && toasts.bottom > me.top && toasts.top < me.bottom ? toasts : undefined];
     const mid = innerWidth / 2;
     const half = Math.min(left ? mid - left.right : mid, ...rights.map((r) => (r ? r.left - mid : mid))) - 14;
     const zoom = parseFloat(getComputedStyle(this.root).getPropertyValue('--ui-zoom')) || 1;
