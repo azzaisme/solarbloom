@@ -105,6 +105,48 @@ describe('#596: shaders warm behind the loading screen', () => {
     a.destroy();
   });
 
+  it('#922: two more frames for the water reflection, with only the samples marked `reflect` still in', () => {
+    const { a, cam, world, box, thing } = app();
+    const m = box();
+    const ground = new pc.StandardMaterial();
+    const water = new pc.StandardMaterial();
+    const off = new pc.Entity('off');
+    off.enabled = false;
+    a.root.addChild(off);
+    const sleeping = thing('sleeping', off);
+    const w = new ShaderWarmup(a, cam);
+    w.start(a.root, [{ mesh: m, material: ground, own: true, reflect: true }, { mesh: m, material: water }], [pc.LAYERID_WORLD]);
+    const drawn = () => [...world.meshInstancesSet].filter((x) => x.mesh === m || x === mi(sleeping)).map((x) => x.material);
+    w.update(2, 2);
+    w.update(2, 2);
+    expect([w.state, w.reflecting]).toEqual(['running', false]);
+    expect(drawn()).toEqual([ground, water, mi(sleeping).material]);
+    // the reflection's frames: the ground on, the water (what reads the reflection) and the sleeping thing out
+    w.update(2, 2);
+    expect([w.state, w.reflecting]).toEqual(['running', true]);
+    expect(drawn()).toEqual([ground]);
+    expect([...world.shadowCastersSet].includes(mi(sleeping))).toBe(false);
+    w.update(2, 2);
+    expect(w.reflecting).toBe(true);
+    w.update(2, 2);
+    expect([w.state, w.reflecting]).toEqual(['done', false]);
+    expect(drawn()).toEqual([]);
+    expect(w.warming).toBe(0);
+    expect(m.vertexBuffer).toBeFalsy(); // its own mesh, destroyed at the end
+    a.destroy();
+  });
+
+  it('without reflection frames it ends as before, and never reflects', () => {
+    const { a, cam, box } = app();
+    const w = new ShaderWarmup(a, cam);
+    w.start(a.root, [{ mesh: box(), material: new pc.StandardMaterial(), reflect: true }], [pc.LAYERID_WORLD]);
+    for (let i = 0; i < 2; i++) w.update(2, 0);
+    expect([w.state, w.reflecting]).toEqual(['running', false]);
+    w.update(2, 0);
+    expect([w.state, w.reflecting]).toEqual(['done', false]);
+    a.destroy();
+  });
+
   it('starts once', () => {
     const { a, cam, world, thing } = app();
     const w = new ShaderWarmup(a, cam);

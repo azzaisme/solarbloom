@@ -5,6 +5,8 @@ export interface WarmupSample {
   mesh: pc.Mesh;
   material: pc.Material;
   own?: boolean;
+  /** true: drawn on through the reflection's frames too (ShaderWarmup.reflecting) */
+  reflect?: boolean;
 }
 
 /**
@@ -48,6 +50,7 @@ export class ShaderWarmup {
       if (s.own) this.own.push(s.mesh);
       return mi;
     });
+    mis.forEach((mi, i) => samples[i].reflect && this.reflects.add(mi));
     for (const id of sampleLayers) {
       const layer = this.app.scene.layers.getLayerById(id);
       if (layer && mis.length) this.add(layer, mis);
@@ -85,10 +88,38 @@ export class ShaderWarmup {
     return this.added.reduce((n, a) => n + a.mis.length, 0);
   }
 
-  /** Called once a frame: after `frames` drawn frames, takes it all out again. */
-  update(frames = 2) {
+  /**
+   * #922: true for the last `reflectFrames` of the warm-up (`update`), when the water's reflection camera may draw
+   * too. It draws the world without the scene's depth map, so a material has a second variant there, and the ground's
+   * would be linked at the first lay beside the sea (half a second). Only the samples marked `reflect` stay in for
+   * these frames: each variant is more time behind the loading screen, and the water's own sample would read the
+   * very texture being drawn.
+   */
+  get reflecting(): boolean {
+    return this.reflectFrom >= 0 && this.frames > this.reflectFrom && this.frames !== Infinity;
+  }
+  private reflectFrom = -1;
+  private reflects = new Set<pc.MeshInstance>();
+
+  /** Called once a frame: after `frames` drawn frames (and `reflectFrames` more with the reflection), takes it all out again. */
+  update(frames = 2, reflectFrames = 0) {
     if (this.state !== 'running') return;
-    if (++this.frames <= frames) return;
+    ++this.frames;
+    if (this.frames <= frames) return;
+    if (reflectFrames > 0 && this.reflectFrom < 0) {
+      this.reflectFrom = this.frames - 1;
+      for (const a of this.added) {
+        if (a.comp && ShaderWarmup.active(a.comp)) continue; // enabled meanwhile: it draws on, as its own
+        a.layer.removeMeshInstances(
+          a.mis.filter((mi) => !this.reflects.has(mi)),
+          true,
+        );
+        a.layer.removeShadowCasters(a.casters.filter((mi) => !this.reflects.has(mi)));
+        a.mis = a.mis.filter((mi) => this.reflects.has(mi));
+        a.casters = a.casters.filter((mi) => this.reflects.has(mi));
+      }
+    }
+    if (this.reflectFrom >= 0 && this.frames <= this.reflectFrom + reflectFrames) return;
     this.finish();
   }
 

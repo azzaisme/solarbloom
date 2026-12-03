@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { SURFACE_LIFT } from './PavingSurface';
 import { PALETTE } from './Palette';
+import type { WarmupSample } from './ShaderWarmup';
 import { DEFAULT_BUMP, variantAt, type GroundStyle } from '../data/ground';
 
 /**
@@ -857,7 +858,7 @@ function jointsIn(s: SurfaceStyle, x: number, z: number): XZ[] {
 
 /**
  * Laid ground's textures (#922's plan): one colour texture array per type, each layer one look of one style, so a
- * chunk draws one mesh per type however many styles it shows. Paving colour is 512², the rest 256² (an array's layers
+ * chunk draws one mesh per type however many styles it shows. Paving colour is 384², the rest 256² (an array's layers
  * share a size). Styles with relief (`normals`) also get a layer in the type's normal array (paving 256², the rest
  * 128², linear); a table per type maps each colour layer to its normal layer and strength (`bump`), so no vertex data
  * is added, and styles without relief fetch no normals.
@@ -872,17 +873,26 @@ function jointsIn(s: SurfaceStyle, x: number, z: number): XZ[] {
  * Chunks drawn flat are rebuilt once a layer can be had (`surfaceRoomForFlat`). Each layer is uploaded on its own (texSubImage3D), a
  * flat map colour until its PNG is decoded, and its decoded pixels are let go once they are on the GPU.
  */
-const COLOUR_SIZE: Record<SurfaceType, number> = { paving: 512, sand: 256, soil: 256, grass: 256 };
+/**
+ * #922: paving is painted at 512 px but held at 384² (downscaled as it is decoded). The follow camera never shows a
+ * paving style at more than about 190 px a metre, even at its near zoom step beside the patch (ground-perf.mjs measures
+ * it), and a 2 m sheet at 384² is 192 texels a metre: side by side, 512² and 384² shots of the same paving differ by
+ * under 1.5% in sharpness (docs/review/922). At 384² a layer takes 0.75 MiB, not 1.33, so the paving array holds 48
+ * looks in the memory 28 took. Every restored style on screen at once (the Old City overview) is 34 looks with its
+ * stripes and kerbs, more than 28 could hold; at 48 they and a garden of the two heaviest other styles (13 looks) all
+ * keep their own looks instead of drawing flat.
+ */
+const COLOUR_SIZE: Record<SurfaceType, number> = { paving: 384, sand: 256, soil: 256, grass: 256 };
 const NORMAL_SIZE: Record<SurfaceType, number> = { paving: 256, sand: 128, soil: 128, grass: 128 };
 /**
- * Most layers each array may hold. Paving: 28 looks, 7 to 9 styles of 3 or 4 looks on screen at once. Sand, soil and
- * grass: 20, 4 styles of 5 looks (each with its own normal map).
+ * Most layers each array may hold. Paving: 48 looks, 12 to 16 styles of 3 or 4 looks on screen at once. Sand, soil
+ * and grass: 20, 4 styles of 5 looks (each with its own normal map).
  */
 export const SURFACE_ARRAY_CAP: { colour: Record<SurfaceType, number>; normal: Record<SurfaceType, number> } = {
-  colour: { paving: 28, sand: 20, soil: 20, grass: 20 },
+  colour: { paving: 48, sand: 20, soil: 20, grass: 20 },
   normal: { paving: 16, sand: 20, soil: 20, grass: 20 },
 };
-/** What every ground texture array together may take on the GPU, at most (all at their caps: about 67.7 MiB). */
+/** What every ground texture array together may take on the GPU, at most (all at their caps: about 66.3 MiB). */
 export const SURFACE_MEMORY_BUDGET = 68 * 1024 * 1024;
 const ARRAY_STEP = 4;
 /** The shader's colour → normal table size (no cap is above it). */
@@ -954,6 +964,7 @@ function decodeLayer(url: string, size: number): Promise<Uint8Array> {
       cv.width = size;
       cv.height = size;
       const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, size, size);
       res(new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer));
     };
@@ -1456,6 +1467,11 @@ export function surfaceLayersUsed(): Record<string, { colour: number; normal: nu
   return Object.fromEntries([...ARRAYS].map(([t, a]) => [t, { colour: a.colour.used, normal: a.normal.used, bytes: a.colour.bytes + a.normal.bytes }]));
 }
 
+/** #922: styles drawn flat right now (no room in their type's array), by type: what the perf script reports. */
+export function surfaceFlatStyles(): Record<string, string[]> {
+  return Object.fromEntries([...ARRAYS].map(([t, a]) => [t, [...a.waiting]]));
+}
+
 /** Tests (#923): the medallion a colour layer's ring look points at (its layer), or -1. */
 export function surfaceRingOf(type: SurfaceType, layer: number): number {
   const r = ARRAYS.get(type)?.rings[layer] ?? -1;
@@ -1762,6 +1778,35 @@ export function surfaceMaterial(device: pc.GraphicsDevice, type: SurfaceType, op
   arrayOf(type).attach(device, m);
   return m;
 }
+
+/**
+ * #922: the ground's materials for the loading screen's shader warm-up (ShaderWarmup): every type's surface, the lawn's
+ * tinted one, the see-through placement preview of each and the soft edges, each on a one-triangle sample with the
+ * vertex streams the real meshes carry. Unwarmed, the first laid square or the first look at the build tool linked
+ * them in play, a stall of most of a second.
+ */
+export function surfaceWarmupSamples(device: pc.GraphicsDevice): WarmupSample[] {
+  const g = surfaceGeo();
+  g.pos.push(0, 0, 0, 0.05, 0, 0, 0, 0, 0.05);
+  g.uv.push(0, 0, 1, 0, 0, 1);
+  g.uv1.push(0, 1, 0, 1, 0, 1);
+  for (let i = 0; i < 3; i++) g.col.push(SURFACE_NONE, SURFACE_NONE, SURFACE_NONE, SURFACE_NONE), g.dg.push(SURFACE_NONE, SURFACE_NONE, SURFACE_NONE, SURFACE_NONE);
+  g.idx.push(0, 1, 2);
+  const plain = surfaceMesh(device, g);
+  const tinted = surfaceMesh(device, g, [1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0]);
+  const types = Object.keys(SURFACE_LIFT) as SurfaceType[];
+  return [
+    { mesh: plain, material: surfaceEdgeMaterial(), own: true, reflect: true },
+    ...types.flatMap((t) => [
+      { mesh: plain, material: surfaceMaterial(device, t), reflect: true },
+      { mesh: plain, material: surfaceMaterial(device, t, PREVIEW_OPACITY), reflect: true },
+    ]),
+    { mesh: tinted, material: surfaceMaterial(device, 'grass', 1, { tint: true }), own: true, reflect: true },
+  ];
+}
+
+/** The placement preview's see-through surface (PathPreview). */
+export const PREVIEW_OPACITY = 0.62;
 
 let edgeMat: pc.StandardMaterial | undefined;
 /** The soft edges' material: black, see-through by vertex alpha (contact shadow outside, darker rim inside). */

@@ -71,7 +71,7 @@ import { DroneVisuals } from '../rendering/DroneVisuals';
 import { WaterLevels } from '../rendering/WaterLevels';
 import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
-import { EdgingVisuals } from '../rendering/EdgingVisuals';
+import { EdgingVisuals, edgingWarmupSamples } from '../rendering/EdgingVisuals';
 import { cornerNear, dragEdges, Edging, edgeCells, edgeNear, edgeKey, type Corner, type Edge, type EdgeCheck } from '../gameplay/Edging';
 import { EDGING_COST, EDGING_WORD, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { WaterOverlay } from '../rendering/WaterOverlay';
@@ -105,6 +105,7 @@ import { pavingOverlayLift } from '../rendering/PavingSurface';
 import { laidSurface, setRestoredPaving } from '../rendering/SurfaceStyles';
 import { pavingStyleAt } from '../core/WorldPaving';
 import type { SurfaceStyle } from '../rendering/GroundSurface';
+import { surfaceFlatStyles, surfaceLayersUsed, surfaceWarmupSamples } from '../rendering/GroundSurface';
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
 import { CLOSE_VIEW_REACH, DAY_LIGHT, HAZE } from '../data/sky';
@@ -3814,9 +3815,9 @@ export class Game {
   private waterFrame() {
     if (!this.camera || !this.dayNight) return;
     const seaY = this.chunks?.seaY;
-    // (not while the loading screen warms shaders up: its water sample sits on the World layer, which the reflection
-    // draws, and would read the very texture being drawn)
-    const on = waterReflectOn(this.gfxTier, this.deck) && seaY !== undefined && this.warmup.state === 'done';
+    // (not while the loading screen warms shaders up, until its last frames: its water sample sits on the World layer,
+    // which the reflection draws, and would read the very texture being drawn; it is out of those last frames)
+    const on = waterReflectOn(this.gfxTier, this.deck) && seaY !== undefined && (this.warmup.state === 'done' || this.warmup.reflecting);
     this.waterReflection?.update(on, seaY ?? 0);
     const tex = this.waterReflection?.tex;
     const { low, high } = this.sky.reflectColours();
@@ -5819,6 +5820,18 @@ export class Game {
   }
 
   /**
+   * #922 perf helper (tests/e2e/ground-perf.mjs): the ground catalogue (id, type, looks), and the ground texture
+   * arrays now: layers in use, GPU bytes, and styles drawn flat for want of a layer.
+   */
+  groundPerf() {
+    return {
+      styles: GROUND_STYLES.map((s) => ({ id: s.id, type: s.type, looks: s.textures.length })),
+      layers: surfaceLayersUsed(),
+      flat: surfaceFlatStyles(),
+    };
+  }
+
+  /**
    * E19.2 dev and perf helper: decorates restored, free ground in the revealed city, every `every`-th tile, cycling
    * through every decoration and turn (all unlocked); `null` clears them all. Returns how many stand afterwards.
    */
@@ -7677,8 +7690,9 @@ export class Game {
       const s = this.loadSteps();
       const ready = s.models === 1 && s.view === 1;
       // #596: once the view is complete, every shader it could need is compiled behind the loading screen
-      if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
-      this.warmup.update();
+      if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...surfaceWarmupSamples(this.app.graphicsDevice), ...edgingWarmupSamples(this.app.graphicsDevice), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
+      // #922: then two with the water's reflection on, where it draws (its own variants)
+      this.warmup.update(2, this.waterReflection && waterReflectOn(this.gfxTier, this.deck) ? 2 : 0);
       this.readyFrames = ready ? this.readyFrames + 1 : 0;
     }
     this.updateChainPresentation(wdt);

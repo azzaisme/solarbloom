@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, surfaceSheets, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
 import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
-import { DEFAULT_STYLE, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
+import { RESTORED_PAVING } from '../src/data/restoredPaving';
 import { pavingOverlayLift, RESTORED_PATH_LIFT } from '../src/rendering/PavingSurface';
 import type { TileData } from '../src/core/types';
 
@@ -531,8 +532,55 @@ describe('texture memory (#916 review)', () => {
     // sand, soil and grass fit 4 styles of 5 looks, each look with its own normal map
     for (const t of ['sand', 'soil', 'grass'] as const) expect([SURFACE_ARRAY_CAP.colour[t], SURFACE_ARRAY_CAP.normal[t]]).toEqual([20, 20]);
     expect(surfaceMemoryWorstCase()).toBeLessThanOrEqual(SURFACE_MEMORY_BUDGET);
-    // paving colour is the big one: 28 looks of 512², with mips
-    expect(SURFACE_ARRAY_CAP.colour.paving).toBe(28);
+    // paving colour is the big one: 48 looks of 384², with mips (#922: 28 of 512² before, in about the same memory)
+    expect(SURFACE_ARRAY_CAP.colour.paving).toBe(48);
+    expect(surfaceMemoryWorstCase() / MiB).toBeCloseTo(66.3, 1);
+  });
+
+  it('#922: the whole restored world and a garden of more styles all keep their own looks (none drawn flat)', () => {
+    let now = 5e8; // earlier than the tests after it, so the looks it touched are old to them
+    setSurfaceClock(() => now);
+    try {
+      // every paving style the world swaps to on restoration (data/restoredPaving): the park, the backstreets, the
+      // lanes, each Old City region, each area type: all on screen at once, as from the Old City overview
+      const world = [...new Set([RESTORED_PAVING.parkPlaza, RESTORED_PAVING.parkWalks, RESTORED_PAVING.backstreets, RESTORED_PAVING.lanes, ...Object.values(RESTORED_PAVING.regions), ...Object.values(RESTORED_PAVING.types)])];
+      // and a player's garden in among it: the paving styles with the most looks and extra sheets (stripes, kerbs,
+      // medallions) the world doesn't use, as many as the cap leaves room for
+      const cost = (id: string) => groundStyle(id).textures.length + surfaceSheets(groundStyle(id)).length;
+      const worldLooks = world.reduce((n, id) => n + cost(id), 0);
+      const garden = GROUND_STYLES.filter((s) => s.type === 'paving' && !world.includes(s.id))
+        .map((s) => s.id)
+        .sort((a, b) => cost(b) - cost(a));
+      const room = SURFACE_ARRAY_CAP.colour.paving - worldLooks;
+      const fits: string[] = [];
+      for (const id of garden) if (fits.reduce((n, g) => n + cost(g), 0) + cost(id) <= room) fits.push(id);
+      expect(worldLooks).toBeLessThanOrEqual(SURFACE_ARRAY_CAP.colour.paving);
+      // 34 looks for the world leave 14: the two heaviest garden styles (a brick-edged gravel and a stone rosette, 13 looks)
+      expect(fits.length).toBeGreaterThanOrEqual(2);
+      expect(fits.reduce((n, g) => n + cost(g), 0)).toBeGreaterThanOrEqual(room - 2);
+      const held = new Map<string, Set<number>>();
+      for (const id of [...world, ...fits]) {
+        const s = groundStyle(id);
+        const set = new Set<number>();
+        // a 16 × 16 patch shows every look (and a stripe, kerb or medallion where the style has one)
+        for (let x = 0; x < 16; x++)
+          for (let z = 0; z < 16; z++) {
+            const l = surfaceLayer(s, x, z);
+            expect(isSurfaceFlat(l), `${id} drew flat`).toBe(false);
+            set.add(l);
+          }
+        held.set(id, set);
+      }
+      // no two styles share a layer
+      const all = [...held.values()].flatMap((s) => [...s]);
+      expect(new Set(all).size).toBe(all.length);
+      holdSurfaceLayers('chunk:world', new Map([['paving', new Set(all)]]));
+      expect(surfaceLayersUsed().paving.colour).toBeLessThanOrEqual(SURFACE_ARRAY_CAP.colour.paving);
+      holdSurfaceLayers('chunk:world', undefined);
+    } finally {
+      now += 60_000;
+      setSurfaceClock(() => performance.now());
+    }
   });
 
   it('a big catalogue (40 paving styles of 4 looks, as #923 brings) never takes more layers than the cap', () => {
@@ -574,14 +622,15 @@ describe('texture memory (#916 review)', () => {
     }
   });
 
-  it('40 paving looks held at once: the first 28 get their own layers, the rest draw flat in their map colour, never another style’s look', () => {
+  it('12 more paving looks than the cap held at once: the first cap-full get their own layers, the rest draw flat in their map colour, never another style’s look', () => {
     let now = 5e9;
     setSurfaceClock(() => now);
     try {
       const cap = SURFACE_ARRAY_CAP.colour.paving;
+      const N = cap + 12;
       const hex = (i: number) => `#${(0x203040 + i * 0x030201).toString(16).padStart(6, '0')}`;
-      const big: SurfaceStyle[] = Array.from({ length: 40 }, (_, i) => ({ ...PAVE, id: `test-held-${i}`, textures: ['a/0.png'], mapColour: hex(i) }));
-      // a town with all 40 in view: each chunk asks for its looks, then holds them
+      const big: SurfaceStyle[] = Array.from({ length: N }, (_, i) => ({ ...PAVE, id: `test-held-${i}`, textures: ['a/0.png'], mapColour: hex(i) }));
+      // a town with all of them in view: each chunk asks for its looks, then holds them
       const layers = big.map((s) => surfaceLayer(s, 0, 0));
       holdSurfaceLayers('chunk:town', new Map([['paving', new Set(layers)]]));
       const real = layers.filter((l) => !isSurfaceFlat(l));
@@ -589,7 +638,7 @@ describe('texture memory (#916 review)', () => {
       expect(real.length).toBe(cap);
       expect(new Set(real).size).toBe(cap); // no two styles share a look
       expect(real.every((l) => l >= 0 && l < cap)).toBe(true);
-      expect(flat.length).toBe(40 - cap);
+      expect(flat.length).toBe(N - cap);
       expect(new Set(flat).size).toBe(flat.length); // each flat style its own colour
       expect(flat.every((l) => l >= SURFACE_FLAT)).toBe(true);
       // asked again (a rebuild), nothing changes and nothing throws
@@ -600,7 +649,7 @@ describe('texture memory (#916 review)', () => {
       // the town is left: the flat styles can take layers on the next rebuild
       holdSurfaceLayers('chunk:town', undefined);
       expect(surfaceRoomForFlat('paving')).toBe(true);
-      const late = big[39];
+      const late = big[N - 1];
       const l = surfaceLayer(late, 0, 0);
       expect(isSurfaceFlat(l)).toBe(false);
       expect(surfaceLookLayer(late, 0)).toBe(l);

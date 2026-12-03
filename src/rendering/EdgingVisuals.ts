@@ -8,6 +8,7 @@ import type { Sim } from '../gameplay/Sim';
 import { lin } from './ChunkRenderer';
 import { addTexBox, houseTexMaterial, type TexGeo } from './HouseTex';
 import { PALETTE } from './Palette';
+import type { WarmupSample } from './ShaderWarmup';
 import { glowMaterial } from './TileFx';
 
 type V3 = [number, number, number];
@@ -175,6 +176,8 @@ function faceMaterial(device: pc.GraphicsDevice, name: FaceName): pc.StandardMat
   m.useMetalness = true;
   m.metalness = 0;
   m.gloss = name === 'stone' ? 0.18 : 0.12;
+  // #922: a white map until the painting loads, so the shader is the same before and after (one link, warmed at load)
+  m.diffuseMap = (blank ??= new pc.Texture(device, { name: 'edging-blank', width: 1, height: 1, format: pc.PIXELFORMAT_RGBA8, mipmaps: false, levels: [new Uint8Array([255, 255, 255, 255])] }));
   m.update();
   faceMats.set(name, m);
   const url = Object.entries(FACE_FILES).find(([p]) => p.endsWith(`/${name}.png`))?.[1];
@@ -199,8 +202,24 @@ function faceMaterial(device: pc.GraphicsDevice, name: FaceName): pc.StandardMat
   return m;
 }
 
+let blank: pc.Texture | undefined;
+
 function materialFor(device: pc.GraphicsDevice, mat: EdgingMaterial): pc.StandardMaterial {
   return mat === 'timber' ? houseTexMaterial(device, 'wood') : faceMaterial(device, mat === 'brick' ? 'clay' : 'stone');
+}
+
+/** #922: each edging material on a small box, for the loading screen's shader warm-up (ShaderWarmup). */
+export function edgingWarmupSamples(device: pc.GraphicsDevice): WarmupSample[] {
+  const g: TexGeo = { pos: [], nrm: [], uv: [], col: [], idx: [] };
+  addTexBox(g, [1, 1, 1], [0, 0, 0], [0.05, 0.05, 0.05], 1);
+  const m = new pc.Mesh(device);
+  m.setPositions(g.pos);
+  m.setNormals(g.nrm);
+  m.setUvs(0, g.uv);
+  m.setColors32(g.col);
+  m.setIndices(g.idx);
+  m.update(pc.PRIMITIVE_TRIANGLES);
+  return EDGING_MATERIALS.map((mat, i) => ({ mesh: m, material: materialFor(device, mat), own: i === 0, reflect: true }));
 }
 
 /**
