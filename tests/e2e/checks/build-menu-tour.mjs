@@ -259,8 +259,21 @@ async function putDown(t) {
       t.state.free = t.state.free.filter((s) => s !== spot);
       return spot;
     }
-    const why = await t.run(() => ({ aim: window.solarbloom.buildAim().p?.tile, fail: document.querySelector('#fail')?.textContent ?? '' }));
-    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}${why.fail ? `, "${why.fail}"` : ''}`);
+    const why = await t.run((s) => {
+      const g = window.solarbloom;
+      const tool = g.hud.currentTool;
+      const style = tool.startsWith('ground:') ? tool.slice('ground:'.length) : undefined;
+      return {
+        aim: g.buildAim().p?.tile,
+        fail: document.querySelector('#fail')?.textContent ?? '',
+        tool,
+        building: g.building(),
+        bot: `${g.bot.pose.x.toFixed(1)},${g.bot.pose.z.toFixed(1)}`,
+        reach: g.inReach('g', s.x, s.z, 1),
+        lay: style ? (g.sim.paths.layProblem(style, 'g', s.x, s.z) ?? 'ok') : undefined,
+      };
+    }, spot);
+    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}, ${why.tool} in hand, building ${why.building}, Bloombot at ${why.bot}, in reach ${why.reach}${why.lay ? `, lay: ${why.lay}` : ''}${why.fail ? `, "${why.fail}"` : ''}`);
   }
   return undefined;
 }
