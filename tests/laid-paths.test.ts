@@ -238,7 +238,7 @@ describe('old saves', () => {
     const seen: string[] = [];
     back.paths.cost = {
       short: (st, _x, _z, replacing) => (stock + (replacing ? 1 : 0) < 1 ? `Not enough for ${st.id}` : undefined),
-      pay: () => stock--,
+      pay: () => void stock--,
       refund: (st, x, z) => {
         stock++;
         seen.push(`${st.id} ${x},${z}`);
@@ -384,7 +384,7 @@ describe('style unlocks and the laying cost hook', () => {
     let short: string | undefined;
     const hook: LaidCost = {
       short: (s) => short && `${short} ${s.id}`,
-      pay: (s, x, z) => log.push(`pay ${s.id} ${x},${z}`),
+      pay: (s, x, z) => void log.push(`pay ${s.id} ${x},${z}`),
       refund: (s, x, z) => log.push(`refund ${s.id} ${x},${z}`),
     };
     sim.paths.cost = hook;
@@ -411,7 +411,7 @@ describe('style unlocks and the laying cost hook', () => {
         // charges 1 of the style's item a square; what laying over gives back first counts toward it
         sim.paths.cost = {
           short: (st, _x, _z, replacing) => (stock + (replacing?.cost?.item === st.cost?.item ? 1 : 0) < 1 ? 'Not enough Stone' : undefined),
-          pay: () => stock--,
+          pay: () => void stock--,
           refund: () => stock++,
         };
         expect(sim.paths.lay(slate.id, GROUND, a.x, a.z)).toBe(true);
