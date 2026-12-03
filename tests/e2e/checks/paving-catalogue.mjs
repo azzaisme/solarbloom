@@ -140,42 +140,52 @@ export default {
       p.isOpen = () => true;
       p.cost = { short: () => undefined, pay: () => {}, refund: () => {} };
     });
-    // open ground: the most free squares in a block near Bloombot, its west half restored, its east half left dead
-    const area = await t.run(() => {
-      const g = window.solarbloom;
-      const s = g.sim;
-      const W = 28;
-      const D = 22;
-      const free = (x, z, lv) => {
-        const tile = s.grid.get('g', x, z);
-        return !!tile && !tile.blocked && !tile.occupantId && !tile.ramp && !tile.prop && ['lawn', 'clay', 'litter', 'sand', undefined].includes(tile.feature) && tile.level === lv && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden';
-      };
-      const bx = Math.floor(g.bot.pose.x);
-      const bz = Math.floor(g.bot.pose.z);
-      let best;
-      for (let z0 = bz - 60; z0 < bz + 60; z0 += 2)
-        for (let x0 = bx - 60; x0 < bx + 60; x0 += 2) {
-          const t0 = s.grid.get('g', x0 + 5, z0 + 5);
-          if (!t0) continue;
-          let n = 0;
-          for (let z = z0; z < z0 + D; z += 2) for (let x = x0; x < x0 + W; x += 2) if (free(x, z, t0.level)) n++;
-          if (!best || n > best.n) best = { x: x0, z: z0, n, lv: t0.level };
-        }
-      if (!best) return undefined;
-      for (let z = best.z; z < best.z + D; z++)
-        for (let x = best.x; x < best.x + W / 2; x++) {
+    // open ground near Bloombot where every square of every shape below can be laid (the game's own rule,
+    // paths.layProblem: no dig spot, water, world paving, building or prop), all at one height and in sight; the
+    // block's west half is then restored, its east half left dead
+    const W = 28;
+    const D = 22;
+    const cells = new Map();
+    for (const id of STYLES) for (const [x, z] of shapeOf(id, { x: -W / 2, z: 0, W }).cells) cells.set(`${x},${z}`, [x, z]);
+    const area = await t.run(
+      ([cells, W, D, probe]) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        const ok = (x, z, lv) => {
           const tile = s.grid.get('g', x, z);
-          if (!tile || !free(x, z, best.lv)) continue;
-          tile.ground = 'restored';
-          tile.pollution = 0;
-          tile.bloom = Math.max(1, tile.bloom ?? 1);
-          s.grid.touch(tile);
+          return !!tile && tile.level === lv && !s.paths.layProblem(probe, 'g', x, z) && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden';
+        };
+        const bx = Math.floor(g.bot.pose.x);
+        const bz = Math.floor(g.bot.pose.z);
+        // nearest first, so the camera and Bloombot stay in ground already streamed in
+        const spots = [];
+        for (let dz = -120; dz <= 120; dz += 2) for (let dx = -120; dx <= 120; dx += 2) spots.push([bx + dx, bz + dz]);
+        spots.sort((a, b) => Math.hypot(a[0] - bx, a[1] - bz) - Math.hypot(b[0] - bx, b[1] - bz));
+        for (const [ax, az] of spots) {
+          const lv = s.grid.get('g', ax, az + 8)?.level;
+          if (lv === undefined || !cells.every(([dx, dz]) => ok(ax + dx, az + dz, lv))) continue;
+          // the west half restored (only squares the shapes leave alone are left as they were)
+          for (let z = az; z < az + D; z++)
+            for (let x = ax - W / 2; x < ax; x++) {
+              const tile = s.grid.get('g', x, z);
+              if (!tile || tile.level !== lv || tile.blocked || tile.feature === 'water') continue;
+              tile.ground = 'restored';
+              tile.pollution = 0;
+              tile.bloom = Math.max(1, tile.bloom ?? 1);
+              s.grid.touch(tile);
+            }
+          // still layable once restored
+          const bad = cells.filter(([dx, dz]) => !ok(ax + dx, az + dz, lv)).map(([dx, dz]) => `${ax + dx},${az + dz}: ${s.paths.layProblem(probe, 'g', ax + dx, az + dz)}`);
+          return { x: ax - W / 2, z: az, W, D, lv, bad };
         }
-      return { ...best, W, D };
-    });
-    if (!area) t.fail('no open ground near Bloombot to lay on');
+        return undefined;
+      },
+      [[...cells.values()], W, D, STYLES[0]],
+    );
+    if (!area) t.fail(`no open ground within 120 squares of Bloombot where all ${cells.size} squares of the shapes can be laid`);
+    if (area.bad.length) t.fail(`squares refused after restoring: ${area.bad.slice(0, 5).join('; ')}`);
     t.state.area = area;
-    t.log('open ground', JSON.stringify(area));
+    t.log('open ground', JSON.stringify({ x: area.x, z: area.z, lv: area.lv }));
   },
   checks,
 };

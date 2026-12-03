@@ -1543,7 +1543,7 @@ void getAlbedo() {
 		if (r < 0.5) {
 			gsUv = vUv0 + 0.5;
 			gsL = vec4(floor(ring), -1.0, -1.0, -1.0);
-			dAlbedo = gsTex(gsL.x) * vUv1.y GS_TINT;
+			dAlbedo = gsTex(gsL.x) * abs(vUv1.y) GS_TINT;
 			return;
 		}
 		float rows = floor(fract(ring) * 128.0 + 0.5);
