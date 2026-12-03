@@ -248,6 +248,10 @@ async function putDown(t) {
       return n;
     }, t.state.block);
   for (const spot of t.state.free.slice(0, 8)) {
+    // a press does nothing while Bloombot is still putting the last piece together (its assemble act), as for a player
+    await t.page
+      .waitForFunction(() => window.solarbloom.bot.visuals.busy !== 'assemble', null, { timeout: 10_000, polling: 50 })
+      .catch(() => {});
     const before = await busy();
     await t.run(() => {
       const f = document.querySelector('#fail');
@@ -268,12 +272,13 @@ async function putDown(t) {
         fail: document.querySelector('#fail')?.textContent ?? '',
         tool,
         building: g.building(),
+        act: g.bot.visuals.busy ?? 'none',
         bot: `${g.bot.pose.x.toFixed(1)},${g.bot.pose.z.toFixed(1)}`,
         reach: g.inReach('g', s.x, s.z, 1),
         lay: style ? (g.sim.paths.layProblem(style, 'g', s.x, s.z) ?? 'ok') : undefined,
       };
     }, spot);
-    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}, ${why.tool} in hand, building ${why.building}, Bloombot at ${why.bot}, in reach ${why.reach}${why.lay ? `, lay: ${why.lay}` : ''}${why.fail ? `, "${why.fail}"` : ''}`);
+    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}, ${why.tool} in hand, building ${why.building}, acting: ${why.act}, Bloombot at ${why.bot}, in reach ${why.reach}${why.lay ? `, lay: ${why.lay}` : ''}${why.fail ? `, "${why.fail}"` : ''}`);
   }
   return undefined;
 }
