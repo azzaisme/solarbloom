@@ -79,7 +79,7 @@ async function findPlot(t) {
 
 /**
  * Every check starts here: nothing in hand, no edging laid anywhere, 20 Clay, Timber and Stone in the pack, Bloombot
- * standing below the plot facing it. With a tool, takes it and waits for the build view to settle.
+ * standing in the middle of the plot (so the build view frames all of it). With a tool, takes it and waits for the build view to settle.
  */
 async function fresh(t, tool) {
   await stopBuilding(t, { home: false });
@@ -94,7 +94,7 @@ async function fresh(t, tool) {
       else if (n < 20) g.sim.inventory.add(id, 20 - n);
     }
     g.bot.cancelWalk?.();
-    g.bot.teleport('g', P.x + 4.5, P.z + 8.5);
+    g.bot.teleport('g', P.x + 4.5, P.z + 4.5);
     g.bot.pose.facing = Math.PI;
     g.bot.following = true;
   }, P);
@@ -235,7 +235,7 @@ export default {
   areas: ['ground', 'build', 'save'],
   quiet: true,
   setup: async (t) => {
-    await t.page.addStyleTag({ content: '#fail { display: none !important; }' });
+    await t.page.addStyleTag({ content: '#obj, #fail { display: none !important; }' });
     await findPlot(t);
   },
   checks: {
@@ -302,7 +302,7 @@ export default {
       await stillAt(t, P.x + 4.5, P.z + 4.5);
       await mouseTo(t, P.x + 9.5, P.z + 9.5);
       const n = await t.run(() => window.solarbloom.sim.edging.count());
-      t.expect(n === 12 + 3 + 5 + 4 + 2, `${n} edges laid, wanted 26`);
+      t.expect(n === 12 + 5 + 4 + 2, `${n} edges laid, wanted 23 (raising adds no edges)`);
       await t.shot('4-build-view-all');
     },
 
@@ -414,7 +414,7 @@ export default {
       });
       await t.page.goto(gameUrl(t.base, { fresh: false }), { waitUntil: 'domcontentloaded' });
       await waitForGame(t.page);
-      await t.page.addStyleTag({ content: '#toasts, .toast, #fail { display: none !important; }' });
+      await t.page.addStyleTag({ content: '#obj, #toasts, .toast, #fail { display: none !important; }' });
       const back = await t.run(() => JSON.stringify(window.solarbloom.sim.state.edging));
       t.expect(back === saved, `loaded: ${back}\nsaved: ${saved}`);
       await t.run((P) => {
