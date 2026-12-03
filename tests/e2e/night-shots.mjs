@@ -3,15 +3,13 @@
 // A new old-city game with a small powered farm and night lights on Saltwind Beach, shot at noon, dusk, midnight and
 // dawn, in clear weather and in rain, at desktop size and at Steam Deck size (1280 × 800, ?gfx=deck), plus the Power
 // view at midnight. It logs the picture's mean colour for each shot: night must be blue and must not be dark.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/night';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4237, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 const QUICK = !!process.env.QUICK; // one size, midnight only: for tuning
 const ONLY = process.env.ONLY; // just the shot with this name (one size): checking one thing

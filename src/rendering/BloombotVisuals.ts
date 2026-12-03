@@ -14,6 +14,7 @@ import { inBox, type SeatBox } from './SeatBox';
 import { ACT_EASE, ACTS, type ActEffect, type ActId } from '../data/botActs';
 import { actPose, applyActPose, boneOf, emptyPose, turnBone } from './BotActs';
 import { BotProp } from './BotProps';
+import { moodColour, moodFor, type BotMood } from '../data/botMood';
 
 /**
  * Bloombot (#234, G.10 + G.1): the player character, and the game's first skinned model. The GLB comes from
@@ -25,9 +26,12 @@ import { BotProp } from './BotProps';
  * Presentation only: nothing here touches the simulation.
  */
 const MODEL_URL = new URL('../../assets/raw/bloombot/bloombot.glb', import.meta.url).href;
-/** Visor faces (assets/tools/bloombot_faces.py): one row of frames, in FACES order. */
+/**
+ * Visor faces, painted with klad (assets/raw/bloombot/faces/paint.sh): one row of frames, in FACES order. The eyes
+ * are white on the sheet; the material tints them with the battery mood colour (data/botMood).
+ */
 const FACES_URL = new URL('../../assets/raw/bloombot/bloombot-faces.png', import.meta.url).href;
-export const FACES = ['happy', 'surprised', 'wink', 'blink'] as const;
+export const FACES = ['happy', 'surprised', 'wink', 'blink', 'content', 'tired', 'sad'] as const;
 export type BotFace = (typeof FACES)[number];
 /** Model metres -> world units (1 tile = 1 m). A touch under a tile tall, like the mock beside a bench. */
 const SCALE = 0.95;
@@ -90,8 +94,15 @@ export class BloombotVisuals {
   private clock = 0;
   private destroyed = false;
   private faceMat?: pc.StandardMaterial;
-  private face: BotFace = 'happy';
+  /** the battery mood face (data/botMood), shown whenever no expression is */
+  private mood: BotMood = 'happy';
+  /** the eyes' colour now (0..1 sRGB), from the battery */
+  private moodRgb: [number, number, number] = moodColour(1);
+  /** a short-lived expression shown over the mood (a reaction, an emote, a blink), and when it ends (0: until cleared) */
+  private expr?: BotFace;
   private faceUntil = 0;
+  /** the frame drawn now */
+  private shownFace?: BotFace;
   private blinkAt = 3;
   reducedMotion = false;
   /** something is sitting in its lap: it keeps its legs still (they settle over a second or so) */
@@ -266,7 +277,7 @@ export class BloombotVisuals {
     const m = new pc.StandardMaterial();
     m.name = 'bloombot_visor_face';
     m.diffuse.set(0, 0, 0);
-    m.emissive.set(1, 1, 1);
+    m.emissive.set(...this.moodRgb);
     m.emissiveIntensity = 1.6;
     m.gloss = 0.85;
     m.emissiveMapTiling.set(1 / FACES.length, 1);
@@ -279,7 +290,8 @@ export class BloombotVisuals {
       t.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
       t.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
       m.emissiveMap = t;
-      this.setFace(this.face);
+      this.shownFace = undefined;
+      this.showFace();
     });
   }
 
@@ -533,12 +545,51 @@ export class BloombotVisuals {
     }
   }
 
-  /** Shows a visor face, for `seconds` (then back to happy), or until changed. */
+  /** Shows a visor expression over the battery mood, for `seconds` (then back to the mood face), or until cleared. */
   setFace(face: BotFace, seconds = 0) {
-    this.face = face;
+    this.expr = face;
     this.faceUntil = seconds ? this.clock + seconds : 0;
+    this.showFace();
+  }
+
+  /** Ends any expression: back to the battery mood face. */
+  clearFace() {
+    this.expr = undefined;
+    this.faceUntil = 0;
+    this.showFace();
+  }
+
+  /** The face drawn now: the expression if one is showing, else the battery mood. */
+  get face(): BotFace {
+    return this.expr ?? this.mood;
+  }
+
+  /** The battery mood now (data/botMood). */
+  get batteryMood(): BotMood {
+    return this.mood;
+  }
+
+  /**
+   * Battery mood: the charge as a share of full (0..1). The mood face steps down with it (holding at each step, so it
+   * never flickers) and the eyes' colour blends from leaf green through amber to red. Cheap to call every frame.
+   */
+  setMood(share: number) {
+    this.mood = moodFor(share, this.mood);
+    const c = moodColour(share);
     const m = this.faceMat;
-    if (!m) return;
+    if (m && Math.max(Math.abs(c[0] - this.moodRgb[0]), Math.abs(c[1] - this.moodRgb[1]), Math.abs(c[2] - this.moodRgb[2])) > 0.002) {
+      this.moodRgb = c;
+      m.emissive.set(c[0], c[1], c[2]);
+      m.update();
+    } else if (!m) this.moodRgb = c;
+    this.showFace();
+  }
+
+  private showFace() {
+    const m = this.faceMat;
+    const face = this.face;
+    if (!m || face === this.shownFace) return;
+    this.shownFace = face;
     m.emissiveMapOffset.set(FACES.indexOf(face) / FACES.length, 0);
     m.update();
   }
@@ -714,7 +765,7 @@ export class BloombotVisuals {
       this.posedAt = this.clock;
     }
     if (pose === 'meditate') this.setFace('blink', 1e9);
-    else if (this.face === 'blink') this.setFace('happy');
+    else if (this.expr === 'blink') this.clearFace();
     // #576: sitting again before it has finished standing up: straight into the new pose, not the rest of the
     // stand-up (6 s of it, played under the meditating pose, and holding off its settle)
     if (pose && this.action?.name === BOT_CLIPS.standUp) {
@@ -1182,10 +1233,10 @@ export class BloombotVisuals {
     this.drawBody(dt);
     this.placeGrowth();
     if (this.pose) this.posed();
-    // Faces: an expression times out back to happy; now and then a blink.
-    if (this.faceUntil && this.clock >= this.faceUntil) this.setFace('happy');
+    // Faces: an expression times out back to the battery mood face; now and then a blink.
+    if (this.faceUntil && this.clock >= this.faceUntil) this.clearFace();
     if (this.clock >= this.blinkAt) {
-      if (this.face === 'happy' && !this.reducedMotion) this.setFace('blink', 0.13);
+      if (!this.expr && !this.reducedMotion) this.setFace('blink', 0.13);
       this.blinkAt = this.clock + 2.5 + ((this.clock * 7.31) % 3);
     }
     if (this.action && this.clock >= this.action.until) {

@@ -1,4 +1,6 @@
 import * as pc from 'playcanvas';
+import { HOUSE_INSIDE } from '../data/oldcity';
+import type { WallPlace } from './WallArt';
 import type { TileData } from '../core/types';
 import type { Sim } from '../gameplay/Sim';
 import { mat, PALETTE } from './Materials';
@@ -154,6 +156,15 @@ export class Overlays {
     this.ghostBox.render!.material = mat(ok ? TONE.ok : TONE.bad, { opacity: 0.5, unlit: true });
     this.ghost.enabled = true;
     this.showFrame(roofId, x, z, size, ok ? 'ok' : 'bad');
+  }
+
+  /** #854: a wall piece's hologram, hung where it would go on its wall (no frame on the floor: it takes no square). */
+  showWallGhost(kind: string, place: WallPlace, ok: boolean, photo?: string) {
+    this.ghost.enabled = false;
+    this.hideFrame();
+    const l = this.sim.grid.layer(HOUSE_INSIDE.layer);
+    const y = (l?.origin[1] ?? HOUSE_INSIDE.origin[1]) + (l?.height ?? HOUSE_INSIDE.height) + SLAB_TOP;
+    this.holo.showWall(kind, [HOUSE_INSIDE.origin[0], y, HOUSE_INSIDE.origin[2]], place, ok ? 'ok' : 'bad', photo);
   }
 
   hideGhost() {

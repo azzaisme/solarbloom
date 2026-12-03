@@ -6,12 +6,10 @@
 //   P6_SCENES=dead,full P6_SIZES=1080p …                           (a subset)
 //   P6_QUERY='gfx=medium' …                                        (page query; default gfx=high)
 //   P6_RAW=1 …                                                     (also keep the raw PNGs)
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 
 const out = `docs/review/${process.argv[2] ?? 'phase6-baseline'}`;
 mkdirSync(out, { recursive: true });
@@ -60,7 +58,7 @@ const sceneKeys = pick(process.env.P6_SCENES, SCENES);
 const sizeKeys = pick(process.env.P6_SIZES, SIZES);
 
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const target = `data:image/png;base64,${readFileSync('docs/reference/target-park-phase6.png').toString('base64')}`;
 const metrics = { query, renderer: 'headless Chromium, SwiftShader (software GL)', when: new Date().toISOString(), shots: {} };
 const errors = [];

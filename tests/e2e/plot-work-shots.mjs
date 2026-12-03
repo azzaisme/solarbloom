@@ -3,18 +3,16 @@
 // pruning with shears, a frame every so often), the plot just picked or pruned, and the plot growing back.
 // Writes single frames and one strip per plot to docs/review/e27-plots/ (or argv[2]).
 //   npx vite build && GPU=1 node tests/e2e/plot-work-shots.mjs [outDir]
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/e27-plots';
 mkdirSync(dir, { recursive: true });
 const port = Number(process.env.PORT ?? 4294);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const notes = [];
 const note = (s) => {
   notes.push(s);

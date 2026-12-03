@@ -2,10 +2,11 @@
 // E23.12.3 (#530): the cat sight cost, before/after. Usage: node tests/e2e/cat-sight-perf.mjs <label> [root] (root: a built copy of another commit, e.g. one unpacked with git archive; default: this checkout's dist). Run alone (through ~/.solarbloom/heavy.sh): numbers taken beside other jobs are skewed.
 import { chromium } from 'playwright';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 const label = process.argv[2] ?? 'run';
 const root = process.argv[3] ?? '.';
 const server = await preview({ root, preview: { port: 4394, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 page.on('pageerror', (e) => console.log('PAGEERR', String(e)));
 await page.addInitScript(() => { if (sessionStorage.getItem('s')) return; sessionStorage.setItem('s', '1'); localStorage.clear(); });
