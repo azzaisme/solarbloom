@@ -62,8 +62,16 @@ export interface GroundStyle {
   /**
    * how the texture lies, a layout the surface renderer has registered (rendering/GroundSurface
    * `registerSurfaceLayout`); unset: 'tile', world UVs over `scale`. #918's row soils use SOIL_ROWS_LAYOUT.
+   * #923: 'rings': round the middle of each patch, `rings` naming the medallion there (the looks are rows of the
+   * rings). 'strip': `strip`'s looks swapped in down the middle of a path three or more squares wide.
    */
   layout?: string;
+  /** #923 'rings': the medallion at a patch's middle (one sheet, `scale` metres across) and the rows in each look */
+  rings?: { centre: string; centreNormal?: string; rows: number };
+  /** #923 'strip': the stripe's looks (one picked per square, as `textures`) and its normal map */
+  strip?: { textures: readonly string[]; normal?: string };
+  /** #923: a kerb painted with these looks, a band `width` metres wide along the outline (`colour` its sides) */
+  kerb?: { textures: readonly string[]; normal?: string; width: number; colour: string };
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */

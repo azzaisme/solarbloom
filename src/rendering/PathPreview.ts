@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import type { Grid } from '../core/Grid';
 import type { TileData } from '../core/types';
-import { cellLayers, fillLayers, holdSurfaceLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayer, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceHeld, type SurfaceLayerOf, type SurfaceStyle, type XZ } from './GroundSurface';
+import { cellLayers, fillLayers, holdSurfaceLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayerIn, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceHeld, type SurfaceLayerOf, type SurfaceStyle, type XZ } from './GroundSurface';
 import { SURFACE_LIFT } from './PavingSurface';
 import { SLAB_TOP } from './SceneBuilder';
 import { glowMaterial } from './TileFx';
@@ -47,6 +47,8 @@ export class PathPreview {
     const g = this.grid;
     const at = (x: number, z: number) => g.peek(GROUND, x, z);
     const cellsFor = (set: Set<string>): SurfaceCells => ({
+      // #923: patches (a ring's middle) found once for this drag's squares, not once per cell
+      patches: new Map(),
       style: (x, z) => (set.has(`${x},${z}`) ? style : this.laidStyle(at(x, z))),
       open: (x, z) => {
         const t = at(x, z);
@@ -58,15 +60,22 @@ export class PathPreview {
     });
     // the looks it shows stay in the texture arrays while it is up
     const held: SurfaceHeld = new Map();
-    const layerOf: SurfaceLayerOf = (s, x, z) => {
-      const l = surfaceLayer(s, x, z);
-      let set = held.get(s.type);
-      if (!set) held.set(s.type, (set = new Set()));
-      set.add(l);
-      return l;
-    };
-    this.build(cellsFor(okSet), okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, layerOf);
-    if (badSet.size) this.build(cellsFor(badSet), badSet, style, this.badMat, this.badMat, layerOf, true);
+    // (#923: a stripe's squares show the stripe, picked from the cells each build sees)
+    const track =
+      (cells: SurfaceCells): SurfaceLayerOf =>
+      (s, x, z) => {
+        const l = surfaceLayerIn(cells)(s, x, z);
+        let set = held.get(s.type);
+        if (!set) held.set(s.type, (set = new Set()));
+        set.add(l);
+        return l;
+      };
+    const okCells = cellsFor(okSet);
+    this.build(okCells, okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, track(okCells));
+    if (badSet.size) {
+      const badCells = cellsFor(badSet);
+      this.build(badCells, badSet, style, this.badMat, this.badMat, track(badCells), true);
+    }
     holdSurfaceLayers('path-preview', held);
   }
 

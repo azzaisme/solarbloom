@@ -4,6 +4,7 @@ import { GROUND_STYLES, KEEPER_UNLOCK_STEPS, isGroundStyle, stylesOfType } from 
 import { MORE_PAVING } from '../src/data/groundPaving';
 import { KEEPERS, REGIONS } from '../src/data/oldcity';
 import { MATERIALS } from '../src/data/salvage';
+import { bannedIn } from '../src/ui/words';
 
 /** A PNG's width and height, from its header. */
 function pngSize(path: string): [number, number] {
@@ -13,8 +14,8 @@ function pngSize(path: string): [number, number] {
 }
 
 /** #916's first ten paving styles: #923 adds to them and must not repeat one. */
-const FIRST_TEN = ['sandstone-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking'];
-const GROUPS = ['Stone', 'Brick', 'Tile', 'Wood', 'Mixed', 'Patterns'];
+const FIRST_TEN = ['garden-slabs', 'crazy-paving', 'herringbone-brick', 'basketweave-brick', 'cobbles', 'granite-setts', 'terracotta-tiles', 'slate', 'stepping-stones', 'timber-decking'];
+const GROUPS = ['Stone', 'Brick', 'Clay and glaze', 'Timber', 'Mixed', 'Patterns'];
 /** The steps of a Keeper's story that give paving (owner, 30 Nov); sand, soil and grass take request2 and settled. */
 const PAVING_STEPS = ['request1', 'landmark', 'friend'];
 
@@ -30,15 +31,17 @@ describe('more paving (#923)', () => {
       expect(GROUND_STYLES.filter((q) => q.id === s.id), s.id).toHaveLength(1);
       expect(FIRST_TEN, s.id).not.toContain(s.id);
     }
-    // with the garden slabs and #916's ten, 43 paving styles can be laid
-    expect(new Set([...stylesOfType('paving').map((s) => s.id), ...FIRST_TEN]).size).toBe(43);
+    // with #916's ten (the sandstone slabs among them), 42 paving styles can be laid
+    for (const id of FIRST_TEN) expect(isGroundStyle(id), id).toBe(true);
+    expect(stylesOfType('paving')).toHaveLength(42);
   });
 
   it('every style has a plain, unique name, a build-menu group and a map colour', () => {
     expect(new Set(MORE_PAVING.map((s) => s.name)).size).toBe(32);
     for (const s of MORE_PAVING) {
       expect(s.name, s.id).toMatch(/^[A-Z][a-z ,'-]+$/i);
-      expect(s.name, s.id).not.toMatch(/tier|level|variant/i);
+      expect(bannedIn(s.name), s.id).toEqual([]);
+      expect(bannedIn(s.group!), s.id).toEqual([]);
       expect(GROUPS, s.id).toContain(s.group);
       expect(s.mapColour, s.id).toMatch(/^#[0-9a-f]{6}$/);
     }
@@ -95,6 +98,12 @@ describe('more paving (#923)', () => {
       for (const step of PAVING_STEPS) expect(got.get(`${k.region}:${step}`), `${k.region}:${step}`).toBeDefined();
     }
     expect(got.size).toBe(30);
+  });
+
+  it('the paving-catalogue e2e topic (tests/e2e/checks/paving-catalogue.mjs) lays and photographs every style, in catalogue order', () => {
+    const src = readFileSync('tests/e2e/checks/paving-catalogue.mjs', 'utf8');
+    const list = src.slice(src.indexOf('export const STYLES = ['), src.indexOf('];', src.indexOf('export const STYLES = [')));
+    expect([...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])).toEqual(MORE_PAVING.map((s) => s.id));
   });
 
   it('the rest open by restoring the Old Market or growing the house', () => {

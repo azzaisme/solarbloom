@@ -50,6 +50,12 @@ export interface SurfaceStyle {
   normals?: readonly string[];
   /** how strong the relief shows, about 0.3 to 0.5 (unset: 0.35) */
   bump?: number;
+  /** #923 'rings': the medallion at a patch's middle (a sheet `scale` metres across) and the rows in each look */
+  rings?: { readonly centre: string; readonly centreNormal?: string; readonly rows: number };
+  /** #923 'strip': the stripe's looks, swapped in down the middle of a wide path, and their normal map */
+  strip?: { readonly textures: readonly string[]; readonly normal?: string };
+  /** #923: a kerb painted with these looks, a band `width` metres wide along the outline (`colour` its sides) */
+  kerb?: { readonly textures: readonly string[]; readonly normal?: string; readonly width: number; readonly colour: string };
 }
 
 /** What the renderer asks about the cells around the one it draws. */
@@ -65,7 +71,20 @@ export interface SurfaceCells {
    * or 0: not raised
    */
   lift?(x: number, z: number): number;
+  /**
+   * #923: patches found so far (`surfacePatchInfo`), shared by every chunk; the owner clears it whenever laid ground
+   * changes. Unset: each build finds its own.
+   */
+  patches?: SurfacePatchMemo;
 }
+
+/** A connected patch of one style at one height: its cells and its middle (world metres). */
+export interface SurfacePatchInfo {
+  cells: XZ[];
+  centre: XZ;
+}
+/** Patches by `style|x,z` of each of their cells. */
+export type SurfacePatchMemo = Map<string, SurfacePatchInfo>;
 
 export type XZ = [number, number];
 /** A flat fan: a centre point and a rim around it. */
@@ -269,7 +288,30 @@ export const SURFACE_FILL = 128;
  * `SURFACE_NONE` for one that isn't the same style at the same height. A fill (`fill`): `own` is its x arm's look and
  * every `nb` its z arm's; it shades from one to the other across its corner.
  */
-export type SurfaceLayers = { own: number; nb: [number, number, number, number]; dg: [number, number, number, number]; fill?: boolean };
+export type SurfaceLayers = { own: number; nb: [number, number, number, number]; dg: [number, number, number, number]; fill?: boolean; frame?: number };
+
+/**
+ * #923: which way a painted kerb's texture lies, for its relief: u along the outline at one of `KERB_TURNS` angles,
+ * v square to it, to the left of u or (mirrored) to the right. Sent as a fraction on uv1.x (the layer rounds it off).
+ */
+export const KERB_TURNS = 512;
+/** codes are spaced 1 / KERB_DIV apart on uv1.x: wide enough for its float precision (a layer up to 255), and all 2 · KERB_TURNS under 0.5 */
+export const KERB_DIV = 2200;
+/** The frame code (0 … 2 · KERB_TURNS - 1) of a kerb whose texture runs u along `u` and v along `v` (world x, z). */
+export function kerbFrameCode(u: XZ, v: XZ): number {
+  const turn = ((Math.round((Math.atan2(u[1], u[0]) / (Math.PI * 2)) * KERB_TURNS) % KERB_TURNS) + KERB_TURNS) % KERB_TURNS;
+  const left = -u[1] * v[0] + u[0] * v[1] >= 0;
+  return turn * 2 + (left ? 0 : 1);
+}
+/** The u and v directions (world x, z) of a frame code: the shader's reading of it (getAlbedo). */
+export function kerbFrame(code: number): { u: XZ; v: XZ } {
+  const a = (Math.floor(code / 2) * Math.PI * 2) / KERB_TURNS;
+  const u: XZ = [Math.cos(a), Math.sin(a)];
+  const f = code % 2 ? -1 : 1;
+  return { u, v: [-u[1] * f, u[0] * f] };
+}
+/** A normal map's slope (x along u, y along v) turned onto the ground (world x, z), as the shader does (gsNormal). */
+export const turnSlope = (nx: number, ny: number, f: { u: XZ; v: XZ }): XZ => [nx * f.u[0] + ny * f.v[0], nx * f.u[1] + ny * f.v[1]];
 const NB: readonly XZ[] = [
   [1, 0],
   [-1, 0],
@@ -283,11 +325,18 @@ const DG: readonly XZ[] = [
   [-1, -1],
 ];
 
-/** The layers a surface cell's top shows: its variant's, and each same-style neighbour's (edge and diagonal). */
+/**
+ * The layers a surface cell's top shows: its variant's, and each same-style neighbour's (edge and diagonal). A 'strip'
+ * style's stripe and its field don't blend (#923): across that line each side stands as its own, so the brick line
+ * stays clean.
+ */
 export function cellLayers(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, layerOf: SurfaceLayerOf): SurfaceLayers {
   const own = layerOf(s, x, z);
   const lv = c.level(x, z);
-  const of = ([dx, dz]: XZ) => (c.style(x + dx, z + dz)?.id === s.id && c.level(x + dx, z + dz) === lv ? layerOf(s, x + dx, z + dz) : SURFACE_NONE);
+  const striped = s.layout === 'strip' && !!s.strip?.textures.length;
+  const mine = striped && stripCell(c, s, x, z);
+  const of = ([dx, dz]: XZ) =>
+    c.style(x + dx, z + dz)?.id === s.id && c.level(x + dx, z + dz) === lv && (!striped || stripCell(c, s, x + dx, z + dz) === mine) ? layerOf(s, x + dx, z + dz) : SURFACE_NONE;
   return { own, nb: NB.map(of) as SurfaceLayers['nb'], dg: DG.map(of) as SurfaceLayers['dg'] };
 }
 
@@ -297,9 +346,9 @@ export function pushSurfaceFan(g: SurfaceGeo, s: SurfaceStyle, f: Fan, y: number
   for (const [x, z] of [f.o, ...f.rim]) {
     g.pos.push(x, y, z);
     g.uv.push(...uv(x, z));
-    // a turned texture (`uv.turned`) carries its tint negative: the shader reads the tint's size, and the sign to
-    // swap the normal map's x and y
-    g.uv1.push(l.fill ? l.own + SURFACE_FILL : l.own, uv.turned ? -k / 255 : k / 255);
+    // a turned texture (`uv.turned`, #918) carries its tint negative: the shader reads the tint's size, and the sign
+    // to swap the normal map's x and y; a kerb's frame (#923) rides on the layer's fraction
+    g.uv1.push((l.fill ? l.own + SURFACE_FILL : l.own) + (l.frame === undefined ? 0 : (l.frame + 1) / KERB_DIV), uv.turned ? -k / 255 : k / 255);
     g.col.push(l.nb[0], l.nb[1], l.nb[2], l.nb[3]);
     g.dg.push(l.dg[0], l.dg[1], l.dg[2], l.dg[3]);
   }
@@ -349,23 +398,99 @@ export function registerSurfaceLayout(name: string, layout: SurfaceLayout) {
   LAYOUTS.set(name, layout);
 }
 
-/** The cells of a style's connected patch (at one height) from a cell, up to `max` of them. */
-export function surfacePatch(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, max = 1024): XZ[] {
+/**
+ * #923 'rings': UVs measured from the patch's middle, in sheets (`scale` metres). The shader turns them into rings
+ * per pixel (a straight UV can't follow a circle across a square): inside half a sheet the medallion (`rings.centre`),
+ * outside it the look's rows laid round, each ring a whole number of sheets long so the joints meet all the way round.
+ */
+registerSurfaceLayout('rings', (ctx) => {
+  const [cx, cz] = ctx.patch().centre;
+  const S = ctx.style.scale;
+  return (x, z) => [(x - cx) / S, (z - cz) / S];
+});
+/** #923 'strip': the field tiles as usual; `stripCell` picks the squares that show the stripe instead. */
+registerSurfaceLayout('strip', (ctx) => tileUv(ctx.style));
+
+/** Same style, same height, at a neighbouring cell. */
+const sameAt = (c: SurfaceCells, s: SurfaceStyle, lv: number | undefined, x: number, z: number) => c.style(x, z)?.id === s.id && c.level(x, z) === lv;
+
+/**
+ * #923: does this cell of a 'strip' style carry the stripe? The path runs the way the patch is longer through the cell;
+ * across it, the middle square (the lower of two) of a path three or more squares wide shows the stripe. Narrower
+ * paths, and a cell as long as it is wide, stay plain.
+ */
+export function stripCell(c: SurfaceCells, s: SurfaceStyle, x: number, z: number): boolean {
   const lv = c.level(x, z);
-  const seen = new Set<string>([`${x},${z}`]);
+  const reach = (dx: number, dz: number) => {
+    let n = 0;
+    while (n < 64 && sameAt(c, s, lv, x + dx * (n + 1), z + dz * (n + 1))) n++;
+    return n;
+  };
+  const xm = reach(-1, 0);
+  const xp = reach(1, 0);
+  const zm = reach(0, -1);
+  const zp = reach(0, 1);
+  const wx = xm + xp + 1;
+  const wz = zm + zp + 1;
+  if (wx === wz) return false;
+  // along x: the stripe is the middle row across z; along z, the middle column across x
+  const [across, before] = wx > wz ? [wz, zm] : [wx, xm];
+  return across >= 3 && before === Math.floor((across - 1) / 2);
+}
+
+/**
+ * The layer a cell shows, as the chunk builds it: its look, or for a 'strip' style's middle squares, the stripe's
+ * look there (#923). `base` is the plain look's layer (tests pass their own); `strip` the stripe's.
+ */
+export function surfaceLayerIn(c: SurfaceCells, base: SurfaceLayerOf = surfaceLayer, strip: SurfaceLayerOf = surfaceStripLayer): SurfaceLayerOf {
+  return (s, x, z) => (s.layout === 'strip' && s.strip?.textures.length && stripCell(c, s, x, z) ? strip(s, x, z) : base(s, x, z));
+}
+
+/** #923: will a change to one cell of this style re-lay others across its patch (a ring's middle, a stripe)? */
+export const patchWide = (s: SurfaceStyle | undefined): boolean => s?.layout === 'rings' || s?.layout === 'strip';
+
+/**
+ * The cells of a style's connected patch (at one height) from a cell: all of them, however big, so every chunk the
+ * patch crosses finds the same patch and the same middle.
+ */
+export function surfacePatch(c: SurfaceCells, s: SurfaceStyle, x: number, z: number): XZ[] {
+  const lv = c.level(x, z);
+  // cells as one number each (the world is well inside ±2^20 squares)
+  const key = (px: number, pz: number) => (px + 0x100000) * 0x200000 + (pz + 0x100000);
+  const seen = new Set<number>([key(x, z)]);
   const out: XZ[] = [];
   const todo: XZ[] = [[x, z]];
-  while (todo.length && out.length < max) {
+  while (todo.length) {
     const [px, pz] = todo.pop()!;
     out.push([px, pz]);
     for (const [dx, dz] of NB) {
-      const k = `${px + dx},${pz + dz}`;
+      const k = key(px + dx, pz + dz);
       if (seen.has(k) || c.style(px + dx, pz + dz)?.id !== s.id || c.level(px + dx, pz + dz) !== lv) continue;
       seen.add(k);
       todo.push([px + dx, pz + dz]);
     }
   }
   return out;
+}
+
+/**
+ * A cell's patch and its middle, found once: through the cells' shared memo (`SurfaceCells.patches`), else `memo`,
+ * else afresh. Every cell of the patch is filed under it, so the rest of the patch finds it without a search.
+ */
+export function surfacePatchInfo(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, memo?: SurfacePatchMemo): SurfacePatchInfo {
+  const m = c.patches ?? memo;
+  const have = m?.get(`${s.id}|${x},${z}`);
+  if (have) return have;
+  const cells = surfacePatch(c, s, x, z);
+  let sx = 0;
+  let sz = 0;
+  for (const [px, pz] of cells) {
+    sx += px + 0.5;
+    sz += pz + 0.5;
+  }
+  const found = { cells, centre: [sx / cells.length, sz / cells.length] as XZ };
+  if (m) for (const [px, pz] of cells) m.set(`${s.id}|${px},${pz}`, found);
+  return found;
 }
 
 /** The run's direction through a cell, from its same-style neighbours. */
@@ -385,7 +510,7 @@ export function surfaceRun(c: SurfaceCells, s: SurfaceStyle, x: number, z: numbe
 }
 
 /** The UVs a style's layout gives a cell (patches are found once per build through `memo`). */
-export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, memo?: Map<string, { cells: XZ[]; centre: XZ }>): SurfaceUv {
+export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number, memo?: SurfacePatchMemo): SurfaceUv {
   const layout = s.layout && s.layout !== 'tile' ? LAYOUTS.get(s.layout) : undefined;
   if (!layout) return tileUv(s);
   return layout({
@@ -393,15 +518,7 @@ export function layoutUv(c: SurfaceCells, s: SurfaceStyle, x: number, z: number,
     x,
     z,
     cells: c,
-    patch: () => {
-      const have = memo?.get(`${s.id}|${x},${z}`);
-      if (have) return have;
-      const cells = surfacePatch(c, s, x, z);
-      const centre: XZ = [cells.reduce((a, q) => a + q[0] + 0.5, 0) / cells.length, cells.reduce((a, q) => a + q[1] + 0.5, 0) / cells.length];
-      const found = { cells, centre };
-      if (memo) for (const [px, pz] of cells) memo.set(`${s.id}|${px},${pz}`, found);
-      return found;
-    },
+    patch: () => surfacePatchInfo(c, s, x, z, memo),
     run: () => surfaceRun(c, s, x, z),
   });
 }
@@ -461,27 +578,36 @@ const FALLBACK_COLOUR: Record<SurfaceType, string> = PALETTE.laid.fallback;
 export class SurfaceBuild {
   private tops = new Map<SurfaceType, SurfaceGeo>();
   private tris = new Map<string, number>();
-  private patches = new Map<string, { cells: XZ[]; centre: XZ }>();
+  private patches: SurfacePatchMemo = new Map();
   private edge = { pos: [] as number[], col: [] as number[], idx: [] as number[] };
   /** cells added (tests and the perf notes read it) */
   cells = 0;
 
   /** the array layers this build drew, by type (the chunk holds them while it shows: `holdSurfaceLayers`) */
   readonly held: SurfaceHeld = new Map();
+  /** which array layer a cell shows: its look, or a stripe's (#923); each one held */
   private layerOf: SurfaceLayerOf;
+  /** #923: the layer a painted kerb shows (held too) */
+  private kerbOf: SurfaceLayerOf;
 
   constructor(
     private c: SurfaceCells,
-    /** which array layer a cell shows (the game's: its variant in the type's texture array; tests pass their own) */
-    layerOf: SurfaceLayerOf = surfaceLayer,
+    /** which array layer a cell's look is (the game's: its variant in the type's texture array; tests pass their own) */
+    base: SurfaceLayerOf = surfaceLayer,
+    /** #923: the layers a stripe and a painted kerb show (tests pass their own) */
+    sheets: { kerb: SurfaceLayerOf; strip: SurfaceLayerOf } = { kerb: surfaceKerbLayer, strip: surfaceStripLayer },
   ) {
-    this.layerOf = (s, x, z) => {
-      const l = layerOf(s, x, z);
-      let set = this.held.get(s.type);
-      if (!set) this.held.set(s.type, (set = new Set()));
-      set.add(l);
-      return l;
-    };
+    const hold =
+      (f: SurfaceLayerOf): SurfaceLayerOf =>
+      (s, x, z) => {
+        const l = f(s, x, z);
+        let set = this.held.get(s.type);
+        if (!set) this.held.set(s.type, (set = new Set()));
+        set.add(l);
+        return l;
+      };
+    this.layerOf = hold(surfaceLayerIn(c, base, sheets.strip));
+    this.kerbOf = hold(sheets.kerb);
   }
 
   /** Is there anything of a surface on this cell (its own, or a fill from a neighbour)? */
@@ -512,7 +638,7 @@ export class SurfaceBuild {
       const oz = f.fan.o[1] > z + 0.5 ? z + 1 : z - 1;
       this.fan(f.style, f.fan, base + SURFACE_LIFT[f.style.type] + (this.c.lift?.(ox, z) ?? 0) - 0.001, k, fillLayers(this.c, f.style, x, z, ox, oz, this.layerOf), layoutUv(this.c, f.style, ox, z, this.patches));
     }
-    for (const e of cs.edges) this.edgeOf(e, base, solid, dress, dens, x, z, up);
+    for (const e of cs.edges) this.edgeOf(e, base, k, solid, dress, dens, x, z, up);
     if (cs.top && dress && dens > 0) this.joints(cs.top.style, x, z, base + SURFACE_LIFT[cs.top.style.type] + up, dress, dens);
     return cs;
   }
@@ -525,7 +651,7 @@ export class SurfaceBuild {
     this.tris.set(s.id, (this.tris.get(s.id) ?? 0) + (g.idx.length - before) / 3);
   }
 
-  private edgeOf(e: EdgeSeg, base: number, solid: SurfaceSolidSink, dress: SurfaceDress | undefined, dens: number, cx: number, cz: number, up = 0) {
+  private edgeOf(e: EdgeSeg, base: number, k: number, solid: SurfaceSolidSink, dress: SurfaceDress | undefined, dens: number, cx: number, cz: number, up = 0) {
     const s = e.style;
     const top = base + SURFACE_LIFT[s.type] + up;
     const lipHex = scaleHex(styleColour(s), 0.72);
@@ -543,14 +669,17 @@ export class SurfaceBuild {
       // a soft darker rim just inside the outline
       this.band([ax, az], [bx, bz], e.na, e.nb, 0, -SURFACE_EDGE.rim, top + 0.002, SURFACE_EDGE.rimAlpha, 0);
     } else if (s.edge === 'kerb') {
-      // a band of kerb stones along the outline, standing a little proud
-      const w = SURFACE_EDGE.kerb;
+      // a band of kerb stones along the outline, standing a little proud (#923: a painted kerb is wider and textured)
+      const w = s.kerb ? s.kerb.width : SURFACE_EDGE.kerb;
       const ky = top + SURFACE_EDGE.kerbLift;
-      const kHex = scaleHex(styleColour(s), 1.08);
+      const kHex = s.kerb ? s.kerb.colour : scaleHex(styleColour(s), 1.08);
       const ia: [number, number, number] = [ax - e.na[0] * w, ky, az - e.na[1] * w];
       const ib: [number, number, number] = [bx - e.nb[0] * w, ky, bz - e.nb[1] * w];
-      solid.tri(kHex, [ax, ky, az], [bx, ky, bz], ib, [0, 1, 0]);
-      solid.tri(kHex, [ax, ky, az], ib, ia, [0, 1, 0]);
+      if (s.kerb) this.paintedKerb(s, [ax, az], [bx, bz], [ia[0], ia[2]], [ib[0], ib[2]], ky, k);
+      else {
+        solid.tri(kHex, [ax, ky, az], [bx, ky, bz], ib, [0, 1, 0]);
+        solid.tri(kHex, [ax, ky, az], ib, ia, [0, 1, 0]);
+      }
       solid.tri(lipHex, [ax, ky, az], [bx, ky, bz], [bx, top, bz], [nx, 0, nz]);
       solid.tri(lipHex, [ax, ky, az], [bx, top, bz], [ax, top, az], [nx, 0, nz]);
       solid.tri(scaleHex(kHex, 0.85), ia, ib, [ib[0], top, ib[2]], [-nx, 0, -nz]);
@@ -570,6 +699,28 @@ export class SurfaceBuild {
       const o = 0.04 + hash01(mx, mz, 9165) * 0.04;
       dress.pebble(mx + nx * o, base, mz + nz * o, 0.05 + hash01(mx, mz, 9166) * 0.05, Math.floor(hash01(mx, mz, 9167) * 97));
     }
+  }
+
+  /**
+   * #923: a painted kerb's top, a textured quad in the style's mesh: one look per stretch (its middle's variant), the
+   * texture running along the outline (one sheet every `width` metres, in world terms so a straight run's joints carry
+   * on from stretch to stretch) and across the band from the outline in.
+   */
+  private paintedKerb(s: SurfaceStyle, a: XZ, b: XZ, ia: XZ, ib: XZ, y: number, k: number) {
+    const w = s.kerb!.width;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 1e-6) return;
+    const d: XZ = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    // inward, square to the stretch
+    const m: XZ = [-d[1], d[0]];
+    const mid: XZ = [(ia[0] + ib[0]) / 2 - a[0], (ia[1] + ib[1]) / 2 - a[1]];
+    const sgn = mid[0] * m[0] + mid[1] * m[1] < 0 ? -1 : 1;
+    const own = this.kerbOf(s, Math.floor((a[0] + b[0]) / 2), Math.floor((a[1] + b[1]) / 2));
+    const uv: SurfaceUv = (x, z) => [(x * d[0] + z * d[1]) / w, (sgn * ((x - a[0]) * m[0] + (z - a[1]) * m[1])) / w];
+    const none: [number, number, number, number] = [SURFACE_NONE, SURFACE_NONE, SURFACE_NONE, SURFACE_NONE];
+    // no neighbours: the band never blends into the gravel's looks
+    // its relief turns with it (u along d, v inward)
+    this.fan(s, { o: a, rim: [b, ib, ia] }, y, k, { own, nb: none, dg: none, frame: kerbFrameCode(d, [m[0] * sgn, m[1] * sgn]) }, uv);
   }
 
   /** A soft band across an edge: from the outline (alpha `a0`) to `w` along the normals (alpha `a1`); w < 0 goes in. */
@@ -1092,11 +1243,15 @@ export function styleNormalUrl(s: SurfaceStyle, variant: number): string | undef
   return FILE_BY_TAIL.get(tail(list[variant % list.length]));
 }
 
-/** A type's arrays, and the table from each colour layer to its normal layer (+ bump as the fraction; -1: none). */
+/**
+ * A type's arrays, and two tables by colour layer: its normal layer (+ bump as the fraction; -1: none), and for a
+ * 'rings' look (#923) its medallion's layer (+ rows / 128 as the fraction; -1: not rings).
+ */
 class SurfaceArrays {
   readonly colour: TexArray;
   readonly normal: TexArray;
   readonly table = new Float32Array(ARRAY_MAX).fill(-1);
+  readonly rings = new Float32Array(ARRAY_MAX).fill(-1);
   /** flat colours (linear rgb) for styles that found the array full, by style id */
   readonly flat = new Float32Array(FLAT_SLOTS * 3);
   private flatOf = new Map<string, { i: number; touched: number }>();
@@ -1107,23 +1262,32 @@ class SurfaceArrays {
   constructor(readonly type: SurfaceType) {
     this.colour = new TexArray(`ground-${type}`, COLOUR_SIZE[type], true, 'gs_array', PALETTE.laid.fallback[type], SURFACE_ARRAY_CAP.colour[type]);
     this.normal = new TexArray(`ground-${type}-normal`, NORMAL_SIZE[type], false, 'gs_nrm', FLAT_NORMAL, SURFACE_ARRAY_CAP.normal[type]);
-    // a colour layer given to another look lets go of its normal layer
+    // a colour layer given to another look lets go of its normal layer (and a ring look of its medallion, #923)
     this.colour.onEvict = (i) => {
       if (this.table[i] >= 0) this.normal.use(Math.floor(this.table[i]), -1);
+      if (this.rings[i] >= 0) this.colour.use(Math.floor(this.rings[i]), -1);
       this.table[i] = -1;
+      this.rings[i] = -1;
       this.sendTable();
     };
   }
 
   private sendTable() {
-    for (const m of this.mats) m.setParameter('gs_nmap[0]', this.table);
+    for (const m of this.mats) {
+      m.setParameter('gs_nmap[0]', this.table);
+      m.setParameter('gs_ring[0]', this.rings);
+    }
   }
 
-  /** The flat-colour layer number of a style (its map colour); a full table gives the least lately used slot. */
-  flatLayer(s: SurfaceStyle): number {
+  /**
+   * The flat-colour layer number of a style (its map colour); a full table gives the least lately used slot. `part`
+   * names a flat of its own in another colour (#923: a painted kerb, flat in its brick colour).
+   */
+  flatLayer(s: SurfaceStyle, part?: { key: string; colour: string }): number {
     const now = clock();
     this.waiting.add(s.id);
-    const have = this.flatOf.get(s.id);
+    const id = part ? `${s.id}#${part.key}` : s.id;
+    const have = this.flatOf.get(id);
     if (have) {
       have.touched = now;
       return SURFACE_FLAT + have.i;
@@ -1131,12 +1295,12 @@ class SurfaceArrays {
     let i = this.flatOf.size;
     if (i >= FLAT_SLOTS) {
       let old: string | undefined;
-      for (const [id, f] of this.flatOf) if (!old || f.touched < this.flatOf.get(old)!.touched) old = id;
+      for (const [k, f] of this.flatOf) if (!old || f.touched < this.flatOf.get(old)!.touched) old = k;
       i = this.flatOf.get(old!)!.i;
       this.flatOf.delete(old!);
     }
-    this.flatOf.set(s.id, { i, touched: now });
-    const [r, g, b] = linearRgb(styleColour(s));
+    this.flatOf.set(id, { i, touched: now });
+    const [r, g, b] = linearRgb(part?.colour ?? styleColour(s));
     this.flat.set([r, g, b], i * 3);
     for (const m of this.mats) m.setParameter('gs_flat[0]', this.flat);
     return SURFACE_FLAT + i;
@@ -1145,38 +1309,77 @@ class SurfaceArrays {
   /**
    * The colour layer of a style's look `variant` of `looks` (with its normal layer, for a style with relief). A style
    * takes layers for all its looks at once or none: if the array can't fit the ones it lacks, every square of it draws
-   * flat in its map colour (never one look on every square, never another style's look).
+   * flat in its map colour (never one look on every square, never another style's look). A patch style's extra
+   * sheets (#923: a medallion, the stripe's or kerb's looks) count with its looks: all of them or the whole style flat.
    */
   layer(s: SurfaceStyle, variant: number, looks: number): number {
     const urls = styleTextureUrls(s);
     const key = (v: number) => `${s.id}#${v}`;
+    const extra = surfaceSheets(s);
     let lacking = 0;
-    // touch the looks it has (so none of them is taken for the rest), count the ones it lacks
+    // touch the looks and sheets it has (so none of them is taken for the rest), count the ones it lacks
     for (let v = 0; v < looks; v++) if (this.colour.peek(key(v)) === undefined) lacking++;
+    for (const e of extra) if (this.colour.peek(`${s.id}#${e.key}`) === undefined) lacking++;
     if (lacking > this.colour.available()) return this.flatLayer(s);
+    for (const e of extra) if (this.sheet(s, e.key, e.file, e.normal) < 0) return this.flatLayer(s);
     for (let v = 0; v < looks; v++) if (v !== variant) this.colour.layer(key(v), urls[v], styleColour(s));
     const i = this.colour.layer(key(variant), urls[variant], styleColour(s));
     if (i < 0) return this.flatLayer(s);
     this.waiting.delete(s.id);
-    const nUrl = styleNormalUrl(s, variant);
-    if (nUrl && this.table[i] < 0) {
-      const n = this.normal.layer(nUrl, nUrl, FLAT_NORMAL);
-      if (n >= 0) {
-        this.normal.use(n, 1);
-        this.table[i] = n + Math.min(0.99, Math.max(0.01, s.bump ?? DEFAULT_BUMP));
+    this.relief(s, i, styleNormalUrl(s, variant));
+    if (s.rings && this.rings[i] < 0) {
+      // #923: a ring look points the shader at its medallion (and says its rows), and keeps the medallion's layer
+      const c = this.colour.peek(`${s.id}#centre`);
+      if (c !== undefined && c !== i) {
+        this.colour.use(c, 1);
+        this.rings[i] = c + ringRows(s.rings.rows) / 128;
         this.sendTable();
       }
     }
     return i;
   }
 
+  /**
+   * #923: the colour layer of one of a style's extra sheets (a medallion, a stripe or kerb look), with its relief; -1
+   * if the array has no room. `layer` takes them with the style's looks, so a drawn style always has its sheets.
+   */
+  sheet(s: SurfaceStyle, key: string, file: string, normal?: string): number {
+    const i = this.colour.layer(`${s.id}#${key}`, FILE_BY_TAIL.get(tail(file)), styleColour(s));
+    if (i < 0) return -1;
+    this.relief(s, i, normal ? FILE_BY_TAIL.get(tail(normal)) : undefined);
+    return i;
+  }
+
+  /** Points a colour layer at its normal layer, the first time (a style with relief). */
+  private relief(s: SurfaceStyle, i: number, nUrl: string | undefined) {
+    if (!nUrl || this.table[i] >= 0) return;
+    const n = this.normal.layer(nUrl, nUrl, FLAT_NORMAL);
+    if (n < 0) return;
+    this.normal.use(n, 1);
+    this.table[i] = n + Math.min(0.99, Math.max(0.01, s.bump ?? DEFAULT_BUMP));
+    this.sendTable();
+  }
+
   attach(device: pc.GraphicsDevice, m: pc.StandardMaterial) {
     this.mats.add(m);
     m.setParameter('gs_nmap[0]', this.table);
+    m.setParameter('gs_ring[0]', this.rings);
     m.setParameter('gs_flat[0]', this.flat);
     this.colour.attach(device, m);
     this.normal.attach(device, m);
   }
+}
+
+/** #923: a 'rings' style's rows, as the shader reads them (1 to 127). */
+const ringRows = (rows: number) => Math.min(127, Math.max(1, Math.round(rows)));
+
+/** #923: a style's extra sheets, beside its looks: a medallion, the stripe's looks, the painted kerb's looks. */
+export function surfaceSheets(s: SurfaceStyle): { key: string; file: string; normal?: string }[] {
+  const out: { key: string; file: string; normal?: string }[] = [];
+  if (s.rings) out.push({ key: 'centre', file: s.rings.centre, normal: s.rings.centreNormal });
+  s.strip?.textures.forEach((file, v) => out.push({ key: `strip${v}`, file, normal: s.strip!.normal }));
+  s.kerb?.textures.forEach((file, v) => out.push({ key: `kerb${v}`, file, normal: s.kerb!.normal }));
+  return out;
 }
 
 const ARRAYS = new Map<SurfaceType, SurfaceArrays>();
@@ -1193,6 +1396,35 @@ export const SURFACE_FILES: readonly string[] = Object.keys(FILES).map(tail);
 export function surfaceLayer(s: SurfaceStyle, x: number, z: number): number {
   const n = Math.max(1, Math.min(s.textures.length, styleTextureUrls(s).length));
   return arrayOf(s.type).layer(s, variantAt(s as GroundStyle, x, z) % n, n);
+}
+
+/**
+ * #923: the layer a 'strip' style's stripe shows on a cell (its look there, as the style's own looks are picked).
+ * The stripe comes with the style's looks or not at all: a style drawn flat draws its stripe flat too.
+ */
+export function surfaceStripLayer(s: SurfaceStyle, x: number, z: number): number {
+  const t = s.strip?.textures ?? [];
+  const own = surfaceLayer(s, x, z);
+  if (!t.length || isSurfaceFlat(own)) return own;
+  const v = variantAt(s as GroundStyle, x, z) % t.length;
+  const i = arrayOf(s.type).sheet(s, `strip${v}`, t[v], s.strip!.normal);
+  return i < 0 ? own : i;
+}
+
+/**
+ * #923: the layer a painted kerb shows along the stretch of outline beside a cell. A style drawn flat draws its kerb
+ * flat in the kerb's own colour (never the gravel's look or colour).
+ */
+export function surfaceKerbLayer(s: SurfaceStyle, x: number, z: number): number {
+  const t = s.kerb?.textures ?? [];
+  const own = surfaceLayer(s, x, z);
+  if (!t.length) return own;
+  const a = arrayOf(s.type);
+  const flat = () => a.flatLayer(s, { key: 'kerb', colour: s.kerb!.colour });
+  if (isSurfaceFlat(own)) return flat();
+  const v = variantAt(s as GroundStyle, x, z) % t.length;
+  const i = a.sheet(s, `kerb${v}`, t[v], s.kerb!.normal);
+  return i < 0 ? flat() : i;
 }
 
 /** Layers a mesh draws, by type (what a holder holds). */
@@ -1224,6 +1456,12 @@ export function surfaceLayersUsed(): Record<string, { colour: number; normal: nu
   return Object.fromEntries([...ARRAYS].map(([t, a]) => [t, { colour: a.colour.used, normal: a.normal.used, bytes: a.colour.bytes + a.normal.bytes }]));
 }
 
+/** Tests (#923): the medallion a colour layer's ring look points at (its layer), or -1. */
+export function surfaceRingOf(type: SurfaceType, layer: number): number {
+  const r = ARRAYS.get(type)?.rings[layer] ?? -1;
+  return r < 0 ? -1 : Math.floor(r);
+}
+
 /** Tests: whether a look holds a layer now, and nothing held. */
 export function surfaceLookLayer(s: SurfaceStyle, variant: number): number | undefined {
   const a = ARRAYS.get(s.type)?.colour;
@@ -1252,8 +1490,13 @@ export const SURFACE_DIFFUSE_PS = /* glsl */ `
 uniform highp sampler2DArray gs_array;
 uniform vec3 gs_flat[FLAT_SLOTS];
 uniform vec4 gs_edge; // band (m), wobble (m per unit of brightness)
+uniform vec4 gs_ring[${ARRAY_MAX / 4}]; // #923: a 'rings' look's medallion layer + rows / 128; -1 for any other look (4 a vector)
 const vec3 GS_LUM = vec3(0.3, 0.55, 0.15);
+const float GS_TAU = 6.28318531;
 vec2 gsUv;
+// #923: which way the texture's u and v run on the ground (x, z): +X and +Z, or round and out in rings
+vec2 gsU;
+vec2 gsV;
 vec2 gsGx;
 vec2 gsGy;
 // the four looks round the corner the pixel is nearest: own, x side, z side, diagonal (-1: not there)
@@ -1300,6 +1543,38 @@ void getAlbedo() {
 	gsWx0 = 0.0;
 	gsWx1 = 0.0;
 	gsWz = 0.0;
+	gsU = vec2(1.0, 0.0);
+	gsV = vec2(0.0, 1.0);
+	// #923: a painted kerb's frame (a fraction on uv1.x): u along the outline, v in from it
+	float kc = floor((vUv1.x - own) * KERB_DIV + 0.5) - 1.0;
+	if (kc >= 0.0) {
+		float ka = floor(kc * 0.5) * GS_TAU / KERB_TURNS;
+		gsU = vec2(cos(ka), sin(ka));
+		gsV = vec2(-gsU.y, gsU.x) * (mod(kc, 2.0) > 0.5 ? -1.0 : 1.0);
+	}
+	// only array layers have a ring entry (a flat colour, from FLAT_AT up, never does)
+	float rl = own > FILL_HALF ? own - FILL_AT : own;
+	int ri = int(min(rl, FLAT_AT - 1.0));
+	float ring = rl < FLAT_AT ? gs_ring[ri / 4][ri % 4] : -1.0;
+	if (ring >= 0.0) {
+		// #923 rings: uv is from the patch's middle, in sheets. Inside half a sheet, the medallion alone; outside it,
+		// each row of the look laid round a ring a whole number of sheets long (so its joints meet all the way round).
+		// The mip level stays the plain uv's: a ring's sheet is about a sheet long, and its own uv jumps at the seam.
+		float r = length(vUv0);
+		if (r < 0.5) {
+			gsUv = vUv0 + 0.5;
+			gsL = vec4(floor(ring), -1.0, -1.0, -1.0);
+			dAlbedo = gsTex(gsL.x) * abs(vUv1.y) GS_TINT;
+			return;
+		}
+		float rows = floor(fract(ring) * 128.0 + 0.5);
+		float mid = 0.5 + (floor((r - 0.5) * rows) + 0.5) / rows;
+		float around = max(1.0, floor(GS_TAU * mid + 0.5));
+		float th = atan(vUv0.y, vUv0.x);
+		gsUv = vec2(th / GS_TAU * around, r - 0.5);
+		gsU = vec2(-sin(th), cos(th));
+		gsV = vec2(cos(th), sin(th));
+	}
 	if (own > FILL_HALF) {
 		// a fill: the x arm's look along the x arm, the z arm's along the z arm
 		gsL = vec4(own - FILL_AT, nb.z, -1.0, -1.0);
@@ -1343,6 +1618,8 @@ void getAlbedo() {
 }
 `
   .replaceAll('FLAT_SLOTS', String(FLAT_SLOTS))
+  .replaceAll('KERB_DIV', KERB_DIV.toFixed(1))
+  .replaceAll('KERB_TURNS', KERB_TURNS.toFixed(1))
   .replaceAll('FLAT_HALF', (SURFACE_FLAT - 0.5).toFixed(1))
   .replaceAll('FLAT_AT', SURFACE_FLAT.toFixed(1))
   .replaceAll('FILL_HALF', (SURFACE_FILL - 0.5).toFixed(1))
@@ -1411,7 +1688,9 @@ vec3 gsNormal(float layer) {
 	float v = gs_nmap[int(layer)];
 	if (v < 0.0) return vec3(0.0, 0.0, 1.0);
 	vec3 n = textureGrad(gs_nrm, vec3(gsUv, floor(v)), gsGx, gsGy).xyz * 2.0 - 1.0;
-	return vec3(n.xy * fract(v) * ${BUMP_SCALE.toFixed(4)}, n.z);
+	// #923: the slopes turned the way the texture lies (round a ring and out from its middle)
+	vec2 xy = n.x * gsU + n.y * gsV;
+	return vec3(xy * fract(v) * ${BUMP_SCALE.toFixed(4)}, n.z);
 }
 void getNormal() {
 	vec3 n = gsNormal(gsL.x);

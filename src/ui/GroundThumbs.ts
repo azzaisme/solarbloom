@@ -7,8 +7,9 @@ import { esc } from './HudPart';
  * colour alone, so a new catalogue entry has a thumbnail with no change here.
  */
 // only the looks: klad's height maps (`height.png`, `<n>-height.png`) and the normal maps (`normal.png`, `<n>-normal.png`)
-// are never a thumbnail, and a file globbed here ships in the build
-const FILES = import.meta.glob(['../../assets/raw/textures/ground/*/*.png', '!**/*height.png', '!**/*normal.png'], {
+// are never a thumbnail, nor #923's pattern sheets (`centre.png`, `stripe-<n>.png`, `edge-<n>.png`); a file globbed
+// here ships in the build
+const FILES = import.meta.glob(['../../assets/raw/textures/ground/*/[0-9]*.png', '!**/*height.png', '!**/*normal.png'], {
   query: '?url',
   import: 'default',
   eager: true,

@@ -1,6 +1,6 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
-import { holdSurfaceLayers, isSurfaceFlat, SurfaceBuild, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfaceStyle } from './GroundSurface';
+import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -698,6 +698,15 @@ export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x:
   return [runs(-1), runs(1)];
 }
 
+/** #923: a tile and its four neighbours. */
+const NB4: readonly [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 /**
  * Renders the endless city ground: one merged, vertex-coloured mesh per 16×16 chunk (slabs + decoration),
  * streamed in around the camera and rebuilt within a per-frame budget when its tiles change, plus a per-tile
@@ -757,6 +766,9 @@ export class ChunkRenderer {
       v.dirty = true;
       v.fogDirty = true;
     }
+    // #923: a ring's middle or a stripe re-lays across its whole patch: when laid ground changes, rebuild every chunk
+    // the patch covers (once a frame, in update)
+    this.laidChanged(t);
     // Fog alpha is smoothed across tile corners, so neighbouring chunks may need a fog refresh too.
     const lx = t.x - Math.floor(t.x / CHUNK) * CHUNK;
     const lz = t.z - Math.floor(t.z / CHUNK) * CHUNK;
@@ -789,6 +801,62 @@ export class ChunkRenderer {
           const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
           if (n && n !== v) n.dirty = true;
         }
+  }
+
+  /** #923: patches of laid ground found so far, shared by every chunk's build; cleared when laid ground changes. */
+  private patchMemo: SurfacePatchMemo = new Map();
+  /** #923: the style each marked tile was last seen with, to tell a change of laid ground from any other redraw. */
+  private seenStyle = new Map<string, string | undefined>();
+  /** #923: tiles whose laid ground changed since the last frame (their patches are rebuilt once, in update). */
+  private patchTodo = new Map<string, TileData>();
+
+  /**
+   * #923: a marked tile: if its laid (or restored) style changed, forget the patches found so far, and if a patch-wide
+   * style ('rings', 'strip') is on or beside it, queue its patches to be rebuilt. Lush, decay, water and machines
+   * mark tiles without changing their style, and cost nothing here. A tile not seen before counts as changed only
+   * with a patch-wide style on or beside it.
+   */
+  private laidChanged(t: TileData) {
+    const id = this.styleFor(t)?.id;
+    const known = this.seenStyle.has(t.id);
+    if (known && this.seenStyle.get(t.id) === id) return;
+    this.seenStyle.set(t.id, id);
+    const cells = this.surfaceCells();
+    let near = false;
+    for (const [dx, dz] of NB4) if (patchWide(cells.style(t.x + dx, t.z + dz))) near = true;
+    if (!known && !near) return;
+    this.patchMemo.clear();
+    if (near) this.patchTodo.set(t.id, t);
+  }
+
+  /**
+   * #923: the patches of a patch-wide style on or beside the tiles whose laid ground changed (beside: a lifted square
+   * leaves its neighbours' patch smaller), each rebuilt over its bounds and a square round them. Once a frame, each
+   * patch once.
+   */
+  private markPatches() {
+    if (!this.patchTodo.size) return;
+    const cells = this.surfaceCells();
+    const done = new Set<object>();
+    for (const t of this.patchTodo.values())
+      for (const [dx, dz] of NB4) {
+        const x = t.x + dx;
+        const z = t.z + dz;
+        const s = cells.style(x, z);
+        if (!s || !patchWide(s)) continue;
+        const p = surfacePatchInfo(cells, s, x, z);
+        if (done.has(p)) continue;
+        done.add(p);
+        let [x0, z0, x1, z1] = [x, z, x, z];
+        for (const [px, pz] of p.cells) {
+          x0 = Math.min(x0, px);
+          z0 = Math.min(z0, pz);
+          x1 = Math.max(x1, px);
+          z1 = Math.max(z1, pz);
+        }
+        this.markRect(x0 - 1, z0 - 1, x1 + 1, z1 + 1);
+      }
+    this.patchTodo.clear();
   }
 
   /** E23.4.4: rebuild every chunk touching these tile bounds (inclusive). */
@@ -843,6 +911,7 @@ export class ChunkRenderer {
   }
 
   markAll() {
+    this.patchMemo.clear();
     for (const v of this.views.values()) {
       v.dirty = true;
       v.fogDirty = true;
@@ -865,6 +934,7 @@ export class ChunkRenderer {
 
   update(dt: number, rect: { x0: number; x1: number; z0: number; z1: number; poly?: [number, number][] }, focus: { x: number; z: number }, zoom = 1, wind = 0) {
     this.time += dt;
+    this.markPatches();
     this.retryFlatSurfaces(dt);
     this.warmTrees();
     // Phase 5 / Look 3.16: foliage, grass, flowers, vines and banners sway; still with reduced motion or `?still`
@@ -2959,6 +3029,7 @@ export class ChunkRenderer {
     const g = this.sim.grid;
     const at = (x: number, z: number) => g.peek(GROUND, x, z);
     return {
+      patches: this.patchMemo,
       style: (x, z) => {
         const n = at(x, z);
         return n && this.surfaceFading(n) ? undefined : this.styleFor(n);
