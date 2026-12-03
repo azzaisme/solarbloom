@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import type { Grid } from '../core/Grid';
 import type { TileData } from '../core/types';
-import { cellLayers, fillLayers, holdSurfaceLayers, layoutUv, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayerIn, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceHeld, type SurfaceLayerOf, type SurfaceStyle, type XZ } from './GroundSurface';
+import { cellLayers, fillLayers, holdSurfaceLayers, layoutUv, PREVIEW_OPACITY, pushSurfaceFan, surfaceCell, surfaceGeo, surfaceLayerIn, surfaceMaterial, surfaceMesh, type SurfaceCells, type SurfaceHeld, type SurfaceLayerOf, type SurfaceStyle, type XZ } from './GroundSurface';
 import { SURFACE_LIFT } from './PavingSurface';
 import { SLAB_TOP } from './SceneBuilder';
 import { glowMaterial } from './TileFx';
@@ -71,7 +71,7 @@ export class PathPreview {
         return l;
       };
     const okCells = cellsFor(okSet);
-    this.build(okCells, okSet, style, surfaceMaterial(this.device, style.type, 0.62), this.lineMat, track(okCells));
+    this.build(okCells, okSet, style, surfaceMaterial(this.device, style.type, PREVIEW_OPACITY), this.lineMat, track(okCells));
     if (badSet.size) {
       const badCells = cellsFor(badSet);
       this.build(badCells, badSet, style, this.badMat, this.badMat, track(badCells), true);
