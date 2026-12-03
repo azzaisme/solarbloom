@@ -73,8 +73,8 @@ export interface TileTransition {
   w?: [number, number, number, number];
 }
 
-/** What Bloombot can lay on the ground in build mode: a paved footpath, or a road. */
-export type LaidKind = 'footpath' | 'road' | 'grass';
+/** What kind of ground Bloombot laid on a square in build mode: a ground type (data/ground, in one of its styles), or a road. */
+export type LaidKind = import('../data/ground').GroundType | 'road';
 
 export interface TileData {
   id: string;
@@ -100,7 +100,7 @@ export interface TileData {
   /** City ground: what the tile is made of (generated, not saved). */
   feature?: import('../data/city').TileFeature;
   /**
-   * A footpath or road Bloombot laid here (gameplay/LaidPaths): it overrides `feature`. Stamped from the save's
+   * The kind of ground Bloombot laid here (gameplay/LaidPaths): it overrides `feature`. Stamped from the save's
    * `laid` lists as the chunk loads; never packed with the tile.
    */
   laid?: LaidKind;
@@ -156,6 +156,13 @@ export interface LayerData {
   dryPonds?: string[];
   /** E23.5.4.6: the check above has run for this save (once, on the first load after the ponds came; never again) */
   pondsChecked?: boolean | number;
+  /**
+   * #925: dig spots (data/oldcity DIG_SPOTS) left out of this save: something the player built or laid already stood
+   * on the spot's cell when the dig spots came (`Sim.skipOccupiedDigSpots`), so nothing they made is buried under one.
+   */
+  digSkip?: string[];
+  /** #925: the check above has run for this save (once, on the first load after the dig spots came; never again) */
+  digChecked?: boolean;
   /** City 12.1: a generated rooftop uses this template's layout and look ('seed', 'reservoir' or 'canopy'). */
   template?: string;
   /** City 12.1: the city area whose rooftop cluster this is (such roofs are not part of the rooftop campaign). */
@@ -397,6 +404,8 @@ export type MaterialId = 'scrap' | 'seeds' | 'copper' | 'timber' | 'glass' | 'cl
   | 'apple' | 'pear' | 'peach' | 'lemon'
   // E23.8.3.2: from the mainland's industrial ruins only
   | 'steel'
+  // #925: dug from spots that never run out, and spent laying ground (data/salvage DIG)
+  | 'stone' | 'sand'
   // #874: meals cooked at the kitchen's stove (data/cooking MEAL_IDS)
   | 'soup' | 'salad' | 'cornBake' | 'pie';
 /** E23.6.1 (#390): components made at the crafting table (data in src/data/crafting.ts). */
@@ -630,10 +639,28 @@ export interface GameState {
     pipes?: string[];
   };
   /**
-   * Footpaths and roads Bloombot laid on the ground (gameplay/LaidPaths): `x,z` lists, sorted. Optional and absent
-   * when nothing is laid, so no save version change.
+   * Ground Bloombot laid (gameplay/LaidPaths): sorted `x,z` lists by ground style id (data/ground), roads under
+   * `road`. Saves from before #915 have `footpath` and `grass` lists, read as the default paving and lawn. Optional
+   * and absent when nothing is laid, so no save version change.
    */
-  laid?: Partial<Record<LaidKind, string[]>>;
+  laid?: Record<string, string[]>;
+  /**
+   * #920: edging laid along the edges of squares (gameplay/Edging): edge keys (`h3,4`, `v3,4`) listed by material and
+   * height (`brick1`, `stone2`), sorted. Optional and absent when none is laid, so no save version change.
+   */
+  edging?: Partial<Record<`${'brick' | 'timber' | 'stone'}${1 | 2}`, string[]>>;
+  /**
+   * #915 (#918): laid squares whose rows run along z (sorted `x,z`). Every other laid square runs along x, so only the
+   * turned ones are kept. Optional, so no save version change.
+   */
+  laidDir?: string[];
+  /**
+   * #915 (#925): laid squares that were never paid for (sorted `x,z`): an old save's footpaths and grass, from before
+   * laying cost anything. Lifting or laying over one gives nothing back. Optional, so no save version change.
+   */
+  laidFree?: string[];
+  /** #915: ground styles opened in this garden and not laid yet, marked New in the build menu (style ids). */
+  groundNew?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
   rest?: { mended: string[] };
   /**

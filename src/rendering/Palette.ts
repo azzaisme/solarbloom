@@ -22,15 +22,19 @@ const stone = {
 };
 
 const paving = {
-  /** restored slab; each slab takes one of `slabs` by hash, set in darker grout */
-  alive: '#b4afa5',
-  slabs: ['#b4afa5', '#aba69b', '#bab6ac', '#a4a095'] as string[],
+  /**
+   * restored slab; each slab takes one of `slabs` by hash. #916: warm ivory and cream sandstone (was a cool grey,
+   * #b4afa5), gentle variation, low contrast between stones. Restored and laid paving draws through GroundSurface now;
+   * these are its plain stand-ins (a tile under a machine, the far view of untextured paving).
+   */
+  alive: '#e3d4b7',
+  slabs: ['#e3d4b7', '#dccbab', '#e8dbc1', '#d8c6a5'] as string[],
   /** swept but not yet restored */
   swept: '#9d978c',
   grout: '#766f67',
   crack: '#58534d',
   /** raised border where restored paving meets lawn */
-  border: '#dfdad2',
+  border: '#efe5d1',
   roadLine: '#b9b19a',
   /** Look 2.5: a restored road keeps its (cleaner) surface */
   roadAlive: '#696662',
@@ -629,7 +633,15 @@ const cozy = {
   waterShallow: '#7fd0f0',
 };
 
-const families = { cozy, retaining, stone, paving, ground, roof, lawn, flowers, leaf, wood, soil, metal, plastic, trim, solar, aqua, glow, building, props, core, sky, fauna, signal, tileMarker, light, surfaces, pure };
+/**
+ * #916 (epic #914): laid ground (rendering/GroundSurface). A style's own colour is its `mapColour` (data/ground);
+ * `fallback`: by type, for a style without one.
+ */
+const laid = {
+  fallback: { paving: '#e3d4b8', sand: '#dcc9a2', soil: '#7a5a3e', grass: '#8fb46a' },
+};
+
+const families = { laid, cozy, retaining, stone, paving, ground, roof, lawn, flowers, leaf, wood, soil, metal, plastic, trim, solar, aqua, glow, building, props, core, sky, fauna, signal, tileMarker, light, surfaces, pure };
 
 export const PALETTE = {
   ...families,
@@ -822,6 +834,8 @@ export const PALETTE = {
   hedge: { bark: '#6e5039', barkDark: '#3f2c20', stake: '#8a6b4d', whip: '#82644a', cane: '#6b4032' },
   /** #hedge-line: the locked forcefield at an entrance: its glow, rim, lock, and the brass posts' gems */
   forcefield: { field: '#3fe06a', rim: '#9dffb0', lock: '#e8ffe8', post: '#c9a14a', gem: '#5dff8a' },
+  /** #925: the dig spots for Stone and Sand (rendering/DigSpots): a spoil heap's earth, the beach's soft sand, a spade or pick */
+  dig: { earth: '#8a6a4c', earthDark: '#6e533b', sand: '#e3cf9a', sandDark: '#cdb57e', sandShell: '#efe2b8', handle: '#8a6440', blade: '#9aa4ad' },
   vineFlower: ['#ff7eb6', '#ffffff', '#ff9fd0', '#ffd23f'],
   banner: ['#f2b13a', '#f5c04a', '#eaa233'],
   bannerFaded: '#a89a80',
@@ -835,7 +849,7 @@ export const PALETTE = {
   paveDead: ground.dead.paving,
   paveSwept: ['#b4b1a8', '#aaa79e', '#bdbab1'],
   /** grout / dirt between slabs: restored, dead */
-  grout: ['#a59d8c', '#5f5b52'],
+  grout: ['#c4b394', '#5f5b52'],
   stoneCream: stone.cream,
   stoneCreamTop: stone.bright,
   stoneDead: stone.dark,
@@ -999,15 +1013,60 @@ export function valueNoise(x: number, z: number, salt = 0): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
+/** #919: a tone list's darkest and lightest colours, the two ends a lawn drifts between. */
+const toneEnds = new Map<readonly string[], [string, string]>();
+const lum = (hex: string) => {
+  const n = parseInt(hex.slice(1, 7), 16);
+  return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11;
+};
+function stageEnds(tones: readonly string[]): [string, string] {
+  let e = toneEnds.get(tones);
+  if (!e) {
+    const sorted = [...tones].sort((a, b) => lum(a) - lum(b));
+    toneEnds.set(tones, (e = [sorted[0], sorted[sorted.length - 1]]));
+  }
+  return e;
+}
+
 /**
- * Look 2.2: the grass colour of a tile at (x, z) for a bloom stage (1–4). Three levels of variation:
- * a tone per tile chosen by hash (no `variant % n` pattern), soft large patches (sunlit / shaded lawns, about
- * 7 tiles across), and a faint second octave so neighbouring tiles never match exactly. Shade goes cool and dark
- * (toward `lawn.shadow`), never grey.
+ * #919: a lawn's own colour at a world point, from a list of tones (a bloom stage's, or wilted grass): a smooth
+ * drift between the list's darkest and lightest over a few squares. It depends on the point only, never on which
+ * square it is in, so two squares meeting at a corner or an edge agree there.
+ */
+export function lawnDrift(tones: readonly string[], x: number, z: number): string {
+  const [dark, light] = stageEnds(tones);
+  return mixHex(dark, light, valueNoise(x / 3.5 + 0.37, z / 3.5 + 0.61, 11));
+}
+
+/** #919: a colour scaled toward black by `k` (0…1; 1 leaves it), unquantised. */
+export function darkerHex(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ch = (sh: number) => Math.max(0, Math.min(255, Math.round(((n >> sh) & 255) * k)));
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+
+/**
+ * #919: `lawnDrift` as linear rgb (0…1) without its 17 steps, for colours given per corner (a vertex colour mixes
+ * smoothly between them, so quantising would bring back faint bands).
+ */
+export function lawnDriftLinear(tones: readonly string[], x: number, z: number): [number, number, number] {
+  const [dark, light] = stageEnds(tones);
+  const k = Math.max(0, Math.min(1, valueNoise(x / 3.5 + 0.37, z / 3.5 + 0.61, 11)));
+  const A = parseInt(dark.slice(1, 7), 16);
+  const B = parseInt(light.slice(1, 7), 16);
+  const ch = (sh: number) => Math.pow((((A >> sh) & 255) + (((B >> sh) & 255) - ((A >> sh) & 255)) * k) / 255, 2.2);
+  return [ch(16), ch(8), ch(0)];
+}
+
+/**
+ * Look 2.2: the grass colour at a point (x, z) for a bloom stage (1–4). #919: it is a smooth function of world
+ * position, so it never steps at a square's edge (a tone picked per square by hash made the lawn a chequerboard
+ * seen from above). Three levels of variation, all continuous: the stage's tones drift from darkest to lightest
+ * over a few squares, soft large patches (sunlit / shaded lawns, about 7 squares across), and a faint second octave.
+ * Shade goes cool and dark (toward `lawn.shadow`), never grey. Called at a square's corner or middle alike.
  */
 export function grassTone(stage: number, x: number, z: number): string {
-  const tones = lawn.stage[Math.max(1, Math.min(4, stage | 0))];
-  const base = tones[Math.floor(hash2(x, z, 11) * tones.length) % tones.length];
+  const base = lawnDrift(lawn.stage[Math.max(1, Math.min(4, stage | 0))], x, z);
   const patch = valueNoise(x / 7, z / 7, 23) * 0.75 + valueNoise(x / 2.5, z / 2.5, 29) * 0.25;
   // 0.5 is neutral; above leans sunlit, below leans into cool shade.
   return patch >= 0.5 ? mixHex(base, lawn.sunlit, (patch - 0.5) * 0.6) : mixHex(base, lawn.shadow, (0.5 - patch) * 0.55);

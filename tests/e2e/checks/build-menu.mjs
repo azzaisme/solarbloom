@@ -14,6 +14,7 @@ import {
   openKinds,
   toKinds,
   clickKind,
+  clickGroup,
   clickOn,
   shutMenu,
   afterMouseTake,
@@ -69,7 +70,7 @@ export default {
     // ── stepping into a kind ──
     "a click on a kind slides its pieces in from the right as the kinds slide out left": async (t) => {
       await openKinds(t);
-      await t.page.click('#buildMenu [data-kind="paths"]');
+      await t.page.click('#buildMenu [data-kind="water"]');
       const mid = await t.run(() => ({
         out: document.querySelector('#buildMenu .bm-kinds').classList.contains('out-fwd'),
         into: document.querySelector('#bmPieces').classList.contains('in-fwd'),
@@ -77,33 +78,57 @@ export default {
       }));
       t.expect(mid.out && mid.into && mid.anims.includes('bmToLeft') && mid.anims.includes('bmFromRight'), `the slides under way: ${JSON.stringify(mid)}`);
     },
-    'Ground holds the footpath, the road and grass': async (t) => {
+    "a click on Ground slides its types in, as Decorations' groups": async (t) => {
+      await openKinds(t);
+      await t.page.click('#buildMenu [data-kind="paths"]');
+      const into = await t.run(() => document.querySelector('#bmGroups').classList.contains('in-fwd'));
+      t.expect(into, 'the types of ground should slide in from the right');
+      await finishSlides(t);
+      const s = await shown(t);
+      t.expect(s === 'bmGroups', `showing ${s}`);
+    },
+    'Ground holds its five types, each with its thumbnail (Edging its icon)': async (t) => {
       await openKinds(t);
       await clickKind(t, 'paths');
-      const tools = await t.run(() => [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool));
-      t.expect(tools.join(', ') === 'footpath, road, grass', `Ground's pieces: ${tools.join(', ')}`);
+      const types = await t.run(() => [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.bm-rnm').textContent, thumb: !!g.querySelector(g.dataset.group === 'edging' ? '.bm-ric svg' : '.bm-thumb') })));
+      t.expect(types.map((g) => g.name).join(', ') === 'Paving, Sand and gravel, Farm soil, Grass, Edging', `Ground's types: ${types.map((g) => g.name).join(', ')}`);
+      t.expect(types.every((g) => g.thumb), `a type without its thumbnail (or Edging without its icon): ${types.filter((g) => !g.thumb).map((g) => g.id).join(', ')}`);
       await t.shot('2-ground');
     },
-    "a kind's pieces take the kinds' place": async (t) => {
+    'Paving holds its styles, the Road last': async (t) => {
+      await openKinds(t);
+      await clickKind(t, 'paths');
+      await clickGroup(t, 'paving');
+      const tools = await t.run(() => [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => c.dataset.tool));
+      t.expect(tools.includes('ground:garden-slabs') && tools.at(-1) === 'road' && tools.every((x) => x === 'road' || x.startsWith('ground:')), `Paving's pieces: ${tools.join(', ')}`);
+      await t.shot('2b-paving');
+    },
+    "a kind's next level takes the kinds' place": async (t) => {
       await openKinds(t);
       const kindsLeft = await t.run(() => document.querySelector('#buildMenu .bm-kinds').offsetLeft);
       await clickKind(t, 'paths');
-      const left = await t.run(() => document.querySelector('#bmPieces').offsetLeft);
+      const left = await t.run(() => document.querySelector('#bmGroups').offsetLeft);
       const s = await shown(t);
-      t.expect(s === 'bmPieces' && Math.abs(left - kindsLeft) < 2, `the pieces alone, where the kinds were (${s}, at ${Math.round(left)} px, the kinds at ${Math.round(kindsLeft)} px)`);
+      t.expect(s === 'bmGroups' && Math.abs(left - kindsLeft) < 2, `the types alone, where the kinds were (${s}, at ${Math.round(left)} px, the kinds at ${Math.round(kindsLeft)} px)`);
     },
-    "a kind's pieces are headed with its name and a way back to Build": async (t) => {
+    "Ground's types are headed Ground with a way back to Build, and Paving's styles Paving with a way back to Ground": async (t) => {
       await openKinds(t);
       await clickKind(t, 'paths');
-      const head = await t.run(() => ({
-        up: document.querySelector('#bmPieces .bm-up')?.innerText.replace(/\s+/g, ' ').trim(),
-        title: document.querySelector('#bmPieces .bm-h')?.textContent,
-      }));
-      t.expect(head.title === 'Ground' && /Build/.test(head.up ?? ''), `headed "${head.title}", the way back "${head.up}"`);
+      const head = (col) =>
+        t.run((col) => ({
+          up: document.querySelector(`${col} .bm-up`)?.innerText.replace(/\s+/g, ' ').trim(),
+          title: document.querySelector(`${col} .bm-h`)?.textContent,
+        }), col);
+      const types = await head('#bmGroups');
+      t.expect(types.title === 'Ground' && /Build/.test(types.up ?? ''), `the types headed "${types.title}", the way back "${types.up}"`);
+      await clickGroup(t, 'paving');
+      const styles = await head('#bmPieces');
+      t.expect(styles.title === 'Paving' && /Ground/.test(styles.up ?? ''), `the styles headed "${styles.title}", the way back "${styles.up}"`);
     },
     'the piece under the pointer is described': async (t) => {
       await openKinds(t);
       await clickKind(t, 'paths');
+      await clickGroup(t, 'paving');
       await t.page.hover('#buildMenu [data-tool="road"]');
       const detail = await t.page
         .waitForFunction(() => /Road/.test(document.querySelector('#bmPieces .bm-detail')?.innerText ?? '') && document.querySelector('#bmPieces .bm-detail').innerText.replace(/\s+/g, ' '), null, { timeout: 5_000 })
@@ -116,6 +141,7 @@ export default {
     'a click takes a piece and the whole menu goes away': async (t) => {
       await openKinds(t);
       await clickKind(t, 'paths');
+      await clickGroup(t, 'paving');
       await clickOn(t, '#buildMenu [data-tool="road"]');
       await t.page.waitForFunction(() => !document.querySelector('#buildMenu.open'), null, { timeout: 5_000 }).catch(() => {});
       await afterMouseTake(t);
@@ -174,28 +200,37 @@ export default {
       const anims = await t.run(() => document.getAnimations().map((a) => a.animationName).filter(Boolean));
       t.expect(anims.includes('bmFromLeft') && anims.includes('bmToRight'), `the slides: ${anims.join(', ')}`);
     },
-    "Esc steps back to the kinds, on the piece's kind": async (t) => {
+    "Esc steps back to the piece's type, then to the kinds on the piece's kind": async (t) => {
       await stopBuilding(t);
       t.expect(await takeWithMouse(t, 'paths', 'road'), 'the Road never came to hand');
       await openMenu(t);
+      await press(t, 'Escape');
+      await finishSlides(t);
+      const [g, gs] = [await focused(t), await shown(t)];
+      t.expect(g === 'paving' && gs === 'bmGroups', `first back on ${gs}, the focus on ${g}`);
       await press(t, 'Escape');
       await finishSlides(t);
       const [f, s] = [await focused(t), await shown(t)];
-      t.expect(f === 'paths' && s === 'bmKindsCol', `back on ${s}, the focus on ${f}`);
+      t.expect(f === 'paths' && s === 'bmKindsCol', `then back on ${s}, the focus on ${f}`);
     },
-    'Enter steps into the kind in focus': async (t) => {
+    'Enter steps into the kind in focus, then into the type in focus': async (t) => {
       await stopBuilding(t);
       t.expect(await takeWithMouse(t, 'paths', 'road'), 'the Road never came to hand');
       await openMenu(t);
-      await press(t, 'Escape');
+      await press(t, 'Escape', 2);
       await finishSlides(t);
       await press(t, 'Enter');
+      await finishSlides(t);
       const lv = await level(t);
-      t.expect(lv === 'piece', `Enter on Ground leaves the menu on the ${lv} level`);
+      t.expect(lv === 'group', `Enter on Ground leaves the menu on the ${lv} level`);
+      await press(t, 'Enter');
+      await finishSlides(t);
+      const lv2 = await level(t);
+      t.expect(lv2 === 'piece', `Enter on a type of ground leaves the menu on the ${lv2} level`);
     },
     'a click on "Build" at the top goes back to the kinds': async (t) => {
       await openKinds(t);
-      await clickKind(t, 'paths');
+      await clickKind(t, 'water');
       await clickOn(t, '#bmPieces .bm-up');
       await finishSlides(t);
       const [lv, s] = [await level(t), await shown(t)];

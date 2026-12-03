@@ -157,8 +157,11 @@ export function buildPaving(layout: number, variant: number, alive: boolean, sha
     }
     const col = scaleC(hex(shades[Math.floor(R() * shades.length)]), 0.93 + R() * 0.12);
     const topC = mix(col, [1, 1, 1], alive ? 0.06 : 0);
-    const y = 0.03 - T + (R() - 0.5) * 0.012;
-    const tilt: V = [(R() - 0.5) * (alive ? 1.2 : 3), 0, (R() - 0.5) * (alive ? 1.2 : 3)];
+    // #916: restored slabs lie flat and level (no lift or tilt per slab, which made every square read on its own)
+    const jy = (R() - 0.5) * 0.012;
+    const y = 0.03 - T + (alive ? 0 : jy);
+    const tx = (R() - 0.5) * 3, tz = (R() - 0.5) * 3;
+    const tilt: V = alive ? [0, 0, 0] : [tx, 0, tz];
     const big = w > 0.3 && d > 0.3;
     if (lod === 0) {
       // mid / far zoom: plain slabs, same layout, gaps and height jitter (10 triangles each)

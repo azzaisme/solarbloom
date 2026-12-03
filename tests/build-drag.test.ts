@@ -20,9 +20,10 @@ describe('what drags as a run in the build view', () => {
 
   it('runs are for pipes, the ground, Remove and one-square decorations, never for big ones', () => {
     expect(dragsAsRun('pipe', 0)).toBe(true);
-    expect(dragsAsRun('footpath', 0)).toBe(true);
+    expect(dragsAsRun('ground:garden-slabs', 0)).toBe(true);
     expect(dragsAsRun('road', 0)).toBe(true);
-    expect(dragsAsRun('grass', 0)).toBe(true);
+    expect(dragsAsRun('ground:park-lawn', 0)).toBe(true);
+    expect(dragsAsRun('ground:farm-soil', 0)).toBe(true);
     expect(dragsAsRun('remove', 0)).toBe(true);
     expect(dragsAsRun('decor:diningtable', 0)).toBe(false);
     expect(dragsAsRun('decor:diningtable', 1)).toBe(false);
