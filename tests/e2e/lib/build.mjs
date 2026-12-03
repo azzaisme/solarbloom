@@ -168,18 +168,18 @@ export async function dragAcross(t, from, to, { before } = {}) {
   await drawn(t);
 }
 
-/** Paths laid, by kind. */
+/** Squares laid, by ground type (#915: every paving style counts as paving, every lawn as grass). */
 export const laid = (t) =>
   t.run(() => {
     const p = window.solarbloom.sim.paths;
-    return { footpath: p.count('footpath'), road: p.count('road'), grass: p.count('grass') };
+    return { paving: p.count('paving'), sand: p.count('sand'), soil: p.count('soil'), road: p.count('road'), grass: p.count('grass') };
   });
 
-/** Lifts every footpath, road and grass square laid (the park's own paving comes back under grass). */
+/** Lifts every square laid, of every style (the park's own paving comes back under grass). */
 export async function liftAllPaths(t) {
   await t.run(() => {
     const g = window.solarbloom;
-    for (const k of ['footpath', 'road', 'grass']) for (const q of [...(g.sim.state.laid?.[k] ?? [])]) g.sim.paths.lift(...q.split(',').map(Number));
+    for (const k of Object.keys(g.sim.state.laid ?? {})) for (const q of [...(g.sim.state.laid?.[k] ?? [])]) g.sim.paths.lift(...q.split(',').map(Number));
     g.chunks.markAll();
   });
   await drawn(t);
@@ -279,24 +279,29 @@ export async function clickOn(t, sel, opts = {}) {
   }
 }
 
-/** Clicks a kind on the open menu (its pieces, or Decorations' groups, slide in) and finishes the slide. */
+/** Clicks a kind on the open menu (its pieces, or Decorations' groups or Ground's types, slide in) and finishes the slide. */
 export async function clickKind(t, kind) {
   await clickOn(t, `#buildMenu [data-kind="${kind}"]`);
   await finishSlides(t);
 }
 
+/** Clicks a group on the open menu (Decorations' group, or #915 Ground's type) and finishes the slide to its pieces. */
+export async function clickGroup(t, group) {
+  await clickOn(t, `#bmGroups [data-group="${group}"]`);
+  await finishSlides(t);
+}
+
 /**
- * Takes a piece from the build menu with the mouse (Q, its kind, a click on its card) and waits until it is in hand and
- * the menu has gone. Returns whether it is in hand.
+ * Takes a piece from the build menu with the mouse (Q, its kind, its group, a click on its card) and waits until it is
+ * in hand and the menu has gone. Decorations go through All; Ground through the piece's type (`group`: Paving, where
+ * the Road is, unless said). Returns whether it is in hand.
  */
-export async function takeWithMouse(t, kind, tool) {
+export async function takeWithMouse(t, kind, tool, group) {
   await openMenu(t);
   await toKinds(t);
   await clickKind(t, kind);
-  if (kind === 'decorations') {
-    await clickOn(t, '#bmGroups [data-group="all"]');
-    await finishSlides(t);
-  }
+  if (kind === 'decorations') await clickGroup(t, group ?? 'all');
+  if (kind === 'paths') await clickGroup(t, group ?? 'paving');
   await clickOn(t, `#buildMenu.open [data-tool="${tool}"]`);
   const ok = await t.page
     .waitForFunction((tool) => window.solarbloom.hud.currentTool === tool && !document.querySelector('#buildMenu.open'), tool, { timeout: 10_000 })
