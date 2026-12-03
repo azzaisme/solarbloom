@@ -111,7 +111,24 @@ const screenOf = (x, z) =>
     const v = g.camera.toScreen(g.tileVec(g.sim.grid.get('g', x, z), 0.3));
     return { x: v.x, y: v.y };
   }, [x, z]);
+// The camera still glides for a while after the build view's tilt passes 65° (to 70°, its distance and its target
+// on Bloombot), longer on a slow software GPU: a square's spot on screen is only good once the view has stopped, or
+// the pointer ends up over another square by the time of the click.
+const cameraStill = () =>
+  page.waitForFunction(() => {
+    const g = window.solarbloom;
+    const c = g.camera;
+    const p = c.entity.getPosition();
+    const k = [p.x, p.y, p.z, c.pitch, c.yaw].map((n) => n.toFixed(2)).join();
+    const w = (window.__camStill ??= { k: '', n: 0, f: -1 });
+    if (g.frameNo === w.f) return false;
+    w.f = g.frameNo;
+    w.n = k === w.k ? w.n + 1 : 0;
+    w.k = k;
+    return w.n >= 3;
+  }, null, { timeout: 60_000, polling: 50 });
 const mouseTo = async (x, z) => {
+  await cameraStill();
   const s = await screenOf(x, z);
   await page.mouse.move(s.x, s.y, { steps: 4 });
   await frames(3);
