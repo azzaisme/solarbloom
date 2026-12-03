@@ -804,7 +804,10 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
-      this.sim.bus.on('pile.salvaged', (e) => this.hud.pickup(MATERIALS[e.material].name, e.got));
+      this.sim.bus.on('pile.salvaged', (e) => {
+        this.hud.pickup(MATERIALS[e.material].name, e.got);
+        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay); // #925: Clay a dig turned up
+      });
       this.sim.bus.on('buried.dug', (e) => this.hud.pickup(MATERIALS[e.material].name, e.n)); // E23.2.2.3
       this.sim.bus.on('biomass.gathered', (e) => e.by === 'bot' && this.hud.pickup(MATERIALS.biomass.name, e.got));
       // #785: picking a fruit tree shakes it: a little burst in its fruit's colour, and a few leaves drift down

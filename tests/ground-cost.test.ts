@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
-import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, LAY_COST, type GroundStyle } from '../src/data/ground';
+import { allPiles } from '../src/core/OldCityLayout';
+import { MATERIAL_RECIPES } from '../src/data/crafting';
+import { ORCHARD } from '../src/data/farmExtras';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, LAY_COST, LAY_GET, type GroundStyle } from '../src/data/ground';
+import { DIG_SPOTS } from '../src/data/oldcity';
+import { DIG, SALVAGE } from '../src/data/salvage';
 import { cost, paidFor, rateLabel, squaresFor, type LayCost } from '../src/gameplay/GroundCost';
 import { FREE_LAYING } from '../src/gameplay/LaidPaths';
 import { Sim } from '../src/gameplay/Sim';
+import { afterPark } from './dig-balance';
 
 SaveService.clock = () => 0;
 const saver = new SaveService(undefined);
@@ -122,6 +128,8 @@ const SLABS = DEFAULT_STYLE.paving;
 const SETTS: GroundStyle = { id: 'test-setts', type: 'paving', name: 'Test setts', textures: [], scale: 2, edge: 'kerb', mapColour: '#777777', cost: LAY_COST.stone, unlock: { start: true } };
 /** A soft sand, as #917's are (they cost Sand), for a test and taken out again. */
 const SOFT: GroundStyle = { id: 'test-soft-sand', type: 'sand', name: 'Test soft sand', textures: [], scale: 2, edge: 'soft', mapColour: '#dcbd80', cost: LAY_COST.sand, unlock: { start: true } };
+/** A brick, as #923's are (they cost Clay), for a test and taken out again. */
+const BRICK: GroundStyle = { id: 'test-brick', type: 'paving', name: 'Test brick', textures: [], scale: 2, edge: 'kerb', mapColour: '#a0523a', cost: LAY_COST.clay, unlock: { start: true } };
 function withStyle<T>(st: GroundStyle, fn: () => T): T {
   GROUND_STYLES.push(st);
   try {
@@ -147,12 +155,20 @@ function parkLawn() {
 }
 
 describe('#925: laying and lifting ground in the game', () => {
-  it('the starting styles cost Stone (paving, gravel) and Compost (farm soil); grass is free', () => {
+  it('the starting styles cost Stone (paving, gravel); farm soil and grass are free (owner, 2 Dec)', () => {
     expect(groundStyle(DEFAULT_STYLE.paving).cost).toEqual(LAY_COST.stone);
     expect(groundStyle(DEFAULT_STYLE.sand).cost).toEqual(LAY_COST.stone);
-    expect(groundStyle(DEFAULT_STYLE.soil).cost).toEqual(LAY_COST.compost);
+    expect(groundStyle(DEFAULT_STYLE.soil).cost).toBeUndefined();
     expect(groundStyle(DEFAULT_STYLE.grass).cost).toBeUndefined();
     for (const c of Object.values(LAY_COST)) expect(c.per).toBe(4);
+  });
+
+  it('farm soil goes down with nothing on hand, and lifting it gives nothing back', () => {
+    const { sim, lawn } = parkLawn();
+    expect(sim.paths.layProblem(SOIL, GROUND, lawn[0].x, lawn[0].z)).toBeUndefined();
+    expect(sim.paths.lay(SOIL, GROUND, lawn[0].x, lawn[0].z)).toBe(true);
+    expect(sim.paths.lift(lawn[0].x, lawn[0].z)).toBe(true);
+    expect(sim.inventory.count('compost')).toBe(0);
   });
 
   it('laying paving squares charges 1 Stone for every 4, and lifting gives it back', () => {
@@ -223,10 +239,10 @@ describe('#925: laying and lifting ground in the game', () => {
   });
 
   it('styles at the same cost share one total; a swap at the same cost is free, a swap to another refunds one and pays the other', () => {
-    withStyle(SETTS, () => {
+    withStyle(SETTS, () => withStyle(BRICK, () => {
       const { sim, lawn } = parkLawn();
       sim.inventory.add('stone', 1);
-      sim.inventory.add('compost', 1);
+      sim.inventory.add('clay', 1);
       // 2 slabs and 2 setts: 4 squares of Stone, 1 Stone
       sim.paths.lay(SLABS, GROUND, lawn[0].x, lawn[0].z);
       sim.paths.lay(SLABS, GROUND, lawn[1].x, lawn[1].z);
@@ -238,17 +254,17 @@ describe('#925: laying and lifting ground in the game', () => {
       expect(sim.paths.layProblem(SLABS, GROUND, lawn[3].x, lawn[3].z)).toBeUndefined();
       expect(sim.paths.lay(SLABS, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
       expect(sim.inventory.count('stone')).toBe(0);
-      // farm soil over a slab: 3 squares of Stone now (still 1 paid), and 1 Compost
-      expect(sim.paths.lay(SOIL, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
-      expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([0, 0]);
-      // lifting the soil and one more slab: 2 squares of Stone (1 paid), the Compost back
+      // brick over a slab: 3 squares of Stone now (still 1 paid), and 1 Clay
+      expect(sim.paths.lay(BRICK.id, GROUND, lawn[3].x, lawn[3].z)).toBe(true);
+      expect([sim.inventory.count('stone'), sim.inventory.count('clay')]).toEqual([0, 0]);
+      // lifting the brick and one more slab: 2 squares of Stone (1 paid), the Clay back
       sim.paths.lift(lawn[3].x, lawn[3].z);
       sim.paths.lift(lawn[0].x, lawn[0].z);
-      expect([sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([0, 1]);
+      expect([sim.inventory.count('stone'), sim.inventory.count('clay')]).toEqual([0, 1]);
       sim.paths.lift(lawn[1].x, lawn[1].z);
       sim.paths.lift(lawn[2].x, lawn[2].z);
       expect(sim.inventory.count('stone')).toBe(1);
-    });
+    }));
   });
 
   it('a swap at the same cost passes with nothing on hand whatever is laid (1, 5 or 9 squares: the refund pays for it)', () => {
@@ -308,10 +324,10 @@ describe('#925: laying and lifting ground in the game', () => {
     });
   });
 
-  it('when paying fails after all, the square is refused and nothing changes (the old square stays, its refund taken back)', () => {
+  it('when paying fails after all, the square is refused and nothing changes (the old square stays, its refund taken back)', () => withStyle(BRICK, () => {
     const { sim, lawn } = parkLawn();
     sim.inventory.add('stone', 1);
-    sim.inventory.add('compost', 1);
+    sim.inventory.add('clay', 1);
     const a = lawn[0];
     sim.paths.lay(SLABS, GROUND, a.x, a.z);
     // the store, a crate or the pack changes between the check and the charge: the next pay fails, once
@@ -326,18 +342,98 @@ describe('#925: laying and lifting ground in the game', () => {
     }) as typeof sim.inventory.pay;
     const fails: string[] = [];
     sim.bus.on('action.failed', (e) => fails.push(e.reason));
-    expect(sim.paths.lay(SOIL, GROUND, a.x, a.z)).toBe(false);
-    expect([sim.paths.styleAt(a.x, a.z), sim.inventory.count('stone'), sim.inventory.count('compost')]).toEqual([SLABS, 0, 1]);
+    expect(sim.paths.lay(BRICK.id, GROUND, a.x, a.z)).toBe(false);
+    expect([sim.paths.styleAt(a.x, a.z), sim.inventory.count('stone'), sim.inventory.count('clay')]).toEqual([SLABS, 0, 1]);
     expect(sim.state.laid).toEqual({ [SLABS]: [`${a.x},${a.z}`] });
     expect(fails).toHaveLength(1);
     // a bare square too
     failNext = true;
-    expect(sim.paths.lay(SOIL, GROUND, lawn[1].x, lawn[1].z)).toBe(false);
-    expect([sim.paths.laidAt(lawn[1].x, lawn[1].z), sim.inventory.count('compost')]).toEqual([undefined, 1]);
-  });
+    expect(sim.paths.lay(BRICK.id, GROUND, lawn[1].x, lawn[1].z)).toBe(false);
+    expect([sim.paths.laidAt(lawn[1].x, lawn[1].z), sim.inventory.count('clay')]).toEqual([undefined, 1]);
+  }));
 
   it('a new game has no free squares', () => {
     const sim = fresh();
     expect(sim.state.laidFree ?? []).toEqual([]);
+  });
+});
+
+/**
+ * #925 (owner): laying only ever costs materials Bloombot can always get more of. Each cost material, and the source
+ * of it that never runs out.
+ */
+const SOURCES: Record<string, string> = {
+  stone: 'dug at the Stone dig spots, which fill again in minutes',
+  sand: 'dug at the Sand dig spots on the beach, which fill again in minutes',
+  clay: 'turns up now and then while digging at any dig spot',
+  glass: 'made from Sand at the workbench, known from the start',
+  timber: 'salvage piles that fill again, and pruning orchard trees',
+};
+
+describe('#925: every material laying costs has a source that never runs out', () => {
+  it('the cost materials are exactly the ones with a never-ending source, and nothing costs Compost', () => {
+    const items = new Set<string>([...Object.values(LAY_COST).map((c) => c.item), ...GROUND_STYLES.flatMap((st) => (st.cost ? [st.cost.item] : []))]);
+    expect([...items].sort()).toEqual(Object.keys(SOURCES).sort());
+    expect(Object.keys(LAY_GET).sort()).toEqual(Object.keys(SOURCES).sort());
+    expect(items.has('compost')).toBe(false);
+  });
+
+  it('Stone and Sand: dig spots of each, that fill again', () => {
+    for (const m of ['stone', 'sand']) expect(DIG_SPOTS.filter((p) => p.material === m).length, `${m}: ${SOURCES[m]}`).toBeGreaterThan(0);
+    expect(DIG.refillDays).toBeGreaterThan(0);
+    expect(DIG.refillDays).toBeLessThanOrEqual(0.1);
+  });
+
+  it('Clay: digging at a dig spot turns it up about as often as DIG.clay says; a salvage pile never does', () => {
+    expect(DIG.clay.chance).toBeGreaterThan(0);
+    expect(DIG.clay.n).toBeGreaterThan(0);
+    const sim = afterPark();
+    const spot = DIG_SPOTS.find((p) => p.material === 'stone' && !sim.salvage.problem(p.id))!;
+    const N = 200;
+    let clay = 0;
+    sim.bus.on('pile.salvaged', (e) => (clay += e.clay ?? 0));
+    for (let i = 0; i < N; i++) {
+      sim.state.salvage!.piles[spot.id] = DIG.units;
+      delete sim.state.salvage!.pack.stone;
+      delete sim.state.salvage!.pack.clay;
+      sim.salvage.salvage(spot.id);
+    }
+    const want = N * DIG.clay.chance * DIG.clay.n;
+    expect(clay, SOURCES.clay).toBeGreaterThan(want * 0.75);
+    expect(clay).toBeLessThan(want * 1.25);
+    // the same digs from a fresh game turn up the same Clay (the sim's own dice)
+    const again = afterPark();
+    let clay2 = 0;
+    again.bus.on('pile.salvaged', (e) => (clay2 += e.clay ?? 0));
+    for (let i = 0; i < N; i++) {
+      again.state.salvage!.piles[spot.id] = DIG.units;
+      delete again.state.salvage!.pack.stone;
+      delete again.state.salvage!.pack.clay;
+      again.salvage.salvage(spot.id);
+    }
+    expect(clay2).toBe(clay);
+    // a salvage pile gives only its own material
+    const pile = allPiles().find((q) => !q.dig && q.material !== 'clay' && !sim.salvage.problem(q.id))!;
+    delete sim.state.salvage!.pack.clay;
+    const before = sim.inventory.count('clay');
+    for (let i = 0; i < 6 && !sim.salvage.problem(pile.id); i++) sim.salvage.salvage(pile.id);
+    expect(sim.inventory.count('clay')).toBe(before);
+  });
+
+  it('Glass: made from Sand at the workbench from the start, so it never waits on salvage', () => {
+    const r = MATERIAL_RECIPES.find((x) => x.id === 'glass')!;
+    expect(r).toMatchObject({ cost: { sand: 2 }, makes: 1, unlock: { home: true } });
+    const sim = fresh();
+    sim.inventory.add('sand', 4);
+    expect(sim.crafting.components().map((x) => x.id)).toContain('glass');
+    expect(sim.crafting.craft('glass', 2)).toBe(2);
+    sim.crafting.work(r.seconds * 2);
+    expect([sim.inventory.count('sand'), sim.inventory.count('glass')]).toEqual([0, 2]);
+  });
+
+  it('Timber: salvage piles of it that fill again, and orchard trees give it when pruned', () => {
+    expect(allPiles().some((p) => !p.dig && p.material === 'timber'), SOURCES.timber).toBe(true);
+    expect(SALVAGE.refillDays).toBeGreaterThan(0);
+    expect(ORCHARD.timber).toBeGreaterThan(0);
   });
 });

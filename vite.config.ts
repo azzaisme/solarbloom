@@ -90,10 +90,10 @@ const QUICK = [
   'region-works', 'seasons',
   // #842: furnishing the house (#849 pieces bigger than one square, #847 the tray's order)
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
-  // #925: Stone and Sand dig spots, and what laying ground costs
-  'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
+  // #925: Stone and Sand dig spots, and what laying ground costs
+  'dig-spots', 'ground-cost', 'dig-balance',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

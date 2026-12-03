@@ -24,7 +24,7 @@ const SOIL = DEFAULT_STYLE.soil;
 function park() {
   const sim = new Sim(createInitialState(7));
   sim.areas.clear(PARK, true);
-  // #925: paving and gravel cost Stone, farm soil Compost (1 for every 4 squares)
+  // #925: paving and gravel cost Stone (1 for every 4 squares); farm soil is free
   sim.inventory.add('stone', 40);
   sim.inventory.add('sand', 40);
   sim.inventory.add('compost', 40);
@@ -62,8 +62,8 @@ describe('laid ground', () => {
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['paving', 'road']);
     expect([sim.paths.styleAt(a.x, a.z), sim.paths.styleAt(b.x, b.z), sim.paths.styleAt(c.x, c.z)]).toEqual([SLABS, undefined, GRAVEL]);
     expect([sim.paths.count(), sim.paths.count('road'), sim.paths.count('soil')]).toEqual([4, 1, 1]);
-    // slabs and gravel share one Stone total (2 squares: 1 Stone); soil took 1 Compost; the road nothing
-    expect(['stone', 'sand', 'compost'].map((m) => sim.inventory.count(m as 'stone'))).toEqual([39, 40, 39]);
+    // slabs and gravel share one Stone total (2 squares: 1 Stone); the soil and the road took nothing
+    expect(['stone', 'sand', 'compost'].map((m) => sim.inventory.count(m as 'stone'))).toEqual([39, 40, 40]);
     expect(Object.keys(sim.state.salvage!.pack).sort()).toEqual(Object.keys(JSON.parse(pack)).sort());
   });
 

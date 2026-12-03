@@ -123,6 +123,12 @@ export const DIG = {
   perTake: 2,
   /** game days for a dug-out spot to fill again, one unit at a time (0.1 is about 5 minutes of play) */
   refillDays: 0.1,
+  /**
+   * #925 (owner, 2 Dec): digging sometimes turns up Clay as well, at any spot, Stone or Sand: a dig finds `n` Clay
+   * with this chance (the sim's own dice, so a save plays the same). Set by tests/dig-balance: 100 squares of brick
+   * (25 Clay) in about 5 to 6 minutes of digging.
+   */
+  clay: { chance: 0.6, n: 1 },
   /** what each kind of spot is called in prompts and on the map */
   names: { rubble: 'Fallen rubble', quarry: 'Old quarry face', paving: 'Broken paving', spoil: 'Spoil heap', shore: 'Soft sand' } as Record<DigKind, string>,
 };

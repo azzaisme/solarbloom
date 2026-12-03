@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { groundStyle, DEFAULT_STYLE, LAY_COST } from '../src/data/ground';
 import { DIG } from '../src/data/salvage';
+import { MATERIAL_RECIPES } from '../src/data/crafting';
 import { paidFor } from '../src/gameplay/GroundCost';
 import { afterPark, digFor } from './dig-balance';
 
@@ -54,4 +55,34 @@ describe('#925: digging pays for paths', () => {
     console.log(`[925 balance] 100 squares of soft sand = 25 Sand: ${runs.map((m) => m.toFixed(1)).join(', ')} min (${steady.toFixed(1)} each after the first)`);
     expect(steady).toBeLessThan(4.5);
   }, 60_000);
+
+  it('Clay turns up while digging: 100 squares of brick (25 Clay) in about 5 to 6 minutes of digging, again and again', () => {
+    // a brick costs LAY_COST.clay, as #923's brick and terracotta do; Bloombot digs any spot, Stone or Sand
+    expect(LAY_COST.clay).toEqual({ item: 'clay', per: 4 });
+    const need = paidFor(LAY_COST.clay.per, PATH);
+    const sim = afterPark();
+    const runs: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      delete sim.state.salvage!.pack.clay;
+      delete sim.state.salvage!.store.clay;
+      runs.push(digFor(sim, 'stone', need, { want: 'clay', spots: ['stone', 'sand'] }).seconds / 60);
+    }
+    const steady = runs.slice(1).reduce((a, b) => a + b, 0) / (runs.length - 1);
+    console.log(`[925 balance] 100 squares of brick = ${need} Clay at a ${DIG.clay.chance} chance of ${DIG.clay.n} a dig: ${runs.map((m) => m.toFixed(1)).join(', ')} min (${steady.toFixed(1)} each after the first)`);
+    expect(runs[0]).toBeLessThan(6.5);
+    expect(steady).toBeGreaterThan(3.5);
+    expect(steady).toBeLessThan(6.5);
+  }, 120_000);
+
+  it('Glass from Sand: 100 squares of glazed tile (25 Glass) is 50 Sand at the workbench, about twice soft sand', () => {
+    const r = MATERIAL_RECIPES.find((x) => x.id === 'glass')!;
+    const glass = paidFor(LAY_COST.glass.per, PATH);
+    const sand = Math.ceil(glass / r.makes) * r.cost.sand!;
+    const sim = afterPark();
+    const dig = digFor(sim, 'sand', sand).seconds / 60;
+    const table = (Math.ceil(glass / r.makes) * r.seconds) / 60;
+    console.log(`[925 balance] 100 squares of glass tile = ${glass} Glass = ${sand} Sand: ${dig.toFixed(1)} min digging from full spots, ${table.toFixed(1)} min at the table`);
+    expect(sand).toBe(50);
+    expect(dig + table).toBeLessThan(8);
+  }, 120_000);
 });

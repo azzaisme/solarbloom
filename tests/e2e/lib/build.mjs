@@ -38,6 +38,7 @@ export async function greenPark(t) {
       g.sim.grid.touch(tile);
     }
     g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+    g.sim.inventory.add('stone', 20); // #925: paving costs Stone (1 for every 4 squares)
     // (the park's lawns are small pockets between its paths and beds)
     const open = (x, z) => {
       const tile = g.sim.grid.get('g', x, z);
