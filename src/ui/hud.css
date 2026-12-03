@@ -174,7 +174,8 @@ body.contrast #minimap .mm-season { color: var(--ink); }
 #prompt .pr-main { display: flex; align-items: center; gap: 12px; min-height: 54px; max-width: 100%; padding: 6px 22px 6px 10px; border-radius: 999px; font: 900 20px/1.2 var(--font-ui); color: var(--ink); }
 #prompt .pr-sub { display: flex; align-items: center; gap: 10px; min-height: 40px; max-width: 100%; padding: 4px 16px 4px 7px; border-radius: 999px; font: 800 16px/1.2 var(--font-ui); color: var(--ink); }
 #prompt .pr-text { min-width: 0; }
-#prompt .pr-glyph { position: relative; display: inline-grid; place-items: center; flex: none; min-width: 40px; height: 30px; }
+/* two buttons for one line (Turn's back and forward, LB and RB on a pad) sit side by side, never stacked */
+#prompt .pr-glyph { position: relative; display: inline-grid; grid-auto-flow: column; gap: 4px; place-items: center; flex: none; min-width: 40px; height: 30px; }
 #prompt .pr-sub .pr-glyph { transform: scale(.85); }
 #prompt .pr-glyph svg.glyph { width: 40px; height: 30px; }
 /* a hold: the picture sits in a ring that fills leaf green while the button is held */

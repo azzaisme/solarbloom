@@ -699,9 +699,11 @@ try {
   });
   await page.keyboard.press('q'); // the Build menu key (Q) opens the build menu, as the player would
   await page.waitForTimeout(900);
-  // E23.11: the decorations have their own tab in #buildMenu
+  // the decorations: Decorations, then its All group, in #buildMenu
   await page.evaluate(() => {
-    for (let i = 0; i < 8 && document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent?.trim() !== 'Decorations'; i++) window.solarbloom.hud.buildMenu.tab(1);
+    for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) window.solarbloom.hud.buildMenu.tab(1);
+    document.querySelector('#buildMenu [data-kind].on')?.click(); // into Decorations (its groups)
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // and into its All group
   });
   await page.waitForTimeout(300);
   const tray = await page.evaluate(() => {

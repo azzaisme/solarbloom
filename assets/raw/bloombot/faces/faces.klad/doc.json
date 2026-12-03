@@ -1,0 +1,38 @@
+{
+  "format": "klad/7",
+  "canvas": {
+    "width": 1792,
+    "height": 176,
+    "background": "#0e1118"
+  },
+  "timeline": {
+    "fps": 12,
+    "frames": 1
+  },
+  "layers": [
+    {
+      "id": "l1",
+      "name": "paint 1",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c2",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true,
+      "effects": [
+        {
+          "glow": {
+            "radius": 9.0,
+            "strength": 0.9,
+            "threshold": 0.0,
+            "blend": "screen"
+          }
+        }
+      ]
+    }
+  ]
+}

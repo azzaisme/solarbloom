@@ -44,7 +44,7 @@ function scene(level: number, seed = 7) {
 
 /** The room drawn into a sink that keeps what each texture and each glowing piece was asked for. */
 function drawn(level: number) {
-  const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [] };
+  const tex: Record<string, string[]> = { wood: [], weave: [], coir: [], cloth: [], tiles: [], brick: [], hearth: [], plaster: [] };
   const glow: string[] = [];
   const lit: string[] = [];
   const plain: string[] = [];
@@ -56,7 +56,7 @@ function drawn(level: number) {
     },
     tex: (name, hex) => tex[name].push(hex),
   };
-  drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture: houseFurniture(level), walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0, variant: (x, z) => x * 7 + z });
+  drawRoom(sink, { origin: [0, 0, 0], room: HOUSE[level - 1].room, wall: HOUSE_INSIDE.wall, level, door: houseDoorInside(level), furniture: houseFurniture(level), walls: houseWalls(level), rooms: houseRooms(level), keepsakes: 0 });
   return { tex, glow, lit, plain };
 }
 

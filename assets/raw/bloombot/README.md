@@ -54,7 +54,10 @@ Never add a remesh (voxel or Quadriflow) to the pass: it froze the PC. Details: 
 
 ## Faces
 
-`assets/tools/bloombot_faces.py` draws `bloombot-faces.png`: happy, surprised, wink and blink in one row. The
-game puts it on the visor part (its own UVs span the visor, so the eyes sit on the real curved surface) and
+`faces/paint.sh` paints `bloombot-faces.png` with klad (`faces/paint.py` emits the `klad apply` ops; the bundle
+`faces/faces.klad` is kept next to it): happy, surprised, wink, blink, content, tired and sad in one row, white eyes
+on the dark visor. The game tints the eyes with the battery mood colour (`src/data/botMood.ts`): leaf green when
+full, amber, red when empty, and shows the battery mood face (happy, content, tired, sad) whenever no expression
+is showing. The game puts it on the visor part (its own UVs span the visor, so the eyes sit on the real curved surface) and
 swaps frames
 (`BloombotVisuals.setFace`): it blinks now and then, winks while cheering, looks surprised when interacting.

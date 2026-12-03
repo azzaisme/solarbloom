@@ -7,6 +7,7 @@
 import { readFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { reachPiece } from './lib/start-game.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -157,8 +158,8 @@ try {
       await page.waitForSelector('#buildMenu.open');
       await page.screenshot({ path: `${dir}/ui-build-machines-${dev}.png` });
       await axe(page, '#buildMenu', B('Machines'));
-      // E23.11: the Solar Panel is on the Power tab
-      for (let i = 0; i < 8 && !(await page.evaluate(() => !!document.querySelector('#bm-solar'))); i++) await nextTab(page, dev);
+      // the Solar Panel is under Power: RB / E to Power, A / Enter steps into it
+      await reachPiece(page, dev, 'solar', moveTo);
       check(await moveTo(page, '#bm-solar', dev), B('reach the Solar Panel card'));
       await go(page, dev);
       await page.waitForFunction(() => window.solarbloom.hud.currentTool === 'solar' && !document.querySelector('#buildMenu.open'));
@@ -177,9 +178,17 @@ try {
       await page.waitForTimeout(300);
       await openMenu();
       await page.waitForSelector('#buildMenu.open');
-      // E23.11: RB / E until the Decorations tab (the menu opens on the tab used last)
-      for (let i = 0; i < 8 && (await page.evaluate(() => document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent)) !== 'Decorations'; i++) await nextTab(page, dev);
-      await page.waitForFunction(() => document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent === 'Decorations');
+      // the menu opens on the piece used last: B / Esc back to the kinds, RB / E to Decorations, A / Enter into its
+      // groups, then onto All and in
+      for (let i = 0; i < 3 && (await page.evaluate(() => window.solarbloom.hud.buildMenu.at)) !== 'kind'; i++) await (dev === 'pad' ? pressPad(page, 1) : page.keyboard.press('Escape'));
+      for (let i = 0; i < 8 && (await page.evaluate(() => document.activeElement?.dataset?.kind)) !== 'decorations'; i++) await nextTab(page, dev);
+      await page.waitForFunction(() => document.activeElement?.dataset?.kind === 'decorations');
+      await go(page, dev);
+      await page.waitForFunction(() => window.solarbloom.hud.buildMenu.at === 'group');
+      check(await moveTo(page, '#bmGroups [data-group="all"]', dev), B('reach Decorations: All'));
+      await go(page, dev);
+      await page.waitForFunction(() => !!document.querySelector('#bmPieces:not([hidden]):not(.out-fwd) [data-tool^="decor:"]'));
+      await page.waitForTimeout(260);
       await page.screenshot({ path: `${dir}/ui-build-decorations-${dev}.png` });
       await axe(page, '#buildMenu', B('Decorations'));
       const first = await page.evaluate(() => document.querySelector('#buildMenu .bm-card:not([aria-disabled=true])')?.id);

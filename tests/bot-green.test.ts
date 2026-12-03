@@ -43,8 +43,9 @@ describe("#631: Bloombot's own colour is green", () => {
   });
 
   it('the visor sheet, the loading screen and the palette agree on the one green', () => {
-    const [r, g, b] = rgb(PALETTE.botGlow);
-    expect(read('../assets/tools/bloombot_faces.py')).toContain(`EYE = (${r}, ${g}, ${b}, 255)`);
+    // the visor sheet's eyes are white (klad, assets/raw/bloombot/faces); the game tints them, leaf green when full
+    expect(read('../assets/raw/bloombot/faces/paint.py')).toContain("EYE = '#ffffff'");
+    expect(read('../src/data/botMood.ts')).toContain(`hex: '${PALETTE.botGlow}'`);
     expect(read('../src/ui/styles.css')).toContain(`--bot-glow: ${PALETTE.botGlow};`);
     // the loading screen's Bloombot is rendered from the real model by the game's own visuals (its green included)
     expect(read('../tools/bot-sprite/render.ts')).toContain("import { BloombotVisuals } from '../../src/rendering/BloombotVisuals';");
