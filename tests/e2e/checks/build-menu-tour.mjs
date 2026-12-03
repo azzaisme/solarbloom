@@ -23,7 +23,7 @@ import {
 const KINDS = [
   { id: 'power', name: 'Power' },
   { id: 'water', name: 'Water' },
-  { id: 'garden', name: 'Garden' },
+  { id: 'farm', name: 'Garden' },
   { id: 'paths', name: 'Ground' },
   { id: 'machines', name: 'Machines' },
   { id: 'storage', name: 'Storage' },
