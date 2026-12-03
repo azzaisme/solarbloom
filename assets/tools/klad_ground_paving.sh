@@ -6,7 +6,7 @@
 # Needs klad (https://github.com/klad-app/klad), or KLAD=/path/to/klad.exe (default: the Windows release build).
 # Writes assets/raw/textures/ground/<id>/<look>.klad (the drawing, to repaint by hand in the klad editor), <look>.png
 # (what the game loads), joints.json (points along the joints, for the game's moss and flowers) and
-# review/<id>-<look>-repeat.png (3x3, not committed), then checks the seams (klad_tile_check.py); a seam fails the run.
+# .klad-review/ground/<id>-<look>-repeat.png (3x3, not committed; REVIEW_DIR moves it), then checks the seams (klad_tile_check.py); a seam fails the run.
 #
 # The tile is painted in the middle of a 1024 px canvas, not with `klad new --wrap`: --wrap wraps a stroke's path but
 # not the overhang of its dabs, so marks along an edge left seams. klad_ground_paving.py paints every mark that
@@ -14,7 +14,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$here/../raw/textures/ground"
-review="$root/review"
+# outside the game's texture folder, which the game bundles whole
+review="${REVIEW_DIR:-$here/../../.klad-review/ground}"
 mkdir -p "$review"
 klad="${KLAD:-/c/Users/AaronAnnuscheit/tools/klad/target/windows/release/klad.exe}"
 names=("$@")
