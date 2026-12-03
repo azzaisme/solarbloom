@@ -156,6 +156,13 @@ export interface LayerData {
   dryPonds?: string[];
   /** E23.5.4.6: the check above has run for this save (once, on the first load after the ponds came; never again) */
   pondsChecked?: boolean | number;
+  /**
+   * #925: dig spots (data/oldcity DIG_SPOTS) left out of this save: something the player built or laid already stood
+   * on the spot's cell when the dig spots came (`Sim.skipOccupiedDigSpots`), so nothing they made is buried under one.
+   */
+  digSkip?: string[];
+  /** #925: the check above has run for this save (once, on the first load after the dig spots came; never again) */
+  digChecked?: boolean;
   /** City 12.1: a generated rooftop uses this template's layout and look ('seed', 'reservoir' or 'canopy'). */
   template?: string;
   /** City 12.1: the city area whose rooftop cluster this is (such roofs are not part of the rooftop campaign). */

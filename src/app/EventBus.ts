@@ -49,7 +49,8 @@ export interface GameEvents {
   /** E21.1: a stack is full; `left` units stayed where they were. */
   'pack.full': { material: import('../core/types').ItemId; left: number };
   /** E21.2: bloombot salvaged a pile (`got` units; `left` in the pile; 0 = it is gone). */
-  'pile.salvaged': { pileId: string; material: import('../core/types').MaterialId; got: number; left: number; x: number; z: number };
+  /** #925: `clay`, the Clay a dig turned up as well */
+  'pile.salvaged': { pileId: string; material: import('../core/types').MaterialId; got: number; left: number; x: number; z: number; clay?: number };
   /** E23.6.1: crafts queued at the crafting table (negative: cancelled), and one craft made. */
   'craft.queued': { id: string; n: number };
   'craft.done': { id: string; made: number };

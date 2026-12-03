@@ -2,7 +2,7 @@ import type { ComponentId, ItemId } from '../core/types';
 import { MACHINES } from '../data/machines';
 import { DECOR_OPTION } from '../data/cozy';
 import { itemDef } from '../data/items';
-import type { ItemCost } from '../data/crafting';
+import type { ComponentRecipe, ItemCost } from '../data/crafting';
 import { BRANCHES, type Find } from '../data/research';
 import { findKey } from '../gameplay/Research';
 import { gameDays } from '../data/time';
@@ -53,7 +53,7 @@ export function costParts(sim: Sim, cost: ItemCost): CostPart[] {
 export const costText = (parts: CostPart[]) => parts.map((p) => `${p.need} ${p.name}`).join(', ');
 
 export interface ComponentRow {
-  id: ComponentId;
+  id: ComponentRecipe['id'];
   name: string;
   makes: number;
   /** at hand now (backpack, plus the store within reach) */
@@ -119,7 +119,7 @@ export class CraftTable {
   private live: HTMLElement;
   private foot: HTMLElement;
   current: CraftTabId = 'craft';
-  private sel?: ComponentId;
+  private sel?: ComponentRecipe['id'];
   private selProject?: string;
 
   constructor(
@@ -168,7 +168,7 @@ export class CraftTable {
     this.body.addEventListener('focusin', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-comp]');
       if (t && t.dataset.comp !== this.sel) {
-        this.sel = t.dataset.comp as ComponentId;
+        this.sel = t.dataset.comp as ComponentRecipe['id'];
         this.select();
       }
       const p = (e.target as HTMLElement).closest<HTMLElement>('[data-project]');
@@ -480,7 +480,7 @@ export class CraftTable {
     }
     const cell = t.closest<HTMLElement>('[data-comp]');
     if (cell) {
-      this.sel = cell.dataset.comp as ComponentId;
+      this.sel = cell.dataset.comp as ComponentRecipe['id'];
       this.select();
       // Enter or A on a component steps into its buttons
       this.body.querySelector<HTMLElement>('#crDetail [data-make]:not([aria-disabled])')?.focus({ focusVisible: true } as FocusOptions);

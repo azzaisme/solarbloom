@@ -1,9 +1,12 @@
 import type { ItemId, MaterialId } from '../core/types';
-import { GROUND_STYLES, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
+import { GROUND_STYLES, groundStyle, isGroundStyle, layGet, type GroundStyle } from '../data/ground';
 import { MATERIALS } from '../data/salvage';
 import type { BotAt } from './Inventory';
-import type { LaidCost } from './LaidPaths';
+import { FREE_LAYING, ROAD, type LaidCost } from './LaidPaths';
 import type { Sim } from './Sim';
+
+/** #925: the end of a run that stops short: "Dig or fetch more Stone", "Make or fetch more Glass", "Find or fetch more Timber". */
+export const getMore = (item: MaterialId) => `${layGet(item)} or fetch more ${MATERIALS[item].name}`;
 
 /**
  * #925: what laying ground and edging costs, and what lifting gives back. A ground style (data/ground
@@ -60,6 +63,18 @@ export function rateLabel(c: LayCost | undefined, what = 'squares'): string {
   return c.per === 1 ? `1 ${name} a ${what.replace(/s$/, '')}` : `1 ${name} for ${c.per} ${what}`;
 }
 
+/** A drag of ground planned square by square (GroundCost.planDrag): which go down, and the line under the cursor. */
+export interface DragPlan {
+  /** for each square asked about, in order: does it go down? */
+  ok: boolean[];
+  /** how many go down */
+  fits: number;
+  /** items it takes net (a swap's refund counted against it) */
+  units: number;
+  /** the line under the cursor ('' for free ground) */
+  text: string;
+}
+
 /** A drag's cost, for the preview under the cursor. */
 export interface DragCost {
   free: boolean;
@@ -78,13 +93,20 @@ export interface DragCost {
 
 /** A cost's key: the styles that share it count toward one total. */
 const keyOf = (c: LayCost) => `${c.item}/${c.per}`;
-/** Style ids by the cost they share. */
-const STYLES_AT = new Map<string, Set<string>>();
-for (const g of GROUND_STYLES) {
-  if (!g.cost || g.cost.per <= 0) continue;
-  const k = keyOf(g.cost);
-  if (!STYLES_AT.has(k)) STYLES_AT.set(k, new Set());
-  STYLES_AT.get(k)!.add(g.id);
+/** Style ids by the cost they share (rebuilt when the catalogue grows, as a test's added style does). */
+let stylesAt = new Map<string, Set<string>>();
+let builtFor = -1;
+function stylesAtCost(): Map<string, Set<string>> {
+  if (builtFor === GROUND_STYLES.length) return stylesAt;
+  stylesAt = new Map();
+  for (const g of GROUND_STYLES) {
+    if (!g.cost || g.cost.per <= 0) continue;
+    const k = keyOf(g.cost);
+    if (!stylesAt.has(k)) stylesAt.set(k, new Set());
+    stylesAt.get(k)!.add(g.id);
+  }
+  builtFor = GROUND_STYLES.length;
+  return stylesAt;
 }
 
 export class GroundCost implements LaidCost {
@@ -94,24 +116,21 @@ export class GroundCost implements LaidCost {
 
   /**
    * Why a square of this style can't be paid for here (undefined: it can). `replacing` is the style laying over the
-   * square gives back first: one at the same cost nets out, so it always passes, even with nothing on hand.
+   * square gives back first, and its refund counts toward paying: a swap at the same cost always passes, even with
+   * nothing on hand.
    */
   short(style: GroundStyle, _x: number, _z: number, replacing?: GroundStyle): string | undefined {
     const c = style.cost;
     if (!c || c.per <= 0) return undefined;
-    const r = replacing?.cost;
-    const n = this.laidAt(c);
-    // the swap's refund comes first: one square fewer at its cost
-    const before = r && keyOf(r) === keyOf(c) ? n - 1 : n;
-    return this.affordable(c, before, 1) < 1 ? this.shortText(c.item) : undefined;
+    return this.run().step(style, replacing) === false ? this.shortText(c.item) : undefined;
   }
 
-  /** A square of this style is being laid (it isn't counted yet). */
-  pay(style: GroundStyle, _x: number, _z: number) {
+  /** A square of this style is being laid (it isn't counted yet). False, and nothing taken, when it can't be paid. */
+  pay(style: GroundStyle, _x: number, _z: number): boolean {
     const c = style.cost;
-    if (!c || c.per <= 0) return;
+    if (!c || c.per <= 0) return true;
     const n = this.laidAt(c);
-    this.settle(c, n, n + 1);
+    return this.settle(c, n, n + 1);
   }
 
   /** A square of this style has been lifted, or laid over (it is no longer counted). */
@@ -133,8 +152,91 @@ export class GroundCost implements LaidCost {
 
   /** Squares laid now and paid for at this cost (every style that shares it; an old save's free squares left out). */
   laidAt(c: LayCost): number {
-    const ids = STYLES_AT.get(keyOf(c));
+    const ids = stylesAtCost().get(keyOf(c));
     return ids ? this.sim.paths.countStyles(ids, true) : 0;
+  }
+
+  /**
+   * Squares laid one after another from what is laid and on hand now, worked out the way LaidPaths lays them: a
+   * swap's refund first (it counts toward paying), then the new square's cost. `step` lays one in the reckoning and
+   * says what it took net of its item (negative: it gave some back), or false when it can't be paid (nothing changes).
+   * The drag preview and `short` both use it, so what a drag shows is what letting go lays.
+   */
+  run() {
+    const counts = new Map<string, number>();
+    const have = new Map<ItemId, number>();
+    const count = (c: LayCost) => counts.get(keyOf(c)) ?? this.laidAt(c);
+    const onHand = (item: ItemId) => have.get(item) ?? this.sim.inventory.available(item, this.sim.bot);
+    const step = (style: GroundStyle | undefined, replacing?: GroundStyle): number | false => {
+      const r = replacing?.cost && replacing.cost.per > 0 ? replacing.cost : undefined;
+      const c = style?.cost && style.cost.per > 0 ? style.cost : undefined;
+      // worked out on copies first, kept only when the new square can be paid
+      const nextCounts = new Map<string, number>();
+      const nextHave = new Map<ItemId, number>();
+      const cnt = (q: LayCost) => nextCounts.get(keyOf(q)) ?? count(q);
+      const hand = (item: ItemId) => nextHave.get(item) ?? onHand(item);
+      let net = 0;
+      if (r) {
+        const n = cnt(r);
+        const back = paidFor(r.per, n) - paidFor(r.per, n - 1);
+        nextCounts.set(keyOf(r), n - 1);
+        nextHave.set(r.item, hand(r.item) + back);
+        if (c && r.item === c.item) net -= back;
+      }
+      if (c) {
+        const n = cnt(c);
+        const d = paidFor(c.per, n + 1) - paidFor(c.per, n);
+        if (d > hand(c.item)) return false;
+        nextCounts.set(keyOf(c), n + 1);
+        nextHave.set(c.item, hand(c.item) - d);
+        net += d;
+      }
+      for (const [k, v] of nextCounts) counts.set(k, v);
+      for (const [k, v] of nextHave) have.set(k, v);
+      return net;
+    };
+    return { step };
+  }
+
+  /**
+   * #925: a drag of a style over these squares (each already fine to lay but for its cost), in the order letting go
+   * lays them: which can be paid for. Worked out as `run` does, so a swap at the same cost nets out and what the
+   * preview shows is what letting go lays.
+   */
+  planDrag(id: string, cells: readonly { x: number; z: number }[]): DragPlan {
+    const style = isGroundStyle(id) ? groundStyle(id) : undefined;
+    const c = this.ofStyle(id);
+    if (!style || !c) return { ok: cells.map(() => true), fits: cells.length, units: 0, text: '' };
+    const r = this.run();
+    let units = 0;
+    const ok = cells.map((q) => {
+      const got = r.step(style, this.refundAt(q.x, q.z));
+      if (got === false) return false;
+      units += got;
+      return true;
+    });
+    const fits = ok.filter(Boolean).length;
+    const m = MATERIALS[c.item];
+    const paid = units > 0 ? `${m.icon} ${units} ${m.name}` : 'Already paid for';
+    const text = !cells.length ? '' : fits < cells.length ? `${paid}: enough for ${fits} of ${cells.length}. ${getMore(c.item)}` : paid;
+    return { ok, fits, units, text };
+  }
+
+  /** The style laying over this square would give back first (as LaidPaths reckons it: never a road, a free square or an unknown style). */
+  private refundAt(x: number, z: number): GroundStyle | undefined {
+    const here = this.sim.paths.laidAt(x, z);
+    return here && here !== ROAD && !this.sim.paths.isFree(x, z) && isGroundStyle(here) ? groundStyle(here) : undefined;
+  }
+
+  /** Runs `fn` as if laying were free (a drag asks each square's other rules first, then plans the cost over the run). */
+  withoutCost<T>(fn: () => T): T {
+    const was = this.sim.paths.cost;
+    this.sim.paths.cost = FREE_LAYING;
+    try {
+      return fn();
+    } finally {
+      this.sim.paths.cost = was;
+    }
   }
 
   /** The most new squares of a style that can be paid for here (Infinity when it's free). */
@@ -143,14 +245,11 @@ export class GroundCost implements LaidCost {
     return c ? this.affordable(c, this.laidAt(c), want) : want;
   }
 
-  /** What a drag of `squares` new squares of a style shows before it is let go. */
-  previewStyle(id: string, squares: number): DragCost {
-    const c = this.ofStyle(id);
-    return this.preview(c, c ? this.laidAt(c) : 0, squares);
-  }
-
   /** Why there isn't enough: "Needs Stone 🪨 from the rubble at the top of Saltwind Beach…" (the build menu's words). */
   shortText(item: ItemId): string {
+    // #925: Clay and Glass have a way that never runs out, which their salvage homes don't say
+    if (item === 'clay') return `Needs ${MATERIALS.clay.name} ${MATERIALS.clay.icon}: it turns up now and then while you dig Stone or Sand`;
+    if (item === 'glass') return `Needs ${MATERIALS.glass.name} ${MATERIALS.glass.icon}: make it from Sand at the workbench`;
     return this.sim.build.missingLabelFor(item);
   }
 
@@ -202,7 +301,7 @@ export class GroundCost implements LaidCost {
     const text = !squares
       ? ''
       : fits < squares
-        ? `${m.icon} ${units} ${m.name}: enough for ${fits} of ${squares}. Dig or fetch more ${m.name}`
+        ? `${m.icon} ${units} ${m.name}: enough for ${fits} of ${squares}. ${getMore(c.item)}`
         : `${m.icon} ${units} ${m.name}`;
     return { free: false, item: c.item, squares, fits, units, have, text };
   }

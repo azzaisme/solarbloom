@@ -57,7 +57,8 @@ const GRASSABLE = new Set<TileFeature>(['paving', 'clay', 'litter', 'sand']);
  */
 export interface LaidCost {
   short(style: GroundStyle, x: number, z: number, replacing?: GroundStyle): string | undefined;
-  pay(style: GroundStyle, x: number, z: number): void;
+  /** #925: false when it can't be paid after all (lay then refuses and changes nothing) */
+  pay(style: GroundStyle, x: number, z: number): boolean | void;
   refund(style: GroundStyle, x: number, z: number): void;
 }
 export const FREE_LAYING: LaidCost = { short: () => undefined, pay: () => {}, refund: () => {} };
@@ -187,8 +188,8 @@ export class LaidPaths {
   }
 
   /** A square stops being what it was: its refund, its row direction, its free mark, and soil's crop (#918). */
-  private clear(k: string, was: Laid, x: number, z: number, next: Laid | undefined) {
-    const back = this.refundable(k, was);
+  private clear(k: string, was: Laid, x: number, z: number, next: Laid | undefined, refund = true) {
+    const back = refund ? this.refundable(k, was) : undefined;
     if (back) this.cost.refund(back, x, z);
     this.free.delete(k);
     this.turned.delete(k);
@@ -325,11 +326,18 @@ export class LaidPaths {
     const t = this.sim.grid.get(GROUND, x, z)!;
     const k = laidKey(x, z);
     const was = this.at.get(k);
-    if (was) {
-      this.unindex(k);
-      this.clear(k, was, x, z, what);
+    // #925: the old square's refund comes first (a swap at the same cost pays for itself). If the new square still
+    // can't be paid for, the refund is taken back and the old square stays: nothing changes.
+    if (was) this.unindex(k);
+    const back = this.refundable(k, was);
+    if (back) this.cost.refund(back, x, z);
+    if (what !== ROAD && this.cost.pay(groundStyle(what), x, z) === false) {
+      if (back) this.cost.pay(back, x, z);
+      if (was) this.index(k, was);
+      this.sim.bus.emit('action.failed', { reason: this.cost.short(groundStyle(what), x, z, back) ?? 'Not enough to lay that' });
+      return false;
     }
-    if (what !== ROAD) this.cost.pay(groundStyle(what), x, z);
+    if (was) this.clear(k, was, x, z, what, false);
     if (dir === 'z') this.turned.add(k);
     this.index(k, what);
     this.stamp(t, what);

@@ -24,11 +24,16 @@ import {
   menuPath,
   openAt,
   shortWords,
+  groundShortWords,
   stepPiece,
   unlockText,
 } from '../src/ui/BuildCatalog';
 import { bannedIn } from '../src/ui/words';
 import { makeSim, unlockAll } from './helpers';
+import { createInitialState, GROUND } from '../src/core/GameState';
+import { PARK } from '../src/core/Areas';
+import { FREE_LAYING } from '../src/gameplay/LaidPaths';
+import { Sim } from '../src/gameplay/Sim';
 
 /** E23.11 (#344): the build menu's catalogue, read from the real data. */
 describe('E23.11: the build menu catalogue', () => {
@@ -62,7 +67,7 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('each type’s starting style and the road are under Ground: open from the start; #925: paving, gravel and soil cost, grass and the road are free', () => {
+  it('each type’s starting style and the road are under Ground: open from the start; #925: paving and gravel cost Stone; soil, grass and the road are free', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');
@@ -71,7 +76,7 @@ describe('E23.11: the build menu catalogue', () => {
       const i = buildItem(sim, tool)!;
       expect([i.tab, i.locked], tool).toEqual(['paths', false]);
       // #925: option C, 1 for every 4 squares
-      const paid = { 'ground:garden-slabs': 'Stone', 'ground:park-gravel': 'Stone', 'ground:farm-soil': 'Compost' }[tool];
+      const paid = { 'ground:garden-slabs': 'Stone', 'ground:park-gravel': 'Stone' }[tool];
       expect(i.cost.map((c) => c.name), tool).toEqual(paid ? [paid] : []);
       expect(i.kind, tool).toMatch(paid ? new RegExp(`^1 ${paid} for 4 squares · given back when lifted`) : /^Free to lay/);
       expect(items.some((q) => q.tool === tool)).toBe(true);
@@ -238,6 +243,8 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     const slabs = `ground:${DEFAULT_STYLE.paving}`;
     expect(stepPiece(fresh, slabs, 1)?.tool).toBe('road');
     expect(stepPiece(fresh, 'road', 1)?.tool).toBe(slabs); // wraps
+    // #925: the slabs cost Stone and a new game has none: dimmed, but the d-pad still reaches them
+    expect(fresh.find((i) => i.tool === slabs)!.affordable).toBe(false);
     expect(stepPiece(fresh, `ground:${DEFAULT_STYLE.sand}`, 1)).toBeUndefined(); // nothing else of that type yet
     unlockAll(sim);
     sim.state.salvage!.decorMade = DECOR_OPTIONS.filter((o) => !('cat' in o.unlock)).map((o) => o.id); // every decoration made
@@ -260,5 +267,33 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     const i = all.findIndex((x) => x.tool === furn[furn.length - 1].tool);
     expect(stepPiece(items, all[i].tool, 1, 'all')?.tool).toBe(all[(i + 1) % all.length].tool);
     expect(stepPiece(items, 'not-a-piece', 1)).toBeUndefined();
+  });
+});
+
+describe('#925: a ground style in the build menu, with what it costs', () => {
+  it('can be had when the next square is already paid for, though none is on hand; says plainly what to fetch when not', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.areas.clear(PARK, true);
+    sim.bot = { roofId: GROUND, x: 200, z: 200 }; // far from the store: only the backpack pays
+    const tool = `ground:${DEFAULT_STYLE.paving}`;
+    // nothing on hand, nothing laid: short, and the words say to dig some Stone
+    let it = buildItem(sim, tool)!;
+    expect(it.affordable).toBe(false);
+    expect(groundShortWords(it.cost)).toBe('Dig some Stone first');
+    // 1 Stone lays a slab (it pays for 4): none on hand now, yet 3 more are paid for
+    sim.inventory.add('stone', 1);
+    sim.paths.cost = FREE_LAYING;
+    const open = sim.areas.tiles(PARK).find((t) => !sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, t.x, t.z))!;
+    sim.paths.cost = sim.groundCost;
+    expect(sim.paths.lay(DEFAULT_STYLE.paving, GROUND, open.x, open.z)).toBe(true);
+    expect(sim.inventory.count('stone')).toBe(0);
+    it = buildItem(sim, tool)!;
+    expect(it.affordable).toBe(true);
+    // the others' words: Sand dug (#917's soft sands), Clay dug up while digging, Glass made from Sand, Timber found
+    expect(groundShortWords([{ id: 'sand', name: 'Sand', have: 0, need: 1 }])).toBe('Dig some Sand first');
+    expect(groundShortWords([{ id: 'clay', name: 'Clay', have: 0, need: 1 }])).toBe('Dig some Clay first');
+    expect(groundShortWords([{ id: 'glass', name: 'Glass', have: 0, need: 1 }])).toBe('Make some Glass first');
+    expect(groundShortWords([{ id: 'timber', name: 'Timber', have: 0, need: 1 }])).toBe('Find some Timber first');
+    for (const w of ['Dig some Stone first', 'Make some Glass first', 'Dig some Sand first', 'Find some Timber first']) expect(bannedIn(w), w).toEqual([]);
   });
 });

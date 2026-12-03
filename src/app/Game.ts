@@ -804,7 +804,10 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
-      this.sim.bus.on('pile.salvaged', (e) => this.hud.pickup(MATERIALS[e.material].name, e.got));
+      this.sim.bus.on('pile.salvaged', (e) => {
+        this.hud.pickup(MATERIALS[e.material].name, e.got);
+        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay); // #925: Clay a dig turned up
+      });
       this.sim.bus.on('buried.dug', (e) => this.hud.pickup(MATERIALS[e.material].name, e.n)); // E23.2.2.3
       this.sim.bus.on('biomass.gathered', (e) => e.by === 'bot' && this.hud.pickup(MATERIALS.biomass.name, e.got));
       // #785: picking a fruit tree shakes it: a little burst in its fruit's colour, and a few leaves drift down
@@ -4768,12 +4771,18 @@ export class Game {
     const bad: TileData[] = [];
     let why: string | undefined;
     let budget = this.dragBudget(d.tool);
+    // #925: laid ground is planned over the whole run as letting go lays it (a swap's refund pays toward it), so the
+    // preview and what goes down agree: each square's other rules first, then the cost square by square
+    const laid = laidTool(d.tool) ? laidOf(d.tool) : undefined;
+    const costed = laid !== undefined && !!this.sim.groundCost.ofStyle(laid);
+    const fine: TileData[] = [];
     for (const c of d.cells) {
       const t = this.sim.grid.get(d.roofId, c.x, c.z);
       if (!t) continue;
-      const r = this.dragCheck(d.tool, d.roofId, c.x, c.z);
+      const r = costed ? this.sim.groundCost.withoutCost(() => this.dragCheck(d.tool, d.roofId, c.x, c.z)) : this.dragCheck(d.tool, d.roofId, c.x, c.z);
       if (r === 'skip') continue;
-      if (r === undefined && budget > 0) {
+      if (r === undefined && costed) fine.push(t);
+      else if (r === undefined && budget > 0) {
         budget--;
         ok.push(t);
       } else {
@@ -4781,6 +4790,15 @@ export class Game {
         why ??= r ?? this.dragShort(d.tool);
       }
     }
+    const plan = costed ? this.sim.groundCost.planDrag(laid!, fine) : undefined;
+    if (plan)
+      fine.forEach((t, i) => {
+        if (plan.ok[i]) ok.push(t);
+        else {
+          bad.push(t);
+          why ??= this.dragShort(d.tool);
+        }
+      });
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
     // (#916: ground in hand shows the joined-up surface it would make instead)
@@ -4796,8 +4814,8 @@ export class Game {
     const what = removing ? 'to lift' : 'to lay';
     const count = `${n} square${n === 1 ? '' : 's'} ${what}`;
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
-    // #925: what the squares that go down cost, before letting go
-    const cost = !removing && laidTool(d.tool) && this.sim.groundCost.ofStyle(laidOf(d.tool)) ? ` <small>${this.sim.groundCost.previewStyle(laidOf(d.tool), n).text}</small>` : '';
+    // #925: what the squares that go down cost before letting go, and how many of them it runs to when short
+    const cost = !removing && plan?.text ? ` <small>${plan.text}</small>` : '';
     this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${cost}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
   }
@@ -4815,12 +4833,8 @@ export class Game {
     return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? laidName(laidOf(tool)) : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
-  /**
-   * How many squares of this the pack (and the store in reach) can pay for: pipes are made; #925: laid ground costs
-   * its material (1 per 4 squares, counted over the whole drag); the rest are free.
-   */
+  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free (#925: laid ground is planned square by square: GroundCost.planDrag). */
   private dragBudget(tool: Tool): number {
-    if (laidTool(tool)) return this.sim.groundCost.affordableStyle(laidOf(tool));
     return tool === 'pipe' ? this.sim.inventory.available('pipe') : Infinity;
   }
 

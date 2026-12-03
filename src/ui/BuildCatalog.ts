@@ -7,7 +7,7 @@ import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
-import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, groundStyle, isGroundStyle, type GroundType } from '../data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, groundStyle, isGroundStyle, layGet, type GroundType } from '../data/ground';
 import { itemDef } from '../data/items';
 import { ROAD } from '../gameplay/LaidPaths';
 import { groundThumb } from './GroundThumbs';
@@ -328,7 +328,9 @@ function groundItem(sim: Sim, id: string): BuildItem {
     locked,
     lockText: locked ? sim.paths.lockText(id) : undefined,
     cost,
-    affordable: !locked && cost.every((c) => c.have >= c.need),
+    // #925: paid 1 per 4 squares over all that is laid, so the next square may already be paid for (a ground style
+    // can be picked even when it can't: a swap at the same cost, or the drag, shows what goes down)
+    affordable: !locked && sim.groundCost.affordableStyle(id) > 0,
     ground: { type: s.type, group: s.group },
   };
 }
@@ -528,7 +530,7 @@ export function levelItems(items: readonly BuildItem[], kind: BuildTabId, group?
 /**
  * D-pad left / right in build mode: the next piece that can go in hand from the list the piece in hand was taken from
  * (its kind; for a decoration the group it was picked under, else its own), wrapping, the locked and the unaffordable
- * skipped. Undefined when there is no other.
+ * skipped (but never an open ground style: #925). Undefined when there is no other.
  */
 export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1, group?: DecorGroupId): BuildItem | undefined {
   const at = items.find((i) => i.tool === from);
@@ -537,13 +539,21 @@ export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1
   const n = list.indexOf(at);
   for (let k = 1; k < list.length; k++) {
     const i = list[(((n + dir * k) % list.length) + list.length) % list.length];
-    if (!i.locked && i.affordable) return i;
+    // #925: a ground style is always reachable, short or not (it can be picked: the drag shows what goes down)
+    if (!i.locked && (i.affordable || i.ground)) return i;
   }
   return undefined;
 }
 
 /** "1 of 2 Copper" */
 export const costWords = (c: BuildCost) => `${Math.min(c.have, c.need)} of ${c.need} ${c.name}`;
+
+/** #925: what a ground style is short of, in plain words: "Dig some Stone first", "Make some Glass first". */
+export function groundShortWords(cost: readonly BuildCost[]): string {
+  const c = cost[0];
+  if (!c) return '';
+  return `${layGet(c.id)} some ${c.name} first`;
+}
 
 /** What a short recipe still lacks, in a plain sentence ("One more Copper.", "2 more Wire and 1 more Scrap."). */
 export function shortWords(cost: readonly BuildCost[]): string {
