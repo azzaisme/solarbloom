@@ -87,12 +87,12 @@ export default {
       const s = await shown(t);
       t.expect(s === 'bmGroups', `showing ${s}`);
     },
-    'Ground holds its four types, each with its thumbnail': async (t) => {
+    'Ground holds its five types, each with its thumbnail (Edging its icon)': async (t) => {
       await openKinds(t);
       await clickKind(t, 'paths');
-      const types = await t.run(() => [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.bm-rnm').textContent, thumb: !!g.querySelector('.bm-thumb') })));
-      t.expect(types.map((g) => g.name).join(', ') === 'Paving, Sand and gravel, Farm soil, Grass', `Ground's types: ${types.map((g) => g.name).join(', ')}`);
-      t.expect(types.every((g) => g.thumb), `a type without its thumbnail: ${types.filter((g) => !g.thumb).map((g) => g.id).join(', ')}`);
+      const types = await t.run(() => [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.bm-rnm').textContent, thumb: !!g.querySelector(g.dataset.group === 'edging' ? '.bm-ric svg' : '.bm-thumb') })));
+      t.expect(types.map((g) => g.name).join(', ') === 'Paving, Sand and gravel, Farm soil, Grass, Edging', `Ground's types: ${types.map((g) => g.name).join(', ')}`);
+      t.expect(types.every((g) => g.thumb), `a type without its thumbnail (or Edging without its icon): ${types.filter((g) => !g.thumb).map((g) => g.id).join(', ')}`);
       await t.shot('2-ground');
     },
     'Paving holds its styles, the Road last': async (t) => {

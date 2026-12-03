@@ -1,5 +1,5 @@
 // #915: ground you lay, in its types and styles, played the way a player does: the build menu's Ground steps to its
-// four types (each with a thumbnail), a type to its styles, a style taken into Bloombot's hands, one square pressed,
+// five types (each with a thumbnail, Edging with its icon), a type to its styles, a style taken into Bloombot's hands, one square pressed,
 // a run dragged, a patch filled, other types laid beside it, a square lifted with Remove, the game saved and loaded,
 // and an old save (footpath and grass lists, from before styles) loaded into its default styles.
 //
@@ -43,11 +43,11 @@ export default {
   },
   checks: {
     // ── the menu ──
-    'Ground steps to its four types, each with a thumbnail': async (t) => {
+    'Ground steps to its five types, each with a thumbnail (Edging its icon)': async (t) => {
       await toGround(t);
-      const types = await t.run(() => [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.bm-rnm').textContent, thumb: !!g.querySelector('.bm-thumb') })));
-      t.expect(types.map((g) => g.name).join(', ') === TYPES.map((g) => g.name).join(', '), `Ground's types: ${types.map((g) => g.name).join(', ')}`);
-      t.expect(types.every((g) => g.thumb), `a type without its thumbnail: ${types.filter((g) => !g.thumb).map((g) => g.id).join(', ') || 'none'}`);
+      const types = await t.run(() => [...document.querySelectorAll('#bmGroups [data-group]')].map((g) => ({ id: g.dataset.group, name: g.querySelector('.bm-rnm').textContent, thumb: !!g.querySelector(g.dataset.group === 'edging' ? '.bm-ric svg' : '.bm-thumb') })));
+      t.expect(types.map((g) => g.name).join(', ') === [...TYPES.map((g) => g.name), 'Edging'].join(', '), `Ground's types: ${types.map((g) => g.name).join(', ')}`);
+      t.expect(types.every((g) => g.thumb), `a type without its thumbnail (or Edging without its icon): ${types.filter((g) => !g.thumb).map((g) => g.id).join(', ') || 'none'}`);
       await t.shot('1-ground-types');
     },
     ...Object.fromEntries(

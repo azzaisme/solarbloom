@@ -7,52 +7,71 @@ import { frames, drawn, stopBuilding, lookingDown } from '../lib/build.mjs';
 import { gameUrl, waitForGame } from '../lib/start-game.mjs';
 
 /**
- * Greens the park and finds a block of park lawn 11 squares across that nothing is built on (no machine, ramp, water,
- * laid path or garden plot): of those, the one with the most open lawn already, then cleared of loose props and rocks.
- * Keeps its corner in `t.state.plot`.
+ * Finds a flat block of open ground 11 squares across near the park and the beach (the park itself is too full: core,
+ * workbench, fountain, ramps, bandstand). Every square must be loaded ground in a region that isn't sealed or hidden,
+ * with nothing built on it (no machine, ramp, water, building, road, laid ground, garden plot or dig spot) and all at
+ * one height. Of those blocks, the one with the most squares Bloombot can already walk on, then the nearest the park.
+ * It is restored and cleared of loose props, rocks and litter. Keeps its corner in `t.state.plot`.
  */
 async function findPlot(t) {
   const plot = await t.run(() => {
     const g = window.solarbloom;
-    for (const tile of g.sim.areas.tiles('park')) {
-      if (tile.blocked || tile.feature === 'water') continue;
-      tile.ground = 'restored';
-      tile.pollution = 0;
-      g.sim.grid.touch(tile);
-    }
-    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
-    const park = new Set(g.sim.areas.tiles('park').map((q) => `${q.x},${q.z}`));
-    const usable = (x, z) => {
-      const q = g.sim.grid.get('g', x, z);
-      return park.has(`${x},${z}`) && !!q && !q.occupantId && !q.ramp && q.feature !== 'water' && !g.sim.paths.styleAt(x, z) && !g.cozy.plotUnder('g', x, z, 1);
-    };
+    const S = 11; // the block's squares run from the corner -1 to +9
+    const [x0, x1, z0, z1] = [-40, 60, -40, 90];
+    const W = x1 - x0 + 1;
+    const H = z1 - z0 + 1;
+    const ok = new Uint8Array(W * H);
+    const walk = new Uint16Array(W * H);
+    const level = new Float32Array(W * H).fill(NaN);
+    const OPEN = new Set(['lawn', 'paving', 'clay', 'litter', 'sand', 'obstacle', undefined]);
+    for (let x = x0; x <= x1; x++)
+      for (let z = z0; z <= z1; z++) {
+        const q = g.sim.grid.get('g', x, z);
+        if (!q || q.occupantId || q.ramp || !OPEN.has(q.feature) || String(q.prop ?? '').startsWith('pile:dg-')) continue;
+        if (g.sim.paths.styleAt(x, z) || g.sim.paths.kindAt(x, z) || g.cozy.plotUnder('g', x, z, 1)) continue;
+        const area = g.sim.areas.areaOf(q);
+        if (!g.sim.areas.canTouch(q) || (area && g.sim.areas.sealed(area))) continue;
+        const i = (x - x0) * H + (z - z0);
+        ok[i] = 1;
+        walk[i] = !q.blocked && g.bot.walker.walkable('g', x, z) ? 1 : 0;
+        level[i] = Math.round(g.tileVec(q, 0).y * 100);
+      }
     let best;
     let score = -1;
-    for (const q of g.sim.areas.tiles('park')) {
-      let n = 0;
-      let ok = true;
-      for (let dx = -1; dx <= 9 && ok; dx++)
-        for (let dz = -1; dz <= 9 && ok; dz++) {
-          ok = usable(q.x + dx, q.z + dz);
-          if (ok && !g.sim.grid.get('g', q.x + dx, q.z + dz).blocked && g.bot.walker.walkable('g', q.x + dx, q.z + dz)) n++;
-        }
-      if (ok && n > score) [score, best] = [n, { x: q.x, z: q.z }];
-    }
+    let near = Infinity;
+    for (let cx = x0 + 1; cx + 9 <= x1; cx++)
+      for (let cz = z0 + 1; cz + 9 <= z1; cz++) {
+        let n = 0;
+        let good = true;
+        const y = level[(cx - 1 - x0) * H + (cz - 1 - z0)];
+        for (let dx = -1; dx < S - 1 && good; dx++)
+          for (let dz = -1; dz < S - 1 && good; dz++) {
+            const i = (cx + dx - x0) * H + (cz + dz - z0);
+            good = ok[i] === 1 && level[i] === y;
+            n += walk[i];
+          }
+        if (!good) continue;
+        const d = Math.hypot(cx + 4 - 8, cz + 4 - 8);
+        if (n > score || (n === score && d < near)) [score, near, best] = [n, d, { x: cx, z: cz }];
+      }
     if (!best) return null;
     for (let dx = -1; dx <= 9; dx++)
       for (let dz = -1; dz <= 9; dz++) {
         const q = g.sim.grid.get('g', best.x + dx, best.z + dz);
         q.blocked = false;
         q.prop = undefined;
-        if (q.feature !== 'lawn') q.feature = 'lawn';
+        if (q.feature === 'obstacle' || q.feature === 'litter' || q.feature === undefined) q.feature = 'lawn';
+        q.ground = 'restored';
+        q.pollution = 0;
         g.sim.grid.touch(q);
       }
+    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
     for (let dx = -1; dx <= 9; dx++) for (let dz = -1; dz <= 9; dz++) if (!g.bot.walker.walkable('g', best.x + dx, best.z + dz)) return { ...best, notWalkable: [best.x + dx, best.z + dz] };
     g.chunks.markAll();
     return best;
   });
-  if (!plot) t.fail('no open block of park lawn for edging');
-  if (plot.notWalkable) t.fail(`the cleared park block still has a square Bloombot can't walk on: ${JSON.stringify(plot)}`);
+  if (!plot) t.fail('no open, flat block of ground 11 squares across for edging');
+  if (plot.notWalkable) t.fail(`the cleared block still has a square Bloombot can't walk on: ${JSON.stringify(plot)}`);
   t.state.plot = plot;
   await drawn(t);
   return plot;
