@@ -1,14 +1,12 @@
 // Phase 5 visual overhaul: the park's trees up close (mixed growth stages) and at gameplay zoom, plus a growth
 // animation frame. Fails on page errors or console errors (e.g. a shader that doesn't compile). Run after `vite build`.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });

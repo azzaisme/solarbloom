@@ -120,7 +120,8 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-arrow { font-size: 24px; font-weight: 900; color: var(--ink-3); }
 #buildMenu .bm-row.on .bm-arrow { color: var(--leaf-ink); }
 /* New: a piece a gift brought, until it is first placed (and the kind and group it is in) */
-#buildMenu .bm-new { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--leaf); color: var(--key-bg); font-size: 14px; font-weight: 900; }
+/* the darker leaf: white on --leaf was 3.6:1, under the 4.5:1 small text needs */
+#buildMenu .bm-new { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--leaf-ink); color: var(--key-bg); font-size: 14px; font-weight: 900; }
 #buildMenu .bm-card .bm-new { position: absolute; top: -6px; right: -4px; }
 
 /* the keys at the foot of each level */

@@ -5,18 +5,16 @@
 // Mega Pulse: the hold (Bloombot lifting, rings spinning, light streaming in) and the burst rolling out all round it.
 // Shots are timed in effect time (the world runs at a fifth of its speed), so a slow software browser still lands on
 // the same moments. Fails on any page error, or when a pulse or the Mega Pulse doesn't fire.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { QUIET_CSS, startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = `docs/review/pulse/${process.argv[2] ?? 'after'}`;
 mkdirSync(dir, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4214, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4214';
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const SLOW = 0.2;
 let failed = false;
 const fail = (why) => {
