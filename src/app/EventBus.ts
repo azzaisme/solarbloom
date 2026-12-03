@@ -101,6 +101,8 @@ export interface GameEvents {
   /** #925: laying ground or edging paid, or lifting it gave back, whole units of an item */
   'ground.paid': { item: import('../core/types').MaterialId; units: number; squares: number };
   'ground.refunded': { item: import('../core/types').MaterialId; units: number; squares: number };
+  /** #920: ground squares whose raised-bed height changed (edging laid or lifted round them): their chunks redraw */
+  'edging.beds': { cells: { x: number; z: number }[] };
   'pile.refilled': { pileId: string; left: number; x: number; z: number; storm: boolean };
   /** E21.5: a gate opened for good (a hedge pruned through, a bridge repaired, the lock bridge risen). */
   'gate.opened': { gateId: string; region: string };

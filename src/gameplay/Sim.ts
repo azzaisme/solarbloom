@@ -66,6 +66,7 @@ import { Weather } from './Weather';
 import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
+import { Edging } from './Edging';
 import { GroundCost } from './GroundCost';
 
 /**
@@ -131,6 +132,8 @@ export class Sim {
   readonly works: RegionWorks;
   /** Footpaths and roads Bloombot laid (build mode's drag and fill). */
   readonly paths: LaidPaths;
+  /** #920: brick, timber and stone edging Bloombot laid along the edges of squares. */
+  readonly edging: Edging;
   /** #925: what laying ground and edging costs, and what lifting gives back */
   readonly groundCost: GroundCost;
   /** E23.4.1: water levels of ponds, canals and reservoirs (`sim.water`). */
@@ -231,6 +234,7 @@ export class Sim {
     this.inventory = new Inventory(this);
     this.groundCost = new GroundCost(this);
     this.paths = new LaidPaths(this);
+    this.edging = new Edging(this);
     // #925: laying costs (#915's hook; an old save's squares, laid when they were free, stay free: state.laidFree)
     this.paths.cost = this.groundCost;
     this.charge = new ChargeSystem(this);

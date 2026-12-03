@@ -92,6 +92,8 @@ const QUICK = [
   'region-works', 'seasons',
   // #842: furnishing the house (#849 pieces bigger than one square, #847 the tray's order)
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
+  // #920: edging along the edges of squares
+  'edging',
   // #925: Stone and Sand dig spots, and what laying ground costs
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls

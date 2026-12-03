@@ -645,6 +645,11 @@ export interface GameState {
    */
   laid?: Record<string, string[]>;
   /**
+   * #920: edging laid along the edges of squares (gameplay/Edging): edge keys (`h3,4`, `v3,4`) listed by material and
+   * height (`brick1`, `stone2`), sorted. Optional and absent when none is laid, so no save version change.
+   */
+  edging?: Partial<Record<`${'brick' | 'timber' | 'stone'}${1 | 2}`, string[]>>;
+  /**
    * #915 (#918): laid squares whose rows run along z (sorted `x,z`). Every other laid square runs along x, so only the
    * turned ones are kept. Optional, so no save version change.
    */

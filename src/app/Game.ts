@@ -71,6 +71,9 @@ import { DroneVisuals } from '../rendering/DroneVisuals';
 import { WaterLevels } from '../rendering/WaterLevels';
 import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
+import { EdgingVisuals } from '../rendering/EdgingVisuals';
+import { cornerNear, dragEdges, Edging, edgeCells, edgeNear, edgeKey, type Corner, type Edge, type EdgeCheck } from '../gameplay/Edging';
+import { EDGING_COST, EDGING_WORD, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { WaterOverlay } from '../rendering/WaterOverlay';
 import { ChunkRenderer, MeshBuilder, SINK } from '../rendering/ChunkRenderer';
 import { GiantTrees } from '../rendering/GiantTrees';
@@ -117,7 +120,7 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
+import { decorType, edgingTool, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
 import { dragCells, rowDirs, type Cell, type DragShape } from '../core/BuildShape';
 import { dragsAsRun } from './BuildDrag';
 import { laidKindOf, laidName } from '../gameplay/LaidPaths';
@@ -312,6 +315,8 @@ export class Game {
   readonly waterLevels: WaterLevels;
   /** E23.4.2: pipe runs */
   readonly pipes: PipeVisuals;
+  /** #920: brick, timber and stone edging along the edges of squares, and its placement preview. */
+  readonly edgingVis: EdgingVisuals;
   /** E23.4.5: the Water view (build mode) */
   readonly waterOverlay: WaterOverlay;
   /** Look 6.12: living transitions (every tile change plays as a process). */
@@ -512,6 +517,14 @@ export class Game {
       for (const t of tiles) this.chunks.markTile(t);
     });
     this.pipes = new PipeVisuals(this.sim, this.scene.world, this.app.graphicsDevice);
+    this.edgingVis = new EdgingVisuals(this.sim, this.scene.world, this.app.graphicsDevice);
+    // #920 for #918: a raised bed's soil stands at its new height (squares whose bed height changed redraw)
+    this.sim.bus.on('edging.beds', ({ cells }) => {
+      for (const c of cells) {
+        const t = this.sim.grid.peek(GROUND, c.x, c.z);
+        if (t) this.chunks.markTile(t);
+      }
+    });
     this.waterOverlay = new WaterOverlay(this.sim, this.scene.world, this.app.graphicsDevice);
     this.transitions = new TransitionRenderer(this.sim);
     this.chunks.transitions = this.transitions;
@@ -3334,6 +3347,15 @@ export class Game {
     const dec = t ? this.cozy.decorOf(t.occupantId) : undefined;
     const decName = dec ? (DECOR_OPTION[dec.kind]?.name ?? 'decoration') : undefined;
     if (tool === 'remove' && aimP && t && !dec && !t.occupantId && this.wireAimed(aimP)) return { glyph, text: 'Take the wire down' };
+    // #920: edging aimed at with Remove picks up; edging in hand lays (a drag along the edges: a run, or with Fill a bed)
+    const lift = tool === 'remove' && aimP ? this.edgeToLift(aimP) : undefined;
+    if (lift) return { glyph, text: `Pick up the ${EDGING_WORD[this.sim.edging.get(lift)!.mat]} edging` };
+    const et = edgingTool(tool);
+    if (et) {
+      if (this.drag?.edges?.list.length) return { glyph, text: this.fillOn ? 'Let go to edge the bed' : 'Let go to lay the run' };
+      const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
+      return { glyph, text: `Lay ${EDGING_WORD[et.mat]} edging`, chips };
+    }
     if (tool === 'wire') {
       const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
       return { glyph, text: this.wireFrom ? 'Pick the second end' : 'Pick the first end', chips };
@@ -4239,6 +4261,7 @@ export class Game {
     if (this.hud.plotPickerOpen) return; // the picker's hologram owns the preview while it's open
     const tool = this.hud.currentTool;
     this.powerLines.hidePreview(); // the wire tool (and Remove aimed at a wire) shows it again below
+    this.edgingVis.hidePreview(); // #920: edging in hand (and Remove aimed at edging) shows it again below
     if (!p || !p.tile) {
       this.overlays.hideFrame();
       this.overlays.hideGhost();
@@ -4264,6 +4287,8 @@ export class Game {
     if (tool === 'wire') return this.previewWire(p, x, y);
     if (tool === 'pipe') return this.previewPipe(p, x, y);
     if (laidTool(tool)) return this.previewLaid(p, x, y, tool);
+    const et = edgingTool(tool);
+    if (et) return this.previewEdging(p, x, y, et);
     if (machineTool(tool)) {
       const bt = tool;
       const a = this.sim.build.anchorFor(bt, p.fx, p.fz);
@@ -4416,7 +4441,9 @@ export class Game {
     if (this.updateWallPreview()) return true; // #854: a wall aimed at (a wall piece in hand, or Remove at one)
     const { p, x, y } = this.buildAim();
     const t = p?.tile;
-    const key = `${this.hud.currentTool}|${this.wireFrom}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
+    // #920: edging (and Remove, which can aim at edging) follows the aim within a square, to the side nearest it
+    const fine = p && (edgingTool(this.hud.currentTool) || this.hud.currentTool === 'remove') ? `${Math.round(p.fx * 8)},${Math.round(p.fz * 8)}|${this.sim.edging.version}` : '';
+    const key = `${this.hud.currentTool}|${fine}|${this.wireFrom}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
     const now = performance.now();
     if (key === this.buildKey && now - this.buildAt < 400) return true;
     this.buildKey = key;
@@ -4649,7 +4676,17 @@ export class Game {
    * A run being dragged out: the input that holds it (a key, `Mouse0`, or a pad button), what was in hand, the
    * square it began on, the one it reaches now and the squares between (core/BuildShape).
    */
-  private drag?: { input: string | number; tool: Tool; roofId: string; from: Cell; to: Cell; cells: Cell[]; key: string };
+  private drag?: {
+    input: string | number;
+    tool: Tool;
+    roofId: string;
+    from: Cell;
+    to: Cell;
+    cells: Cell[];
+    key: string;
+    /** #920: a drag along the edges of squares (edging in hand, or Remove begun on edging): corner to corner */
+    edges?: { from: Corner; to: Corner; list: Edge[] };
+  };
 
   /** F / d-pad down in build mode: a drag fills the whole patch, or goes back to laying a run. */
   private toggleFill() {
@@ -4709,6 +4746,11 @@ export class Game {
     if (decorType(tool) && this.sim.house.isInside(p.roofId) && this.sim.house.furnitureAt(p.tile.x, p.tile.z)) return false;
     const at = { x: p.tile.x, z: p.tile.z };
     this.drag = { input, tool, roofId: p.roofId, from: at, to: at, cells: [at], key: '' };
+    // #920: edging runs from grid corner to grid corner; so does Remove begun on a piece of edging
+    if (edgingTool(tool) || (tool === 'remove' && this.edgeToLift(p))) {
+      const c = cornerNear(p.fx, p.fz);
+      this.drag.edges = { from: c, to: c, list: [] };
+    }
     this.buildKey = '';
     return true;
   }
@@ -4718,6 +4760,7 @@ export class Game {
     if (!this.drag) return;
     this.drag = undefined;
     this.overlays.hideDrag();
+    this.edgingVis.hidePreview();
     this.buildKey = '';
   }
 
@@ -4727,8 +4770,10 @@ export class Game {
     if (!d || d.input !== input) return;
     this.drag = undefined;
     this.overlays.hideDrag();
+    this.edgingVis.hidePreview();
     this.buildKey = '';
     if (d.tool !== this.hud.currentTool || !this.buildView()) return;
+    if (d.edges) return d.edges.list.length ? this.commitEdgeDrag(d.tool, d.roofId, d.edges.list) : this.botAct();
     if (d.cells.length <= 1) return this.botAct();
     this.commitDrag(d.tool, d.roofId, d.cells, this.fillOn ? 'fill' : 'line');
   }
@@ -4753,6 +4798,7 @@ export class Game {
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endDrag(button);
       if (!this.drag) return false;
     }
+    if (d.edges) return this.updateEdgeDrag(d.tool, d.roofId, d.edges);
     const { p, x, y } = this.buildAim();
     if (p?.tile && p.roofId === d.roofId) d.to = { x: p.tile.x, z: p.tile.z };
     const b = this.bot!;
@@ -4936,10 +4982,240 @@ export class Game {
     if (left) this.hud.toast(`${done} of ${done + left} squares ${removing ? 'lifted' : 'laid'}<small>The rest were left: ${why}.</small>`, '', 3.2);
   }
 
+  // ───────────── #920: edging along the edges of squares ─────────────
+
+  /** The edge a press aims at: the side of the square nearest the aim (from a pad with no cursor, Bloombot's side). */
+  private edgeAim(p: Pick): Edge {
+    const b = this.bot;
+    return edgeNear(p.fx, p.fz, b && b.pose.roofId === p.roofId ? { x: b.pose.x, z: b.pose.z } : undefined);
+  }
+
+  /** Is either square beside an edge within Bloombot's reach? */
+  private edgeInReach(roofId: string, e: Edge): boolean {
+    return edgeCells(e).some((c) => this.inReach(roofId, c.x, c.z, 1));
+  }
+
+  /** Why edging can't go on an edge ('skip': it's already that high), from the ground's rules then Bloombot's reach. */
+  private edgingProblem(et: { mat: EdgingMaterial; h: EdgingHeight }, roofId: string, e: Edge): EdgeCheck {
+    return this.sim.edging.layProblem(et.mat, et.h, roofId, e) ?? (this.edgeInReach(roofId, e) ? undefined : TOO_FAR);
+  }
+
+  /** "🧱 1 Clay for 4 edges · 7 on hand" (what a piece of edging costs, as #925's laid ground says it). */
+  private edgingCostWords(et: { mat: EdgingMaterial; h: EdgingHeight }): string {
+    const c = EDGING_COST[et.mat];
+    return `${MATERIALS[c.item].icon} ${edgingRate(et.mat, et.h)} · ${this.sim.groundCost.available(c)} on hand`;
+  }
+
+  /** What laying `et` on an edge costs now (nothing when it's already paid for, or it can't go there). */
+  private edgingCost(et: { mat: EdgingMaterial; h: EdgingHeight }, e: Edge) {
+    const was = this.sim.edging.get(e);
+    const to = Edging.next(was, et.mat, et.h);
+    return to ? this.sim.edging.costOf(et.mat, to - (was?.h ?? 0)) : {};
+  }
+
+  /** Edging in hand: the edge it would go on, as it would stand, and why not where it can't. */
+  private previewEdging(p: Pick, x: number, y: number, et: { mat: EdgingMaterial; h: EdgingHeight }) {
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.overlays.hideRadius();
+    const e = this.edgeAim(p);
+    const why = this.edgingProblem(et, p.roofId, e);
+    const was = this.sim.edging.get(e);
+    const to = (Edging.next(was, et.mat, et.h) ?? Math.max(was?.h ?? 0, et.h)) as EdgingHeight;
+    this.edgingVis.showPreview([{ edge: e, piece: { mat: et.mat, h: to }, ok: !why }]);
+    const raise = !why && !!was;
+    const n = Object.values(this.edgingCost(et, e))[0];
+    const pay = !why && n ? ` (uses ${n} ${this.sim.edging.itemName(et.mat)})` : '';
+    const bad = why === 'skip' ? `Already ${edgingHigh(et.mat, was!.h)} here` : why;
+    const how = `${this.press('E')} to ${raise ? 'raise it' : 'lay'}${pay} · hold and move to lay a run${this.fillOn ? ' (Fill is on: a closed bed)' : ''}`;
+    this.hud.showTip(x, y, `<b>${edgingTitle(et.mat, et.h)}</b>${et.h === 2 ? 'Too high for Bloombot to step over.' : 'Low enough for Bloombot to step over.'} <small>${this.edgingCostWords(et)}</small><br>${bad ? `<span class="bad">${bad}</span>` : `<span class="ok">${how}</span>`}`);
+  }
+
+  /** Lays edging on the edge aimed at (or raises low edging, with the two-high tool); it stays in hand for the next. */
+  private layEdgingAt(p: Pick, x: number, y: number, et: { mat: EdgingMaterial; h: EdgingHeight }): ActResult {
+    const e = this.edgeAim(p);
+    const why = this.edgingProblem(et, p.roofId, e);
+    if (why) {
+      this.hud.showFail(why === 'skip' ? `Already ${edgingHigh(et.mat, this.sim.edging.get(e)!.h)} here` : why, x, y);
+      return 'none';
+    }
+    if (!this.sim.inventory.canPay(this.edgingCost(et, e))) {
+      this.hud.showFail(`You need ${this.sim.edging.itemName(et.mat)} for ${EDGING_WORD[et.mat]} edging`, x, y);
+      return 'none';
+    }
+    if (!this.sim.edging.lay(et.mat, et.h, p.roofId, e)) return 'none';
+    this.edgingPuff([e]);
+    this.sfx.build();
+    this.buildKey = '';
+    return 'select';
+  }
+
+  /** A few puffs of dust along edging just laid or picked up. */
+  private edgingPuff(edges: readonly Edge[], lifting = false) {
+    const l = this.sim.grid.layer(GROUND)!;
+    for (const e of edges.slice(0, DRAG_PUFFS)) {
+      const [mx, mz] = e.dir === 'h' ? [e.x + 0.5, e.z] : [e.x, e.z + 0.5];
+      this.vfx.burst(new pc.Vec3(l.origin[0] + mx, l.origin[1] + l.height + SLAB_TOP + 0.15, l.origin[2] + mz), lifting ? 4 : 5, { up: lifting ? 1.0 : 1.3, size: 0.035, life: 0.6 });
+    }
+  }
+
+  /**
+   * Remove aimed at edging: the edge it is nearest, when that's close (a quarter of a square), or, on a square with
+   * nothing else to take away, the edging on its side nearest the aim (Bloombot's side, from a pad).
+   */
+  private edgeToLift(p: Pick): Edge | undefined {
+    if (p.roofId !== GROUND || !this.sim.edging.count() || !p.tile) return undefined;
+    const e = this.edgeAim(p);
+    const d = e.dir === 'h' ? Math.abs(p.fz - e.z) : Math.abs(p.fx - e.x);
+    if (this.sim.edging.get(e) && d <= 0.25) return e;
+    const t = p.tile;
+    if (t.occupantId || this.sim.water.pipes.has(t.x, t.z) || this.sim.paths.styleAt(t.x, t.z) || this.wireAimed(p)) return undefined;
+    const b = this.bot;
+    const toward = b && b.pose.roofId === p.roofId ? { x: b.pose.x, z: b.pose.z } : { x: p.fx, z: p.fz };
+    let best: Edge | undefined;
+    let bestD = Infinity;
+    const sides: Edge[] = [
+      { dir: 'h', x: t.x, z: t.z },
+      { dir: 'h', x: t.x, z: t.z + 1 },
+      { dir: 'v', x: t.x, z: t.z },
+      { dir: 'v', x: t.x + 1, z: t.z },
+    ];
+    for (const q of sides) {
+      if (!this.sim.edging.get(q)) continue;
+      const [mx, mz] = q.dir === 'h' ? [q.x + 0.5, q.z] : [q.x, q.z + 0.5];
+      const dd = Math.hypot(mx - p.fx, mz - p.fz) + 0.01 * Math.hypot(mx - toward.x, mz - toward.z);
+      if (dd < bestD) [best, bestD] = [q, dd];
+    }
+    return best;
+  }
+
+  private previewLiftEdging(p: Pick, x: number, y: number, e: Edge) {
+    const was = this.sim.edging.get(e)!;
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.edgingVis.showPreview([{ edge: e, piece: was, ok: false }]);
+    const far = !this.edgeInReach(p.roofId, e);
+    const back = ` (its ${this.sim.edging.itemName(was.mat)} goes back into your pack)`;
+    this.hud.showTip(x, y, `<b>🧹 Pick up the ${EDGING_WORD[was.mat]} edging</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to pick up ${was.h === 2 ? 'the top row' : 'it'}${back} · hold and move to pick up a run`}`);
+  }
+
+  private liftEdgingAt(p: Pick, x: number, y: number, e: Edge): ActResult {
+    if (!this.edgeInReach(p.roofId, e)) {
+      this.hud.showFail(TOO_FAR, x, y);
+      return 'none';
+    }
+    if (!this.sim.edging.lift(e)) return 'none';
+    this.edgingPuff([e], true);
+    this.sfx.click();
+    this.buildKey = '';
+    return 'select';
+  }
+
+  /** One edge of a drag: undefined when it can be laid (or picked up), 'skip' when there's nothing to do, else why not. */
+  private edgeDragCheck(tool: Tool, roofId: string, e: Edge): EdgeCheck {
+    if (tool === 'remove') return !this.sim.edging.get(e) ? 'skip' : this.edgeInReach(roofId, e) ? undefined : TOO_FAR;
+    const et = edgingTool(tool);
+    return et ? this.edgingProblem(et, roofId, e) : 'skip';
+  }
+
+  /**
+   * Per frame while edging is dragged out along the grid lines: the edges it would lay (green) or pick up (red), and
+   * the ones it can't, as the edging would stand. False while the drag is still on its first corner (the single
+   * edge's preview shows then).
+   */
+  private updateEdgeDrag(tool: Tool, roofId: string, d: { from: Corner; to: Corner; list: Edge[] }): boolean {
+    const { p, x, y } = this.buildAim();
+    if (p && p.roofId === roofId) d.to = cornerNear(p.fx, p.fz);
+    d.list = dragEdges(this.fillOn ? 'fill' : 'line', d.from, d.to);
+    if (!d.list.length) {
+      this.edgingVis.hidePreview();
+      return false;
+    }
+    const removing = tool === 'remove';
+    const et = edgingTool(tool);
+    let budget = et ? this.sim.edging.affordable(et.mat) : Infinity;
+    const items: { edge: Edge; piece: { mat: EdgingMaterial; h: EdgingHeight }; ok: boolean }[] = [];
+    let n = 0;
+    let bad = 0;
+    let why: string | undefined;
+    for (const e of d.list) {
+      const r = this.edgeDragCheck(tool, roofId, e);
+      if (r === 'skip') continue;
+      const was = this.sim.edging.get(e);
+      const piece = removing ? was! : { mat: et!.mat, h: (Edging.next(was, et!.mat, et!.h) ?? et!.h) as EdgingHeight };
+      const adds = removing ? 0 : piece.h - (was?.h ?? 0);
+      if (r === undefined && budget >= adds) {
+        budget -= adds;
+        n++;
+        items.push({ edge: e, piece, ok: !removing });
+      } else {
+        bad++;
+        why ??= r ?? `not enough ${et ? this.sim.edging.itemName(et.mat) : ''}`.trim();
+        if (!removing) items.push({ edge: e, piece, ok: false });
+      }
+    }
+    this.edgingVis.showPreview(items);
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.overlays.hideRadius();
+    this.overlays.hideDrag();
+    const name = removing ? '🧹 Pick up edging' : edgingTitle(et!.mat, et!.h);
+    const count = `${n} edge${n === 1 ? '' : 's'} ${removing ? 'to pick up' : 'to lay'}`;
+    const rest = bad ? `<br><span class="bad">${bad} can’t go: ${why}</span>` : '';
+    this.hud.showTip(x, y, `<b>${name}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'pick them up' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    return true;
+  }
+
+  /** Lays (or picks up) every edge of a drag that can be: one sound, a few puffs, a note only if some were left. */
+  private commitEdgeDrag(tool: Tool, roofId: string, edges: readonly Edge[]) {
+    const removing = tool === 'remove';
+    const et = edgingTool(tool);
+    // Bloombot's reach first (the sim's own rules are checked as the whole drag goes down at once)
+    let left = 0;
+    let why: string | undefined;
+    const reach: Edge[] = [];
+    const seen = new Set<string>();
+    for (const e of edges) {
+      if (seen.has(edgeKey(e))) continue;
+      seen.add(edgeKey(e));
+      if (removing && !this.sim.edging.get(e)) continue;
+      if (this.edgeInReach(roofId, e)) reach.push(e);
+      else if (removing || this.sim.edging.layProblem(et!.mat, et!.h, roofId, e) !== 'skip') {
+        left++;
+        why ??= TOO_FAR;
+      }
+    }
+    let puffs: Edge[] = [];
+    if (removing) puffs = this.sim.edging.liftMany(reach);
+    else if (et) {
+      const r = this.sim.edging.layMany(et.mat, et.h, roofId, reach);
+      puffs = r.done;
+      left += r.left;
+      why ??= r.why;
+    }
+    const done = puffs.length;
+    this.buildKey = '';
+    this.botPreviewKey = '';
+    if (!done) {
+      if (left) this.hud.showFail(why ?? 'It doesn’t fit here');
+      return;
+    }
+    this.edgingPuff(puffs, removing);
+    if (removing) this.sfx.click();
+    else this.sfx.build();
+    const b = this.bot;
+    const last = edges[edges.length - 1];
+    if (b && roofId === b.pose.roofId && !b.walking) b.faceToward(last.x + 0.5, last.z + 0.5);
+    this.botAnim('select'); // a light gesture, so the next run can begin straight away
+    if (left) this.hud.toast(`${done} of ${done + left} edges ${removing ? 'picked up' : 'laid'}<small>The rest were left. ${why}.</small>`, '', 3.2);
+  }
+
   private previewRemove(p: Pick, x: number, y: number) {
     const t = p.tile!;
     const d = this.cozy.decorOf(t.occupantId);
     this.overlays.hideRadius();
+    const lift = this.edgeToLift(p);
+    if (lift) return this.previewLiftEdging(p, x, y, lift);
     if (!d && p.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z)) {
       // E23.4.2.2: a pipe tile lifts back into the pack (its Pipe)
       this.overlays.showGhost(p.roofId, t.x, t.z, 1, false, 0.12);
@@ -5134,6 +5410,9 @@ export class Game {
       this.buildKey = '';
       return 'select'; // a quick reach, not the long build
     }
+    // #920: edging aimed at comes up a course at a time, its material back in the pack
+    const lift = !pickUp ? this.edgeToLift(p) : undefined;
+    if (lift) return this.liftEdgingAt(p, x, y, lift);
     // E21.3: the remove tool also takes down a machine, giving its whole recipe back
     const occ = !d && !pickUp ? this.sim.occupant(t) : undefined;
     // E23.3.5: a pole with lights on its lines: the lights come down first (the pole stays)
@@ -5941,6 +6220,8 @@ export class Game {
     if (tool === 'wire') return this.wireAt(p, x, y);
     if (tool === 'pipe') return this.layPipeAt(p, x, y);
     if (laidTool(tool)) return this.layPathAt(p, x, y, tool);
+    const et = edgingTool(tool);
+    if (et) return this.layEdgingAt(p, x, y, et);
     if (machineTool(tool)) {
       const bt = tool;
       const a = this.sim.build.anchorFor(bt, p.fx, p.fz);
@@ -7415,6 +7696,8 @@ export class Game {
     this.overlays.update(dt, camP);
     this.waterLevels.update();
     this.pipes.update(dt);
+    this.edgingVis.update();
+    if (!this.building()) this.edgingVis.hidePreview();
     this.waterOverlay.visible = this.waterView && this.building();
     if (this.bot) this.waterOverlay.update(dt, this.bot.pose);
     for (const r of this.sim.water.takeFadeChanges()) this.chunks.markRect(...r); // E23.4.4: land around low water

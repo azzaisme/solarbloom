@@ -10,6 +10,8 @@ import {
   DECOR_SET_LABEL,
   type DecorGroupId,
   groundHeads,
+  type GroundMenuType,
+  groundTypeName,
   hasGroups,
   kindGroups,
   levelItems,
@@ -18,7 +20,6 @@ import {
   setHeads,
   shortWords,
 } from './BuildCatalog';
-import { GROUND_TYPE_NAME, type GroundType } from '../data/ground';
 import { actionGlyph, keyGlyph, padGlyph, type GlyphStyle } from './Glyphs';
 import { ICONS } from './Icons';
 import { $, esc, HudPart } from './HudPart';
@@ -385,7 +386,7 @@ export class BuildMenu extends HudPart {
     if (!kind) return;
     const list = levelItems(this.items, kind.id, this.group);
     const title =
-      this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : this.kind === 'paths' && this.group ? GROUND_TYPE_NAME[this.group as GroundType] : kind.label;
+      this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : this.kind === 'paths' && this.group ? groundTypeName(this.group as GroundMenuType) : kind.label;
     const heads = setHeads(list);
     // #915: a type with many styles shows them in their groups (Brick, Stone…), each under its heading
     const groundHead = this.kind === 'paths' ? groundHeads(list) : [];

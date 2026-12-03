@@ -166,6 +166,10 @@ const BODIES = {
   road: P('M8.5 3h7L21 21H3z', 'stone') + L('M12 5v2.6M12 10.4v3M12 16.4v3', '#ffe7a3', 1.6),
   // a footpath: paving stones laid in a staggered run
   footpath: P('M4 15.2h7.2v5H4zM12.8 15.2H20v5h-7.2zM8.4 9h7.2v5H8.4zM4 2.8h7.2v5H4zM12.8 2.8H20v5h-7.2z', 'stone'),
+  // #920: edging, a low run two courses high along the foot of the icon (bricks, a pair of sleepers with a post, blocks)
+  edgingBrick: P('M2 13.5h6.2v3.4H2zM9 13.5h6.2v3.4H9zM16 13.5H22v3.4h-6zM2 17.7h2.6v3.4H2zM5.4 17.7h6.2v3.4H5.4zM12.4 17.7h6.2v3.4h-6.2zM19.4 17.7H22v3.4h-2.6z', 'red'),
+  edgingTimber: P('M2 13.4h17v3.6H2zM2 17.8h17v3.6H2z', 'wood') + P('M19 11.8h3v9.6h-3z', 'wood') + L('M4 15.2h12M4 19.6h12', '#a8794f', 0.9),
+  edgingStone: P('M2 13.4h9.4v3.6H2zM12.2 13.4H22v3.6h-9.8zM2 17.8h4.6v3.6H2zM7.4 17.8h9.4v3.6H7.4zM17.6 17.8H22v3.6h-4.4z', 'stone'),
   boat: P('M2.5 12.5h19l-3.4 5.6H5.9z', 'wood') + L('M14.5 3.5 9 17', '#3a2a1a', 1.6) + P('M8.2 19.4l1.6-3.8 2 .8-1.6 3.8z', 'wood'),
   // E18: drone roles (Scout, Courier)
   telescope: L('M9 14l-3.5 7M12 14v7M15 14l3.5 7', '#3a2a1a', 1.6) + P('M3.5 11.2l13.8-6.4 1.6 3.4-13.8 6.4z', 'cream') + P('M16.6 4.2l3.2-1.5 2 4.3-3.2 1.5z', 'gold') + C(5, 13.4, 1.6, 'dark'),

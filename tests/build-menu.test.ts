@@ -81,9 +81,9 @@ describe('E23.11: the build menu catalogue', () => {
       expect(i.kind, tool).toMatch(paid ? new RegExp(`^1 ${paid} for 4 squares · given back when lifted`) : /^Free to lay/);
       expect(items.some((q) => q.tool === tool)).toBe(true);
     }
-    // the Ground tab's first level: the four types, each with its styles
+    // the Ground tab's first level: the four types, each with its styles, then #920's Edging
     const types = groundTypes(items);
-    expect(types.map((t) => t.name)).toEqual(['Paving', 'Sand and gravel', 'Farm soil', 'Grass']);
+    expect(types.map((t) => t.name)).toEqual(['Paving', 'Sand and gravel', 'Farm soil', 'Grass', 'Edging']);
     for (const t of types) expect(t.open).toBeGreaterThanOrEqual(1);
     expect(buildItem(sim, 'ground:no-such-style')).toBeUndefined();
   });
@@ -101,8 +101,9 @@ describe('E23.11: the build menu catalogue', () => {
       for (let n = 0; n < 15; n++) add(`test-brick-${n}`, 'Brick', n % 3 ? { start: true } : { house: 4 });
       for (let n = 0; n < 15; n++) add(`test-stone-${n}`, 'Stone');
       const items = buildItems(sim);
-      expect(kindGroups(items, 'paths').map((g) => g.label)).toEqual(['Paving', 'Sand and gravel', 'Farm soil', 'Grass']);
-      for (const g of kindGroups(items, 'paths')) expect(g.icon).toContain('bm-thumb'); // each type shows a thumbnail
+      expect(kindGroups(items, 'paths').map((g) => g.label)).toEqual(['Paving', 'Sand and gravel', 'Farm soil', 'Grass', 'Edging']);
+      // each type shows a thumbnail (#920: Edging, laid along edges rather than on squares, shows its icon)
+      for (const g of kindGroups(items, 'paths')) if (g.id !== 'edging') expect(g.icon).toContain('bm-thumb');
       expect(hasGroups('paths') && hasGroups('decorations') && !hasGroups('power')).toBe(true);
       const level = levelItems(items, 'paths', 'paving');
       expect(level.length).toBe(32); // garden slabs, 30 test styles, the road
