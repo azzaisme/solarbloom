@@ -49,7 +49,8 @@ export interface GameEvents {
   /** E21.1: a stack is full; `left` units stayed where they were. */
   'pack.full': { material: import('../core/types').ItemId; left: number };
   /** E21.2: bloombot salvaged a pile (`got` units; `left` in the pile; 0 = it is gone). */
-  'pile.salvaged': { pileId: string; material: import('../core/types').MaterialId; got: number; left: number; x: number; z: number };
+  /** #925: `clay`, the Clay a dig turned up as well */
+  'pile.salvaged': { pileId: string; material: import('../core/types').MaterialId; got: number; left: number; x: number; z: number; clay?: number };
   /** E23.6.1: crafts queued at the crafting table (negative: cancelled), and one craft made. */
   'craft.queued': { id: string; n: number };
   'craft.done': { id: string; made: number };
@@ -97,6 +98,9 @@ export interface GameEvents {
   /** E21.3: a machine was taken down (its recipe refunded). */
   'machine.removed': { machine: MachineData };
   /** E23.7.4: a pile gained units back (slowly over game days, or all at once in a storm); `left` units now. */
+  /** #925: laying ground or edging paid, or lifting it gave back, whole units of an item */
+  'ground.paid': { item: import('../core/types').MaterialId; units: number; squares: number };
+  'ground.refunded': { item: import('../core/types').MaterialId; units: number; squares: number };
   'pile.refilled': { pileId: string; left: number; x: number; z: number; storm: boolean };
   /** E21.5: a gate opened for good (a hedge pruned through, a bridge repaired, the lock bridge risen). */
   'gate.opened': { gateId: string; region: string };

@@ -133,6 +133,8 @@ async function openBlock(t) {
     };
     for (const tile of g.sim.areas.tiles('park')) green(tile);
     g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+    // #925: laying costs (paving and gravel Stone, 1 for every 4 squares; farm soil is free)
+    g.sim.inventory.add('stone', 30);
     const open = (x, z) => {
       const tile = g.sim.grid.get('g', x, z);
       return !!tile && !tile.occupantId && !g.cozy.plotUnder('g', x, z, 1) && !g.sim.paths.layProblem('garden-slabs', 'g', x, z);

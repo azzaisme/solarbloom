@@ -50,6 +50,7 @@ import { clearWaterLife, lifeForTile, outletSpots, setWaterLife, type LifeSpot }
 import { chunkBuilders, type ChunkHost, type GeoSink, type Sink, type TransitionRenderer, type TreeBloom } from './transitions/TransitionRenderer';
 import { worksOf } from '../data/works';
 import { MOVE_TRIPS } from '../data/moveSpots';
+import { drawDigSpot } from './DigSpots';
 
 /** A land tile for `waterDistance`: its corner, its rounded corners, and whether it slopes into the water as a bank. */
 export interface ShoreLand {
@@ -1282,6 +1283,11 @@ export class ChunkRenderer {
     if (prop.startsWith('pile:')) {
       const pile = pileById(prop.slice(5));
       if (!pile) return false;
+      // #925: a dig spot (Stone, Sand) is drawn by DigSpots: it stays put, its loose heap shrinking as it is dug
+      if (pile.dig) {
+        drawDigSpot(b, pile.dig, t.x, t.z, x, y, z, Math.max(0, this.sim.salvage.left(pile.id)) / this.sim.salvage.size(pile));
+        return true;
+      }
       const size = SALVAGE.units[pile.size];
       const k = Math.max(0, this.sim.salvage.left(pile.id)) / size;
       // the salvage-* models (#379) are made one tile across; the older scrap and seed props are smaller

@@ -89,12 +89,37 @@ export const BUMP_RANGE = [0.3, 0.5] as const;
 export const normalFor = (style: GroundStyle, n: number): string | undefined => (style.normals?.length ? style.normals[n % style.normals.length] : undefined);
 
 /**
+ * #925: what laying costs, by what a style is made of (owner, 30 Nov: 1 per 4 squares, cheap materials Bloombot can
+ * always dig or make more of; Scrap stays for machines). Catalogue entries use these: `cost: LAY_COST.stone`. Grass
+ * is free (no cost). Stone paving (slabs, setts, cobbles, flags, slate, stepping stones), gravels and pebbles: Stone;
+ * brick and terracotta: Clay; decking, boardwalk, sleepers and bark chips: Timber; glazed and mosaic tile: Glass;
+ * soft sands: Sand. Farm soil is free too (owner, 2 Dec: Compost stays a fertiliser). Each of these has a source
+ * that never runs out (tests/ground-cost: every cost material and its never-ending source).
+ */
+export const LAY_COST = {
+  stone: { item: 'stone', per: 4 },
+  clay: { item: 'clay', per: 4 },
+  timber: { item: 'timber', per: 4 },
+  glass: { item: 'glass', per: 4 },
+  sand: { item: 'sand', per: 4 },
+} as const satisfies Record<string, { item: MaterialId; per: number }>;
+
+/**
+ * #925: how Bloombot always gets more of each laying material (owner, 2 Dec): Stone and Sand are dug at the dig spots,
+ * Clay turns up while digging them (data/salvage DIG.clay), Glass is made from Sand at the workbench
+ * (data/crafting MATERIAL_RECIPES), Timber is found (salvage piles that refill, an orchard's pruning).
+ */
+export const LAY_GET: Record<(typeof LAY_COST)[keyof typeof LAY_COST]['item'], 'Dig' | 'Make' | 'Find'> = { stone: 'Dig', sand: 'Dig', clay: 'Dig', glass: 'Make', timber: 'Find' };
+/** How to get more of a laying material, as a verb ("Dig", "Make", "Find"); "Find" for anything else. */
+export const layGet = (item: string): 'Dig' | 'Make' | 'Find' => (LAY_GET as Record<string, 'Dig' | 'Make' | 'Find'>)[item] ?? 'Find';
+
+/**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', unlock: { start: true } },
-  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: LAY_COST.stone, unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
 ];

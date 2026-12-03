@@ -177,7 +177,8 @@ describe('E23.6.1: the crafting table', () => {
     const sim = oldSim();
     sim.inventory.add('copper', 4);
     const rows = componentRows(sim);
-    expect(rows.map((r) => r.id)).toEqual(COMPONENT_IDS);
+    // #925: then the materials made at the table (Glass from Sand)
+    expect(rows.map((r) => r.id)).toEqual([...COMPONENT_IDS, 'glass']);
     const wire = rows.find((r) => r.id === 'wire')!;
     expect(wire.problem).toBeUndefined();
     expect(wire.label).toBe('Wire, makes 2 from 2 Copper, 0 at hand');

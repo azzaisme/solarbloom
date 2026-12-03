@@ -42,6 +42,9 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   sunstone: { id: 'sunstone', name: 'Sunstone', icon: '✨', models: ['salvage-sunstone'], home: ['terraces', 'observatory', 'saltwind'], colour: '#f2c84a' },
   // E23.8.3.2: steel, from the mainland's industrial ruins only
   steel: { id: 'steel', name: 'Steel', icon: '🔩', models: ['salvage-steel'], home: [], colour: '#8d9aa5', mainlandOnly: true, place: 'the industrial ruins past the causeway' },
+  // #925: dug, never salvaged: from dig spots that fill again (data/oldcity DIG_SPOTS). Laying ground spends them.
+  stone: { id: 'stone', name: 'Stone', icon: '🪨', models: [], home: ['saltwind', 'mastRow', 'oldMarket', 'cistern'], colour: '#a9a196', place: 'the rubble at the top of Saltwind Beach, the quarry in Mast Row or the broken paving in the Old Market' },
+  sand: { id: 'sand', name: 'Sand', icon: '⏳', models: [], home: ['saltwind'], colour: '#e3cf9a', place: 'the soft sand on Saltwind Beach' },
   // E23.5.1: farm items (data/farm). Never lying in piles: gathered from restored ground, grown or composted.
   biomass: { id: 'biomass', name: 'Greens', icon: '🌿', models: [], home: [], colour: '#94e46e', from: 'Gathered from restored ground' },
   food: { id: 'food', name: 'Food', icon: '🥕', models: [], home: [], colour: '#f0a04a', from: 'Grown in planters' },
@@ -104,6 +107,30 @@ export const SALVAGE = {
   loreRefill: 2,
   /** Elder Grove's reward: loose Seeds piles give this many times as much per take */
   seedsBonus: 2,
+};
+
+/**
+ * #925: dig spots for Stone and Sand (data/oldcity DIG_SPOTS). Unlike a salvage pile, a dig spot never goes away:
+ * dug out, it stays where it is and fills again within minutes, so laying ground never runs short for good.
+ * Starting values; the owner tunes them (see #925).
+ */
+export type DigKind = 'rubble' | 'quarry' | 'paving' | 'spoil' | 'shore';
+
+export const DIG = {
+  /** units a dig spot holds when full */
+  units: 12,
+  /** units one dig gives (holding Interact for SALVAGE.holdSeconds, as salvaging) */
+  perTake: 2,
+  /** game days for a dug-out spot to fill again, one unit at a time (0.1 is about 5 minutes of play) */
+  refillDays: 0.1,
+  /**
+   * #925 (owner, 2 Dec): digging sometimes turns up Clay as well, at any spot, Stone or Sand: a dig finds `n` Clay
+   * with this chance (the sim's own dice, so a save plays the same). Set by tests/dig-balance: 100 squares of brick
+   * (25 Clay) in about 5 to 6 minutes of digging.
+   */
+  clay: { chance: 0.6, n: 1 },
+  /** what each kind of spot is called in prompts and on the map */
+  names: { rubble: 'Fallen rubble', quarry: 'Old quarry face', paving: 'Broken paving', spoil: 'Spoil heap', shore: 'Soft sand' } as Record<DigKind, string>,
 };
 
 /**
