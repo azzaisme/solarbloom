@@ -6,7 +6,16 @@ import { esc } from './HudPart';
  * as a small square tile, laid over the style's map colour. A style whose textures are still being painted shows the
  * colour alone, so a new catalogue entry has a thumbnail with no change here.
  */
-const FILES = import.meta.glob('../../assets/raw/textures/ground/*/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+// only the looks: klad's height maps (`height.png`, `<n>-height.png`) and the normal maps (`normal.png`, `<n>-normal.png`)
+// are never a thumbnail, and a file globbed here ships in the build
+const FILES = import.meta.glob(['../../assets/raw/textures/ground/*/*.png', '!**/*height.png', '!**/*normal.png'], {
+  query: '?url',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** The files the thumbnails bundle, as `<style>/<file>` (for the test that no height or normal map ships here). */
+export const THUMB_FILES: readonly string[] = Object.keys(FILES).map((p) => p.replace(/\\/g, '/').split('/').slice(-2).join('/'));
 
 /** The served url of one of a style's texture paths (as data/ground lists them), if that file exists. */
 export function groundTextureUrl(path: string): string | undefined {

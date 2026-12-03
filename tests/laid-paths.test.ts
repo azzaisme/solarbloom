@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
-import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, groundTextures, KEEPER_UNLOCK_STEPS, variantAt, type GroundStyle } from '../src/data/ground';
+import { buildItem, buildItems } from '../src/ui/BuildCatalog';
+import { THUMB_FILES } from '../src/ui/GroundThumbs';
 import { FRIENDSHIP } from '../src/data/keepers';
 import { AREA_TYPES } from '../src/data/city';
 import { KEEPERS, REGIONS } from '../src/data/oldcity';
@@ -489,6 +491,19 @@ describe('row direction and soil going', () => {
 
 /** #915: the catalogue's unlocks must point at real places and Keepers (50 Keeper-step entries depend on it). */
 describe('the catalogue’s unlocks', () => {
+  it('each Keeper level opens at most one style: every level is a reward of its own', () => {
+    const seen = new Map<string, string>();
+    const twice: string[] = [];
+    for (const s of GROUND_STYLES) {
+      if (!('keeper' in s.unlock)) continue;
+      const key = `${s.unlock.keeper} ${s.unlock.step}`;
+      const first = seen.get(key);
+      if (first) twice.push(`${key}: ${first} and ${s.id}`);
+      else seen.set(key, s.id);
+    }
+    expect(twice).toEqual([]);
+  });
+
   it('every restore names a real region or area type, every keeper a real region with a step, every house a level', () => {
     const regions = new Set<string>(REGIONS.map((r) => r.id));
     const types = new Set<string>(Object.keys(AREA_TYPES));
@@ -505,11 +520,17 @@ describe('the catalogue’s unlocks', () => {
   });
 });
 
+/** #915: the build menu's thumbnails take a style's first look; nothing else of its folder may ship with them. */
+describe('ground thumbnails', () => {
+  it('bundle only look files, never a klad height map or a normal map', () => {
+    expect(THUMB_FILES.filter((f) => /(height|normal)\.png$/.test(f))).toEqual([]);
+    expect(THUMB_FILES.every((f) => /^[^/]+\/\d+\.png$/.test(f)), THUMB_FILES.join(', ')).toBe(true);
+  });
+});
+
 /** #915: the owner wants a big catalogue, so a new style must need nothing but its entry. */
 describe('a new style from data alone', () => {
-  it('one catalogue entry is enough to lay it, drag it, save it, load it, list it and lift it', async () => {
-    const { buildItem, buildItems } = await import('../src/ui/BuildCatalog');
-    const { variantAt, groundTextures } = await import('../src/data/ground');
+  it('one catalogue entry is enough to lay it, drag it, save it, load it, list it and lift it', () => {
     const shells: GroundStyle = { id: 'test-shell-sand', type: 'sand', name: 'Shell sand', group: 'Beach', textures: groundTextures('test-shell-sand', 5), scale: 3, edge: 'soft', mapColour: '#e8dcc0', unlock: { start: true } };
     withStyle(shells, () => {
       const { sim, lawn } = park();
@@ -526,6 +547,5 @@ describe('a new style from data alone', () => {
       for (const t of run) expect(back.paths.lift(t.x, t.z)).toBe(true);
       expect(back.state.laid).toBeUndefined();
     });
-    // the build catalogue is imported inside the test, which alone can take over 5 s on a busy machine
-  }, 30_000);
+  });
 });

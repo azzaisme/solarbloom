@@ -3,15 +3,13 @@
 // A new old-city game; on Saltwind Beach it builds solar panels, a battery, a wind turbine, two Bloom Relays (power
 // poles), chargers and drone hubs, then shoots: the grid by day, the Power overlay in build mode, a pole tripped by
 // lightning, and (where night lighting exists) lights at dusk and at night, with draw calls logged.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/power';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4231, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

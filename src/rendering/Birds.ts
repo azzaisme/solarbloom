@@ -59,7 +59,16 @@ export class Birds {
     }
   }
 
-  /** `center`: where the camera looks; `alive`: whether the world is lively enough for birds. */
+  /** #856: where the flock's birds are now (none while no flock is passing; tests and the review). */
+  shownAt(): { x: number; y: number; z: number }[] {
+    if (!this.root.enabled) return [];
+    return this.flock.map((b) => {
+      const p = b.root.getPosition();
+      return { x: p.x, y: p.y, z: p.z };
+    });
+  }
+
+  /** `center`: where the camera looks; `alive`: whether birds may pass now (the world lively enough, the camera outdoors). */
   update(dt: number, center: { x: number; y: number; z: number }, alive: boolean) {
     if (this.reducedMotion || !alive) {
       this.root.enabled = false;

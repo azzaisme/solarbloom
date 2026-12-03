@@ -2,16 +2,14 @@
 // and of the fauna, at gameplay zoom. Fails on page or console errors. Run after `vite build`:
 //   node tests/e2e/ecosystem-shots.mjs [dir] [prefix]
 // Headless Chromium with SwiftShader (software rendering): judge the look, not the frame rate.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review';
 const prefix = process.argv[3] ?? 'e16';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const GAME_ZOOM = 0.95;
 try {
