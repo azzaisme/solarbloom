@@ -17,7 +17,6 @@ import {
   openAt,
   setHeads,
   shortWords,
-  groundShortWords,
 } from './BuildCatalog';
 import { GROUND_TYPE_NAME, type GroundType } from '../data/ground';
 import { actionGlyph, keyGlyph, padGlyph, type GlyphStyle } from './Glyphs';
@@ -210,8 +209,7 @@ export class BuildMenu extends HudPart {
       this.say(`${it.name} is locked: ${it.lockText}.`);
       return false;
     }
-    // #925: ground can always be picked: squares already paid for, or laid over at the same cost, still go down
-    if (!it.affordable && !it.ground) {
+    if (!it.affordable) {
       this.say(`Not enough to build the ${it.name} yet. ${shortWords(it.cost)}`);
       return false;
     }
@@ -418,7 +416,7 @@ export class BuildMenu extends HudPart {
       ? `<div class="bm-chips">${it.cost.map((c) => `<span class="bm-chip ${c.have >= c.need ? 'ok' : 'need'}">${materialIcon(c.id as never, 18)}${esc(costWords(c))}</span>`).join('')}</div>`
       : `<div class="bm-chips"><span class="bm-chip ok">Free to place</span></div>`;
     // #852: a locked decoration says how to get it in a sentence of its own ("A gift when you wake Tock in Clock Plaza.")
-    const warn = it.locked ? `<p class="bm-warn">${esc(it.lockText ?? '')}${it.tab === 'decorations' || it.ground ? '.' : ' to build it.'}</p>` : !it.affordable ? `<p class="bm-warn">${esc(it.ground ? groundShortWords(it.cost) : shortWords(it.cost))}</p>` : '';
+    const warn = it.locked ? `<p class="bm-warn">${esc(it.lockText ?? '')}${it.tab === 'decorations' ? '.' : ' to build it.'}</p>` : !it.affordable ? `<p class="bm-warn">${esc(shortWords(it.cost))}</p>` : '';
     box.innerHTML = `<h4 class="bm-dname">${esc(it.name)}</h4><div class="bm-kind">${esc(it.kind)}</div><p class="bm-line">${esc(it.line)}</p>${chips}${warn}`;
   }
 

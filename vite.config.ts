@@ -23,6 +23,8 @@ const QUICK = [
   'build-shape', 'laid-paths',
   // #915: ground styles you lay, as data
   'ground',
+  // #919: lawn without the grid
+  'lawn-grid', 'grass-styles',
   // #916: laid ground as one surface (the shared ground surface renderer)
   'ground-surface',
   'ground-surface-chunks',
@@ -90,10 +92,10 @@ const QUICK = [
   'region-works', 'seasons',
   // #842: furnishing the house (#849 pieces bigger than one square, #847 the tray's order)
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
-  // #843: the pieces hung on the house's walls
-  'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
   // #925: Stone and Sand dig spots, and what laying ground costs
   'dig-spots', 'ground-cost', 'dig-balance',
+  // #843: the pieces hung on the house's walls
+  'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
