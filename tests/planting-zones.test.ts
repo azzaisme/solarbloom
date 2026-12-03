@@ -205,15 +205,15 @@ describe('P7-E28 lawn fringe', () => {
       peek: tileAt, areaAt: () => 'a',
     };
     lawnFringe(c, tileAt(0, 0), 0.08);
-    expect(quads.length).toBe(20); // 4 sides × 5 segments
+    expect(quads.length).toBe(36); // 4 sides × 5 segments, and #919's rounded fan of 4 at each of the 4 corners
     for (const p of quads) {
       let area = 0;
       for (let k = 0; k < 4; k++) area += p[k * 3] * p[((k + 1) % 4) * 3 + 2] - p[((k + 1) % 4) * 3] * p[k * 3 + 2];
       expect(area).toBeLessThan(0);
-      // every point sits on the tile's edge or out past it, by at most 0.32
+      // every point sits on the tile's edge or out past it, by at most 0.48 (#919: up to half a square)
       for (let k = 0; k < 4; k++) {
         const x = p[k * 3], z = p[k * 3 + 2];
-        expect(Math.max(-x, x - 1, -z, z - 1)).toBeLessThanOrEqual(0.32 + 1e-9);
+        expect(Math.max(-x, x - 1, -z, z - 1)).toBeLessThanOrEqual(0.48 + 1e-9);
       }
     }
     quads.length = 0;

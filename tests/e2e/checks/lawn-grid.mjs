@@ -142,23 +142,46 @@ export default {
     "one pulse's wave caught part way across the lawn": {
       timeout: 120_000,
       run: async (t) => {
-        await t.run(() => {
+        // a dead square of the lawn with dead lawn all round it, clear of the patch the check above pulsed (x 9–15,
+        // z 11–15), so this wave runs over ground of its own whichever checks ran before it
+        const spot = await t.run(() => {
+          const s = window.solarbloom.sim;
+          s.state.charge.value = 100;
+          let best, most = -1;
+          for (const q of s.areas.tiles('park')) {
+            if (q.ground !== 'polluted' || !s.restoration.checkPulse(q).ok) continue;
+            if (q.x >= 7 && q.x <= 17 && q.z >= 9 && q.z <= 17) continue;
+            let dead = 0;
+            for (let dz = -2; dz <= 2; dz++)
+              for (let dx = -2; dx <= 2; dx++) if (s.grid.get('g', q.x + dx, q.z + dz)?.ground === 'polluted') dead++;
+            if (dead > most) (most = dead), (best = { x: q.x, z: q.z, dead });
+          }
+          return best;
+        });
+        t.expect(!!spot, 'no dead square of the lawn left to pulse');
+        if (!spot) return;
+        await t.run(([x, z]) => {
           const g = window.solarbloom;
           g.chunks.transitions.durScale = 14;
-          g.bot.teleport('g', 12, 12);
-        });
-        await buildView(t, 12, 11);
-        const wave = await t.run(() => {
+          g.bot.teleport('g', x, z - 1);
+        }, [spot.x, spot.z]);
+        await buildView(t, spot.x, spot.z - 1);
+        const wave = await t.run(([x, z]) => {
           const s = window.solarbloom.sim;
           const wide = s.restoration.pulseRadius;
           s.restoration.pulseRadius = () => 2.5; // a wide pulse, as later in play
           s.state.charge.value = 100;
-          const q = s.grid.get('g', 12, 13);
-          const ok = q.ground === 'polluted' && !!s.restoration.pulse(q.id);
+          const q = s.grid.get('g', x, z);
+          const why = s.restoration.checkPulse(q).reason;
+          const ok = !!s.restoration.pulse(q.id);
           s.restoration.pulseRadius = wide;
-          return { ok, washed: s.areas.tiles('park').filter((u) => u.tr?.w).length };
-        });
-        t.expect(wave.ok || wave.washed > 0, 'the pulse did not go off');
+          let woke = 0;
+          for (let dz = -2; dz <= 2; dz++)
+            for (let dx = -2; dx <= 2; dx++) if (s.grid.get('g', x + dx, z + dz)?.ground !== 'polluted') woke++;
+          return { ok, why, woke };
+        }, [spot.x, spot.z]);
+        t.expect(wave.ok, `the pulse at ${spot.x},${spot.z} did not go off${wave.why ? `: ${wave.why}` : ''}`);
+        t.expect(wave.woke > 1, `the wide pulse woke ${wave.woke} square(s) round ${spot.x},${spot.z}, not a wave`);
         await t.settle(2500);
         await t.shot('3-wave-build');
         await t.run(() => (window.solarbloom.chunks.transitions.durScale = 1));
