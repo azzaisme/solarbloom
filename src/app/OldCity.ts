@@ -1,6 +1,7 @@
 import type { Action, Bindings } from './Bindings';
 import type { BotController } from './BotController';
 import type { Sim } from '../gameplay/Sim';
+import type { Bed } from '../gameplay/FarmSystem';
 import type { Hud } from '../ui/Hud';
 import type { MachineData, MaterialId } from '../core/types';
 import { GROUND } from '../core/GameState';
@@ -97,7 +98,7 @@ export class OldCityController {
       host.sound('salvage', 'biomass');
     });
     host.sim.bus.on('planter.harvested', (e) => {
-      const m = host.sim.machine(e.machineId);
+      const m = host.sim.farm.bedById(e.machineId); // a planter, or a farm soil square (#918)
       if (!m) return;
       const sc = host.screenOf(m.x, m.z);
       const parts = (['food', 'biomass', 'seeds'] as const).filter((k) => e[k] > 0).map((k) => `+${e[k]} ${MATERIALS[k].icon}`);
@@ -120,9 +121,17 @@ export class OldCityController {
     host.sim.bus.on('machine.built', (e) => {
       if (e.machine?.type === 'planter') this.gardenAsk(e.machine);
     });
+    // #918: so does the first farm soil laid in a Keeper's garden (once a Keeper a session: a dragged run would repeat it)
+    host.sim.bus.on('ground.soilLaid', ({ x, z }) => {
+      const bed = this.sim.farm.soilBed(x, z);
+      const keeper = bed && this.sim.farmExtras.gardenOf(bed);
+      if (!keeper || this.soilAsked.has(keeper)) return;
+      this.soilAsked.add(keeper);
+      this.gardenAsk(bed);
+    });
     host.sim.bus.on('seeds.found', (e) => {
       const c = CROPS[e.crop as CropId];
-      if (c) host.hud.toast(`${c.icon} ${c.name} seeds<small>Plant them in a planter.</small>`, '', 5);
+      if (c) host.hud.toast(`${c.icon} ${c.name} seeds<small>Plant them in a planter or in farm soil.</small>`, '', 5);
     });
     // E23.6.2: a crossbreed found at a harvest
     host.sim.bus.on('cross.found', (e) => {
@@ -385,8 +394,11 @@ export class OldCityController {
     else this.startHold('salvage', this.sim.upgrades.salvageHold, done, viaClick);
   }
 
-  /** E23.5.2: a planter: harvest a ripe bed straight away, otherwise open its panel (plant, feed, extras). */
-  planter(m: MachineData) {
+  /**
+   * E23.5.2: a planter (or #918 a farm soil square): harvest a ripe bed straight away, otherwise open its panel
+   * (plant, feed, extras).
+   */
+  planter(m: Bed) {
     const f = this.sim.farm;
     if (f.look(m).ripe) {
       f.harvest(m);
@@ -476,7 +488,10 @@ export class OldCityController {
   }
 
   /** E21.8 + E23.5.4.6: a Keeper asks for its garden crop once a planter stands in its garden. */
-  gardenAsk(m: MachineData) {
+  /** #918: the Keepers who asked for their garden crop when soil was laid in their garden, this session */
+  private soilAsked = new Set<string>();
+
+  gardenAsk(m: Bed) {
     const keeper = this.sim.farmExtras.gardenOf(m);
     const req = keeper ? this.sim.farmExtras.request(keeper) : undefined;
     if (keeper && req) this.sim.bus.emit('keeper.said', { keeperId: keeper, lines: [req.ask] });

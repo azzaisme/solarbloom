@@ -342,6 +342,8 @@ export class LaidPaths {
     this.index(k, what);
     this.stamp(t, what);
     this.write();
+    // #918: a square that just became farm soil (a Keeper nearby may ask for its garden crop)
+    if (laidKindOf(what) === 'soil' && (!was || laidKindOf(was) !== 'soil')) this.sim.bus.emit('ground.soilLaid', { x, z });
     return true;
   }
 

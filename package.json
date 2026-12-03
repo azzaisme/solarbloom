@@ -49,6 +49,7 @@
     "test:mouse": "node tests/e2e/run.mjs topic:mouse-hold",
     "test:old-drone": "node tests/e2e/run.mjs topic:old-drone",
     "test:fruit-trees": "node tests/e2e/run.mjs topic:fruit-trees",
+    "test:farm-soil": "node tests/e2e/run.mjs topic:farm-soil",
     "test:ground-catalogue": "node tests/e2e/run.mjs topic:ground-catalogue",
     "test:build-menu-tour": "node tests/e2e/run.mjs topic:build-menu-tour",
     "shots:fruit-tree-look": "vite build && node tests/e2e/fruit-tree-look.mjs",

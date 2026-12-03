@@ -58,6 +58,11 @@ export interface GroundStyle {
   normals?: string[];
   /** how strongly the relief shows, 0.3 (soft) to 0.5 (strong); unset: 0.35 */
   bump?: number;
+  /**
+   * how the texture lies, a layout the surface renderer has registered (rendering/GroundSurface
+   * `registerSurfaceLayout`); unset: 'tile', world UVs over `scale`. #918's row soils use SOIL_ROWS_LAYOUT.
+   */
+  layout?: string;
   /** its colour on the map, `#rrggbb` */
   mapColour: string;
   /** 1 `item` per `per` squares laid, refunded on lifting (#925 sets these; unset: free) */
@@ -104,6 +109,9 @@ export const LAY_COST = {
   sand: { item: 'sand', per: 4 },
 } as const satisfies Record<string, { item: MaterialId; per: number }>;
 
+/** #918: the layout of the soils with rows: they run the way the square was laid (LaidPaths.dirAt; rendering/SoilRows). */
+export const SOIL_ROWS_LAYOUT = 'soil-rows';
+
 /**
  * #925: how Bloombot always gets more of each laying material (owner, 2 Dec): Stone and Sand are dug at the dig spots,
  * Clay turns up while digging them (data/salvage DIG.clay), Glass is made from Sand at the workbench
@@ -126,7 +134,7 @@ export const lookNormals = (id: string, n: number): string[] => Array.from({ len
 export const GROUND_STYLES: GroundStyle[] = [
   { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', cost: LAY_COST.stone, unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: groundTextures('park-gravel', 5), scale: 2, edge: 'soft', mapColour: '#aca08a', cost: LAY_COST.stone, unlock: { start: true } },
-  { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
+  ...soilStyles(),
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
   // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
   // restored, and restoring it unlocks that style.
@@ -155,6 +163,45 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), normals: lookNormals('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#763729', cost: LAY_COST.stone, unlock: { keeper: 'terraces', step: 'request2' } },
   { id: 'white-quartz', type: 'sand', name: 'White quartz gravel', textures: groundTextures('white-quartz', 5), normals: lookNormals('white-quartz', 5), scale: 2, edge: 'soft', mapColour: '#d0ccc5', cost: LAY_COST.stone, unlock: { house: 3 } },
 ];
+
+/**
+ * #918: farm soil. Seeds go into any laid square of it, and it grows food as a Planter does (gameplay/FarmSystem).
+ * The textures are painted with klad (assets/tools/klad_soil_textures.py), five looks a style (#922: five keep neighbours from matching); the styles with rows
+ * run them along the texture's x, all five looks sharing one row layout so rows meet across squares. 2 m a repeat.
+ * Laying farm soil costs nothing (owner, 2 Dec): Compost stays a fertiliser only.
+ */
+function soilStyles(): GroundStyle[] {
+  const soil = (id: string, name: string, mapColour: string, unlock: GroundUnlock, relief = false, rows = false): GroundStyle => ({
+    id,
+    type: 'soil',
+    name,
+    textures: groundTextures(id, 5),
+    // the styles with clear relief: one normal map per look, from that look's klad height map (same marks)
+    ...(relief ? { normals: Array.from({ length: 5 }, (_, i) => `assets/raw/textures/ground/${id}/${i}-normal.png`) } : {}),
+    scale: 2,
+    edge: 'soft',
+    mapColour,
+    // rows lie the way the square was laid (rendering/SoilRows)
+    ...(rows ? { layout: SOIL_ROWS_LAYOUT } : {}),
+    unlock,
+  });
+  // the first seven regions' Keepers each give a soil style when settled (their landmark woken, #923's split)
+  const settled = (keeper: string): GroundUnlock => ({ keeper, step: 'settled' });
+  return [
+    // the id was #915's placeholder for the start style; its look is tilled rows
+    soil('farm-soil', 'Tilled rows', '#664830', { start: true }, true, true),
+    soil('raked-soil', 'Raked soil', '#775339', { house: 2 }, false, true),
+    soil('straw-mulch', 'Straw mulch', '#664c2f', settled('mastRow'), true),
+    soil('red-earth', 'Red earth', '#8b492d', settled('oldMarket')),
+    soil('sandy-loam', 'Sandy loam', '#92704f', settled('saltwind')),
+    soil('dark-compost', 'Dark compost', '#33261b', settled('elderGrove')),
+    soil('wet-loam', 'Wet dark loam', '#36271d', settled('cistern')),
+    soil('cracked-earth', 'Dry cracked earth', '#957453', settled('clockPlaza'), true),
+    soil('seedling-rows', 'Seedling rows', '#5a412a', settled('terraces'), true, true),
+    soil('woodchip-mulch', 'Wood-chip mulch', '#5e452e', { restore: 'grove' }, true),
+    soil('leaf-mould', 'Leaf mould', '#3b2b1e', { house: 3 }),
+  ];
+}
 
 let byId = new Map<string, GroundStyle>();
 let indexedLength = -1;

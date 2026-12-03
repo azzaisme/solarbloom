@@ -3230,6 +3230,12 @@ export class Game {
       const lk = s.farm.look(occ);
       out.push({ kind: 'machine', id: `planter:${occ.id}`, verb: lk.ripe ? 'Harvest' : lk.crop ? 'Tend' : 'Plant in', name: lk.ripe ? CROPS[lk.crop!].name : 'the planter', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => oc.planter(occ) });
     }
+    // #918: a square of laid farm soil grows food like a planter: Plant in it, Tend it, Harvest it
+    const soil = !occ ? s.farm.soilBed(f.x, f.z) : undefined;
+    if (soil) {
+      const lk = s.farm.look(soil);
+      out.push({ kind: 'machine', id: `planter:${soil.id}`, verb: lk.ripe ? 'Harvest' : lk.crop ? 'Tend' : 'Plant in', name: lk.ripe ? CROPS[lk.crop!].name : 'the soil', distance: fd, at: front, frame: { roofId: GROUND, x: soil.x, z: soil.z, size: 1 }, run: () => oc.planter(soil) });
+    }
     // E23.5.3: the compost bin and the Bio Digester open their panels
     if (occ?.type === 'compostBin') out.push({ kind: 'machine', id: `bin:${occ.id}`, verb: 'Open', name: 'the compost bin', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => oc.compostBin(occ) });
     if (occ?.type === 'bioDigester') out.push({ kind: 'machine', id: `dig:${occ.id}`, verb: s.compost.fuel(occ) > 0 ? 'Look at' : 'Feed', name: 'the Bio Digester', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => oc.digester(occ) });

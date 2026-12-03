@@ -62,7 +62,7 @@ export const KNACKS: readonly KnackDef[] = [
   { keeper: 'sluice', name: 'Float along', does: 'Running uses a quarter less charge.', taught: "Float, don't push. The water taught me that. Sorry. You'll go further on the same charge." },
   { keeper: 'tock', name: 'Good timing', does: 'The Mega Pulse is ready a quarter sooner.', taught: 'Pulse on the beat and it adds up. Your big pulse will be ready sooner. Promptly.' },
   { keeper: 'gable', name: 'Easy rest', does: 'Resting by the fountain or on a bench brings charge back twice as fast.', taught: 'Sit down and look at the view. You rest twice as well when you stop properly.' },
-  { keeper: 'fern', name: 'Warm hands', does: 'Crops in planters grow a fifth faster.', taught: 'Talk to your plants a little while they grow. Sorry. It really does help.' },
+  { keeper: 'fern', name: 'Warm hands', does: 'Crops grow a fifth faster.', taught: 'Talk to your plants a little while they grow. Sorry. It really does help.' },
   { keeper: 'vega', name: 'Starlight', does: 'At night, pulses and running use a fifth less charge.', taught: "The stars never hurry. At night, you won't run down so fast either." },
   { keeper: 'atlas', name: 'Strong back', does: 'Bloombot carries 10 more of each thing.', taught: 'Lift with your legs. You can carry more than you think.' },
 ];

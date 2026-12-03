@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import { levelY } from '../core/Height';
-import type { MachineData } from '../core/types';
+import type { Bed } from '../gameplay/FarmSystem';
 import type { Sim } from '../gameplay/Sim';
 import type { WaterBody } from '../gameplay/WaterSystem';
 import { SLAB_TOP } from '../core/Picking';
@@ -103,9 +103,13 @@ export class WaterOverlay {
     this.build(at);
   }
 
-  /** Planters with no water in reach (a pond, a canal or a running pipe): the view rings them red. */
-  static dryPlanters(sim: Sim): MachineData[] {
-    return sim.machinesOfType('planter').filter((m) => {
+  /**
+   * Planters with no water in reach (a pond, a canal or a running pipe): the view rings them red. #918: so are
+   * farm soil squares with a crop in them.
+   */
+  static dryPlanters(sim: Sim): Bed[] {
+    const planted = sim.farm.soilBeds().filter((b) => sim.farm.bed(b).crop);
+    return [...sim.machinesOfType('planter'), ...planted].filter((m) => {
       const t = sim.grid.peek(m.roofId, m.x, m.z);
       return !!t && !sim.water.isWatered(t);
     });

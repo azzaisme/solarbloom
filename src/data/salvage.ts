@@ -47,7 +47,7 @@ export const MATERIALS: Record<MaterialId, MaterialDef> = {
   sand: { id: 'sand', name: 'Sand', icon: '⏳', models: [], home: ['saltwind'], colour: '#e3cf9a', place: 'the soft sand on Saltwind Beach' },
   // E23.5.1: farm items (data/farm). Never lying in piles: gathered from restored ground, grown or composted.
   biomass: { id: 'biomass', name: 'Greens', icon: '🌿', models: [], home: [], colour: '#94e46e', from: 'Gathered from restored ground' },
-  food: { id: 'food', name: 'Food', icon: '🥕', models: [], home: [], colour: '#f0a04a', from: 'Grown in planters' },
+  food: { id: 'food', name: 'Food', icon: '🥕', models: [], home: [], colour: '#f0a04a', from: 'Grown in a garden' },
   compost: { id: 'compost', name: 'Compost', icon: '🟫', models: [], home: [], colour: '#8a6a4a', from: 'Made in a compost bin' },
   // #785: fruit, picked from fruit trees (which kind depends on where the tree grows: data/fruit)
   apple: { id: 'apple', name: 'Apple', icon: '🍎', models: [], home: [], colour: '#e2433a', from: 'Picked from fruit trees in the park, Elder Grove, Mast Row or Clock Plaza' },

@@ -60,6 +60,11 @@ export interface SurfaceCells {
   open(x: number, z: number): boolean;
   /** the cell's terrace level (curves only join cells at one height) */
   level(x: number, z: number): number | undefined;
+  /**
+   * #918: how far a cell's surface stands above its type's usual lift (a raised bed's soil, #920's bedHeight); unset
+   * or 0: not raised
+   */
+  lift?(x: number, z: number): number;
 }
 
 export type XZ = [number, number];
@@ -292,7 +297,9 @@ export function pushSurfaceFan(g: SurfaceGeo, s: SurfaceStyle, f: Fan, y: number
   for (const [x, z] of [f.o, ...f.rim]) {
     g.pos.push(x, y, z);
     g.uv.push(...uv(x, z));
-    g.uv1.push(l.fill ? l.own + SURFACE_FILL : l.own, k / 255);
+    // a turned texture (`uv.turned`) carries its tint negative: the shader reads the tint's size, and the sign to
+    // swap the normal map's x and y
+    g.uv1.push(l.fill ? l.own + SURFACE_FILL : l.own, uv.turned ? -k / 255 : k / 255);
     g.col.push(l.nb[0], l.nb[1], l.nb[2], l.nb[3]);
     g.dg.push(l.dg[0], l.dg[1], l.dg[2], l.dg[3]);
   }
@@ -309,8 +316,11 @@ export function pushSurfaceFan(g: SurfaceGeo, s: SurfaceStyle, f: Fan, y: number
 
 // ───────────── layouts: how a style's texture lies (#923's extension point) ─────────────
 
-/** A texture coordinate for a world point. */
-export type SurfaceUv = (x: number, z: number) => [number, number];
+/**
+ * A texture coordinate for a world point. `turned`: the texture lies turned a quarter (u along world z, v along x,
+ * #918's soil rows laid along z), so the shader swaps its normal map's x and y.
+ */
+export type SurfaceUv = ((x: number, z: number) => [number, number]) & { turned?: boolean };
 /** What a layout knows about the cell it lays: the connected patch of its style, and the run's direction there. */
 export interface SurfaceLayoutCtx {
   style: SurfaceStyle;
@@ -483,18 +493,20 @@ export class SurfaceBuild {
     const cs = surfaceCell(this.c, x, z);
     if (!cs.top && !cs.fills.length) return cs;
     this.cells++;
+    // #918: a raised bed's soil stands higher (its fills and outline go up with it)
+    const up = this.c.lift?.(x, z) ?? 0;
     if (cs.top) {
       const s = cs.top.style;
-      this.fan(s, cs.top.fan, base + SURFACE_LIFT[s.type], k, cellLayers(this.c, s, x, z, this.layerOf), layoutUv(this.c, s, x, z, this.patches));
+      this.fan(s, cs.top.fan, base + SURFACE_LIFT[s.type] + up, k, cellLayers(this.c, s, x, z, this.layerOf), layoutUv(this.c, s, x, z, this.patches));
     }
     for (const f of cs.fills) {
       // a fill lies as the surface cell it reaches out of across its x side, and shades into its z arm's look
       const ox = f.fan.o[0] > x + 0.5 ? x + 1 : x - 1;
       const oz = f.fan.o[1] > z + 0.5 ? z + 1 : z - 1;
-      this.fan(f.style, f.fan, base + SURFACE_LIFT[f.style.type] - 0.001, k, fillLayers(this.c, f.style, x, z, ox, oz, this.layerOf), layoutUv(this.c, f.style, ox, z, this.patches));
+      this.fan(f.style, f.fan, base + SURFACE_LIFT[f.style.type] + (this.c.lift?.(ox, z) ?? 0) - 0.001, k, fillLayers(this.c, f.style, x, z, ox, oz, this.layerOf), layoutUv(this.c, f.style, ox, z, this.patches));
     }
-    for (const e of cs.edges) this.edgeOf(e, base, solid, dress, dens, x, z);
-    if (cs.top && dress && dens > 0) this.joints(cs.top.style, x, z, base + SURFACE_LIFT[cs.top.style.type], dress, dens);
+    for (const e of cs.edges) this.edgeOf(e, base, solid, dress, dens, x, z, up);
+    if (cs.top && dress && dens > 0) this.joints(cs.top.style, x, z, base + SURFACE_LIFT[cs.top.style.type] + up, dress, dens);
     return cs;
   }
 
@@ -506,9 +518,9 @@ export class SurfaceBuild {
     this.tris.set(s.id, (this.tris.get(s.id) ?? 0) + (g.idx.length - before) / 3);
   }
 
-  private edgeOf(e: EdgeSeg, base: number, solid: SurfaceSolidSink, dress: SurfaceDress | undefined, dens: number, cx: number, cz: number) {
+  private edgeOf(e: EdgeSeg, base: number, solid: SurfaceSolidSink, dress: SurfaceDress | undefined, dens: number, cx: number, cz: number, up = 0) {
     const s = e.style;
-    const top = base + SURFACE_LIFT[s.type];
+    const top = base + SURFACE_LIFT[s.type] + up;
     const lipHex = scaleHex(styleColour(s), 0.72);
     const [ax, az] = e.a;
     const [bx, bz] = e.b;
@@ -1229,7 +1241,7 @@ export function surfaceLookLayer(s: SurfaceStyle, variant: number): number | und
  * vertex_gsDiag: the diagonal ones' (+x+z, -x+z, +x-z, -x-z); 255: none. The engine passes uv0 and uv1 to the shader
  * because of two white 1×1 maps (AO and gloss) that change nothing else.
  */
-const SURFACE_DIFFUSE_PS = /* glsl */ `
+export const SURFACE_DIFFUSE_PS = /* glsl */ `
 uniform highp sampler2DArray gs_array;
 uniform vec3 gs_flat[FLAT_SLOTS];
 uniform vec4 gs_edge; // band (m), wobble (m per unit of brightness)
@@ -1285,7 +1297,7 @@ void getAlbedo() {
 		vec3 ax = gsTex(gsL.x);
 		gsMode = 2.0;
 		gsWz = gsL.y == gsL.x ? 0.0 : smoothstep(0.0, 1.0, dx / max(dx + dz, 1e-4));
-		dAlbedo = (gsWz > 0.0 ? mix(ax, gsTex(gsL.y), gsWz) : ax) * vUv1.y GS_TINT;
+		dAlbedo = (gsWz > 0.0 ? mix(ax, gsTex(gsL.y), gsWz) : ax) * abs(vUv1.y) GS_TINT;
 		return;
 	}
 	gsL = vec4(own, -1.0, -1.0, -1.0);
@@ -1294,7 +1306,7 @@ void getAlbedo() {
 	bool nearX = dx < band2;
 	bool nearZ = dz < band2;
 	if (!nearX && !nearZ) {
-		dAlbedo = a * vUv1.y GS_TINT;
+		dAlbedo = a * abs(vUv1.y) GS_TINT;
 		return;
 	}
 	float sx = f.x > 0.5 ? 1.0 : 0.0;
@@ -1307,7 +1319,7 @@ void getAlbedo() {
 	gsL.z = lc > NONE_HALF ? -1.0 : lc;
 	gsL.w = ld > NONE_HALF ? -1.0 : ld;
 	if (gsL.y < 0.0 && gsL.z < 0.0 && gsL.w < 0.0) {
-		dAlbedo = a * vUv1.y GS_TINT;
+		dAlbedo = a * abs(vUv1.y) GS_TINT;
 		return;
 	}
 	vec3 b = gsL.y < 0.0 || gsL.y == own ? a : gsTex(gsL.y);
@@ -1318,7 +1330,7 @@ void getAlbedo() {
 	gsWx0 = nearX ? gsW(a, b, dx) : 0.0;
 	gsWx1 = nearX ? gsW(c, d, dx) : 0.0;
 	gsWz = nearZ ? gsW(mix(a, b, gsWx0), mix(c, d, gsWx1), dz) : 0.0;
-	dAlbedo = gsMix(a, b, c, d) * vUv1.y GS_TINT;
+	dAlbedo = gsMix(a, b, c, d) * abs(vUv1.y) GS_TINT;
 }
 `
   .replaceAll('FLAT_SLOTS', String(FLAT_SLOTS))
@@ -1351,7 +1363,7 @@ const TINT_DECL_PS = /* glsl */ `
 varying vec3 vGsTint;
 `;
 
-const SURFACE_NORMAL_PS = /* glsl */ `
+export const SURFACE_NORMAL_PS = /* glsl */ `
 uniform highp sampler2DArray gs_nrm;
 uniform float gs_nmap[${ARRAY_MAX}];
 vec3 gsNormal(float layer) {
@@ -1372,6 +1384,8 @@ void getNormal() {
 		gsFill(n, b, c, d);
 		n = gsMix(n, b, c, d);
 	}
+	// #918: a turned texture (negative tint) has u along world z: its slopes swap
+	if (vUv1.y < 0.0) n.xy = n.yx;
 	dNormalW = normalize(vec3(n.x, n.z, n.y));
 }
 `;
