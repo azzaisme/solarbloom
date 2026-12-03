@@ -208,6 +208,7 @@ describe('#921 restored paving in the renderer', () => {
       expect(r.styleFor(restored, false)?.id).toBe('market-slabs');
       // paving the player lays on open ground in a region whose own paving turns to another style (Elder Grove's
       // turns to stepping stones) wears the player's style
+      sim.inventory.add('stone', 10); // laying paving costs Stone (#925)
       const grove = sim.areas.tiles('elderGrove').filter((t) => t.feature !== 'paving' && !t.blocked && sim.areas.areaOf(t) === 'elderGrove');
       const ground = grove.find((t) => !sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, t.x, t.z));
       expect(ground, `open ground in Elder Grove (${grove.length} squares; first refusal: ${grove[0] && sim.paths.layProblem(DEFAULT_STYLE.paving, GROUND, grove[0].x, grove[0].z)})`).toBeDefined();
