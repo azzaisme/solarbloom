@@ -25,6 +25,8 @@ const QUICK = [
   'ground',
   // #919: lawn without the grid
   'lawn-grid', 'grass-styles',
+  // #921: restored areas' paving styles
+  'restored-paving',
   // #916: laid ground as one surface (the shared ground surface renderer)
   'ground-surface',
   'ground-surface-chunks',

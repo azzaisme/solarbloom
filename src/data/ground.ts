@@ -1,6 +1,7 @@
 import type { KeeperStep, MaterialId } from '../core/types';
 import { hashString, tileRandom } from '../core/Hash';
 import type { TileFeature } from './city';
+import { MORE_PAVING } from './groundPaving';
 
 /**
  * Epic #914: the ground Bloombot can lay, as data. Four types, each with many styles; a style is one catalogue entry
@@ -173,6 +174,8 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'decomposed-granite', type: 'sand', name: 'Decomposed granite', textures: groundTextures('decomposed-granite', 5), scale: 2, edge: 'soft', mapColour: '#c49660', cost: LAY_COST.sand, unlock: { keeper: 'oldMarket', step: 'request2' } },
   { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), normals: lookNormals('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#763729', cost: LAY_COST.stone, unlock: { keeper: 'terraces', step: 'request2' } },
   { id: 'white-quartz', type: 'sand', name: 'White quartz gravel', textures: groundTextures('white-quartz', 5), normals: lookNormals('white-quartz', 5), scale: 2, edge: 'soft', mapColour: '#d0ccc5', cost: LAY_COST.stone, unlock: { house: 3 } },
+  // #923: 32 more paving styles (data/groundPaving)
+  ...MORE_PAVING,
 ];
 
 /**

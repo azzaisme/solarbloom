@@ -102,7 +102,8 @@ import { LightVisuals } from '../rendering/LightVisuals';
 import { LIGHT, LIGHTING } from '../data/lights';
 import { SceneBuilder, SLAB_TOP } from '../rendering/SceneBuilder';
 import { pavingOverlayLift } from '../rendering/PavingSurface';
-import { laidSurface } from '../rendering/SurfaceStyles';
+import { laidSurface, setRestoredPaving } from '../rendering/SurfaceStyles';
+import { pavingStyleAt } from '../core/WorldPaving';
 import type { SurfaceStyle } from '../rendering/GroundSurface';
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
@@ -467,6 +468,9 @@ export class Game {
       state.tidePhoto.introPending = false;
     }
     this.sim = new Sim(state, this.bus);
+    // #921: restored world paving draws in its area's clean style (data/restoredPaving); dead paving keeps its worn look
+    const pavingGen = this.sim.grid.layer(GROUND)?.gen ?? 1;
+    setRestoredPaving((t) => pavingStyleAt(t, this.sim.grid.seed, pavingGen));
     // E23.7.1.2: a new game's choice of day (the game's own, or the real clock's); Settings shows the save's
     if (!loaded && opts.realClock) this.sim.clock.real = true;
     this.settings.realClock = this.sim.clock.real;

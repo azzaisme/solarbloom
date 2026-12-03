@@ -255,15 +255,19 @@ export class LaidPaths {
     return this.sim.crafting.unlocked({ house: u.house });
   }
 
-  /** How a locked style is got, in plain words ("Restore a market", "Wake Tock in Clock Plaza"); '' when open. */
+  /**
+   * How a locked style is got, in plain words ("Finish restoring Old Market", "Wake Tock in Clock Plaza"); '' when
+   * open. A restore unlock opens once the place is fully clear, not when its first squares turn (#921: they already
+   * show the style), so it says "finish".
+   */
   lockText(what: Laid): string {
     if (this.isOpen(what)) return '';
     const u = groundStyle(what).unlock;
     if ('restore' in u) {
       const region = REGIONS.find((r) => r.id === u.restore);
-      if (region) return `Restore ${region.name}`;
+      if (region) return `Finish restoring ${region.name.replace(/^The /, 'the ')}`;
       const name = AREA_TYPES[u.restore as AreaType]?.name.toLowerCase() ?? u.restore;
-      return `Restore ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+      return `Finish restoring ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
     }
     if ('start' in u) return '';
     if ('keeper' in u) {
