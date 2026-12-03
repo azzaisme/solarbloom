@@ -125,7 +125,7 @@ describe('#849: placing, turning, picking up and removing a big piece', () => {
     expect(cozy.canDecorate(TABLE.id, PAD, 4, 0, 1)).toBeUndefined(); // turned, it runs down from (4, 0) instead
     // half of it off the edge of the pad
     const [w] = [sim.grid.layer(PAD)!.width];
-    expect(cozy.canDecorate(TABLE.id, PAD, w - 1, 6, 0)).toMatch(/doesn’t fit/);
+    expect(cozy.canDecorate(TABLE.id, PAD, w - 1, 6, 0)).toMatch(/Not enough room/);
     // two big pieces can't overlap either
     expect(cozy.placeDecor(BIG.id, 1, PAD, 0, 5)).toBeUndefined();
     expect(cozy.canDecorate(TABLE.id, PAD, 1, 6, 0)).toBeDefined();

@@ -5235,7 +5235,7 @@ export class Game {
     this.buildKey = '';
     this.botPreviewKey = '';
     if (!done) {
-      if (left) this.hud.showFail(why ?? 'It doesn’t fit here');
+      if (left) this.hud.showFail(why ?? 'Not enough room here');
       return;
     }
     this.edgingPuff(puffs, removing);
