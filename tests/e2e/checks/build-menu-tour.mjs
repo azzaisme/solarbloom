@@ -3,6 +3,9 @@
 // be built now is taken from the menu with the mouse and put down on a block of open park ground; last, the follow
 // camera looks at everything built. Shots of every level go to docs/review/e2e/build-menu-tour/.
 //
+// So that the tour has something to take in each kind, the setup climbs the fountain to its last step and fills the
+// store with every material; pieces a Keeper, a gift or research opens stay locked, as in play.
+//
 // Each "comes to hand and goes down" check starts from `stopBuilding(t)` and puts its piece on the next free spot of
 // the block, so it passes on its own; the last check looks at whatever the ones before it built.
 import {
@@ -43,6 +46,7 @@ export default {
   quiet: true,
   setup: async (t) => {
     await openBlock(t);
+    await stockUp(t);
   },
   checks: {
     'every kind steps to its pieces, or to its groups and each group to its pieces': async (t) => {
@@ -169,6 +173,15 @@ async function openBlock(t) {
   await standHome(t);
   await drawn(t);
 }
+
+/** The fountain at its last step, and a store with plenty of everything (src/core/types MaterialId and ComponentId). */
+const stockUp = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 5);
+    const items = ['scrap', 'seeds', 'copper', 'timber', 'glass', 'clay', 'gears', 'sunstone', 'biomass', 'food', 'compost', 'fertiliser', 'honey', 'steel', 'stone', 'sand', 'wire', 'planks', 'glassPane', 'pipe', 'motor', 'batteryCell', 'sunCell'];
+    for (const m of items) g.sim.inventory.addToStore(m, 200);
+  });
 
 /** The pieces on the pieces' level: each one's tool and whether it can be taken now (not locked, enough to build). */
 const pieceList = (t) =>
