@@ -1,9 +1,12 @@
 import type { ItemId, MaterialId } from '../core/types';
-import { GROUND_STYLES, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
+import { GROUND_STYLES, groundStyle, isGroundStyle, layGet, type GroundStyle } from '../data/ground';
 import { MATERIALS } from '../data/salvage';
 import type { BotAt } from './Inventory';
 import { FREE_LAYING, ROAD, type LaidCost } from './LaidPaths';
 import type { Sim } from './Sim';
+
+/** #925: the end of a run that stops short: "Dig or fetch more Stone", "Make or fetch more Glass", "Find or fetch more Timber". */
+export const getMore = (item: MaterialId) => `${layGet(item)} or fetch more ${MATERIALS[item].name}`;
 
 /**
  * #925: what laying ground and edging costs, and what lifting gives back. A ground style (data/ground
@@ -215,7 +218,7 @@ export class GroundCost implements LaidCost {
     const fits = ok.filter(Boolean).length;
     const m = MATERIALS[c.item];
     const paid = units > 0 ? `${m.icon} ${units} ${m.name}` : 'Already paid for';
-    const text = !cells.length ? '' : fits < cells.length ? `${paid}: enough for ${fits} of ${cells.length}. Dig or fetch more ${m.name}` : paid;
+    const text = !cells.length ? '' : fits < cells.length ? `${paid}: enough for ${fits} of ${cells.length}. ${getMore(c.item)}` : paid;
     return { ok, fits, units, text };
   }
 
@@ -244,6 +247,9 @@ export class GroundCost implements LaidCost {
 
   /** Why there isn't enough: "Needs Stone 🪨 from the rubble at the top of Saltwind Beach…" (the build menu's words). */
   shortText(item: ItemId): string {
+    // #925: Clay and Glass have a way that never runs out, which their salvage homes don't say
+    if (item === 'clay') return `Needs ${MATERIALS.clay.name} ${MATERIALS.clay.icon}: it turns up now and then while you dig Stone or Sand`;
+    if (item === 'glass') return `Needs ${MATERIALS.glass.name} ${MATERIALS.glass.icon}: make it from Sand at the workbench`;
     return this.sim.build.missingLabelFor(item);
   }
 
@@ -295,7 +301,7 @@ export class GroundCost implements LaidCost {
     const text = !squares
       ? ''
       : fits < squares
-        ? `${m.icon} ${units} ${m.name}: enough for ${fits} of ${squares}. Dig or fetch more ${m.name}`
+        ? `${m.icon} ${units} ${m.name}: enough for ${fits} of ${squares}. ${getMore(c.item)}`
         : `${m.icon} ${units} ${m.name}`;
     return { free: false, item: c.item, squares, fits, units, have, text };
   }

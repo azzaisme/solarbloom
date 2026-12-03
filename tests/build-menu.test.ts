@@ -67,7 +67,7 @@ describe('E23.11: the build menu catalogue', () => {
     for (const c of open.cost) expect(costWords(c)).toMatch(/^\d+ of \d+ \S/);
   });
 
-  it('each type’s starting style and the road are under Ground: open from the start; #925: paving and gravel cost Stone, soil Compost; grass and the road are free', () => {
+  it('each type’s starting style and the road are under Ground: open from the start; #925: paving and gravel cost Stone; soil, grass and the road are free', () => {
     const sim = makeSim(); // a new game: nothing unlocked
     const items = buildItems(sim);
     expect(buildTabs(items).map((t) => t.label)).toContain('Ground');
@@ -76,7 +76,7 @@ describe('E23.11: the build menu catalogue', () => {
       const i = buildItem(sim, tool)!;
       expect([i.tab, i.locked], tool).toEqual(['paths', false]);
       // #925: option C, 1 for every 4 squares
-      const paid = { 'ground:garden-slabs': 'Stone', 'ground:park-gravel': 'Stone', 'ground:farm-soil': 'Compost' }[tool];
+      const paid = { 'ground:garden-slabs': 'Stone', 'ground:park-gravel': 'Stone' }[tool];
       expect(i.cost.map((c) => c.name), tool).toEqual(paid ? [paid] : []);
       expect(i.kind, tool).toMatch(paid ? new RegExp(`^1 ${paid} for 4 squares · given back when lifted`) : /^Free to lay/);
       expect(items.some((q) => q.tool === tool)).toBe(true);
@@ -243,6 +243,8 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     const slabs = `ground:${DEFAULT_STYLE.paving}`;
     expect(stepPiece(fresh, slabs, 1)?.tool).toBe('road');
     expect(stepPiece(fresh, 'road', 1)?.tool).toBe(slabs); // wraps
+    // #925: the slabs cost Stone and a new game has none: dimmed, but the d-pad still reaches them
+    expect(fresh.find((i) => i.tool === slabs)!.affordable).toBe(false);
     expect(stepPiece(fresh, `ground:${DEFAULT_STYLE.sand}`, 1)).toBeUndefined(); // nothing else of that type yet
     unlockAll(sim);
     sim.state.salvage!.decorMade = DECOR_OPTIONS.filter((o) => !('cat' in o.unlock)).map((o) => o.id); // every decoration made
@@ -287,10 +289,11 @@ describe('#925: a ground style in the build menu, with what it costs', () => {
     expect(sim.inventory.count('stone')).toBe(0);
     it = buildItem(sim, tool)!;
     expect(it.affordable).toBe(true);
-    // the others' words: Compost is made, Sand dug (#917's soft sands), Clay found
-    expect(groundShortWords(buildItem(sim, `ground:${DEFAULT_STYLE.soil}`)!.cost)).toBe('Make some Compost first');
+    // the others' words: Sand dug (#917's soft sands), Clay dug up while digging, Glass made from Sand, Timber found
     expect(groundShortWords([{ id: 'sand', name: 'Sand', have: 0, need: 1 }])).toBe('Dig some Sand first');
-    expect(groundShortWords([{ id: 'clay', name: 'Clay', have: 0, need: 1 }])).toBe('Find some Clay first');
-    for (const w of ['Dig some Stone first', 'Make some Compost first', 'Dig some Sand first']) expect(bannedIn(w), w).toEqual([]);
+    expect(groundShortWords([{ id: 'clay', name: 'Clay', have: 0, need: 1 }])).toBe('Dig some Clay first');
+    expect(groundShortWords([{ id: 'glass', name: 'Glass', have: 0, need: 1 }])).toBe('Make some Glass first');
+    expect(groundShortWords([{ id: 'timber', name: 'Timber', have: 0, need: 1 }])).toBe('Find some Timber first');
+    for (const w of ['Dig some Stone first', 'Make some Glass first', 'Dig some Sand first', 'Find some Timber first']) expect(bannedIn(w), w).toEqual([]);
   });
 });

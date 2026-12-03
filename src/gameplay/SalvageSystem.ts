@@ -96,13 +96,16 @@ export class SalvageSystem {
     // #625 Eye for value (Tally): every fourth dig turns up one extra piece (if it fits)
     const extra = fit > 0 ? Math.min(s.knacks.extraDig(), s.inventory.room(p.material)) : 0;
     if (extra) s.inventory.add(p.material, extra);
+    // #925: digging sometimes turns up Clay too (if it fits)
+    const clay = p.dig && fit > 0 && s.rng.next() < DIG.clay.chance ? Math.min(DIG.clay.n, s.inventory.room('clay')) : 0;
+    if (clay) s.inventory.add('clay', clay);
     const now = left - used;
     s.state.salvage!.piles[id] = now;
     // E23.7.4: the refill clock starts (or keeps running) from the first take
     const sv = s.state.salvage!;
     if (!sv.since?.[id]) (sv.since ??= {})[id] = s.state.time;
     if (now <= 0 && !p.dig) this.clearTile(p); // #925: a dig spot stays where it is
-    s.bus.emit('pile.salvaged', { pileId: id, material: p.material, got: fit + extra, left: now, x: p.x, z: p.z });
+    s.bus.emit('pile.salvaged', { pileId: id, material: p.material, got: fit + extra, left: now, x: p.x, z: p.z, ...(clay ? { clay } : {}) });
     return fit + extra;
   }
 
