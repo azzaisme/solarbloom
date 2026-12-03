@@ -4,17 +4,15 @@
 //
 //   npm run shots:decor                         (builds, then serves the build)
 //   BASE=http://localhost:5181 node tests/e2e/decor-shots.mjs   (against a running dev server)
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { closeBuildMenu, openBuildMenu, startGame } from './lib/start-game.mjs';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e19-decor';
 mkdirSync(out, { recursive: true });
 const server = process.env.BASE ? undefined : await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? 'http://localhost:4197';
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
 const quiet = () => page.addStyleTag({ content: '#toasts, .toast, #fail { display: none !important; }' });
 
@@ -70,7 +68,8 @@ await openBuildMenu(page);
 await page.evaluate(async () => {
   const g = window.solarbloom;
   for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) g.hud.buildMenu.tab(1);
-    document.querySelector('#bmGroups [data-group="all"]')?.click(); // Decorations: its All group
+    document.querySelector('#buildMenu [data-kind].on')?.click(); // into Decorations (its groups)
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // and into its All group
 });
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${out}/tray.png` });

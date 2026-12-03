@@ -4,13 +4,11 @@
 //   npx vite build && GPU=1 node tests/e2e/pulse-gif.mjs [day|night] [mega|tile|multi]
 // `multi`: Wider pulse at level 1, so the tap heals a patch of tiles (one fire over all of them).
 // `tile`: the camera close on the tile in front of Bloombot (held still), recording until it has grown in.
-import { createRequire } from 'node:module';
 import { mkdirSync, rmSync } from 'node:fs';
 import { preview } from 'vite';
 import { QUIET_CSS, startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const when = process.argv[2] ?? 'day';
 const mega = process.argv[3] === 'mega';
 const tile = process.argv[3] === 'tile';
@@ -19,7 +17,7 @@ const dir = `docs/review/pulse/frames/${when}${mega ? '-mega' : tile ? '-tile' :
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4215, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const FPS = 25;
 const SLOW = 0.05;
 try {

@@ -2,15 +2,13 @@
 // with bloombot projecting its hologram. Screenshots into docs/review/e19-plots/.
 //
 //   npm run shots:plots
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e19-plots';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4196, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
 const hideToasts = () => page.addStyleTag({ content: '#toasts, .toast { display: none !important; }' });
 

@@ -678,6 +678,16 @@ export const PALETTE = {
     cushions: ['#c86f5a', '#7fa7c9', '#e1b54a', '#8fae7a'] as string[], clockWood: '#7d5a3e', clockFace: '#f6f0e2',
   },
   /**
+   * #843: the pieces hung on the house's walls (rendering/WallArt): wooden and brass frames, a cream mount, curtains and
+   * pennant felt (their painted textures are tinted these), a trailing plant, warm bulbs.
+   */
+  walls: {
+    frame: '#8a603f', frameDark: '#5f4330', mount: '#f4ecdc', brass: '#c9a14a', mirror: '#d9eef2', mirrorShine: '#ffffff',
+    curtain: '#e6b7a3', curtainBand: '#c86f5a', felt: '#e9dfcf', stick: '#9a6b3f', shelf: '#a7774c', jar: '#bfe0e8', pot: '#c06b45',
+    soil: '#5f4733', leaf: ['#5d8f4e', '#76a85c', '#4d7a43'] as string[], cord: '#d9c7a3', wire: '#3b3a37', bulb: '#ffe7a8',
+    clockRim: '#7d5a3e', clockFace: '#f6f0e2', clockHand: '#33302d', book: ['#c8574a', '#4f86a8', '#e1b54a'] as string[],
+  },
+  /**
    * #830: the seasons (rendering/SeasonLook). `grass`: the colour green grass, lawns, shrubs and leaves drift toward in
    * each season (summer is the world's own green). `autumn`: deciduous leaves turning gold, orange and russet. `blossom`:
    * spring's soft pink and white blossom. `frost`: winter's frost and light snow; `snow`: falling snowflakes.

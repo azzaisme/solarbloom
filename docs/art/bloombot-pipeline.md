@@ -96,8 +96,8 @@ to nothing; export with `export_animation_mode='NLA_TRACKS'` to get one glTF ani
 - `anim` component on the rig root; each glTF animation is assigned by name (`assignAnimation(name, track,
   undefined, speed, loop)`). Loops (idle, walk, hover) blend with `baseLayer.transition(name, 0.18)`; one-shots
   play and blend back on a timer. Walk speed follows how fast bloombot really moves (`WALK_STRIDE`); hover plays at speed 1.
-- Faces: `assets/tools/bloombot_faces.py` → `bloombot-faces.png`, as the emissive map of the visor part's
-  material, frames picked with `emissiveMapOffset`.
+- Faces: `assets/raw/bloombot/faces/paint.sh` (klad) → `bloombot-faces.png`, as the emissive map of the visor
+  part's material, frames picked with `emissiveMapOffset`, the emissive colour the battery mood colour.
 - Until the GLB loads (or if it fails) a capsule stands in.
 
 ## Still to do
