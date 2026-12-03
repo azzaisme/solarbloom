@@ -78,9 +78,8 @@ async function look(t, name, focus, { above = true } = {}) {
 }
 
 /**
- * The shapes, as squares placed against the block of ground the setup finds (`a`: its corner `x`, `z`, and `mid`, the
- * column where its green left half meets its dead right half). The setup picks a block where every square here can
- * be laid, so each check lays all of its squares.
+ * The shapes, as squares placed from a corner `a` (`x`, `z`, and `mid`, the column where green ground meets dead).
+ * Each check asks `spot` for a corner where every square of its shapes can be laid, so it lays all of them.
  */
 const SHAPES = {
   single: (a) => [[a.x + 3, a.z + 2]],
@@ -102,10 +101,70 @@ const SHAPES = {
   previewRun: (a) => runOf(a.x + 3, a.z + 6, 4),
   previewAt: (a) => [[a.x + 7, a.z + 6]],
 };
-/** The block's size: the shapes all fit in it. */
-const BLOCK = { W: 34, D: 26 };
+/** Where a block's green left half meets its dead right half, from its corner. */
+const MID = 17;
 function uniq(cells) {
   return [...new Map(cells.map((c) => [c.join(','), c])).values()];
+}
+
+/**
+ * Finds the nearest place to Bloombot where every square of the named shapes can be laid (not water, a dig spot, the
+ * world's own paving, a prop, a slope or the fog), all at one height, and returns its corner `a` for `SHAPES`. Greens
+ * the ground round the shapes left of `a.mid` and kills it right of it, so a shape that crosses `mid` lies on both.
+ * Lifts anything laid first. Fails the check if there is no such place.
+ */
+async function spot(t, keys) {
+  await liftAllPaths(t);
+  const zero = { x: 0, z: 0, mid: MID };
+  const cells = uniq(keys.flatMap((k) => SHAPES[k](zero)));
+  const a = await t.run(
+    ([cells, mid]) => {
+      const g = window.solarbloom;
+      const s = g.sim;
+      const memo = new Map();
+      const layable = (x, z) => {
+        const k = `${x},${z}`;
+        if (!memo.has(k)) {
+          const q = s.grid.get('g', x, z);
+          memo.set(k, q && !q.ramp && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden' && !s.paths.layProblem('garden-slabs', 'g', x, z) ? q.level : null);
+        }
+        return memo.get(k);
+      };
+      const xs = cells.map(([x]) => x);
+      const zs = cells.map(([, z]) => z);
+      const box = { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+      const bx = Math.floor(g.bot.pose.x);
+      const bz = Math.floor(g.bot.pose.z);
+      const shifts = [];
+      for (let dz = -90; dz <= 90; dz++) for (let dx = -90; dx <= 90; dx++) shifts.push([bx + dx - (box.x0 + box.x1) / 2, bz + dz - (box.z0 + box.z1) / 2]);
+      shifts.sort((p, q) => Math.hypot(p[0] + (box.x0 + box.x1) / 2 - bx, p[1] + (box.z0 + box.z1) / 2 - bz) - Math.hypot(q[0] + (box.x0 + box.x1) / 2 - bx, q[1] + (box.z0 + box.z1) / 2 - bz));
+      for (const [ox, oz] of shifts) {
+        const x0 = Math.round(ox);
+        const z0 = Math.round(oz);
+        const lv = layable(x0 + cells[0][0], z0 + cells[0][1]);
+        if (lv == null || !cells.every(([cx, cz]) => layable(x0 + cx, z0 + cz) === lv)) continue;
+        // green left of mid, dead right of it, a square round the shapes
+        for (let z = z0 + box.z0 - 2; z <= z0 + box.z1 + 2; z++)
+          for (let x = x0 + box.x0 - 2; x <= x0 + box.x1 + 2; x++) {
+            const q = s.grid.get('g', x, z);
+            if (!q || q.blocked || q.feature === 'water') continue;
+            if (x < x0 + mid) {
+              q.ground = 'restored';
+              q.pollution = 0;
+              q.bloom = Math.max(1, q.bloom ?? 1);
+            } else if (q.ground === 'restored') q.ground = 'polluted';
+            s.grid.touch(q);
+          }
+        g.chunks.markAll();
+        return { x: x0, z: z0, mid: x0 + mid };
+      }
+      return null;
+    },
+    [cells, MID],
+  );
+  if (!a) t.fail(`no ground near Bloombot where every square of ${keys.join(', ')} can be laid`);
+  await drawn(t);
+  return a;
 }
 
 /** Lays a shape on clear ground, checks every square of it is drawn as surface, photographs it, lifts it. */
@@ -129,98 +188,46 @@ export default {
   setup: async (t) => {
     await t.page.addStyleTag({ content: '#fail, #obj, #minimap, #dock, #res, #prompt { display: none !important; }' });
     await at(t, TIME.noon);
-    // every square any check lays, against a block cornered at 0, 0
-    const zero = { x: 0, z: 0, mid: BLOCK.W / 2 };
-    const used = uniq(Object.values(SHAPES).flatMap((f) => f(zero)));
-    const area = await t.run(
-      ([used, W, D]) => {
-        const g = window.solarbloom;
-        const s = g.sim;
-        // every style open and paid for (#925: 1 Stone, Clay or Timber for every 4 squares)
-        s.state.salvage.tier = Math.max(s.state.salvage.tier, 1);
-        for (const m of ['stone', 'clay', 'timber']) s.inventory.add(m, 400);
-        // the styles that open as regions are restored: open here without restoring ten regions
-        s.paths.isOpen = () => true;
-        // a square paving can go on now (not water, a dig spot, the world's own paving, a prop, a slope, the fog)
-        const memo = new Map();
-        const layable = (x, z) => {
-          const k = `${x},${z}`;
-          if (!memo.has(k)) {
-            const q = s.grid.get('g', x, z);
-            memo.set(k, q && !q.ramp && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden' && !s.paths.layProblem('garden-slabs', 'g', x, z) ? q.level : null);
-          }
-          return memo.get(k);
-        };
-        // the nearest block to Bloombot where every square the checks use can be laid, all at one height
-        const bx = Math.floor(g.bot.pose.x);
-        const bz = Math.floor(g.bot.pose.z);
-        const corners = [];
-        for (let z0 = bz - 70; z0 < bz + 70; z0++) for (let x0 = bx - 70; x0 < bx + 70; x0++) corners.push([x0, z0]);
-        const away = ([x0, z0]) => Math.hypot(x0 + W / 2 - bx, z0 + D / 2 - bz);
-        corners.sort((p, q) => away(p) - away(q));
-        let best;
-        for (const [x0, z0] of corners) {
-          const lv = layable(x0 + used[0][0], z0 + used[0][1]);
-          if (lv == null) continue;
-          if (used.every(([dx, dz]) => layable(x0 + dx, z0 + dz) === lv)) {
-            best = { x: x0, z: z0, lv };
-            break;
-          }
-        }
-        if (!best) return null;
-        // its left half green, its right half dead
-        for (let z = best.z; z < best.z + D; z++)
-          for (let x = best.x; x < best.x + W; x++) {
-            const q = s.grid.get('g', x, z);
-            if (!q || q.blocked || q.feature === 'water') continue;
-            if (x < best.x + W / 2) {
-              q.ground = 'restored';
-              q.pollution = 0;
-              q.bloom = Math.max(1, q.bloom ?? 1);
-            } else if (q.ground === 'restored') q.ground = 'polluted';
-            s.grid.touch(q);
-          }
-        g.chunks.markAll();
-        return { ...best, W, D, mid: best.x + W / 2 };
-      },
-      [used, BLOCK.W, BLOCK.D],
-    );
-    if (!area) t.fail('no block of ground near Bloombot where every shape can be laid');
-    t.state.area = area;
-    t.log('ground', JSON.stringify(area));
-    await drawn(t);
+    await t.run(() => {
+      const s = window.solarbloom.sim;
+      // every style open and paid for (#925: 1 Stone, Clay or Timber for every 4 squares)
+      s.state.salvage.tier = Math.max(s.state.salvage.tier, 1);
+      for (const m of ['stone', 'clay', 'timber']) s.inventory.add(m, 400);
+      // the styles that open as regions are restored: open here without restoring ten regions
+      s.paths.isOpen = () => true;
+    });
   },
   checks: {
-    'a single square draws as a surface': (t) => {
-      const a = t.state.area;
-      return shape(t, 'single', SHAPES.single(a), [a.x + 3, a.z + 2]);
+    'a single square draws as a surface': async (t) => {
+      const a = await spot(t, ['single']);
+      await shape(t, 'single', SHAPES.single(a), [a.x + 3, a.z + 2]);
     },
-    'a run of 10 across green and dead ground is one surface': (t) => {
-      const a = t.state.area;
-      return shape(t, 'run-10', SHAPES.run10(a), [a.mid, a.z + 2]);
+    'a run of 10 across green and dead ground is one surface': async (t) => {
+      const a = await spot(t, ['run10']);
+      await shape(t, 'run-10', SHAPES.run10(a), [a.mid, a.z + 2]);
     },
-    'a 90° corner': (t) => {
-      const a = t.state.area;
-      return shape(t, 'corner-90', SHAPES.corner(a), [a.x + 6, a.z + 8]);
+    'a 90° corner': async (t) => {
+      const a = await spot(t, ['corner']);
+      await shape(t, 'corner-90', SHAPES.corner(a), [a.x + 6, a.z + 8]);
     },
-    'an S-bend': (t) => {
-      const a = t.state.area;
-      return shape(t, 's-bend', SHAPES.sBend(a), [a.mid + 6, a.z + 8]);
+    'an S-bend': async (t) => {
+      const a = await spot(t, ['sBend']);
+      await shape(t, 's-bend', SHAPES.sBend(a), [a.mid + 6, a.z + 8]);
     },
-    'a T-junction': (t) => {
-      const a = t.state.area;
-      return shape(t, 't-junction', SHAPES.tJunction(a), [a.x + 5, a.z + 15]);
+    'a T-junction': async (t) => {
+      const a = await spot(t, ['tJunction']);
+      await shape(t, 't-junction', SHAPES.tJunction(a), [a.x + 5, a.z + 15]);
     },
-    'a crossing': (t) => {
-      const a = t.state.area;
-      return shape(t, 'crossing', SHAPES.crossing(a), [a.mid + 5, a.z + 15]);
+    'a crossing': async (t) => {
+      const a = await spot(t, ['crossing']);
+      await shape(t, 'crossing', SHAPES.crossing(a), [a.mid + 5, a.z + 15]);
     },
-    'a diagonal staircase joins at its corners': (t) => {
-      const a = t.state.area;
-      return shape(t, 'diagonal', SHAPES.diagonal(a), [a.x + 13, a.z + 21]);
+    'a diagonal staircase joins at its corners': async (t) => {
+      const a = await spot(t, ['diagonal']);
+      await shape(t, 'diagonal', SHAPES.diagonal(a), [a.x + 13, a.z + 21]);
     },
     'lifting the middle of a run leaves a clean gap': async (t) => {
-      const a = t.state.area;
+      const a = await spot(t, ['gap']);
       const cells = SHAPES.gap(a);
       await shape(t, 'gap-before', cells, [a.mid + 7, a.z + 21], { above: false, keep: true });
       const gap = [a.mid + 7, a.z + 21];
@@ -237,8 +244,7 @@ export default {
       await liftAllPaths(t);
     },
     'a path runs up to a machine': async (t) => {
-      const a = t.state.area;
-      await liftAllPaths(t);
+      const a = await spot(t, ['toMachine', 'machine']);
       // a solar panel at the end of the run, placed with the cost and checks waived
       const placed = await t.run(([x, z]) => {
         const s = window.solarbloom.sim;
@@ -256,11 +262,21 @@ export default {
       try {
         await shape(t, 'machine', SHAPES.toMachine(a), [a.x + 12, a.z + 10]);
       } finally {
-        if (placed) await t.run((id) => window.solarbloom.sim.build.remove(id), placed);
+        if (placed) {
+          // the panel goes again, so later checks lay on clear ground
+          const gone = await t.run((id) => {
+            const g = window.solarbloom;
+            const ok = g.sim.build.remove(id);
+            g.chunks.markAll();
+            return ok && !g.sim.machine(id);
+          }, placed);
+          t.expect(gone, 'the solar panel could not be taken away again');
+          await drawn(t);
+        }
       }
     },
     'at night the run looks the same on dead and green ground': async (t) => {
-      const a = t.state.area;
+      const a = await spot(t, ['run10']);
       await at(t, TIME.night);
       try {
         const dark = await t.run(() => window.solarbloom.sim.lights.dark);
@@ -273,7 +289,7 @@ export default {
     'every paving style draws from its own textures, at noon and in low sun': {
       timeout: 600_000,
       run: async (t) => {
-        const a = t.state.area;
+        const a = await spot(t, ['bent']);
         const cells = SHAPES.bent(a);
         const focus = [a.mid, a.z + 6];
         for (const [i, id] of STYLES.entries()) {
@@ -298,8 +314,7 @@ export default {
       },
     },
     'ground in hand shows the see-through path it would make, joined to what is laid': async (t) => {
-      const a = t.state.area;
-      await liftAllPaths(t);
+      const a = await spot(t, ['previewRun', 'previewAt']);
       await lay(t, SHAPES.previewRun(a));
       await drawn(t);
       const [px, pz] = SHAPES.previewAt(a)[0];
