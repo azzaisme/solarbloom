@@ -219,7 +219,11 @@ export default {
       await t.page.locator('#ocPanel button[data-act=plant][data-arg=radish]').click();
       await frames(t, 4);
       t.expect((await bed(t, c))?.crop === 'radish', `in the soil: ${(await bed(t, c))?.crop ?? 'nothing'}`);
-      await t.page.keyboard.press('Escape');
+      // planting closes the panel by itself (as a planter's does); an Escape now would open the pause menu instead,
+      // which hides every prompt in the checks after this one
+      const open = await panel(t);
+      t.expect(!open, `the panel stays open after planting: ${open.slice(0, 80)}`);
+      if (open) await t.page.keyboard.press('Escape');
     },
     'rain waters a soil square': async (t) => {
       await soilRun(t);
@@ -286,7 +290,10 @@ export default {
         await t.page.addStyleTag({ content: QUIET_CSS });
         const back = await bed(t, c);
         const dir = await t.run((c) => window.solarbloom.sim.paths.dirAt(c.x, c.z), c);
-        t.expect(back?.crop === 'pumpkin' && Math.abs(back.grown - before.grown) < 1e-6, `after loading: ${back?.crop} grown ${back?.grown} (was ${before.grown})`);
+        // the game runs on for a moment between loading and this read, so the pumpkin may have grown a few game
+        // seconds' worth (a hundredth of a day is about 29 game seconds), but never less than it had, and never reset
+        const gap = back ? back.grown - before.grown : NaN;
+        t.expect(back?.crop === 'pumpkin' && gap > -1e-6 && gap < 0.01, `after loading: ${back?.crop} grown ${back?.grown} (was ${before.grown})`);
         t.expect(dir === 'z', `the rows run along ${dir} after loading`);
         await face(t, c);
         await drawn(t);
