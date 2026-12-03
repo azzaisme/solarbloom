@@ -8,12 +8,10 @@
 // Each shot goes to <workDir>/out/<name>-<cam>.png and a line of metrics to <workDir>/out/results.jsonl.
 // A file named `stop` in the queue ends the run.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { CHROME_ARGS, measure, openGame, placeCam, setStage, setTime, shoot, TIMES } from './lib/p7-scene.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const work = process.argv[2] ?? 'p7-tune';
 const queue = `${work}/queue`;
 const out = `${work}/out`;
@@ -22,7 +20,7 @@ mkdirSync(out, { recursive: true });
 const STAGE = process.env.STAGE ?? 'mid';
 const port = +(process.env.PORT ?? 4252);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: CHROME_ARGS });
+const browser = await launchBrowser({ args: CHROME_ARGS });
 
 let page;
 let start;

@@ -6,18 +6,14 @@
 // hidden so the horizon shows. Run it on the base build for the "before" set and on this branch for "after".
 // Checks: no page errors, and no `skyline` on the game object.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame, QUIET_CSS, WALKING_HUD } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.argv[2] ?? 'docs/review/skyline-off';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4281, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

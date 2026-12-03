@@ -1,13 +1,11 @@
 // Phase 4 E09: every machine, first as built and then fully upgraded, at close zoom (docs/review/phase4-machines-*.png).
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4201, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 });

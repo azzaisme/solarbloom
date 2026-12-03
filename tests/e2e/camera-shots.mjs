@@ -1,15 +1,13 @@
 // Phase 5 zoom-dependent camera: the restored park at each zoom step, from the overview to the closest view.
 // Fails on page errors or console errors. Run after `vite build`. Args: [dir] [prefix]
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review';
 const prefix = process.argv[3] ?? 'camera';
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 // Look 4: desktop and a portrait phone, at every zoom band (city overview, far, mid/default, near, closest).
 const SIZES = process.env.CAM_SIZES === 'desktop' ? [['desktop', 1280, 800]] : [['desktop', 1280, 800], ['phone', 390, 844]];

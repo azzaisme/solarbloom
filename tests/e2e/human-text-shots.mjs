@@ -6,20 +6,15 @@
 // - toast-*: rewritten toasts, one at a time, at their real size in the toast column
 // - settings: the Game tab with "Stay with Bloombot when a new place opens"
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { openBuildMenu, closeBuildMenu, showBuildTab, startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/e24-human-text';
 mkdirSync(dir, { recursive: true });
 const port = Number(process.env.PORT ?? 4253);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME || undefined,
-  args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-});
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

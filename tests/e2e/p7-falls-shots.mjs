@@ -9,12 +9,10 @@
 // STAGES=early,late  CAMS=beach,wide,overlook  ONLY=day,golden,night  DIST=dist-base  STRIP_MS=… (a second frame
 // that many ms later, to check the water moves)
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { CHROME_ARGS, measure, openGame, setStage, setTime, shoot, TIMES as ALL } from './lib/p7-scene.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/p7/e30/falls';
 mkdirSync(dir, { recursive: true });
 const TIMES = Object.fromEntries(Object.entries(ALL).filter(([k]) => (process.env.ONLY ?? 'day').split(',').includes(k)));
@@ -29,7 +27,7 @@ const VIEWS = {
 };
 const port = +(process.env.PORT ?? 4252);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: CHROME_ARGS });
+const browser = await launchBrowser({ args: CHROME_ARGS });
 const metrics = {};
 let failed = false;
 

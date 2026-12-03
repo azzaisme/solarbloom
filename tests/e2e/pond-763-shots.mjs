@@ -2,18 +2,16 @@
 //   node tests/e2e/pond-763-shots.mjs [outDir]   (default docs/review/pond-763)   TAG=before|after   DIST=<build dir>
 // Saltwind round Tide is restored (so the pool is full water) and the follow camera looks north at the steps.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { gameUrl } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const TAG = process.env.TAG ?? 'after';
 const dir = process.argv[2] ?? 'docs/review/pond-763';
 mkdirSync(dir, { recursive: true });
 const port = +(process.env.PORT ?? 4252);
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser({ args: ['--no-sandbox'] });
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });

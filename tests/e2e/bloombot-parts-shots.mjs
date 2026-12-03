@@ -8,16 +8,14 @@
 // Shots go to docs/review/e25-627/ (SHOTS_DIR overrides). ONLY=late runs one stage (for placing parts by eye).
 //   npm run build && GPU=1 node tests/e2e/bloombot-parts-shots.mjs
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.env.SHOTS_DIR ?? 'docs/review/e25-627';
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.PORT ?? 4272);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = 0;
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);

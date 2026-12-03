@@ -8,17 +8,15 @@
 // `node tests/e2e/wildlife-e23.mjs [outDir]` after `vite build` (DIST=<dir> serves a copied build; GPU=1 uses the
 // graphics card; GFX=low|medium|high picks the tier, High by default).
 // Writes JPEG screenshots and prints what each shows and the measurements; fails on page errors or broken checks.
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e23-2-4';
 mkdirSync(out, { recursive: true });
 const strip = (f) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/^export /gm, '');
 const server = await preview({ root: process.cwd(), build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4251 + Math.floor(Math.random() * 400), strictPort: false }, logLevel: 'silent' });
 const URL0 = server.resolvedUrls.local[0];
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const checks = [];
 const check = (ok, what) => {
