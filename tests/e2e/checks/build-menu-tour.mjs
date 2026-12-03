@@ -3,6 +3,9 @@
 // be built now is taken from the menu with the mouse and put down on a block of open park ground; last, the follow
 // camera looks at everything built. Shots of every level go to docs/review/e2e/build-menu-tour/.
 //
+// So that the tour has something to take in each kind, the setup climbs the fountain to its last step and fills the
+// store with every material; pieces a Keeper, a gift or research opens stay locked, as in play.
+//
 // Each "comes to hand and goes down" check starts from `stopBuilding(t)` and puts its piece on the next free spot of
 // the block, so it passes on its own; the last check looks at whatever the ones before it built.
 import {
@@ -23,7 +26,7 @@ import {
 const KINDS = [
   { id: 'power', name: 'Power' },
   { id: 'water', name: 'Water' },
-  { id: 'garden', name: 'Garden' },
+  { id: 'farm', name: 'Garden' },
   { id: 'paths', name: 'Ground' },
   { id: 'machines', name: 'Machines' },
   { id: 'storage', name: 'Storage' },
@@ -43,6 +46,7 @@ export default {
   quiet: true,
   setup: async (t) => {
     await openBlock(t);
+    await stockUp(t);
   },
   checks: {
     'every kind steps to its pieces, or to its groups and each group to its pieces': async (t) => {
@@ -172,6 +176,22 @@ async function openBlock(t) {
   await drawn(t);
 }
 
+/**
+ * The fountain at its last step, and a backpack with plenty of every material and part (src/core/types MaterialId and
+ * ComponentId). The backpack, not the store: building pays from the store only near a way into it
+ * (src/gameplay/Inventory canPay). Logs what the backpack took.
+ */
+const stockUp = async (t) => {
+  const held = await t.run(() => {
+    const g = window.solarbloom;
+    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 5);
+    const items = ['scrap', 'copper', 'wire', 'planks', 'glassPane', 'motor', 'gears', 'clay', 'timber', 'glass', 'stone', 'sand', 'pipe', 'batteryCell', 'sunCell', 'seeds', 'biomass', 'compost', 'steel', 'sunstone'];
+    for (const m of items) g.sim.inventory.add(m, 60);
+    return items.map((m) => `${m} ${g.sim.inventory.count(m)}`).join(', ');
+  });
+  t.log(`in the backpack: ${held}`);
+};
+
 /** The pieces on the pieces' level: each one's tool and whether it can be taken now (not locked, enough to build). */
 const pieceList = (t) =>
   t.run(() => [...document.querySelectorAll('#bmPieces [data-tool]')].map((c) => ({ tool: c.dataset.tool, open: !c.classList.contains('locked') && !c.classList.contains('short') })));
@@ -207,10 +227,17 @@ async function takeFirstOpen(t, kind) {
 }
 
 /**
- * Puts the piece in hand down with a click on the first free spot where it goes, trying at most 8 (a spot is used once
- * something stands or is laid there). Returns the spot, or undefined if it went down on none of them.
+ * Puts the piece in hand down with a click on the first free spot where it goes, trying at most 8 that are still bare
+ * (nothing standing or laid there: a machine put down earlier covers more than its own spot). Logs where each try
+ * aimed and any message it showed. Returns the spot, or undefined if it went down on none of them.
  */
 async function putDown(t) {
+  const bare = (spots) =>
+    t.run((spots) => spots.filter((s) => {
+      const tile = window.solarbloom.sim.grid.get('g', s.x, s.z);
+      return tile && !tile.occupantId && !tile.laid;
+    }), spots);
+  t.state.free = await bare(t.state.free);
   const busy = () =>
     t.run((b) => {
       const g = window.solarbloom;
@@ -223,13 +250,37 @@ async function putDown(t) {
       return n;
     }, t.state.block);
   for (const spot of t.state.free.slice(0, 8)) {
+    // a press does nothing while Bloombot is still putting the last piece together (its assemble act), as for a player
+    await t.page
+      .waitForFunction(() => window.solarbloom.bot.visuals.busy !== 'assemble', null, { timeout: 10_000, polling: 50 })
+      .catch(() => {});
     const before = await busy();
+    await t.run(() => {
+      const f = document.querySelector('#fail');
+      if (f) f.textContent = '';
+    });
     await placeAt(t, spot.x, spot.z);
     await drawn(t);
     if ((await busy()) > before) {
       t.state.free = t.state.free.filter((s) => s !== spot);
       return spot;
     }
+    const why = await t.run((s) => {
+      const g = window.solarbloom;
+      const tool = g.hud.currentTool;
+      const style = tool.startsWith('ground:') ? tool.slice('ground:'.length) : undefined;
+      return {
+        aim: g.buildAim().p?.tile,
+        fail: document.querySelector('#fail')?.textContent ?? '',
+        tool,
+        building: g.building(),
+        act: g.bot.visuals.busy ?? 'none',
+        bot: `${g.bot.pose.x.toFixed(1)},${g.bot.pose.z.toFixed(1)}`,
+        reach: g.inReach('g', s.x, s.z, 1),
+        lay: style ? (g.sim.paths.layProblem(style, 'g', s.x, s.z) ?? 'ok') : undefined,
+      };
+    }, spot);
+    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}, ${why.tool} in hand, building ${why.building}, acting: ${why.act}, Bloombot at ${why.bot}, in reach ${why.reach}${why.lay ? `, lay: ${why.lay}` : ''}${why.fail ? `, "${why.fail}"` : ''}`);
   }
   return undefined;
 }
