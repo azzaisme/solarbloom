@@ -1,4 +1,5 @@
 import { LIGHTS, ROOM_LIGHTS } from './lights';
+import { WALL_PIECES } from './wallDecor';
 // E19 (#245): the cozy city. Plot options and when they unlock. All data, no rules: cosmetic only, so nothing
 // here may ever feed production, chains, milestones, pacing or the biodiversity score. The one exception is E27.2's
 // PLOT_WORK (end of file): Bloombot gathering from or pruning a plant plot, on the existing clipping economy.
@@ -104,6 +105,8 @@ export interface DecorOption {
    * turn swaps the two. One square when unset.
    */
   size?: [number, number];
+  /** #843: it hangs on a wall of the house (data/wallDecor), not on a floor square */
+  wall?: true;
 }
 
 /** Tray order. Art: rendering/DecorArt.ts (existing prop models where one fits, primitives otherwise). */
@@ -146,7 +149,8 @@ export const DECOR_OPTIONS: DecorOption[] = [
   { id: 'houseplant', name: 'Houseplant', icon: '🌵', blurb: 'A leafy plant in a pot. No two grow quite the same.', solid: true, unlock: { house: true }, indoor: true },
   { id: 'pottedtree', name: 'Little potted tree', icon: '🌴', blurb: 'A small tree in a big pot, for a sunny corner.', solid: true, unlock: { house: true }, indoor: true },
   { id: 'cushions', name: 'Cushion pile', icon: '🧸', blurb: 'A heap of soft cushions on the floor. Walk right over it.', solid: false, unlock: { house: true }, indoor: true },
-  { id: 'clock', name: 'Clock', icon: '🕰️', blurb: 'A tall clock with a brass pendulum.', solid: true, unlock: { house: true }, indoor: true },
+  { id: 'clock', name: 'Clock', icon: '🕰️', blurb: 'A tall clock with a brass pendulum.', solid: true, unlock: { house: true }, indoor: true },  // #843: the pieces that hang on the house's walls (data/wallDecor has their sizes and how each is earned)
+  ...WALL_PIECES.map((p) => ({ id: p.id, name: p.name, icon: p.icon, blurb: p.blurb, solid: false, unlock: { house: true } as const, indoor: true as const, wall: true as const })),
 ];
 
 export const DECOR_OPTION: Record<string, DecorOption> = Object.fromEntries(DECOR_OPTIONS.map((o) => [o.id, o]));

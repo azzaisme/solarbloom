@@ -21,12 +21,10 @@
 //   ONLY=day,night just these times;   SPOTS=light,opensea just these spots;   STRIP=1 also 6 frames 0.25 s apart
 //   DIST=dist-base serve another build (a base, for before shots and perf)
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/e28-699';
 mkdirSync(dir, { recursive: true });
 const TAG = process.env.TAG ?? 'after';
@@ -104,8 +102,7 @@ const straightLine = (page, png, c) =>
   );
 const port = 4248;
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const gpu = ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
-const browser = await chromium.launch({ args: process.env.GPU ? gpu : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

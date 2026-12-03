@@ -14,8 +14,20 @@ import { bannedIn, WORDS } from '../src/ui/words';
 
 SaveService.clock = () => 0;
 
-/** #852: how every piece made for a room is earned. */
-const INDOOR = DECOR_OPTIONS.filter((o) => decorSet(o) === 'indoor').map((o) => o.id);
+/** #852: how every piece made for a room's floor is earned (#843's pieces for its walls: their own table below). */
+const INDOOR = DECOR_OPTIONS.filter((o) => decorSet(o) === 'indoor' && !o.wall).map((o) => o.id);
+/** #843: the pieces for the walls, every one made at the workbench as the house grows. */
+const WALL_MADE: Record<string, [number, Record<string, number>]> = {
+  picture: [1, { planks: 1, seeds: 1 }],
+  photoframe: [1, { planks: 1 }],
+  wallshelf: [1, { planks: 2 }],
+  pennant: [1, { seeds: 2 }],
+  mirror: [2, { glassPane: 1, scrap: 1 }],
+  curtains: [2, { seeds: 3 }],
+  hangingplant: [2, { clay: 2, seeds: 1 }],
+  wallclock: [3, { planks: 1, scrap: 1 }],
+  stringlights: [3, { wire: 1, glassPane: 1 }],
+};
 const recipe = (id: string) => DECOR_RECIPES.find((r) => r.id === id) as DecorRecipe;
 
 /** The agreed table: a gift with each level of the house, three Keepers' gifts, the rest made at the workbench. */
@@ -69,8 +81,14 @@ describe('#852: every piece made for a room has a way to be earned', () => {
     expect(new Set([...LEVEL_GIFTS, ...Object.keys(KEEPER_GIFTS), ...Object.keys(MADE)])).toEqual(new Set(INDOOR));
   });
 
+  it('#843: each piece for the walls is made at the workbench as the house grows, never a gift', () => {
+    const wall = DECOR_OPTIONS.filter((o) => decorSet(o) === 'indoor' && o.wall).map((o) => o.id);
+    expect(new Set(wall)).toEqual(new Set(Object.keys(WALL_MADE)));
+    for (const [id, [house, cost]] of Object.entries(WALL_MADE)) expect(recipe(id), id).toEqual({ id, cost, unlock: { house } });
+  });
+
   it('workbench costs stay small: one or two everyday things, four of any one at most', () => {
-    for (const id of Object.keys(MADE)) {
+    for (const id of [...Object.keys(MADE), ...Object.keys(WALL_MADE)]) {
       const cost = recipe(id).cost;
       expect(Object.keys(cost).length, id).toBeLessThanOrEqual(3);
       for (const [k, n] of Object.entries(cost)) {
@@ -111,8 +129,9 @@ describe('#852: the house brings a piece with each level', () => {
 
   it('the workbench learns each level’s recipes as the house grows, and a gift is never on its list', () => {
     const { sim } = game();
-    const known = () => decorRows(sim).map((r) => r.id).filter((id) => INDOOR.includes(id)).sort();
-    const want = (lv: number) => Object.entries(MADE).filter(([, [h]]) => h <= lv).map(([id]) => id).sort();
+    const all = [...INDOOR, ...Object.keys(WALL_MADE)];
+    const known = () => decorRows(sim).map((r) => r.id).filter((id) => all.includes(id)).sort();
+    const want = (lv: number) => Object.entries({ ...MADE, ...WALL_MADE }).filter(([, [h]]) => h <= lv).map(([id]) => id).sort();
     expect(known()).toEqual([]);
     for (let lv = 1; lv <= 4; lv++) {
       sim.house.giveAll();
@@ -193,7 +212,7 @@ describe('#852: the tray says how to get a piece still locked', () => {
   it('before the shed is mended every piece for a room is listed, locked, with how it comes', () => {
     const { sim } = game();
     const items = indoorItems(sim);
-    expect(items.map((i) => i.tool.slice(6)).sort()).toEqual([...INDOOR].sort());
+    expect(items.map((i) => i.tool.slice(6)).sort()).toEqual([...INDOOR, ...Object.keys(WALL_MADE)].sort());
     const say = Object.fromEntries(items.map((i) => [i.tool.slice(6), i.lockText]));
     for (const i of items) expect(i.locked, i.tool).toBe(true);
     expect(say.armchair).toBe('A gift when you mend the old shed');
@@ -206,6 +225,10 @@ describe('#852: the tray says how to get a piece still locked', () => {
     expect(say.stool).toBe('Mend the old shed');
     expect(say.bookshelf).toBe('Grow the shed into a cottage');
     expect(say.diningtable).toBe('Grow the cottage into a house');
+    // #843: the pieces for the walls say the same, by the level that teaches the workbench to make them
+    expect(say.picture).toBe('Mend the old shed');
+    expect(say.curtains).toBe('Grow the shed into a cottage');
+    expect(say.stringlights).toBe('Grow the cottage into a house');
     for (const t of Object.values(say)) expect(bannedIn(t!), t).toEqual([]);
   });
 
