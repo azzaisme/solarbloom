@@ -93,7 +93,17 @@ async function layAndShoot(t, id, i) {
     if (!n) return;
     await standAt(t, s.focus);
     await shot(t, `${name}-follow`);
-    await t.run((id) => window.solarbloom.hud.setTool(`ground:${id}`), id);
+    // the build view looks down on Bloombot: stand it in the shape's middle so the whole shape is in the shot
+    await t.run(
+      ([id, [x, z]]) => {
+        const g = window.solarbloom;
+        g.bot.teleport('g', x, z);
+        g.bot.pose.x = x + 0.5;
+        g.bot.pose.z = z + 0.5;
+        g.hud.setTool(`ground:${id}`);
+      },
+      [id, s.focus],
+    );
     await t.page.mouse.move(40, 40);
     await shot(t, `${name}-above`);
     await t.run(() => window.solarbloom.hud.setTool('inspect'));
@@ -140,6 +150,22 @@ export default {
       p.isOpen = () => true;
       p.cost = { short: () => undefined, pay: () => {}, refund: () => {} };
     });
+    // a fresh game hides everything past the park under fog (nothing is laid there) and the park is too full for these
+    // shapes: the areas round Bloombot are revealed and unsealed, so their dead ground can be laid on
+    await t.run(() => {
+      const g = window.solarbloom;
+      const s = g.sim;
+      const bx = Math.floor(g.bot.pose.x);
+      const bz = Math.floor(g.bot.pose.z);
+      const ids = new Set();
+      for (let dz = -80; dz <= 80; dz += 4) for (let dx = -80; dx <= 80; dx += 4) ids.add(s.areas.map.areaOfCell(bx + dx, bz + dz));
+      for (const id of ids) {
+        if (!id) continue;
+        s.areas.reveal(id);
+        if (s.state.areas[id]) s.state.areas[id].sealed = false;
+      }
+      g.chunks.markAll();
+    });
     // open ground near Bloombot where every square of every shape below can be laid (the game's own rule,
     // paths.layProblem: no dig spot, water, world paving, building or prop), all at one height and in sight; the
     // block's west half is then restored, its east half left dead
@@ -159,7 +185,7 @@ export default {
         const bz = Math.floor(g.bot.pose.z);
         // nearest first, so the camera and Bloombot stay in ground already streamed in
         const spots = [];
-        for (let dz = -120; dz <= 120; dz += 2) for (let dx = -120; dx <= 120; dx += 2) spots.push([bx + dx, bz + dz]);
+        for (let dz = -70; dz <= 70; dz += 2) for (let dx = -70; dx <= 70; dx += 2) spots.push([bx + dx, bz + dz]);
         spots.sort((a, b) => Math.hypot(a[0] - bx, a[1] - bz) - Math.hypot(b[0] - bx, b[1] - bz));
         for (const [ax, az] of spots) {
           const lv = s.grid.get('g', ax, az + 8)?.level;
@@ -182,7 +208,7 @@ export default {
       },
       [[...cells.values()], W, D, STYLES[0]],
     );
-    if (!area) t.fail(`no open ground within 120 squares of Bloombot where all ${cells.size} squares of the shapes can be laid`);
+    if (!area) t.fail(`no open ground within 70 squares of Bloombot where all ${cells.size} squares of the shapes can be laid`);
     if (area.bad.length) t.fail(`squares refused after restoring: ${area.bad.slice(0, 5).join('; ')}`);
     t.state.area = area;
     t.log('open ground', JSON.stringify({ x: area.x, z: area.z, lv: area.lv }));
