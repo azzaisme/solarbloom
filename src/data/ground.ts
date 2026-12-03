@@ -21,8 +21,8 @@ export const KEEPER_UNLOCK_STEPS: readonly KeeperUnlockStep[] = ['request1', 're
 export type GroundUnlock =
   | { start: true }
   /**
-   * restoring a place: an Old City region by id (data/oldcity RegionId: `oldMarket` gives market slabs), or any area
-   * of a type (data/city AreaType: `beach` gives shell sand)
+   * restoring a place, `restore: RegionId | AreaType`: an Old City region by id (data/oldcity RegionId: `oldMarket`
+   * gives market slabs), or any area of a type (data/city AreaType: `beach` gives shell sand)
    */
   | { restore: string }
   /** the house reaching this level */
@@ -118,10 +118,21 @@ export const layGet = (item: string): 'Dig' | 'Make' | 'Find' => (LAY_GET as Rec
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
-  { id: 'garden-slabs', type: 'paving', name: 'Garden slabs', textures: [], scale: 2, edge: 'soft', mapColour: '#c9b48f', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', cost: LAY_COST.stone, unlock: { start: true } },
   { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: LAY_COST.stone, unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
+  // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
+  // restored, and restoring it unlocks that style.
+  { id: 'crazy-paving', type: 'paving', name: 'Crazy paving', group: 'Stone', textures: groundTextures('crazy-paving', 3), normals: groundNormals('crazy-paving'), scale: 3, edge: 'soft', mapColour: '#dccaa9', cost: LAY_COST.stone, unlock: { restore: 'glasshouse' } },
+  { id: 'slate', type: 'paving', name: 'Slate', group: 'Stone', textures: groundTextures('slate', 3), normals: groundNormals('slate'), scale: 3, edge: 'soft', mapColour: '#76736f', cost: LAY_COST.stone, unlock: { restore: 'spireHeights' } },
+  { id: 'stepping-stones', type: 'paving', name: 'Stepping stones in gravel', group: 'Stone', textures: groundTextures('stepping-stones', 3), normals: groundNormals('stepping-stones'), scale: 3, edge: 'soft', mapColour: '#d3c3a5', cost: LAY_COST.stone, unlock: { restore: 'elderGrove' } },
+  { id: 'herringbone-brick', type: 'paving', name: 'Herringbone brick', group: 'Brick', textures: groundTextures('herringbone-brick', 3), normals: groundNormals('herringbone-brick'), scale: 2, edge: 'kerb', mapColour: '#bd7a5f', cost: LAY_COST.clay, unlock: { restore: 'mastRow' } },
+  { id: 'basketweave-brick', type: 'paving', name: 'Basketweave brick', group: 'Brick', textures: groundTextures('basketweave-brick', 3), normals: groundNormals('basketweave-brick'), scale: 2, edge: 'kerb', mapColour: '#c2826a', cost: LAY_COST.clay, unlock: { restore: 'observatory' } },
+  { id: 'terracotta-tiles', type: 'paving', name: 'Terracotta pavers', group: 'Brick', textures: groundTextures('terracotta-tiles', 3), scale: 2, edge: 'kerb', mapColour: '#c97a55', cost: LAY_COST.clay, unlock: { restore: 'terraces' } },
+  { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', cost: LAY_COST.stone, unlock: { restore: 'cistern' } },
+  { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', cost: LAY_COST.stone, unlock: { restore: 'clockPlaza' } },
+  { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', cost: LAY_COST.timber, unlock: { restore: 'saltwind' } },
 ];
 
 let byId = new Map<string, GroundStyle>();
