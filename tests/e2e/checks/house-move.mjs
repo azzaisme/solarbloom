@@ -628,7 +628,7 @@ export default {
       const ch = await piece(t, 'chest');
       await pointAt(t, ch.x, ch.z);
       const tip = await tipText(t);
-      t.expect(/pick it up and move it/.test(tip), `"${tip}"`);
+      t.expect(/pick up and move/.test(tip), `"${tip}"`);
       await t.run(() => window.solarbloom.selectTool('pulse'));
     },
     'a houseplant in hand, a press dragged from a piece picks the piece up, lays no houseplants, and Back puts it back': async (t) => {

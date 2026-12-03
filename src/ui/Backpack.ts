@@ -428,7 +428,7 @@ export class Backpack {
 
   private requests(): string {
     const rows = requestRows(this.host.sim);
-    if (!rows.length) return `<p class="pn-empty bp-empty">No requests yet. Wake a Keeper and it will ask for help.</p>`;
+    if (!rows.length) return `<p class="pn-empty bp-empty">No requests yet. Wake a Keeper and they’ll ask for help.</p>`;
     return (
       `<p class="pn-note bp-help">Press a request to pin it to the top of the screen.</p><ul class="bp-list">` +
       rows

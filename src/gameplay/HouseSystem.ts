@@ -74,7 +74,7 @@ export class HouseSystem {
 
   /** Why nothing can be handed in now, or undefined. */
   problem(): string | undefined {
-    if (!this.next()) return 'The house is a home now: it has grown all it can';
+    if (!this.next()) return 'The house is a home now, as big as it gets';
     if (!this.open()) return 'The house can be mended once the fountain flows again';
     if (!this.wants().some((w) => w.given < w.need && this.sim.inventory.available(w.id) > 0)) return 'Bring what the house needs first';
     return undefined;
@@ -168,12 +168,12 @@ export class HouseSystem {
   placeProblem(id: HouseFurniture['id'], x: number, z: number, rot: number, keep?: { x: number; z: number }): string | undefined {
     const f = this.furniture().find((p) => p.id === id);
     if (!f) return 'That isn’t in the house';
-    if (f.fixed) return `${cap(f.name)} is built into the house: it stays where it is`;
+    if (f.fixed) return `${cap(f.name)} is built into the house and stays put`;
     const to = placed(f, x, z, rot);
     const R = this.room();
     const cells: [number, number][] = [];
     for (let cx = to.x; cx < to.x + to.w; cx++) for (let cz = to.z; cz < to.z + to.d; cz++) cells.push([cx, cz]);
-    if (cells.some(([cx, cz]) => cx < 0 || cz < 0 || cx >= R || cz >= R)) return 'It doesn’t fit here';
+    if (cells.some(([cx, cz]) => cx < 0 || cz < 0 || cx >= R || cz >= R)) return 'Not enough room here';
     for (const [ax, az] of cells) for (const [bx, bz] of cells) if (this.wallBetween(ax, az, bx, bz)) return 'A wall is in the way';
     const [dx, dz] = this.doorInside();
     for (const [cx, cz] of cells) {

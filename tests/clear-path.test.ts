@@ -93,7 +93,7 @@ describe('#605: the goal card says why and where', () => {
     const sim = new Sim(createInitialState(7));
     sim.state.salvage!.delivered = { scrap: 20, seeds: 6 };
     restorePark(sim, 60);
-    if (sim.fountain.canAdvance()) expect(objectiveSentence(sim)).toMatchObject({ text: 'Wake the fountain', next: 'The fountain has all it needs. Walk up to it and press {interact} to wake it.' });
+    if (sim.fountain.canAdvance()) expect(objectiveSentence(sim)).toMatchObject({ text: 'Wake the fountain', next: 'The fountain has everything now. Walk up and press {interact} to wake it.' });
     sim.state.salvage!.tier = TIERS.length;
     const g = sim.advisor.suggest();
     expect(objectiveSentence(sim).text).toBe(g.text);
@@ -198,7 +198,7 @@ describe('#608: greening moves you forward', () => {
     restorePark(sim, 200);
     const idea = IDEAS.find((i) => i.id === 'parkDone')!;
     expect(idea.comes(sim)).toBe(true);
-    expect(idea.text(key as never, sim)).toBe('The fountain has all it needs. Walk up to it and press E to wake it.');
+    expect(idea.text(key as never, sim)).toBe('The fountain has everything now. Walk up and press E to wake it.');
   });
 });
 
@@ -365,6 +365,6 @@ describe('#607 review: the guide names the input the way a player would', () => 
     expect(pulse.text(() => CLICK, sim)).toBe('Press the left mouse button to turn the bare ground around Bloombot green.');
     expect(pulse.text(() => '<svg>RB</svg>', sim)).toBe('Press <svg>RB</svg> to turn the bare ground around Bloombot green.');
     const keepers = IDEAS.find((i) => i.id === 'keepers')!;
-    expect(keepers.text((a) => (a === 'pulse' ? CLICK : 'E'), sim)).toBe('A robot sleeps past the hedge. Press the left mouse button beside it to stir it, then press E to say hello.');
+    expect(keepers.text((a) => (a === 'pulse' ? CLICK : 'E'), sim)).toBe('A robot sleeps past the hedge. Stand close and press the left mouse button to stir them, then press E to say hello.');
   });
 });

@@ -93,7 +93,7 @@ export const IDEAS: readonly Idea[] = [
       const short = stillWanted(sim);
       return short.length
         ? `The fountain still needs ${listWords(short)}. Hold ${k('interact')} by the glinting piles to find them.`
-        : `The fountain has all it needs. Walk up to it and press ${k('interact')} to wake it.`;
+        : `The fountain has everything now. Walk up and press ${k('interact')} to wake it.`;
     },
     comes: (sim) => {
       const t = sim.fountain.next();
@@ -115,7 +115,7 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'keepers',
-    text: (k) => `A robot sleeps past the hedge. Press ${btn(k, 'pulse')} beside it to stir it, then press ${k('interact')} to say hello.`,
+    text: (k) => `A robot sleeps past the hedge. Stand close and press ${btn(k, 'pulse')} to stir them, then press ${k('interact')} to say hello.`,
     comes: pruned,
     known: keeperAwake,
   },

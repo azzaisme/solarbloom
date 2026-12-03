@@ -156,7 +156,7 @@ export default {
         const a = await aim(t);
         const said = await tip(t);
         t.expect(
-          a.holo.tone === "ok" && /pick it up and move it/.test(said),
+          a.holo.tone === "ok" && /pick up and move/.test(said),
           `on the picture: hologram ${a.holo.tone}, "${said}"`,
         );
         const pr = await prompt(t.page);
@@ -228,7 +228,7 @@ export default {
         await pointAtWall(t, 0, 3, "w", 1.2);
         const said = await tip(t);
         t.expect(
-          /to take it down/.test(said) && /pick it up and move it/.test(said),
+          /to take down/.test(said) && /pick up and move/.test(said),
           `Remove on the picture: "${said}"`,
         );
         const pr = await prompt(t.page);
@@ -616,7 +616,7 @@ async function pickUpClockWithRemove(t) {
     return c ? `${c.verb} ${c.name}` : "nothing";
   });
   t.expect(
-    /take it down/.test(said) && target === "Pick up the wall clock",
+    /take down/.test(said) && target === "Pick up the wall clock",
     `Remove on the clock: "${said}", the interact key's target: ${target}`,
   );
   await idle(t);

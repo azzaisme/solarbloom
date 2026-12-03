@@ -37,7 +37,7 @@ export function extraHtml(sim: Sim, m: MachineData): string {
       return card(name, say, row(`<button data-act="honey" ${ready ? '' : 'disabled'}>🍯 Take the honey${ready ? ` · ${ready}` : ''}</button>`));
     }
     case 'fishPond': {
-      const say = x.pondFilled(m) ? 'Full and lively. Its water feeds the planters it reaches.' : 'Low: it needs water nearby to stay filled.';
+      const say = x.pondFilled(m) ? 'Full and lively. The pond water feeds every planter within reach.' : 'Low: needs water nearby to stay filled.';
       return card(name, say);
     }
     case 'orchard': {
@@ -45,7 +45,7 @@ export function extraHtml(sim: Sim, m: MachineData): string {
       const kind = x.fruitOf(m);
       const n = x.fruitYield(m);
       const over = x.overgrown(m);
-      const shaggy = !over ? '' : sim.decay.cozyMode ? ' It’s getting shaggy.' : ' It’s getting shaggy and will fruit less until it’s pruned.';
+      const shaggy = !over ? '' : sim.decay.cozyMode ? ' The branches are getting shaggy.' : ' Shaggy branches mean less fruit until pruned.';
       const say = `${fruitSay(kind, x.fruitPhase(m), x.seasonRule(m))}${shaggy}`;
       return card(name, say, row(`<button data-act="pick" ${n ? '' : 'disabled'}>${FRUITS[kind].icon} Pick the ${FRUITS[kind].plural}${n ? ` · ${n}` : ''}</button><button data-act="prune" ${over ? '' : 'disabled'}>🪵 Prune it</button>`));
     }
@@ -55,9 +55,9 @@ export function extraHtml(sim: Sim, m: MachineData): string {
       const say = ready
         ? 'Mushrooms are up.'
         : spent
-          ? 'It wants compost: feed it some and mushrooms will grow.'
+          ? 'Wants compost: feed the log some and mushrooms will grow.'
           : !x.logShaded(m)
-            ? 'Too bright here: it needs shade beside it.'
+            ? 'Too bright here: the log needs some shade beside it.'
             : x.logGrowing(m)
               ? 'Mushrooms are coming up.'
               : 'Resting: mushrooms grow at night and in fog.';

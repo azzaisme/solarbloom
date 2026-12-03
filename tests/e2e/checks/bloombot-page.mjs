@@ -84,7 +84,7 @@ export default {
     "the first move's detail says how to learn it, with Show me where": async (t) => {
       await young(t);
       const p = await openPage(t);
-      t.expect(/Bring the fountain what it asks for and it teaches this/.test(p.detail) && /Show me where/.test(p.detail), `the first move's detail: "${p.detail}"`);
+      t.expect(/The fountain teaches this once you bring everything on its list/.test(p.detail) && /Show me where/.test(p.detail), `the first move's detail: "${p.detail}"`);
       await closeAll(t);
     },
     "the detail ends above the footer and its last line can be reached, on the Deck and at 1280 × 720": async (t) => {
@@ -160,7 +160,7 @@ export default {
       await t.page.focus('#bb-backpack');
       await until(t, () => /Roomier backpack/.test(document.querySelector('#bpScreen .bb-detail')?.textContent ?? ''), undefined, 3_000);
       const p = await t.run(pageNow);
-      t.expect(/Roomier backpack/.test(p.detail) && /Go to the workbench beside the house and make level 3 in its Upgrade tab\. It takes /.test(p.detail), `the detail: "${p.detail}"`);
+      t.expect(/Roomier backpack/.test(p.detail) && /Go to the workbench beside the house and make level 3 in the Upgrade tab\. You’ll need /.test(p.detail), `the detail: "${p.detail}"`);
       await t.shot('6-page-late');
       await closeAll(t);
     },
@@ -214,7 +214,7 @@ export default {
       await t.page.focus('#bb-knack-tide');
       await until(t, () => /Beachcomber/.test(document.querySelector('#bpScreen .bb-detail')?.textContent ?? ''), undefined, 3_000);
       const p = await t.run(pageNow);
-      t.expect(/Beachcomber/.test(p.detail) && /Tide is a robot asleep in Saltwind Beach\. Pulse it to stir it, then bring it 5 of anything to wake it\./.test(p.detail) && /Show me where/.test(p.detail), `#625: the detail: "${p.detail}"`);
+      t.expect(/Beachcomber/.test(p.detail) && /Tide is a robot asleep in Saltwind Beach\. Pulse beside Tide, then bring 5 of anything\./.test(p.detail) && /Show me where/.test(p.detail), `#625: the detail: "${p.detail}"`);
       await closeAll(t);
     },
     'the arrows move the focus between rows': async (t) => {

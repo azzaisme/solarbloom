@@ -249,7 +249,7 @@ try {
   await page.focus('#bb-pry2');
   await page.waitForTimeout(300);
   const d2 = await page.evaluate(() => document.querySelector('#bpScreen .bb-detail')?.textContent?.replace(/\s+/g, ' ').trim() ?? '');
-  check(/start “Pry bar” in its Research tab\. Then Bloombot learns it\./.test(d2), `page: Pry II open at the workshop says where to start it ("${d2}")`);
+  check(/start “Pry bar” in the Research tab\. Then Bloombot learns the move\./.test(d2), `page: Pry II open at the workshop says where to start it ("${d2}")`);
   await shot('page-open-at-workshop');
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);

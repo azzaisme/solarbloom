@@ -267,7 +267,7 @@ export class WaterSystem {
     if (type === 'desalination') return foot.some((t) => t && this.onShore(t)) ? undefined : 'A desalination plant stands on the shore, beside the sea';
     if (roofId !== GROUND) return 'A pump stands on the ground, on the bank of a pond or canal';
     for (const t of foot) if (t && this.bodyNear(t, 1)) return undefined;
-    if (pump?.sea) return foot.some((t) => t && this.onShore(t)) ? undefined : 'It stands on the shore, or on the bank of a pond or canal';
+    if (pump?.sea) return foot.some((t) => t && this.onShore(t)) ? undefined : 'This pump stands on the shore, or on the bank of a pond or canal';
     return 'A pump stands on the bank of a pond or canal';
   }
 

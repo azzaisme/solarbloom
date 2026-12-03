@@ -188,7 +188,7 @@ export default {
       await gift(t);
       const toast = await toastLike(t.page, GIFT);
       t.log(`toast: "${toast}"`);
-      t.expect(/Flower pot/.test(toast) && /build menu opens right on it/.test(toast) && /by the house/.test(toast), `the toast: "${toast}"`);
+      t.expect(/Flower pot/.test(toast) && /build menu opens right on the gift/.test(toast) && /by the house/.test(toast), `the toast: "${toast}"`);
       await t.shot('gift-toast');
     },
     "the gift toast names the player's own build menu key, with no placeholders": async (t) => {
