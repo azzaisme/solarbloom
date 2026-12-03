@@ -265,7 +265,7 @@ function loadSettings(): Settings {
 
 /** Glue between the headless Sim, PlayCanvas rendering, DOM HUD, input, audio and persistence. */
 /** E19.1: the message when a build would cover a chosen plot. */
-const PLOT_IN_WAY = 'A plot is here: clear it first (it’s free)';
+const PLOT_IN_WAY = 'A plot is here: clear the plot first (that’s free)';
 /** #915: one short line about each kind of ground, for the tip over the square aimed at */
 const LAID_TIP: Record<LaidKind, string> = { paving: 'Paving to walk on.', sand: 'Sand or gravel underfoot.', soil: 'Dark farm soil.', grass: 'Lawn over paving and bare ground.', road: 'A smooth road across open ground.' };
 /** E19.2: a build aimed beyond bloombot's reach */
@@ -1389,7 +1389,7 @@ export class Game {
     this.hud.modalCheck = () => this.menu.isOpen || this.settingsUi.isOpen;
     // in-game updates (the Deck build): say once, calmly, that a newer version is ready and how it arrives
     updates.onReady((v) =>
-      this.hud.toast(`🌱 A new version of Solarbloom is ready (version ${esc(v)})<small>It installs the next time you start the game. To update now, quit to the title screen and choose Restart to update.</small>`, '', 9),
+      this.hud.toast(`🌱 A new version of Solarbloom is ready (version ${esc(v)})<small>The update installs the next time you start the game. To update now, quit to the title screen and choose Restart to update.</small>`, '', 9),
     );
   }
 
@@ -1783,7 +1783,7 @@ export class Game {
       best: () => this.photoAlbum.best.map((p) => ({ id: p.id, url: this.photoAlbum.url(p.id) })),
       closed: (saved) => {
         this.photoPicture = undefined;
-        if (saved && this.photo.active) this.photoBar.sketchNotice('Saved. It’s in Backpack → Collection.');
+        if (saved && this.photo.active) this.photoBar.sketchNotice('Saved to Backpack → Collection.');
       },
     });
     this.wallPicker = new WallPhotoPicker({
@@ -1979,7 +1979,7 @@ export class Game {
         this.tideBook()?.showFirstPhoto(page);
         this.syncPanelPause();
       } else if (this.photo.active) {
-        this.photoBar.sketchNotice('Tide drew this one. It’s in your Collection.');
+        this.photoBar.sketchNotice('Tide drew this one for your Collection.');
       } else this.hud.toast('Tide drew your photo. Open it in Backpack → Collection.', 'gold', 4);
     }).catch(() => {
       if (this.resetting) return;
@@ -2479,12 +2479,14 @@ export class Game {
   }
 
   /**
-   * Player feedback ("the controls on desktop seemed geared for mobile: I had to press Esc to click on menus"): by
-   * default the cursor stays free for the HUD and the mouse is captured only while the look button is held. The older
-   * click-to-capture look is the 'capture' setting (a save that switched mouse look off gets the free cursor too).
+   * Reddit feedback (Dec 2026, "if the player could freely rotate and raise and lower the angle of the camera"): by
+   * default the mouse turns and tilts the camera like any third-person game ('capture'), and it lets go on its own
+   * whenever a menu, panel or the build view needs the pointer, then takes the camera back when that closes. The
+   * 'hold' setting keeps the cursor free and turns the view only while the look button is held (a save that switched
+   * mouse look off gets that too).
    */
   private mouseMode(): 'hold' | 'capture' {
-    return this.settings.mouseMode === 'capture' && this.settings.mouseLook !== false ? 'capture' : 'hold';
+    return this.settings.mouseMode === 'hold' || this.settings.mouseLook === false ? 'hold' : 'capture';
   }
 
   /** May the mouse be captured now (bloombot's walking view with nothing open on top)? */
@@ -2534,9 +2536,40 @@ export class Game {
     this.bot?.wake();
   }
 
-  /** Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer. */
+  /** the mouse was let go for a menu (or Esc opened one): take the camera back when it closes */
+  private relockWanted = false;
+  private wasCaptured = false;
+
+  /** Takes the mouse back after a menu. Unlike lockMouse, a refusal here (no recent click or key) is not remembered. */
+  private relockMouse() {
+    const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
+    if (this.lockRefused || !c.requestPointerLock) return;
+    try {
+      const r = c.requestPointerLock() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => {});
+    } catch {
+      /* the next click on the world captures it instead */
+    }
+  }
+
+  /**
+   * Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer, and in
+   * 'capture' mode takes it back once that has closed.
+   */
   private updateMouseCapture() {
-    if (this.mouseCaptured() && !this.mayCapture()) document.exitPointerLock?.();
+    const blocked = !this.mayCapture();
+    if (this.mouseCaptured() && blocked) document.exitPointerLock?.();
+    const captured = this.mouseCaptured();
+    if (this.mouseMode() !== 'capture') this.relockWanted = false;
+    // let go this frame because something opened (by us, or Esc that opened the menu)
+    else if (this.wasCaptured && !captured && blocked) this.relockWanted = true;
+    // Esc on its own (nothing opened): the player wants the pointer, so leave it free
+    else if (this.wasCaptured && !captured) this.relockWanted = false;
+    else if (this.relockWanted && !blocked && !captured) {
+      this.relockWanted = false;
+      this.relockMouse();
+    }
+    this.wasCaptured = captured;
     this.hud.root.classList.toggle('mouse-look', this.mouseCaptured());
     // building: the camera lifts to the top-down build view, at the distance of the zoom step in use
     const view = this.buildView();
@@ -2551,7 +2584,7 @@ export class Game {
     if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world to turn the camera with the mouse<small>The mouse pointer hides while you look around. Press Esc to bring it back, ready for the menus.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }
@@ -2672,7 +2705,7 @@ export class Game {
     // a new concept: one short introduction, once a save (the classic park has no salvage save: once a session)
     if (this.waterView && (this.sim.state.salvage ? this.sim.salvage.see('tip:waterView') : !this.waterViewSeen)) {
       this.waterViewSeen = true;
-      this.hud.toast('💧 Water view: everything holding water glows blue<small>Arrows show which way it flows, and each pond and tank shows how full it is.</small>', 'gold', 4.5);
+      this.hud.toast('💧 Water view: everything holding water glows blue<small>Arrows show which way the water flows, and each pond and tank shows how full it is.</small>', 'gold', 4.5);
     }
   }
 
@@ -4245,8 +4278,8 @@ export class Game {
     if (this.droneHit(x, y)) {
       this.overlays.hideFrame();
       this.overlays.hideGhost();
-      if (this.sim.drones.oldAsleep) this.hud.showTip(x, y, `<b>🛸 A sleeping drone</b>It's fast asleep on the old lamp. Walk up to the lamp and press ${this.hudKey('interact')} to wake it`);
-      else this.hud.showTip(x, y, `<b>🛸 Drone</b>Press ${this.hudKey('interact')} beside it to see where it works and what it's doing`);
+      if (this.sim.drones.oldAsleep) this.hud.showTip(x, y, `<b>🛸 A sleeping drone</b>Fast asleep on the old lamp. Walk up to the lamp and press ${this.hudKey('interact')} to wake it`);
+      else this.hud.showTip(x, y, `<b>🛸 Drone</b>Press ${this.hudKey('interact')} beside the drone to see what job it has and where.`);
       document.body.style.cursor = 'pointer';
       return;
     }
@@ -4318,7 +4351,7 @@ export class Game {
       const o = DECOR_OPTION[dec.kind];
       this.overlays.showFrame(dec.roofId, dec.x, dec.z, decorSize(dec.kind, dec.rot), 'info'); // #849: its whole footprint
       this.overlays.hideRadius();
-      this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? 'Decoration'}</b>${this.previewFromBot ? `<span class="ok">${this.press('Q')} to pick it up and move it</span>` : 'A decoration'}`);
+      this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? 'Decoration'}</b>${this.previewFromBot ? `<span class="ok">${this.press('Q')} to pick up and move</span>` : 'A decoration'}`);
       return;
     }
     if (occ) {
@@ -4594,7 +4627,7 @@ export class Game {
       return 'none';
     }
     this.dropWireEnd();
-    if (r.done === 'removed') this.hud.toast('Wire taken down<small>Its Wire is back in your backpack.</small>', '', 2.2);
+    if (r.done === 'removed') this.hud.toast('Wire taken down<small>The Wire is back in your backpack.</small>', '', 2.2);
     this.sfx.click();
     return 'select'; // a quick reach, not the long build: the next wire can be picked at once
   }
@@ -4974,7 +5007,7 @@ export class Game {
     this.botPreviewKey = '';
     const removing = tool === 'remove';
     if (!done) {
-      if (left) this.hud.showFail(why ?? 'It doesn’t fit here');
+      if (left) this.hud.showFail(why ?? 'Not enough room here');
       return;
     }
     for (const t of puffs) this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.15), removing ? 4 : 5, { up: removing ? 1.0 : 1.3, size: 0.035, life: 0.6 });
@@ -5224,7 +5257,7 @@ export class Game {
     if (!d && p.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z)) {
       // E23.4.2.2: a pipe tile lifts back into the pack (its Pipe)
       this.overlays.showGhost(p.roofId, t.x, t.z, 1, false, 0.12);
-      this.hud.showTip(x, y, `<b>🧹 Lift the pipe</b>${this.press('E')} to lift it (its Pipe goes back into your pack)`);
+      this.hud.showTip(x, y, `<b>🧹 Lift the pipe</b>${this.press('E')} to lift the pipe (it goes back into your pack)`);
       return;
     }
     const wire = !d && !t.occupantId ? this.wireAimed(p) : undefined;
@@ -5235,7 +5268,7 @@ export class Game {
       this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'bad');
       this.powerLines.showPreview(a, this.powerLines.anchor(b), false);
       const far = !this.inReach(p.roofId, t.x, t.z, 1);
-      this.hud.showTip(x, y, `<b>🧹 Take the wire down</b>${machineName(a)} to ${machineName(b)}<br>${far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to take it down (its Wire goes back into your pack)</span>`}`);
+      this.hud.showTip(x, y, `<b>🧹 Take the wire down</b>${machineName(a)} to ${machineName(b)}<br>${far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to take down the wire (it goes back into your pack)</span>`}`);
       return;
     }
     const laid = !d && p.roofId === GROUND && !t.occupantId ? t.laid : undefined;
@@ -5249,14 +5282,14 @@ export class Game {
     if (!d) {
       this.overlays.hideGhost();
       this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'hover');
-      this.hud.showTip(x, y, '<b>🧹 Remove</b>Aim at a decoration to remove it or pick it up');
+      this.hud.showTip(x, y, '<b>🧹 Remove</b>Aim at a decoration to remove or pick up a piece');
       return;
     }
     const o = DECOR_OPTION[d.kind];
     const far = !this.inReach(p.roofId, t.x, t.z, 1);
     // the decoration aimed at lights up red (#849: its whole footprint): removing it is free and instant
     this.overlays.showGhost(p.roofId, d.x, d.z, decorSize(d.kind, d.rot), false, 0.4, this.bot ? { kind: 'decor', decor: d.kind, rot: d.rot } : undefined);
-    const how = far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to remove${this.bot ? ` · ${this.press('Q')} to pick it up and move it` : ''}</span>`;
+    const how = far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to remove${this.bot ? ` · ${this.press('Q')} to pick up and move` : ''}</span>`;
     this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? d.kind}</b>${how}`);
   }
 
@@ -5327,7 +5360,7 @@ export class Game {
     this.buildRot = f.rot;
     this.selectTool(`furniture:${f.id}`);
     this.bot?.visuals.play('interact');
-    this.hud.toast(`${Game.cap(f.name)} in hand<small>Aim where it goes and press ${this.hudKey('pulse')}. ${this.hudKey('rotate')} turns it. ${this.hudKey('cancel')} leaves it where it was.</small>`, '', 3.2);
+    this.hud.toast(`${Game.cap(f.name)} in hand<small>Aim at the new spot and press ${this.hudKey('pulse')}. ${this.hudKey('rotate')} turns the piece, and ${this.hudKey('cancel')} leaves everything as it was.</small>`, '', 3.2);
   }
 
   /** #875: where a piece in hand would stand, aimed at a square: about its middle (its north-west square). */
@@ -5366,7 +5399,7 @@ export class Game {
     this.overlays.hideGhost();
     this.overlays.hideRadius();
     this.overlays.showFrame(p.roofId, f.x, f.z, [f.w, f.d], this.sim.house.movable(f) ? 'info' : 'bad');
-    this.hud.showTip(x, y, `<b>${Game.cap(f.name)}</b>${this.sim.house.movable(f) ? `<span class="ok">${this.press('E')} to pick it up and move it</span>` : `<span class="bad">${this.sim.house.placeProblem(f.id, f.x, f.z, f.rot)}</span>`}`);
+    this.hud.showTip(x, y, `<b>${Game.cap(f.name)}</b>${this.sim.house.movable(f) ? `<span class="ok">${this.press('E')} to pick up and move</span>` : `<span class="bad">${this.sim.house.placeProblem(f.id, f.x, f.z, f.rot)}</span>`}`);
   }
 
   /** #875: puts the piece in hand down where it is aimed: it moves there, and Bloombot's hands are free again. */
@@ -5410,7 +5443,7 @@ export class Game {
         return 'none';
       }
       this.sim.wires.remove(wire);
-      this.hud.toast('Wire taken down<small>Its Wire is back in your backpack.</small>', '', 2.2);
+      this.hud.toast('Wire taken down<small>The Wire is back in your backpack.</small>', '', 2.2);
       this.sfx.click();
       this.buildKey = '';
       return 'select'; // a quick reach, not the long build
@@ -5471,7 +5504,7 @@ export class Game {
     if (pickUp && o) {
       this.buildRot = d.rot;
       this.selectTool(`decor:${d.kind}`);
-      this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim where it goes and press ${this.hudKey('pulse')}. ${this.hudKey('cancel')} puts it away.</small>`, '', 2.6);
+      this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim at a spot and press ${this.hudKey('pulse')}, or ${this.hudKey('cancel')} to put it away.</small>`, '', 2.6);
     } else this.sfx.click();
     this.buildKey = '';
     return 'select';
@@ -5630,7 +5663,7 @@ export class Game {
       if (!over) return false;
       showPiece(over, false);
       const far = this.wallProblemFar(over);
-      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b>${far ? `<span class="bad">${far}</span>` : `<span class="ok">${E} to take it down · ${Q} to pick it up and move it</span>`}`);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b>${far ? `<span class="bad">${far}</span>` : `<span class="ok">${E} to take down · ${Q} to pick up and move</span>`}`);
       return true;
     }
     const o = DECOR_OPTION[kind];
@@ -5644,14 +5677,14 @@ export class Game {
     if (over && !this.wallProblemFar(over)) {
       // a piece already hangs here: E picks that one up to move it
       showPiece(over, true);
-      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b><span class="ok">${E} to pick it up and move it</span>`);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b><span class="ok">${E} to pick up and move</span>`);
       return true;
     }
     const why = this.wallProblem(kind, s);
     const pl = this.wallPlace(kind, s);
     if (pl) this.overlays.showWallGhost(kind, pl, !why, WALL_PIECE[kind].photo ? this.wallPhoto?.data : undefined);
     else this.overlays.hideGhost();
-    const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang it ${s.high ? 'lower' : 'higher'}`;
+    const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang ${s.high ? 'lower' : 'higher'}`;
     const pick = WALL_PIECE[kind].photo && !this.wallPhoto ? ' and choose its photo' : '';
     this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${pick}${move}</span>`}`);
     return true;
@@ -5751,7 +5784,7 @@ export class Game {
       if (!data) return 'That photo couldn’t be made small enough to hang';
       photo = { id, data };
     }
-    return this.hangWallPiece(w.kind, w.s, photo) ? undefined : (this.cozy.canHang(w.kind, w.s) ?? 'It couldn’t go up there');
+    return this.hangWallPiece(w.kind, w.s, photo) ? undefined : (this.cozy.canHang(w.kind, w.s) ?? 'Won’t go up there');
   }
 
   /** #854: hangs the piece in hand at a spot (free; it stays in hand for the next one). */
@@ -5983,7 +6016,7 @@ export class Game {
     this.chunks.markPlot(p);
     this.sfx.click();
     const o = option ? this.cozy.choice(p.id) : undefined;
-    this.hud.toast(o ? `${o.icon} ${o.name} it is<small>Change it any time: it's free.</small>` : '🌱 The plot is empty again', '', 2.4);
+    this.hud.toast(o ? `${o.icon} ${o.name} it is<small>Change your mind any time, for free.</small>` : '🌱 The plot is empty again', '', 2.4);
     if (this.bot) {
       this.bot.visuals.play(o ? 'cheer' : 'interact');
       if (o?.solid) this.bot.walker.settle(this.bot.pose); // never left standing inside it
@@ -6049,7 +6082,7 @@ export class Game {
       this.sim.salvage.see(HOUSE_HINT);
       this.hud.toast(WORDS.house.canMend, 'gold', 7);
     }
-    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} It’s in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
     // The picker closes if bloombot wanders off.
     const pp = this.pickerPlot;
     if (pp && this.bot) {
@@ -6151,7 +6184,7 @@ export class Game {
     switch (t.ground) {
       case 'polluted': {
         const left = this.sim.cultivators.remaining(t);
-        if (left !== undefined) return `🚜 The Cultivator is softening this slab${left > 10 ? '' : ': nearly there'}. Press {pulse} on it to hurry it along.`;
+        if (left !== undefined) return `🚜 The Cultivator is softening this slab${left > 10 ? '' : ': nearly there'}. Press {pulse} on the slab to hurry things along.`;
         return 'Dead and grey. Press {pulse} to bring it back to life.';
       }
       case 'prepared':
@@ -6226,7 +6259,7 @@ export class Game {
     const aimed = dk && this.sim.house.isInside(p.roofId) ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
     if (aimed) {
       if (!this.sim.house.movable(aimed)) {
-        this.hud.showFail(this.sim.house.placeProblem(aimed.id, aimed.x, aimed.z, aimed.rot) ?? 'It stays where it is', x, y);
+        this.hud.showFail(this.sim.house.placeProblem(aimed.id, aimed.x, aimed.z, aimed.rot) ?? 'This one stays put', x, y);
         return 'none';
       }
       this.pickUpFurniture(aimed);
@@ -6409,7 +6442,7 @@ export class Game {
         })
         .join('');
     }
-    html += `<p>Its drones work in the lit-up area around it. ${esc(ROLE_INFO[current].upgrades)}.</p><p>A new job costs the Greens shown on its button, just the first time. Going back to a job it already knows is free.</p></div>`;
+    html += `<p>The drones work in the lit-up area around the hub. ${esc(ROLE_INFO[current].upgrades)}.</p><p>A new job costs the Greens shown on its button, just the first time. Going back to a job the hub already knows is free.</p></div>`;
     return html;
   }
 
@@ -6423,21 +6456,21 @@ export class Game {
         // E23.1.4: in words (no rates); what it makes goes into the grid
         const shining = s.power.output(m) > 0;
         const boosted = m.boostUntil > s.time;
-        extra = `<p class="stat">${shining ? 'Soaking up the sun and powering your machines' : 'Resting until the sun is up'}${boosted ? ' · flowers beside it make it shine brighter' : ''}${inSurge(s, m) ? ' · the Lucky Cat’s sunshine' : ''}</p><p>Turn the ground right next to it green and it shines brighter for a little while.</p>`;
+        extra = `<p class="stat">${shining ? 'Soaking up the sun and powering your machines' : 'Resting until the sun is up'}${boosted ? ' · flowers alongside make it shine brighter' : ''}${inSurge(s, m) ? ' · the Lucky Cat’s sunshine' : ''}</p><p>Turn the ground right next to the panel green and it shines brighter for a little while.</p>`;
         break;
       }
       case 'condenser': {
         const near = s.grid.tilesNear(m, TUNING.condenser.radius);
         const mossy = near.filter((t) => t.ground === 'prepared').length;
         const pct = Math.round(((m.charge ?? 0) / TUNING.condenser.threshold) * 100);
-        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>When it fills up, it waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the grey ground beside it and moss appears.'}</p>`;
+        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>Once full, the condenser waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the grey ground beside it and moss appears.'}</p>`;
         break;
       }
       case 'pollinator': {
         const zone = s.grid.tilesNear(m, s.upgrades.pollinatorReach(m));
         const mossy = zone.filter((t) => t.ground === 'prepared').length;
         const green = zone.filter((t) => t.ground === 'restored').length;
-        extra = `<p class="stat">🌸 ${green} of ${zone.length} patches in the lit-up area are green</p><p class="stat">✨ ${mossy} mossy patch${mossy === 1 ? '' : 'es'} waiting for flowers</p><p>Turn the ground beside it green and the flowers spread to the mossy ground around it. Build gardens, panels and the Mother Tree close together and the flowers carry on from one to the next.</p>`;
+        extra = `<p class="stat">🌸 ${green} of ${zone.length} patches in the lit-up area are green</p><p class="stat">✨ ${mossy} mossy patch${mossy === 1 ? '' : 'es'} waiting for flowers</p><p>Turn the ground next to the garden green, and the flowers spread out over the mossy ground nearby. Build gardens, panels and the Mother Tree close together and the flowers carry on from one to the next.</p>`;
         break;
       }
       case 'droneHub': {
@@ -6454,19 +6487,19 @@ export class Game {
       case 'relay': {
         const linked = s.relays.linked(m);
         const ready = linked.filter((o) => s.relays.ready(relayLinkId(m, o))).length;
-        extra = `<p class="stat">📡 Joined to ${linked.length} other Bloom Relay${linked.length === 1 ? '' : 's'} · ${ready} ready</p><p>When flowers spread to this relay, the ground around it bursts into flower and the next relay joins in. Then it rests for a moment.${linked.length ? '' : ' <b>Build another Bloom Relay nearby and the two join up.</b>'}</p>`;
+        extra = `<p class="stat">📡 Joined to ${linked.length} other Bloom Relay${linked.length === 1 ? '' : 's'} · ${ready} ready</p><p>When flowers spread to this relay, the ground around it bursts into flower and the next relay joins in. Then this relay rests for a moment.${linked.length ? '' : ' <b>Build another Bloom Relay nearby and the two join up.</b>'}</p>`;
         break;
       }
       case 'motherTree': {
         const pct = Math.round(((m.charge ?? 0) / TUNING.motherTree.threshold) * 100);
-        extra = `<p class="stat">🌳 ${pct}% full</p><p>Every patch you turn green or bring into flower in the lit-up area fills it a little. When it's full, everything around it bursts into flower at once.</p>`;
+        extra = `<p class="stat">🌳 ${pct}% full</p><p>Every patch you turn green or bring into flower in the lit-up area fills the tree a little. Once the tree is full, everything around bursts into flower at once.</p>`;
         break;
       }
       case 'reservoirGarden': {
         const R = TUNING.neighbourhood.reservoir;
         const conds = s.state.machines.filter((x) => x.type === 'condenser' && x.roofId === m.roofId && distToFootprint(x.x, x.z, m.x, m.z, m.size) <= R.condenserRange).length;
         const dry = s.chains.overflowTargets(m, 99).length;
-        extra = `<p class="stat">⛲ Basin ${Math.round(((m.charge ?? 0) / R.threshold) * 100)}% full · ${conds} 💧 Water Condenser${conds === 1 ? '' : 's'} filling it</p><p class="stat">🌱 ${dry} dry patch${dry === 1 ? '' : 'es'} in the lit-up area</p><p>Water Condensers right next to it fill the basin. When it's full, water spills out and the nearest dry ground grows lush.${conds ? '' : ' <b>Build a Water Condenser right next to it to fill it.</b>'}</p>`;
+        extra = `<p class="stat">⛲ Basin ${Math.round(((m.charge ?? 0) / R.threshold) * 100)}% full · ${conds} 💧 Water Condenser${conds === 1 ? '' : 's'} filling it</p><p class="stat">🌱 ${dry} dry patch${dry === 1 ? '' : 'es'} in the lit-up area</p><p>Water Condensers right next to the garden fill the basin. When the basin is full, water spills out and the nearest dry ground grows lush.${conds ? '' : ' <b>Build a Water Condenser right next to the garden to fill the basin.</b>'}</p>`;
         break;
       }
       // E23.6.4: a supply crate, and (E23.6.5) the Assembler and what it makes
@@ -6552,8 +6585,8 @@ export class Game {
       for (const nb of s.areas.info(areaId).neighbours) this.chunks.markArea(nb); // soft fog edges
       const info = s.areas.info(areaId);
       // E21.5: an Old City region names itself; its backstreets open quietly
-      if (info.region) this.hud.toast(`🔓 ${s.gates.regionById(info.region)!.name} is open!<small>The clouds lift. Find its Keeper and bring it back to life.</small>`, 'gold', 4);
-      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on its grey ground to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
+      if (info.region) this.hud.toast(`🔓 ${s.gates.regionById(info.region)!.name} is open!<small>The clouds lift. Find the Keeper there and bring the place back to life.</small>`, 'gold', 4);
+      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on the grey ground there to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
       if (!info.noLandmark) this.sfx.areaOpen();
       this.save();
     });
@@ -6580,7 +6613,7 @@ export class Game {
     b.on('area.specialty', ({ areaId, met }) => {
       if (!met || s.areas.ready(areaId) || this.specialtyToasted.has(areaId)) return;
       this.specialtyToasted.add(areaId);
-      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the grey ground left around it to wake it.</small>`, 'gold', 3.5);
+      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the last grey ground nearby and it wakes.</small>`, 'gold', 3.5);
     });
     b.on('tile.restoring', ({ tile, source }) => {
       this.grid.refresh(tile, true);
@@ -6754,12 +6787,12 @@ export class Game {
       const msg: Partial<Record<MachineData['type'], string>> = {
         solar: '☀️ Put a Charger right beside this Solar Panel to give Bloombot a place to fill its Charge.',
         charger: '🔌 In daylight, press {interact} beside your powered Charger to sit and refill Charge.',
-        condenser: '💧 Your Water Condenser is running: it gathers water from the air all on its own.',
+        condenser: '💧 Your Water Condenser is running, pulling water out of the air all on its own.',
         pollinator: '🌸 Pollinator Garden planted. Turn the ground beside it green and watch the flowers spread.',
         droneHub: '🛸 Drone Hub built. A little drone flies out and helps turn the ground green nearby.',
         motherTree: '🌳 Mother Tree planted. Turn the ground around it green and, in time, everything nearby bursts into flower.',
         relay: '📡 Bloom Relay built. Build a second one nearby, and flowers reaching one will bloom at the other too.',
-        reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to it to fill its basin.',
+        reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to the garden to fill the basin.',
       };
       if (first && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
     });
@@ -6825,7 +6858,7 @@ export class Game {
       this.drones.wake(droneId);
       this.sfx.at(p, (q) => q.powerUp());
       this.tweens.add(0.01, () => {}, { delay: 0.45, done: () => this.sfx.at(p, (q) => q.drone('restorer')) });
-      this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! It follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
+      this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! The drone follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
       this.save();
     });
     b.on('drone.jobStarted', ({ droneId }) => {
@@ -6874,7 +6907,7 @@ export class Game {
       const f = s.state.stats.firsts;
       if (f.chargeEmpty !== undefined) return;
       f.chargeEmpty = Math.round(s.time);
-      this.hud.toast(`Bloombot is out of Charge<small>It walks slowly and can't pulse. Press ${this.hudKeys('eat')} for a snack of Greens or Food, or sit on a bench to rest.</small>`, '', 6);
+      this.hud.toast(`Bloombot is out of Charge<small>Bloombot walks slowly and can't pulse. Press ${this.hudKeys('eat')} for a snack of Greens or Food, or sit on a bench to rest.</small>`, '', 6);
     });
     // E23.2.2.1: the load wheel is a new concept: one short introduction the first time bloombot carries something
     // to load (the ring shows with it); after that the wheel and the chip show it

@@ -88,7 +88,7 @@ export const UPGRADES: UpgradeDef[] = [
     name: 'Mother Tree Resonance',
     icon: '🌳',
     maxLevel: 3,
-    describe: () => 'This Mother Tree fills up from, and sends its pulse over, a little more of the ground around it',
+    describe: () => 'This Mother Tree fills up from a little more of the ground nearby, and its pulse reaches further too',
   },
   {
     id: 'overcharge',

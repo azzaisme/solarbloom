@@ -343,7 +343,7 @@ export class Cozy {
   canDecorate(kind: string, roofId: string, x: number, z: number, rot = 0): string | undefined {
     const o = DECOR_OPTION[kind];
     if (!o) return 'There is no such decoration';
-    if (o.wall) return 'It hangs on a wall: aim at one';
+    if (o.wall) return 'Hangs on a wall: aim at one';
     if (!this.isDecorUnlocked(o)) return decorRecipe(this.sim, o.id) ? `Not made yet: ${this.decorHint(o)}` : `Unlocks when ${this.hint(o.unlock)}`;
     const inside = this.sim.house.isInside(roofId);
     if (this.groundOnly && roofId !== GROUND && !inside) return 'Decorations go on the city’s ground for now';
@@ -359,7 +359,7 @@ export class Cozy {
     const big = cells.length > 1;
     for (const c of cells) {
       const why = this.cellProblem(roofId, c.x, c.z, inside);
-      if (why) return big && why === 'Nothing to stand it on here' ? 'It doesn’t fit here' : why;
+      if (why) return big && why === 'Nothing to stand it on here' ? 'Not enough room here' : why;
     }
     if (inside) return this.roomProblem(kind, cells);
     return undefined;
@@ -626,7 +626,7 @@ export class Cozy {
     if (!o || !isWallPiece(kind)) return 'That doesn’t hang on a wall';
     if (!this.isDecorUnlocked(o)) return decorRecipe(this.sim, o.id) ? `Not made yet: ${this.decorHint(o)}` : `Unlocks when ${this.hint(o.unlock)}`;
     const h = this.sim.house;
-    if (!h.isInside(s.roofId)) return 'It hangs on a wall inside the house';
+    if (!h.isInside(s.roofId)) return 'Hangs on a wall inside the house';
     if (!h.hasInside()) return 'The house has no inside yet';
     const others = this.wallPieces().filter((p) => p.key !== moving && p.roofId === s.roofId);
     const at = WALL_PIECE[kind].window ? { ...s, high: false } : s;

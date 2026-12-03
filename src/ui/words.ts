@@ -137,7 +137,7 @@ export const WORDS = {
     /** #620: before the move line on a later step, so its name reads as the fountain's */
     nextLead: "The fountain's next step.",
     /** #605: the goal when everything it wants is there */
-    fountainReady: (step: number) => (step === 1 ? 'The fountain has all it needs. Walk up to it and press {interact} to wake it.' : 'The fountain has all it needs. Walk up to it and press {interact}.'),
+    fountainReady: (step: number) => (step === 1 ? 'The fountain has everything now. Walk up and press {interact} to wake it.' : 'The fountain has everything now. Walk up and press {interact}.'),
     /** #605: what the step brings, in a few plain words */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
     why: {
@@ -183,7 +183,7 @@ export const WORDS = {
     level: "That's up on a roof, and Bloombot can't get up there from here yet. The card at the top says what to do next.",
     blocked: 'Something is in the way. Walk a little closer and press Show me where again.',
     /** a shut way in that bloombot can open already */
-    openNow: 'Walk up to it. Bloombot can open it now.',
+    openNow: 'Walk up close: Bloombot can open the way now.',
   },
   gauges: {
     energy: 'Energy',
@@ -199,13 +199,13 @@ export const WORDS = {
   decor: {
     /** the first decoration, a gift: what it is, then how to put it down (the key named) */
     gift: (icon: string, name: string) =>
-      `${icon} A gift for the house: ${name}<small>Press {buildMenu} and the build menu opens right on it. Set it down on green ground by the house, as many as you like: they’re free.</small>`,
+      `${icon} A gift for the house: ${name}<small>Press {buildMenu} and the build menu opens right on the gift. Set the piece down on green ground by the house, as many as you like: they’re free.</small>`,
     /** #852: a piece for the room, given with a level of the house ("the cottage") */
     houseGift: (icon: string, name: string, house: string) =>
-      `${icon} Something for the ${house}: ${name}<small>Press {buildMenu} and the build menu opens right on it. Set it down inside, or anywhere you like; they’re free.</small>`,
+      `${icon} Something for the ${house}: ${name}<small>Press {buildMenu} and the build menu opens right on the gift. Set the piece down inside, or anywhere you like; they’re free.</small>`,
     /** #852: a piece for the room, handed over by a Keeper as they wake */
     keeperGift: (icon: string, name: string, keeper: string) =>
-      `${icon} ${keeper} gave you a ${String(name).toLowerCase()}<small>Press {buildMenu} and the build menu opens right on it. Put down as many as you like: they’re free.</small>`,
+      `${icon} ${keeper} gave you a ${String(name).toLowerCase()}<small>Press {buildMenu} and the build menu opens right on the gift. Put down as many as you like: they’re free.</small>`,
     /** #852: several at once (a save already past them): one toast names them all */
     gifts: (list: readonly string[] | string) => {
       const names = [list].flat().map(String);
@@ -215,7 +215,7 @@ export const WORDS = {
   /** #782: the house grows */
   house: {
     /** the fountain's first step: the house can be mended now */
-    canMend: '🏡 The old shed can be mended now<small>Walk up to its front wall, beside the door, and press {interact} to see what it needs.</small>',
+    canMend: '🏡 The old shed can be mended now<small>Walk up to the front wall, beside the door, and press {interact} to see what the shed needs.</small>',
     /** Go home (the Home's gift): Bloombot is on its doorstep */
     home: '🏡 Home again<small>Bloombot is on its own doorstep.</small>',
     /** a level reached: its name, what it brings, and that there is an inside to go into */
@@ -239,7 +239,7 @@ export const WORDS = {
 
 /** E22.12: one plain line under the loading bar, from these twenty. `{pulse}` and the like become the player's own keys (Loading.ts). */
 export const TIPS: readonly string[] = [
-  'Walk up to something and press {interact} to use it, open it or say hello.',
+  'Walk up to something and press {interact}: use a machine, open a chest or say hello.',
   'The words at the bottom of the screen show what {interact} will do right now.',
   'Press {pulse} on grey ground to bring it back to life.',
   'Press {pulse} on green ground again and it bursts into flower.',

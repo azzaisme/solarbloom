@@ -62,7 +62,7 @@ export function planterHtml(sim: Sim, m: Bed): string {
     const cell = (arg: string, ic: string, name: string, use: string) => `<button class="pn-cell oc-crop" data-act="plant" data-arg="${arg}" ${ok ? '' : 'disabled'}><span class="oc-crop-ic">${ic}</span><b>${escHtml(name)}</b><small>${escHtml(use)}</small></button>`;
     const crops = f.known().map((c) => cell(c, CROPS[c].icon, CROPS[c].name, CROPS[c].use));
     // E23.6.2: crossbreeds found, each with both parents' likes
-    for (const [a, b] of f.crosses()) crops.push(cell(`${a}+${b}`, CROPS[a].icon, crossName(a, b), 'A mix of both: it grows well wherever either one does'));
+    for (const [a, b] of f.crosses()) crops.push(cell(`${a}+${b}`, CROPS[a].icon, crossName(a, b), 'A mix of both: grows well wherever either one does'));
     return (
       cardHead({ icon: icon('sprout', 'l'), title: soil ? 'Bare soil' : 'An empty planter', mood: ok ? 'Choose what to grow. Each planting takes a Seed.' : 'Bring Seeds to plant something.', tone: ok ? '' : 'clay', choose: 'Plant' }) +
       `<div class="oc-content">${garden}<h3 class="pn-label">Next to plant</h3><div class="oc-crops">${crops.join('')}</div>${extras}</div>`
@@ -77,7 +77,7 @@ export function planterHtml(sim: Sim, m: Bed): string {
     : lk.wilting
       ? f.thirst(m) === 'none'
         ? 'Thirsty: no water reaches it here. Beds drink from a canal or pond close by, or from the rain.'
-        : 'Thirsty: its water has run low. It is wilting and will perk up once the water fills again.'
+        : 'Thirsty: the water has run low. The bed is wilting, and will perk up once the water fills again.'
       : lk.resting
         ? `Resting: it only grows with ${needs.map((n) => LIKE_WORDS[n]).join(' and ')}.`
         : lk.unmet.length
@@ -88,7 +88,7 @@ export function planterHtml(sim: Sim, m: Bed): string {
   const feed = st.fed
     ? `<button class="pn-btn oc-done" data-act="feed" disabled>${icon('check', 's')}Fed</button>`
     : `<button class="pn-btn" data-act="feed" ${canFeed ? '' : 'disabled'}>${canFeed ? '' : lock}Feed · ${price({ fertiliser: PLANTER.feedCost })}</button>`;
-  const why = !st.fed && !canFeed ? `<p class="pn-note">You have no Fertiliser. Compost bins turn Greens and food scraps into it.</p>` : '';
+  const why = !st.fed && !canFeed ? `<p class="pn-note">You have no Fertiliser. Compost bins turn Greens and food scraps into Fertiliser.</p>` : '';
   return (
     cardHead({ icon: icon('sprout', 'l'), title: name, mood, tone: thirsty ? 'clay' : lk.ripe ? 'leaf' : '', choose: lk.ripe ? 'Harvest' : 'Choose' }) +
     `<div class="oc-content">${garden}<div class="oc-tile"><div class="oc-tile-row"><span class="oc-crop-ic">${d.icon}</span><b>${escHtml(name)}</b><span class="pn-soft">${lk.ripe ? 'Ripe' : lk.resting ? 'Resting' : thirsty ? 'Wilting' : 'Growing'}</span></div>` +

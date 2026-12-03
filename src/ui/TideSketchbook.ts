@@ -4,8 +4,8 @@ import { icon } from './PanelShell';
 import './sketchbook.css';
 
 const notes = [
-  'I thought it was watching me. It was watching a fly over my shoulder.',
-  'It sat so still the leaf did most of the moving.',
+  'I thought it was watching me. Really it was after the fly over my shoulder.',
+  'Sat so still the leaf did most of the moving.',
   'Two little feet over the edge, as if it owned the whole pond.',
   'I looked down for a fresh pencil. It was still there when I looked up.',
 ];

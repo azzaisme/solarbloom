@@ -200,7 +200,7 @@ describe('#874: cooking at the stove', () => {
     sim.inventory.add('soup', 1);
     const cell = itemCells(sim).find((c) => c.id === 'soup')!;
     expect(cell.from).toBe('Cooked at the stove in your kitchen');
-    expect(cell.next).toMatch(/Eat it for Charge, or give it to a Keeper/);
+    expect(cell.next).toMatch(/Eat one for Charge, or give one to a Keeper/);
     expect(bannedIn(cell.next)).toEqual([]);
   });
 

@@ -195,7 +195,7 @@ export class KeeperSystem {
       }
       const m = this.giftMaterial();
       if (!m || !s.inventory.pay({ [m]: WAKE_GIFT })) {
-        s.bus.emit('action.failed', { reason: `It needs ${WAKE_GIFT} of any one thing to wake, like Scrap or Seeds. The glinting piles have plenty.` });
+        s.bus.emit('action.failed', { reason: `Waking a robot takes ${WAKE_GIFT} of any one thing, like Scrap or Seeds. The glinting piles have plenty.` });
         this.say(id, d.say.stirred);
         return 'stirs';
       }
@@ -537,7 +537,7 @@ export class KeeperSystem {
     const st = this.state(id);
     switch (st.step) {
       case 'asleep':
-        return st.pulsed ? `A robot is stirring. Bring it ${WAKE_GIFT} of any one thing, like Scrap or Seeds, then press {interact} to talk to it.` : 'A robot is asleep here. Stand beside it and press {pulse} to stir it.';
+        return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of any one thing, like Scrap or Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
       case 'request1':
         return `Bring ${d.name} ${costText(this.wants(id) ?? {})}.`;
       case 'request2': {
@@ -554,7 +554,7 @@ export class KeeperSystem {
         // E23.9.2: until it is a friend, what it loves (the backpack's names; things not found yet stay unnamed)
         if (this.isFriend(id) || !this.story(id)) return `${d.name} looks after ${this.region(id).name}.`;
         const named = this.likes(id).filter((m) => m in MATERIALS && !isMeal(m)).map((m) => MATERIALS[m as MaterialId].name);
-        return `${d.name} looks after ${this.region(id).name}.${named.length ? ` It loves ${named.join(' and ')}.` : ''}`;
+        return `${d.name} looks after ${this.region(id).name}${named.length ? `, and loves ${named.join(' and ')}` : ''}.`;
       }
     }
   }

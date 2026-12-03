@@ -57,7 +57,7 @@ const MOVES: Record<AbilityId, { name: string; does: string }> = {
 
 /** What each upgrade's levels do for Bloombot, and why that helps (the workshop's own line is shorter). */
 const UPGRADE_DOES: Record<string, string> = {
-  chargeCells: 'Bloombot holds more charge, so it can keep going longer before it rests.',
+  chargeCells: 'Bloombot holds more charge and can keep going longer before resting.',
   chargeEfficiency: 'Pulses and moves use less charge, so a full charge lasts longer.',
   sprint: 'Running uses less charge and goes a little faster.',
   pulseRadius: 'Each pulse brings back more ground at once.',
@@ -103,8 +103,8 @@ export function moveRows(sim: Sim): BloombotRow[] {
     const how = learned
       ? 'The fountain taught Bloombot this.'
       : left === 1
-        ? 'Bring the fountain what it asks for and it teaches this. The goal card at the top left lists what that is.'
-        : `The fountain teaches this once you've brought it what it asks for ${times[left] ?? `${left} more times`}.`;
+        ? 'The fountain teaches this once you bring everything on its list. The goal card at the top left shows what’s needed.'
+        : `The fountain teaches this once you've brought everything it asks for ${times[left] ?? `${left} more times`}.`;
     return { id: a, kind: 'move', name: m.name, does: m.does, state: learned ? 'have' : isNext ? 'next' : 'later', how, where: learned ? undefined : fountainSpot(sim), part: 'marks' };
   });
 }
@@ -114,14 +114,14 @@ function openHow(sim: Sim, p: ProjectDef | undefined, move = false): string {
   const r = sim.research;
   if (!p) return 'Research at the workbench beside the house opens it.';
   const name = `“${p.name}”`;
-  if (!r.on) return `The workbench beside the house can work out how to ${move ? 'do' : 'make'} this. It starts once you wake another robot out in the city.`;
-  if (r.running(p.id)) return `The workbench beside the house is working out ${name} now. ${move ? 'Bloombot learns it' : 'You can make this'} once it's done.`;
-  if (r.isOpen(p)) return `Go to the workbench beside the house and start ${name} in its Research tab. Then ${move ? 'Bloombot learns it' : 'you can make this'}.`;
+  if (!r.on) return `The workbench beside the house can work out how to ${move ? 'do' : 'make'} this, once you wake another robot out in the city.`;
+  if (r.running(p.id)) return `The workbench beside the house is working out ${name} now. ${move ? 'Bloombot learns the move' : 'You can make this'} once the work’s done.`;
+  if (r.isOpen(p)) return `Go to the workbench beside the house and start ${name} in the Research tab. Then ${move ? 'Bloombot learns the move' : 'you can make this'}.`;
   if ('project' in p.opens) {
     const before = r.project(p.opens.project);
     return `The workbench beside the house has to work out “${before?.name ?? p.opens.project}” first, then ${name}.`;
   }
-  return `Take a close look at ${r.findName(p.opens)} at the workbench beside the house. That opens ${name} in its Research tab.`;
+  return `Take a close look at ${r.findName(p.opens)} at the workbench beside the house. That opens ${name} in the Research tab.`;
 }
 
 /** E25 (#626): where each second level is used, while something there is still shut (a cell to stand on). */
@@ -181,7 +181,7 @@ export function bloombotUpgradeRows(sim: Sim): BloombotRow[] {
       ? 'As far as it goes.'
       : !isOpen
         ? openHow(sim, project)
-        : `Go to the workbench beside the house and make level ${level + 1} in its Upgrade tab. It takes ${costWords(u.levels[level].cost)}.`;
+        : `Go to the workbench beside the house and make level ${level + 1} in the Upgrade tab. You’ll need ${costWords(u.levels[level].cost)}.`;
     return {
       id: u.id,
       kind: 'upgrade',
@@ -211,7 +211,7 @@ export function parkRows(sim: Sim): BloombotRow[] {
     const have = g.step >= d.step;
     const isNext = d === next;
     const how = have
-      ? 'It grew as the park came back to life.'
+      ? 'Bloombot grew into this as the park came back to life.'
       : isNext
         ? `Keep bringing the park back to life around the fountain. This grows at ${d.tiles} on the goal card's Park count, and it's at ${Math.min(n, d.tiles)} now.`
         : `Keep bringing the park back to life. This grows at ${d.tiles} on the goal card's Park count.`;
@@ -236,8 +236,8 @@ export function knackRows(sim: Sim): BloombotRow[] {
       : !reach
         ? `${d.name}, a robot asleep in ${place}, teaches this when it wakes. Find the way into ${place} first.`
         : stirred
-          ? `${d.name} is stirring in ${place}. Bring it ${WAKE_GIFT} of anything and talk to it, and it wakes and teaches this.`
-          : `${d.name} is a robot asleep in ${place}. Pulse it to stir it, then bring it ${WAKE_GIFT} of anything to wake it. It teaches this as it wakes.`;
+          ? `${d.name} is stirring in ${place}. Bring ${WAKE_GIFT} of anything and say hello: ${d.name} wakes up and teaches this.`
+          : `${d.name} is a robot asleep in ${place}. Pulse beside ${d.name}, then bring ${WAKE_GIFT} of anything. ${d.name} wakes up and teaches this.`;
     const where = have || !reach ? undefined : { roofId: GROUND, x: d.x, z: d.z + 1, name: d.name };
     return { id: `knack-${k.keeper}`, kind: 'knack', name: k.name, does: k.does, state: have ? 'have' : reach ? 'next' : 'later', how, where, part: 'knacks' };
   });

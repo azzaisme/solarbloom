@@ -239,7 +239,7 @@ export class FarmExtras {
     if (this.fruitReady(m)) return undefined;
     if (this.fruitPhase(m) === 'young') return 'The tree is still growing';
     const rule = this.seasonRule(m);
-    return rule.ripens ? 'The fruit isn’t ripe yet' : rule.blossom ? 'It’s flowering: fruit comes in summer' : 'It’s resting until spring';
+    return rule.ripens ? 'The fruit isn’t ripe yet' : rule.blossom ? 'Flowering now: fruit comes in summer' : 'Resting until spring';
   }
 
   /** Picks the ripe fruit into the backpack (the store takes what doesn't fit); the tree starts the next day's fruit. */
@@ -262,7 +262,7 @@ export class FarmExtras {
   prune(m: MachineData): number {
     const st = this.st(m);
     if (!this.overgrown(m)) {
-      this.sim.bus.emit('action.failed', { reason: 'It doesn’t need pruning yet' });
+      this.sim.bus.emit('action.failed', { reason: 'No pruning needed yet' });
       return 0;
     }
     const inv = this.sim.inventory;

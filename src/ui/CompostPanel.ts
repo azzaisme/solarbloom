@@ -21,7 +21,7 @@ export function compostHtml(sim: Sim, m: MachineData): string {
   const fert = Math.floor(st.fertiliser ?? 0);
   const full = compost + fert >= COMPOST.outputCapacity;
   const state = full
-    ? 'Full: take what it has made and it carries on.'
+    ? 'Full: take out what’s ready and the bin carries on.'
     : feed >= COMPOST.perCompost
       ? 'Rotting down nicely.'
       : compost
@@ -51,15 +51,15 @@ export function digesterHtml(sim: Sim, m: MachineData): string {
   const mood = sim.compost.mood(m);
   const state =
     mood === 'running'
-      ? 'Running: it powers the machines joined to it.'
+      ? 'Running, and powering the machines joined to it.'
       : mood === 'idle'
         ? 'Fed and waiting: the machines joined to it have all the power they need right now.'
-        : 'Empty, so it has stopped. Feed it Greens to start it.';
+        : 'Empty and stopped. Feed in some Greens to start it up again.';
   const full = sim.compost.fuel(m) >= DIGESTER.capacity - 1e-9;
   const ok = !!sim.inventory.count('biomass') && !full;
   return (
     cardHead({ icon: icon('bolt', 'l'), title: 'Bio Digester', mood: state, tone: mood === 'running' ? 'leaf' : mood === 'idle' ? '' : 'clay', badge: 'sun', choose: 'Feed' }) +
-    `<div class="oc-content"><div class="oc-tile"><div class="pn-bar sun" aria-hidden="true"><i style="width:${Math.round(Math.min(1, sim.compost.fuel(m) / DIGESTER.capacity) * 100)}%"></i></div><p class="pn-note">${full ? 'It is full to the top.' : 'It turns Greens into power for the machines joined to it, day and night.'}</p></div>` +
-    `<div class="oc-row"><button class="pn-btn primary oc-mat-btn" data-act="feed" ${ok ? '' : 'disabled'}>${materialIcon('biomass', 24)}${full ? 'It is full' : 'Feed it Greens'}</button></div></div>`
+    `<div class="oc-content"><div class="oc-tile"><div class="pn-bar sun" aria-hidden="true"><i style="width:${Math.round(Math.min(1, sim.compost.fuel(m) / DIGESTER.capacity) * 100)}%"></i></div><p class="pn-note">${full ? 'Full to the top.' : 'Turns Greens into power for the machines joined to it, day and night.'}</p></div>` +
+    `<div class="oc-row"><button class="pn-btn primary oc-mat-btn" data-act="feed" ${ok ? '' : 'disabled'}>${materialIcon('biomass', 24)}${full ? 'Full up' : 'Feed it Greens'}</button></div></div>`
   );
 }

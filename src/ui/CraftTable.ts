@@ -424,7 +424,7 @@ export class CraftTable {
     if (dm) {
       const id = dm.dataset.decor!;
       if (dm.getAttribute('aria-disabled')) return this.say(sim.crafting.decorProblem(id) ?? '');
-      if (sim.crafting.makeDecor(id)) this.say(`Made the ${DECOR_OPTION[id]?.name ?? id}: it is in the build menu`);
+      if (sim.crafting.makeDecor(id)) this.say(`Made the ${DECOR_OPTION[id]?.name ?? id}: now in the build menu`);
       this.host.changed?.();
       return this.refresh();
     }
