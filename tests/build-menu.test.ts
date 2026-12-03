@@ -128,7 +128,10 @@ describe('E23.11: the build menu catalogue', () => {
       expect(menuPath(buildItem(sim, 'ground:test-stone-3')!)).toEqual({ kind: 'paths', group: 'paving' });
       expect(openAt(items, { inHand: 'ground:test-stone-3' })).toEqual({ kind: 'paths', group: 'paving', sel: 'ground:test-stone-3', focus: 'piece' });
       expect(openAt(items, { lastKind: 'paths', lastGroup: 'soil' })).toEqual({ kind: 'paths', group: 'soil', focus: 'kind' });
-      expect(levelItems(items, 'paths', 'soil').map((i) => i.tool)).toEqual([`ground:${DEFAULT_STYLE.soil}`]);
+      // #918: the farm soil styles, the start style first
+      const soil = levelItems(items, 'paths', 'soil').map((i) => i.tool);
+      expect(soil[0]).toBe(`ground:${DEFAULT_STYLE.soil}`);
+      expect([...soil].sort()).toEqual(stylesOfType('soil').map((s) => `ground:${s.id}`).sort());
     } finally {
       for (const s of added) GROUND_STYLES.splice(GROUND_STYLES.indexOf(s), 1);
     }
@@ -250,7 +253,9 @@ describe('the build menu\'s levels: a kind, then (Decorations) a group, then the
     expect(stepPiece(fresh, 'road', 1)?.tool).toBe(slabs); // wraps
     // #925: the slabs cost Stone and a new game has none: dimmed, but the d-pad still reaches them
     expect(fresh.find((i) => i.tool === slabs)!.affordable).toBe(false);
-    expect(stepPiece(fresh, `ground:${DEFAULT_STYLE.sand}`, 1)).toBeUndefined(); // nothing else of that type yet
+    // #917: golden sand is open from the start beside park gravel, and the two swap round
+    expect(stepPiece(fresh, `ground:${DEFAULT_STYLE.sand}`, 1)?.tool).toBe('ground:golden-sand');
+    expect(stepPiece(fresh, 'ground:golden-sand', 1)?.tool).toBe(`ground:${DEFAULT_STYLE.sand}`);
     unlockAll(sim);
     sim.state.salvage!.decorMade = DECOR_OPTIONS.filter((o) => !('cat' in o.unlock)).map((o) => o.id); // every decoration made
     const items = buildItems(sim);

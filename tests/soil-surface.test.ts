@@ -79,7 +79,7 @@ describe('#918: soil rows through the surface renderer', () => {
 
   it('the shader reads the tint’s size, and swaps a turned texture’s normal x and y', () => {
     expect(SURFACE_DIFFUSE_PS).not.toMatch(/\* vUv1\.y/);
-    expect(SURFACE_DIFFUSE_PS.match(/abs\(vUv1\.y\)/g)?.length).toBe(4);
+    expect(SURFACE_DIFFUSE_PS.match(/abs\(vUv1\.y\)/g)?.length).toBe(5); // #923's rings layout reads it too
     const swap = SURFACE_NORMAL_PS.indexOf('if (vUv1.y < 0.0) n.xy = n.yx;');
     expect(swap).toBeGreaterThan(0);
     // after every look's normal is blended, before it is turned into the world's frame
