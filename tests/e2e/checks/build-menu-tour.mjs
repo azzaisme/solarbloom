@@ -225,10 +225,17 @@ async function takeFirstOpen(t, kind) {
 }
 
 /**
- * Puts the piece in hand down with a click on the first free spot where it goes, trying at most 8 (a spot is used once
- * something stands or is laid there). Returns the spot, or undefined if it went down on none of them.
+ * Puts the piece in hand down with a click on the first free spot where it goes, trying at most 8 that are still bare
+ * (nothing standing or laid there: a machine put down earlier covers more than its own spot). Logs where each try
+ * aimed and any message it showed. Returns the spot, or undefined if it went down on none of them.
  */
 async function putDown(t) {
+  const bare = (spots) =>
+    t.run((spots) => spots.filter((s) => {
+      const tile = window.solarbloom.sim.grid.get('g', s.x, s.z);
+      return tile && !tile.occupantId && !tile.laid;
+    }), spots);
+  t.state.free = await bare(t.state.free);
   const busy = () =>
     t.run((b) => {
       const g = window.solarbloom;
@@ -242,12 +249,18 @@ async function putDown(t) {
     }, t.state.block);
   for (const spot of t.state.free.slice(0, 8)) {
     const before = await busy();
+    await t.run(() => {
+      const f = document.querySelector('#fail');
+      if (f) f.textContent = '';
+    });
     await placeAt(t, spot.x, spot.z);
     await drawn(t);
     if ((await busy()) > before) {
       t.state.free = t.state.free.filter((s) => s !== spot);
       return spot;
     }
+    const why = await t.run(() => ({ aim: window.solarbloom.buildAim().p?.tile, fail: document.querySelector('#fail')?.textContent ?? '' }));
+    t.log(`not at ${spot.x},${spot.z}: aimed at ${why.aim ? `${why.aim.x},${why.aim.z}` : 'nothing'}${why.fail ? `, "${why.fail}"` : ''}`);
   }
   return undefined;
 }
