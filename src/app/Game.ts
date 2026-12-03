@@ -2453,12 +2453,14 @@ export class Game {
   }
 
   /**
-   * Player feedback ("the controls on desktop seemed geared for mobile: I had to press Esc to click on menus"): by
-   * default the cursor stays free for the HUD and the mouse is captured only while the look button is held. The older
-   * click-to-capture look is the 'capture' setting (a save that switched mouse look off gets the free cursor too).
+   * Reddit feedback (Dec 2026, "if the player could freely rotate and raise and lower the angle of the camera"): by
+   * default the mouse turns and tilts the camera like any third-person game ('capture'), and it lets go on its own
+   * whenever a menu, panel or the build view needs the pointer, then takes the camera back when that closes. The
+   * 'hold' setting keeps the cursor free and turns the view only while the look button is held (a save that switched
+   * mouse look off gets that too).
    */
   private mouseMode(): 'hold' | 'capture' {
-    return this.settings.mouseMode === 'capture' && this.settings.mouseLook !== false ? 'capture' : 'hold';
+    return this.settings.mouseMode === 'hold' || this.settings.mouseLook === false ? 'hold' : 'capture';
   }
 
   /** May the mouse be captured now (bloombot's walking view with nothing open on top)? */
@@ -2508,9 +2510,40 @@ export class Game {
     this.bot?.wake();
   }
 
-  /** Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer. */
+  /** the mouse was let go for a menu (or Esc opened one): take the camera back when it closes */
+  private relockWanted = false;
+  private wasCaptured = false;
+
+  /** Takes the mouse back after a menu. Unlike lockMouse, a refusal here (no recent click or key) is not remembered. */
+  private relockMouse() {
+    const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
+    if (this.lockRefused || !c.requestPointerLock) return;
+    try {
+      const r = c.requestPointerLock() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => {});
+    } catch {
+      /* the next click on the world captures it instead */
+    }
+  }
+
+  /**
+   * Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer, and in
+   * 'capture' mode takes it back once that has closed.
+   */
   private updateMouseCapture() {
-    if (this.mouseCaptured() && !this.mayCapture()) document.exitPointerLock?.();
+    const blocked = !this.mayCapture();
+    if (this.mouseCaptured() && blocked) document.exitPointerLock?.();
+    const captured = this.mouseCaptured();
+    if (this.mouseMode() !== 'capture') this.relockWanted = false;
+    // let go this frame because something opened (by us, or Esc that opened the menu)
+    else if (this.wasCaptured && !captured && blocked) this.relockWanted = true;
+    // Esc on its own (nothing opened): the player wants the pointer, so leave it free
+    else if (this.wasCaptured && !captured) this.relockWanted = false;
+    else if (this.relockWanted && !blocked && !captured) {
+      this.relockWanted = false;
+      this.relockMouse();
+    }
+    this.wasCaptured = captured;
     this.hud.root.classList.toggle('mouse-look', this.mouseCaptured());
     // building: the camera lifts to the top-down build view, at the distance of the zoom step in use
     const view = this.buildView();
@@ -2525,7 +2558,7 @@ export class Game {
     if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world to turn the camera with the mouse<small>The mouse pointer hides while you look around. Press Esc to bring it back, ready for the menus.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }

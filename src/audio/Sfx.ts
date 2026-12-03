@@ -16,6 +16,16 @@ export type { V3 };
  */
 const PENTA = [0, 2, 4, 7, 9];
 
+/**
+ * Reddit feedback (Dec 2026): "at the default volume settings, the sound effects felt a little quiet compared to the
+ * music". Sounds placed in the world (at()) keep their mix; the ones that play without a place (menu clicks, coins,
+ * builds, the big moments) are lifted by these dB so each lands level with the music (about -31 dB median, -27 dB at
+ * its louder passages, measured after the bus trims). Measured short-term levels before the lift: click -42 dB peak,
+ * error -30 peak, coin -34.5, build -33.7, power -33.1, a tool's sound (pry, prune, salvage) -44 to -59, area open -29.8, bloom pulse -28;
+ * a chain's end (-27.5) and a landmark (-25.5) already sat level and are left alone.
+ */
+export const UNPLACED_LIFT_DB = { click: 14, error: 3, coin: 7, build: 6, powerUp: 6, stage: 14, areaOpen: 3, bloomPulse: 1 } as const;
+
 /** How many grown trees near the listener may host bird calls. */
 export const BIRD_VOICES = 6;
 
@@ -53,6 +63,20 @@ export class Sfx {
   private noiseBuf?: AudioBuffer;
   /** Where the effect being played happens (set by at()); undefined: centred. */
   private pos?: V3;
+  /** the gain the event being played gets (UNPLACED_LIFT_DB, only while it has no place) */
+  private lift = 1;
+
+  /** Runs one event's voices, lifted by `db` when the event has no place in the world. */
+  private unplaced(db: number, play: () => void) {
+    if (this.pos) return play();
+    const prev = this.lift;
+    this.lift = Math.pow(10, db / 20);
+    try {
+      play();
+    } finally {
+      this.lift = prev;
+    }
+  }
 
   get ctx() {
     return this.director.ctx;
@@ -199,7 +223,7 @@ export class Sfx {
     const osc = new OscillatorNode(ctx, { type: o.type ?? 'sine', frequency: freq });
     if (o.glide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.glide), t0 + dur);
     const g = new GainNode(ctx, { gain: 0.0001 });
-    const v = o.vol ?? 0.15;
+    const v = (o.vol ?? 0.15) * this.lift;
     const atk = o.attack ?? 0.006;
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(v, t0 + atk);
@@ -244,7 +268,7 @@ export class Sfx {
     const g = new GainNode(ctx, { gain: 0.0001 });
     const atk = o.attack ?? 0.01;
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(vol, t0 + atk);
+    g.gain.exponentialRampToValueAtTime(vol * this.lift, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(f).connect(g).connect(out);
     src.start(t0, Math.random() * 1.5, dur + 0.05);
@@ -262,7 +286,7 @@ export class Sfx {
     if (!ids.length) return false;
     const i = pickVariant(ids.length, this.lastVar[base] ?? -1);
     const spread = o.spread ?? 0.06;
-    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: 30, delay: o.delay });
+    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: 30, delay: o.delay });
     if (ok) this.lastVar[base] = i;
     return ok;
   }
@@ -342,18 +366,22 @@ export class Sfx {
 
   /** Place a machine: a wooden knock, a little latch, and a settling chord (no square-wave beeps). */
   build() {
-    if (!this.admit('build', 'build', 0.08)) return;
-    this.tone('build', 150, 0.22, { vol: 0.22, glide: 0.6, cutoff: 700 });
-    this.hiss('build', 0.06, 0.08, 1800, 1200, { attack: 0.002, q: 2, delay: 0.1 });
-    this.tone('build', this.note(4), 0.5, { vol: 0.08, mallet: true, delay: 0.16 });
-    this.tone('build', this.note(7), 0.6, { vol: 0.06, mallet: true, delay: 0.24 });
+    this.unplaced(UNPLACED_LIFT_DB.build, () => {
+      if (!this.admit('build', 'build', 0.08)) return;
+      this.tone('build', 150, 0.22, { vol: 0.22, glide: 0.6, cutoff: 700 });
+      this.hiss('build', 0.06, 0.08, 1800, 1200, { attack: 0.002, q: 2, delay: 0.1 });
+      this.tone('build', this.note(4), 0.5, { vol: 0.08, mallet: true, delay: 0.16 });
+      this.tone('build', this.note(7), 0.6, { vol: 0.06, mallet: true, delay: 0.24 });
+    });
   }
 
   /** A machine wakes: a soft rising hum into a bright note. */
   powerUp() {
-    if (!this.admit('build', 'power', 0.3)) return;
-    this.tone('build', 220, 0.5, { glide: 2, vol: 0.06, attack: 0.15, type: 'triangle', cutoff: 1400 });
-    this.tone('build', this.note(7), 0.7, { vol: 0.08, mallet: true, delay: 0.32 });
+    this.unplaced(UNPLACED_LIFT_DB.powerUp, () => {
+      if (!this.admit('build', 'power', 0.3)) return;
+      this.tone('build', 220, 0.5, { glide: 2, vol: 0.06, attack: 0.15, type: 'triangle', cutoff: 1400 });
+      this.tone('build', this.note(7), 0.7, { vol: 0.08, mallet: true, delay: 0.32 });
+    });
   }
 
   /** Spend / upgrade / deliver: a clear, ascending two-note confirmation. Repeats soften into a quiet patter. */
@@ -364,40 +392,50 @@ export class Sfx {
     this.coinAt = now;
     if (!this.admit('economy')) return;
     const v = quick ? 0.05 : 0.09;
-    this.tone('economy', this.note(7), 0.35, { vol: v, mallet: true });
-    this.tone('economy', this.note(9), 0.5, { vol: v, mallet: true, delay: 0.07 });
+    this.unplaced(UNPLACED_LIFT_DB.coin, () => {
+      this.tone('economy', this.note(7), 0.35, { vol: v, mallet: true });
+      this.tone('economy', this.note(9), 0.5, { vol: v, mallet: true, delay: 0.07 });
+    });
   }
 
   // ───────────────────────── interface ─────────────────────────
 
   error() {
-    if (!this.admit('ui', 'error', 0.25)) return;
-    this.tone('ui', 247, 0.18, { vol: 0.12, mallet: true });
-    this.tone('ui', 196, 0.26, { vol: 0.1, mallet: true, delay: 0.09 });
+    this.unplaced(UNPLACED_LIFT_DB.error, () => {
+      if (!this.admit('ui', 'error', 0.25)) return;
+      this.tone('ui', 247, 0.18, { vol: 0.12, mallet: true });
+      this.tone('ui', 196, 0.26, { vol: 0.1, mallet: true, delay: 0.09 });
+    });
   }
 
   click() {
-    if (!this.admit('ui', 'click', 0.035)) return;
-    this.tone('ui', 1047, 0.06, { vol: 0.08, mallet: true, cutoff: 3000 });
+    this.unplaced(UNPLACED_LIFT_DB.click, () => {
+      if (!this.admit('ui', 'click', 0.035)) return;
+      this.tone('ui', 1047, 0.06, { vol: 0.08, mallet: true, cutoff: 3000 });
+    });
   }
 
   // ───────────────────────── milestones ─────────────────────────
 
   /** A goal done (the waymark's Bloom Pulse): a soft swell and a rising chord with a little shimmer. */
   bloomPulse() {
-    if (!this.admit('event', 'bloomPulse', 1)) return;
-    this.hiss('event', 1.2, 0.035, 600, 2400, { attack: 0.4 });
-    [0, 2, 4, 7].forEach((st, i) => this.tone('event', this.note(st), 1.2 - i * 0.1, { vol: 0.09, mallet: true, delay: 0.1 + i * 0.08 }));
-    this.tone('event', this.note(9) * 2, 1.2, { vol: 0.025, delay: 0.45, cutoff: 3500 });
-    this.director.duck(-1.5, 1.5);
+    this.unplaced(UNPLACED_LIFT_DB.bloomPulse, () => {
+      if (!this.admit('event', 'bloomPulse', 1)) return;
+      this.hiss('event', 1.2, 0.035, 600, 2400, { attack: 0.4 });
+      [0, 2, 4, 7].forEach((st, i) => this.tone('event', this.note(st), 1.2 - i * 0.1, { vol: 0.09, mallet: true, delay: 0.1 + i * 0.08 }));
+      this.tone('event', this.note(9) * 2, 1.2, { vol: 0.025, delay: 0.45, cutoff: 3500 });
+      this.director.duck(-1.5, 1.5);
+    });
   }
 
   /** A new area opens: a lighter, airy cue (not the landmark's). */
   areaOpen() {
-    if (!this.admit('event', 'areaOpen', 2)) return;
-    this.hiss('event', 1.8, 0.035, 400, 1800, { attack: 0.7 });
-    [0, 4, 7].forEach((st, i) => this.tone('event', this.note(st, 294), 1.6, { vol: 0.08, mallet: true, delay: 0.3 + i * 0.16 }));
-    this.director.duck(-1.5, 2);
+    this.unplaced(UNPLACED_LIFT_DB.areaOpen, () => {
+      if (!this.admit('event', 'areaOpen', 2)) return;
+      this.hiss('event', 1.8, 0.035, 400, 1800, { attack: 0.7 });
+      [0, 4, 7].forEach((st, i) => this.tone('event', this.note(st, 294), 1.6, { vol: 0.08, mallet: true, delay: 0.3 + i * 0.16 }));
+      this.director.duck(-1.5, 2);
+    });
   }
 
   /**
@@ -471,28 +509,30 @@ export class Sfx {
 
   /** One sound per stage of a living transition, rate-limited per stage (a big chain is a texture, not a wall). */
   stage(kind: 'crack' | 'grind' | 'creak' | 'thud' | 'sprout' | 'rustle' | 'hum') {
-    const gap = kind === 'hum' ? 1.2 : kind === 'crack' ? 0.08 : 0.18;
-    if (!this.admit('stage', `stage:${kind}`, gap)) return;
-    switch (kind) {
-      case 'crack':
-        return this.hiss('stage', 0.07, 0.09, 2400, 1600, { attack: 0.002, q: 1.4 });
-      case 'grind':
-        return this.hiss('stage', 0.3, 0.06, 300, 200, { attack: 0.03, q: 0.6 });
-      case 'creak':
-        return this.tone('stage', 130 + Math.random() * 40, 0.34, { vol: 0.04, type: 'triangle', glide: 1.4, attack: 0.08, cutoff: 600 });
-      case 'thud':
-        if (!this.sample(SAMPLES.soil, 'stage', 0.35)) this.tone('stage', 95, 0.18, { vol: 0.12, glide: 0.55, cutoff: 400 });
-        return;
-      case 'sprout':
-        return this.tone('stage', 700 + Math.random() * 160, 0.12, { vol: 0.045, glide: 1.4, cutoff: 1800 });
-      case 'rustle':
-        if (!this.sample(SAMPLES.leaf, 'stage', 0.25)) this.hiss('stage', 0.34, 0.03, 1700, 2400, { attack: 0.05 });
-        return;
-      case 'hum':
-        // the Cultivator: a low, soft, proximity-bound hum (it is placed in 3D by at())
-        this.tone('stage', 110, 1, { vol: 0.03, attack: 0.25, cutoff: 300 });
-        return this.tone('stage', 330, 0.6, { vol: 0.01, attack: 0.15, glide: 1.05, delay: 0.1, cutoff: 700 });
-    }
+    this.unplaced(UNPLACED_LIFT_DB.stage, () => {
+      const gap = kind === 'hum' ? 1.2 : kind === 'crack' ? 0.08 : 0.18;
+      if (!this.admit('stage', `stage:${kind}`, gap)) return;
+      switch (kind) {
+        case 'crack':
+          return this.hiss('stage', 0.07, 0.09, 2400, 1600, { attack: 0.002, q: 1.4 });
+        case 'grind':
+          return this.hiss('stage', 0.3, 0.06, 300, 200, { attack: 0.03, q: 0.6 });
+        case 'creak':
+          return this.tone('stage', 130 + Math.random() * 40, 0.34, { vol: 0.04, type: 'triangle', glide: 1.4, attack: 0.08, cutoff: 600 });
+        case 'thud':
+          if (!this.sample(SAMPLES.soil, 'stage', 0.35)) this.tone('stage', 95, 0.18, { vol: 0.12, glide: 0.55, cutoff: 400 });
+          return;
+        case 'sprout':
+          return this.tone('stage', 700 + Math.random() * 160, 0.12, { vol: 0.045, glide: 1.4, cutoff: 1800 });
+        case 'rustle':
+          if (!this.sample(SAMPLES.leaf, 'stage', 0.25)) this.hiss('stage', 0.34, 0.03, 1700, 2400, { attack: 0.05 });
+          return;
+        case 'hum':
+          // the Cultivator: a low, soft, proximity-bound hum (it is placed in 3D by at())
+          this.tone('stage', 110, 1, { vol: 0.03, attack: 0.25, cutoff: 300 });
+          return this.tone('stage', 330, 0.6, { vol: 0.01, attack: 0.15, glide: 1.05, delay: 0.1, cutoff: 700 });
+      }
+    });
   }
 
   // ───────────────────────── footsteps ─────────────────────────
