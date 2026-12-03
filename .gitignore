@@ -19,3 +19,6 @@ tests/e2e/tmp-*
 
 # klad bundles: the render cache
 *.klad/.cache/
+dist-*/
+# e2e runs write their shots and results here on every run (tests/e2e/run.mjs)
+docs/review/e2e/

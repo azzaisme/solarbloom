@@ -3,17 +3,15 @@
 //   npx vite build && GPU=1 node tests/e2e/bot-green-shots.mjs [before|after]
 // Mid-pulse on dead ground and on restored grass, by day, at night and in fog; Bloombot close up (visor eyes and trim
 // glow); and the build hologram it projects. Fails on any page error or when a pulse doesn't fire.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
 import { QUIET_CSS, startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = `docs/review/bot-green/${process.argv[2] ?? 'after'}`;
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4213, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 const fail = (why) => {
   failed = true;
