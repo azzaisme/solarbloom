@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { GameState, TileData } from '../src/core/types';
-import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, KEEPER_UNLOCK_STEPS, type GroundStyle } from '../src/data/ground';
+import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, groundTextures, KEEPER_UNLOCK_STEPS, variantAt, type GroundStyle } from '../src/data/ground';
+import { buildItem, buildItems } from '../src/ui/BuildCatalog';
+import { THUMB_FILES } from '../src/ui/GroundThumbs';
 import { FRIENDSHIP } from '../src/data/keepers';
 import { AREA_TYPES } from '../src/data/city';
 import { KEEPERS, REGIONS } from '../src/data/oldcity';
@@ -22,10 +24,6 @@ const SOIL = DEFAULT_STYLE.soil;
 function park() {
   const sim = new Sim(createInitialState(7));
   sim.areas.clear(PARK, true);
-  // #925: paving and gravel cost Stone, farm soil Compost (1 for every 4 squares)
-  sim.inventory.add('stone', 40);
-  sim.inventory.add('sand', 40);
-  sim.inventory.add('compost', 40);
   const lawn = sim.areas.tiles(PARK).filter((t) => !sim.paths.layProblem(SLABS, GROUND, t.x, t.z));
   return { sim, lawn };
 }
@@ -44,7 +42,7 @@ const cobbles: GroundStyle = { id: 'test-cobbles', type: 'paving', name: 'Test c
 
 /** Ground Bloombot lays in build mode (gameplay/LaidPaths): each type in its styles, and roads. */
 describe('laid ground', () => {
-  it('each type turns open ground into its own feature and carries its style; a road is a road; #925: what they cost', () => {
+  it('each type turns open ground into its own feature and carries its style; a road is a road; all free today', () => {
     const { sim, lawn } = park();
     expect(lawn.length).toBeGreaterThan(10);
     const [a, b, c, d] = lawn;
@@ -60,9 +58,7 @@ describe('laid ground', () => {
     expect([sim.paths.kindAt(a.x, a.z), sim.paths.kindAt(b.x, b.z)]).toEqual(['paving', 'road']);
     expect([sim.paths.styleAt(a.x, a.z), sim.paths.styleAt(b.x, b.z), sim.paths.styleAt(c.x, c.z)]).toEqual([SLABS, undefined, GRAVEL]);
     expect([sim.paths.count(), sim.paths.count('road'), sim.paths.count('soil')]).toEqual([4, 1, 1]);
-    // slabs and gravel share one Stone total (2 squares: 1 Stone); soil took 1 Compost; the road nothing
-    expect(['stone', 'sand', 'compost'].map((m) => sim.inventory.count(m as 'stone'))).toEqual([39, 40, 39]);
-    expect(Object.keys(sim.state.salvage!.pack).sort()).toEqual(Object.keys(JSON.parse(pack)).sort());
+    expect(JSON.stringify(sim.state.salvage!.pack)).toBe(pack);
   });
 
   it('laying another style or a road over a laid path swaps it; the same style again is refused', () => {
@@ -242,9 +238,7 @@ describe('old saves', () => {
     const seen: string[] = [];
     back.paths.cost = {
       short: (st, _x, _z, replacing) => (stock + (replacing ? 1 : 0) < 1 ? `Not enough for ${st.id}` : undefined),
-      pay: () => {
-        stock--;
-      },
+      pay: () => stock--,
       refund: (st, x, z) => {
         stock++;
         seen.push(`${st.id} ${x},${z}`);
@@ -390,9 +384,7 @@ describe('style unlocks and the laying cost hook', () => {
     let short: string | undefined;
     const hook: LaidCost = {
       short: (s) => short && `${short} ${s.id}`,
-      pay: (s, x, z) => {
-        log.push(`pay ${s.id} ${x},${z}`);
-      },
+      pay: (s, x, z) => log.push(`pay ${s.id} ${x},${z}`),
       refund: (s, x, z) => log.push(`refund ${s.id} ${x},${z}`),
     };
     sim.paths.cost = hook;
@@ -419,9 +411,7 @@ describe('style unlocks and the laying cost hook', () => {
         // charges 1 of the style's item a square; what laying over gives back first counts toward it
         sim.paths.cost = {
           short: (st, _x, _z, replacing) => (stock + (replacing?.cost?.item === st.cost?.item ? 1 : 0) < 1 ? 'Not enough Stone' : undefined),
-          pay: () => {
-            stock--;
-          },
+          pay: () => stock--,
           refund: () => stock++,
         };
         expect(sim.paths.lay(slate.id, GROUND, a.x, a.z)).toBe(true);
@@ -489,6 +479,19 @@ describe('row direction and soil going', () => {
 
 /** #915: the catalogue's unlocks must point at real places and Keepers (50 Keeper-step entries depend on it). */
 describe('the catalogue’s unlocks', () => {
+  it('each Keeper level opens at most one style: every level is a reward of its own', () => {
+    const seen = new Map<string, string>();
+    const twice: string[] = [];
+    for (const s of GROUND_STYLES) {
+      if (!('keeper' in s.unlock)) continue;
+      const key = `${s.unlock.keeper} ${s.unlock.step}`;
+      const first = seen.get(key);
+      if (first) twice.push(`${key}: ${first} and ${s.id}`);
+      else seen.set(key, s.id);
+    }
+    expect(twice).toEqual([]);
+  });
+
   it('every restore names a real region or area type, every keeper a real region with a step, every house a level', () => {
     const regions = new Set<string>(REGIONS.map((r) => r.id));
     const types = new Set<string>(Object.keys(AREA_TYPES));
@@ -505,11 +508,17 @@ describe('the catalogue’s unlocks', () => {
   });
 });
 
+/** #915: the build menu's thumbnails take a style's first look; nothing else of its folder may ship with them. */
+describe('ground thumbnails', () => {
+  it('bundle only look files, never a klad height map or a normal map', () => {
+    expect(THUMB_FILES.filter((f) => /(height|normal)\.png$/.test(f))).toEqual([]);
+    expect(THUMB_FILES.every((f) => /^[^/]+\/\d+\.png$/.test(f)), THUMB_FILES.join(', ')).toBe(true);
+  });
+});
+
 /** #915: the owner wants a big catalogue, so a new style must need nothing but its entry. */
 describe('a new style from data alone', () => {
-  it('one catalogue entry is enough to lay it, drag it, save it, load it, list it and lift it', async () => {
-    const { buildItem, buildItems } = await import('../src/ui/BuildCatalog');
-    const { variantAt, groundTextures } = await import('../src/data/ground');
+  it('one catalogue entry is enough to lay it, drag it, save it, load it, list it and lift it', () => {
     const shells: GroundStyle = { id: 'test-shell-sand', type: 'sand', name: 'Shell sand', group: 'Beach', textures: groundTextures('test-shell-sand', 5), scale: 3, edge: 'soft', mapColour: '#e8dcc0', unlock: { start: true } };
     withStyle(shells, () => {
       const { sim, lawn } = park();
@@ -526,6 +535,5 @@ describe('a new style from data alone', () => {
       for (const t of run) expect(back.paths.lift(t.x, t.z)).toBe(true);
       expect(back.state.laid).toBeUndefined();
     });
-    // the build catalogue is imported inside the test, which alone can take over 5 s on a busy machine
-  }, 30_000);
+  });
 });
