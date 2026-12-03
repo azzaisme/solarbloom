@@ -5,16 +5,14 @@
 //
 //   node tests/e2e/look3-shots.mjs [outDir]          (default docs/review/look3)
 //   DIST=some/dist PORT=4310 node tests/e2e/look3-shots.mjs out   (serve another build)
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/look3';
 const port = Number(process.env.PORT ?? 4198);
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port, strictPort: true }, build: process.env.DIST ? { outDir: process.env.DIST } : undefined, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const only = process.env.ONLY ? process.env.ONLY.split(',') : undefined;
 const want = (n) => !only || only.some((o) => n.startsWith(o));

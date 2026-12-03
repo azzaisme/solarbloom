@@ -202,7 +202,7 @@ describe('#875: the house’s built-in furniture can be moved', () => {
     expect(backAgainstWall(furnitureAt(stove, 11, 5, 1), 12, 4), 'turned once: its back to the east wall').toBe(true);
     const tiles = (furniture: HouseFurniture[]) => {
       const got: string[] = [];
-      drawRoom({ add: () => undefined, tex: (n, hex) => n === 'tiles' && got.push(hex) }, { origin: [0, 0, 0], room: 12, wall: HOUSE_INSIDE.wall, level: 4, door: houseDoorInside(4), furniture, walls: houseWalls(4), rooms: houseRooms(4), keepsakes: 0, variant: () => 0 });
+      drawRoom({ add: () => undefined, tex: (n, hex) => n === 'tiles' && got.push(hex) }, { origin: [0, 0, 0], room: 12, wall: HOUSE_INSIDE.wall, level: 4, door: houseDoorInside(4), furniture, walls: houseWalls(4), rooms: houseRooms(4), keepsakes: 0 });
       return got;
     };
     expect(tiles(houseFurniture(4))).toEqual([H.tileWhite, H.tileWhite]);

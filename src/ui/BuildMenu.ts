@@ -28,33 +28,41 @@ import { materialIcon } from './MaterialIcons';
 
 /** E23.11: how long after a mouse click takes a piece the world ignores the mouse (the rest of a double click). */
 const SWALLOW_MS = 450;
+/** How long the level stepped away from takes to slide out (the CSS animation's length, plus a frame). */
+const STEP_OUT_MS = 240;
 
 /** Which level of the menu a button belongs to. */
 type Level = 'kind' | 'group' | 'piece';
 
 /**
- * The build menu, in levels that come in from the left of the screen (the owner's design, 29 Nov 2026, after the
- * category-then-item build bars of cozy life sims; the idea only). The first column lists the kinds of thing there
- * are (Power, Water, Garden, Ground, Machines, Storage, Decorations). Choosing one slides its pieces in to the right
- * of it; Decorations slides in its groups first (All, Furniture, Plants, Lights, Rugs, Outdoors), and Ground its types
- * (#915: Paving, Sand and gravel, Farm soil, Grass), then the pieces of the one chosen. The pieces' column ends with the one in focus: its line, its recipe as have-of-need, and while it
- * is locked, who to wake for it.
+ * The build menu: one panel at the left of the screen, stepped through a level at a time (the owner's design,
+ * 29 Nov and 1 Dec 2026, after the category-then-item build menus of cozy life sims; the idea only). The first level
+ * lists the kinds of thing there are (Power, Water, Garden, Ground, Machines, Storage, Decorations). Choosing one
+ * replaces the panel with its pieces, sliding in from the right as the kinds slide out to the left; Decorations steps
+ * to its groups first (All, Furniture, Plants, Lights, Rugs, Walls, Outdoors), and Ground to its types (#915: Paving,
+ * Sand and gravel, Farm soil, Grass), then to the pieces of the one chosen. The pieces' panel ends with the one in
+ * focus: its line, its recipe as have-of-need, and while it is locked, who to wake for it. Each level past the first
+ * has a button at its top naming the level it goes back to.
  *
- * Moving onto a kind or a group (the d-pad, the arrow keys, the mouse) opens it beside; A, Enter or a click goes into
- * it. A piece taken (A, Enter, a click) goes into Bloombot's hands and the menu shuts; the next time it opens, it opens
- * on that piece. B or Esc steps back a level, and from the first column shuts the menu. LB / RB (Q / E) step through
- * the kinds. A piece a gift has just brought is marked New until it is first placed, and the menu opens on it once.
+ * A, Enter or a click steps into a kind or a group. A piece taken (A, Enter, a click) goes into Bloombot's hands and
+ * the whole menu goes away, straight to placing it; the next time it opens, it opens on that piece. B or Esc steps
+ * back a level (the panels slide the other way), and from the kinds shuts the menu. LB / RB (Q / E) step through the
+ * kinds. A piece a gift has just brought is marked New until it is first placed, and the menu opens on it once.
  */
 export class BuildMenu extends HudPart {
   private el!: HTMLElement;
+  /** the kinds' panel (its list is `kinds`) */
+  private kindsCol!: HTMLElement;
   private kinds!: HTMLElement;
   private groups!: HTMLElement;
   private pieces!: HTMLElement;
   private live!: HTMLElement;
   private items: BuildItem[] = [];
-  /** the kind open beside the first column (none until one is chosen) */
+  /** the level in view: the kinds, Decorations' groups, or a list of pieces */
+  private level: Level = 'kind';
+  /** the kind chosen (or, on the kinds' level, the one in focus) */
   private kind?: BuildTabId;
-  /** the group open beside it (Decorations' group, or Ground's type) */
+  /** the group chosen (or in focus): Decorations' group, or Ground's type */
   private group?: MenuGroup;
   /** the piece in focus (its detail is shown) */
   private sel?: Tool;
@@ -74,20 +82,20 @@ export class BuildMenu extends HudPart {
     el.innerHTML =
       `<div class="bm-veil" data-back></div>` +
       `<div class="bm-stack">` +
-      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span>Build</h2><div class="bm-list" id="bmKinds"></div>` +
-      `<footer class="bm-keys"><span class="bm-key"><span class="bm-g" data-g="take"></span>Choose</span><span class="bm-key"><span class="bm-g" data-g="back"></span>Back</span></footer></section>` +
-      `<section class="bm-col bm-groups" id="bmGroups" hidden></section>` +
+      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span>Build</h2><div class="bm-list" id="bmKinds"></div>${KEYS}</section>` +
+      `<section class="bm-col bm-groups" id="bmGroups" aria-label="Kinds of decoration" hidden></section>` +
       `<section class="bm-col bm-pieces" id="bmPieces" hidden></section>` +
       `</div>` +
       `<p class="bm-live" role="status" aria-live="polite"></p>`;
     this.root.appendChild(el);
     this.el = el;
+    this.kindsCol = $(el, '.bm-kinds');
     this.kinds = $(el, '#bmKinds');
     this.groups = $(el, '#bmGroups');
     this.pieces = $(el, '#bmPieces');
     this.live = $(el, '.bm-live');
     el.addEventListener('click', (e) => this.click(e));
-    // moving onto a kind or a group opens it beside; onto a piece shows it
+    // moving onto a kind or a group marks it; onto a piece shows it
     el.addEventListener('focusin', (e) => this.hover(e.target as HTMLElement));
     // (a pointer that really moves: tiles redrawn under a still pointer don't steal the keyboard's or the pad's choice)
     el.addEventListener('pointermove', (e) => {
@@ -132,14 +140,17 @@ export class BuildMenu extends HudPart {
     this.el.hidden = false;
     this.el.classList.add('open');
     document.body.classList.add('build-menu-open');
-    this.groups.hidden = this.pieces.hidden = true; // the levels beside the kinds slide in as it opens
     this.say('');
     this.show(at.kind, at.group, at.sel as Tool | undefined, true);
-    this.focus(at.focus);
+    this.level = at.focus === 'piece' ? 'piece' : 'kind';
+    this.settle();
+    this.enter(this.col(this.level), 'open'); // the panel comes in from the left as the menu opens
+    this.focus(this.level);
   }
 
   close() {
     if (!this.isOpen) return;
+    this.settle();
     this.el.hidden = true;
     this.el.classList.remove('open');
     document.body.classList.remove('build-menu-open');
@@ -147,21 +158,35 @@ export class BuildMenu extends HudPart {
     if (a && this.el.contains(a)) a.blur(); // a shut menu keeps no focus: A and Space go back to the game
   }
 
-  /** B / Esc: back a level (pieces to the group or kind they came from, groups to the kinds), then shut. */
+  /** B / Esc: back a level (pieces to the groups or kinds they came from, groups to the kinds), then shut. */
   back() {
-    const lv = this.levelOf(document.activeElement as HTMLElement | null);
-    if (lv === 'piece') return this.focus(hasGroups(this.kind) ? 'group' : 'kind');
-    if (lv === 'group') return this.focus('kind');
+    if (this.level === 'piece') return this.step(hasGroups(this.kind) ? 'group' : 'kind', -1);
+    if (this.level === 'group') return this.step('kind', -1);
     this.close();
   }
 
-  /** LB / RB, Q / E: the kind above or below, opened beside, with the focus on it. */
+  /** The level in view (the kinds, Decorations' groups, or pieces). */
+  get at(): Level {
+    return this.level;
+  }
+
+  /**
+   * LB / RB, Q / E: the kind above or below. On the kinds' level the focus moves to it; past it, the panel changes to
+   * that kind's next level, sliding the way the kinds go.
+   */
   tab(dir: number) {
     const kinds = buildTabs(this.items);
     if (!kinds.length) return;
     const i = Math.max(0, kinds.findIndex((k) => k.id === this.kind));
-    this.show(kinds[(i + dir + kinds.length) % kinds.length].id);
-    this.focus('kind');
+    const next = kinds[(i + dir + kinds.length) % kinds.length].id;
+    // (a group only carries over within its own kind: Decorations' groups and Ground's types are different lists)
+    const group = next === this.kind ? this.group : undefined;
+    if (this.level === 'kind') {
+      this.show(next, group);
+      return this.focus('kind');
+    }
+    this.show(next, group);
+    this.step(hasGroups(next) ? 'group' : 'piece', dir > 0 ? 1 : -1, true);
   }
 
   setKeys(style: GlyphStyle | undefined, b?: Bindings) {
@@ -197,29 +222,82 @@ export class BuildMenu extends HudPart {
 
   // ───────── the levels ─────────
 
-  /** Opens a kind (and for Decorations or Ground a group) beside the first column, with a piece in focus if given. */
+  /**
+   * Chooses a kind (and for Decorations or Ground a group: Decorations' All, Ground's first type, if none), with a
+   * piece in focus if given, and draws them.
+   */
   private show(kind: BuildTabId | undefined, group?: MenuGroup, sel?: Tool, full = false) {
     const kindMoved = kind !== this.kind;
-    const slid = kindMoved || group !== this.group;
+    this.group = kind && hasGroups(kind) ? (group ?? kindGroups(this.items, kind)[0]?.id) : undefined;
+    const changed = kindMoved || full || this.group !== this.shownGroup;
     this.kind = kind;
-    this.group = hasGroups(kind) ? group : undefined;
-    const list = this.kind && (!hasGroups(this.kind) || this.group) ? levelItems(this.items, this.kind, this.group) : [];
+    this.shownGroup = this.group;
+    const list = this.kind ? levelItems(this.items, this.kind, this.group) : [];
     this.sel = sel && list.some((i) => i.tool === sel) ? sel : (list.find((i) => !i.locked) ?? list[0])?.tool;
     // a list the focus may be in is never redrawn under it: only its open row moves
     if (full) this.renderKinds();
     else markOpen(this.kinds, 'kind', this.kind);
-    if (full || kindMoved) this.renderGroups(slid);
+    if (full || kindMoved) this.renderGroups();
     else markOpen(this.groups, 'group', this.group);
-    if (full || slid) this.renderPieces(slid);
+    if (changed) this.renderPieces();
     this.renderGlyphs();
   }
 
-  private levelOf(el: HTMLElement | null): Level | undefined {
-    if (!el || !this.el.contains(el)) return undefined;
-    if (el.closest('[data-kind]')) return 'kind';
-    if (el.closest('[data-group]')) return 'group';
-    if (el.closest('[data-tool]')) return 'piece';
-    return undefined;
+  /** the group the pieces' panel was last drawn for */
+  private shownGroup?: MenuGroup;
+
+  private col(lv: Level): HTMLElement {
+    return lv === 'kind' ? this.kindsCol : lv === 'group' ? this.groups : this.pieces;
+  }
+
+  /**
+   * Steps to another level: the panel in view slides out (forward: to the left; back: to the right) as the new one
+   * slides in from the other side, and the focus goes to the new level's open button.
+   */
+  private step(to: Level, dir: 1 | -1, force = false) {
+    const from = this.level;
+    if (from === to && !force) return this.focus(to);
+    this.settle();
+    this.level = to;
+    const out = this.col(from);
+    const into = this.col(to);
+    for (const lv of LEVELS) this.col(lv).hidden = lv !== to;
+    if (out !== into && !this.stillMotion()) {
+      out.hidden = false;
+      out.classList.add(dir > 0 ? 'out-fwd' : 'out-back');
+      out.inert = true;
+      this.leaving = out;
+      this.leaveTimer = window.setTimeout(() => this.settle(), STEP_OUT_MS);
+    }
+    this.enter(into, dir > 0 ? 'fwd' : 'back');
+    this.focus(to);
+  }
+
+  /** the panel sliding out, and when it goes */
+  private leaving?: HTMLElement;
+  private leaveTimer = 0;
+
+  /** Ends a step under way at once: only the level in view stays shown. */
+  private settle() {
+    window.clearTimeout(this.leaveTimer);
+    const out = this.leaving;
+    this.leaving = undefined;
+    if (out) {
+      out.classList.remove('out-fwd', 'out-back');
+      out.inert = false;
+    }
+    if (this.el) for (const lv of LEVELS) this.col(lv).hidden = lv !== this.level;
+  }
+
+  /** A level coming into view slides in (none with reduced motion: the CSS turns the animation off). */
+  private enter(col: HTMLElement, how: 'open' | 'fwd' | 'back') {
+    col.classList.remove('in-open', 'in-fwd', 'in-back');
+    void col.offsetWidth; // restart the animation
+    col.classList.add(`in-${how}`);
+  }
+
+  private stillMotion(): boolean {
+    return document.body.classList.contains('reduced') || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 
   /** Puts the focus on a level's open button (the kind or group open, the piece in focus), ringed. */
@@ -233,16 +311,17 @@ export class BuildMenu extends HudPart {
             ? `[data-tool="${CSS.escape(this.sel)}"]`
             : '[data-tool]';
     const box = lv === 'kind' ? this.kinds : lv === 'group' ? this.groups : this.pieces;
-    (box.querySelector<HTMLElement>(q) ?? box.querySelector<HTMLElement>('button'))?.focus({ focusVisible: true } as FocusOptions);
+    const any = lv === 'kind' ? '[data-kind]' : lv === 'group' ? '[data-group]' : '[data-tool]';
+    (box.querySelector<HTMLElement>(q) ?? box.querySelector<HTMLElement>(any))?.focus({ focusVisible: true } as FocusOptions);
   }
 
-  /** The focus or the pointer moved onto something: a kind or group opens beside, a piece shows its detail. */
+  /** The focus or the pointer moved onto something: a kind or group is marked, a piece shows its detail. */
   private hover(t: HTMLElement) {
     if (!this.isOpen) return;
     const k = t.closest<HTMLElement>('[data-kind]');
-    if (k && k.dataset.kind !== this.kind) return this.show(k.dataset.kind as BuildTabId);
+    if (k && this.level === 'kind' && k.dataset.kind !== this.kind) return this.show(k.dataset.kind as BuildTabId);
     const g = t.closest<HTMLElement>('[data-group]');
-    if (g && g.dataset.group !== this.group) return this.show(this.kind, g.dataset.group as MenuGroup);
+    if (g && this.level === 'group' && g.dataset.group !== this.group) return this.show(this.kind, g.dataset.group as MenuGroup);
     const p = t.closest<HTMLElement>('[data-tool]');
     if (p && p.dataset.tool !== this.sel) this.select(p.dataset.tool as Tool);
   }
@@ -288,30 +367,23 @@ export class BuildMenu extends HudPart {
       .join('');
   }
 
-  private renderGroups(slid: boolean) {
+  private renderGroups() {
     const kind = this.kind;
-    const open = hasGroups(kind);
-    const was = !this.groups.hidden;
-    this.groups.hidden = !open;
-    if (!open || !kind) return;
+    if (!kind || !hasGroups(kind)) return;
     const label = BUILD_TABS.find((k) => k.id === kind)?.label ?? '';
     const fresh = (g: MenuGroup) => levelItems(this.items, kind, g).filter((i) => this.isNew(i.tool)).length;
     this.groups.setAttribute('aria-label', kind === 'paths' ? 'Kinds of ground' : 'Kinds of decoration');
     this.groups.innerHTML =
-      `<h3 class="bm-h">${esc(label)}</h3><div class="bm-list">` +
+      `${top('Build', label)}<div class="bm-list">` +
       kindGroups(this.items, kind)
         .map((g) => this.row('data-group', g.id, g.label, g.icon, g.id === this.group, fresh(g.id)))
         .join('') +
-      `</div>`;
-    if (slid && !was) this.slideIn(this.groups); // a level slides in as it appears, not each time it changes
+      `</div>${KEYS}`;
   }
 
-  private renderPieces(slid: boolean) {
+  private renderPieces() {
     const kind = BUILD_TABS.find((k) => k.id === this.kind);
-    const open = !!kind && (!hasGroups(this.kind) || !!this.group);
-    const was = !this.pieces.hidden;
-    this.pieces.hidden = !open;
-    if (!open || !kind) return;
+    if (!kind) return;
     const list = levelItems(this.items, kind.id, this.group);
     const title =
       this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : this.kind === 'paths' && this.group ? groundTypeName(this.group as GroundMenuType) : kind.label;
@@ -329,16 +401,8 @@ export class BuildMenu extends HudPart {
       })
       .join('');
     this.pieces.setAttribute('aria-label', title);
-    this.pieces.innerHTML = `<h3 class="bm-h">${esc(title)}</h3><div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>`;
+    this.pieces.innerHTML = `${top(hasGroups(this.kind) ? kind.label : 'Build', title)}<div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>${KEYS}`;
     this.renderDetail();
-    if (slid && !was) this.slideIn(this.pieces);
-  }
-
-  /** A level that just appeared comes in from its left (none with reduced motion: the CSS turns the animation off). */
-  private slideIn(col: HTMLElement) {
-    col.classList.remove('slide');
-    void col.offsetWidth; // restart the animation
-    col.classList.add('slide');
   }
 
   private renderDetail() {
@@ -360,19 +424,18 @@ export class BuildMenu extends HudPart {
   private click(e: MouseEvent) {
     const t = e.target as HTMLElement;
     if (t.closest('[data-back]')) return this.cb.buildAct('cancel');
+    if (t.closest('[data-up]')) return this.back();
     // The keyboard and the pad press a button with no pointer (detail 0): that goes into the level it opens.
     const keys = e.detail === 0;
     const k = t.closest<HTMLElement>('[data-kind]');
     if (k) {
       this.show(k.dataset.kind as BuildTabId, k.dataset.kind === this.kind ? this.group : undefined);
-      if (keys) this.focus(hasGroups(this.kind) ? 'group' : 'piece');
-      return;
+      return this.step(hasGroups(this.kind) ? 'group' : 'piece', 1);
     }
     const g = t.closest<HTMLElement>('[data-group]');
     if (g) {
       this.show(this.kind, g.dataset.group as MenuGroup);
-      if (keys) this.focus('piece');
-      return;
+      return this.step('piece', 1);
     }
     const c = t.closest<HTMLElement>('[data-tool]');
     if (!c) return;
@@ -394,6 +457,16 @@ export class BuildMenu extends HudPart {
       for (const ev of evs) window.removeEventListener(ev, stop, true);
     }, SWALLOW_MS);
   }
+}
+
+const LEVELS = ['kind', 'group', 'piece'] as const;
+
+/** The keys at the foot of each level. */
+const KEYS = `<footer class="bm-keys"><span class="bm-key"><span class="bm-g" data-g="take"></span>Choose</span><span class="bm-key"><span class="bm-g" data-g="back"></span>Back</span></footer>`;
+
+/** The top of a level past the first: a button back to the level before it (named), then the level's own name. */
+function top(up: string, title: string): string {
+  return `<header class="bm-top"><button class="bm-up" data-up aria-label="${esc(`Back to ${up}`)}"><span class="bm-upar" aria-hidden="true">‹</span>${esc(up)}</button><h3 class="bm-h">${esc(title)}</h3></header>`;
 }
 
 /** Moves a list's open row (a kind or a group) without redrawing it. */

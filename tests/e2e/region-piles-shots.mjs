@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 const require = createRequire(import.meta.url);
 let chromium;
 try {
@@ -17,7 +18,7 @@ const dir = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(dir, { recursive: true });
 const REGIONS = (process.env.REGIONS ?? 'saltwind,elderGrove,cistern,clockPlaza,glasshouse,observatory').split(',');
 const server = await preview({ preview: { port: 4197, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });

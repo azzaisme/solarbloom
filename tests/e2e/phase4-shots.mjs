@@ -1,14 +1,12 @@
 // Phase 4 E09/E10: the park at the same camera angle: fresh, halfway, fully grown (with Radiant tiles), and
 // during a Bloom Frenzy; plus a phone shot. Screenshots go to docs/review/phase4-*.png. Fails on page errors.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.env.SHOTS_DIR ?? 'docs/review';
 mkdirSync(out, { recursive: true });
 const server = await preview({ preview: { port: 4199, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 try {
   for (const [name, w, h, dpr] of [['desktop', 1100, 760, 1], ['phone', 390, 844, 2]]) {

@@ -3,17 +3,15 @@
 // backpack, the crafting table, machine cards docked right (a planter, the compost bin, the fountain, a machine's
 // details), pause, and Settings > Controls. Two sizes: desktop (1600 × 900) and the Steam Deck (1280 × 800,
 // ?gfx=deck). Runs in headless Chromium (SwiftShader), so it works while the app's Browser pane is hidden.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e23-ui';
 const only = process.argv[3]; // optional: one scene name
 const PORT = 4223;
 mkdirSync(out, { recursive: true });
 const server = await preview({ root: process.cwd(), preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errs = [];
 const wait = (page, ms) => page.waitForTimeout(ms);
 

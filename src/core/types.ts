@@ -724,4 +724,11 @@ export interface CozyState {
   decorUnlocked?: string[];
   /** E23.3.5: line lights hung on power poles, pole machine id → light id (data/lights) */
   poleLights?: Record<string, string>;
+  /**
+   * #843: pieces hung on the house's walls, `<layer>|<x>|<z>|<side>|<0 low, 1 high>` → `<decoration id>[#<photo id>]`
+   * (core/WallDecor.ts). Sorted keys; they take no floor square.
+   */
+  wall?: Record<string, string>;
+  /** #857: the small copies of the photos hanging in photo frames, photo id → JPEG data URL. Sorted keys. */
+  photos?: Record<string, string>;
 }

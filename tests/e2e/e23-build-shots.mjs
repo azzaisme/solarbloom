@@ -5,17 +5,15 @@
 // pad's d-pad walks the slots and cycles the view. Shots go to docs/review/e23-ui/ (SHOTS_DIR overrides).
 // Run after `vite build` (DIST picks another build folder): node tests/e2e/e23-build-shots.mjs
 import { mkdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.env.SHOTS_DIR ?? 'docs/review/e23-ui';
 mkdirSync(out, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const PAD = driver + '\ninstallVirtualPad();';
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4251, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? '✓' : '✗'} ${what}`);
@@ -88,14 +86,14 @@ try {
       await page.keyboard.press('KeyQ');
       await page.waitForSelector('#buildMenu.open');
       check(await page.evaluate(() => window.solarbloom.paused), `${tag} keys: the build menu pauses the game`);
-      // the menu, keyboard: Power open beside the kinds, the Solar Panel under the pointer
+      // the menu, keyboard: a click on Power steps into its pieces, the Solar Panel under the pointer
       await page.click('#buildMenu [data-kind="power"]');
       await page.hover('#bm-solar');
       await page.waitForTimeout(300);
       check(await page.evaluate(() => !!document.querySelector('#buildMenu.open') && document.querySelector('#bm-solar')?.classList.contains('sel')), `${tag} keys: the Solar Panel is shown and the menu stays open`);
       await page.screenshot({ path: `${out}/build-menu-keys-${tag}.png` });
       const sheetBox = await page.evaluate(() => { const r = document.querySelector('#buildMenu .bm-stack')?.getBoundingClientRect(); return r ? `${[r.left, r.top, r.right, r.bottom].map(Math.round).join(',')} in ${innerWidth}x${innerHeight}` : 'none'; });
-      check((await onScreen(page, '#buildMenu .bm-kinds')) && (await onScreen(page, '#bmPieces')), `${tag} keys: the build menu fits the screen (${sheetBox})`);
+      check((await onScreen(page, '#bmPieces')), `${tag} keys: the build menu fits the screen (${sheetBox})`);
       const small = await smallText(page, '#buildMenu', 16);
       check(small.length === 0, `${tag} keys: the build menu's text is 16 px or more ${small.slice(0, 4).join(', ')}`);
       // a click takes it, and the rest of the click doesn't fall through and build in the world

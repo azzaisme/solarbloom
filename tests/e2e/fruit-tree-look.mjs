@@ -1,18 +1,16 @@
 // #785 follow-up: close-up shots of the fruit tree model (ripe in summer, in flower in spring, overgrown, autumn) for a
 // quick look after a model change. `vite build` first; SHOTS_DIR (default docs/review/785-look).
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame, QUIET_CSS } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/785-look';
 mkdirSync(dir, { recursive: true });
 const PORT = Number(process.env.PORT ?? 4262);
 const TIMEOUT = Number(process.env.E2E_TIMEOUT) || 240_000;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = false;
 try {

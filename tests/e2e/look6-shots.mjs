@@ -1,17 +1,15 @@
 // Look 6 (#169): frame strips of living transitions. Each strip holds the visual clock at fixed progress points of
 // one transition (deterministic frames, no timing luck) and stitches them side by side. Fails on page or console
 // errors (a shader that doesn't compile). Run after `vite build`: `node tests/e2e/look6-shots.mjs [outDir]`.
-import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const dir = process.argv[2] ?? 'docs/review/look6';
 const only = process.argv[3];
 mkdirSync(dir, { recursive: true });
 const server = await preview({ preview: { port: 4198, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const W = 1280, H = 800;
 try {

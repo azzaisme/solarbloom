@@ -3,18 +3,16 @@
 // bubbles, the Bloombot page) to texts.json, plus measures (hold times, charge, lucky finds) to measures.json.
 //   GPU=1 npm run play:e25   (or: npx vite build && GPU=1 node tests/e2e/e25-playthrough.mjs [outDir])
 // A tool for a release check, not part of the quick suite or CI. It takes a few minutes.
-import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/e25-playthrough';
 mkdirSync(dir, { recursive: true });
 const port = Number(process.env.PORT ?? 4291);
 const server = await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const texts = [];
 const measures = {};
 const notes = [];

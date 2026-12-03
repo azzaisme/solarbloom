@@ -3,18 +3,16 @@
 // half-way, and the loading screen. Two gardens are seeded as headers (the cards read only headers).
 // Run after `vite build`: node tests/e2e/e23-title-shots.mjs. Shots go to docs/review/e23-ui/title-*.png.
 import { readFileSync, mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.env.SHOTS_DIR ?? 'docs/review/e23-ui';
 mkdirSync(dir, { recursive: true });
 const driver = readFileSync(new URL('./gamepad-driver.js', import.meta.url), 'utf8').replace(/^export /gm, '');
 const PAD = driver + '\ninstallVirtualPad();';
 const PORT = 4237;
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const now = Date.now();
 const SEED = {
   'solarbloom.save.1': '{}',

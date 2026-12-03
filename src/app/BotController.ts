@@ -606,6 +606,8 @@ export class BotController {
     this.visuals.setTurn(t.left, t.vel, shown);
     this.visuals.place(x + ox, y, z + oz, p.facing);
     this.visuals.setTired(flat);
+    // battery mood: its face and eye colour follow the charge (data/botMood)
+    this.visuals.setMood(this.sim.charge.share);
     // #671: running blends the run clip in by speed (the visuals), so the loop here is just the walk
     this.visuals.setMotion(shown, false);
     this.visuals.update(dt);

@@ -91,6 +91,7 @@ body.photo #guide { display: none; }
 #tally[hidden] { display: none; }
 #tally b { font-weight: 900; font-variant-numeric: tabular-nums; }
 #tally .sg-bar { width: 72px; }
+#tally .sg-ic { color: var(--leaf-ink); }
 #tally.done { background: var(--leaf-soft); color: var(--leaf-ink); }
 body.photo #tally { display: none; }
 
@@ -174,7 +175,8 @@ body.contrast #minimap .mm-season { color: var(--ink); }
 #prompt .pr-main { display: flex; align-items: center; gap: 12px; min-height: 54px; max-width: 100%; padding: 6px 22px 6px 10px; border-radius: 999px; font: 900 20px/1.2 var(--font-ui); color: var(--ink); }
 #prompt .pr-sub { display: flex; align-items: center; gap: 10px; min-height: 40px; max-width: 100%; padding: 4px 16px 4px 7px; border-radius: 999px; font: 800 16px/1.2 var(--font-ui); color: var(--ink); }
 #prompt .pr-text { min-width: 0; }
-#prompt .pr-glyph { position: relative; display: inline-grid; place-items: center; flex: none; min-width: 40px; height: 30px; }
+/* two buttons for one line (Turn's back and forward, LB and RB on a pad) sit side by side, never stacked */
+#prompt .pr-glyph { position: relative; display: inline-grid; grid-auto-flow: column; gap: 4px; place-items: center; flex: none; min-width: 40px; height: 30px; }
 #prompt .pr-sub .pr-glyph { transform: scale(.85); }
 #prompt .pr-glyph svg.glyph { width: 40px; height: 30px; }
 /* a hold: the picture sits in a ring that fills leaf green while the button is held */
@@ -232,6 +234,14 @@ body.photo #prompt { display: none; }
 #dock .dk .dot { position: absolute; right: 2px; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--bloom); box-shadow: 0 0 0 2.5px var(--paper); }
 #dock .dk .dot[hidden] { display: none; }
 
+/* ── 8. a machine card open (docked right, top to bottom, panels.css .side): it would cover the right-hand column,
+   hiding a toast raised meanwhile. The charge card moves to its left with the toasts under it, at the top (at the
+   foot they would sit in the guide line's way); the dock steps back (the card has its own action bar). ── */
+#hud { --side-room: calc(18px + var(--safe-r) + min(430px, calc(100vw / var(--ui-zoom, 1) - 36px)) + 14px); }
+#hud:has(> .side.open) #res { right: var(--side-room); }
+#hud:has(> .side.open) #toasts { right: var(--side-room); top: calc(124px + var(--safe-t)); bottom: auto; }
+#hud:has(> .side.open) #dock { display: none; }
+
 /* ── narrow windows (phones are not supported yet, but nothing may overlap): a slimmer charge card, the toasts
    above the minimap, and no dock (it reminds keyboard and pad players of their buttons) ── */
 @media (max-width: 640px) {
@@ -242,6 +252,9 @@ body.photo #prompt { display: none; }
   #toasts { bottom: calc(250px + var(--safe-b)); }
   #dock { display: none; }
   #prompt { max-width: calc(100vw / var(--ui-zoom, 1) - 36px); bottom: calc(250px + var(--safe-b)); }
+  /* a machine card fills the width here: the walking HUD steps back under it, and toasts show over it */
+  #hud:has(> .side.open) :is(#res, #obj, #minimap, #prompt, #guide, #tally) { display: none; }
+  #hud:has(> .side.open) #toasts { right: calc(18px + var(--safe-r)); top: auto; bottom: calc(96px + var(--safe-b)); z-index: 10; }
 }
 
 /* ── high contrast: solid paper, ink outlines, no soft ink ── */

@@ -7,6 +7,7 @@
 //   LEAK_MINUTES=2 node tests/perf/leak.perf.mjs
 import { createRequire } from 'node:module';
 import { preview } from 'vite';
+import { launchBrowser } from '../e2e/lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -29,7 +30,7 @@ const LIMITS = {
 };
 
 const server = await preview({ preview: { port: 4189, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--js-flags=--expose-gc'] });
+const browser = await launchBrowser({ args: ['--js-flags=--expose-gc'] });
 const failures = [];
 const T0 = Date.now();
 const phase = (m) => console.log(`  … ${((Date.now() - T0) / 1000).toFixed(0)} s: ${m}`);

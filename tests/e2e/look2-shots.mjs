@@ -7,12 +7,10 @@
 //
 // Scenes: dead park; fully restored park (bloom stages mixed, as Look 1's "full"); full bloom (every tile Radiant);
 // tile states (a row of blocks: dead, prepared, growing, restored 1–4, with the fogged neighbour area behind).
-import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const out = process.argv[2] ?? 'docs/review/look2/current';
 mkdirSync(out, { recursive: true });
 const PORT = 4217;
@@ -90,7 +88,7 @@ const pick = (env, all) => (env ? env.split(',').filter((k) => all[k]) : Object.
 const SEED_SCRIPT = `(() => { let a = 0x5eed1e5; Math.random = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();`;
 
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 for (const key of pick(process.env.LOOK_SCENES, SCENES)) {
   const scene = SCENES[key];
