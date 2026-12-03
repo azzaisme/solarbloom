@@ -114,12 +114,18 @@ export const LAY_GET: Record<(typeof LAY_COST)[keyof typeof LAY_COST]['item'], '
 export const layGet = (item: string): 'Dig' | 'Make' | 'Find' => (LAY_GET as Record<string, 'Dig' | 'Make' | 'Find'>)[item] ?? 'Find';
 
 /**
+ * #917: normal maps one per look, `assets/raw/textures/ground/<id>/<n>-normal.png`, for a style whose looks each put
+ * their stones somewhere else (so each look's relief is its own): `normals: lookNormals('pea-gravel', 5)`.
+ */
+export const lookNormals = (id: string, n: number): string[] => Array.from({ length: n }, (_, i) => `assets/raw/textures/ground/${id}/${i}-normal.png`);
+
+/**
  * The catalogue. One basic style per type is there from the start; the rest come in with their tickets (#916, #917,
  * #918, #919, #921, #923), each naming its own textures, cost and unlock.
  */
 export const GROUND_STYLES: GroundStyle[] = [
   { id: 'garden-slabs', type: 'paving', name: 'Sandstone slabs', group: 'Stone', textures: groundTextures('garden-slabs', 3), scale: 3, edge: 'soft', mapColour: '#e6d7bb', cost: LAY_COST.stone, unlock: { start: true } },
-  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: [], scale: 2, edge: 'soft', mapColour: '#c8bca4', cost: LAY_COST.stone, unlock: { start: true } },
+  { id: 'park-gravel', type: 'sand', name: 'Park gravel', textures: groundTextures('park-gravel', 5), scale: 2, edge: 'soft', mapColour: '#aca08a', cost: LAY_COST.stone, unlock: { start: true } },
   { id: 'farm-soil', type: 'soil', name: 'Farm soil', textures: [], scale: 2, edge: 'soft', mapColour: '#6b4a32', unlock: { start: true } },
   { id: 'park-lawn', type: 'grass', name: 'Lawn', textures: [], scale: 4, edge: 'soft', mapColour: '#7fa45a', unlock: { start: true } },
   // #916: the first ten paving styles (with garden-slabs above). Each Old City region turns to its own style when
@@ -133,6 +139,21 @@ export const GROUND_STYLES: GroundStyle[] = [
   { id: 'cobbles', type: 'paving', name: 'Cobbles', group: 'Cobbles and stone blocks', textures: groundTextures('cobbles', 3), normals: groundNormals('cobbles'), scale: 2, edge: 'soft', mapColour: '#b3a48c', cost: LAY_COST.stone, unlock: { restore: 'cistern' } },
   { id: 'granite-setts', type: 'paving', name: 'Granite blocks', group: 'Cobbles and stone blocks', textures: groundTextures('granite-setts', 3), normals: groundNormals('granite-setts'), scale: 2, edge: 'kerb', mapColour: '#b1a99d', cost: LAY_COST.stone, unlock: { restore: 'clockPlaza' } },
   { id: 'timber-decking', type: 'paving', name: 'Timber decking', group: 'Timber', textures: groundTextures('timber-decking', 3), normals: groundNormals('timber-decking'), scale: 2, edge: 'none', mapColour: '#b48a5f', cost: LAY_COST.timber, unlock: { restore: 'saltwind' } },
+  // #917: sand and gravel, painted with klad (assets/tools/klad_sand_textures.py), five looks each so no two squares
+  // side by side match. Owner, 30 Nov: soft sands cost Sand, gravels and pebbles Stone, bark chips Timber, all 1 per
+  // 4 squares; golden sand is there from the start beside park gravel (owner, 1 Dec: so dug Sand has a use straight away); the
+  // rest unlock by restoring the beach, by a house level and (conductor's split) by the request2 step of the
+  // first seven Keepers' stories.
+  { id: 'golden-sand', type: 'sand', name: 'Golden sand', textures: groundTextures('golden-sand', 5), scale: 2, edge: 'soft', mapColour: '#dcbd81', cost: LAY_COST.sand, unlock: { start: true } },
+  { id: 'shell-sand', type: 'sand', name: 'Shell sand', textures: groundTextures('shell-sand', 5), scale: 2, edge: 'soft', mapColour: '#e7d6b0', cost: LAY_COST.sand, unlock: { restore: 'beach' } },
+  { id: 'pea-gravel', type: 'sand', name: 'Pea gravel', textures: groundTextures('pea-gravel', 5), normals: lookNormals('pea-gravel', 5), scale: 2, edge: 'soft', mapColour: '#9c8d78', cost: LAY_COST.stone, unlock: { keeper: 'mastRow', step: 'request2' } },
+  { id: 'crushed-granite', type: 'sand', name: 'Crushed granite', textures: groundTextures('crushed-granite', 5), normals: lookNormals('crushed-granite', 5), scale: 2, edge: 'soft', mapColour: '#7f7772', cost: LAY_COST.stone, unlock: { keeper: 'clockPlaza', step: 'request2' } },
+  { id: 'river-pebbles', type: 'sand', name: 'River pebbles', textures: groundTextures('river-pebbles', 5), normals: lookNormals('river-pebbles', 5), scale: 2, edge: 'soft', mapColour: '#736f68', cost: LAY_COST.stone, unlock: { keeper: 'cistern', step: 'request2' } },
+  { id: 'bark-chips', type: 'sand', name: 'Bark chips', textures: groundTextures('bark-chips', 5), normals: lookNormals('bark-chips', 5), scale: 2, edge: 'soft', mapColour: '#7a5237', cost: LAY_COST.timber, unlock: { keeper: 'elderGrove', step: 'request2' } },
+  { id: 'shingle', type: 'sand', name: 'Shingle', textures: groundTextures('shingle', 5), normals: lookNormals('shingle', 5), scale: 2, edge: 'soft', mapColour: '#848380', cost: LAY_COST.stone, unlock: { keeper: 'saltwind', step: 'request2' } },
+  { id: 'decomposed-granite', type: 'sand', name: 'Decomposed granite', textures: groundTextures('decomposed-granite', 5), scale: 2, edge: 'soft', mapColour: '#c49660', cost: LAY_COST.sand, unlock: { keeper: 'oldMarket', step: 'request2' } },
+  { id: 'red-scoria', type: 'sand', name: 'Red scoria', textures: groundTextures('red-scoria', 5), normals: lookNormals('red-scoria', 5), scale: 2, edge: 'soft', mapColour: '#763729', cost: LAY_COST.stone, unlock: { keeper: 'terraces', step: 'request2' } },
+  { id: 'white-quartz', type: 'sand', name: 'White quartz gravel', textures: groundTextures('white-quartz', 5), normals: lookNormals('white-quartz', 5), scale: 2, edge: 'soft', mapColour: '#d0ccc5', cost: LAY_COST.stone, unlock: { house: 3 } },
 ];
 
 let byId = new Map<string, GroundStyle>();
