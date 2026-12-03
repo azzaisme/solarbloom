@@ -44,32 +44,32 @@ export default {
       await t.shot('1-walking');
     },
     'with a footpath in hand the camera looks down': async (t) => {
-      await take(t, 'footpath');
+      await take(t, 'ground:garden-slabs');
       const v = await t.run(() => ({ pitch: window.solarbloom.camera.pitch, build: window.solarbloom.camera.building }));
       t.expect(v.build && v.pitch > 65, `with a footpath in hand: pitch ${v.pitch.toFixed(0)}°, build view ${v.build}`);
     },
     'the pointer is free in the build view': async (t) => {
-      await take(t, 'footpath');
+      await take(t, 'ground:garden-slabs');
       const v = await t.run(() => ({ cls: document.querySelector('#hud').classList.contains('build-view'), locked: !!document.pointerLockElement }));
       t.expect(v.cls && !v.locked, `the HUD in the build view: ${v.cls}, the pointer locked: ${v.locked}`);
     },
 
     // ── the mouse ──
     'the hologram sits on the square under the pointer': async (t) => {
-      const { x, z } = await take(t, 'footpath');
+      const { x, z } = await take(t, 'ground:garden-slabs');
       await pointAt(t, x, z);
       const at = await aimed(t);
       t.expect(JSON.stringify(at) === JSON.stringify([x, z]), `aimed at ${JSON.stringify(at)}, the pointer on [${x},${z}]`);
       await t.shot('2-build-view');
     },
     'a press lays one footpath square': async (t) => {
-      const a = await take(t, 'footpath');
+      const a = await take(t, 'ground:garden-slabs');
       await pressOn(t, a);
-      const n = (await laid(t)).footpath;
+      const n = (await laid(t)).paving;
       t.expect(n === 1, `${n} footpath squares laid`);
     },
     'a run shows its squares before it is laid': async (t) => {
-      const a = await take(t, 'footpath');
+      const a = await take(t, 'ground:garden-slabs');
       await pressOn(t, a);
       let shown;
       await dragAcross(t, a, { x: a.x + 3, z: a.z }, {
@@ -81,34 +81,36 @@ export default {
       t.expect(shown === 3, `${shown} new squares shown while dragging, wanted 3 (the first already there)`);
     },
     'letting go lays the run': async (t) => {
-      const a = await take(t, 'footpath');
+      const a = await take(t, 'ground:garden-slabs');
       await pressOn(t, a);
       await dragAcross(t, a, { x: a.x + 3, z: a.z });
-      const n = (await laid(t)).footpath;
+      const n = (await laid(t)).paving;
       t.expect(n === 4, `${n} footpath squares laid, wanted 4`);
       await t.shot('4-run-laid');
     },
     'Remove, dragged, lifts the footpath: the lawn is back and the save holds none': async (t) => {
-      const a = await take(t, 'footpath');
+      const a = await take(t, 'ground:garden-slabs');
       const b = { x: a.x + 3, z: a.z };
       await dragAcross(t, a, b);
-      if ((await laid(t)).footpath !== 4) t.fail('the run to lift was never laid');
+      if ((await laid(t)).paving !== 4) t.fail('the run to lift was never laid');
       await t.page.keyboard.press('KeyX');
       await frames(t, 2);
       await dragAcross(t, a, b);
-      const r = await t.run((a) => ({ n: window.solarbloom.sim.paths.count('footpath'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), a);
+      const r = await t.run((a) => ({ n: window.solarbloom.sim.paths.count('paving'), f: window.solarbloom.sim.grid.get('g', a.x, a.z).feature, saved: !!window.solarbloom.sim.state.laid }), a);
       t.expect(r.n === 0 && (r.f ?? 'lawn') === 'lawn' && !r.saved, `after Remove: ${r.n} footpath squares, the ground is ${r.f ?? 'lawn'}, the save holds laid squares: ${r.saved}`);
     },
     'the build dock has no numbered buttons, only the piece in hand': async (t) => {
-      await take(t, 'footpath');
+      await take(t, 'ground:garden-slabs');
       const dock = await t.run(() => [...document.querySelectorAll('#buildbar .bslot')].map((b) => b.getAttribute('aria-label')));
       t.expect(dock.length <= 1 && !dock.some((l) => /^Button \d/.test(l ?? '')), `the build dock: ${dock.join(' | ') || 'empty'}`);
     },
-    'the build menu finds Road under Ground and puts it in hand': async (t) => {
+    'the build menu finds Road under Ground, Paving and puts it in hand': async (t) => {
       await stopBuilding(t);
       await openMenu(t);
       await toKinds(t);
       await t.page.click('#bmk-paths');
+      await t.page.waitForSelector('#buildMenu.open #bmg-paving', { timeout: 10_000 });
+      await t.page.click('#buildMenu.open #bmg-paving');
       await t.page.waitForSelector('#buildMenu.open #bm-road', { timeout: 10_000 });
       await t.page.click('#buildMenu.open #bm-road');
       const ok = await t.page
@@ -136,7 +138,7 @@ export default {
       const a = await take(t, 'road');
       await escMidDrag(t, a);
       const n = await laid(t);
-      t.expect(n.road === 0 && n.footpath === 0, `laid after Esc: ${JSON.stringify(n)}`);
+      t.expect(n.road === 0 && n.paving === 0, `laid after Esc: ${JSON.stringify(n)}`);
     },
     'Esc during a drag keeps the road in hand': async (t) => {
       const a = await take(t, 'road');
@@ -175,7 +177,7 @@ export default {
       await frames(t, 2);
       await dragAcross(t, a, { x: a.x + 3, z: a.z + 1 });
       const saved = await t.run(() => JSON.parse(JSON.stringify(window.solarbloom.sim.state.laid ?? {})));
-      t.expect(Array.isArray(saved.road) && saved.road.length === 8 && !saved.footpath, `the save holds ${saved.road?.length} road squares and ${saved.footpath?.length ?? 'no'} footpath`);
+      t.expect(Array.isArray(saved.road) && saved.road.length === 8 && !saved['garden-slabs'], `the save holds ${saved.road?.length} road squares and ${saved['garden-slabs']?.length ?? 'no'} garden slabs`);
     },
 
     // ── leaving ──
@@ -208,7 +210,7 @@ export default {
       await t.page.keyboard.up('Space');
       await frames(t, 2);
       await drawn(t);
-      const n = (await laid(t)).footpath;
+      const n = (await laid(t)).paving;
       t.expect(n === 3, `${n} footpath squares laid, wanted 3`);
       await t.shot('8-keys-run');
     },
@@ -242,7 +244,7 @@ export default {
       await t.shot('9-pad-run');
       await padButton(t, PAD.A, false);
       await drawn(t);
-      const n = (await laid(t)).footpath;
+      const n = (await laid(t)).paving;
       t.expect(n === 3, `${n} footpath squares laid, wanted 3`);
       await unplugPad(t);
     },
@@ -339,7 +341,7 @@ async function keysOnly(t) {
     g.bot.pose.facing = Math.PI / 2; // facing +x, along the first row
     g.pointer.inside = false;
     g.pointerAt = 0;
-    g.selectTool('footpath');
+    g.selectTool('ground:garden-slabs');
   }, home);
   await lookingDown(t);
   await stillOn(t, home.x, home.z);
@@ -392,12 +394,12 @@ async function pavingRun(t) {
   await liftAllPaths(t);
   const walk = await t.run(() => {
     const g = window.solarbloom;
-    const ok = (x, z) => !g.sim.paths.layProblem('grass', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
+    const ok = (x, z) => !g.sim.paths.layProblem('park-lawn', 'g', x, z) && !g.cozy.plotUnder('g', x, z, 1);
     for (let z = 2; z < 16; z++)
       for (let x = 2; x < 14; x++)
         if (ok(x, z) && ok(x + 1, z) && ok(x + 2, z)) {
           g.bot.teleport('g', x + 1.5, z + 1.5);
-          g.selectTool('grass');
+          g.selectTool('ground:park-lawn');
           return { x, z };
         }
     return null;
