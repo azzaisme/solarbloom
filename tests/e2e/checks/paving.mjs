@@ -77,6 +77,37 @@ async function look(t, name, focus, { above = true } = {}) {
   await t.run(() => window.solarbloom.hud.setTool('inspect'));
 }
 
+/**
+ * The shapes, as squares placed against the block of ground the setup finds (`a`: its corner `x`, `z`, and `mid`, the
+ * column where its green left half meets its dead right half). The setup picks a block where every square here can
+ * be laid, so each check lays all of its squares.
+ */
+const SHAPES = {
+  single: (a) => [[a.x + 3, a.z + 2]],
+  run10: (a) => runOf(a.mid - 5, a.z + 2, 10),
+  corner: (a) => [...runOf(a.x + 3, a.z + 6, 5), ...runOf(a.x + 7, a.z + 7, 4, 0, 1)],
+  sBend: (a) => [...runOf(a.mid + 2, a.z + 6, 4), ...runOf(a.mid + 5, a.z + 7, 3, 0, 1), ...runOf(a.mid + 6, a.z + 9, 4)],
+  tJunction: (a) => [...runOf(a.x + 2, a.z + 13, 7), ...runOf(a.x + 5, a.z + 14, 4, 0, 1)],
+  // the two runs share their middle square
+  crossing: (a) => [...runOf(a.mid + 2, a.z + 15, 7), ...runOf(a.mid + 5, a.z + 12, 7, 0, 1).filter(([, cz]) => cz !== a.z + 15)],
+  // a staircase of pairs, each step overlapping the last by one square
+  diagonal: (a) => uniq(Array.from({ length: 6 }, (_, i) => [[a.x + 10 + i, a.z + 19 + i], [a.x + 11 + i, a.z + 19 + i]]).flat()),
+  gap: (a) => runOf(a.mid + 3, a.z + 21, 9),
+  toMachine: (a) => runOf(a.x + 9, a.z + 10, 5),
+  /** the solar panel's square, at the end of the run to the machine */
+  machine: (a) => [[a.x + 14, a.z + 10]],
+  // a bent run with a crook in it, half on green, half on dead ground (each style in turn)
+  bent: (a) => uniq([...runOf(a.mid - 4, a.z + 4, 8), ...runOf(a.mid + 3, a.z + 5, 3, 0, 1), ...runOf(a.mid, a.z + 8, 4), ...runOf(a.mid - 1, a.z + 5, 3, 0, 1)]),
+  /** a short run, and the square after its end the preview is pointed at */
+  previewRun: (a) => runOf(a.x + 3, a.z + 6, 4),
+  previewAt: (a) => [[a.x + 7, a.z + 6]],
+};
+/** The block's size: the shapes all fit in it. */
+const BLOCK = { W: 34, D: 26 };
+function uniq(cells) {
+  return [...new Map(cells.map((c) => [c.join(','), c])).values()];
+}
+
 /** Lays a shape on clear ground, checks every square of it is drawn as surface, photographs it, lifts it. */
 async function shape(t, name, cells, focus, { style = 'garden-slabs', above = true, keep = false } = {}) {
   await liftAllPaths(t);
@@ -98,104 +129,115 @@ export default {
   setup: async (t) => {
     await t.page.addStyleTag({ content: '#fail, #obj, #minimap, #dock, #res, #prompt { display: none !important; }' });
     await at(t, TIME.noon);
-    // the biggest block of free, natural ground at one height near Bloombot; its left half made green
-    const area = await t.run(() => {
-      const g = window.solarbloom;
-      const s = g.sim;
-      const W = 34;
-      const D = 26;
-      const free = (x, z, lv) => {
-        const q = s.grid.get('g', x, z);
-        return !!q && !q.blocked && !q.occupantId && !q.ramp && !q.prop && ['lawn', 'clay', 'litter', 'sand', undefined].includes(q.feature) && q.level === lv && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden';
-      };
-      const bx = Math.floor(g.bot.pose.x);
-      const bz = Math.floor(g.bot.pose.z);
-      let best;
-      for (let z0 = bz - 60; z0 < bz + 60; z0 += 2)
-        for (let x0 = bx - 60; x0 < bx + 60; x0 += 2) {
-          const q0 = s.grid.get('g', x0 + 5, z0 + 5);
-          if (!q0) continue;
-          let n = 0;
-          for (let z = z0; z < z0 + D; z += 2) for (let x = x0; x < x0 + W; x += 2) if (free(x, z, q0.level)) n++;
-          if (!best || n > best.n) best = { x: x0, z: z0, n, lv: q0.level };
+    // every square any check lays, against a block cornered at 0, 0
+    const zero = { x: 0, z: 0, mid: BLOCK.W / 2 };
+    const used = uniq(Object.values(SHAPES).flatMap((f) => f(zero)));
+    const area = await t.run(
+      ([used, W, D]) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        // every style open and paid for (#925: 1 Stone, Clay or Timber for every 4 squares)
+        s.state.salvage.tier = Math.max(s.state.salvage.tier, 1);
+        for (const m of ['stone', 'clay', 'timber']) s.inventory.add(m, 400);
+        // the styles that open as regions are restored: open here without restoring ten regions
+        s.paths.isOpen = () => true;
+        // a square paving can go on now (not water, a dig spot, the world's own paving, a prop, a slope, the fog)
+        const memo = new Map();
+        const layable = (x, z) => {
+          const k = `${x},${z}`;
+          if (!memo.has(k)) {
+            const q = s.grid.get('g', x, z);
+            memo.set(k, q && !q.ramp && s.areas.fog(s.areas.map.areaOfCell(x, z)) !== 'hidden' && !s.paths.layProblem('garden-slabs', 'g', x, z) ? q.level : null);
+          }
+          return memo.get(k);
+        };
+        // the nearest block to Bloombot where every square the checks use can be laid, all at one height
+        const bx = Math.floor(g.bot.pose.x);
+        const bz = Math.floor(g.bot.pose.z);
+        const corners = [];
+        for (let z0 = bz - 70; z0 < bz + 70; z0++) for (let x0 = bx - 70; x0 < bx + 70; x0++) corners.push([x0, z0]);
+        const away = ([x0, z0]) => Math.hypot(x0 + W / 2 - bx, z0 + D / 2 - bz);
+        corners.sort((p, q) => away(p) - away(q));
+        let best;
+        for (const [x0, z0] of corners) {
+          const lv = layable(x0 + used[0][0], z0 + used[0][1]);
+          if (lv == null) continue;
+          if (used.every(([dx, dz]) => layable(x0 + dx, z0 + dz) === lv)) {
+            best = { x: x0, z: z0, lv };
+            break;
+          }
         }
-      for (let z = best.z; z < best.z + D; z++)
-        for (let x = best.x; x < best.x + W / 2; x++) {
-          const q = s.grid.get('g', x, z);
-          if (!q || !free(x, z, best.lv)) continue;
-          q.ground = 'restored';
-          q.pollution = 0;
-          q.bloom = Math.max(1, q.bloom ?? 1);
-          s.grid.touch(q);
-        }
-      // every style open and paid for (#925: 1 Stone, Clay or Timber for every 4 squares)
-      s.state.salvage.tier = Math.max(s.state.salvage.tier, 1);
-      for (const m of ['stone', 'clay', 'timber']) s.inventory.add(m, 400);
-      // the styles that open as regions are restored: open here without restoring ten regions
-      s.paths.isOpen = () => true;
-      g.chunks.markAll();
-      return { ...best, W, D, mid: best.x + W / 2 };
-    });
-    if (!area || area.n < 100) t.fail(`no open ground to lay on near Bloombot (${area?.n ?? 0} free spots)`);
+        if (!best) return null;
+        // its left half green, its right half dead
+        for (let z = best.z; z < best.z + D; z++)
+          for (let x = best.x; x < best.x + W; x++) {
+            const q = s.grid.get('g', x, z);
+            if (!q || q.blocked || q.feature === 'water') continue;
+            if (x < best.x + W / 2) {
+              q.ground = 'restored';
+              q.pollution = 0;
+              q.bloom = Math.max(1, q.bloom ?? 1);
+            } else if (q.ground === 'restored') q.ground = 'polluted';
+            s.grid.touch(q);
+          }
+        g.chunks.markAll();
+        return { ...best, W, D, mid: best.x + W / 2 };
+      },
+      [used, BLOCK.W, BLOCK.D],
+    );
+    if (!area) t.fail('no block of ground near Bloombot where every shape can be laid');
     t.state.area = area;
+    t.log('ground', JSON.stringify(area));
     await drawn(t);
   },
   checks: {
     'a single square draws as a surface': (t) => {
-      const { x, z } = t.state.area;
-      return shape(t, 'single', [[x + 3, z + 2]], [x + 3, z + 2]);
+      const a = t.state.area;
+      return shape(t, 'single', SHAPES.single(a), [a.x + 3, a.z + 2]);
     },
     'a run of 10 across green and dead ground is one surface': (t) => {
-      const { z, mid } = t.state.area;
-      return shape(t, 'run-10', runOf(mid - 5, z + 2, 10), [mid, z + 2]);
+      const a = t.state.area;
+      return shape(t, 'run-10', SHAPES.run10(a), [a.mid, a.z + 2]);
     },
     'a 90° corner': (t) => {
-      const { x, z } = t.state.area;
-      return shape(t, 'corner-90', [...runOf(x + 3, z + 6, 5), ...runOf(x + 7, z + 7, 4, 0, 1)], [x + 6, z + 8]);
+      const a = t.state.area;
+      return shape(t, 'corner-90', SHAPES.corner(a), [a.x + 6, a.z + 8]);
     },
     'an S-bend': (t) => {
-      const { z, mid } = t.state.area;
-      return shape(t, 's-bend', [...runOf(mid + 2, z + 6, 4), ...runOf(mid + 5, z + 7, 3, 0, 1), ...runOf(mid + 6, z + 9, 4)], [mid + 6, z + 8]);
+      const a = t.state.area;
+      return shape(t, 's-bend', SHAPES.sBend(a), [a.mid + 6, a.z + 8]);
     },
     'a T-junction': (t) => {
-      const { x, z } = t.state.area;
-      return shape(t, 't-junction', [...runOf(x + 2, z + 13, 7), ...runOf(x + 5, z + 14, 4, 0, 1)], [x + 5, z + 15]);
+      const a = t.state.area;
+      return shape(t, 't-junction', SHAPES.tJunction(a), [a.x + 5, a.z + 15]);
     },
     'a crossing': (t) => {
-      const { z, mid } = t.state.area;
-      // the two runs share their middle square
-      const cells = [...runOf(mid + 2, z + 15, 7), ...runOf(mid + 5, z + 12, 7, 0, 1).filter(([, cz]) => cz !== z + 15)];
-      return shape(t, 'crossing', cells, [mid + 5, z + 15]);
+      const a = t.state.area;
+      return shape(t, 'crossing', SHAPES.crossing(a), [a.mid + 5, a.z + 15]);
     },
     'a diagonal staircase joins at its corners': (t) => {
-      const { x, z } = t.state.area;
-      const cells = Array.from({ length: 6 }, (_, i) => [
-        [x + 10 + i, z + 19 + i],
-        [x + 11 + i, z + 19 + i],
-      ]).flat();
-      // squares of neighbouring steps overlap: lay each once
-      const once = [...new Map(cells.map((c) => [c.join(','), c])).values()];
-      return shape(t, 'diagonal', once, [x + 13, z + 21]);
+      const a = t.state.area;
+      return shape(t, 'diagonal', SHAPES.diagonal(a), [a.x + 13, a.z + 21]);
     },
     'lifting the middle of a run leaves a clean gap': async (t) => {
-      const { z, mid } = t.state.area;
-      const cells = runOf(mid + 3, z + 21, 9);
-      await shape(t, 'gap-before', cells, [mid + 7, z + 21], { above: false, keep: true });
-      const gap = [mid + 7, z + 21];
+      const a = t.state.area;
+      const cells = SHAPES.gap(a);
+      await shape(t, 'gap-before', cells, [a.mid + 7, a.z + 21], { above: false, keep: true });
+      const gap = [a.mid + 7, a.z + 21];
       await t.run(([x, z]) => {
         window.solarbloom.sim.paths.lift(x, z);
         window.solarbloom.chunks.markAll();
       }, gap);
       await drawn(t);
       const still = await uncovered(t, cells.filter(([cx]) => cx !== gap[0]));
-      t.expect(still.length === 0, `the run's other squares lost their surface: ${JSON.stringify(still)}`);
+      t.expect(still.length === 0, `the other squares of the run lost their surface: ${JSON.stringify(still)}`);
       const laidThere = await t.run(([x, z]) => !!window.solarbloom.sim.grid.get('g', x, z)?.laid, gap);
       t.expect(!laidThere, 'the lifted square is still laid');
-      await look(t, 'gap', [mid + 7, z + 21]);
+      await look(t, 'gap', gap);
       await liftAllPaths(t);
     },
     'a path runs up to a machine': async (t) => {
-      const { x, z } = t.state.area;
+      const a = t.state.area;
       await liftAllPaths(t);
       // a solar panel at the end of the run, placed with the cost and checks waived
       const placed = await t.run(([x, z]) => {
@@ -209,18 +251,21 @@ export default {
         s.inventory.pay = pay;
         window.solarbloom.chunks.markAll();
         return m?.id;
-      }, [x + 14, z + 10]);
+      }, SHAPES.machine(a)[0]);
       t.expect(placed, 'the solar panel was not placed');
-      await shape(t, 'machine', runOf(x + 9, z + 10, 5), [x + 12, z + 10]);
-      if (placed) await t.run((id) => window.solarbloom.sim.build.remove(id), placed);
+      try {
+        await shape(t, 'machine', SHAPES.toMachine(a), [a.x + 12, a.z + 10]);
+      } finally {
+        if (placed) await t.run((id) => window.solarbloom.sim.build.remove(id), placed);
+      }
     },
     'at night the run looks the same on dead and green ground': async (t) => {
-      const { z, mid } = t.state.area;
+      const a = t.state.area;
       await at(t, TIME.night);
       try {
         const dark = await t.run(() => window.solarbloom.sim.lights.dark);
         t.expect(dark, 'it is not dark at the night hour');
-        await shape(t, 'run-10-night', runOf(mid - 5, z + 2, 10), [mid, z + 2], { above: false });
+        await shape(t, 'run-10-night', SHAPES.run10(a), [a.mid, a.z + 2], { above: false });
       } finally {
         await at(t, TIME.noon);
       }
@@ -228,16 +273,13 @@ export default {
     'every paving style draws from its own textures, at noon and in low sun': {
       timeout: 600_000,
       run: async (t) => {
-        const { z, mid } = t.state.area;
-        const x0 = mid - 4;
-        const z0 = z + 4;
-        // a bent run with a crook in it, half on green, half on dead ground
-        const cells = [...runOf(x0, z0, 8), ...runOf(x0 + 7, z0 + 1, 3, 0, 1), ...runOf(x0 + 4, z0 + 4, 4), ...runOf(x0 + 3, z0 + 1, 3, 0, 1)];
-        const once = [...new Map(cells.map((c) => [c.join(','), c])).values()];
+        const a = t.state.area;
+        const cells = SHAPES.bent(a);
+        const focus = [a.mid, a.z + 6];
         for (const [i, id] of STYLES.entries()) {
           const name = `style-${String(i + 1).padStart(2, '0')}-${id}`;
-          await shape(t, name, once, [x0 + 4, z0 + 2], { style: id, keep: true });
-          // the paving material samples the paving texture array (not the empty stand-in) with a layer per look
+          await shape(t, name, cells, focus, { style: id, keep: true });
+          // the paving material samples the paving texture array (not the empty stand-in)
           const tex = await t.run(() => {
             let got;
             const walk = (e) => {
@@ -249,22 +291,23 @@ export default {
           });
           t.expect(tex?.name === 'ground-paving' && tex.layers >= 1, `${id}: the paving material samples ${JSON.stringify(tex)}`);
           await at(t, TIME.low);
-          await look(t, `${name}-low-sun`, [x0 + 4, z0 + 2], { above: false });
+          await look(t, `${name}-low-sun`, focus, { above: false });
           await at(t, TIME.noon);
           await liftAllPaths(t);
         }
       },
     },
     'ground in hand shows the see-through path it would make, joined to what is laid': async (t) => {
-      const { x, z } = t.state.area;
+      const a = t.state.area;
       await liftAllPaths(t);
-      await lay(t, runOf(x + 3, z + 6, 4));
+      await lay(t, SHAPES.previewRun(a));
       await drawn(t);
-      await standAt(t, [x + 7, z + 6]);
+      const [px, pz] = SHAPES.previewAt(a)[0];
+      await standAt(t, [px, pz]);
       await t.run(() => window.solarbloom.hud.setTool('ground:garden-slabs'));
       await t.settle(800);
       // point at the square after the end of the run
-      await pointAt(t, x + 7, z + 6);
+      await pointAt(t, px, pz);
       await t.settle(500);
       const shown = await t.run(() => ({ shown: window.solarbloom.overlays.path.shown, on: window.solarbloom.overlays.path.root.enabled }));
       t.expect(shown.on && shown.shown === 1, `the preview: ${JSON.stringify(shown)}`);
