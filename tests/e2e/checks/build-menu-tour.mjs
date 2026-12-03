@@ -174,14 +174,21 @@ async function openBlock(t) {
   await drawn(t);
 }
 
-/** The fountain at its last step, and a store with plenty of everything (src/core/types MaterialId and ComponentId). */
-const stockUp = (t) =>
-  t.run(() => {
+/**
+ * The fountain at its last step, and a backpack with plenty of every material and part (src/core/types MaterialId and
+ * ComponentId). The backpack, not the store: building pays from the store only near a way into it
+ * (src/gameplay/Inventory canPay). Logs what the backpack took.
+ */
+const stockUp = async (t) => {
+  const held = await t.run(() => {
     const g = window.solarbloom;
     g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 5);
-    const items = ['scrap', 'seeds', 'copper', 'timber', 'glass', 'clay', 'gears', 'sunstone', 'biomass', 'food', 'compost', 'fertiliser', 'honey', 'steel', 'stone', 'sand', 'wire', 'planks', 'glassPane', 'pipe', 'motor', 'batteryCell', 'sunCell'];
-    for (const m of items) g.sim.inventory.addToStore(m, 200);
+    const items = ['scrap', 'copper', 'wire', 'planks', 'glassPane', 'motor', 'gears', 'clay', 'timber', 'glass', 'stone', 'sand', 'pipe', 'batteryCell', 'sunCell', 'seeds', 'biomass', 'compost', 'steel', 'sunstone'];
+    for (const m of items) g.sim.inventory.add(m, 60);
+    return items.map((m) => `${m} ${g.sim.inventory.count(m)}`).join(', ');
   });
+  t.log(`in the backpack: ${held}`);
+};
 
 /** The pieces on the pieces' level: each one's tool and whether it can be taken now (not locked, enough to build). */
 const pieceList = (t) =>
