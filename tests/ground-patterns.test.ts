@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cellLayers, holdSurfaceLayers, isSurfaceFlat, kerbFrame, kerbFrameCode, KERB_TURNS, layoutUv, patchWide, setSurfaceClock, stripCell, SurfaceBuild, SURFACE_ARRAY_CAP, SURFACE_FILES, SURFACE_NONE, surfaceKerbLayer, surfaceLayer, surfaceLayerIn, surfaceLookLayer, surfaceRingOf, surfaceStripLayer, turnSlope, type SurfaceCells, type SurfacePatchMemo, type SurfaceSolidSink, type XZ, type SurfaceStyle } from '../src/rendering/GroundSurface';
+import { cellLayers, holdSurfaceLayers, isSurfaceFlat, kerbFrame, kerbFrameCode, KERB_DIV, KERB_TURNS, layoutUv, patchWide, setSurfaceClock, stripCell, SurfaceBuild, SURFACE_ARRAY_CAP, SURFACE_FILES, SURFACE_NONE, surfaceKerbLayer, surfaceLayer, surfaceLayerIn, surfaceLookLayer, surfaceRingOf, surfaceStripLayer, turnSlope, type SurfaceCells, type SurfacePatchMemo, type SurfaceSolidSink, type XZ, type SurfaceStyle } from '../src/rendering/GroundSurface';
 import { groundStyle } from '../src/data/ground';
 
 /**
@@ -169,8 +169,10 @@ describe('a painted brick kerb (#923)', () => {
     for (let t = 0; t < g.idx.length; t += 3) {
       const [a, b, c] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]];
       if (Math.round(g.uv1[a * 2]) !== 7) continue;
-      const code = Math.round((g.uv1[a * 2] - 7) * 160) - 1;
+      const code = Math.round((g.uv1[a * 2] - 7) * KERB_DIV) - 1;
       expect(code).toBeGreaterThanOrEqual(0);
+      // the GPU holds uv1 as a 32-bit float: it still reads back the same code
+      expect(Math.round((Math.fround(g.uv1[a * 2]) - 7) * KERB_DIV) - 1).toBe(code);
       seen.add(code);
       for (const j of [b, c]) expect(g.uv1[j * 2]).toBe(g.uv1[a * 2]);
       // the gradient of u and of v over the ground, from the triangle
@@ -185,10 +187,11 @@ describe('a painted brick kerb (#923)', () => {
       const unit = (v: XZ): XZ => [v[0] / Math.hypot(...v), v[1] / Math.hypot(...v)];
       const f = kerbFrame(code);
       const [gu, gv] = [unit(grad(2)), unit(grad(3))];
-      expect(gu[0]).toBeCloseTo(f.u[0], 6);
-      expect(gu[1]).toBeCloseTo(f.u[1], 6);
-      expect(gv[0]).toBeCloseTo(f.v[0], 6);
-      expect(gv[1]).toBeCloseTo(f.v[1], 6);
+      // the frame is the band's own to within half a step of the KERB_TURNS angles (a stretch round a curve runs at
+      // any angle): u and v each within that angle, and v on the same side of u
+      const within = Math.cos(Math.PI / KERB_TURNS) - 1e-9;
+      expect(gu[0] * f.u[0] + gu[1] * f.u[1], `u ${gu} vs ${f.u}`).toBeGreaterThanOrEqual(within);
+      expect(gv[0] * f.v[0] + gv[1] * f.v[1], `v ${gv} vs ${f.v}`).toBeGreaterThanOrEqual(within);
     }
     // four sides: along x and along z, each with the band in from both ways
     const sides = new Set([...seen].map((c) => `${kerbFrame(c).u.map(Math.round)}|${kerbFrame(c).v.map(Math.round)}`));

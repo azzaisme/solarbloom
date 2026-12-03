@@ -100,9 +100,9 @@ describe('more paving (#923)', () => {
     expect(got.size).toBe(30);
   });
 
-  it('the review shots (tests/e2e/paving-923-shots.mjs) photograph every style, in catalogue order', () => {
-    const src = readFileSync('tests/e2e/paving-923-shots.mjs', 'utf8');
-    const list = src.slice(src.indexOf('const STYLES = ['), src.indexOf('];', src.indexOf('const STYLES = [')));
+  it('the paving-catalogue e2e topic (tests/e2e/checks/paving-catalogue.mjs) lays and photographs every style, in catalogue order', () => {
+    const src = readFileSync('tests/e2e/checks/paving-catalogue.mjs', 'utf8');
+    const list = src.slice(src.indexOf('export const STYLES = ['), src.indexOf('];', src.indexOf('export const STYLES = [')));
     expect([...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])).toEqual(MORE_PAVING.map((s) => s.id));
   });
 

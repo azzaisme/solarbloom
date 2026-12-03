@@ -289,11 +289,12 @@ export type SurfaceLayers = { own: number; nb: [number, number, number, number];
  * #923: which way a painted kerb's texture lies, for its relief: u along the outline at one of `KERB_TURNS` angles,
  * v square to it, to the left of u or (mirrored) to the right. Sent as a fraction on uv1.x (the layer rounds it off).
  */
-export const KERB_TURNS = 32;
-const KERB_DIV = 160;
+export const KERB_TURNS = 512;
+/** codes are spaced 1 / KERB_DIV apart on uv1.x: wide enough for its float precision (a layer up to 255), and all 2 · KERB_TURNS under 0.5 */
+export const KERB_DIV = 2200;
 /** The frame code (0 … 2 · KERB_TURNS - 1) of a kerb whose texture runs u along `u` and v along `v` (world x, z). */
 export function kerbFrameCode(u: XZ, v: XZ): number {
-  const turn = (((Math.round((Math.atan2(u[1], u[0]) / (Math.PI * 2)) * KERB_TURNS) % KERB_TURNS) + KERB_TURNS) % KERB_TURNS;
+  const turn = ((Math.round((Math.atan2(u[1], u[0]) / (Math.PI * 2)) * KERB_TURNS) % KERB_TURNS) + KERB_TURNS) % KERB_TURNS;
   const left = -u[1] * v[0] + u[0] * v[1] >= 0;
   return turn * 2 + (left ? 0 : 1);
 }
