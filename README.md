@@ -90,13 +90,29 @@ On the dev server only (`npm run dev`), the browser console has `sbDev`: `sbDev.
 
 - **`testing`** is where work lands: branch from it and open pull requests into it.
 - **`main`** is what has been released. Merge `testing` into `main` to release.
-- Every push to `main` runs the **Steam Deck release** workflow (`.github/workflows/release-steamdeck.yml`): it
-  builds the game, wraps it with Electron as a Linux AppImage and publishes a GitHub release named
-  `v<version>-build.<run>`. It can also be run by hand from the Actions tab.
+- Every push to `main` runs the **Desktop release** workflow (`.github/workflows/release-steamdeck.yml`): it builds
+  the game and wraps it with Electron as a Linux AppImage (Steam Deck), a Windows installer and a universal Mac
+  app, publishes all three as one GitHub release named `v0.1.<run>`, and pushes the same files to itch.io
+  (channels `linux-steamdeck`, `windows`, `mac`). It can also be run by hand from the Actions tab.
+- The **itch.io release** workflow (`.github/workflows/release.yml`) pushes the web build (channel `html5`).
+- **Updates:** installed desktop games check the GitHub release a few seconds after starting, download a newer
+  build quietly and offer "Restart to update" on the title screen. The AppImage and the Windows install always do;
+  the Mac app only when it is signed with a Developer ID (macOS refuses an update to an app signed ad hoc).
+- **Signing** is switched on by repository secrets; without them the builds are made unsigned (the Mac app ad hoc):
+
+  | Platform | Secrets and variables |
+  |---|---|
+  | Mac | `MAC_CSC_LINK` (Developer ID Application certificate, `.p12` as base64), `MAC_CSC_KEY_PASSWORD`; to notarize: `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` |
+  | Windows, certificate file | `WIN_CSC_LINK` (`.pfx` as base64), `WIN_CSC_KEY_PASSWORD` |
+  | Windows, Azure Trusted Signing | variables `AZURE_SIGN_PUBLISHER`, `AZURE_SIGN_ENDPOINT`, `AZURE_SIGN_ACCOUNT`, `AZURE_SIGN_PROFILE`; secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` |
+  | itch.io | `BUTLER_API_KEY`, `ITCH_TARGET` (`user/game`) |
+
+- The app icon (`build/icon.png`) is the Solarbloom lotus; `npx vite-node tools/icons/app-icon.ts` repaints it.
 - On a Steam Deck: see `docs/STEAM_DECK.md` (install script, the Deck graphics preset, file saves and the
   test checklist).
-- Locally: `npm run desktop` opens the built game in an Electron window, and `npm run package:deck` builds the
-  AppImage into `release/` (Linux only).
+- Locally: `npm run desktop` opens the built game in an Electron window. `npm run package:deck` builds the
+  AppImage into `release/` (Linux only), `npm run package:win` the Windows installer (on Windows) and
+  `npm run package:mac` the Mac app, signed ad hoc (on a Mac).
 
 ## How it plays
 
