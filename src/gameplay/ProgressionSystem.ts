@@ -8,7 +8,7 @@ import { oldCityStep } from '../ui/OldCityGuide';
 
 
 /** Fountain tier 1's park tiles: the park's art stages count toward it. */
-const PARK_GOAL = TIERS[0].needs.parkTiles ?? 60;
+const PARK_GOAL = TIERS[0].needs.parkTiles ?? TUNING.park.fountainTiles;
 
 /** The player's starting area (the park in the city). */
 export const HOME = 'home';

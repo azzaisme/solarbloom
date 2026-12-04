@@ -216,12 +216,15 @@ export function fountainHtml(sim: Sim): string {
     })
     .join('');
   const c = f.condition(t);
-  const canGive = (Object.keys(t.delivery) as MaterialId[]).some((m) => f.remaining(m) > 0 && sim.inventory.available(m) > 0);
+  const canGive = f.canGive();
+  // #958: with nothing it wants to hand in, the panel says so in plain words (and what to do instead)
+  const none = f.nothingToGive();
   return (
     cardHead({ icon: '⛲', title: 'The fountain', mood: `Step ${t.tier}: ${t.name}`, badge: 'sky', choose: 'Give' }) +
     `<div class="oc-content"><h3 class="pn-label">Bring</h3><ul class="oc-needs">${rows}` +
     `<li class="oc-need${c.done ? ' done' : ''}">${icon('sprout')}<span class="grow">${escHtml(c.label)}</span><span class="pn-chip ${c.done ? 'ok' : 'need'}">${c.done ? icon('check', 's') : ''}${Math.min(c.have, c.need)} of ${c.need}</span></li></ul>` +
     `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${tierGives(t).map((g) => `<li>${icon('spark', 's')}${escHtml(g)}</li>`).join('')}</ul>` +
+    (none ? `<p class="oc-nothing" role="status">${escHtml(none)}</p>` : '') +
     `<div class="oc-row"><button class="pn-btn primary" data-act="giveAll" ${canGive ? '' : 'disabled'}>Give all I have</button><button class="pn-btn" data-act="storage">${icon('pack', 's')}Storage</button></div></div>`
   );
 }

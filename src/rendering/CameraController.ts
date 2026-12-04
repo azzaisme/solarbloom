@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 import { color, PALETTE } from './Materials';
 import { ease, type Tweens } from './Tween';
+import { boomSolid, solidBoom, solidClip } from './CameraSolids';
 
 /**
  * Isometric camera with bounded pan and smooth zoom. Phase 5: the view depends on the zoom. Zoomed out it is a
@@ -95,6 +96,8 @@ export const EXPLORE = {
   minBoom: 0.28,
   /** seconds the boom takes to swing back out once a trunk is no longer in the way (it pulls in at once) */
   boomOut: 0.45,
+  /** #957: the camera stays this far (along the boom) short of a wall, hedge, forcefield or building */
+  solidGap: 0.35,
 };
 
 /**
@@ -136,6 +139,11 @@ export interface CameraBlockers {
   trunks(x: number, z: number, r: number): readonly { x: number; z: number; trunkR: number }[];
   /** the lowest the leaves come over (x, z), world y (Infinity: open sky) */
   ceiling(x: number, z: number): number;
+  /**
+   * #957: the top of anything solid standing over (x, z) (walls, hedges, forcefields, buildings, tall rubble), world
+   * y, or −Infinity where nothing stands: the boom pulls in short of it as it does for a trunk
+   */
+  solid?(x: number, z: number): number;
 }
 
 /**
@@ -245,6 +253,11 @@ export class CameraController {
   ground?: (x: number, z: number) => number;
   /** Giant trees: trunks the boom pulls in short of, canopies it stays under */
   blockers?: CameraBlockers;
+  /**
+   * #957: is the view following Bloombot (`track` each frame)? Only then does the boom keep clear of walls and buildings;
+   * a glide or a drag places the view exactly where it was asked to be
+   */
+  private tracking = false;
   /** the share of the boom shown (eases back out after a trunk; pulls in at once) */
   private boomShown = 1;
   /** the share of the boom clear of trunks in the last placement */
@@ -331,6 +344,7 @@ export class CameraController {
     this.clamp();
     if (zoom !== undefined) this.zoomGoal = pc.math.clamp(zoom, this.minZoom, this.maxZoom);
     this.follow = this.reducedMotion ? 30 : 3.2;
+    this.tracking = false;
   }
 
   /**
@@ -343,6 +357,7 @@ export class CameraController {
     this.goal.set(x, y, z);
     this.clamp();
     this.follow = this.reducedMotion ? 30 : this.explore ? 1 / EXPLORE.smoothing : 7; // E21.22: 0.15 s smoothing
+    this.tracking = true;
   }
 
   /** Bloombot: ease to a zoom without moving the view or changing how it follows. */
@@ -461,6 +476,7 @@ export class CameraController {
   pan(dxPx: number, dyPx: number, x?: number, y?: number) {
     if (this.cinematic) return;
     this.follow = 12;
+    this.tracking = false;
     this.anchor = undefined;
     this.target.copy(this.goal);
     this.apply();
@@ -746,12 +762,20 @@ export class CameraController {
       const B = this.blockers;
       const reach = Math.hypot(x - t.x, z - t.z);
       this.boomFree = Math.max(EXPLORE.minBoom, boomClear(t, { x, z }, B.trunks(t.x, t.z, reach + 1)));
+      // #957: and short of walls, hedges, forcefields, buildings and tall rubble (a march along the boom)
+      const L = Math.hypot(x - t.x, y - t.y, z - t.z);
+      const span = B.solid && this.tracking ? boomSolid(t, { x, y, z }, B.solid) : undefined;
+      this.boomFree = Math.min(this.boomFree, solidBoom(span, L, EXPLORE.solidGap, EXPLORE.minBoom));
       const k = Math.min(this.boomShown, this.boomFree);
       if (k < 1) {
         x = t.x + (x - t.x) * k;
         z = t.z + (z - t.z) * k;
         y = t.y + (y - t.y) * k;
       }
+      // even the shortest boom has something between the camera and bloombot (or round the camera): the near plane
+      // moves out past it, so the view never shows its inside
+      const clip = solidClip(span, k, L);
+      if (clip !== undefined) c.nearClip = Math.max(c.nearClip, clip);
       // lowered, not pulled in: the view keeps its distance and looks along under the leaves
       const top = ceilingFor(t, { x, z }, B.ceiling);
       if (y > top) y = Math.max(top, this.ground ? this.ground(x, z) + EXPLORE.clearance : top);

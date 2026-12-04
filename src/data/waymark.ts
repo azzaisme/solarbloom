@@ -114,3 +114,30 @@ export const WAYMARK = {
     max: 420,
   },
 };
+
+/**
+ * #958: the fountain's soft marker while Bloombot carries something it still wants: a ring of the leaf trail's gold
+ * light round its foot, breathing slowly, with a few motes drifting up from it. Not an arrow; it says "here" quietly.
+ */
+export const FOUNTAIN_MARK = {
+  /** the ring's radius from the fountain's centre (squares; the footprint's edge is 1): round the stone base */
+  radius: 1.5,
+  /** the ring's half width: its bright thread and its soft aura either side */
+  thread: 0.09,
+  aura: 0.42,
+  /** how high above the slab it sits: clear of the worn bricks round the fountain (lower, they hide it; seen in play) */
+  lift: 0.12,
+  /** how bright it glows by day and at night (the bloom pass multiplies glows of 1 and more) */
+  glow: 1.7,
+  nightGlow: 1.9,
+  /** its breathing: seconds per breath, and how far the brightness dips */
+  breath: 2.8,
+  breathDepth: 0.3,
+  /** how long it takes to fade in or out (s) */
+  fade: 0.6,
+  /** motes drifting up from the ring: how many, how long each takes to rise (s), how high they go and their size */
+  motes: 10,
+  moteRise: 3.2,
+  moteTop: 1.8,
+  moteSize: 0.07,
+};

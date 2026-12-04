@@ -12,6 +12,8 @@ const FADE_MS = 500;
 export class GuideLine extends HudPart {
   private until = 0;
   private fadeAt = 0;
+  /** ms of its time left, kept while the line waits for room (undefined while it shows) */
+  private left: number | undefined;
 
   private tallyUntil = 0;
 
@@ -64,6 +66,7 @@ export class GuideLine extends HudPart {
     el.classList.remove('out');
     el.hidden = false;
     this.until = performance.now() + secs * 1000;
+    this.left = undefined;
     this.fadeAt = 0;
     this.place();
   }
@@ -94,6 +97,8 @@ export class GuideLine extends HudPart {
       return;
     }
     const now = performance.now();
+    // waiting for room: its time doesn't run
+    if (this.left !== undefined) this.until = now + this.left;
     if (!this.fadeAt && now > this.until) {
       el.classList.add('out');
       this.fadeAt = now + FADE_MS;
@@ -115,29 +120,59 @@ export class GuideLine extends HudPart {
     const up = p && !p.hidden ? p.offsetHeight + 10 : 0;
     const bottom = `${Math.round(base + up)}px`;
     if (el.style.bottom !== bottom) el.style.bottom = bottom;
+    // no room above a tall prompt without covering the goal card: the line waits (its time kept) until there is
+    const wait = !el.hidden && this.coversCard(el);
+    el.classList.toggle('wait', wait);
+    if (wait && this.left === undefined) this.left = Math.max(0, this.until - performance.now());
+    else if (!wait && this.left !== undefined) {
+      this.until = performance.now() + this.left;
+      this.left = undefined;
+    }
     const tally = $(this.root, '#tally');
-    const over = `${Math.round(base + up + (el.hidden ? 0 : el.offsetHeight + 8))}px`;
+    const over = `${Math.round(base + up + (el.hidden || wait ? 0 : el.offsetHeight + 8))}px`;
     if (tally.style.bottom !== over) tally.style.bottom = over;
   }
 
   /**
-   * Centred between the minimap (bottom left) and the dock (bottom right), never over either, nor over a toast beside
-   * it: at a large interface size on a small screen the line wraps instead (1280 × 800 at 150%).
+   * Between the minimap (bottom left) and the dock (bottom right), never over either, nor over a toast beside it: at a
+   * large interface size on a small screen the line wraps instead (1280 × 800 at 150%). Centred on the screen when
+   * there is room; when something stands closer on one side (a toast, an open machine card) it moves over into the
+   * room on the other side rather than squeezing into more lines (pt-int: a toast beside it at 150% wrapped it to
+   * three lines, up into the goal card). And if it would still cover the goal card, it waits, out of sight and with
+   * its time kept, until there is room (`wait`).
    */
   private fit(el: HTMLElement) {
     const box = (sel: string) => {
       const r = document.querySelector(sel)?.getBoundingClientRect();
       return r && r.width > 0 && r.height > 0 ? r : undefined;
     };
+    // measured as it would show (a line waiting for room is out of the layout)
+    el.classList.remove('wait');
     const me = el.getBoundingClientRect();
     const left = box('#minimap');
     const toasts = box('#toasts');
     // and an open machine card, docked right from top to bottom
     const rights = [box('#dock'), box('#hud > .side.open'), toasts && me.height && toasts.bottom > me.top && toasts.top < me.bottom ? toasts : undefined];
-    const mid = innerWidth / 2;
-    const half = Math.min(left ? mid - left.right : mid, ...rights.map((r) => (r ? r.left - mid : mid))) - 14;
     const zoom = parseFloat(getComputedStyle(this.root).getPropertyValue('--ui-zoom')) || 1;
-    const max = `${Math.min(560, Math.max(200, Math.floor((2 * half) / zoom)))}px`;
+    const origin = this.root.getBoundingClientRect().left;
+    const lo = left ? left.right : 0;
+    const hi = Math.min(innerWidth, ...rights.map((r) => (r ? r.left : innerWidth)));
+    const mid = innerWidth / 2;
+    // as wide as the room between them allows (up to the line's own limit), as near the middle as that room lets it be
+    const w = Math.min(560 * zoom, Math.max(200 * zoom, hi - lo - 28));
+    const at = Math.min(Math.max(mid, lo + 14 + w / 2), hi - 14 - w / 2);
+    const max = `${Math.floor(w / zoom)}px`;
     if (el.style.maxWidth !== max) el.style.maxWidth = max;
+    const x = Math.abs(at - mid) < 1 ? '' : `${Math.round((at - origin) / zoom)}px`;
+    if (el.style.left !== x) el.style.left = x;
+  }
+
+  /** True while the line, where it stands now, would cover the goal card (`#obj`). */
+  private coversCard(el: HTMLElement): boolean {
+    const card = document.querySelector('#obj');
+    if (!card || (card as HTMLElement).hidden || (card as HTMLElement).offsetParent === null) return false;
+    const a = el.getBoundingClientRect();
+    const b = card.getBoundingClientRect();
+    return b.width > 0 && b.height > 0 && a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
   }
 }

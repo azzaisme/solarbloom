@@ -33,6 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
+import { recentreStep } from '../rendering/Recentre';
 import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
@@ -94,6 +95,7 @@ import { PALETTE } from '../rendering/Materials';
 import { Overlays } from '../rendering/Overlays';
 import { Waymark } from '../rendering/Waymark';
 import { Trail } from '../rendering/Trail';
+import { FountainMark } from '../rendering/FountainMark';
 import { trailRoute } from '../gameplay/TrailRoute';
 import { WAYMARK } from '../data/waymark';
 import { PowerLines } from '../rendering/PowerLines';
@@ -168,6 +170,7 @@ import { calmHud, parseSettings, potterPace, SETTINGS_KEY } from './Settings';
 import { padStick, type PhotoDir, PhotoMode } from './PhotoMode';
 import { frameRect, PHOTO_FILTERS, PHOTO_FRAMES, PHOTO_MAX_SIDE } from '../data/photo';
 import { sceneNow } from './PhotoScene';
+import { WorldSolids } from './WorldSolids';
 import { daylightAt, gameSecondsOf } from '../gameplay/Clock';
 import { GLOOMY } from '../gameplay/PowerEnv';
 import { DayNight, type LightMoment } from '../rendering/DayNight';
@@ -415,6 +418,8 @@ export class Game {
   private waymark!: Waymark;
   /** #632: Show me where's trail on the ground */
   private trail!: Trail;
+  /** #958: the soft ring of light round the fountain while Bloombot carries something it still wants */
+  private fountainMark!: FountainMark;
   /** E19.4.1 (#260): photo mode and its controls bar */
   private photo!: PhotoMode;
   private photoBar!: PhotoBar;
@@ -648,6 +653,7 @@ export class Game {
       this.vfx.burst(lift, 6, { up: 1.4, speed: 0.8, size: 0.09, life: 2.2, gravity: 0.6, hex: PALETTE.signal.waymarkLeaf, glow: 0.6 });
     };
     this.trail = new Trail(this.sim, this.scene.world);
+    this.fountainMark = new FountainMark(this.sim, this.scene.world, this.app.graphicsDevice);
 
     this.hud = new Hud(
       this.sim,
@@ -861,7 +867,9 @@ export class Game {
       this.camera.explore = true;
       this.chunks.fadeTo = 0.3; // E21.22: buildings between the camera and bloombot fade to 30%
       this.camera.ground = (x, z) => this.groundY(x, z);
-      this.camera.blockers = this.giants.blockers; // giant trees: round their trunks, under their leaves
+      // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble
+      const solids = new WorldSolids(this.sim, (x, z) => this.groundY(x, z), (x, z) => this.hedgeLine.solids.top(x, z));
+      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => this.giants.blockers.ceiling(x, z), solid: (x, z) => solids.top(x, z) };
       this.glyphs.deckBuild = !!desktopApi()?.deck;
       bot.lastInput = this.startDevice; // E22.12: the title's first input picked the glyph set
       this.hud.setKeyMap('keys', this.bindings);
@@ -2615,15 +2623,12 @@ export class Game {
     const f = b.pose.facing;
     this.camera.setLead(moving && b.following ? Math.sin(f) * EXPLORE.lead : 0, moving && b.following ? Math.cos(f) * EXPLORE.lead : 0);
     // Third person, as action-platformers do: running, the camera swings in behind bloombot once the player has
-    // left it alone for a moment (eased, faster the further round it is). Running at the camera never flips it
-    // round, and aiming a build leaves it where it is.
+    // left it alone for a moment (eased, faster the further round it is). #956: steered, only while bloombot walks
+    // roughly away from the camera (recentreStep): strafing, backing up and running at it leave the view alone (a
+    // clicked path swings it from anywhere short of running at it), and aiming a build leaves it where it is.
     if (!this.settings.noRecentre && !this.building() && this.stillFor < 0.5 && this.camIdle >= EXPLORE.recentreAfter && this.walkedFor >= EXPLORE.recentreWalk) {
-      const behind = (f * 180) / Math.PI + 180;
-      const now = this.camera.heading;
-      const diff = ((((behind - now) % 360) + 540) % 360) - 180;
-      const rate = EXPLORE.recentreSpeed * Math.min(1, Math.abs(diff) / 45) * Math.min(1, b.speed / 2);
-      const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
-      if (Math.abs(diff) > 0.5 && Math.abs(diff) < 150) this.camera.turnTo(now + step, true);
+      const next = recentreStep(f, this.camera.heading, b.speed, dt, EXPLORE.recentreSpeed, b.walking);
+      if (next !== undefined) this.camera.turnTo(next, true);
     }
   }
 
@@ -3280,9 +3285,21 @@ export class Game {
     if (stash) out.push({ kind: 'cache', id: `stash:${stash.id}`, verb: 'Open', name: 'the stash', distance: fd, at: front, run });
     const trip = oc.tripAhead(f);
     if (trip) out.push({ kind: 'gate', id: `trip:${trip.id}`, verb: trip.verb, name: trip.name, distance: fd, at: front, refused: s.moves.tripProblem(trip), run: () => oc.takeTrip(trip, f) });
-    if (occ?.type === 'core' && s.areas.areaOf(occ) === PARK)
-      out.push({ kind: 'landmark', id: `fountain:${occ.id}`, verb: 'Bring things to', name: 'the fountain', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
-    else if (occ?.type === 'core') {
+    // #958: the fountain's prompt reaches all round it (within FOUNTAIN_REACH of its footprint), whichever way Bloombot
+    // faces; "Bring things to" while there is something to hand in, "Look at" (its panel says what it wants) otherwise
+    const fountain = s.fountain.near(b.pose);
+    if (fountain) {
+      const m = fountain.machine;
+      out.push({
+        kind: 'landmark', id: `fountain:${m.id}`, verb: s.fountain.canGive() ? 'Bring things to' : 'Look at', name: 'the fountain', distance: fountain.distance, at: front,
+        frame: { roofId: m.roofId, x: m.x, z: m.z, size: m.size },
+        run: () => {
+          b.turnTo(Math.atan2(m.x + m.size / 2 - b.pose.x, m.z + m.size / 2 - b.pose.z));
+          oc.openFountain();
+        },
+      });
+    }
+    if (occ?.type === 'core' && s.areas.areaOf(occ) !== PARK) {
       const r = s.landmarks.regionAt(occ.x, occ.z);
       if (r && s.areas.fog(r.id) !== 'cleared') out.push({ kind: 'landmark', id: `lm:${occ.id}`, verb: 'Wake', name: `the ${r.landmark.name}`, distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
       else if (s.inventory.accessPoints().some((p) => p.x === occ.x && p.z === occ.z && p.roofId === occ.roofId)) out.push({ kind: 'storage', id: `store:${occ.id}`, verb: 'Open', name: 'the store', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
@@ -7810,6 +7827,8 @@ export class Game {
         : [], (tile) => this.overlays.framesTile(tile), camP);
       this.trail.reducedMotion = !!this.settings.reducedMotion;
       this.trail.update(dt, !this.cinematic && !this.photo.active && !this.building(), this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
+      this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
+      this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }
