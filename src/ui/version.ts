@@ -1,5 +1,5 @@
 /**
- * Which build this is, and in-game updates (the Steam Deck build). The version is baked in at build time
+ * Which build this is, and in-game updates (the desktop builds: Steam Deck, Windows, Mac). The version is baked in at build time
  * (vite.config.ts → __APP_VERSION__, from package.json, which the release workflow stamps "0.1.<build>"); the
  * desktop wrapper reports the same number. Updates come from electron/main.cjs: it downloads a newer release in
  * the background and says when it is ready; "Restart to update" installs it now, or it installs on the next quit.
