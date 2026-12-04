@@ -253,6 +253,11 @@ export class CameraController {
   ground?: (x: number, z: number) => number;
   /** Giant trees: trunks the boom pulls in short of, canopies it stays under */
   blockers?: CameraBlockers;
+  /**
+   * #957: is the view following Bloombot (`track` each frame)? Only then does the boom keep clear of walls and buildings;
+   * a glide or a drag places the view exactly where it was asked to be
+   */
+  private tracking = false;
   /** the share of the boom shown (eases back out after a trunk; pulls in at once) */
   private boomShown = 1;
   /** the share of the boom clear of trunks in the last placement */
@@ -339,6 +344,7 @@ export class CameraController {
     this.clamp();
     if (zoom !== undefined) this.zoomGoal = pc.math.clamp(zoom, this.minZoom, this.maxZoom);
     this.follow = this.reducedMotion ? 30 : 3.2;
+    this.tracking = false;
   }
 
   /**
@@ -351,6 +357,7 @@ export class CameraController {
     this.goal.set(x, y, z);
     this.clamp();
     this.follow = this.reducedMotion ? 30 : this.explore ? 1 / EXPLORE.smoothing : 7; // E21.22: 0.15 s smoothing
+    this.tracking = true;
   }
 
   /** Bloombot: ease to a zoom without moving the view or changing how it follows. */
@@ -469,6 +476,7 @@ export class CameraController {
   pan(dxPx: number, dyPx: number, x?: number, y?: number) {
     if (this.cinematic) return;
     this.follow = 12;
+    this.tracking = false;
     this.anchor = undefined;
     this.target.copy(this.goal);
     this.apply();
@@ -756,7 +764,7 @@ export class CameraController {
       this.boomFree = Math.max(EXPLORE.minBoom, boomClear(t, { x, z }, B.trunks(t.x, t.z, reach + 1)));
       // #957: and short of walls, hedges, forcefields, buildings and tall rubble (a march along the boom)
       const L = Math.hypot(x - t.x, y - t.y, z - t.z);
-      const span = B.solid ? boomSolid(t, { x, y, z }, B.solid) : undefined;
+      const span = B.solid && this.tracking ? boomSolid(t, { x, y, z }, B.solid) : undefined;
       this.boomFree = Math.min(this.boomFree, solidBoom(span, L, EXPLORE.solidGap, EXPLORE.minBoom));
       const k = Math.min(this.boomShown, this.boomFree);
       if (k < 1) {
