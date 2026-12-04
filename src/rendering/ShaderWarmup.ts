@@ -118,11 +118,31 @@ export class ShaderWarmup {
         }
       };
     const seen = this.seen;
+    const app = this.app;
+    // Asking the driver whether a program has linked is a round trip to the browser's GPU process, which is busy
+    // linking: the engine asks on every draw of a waiting shader, many times a frame. One answer per shader per frame.
+    const asked = new WeakMap<object, number>();
+    const cached = (orig: (...a: unknown[]) => unknown) =>
+      function (this: object, ...a: unknown[]) {
+        if (asked.get(this) === app.frame) return false; // asked this frame: still linking
+        const r = orig.apply(this, a);
+        if (r) asked.delete(this);
+        else asked.set(this, app.frame);
+        return r;
+      };
+    let implPatched = false;
     patch(device, 'setShader', (orig) =>
       function (this: unknown, ...a: unknown[]) {
         const shader = a[0] as pc.Shader | undefined;
         if (!inScene || !shader) return orig.apply(this, a);
-        if (!shader.ready && !shader.failed) seen.add(shader);
+        if (!shader.ready && !shader.failed) {
+          seen.add(shader);
+          const proto = implPatched ? undefined : ShaderWarmup.implProto(shader);
+          if (proto) {
+            implPatched = true;
+            patch(proto, 'isLinked', cached);
+          }
+        }
         return orig.call(this, shader, true);
       },
     );
@@ -130,11 +150,27 @@ export class ShaderWarmup {
     if (renderer.shadowRenderer) patch(renderer.shadowRenderer, 'submitCasters', scene);
   }
 
-  /** Shaders the warm-up's draws asked for that the driver hasn't finished linking yet. */
+  /** The engine's WebGL shader class (its prototype holds `isLinked`), from a shader of it. */
+  private static implProto(s: pc.Shader): object | undefined {
+    const impl = (s as unknown as { impl?: object }).impl;
+    const proto = impl ? Object.getPrototypeOf(impl) : undefined;
+    return proto && proto !== Object.prototype && Object.prototype.hasOwnProperty.call(proto, 'isLinked') ? proto : undefined;
+  }
+
+  /** Shaders asked for that have linked (dropped from `seen`, so each is asked about only while it links). */
+  private linked = 0;
+
+  /**
+   * Shaders the scene's draws asked for that the driver hasn't finished linking yet. Asking again in the same frame
+   * costs nothing: the driver's answer for a shader still linking is kept for the frame.
+   */
   get linking(): number {
-    let n = 0;
-    for (const s of this.seen) if (ShaderWarmup.stillLinking(s, this.app.graphicsDevice)) n++;
-    return n;
+    for (const s of this.seen)
+      if (!ShaderWarmup.stillLinking(s, this.app.graphicsDevice)) {
+        this.seen.delete(s);
+        this.linked++;
+      }
+    return this.seen.size;
   }
 
   /**
@@ -156,8 +192,10 @@ export class ShaderWarmup {
   get progress(): number {
     if (this.state === 'idle') return 0;
     if (this.state === 'done') return 1;
-    const linked = this.seen.size ? 1 - this.linking / this.seen.size : 0;
-    return Math.min(0.95, 0.05 + 0.85 * linked + 0.02 * Math.max(0, this.frames - 1));
+    const waiting = this.linking;
+    const all = this.linked + waiting;
+    const share = all ? this.linked / all : 0;
+    return Math.min(0.95, 0.05 + 0.85 * share + 0.02 * Math.max(0, this.frames - 1));
   }
 
   private add(layer: pc.Layer, list: readonly pc.MeshInstance[], comp?: pc.RenderComponent) {
@@ -238,11 +276,11 @@ export class ShaderWarmup {
   }
 
   /**
-   * #960: back to the engine's own way (a draw waits for its shader). The game calls it once the opening view is
-   * complete after the fade, not when the warm-up ends: the far ground of that view is still building then, and a
-   * shader the warm-up didn't have (a far tree, a restore transition, the clouds) took 2-6 s to link on the spot,
-   * a frozen frame just after the fade. Drawn in parallel, that chunk shows a moment later instead, as a chunk still
-   * building does anyway.
+   * #960: back to the engine's own way (a draw waits for its shader). The game calls it some seconds into play
+   * (Game.PARALLEL_AFTER_FADE), not when the warm-up ends: the water's reflection starts drawing then, and the far
+   * ground is still building, and a shader the warm-up didn't have (a reflected tree or cloud, a restore transition)
+   * took 2-6 s to link on the spot, a frozen frame just after the fade. Linked in parallel, that thing shows a moment
+   * later instead.
    */
   endParallel() {
     this.ended = true;

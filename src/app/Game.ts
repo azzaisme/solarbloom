@@ -1319,9 +1319,14 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
-  /** #960: when the loading screen faded (`shown`), and how long after it shaders may still link in parallel (ms) */
+  /**
+   * #960: when the loading screen faded (`shown`), and how long after it shaders still link in parallel (ms): at
+   * least 10 s, then until no chunk is waiting to be built, 30 s at most. In those first seconds the water's reflection
+   * starts drawing (its own variants of the clouds, the trees, the restore transition and the water) and the far
+   * ground queues again; linked on the spot, those froze the game for 2-6 s just after the fade.
+   */
   private shownAt = 0;
-  static PARALLEL_AFTER_FADE = 20_000;
+  static PARALLEL_AFTER_FADE = { least: 10_000, most: 30_000 };
   /** Notes for the player that wait until the loading screen has faded (`shown`), so none expires unseen. */
   private openingNotes: (() => void)[] = [];
 
@@ -7650,8 +7655,11 @@ export class Game {
     this.transitions.sync(this.sim.time + Math.min(this.acc, TUNING.simStep));
     const wind = this.weatherVisuals.wind;
     this.chunks.loading = !this.onScreen; // #960: long build slices behind the loading screen
-    // #960: shaders link in parallel until the opening view's far ground is built too (20 s at most after the fade)
-    if (this.onScreen && this.warmup.parallel && (this.chunks.pending === 0 || performance.now() - this.shownAt > Game.PARALLEL_AFTER_FADE)) this.warmup.endParallel();
+    // #960: shaders link in parallel for the first seconds of play too, until the far ground is built (30 s at most)
+    if (this.onScreen && this.warmup.parallel) {
+      const since = performance.now() - this.shownAt;
+      if ((since > Game.PARALLEL_AFTER_FADE.least && this.chunks.pending === 0) || since > Game.PARALLEL_AFTER_FADE.most) this.warmup.endParallel();
+    }
     if (rect) this.chunks.update(wdt, rect, this.camera.target, this.camera.zoom, wind); // streams while paused; the wind and growth wait
     this.giants.update(this.camera.target, this.camera.entity.getPosition(), !!this.settings.reducedMotion);
     detailTextures.step(); // Look 3.1: builds the detail maps a slice per frame after first paint

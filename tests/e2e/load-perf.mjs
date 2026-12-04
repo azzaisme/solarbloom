@@ -69,6 +69,18 @@ function probe() {
     }
     const gpp = proto.getProgramParameter;
     proto.getProgramParameter = function (p, pname) {
+      if (pname === 0x91b1) {
+        // COMPLETION_STATUS_KHR: meant not to block, but each one is a round trip to the GPU process
+        const t = performance.now();
+        try {
+          return gpp.call(this, p, pname);
+        } finally {
+          const d = performance.now() - t;
+          P.callMs.completionStatus = (P.callMs.completionStatus ?? 0) + d;
+          P.frameCalls.completionStatus = (P.frameCalls.completionStatus ?? 0) + d;
+          gl.statusAsks = (gl.statusAsks ?? 0) + 1;
+        }
+      }
       if (pname !== 0x8b82) return gpp.call(this, p, pname); // LINK_STATUS: blocks until the program is linked
       const t = performance.now();
       const r = gpp.call(this, p, pname);
@@ -114,6 +126,11 @@ function probe() {
       const w = g.warmup;
       if (w && w.state !== 'idle') mark('warmupStart');
       if (w && w.state === 'done') mark('warmupDone');
+      // #960: how many shaders the warm-up still waits for, frame by frame (only when it changes)
+      if (w && w.state === 'running' && typeof w.linking === 'number') {
+        const n = w.linking;
+        if (!P.waiting?.length || P.waiting[P.waiting.length - 1][1] !== n) (P.waiting ??= []).push([Math.round(now), n]);
+      }
       if (w && P.marks.faded !== undefined && w.parallel === false) mark('parallelEnd'); // #960: draws wait for shaders again
     }
     const bar = ld?.querySelector('.ld-bar')?.getAttribute('aria-valuenow');
@@ -172,6 +189,7 @@ async function load(page, base, label) {
       long: P.long,
       frames: P.frames,
       slowLinks: P.slowLinks ?? [],
+      waiting: P.waiting ?? [],
       bar: P.bar,
       callMs: Object.fromEntries(Object.entries(P.callMs).map(([k, v]) => [k, Math.round(v)]).sort((x, y) => y[1] - x[1])),
       net: {
@@ -209,12 +227,13 @@ async function load(page, base, label) {
     net: r.net,
   };
   console.log(
-    `${label.padEnd(8)} faded ${(m.faded / 1000).toFixed(1)} s | built ${(m.gameBuilt / 1000).toFixed(1)} | models ${(m.models / 1000).toFixed(1)} | view ${(m.view / 1000).toFixed(1)} | warm-up ${(m.warmupStart / 1000).toFixed(1)}→${(m.warmupDone / 1000).toFixed(1)} | shaders ${(m.shaders / 1000).toFixed(1)}${m.parallelEnd ? ` (parallel links until ${(m.parallelEnd / 1000).toFixed(1)})` : ''} | ${r.gl.links} programs, ${(r.gl.linkWaitMs / 1000).toFixed(1)} s waiting on links | long frames before fade ${before.length} (worst ${summary.worstBefore} ms), in the 30 s after ${after.length} (worst ${summary.worstAfter} ms) | ${pre.length} frames, median ${pre[pre.length >> 1]} ms | ${r.net.files} files ${r.net.mib} MiB`,
+    `${label.padEnd(8)} faded ${(m.faded / 1000).toFixed(1)} s | built ${(m.gameBuilt / 1000).toFixed(1)} | models ${(m.models / 1000).toFixed(1)} | view ${(m.view / 1000).toFixed(1)} | warm-up ${(m.warmupStart / 1000).toFixed(1)}→${(m.warmupDone / 1000).toFixed(1)} | shaders ${(m.shaders / 1000).toFixed(1)}${m.parallelEnd ? ` (parallel links until ${(m.parallelEnd / 1000).toFixed(1)})` : ''} | ${r.gl.links} programs, ${(r.gl.linkWaitMs / 1000).toFixed(1)} s waiting on links, ${r.gl.statusAsks ?? 0} link-status asks (${((r.callMs.completionStatus ?? 0) / 1000).toFixed(1)} s) | long frames before fade ${before.length} (worst ${summary.worstBefore} ms), in the 30 s after ${after.length} (worst ${summary.worstAfter} ms) | ${pre.length} frames, median ${pre[pre.length >> 1]} ms | ${r.net.files} files ${r.net.mib} MiB`,
   );
   for (const l of r.long.filter((x) => x.ms > 500)) console.log(`         ${(l.at / 1000).toFixed(1)} s  ${l.ms} ms frame in "${l.stage}"  (${l.linkWaitMs} ms of it linking shaders${l.pending ? `; ${l.pending} chunks to build` : ''}${l.calls ? `; WebGL: ${l.calls} ms` : ''})`);
   for (const l of r.slowLinks) console.log(`         slow link at ${(l.at / 1000).toFixed(1)} s: ${l.ms} ms, sources ${l.len.join('+')} chars
            defines: ${l.defs.slice(0, 900)}
            uniforms: ${l.uniforms.slice(0, 900)}`);
+  if (r.waiting.length) console.log(`         warm-up waiting on: ${r.waiting.map(([t, n]) => `${(t / 1000).toFixed(1)}s:${n}`).join(' ')}`);
   const until = Object.entries(r.callMs).slice(0, 6).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)} s`).join(', ');
   console.log(`         WebGL calls, whole run: ${until}`);
   return { summary, detail: r };

@@ -248,6 +248,48 @@ describe('#596: shaders warm behind the loading screen', () => {
     a.destroy();
   });
 
+  it('#960: asks the driver about a linking shader once a frame, however often the engine draws it', () => {
+    const { a, cam } = app();
+    const device = a.graphicsDevice as unknown as { setShader: (s: unknown, async?: boolean) => void };
+    const renderer = (a as unknown as { renderer: { renderForwardInternal: () => void } }).renderer;
+    const frame = (n: number) => ((a as unknown as { frame: number }).frame = n);
+    let asks = 0;
+    let done = false;
+    class FakeImpl {
+      glProgram = {};
+      isLinked() {
+        asks++;
+        return done;
+      }
+    }
+    const shader = { ready: false, failed: false, impl: new FakeImpl() };
+    device.setShader = (s: unknown) => void (s as { impl: FakeImpl }).impl.isLinked(); // the engine asks on each draw
+    renderer.renderForwardInternal = () => {
+      for (let i = 0; i < 20; i++) device.setShader(shader);
+    };
+    const w = new ShaderWarmup(a, cam);
+    w.linkInParallel();
+    frame(1);
+    renderer.renderForwardInternal();
+    expect(w.linking).toBe(1);
+    expect(w.linking).toBe(1);
+    expect(asks).toBe(1); // twenty draws and two counts: one question
+    frame(2);
+    renderer.renderForwardInternal();
+    expect(asks).toBe(2);
+    done = true;
+    frame(3);
+    expect(w.linking).toBe(0);
+    expect(asks).toBe(3);
+    w.endParallel(); // the engine's own class is as it was
+    expect(Object.prototype.hasOwnProperty.call(FakeImpl.prototype, 'isLinked')).toBe(true);
+    done = false;
+    shader.impl.isLinked();
+    shader.impl.isLinked();
+    expect(asks).toBe(5);
+    a.destroy();
+  });
+
   it('#960: a failed shader is not waited for, and after MAX_WAIT_MS nothing is', () => {
     const { a, cam } = app();
     const { renderer, shader, shadow } = sceneDraws(a);
