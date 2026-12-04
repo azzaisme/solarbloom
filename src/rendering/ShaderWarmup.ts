@@ -36,8 +36,13 @@ export class ShaderWarmup {
   private unpatch: (() => void)[] = [];
   private ended = false;
   private startedAt = 0;
-  /** Waits at most this long for the driver; whatever is still linking then links as it is drawn, as before. */
-  static MAX_WAIT_MS = 90_000;
+  /**
+   * The warm-up waits at most this long for the driver. Whatever is still linking then goes on linking in the
+   * background (its draws skipped until it has, while the parallel mode lasts). On a busy PC the browser's compile
+   * threads run starved: one load waited 53 s here for programs the old way linked in 10. The stragglers are
+   * mostly the warm-up's own samples, which nothing on screen draws.
+   */
+  static MAX_WAIT_MS = 8_000;
 
   constructor(
     private app: pc.AppBase,

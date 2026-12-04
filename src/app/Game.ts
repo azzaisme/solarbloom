@@ -7654,7 +7654,9 @@ export class Game {
     if (rect) this.grid.stream(rect);
     this.transitions.sync(this.sim.time + Math.min(this.acc, TUNING.simStep));
     const wind = this.weatherVisuals.wind;
-    this.chunks.loading = !this.onScreen; // #960: long build slices behind the loading screen
+    // #960: long build slices behind the loading screen, once the models are in (they rebuild every chunk when they
+    // arrive, so ground built before is thrown away) and until the warm-up (whose waits are counted in frames)
+    this.chunks.loading = !this.onScreen && this.warmup.state === 'idle' && (!this.models || !useModels() || this.models.waitOver());
     // #960: shaders link in parallel for the first seconds of play too, until the far ground is built (30 s at most)
     if (this.onScreen && this.warmup.parallel) {
       const since = performance.now() - this.shownAt;

@@ -723,9 +723,10 @@ export class ChunkRenderer {
   budget = 4;
   budgetMs = 6;
   /**
-   * #960: true while the loading screen is up (the game sets it). Nothing is on screen to keep smooth then (the
-   * loading screen's Bloombot walks on the compositor), and every frame also draws the whole scene, so the ground
-   * builds in long slices: on a cold first load the 6 ms ones stretched the ground round Bloombot over 15-25 s.
+   * #960: true while the loading screen waits for the ground round Bloombot (the game sets it: after the models are
+   * in, before the warm-up). Nothing is on screen to keep smooth then (the loading screen's Bloombot walks on the
+   * compositor), and every frame also draws the whole scene, so the ground builds in long slices: the 6 ms ones
+   * stretched that step over 5-15 s.
    */
   loading = false;
   static LOADING_BUDGET = { chunks: 64, ms: 40 };
