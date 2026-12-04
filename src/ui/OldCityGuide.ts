@@ -3,6 +3,7 @@ import { pileById } from '../core/OldCityLayout';
 import type { MaterialId } from '../core/types';
 import { REGIONS } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
+import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
 import { withKeys } from './words';
 
@@ -89,7 +90,7 @@ export function oldCityHint(sim: Sim, step: number, keyFor: (a: 'pulse' | 'inter
     case 2:
       return { text: 'The fountain wants 🌱 Seeds: look for the broken pots in the park' };
     case 3:
-      return { text: `Turn the park green all around the fountain · ${Math.min(60, park)} of 60`, target: '#obj' };
+      return { text: `Turn the park green all around the fountain · ${Math.min(TUNING.park.fountainTiles, park)} of ${TUNING.park.fountainTiles}`, target: '#obj' };
     case 4: {
       const s = sim.fountain.remaining('scrap');
       const e = sim.fountain.remaining('seeds');
@@ -131,7 +132,7 @@ export function oldCityStep(sim: Sim): number {
   const seeds = (sv.pack.seeds ?? 0) + (sv.store.seeds ?? 0) + (sv.delivered.seeds ?? 0) > 0 || sv.tier >= 1;
   const pried = REGIONS.some((r) => r.ring === 1 && r.gate.opensRegion !== false && sv.opened.includes(r.gate.id));
   const keeper = REGIONS.some((r) => sv.opened.includes(r.gate.id) && (sv.keepers[r.keeper]?.step ?? 'asleep') !== 'asleep');
-  const done = [salvaged, sim.state.stats.tilesRestored >= 4, seeds, sim.areas.counts(PARK).restored >= 60 || sv.tier >= 1, sv.tier >= 1, pried, keeper];
+  const done = [salvaged, sim.state.stats.tilesRestored >= 4, seeds, sim.areas.counts(PARK).restored >= TUNING.park.fountainTiles || sv.tier >= 1, sv.tier >= 1, pried, keeper];
   const i = done.indexOf(false);
   return i < 0 ? done.length : i;
 }

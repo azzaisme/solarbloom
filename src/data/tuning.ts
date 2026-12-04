@@ -295,6 +295,9 @@ export const TUNING = {
   },
 
   park: {
+    /** #959: green park tiles the fountain asks for before it wakes (its first tier; the guide, card and map all count to this) */
+    fountainTiles: 60,
+    /** the whole park, the map's goal once the fountain is awake */
     restoredTiles: 130,
     fullBloomTiles: 52,
   },
