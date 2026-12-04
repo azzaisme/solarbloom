@@ -33,6 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
+import { recentreStep } from '../rendering/Recentre';
 import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
@@ -2604,15 +2605,12 @@ export class Game {
     const f = b.pose.facing;
     this.camera.setLead(moving && b.following ? Math.sin(f) * EXPLORE.lead : 0, moving && b.following ? Math.cos(f) * EXPLORE.lead : 0);
     // Third person, as action-platformers do: running, the camera swings in behind bloombot once the player has
-    // left it alone for a moment (eased, faster the further round it is). Running at the camera never flips it
-    // round, and aiming a build leaves it where it is.
+    // left it alone for a moment (eased, faster the further round it is). #956: only while bloombot walks roughly
+    // away from the camera (recentreStep): strafing, backing up and running at it leave the view alone, and aiming a
+    // build leaves it where it is.
     if (!this.settings.noRecentre && !this.building() && this.stillFor < 0.5 && this.camIdle >= EXPLORE.recentreAfter && this.walkedFor >= EXPLORE.recentreWalk) {
-      const behind = (f * 180) / Math.PI + 180;
-      const now = this.camera.heading;
-      const diff = ((((behind - now) % 360) + 540) % 360) - 180;
-      const rate = EXPLORE.recentreSpeed * Math.min(1, Math.abs(diff) / 45) * Math.min(1, b.speed / 2);
-      const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
-      if (Math.abs(diff) > 0.5 && Math.abs(diff) < 150) this.camera.turnTo(now + step, true);
+      const next = recentreStep(f, this.camera.heading, b.speed, dt, EXPLORE.recentreSpeed);
+      if (next !== undefined) this.camera.turnTo(next, true);
     }
   }
 

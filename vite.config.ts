@@ -19,6 +19,8 @@ const QUICK = [
   'bloombot-walk', 'bot-mood', 'bindings', 'padFocus', 'deck', 'framing', 'interact', 'pause', 'bloombot-words', 'glow-setting', 'glyphs', 'rebind', 'save-slots', 'backpack', 'charge', 'pulse-load', 'pulse-wash', 'unplaced-sfx', 'rest', 'wildlife', 'seatbox', 'e23-models', 'farmland-art', 'keeper-seat', 'model-wait', 'visitor-models', 'visitor-sit-shape', 'bloombot-settle', 'bench-sit',
   // giant trees, and trees that grow over game days (26 Nov 2026)
   'giant-trees',
+  // #956: the camera swings in behind bloombot only when it walks away from it
+  'camera-recentre',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
   'build-shape', 'laid-paths',
   // #915: ground styles you lay, as data
