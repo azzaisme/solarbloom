@@ -1,7 +1,23 @@
-name: Steam Deck release
+name: Desktop release
 # Runs when `testing` is merged into `main` (any push to main), or by hand from the Actions tab.
-# Builds the game, wraps it with Electron as a Linux AppImage (what a Steam Deck runs) and publishes it as a
-# GitHub release. Tests run locally, not on GitHub Actions (see ci.yml).
+# Builds the game and wraps it with Electron three ways: a Linux AppImage (what a Steam Deck runs), a Windows
+# installer and a universal Mac app. All three go into one GitHub release, which is where installed games look for
+# updates (electron-updater reads latest-linux.yml, latest.yml and latest-mac.yml there), and to itch.io.
+# Tests run locally, not on GitHub Actions (see ci.yml).
+#
+# This file keeps its old name on purpose: the version is "0.1.<run number>", and a renamed workflow would start
+# counting from 1 again, below the builds players already have.
+#
+# Everything below is optional: without it the builds are still made, unsigned.
+# - itch.io: secret BUTLER_API_KEY and ITCH_TARGET (a variable or secret, "user/game"). Channels: linux-steamdeck,
+#   windows, mac.
+# - Mac signing: secrets MAC_CSC_LINK (the Developer ID Application certificate, a .p12 as base64) and
+#   MAC_CSC_KEY_PASSWORD. To notarize as well: APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID.
+#   Only a signed Mac build updates itself (macOS refuses an update to an app signed ad hoc).
+# - Windows signing, one of:
+#   - a certificate file: secrets WIN_CSC_LINK (a .pfx as base64) and WIN_CSC_KEY_PASSWORD;
+#   - Azure Trusted Signing: variables AZURE_SIGN_PUBLISHER, AZURE_SIGN_ENDPOINT, AZURE_SIGN_ACCOUNT and
+#     AZURE_SIGN_PROFILE, and secrets AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET.
 on:
   push:
     branches: [main]
@@ -12,9 +28,28 @@ concurrency:
   group: steamdeck-release
   cancel-in-progress: false
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+            package: --linux AppImage --x64
+          - name: windows
+            os: windows-latest # the installer can only be put together on Windows (or with Wine)
+            package: --win nsis --x64
+          - name: mac
+            os: macos-latest # a universal app can only be put together on a Mac
+            package: --mac zip --universal
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,20 +69,121 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Typecheck and build the game
         run: npm run build
-      - name: Package the AppImage
-        run: npx electron-builder --linux AppImage --x64 --publish never
+      - name: Package
+        env:
+          # only the job a certificate belongs to sees it
+          CSC_LINK: ${{ matrix.name == 'mac' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.name == 'mac' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.name == 'mac' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.name == 'mac' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.name == 'mac' && secrets.APPLE_TEAM_ID || '' }}
+          WIN_CSC_LINK: ${{ matrix.name == 'windows' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.name == 'windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          AZURE_TENANT_ID: ${{ matrix.name == 'windows' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ matrix.name == 'windows' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ matrix.name == 'windows' && secrets.AZURE_CLIENT_SECRET || '' }}
+          AZURE_SIGN_PUBLISHER: ${{ vars.AZURE_SIGN_PUBLISHER }}
+          AZURE_SIGN_ENDPOINT: ${{ vars.AZURE_SIGN_ENDPOINT }}
+          AZURE_SIGN_ACCOUNT: ${{ vars.AZURE_SIGN_ACCOUNT }}
+          AZURE_SIGN_PROFILE: ${{ vars.AZURE_SIGN_PROFILE }}
+        run: |
+          # a secret that isn't set arrives as an empty string: take those away, so electron-builder sees "not set"
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID WIN_CSC_LINK WIN_CSC_KEY_PASSWORD AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET; do
+            [ -n "${!v}" ] || unset "$v"
+          done
+          extra=()
+          case "${{ matrix.name }}" in
+            mac)
+              if [ -n "${CSC_LINK:-}" ]; then
+                echo "::notice::Mac build: signed with the Developer ID certificate$([ -n "${APPLE_ID:-}" ] && echo ' and notarized'); it updates itself."
+                extra+=(-c.extraMetadata.selfUpdate=true) # electron/main.cjs: only a signed Mac build updates itself
+              else
+                echo "::notice::Mac build: no MAC_CSC_LINK secret, so it is signed ad hoc and does not update itself."
+                extra+=(-c.mac.identity=- -c.mac.hardenedRuntime=false)
+              fi
+              ;;
+            windows)
+              if [ -n "${AZURE_SIGN_ENDPOINT:-}" ] && [ -n "${AZURE_CLIENT_ID:-}" ]; then
+                echo "::notice::Windows build: signed with Azure Trusted Signing."
+                extra+=("-c.win.azureSignOptions.publisherName=$AZURE_SIGN_PUBLISHER" "-c.win.azureSignOptions.endpoint=$AZURE_SIGN_ENDPOINT" "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGN_ACCOUNT" "-c.win.azureSignOptions.certificateProfileName=$AZURE_SIGN_PROFILE")
+              elif [ -n "${WIN_CSC_LINK:-}" ]; then
+                echo "::notice::Windows build: signed with the certificate file."
+              else
+                echo "::notice::Windows build: no signing set up, so it is unsigned."
+              fi
+              ;;
+          esac
+          npx electron-builder ${{ matrix.package }} --publish never "${extra[@]}"
+      - name: Check the packaged files
+        run: |
+          # the "latest" file is what installed games read to find this build
+          case "${{ matrix.name }}" in
+            linux) files=(release/*.AppImage release/latest-linux.yml) ;;
+            windows) files=(release/*-windows-setup.exe release/latest.yml) ;;
+            mac) files=(release/*-mac.zip release/latest-mac.yml) ;;
+          esac
+          mkdir upload
+          for f in "${files[@]}"; do
+            test -f "$f" || { echo "$f missing: in-game updates need it"; exit 1; }
+            cp "$f" upload/
+          done
+          # block maps let an update download only what changed; without one it downloads the whole build
+          cp release/*.blockmap upload/ 2>/dev/null || true
+          ls -l upload
+          if [ "${{ matrix.name }}" = mac ]; then
+            app=$(ls -d release/mac-universal/*.app)
+            codesign --verify --deep --strict "$app"
+            codesign -dv "$app" 2>&1 | grep -E 'Authority|Signature|TeamIdentifier' || true
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: solarbloom-steamdeck
-          path: release/*.AppImage
+          name: desktop-${{ matrix.name }}
+          path: upload/
           if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET || secrets.ITCH_TARGET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: desktop
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # latest-linux.yml is what the game's updater reads to find this build
-          test -f release/latest-linux.yml || { echo "release/latest-linux.yml missing: in-game updates need it"; exit 1; }
-          gh release create "v${{ steps.version.outputs.version }}" release/*.AppImage release/latest-linux.yml tools/steamdeck/add-to-steam.sh \
+          ls -l desktop/*
+          gh release create "v$VERSION" desktop/desktop-linux/* desktop/desktop-windows/* desktop/desktop-mac/* tools/steamdeck/add-to-steam.sh \
             --target "${{ github.sha }}" \
-            --title "Solarbloom ${{ steps.version.outputs.version }} (Steam Deck)" \
-            --notes "Steam Deck build of commit ${{ github.sha }}. Games installed from this release on update themselves (the title screen shows the version). First install: on the Deck in Desktop Mode, download both files and run: bash ~/Downloads/add-to-steam.sh ~/Downloads/Solarbloom-*-steamdeck.AppImage (details in docs/STEAM_DECK.md)."
+            --title "Solarbloom $VERSION" \
+            --notes "Build of commit ${{ github.sha }}. Installed games update themselves from this release (the title screen shows the version).
+
+          - **Windows:** download and run Solarbloom-$VERSION-windows-setup.exe.
+          - **Mac:** download Solarbloom-$VERSION-mac.zip, open it and move Solarbloom to Applications.
+          - **Steam Deck:** in Desktop Mode, download the AppImage and add-to-steam.sh and run: bash ~/Downloads/add-to-steam.sh ~/Downloads/Solarbloom-*-steamdeck.AppImage (details in docs/STEAM_DECK.md)."
+      - name: Push to itch.io with butler
+        if: env.BUTLER_API_KEY != '' && env.ITCH_TARGET != ''
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          # Steam Deck: the AppImage and its install script
+          mkdir -p itch/deck itch/windows
+          cp desktop/desktop-linux/*.AppImage tools/steamdeck/add-to-steam.sh itch/deck/
+          chmod +x itch/deck/*
+          ./butler/butler push itch/deck "$ITCH_TARGET:linux-steamdeck" --userversion "$VERSION"
+          # Windows: the installer, so every copy is an installed game that updates itself
+          cp desktop/desktop-windows/*-windows-setup.exe itch/windows/
+          ./butler/butler push itch/windows "$ITCH_TARGET:windows" --userversion "$VERSION"
+          # Mac: butler unpacks the zip, keeping the app's links and permissions
+          ./butler/butler push desktop/desktop-mac/*-mac.zip "$ITCH_TARGET:mac" --userversion "$VERSION"
+      - name: Note when the itch.io upload is skipped
+        if: env.BUTLER_API_KEY == '' || env.ITCH_TARGET == ''
+        run: echo "::notice::BUTLER_API_KEY or ITCH_TARGET not set; the builds are on the GitHub release only."

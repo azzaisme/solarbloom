@@ -1,4 +1,4 @@
-// Desktop wrapper for the Steam Deck build (#243): shows the built game (dist/) full screen.
+// Desktop wrapper (the Steam Deck build, #243, and the Windows and Mac builds): shows the built game (dist/) full screen.
 // The game is served from app://solarbloom/ instead of file://, so its fetches (models, textures) work and the
 // save in localStorage always belongs to the same origin.
 // Audio on the Steam Deck (player report: "no audio, and my Bluetooth headphones act as if I'm on a phone call").
@@ -50,16 +50,27 @@ ipcMain.on('sb:version', (e) => {
 });
 
 /**
- * In-game updates (the Steam Deck build): on launch the game quietly checks the GitHub releases for a newer build,
- * downloads it in the background and tells the game when it is ready. It installs when the player chooses
- * "Restart to update", or on its own the next time the game closes. Only a packaged AppImage updates itself (it
- * replaces the file in place, ~/Applications/Solarbloom.AppImage, so the Steam shortcut keeps working); offline,
- * or anything going wrong, simply means no update this time: the game is never held up by it.
+ * In-game updates: on launch the game quietly checks the GitHub releases for a newer build, downloads it in the
+ * background and tells the game when it is ready. It installs when the player chooses "Restart to update", or on
+ * its own the next time the game closes. Offline, or anything going wrong, simply means no update this time: the
+ * game is never held up by it. Which builds update themselves:
+ * - Linux: a packaged AppImage (it replaces the file in place, ~/Applications/Solarbloom.AppImage, so the Steam
+ *   shortcut keeps working).
+ * - Windows: the installed game (the release is an installer; the update runs it silently).
+ * - Mac: only a build signed with a Developer ID. macOS refuses to swap in an update for an app signed ad hoc, so
+ *   the release workflow marks signed builds with "selfUpdate" in package.json and the others never try.
  */
+function selfUpdates() {
+  if (!app.isPackaged || process.argv.includes('--no-update')) return false;
+  if (process.platform === 'linux') return !!process.env.APPIMAGE;
+  if (process.platform === 'win32') return true;
+  if (process.platform === 'darwin') return require('../package.json').selfUpdate === true;
+  return false;
+}
 let updater;
 let updateReady;
 function startUpdates(win) {
-  if (!app.isPackaged || !process.env.APPIMAGE || process.argv.includes('--no-update')) return;
+  if (!selfUpdates()) return;
   try {
     updater = require('electron-updater').autoUpdater;
   } catch {

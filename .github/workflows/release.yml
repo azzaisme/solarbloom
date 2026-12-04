@@ -1,7 +1,8 @@
 name: Release (itch.io)
 # Runs when testing is merged into main. Builds the game, zips dist/ for itch.io's HTML player
 # (index.html at the zip root) and keeps the zip as a workflow artifact.
-# It also pushes the desktop builds: the Steam Deck AppImage ("linux-steamdeck"), Windows ("windows") and Mac ("mac").
+# The desktop builds (Steam Deck, Windows, Mac) go to itch.io from release-steamdeck.yml, the same files as the
+# GitHub release, so a copy from either place has the same version and updates itself the same way.
 #
 # Automatic upload to itch.io (optional): add a repository secret BUTLER_API_KEY
 # (itch.io → Settings → API keys) and ITCH_TARGET (a repository variable or secret) set to "user/game",
@@ -60,104 +61,3 @@ jobs:
       - name: Note when the itch.io upload is skipped
         if: env.BUTLER_API_KEY == '' || env.ITCH_TARGET == ''
         run: echo "::notice::BUTLER_API_KEY or ITCH_TARGET not set; zip built as an artifact only."
-
-  # The Steam Deck build: the same game wrapped with Electron as a Linux AppImage, pushed to itch.io's
-  # "linux-steamdeck" channel (itch.io tags it as a Linux download from the channel name). The upload holds the
-  # AppImage and add-to-steam.sh; docs/STEAM_DECK.md has the install steps.
-  steamdeck:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-      ITCH_TARGET: ${{ vars.ITCH_TARGET || secrets.ITCH_TARGET }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Work out the version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - run: npm run build
-      - name: Package the AppImage
-        run: npx electron-builder --linux AppImage --x64 --publish never
-      - name: Gather the Steam Deck upload
-        run: |
-          mkdir -p itch-deck
-          cp release/*.AppImage tools/steamdeck/add-to-steam.sh itch-deck/
-          chmod +x itch-deck/*.AppImage itch-deck/add-to-steam.sh
-          ls -l itch-deck
-      - uses: actions/upload-artifact@v4
-        with:
-          name: solar-bloom-steamdeck-${{ steps.version.outputs.version }}
-          path: itch-deck/
-          if-no-files-found: error
-      - name: Push to itch.io with butler
-        if: env.BUTLER_API_KEY != '' && env.ITCH_TARGET != ''
-        run: |
-          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip -q butler.zip -d butler && chmod +x butler/butler
-          ./butler/butler push itch-deck "$ITCH_TARGET:linux-steamdeck" --userversion "${{ steps.version.outputs.version }}"
-      - name: Note when the itch.io upload is skipped
-        if: env.BUTLER_API_KEY == '' || env.ITCH_TARGET == ''
-        run: echo "::notice::BUTLER_API_KEY or ITCH_TARGET not set; Steam Deck build kept as an artifact only."
-
-  # The Windows and Mac builds: the same Electron wrapper as the Steam Deck build, as an unpacked app folder
-  # (itch.io and its app want a folder, not an installer). Channels "windows" and "mac": itch.io tags the
-  # downloads by platform from the channel name. Neither is signed with a paid certificate: Windows shows
-  # SmartScreen's "More info → Run anyway" once; the Mac app is signed ad hoc (it runs on Apple silicon and
-  # Intel) and a browser download needs right-click → Open the first time. Installs from the itch.io app skip both.
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: windows
-            os: ubuntu-latest # electron-builder packages the Windows folder from Linux
-            package: --win dir --x64
-            folder: release/win-unpacked
-            butler: linux-amd64
-          - name: mac
-            os: macos-latest # a universal app can only be put together on a Mac
-            package: --mac dir --universal
-            folder: release/mac-universal
-            butler: darwin-amd64
-    name: desktop (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    env:
-      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-      ITCH_TARGET: ${{ vars.ITCH_TARGET || secrets.ITCH_TARGET }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Work out the version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - run: npm run build
-      - name: Package the app
-        run: npx electron-builder ${{ matrix.package }} --publish never
-      - name: Check the packaged app
-        run: |
-          ls -l "${{ matrix.folder }}"
-          if [ "${{ matrix.name }}" = mac ]; then
-            test -d "${{ matrix.folder }}/Solarbloom.app" || { echo "Solarbloom.app missing"; exit 1; }
-            codesign --verify --deep --strict "${{ matrix.folder }}/Solarbloom.app"
-          else
-            test -f "${{ matrix.folder }}/Solarbloom.exe" || { echo "Solarbloom.exe missing"; exit 1; }
-          fi
-      - name: Push to itch.io with butler
-        if: env.BUTLER_API_KEY != '' && env.ITCH_TARGET != ''
-        run: |
-          curl -fsSL -o butler.zip https://broth.itch.zone/butler/${{ matrix.butler }}/LATEST/archive/default
-          unzip -q butler.zip -d butler && chmod +x butler/butler
-          ./butler/butler push "${{ matrix.folder }}" "$ITCH_TARGET:${{ matrix.name }}" --userversion "${{ steps.version.outputs.version }}"
-      - name: Note when the itch.io upload is skipped
-        if: env.BUTLER_API_KEY == '' || env.ITCH_TARGET == ''
-        run: echo "::notice::BUTLER_API_KEY or ITCH_TARGET not set; the ${{ matrix.name }} build was packaged but not uploaded."

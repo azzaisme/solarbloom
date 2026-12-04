@@ -60,8 +60,8 @@
     "shots:look2": "vite build && node tests/e2e/look2-shots.mjs",
     "desktop": "vite build && electron . --windowed",
     "package:deck": "vite build && electron-builder --linux AppImage --x64 --publish never",
-    "package:win": "vite build && electron-builder --win dir --x64 --publish never",
-    "package:mac": "vite build && electron-builder --mac dir --universal --publish never",
+    "package:win": "vite build && electron-builder --win nsis --x64 --publish never",
+    "package:mac": "vite build && electron-builder --mac zip --universal -c.mac.identity=- -c.mac.hardenedRuntime=false --publish never",
     "shots:plots": "vite build && node tests/e2e/plot-shots.mjs",
     "shots:decor": "vite build && node tests/e2e/decor-shots.mjs"
   },
@@ -106,16 +106,16 @@
     },
     "win": {
       "target": [
-        "dir"
-      ]
+        "nsis"
+      ],
+      "artifactName": "Solarbloom-${version}-windows-setup.${ext}"
     },
     "mac": {
       "target": [
-        "dir"
+        "zip"
       ],
       "category": "public.app-category.games",
-      "identity": "-",
-      "hardenedRuntime": false
+      "artifactName": "Solarbloom-${version}-mac.${ext}"
     }
   }
 }
