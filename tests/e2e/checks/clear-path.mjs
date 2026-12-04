@@ -8,6 +8,7 @@
 //
 // The first checks read a new game as it starts, so they come first; every later check sets up the stage it needs.
 import { frames } from '../lib/build.mjs';
+import { clearToasts } from '../lib/bot.mjs';
 
 /** The clear-path checks at one screen size and interface size. */
 export function clearPath({ topic, about, viewport, query = '', pct }) {
@@ -103,6 +104,25 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         await t.run(() => window.solarbloom.hud.guide.show('Hold E beside a glinting pile to dig out what the fountain needs.'));
         await clear(t, 'the guide line above the refusal');
         await t.shot('3b-guide-over-refusal');
+        await guideGone(t);
+      },
+      "with a toast beside it too, the guide line still keeps off the card, and shows once there's room": async (t) => {
+        // pt-int (4 Dec): the camera's mouse tip, a toast beside the line at 150%, squeezed it to three lines and up
+        // into the card. The line moves over into the room on the other side, or waits (its time kept) for room.
+        await atBarricade(t);
+        await clearToasts(t);
+        await t.run(() => {
+          const h = window.solarbloom.hud;
+          h.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
+          h.guide.show('Hold E beside a glinting pile to dig out what the fountain needs.');
+        });
+        await clear(t, 'the guide line above the refusal, a toast beside it');
+        await t.shot('3c-guide-over-refusal-toast');
+        // the toast gone: the line shows, still clear of everything, with its time not spent while it waited
+        await clearToasts(t);
+        await clear(t, 'the guide line once the toast has gone');
+        const shown = await t.run(() => !!window.solarbloom.hud.guide.text && !document.querySelector('#guide').classList.contains('wait'));
+        t.expect(shown, 'the guide line shows once the toast has gone');
         await guideGone(t);
       },
 
