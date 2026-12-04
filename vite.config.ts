@@ -100,6 +100,8 @@ const QUICK = [
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
   // #920: edging along the edges of squares
   'edging',
+  // #957: the camera's boom pulls in short of walls, hedges, forcefields, buildings and rubble
+  'camera-boom',
   // #925: Stone and Sand dig spots, and what laying ground costs
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
