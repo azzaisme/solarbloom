@@ -60,6 +60,8 @@
     "shots:look2": "vite build && node tests/e2e/look2-shots.mjs",
     "desktop": "vite build && electron . --windowed",
     "package:deck": "vite build && electron-builder --linux AppImage --x64 --publish never",
+    "package:win": "vite build && electron-builder --win dir --x64 --publish never",
+    "package:mac": "vite build && electron-builder --mac dir --universal --publish never",
     "shots:plots": "vite build && node tests/e2e/plot-shots.mjs",
     "shots:decor": "vite build && node tests/e2e/decor-shots.mjs"
   },
@@ -101,6 +103,19 @@
       ],
       "category": "Game",
       "artifactName": "Solarbloom-${version}-steamdeck.${ext}"
+    },
+    "win": {
+      "target": [
+        "dir"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dir"
+      ],
+      "category": "public.app-category.games",
+      "identity": "-",
+      "hardenedRuntime": false
     }
   }
 }

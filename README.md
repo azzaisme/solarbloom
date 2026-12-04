@@ -93,10 +93,16 @@ On the dev server only (`npm run dev`), the browser console has `sbDev`: `sbDev.
 - Every push to `main` runs the **Steam Deck release** workflow (`.github/workflows/release-steamdeck.yml`): it
   builds the game, wraps it with Electron as a Linux AppImage and publishes a GitHub release named
   `v<version>-build.<run>`. It can also be run by hand from the Actions tab.
+- Every push to `main` also runs the **itch.io release** workflow (`.github/workflows/release.yml`): the web build
+  (channel `html5`), the Steam Deck AppImage (`linux-steamdeck`), and the same Electron wrapper for Windows
+  (`windows`) and Mac (`mac`, a universal app). The Windows and Mac apps are unsigned folders, which is what
+  itch.io wants; they don't update themselves (the itch.io app does that). Uploads need the `BUTLER_API_KEY`
+  secret and `ITCH_TARGET`.
 - On a Steam Deck: see `docs/STEAM_DECK.md` (install script, the Deck graphics preset, file saves and the
   test checklist).
 - Locally: `npm run desktop` opens the built game in an Electron window, and `npm run package:deck` builds the
-  AppImage into `release/` (Linux only).
+  AppImage into `release/` (Linux only). `npm run package:win` builds the Windows folder (`release/win-unpacked`,
+  from any OS) and `npm run package:mac` the Mac app (`release/mac-universal`, on a Mac only).
 
 ## How it plays
 
