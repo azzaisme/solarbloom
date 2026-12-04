@@ -5,6 +5,8 @@
   --mat-glass: #9adfe8; --mat-clay: #d08e6c; --mat-gears: #d2bc7c; --mat-sunstone: #f6d256; --mat-greens: #94e46e;
   --mat-food: #f2a24c; --mat-compost: #9c7552; --mat-fertiliser: #d8c27a; --mat-honey: #f4bc3c;
   --mat-steel: #a9b6c0;
+  /* #925: dug for laying ground */
+  --mat-stone: #b8b0a4; --mat-sand: #ead59c;
   /* #874: meals */
   --mat-soup: #e0a050; --mat-salad: #8fcf6a; --mat-cornBake: #f2cc58; --mat-pie: #e8944a;
 }
@@ -24,6 +26,8 @@ svg.mi-clay { fill: var(--mat-clay); }
 svg.mi-gears { fill: var(--mat-gears); }
 svg.mi-sunstone { fill: var(--mat-sunstone); }
 svg.mi-steel { fill: var(--mat-steel); }
+svg.mi-stone { fill: var(--mat-stone); }
+svg.mi-sand { fill: var(--mat-sand); }
 svg.mi-biomass { fill: var(--mat-greens); }
 /* E23.6.1: components */
 svg.mi-wire { fill: var(--mat-copper); }

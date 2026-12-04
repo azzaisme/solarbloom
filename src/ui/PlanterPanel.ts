@@ -1,4 +1,4 @@
-import type { MachineData } from '../core/types';
+import type { Bed } from '../gameplay/FarmSystem';
 import { CROPS, crossName, PLANTER, type CropId, type Like } from '../data/crops';
 import { MATERIALS, type MaterialCost } from '../data/salvage';
 import type { Sim } from '../gameplay/Sim';
@@ -35,8 +35,12 @@ const LIKE_WORDS: Record<Like, string> = {
  * E23.11 (Sunlit Glass, docs/art/ui-sunlit-glass/Planter.dc.html): a machine card docked right. The crop and its
  * mood head the card (clay when it is thirsty), then a tile with the crop's bar, "Tend" (feed, harvest) and the
  * extras; an empty bed shows its crops as cells to plant. A button it can't press says why beside it.
+ *
+ * #918: a square of laid farm soil grows food just as a planter does, so it opens this card too.
  */
-export function planterHtml(sim: Sim, m: MachineData): string {
+export function planterHtml(sim: Sim, m: Bed): string {
+  // #918: a square of farm soil opens the same card; only its name differs
+  const soil = m.type === 'soil';
   const f = sim.farm;
   // E23.5.4.6: a planter by a woken Keeper is its garden: say what it would like grown here
   const keeper = sim.farmExtras.gardenOf(m);
@@ -60,7 +64,7 @@ export function planterHtml(sim: Sim, m: MachineData): string {
     // E23.6.2: crossbreeds found, each with both parents' likes
     for (const [a, b] of f.crosses()) crops.push(cell(`${a}+${b}`, CROPS[a].icon, crossName(a, b), 'A mix of both: grows well wherever either one does'));
     return (
-      cardHead({ icon: icon('sprout', 'l'), title: 'An empty planter', mood: ok ? 'Choose what to grow. Each planting takes a Seed.' : 'Bring Seeds to plant something.', tone: ok ? '' : 'clay', choose: 'Plant' }) +
+      cardHead({ icon: icon('sprout', 'l'), title: soil ? 'Bare soil' : 'An empty planter', mood: ok ? 'Choose what to grow. Each planting takes a Seed.' : 'Bring Seeds to plant something.', tone: ok ? '' : 'clay', choose: 'Plant' }) +
       `<div class="oc-content">${garden}<h3 class="pn-label">Next to plant</h3><div class="oc-crops">${crops.join('')}</div>${extras}</div>`
     );
   }

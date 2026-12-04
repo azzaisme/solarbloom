@@ -21,6 +21,19 @@ const QUICK = [
   'giant-trees',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
   'build-shape', 'laid-paths',
+  // #915: ground styles you lay, as data
+  'ground',
+  // #919: lawn without the grid
+  'lawn-grid', 'grass-styles',
+  // #921: restored areas' paving styles
+  'restored-paving',
+  // #923: 32 more paving styles: textures and normal maps on disk, every Keeper step given once
+  'ground-paving',
+  // #923: rings round a patch, a stripe down a wide path, a painted brick kerb
+  'ground-patterns',
+  // #916: laid ground as one surface (the shared ground surface renderer)
+  'ground-surface',
+  'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world
@@ -85,6 +98,10 @@ const QUICK = [
   'region-works', 'seasons',
   // #842: furnishing the house (#849 pieces bigger than one square, #847 the tray's order)
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
+  // #920: edging along the edges of squares
+  'edging',
+  // #925: Stone and Sand dig spots, and what laying ground costs
+  'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
 ].map((name) => `tests/${name}.test.ts`);

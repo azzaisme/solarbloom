@@ -12,6 +12,7 @@ import { TUNING } from '../data/tuning';
 import { MATERIALS } from '../data/salvage';
 import { regionOfCell } from '../core/OldCityLayout';
 import { strengthOf } from '../core/RegionStrengths';
+import type { Bed } from './FarmSystem';
 import type { Sim } from './Sim';
 
 /** Where a cat was found (rewards that act nearby start from here). */
@@ -439,14 +440,14 @@ export class LuckyCatSystem {
   }
 
   /**
-   * E23.12.2 (#529) Ripe all around: the planters within `TUNING.cat.ripeRadius` tiles of bloombot (of the cat when
+   * E23.12.2 (#529) Ripe all around: the planters (and #918 farm soil squares) within `TUNING.cat.ripeRadius` tiles of bloombot (of the cat when
    * there is no bloombot, as in the bots) with a crop still growing. Empty: the reward is never rolled.
    */
-  ripeTargets(at?: CatAt): MachineData[] {
+  ripeTargets(at?: CatAt): Bed[] {
     const s = this.sim;
     const b = s.bot ?? s.state.bot; // live where the game sets it, else the last saved spot
     const from = b ? { roofId: b.roofId, x: b.x, z: b.z } : at;
-    return s.farm.planters().filter((m) => {
+    return s.farm.beds().filter((m) => {
       if (!s.farm.bed(m).crop || s.farm.look(m).ripe) return false;
       return !from || (m.roofId === from.roofId && Math.hypot(m.x + m.size / 2 - from.x, m.z + m.size / 2 - from.z) <= TUNING.cat.ripeRadius);
     });
@@ -612,12 +613,14 @@ export class LuckyCatSystem {
       return true;
     };
     const ripe = (fallback = true): boolean => {
-      const n = this.ripeTargets(at).filter((m) => s.farm.ripenNow(m)).length;
+      const done = this.ripeTargets(at).filter((m) => s.farm.ripenNow(m));
+      const n = done.length;
+      const what = done.every((m) => m.type === 'planter') ? 'planter' : 'crop'; // #918: soil squares are crops, not planters
       if (!n) {
         if (fallback) harvest(); // nothing growing nearby any more
         return false;
       }
-      parts.push(n === 1 ? 'The planter nearby ripens at once' : 'The planters nearby ripen all at once');
+      parts.push(n === 1 ? `The ${what} nearby ripens at once` : `The ${what}s nearby ripen all at once`);
       return true;
     };
     switch (type) {

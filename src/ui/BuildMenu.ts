@@ -8,9 +8,14 @@ import {
   costWords,
   DECOR_GROUPS,
   DECOR_SET_LABEL,
-  decorGroups,
   type DecorGroupId,
+  groundHeads,
+  type GroundMenuType,
+  groundTypeName,
+  hasGroups,
+  kindGroups,
   levelItems,
+  type MenuGroup,
   openAt,
   setHeads,
   shortWords,
@@ -34,9 +39,10 @@ type Level = 'kind' | 'group' | 'piece';
  * 29 Nov and 1 Dec 2026, after the category-then-item build menus of cozy life sims; the idea only). The first level
  * lists the kinds of thing there are (Power, Water, Garden, Ground, Machines, Storage, Decorations). Choosing one
  * replaces the panel with its pieces, sliding in from the right as the kinds slide out to the left; Decorations steps
- * to its groups first (All, Furniture, Plants, Lights, Rugs, Walls, Outdoors), then to the pieces of the group chosen. The
- * pieces' panel ends with the one in focus: its line, its recipe as have-of-need, and while it is locked, who to wake
- * for it. Each level past the first has a button at its top naming the level it goes back to.
+ * to its groups first (All, Furniture, Plants, Lights, Rugs, Walls, Outdoors), and Ground to its types (#915: Paving,
+ * Sand and gravel, Farm soil, Grass), then to the pieces of the one chosen. The pieces' panel ends with the one in
+ * focus: its line, its recipe as have-of-need, and while it is locked, who to wake for it. Each level past the first
+ * has a button at its top naming the level it goes back to.
  *
  * A, Enter or a click steps into a kind or a group. A piece taken (A, Enter, a click) goes into Bloombot's hands and
  * the whole menu goes away, straight to placing it; the next time it opens, it opens on that piece. B or Esc steps
@@ -56,8 +62,8 @@ export class BuildMenu extends HudPart {
   private level: Level = 'kind';
   /** the kind chosen (or, on the kinds' level, the one in focus) */
   private kind?: BuildTabId;
-  /** Decorations' group chosen (or in focus) */
-  private group?: DecorGroupId;
+  /** the group chosen (or in focus): Decorations' group, or Ground's type */
+  private group?: MenuGroup;
   /** the piece in focus (its detail is shown) */
   private sel?: Tool;
   /** the group the piece in hand was taken from (d-pad left / right walk that list) */
@@ -108,8 +114,12 @@ export class BuildMenu extends HudPart {
     this.next = tool;
   }
 
-  /** Pieces a gift brought that haven't been placed yet (the game keeps the list with the settings). */
+  /**
+   * Pieces a gift brought that haven't been placed yet (the game keeps the list with the settings), and ground styles
+   * opened in this garden that haven't been laid yet (kept with the save, so they don't follow into another slot).
+   */
   private isNew(t: string): boolean {
+    if (t.startsWith('ground:')) return !!this.sim.state.groundNew?.includes(t.slice('ground:'.length));
     return !!this.settings.buildNew?.includes(t);
   }
 
@@ -150,7 +160,7 @@ export class BuildMenu extends HudPart {
 
   /** B / Esc: back a level (pieces to the groups or kinds they came from, groups to the kinds), then shut. */
   back() {
-    if (this.level === 'piece') return this.step(this.kind === 'decorations' ? 'group' : 'kind', -1);
+    if (this.level === 'piece') return this.step(hasGroups(this.kind) ? 'group' : 'kind', -1);
     if (this.level === 'group') return this.step('kind', -1);
     this.close();
   }
@@ -169,12 +179,14 @@ export class BuildMenu extends HudPart {
     if (!kinds.length) return;
     const i = Math.max(0, kinds.findIndex((k) => k.id === this.kind));
     const next = kinds[(i + dir + kinds.length) % kinds.length].id;
+    // (a group only carries over within its own kind: Decorations' groups and Ground's types are different lists)
+    const group = next === this.kind ? this.group : undefined;
     if (this.level === 'kind') {
-      this.show(next, next === 'decorations' ? this.group : undefined);
+      this.show(next, group);
       return this.focus('kind');
     }
-    this.show(next, next === 'decorations' ? this.group : undefined);
-    this.step(next === 'decorations' ? 'group' : 'piece', dir > 0 ? 1 : -1, true);
+    this.show(next, group);
+    this.step(hasGroups(next) ? 'group' : 'piece', dir > 0 ? 1 : -1, true);
   }
 
   setKeys(style: GlyphStyle | undefined, b?: Bindings) {
@@ -202,7 +214,7 @@ export class BuildMenu extends HudPart {
       this.say(`Not enough to build the ${it.name} yet. ${shortWords(it.cost)}`);
       return false;
     }
-    this.takenFrom = it.tab === 'decorations' ? this.group : undefined;
+    this.takenFrom = it.tab === 'decorations' ? (this.group as DecorGroupId) : undefined;
     this.close();
     this.cb.selectTool(it.tool);
     return true;
@@ -210,10 +222,13 @@ export class BuildMenu extends HudPart {
 
   // ───────── the levels ─────────
 
-  /** Chooses a kind (and for Decorations a group: All if none), with a piece in focus if given, and draws them. */
-  private show(kind: BuildTabId | undefined, group?: DecorGroupId, sel?: Tool, full = false) {
+  /**
+   * Chooses a kind (and for Decorations or Ground a group: Decorations' All, Ground's first type, if none), with a
+   * piece in focus if given, and draws them.
+   */
+  private show(kind: BuildTabId | undefined, group?: MenuGroup, sel?: Tool, full = false) {
     const kindMoved = kind !== this.kind;
-    this.group = kind === 'decorations' ? (group ?? 'all') : undefined;
+    this.group = kind && hasGroups(kind) ? (group ?? kindGroups(this.items, kind)[0]?.id) : undefined;
     const changed = kindMoved || full || this.group !== this.shownGroup;
     this.kind = kind;
     this.shownGroup = this.group;
@@ -229,7 +244,7 @@ export class BuildMenu extends HudPart {
   }
 
   /** the group the pieces' panel was last drawn for */
-  private shownGroup?: DecorGroupId;
+  private shownGroup?: MenuGroup;
 
   private col(lv: Level): HTMLElement {
     return lv === 'kind' ? this.kindsCol : lv === 'group' ? this.groups : this.pieces;
@@ -306,7 +321,7 @@ export class BuildMenu extends HudPart {
     const k = t.closest<HTMLElement>('[data-kind]');
     if (k && this.level === 'kind' && k.dataset.kind !== this.kind) return this.show(k.dataset.kind as BuildTabId);
     const g = t.closest<HTMLElement>('[data-group]');
-    if (g && this.level === 'group' && g.dataset.group !== this.group) return this.show('decorations', g.dataset.group as DecorGroupId);
+    if (g && this.level === 'group' && g.dataset.group !== this.group) return this.show(this.kind, g.dataset.group as MenuGroup);
     const p = t.closest<HTMLElement>('[data-tool]');
     if (p && p.dataset.tool !== this.sel) this.select(p.dataset.tool as Tool);
   }
@@ -353,12 +368,15 @@ export class BuildMenu extends HudPart {
   }
 
   private renderGroups() {
-    if (this.kind !== 'decorations') return;
-    const fresh = (g: DecorGroupId) => levelItems(this.items, 'decorations', g).filter((i) => this.isNew(i.tool)).length;
+    const kind = this.kind;
+    if (!kind || !hasGroups(kind)) return;
+    const label = BUILD_TABS.find((k) => k.id === kind)?.label ?? '';
+    const fresh = (g: MenuGroup) => levelItems(this.items, kind, g).filter((i) => this.isNew(i.tool)).length;
+    this.groups.setAttribute('aria-label', kind === 'paths' ? 'Kinds of ground' : 'Kinds of decoration');
     this.groups.innerHTML =
-      `${top('Build', 'Decorations')}<div class="bm-list">` +
-      decorGroups(this.items)
-        .map((g) => this.row('data-group', g.id, g.label, ICONS[g.icon], g.id === this.group, fresh(g.id)))
+      `${top('Build', label)}<div class="bm-list">` +
+      kindGroups(this.items, kind)
+        .map((g) => this.row('data-group', g.id, g.label, g.icon, g.id === this.group, fresh(g.id)))
         .join('') +
       `</div>${KEYS}`;
   }
@@ -367,12 +385,15 @@ export class BuildMenu extends HudPart {
     const kind = BUILD_TABS.find((k) => k.id === this.kind);
     if (!kind) return;
     const list = levelItems(this.items, kind.id, this.group);
-    const title = this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : kind.label;
+    const title =
+      this.kind === 'decorations' ? (DECOR_GROUPS.find((g) => g.id === this.group)?.label ?? kind.label) : this.kind === 'paths' && this.group ? groundTypeName(this.group as GroundMenuType) : kind.label;
     const heads = setHeads(list);
+    // #915: a type with many styles shows them in their groups (Brick, Stone…), each under its heading
+    const groundHead = this.kind === 'paths' ? groundHeads(list) : [];
     const cells = list
       .map((i, n) => {
         const set = heads[n];
-        const head = set ? `<h4 class="bm-set" data-set="${set}">${DECOR_SET_LABEL[set]}</h4>` : '';
+        const head = set ? `<h4 class="bm-set" data-set="${set}">${DECOR_SET_LABEL[set]}</h4>` : groundHead[n] ? `<h4 class="bm-set">${esc(groundHead[n]!)}</h4>` : '';
         const fresh = this.isNew(i.tool);
         const label = `${i.name}${i.locked ? `, locked: ${i.lockText}` : ''}${!i.locked && !i.affordable ? ', not enough yet' : ''}${fresh ? ', new' : ''}`;
         const on = i.tool === this.sel;
@@ -380,7 +401,7 @@ export class BuildMenu extends HudPart {
       })
       .join('');
     this.pieces.setAttribute('aria-label', title);
-    this.pieces.innerHTML = `${top(this.kind === 'decorations' ? 'Decorations' : 'Build', title)}<div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>${KEYS}`;
+    this.pieces.innerHTML = `${top(hasGroups(this.kind) ? kind.label : 'Build', title)}<div class="bm-cells">${cells || '<p class="bm-line">Nothing here yet.</p>'}</div><aside class="bm-detail" aria-live="polite"></aside>${KEYS}`;
     this.renderDetail();
   }
 
@@ -409,11 +430,11 @@ export class BuildMenu extends HudPart {
     const k = t.closest<HTMLElement>('[data-kind]');
     if (k) {
       this.show(k.dataset.kind as BuildTabId, k.dataset.kind === this.kind ? this.group : undefined);
-      return this.step(this.kind === 'decorations' ? 'group' : 'piece', 1);
+      return this.step(hasGroups(this.kind) ? 'group' : 'piece', 1);
     }
     const g = t.closest<HTMLElement>('[data-group]');
     if (g) {
-      this.show('decorations', g.dataset.group as DecorGroupId);
+      this.show(this.kind, g.dataset.group as MenuGroup);
       return this.step('piece', 1);
     }
     const c = t.closest<HTMLElement>('[data-tool]');

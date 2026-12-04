@@ -1,7 +1,8 @@
 import type { HouseFurniture } from '../data/oldcity';
 import type { AreaMode } from '../core/types';
-import type { BuildableType, LaidKind, MachineData } from '../core/types';
+import type { BuildableType, MachineData } from '../core/types';
 import { MACHINES } from '../data/machines';
+import type { EdgingHeight, EdgingMaterial } from '../data/edging';
 import type { Sim } from '../gameplay/Sim';
 import { ICONS, hasEmoji, iconize, installIconDefs, plain } from './Icons';
 import { Prompt, setPromptKeys } from './Prompt';
@@ -24,9 +25,22 @@ import type { GlyphSetting, GlyphStyle } from './Glyphs';
 export type DecorTool = `decor:${string}`;
 /** #875: `furniture:<id>` holds a piece of the house's furniture being moved. */
 export type FurnitureTool = `furniture:${string}`;
-export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | 'wire' | LaidKind;
-/** A footpath or road in hand (gameplay/LaidPaths): the ground itself, laid by the square, a run or a patch. */
-export const laidTool = (t: Tool): t is LaidKind => t === 'footpath' || t === 'road' || t === 'grass';
+/** #915: ground in hand (gameplay/LaidPaths): `ground:<style id>` (data/ground), or a road. */
+export type LaidTool = 'road' | `ground:${string}`;
+export type Tool = 'inspect' | 'pulse' | BuildableType | DecorTool | FurnitureTool | 'remove' | 'pipe' | 'wire' | LaidTool | EdgingTool;
+/** Ground or a road in hand: the ground itself, laid by the square, a run or a patch. */
+export const laidTool = (t: Tool): t is LaidTool => t === 'road' || t.startsWith('ground:');
+/** What a ground tool lays: its style id, or `road` (gameplay/LaidPaths `Laid`). */
+export const laidOf = (t: LaidTool): string => (t === 'road' ? 'road' : t.slice(7));
+/** The tool that lays a style. */
+export const groundTool = (styleId: string): LaidTool => `ground:${styleId}`;
+/** #920: `edging:<material>:<courses>` holds edging to lay along the edges of squares. */
+export type EdgingTool = `edging:${EdgingMaterial}:${EdgingHeight}`;
+/** #920: the edging a tool holds (its material and how many courses), if it holds some. */
+export function edgingTool(t: Tool | string): { mat: EdgingMaterial; h: EdgingHeight } | undefined {
+  const m = /^edging:(brick|timber|stone):([12])$/.exec(t);
+  return m ? { mat: m[1] as EdgingMaterial, h: Number(m[2]) as EdgingHeight } : undefined;
+}
 /** E19.2: the decoration a tool holds, if it holds one. */
 export const decorType = (t: Tool) => (t.startsWith('decor:') ? t.slice(6) : undefined);
 /** #875: the piece of furniture a tool holds, if it holds one. */

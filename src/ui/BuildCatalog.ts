@@ -1,4 +1,4 @@
-import type { BuildableType, ItemId, LaidKind } from '../core/types';
+import type { BuildableType, ItemId } from '../core/types';
 import { DECOR_OPTION, DECOR_OPTIONS, decorSet, type DecorSet } from '../data/cozy';
 import { LIGHTS, ROOM_LIGHTS } from '../data/lights';
 import type { Unlock } from '../data/crafting';
@@ -7,9 +7,14 @@ import { KEEPERS } from '../data/oldcity';
 import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
-import { LAID_KINDS, LAID_NAME } from '../gameplay/LaidPaths';
+import { DEFAULT_STYLE, GROUND_STYLES, GROUND_TYPE_NAME, GROUND_TYPES, groundStyle, isGroundStyle, layGet, type GroundType } from '../data/ground';
+import { itemDef } from '../data/items';
+import { ROAD } from '../gameplay/LaidPaths';
+import { groundThumb } from './GroundThumbs';
 import type { Sim } from '../gameplay/Sim';
-import type { Tool } from './Hud';
+import { edgingTool, groundTool, type EdgingTool, type Tool } from './Hud';
+import { Edging } from '../gameplay/Edging';
+import { EDGING_MATERIALS, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { ICONS, iconize, MACHINE_ICONS } from './Icons';
 import type { IconName } from './Icons';
 
@@ -205,6 +210,8 @@ export interface BuildItem {
   affordable: boolean;
   /** #847: a decoration's set (made for a room, or for the garden) */
   set?: DecorSet;
+  /** #915: ground's place in the Ground tab: its type (#920: or Edging), then its group within the type (none: straight under the type) */
+  ground?: { type: GroundMenuType; group?: string };
   /** a decoration's group in the build menu */
   group?: Exclude<DecorGroupId, 'all'>;
 }
@@ -288,26 +295,114 @@ function wireItem(sim: Sim): BuildItem {
   };
 }
 
-const LAID_LINE: Record<LaidKind, string> = {
-  footpath: 'Paving stones for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
-  road: 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+/** #915: one plain line for each type of ground (the menu's detail pane). */
+const GROUND_LINE: Record<GroundType, string> = {
+  paving: 'Paving for a garden walk. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.',
+  sand: 'Sand or gravel underfoot. Hold and drag to lay a whole run at once, or turn Fill on to cover a patch.',
+  soil: 'Dark farm soil, dug and ready. Hold and drag for a row, or turn Fill on to lay a whole bed.',
   grass: 'Turn paving and bare ground into lawn: a market floor, a plaza, a walk. Hold and drag for a strip, or turn Fill on to green a whole patch. Then pulse the new lawn to bring it to life.',
 };
+const ROAD_LINE = 'A smooth road across open ground. Hold and drag to lay a whole run at once, or turn Fill on to pave a patch.';
 
-/** A footpath, a road or grass: the ground itself, free to lay and to lift, there from the first time Bloombot builds. */
-function laidItem(kind: LaidKind): BuildItem {
+/** What laying a square costs, as a kind line ("1 Stone for 4 squares · hold and drag for a run"). */
+function groundKind(cost: { item: ItemId; per: number } | undefined): string {
+  if (!cost) return 'Free to lay · hold and drag for a run';
+  const name = itemDef(cost.item).name;
+  return `${cost.per === 1 ? `1 ${name} a square` : `1 ${name} for ${cost.per} squares`} · given back when lifted`;
+}
+
+/**
+ * #915: a ground style from the catalogue (data/ground): its thumbnail, its type and group in the Ground tab, and
+ * what laying it costs (#925). A locked style shows, saying how it is got.
+ */
+function groundItem(sim: Sim, id: string): BuildItem {
+  const s = groundStyle(id);
+  const locked = !sim.paths.isOpen(id);
+  const cost = s.cost ? costOf(sim, { [s.cost.item]: 1 }) : [];
   return {
-    tool: kind,
+    tool: groundTool(id),
     tab: 'paths',
-    name: LAID_NAME[kind],
-    short: kind === 'footpath' ? 'Path' : LAID_NAME[kind],
-    icon: kind === 'footpath' ? ICONS.footpath : kind === 'grass' ? ICONS.sprout : ICONS.road,
+    name: s.name,
+    short: s.name,
+    icon: groundThumb(s),
+    kind: groundKind(s.cost),
+    line: GROUND_LINE[s.type],
+    locked,
+    lockText: locked ? sim.paths.lockText(id) : undefined,
+    cost,
+    // #925: paid 1 per 4 squares over all that is laid, so the next square may already be paid for (a ground style
+    // can be picked even when it can't: a swap at the same cost, or the drag, shows what goes down)
+    affordable: !locked && sim.groundCost.affordableStyle(id) > 0,
+    ground: { type: s.type, group: s.group },
+  };
+}
+
+/** A road: free, there from the start, listed with paving. */
+function roadItem(): BuildItem {
+  return {
+    tool: ROAD,
+    tab: 'paths',
+    name: 'Road',
+    short: 'Road',
+    icon: ICONS.road,
     kind: 'Free to lay · hold and drag for a run',
-    line: LAID_LINE[kind],
+    line: ROAD_LINE,
     locked: false,
     cost: [],
     affordable: true,
+    ground: { type: 'paving', group: 'Roads' },
   };
+}
+
+const EDGING_LINE: Record<EdgingMaterial, string> = {
+  brick: 'A low wall of bricks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
+  timber: 'Timber planks with a post at each corner, along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed.',
+  stone: 'Dressed stone blocks along the edges of squares. Edge a patch all round and fill it with farm soil for a raised bed of any shape.',
+};
+
+const EDGING_ICON: Record<EdgingMaterial, IconName> = { brick: 'edgingBrick', timber: 'edgingTimber', stone: 'edgingStone' };
+/** #920: the heading each material's two pieces sit under in Ground's Edging level */
+const EDGING_GROUP: Record<EdgingMaterial, string> = { brick: 'Brick', timber: 'Timber', stone: 'Stone' };
+
+/**
+ * #920: edging in brick, timber or stone, one or two courses high (one piece each under Ground's Edging, in a group
+ * for each material). It costs its own material: one for every few lengths of a course, given back when picked up.
+ */
+function edgingItem(sim: Sim, mat: EdgingMaterial, h: EdgingHeight): BuildItem {
+  const id = Edging.item(mat);
+  const cost = costOf(sim, { [id]: 1 });
+  return {
+    tool: `edging:${mat}:${h}` as EdgingTool,
+    tab: 'paths',
+    ground: { type: 'edging', group: EDGING_GROUP[mat] },
+    name: edgingTitle(mat, h),
+    short: edgingHigh(mat, h).replace(/^./, (c) => c.toUpperCase()),
+    icon: ICONS[EDGING_ICON[mat]],
+    kind: `${edgingRate(mat, h)} · drag along the edges of squares`,
+    line: `${EDGING_LINE[mat]} ${h === 2 ? 'Too high for Bloombot to step over. Lay it over low edging to raise it.' : 'Low enough for Bloombot to step over.'}`,
+    locked: false,
+    cost,
+    affordable: sim.edging.affordable(mat) >= h,
+  };
+}
+
+/** #920: every edging piece, material by material, one course then two. */
+export const EDGING_TOOLS: readonly EdgingTool[] = EDGING_MATERIALS.flatMap((m) => [`edging:${m}:1`, `edging:${m}:2`] as EdgingTool[]);
+
+/**
+ * #920: Ground's second level: each type of ground, then Edging (laid along the edges of squares, not on them).
+ */
+export type GroundMenuType = GroundType | 'edging';
+const GROUND_MENU_TYPES: readonly GroundMenuType[] = [...GROUND_TYPES, 'edging'];
+/** A Ground type's name in the menu ("Farm soil", "Edging"). */
+export const groundTypeName = (t: GroundMenuType): string => (t === 'edging' ? 'Edging' : GROUND_TYPE_NAME[t]);
+
+/** #915: the Ground tab's first level: each type of ground, with how many of its styles Bloombot has. */
+export function groundTypes(items: readonly BuildItem[]): { type: GroundMenuType; name: string; open: number; total: number }[] {
+  return GROUND_MENU_TYPES.map((type) => {
+    const of = items.filter((i) => i.ground?.type === type);
+    return { type, name: groundTypeName(type), open: of.filter((i) => !i.locked).length, total: of.length };
+  });
 }
 
 /** A decoration: open ones are free to place; one the table can make shows as locked with that; finds stay hidden. */
@@ -350,7 +445,12 @@ export function buildItems(sim: Sim, inside = false): BuildItem[] {
     if (t === 'pump') out.push(pipeItem(sim)); // the pipe sits after the pump
     if (t === 'relay') out.push(wireItem(sim)); // the wire sits after the relay
   }
-  for (const k of LAID_KINDS) out.push(laidItem(k));
+  for (const s of GROUND_STYLES) out.push(groundItem(sim, s.id));
+  out.push(roadItem());
+  for (const t of EDGING_TOOLS) {
+    const et = edgingTool(t)!;
+    out.push(edgingItem(sim, et.mat, et.h));
+  }
   for (const o of DECOR_OPTIONS) {
     const it = decorItem(sim, o.id);
     if (it) out.push(it);
@@ -366,7 +466,10 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
   if (!tool) return undefined;
   if (tool === 'pipe') return pipeItem(sim);
   if (tool === 'wire') return wireItem(sim);
-  if (tool === 'footpath' || tool === 'road' || tool === 'grass') return laidItem(tool);
+  if (tool === ROAD) return roadItem();
+  if (tool.startsWith('ground:')) return isGroundStyle(tool.slice(7)) ? groundItem(sim, tool.slice(7)) : undefined;
+  const et = edgingTool(tool);
+  if (et) return edgingItem(sim, et.mat, et.h);
   if (tool.startsWith('decor:')) return decorItem(sim, tool.slice(6));
   if (tool in MACHINES && tool !== 'core') return machineItem(sim, tool as BuildableType);
   return undefined;
@@ -379,6 +482,30 @@ export function buildItem(sim: Sim, tool: Tool | string): BuildItem | undefined 
 export function setHeads(items: readonly BuildItem[]): (DecorSet | undefined)[] {
   const both = new Set(items.map((i) => i.set).filter(Boolean)).size > 1;
   return items.map((i, n) => (both && i.set && i.set !== items[n - 1]?.set ? i.set : undefined));
+}
+
+/**
+ * #915: the pieces of one ground type, as its level of the menu lists them: open styles before locked ones, styles
+ * with no group first, then each group together (in catalogue order of first appearance), the road last with paving.
+ */
+export function groundLevel(items: readonly BuildItem[], type: GroundMenuType): BuildItem[] {
+  const of = items.filter((i) => i.ground?.type === type);
+  // (keyed by '' for no group: Array sort always puts undefined last, whatever the comparator says)
+  const key = (i: BuildItem) => i.ground!.group ?? '';
+  const rank = (g: string) => (g === '' ? 0 : g === 'Roads' ? 2 : 1);
+  const groups: string[] = [];
+  for (const i of of) if (!groups.includes(key(i))) groups.push(key(i));
+  const order = groups.map((g, n) => ({ g, n })).sort((a, b) => rank(a.g) - rank(b.g) || a.n - b.n).map((x) => x.g);
+  return of
+    .map((i, n) => ({ i, n }))
+    .sort((a, b) => order.indexOf(key(a.i)) - order.indexOf(key(b.i)) || +a.i.locked - +b.i.locked || a.n - b.n)
+    .map((x) => x.i);
+}
+
+/** #915: the group heading to put before each piece of a ground level (undefined: none; a level of one group has none). */
+export function groundHeads(level: readonly BuildItem[]): (string | undefined)[] {
+  const many = new Set(level.map((i) => i.ground?.group)).size > 1;
+  return level.map((i, n) => (many && i.ground?.group && i.ground.group !== level[n - 1]?.ground?.group ? i.ground.group : undefined));
 }
 
 /** The kinds that have something in them now. */
@@ -394,9 +521,24 @@ export function decorGroups(items: readonly BuildItem[]): (typeof DECOR_GROUPS)[
 /** Where a piece sits in the menu: its kind and, for a decoration, its own group. */
 export interface MenuPath {
   kind: BuildTabId;
-  group?: DecorGroupId;
+  group?: MenuGroup;
 }
-export const menuPath = (i: BuildItem): MenuPath => (i.tab === 'decorations' ? { kind: i.tab, group: i.group } : { kind: i.tab });
+
+/**
+ * A group level between a kind and its pieces: Decorations' groups (All, Furniture…), and #915 Ground's types (Paving,
+ * Sand and gravel, Farm soil, Grass, and #920 Edging). Their ids never clash.
+ */
+export type MenuGroup = DecorGroupId | GroundMenuType;
+/** The kinds that slide in a group level before their pieces. */
+export const hasGroups = (kind: BuildTabId | undefined): boolean => kind === 'decorations' || kind === 'paths';
+
+/** The rows of a kind's group level: id, label and icon markup (a ground type shows its starting style's thumbnail). */
+export function kindGroups(items: readonly BuildItem[], kind: BuildTabId): { id: MenuGroup; label: string; icon: string }[] {
+  if (kind === 'decorations') return decorGroups(items).map((g) => ({ id: g.id, label: g.label, icon: ICONS[g.icon] }));
+  if (kind === 'paths') return groundTypes(items).filter((t) => t.total).map((t) => ({ id: t.type, label: t.name, icon: t.type === 'edging' ? ICONS.edgingBrick : groundThumb(groundStyle(DEFAULT_STYLE[t.type])) }));
+  return [];
+}
+export const menuPath = (i: BuildItem): MenuPath => (i.tab === 'decorations' ? { kind: i.tab, group: i.group } : i.ground ? { kind: i.tab, group: i.ground.type } : { kind: i.tab });
 
 /** Where the build menu opens, and which level has the focus. */
 export interface OpenAt extends MenuPath {
@@ -411,7 +553,7 @@ export interface OpenAt extends MenuPath {
  */
 export function openAt(
   items: readonly BuildItem[],
-  o: { gift?: string; inHand?: string; takenFrom?: DecorGroupId; inside?: boolean; lastKind?: BuildTabId; lastGroup?: DecorGroupId },
+  o: { gift?: string; inHand?: string; takenFrom?: DecorGroupId; inside?: boolean; lastKind?: BuildTabId; lastGroup?: MenuGroup },
 ): OpenAt {
   const gift = o.gift ? items.find((i) => i.tool === o.gift) : undefined;
   if (gift) return { ...menuPath(gift), sel: gift.tool, focus: 'piece' };
@@ -424,33 +566,45 @@ export function openAt(
   const kinds = buildTabs(items);
   if (o.inside && kinds.some((k) => k.id === 'decorations')) return { kind: 'decorations', group: 'all', focus: 'piece' };
   const kind = kinds.some((k) => k.id === o.lastKind) ? o.lastKind! : (kinds[0]?.id ?? 'power');
-  return { kind, group: kind === 'decorations' && kind === o.lastKind ? o.lastGroup : undefined, focus: 'kind' };
+  return { kind, group: hasGroups(kind) && kind === o.lastKind ? o.lastGroup : undefined, focus: 'kind' };
 }
 
-/** The pieces one level of the menu lists: a kind's, or for Decorations one group's (All, or none given: every one). */
-export function levelItems(items: readonly BuildItem[], kind: BuildTabId, group?: DecorGroupId): BuildItem[] {
+/**
+ * The pieces one level of the menu lists: a kind's, or for Decorations one group's (All, or none given: every one),
+ * or for Ground one type's styles (#915: grouped, open ones first: `groundLevel`).
+ */
+export function levelItems(items: readonly BuildItem[], kind: BuildTabId, group?: MenuGroup): BuildItem[] {
+  if (kind === 'paths' && group) return groundLevel(items, group as GroundMenuType);
   return items.filter((i) => i.tab === kind && (kind !== 'decorations' || !group || group === 'all' || i.group === group));
 }
 
 /**
  * D-pad left / right in build mode: the next piece that can go in hand from the list the piece in hand was taken from
  * (its kind; for a decoration the group it was picked under, else its own), wrapping, the locked and the unaffordable
- * skipped. Undefined when there is no other.
+ * skipped (but never an open ground style: #925). Undefined when there is no other.
  */
 export function stepPiece(items: readonly BuildItem[], from: string, dir: 1 | -1, group?: DecorGroupId): BuildItem | undefined {
   const at = items.find((i) => i.tool === from);
   if (!at) return undefined;
-  const list = levelItems(items, at.tab, at.tab === 'decorations' ? (group ?? at.group) : undefined);
+  const list = levelItems(items, at.tab, at.tab === 'decorations' ? (group ?? at.group) : at.ground?.type);
   const n = list.indexOf(at);
   for (let k = 1; k < list.length; k++) {
     const i = list[(((n + dir * k) % list.length) + list.length) % list.length];
-    if (!i.locked && i.affordable) return i;
+    // #925: a ground style is always reachable, short or not (it can be picked: the drag shows what goes down)
+    if (!i.locked && (i.affordable || i.ground)) return i;
   }
   return undefined;
 }
 
 /** "1 of 2 Copper" */
 export const costWords = (c: BuildCost) => `${Math.min(c.have, c.need)} of ${c.need} ${c.name}`;
+
+/** #925: what a ground style is short of, in plain words: "Dig some Stone first", "Make some Glass first". */
+export function groundShortWords(cost: readonly BuildCost[]): string {
+  const c = cost[0];
+  if (!c) return '';
+  return `${layGet(c.id)} some ${c.name} first`;
+}
 
 /** What a short recipe still lacks, in a plain sentence ("One more Copper.", "2 more Wire and 1 more Scrap."). */
 export function shortWords(cost: readonly BuildCost[]): string {

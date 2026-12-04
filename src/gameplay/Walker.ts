@@ -90,6 +90,7 @@ export class Walker {
     if (roofId === GROUND && hitsParkFence(x, z, r)) return false;
     const terraced = this.sim.grid.terraced(roofId);
     const house = this.walled(roofId);
+    const edged = this.edged(roofId);
     const ox = Math.floor(x);
     const oz = Math.floor(z);
     for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++)
@@ -97,6 +98,8 @@ export class Walker {
         if (!this.walkable(roofId, cx, cz)) return false;
         if (terraced && !connected(ox, oz, cx, cz)) return false;
         if (house && !this.sim.house.connected(ox, oz, cx, cz)) return false;
+        // #920: edging two courses high is a wall Bloombot can't reach across (one course it steps over)
+        if (edged && !this.sim.edging.connected(ox, oz, cx, cz)) return false;
       }
     return true;
   }
@@ -106,9 +109,18 @@ export class Walker {
     return roofId !== GROUND && !!this.sim.house?.isInside(roofId) && this.sim.house.walls().length > 0;
   }
 
-  /** E21.24: may bloombot move from one cell to a touching one (a cliff edge blocks both ways; #860: so does a wall)? */
+  /** #920: is there edging on this layer that Bloombot can't step over (two courses high)? */
+  private edged(roofId: string): boolean {
+    return roofId === GROUND && !!this.sim.edging?.anyWalls;
+  }
+
+  /**
+   * E21.24: may bloombot move from one cell to a touching one (a cliff edge blocks both ways; #860: so does a wall;
+   * #920: so does edging two courses high)?
+   */
   stepOk(roofId: string, ax: number, az: number, bx: number, bz: number): boolean {
     if (this.walled(roofId) && !this.sim.house.connected(ax, az, bx, bz)) return false;
+    if (this.edged(roofId) && !this.sim.edging.connected(ax, az, bx, bz)) return false;
     return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz);
   }
 
@@ -116,11 +128,12 @@ export class Walker {
    * One step of a search, from (x, z) by (dx, dz): over cliff edges' steps on a terrace (#860: and never through the
    * house's walls), a diagonal only when all four of its side steps are open.
    */
-  private edgesOk(terraced: boolean, house: boolean, x: number, z: number, dx: number, dz: number): boolean {
+  private edgesOk(terraced: boolean, house: boolean, x: number, z: number, dx: number, dz: number, edged = false): boolean {
     const nx = x + dx;
     const nz = z + dz;
-    const open = (ax: number, az: number, bx: number, bz: number) => (!terraced || canStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz));
-    if (!terraced && !house) return true;
+    const open = (ax: number, az: number, bx: number, bz: number) =>
+      (!terraced || canStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
+    if (!terraced && !house && !edged) return true;
     return dx && dz ? open(x, z, x + dx, z) && open(x + dx, z, nx, nz) && open(x, z, x, z + dz) && open(x, z + dz, nx, nz) : open(x, z, nx, nz);
   }
 
@@ -241,6 +254,7 @@ export class Walker {
     heap.push(0, [sx, sz, key(sx, sz)]);
     const terraced = this.sim.grid.terraced(roofId);
     const house = this.walled(roofId);
+    const edged = this.edged(roofId);
     while (heap.size && done.size < budget) {
       const [x, z, k] = heap.pop()!;
       if (done.has(k)) continue;
@@ -252,7 +266,7 @@ export class Walker {
         if (!this.walkable(roofId, nx, nz)) continue;
         if (dx && dz && (!this.walkable(roofId, x + dx, z) || !this.walkable(roofId, x, z + dz))) continue;
         if (roofId === GROUND && hitsParkFence(x + 0.5 + dx * 0.5, z + 0.5 + dz * 0.5, BOT.radius)) continue;
-        if (!this.edgesOk(terraced, house, x, z, dx, dz)) continue;
+        if (!this.edgesOk(terraced, house, x, z, dx, dz, edged)) continue;
         const nk = key(nx, nz);
         const ng = gk + (dx && dz ? Math.SQRT2 : 1);
         if (ng > maxCost || ng >= (g.get(nk) ?? Infinity)) continue;
@@ -280,6 +294,7 @@ export class Walker {
     const closed = new Set<string>();
     const terraced = this.sim.grid.terraced(roofId);
     const house = this.walled(roofId);
+    const edged = this.edged(roofId);
     const back = (end: string) => {
       const out: { x: number; z: number }[] = [];
       let c: string | undefined = end;
@@ -312,7 +327,7 @@ export class Walker {
         if (!this.walkable(roofId, nx, nz)) continue;
         if (dx && dz && (!this.walkable(roofId, x + dx, z) || !this.walkable(roofId, x, z + dz))) continue;
         if (roofId === GROUND && hitsParkFence(x + 0.5 + dx * 0.5, z + 0.5 + dz * 0.5, BOT.radius)) continue;
-        if (!this.edgesOk(terraced, house, x, z, dx, dz)) continue;
+        if (!this.edgesOk(terraced, house, x, z, dx, dz, edged)) continue;
         const nk = key(nx, nz);
         const ng = gk + (dx && dz ? Math.SQRT2 : 1);
         if (ng >= (g.get(nk) ?? Infinity)) continue;

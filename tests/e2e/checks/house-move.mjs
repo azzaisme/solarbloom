@@ -194,7 +194,7 @@ const screenOf = (t, x, z) =>
     return { x: v.x, y: v.y };
   }, [x, z]);
 const aimedAt = (t) => t.run(() => { const s = window.solarbloom.buildAim().p?.tile; return s ? [s.x, s.z] : null; });
-const counts = (t) => t.run(() => ({ decor: window.solarbloom.cozy.decorCount(), laid: ['footpath', 'road', 'grass'].reduce((n, k) => n + window.solarbloom.sim.paths.count(k), 0) }));
+const counts = (t) => t.run(() => ({ decor: window.solarbloom.cozy.decorCount(), laid: ['paving', 'sand', 'soil', 'road', 'grass'].reduce((n, k) => n + window.solarbloom.sim.paths.count(k), 0) }));
 /** Squares of room `rid` where piece `id` (as turned now) would fit whole, on screen, nearest Bloombot first. */
 const fitsIn = (t, id, rid) =>
   t.run(([id, rid]) => {

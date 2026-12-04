@@ -4,7 +4,7 @@
 
 import type { AbilityId, MaterialId } from '../core/types';
 import type { AreaType } from './city';
-import type { MaterialCost, PileSize } from './salvage';
+import type { DigKind, MaterialCost, PileSize } from './salvage';
 import { TERRAIN } from './terrain';
 
 /**
@@ -123,6 +123,8 @@ export interface PileDef {
   size: PileSize;
   /** which model draws it (one of the material's models) */
   model: string;
+  /** #925: a dig spot (Stone, Sand): never goes away, holds DIG.units and fills again in minutes (data/salvage DIG) */
+  dig?: DigKind;
 }
 
 export interface SpotDef {
@@ -945,6 +947,29 @@ export const PARK_SET = {
     { id: 'p-park-2', x: 14, z: 9 },
   ] as SpotDef[],
 };
+
+/**
+ * #925: where Bloombot digs Stone and Sand. A dig spot is a pile that never goes away (data/salvage DIG): dug out, it
+ * fills again within minutes. Sand on Saltwind Beach (open from the start, just below the park's south steps), Stone
+ * in fallen rubble at the top of the beach, then an old quarry face, broken paving and a spoil heap in the regions
+ * past the first hedges. Placed on open, reachable ground (scripts: the same rules as place-region-piles).
+ */
+const D = (id: string, x: number, z: number, material: 'stone' | 'sand', dig: DigKind): PileDef => ({ id, x, z, material, size: 'medium', model: `dig-${dig}`, dig });
+
+export const DIG_SPOTS: PileDef[] = [
+  // Saltwind Beach, open from the start: rubble from the old sea wall at the top of the beach, west of the steps,
+  // and soft sand to either side of the walk up from the jetty (kept off it)
+  D('dg-rubble1', 3, 18, 'stone', 'rubble'),
+  D('dg-sand1', 3, 21, 'sand', 'shore'),
+  D('dg-sand2', -5, 21, 'sand', 'shore'),
+  D('dg-sand3', 12, 28, 'sand', 'shore'),
+  // past the first hedges (open once the fountain wakes): an old quarry face in Mast Row, broken paving in the
+  // Old Market, both a few steps past the hedge from the park
+  D('dg-quarry1', 6, -6, 'stone', 'quarry'),
+  D('dg-paving1', 19, 5, 'stone', 'paving'),
+  // further out: a spoil heap in the Cistern basin
+  D('dg-spoil1', 40, 40, 'stone', 'spoil'),
+];
 
 // ───────────── §8 Keepers ─────────────
 
