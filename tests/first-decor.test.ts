@@ -117,7 +117,7 @@ describe('#782: the first decoration is a gift at the fountain’s first step', 
     expect(bannedIn(text)).toEqual([]);
     expect(text).toContain('{buildMenu}');
     expect(text).toContain('Flower pot');
-    expect(text).toMatch(/Decorations/);
+    expect(text).toMatch(/build menu opens right on the gift/); // the menu opens on a gift (Decorations, its group), marked New
     expect(text).not.toMatch(/\b(click|tap)\b/i);
   });
 });

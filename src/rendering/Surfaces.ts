@@ -12,6 +12,7 @@ import type { TileData } from '../core/types';
 import type { BuildingPlot } from '../core/Generation';
 import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
+import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
 import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
@@ -22,8 +23,12 @@ export interface SolidSink {
   grey: number;
   add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow?: number): void;
   addGeo(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
-  /** a quad from 4 corners (x, y, z ×4, counter-clockwise from above) with linear colours (r, g, b ×4) */
-  quad(p: number[], cols: number[]): void;
+  /**
+   * a quad from 4 corners (x, y, z ×4, counter-clockwise from above) with linear colours (r, g, b ×4). `overlay`: it
+   * lies over ground that isn't its tile's (a lawn's fringe over the dead square next door), so while its tile changes
+   * it shows only where the change has reached (#919).
+   */
+  quad(p: number[], cols: number[], overlay?: boolean): void;
 }
 export interface FoliageSink {
   add(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
@@ -63,6 +68,8 @@ export interface DressCtx {
   landmark?: readonly [number, number];
   /** P7-E28: a cell's planting zone (the renderer memoises it per build). Defaults to `zoneAt(x, z, ctx)`. */
   zone?(x: number, z: number): PlantingZone;
+  /** #919: turf corner colours worked out this build, per tile object (a build's tiles don't change while it runs) */
+  turfMemo?: Map<TileData, number[]>;
 }
 
 /** P7-E28: a cell's planting zone through the context (memoised when the renderer provides it). */
@@ -130,9 +137,14 @@ export const STAGE_GRASS: string[][] = PALETTE.stageGrass;
 /** One of a palette list by a (possibly negative) variant: lists differ in length now that Look 2 owns them. */
 const pick = (a: string[], v: number) => a[((v % a.length) + a.length) % a.length];
 const isTurf = (t: TileData | undefined) => !!t && t.ground === 'restored' && !t.blocked && (t.feature ?? 'lawn') !== 'paving' && (t.feature ?? 'lawn') !== 'water' && (t.feature ?? 'lawn') !== 'road';
-const turfColour = (c: DressCtx, t: TileData) => {
+/**
+ * A lawn's turf colour at the world point (x, z) (a corner of `t`), for `t`'s stage. #919: taken at the point, not
+ * per square (it was one tone per square by `variant`), so every square meeting at a corner of the same stage gives
+ * it the same colour and the lawn shows no grid; only a real difference (stage, wilting) blends over the corner.
+ */
+const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
   const stage = Math.max(1, Math.min(4, (c.bloom?.(t) ?? t.bloom) || 1));
-  return lin(pick(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], t.variant));
+  return lin(lawnDrift(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], x, z));
 };
 
 /**
@@ -161,8 +173,45 @@ export function turfAt(c: DressCtx, t: TileData, x: number, z: number): [number,
   return [0, 1, 2].map((ch) => f[0] * k[ch] + f[1] * k[3 + ch] + f[2] * k[6 + ch] + f[3] * k[9 + ch]) as [number, number, number];
 }
 
+/** #919: badly polluted dead ground (over 80) is darker than the rest. */
+export const DEAD_DARK = 0.84;
+/**
+ * #919: plain dead ground's top (not painted ground): one quad whose corners take the dead tones' drift at the world
+ * point, so dead ground drifts across the squares rather than one shade a square. Badly polluted squares are darker
+ * (`DEAD_DARK`); each corner averages the squares that meet there and `same` says draw alike, so that patch has soft
+ * edges too.
+ */
+export function deadTop(c: DressCtx, t: TileData, top: number, tones: readonly string[], same: (n: TileData) => boolean) {
+  const pos: number[] = [];
+  const cols: number[] = [];
+  for (const [cx, cz] of TURF_CORNERS) {
+    const x = t.x + cx, z = t.z + cz;
+    let k = 0, n = 0;
+    for (const [ox, oz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+      const q = x + ox === t.x && z + oz === t.z ? t : c.peek(x + ox, z + oz);
+      if (!q || (q !== t && !same(q))) continue;
+      k += q.pollution > 80 ? DEAD_DARK : 1;
+      n++;
+    }
+    const d = lawnDriftLinear(tones, x, z);
+    const m = n ? k / n : 1;
+    pos.push(x, top + 0.002, z);
+    cols.push(d[0] * m, d[1] * m, d[2] * m);
+  }
+  c.b.quad(pos, cols);
+}
+
 /** A lawn tile's four corner colours (linear, corners (0,0) (0,1) (1,1) (1,0)), for `turfTop` and `turfAt`. */
 function turfCorners(c: DressCtx, t: TileData): number[] {
+  // #919: once per tile a build (turfAt asks for every point of the fringe and the painted grass)
+  const have = c.turfMemo?.get(t);
+  if (have) return have;
+  const cols = cornerColours(c, t);
+  c.turfMemo?.set(t, cols);
+  return cols;
+}
+
+function cornerColours(c: DressCtx, t: TileData): number[] {
   const cols: number[] = [];
   for (const [cx, cz] of TURF_CORNERS) {
     let r = 0, g = 0, b = 0, n = 0;
@@ -179,13 +228,13 @@ function turfCorners(c: DressCtx, t: TileData): number[] {
         ns++;
         continue;
       }
-      const k = turfColour(c, n2);
+      const k = turfColour(c, n2, t.x + cx, t.z + cz);
       r += k[0];
       g += k[1];
       b += k[2];
       n++;
     }
-    const k = n ? [r / n, g / n, b / n] : ns ? [0, 0, 0] : turfColour(c, t);
+    const k = n ? [r / n, g / n, b / n] : ns ? [0, 0, 0] : turfColour(c, t, t.x + cx, t.z + cz);
     // a soft mottling across the lawn, a few tiles wide
     // Phase 6: with no blades shading it, the bare turf is a touch deeper, and the light / dark patches are stronger
     // so a big lawn reads as soft sunlit and shaded areas rather than one flat green
@@ -211,41 +260,84 @@ function turfCorners(c: DressCtx, t: TileData): number[] {
 export function lawnFringe(c: DressCtx, t: TileData, top: number) {
   if (c.lod === 0) return;
   const SEG = 5;
-  for (const [dx, dz] of SIDES) {
+  // #919: 2.5 cm up (it was 1.2): lower than about 2 cm the dead ground next door (its painted top and the living
+  // surface over it) covered the tongue, so new grass met dead ground in a ruler-straight square edge
+  const y = top + 0.025;
+  /** whether the turf spills onto the ground beside it, one square along (dx, dz) */
+  const spills = (dx: number, dz: number) => {
     const n = c.peek(t.x + dx, t.z + dz);
-    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) continue;
+    // #919: never over a laid square (its own surface lies there: gravel, soil, paving, or a grass style's painting)
+    if (!n || n.ground === 'restored' || n.blocked || n.occupantId || n.laid || (n.level ?? 0) !== (t.level ?? 0) || n.ramp) return false;
     const nf = n.feature ?? 'lawn';
-    if (nf !== 'lawn' && nf !== 'sand' && nf !== 'clay' && nf !== 'litter') continue;
-    // the edge runs along u (0…1) from corner a; the tongue reaches out along (dx, dz)
+    return nf === 'lawn' || nf === 'sand' || nf === 'clay' || nf === 'litter';
+  };
+  /** how far the tongue reaches out along (dx, dz) at the world point (wx, wz) on the tile's edge */
+  const reachAt = (wx: number, wz: number, dx: number, dz: number) =>
+    // world-position noise, so the line is continuous across tiles; never zero, so it always softens the edge
+    // #919: reaching up to half a square (it was a third), so from above the new grass's edge wanders well clear of
+    // the squares' lines
+    Math.min(0.48, 0.07 + 0.38 * noise2(wx * 1.3 + dx * 0.3, wz * 1.3 + dz * 0.3, 411) * noise2(wx * 0.5, wz * 0.5, 413) * 1.6);
+  /** a flat quad (or a triangle, with a corner repeated) at height `h`, wound to face up, coloured like the turf inside */
+  const lay = (pts: [number, number][], cols: number[][], h = y) => {
+    let area = 0;
+    for (let k = 0; k < 4; k++) area += pts[k][0] * pts[(k + 1) % 4][1] - pts[(k + 1) % 4][0] * pts[k][1];
+    const p: number[] = [], col: number[] = [];
+    for (const k of area < 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]) {
+      p.push(pts[k][0], h, pts[k][1]);
+      col.push(...cols[k]);
+    }
+    c.b.quad(p, col, true);
+  };
+  /** a rounded fan round the tile's corner (px, pz), out along (sx, 0) by rx and along (0, sz) by rz */
+  const fan = (px: number, pz: number, sx: number, sz: number, rx: number, rz: number, h: number) => {
+    const inner = turfAt(c, t, px - sx * 0.01, pz - sz * 0.01);
+    const outer = inner.map((v) => v * 0.9);
+    const STEPS = 4;
+    for (let i = 0; i < STEPS; i++) {
+      const a0 = (i / STEPS) * Math.PI / 2, a1 = ((i + 1) / STEPS) * Math.PI / 2;
+      const r0 = rx + (rz - rx) * (i / STEPS), r1 = rx + (rz - rx) * ((i + 1) / STEPS);
+      lay(
+        [[px, pz], [px + sx * Math.cos(a0) * r0, pz + sz * Math.sin(a0) * r0], [px + sx * Math.cos(a1) * r1, pz + sz * Math.sin(a1) * r1], [px, pz]],
+        [inner, outer, outer, inner],
+        h,
+      );
+    }
+  };
+  /** tongues out along every side where `out(dx, dz)` says so, reaching `reach` at each point of the edge */
+  const tongues = (out: (dx: number, dz: number) => boolean, reachOf: (wx: number, wz: number, dx: number, dz: number) => number, h: number) => {
+    for (const [dx, dz] of SIDES) {
+      if (!out(dx, dz)) continue;
+      // the edge runs along u (0…1) from corner a; the tongue reaches out along (dx, dz)
+      const ax = dx > 0 ? t.x + 1 : t.x, az = dz > 0 ? t.z + 1 : t.z;
+      const ux = dz !== 0 ? 1 : 0, uz = dx !== 0 ? 1 : 0;
+      for (let i = 0; i < SEG; i++) {
+        const u0 = i / SEG, u1 = (i + 1) / SEG;
+        const d0 = reachOf(ax + ux * u0, az + uz * u0, dx, dz), d1 = reachOf(ax + ux * u1, az + uz * u1, dx, dz);
+        const pts: [number, number][] = [
+          [ax + ux * u0, az + uz * u0],
+          [ax + ux * u1, az + uz * u1],
+          [ax + ux * u1 + dx * d1, az + uz * u1 + dz * d1],
+          [ax + ux * u0 + dx * d0, az + uz * u0 + dz * d0],
+        ];
+        const inside = (k: number) => turfAt(c, t, pts[k][0] - dx * 0.01, pts[k][1] - dz * 0.01);
+        // (wound like turfTop's corners ((0,0) (0,1) (1,1) (1,0): a negative shoelace sum in x, z))
+        lay(pts, [inside(0), inside(1), inside(1).map((v) => v * 0.9), inside(0).map((v) => v * 0.9)], h);
+      }
+    }
+  };
+  // #919: at an outer corner (dead ground on both sides) the two tongues are joined by a rounded fan, so a patch of
+  // new grass has round corners and doesn't read as a stack of squares from above
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    // the fan reaches into the diagonal square too: it has to be ground the turf may spill onto, at this height
+    if (!spills(sx, 0) || !spills(0, sz) || !spills(sx, sz)) continue;
+    const px = sx > 0 ? t.x + 1 : t.x, pz = sz > 0 ? t.z + 1 : t.z;
+    fan(px, pz, sx, sz, reachAt(px, pz, sx, 0), reachAt(px, pz, 0, sz), y);
+  }
+  tongues(spills, reachAt, y);
+  for (const [dx, dz] of SIDES) {
+    if (!spills(dx, dz)) continue;
     const ax = dx > 0 ? t.x + 1 : t.x, az = dz > 0 ? t.z + 1 : t.z;
     const ux = dz !== 0 ? 1 : 0, uz = dx !== 0 ? 1 : 0;
-    const y = top + 0.012;
-    const reach = (u: number) => {
-      const wx = ax + ux * u, wz = az + uz * u;
-      // world-position noise, so the line is continuous across tiles; never zero, so it always softens the edge
-      return 0.05 + 0.24 * noise2(wx * 1.7 + dx * 0.3, wz * 1.7 + dz * 0.3, 411) * noise2(wx * 0.6, wz * 0.6, 413) * 1.6;
-    };
-    for (let i = 0; i < SEG; i++) {
-      const u0 = i / SEG, u1 = (i + 1) / SEG;
-      const d0 = Math.min(0.32, reach(u0)), d1 = Math.min(0.32, reach(u1));
-      const pts: [number, number][] = [
-        [ax + ux * u0, az + uz * u0],
-        [ax + ux * u1, az + uz * u1],
-        [ax + ux * u1 + dx * d1, az + uz * u1 + dz * d1],
-        [ax + ux * u0 + dx * d0, az + uz * u0 + dz * d0],
-      ];
-      const inside = (k: number) => turfAt(c, t, pts[k][0] - dx * 0.01, pts[k][1] - dz * 0.01);
-      const cols = [inside(0), inside(1), inside(1).map((v) => v * 0.9), inside(0).map((v) => v * 0.9)];
-      // wind like turfTop's corners ((0,0) (0,1) (1,1) (1,0): a negative shoelace sum in x, z)
-      let area = 0;
-      for (let k = 0; k < 4; k++) area += pts[k][0] * pts[(k + 1) % 4][1] - pts[(k + 1) % 4][0] * pts[k][1];
-      const p: number[] = [], col: number[] = [];
-      for (const k of area < 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]) {
-        p.push(pts[k][0], y, pts[k][1]);
-        col.push(...cols[k]);
-      }
-      c.b.quad(p, col);
-    }
     // a few young tufts straddling the edge
     const tufts = Math.round(2 * Math.max(0.5, c.dens));
     for (let i = 0; i < tufts; i++) {
@@ -645,7 +737,9 @@ export function paving(c: DressCtx, t: TileData, alive: boolean, x: number, z: n
     slab(c, pick(alive ? PAVE_ALIVE : PAVE_DEAD, t.variant), [x, h, z], [1, 0.16, 1]);
     return;
   }
-  slab(c, PALETTE.grout[alive ? 0 : 1], [x, h - 0.01, z], [1, 0.16, 1]);
+  // #916: restored paving no longer sits on a full-size grout slab that framed every square (it draws through
+  // GroundSurface; this is its fallback): its slabs lie on a slab of their own stone. Dead slabs keep their dirt.
+  slab(c, alive ? pick(PAVE_ALIVE, t.variant) : PALETTE.grout[1], [x, h - 0.01, z], [1, 0.16, 1]);
   const layout = Math.floor(hash01(t.x, t.z, 3) * PAVING_LAYOUTS);
   const rot = Math.floor(hash01(t.x, t.z, 5) * 4) * (Math.PI / 2);
   c.b.addGeo(pavingGeo(layout, t.variant + Math.floor(hash01(t.x, t.z, 7) * 4), alive || swept, alive ? PAVE_ALIVE : swept ? PALETTE.paveSwept : PAVE_DEAD, c.lod === 2 ? 1 : 0), x, top, z, rot, 1);

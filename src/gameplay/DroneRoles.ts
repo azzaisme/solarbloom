@@ -23,7 +23,7 @@ export const ROLES: DroneRole[] = ['restorer', 'gardener', 'scout', 'courier', '
 export const ROLE_INFO: Record<DroneRole, { name: string; icon: string; job: string; upgrades: string }> = {
   restorer: { name: 'Restorer', icon: '🛸', job: 'Turns grey ground green, then helps the green ground grow', upgrades: 'Every drone upgrade helps it' },
   gardener: { name: 'Gardener', icon: '🌱', job: 'Waters the green ground, a few patches at once; it runs on water alone', upgrades: 'Drone Sweep: it grows a little more ground each time' },
-  scout: { name: 'Scout', icon: '🔭', job: 'Pushes the fog back from further away; the further it goes, the more energy it uses', upgrades: 'Smarter Drones makes no difference to it' },
+  scout: { name: 'Scout', icon: '🔭', job: 'Pushes the fog back from further away, using more energy the further it flies', upgrades: 'Smarter Drones makes no difference to it' },
   courier: { name: 'Courier', icon: '📦', job: 'Carries charge to Mother Trees, Solar Panels, Bloom Relays and Water Condensers', upgrades: 'Drone Sweep: it reaches one more machine every second upgrade' },
   spark: { name: 'Spark', icon: '✨', job: 'Sets the flowers spreading through gardens close together, then rests for a moment', upgrades: 'Drone Dash, Drones Work Further and Drone Squad help it' },
   harvester: { name: 'Harvester', icon: '🧺', job: 'When your chests are full, it turns the extra into Greens', upgrades: 'Drone Squad helps it' },

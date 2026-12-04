@@ -22,6 +22,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { preview } from "vite";
 import { startGameFromTitle } from "./lib/start-game.mjs";
+import { launchBrowser } from './lib/browser.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -39,20 +40,7 @@ const server = process.env.BASE_URL
   ? undefined
   : await preview({ preview: { port, strictPort: true }, logLevel: "silent" });
 const base = process.env.BASE_URL ?? `http://localhost:${port}`;
-const browser = await chromium.launch({
-  args: process.env.GPU
-    ? [
-        "--use-gl=angle",
-        "--use-angle=d3d11",
-        "--enable-gpu",
-        "--ignore-gpu-blocklist",
-      ]
-    : [
-        "--use-gl=angle",
-        "--use-angle=swiftshader",
-        "--enable-unsafe-swiftshader",
-      ],
-});
+const browser = await launchBrowser();
 const failures = [];
 const check = (ok, what) => {
   console.log(`${ok ? "✓" : "✗"} ${what}`);
@@ -555,7 +543,7 @@ try {
     `${dir}/new-player.json`,
     JSON.stringify(
       {
-        gpu: !!process.env.GPU,
+        gpu: process.env.SOFTWARE !== "1",
         cardOnly: CARD_ONLY,
         limit: LIMIT,
         times,
@@ -578,7 +566,7 @@ try {
     `${dir}/new-player.json`,
     JSON.stringify(
       {
-        gpu: !!process.env.GPU,
+        gpu: process.env.SOFTWARE !== "1",
         limit: LIMIT,
         times,
         gameSeconds: simAt,

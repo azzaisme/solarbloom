@@ -4,7 +4,8 @@
 // made at the table. A machine recipe may name a machine another sub-epic hasn't built yet (`builds` unset): it is
 // listed and checked here, and becomes buildable once its machine type exists.
 
-import type { BuildableType, ComponentId, ItemId } from '../core/types';
+import { WALL_PIECES } from './wallDecor';
+import type { BuildableType, ComponentId, ItemId, MaterialId } from '../core/types';
 import type { RegionId } from './oldcity';
 import { LIGHTS, type LightDef } from './lights';
 
@@ -57,8 +58,8 @@ export const COMPONENTS: Record<ComponentId, ComponentDef> = {
 export const COMPONENT_IDS = Object.keys(COMPONENTS) as ComponentId[];
 
 export interface ComponentRecipe {
-  /** recipe id (the component it makes) */
-  id: ComponentId;
+  /** recipe id (the component it makes; #925: or the material, for MATERIAL_RECIPES) */
+  id: ComponentId | MaterialId;
   cost: ItemCost;
   /** how many one craft makes */
   makes: number;
@@ -77,6 +78,13 @@ export const COMPONENT_RECIPES: ComponentRecipe[] = [
   { id: 'batteryCell', cost: { scrap: 2, wire: 2 }, makes: 1, seconds: 4, unlock: { home: true } },
   { id: 'sunCell', cost: { sunstone: 1, glassPane: 1 }, makes: 1, seconds: 5, unlock: { home: true } },
 ];
+
+/**
+ * #925 (owner, 2 Dec): materials made at the table, so every material laying ground costs has a source that never
+ * runs out. Glass from Sand (dug at the beach's sand spots): 2 Sand makes 1 Glass, the same 2 to 1 as a Glass pane
+ * from Glass. Listed after the components on the table, and an Assembler can make them too.
+ */
+export const MATERIAL_RECIPES: ComponentRecipe[] = [{ id: 'glass', cost: { sand: 2 }, makes: 1, seconds: 3, unlock: { home: true } }];
 
 export interface MachineRecipe {
   /** machine id (a MachineType once that machine exists) */
@@ -194,6 +202,8 @@ export const DECOR_RECIPES: DecorRecipe[] = [
   { id: 'clock', cost: {}, unlock: { keeper: 'clockPlaza' }, gift: true }, // Tock
   { id: 'pottedtree', cost: {}, unlock: { keeper: 'elderGrove' }, gift: true }, // Moss
   { id: 'patternrug', cost: {}, unlock: { keeper: 'oldMarket' }, gift: true }, // Tally
+  // #843: the pieces for the walls, each made at the workbench as its data says (data/wallDecor)
+  ...WALL_PIECES.map((p) => ({ id: p.id, cost: p.cost, unlock: p.unlock })),
 ];
 
 /** Where a light's recipe is known: the starting set from home, a cache find, or Decor research. */

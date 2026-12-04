@@ -38,7 +38,7 @@ This epic is the controls and screens for E21 (The Old City). E21 names actions;
 | Remove mode (build mode) | X | Right trigger |
 | Fill (build mode): a drag covers the whole patch | F | Click right stick |
 | Move the build cursor (build mode) | Move the mouse | Right stick |
-| Hotbar slots | 1–9 | — (use the build menu) |
+| Build bar buttons | none since 29 Nov 2026: the build menu comes in from the left (kinds, then pieces) | — |
 | Backpack | Tab, or I | D-pad up |
 | Map | M | View |
 | Harvest Sunlight | F | D-pad left |
@@ -60,7 +60,7 @@ In build mode the mouse wheel rotates a decoration; with anything else in hand (
 | Top left | The objective card: one pinned request or the next fountain tier |
 | Top right | Energy and water bars, and nothing else |
 | Bottom left | Minimap, with the clock and weather icon on its rim |
-| Bottom centre | The prompt, and above it the build hotbar only while build mode is open |
+| Bottom centre | The prompt, and above it the build dock (the piece in hand, the views, Fill, Remove) only while build mode is open |
 | Bottom right | Toasts, one at a time; material pick-ups stack as "+3 Copper" |
 
 Nothing else is on screen while walking. Safe area: everything inside 1280 × 800 at 100%, 125% and 150% UI scale.

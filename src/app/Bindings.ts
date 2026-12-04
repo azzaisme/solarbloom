@@ -33,16 +33,6 @@ export type Action =
   | 'viewCycle'
   | 'slotPrev'
   | 'slotNext'
-  | 'pinSlot'
-  | 'slot1'
-  | 'slot2'
-  | 'slot3'
-  | 'slot4'
-  | 'slot5'
-  | 'slot6'
-  | 'slot7'
-  | 'slot8'
-  | 'slot9'
   | 'backpack'
   | 'map'
   | 'eat'
@@ -112,21 +102,11 @@ export const ACTIONS: readonly ActionDef[] = [
   A('fillMode', 'Fill a whole patch when you drag: on or off', 'build', 'build'),
   A('waterOverlay', 'Water view (in build mode)', 'build', 'build'),
   A('powerOverlay', 'Power view (in build mode)', 'build', 'build'),
-  // E23.11: the pad's build dock: d-pad up changes the view, left and right walk the hotbar slots
+  // E23.11: the pad's build dock: d-pad up changes the view; left and right swap the piece in hand for the one beside
+  // it in the build menu (the 29 Nov 2026 build menu has no numbered buttons: the menu is where pieces are chosen)
   A('viewCycle', 'Switch between the water, power and normal views', 'build', 'build'),
-  A('slotPrev', 'Previous button on the build bar', 'build', 'build'),
-  A('slotNext', 'Next button on the build bar', 'build', 'build'),
-  A('slot1', 'Build bar button 1', 'build', 'world'),
-  A('slot2', 'Build bar button 2', 'build', 'world'),
-  A('slot3', 'Build bar button 3', 'build', 'world'),
-  A('slot4', 'Build bar button 4', 'build', 'world'),
-  A('slot5', 'Build bar button 5', 'build', 'world'),
-  A('slot6', 'Build bar button 6', 'build', 'world'),
-  A('slot7', 'Build bar button 7', 'build', 'world'),
-  A('slot8', 'Build bar button 8', 'build', 'world'),
-  A('slot9', 'Build bar button 9', 'build', 'world'),
-  // E23.11 (#344): in the build menu, pin the piece shown to a hotbar slot
-  A('pinSlot', 'Put this on the build bar', 'build', 'panel'),
+  A('slotPrev', 'Swap for the piece before it in the build menu', 'build', 'build'),
+  A('slotNext', 'Swap for the piece after it in the build menu', 'build', 'build'),
   A('backpack', 'Backpack', 'menus', 'world'),
   A('map', 'Map', 'menus', 'world'),
   A('photo', 'Photo mode', 'menus', 'world'),
@@ -137,8 +117,6 @@ export const ACTIONS: readonly ActionDef[] = [
   A('debug', 'Show developer numbers', 'menus', 'any', true, false),
 ];
 export const ACTION: Record<Action, ActionDef> = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<Action, ActionDef>;
-
-export const SLOTS = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9'] as const satisfies readonly Action[];
 
 /** Escape is fixed: back, or the menu when nothing is open. It can't be bound to anything else or removed. */
 export const FIXED_KEY = 'Escape';
@@ -178,16 +156,6 @@ export function defaultKeys(): Record<Action, string[]> {
     viewCycle: [],
     slotPrev: [],
     slotNext: [],
-    pinSlot: ['KeyP'],
-    slot1: ['Digit1'],
-    slot2: ['Digit2'],
-    slot3: ['Digit3'],
-    slot4: ['Digit4'],
-    slot5: ['Digit5'],
-    slot6: ['Digit6'],
-    slot7: ['Digit7'],
-    slot8: ['Digit8'],
-    slot9: ['Digit9'],
     backpack: ['Tab', 'KeyI'],
     map: ['KeyM'],
     eat: ['KeyF'],
@@ -224,12 +192,11 @@ export function defaultPad(): Partial<Record<Action, number>> {
     rotateBack: 4,
     removeMode: 7,
     fillMode: 11, // click the right stick in build mode (the stick moves the build cursor there; walking, it senses)
-    // E23.11: in build mode d-pad up changes the view (off, Power, Water) and left / right walk the hotbar slots;
+    // E23.11: in build mode d-pad up changes the view (off, Power, Water) and left / right swap the piece in hand;
     // walking, the same buttons open the backpack, eat and pin the next request. Water and Power views stay V / O.
     viewCycle: 12,
     slotPrev: 14,
     slotNext: 15,
-    pinSlot: 2, // X in the build menu (Y stays the build menu's own toggle: it closes it again)
     backpack: 12,
     map: 8,
     cancel: 1,

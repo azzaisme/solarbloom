@@ -22,8 +22,8 @@ export function isFarmItem(m: string): m is FarmItem {
  * eating one (share of a full battery, 0–1); `load`: it can ride a loaded pulse (E23.2.2).
  */
 export const FARM_USES: Record<FarmItem, { charge: number; load: boolean; blurb: string }> = {
-  biomass: { charge: 0.08, load: false, blurb: 'Clippings, leaves and spent crops. Bloombot can eat it, compost it or feed it to a Bio Digester.' },
-  food: { charge: 0.25, load: false, blurb: 'Grown in planters. More charge than Greens, and Keepers love a gift of it.' },
+  biomass: { charge: 0.08, load: false, blurb: 'Clippings, leaves and spent crops. Bloombot can snack on them, put them in a compost bin or feed a Bio Digester.' },
+  food: { charge: 0.25, load: false, blurb: 'Grown in a garden. More charge than Greens, and Keepers love a gift of it.' },
   compost: { charge: 0, load: false, blurb: 'From the compost bin. Given time it turns into fertiliser.' },
   fertiliser: { charge: 0, load: true, blurb: 'Pulse it into the ground for flowers, big trees and rare blooms.' },
   // E23.5.4.1: a strong snack

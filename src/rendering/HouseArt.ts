@@ -1,5 +1,7 @@
-import type { HouseFurniture } from '../data/oldcity';
+import { furnitureBase, HOUSE_INSIDE, houseRugs, houseWallBetween, houseWallLamps, windowSpots, type HouseFurniture, type HouseRoom, type HouseWall } from '../data/oldcity';
 import { PALETTE } from './Palette';
+import type { HouseTexName } from './HouseTex';
+import { floorLookAt, houseFloor, type HouseFloor } from '../data/houseInside';
 import type { VPrim } from './Shapes';
 
 type V3 = [number, number, number];
@@ -11,6 +13,18 @@ type V3 = [number, number, number];
 export interface HouseSink {
   add(type: VPrim, hex: string, p: V3, s: V3 | number, glow?: number): void;
   tri?(hex: string, a: V3, b: V3, c: V3, n: V3): void;
+  /** #861: a box wearing one of the house's painted textures (HouseTex), tinted `hex`; a plain box without it */
+  tex?(name: HouseTexName, hex: string, p: V3, s: V3, uvSize?: V3): void;
+  /** #936: one square of the floor in look `look` of floor `f`, its top at `y` from (x0, z0); (rx, rz) the square in the room */
+  floor?(f: HouseFloor, look: number, x0: number, z0: number, y: number, rx: number, rz: number): void;
+  /** #936: the grime low along a wall's face from `a` to `b` (x, z) facing `n`, its floor at `y` (HouseTex GRIME) */
+  grime?(a: [number, number], b: [number, number], n: [number, number], y: number, u0?: number, k?: number): void;
+}
+
+/** #861: a box in a painted texture when the sink has them, else in plain colour (`uvSize`: HouseTex addTexBox). */
+function tbox(b: HouseSink, name: HouseTexName, hex: string, p: V3, s: V3, uvSize?: V3) {
+  if (b.tex) b.tex(name, hex, p, s, uvSize);
+  else b.add('box', hex, p, s);
 }
 
 /** The house's footprint on the ground: its north-west cell, its size (cells) and its door cell (in front of it). */
@@ -20,6 +34,8 @@ export interface HouseSpot {
   size: number;
   door: [number, number];
 }
+
+export { windowSpots };
 
 const H = PALETTE.house;
 const FLOWERS = PALETTE.flower;
@@ -231,8 +247,65 @@ export function drawGardenFence(b: HouseSink, g: GardenSpot, y: number) {
   (['n', 's', 'e', 'w'] as const).forEach(side);
 }
 
+/**
+ * #859: the Home's fireplace, in metres from its corner on the west wall: the chimney breast's `depth` out from the
+ * wall and `wide` along it, the firebox's `mouth` (wide) and `mouthTop` (high) with its `back` set into the wall, the
+ * hearth stone `hearth` out from the wall. The fire burns at `glow` (its light, HouseInterior).
+ */
+export const FIREPLACE = { depth: 0.5, wide: 1.7, mouth: 0.8, mouthTop: 0.8, back: 0.18, hearth: 0.95, glow: [0.38, 0.42] as [number, number] };
+/** #859: how strongly the fire's parts glow (0-1): enough to stand out at night, low enough that they keep their hue */
+export const FIRE_GLOW = { outer: 0.45, core: 0.6, coals: 0.55, candle: 0.6 };
+
+/**
+ * #859: the flames: tongues rising off the logs, each `h` tall and `w` wide (m), `dz` along the grate from its middle
+ * and `dx` toward the room, leaning `lean` degrees, flickering at their own `rate` and `phase` (HouseInterior).
+ */
+export const FIRE_TONGUES: { dx: number; dz: number; h: number; w: number; lean: number; rate: number; phase: number }[] = [
+  { dx: 0, dz: -0.19, h: 0.24, w: 0.11, lean: -9, rate: 5.3, phase: 0 },
+  { dx: 0, dz: -0.07, h: 0.36, w: 0.14, lean: -4, rate: 6.7, phase: 1.9 },
+  { dx: 0, dz: 0.06, h: 0.42, w: 0.15, lean: 3, rate: 5.9, phase: 3.7 },
+  { dx: 0, dz: 0.18, h: 0.27, w: 0.11, lean: 8, rate: 7.4, phase: 5.1 },
+  { dx: 0.05, dz: 0.0, h: 0.21, w: 0.1, lean: -1, rate: 8.1, phase: 2.6 },
+];
+
+/** #859: where the flames' bases stand over the logs: x (cells, for a fireplace at cell `fx` on the west wall), and height (m). */
+export function fireX(fx: number): number {
+  return fx + FIREPLACE.back + (FIREPLACE.depth - FIREPLACE.back) / 2;
+}
+export const FIRE_BASE = 0.15;
+
+/**
+ * #859: one tongue of flame, a unit tall and wide, its base at the origin: a deep orange-red teardrop (a rounded foot
+ * narrowing up to a point) round a smaller gold one set a little toward the room, so the core shows in front. Each
+ * tongue is drawn once and scaled (its height flickering) by HouseInterior, self-lit: in its own colours whatever
+ * light falls on it (the `glow`s mark it as lit for anything drawing it in the shared material).
+ */
+export function drawFlameTongue(b: HouseSink) {
+  const H = PALETTE.house;
+  b.add('sphere', H.flameOuter, [0, 0.2, 0], [1, 0.42, 1], FIRE_GLOW.outer);
+  b.add('cone', H.flameOuter, [0, 0.6, 0], [0.94, 0.82, 0.94], FIRE_GLOW.outer);
+  b.add('sphere', H.flameCore, [0.2, 0.17, 0], [0.62, 0.3, 0.62], FIRE_GLOW.core);
+  b.add('cone', H.flameCore, [0.22, 0.44, 0], [0.56, 0.56, 0.56], FIRE_GLOW.core);
+}
+
+/**
+ * #859: the coals glowing deep red-orange under the logs, and the logs' undersides catching, for a fireplace whose grate
+ * is centred on (`x`, `z`) with its floor at `y` (world). Drawn apart from the room, self-lit (HouseInterior).
+ */
+export function drawCoals(b: HouseSink, x: number, y: number, z: number) {
+  const H = PALETTE.house;
+  for (const [k, w, c] of [[-0.2, 0.16, H.ember], [-0.07, 0.14, H.emberHot], [0.06, 0.17, H.ember], [0.19, 0.13, H.emberHot]] as [number, number, string][])
+    b.add('sphere', c, [x + (k > 0 ? 0.02 : -0.02), y + 0.06, z + k], [w, 0.07, w], FIRE_GLOW.coals);
+  for (const s of [-1, 1]) b.add('box', H.ember, [x + 0.056, y + 0.09 + (s > 0 ? 0.07 : 0), z + s * 0.06], [0.004, 0.025, FIREPLACE.mouth - 0.3], FIRE_GLOW.coals);
+}
+
+/** #859: the reading nook's standing lamp, in metres from the nook's corner (x, height of its bulb, z) */
+export const NOOK_LAMP: V3 = [1.25, 1.36, 0.3];
+/** #859: the reading nook's bookcase is this tall (m): low, under the east wall's window (its sill is at 0.91) */
+export const NOOK_SHELF = 0.84;
+
 /** A piece of furniture's look, cells from the room's corner `o` (world), standing on the floor at `y`. */
-function furniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes: number) {
+function furniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes: number, backWall = true) {
   const x0 = o[0] + f.x;
   const z0 = o[2] + f.z;
   const cx = x0 + f.w / 2;
@@ -274,6 +347,132 @@ function furniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes:
     }
     return;
   }
+  if (f.id === 'stove') {
+    // #858: an iron range against the back wall: an oven with a glowing fire window, two hobs and a kettle, its flue
+    const bz = z0 + 0.36;
+    if (backWall) tbox(b, 'tiles', H.tileWhite, [cx, y + 0.9, z0 + 0.03], [0.96, 0.9, 0.04]); // tiles behind it (#875: on a wall)
+    b.add('box', H.iron, [cx, y + 0.4, bz], [0.8, 0.8, 0.6]);
+    b.add('box', H.ironDark, [cx, y + 0.81, bz], [0.84, 0.04, 0.64]);
+    b.add('box', H.ironDark, [cx - 0.16, y + 0.35, bz + 0.305], [0.36, 0.4, 0.02]); // the oven door
+    b.add('box', PALETTE.trim.gold, [cx - 0.16, y + 0.58, bz + 0.33], [0.26, 0.025, 0.03]);
+    b.add('box', H.fire, [cx + 0.2, y + 0.3, bz + 0.31], [0.2, 0.14, 0.02], 0.9); // the fire's window
+    for (const s of [-1, 1]) b.add('cylinder', H.ironDark, [cx + s * 0.2, y + 0.84, bz + 0.05], [0.24, 0.02, 0.24]);
+    b.add('sphere', H.copper, [cx - 0.2, y + 0.95, bz + 0.05], [0.2, 0.16, 0.2]); // the kettle
+    b.add('box', H.copper, [cx - 0.2, y + 1.05, bz + 0.05], [0.04, 0.06, 0.04]);
+    b.add('cylinder', H.ironDark, [cx + 0.25, y + 1.45, z0 + 0.12], [0.12, 1.2, 0.12]); // the flue
+    return;
+  }
+  if (f.id === 'counter') {
+    // #858: cupboards along the back wall, a wooden top with a board, jars and a bowl of vegetables
+    const bz = z0 + 0.33;
+    if (backWall) tbox(b, 'tiles', H.tileWhite, [cx, y + 1.0, z0 + 0.03], [f.w - 0.04, 0.45, 0.04]); // tiles behind it (#875: on a wall)
+    tbox(b, 'wood', H.plank, [cx, y + 0.38, bz], [f.w - 0.08, 0.76, 0.56]);
+    tbox(b, 'wood', H.plankLight, [cx, y + 0.79, bz + 0.02], [f.w - 0.02, 0.06, 0.64]);
+    for (let i = 0; i < 2 * f.w; i++) {
+      const dx = x0 + 0.04 + ((f.w - 0.08) * (i + 0.5)) / (2 * f.w);
+      tbox(b, 'wood', H.plankDark, [dx, y + 0.4, bz + 0.285], [(f.w - 0.08) / (2 * f.w) - 0.05, 0.62, 0.02]); // the doors
+      b.add('sphere', PALETTE.trim.gold, [dx + 0.12 * (i % 2 ? -1 : 1), y + 0.62, bz + 0.31], 0.025);
+    }
+    tbox(b, 'wood', H.desk, [x0 + 0.45, y + 0.83, bz + 0.05], [0.42, 0.03, 0.3]); // the chopping board
+    for (let i = 0; i < 3; i++) b.add('cylinder', [H.glass, H.copper, H.paper][i], [x0 + f.w - 0.25 - i * 0.16, y + 0.9, z0 + 0.15], [0.11, 0.18, 0.11]);
+    b.add('cylinder', H.plaster, [cx + 0.15, y + 0.86, bz + 0.08], [0.32, 0.08, 0.32]); // the bowl
+    for (const [k, c] of [[-0.06, H.brick], [0.06, PALETTE.leaf.mid], [0, H.veg]] as [number, string][]) b.add('sphere', c, [cx + 0.15 + k, y + 0.92, bz + 0.08 + (k ? 0 : 0.06)], 0.06);
+    return;
+  }
+  if (f.id === 'table') {
+    // #858: a table for two squares by two under a gingham cloth, a chair at each corner, a jug of flowers, two plates
+    tbox(b, 'wood', H.bedWood, [cx, y + 0.62, cz], [1.3, 0.06, 0.8]);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(b, 'wood', H.bedWood, [cx + sx * 0.58, y + 0.3, cz + sz * 0.32], [0.06, 0.6, 0.06]);
+    tbox(b, 'cloth', H.cloth, [cx, y + 0.656, cz], [1.1, 0.012, 0.9]); // the cloth, hanging a little over the long sides
+    for (const s of [-1, 1]) tbox(b, 'cloth', H.cloth, [cx, y + 0.6, cz + s * 0.452], [1.1, 0.12, 0.012]);
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const chx = cx + sx * 0.35;
+        const chz = cz + sz * 0.62;
+        tbox(b, 'wood', H.desk, [chx, y + 0.36, chz], [0.36, 0.05, 0.34]);
+        for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(b, 'wood', H.desk, [chx + lx * 0.15, y + 0.17, chz + lz * 0.14], [0.04, 0.34, 0.04]);
+        tbox(b, 'wood', H.desk, [chx, y + 0.6, chz + sz * 0.16], [0.36, 0.44, 0.04]); // the back, away from the table
+      }
+    b.add('cylinder', H.glass, [cx, y + 0.743, cz], [0.12, 0.16, 0.12]);
+    for (let i = 0; i < 3; i++) b.add('sphere', FLOWERS[i % FLOWERS.length], [cx + (i - 1) * 0.05, y + 0.86, cz + (i % 2) * 0.04], 0.05);
+    for (const s of [-1, 1]) b.add('cylinder', H.pillow, [cx + s * 0.35, y + 0.67, cz + s * 0.2], [0.24, 0.015, 0.24]);
+    return;
+  }
+  if (f.id === 'fireplace') {
+    // #859: a brick chimney breast against the west wall, its firebox open to the room with logs burning in it, a
+    // wooden mantel with two candles and a jar on it, and a stone hearth in front (FIREPLACE: where the fire's light
+    // and Bloombot's seat go)
+    const F = FIREPLACE;
+    const bx = x0 + F.depth / 2;
+    const half = F.wide / 2;
+    const jamb = half - F.mouth / 2;
+    for (const s of [-1, 1]) tbox(b, 'brick', H.brick, [bx, y + F.mouthTop / 2, cz + s * (half - jamb / 2)], [F.depth, F.mouthTop, jamb]); // the jambs
+    tbox(b, 'brick', H.brick, [bx, y + (F.mouthTop + HOUSE_INSIDE.wall) / 2, cz], [F.depth, HOUSE_INSIDE.wall - F.mouthTop, F.wide]); // the breast above
+    b.add('box', H.soot, [x0 + F.back / 2, y + F.mouthTop / 2, cz], [F.back, F.mouthTop, F.mouth]); // the firebox's sooty back
+    for (const s of [-1, 1]) b.add('box', H.soot, [bx + F.back / 2, y + F.mouthTop / 2, cz + s * (F.mouth / 2 - 0.01)], [F.depth - F.back, F.mouthTop, 0.02]);
+    b.add('box', H.soot, [bx + F.back / 2, y + F.mouthTop - 0.01, cz], [F.depth - F.back, 0.02, F.mouth]);
+    tbox(b, 'hearth', H.hearth, [x0 + F.hearth / 2, y + 0.03, cz], [F.hearth, 0.06, F.wide + 0.2]); // the hearth stone
+    tbox(b, 'wood', H.beam, [x0 + F.depth + 0.06, y + F.mouthTop + 0.12, cz], [0.2, 0.08, F.wide + 0.16]); // the mantel
+    // the fire: two logs across the grate (the coals glowing under them and the flames rising off them are drawn in
+    // their own light, so the room's moonlight never greys them: HouseInterior, drawCoals and drawFlameTongue)
+    const fx = fireX(x0);
+    for (const s of [-1, 1]) b.add('box', H.beam, [fx, y + 0.12 + (s > 0 ? 0.07 : 0), cz + s * 0.06], [0.11, 0.09, F.mouth - 0.2]);
+    // on the mantel: two candles and a jar
+    for (const s of [-1, 1]) {
+      b.add('cylinder', H.pillow, [x0 + F.depth + 0.06, y + F.mouthTop + 0.24, cz + s * 0.6], [0.05, 0.16, 0.05]);
+      b.add('cone', H.flame, [x0 + F.depth + 0.06, y + F.mouthTop + 0.35, cz + s * 0.6], [0.03, 0.06, 0.03], FIRE_GLOW.candle);
+    }
+    b.add('cylinder', H.copper, [x0 + F.depth + 0.06, y + F.mouthTop + 0.24, cz - 0.15], [0.12, 0.16, 0.12]);
+    return;
+  }
+  if (f.id === 'nook') {
+    // #859: the reading nook in the room's south-east corner: a low bookcase full of books against the east wall, under
+    // the window (NOOK_SHELF: its top below the sill), an armchair turned to the fire, and a standing lamp at its
+    // shoulder
+    const P = PALETTE.furnish;
+    const wx = x0 + f.w - 0.2;
+    const top = NOOK_SHELF;
+    for (const yy of [0.05, top / 2, top - 0.025]) tbox(b, 'wood', H.shelf, [wx, y + yy, cz], [0.36, 0.05, f.d - 0.1]);
+    for (const k of [z0 + 0.06, z0 + f.d - 0.06]) tbox(b, 'wood', H.shelf, [wx, y + top / 2, k], [0.36, top, 0.05]);
+    let seed = 859;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (const row of [0.075, top / 2 + 0.025]) {
+      let z = z0 + 0.12;
+      let i = 0;
+      while (z < z0 + f.d - 0.2) {
+        const t = 0.05 + rnd() * 0.05;
+        const h = 0.24 + rnd() * 0.12;
+        if (rnd() < 0.08) {
+          z += 0.12; // a gap on the shelf
+          continue;
+        }
+        b.add('box', H.book[i++ % H.book.length], [wx - 0.02, y + row + h / 2, z + t / 2], [0.28, h, t]);
+        z += t + 0.005;
+      }
+    }
+    // the armchair, turned west across the room to the fire: a seat with a cushion, a high back, two rolled arms,
+    // short feet; its rug lies in front of it (houseRugs)
+    const ax = x0 + 0.7;
+    const az = z0 + 1.05;
+    b.add('box', P.fabric, [ax, y + 0.28, az], [0.7, 0.26, 0.78]);
+    b.add('box', P.cushion, [ax - 0.04, y + 0.44, az], [0.56, 0.08, 0.6]);
+    b.add('box', P.fabric, [ax + 0.3, y + 0.66, az], [0.16, 0.82, 0.78]);
+    b.add('box', P.fabricDark, [ax + 0.3, y + 1.08, az], [0.12, 0.04, 0.7]);
+    for (const s of [-1, 1]) {
+      b.add('box', P.fabricDark, [ax, y + 0.45, az + s * 0.33], [0.7, 0.3, 0.14]);
+      b.add('cylinder', P.fabric, [ax - 0.02, y + 0.6, az + s * 0.33], [0.66, 0.04, 0.15]);
+    }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) tbox(b, 'wood', H.plankDark, [ax + sx * 0.28, y + 0.07, az + sz * 0.32], [0.06, 0.14, 0.06]);
+    b.add('box', H.book[1], [ax - 0.12, y + 0.5, az + 0.1], [0.26, 0.04, 0.2]); // a book left open on the cushion
+    b.add('box', H.paper, [ax - 0.12, y + 0.525, az + 0.1], [0.24, 0.01, 0.18]);
+    // the standing lamp at the chair's shoulder, its bulb lit under the shade (NOOK_LAMP: where its light hangs)
+    const [lx, , lz] = NOOK_LAMP;
+    b.add('cylinder', H.ironDark, [x0 + lx, y + 0.02, z0 + lz], [0.26, 0.04, 0.26]);
+    b.add('cylinder', P.brass, [x0 + lx, y + 0.72, z0 + lz], [0.03, 1.4, 0.03]);
+    b.add('cylinder', P.shade, [x0 + lx, y + 1.45, z0 + lz], [0.36, 0.26, 0.36], 0.5);
+    b.add('sphere', H.lamp, [x0 + lx, y + 1.36, z0 + lz], 0.09, 1);
+    return;
+  }
   // the journal desk: a table, an open book, a pen and a lamp
   b.add('box', H.desk, [cx, y + 0.42, cz], [0.62, 0.06, 0.8]);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add('box', H.desk, [cx + sx * 0.26, y + 0.2, cz + sz * 0.34], [0.05, 0.4, 0.05]);
@@ -293,10 +492,12 @@ export interface RoomPlan {
   level: number;
   door: [number, number];
   furniture: HouseFurniture[];
+  /** #860: the inner walls (drawn apart, by HouseInterior, so the camera can see over them; their skirting is here) */
+  walls: HouseWall[];
+  /** #861: the rooms (the main room first), for each room's lamp */
+  rooms: HouseRoom[];
   /** keepsakes found (stand on the shelf) */
   keepsakes: number;
-  /** the floorboards' variety, per cell (stable) */
-  variant: (x: number, z: number) => number;
 }
 
 /**
@@ -310,42 +511,277 @@ export function drawRoom(b: HouseSink, p: RoomPlan) {
   // the lawn round it, a step below the floor, edged
   b.add('box', H.apron, [ox + R / 2, y - 0.3, oz + R / 2], [R + 30, 0.4, R + 30]);
   b.add('box', H.apronEdge, [ox + R / 2, y - 0.08, oz + R / 2], [R + 0.9, 0.1, R + 0.9]);
-  // the floor: a board per cell, a little different each, with a gap between them
+  // #936: the floor, painted boards (data/houseInside: the house's finish) laid across the squares, each square in a
+  // look of its own; under them the slab. Without the painted floor (the plain sink): a board per cell.
+  const floor = houseFloor(p.level);
   b.add('box', H.floorGap, [ox + R / 2, y - 0.06, oz + R / 2], [R, 0.1, R]);
   for (let z = 0; z < R; z++)
     for (let x = 0; x < R; x++) {
-      const v = p.variant(x, z);
-      b.add('box', H.floor[v % H.floor.length], [ox + x + 0.5, y - 0.03, oz + z + 0.5], [0.98, 0.06, 0.96]);
-      b.add('box', H.floorGap, [ox + x + 0.5, y + 0.001, oz + z + 0.5 + ((v >> 3) % 2 ? 0.2 : -0.2)], [0.98, 0.004, 0.02]);
+      if (b.floor) b.floor(floor, floorLookAt(floor, x, z), ox + x, oz + z, y, x, z);
+      else b.add('box', H.floor[(x * 7 + z) % H.floor.length], [ox + x + 0.5, y - 0.03, oz + z + 0.5], [0.98, 0.06, 0.96]);
     }
-  // the walls: tall at the back and the sides, low at the front so the camera looks in
+  // the walls: tall at the back and the sides, low at the front so the camera looks in; #936: in painted plaster, with
+  // grime low along their faces
   const T = 0.18;
   const tall = p.wall;
-  b.add('box', H.wallIn, [ox + R / 2, y + tall / 2, oz - T / 2], [R + 2 * T, tall, T]);
-  for (const s of [-1, 1]) b.add('box', s < 0 ? H.wallIn : H.wallInShade, [ox + (s < 0 ? -T / 2 : R + T / 2), y + tall / 2, oz + R / 2], [T, tall, R + T]);
-  for (const [x, z, w, d] of [[ox + R / 2, oz + 0.015, R, 0.03], [ox + 0.015, oz + R / 2, 0.03, R], [ox + R - 0.015, oz + R / 2, 0.03, R]] as [number, number, number, number][]) b.add('box', H.skirting, [x, y + 0.06, z], [w, 0.12, d]);
-  b.add('box', H.beam, [ox + R / 2, y + tall - 0.08, oz + 0.03], [R, 0.12, 0.06]);
+  tbox(b, 'plaster', H.wallIn, [ox + R / 2, y + tall / 2, oz - T / 2], [R + 2 * T, tall, T]);
+  for (const s of [-1, 1]) tbox(b, 'plaster', s < 0 ? H.wallIn : H.wallInShade, [ox + (s < 0 ? -T / 2 : R + T / 2), y + tall / 2, oz + R / 2], [T, tall, R + T]);
+  if (b.grime) {
+    b.grime([ox, oz], [ox + R, oz], [0, 1], y);
+    b.grime([ox, oz + R], [ox, oz], [1, 0], y);
+    b.grime([ox + R, oz], [ox + R, oz + R], [-1, 0], y);
+  }
+  for (const [x, z, w, d] of [[ox + R / 2, oz + 0.015, R, 0.03], [ox + 0.015, oz + R / 2, 0.03, R], [ox + R - 0.015, oz + R / 2, 0.03, R]] as [number, number, number, number][]) tbox(b, 'wood', H.skirting, [x, y + 0.06, z], [w, 0.12, d]);
+  // #861: a wall plate along the top of each tall wall, and the ends of the ceiling's joists along the back
+  tbox(b, 'wood', H.beam, [ox + R / 2, y + tall - 0.08, oz + 0.03], [R, 0.12, 0.06]);
+  for (const s of [0, R]) tbox(b, 'wood', H.beam, [ox + s + (s ? -0.03 : 0.03), y + tall - 0.08, oz + R / 2], [0.06, 0.12, R]);
+  for (let k = 0.75; k < R; k += 1.5) tbox(b, 'wood', H.beam, [ox + k, y + tall - 0.2, oz + 0.08], [0.1, 0.12, 0.16]);
   const [dx] = p.door;
   const low = 0.45;
-  if (dx > 0) b.add('box', H.wallIn, [ox + dx / 2 - T / 2, y + low / 2, oz + R + T / 2], [dx + T, low, T]);
-  if (dx + 1 < R) b.add('box', H.wallIn, [ox + (dx + 1 + R) / 2 + T / 2, y + low / 2, oz + R + T / 2], [R - dx - 1 + T, low, T]);
-  for (const k of [dx, dx + 1]) b.add('box', H.beam, [ox + k, y + 0.5, oz + R + T / 2], [0.1, 1.0, T + 0.04]); // the door's posts
-  b.add('box', H.rugEdge, [ox + dx + 0.5, y + 0.005, oz + R - 0.5], [0.8, 0.01, 0.6]); // the mat at the door
-  b.add('box', H.rug, [ox + dx + 0.5, y + 0.01, oz + R - 0.5], [0.7, 0.012, 0.5]);
-  // windows along the back wall, glowing with the day outside
-  const n = Math.max(1, Math.floor(R / 3));
-  for (let i = 0; i < n; i++) {
-    const wx = ox + (R * (i + 0.5)) / n;
-    if (p.furniture.some((f) => f.z === 0 && wx >= ox + f.x - 0.2 && wx <= ox + f.x + f.w + 0.2 && f.id === 'radio')) continue;
-    b.add('box', H.trim, [wx, y + 1.3, oz + 0.02], [0.8, 0.7, 0.04]);
-    b.add('box', H.glass, [wx, y + 1.3, oz + 0.04], [0.68, 0.58, 0.02], 0.6);
-    b.add('box', H.trim, [wx, y + 1.3, oz + 0.05], [0.03, 0.58, 0.02]);
+  if (dx > 0) tbox(b, 'plaster', H.wallIn, [ox + dx / 2 - T / 2, y + low / 2, oz + R + T / 2], [dx + T, low, T]);
+  if (dx + 1 < R) tbox(b, 'plaster', H.wallIn, [ox + (dx + 1 + R) / 2 + T / 2, y + low / 2, oz + R + T / 2], [R - dx - 1 + T, low, T]);
+  // the low wall's grime, kept below its top
+  if (b.grime && dx > 0) b.grime([ox + dx, oz + R], [ox, oz + R], [0, -1], y, 0, (low - 0.05) / 0.5);
+  if (b.grime && dx + 1 < R) b.grime([ox + R, oz + R], [ox + dx + 1, oz + R], [0, -1], y, 0, (low - 0.05) / 0.5);
+  for (const k of [dx, dx + 1]) tbox(b, 'wood', H.beam, [ox + k, y + 0.5, oz + R + T / 2], [0.1, 1.0, T + 0.04]); // the door's posts
+  // #861: skirting along the low front wall too, each side of the door
+  if (dx > 0) tbox(b, 'wood', H.skirting, [ox + dx / 2, y + 0.06, oz + R - 0.015], [dx, 0.12, 0.03]);
+  if (dx + 1 < R) tbox(b, 'wood', H.skirting, [ox + (dx + 1 + R) / 2, y + 0.06, oz + R - 0.015], [R - dx - 1, 0.12, 0.03]);
+  // #861: a coir doormat inside the door, a dark band at each end (no higher than the rugs: below DecorArt's RUG.base)
+  tbox(b, 'coir', H.doormat, [ox + dx + 0.5, y + 0.007, oz + R - 0.42], [0.82, 0.014, 0.56]);
+  for (const s of [-1, 1]) tbox(b, 'coir', H.doormatDark, [ox + dx + 0.5, y + 0.008, oz + R - 0.42 + s * 0.22], [0.82, 0.014, 0.06]);
+  // windows, glowing with the day outside (#861: more of them as the room widens)
+  for (const w of windowSpots(p)) {
+    if (w.axis === 'z') roomWindow(b, 'z', ox + w.along, y, oz + w.at, 1);
+    else roomWindow(b, 'x', ox + w.at, y, oz + w.along, w.at === 0 ? 1 : -1);
   }
-  // a rug in the middle of the room
-  b.add('box', H.rugEdge, [ox + R / 2, y + 0.004, oz + R / 2 + 0.3], [Math.min(3.2, R - 3), 0.008, Math.min(2.2, R - 3.5)]);
-  b.add('box', H.rug, [ox + R / 2, y + 0.008, oz + R / 2 + 0.3], [Math.min(3.0, R - 3.2), 0.01, Math.min(2.0, R - 3.7)]);
-  // a lamp on the back wall, warm (the room's light, HouseInterior, hangs unseen over the rug)
-  b.add('box', H.beam, [ox + 0.6, y + 1.75, oz + 0.05], [0.12, 0.2, 0.08]);
-  b.add('sphere', H.lamp, [ox + 0.6, y + 1.9, oz + 0.12], 0.1, 1);
-  for (const f of p.furniture) furniture(b, f, [ox, y, oz], y, p.keepsakes);
+  // #861: the room's rugs, more as it grows (data/oldcity houseRugs; all below DecorArt's RUG.base)
+  const RUGS = { red: H.rug, blue: H.rugBlue, green: H.rugGreen };
+  for (const r of houseRugs(p.level, p.furniture)) {
+    tbox(b, 'weave', H.rugEdge, [ox + r.x, y + 0.004, oz + r.z], [r.w, 0.008, r.d]);
+    tbox(b, 'weave', RUGS[r.colour], [ox + r.x, y + 0.008, oz + r.z], [r.w - 0.2, 0.01, r.d - 0.2]);
+  }
+  // a lamp on the back wall, warm (the room's light, HouseInterior, hangs unseen over the rug); #861: one in each room,
+  // the main room's moved out of the kitchen's corner once there is a kitchen
+  for (const [lx, lz] of houseWallLamps(p.rooms)) {
+    tbox(b, 'wood', H.beam, [ox + lx, y + 1.75, oz + lz], [0.12, 0.2, 0.08]);
+    b.add('sphere', H.lamp, [ox + lx, y + 1.9, oz + lz + 0.07], 0.1, 1);
+  }
+  // #860: skirting along both faces of each inner wall (the walls themselves are drawn apart: they sink for the camera)
+  for (const w of p.walls)
+    for (const piece of innerWallPieces(w)) {
+      if (piece.lintel) continue;
+      const [x0, z0, x1, z1] = piece.line;
+      for (const side of [-1, 1]) {
+        const off = side * (INNER_WALL.thick / 2 + 0.015);
+        if (w.axis === 'x') tbox(b, 'wood', H.skirting, [ox + (x0 + x1) / 2, y + 0.06, oz + z0 + off], [x1 - x0, 0.12, 0.03]);
+        else tbox(b, 'wood', H.skirting, [ox + x0 + off, y + 0.06, oz + (z0 + z1) / 2], [0.03, 0.12, z1 - z0]);
+      }
+    }
+  for (const f of p.furniture) drawFurniture(b, f, [ox, y, oz], y, p.keepsakes, backAgainstWall(f, p.room, p.level));
+}
+
+/**
+ * #875: a piece of furniture where it stands now, turned: drawn as at its own spot (its default turn) about its middle,
+ * then each part turned `f.rot` quarter turns about that middle (a box's sides swap on an odd turn). `o` is the
+ * room's north-west corner (world), `y` the floor. `backWall`: its back is against a wall (the stove's and the
+ * counter's tiles are only put up on one).
+ */
+export function drawFurniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes: number, backWall = true) {
+  const r = ((f.rot ?? 0) % 4 + 4) % 4;
+  if (!r) return furniture(b, f, o, y, keepsakes, backWall);
+  const base = furnitureBase(f.id);
+  const cx = o[0] + f.x + f.w / 2;
+  const cz = o[2] + f.z + f.d / 2;
+  const turn = (p: V3): V3 => {
+    let dx = p[0] - cx;
+    let dz = p[2] - cz;
+    for (let i = 0; i < r; i++) [dx, dz] = [-dz, dx];
+    return [cx + dx, p[1], cz + dz];
+  };
+  const size = <S extends V3 | number>(s: S): S => (typeof s === 'number' || r % 2 === 0 ? s : ([s[2], s[1], s[0]] as S));
+  const sink: HouseSink = {
+    add: (type, hex, p, s, glow) => b.add(type, hex, turn(p), size(s), glow),
+    tex: b.tex ? (name, hex, p, s) => b.tex!(name, hex, turn(p), size(s)) : undefined,
+  };
+  // as it would stand unturned, about the same middle
+  furniture(sink, { ...f, w: base.w, d: base.d, x: cx - o[0] - base.w / 2, z: cz - o[2] - base.d / 2 }, o, y, keepsakes, backWall);
+}
+
+/**
+ * #875: is a piece's back (its north side as drawn unturned, turned with it) right against a wall: the room's own, or
+ * an inner one?
+ */
+export function backAgainstWall(f: HouseFurniture, room: number, level: number): boolean {
+  const r = ((f.rot ?? 0) % 4 + 4) % 4;
+  // the unturned back faces -z; each quarter turn takes (dx, dz) to (-dz, dx)
+  let [bx, bz] = [0, -1];
+  for (let i = 0; i < r; i++) [bx, bz] = [-bz, bx];
+  const cells: [number, number][] = [];
+  if (bz) for (let x = f.x; x < f.x + f.w; x++) cells.push([x, bz < 0 ? f.z : f.z + f.d - 1]);
+  else for (let z = f.z; z < f.z + f.d; z++) cells.push([bx < 0 ? f.x : f.x + f.w - 1, z]);
+  return cells.every(([x, z]) => {
+    const nx = x + bx;
+    const nz = z + bz;
+    return nx < 0 || nz < 0 || nx >= room || nz >= room || houseWallBetween(level, x, z, nx, nz);
+  });
+}
+
+/** #875: a point given in a piece's own unturned frame (metres from its north-west corner) where it stands now (cells). */
+export function pieceSpot(f: HouseFurniture, lx: number, lz: number): [number, number] {
+  const r = ((f.rot ?? 0) % 4 + 4) % 4;
+  const base = furnitureBase(f.id);
+  let dx = lx - base.w / 2;
+  let dz = lz - base.d / 2;
+  for (let i = 0; i < r; i++) [dx, dz] = [-dz, dx];
+  return [f.x + f.w / 2 + dx, f.z + f.d / 2 + dz];
+}
+
+/** One window on a wall's inner face: the north wall (`axis` 'z', facing south) or a side wall (facing `inward`). */
+function roomWindow(b: HouseSink, axis: 'z' | 'x', x: number, y: number, z: number, inward: number) {
+  if (axis === 'z') {
+    b.add('box', H.trim, [x, y + 1.3, z + 0.02], [0.8, 0.7, 0.04]);
+    b.add('box', H.glass, [x, y + 1.3, z + 0.04], [0.68, 0.58, 0.02], 0.6);
+    b.add('box', H.trim, [x, y + 1.3, z + 0.05], [0.03, 0.58, 0.02]);
+    b.add('box', H.trim, [x, y + 0.93, z + 0.07], [0.88, 0.04, 0.12]); // the sill
+    return;
+  }
+  b.add('box', H.trim, [x + inward * 0.02, y + 1.3, z], [0.04, 0.7, 0.8]);
+  b.add('box', H.glass, [x + inward * 0.04, y + 1.3, z], [0.02, 0.58, 0.68], 0.6);
+  b.add('box', H.trim, [x + inward * 0.05, y + 1.3, z], [0.02, 0.58, 0.03]);
+  b.add('box', H.trim, [x + inward * 0.07, y + 0.93, z], [0.12, 0.04, 0.88]);
+}
+
+/** #860: the inner walls' size: thinner than the outer ones; a doorway's top (the lintel) and how low a wall sinks. */
+export const INNER_WALL = { thick: 0.12, doorTop: 1.55, low: 0.45 };
+/** A doorway's wooden frame: each jamb and the head this wide, and as deep as the wall's cap (proud of the plaster). */
+export const DOOR_FRAME = { w: 0.1, deep: INNER_WALL.thick + 0.05 };
+
+/**
+ * How far each end of a stretch reaches past its line (m): half the wall's thickness where it meets another wall, so
+ * the plaster and the cap run on into the corner (no notch where two walls meet at their middles); none at a doorway's
+ * side, where the frame is, nor on the lintel over it.
+ */
+export function stretchEnds(piece: InnerWallPiece): [number, number] {
+  if (piece.lintel) return [0, 0]; // over the doorway, between its jambs: it meets the stretches, not another wall
+  const T = INNER_WALL.thick;
+  return [piece.jambs?.[0] ? 0 : T / 2, piece.jambs?.[1] ? 0 : T / 2];
+}
+
+/**
+ * #860: one stretch of an inner wall, on the room's cells' edges (`line`: from x0, z0 to x1, z1, in cells from the
+ * room's north-west corner). A wall is cut at its doorway: a stretch each side, and the lintel over the gap.
+ */
+export interface InnerWallPiece {
+  line: [number, number, number, number];
+  /** the beam over the doorway (shown only while the wall stands tall) */
+  lintel?: boolean;
+  /** which ends of a stretch are a side of its wall's doorway (framed in wood there; elsewhere the plaster runs on) */
+  jambs?: [boolean, boolean];
+  /** the whole wall this stretch is part of: the wall sinks for the camera as one, never a stretch on its own */
+  wall?: [number, number, number, number];
+}
+
+/** #860: an inner wall's stretches: each side of its doorway, and the lintel over it. */
+export function innerWallPieces(w: HouseWall): InnerWallPiece[] {
+  const line = (a: number, c: number): [number, number, number, number] => (w.axis === 'x' ? [a, w.at, c, w.at] : [w.at, a, w.at, c]);
+  const wall = line(w.from, w.to);
+  if (w.door === undefined) return [{ line: wall, wall }];
+  const out: InnerWallPiece[] = [];
+  if (w.door > w.from) out.push({ line: line(w.from, w.door), jambs: [false, true], wall });
+  if (w.door + 1 < w.to) out.push({ line: line(w.door + 1, w.to), jambs: [true, false], wall });
+  out.push({ line: line(w.door, w.door + 1), lintel: true, wall });
+  return out;
+}
+
+/**
+ * #860: a stretch of inner wall, drawn one unit high from the floor (the caller stretches it to its height): plaster
+ * faces running on into the walls it meets, and a wooden jamb at a doorway's side lining the opening up to the door's
+ * top. A lintel is drawn at its own height: plaster over the doorway, the frame's head across the top of both jambs
+ * (closing the frame's corners) and the wall's cap on top, so the wall reads as one piece.
+ */
+export function drawInnerWall(b: HouseSink, piece: InnerWallPiece, o: V3) {
+  const [lx0, z0, lx1, z1] = piece.line;
+  const alongX = z0 === z1;
+  const [e0, e1] = stretchEnds(piece);
+  // the stretch as drawn: its line, run on at the ends where it meets another wall
+  const x0 = alongX ? lx0 - e0 : lx0;
+  const x1 = alongX ? lx1 + e1 : lx1;
+  const za = alongX ? z0 : z0 - e0;
+  const zb = alongX ? z1 : z1 + e1;
+  const cx = o[0] + (x0 + x1) / 2;
+  const cz = o[2] + (za + zb) / 2;
+  const len = alongX ? x1 - x0 : zb - za;
+  const T = INNER_WALL.thick;
+  const F = DOOR_FRAME;
+  const size = (l: number, h: number, t: number): V3 => (alongX ? [l, h, t] : [t, h, l]);
+  if (piece.lintel) {
+    const h = HOUSE_INSIDE.wall - INNER_WALL.doorTop;
+    tbox(b, 'plaster', H.wallIn, [cx, o[1] + INNER_WALL.doorTop + h / 2, cz], size(len, h, T));
+    tbox(b, 'wood', H.beam, [cx, o[1] + INNER_WALL.doorTop + F.w / 2, cz], size(len + 2 * F.w, F.w, F.deep));
+    // the wall's cap runs on over the doorway, as on the stretches each side (drawInnerWallCap)
+    tbox(b, 'wood', H.beam, [cx, o[1] + HOUSE_INSIDE.wall + 0.03, cz], size(len, 0.06, T + 0.05));
+    return;
+  }
+  // #936: plaster laid over the wall's full height (it is drawn a unit high and stretched), grime low on both faces
+  tbox(b, 'plaster', H.wallIn, [cx, o[1] + 0.5, cz], size(len, 1, T), size(len, HOUSE_INSIDE.wall, T));
+  if (b.grime)
+    for (const side of [-1, 1]) {
+      const n: [number, number] = alongX ? [0, side] : [side, 0];
+      const a: [number, number] = alongX ? [o[0] + x0, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + za];
+      const e: [number, number] = alongX ? [o[0] + x1, cz + (side * T) / 2] : [cx + (side * T) / 2, o[2] + zb];
+      b.grime(a, e, n, o[1], 0, 1 / HOUSE_INSIDE.wall);
+    }
+  // the doorway's frame: a jamb lining each side of the opening up to the door's top, where the lintel's head sits
+  // across both, its faces proud of the plaster as the head's and the cap's are (no post where the wall meets another:
+  // the plaster runs on into it). Drawn in the stretch's unit height, so it is the door's height when the wall stands.
+  const jh = INNER_WALL.doorTop / HOUSE_INSIDE.wall;
+  for (const e of [0, 1]) {
+    if (!piece.jambs?.[e]) continue;
+    const px = o[0] + (alongX ? (e ? x1 - F.w / 2 : x0 + F.w / 2) : x0);
+    const pz = o[2] + (alongX ? z0 : e ? zb - F.w / 2 : za + F.w / 2);
+    tbox(b, 'wood', H.beam, [px, o[1] + jh / 2, pz], alongX ? [F.w, jh, F.deep] : [F.deep, jh, F.w]);
+  }
+}
+
+/** A stretch of inner wall (or its doorway's lintel) sinks when its whole wall does: a wall is one piece. */
+export function pieceSinks(piece: InnerWallPiece, bot: [number, number], cam: [number, number]): boolean {
+  return wallSinks(piece.wall ? { line: piece.wall } : piece, bot, cam);
+}
+
+/** #860: the cap along an inner wall's top, drawn at y = 0 (the caller lifts it to the wall's height). */
+export function drawInnerWallCap(b: HouseSink, piece: InnerWallPiece, o: V3) {
+  const [x0, z0, x1, z1] = piece.line;
+  const alongX = z0 === z1;
+  // over the plaster as drawn (run on into the walls it meets, a little past them), and right up to a doorway's side,
+  // where the lintel's cap carries on
+  const [e0, e1] = stretchEnds(piece).map((e) => (e ? e + 0.025 : 0));
+  const a = (alongX ? x0 : z0) - e0;
+  const c = (alongX ? x1 : z1) + e1;
+  const mid = (a + c) / 2;
+  const len = c - a;
+  tbox(b, 'wood', H.beam, [o[0] + (alongX ? mid : x0), o[1] + 0.03, o[2] + (alongX ? z0 : mid)], alongX ? [len, 0.06, DOOR_FRAME.deep] : [DOOR_FRAME.deep, 0.06, len]);
+}
+
+/**
+ * #860: does a stretch of inner wall sink low for the camera? When it stands between the camera and Bloombot: on the
+ * camera's side of it (nearer the camera by more than a little) and facing the camera rather than running toward it
+ * (a wall seen end-on hides nothing). Points in the room's cells, `bot` where Bloombot stands and `cam` where the
+ * camera is (seen from above).
+ */
+export function wallSinks(piece: InnerWallPiece, bot: [number, number], cam: [number, number]): boolean {
+  const [x0, z0, x1, z1] = piece.line;
+  let fx = bot[0] - cam[0];
+  let fz = bot[1] - cam[1];
+  const fl = Math.hypot(fx, fz);
+  if (fl < 1e-6) return false; // straight overhead: nothing stands between
+  fx /= fl;
+  fz /= fl;
+  const ux = x1 - x0;
+  const uz = z1 - z0;
+  const ul = Math.hypot(ux, uz) || 1;
+  if (Math.abs((ux * fx + uz * fz) / ul) > 0.75) return false;
+  // how much nearer the camera the wall is than Bloombot: its nearest end counts
+  const nearer = (px: number, pz: number) => -((px - bot[0]) * fx + (pz - bot[1]) * fz);
+  return Math.max(nearer(x0, z0), nearer(x1, z1)) > 0.2 && nearer((x0 + x1) / 2, (z0 + z1) / 2) > -0.5;
 }

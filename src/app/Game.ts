@@ -21,7 +21,7 @@ import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/Cat
 import type { Box } from '../core/Solids';
 import { SightPicker } from '../rendering/SightPicker';
 import { distToFootprint } from '../core/Grid';
-import type { DroneRole, LayerData, MachineData, MaterialId, TileData } from '../core/types';
+import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { actForVerb } from '../data/botActs';
@@ -33,7 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
-import { HOUSE, HOUSE_GROWTH, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -71,6 +71,9 @@ import { DroneVisuals } from '../rendering/DroneVisuals';
 import { WaterLevels } from '../rendering/WaterLevels';
 import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
+import { EdgingVisuals, edgingWarmupSamples } from '../rendering/EdgingVisuals';
+import { cornerNear, dragEdges, Edging, edgeCells, edgeNear, edgeKey, type Corner, type Edge, type EdgeCheck } from '../gameplay/Edging';
+import { EDGING_COST, EDGING_WORD, edgingHigh, edgingRate, edgingTitle, type EdgingHeight, type EdgingMaterial } from '../data/edging';
 import { WaterOverlay } from '../rendering/WaterOverlay';
 import { ChunkRenderer, MeshBuilder, SINK } from '../rendering/ChunkRenderer';
 import { GiantTrees } from '../rendering/GiantTrees';
@@ -99,6 +102,10 @@ import { LightVisuals } from '../rendering/LightVisuals';
 import { LIGHT, LIGHTING } from '../data/lights';
 import { SceneBuilder, SLAB_TOP } from '../rendering/SceneBuilder';
 import { pavingOverlayLift } from '../rendering/PavingSurface';
+import { laidSurface, setRestoredPaving } from '../rendering/SurfaceStyles';
+import { pavingStyleAt } from '../core/WorldPaving';
+import type { SurfaceStyle } from '../rendering/GroundSurface';
+import { surfaceFlatStyles, surfaceLayersUsed, surfaceWarmupSamples } from '../rendering/GroundSurface';
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
 import { CLOSE_VIEW_REACH, DAY_LIGHT, HAZE } from '../data/sky';
@@ -115,16 +122,17 @@ import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
 import { Vfx } from '../rendering/Vfx';
 import { buildItem, costWords } from '../ui/BuildCatalog';
-import { decorType, Hud, laidTool, machineTool, type Settings, type Tool } from '../ui/Hud';
-import { dragCells, type Cell } from '../core/BuildShape';
-import type { LaidKind } from '../core/types';
-import { LAID_A, LAID_NAME } from '../gameplay/LaidPaths';
+import { decorType, edgingTool, furnitureType, Hud, laidOf, laidTool, machineTool, type LaidTool, type Settings, type Tool } from '../ui/Hud';
+import { dragCells, rowDirs, type Cell, type DragShape } from '../core/BuildShape';
+import { dragsAsRun } from './BuildDrag';
+import { laidKindOf, laidName } from '../gameplay/LaidPaths';
+import { GROUND_STYLES, groundStyle, isGroundStyle } from '../data/ground';
 import { BOT } from '../gameplay/Walker';
 import { ROLE_INFO, ROLES } from '../gameplay/DroneRoles';
 import type { DroneStatus } from '../gameplay/DroneSystem';
 import { EventBus } from './EventBus';
 import { BotController } from './BotController';
-import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings, SLOTS } from './Bindings';
+import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
 import { type Candidate, holdFor, pickTarget, promptText } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
 import { Pause, runSimFrame, volumesFor } from './Pause';
@@ -146,6 +154,10 @@ import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
 import { chunkKey } from '../core/Grid';
 import { decorChunkKey, type Decoration } from '../core/Decor';
+import { aimWallFacing, aimWallRay, alongOf, curtainSlot, curtainWindow, faceOf, nearestWallSide, pieceOver, slotPoint, wallKey, wallKind, wallSpan, type WallPiece, type WallSide, type WallSlot } from '../core/WallDecor';
+import { isWallPiece, spotY, WALL, WALL_PIECE } from '../data/wallDecor';
+import { WallPhotoPicker } from '../ui/WallPhotoPicker';
+import type { WallPlace } from '../rendering/WallArt';
 import type { PlotSpot } from '../core/Plots';
 import { type LoadResult, type SavedSketch, SaveService, type Slot } from './SaveService';
 import { tideDrawsPhoto } from './TidePhotoStory';
@@ -170,8 +182,7 @@ import { buildRadio } from '../rendering/HouseRadio';
 import { downloadBlob, downloadCanvas, PhotoBar, pictureCanvas, pictureName } from '../ui/PhotoBar';
 import { PhotoShot } from '../ui/PhotoShot';
 import { ALBUM, albumStore, encodeJpeg, PhotoAlbum, shrinkBlob } from './PhotoAlbum';
-import { HOTBAR_DEFAULT } from '../ui/Hotbar';
-import { actionGlyph, GlyphTracker, padName, type PadStyle } from '../ui/Glyphs';
+import { actionGlyph, actionGlyphs, GlyphTracker, padName, type PadStyle } from '../ui/Glyphs';
 import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
@@ -254,7 +265,9 @@ function loadSettings(): Settings {
 
 /** Glue between the headless Sim, PlayCanvas rendering, DOM HUD, input, audio and persistence. */
 /** E19.1: the message when a build would cover a chosen plot. */
-const PLOT_IN_WAY = 'A plot is here: clear it first (it’s free)';
+const PLOT_IN_WAY = 'A plot is here: clear the plot first (that’s free)';
+/** #915: one short line about each kind of ground, for the tip over the square aimed at */
+const LAID_TIP: Record<LaidKind, string> = { paving: 'Paving to walk on.', sand: 'Sand or gravel underfoot.', soil: 'Dark farm soil.', grass: 'Lawn over paving and bare ground.', road: 'A smooth road across open ground.' };
 /** E19.2: a build aimed beyond bloombot's reach */
 const TOO_FAR = 'Too far: walk closer';
 
@@ -304,6 +317,8 @@ export class Game {
   readonly waterLevels: WaterLevels;
   /** E23.4.2: pipe runs */
   readonly pipes: PipeVisuals;
+  /** #920: brick, timber and stone edging along the edges of squares, and its placement preview. */
+  readonly edgingVis: EdgingVisuals;
   /** E23.4.5: the Water view (build mode) */
   readonly waterOverlay: WaterOverlay;
   /** Look 6.12: living transitions (every tile change plays as a process). */
@@ -405,10 +420,12 @@ export class Game {
   private photoBar!: PhotoBar;
   /** #photo-2: the picture just taken (Save or Dismiss), and the album the saved ones go to */
   private photoShot!: PhotoShot;
+  /** #857: which photo a photo frame shows, chosen as it is hung */
+  private wallPicker!: WallPhotoPicker;
   private photoAlbum!: PhotoAlbum;
   private photoPicture?: HTMLCanvasElement;
-  /** E19 (#245): plot choices and unlocks (cosmetic; never read by the sim) */
-  private cozy!: Cozy;
+  /** E19 (#245): plot choices and unlocks (cosmetic; never read by the sim). #843: open to the dev tools (sbDev.hang). */
+  cozy!: Cozy;
   /** E19.1.2: the plot the picker is open for, and the option it's previewing there */
   private pickerPlot?: PlotSpot;
   private plotPreview?: { id: string; option: string };
@@ -452,6 +469,9 @@ export class Game {
       state.tidePhoto.introPending = false;
     }
     this.sim = new Sim(state, this.bus);
+    // #921: restored world paving draws in its area's clean style (data/restoredPaving); dead paving keeps its worn look
+    const pavingGen = this.sim.grid.layer(GROUND)?.gen ?? 1;
+    setRestoredPaving((t) => pavingStyleAt(t, this.sim.grid.seed, pavingGen));
     // E23.7.1.2: a new game's choice of day (the game's own, or the real clock's); Settings shows the save's
     if (!loaded && opts.realClock) this.sim.clock.real = true;
     this.settings.realClock = this.sim.clock.real;
@@ -502,6 +522,14 @@ export class Game {
       for (const t of tiles) this.chunks.markTile(t);
     });
     this.pipes = new PipeVisuals(this.sim, this.scene.world, this.app.graphicsDevice);
+    this.edgingVis = new EdgingVisuals(this.sim, this.scene.world, this.app.graphicsDevice);
+    // #920 for #918: a raised bed's soil stands at its new height (squares whose bed height changed redraw)
+    this.sim.bus.on('edging.beds', ({ cells }) => {
+      for (const c of cells) {
+        const t = this.sim.grid.peek(GROUND, c.x, c.z);
+        if (t) this.chunks.markTile(t);
+      }
+    });
     this.waterOverlay = new WaterOverlay(this.sim, this.scene.world, this.app.graphicsDevice);
     this.transitions = new TransitionRenderer(this.sim);
     this.chunks.transitions = this.transitions;
@@ -520,6 +548,7 @@ export class Game {
       this.waterLife = new WaterLife(this.app.graphicsDevice, life, water.id);
     }
     this.cozy = new Cozy(this.sim);
+    this.houseBack = this.cozy.settleHouse(); // #860 / #862: a save from before the rooms: nothing left in furniture, across a wall or in the way (said once on screen)
     this.chunks.plots = { look: (p) => this.plotLook(p), growth: (p) => this.plotGrowth(p) };
     this.chunks.decor = { inChunk: (cx, cz) => this.decorInChunk(cx, cz) }; // E19.2
     this.chainSummary = new ChainSummary(this.sim);
@@ -595,7 +624,7 @@ export class Game {
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
     this.outsideRadio = buildRadio(this.scene.world, (x, z) => this.groundY(x, z));
     // #782: the house's inside (drawn high over the park, shown while Bloombot is in it)
-    this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length);
+    this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length, () => this.cozy.wallPieces(), (id) => this.cozy.photo(id));
     this.tileFx = new TileFx(this.sim, this.scene.world, this.app.graphicsDevice);
     this.machines.onWisp = (_m, at) => this.vfx.burst(at, 1, { up: 0.5, speed: 0.12, size: 0.035, life: 1.3, gravity: 0 }); // Phase 5 E16: running machines only
     this.machines.onActivated = (_m, at) => {
@@ -604,6 +633,7 @@ export class Game {
       this.sfx.powerUp();
     };
     this.overlays = new Overlays(this.sim, this.scene.world);
+    this.overlays.pathStyleOf = (t) => this.chunks.styleFor(t, false); // #916: the preview joins up with what is laid (live, not a build's memo)
     this.waymark = new Waymark(this.sim, this.scene.world);
     // the waymark's Bloom Pulse as a goal is done: gold and mint sparks, glowing leaves and a chime, at the spot
     this.waymark.onPulse = (at) => {
@@ -630,10 +660,6 @@ export class Game {
         keyFor: (a) => this.hudKey(a),
         // E23.11: the build dock's and the build menu's buttons do what their bound input does
         buildAct: (a) => this.doAction(a),
-        setHotbar: (h) => {
-          this.setSetting('hotbar', [...h]);
-          this.hud.buildBar.render(this.hud.currentTool);
-        },
         dock: (a) => this.doAction(a), // E23.11: the shortcut dock does what its button does
         skipCinematic: () => this.skipCinematic(),
         closeInspect: () => this.select(undefined),
@@ -735,12 +761,14 @@ export class Game {
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
       bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
-      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
+      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
       bot.onPad = (i) => {
         // #photo-2: in photo mode the d-pad works the panel (Tide's lesson has no panel: its buttons keep their actions)
         if (this.photoShot?.open) return PHOTO_NAV_PAD[i] ? this.photoShot.nav(PHOTO_NAV_PAD[i]) : i === 0 ? this.photoShot.press() : i === 1 ? this.photoShot.back() : undefined;
+        // #857: the photo frame's picker: the d-pad moves, A chooses, B goes back
+        if (this.wallPicker?.open) return PHOTO_NAV_PAD[i] ? this.wallPicker.nav(PHOTO_NAV_PAD[i]) : i === 0 ? this.wallPicker.press() : i === 1 ? this.wallPicker.back() : undefined;
         if (this.photo?.active && !this.photo.tutorial && PHOTO_NAV_PAD[i]) return this.photo.nav(PHOTO_NAV_PAD[i]);
         // and A presses the row in hand (with none in hand it keeps its shortcut: hide bloombot)
         if (this.photo?.active && i === 0 && this.photo.pressRow()) return;
@@ -794,7 +822,10 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
-      this.sim.bus.on('pile.salvaged', (e) => this.hud.pickup(MATERIALS[e.material].name, e.got));
+      this.sim.bus.on('pile.salvaged', (e) => {
+        this.hud.pickup(MATERIALS[e.material].name, e.got);
+        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay); // #925: Clay a dig turned up
+      });
       this.sim.bus.on('buried.dug', (e) => this.hud.pickup(MATERIALS[e.material].name, e.n)); // E23.2.2.3
       this.sim.bus.on('biomass.gathered', (e) => e.by === 'bot' && this.hud.pickup(MATERIALS.biomass.name, e.got));
       // #785: picking a fruit tree shakes it: a little burst in its fruit's colour, and a few leaves drift down
@@ -1100,13 +1131,18 @@ export class Game {
   }
 
   private setSetting(k: keyof Settings, v: boolean | string | number | string[]) {
+    this.keepSetting(k, v);
+    this.applySettings();
+  }
+
+  /** Stores a setting that changes nothing on screen (the build menu's New marks): no need to apply them all again. */
+  private keepSetting(k: keyof Settings, v: boolean | string | number | string[]) {
     (this.settings as unknown as Record<string, unknown>)[k] = v;
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...this.settings, speed: undefined, realClock: this.titleRealClock }));
     } catch {
       /* private mode */
     }
-    this.applySettings();
   }
 
   private applySettings() {
@@ -1353,7 +1389,7 @@ export class Game {
     this.hud.modalCheck = () => this.menu.isOpen || this.settingsUi.isOpen;
     // in-game updates (the Deck build): say once, calmly, that a newer version is ready and how it arrives
     updates.onReady((v) =>
-      this.hud.toast(`🌱 A new version of Solarbloom is ready (version ${esc(v)})<small>It installs the next time you start the game. To update now, quit to the title screen and choose Restart to update.</small>`, '', 9),
+      this.hud.toast(`🌱 A new version of Solarbloom is ready (version ${esc(v)})<small>The update installs the next time you start the game. To update now, quit to the title screen and choose Restart to update.</small>`, '', 9),
     );
   }
 
@@ -1443,17 +1479,34 @@ export class Game {
     const front = s.grid.get(h.layerId, f.x, f.z);
     const out: InteractTarget[] = [];
     if (f.x === dx && (f.z === dz || f.z === dz + 1)) out.push({ kind: 'door', id: 'house:exit', verb: 'Go outside', name: '', distance: fd, at: front, run: () => this.exitHouse() });
-    const piece = h.furnitureAt(f.x, f.z);
+    // #860: nothing is used through a wall (the kitchen's stove from the main room's side of it)
+    const b = this.bot!.pose;
+    const piece = h.connected(Math.floor(b.x), Math.floor(b.z), f.x, f.z) ? h.furnitureAt(f.x, f.z) : undefined;
     if (!piece) return out;
     const frame = { roofId: h.layerId, x: piece.x, z: piece.z, size: Math.max(piece.w, piece.d) };
     const add = (t: Omit<InteractTarget, 'distance' | 'at' | 'frame'>) => out.push({ ...t, distance: fd, at: front, frame });
     if (piece.id === 'bed')
       add({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', refused: s.clock.canSleep() ? undefined : 'The bed is for the night: come back at dusk', run: () => this.sleep() });
-    else if (piece.id === 'radio') add({ kind: 'door', id: 'house:radio', verb: piece.verb, name: piece.name, run: () => this.listenToRadio() });
-    else if (piece.id === 'chest') add({ kind: 'storage', id: 'house:chest', verb: piece.verb, name: piece.name, run: () => this.oc?.openStorage('The chest in the house') });
-    else if (piece.id === 'shelf') add({ kind: 'door', id: 'house:shelf', verb: piece.verb, name: piece.name, run: () => this.lookAtShelf() });
-    else add({ kind: 'door', id: 'house:desk', verb: piece.verb, name: 'your journal', run: () => this.readAtDesk() });
+    else if (piece.id === 'radio') add({ kind: 'door', id: 'house:radio', verb: piece.verb!, name: piece.name, run: () => this.listenToRadio() });
+    else if (piece.id === 'chest') add({ kind: 'storage', id: 'house:chest', verb: piece.verb!, name: piece.name, run: () => this.oc?.openStorage('The chest in the house') });
+    else if (piece.id === 'shelf') add({ kind: 'door', id: 'house:shelf', verb: piece.verb!, name: piece.name, run: () => this.lookAtShelf() });
+    else if (piece.id === 'desk') add({ kind: 'door', id: 'house:desk', verb: piece.verb!, name: 'your journal', run: () => this.readJournal() });
+    // #858 / #874: the stove opens cooking; the kitchen counter and the table are there to look at
+    else if (piece.id === 'stove') add({ kind: 'door', id: 'house:stove', verb: piece.verb!, name: piece.name, run: () => this.oc?.stove() });
+    // #859: the Home's fire to sit by (Charge comes back quicker), and the reading nook, where the found pages are read again
+    else if (piece.id === 'fireplace') add({ kind: 'bench', id: 'house:fire', verb: piece.verb!, name: piece.name, run: () => this.resting?.sitByFire(piece) });
+    else if (piece.id === 'nook') add({ kind: 'door', id: 'house:nook', verb: piece.verb!, name: piece.name, run: () => this.readJournal() });
     return out;
+  }
+
+  /** #862: decorations taken out of the house when its rooms changed, waiting for the screen to say so */
+  private houseBack: Decoration[] = [];
+
+  /** #862: says which decorations went back to the build menu (none: nothing to say). */
+  private handBack(back: Decoration[]) {
+    if (!back.length) return;
+    const names = back.map((d) => DECOR_OPTION[d.kind]?.name ?? d.kind);
+    this.hud.toast(WORDS.house.handedBack(names), '', 6);
   }
 
   /** #782: the keepsakes standing on the shelf (the ones the Keepers have given). */
@@ -1468,7 +1521,7 @@ export class Game {
     this.hud.toast(ks.length ? `🏺 The keepsake shelf<small>${ks.join(', ')}. Each one from a friend.</small>` : '🏺 The keepsake shelf<small>Empty for now. When a Keeper gives you a keepsake, it will stand here.</small>', '', 5);
   }
 
-  private readAtDesk() {
+  private readJournal() {
     this.hud.backpack.open('journal');
     this.syncPanelPause();
   }
@@ -1482,7 +1535,7 @@ export class Game {
   private updateHouse() {
     const inside = !!this.bot && this.sim.house.isInside(this.bot.pose.roofId);
     if (inside && !this.camera.isIndoors) this.camera.indoors(true); // a game saved inside comes back inside
-    this.houseInside.update(inside);
+    this.houseInside.update(inside, inside ? { bot: this.bot!.pose, cam: this.camera.entity.getPosition() } : undefined);
     if (this.outsideRadio) this.outsideRadio.enabled = !this.sim.house.hasInside();
   }
 
@@ -1494,7 +1547,7 @@ export class Game {
     const b = this.bot;
     const h = this.sim.house;
     if (!b || !h.hasInside() || this.cinematic) return;
-    this.cozy.clearCells(h.sync());
+    this.handBack(this.cozy.settleHouse());
     const [dx, dz] = h.doorInside();
     this.outsideView = this.camera.snapshot();
     b.teleport(h.layerId, dx + 0.5, dz - 0.5);
@@ -1685,7 +1738,9 @@ export class Game {
 
   private selectTool(t: Tool) {
     if (this.cinematic) return;
+    if (!this.wallKind(t) || !WALL_PIECE[this.wallKind(t)!].photo) this.wallPhoto = undefined; // #857
     this.cancelDrag();
+    this.dropWireEnd();
     this.buildKey = '';
     this.sfx.click();
     this.hud.setTool(t);
@@ -1728,7 +1783,15 @@ export class Game {
       best: () => this.photoAlbum.best.map((p) => ({ id: p.id, url: this.photoAlbum.url(p.id) })),
       closed: (saved) => {
         this.photoPicture = undefined;
-        if (saved && this.photo.active) this.photoBar.sketchNotice('Saved. It’s in Backpack → Collection.');
+        if (saved && this.photo.active) this.photoBar.sketchNotice('Saved to Backpack → Collection.');
+      },
+    });
+    this.wallPicker = new WallPhotoPicker({
+      photos: () => [...this.photoAlbum.best, ...this.photoAlbum.others].map((p) => ({ id: p.id, url: this.photoAlbum.url(p.id) })),
+      choose: (id) => this.hangPickedPhoto(id),
+      closed: () => {
+        this.wallPicking = undefined;
+        this.buildKey = '';
       },
     });
     this.hud.backpack.album = {
@@ -1760,7 +1823,7 @@ export class Game {
           play: (pose) => {
             if (pose !== 'stand') b.visuals.play(pose === 'wave' ? 'interact' : pose);
           },
-          setFace: (face) => b.visuals.setFace(face === 'auto' ? 'happy' : face),
+          setFace: (face) => (face === 'auto' ? b.visuals.clearFace() : b.visuals.setFace(face)),
           faceCamera: (on) => {
             if (on) {
               facedWas ??= b.pose.facing;
@@ -1916,7 +1979,7 @@ export class Game {
         this.tideBook()?.showFirstPhoto(page);
         this.syncPanelPause();
       } else if (this.photo.active) {
-        this.photoBar.sketchNotice('Tide drew this one. It’s in your Collection.');
+        this.photoBar.sketchNotice('Tide drew this one for your Collection.');
       } else this.hud.toast('Tide drew your photo. Open it in Backpack → Collection.', 'gold', 4);
     }).catch(() => {
       if (this.resetting) return;
@@ -1986,6 +2049,14 @@ export class Game {
       if (this.keyListener) {
         e.preventDefault();
         this.keyListener(e.code);
+        return;
+      }
+      // #857: the photo frame's picker is up: the keys are its buttons'
+      if (this.wallPicker?.open) {
+        e.preventDefault();
+        if (PHOTO_NAV_KEYS[e.code]) this.wallPicker.nav(PHOTO_NAV_KEYS[e.code]);
+        else if (e.code === FIXED_KEY) this.wallPicker.back();
+        else if (!e.repeat && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space')) this.wallPicker.press();
         return;
       }
       if (this.bot && this.photo.active) {
@@ -2080,13 +2151,12 @@ export class Game {
   private doAction(a: Action) {
     this.bot?.wake(); // #671: no idle moment while it plays
     if (this.photoShot?.open) return; // #photo-2: the picture just taken has the keys and buttons
+    if (this.wallPicker?.open) return; // #857: so does the photo frame's picker
     if ((this.photo.active && a !== 'debug') || a === 'photo') {
       if (!this.cinematic || this.photo.active) this.photo.action(a);
       return;
     }
     if (this.resting?.action(a)) return; // E23.2.3: sitting: Interact or Back stands, Pulse runs time faster
-    const slot = SLOTS.indexOf(a as (typeof SLOTS)[number]);
-    if (slot >= 0) return this.useSlot(slot);
     switch (a) {
       case 'pulse':
       case 'place':
@@ -2096,12 +2166,9 @@ export class Game {
       case 'buildMenu':
         this.hud.toggleTray();
         return this.syncPanelPause(); // E23.11: the build menu pauses like the other sheets
-      case 'pinSlot':
-        if (this.hud.trayOpen) this.hud.buildMenu.startPin();
-        return;
       case 'slotPrev':
       case 'slotNext': {
-        // E23.11: d-pad left / right in build mode: the next usable hotbar slot goes in hand
+        // d-pad left / right in build mode: the piece beside the one in hand (in the build menu's list) goes in hand
         const t = this.hud.buildBar.step(a === 'slotNext' ? 1 : -1, this.hud.currentTool);
         if (t && this.building()) this.selectTool(t);
         return;
@@ -2215,20 +2282,6 @@ export class Game {
     if (a || ctx[0] !== 'panel') return a;
     const w = this.bindings.actionForButton(i, ['world']);
     return w && this.togglesOpenPanel(w) ? w : undefined;
-  }
-
-  /** E22.1: hotbar slots 1–9 take a pinned build card into bloombot's hands (again: put it away). */
-  private useSlot(i: number) {
-    const t = (this.settings.hotbar ?? HOTBAR_DEFAULT)[i] as Tool | '' | undefined;
-    if (!t) {
-      this.hud.toast(`Button ${i + 1} on your build bar is empty<small>Open the build menu with {buildMenu}, choose something and press {pinSlot} to put it here.</small>`, '', 3.5);
-      return;
-    }
-    if (machineTool(t) && !this.sim.build.isUnlocked(t)) {
-      this.hud.showFail(this.sim.build.lockLabel(t));
-      return;
-    }
-    this.selectTool(this.hud.currentTool === t ? 'pulse' : t);
   }
 
   /**
@@ -2426,12 +2479,14 @@ export class Game {
   }
 
   /**
-   * Player feedback ("the controls on desktop seemed geared for mobile: I had to press Esc to click on menus"): by
-   * default the cursor stays free for the HUD and the mouse is captured only while the look button is held. The older
-   * click-to-capture look is the 'capture' setting (a save that switched mouse look off gets the free cursor too).
+   * Reddit feedback (Dec 2026, "if the player could freely rotate and raise and lower the angle of the camera"): by
+   * default the mouse turns and tilts the camera like any third-person game ('capture'), and it lets go on its own
+   * whenever a menu, panel or the build view needs the pointer, then takes the camera back when that closes. The
+   * 'hold' setting keeps the cursor free and turns the view only while the look button is held (a save that switched
+   * mouse look off gets that too).
    */
   private mouseMode(): 'hold' | 'capture' {
-    return this.settings.mouseMode === 'capture' && this.settings.mouseLook !== false ? 'capture' : 'hold';
+    return this.settings.mouseMode === 'hold' || this.settings.mouseLook === false ? 'hold' : 'capture';
   }
 
   /** May the mouse be captured now (bloombot's walking view with nothing open on top)? */
@@ -2481,9 +2536,40 @@ export class Game {
     this.bot?.wake();
   }
 
-  /** Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer. */
+  /** the mouse was let go for a menu (or Esc opened one): take the camera back when it closes */
+  private relockWanted = false;
+  private wasCaptured = false;
+
+  /** Takes the mouse back after a menu. Unlike lockMouse, a refusal here (no recent click or key) is not remembered. */
+  private relockMouse() {
+    const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
+    if (this.lockRefused || !c.requestPointerLock) return;
+    try {
+      const r = c.requestPointerLock() as unknown as Promise<void> | undefined;
+      r?.catch?.(() => {});
+    } catch {
+      /* the next click on the world captures it instead */
+    }
+  }
+
+  /**
+   * Per frame: lets go of the mouse when a panel, the menu, the map or a cinematic needs the pointer, and in
+   * 'capture' mode takes it back once that has closed.
+   */
   private updateMouseCapture() {
-    if (this.mouseCaptured() && !this.mayCapture()) document.exitPointerLock?.();
+    const blocked = !this.mayCapture();
+    if (this.mouseCaptured() && blocked) document.exitPointerLock?.();
+    const captured = this.mouseCaptured();
+    if (this.mouseMode() !== 'capture') this.relockWanted = false;
+    // let go this frame because something opened (by us, or Esc that opened the menu)
+    else if (this.wasCaptured && !captured && blocked) this.relockWanted = true;
+    // Esc on its own (nothing opened): the player wants the pointer, so leave it free
+    else if (this.wasCaptured && !captured) this.relockWanted = false;
+    else if (this.relockWanted && !blocked && !captured) {
+      this.relockWanted = false;
+      this.relockMouse();
+    }
+    this.wasCaptured = captured;
     this.hud.root.classList.toggle('mouse-look', this.mouseCaptured());
     // building: the camera lifts to the top-down build view, at the distance of the zoom step in use
     const view = this.buildView();
@@ -2492,12 +2578,13 @@ export class Game {
     this.camera.buildDist = BUILD_VIEW.dists[this.zoomStep] ?? BUILD_VIEW.dists[1];
     if (!view) {
       this.cancelDrag();
+      this.dropWireEnd(); // a wire's first end lets go when the build view closes
       this.cursor = undefined; // the next build starts from the square in front again
     }
     if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world to turn the camera with the mouse<small>The mouse pointer hides while you look around. Press Esc to bring it back, ready for the menus.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }
@@ -2588,11 +2675,12 @@ export class Game {
   /** Esc / B: closes or puts away the nearest thing; with nothing to close, Esc (not B) opens the menu. */
   private escape(fromCancel = false) {
     if (this.drag) return this.cancelDrag(); // a run being dragged out: dropped, nothing laid
+    if (this.wireFrom) return this.dropWireEnd(); // a wire's first end: let go, nothing placed
     if (this.settingsUi.isOpen) this.settingsUi.close();
     else if (this.menu.isOpen) this.closeMenu();
     else if (this.oc?.escape()) void 0; // E21: an Old City panel or a hold
     else if (this.resting?.active) this.resting.stand(); // E23.2.3: Back stands bloombot up before any menu
-    else if (this.hud.trayOpen) this.hud.buildMenu.back(); // E23.11: the slot picker first, then the menu
+    else if (this.hud.trayOpen) this.hud.buildMenu.back(); // back a level, then the menu shuts
     else if (this.hud.plotPickerOpen) this.hud.closePlotPicker();
     else if (this.hud.backpackOpen) this.hud.backpack.back();
     else if (this.hud.craft.isOpen) this.hud.craft.close();
@@ -2617,7 +2705,7 @@ export class Game {
     // a new concept: one short introduction, once a save (the classic park has no salvage save: once a session)
     if (this.waterView && (this.sim.state.salvage ? this.sim.salvage.see('tip:waterView') : !this.waterViewSeen)) {
       this.waterViewSeen = true;
-      this.hud.toast('💧 Water view: everything holding water glows blue<small>Arrows show which way it flows, and each pond and tank shows how full it is.</small>', 'gold', 4.5);
+      this.hud.toast('💧 Water view: everything holding water glows blue<small>Arrows show which way the water flows, and each pond and tank shows how full it is.</small>', 'gold', 4.5);
     }
   }
 
@@ -2673,12 +2761,21 @@ export class Game {
 
   /** Is what's in hand something that turns (a decoration)? */
   private turnable(): boolean {
-    return !!this.bot && !!decorType(this.hud.currentTool);
+    return !!this.bot && (!!decorType(this.hud.currentTool) || !!furnitureType(this.hud.currentTool)); // #875: and a piece of furniture being moved
   }
 
   /** E19.2: a quarter turn of the decoration in hand (wheel, + / -, or the pad's bumpers). */
   private turnBuild(step: number) {
     if (!this.turnable() || this.cinematic || this.hud.modalOpen) return;
+    const wk = this.wallKind();
+    if (wk) {
+      // #854: a wall piece doesn't turn: the turn keys move it between the wall's low spot and its high one
+      if (WALL_PIECE[wk].window) return;
+      this.wallHigh = !this.wallHigh;
+      this.buildKey = '';
+      this.sfx.click();
+      return;
+    }
     this.buildRot = (this.buildRot + (step > 0 ? 1 : 3)) % 4;
     this.buildKey = '';
     this.sfx.click();
@@ -2776,6 +2873,10 @@ export class Game {
   private botAct() {
     if (!this.bot || this.cinematic || this.paused || this.hud.modalOpen || this.bot.visuals.busy === 'assemble') return;
     if (this.oc && !this.building() && this.oc.pulse(this.bot.front())) return; // E21.8: a pulse stirs a sleeping Keeper
+    // #875: in the house, Pulse at a piece of furniture picks it up to move it
+    const piece = !this.building() ? this.pieceInFront() : undefined;
+    if (piece && this.sim.house.movable(piece)) return this.pickUpFurniture(piece);
+    if (this.actOnWall()) return; // #854: a wall aimed at in the build view
     const aim = this.building() ? this.buildAim() : undefined; // E19.2: build mode acts where the hologram is
     const p = aim ? aim.p : this.frontPick();
     if (!p || !p.tile) return;
@@ -3032,6 +3133,15 @@ export class Game {
         run: () => this.rideLift(lift),
       });
     }
+    // #854: a piece on a wall: the one aimed at while building, else the one on the wall Bloombot faces
+    const wp = this.building() ? this.wallAimedPiece() : this.wallPieceFaced();
+    if (wp && !this.wallProblemFar(wp)) {
+      const nm = DECOR_OPTION[wp.kind]?.name.toLowerCase() ?? 'piece';
+      const c: (typeof out)[number] = { kind: 'decoration', id: `wall:${wp.key}`, verb: 'Pick up', name: `the ${nm}`, distance: 0.4, at: front, run: () => this.botAnim(this.pickUpWall(wp)) };
+      // building, the piece aimed at on the wall is the one target (the floor under the pointer is behind it)
+      if (this.building()) return [c];
+      out.push(c);
+    }
     const aim = this.building() ? this.buildAim() : undefined;
     const p = aim ? aim.p : this.frontPick();
     if (!p?.tile) return out;
@@ -3137,7 +3247,7 @@ export class Game {
     if (!hs.hasInside() && this.atHouse(f) && !s.clock.canSleep()) out.push({ kind: 'door', id: 'house:radio', verb: 'Listen to', name: 'the radio', distance: fd, at: front, run: () => this.listenToRadio() });
     if (!hs.hasInside() && this.atHouse(f) && s.clock.canSleep()) out.push({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', distance: fd, at: front, run: () => this.sleep() });
     const pile = s.salvage.pileAt(f.x, f.z);
-    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
+    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
     if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
     const page = s.journal.pageAt(f.x, f.z);
@@ -3170,6 +3280,12 @@ export class Game {
     if (occ?.type === 'planter') {
       const lk = s.farm.look(occ);
       out.push({ kind: 'machine', id: `planter:${occ.id}`, verb: lk.ripe ? 'Harvest' : lk.crop ? 'Tend' : 'Plant in', name: lk.ripe ? CROPS[lk.crop!].name : 'the planter', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => oc.planter(occ) });
+    }
+    // #918: a square of laid farm soil grows food like a planter: Plant in it, Tend it, Harvest it
+    const soil = !occ ? s.farm.soilBed(f.x, f.z) : undefined;
+    if (soil) {
+      const lk = s.farm.look(soil);
+      out.push({ kind: 'machine', id: `planter:${soil.id}`, verb: lk.ripe ? 'Harvest' : lk.crop ? 'Tend' : 'Plant in', name: lk.ripe ? CROPS[lk.crop!].name : 'the soil', distance: fd, at: front, frame: { roofId: GROUND, x: soil.x, z: soil.z, size: 1 }, run: () => oc.planter(soil) });
     }
     // E23.5.3: the compost bin and the Bio Digester open their panels
     if (occ?.type === 'compostBin') out.push({ kind: 'machine', id: `bin:${occ.id}`, verb: 'Open', name: 'the compost bin', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => oc.compostBin(occ) });
@@ -3218,6 +3334,11 @@ export class Game {
     return actionGlyph(this.bindings, a, this.glyphs.style);
   }
 
+  /** The Turn line's keys: back and forward, only those that are bound (on keys R alone, never a dash for back). */
+  private turnGlyph(): string {
+    return actionGlyphs(this.bindings, ['rotateBack', 'rotate'], this.glyphs.style);
+  }
+
   /** E22.2: the prompt for this frame: the Interact target (or why not), and Pulse when it also applies. */
   private promptModel(target: InteractTarget | undefined): PromptModel | undefined {
     if (this.resting?.active) return this.resting.prompt();
@@ -3234,6 +3355,9 @@ export class Game {
       pulse = { glyph: this.glyph('pulse'), text };
     }
     if (this.sim.restoration.megaReady() && this.megaAim()) pulse = { glyph: this.glyph('pulse'), text: pulse ? `${pulse.text} · Hold for Mega Pulse` : 'Hold for Mega Pulse' };
+    // #875: a piece of the house's furniture in front: Pulse picks it up to move it
+    const piece = this.pieceInFront();
+    if (piece && this.sim.house.movable(piece)) pulse = { glyph: this.glyph('pulse'), text: `Move ${piece.name}` };
     if (!target) return pulse ? { glyph: pulse.glyph, text: pulse.text } : undefined;
     const hold = holdFor(target, this.settings.holdToAct !== false) || (target.ocHold && this.settings.holdToAct !== false ? target.ocHold : 0);
     const h = this.holding;
@@ -3255,23 +3379,45 @@ export class Game {
   private buildPrompt(): PromptModel | undefined {
     const tool = this.hud.currentTool;
     const glyph = this.glyph(this.glyphs.style !== 'keys' ? 'place' : 'pulse');
-    const t = this.buildAim().p?.tile;
+    if (this.aimsAtWall(tool)) return this.wallPrompt(glyph);
+    const aimP = this.buildAim().p;
+    const t = aimP?.tile;
     const dec = t ? this.cozy.decorOf(t.occupantId) : undefined;
     const decName = dec ? (DECOR_OPTION[dec.kind]?.name ?? 'decoration') : undefined;
+    if (tool === 'remove' && aimP && t && !dec && !t.occupantId && this.wireAimed(aimP)) return { glyph, text: 'Take the wire down' };
+    // #920: edging aimed at with Remove picks up; edging in hand lays (a drag along the edges: a run, or with Fill a bed)
+    const lift = tool === 'remove' && aimP ? this.edgeToLift(aimP) : undefined;
+    if (lift) return { glyph, text: `Pick up the ${EDGING_WORD[this.sim.edging.get(lift)!.mat]} edging` };
+    const et = edgingTool(tool);
+    if (et) {
+      if (this.drag?.edges?.list.length) return { glyph, text: this.fillOn ? 'Let go to edge the bed' : 'Let go to lay the run' };
+      const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
+      return { glyph, text: `Lay ${EDGING_WORD[et.mat]} edging`, chips };
+    }
+    if (tool === 'wire') {
+      const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
+      return { glyph, text: this.wireFrom ? 'Pick the second end' : 'Pick the first end', chips };
+    }
     if (tool === 'remove') {
       const occ = t && !dec ? this.sim.occupant(t) : undefined;
       const lights = occ ? this.sim.lights.onPole(occ) : undefined;
-      const name = decName ?? (lights ? (DECOR_OPTION[lights]?.name ?? 'lights') : occ && occ.type !== 'core' && !occ.starter ? machineName(occ) : t && t.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z) ? 'pipe' : t && t.roofId === GROUND && !t.occupantId && t.laid ? LAID_NAME[t.laid].toLowerCase() : undefined);
+      const name = decName ?? (lights ? (DECOR_OPTION[lights]?.name ?? 'lights') : occ && occ.type !== 'core' && !occ.starter ? machineName(occ) : t && t.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z) ? 'pipe' : t && t.roofId === GROUND && !t.occupantId && t.laid ? laidName(this.sim.paths.laidAt(t.x, t.z) ?? 'road').toLowerCase() : undefined);
       return { glyph, text: name ? `Remove the ${name}` : 'Remove' };
     }
     if (this.drag && this.drag.cells.length > 1) return { glyph, text: this.fillOn ? 'Let go to fill the patch' : 'Let go to lay the run' };
+    // #875: a piece of furniture in hand: put it here (and turn it); a decoration in hand aimed at a piece picks it up
+    const fk = furnitureType(tool);
+    const held = fk ? this.sim.house.furniture().find((f) => f.id === fk) : undefined;
+    if (held) return { glyph, text: `Put ${held.name} here`, pulse: { glyph: this.turnGlyph(), text: 'Turn' } };
+    const aimedPiece = t && this.sim.house.isInside(t.roofId) && !dec ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
     const dk = decorType(tool);
     if (dk && decName) return { glyph, text: `Pick up the ${decName}` };
-    const name = dk ? DECOR_OPTION[dk]?.name : tool === 'pipe' ? 'pipe' : laidTool(tool) ? LAID_NAME[tool].toLowerCase() : machineTool(tool) ? MACHINES[tool].name : undefined;
+    if (dk && aimedPiece && this.sim.house.movable(aimedPiece)) return { glyph, text: `Move ${aimedPiece.name}` };
+    const name = dk ? DECOR_OPTION[dk]?.name : tool === 'pipe' ? 'pipe' : laidTool(tool) ? laidName(laidOf(tool)).toLowerCase() : machineTool(tool) ? MACHINES[tool].name : undefined;
     if (!name) return undefined;
-    const text = dk ? `Place the ${name}` : tool === 'pipe' ? 'Lay a pipe' : laidTool(tool) ? `Lay ${LAID_A[tool]}` : `Build ${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
+    const text = dk ? `Place the ${name}` : tool === 'pipe' ? 'Lay a pipe' : laidTool(tool) ? `Lay ${laidOf(tool) === 'road' ? 'a road' : name}` : `Build ${/^[AEIOU]/i.test(name) ? 'an' : 'a'} ${name}`;
     // a decoration turns: the turn buttons (back, then forward) under it
-    const turn = dk ? { glyph: this.glyph('rotateBack') + this.glyph('rotate'), text: 'Turn' } : undefined;
+    const turn = dk ? { glyph: this.turnGlyph(), text: 'Turn' } : undefined;
     // E23.11: the recipe as chips ("2 of 2 Timber": leaf when you have it, clay when short)
     const chips = (buildItem(this.sim, tool)?.cost ?? []).map((c) => ({ text: costWords(c), ok: c.have >= c.need }));
     return { glyph, text, pulse: turn, chips };
@@ -3319,7 +3465,7 @@ export class Game {
         else if (name === 'deliver') this.sfx.coin();
         else if (name === 'pry' || name === 'prune') this.sfx.stage('crack');
         // a sound per material
-        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
+        else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', stone: 'thud', sand: 'rustle', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
         else this.sfx.click();
       },
       vista: (x: number, z: number, secs: number, done: (seen: string[]) => void) => this.vista(x, z, secs, done),
@@ -3504,10 +3650,11 @@ export class Game {
       if (this.photo.active) this.photoBar.render(this.photo.state); // its key names follow the device too
       this.hud.setKeyMap(this.glyphs.style, this.bindings);
     }
-    if (this.cinematic || this.photo.active || this.panelOpen()) {
+    if (this.cinematic || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
+      if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
     if (this.updateMegaHold()) return;
@@ -3701,9 +3848,9 @@ export class Game {
   private waterFrame() {
     if (!this.camera || !this.dayNight) return;
     const seaY = this.chunks?.seaY;
-    // (not while the loading screen warms shaders up: its water sample sits on the World layer, which the reflection
-    // draws, and would read the very texture being drawn)
-    const on = waterReflectOn(this.gfxTier, this.deck) && seaY !== undefined && this.warmup.state === 'done';
+    // (not while the loading screen warms shaders up, until its last frames: its water sample sits on the World layer,
+    // which the reflection draws, and would read the very texture being drawn; it is out of those last frames)
+    const on = waterReflectOn(this.gfxTier, this.deck) && seaY !== undefined && (this.warmup.state === 'done' || this.warmup.reflecting);
     this.waterReflection?.update(on, seaY ?? 0);
     const tex = this.waterReflection?.tex;
     const { low, high } = this.sky.reflectColours();
@@ -4131,8 +4278,8 @@ export class Game {
     if (this.droneHit(x, y)) {
       this.overlays.hideFrame();
       this.overlays.hideGhost();
-      if (this.sim.drones.oldAsleep) this.hud.showTip(x, y, `<b>🛸 A sleeping drone</b>It's fast asleep on the old lamp. Walk up to the lamp and press ${this.hudKey('interact')} to wake it`);
-      else this.hud.showTip(x, y, `<b>🛸 Drone</b>Press ${this.hudKey('interact')} beside it to see where it works and what it's doing`);
+      if (this.sim.drones.oldAsleep) this.hud.showTip(x, y, `<b>🛸 A sleeping drone</b>Fast asleep on the old lamp. Walk up to the lamp and press ${this.hudKey('interact')} to wake it`);
+      else this.hud.showTip(x, y, `<b>🛸 Drone</b>Press ${this.hudKey('interact')} beside the drone to see what job it has and where.`);
       document.body.style.cursor = 'pointer';
       return;
     }
@@ -4151,6 +4298,8 @@ export class Game {
     this.powerFocus = p ? { roofId: p.roofId, x: p.fx, z: p.fz } : undefined; // E23.3.4: the Power view highlights the network here
     if (this.hud.plotPickerOpen) return; // the picker's hologram owns the preview while it's open
     const tool = this.hud.currentTool;
+    this.powerLines.hidePreview(); // the wire tool (and Remove aimed at a wire) shows it again below
+    this.edgingVis.hidePreview(); // #920: edging in hand (and Remove aimed at edging) shows it again below
     if (!p || !p.tile) {
       this.overlays.hideFrame();
       this.overlays.hideGhost();
@@ -4166,11 +4315,18 @@ export class Game {
       return;
     }
     const t = p.tile;
+    const fk = furnitureType(tool);
+    if (fk) return this.previewFurniture(p, x, y, fk);
     const dk = decorType(tool);
+    const aimedPiece = dk && this.sim.house.isInside(p.roofId) && !t.occupantId ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
+    if (aimedPiece) return this.previewPiece(p, x, y, aimedPiece);
     if (dk) return this.previewDecor(p, x, y, dk);
     if (tool === 'remove') return this.previewRemove(p, x, y);
+    if (tool === 'wire') return this.previewWire(p, x, y);
     if (tool === 'pipe') return this.previewPipe(p, x, y);
     if (laidTool(tool)) return this.previewLaid(p, x, y, tool);
+    const et = edgingTool(tool);
+    if (et) return this.previewEdging(p, x, y, et);
     if (machineTool(tool)) {
       const bt = tool;
       const a = this.sim.build.anchorFor(bt, p.fx, p.fz);
@@ -4195,7 +4351,7 @@ export class Game {
       const o = DECOR_OPTION[dec.kind];
       this.overlays.showFrame(dec.roofId, dec.x, dec.z, decorSize(dec.kind, dec.rot), 'info'); // #849: its whole footprint
       this.overlays.hideRadius();
-      this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? 'Decoration'}</b>${this.previewFromBot ? `<span class="ok">${this.press('Q')} to pick it up and move it</span>` : 'A decoration'}`);
+      this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? 'Decoration'}</b>${this.previewFromBot ? `<span class="ok">${this.press('Q')} to pick up and move</span>` : 'A decoration'}`);
       return;
     }
     if (occ) {
@@ -4320,9 +4476,12 @@ export class Game {
     if (!this.building() || this.cinematic || this.hud.modalOpen || this.hud.plotPickerOpen) return false;
     const b = this.bot!;
     if (this.updateDrag()) return true; // a run being dragged out shows its own squares
+    if (this.updateWallPreview()) return true; // #854: a wall aimed at (a wall piece in hand, or Remove at one)
     const { p, x, y } = this.buildAim();
     const t = p?.tile;
-    const key = `${this.hud.currentTool}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
+    // #920: edging (and Remove, which can aim at edging) follows the aim within a square, to the side nearest it
+    const fine = p && (edgingTool(this.hud.currentTool) || this.hud.currentTool === 'remove') ? `${Math.round(p.fx * 8)},${Math.round(p.fz * 8)}|${this.sim.edging.version}` : '';
+    const key = `${this.hud.currentTool}|${fine}|${this.wireFrom}|${this.buildRot}|${p?.roofId}:${t?.x},${t?.z}|${t?.ground}|${t?.occupantId}|${Math.round(b.pose.x * 4)},${Math.round(b.pose.z * 4)}|${b.lastInput}|${Math.round(x)},${Math.round(y)}`;
     const now = performance.now();
     if (key === this.buildKey && now - this.buildAt < 400) return true;
     this.buildKey = key;
@@ -4355,6 +4514,124 @@ export class Game {
     this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? kind}</b>${o?.blurb ?? ''} <small>${kindNote} · free</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
   }
 
+  // ───────────── wires placed by hand: pick one powered piece, then a second ─────────────
+
+  /** The first end picked with the wire tool (a machine id), while the second is still to pick. */
+  private wireFrom?: string;
+  /** the reach ring drawn round the first end (its id), so it isn't worked out again every frame */
+  private wireRing?: { id: string; tiles: TileData[] };
+
+  /** Lets go of a wire's first end: nothing is placed. */
+  private dropWireEnd() {
+    this.powerLines?.hidePreview(); // (also Remove's red line over a wire, once the tool changes)
+    if (!this.wireFrom) return;
+    this.wireFrom = undefined;
+    this.wireRing = undefined;
+    this.overlays.hideRadius();
+    this.buildKey = '';
+  }
+
+  /** The piece on the grid standing on the square aimed at (a panel, a battery, a relay, a charger, a powered machine). */
+  private wireEndAt(p: Pick): MachineData | undefined {
+    const m = p.tile ? this.sim.occupant(p.tile) : undefined;
+    return this.sim.wires.wireable(m) ? m : undefined;
+  }
+
+  /** In Remove mode: the wire placed by hand that runs over the point aimed at (not on a piece: that is removed itself). */
+  private wireAimed(p: Pick) {
+    return this.sim.wires.near(p.roofId, p.fx, p.fz, 0.5);
+  }
+
+  /** The squares within a wire's reach of a piece, for the ring drawn round it while its other end is picked. */
+  private wireReach(m: MachineData): TileData[] {
+    if (this.wireRing?.id === m.id) return this.wireRing.tiles;
+    const R = POWER.wire.reach;
+    const cx = m.x + m.size / 2;
+    const cz = m.z + m.size / 2;
+    const tiles: TileData[] = [];
+    for (let z = Math.floor(cz - R); z <= Math.ceil(cz + R); z++)
+      for (let x = Math.floor(cx - R); x <= Math.ceil(cx + R); x++) {
+        if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) > R) continue;
+        const t = this.sim.grid.peek(m.roofId, x, z);
+        if (t) tiles.push(t);
+      }
+    this.wireRing = { id: m.id, tiles };
+    return tiles;
+  }
+
+  /** The wire tool's preview: the piece aimed at framed, the line from the first end to it, and what a press would do. */
+  private previewWire(p: Pick, x: number, y: number) {
+    const t = p.tile!;
+    const m = this.wireEndAt(p);
+    if (this.wireFrom && !this.sim.machine(this.wireFrom)) this.dropWireEnd(); // taken down meanwhile
+    const from = this.wireFrom ? this.sim.machine(this.wireFrom) : undefined;
+    this.overlays.hideGhost();
+    const far = !!m && !this.inReach(m.roofId, m.x, m.z, m.size);
+    const have = this.sim.inventory.available('wire');
+    const left = `${have} Wire${have === 1 ? '' : 's'} at hand`;
+    let ok = false;
+    let line: string;
+    if (!from) {
+      this.overlays.hideRadius();
+      ok = !!m && !far;
+      line = !m ? 'Aim at a panel, a battery, a relay or a machine to start a wire from it' : far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to start a wire here · ${left}</span>`;
+    } else {
+      this.overlays.showOutline(this.wireReach(from), 'info');
+      const was = m ? this.sim.wires.between(from.id, m.id) : undefined;
+      const why = m && m.id !== from.id && !was ? this.sim.wires.problem(from, m) : undefined;
+      ok = !!m && !far && !why;
+      if (!m) line = `Now aim at a second thing to wire the ${machineName(from).toLowerCase()} to · ${this.hudKey('cancel')} lets go`;
+      else if (m.id === from.id) line = `<span class="ok">${this.press('E')} to let go of this end</span>`;
+      else if (far) line = `<span class="bad">${TOO_FAR}</span>`;
+      else if (was) line = `<span class="ok">${this.press('E')} to take this wire down</span>`;
+      else if (why) line = `<span class="bad">${why}</span>`;
+      else line = `<span class="ok">${this.press('E')} to wire it to the ${machineName(from).toLowerCase()} · ${left}</span>`;
+      let to: [number, number, number];
+      if (m && m.id !== from.id) to = this.powerLines.anchor(m, this.powerLines.anchor(from));
+      else {
+        const [wx, wy, wz] = this.sim.grid.tileWorld(t);
+        to = [wx - (t.x + 0.5) + p.fx, wy + SLAB_TOP + 0.4, wz - (t.z + 0.5) + p.fz];
+      }
+      this.powerLines.showPreview(from, to, ok);
+    }
+    if (m) this.overlays.showFrame(m.roofId, m.x, m.z, m.size, ok ? 'ok' : 'bad');
+    else this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'hover');
+    this.hud.showTip(x, y, `<b>➰ ${m ? machineName(m) : 'Wire'}</b>${line}`);
+  }
+
+  /** The wire tool's press: the first end, then the second (a wire between them, or the one already there comes down). */
+  private wireAt(p: Pick, x: number, y: number): ActResult {
+    const m = this.wireEndAt(p);
+    const from = this.wireFrom ? this.sim.machine(this.wireFrom) : undefined;
+    if (!m) {
+      this.hud.showFail(from ? 'Aim at a second thing that makes, stores or uses power' : 'Aim at something that makes, stores or uses power', x, y);
+      return 'none';
+    }
+    if (!this.inReach(m.roofId, m.x, m.z, m.size)) {
+      this.hud.showFail(TOO_FAR, x, y);
+      return 'none';
+    }
+    if (!from) {
+      this.wireFrom = m.id;
+      this.sfx.click();
+      this.buildKey = '';
+      return 'select';
+    }
+    if (from.id === m.id) {
+      this.dropWireEnd();
+      return 'none';
+    }
+    const r = this.sim.wires.connect(from, m);
+    if ('problem' in r) {
+      this.hud.showFail(r.problem, x, y);
+      return 'none';
+    }
+    this.dropWireEnd();
+    if (r.done === 'removed') this.hud.toast('Wire taken down<small>The Wire is back in your backpack.</small>', '', 2.2);
+    this.sfx.click();
+    return 'select'; // a quick reach, not the long build: the next wire can be picked at once
+  }
+
   /** E23.4.2.2: the pipe tool's ghost and tip: one tile at a time; the tool stays in hand to lay the next. */
   private previewPipe(p: Pick, x: number, y: number) {
     const t = p.tile!;
@@ -4382,30 +4659,37 @@ export class Game {
     return this.sim.water.pipes.lay(p.roofId, t.x, t.z) ? 'build' : 'none';
   }
 
-  /** A footpath or road in hand: the square it would pave, and why not where it can't. */
-  private previewLaid(p: Pick, x: number, y: number, kind: LaidKind) {
+  /** Ground or a road in hand: the square it would cover, and why not where it can't. */
+  private previewLaid(p: Pick, x: number, y: number, tool: LaidTool) {
     const t = p.tile!;
+    const what = laidOf(tool);
     this.overlays.hideRadius();
-    const why = this.laidProblem(kind, p.roofId, t.x, t.z);
-    this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
+    const why = this.laidProblem(what, p.roofId, t.x, t.z);
+    // #916: ground in hand shows the joined-up surface it would make, not a green square
+    const style = this.laidStyleInHand(tool);
+    if (style) this.overlays.showPath(why ? [] : [t], why ? [t] : [], style);
+    else this.overlays.showGhost(p.roofId, t.x, t.z, 1, !why, 0.08);
     const how = `${this.press('E')} to lay · hold and move to lay a run${this.fillOn ? ' (Fill is on: a whole patch)' : ''}`;
-    this.hud.showTip(x, y, `<b>${LAID_NAME[kind]}</b>${kind === 'footpath' ? 'Paving stones to walk on.' : kind === 'road' ? 'A smooth road across open ground.' : 'Lawn over paving and bare ground.'} <small>Free</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
+    const price = buildItem(this.sim, tool)?.cost.map((c) => c.name).join(', ');
+    this.hud.showTip(x, y, `<b>${laidName(what)}</b>${LAID_TIP[laidKindOf(what)]} <small>${price ? `Costs ${price}` : 'Free'}</small><br>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${how}</span>`}`);
   }
 
-  /** Why a footpath or road square can't go here: the ground's rules, a chosen plot, then bloombot's reach. */
-  private laidProblem(kind: LaidKind, roofId: string, x: number, z: number): string | undefined {
-    return this.sim.paths.layProblem(kind, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
+  /** Why a square of ground (or road) can't go here: the ground's rules, a chosen plot, then bloombot's reach. */
+  private laidProblem(what: string, roofId: string, x: number, z: number): string | undefined {
+    return this.sim.paths.layProblem(what, roofId, x, z) ?? (this.cozy.plotUnder(roofId, x, z, 1) ? PLOT_IN_WAY : undefined) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
   }
 
-  /** Lays one footpath or road square (free); it stays in hand for the next. */
-  private layPathAt(p: Pick, x: number, y: number, kind: LaidKind): ActResult {
+  /** Lays one square of ground or road; it stays in hand for the next. */
+  private layPathAt(p: Pick, x: number, y: number, tool: LaidTool): ActResult {
     const t = p.tile!;
-    const why = this.laidProblem(kind, p.roofId, t.x, t.z);
+    const what = laidOf(tool);
+    const why = this.laidProblem(what, p.roofId, t.x, t.z);
     if (why) {
       this.hud.showFail(why, x, y);
       return 'none';
     }
-    if (!this.sim.paths.lay(kind, p.roofId, t.x, t.z)) return 'none';
+    if (!this.sim.paths.lay(what, p.roofId, t.x, t.z)) return 'none';
+    this.placedNew(tool);
     this.markLaid(t.x, t.z);
     this.sfx.build();
     this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.1), 6, { up: 1.0, size: 0.035, life: 0.6 });
@@ -4430,7 +4714,17 @@ export class Game {
    * A run being dragged out: the input that holds it (a key, `Mouse0`, or a pad button), what was in hand, the
    * square it began on, the one it reaches now and the squares between (core/BuildShape).
    */
-  private drag?: { input: string | number; tool: Tool; roofId: string; from: Cell; to: Cell; cells: Cell[]; key: string };
+  private drag?: {
+    input: string | number;
+    tool: Tool;
+    roofId: string;
+    from: Cell;
+    to: Cell;
+    cells: Cell[];
+    key: string;
+    /** #920: a drag along the edges of squares (edging in hand, or Remove begun on edging): corner to corner */
+    edges?: { from: Corner; to: Corner; list: Edge[] };
+  };
 
   /** F / d-pad down in build mode: a drag fills the whole patch, or goes back to laying a run. */
   private toggleFill() {
@@ -4444,13 +4738,9 @@ export class Game {
     if (this.fillOn && this.sim.salvage.see('tip:fill')) this.hud.toast('Fill is on: hold {pulse} and move to cover a whole patch<small>Press {fillMode} again to go back to laying a run.</small>', 'gold', 4.5);
   }
 
-  /** Can what is in hand be laid by dragging? A pipe, a footpath or road, a one-square decoration, or Remove. */
+  /** Can what is in hand be laid by dragging? (app/BuildDrag: never a piece of the house's furniture) */
   private dragTool(tool: Tool): boolean {
-    if (tool === 'pipe' || tool === 'remove' || laidTool(tool)) return true;
-    const dk = decorType(tool);
-    if (!dk || LIGHT[dk]?.line) return false;
-    const [w, d] = decorSize(dk, this.buildRot);
-    return w === 1 && d === 1;
+    return dragsAsRun(tool, this.buildRot);
   }
 
   /**
@@ -4461,6 +4751,10 @@ export class Game {
     if (!this.buildView()) return false;
     const a = this.resolveKey(`Mouse${button}`);
     if (a !== 'pulse' && a !== 'place') {
+      if (this.wireFrom) {
+        this.dropWireEnd(); // any other button lets go of a wire's first end
+        return true;
+      }
       if (!this.drag) return false;
       this.cancelDrag();
       return true;
@@ -4481,12 +4775,20 @@ export class Game {
     if (!this.buildView() || this.paused || this.hud.modalOpen) return false;
     const tool = this.hud.currentTool;
     if (!this.dragTool(tool)) return false;
+    if (this.aimsAtWall(tool)) return false; // #854: a wall piece never drags into a run (nor Remove aimed at one)
     const p = this.buildAim().p;
     if (!p?.tile || this.sim.grid.roof(p.roofId)?.preview) return false;
-    // a decoration in hand, aimed at one already placed: that press picks it up
+    // a decoration in hand, aimed at one already placed or at a piece of the house's furniture: that press picks it up
+    // (or says the piece is built in), never the start of a run
     if (decorType(tool) && this.cozy.decorOf(p.tile.occupantId)) return false;
+    if (decorType(tool) && this.sim.house.isInside(p.roofId) && this.sim.house.furnitureAt(p.tile.x, p.tile.z)) return false;
     const at = { x: p.tile.x, z: p.tile.z };
     this.drag = { input, tool, roofId: p.roofId, from: at, to: at, cells: [at], key: '' };
+    // #920: edging runs from grid corner to grid corner; so does Remove begun on a piece of edging
+    if (edgingTool(tool) || (tool === 'remove' && this.edgeToLift(p))) {
+      const c = cornerNear(p.fx, p.fz);
+      this.drag.edges = { from: c, to: c, list: [] };
+    }
     this.buildKey = '';
     return true;
   }
@@ -4496,6 +4798,7 @@ export class Game {
     if (!this.drag) return;
     this.drag = undefined;
     this.overlays.hideDrag();
+    this.edgingVis.hidePreview();
     this.buildKey = '';
   }
 
@@ -4505,10 +4808,12 @@ export class Game {
     if (!d || d.input !== input) return;
     this.drag = undefined;
     this.overlays.hideDrag();
+    this.edgingVis.hidePreview();
     this.buildKey = '';
     if (d.tool !== this.hud.currentTool || !this.buildView()) return;
+    if (d.edges) return d.edges.list.length ? this.commitEdgeDrag(d.tool, d.roofId, d.edges.list) : this.botAct();
     if (d.cells.length <= 1) return this.botAct();
-    this.commitDrag(d.tool, d.roofId, d.cells);
+    this.commitDrag(d.tool, d.roofId, d.cells, this.fillOn ? 'fill' : 'line');
   }
 
   /**
@@ -4531,6 +4836,7 @@ export class Game {
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endDrag(button);
       if (!this.drag) return false;
     }
+    if (d.edges) return this.updateEdgeDrag(d.tool, d.roofId, d.edges);
     const { p, x, y } = this.buildAim();
     if (p?.tile && p.roofId === d.roofId) d.to = { x: p.tile.x, z: p.tile.z };
     const b = this.bot!;
@@ -4549,12 +4855,18 @@ export class Game {
     const bad: TileData[] = [];
     let why: string | undefined;
     let budget = this.dragBudget(d.tool);
+    // #925: laid ground is planned over the whole run as letting go lays it (a swap's refund pays toward it), so the
+    // preview and what goes down agree: each square's other rules first, then the cost square by square
+    const laid = laidTool(d.tool) ? laidOf(d.tool) : undefined;
+    const costed = laid !== undefined && !!this.sim.groundCost.ofStyle(laid);
+    const fine: TileData[] = [];
     for (const c of d.cells) {
       const t = this.sim.grid.get(d.roofId, c.x, c.z);
       if (!t) continue;
-      const r = this.dragCheck(d.tool, d.roofId, c.x, c.z);
+      const r = costed ? this.sim.groundCost.withoutCost(() => this.dragCheck(d.tool, d.roofId, c.x, c.z)) : this.dragCheck(d.tool, d.roofId, c.x, c.z);
       if (r === 'skip') continue;
-      if (r === undefined && budget > 0) {
+      if (r === undefined && costed) fine.push(t);
+      else if (r === undefined && budget > 0) {
         budget--;
         ok.push(t);
       } else {
@@ -4562,33 +4874,60 @@ export class Game {
         why ??= r ?? this.dragShort(d.tool);
       }
     }
+    const plan = costed ? this.sim.groundCost.planDrag(laid!, fine) : undefined;
+    if (plan)
+      fine.forEach((t, i) => {
+        if (plan.ok[i]) ok.push(t);
+        else {
+          bad.push(t);
+          why ??= this.dragShort(d.tool);
+        }
+      });
     const removing = d.tool === 'remove';
     // lifting shows in red (as Remove's single hologram does); laying shows what goes down in green, the rest red
-    this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
-    this.overlays.hideGhost();
+    // (#916: ground in hand shows the joined-up surface it would make instead)
+    const style = laidTool(d.tool) ? this.laidStyleInHand(d.tool) : undefined;
+    if (style) this.overlays.showPath(ok, bad, style);
+    else {
+      this.overlays.showDrag(removing ? [] : ok, removing ? ok : bad);
+      this.overlays.hideGhost();
+    }
     this.overlays.hideFrame();
     this.overlays.hideRadius();
     const n = ok.length;
     const what = removing ? 'to lift' : 'to lay';
     const count = `${n} square${n === 1 ? '' : 's'} ${what}`;
     const rest = !removing && bad.length ? `<br><span class="bad">${bad.length} can’t go: ${why}</span>` : '';
-    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    // #925: what the squares that go down cost before letting go, and how many of them it runs to when short
+    const cost = !removing && plan?.text ? ` <small>${plan.text}</small>` : '';
+    this.hud.showTip(x, y, `<b>${this.dragName(d.tool)}</b>${count}${cost}${rest}<br><span class="ok">Let go to ${removing ? 'lift them' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
     return true;
+  }
+
+  /** #916: the surface the ground in hand would make (undefined: a road, or a style the renderer doesn't draw yet). */
+  private laidStyleInHand(tool: LaidTool): SurfaceStyle | undefined {
+    const what = laidOf(tool);
+    if (what === 'road' || !isGroundStyle(what)) return undefined;
+    return laidSurface({ laid: groundStyle(what).type, laidStyle: what } as TileData);
   }
 
   /** What a drag is laying, for its tip. */
   private dragName(tool: Tool): string {
     const dk = decorType(tool);
-    return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? LAID_NAME[tool] : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
+    return tool === 'remove' ? '🧹 Remove' : tool === 'pipe' ? 'Pipe' : laidTool(tool) ? laidName(laidOf(tool)) : (DECOR_OPTION[dk ?? '']?.name ?? 'Decoration');
   }
 
-  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free. */
+  /** How many squares of this the pack (and the store in reach) can pay for: pipes are made; the rest are free (#925: laid ground is planned square by square: GroundCost.planDrag). */
   private dragBudget(tool: Tool): number {
     return tool === 'pipe' ? this.sim.inventory.available('pipe') : Infinity;
   }
 
   /** What to say for the squares a drag can't pay for. */
   private dragShort(tool: Tool): string {
+    if (laidTool(tool)) {
+      const c = this.sim.groundCost.ofStyle(laidOf(tool)); // #925: laid ground costs its material
+      if (c) return `not enough ${MATERIALS[c.item].name}`;
+    }
     return tool === 'pipe' ? 'not enough Pipes (the workbench makes them)' : 'it doesn’t fit';
   }
 
@@ -4603,7 +4942,7 @@ export class Game {
       const has = !!this.cozy.decorOf(t.occupantId) || (roofId === GROUND && !t.occupantId && (this.sim.water.pipes.has(x, z) || !!t.laid));
       return !has ? 'skip' : this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR;
     }
-    if (laidTool(tool)) return t.laid === tool ? 'skip' : this.laidProblem(tool, roofId, x, z);
+    if (laidTool(tool)) return roofId === GROUND && this.sim.paths.laidAt(x, z) === laidOf(tool) ? 'skip' : this.laidProblem(laidOf(tool), roofId, x, z);
     if (tool === 'pipe') {
       if (roofId === GROUND && this.sim.water.pipes.has(x, z)) return 'skip';
       return this.sim.water.pipes.layProblem(roofId, x, z) ?? (this.inReach(roofId, x, z, 1) ? undefined : TOO_FAR);
@@ -4617,13 +4956,14 @@ export class Game {
    * gesture, and a note only if some squares were left out. Remove lifts decorations, pipes and paving, the top
    * thing on each square; a machine is only ever taken down by a single press on it.
    */
-  private commitDrag(tool: Tool, roofId: string, cells: Cell[]) {
+  private commitDrag(tool: Tool, roofId: string, cells: Cell[], shape: DragShape) {
+    const dirs = rowDirs(shape, cells); // which way each square's rows run (#918's tilled soil)
     const dk = decorType(tool);
     let done = 0;
     let left = 0;
     let why: string | undefined;
     const puffs: TileData[] = [];
-    for (const c of cells) {
+    for (const [i, c] of cells.entries()) {
       const t = this.sim.grid.get(roofId, c.x, c.z);
       if (!t) continue;
       const r = this.dragCheck(tool, roofId, c.x, c.z);
@@ -4641,12 +4981,18 @@ export class Game {
             if (ok) this.markLaid(c.x, c.z);
           }
         } else if (laidTool(tool)) {
-          ok = this.sim.paths.lay(tool, roofId, c.x, c.z);
-          if (ok) this.markLaid(c.x, c.z);
+          ok = this.sim.paths.lay(laidOf(tool), roofId, c.x, c.z, dirs[i]);
+          if (ok) {
+            this.markLaid(c.x, c.z);
+            this.placedNew(tool);
+          }
         } else if (tool === 'pipe') ok = this.sim.water.pipes.lay(roofId, c.x, c.z);
         else if (dk) {
           ok = !this.cozy.placeDecor(dk, this.buildRot, roofId, c.x, c.z);
-          if (ok) this.markDecor(roofId, c.x, c.z);
+          if (ok) {
+            this.markDecor(roofId, c.x, c.z);
+            this.placedNew(tool);
+          }
         }
       }
       if (ok) {
@@ -4661,7 +5007,7 @@ export class Game {
     this.botPreviewKey = '';
     const removing = tool === 'remove';
     if (!done) {
-      if (left) this.hud.showFail(why ?? 'It doesn’t fit here');
+      if (left) this.hud.showFail(why ?? 'Not enough room here');
       return;
     }
     for (const t of puffs) this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.15), removing ? 4 : 5, { up: removing ? 1.0 : 1.3, size: 0.035, life: 0.6 });
@@ -4674,35 +5020,276 @@ export class Game {
     if (left) this.hud.toast(`${done} of ${done + left} squares ${removing ? 'lifted' : 'laid'}<small>The rest were left: ${why}.</small>`, '', 3.2);
   }
 
+  // ───────────── #920: edging along the edges of squares ─────────────
+
+  /** The edge a press aims at: the side of the square nearest the aim (from a pad with no cursor, Bloombot's side). */
+  private edgeAim(p: Pick): Edge {
+    const b = this.bot;
+    return edgeNear(p.fx, p.fz, b && b.pose.roofId === p.roofId ? { x: b.pose.x, z: b.pose.z } : undefined);
+  }
+
+  /** Is either square beside an edge within Bloombot's reach? */
+  private edgeInReach(roofId: string, e: Edge): boolean {
+    return edgeCells(e).some((c) => this.inReach(roofId, c.x, c.z, 1));
+  }
+
+  /** Why edging can't go on an edge ('skip': it's already that high), from the ground's rules then Bloombot's reach. */
+  private edgingProblem(et: { mat: EdgingMaterial; h: EdgingHeight }, roofId: string, e: Edge): EdgeCheck {
+    return this.sim.edging.layProblem(et.mat, et.h, roofId, e) ?? (this.edgeInReach(roofId, e) ? undefined : TOO_FAR);
+  }
+
+  /** "🧱 1 Clay for 4 edges · 7 on hand" (what a piece of edging costs, as #925's laid ground says it). */
+  private edgingCostWords(et: { mat: EdgingMaterial; h: EdgingHeight }): string {
+    const c = EDGING_COST[et.mat];
+    return `${MATERIALS[c.item].icon} ${edgingRate(et.mat, et.h)} · ${this.sim.groundCost.available(c)} on hand`;
+  }
+
+  /** What laying `et` on an edge costs now (nothing when it's already paid for, or it can't go there). */
+  private edgingCost(et: { mat: EdgingMaterial; h: EdgingHeight }, e: Edge) {
+    const was = this.sim.edging.get(e);
+    const to = Edging.next(was, et.mat, et.h);
+    return to ? this.sim.edging.costOf(et.mat, to - (was?.h ?? 0)) : {};
+  }
+
+  /** Edging in hand: the edge it would go on, as it would stand, and why not where it can't. */
+  private previewEdging(p: Pick, x: number, y: number, et: { mat: EdgingMaterial; h: EdgingHeight }) {
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.overlays.hideRadius();
+    const e = this.edgeAim(p);
+    const why = this.edgingProblem(et, p.roofId, e);
+    const was = this.sim.edging.get(e);
+    const to = (Edging.next(was, et.mat, et.h) ?? Math.max(was?.h ?? 0, et.h)) as EdgingHeight;
+    this.edgingVis.showPreview([{ edge: e, piece: { mat: et.mat, h: to }, ok: !why }]);
+    const raise = !why && !!was;
+    const n = Object.values(this.edgingCost(et, e))[0];
+    const pay = !why && n ? ` (uses ${n} ${this.sim.edging.itemName(et.mat)})` : '';
+    const bad = why === 'skip' ? `Already ${edgingHigh(et.mat, was!.h)} here` : why;
+    const how = `${this.press('E')} to ${raise ? 'raise it' : 'lay'}${pay} · hold and move to lay a run${this.fillOn ? ' (Fill is on: a closed bed)' : ''}`;
+    this.hud.showTip(x, y, `<b>${edgingTitle(et.mat, et.h)}</b>${et.h === 2 ? 'Too high for Bloombot to step over.' : 'Low enough for Bloombot to step over.'} <small>${this.edgingCostWords(et)}</small><br>${bad ? `<span class="bad">${bad}</span>` : `<span class="ok">${how}</span>`}`);
+  }
+
+  /** Lays edging on the edge aimed at (or raises low edging, with the two-high tool); it stays in hand for the next. */
+  private layEdgingAt(p: Pick, x: number, y: number, et: { mat: EdgingMaterial; h: EdgingHeight }): ActResult {
+    const e = this.edgeAim(p);
+    const why = this.edgingProblem(et, p.roofId, e);
+    if (why) {
+      this.hud.showFail(why === 'skip' ? `Already ${edgingHigh(et.mat, this.sim.edging.get(e)!.h)} here` : why, x, y);
+      return 'none';
+    }
+    if (!this.sim.inventory.canPay(this.edgingCost(et, e))) {
+      this.hud.showFail(`You need ${this.sim.edging.itemName(et.mat)} for ${EDGING_WORD[et.mat]} edging`, x, y);
+      return 'none';
+    }
+    if (!this.sim.edging.lay(et.mat, et.h, p.roofId, e)) return 'none';
+    this.edgingPuff([e]);
+    this.sfx.build();
+    this.buildKey = '';
+    return 'select';
+  }
+
+  /** A few puffs of dust along edging just laid or picked up. */
+  private edgingPuff(edges: readonly Edge[], lifting = false) {
+    const l = this.sim.grid.layer(GROUND)!;
+    for (const e of edges.slice(0, DRAG_PUFFS)) {
+      const [mx, mz] = e.dir === 'h' ? [e.x + 0.5, e.z] : [e.x, e.z + 0.5];
+      this.vfx.burst(new pc.Vec3(l.origin[0] + mx, l.origin[1] + l.height + SLAB_TOP + 0.15, l.origin[2] + mz), lifting ? 4 : 5, { up: lifting ? 1.0 : 1.3, size: 0.035, life: 0.6 });
+    }
+  }
+
+  /**
+   * Remove aimed at edging: the edge it is nearest, when that's close (a quarter of a square), or, on a square with
+   * nothing else to take away, the edging on its side nearest the aim (Bloombot's side, from a pad).
+   */
+  private edgeToLift(p: Pick): Edge | undefined {
+    if (p.roofId !== GROUND || !this.sim.edging.count() || !p.tile) return undefined;
+    const e = this.edgeAim(p);
+    const d = e.dir === 'h' ? Math.abs(p.fz - e.z) : Math.abs(p.fx - e.x);
+    if (this.sim.edging.get(e) && d <= 0.25) return e;
+    const t = p.tile;
+    if (t.occupantId || this.sim.water.pipes.has(t.x, t.z) || this.sim.paths.styleAt(t.x, t.z) || this.wireAimed(p)) return undefined;
+    const b = this.bot;
+    const toward = b && b.pose.roofId === p.roofId ? { x: b.pose.x, z: b.pose.z } : { x: p.fx, z: p.fz };
+    let best: Edge | undefined;
+    let bestD = Infinity;
+    const sides: Edge[] = [
+      { dir: 'h', x: t.x, z: t.z },
+      { dir: 'h', x: t.x, z: t.z + 1 },
+      { dir: 'v', x: t.x, z: t.z },
+      { dir: 'v', x: t.x + 1, z: t.z },
+    ];
+    for (const q of sides) {
+      if (!this.sim.edging.get(q)) continue;
+      const [mx, mz] = q.dir === 'h' ? [q.x + 0.5, q.z] : [q.x, q.z + 0.5];
+      const dd = Math.hypot(mx - p.fx, mz - p.fz) + 0.01 * Math.hypot(mx - toward.x, mz - toward.z);
+      if (dd < bestD) [best, bestD] = [q, dd];
+    }
+    return best;
+  }
+
+  private previewLiftEdging(p: Pick, x: number, y: number, e: Edge) {
+    const was = this.sim.edging.get(e)!;
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.edgingVis.showPreview([{ edge: e, piece: was, ok: false }]);
+    const far = !this.edgeInReach(p.roofId, e);
+    const back = ` (its ${this.sim.edging.itemName(was.mat)} goes back into your pack)`;
+    this.hud.showTip(x, y, `<b>🧹 Pick up the ${EDGING_WORD[was.mat]} edging</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to pick up ${was.h === 2 ? 'the top row' : 'it'}${back} · hold and move to pick up a run`}`);
+  }
+
+  private liftEdgingAt(p: Pick, x: number, y: number, e: Edge): ActResult {
+    if (!this.edgeInReach(p.roofId, e)) {
+      this.hud.showFail(TOO_FAR, x, y);
+      return 'none';
+    }
+    if (!this.sim.edging.lift(e)) return 'none';
+    this.edgingPuff([e], true);
+    this.sfx.click();
+    this.buildKey = '';
+    return 'select';
+  }
+
+  /** One edge of a drag: undefined when it can be laid (or picked up), 'skip' when there's nothing to do, else why not. */
+  private edgeDragCheck(tool: Tool, roofId: string, e: Edge): EdgeCheck {
+    if (tool === 'remove') return !this.sim.edging.get(e) ? 'skip' : this.edgeInReach(roofId, e) ? undefined : TOO_FAR;
+    const et = edgingTool(tool);
+    return et ? this.edgingProblem(et, roofId, e) : 'skip';
+  }
+
+  /**
+   * Per frame while edging is dragged out along the grid lines: the edges it would lay (green) or pick up (red), and
+   * the ones it can't, as the edging would stand. False while the drag is still on its first corner (the single
+   * edge's preview shows then).
+   */
+  private updateEdgeDrag(tool: Tool, roofId: string, d: { from: Corner; to: Corner; list: Edge[] }): boolean {
+    const { p, x, y } = this.buildAim();
+    if (p && p.roofId === roofId) d.to = cornerNear(p.fx, p.fz);
+    d.list = dragEdges(this.fillOn ? 'fill' : 'line', d.from, d.to);
+    if (!d.list.length) {
+      this.edgingVis.hidePreview();
+      return false;
+    }
+    const removing = tool === 'remove';
+    const et = edgingTool(tool);
+    let budget = et ? this.sim.edging.affordable(et.mat) : Infinity;
+    const items: { edge: Edge; piece: { mat: EdgingMaterial; h: EdgingHeight }; ok: boolean }[] = [];
+    let n = 0;
+    let bad = 0;
+    let why: string | undefined;
+    for (const e of d.list) {
+      const r = this.edgeDragCheck(tool, roofId, e);
+      if (r === 'skip') continue;
+      const was = this.sim.edging.get(e);
+      const piece = removing ? was! : { mat: et!.mat, h: (Edging.next(was, et!.mat, et!.h) ?? et!.h) as EdgingHeight };
+      const adds = removing ? 0 : piece.h - (was?.h ?? 0);
+      if (r === undefined && budget >= adds) {
+        budget -= adds;
+        n++;
+        items.push({ edge: e, piece, ok: !removing });
+      } else {
+        bad++;
+        why ??= r ?? `not enough ${et ? this.sim.edging.itemName(et.mat) : ''}`.trim();
+        if (!removing) items.push({ edge: e, piece, ok: false });
+      }
+    }
+    this.edgingVis.showPreview(items);
+    this.overlays.hideGhost();
+    this.overlays.hideFrame();
+    this.overlays.hideRadius();
+    this.overlays.hideDrag();
+    const name = removing ? '🧹 Pick up edging' : edgingTitle(et!.mat, et!.h);
+    const count = `${n} edge${n === 1 ? '' : 's'} ${removing ? 'to pick up' : 'to lay'}`;
+    const rest = bad ? `<br><span class="bad">${bad} can’t go: ${why}</span>` : '';
+    this.hud.showTip(x, y, `<b>${name}</b>${count}${rest}<br><span class="ok">Let go to ${removing ? 'pick them up' : 'lay them'} · ${this.hudKey('cancel')} to stop</span>`);
+    return true;
+  }
+
+  /** Lays (or picks up) every edge of a drag that can be: one sound, a few puffs, a note only if some were left. */
+  private commitEdgeDrag(tool: Tool, roofId: string, edges: readonly Edge[]) {
+    const removing = tool === 'remove';
+    const et = edgingTool(tool);
+    // Bloombot's reach first (the sim's own rules are checked as the whole drag goes down at once)
+    let left = 0;
+    let why: string | undefined;
+    const reach: Edge[] = [];
+    const seen = new Set<string>();
+    for (const e of edges) {
+      if (seen.has(edgeKey(e))) continue;
+      seen.add(edgeKey(e));
+      if (removing && !this.sim.edging.get(e)) continue;
+      if (this.edgeInReach(roofId, e)) reach.push(e);
+      else if (removing || this.sim.edging.layProblem(et!.mat, et!.h, roofId, e) !== 'skip') {
+        left++;
+        why ??= TOO_FAR;
+      }
+    }
+    let puffs: Edge[] = [];
+    if (removing) puffs = this.sim.edging.liftMany(reach);
+    else if (et) {
+      const r = this.sim.edging.layMany(et.mat, et.h, roofId, reach);
+      puffs = r.done;
+      left += r.left;
+      why ??= r.why;
+    }
+    const done = puffs.length;
+    this.buildKey = '';
+    this.botPreviewKey = '';
+    if (!done) {
+      if (left) this.hud.showFail(why ?? 'Not enough room here');
+      return;
+    }
+    this.edgingPuff(puffs, removing);
+    if (removing) this.sfx.click();
+    else this.sfx.build();
+    const b = this.bot;
+    const last = edges[edges.length - 1];
+    if (b && roofId === b.pose.roofId && !b.walking) b.faceToward(last.x + 0.5, last.z + 0.5);
+    this.botAnim('select'); // a light gesture, so the next run can begin straight away
+    if (left) this.hud.toast(`${done} of ${done + left} edges ${removing ? 'picked up' : 'laid'}<small>The rest were left. ${why}.</small>`, '', 3.2);
+  }
+
   private previewRemove(p: Pick, x: number, y: number) {
     const t = p.tile!;
     const d = this.cozy.decorOf(t.occupantId);
     this.overlays.hideRadius();
+    const lift = this.edgeToLift(p);
+    if (lift) return this.previewLiftEdging(p, x, y, lift);
     if (!d && p.roofId === GROUND && !t.occupantId && this.sim.water.pipes.has(t.x, t.z)) {
       // E23.4.2.2: a pipe tile lifts back into the pack (its Pipe)
       this.overlays.showGhost(p.roofId, t.x, t.z, 1, false, 0.12);
-      this.hud.showTip(x, y, `<b>🧹 Lift the pipe</b>${this.press('E')} to lift it (its Pipe goes back into your pack)`);
+      this.hud.showTip(x, y, `<b>🧹 Lift the pipe</b>${this.press('E')} to lift the pipe (it goes back into your pack)`);
+      return;
+    }
+    const wire = !d && !t.occupantId ? this.wireAimed(p) : undefined;
+    if (wire) {
+      // a wire placed by hand: it shows red between its ends
+      const [a, b] = [this.sim.machine(wire[0])!, this.sim.machine(wire[1])!];
+      this.overlays.hideGhost();
+      this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'bad');
+      this.powerLines.showPreview(a, this.powerLines.anchor(b), false);
+      const far = !this.inReach(p.roofId, t.x, t.z, 1);
+      this.hud.showTip(x, y, `<b>🧹 Take the wire down</b>${machineName(a)} to ${machineName(b)}<br>${far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to take down the wire (it goes back into your pack)</span>`}`);
       return;
     }
     const laid = !d && p.roofId === GROUND && !t.occupantId ? t.laid : undefined;
     if (laid) {
-      // a footpath or road square lifts, and the ground under it comes back
+      // a laid square (ground or a road) lifts, and the ground under it comes back
       this.overlays.showGhost(p.roofId, t.x, t.z, 1, false, 0.08);
       const far = !this.inReach(p.roofId, t.x, t.z, 1);
-      this.hud.showTip(x, y, `<b>🧹 Lift the ${LAID_NAME[laid].toLowerCase()}</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to lift it · hold and move to lift a run`}`);
+      this.hud.showTip(x, y, `<b>🧹 Lift the ${laidName(this.sim.paths.laidAt(t.x, t.z) ?? 'road').toLowerCase()}</b>${far ? `<span class="bad">${TOO_FAR}</span>` : `${this.press('E')} to lift it · hold and move to lift a run`}`);
       return;
     }
     if (!d) {
       this.overlays.hideGhost();
       this.overlays.showFrame(p.roofId, t.x, t.z, 1, 'hover');
-      this.hud.showTip(x, y, '<b>🧹 Remove</b>Aim at a decoration to remove it or pick it up');
+      this.hud.showTip(x, y, '<b>🧹 Remove</b>Aim at a decoration to remove or pick up a piece');
       return;
     }
     const o = DECOR_OPTION[d.kind];
     const far = !this.inReach(p.roofId, t.x, t.z, 1);
     // the decoration aimed at lights up red (#849: its whole footprint): removing it is free and instant
     this.overlays.showGhost(p.roofId, d.x, d.z, decorSize(d.kind, d.rot), false, 0.4, this.bot ? { kind: 'decor', decor: d.kind, rot: d.rot } : undefined);
-    const how = far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to remove${this.bot ? ` · ${this.press('Q')} to pick it up and move it` : ''}</span>`;
+    const how = far ? `<span class="bad">${TOO_FAR}</span>` : `<span class="ok">${this.press('E')} to remove${this.bot ? ` · ${this.press('Q')} to pick up and move` : ''}</span>`;
     this.hud.showTip(x, y, `<b>${o?.icon ?? ''} ${o?.name ?? d.kind}</b>${how}`);
   }
 
@@ -4737,6 +5324,7 @@ export class Game {
       this.hud.showFail(why, x, y);
       return 'none';
     }
+    this.placedNew(`decor:${kind}`);
     if (line) {
       this.sfx.build();
       this.vfx.burst(this.tileVec(t, SLAB_TOP + 1.0), 8, { up: 1.2, size: 0.04, life: 0.8 });
@@ -4748,6 +5336,91 @@ export class Game {
     this.vfx.burst(this.tileVec(t, SLAB_TOP + 0.2), 8, { up: 1.6, size: 0.04, life: 0.8 });
     this.buildKey = '';
     return 'select';
+  }
+
+  /** "the bed" to "The bed" */
+  private static cap(s: string): string {
+    return s[0].toUpperCase() + s.slice(1);
+  }
+
+  /** #875: the piece of the house's furniture right in front of Bloombot (not through a wall), if any. */
+  private pieceInFront() {
+    const b = this.bot;
+    const h = this.sim.house;
+    if (!b || !h.isInside(b.pose.roofId)) return undefined;
+    const f = b.front();
+    return h.connected(Math.floor(b.pose.x), Math.floor(b.pose.z), f.x, f.z) ? h.furnitureAt(f.x, f.z) : undefined;
+  }
+
+  /**
+   * #875: picks a piece of the house's furniture up to move it: it goes into Bloombot's hands as a hologram, turned as
+   * it stands, and stays where it is until it is put down somewhere new (Back leaves it where it was).
+   */
+  private pickUpFurniture(f: HouseFurniture) {
+    this.buildRot = f.rot;
+    this.selectTool(`furniture:${f.id}`);
+    this.bot?.visuals.play('interact');
+    this.hud.toast(`${Game.cap(f.name)} in hand<small>Aim at the new spot and press ${this.hudKey('pulse')}. ${this.hudKey('rotate')} turns the piece, and ${this.hudKey('cancel')} leaves everything as it was.</small>`, '', 3.2);
+  }
+
+  /** #875: where a piece in hand would stand, aimed at a square: about its middle (its north-west square). */
+  private pieceAnchor(id: HouseFurniture['id'], t: { x: number; z: number }): HouseFurniture | undefined {
+    const f = this.sim.house.furniture().find((p) => p.id === id);
+    if (!f) return undefined;
+    const at = furnitureAt(f, 0, 0, this.buildRot);
+    return furnitureAt(f, t.x - Math.floor((at.w - 1) / 2), t.z - Math.floor((at.d - 1) / 2), this.buildRot);
+  }
+
+  /** #875: why the piece in hand can't go there: the house's rules, Bloombot's reach and Bloombot's own square. */
+  private furnitureProblem(roofId: string, to: HouseFurniture): string | undefined {
+    const h = this.sim.house;
+    if (!h.isInside(roofId)) return 'Furniture stays in the house';
+    const b = this.bot?.pose;
+    const why = h.placeProblem(to.id, to.x, to.z, to.rot, b && h.isInside(b.roofId) ? { x: b.x, z: b.z } : undefined);
+    if (why) return why;
+    // #855: never in front of a piece hung on the wall there
+    const hung = this.cozy.wallPieceBehind(to);
+    if (hung) return `The ${(DECOR_OPTION[hung.kind]?.name ?? 'piece').toLowerCase()} on the wall is in the way: take it down first`;
+    return this.inReach(roofId, to.x, to.z, to.w, to.d) ? undefined : TOO_FAR;
+  }
+
+  /** #875: the hologram of the piece in hand where it would go, green where it can, red (and why) where it can't. */
+  private previewFurniture(p: Pick, x: number, y: number, id: HouseFurniture['id']) {
+    const to = this.pieceAnchor(id, p.tile!);
+    if (!to) return this.overlays.hideGhost();
+    const why = this.furnitureProblem(p.roofId, to);
+    this.overlays.hideRadius();
+    this.overlays.showGhost(p.roofId, to.x, to.z, [to.w, to.d], !why, 1, this.bot ? { kind: 'furniture', piece: to } : undefined);
+    this.hud.showTip(x, y, `<b>${Game.cap(to.name)}</b>${why ? `<span class="bad">${why}</span>` : `<span class="ok">${this.press('E')} to put it here · ${this.turnHint()}</span>`}`);
+  }
+
+  /** #875: a piece of the house's furniture aimed at with a decoration in hand: it can be picked up to move (or is built in). */
+  private previewPiece(p: Pick, x: number, y: number, f: HouseFurniture) {
+    this.overlays.hideGhost();
+    this.overlays.hideRadius();
+    this.overlays.showFrame(p.roofId, f.x, f.z, [f.w, f.d], this.sim.house.movable(f) ? 'info' : 'bad');
+    this.hud.showTip(x, y, `<b>${Game.cap(f.name)}</b>${this.sim.house.movable(f) ? `<span class="ok">${this.press('E')} to pick up and move</span>` : `<span class="bad">${this.sim.house.placeProblem(f.id, f.x, f.z, f.rot)}</span>`}`);
+  }
+
+  /** #875: puts the piece in hand down where it is aimed: it moves there, and Bloombot's hands are free again. */
+  private placeFurnitureAt(p: Pick, x: number, y: number, id: HouseFurniture['id']): ActResult {
+    const to = this.pieceAnchor(id, p.tile!);
+    if (!to) {
+      this.selectTool('pulse');
+      return 'none';
+    }
+    const b = this.bot?.pose;
+    const h = this.sim.house;
+    const why = this.furnitureProblem(p.roofId, to) ?? h.move(id, to.x, to.z, to.rot, b && h.isInside(b.roofId) ? { x: b.x, z: b.z } : undefined);
+    if (why) {
+      this.hud.showFail(why, x, y);
+      return 'none';
+    }
+    this.sfx.build();
+    this.vfx.burst(this.tileVec(p.tile!, SLAB_TOP + 0.3), 8, { up: 1.2, size: 0.04, life: 0.7 });
+    this.selectTool('pulse');
+    this.buildKey = '';
+    return 'build';
   }
 
   /** Removes the decoration on a tile (free, instant); with `pickUp` it goes into bloombot's hands, turned as it was. */
@@ -4762,6 +5435,22 @@ export class Game {
       }
       return this.sim.water.pipes.lift(t.x, t.z) ? 'build' : 'none';
     }
+    // a wire placed by hand, aimed at between its two ends, comes down (its Wire back into the pack)
+    const wire = !d && !pickUp && !t.occupantId ? this.wireAimed(p) : undefined;
+    if (wire) {
+      if (!this.inReach(p.roofId, t.x, t.z, 1)) {
+        this.hud.showFail(TOO_FAR, x, y);
+        return 'none';
+      }
+      this.sim.wires.remove(wire);
+      this.hud.toast('Wire taken down<small>The Wire is back in your backpack.</small>', '', 2.2);
+      this.sfx.click();
+      this.buildKey = '';
+      return 'select'; // a quick reach, not the long build
+    }
+    // #920: edging aimed at comes up a course at a time, its material back in the pack
+    const lift = !pickUp ? this.edgeToLift(p) : undefined;
+    if (lift) return this.liftEdgingAt(p, x, y, lift);
     // E21.3: the remove tool also takes down a machine, giving its whole recipe back
     const occ = !d && !pickUp ? this.sim.occupant(t) : undefined;
     // E23.3.5: a pole with lights on its lines: the lights come down first (the pole stays)
@@ -4815,9 +5504,328 @@ export class Game {
     if (pickUp && o) {
       this.buildRot = d.rot;
       this.selectTool(`decor:${d.kind}`);
-      this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim where it goes and press ${this.hudKey('pulse')}. ${this.hudKey('cancel')} puts it away.</small>`, '', 2.6);
+      this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim at a spot and press ${this.hudKey('pulse')}, or ${this.hudKey('cancel')} to put it away.</small>`, '', 2.6);
     } else this.sfx.click();
     this.buildKey = '';
+    return 'select';
+  }
+
+  // ───────────── #854: pieces hung on the house's walls ─────────────
+
+  /** #854: a wall piece in hand hangs at the high spot (the turn keys move it up and down; aiming at a wall sets it) */
+  private wallHigh = false;
+  /** #857: the photo a photo frame picked up off a wall still shows (it goes back up with it): its id and small copy */
+  private wallPhoto?: { id: string; data: string };
+
+  /** #854: the wall piece in hand, if any. */
+  private wallKind(tool: Tool = this.hud.currentTool): string | undefined {
+    const dk = decorType(tool);
+    return dk && isWallPiece(dk) ? dk : undefined;
+  }
+
+  /** #854: is a wall what the build view aims at now: a wall piece in hand, or Remove aimed at a piece on a wall? */
+  private aimsAtWall(tool: Tool = this.hud.currentTool): boolean {
+    if (!this.bot || !this.sim.house.isInside(this.bot.pose.roofId)) return false;
+    if (this.wallKind(tool)) return true;
+    return tool === 'remove' && !!this.wallAimedPiece();
+  }
+
+  /**
+   * #854: the spot on a wall aimed at, and where on screen to say so: the wall under the pointer with the mouse (or
+   * the wall by the square under it), else the wall Bloombot faces (or, once the pad's stick has moved the cursor,
+   * the wall by the cursor's square). Undefined outside the house.
+   */
+  private wallAim(): { slot?: WallSlot; x: number; y: number } | undefined {
+    const b = this.bot;
+    const h = this.sim.house;
+    if (!b || !h.isInside(b.pose.roofId)) return undefined;
+    const r = this.cozy.wallRoom();
+    const id = h.layerId;
+    const [ox, , oz] = HOUSE_INSIDE.origin;
+    const floor = this.houseInside.floorY();
+    const screen = (s: WallSlot | undefined, fx: number, fy: number) => {
+      if (!s) return { x: fx, y: fy };
+      const v = this.camera.toScreen(new pc.Vec3(...this.wallPoint(s)));
+      return { x: v.x, y: v.y };
+    };
+    if (this.mouseAims()) {
+      const { o, d } = this.camera.ray(this.pointer.x, this.pointer.y);
+      const hit = aimWallRay(r, [o.x - ox, o.y - floor, o.z - oz], [d.x, d.y, d.z], (side, line, along) => this.houseInside.wallHeightAt(side, line, along));
+      if (hit) {
+        this.wallHigh = hit.high;
+        return { slot: { roofId: id, x: hit.x, z: hit.z, side: hit.side, high: hit.high }, x: this.pointer.x, y: this.pointer.y };
+      }
+      const p = this.pick(this.pointer.x, this.pointer.y);
+      const n = p?.tile && p.roofId === id ? nearestWallSide(r, p.fx, p.fz) : undefined;
+      return { slot: n && { roofId: id, ...n, high: this.wallHigh }, x: this.pointer.x, y: this.pointer.y };
+    }
+    // the pad or the keys: the way Bloombot faces, to a quarter of the compass
+    const sx = Math.sin(b.pose.facing);
+    const sz = Math.cos(b.pose.facing);
+    const [dx, dz] = Math.abs(sx) > Math.abs(sz) ? [Math.sign(sx), 0] : [0, Math.sign(sz)];
+    let n: { x: number; z: number; side: WallSide } | undefined;
+    if (this.cursor) {
+      const fx = b.pose.x + this.cursor.x;
+      const fz = b.pose.z + this.cursor.z;
+      n = nearestWallSide(r, fx, fz) ?? aimWallFacing(r, Math.floor(fx), Math.floor(fz), dx, dz, 0);
+    } else n = aimWallFacing(r, Math.floor(b.pose.x), Math.floor(b.pose.z), dx, dz, DECOR_GEN.reach);
+    const slot = n && { roofId: id, ...n, high: this.wallHigh };
+    const sc = screen(slot, innerWidth / 2, innerHeight / 2);
+    return { slot, ...sc };
+  }
+
+  /** #854: the middle of a spot on its wall, in the world. */
+  private wallPoint(s: WallSlot, kind?: string): [number, number, number] {
+    const r = this.cozy.wallRoom();
+    const [ox, , oz] = HOUSE_INSIDE.origin;
+    const { side, line } = faceOf(s);
+    const along = kind && WALL_PIECE[kind]?.window ? (curtainWindow(r, s) ?? alongOf(s) + 0.5) : alongOf(s) + 0.5;
+    const ns = side === 'n' || side === 's';
+    const y = this.houseInside.floorY() + (kind && WALL_PIECE[kind]?.window ? 1.4 : spotY(s.high));
+    return ns ? [ox + along, y, oz + line] : [ox + line, y, oz + along];
+  }
+
+  /** #854: how a piece hangs at a spot (for its drawing and its hologram). */
+  private wallPlace(kind: string, s: WallSlot): WallPlace | undefined {
+    const r = this.cozy.wallRoom();
+    const k = wallKind(r, s.x, s.z, s.side);
+    if (k !== 'outer' && k !== 'inner') return undefined;
+    const { side, line } = faceOf(s);
+    const def = WALL_PIECE[kind];
+    const along = def?.window ? curtainWindow(r, s) : alongOf(s) + 0.5;
+    if (along === undefined) return undefined;
+    return { side, line, along, high: s.high, inner: k === 'inner', bottom: def?.window ? wallSpan(r, kind, s)?.y0 : undefined };
+  }
+
+  /**
+   * #854: the piece hung where a wall is aimed at, if any. `either`: the piece at the other spot of that stretch too
+   * when this spot is empty (Remove and Pick up reach whichever is there); with a piece in hand only the spot aimed
+   * at counts, so a second piece can go above or below the first.
+   */
+  private wallAimedPiece(aim = this.wallAim(), either = true): WallPiece | undefined {
+    const s = aim?.slot;
+    if (!s) return undefined;
+    const r = this.cozy.wallRoom();
+    const pieces = this.cozy.wallPieces();
+    return pieceOver(r, pieces, s) ?? (either ? pieceOver(r, pieces, { ...s, high: !s.high }) : undefined);
+  }
+
+  /** #854: the wall piece Bloombot faces, walking (the wall of its own square, the way it faces), if any. */
+  private wallPieceFaced(): WallPiece | undefined {
+    const b = this.bot;
+    if (!b || !this.sim.house.isInside(b.pose.roofId)) return undefined;
+    const r = this.cozy.wallRoom();
+    const sx = Math.sin(b.pose.facing);
+    const sz = Math.cos(b.pose.facing);
+    const [dx, dz] = Math.abs(sx) > Math.abs(sz) ? [Math.sign(sx), 0] : [0, Math.sign(sz)];
+    const n = aimWallFacing(r, Math.floor(b.pose.x), Math.floor(b.pose.z), dx, dz, 0);
+    if (!n) return undefined;
+    const pieces = this.cozy.wallPieces();
+    const s = { roofId: this.sim.house.layerId, ...n, high: false };
+    return pieceOver(r, pieces, s) ?? pieceOver(r, pieces, { ...s, high: true });
+  }
+
+  /** #854: why the piece in hand can't hang at a spot (the house's rules, and Bloombot's reach), or undefined. */
+  private wallProblem(kind: string, s: WallSlot): string | undefined {
+    const why = this.cozy.canHang(kind, s);
+    if (why) return why;
+    const b = this.bot;
+    const [px, pz] = slotPoint(s);
+    if (b && Math.hypot(b.pose.x - px, b.pose.z - pz) > DECOR_GEN.reach) return TOO_FAR;
+    return undefined;
+  }
+
+  /** #854: the build view's preview while a wall is aimed at: the hologram on the wall, and what E does there. */
+  private updateWallPreview(): boolean {
+    const tool = this.hud.currentTool;
+    if (!this.aimsAtWall(tool)) return false;
+    const aim = this.wallAim()!;
+    const kind = this.wallKind(tool);
+    const key = `wall|${tool}|${this.wallHigh}|${aim.slot ? wallKey(aim.slot) : '-'}|${Math.round(aim.x)},${Math.round(aim.y)}|${this.cozy.wallPieces().length}|${this.bot?.lastInput}`;
+    const now = performance.now();
+    if (key === this.buildKey && now - this.buildAt < 400) return true;
+    this.buildKey = key;
+    this.buildAt = now;
+    this.overlays.hideRadius();
+    this.overlays.hideFrame();
+    const r = this.cozy.wallRoom();
+    const over = this.wallAimedPiece(aim, !kind);
+    const E = this.press('E', true);
+    const Q = this.press('Q', true);
+    const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
+    const showPiece = (p: WallPiece, ok: boolean) => {
+      const pl = this.wallPlace(p.kind, p);
+      if (pl) this.overlays.showWallGhost(p.kind, pl, ok, this.cozy.photo(p.photo));
+      else this.overlays.hideGhost();
+    };
+    if (!kind) {
+      // Remove, aimed at a piece on a wall
+      if (!over) return false;
+      showPiece(over, false);
+      const far = this.wallProblemFar(over);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b>${far ? `<span class="bad">${far}</span>` : `<span class="ok">${E} to take down · ${Q} to pick up and move</span>`}`);
+      return true;
+    }
+    const o = DECOR_OPTION[kind];
+    const head = `<b>${o?.icon ?? ''} ${o?.name ?? kind}</b>${o?.blurb ?? ''} <small>On the wall · free</small><br>`;
+    if (!aim.slot) {
+      this.overlays.hideGhost();
+      this.hud.showTip(aim.x, aim.y, `${head}<span class="bad">Aim at a wall</span>`);
+      return true;
+    }
+    const s = WALL_PIECE[kind].window ? curtainSlot(r, aim.slot) : aim.slot;
+    if (over && !this.wallProblemFar(over)) {
+      // a piece already hangs here: E picks that one up to move it
+      showPiece(over, true);
+      this.hud.showTip(aim.x, aim.y, `<b>${DECOR_OPTION[over.kind]?.icon ?? ''} ${name(over.kind)}</b><span class="ok">${E} to pick up and move</span>`);
+      return true;
+    }
+    const why = this.wallProblem(kind, s);
+    const pl = this.wallPlace(kind, s);
+    if (pl) this.overlays.showWallGhost(kind, pl, !why, WALL_PIECE[kind].photo ? this.wallPhoto?.data : undefined);
+    else this.overlays.hideGhost();
+    const move = WALL_PIECE[kind].window ? '' : ` · ${this.turnKeys()} to hang ${s.high ? 'lower' : 'higher'}`;
+    const pick = WALL_PIECE[kind].photo && !this.wallPhoto ? ' and choose its photo' : '';
+    this.hud.showTip(aim.x, aim.y, `${head}${why ? `<span class="bad">${why}</span>` : `<span class="ok">${E} to hang it${pick}${move}</span>`}`);
+    return true;
+  }
+
+  /**
+   * #854: the build prompt while a wall is aimed at: "Hang the Wall clock" with "Higher" or "Lower" under it (the turn
+   * buttons move it between the wall's two spots), "Pick up the Pennant" over a piece already there, and with Remove
+   * on, "Take down the Framed picture". The floor under the pointer is behind the wall, so its furniture never counts.
+   */
+  private wallPrompt(glyph: string): PromptModel | undefined {
+    const tool = this.hud.currentTool;
+    const aim = this.wallAim();
+    const kind = this.wallKind(tool);
+    const over = this.wallAimedPiece(aim, !kind);
+    const name = (k: string) => DECOR_OPTION[k]?.name ?? k;
+    if (!kind) return over ? { glyph, text: `Take down the ${name(over.kind)}`, refused: this.wallProblemFar(over) } : undefined;
+    if (!aim?.slot) return { glyph, text: `Hang the ${name(kind)}`, refused: 'Aim at a wall' };
+    if (over && !this.wallProblemFar(over)) return { glyph, text: `Pick up the ${name(over.kind)}` };
+    const s = WALL_PIECE[kind].window ? curtainSlot(this.cozy.wallRoom(), aim.slot) : aim.slot;
+    const why = this.wallProblem(kind, s);
+    const move = WALL_PIECE[kind].window ? undefined : { glyph: this.turnGlyph(), text: s.high ? 'Lower' : 'Higher' };
+    return { glyph, text: `Hang the ${name(kind)}`, refused: why, pulse: move };
+  }
+
+  /** #854: too far to reach a piece on a wall (or undefined). */
+  private wallProblemFar(p: WallPiece): string | undefined {
+    const b = this.bot;
+    const [px, pz] = slotPoint(p);
+    return b && Math.hypot(b.pose.x - px, b.pose.z - pz) > DECOR_GEN.reach ? TOO_FAR : undefined;
+  }
+
+  /** #854: the turn keys' names, for the input used last ("R", "LB / RB"). */
+  private turnKeys(): string {
+    if (this.glyphs.style !== 'keys') return `${this.hudKey('rotateBack')} / ${this.hudKey('rotate')}`;
+    return this.bindings.keys.rotate.map(keyLabel).join(' or ');
+  }
+
+  /**
+   * #854: Place in the build view while a wall is aimed at: the piece in hand hangs there (or the one already there
+   * comes into Bloombot's hands to move), or Remove takes the piece there down. False when no wall is aimed at.
+   */
+  private actOnWall(): boolean {
+    const tool = this.hud.currentTool;
+    if (!this.building() || !this.aimsAtWall(tool)) return false;
+    const aim = this.wallAim()!;
+    const kind = this.wallKind(tool);
+    const over = this.wallAimedPiece(aim, !kind);
+    if (over && (tool === 'remove' || kind)) {
+      const far = this.wallProblemFar(over);
+      if (far) {
+        this.hud.showFail(far, aim.x, aim.y);
+        return true;
+      }
+      if (tool === 'remove') this.takeDownWall(over, false);
+      else this.botAnim(this.pickUpWall(over));
+      return true;
+    }
+    if (!kind) return false;
+    if (!aim.slot) {
+      this.hud.showFail('Aim at a wall', aim.x, aim.y);
+      return true;
+    }
+    const s = WALL_PIECE[kind].window ? curtainSlot(this.cozy.wallRoom(), aim.slot) : aim.slot;
+    const why = this.wallProblem(kind, s);
+    if (why) {
+      this.hud.showFail(why, aim.x, aim.y);
+      return true;
+    }
+    if (WALL_PIECE[kind].photo && !this.wallPhoto) {
+      // #857: a new photo frame: which photo it shows is chosen first (or none: its little painting)
+      this.wallPicking = { kind, s };
+      this.wallPicker.show();
+      return true;
+    }
+    this.hangWallPiece(kind, s);
+    return true;
+  }
+
+  /** #857: the frame waiting on the picker: its kind and where it goes. */
+  private wallPicking?: { kind: string; s: WallSlot };
+
+  /**
+   * #857: the picker's choice: the frame waiting goes up with that photo's small copy (WALL.photoSide pixels along
+   * its longest side, as a JPEG no bigger than WALL.photoMaxChars), or with none. Why it couldn't, or undefined.
+   */
+  private async hangPickedPhoto(id: string | undefined): Promise<string | undefined> {
+    const w = this.wallPicking;
+    if (!w) return 'Aim at a wall';
+    const why = this.cozy.canHang(w.kind, w.s);
+    if (why) return why;
+    let photo: { id: string; data: string } | undefined;
+    if (id) {
+      const p = this.photoAlbum.find(id);
+      if (!p) return 'That photo isn’t in your album any more';
+      const data = await smallPhoto(p.blob);
+      if (!data) return 'That photo couldn’t be made small enough to hang';
+      photo = { id, data };
+    }
+    return this.hangWallPiece(w.kind, w.s, photo) ? undefined : (this.cozy.canHang(w.kind, w.s) ?? 'Won’t go up there');
+  }
+
+  /** #854: hangs the piece in hand at a spot (free; it stays in hand for the next one). */
+  private hangWallPiece(kind: string, s: WallSlot, photo?: { id: string; data: string }): boolean {
+    const keep = photo ?? (WALL_PIECE[kind].photo ? this.wallPhoto : undefined);
+    const why = this.cozy.hang(kind, s, keep);
+    if (why) {
+      this.hud.showFail(why);
+      return false;
+    }
+    this.wallPhoto = undefined;
+    const b = this.bot;
+    const [px, pz] = slotPoint(s);
+    if (b && !b.walking) b.faceToward(px, pz);
+    this.sfx.build();
+    this.vfx.burst(new pc.Vec3(...this.wallPoint(s, kind)), 8, { up: 0.6, size: 0.035, life: 0.7 });
+    this.botAnim('select');
+    this.buildKey = '';
+    return true;
+  }
+
+  /** #854: takes a piece off its wall (free; it stays made). */
+  private takeDownWall(p: WallPiece, quiet: boolean) {
+    this.cozy.takeDown(p.key);
+    this.vfx.burst(new pc.Vec3(...this.wallPoint(p, p.kind)), 6, { up: 0.6, size: 0.03, life: 0.6 });
+    if (!quiet) this.sfx.click();
+    this.botAnim('select');
+    this.buildKey = '';
+  }
+
+  /** #854: picks a piece off its wall into Bloombot's hands, to hang somewhere else (a photo frame keeps its photo). */
+  private pickUpWall(p: WallPiece): ActResult {
+    const o = DECOR_OPTION[p.kind];
+    if (!o) return 'none';
+    // the photo's small copy leaves the save once no frame shows it: it stays with the frame in hand
+    const data = this.cozy.photo(p.photo);
+    this.wallPhoto = p.photo && data ? { id: p.photo, data } : undefined;
+    this.takeDownWall(p, true);
+    this.wallHigh = p.high;
+    this.selectTool(`decor:${p.kind}`);
+    this.hud.toast(`${o.icon} ${o.name} in hand<small>Aim at a wall and press ${this.hudKey('pulse')}. ${this.hudKey('cancel')} puts it away.</small>`, '', 2.6);
     return 'select';
   }
 
@@ -4842,6 +5850,18 @@ export class Game {
     const keys = this.sim.grid.decorInChunk(ck);
     if (!keys.length) return [];
     return keys.flatMap((k) => (decorChunkKey(k) === ck ? (this.cozy.decorByKey(k) ?? []) : []));
+  }
+
+  /**
+   * #922 perf helper (tests/e2e/ground-perf.mjs): the ground catalogue (id, type, looks), and the ground texture
+   * arrays now: layers in use, GPU bytes, and styles drawn flat for want of a layer.
+   */
+  groundPerf() {
+    return {
+      styles: GROUND_STYLES.map((s) => ({ id: s.id, type: s.type, looks: s.textures.length })),
+      layers: surfaceLayersUsed(),
+      flat: surfaceFlatStyles(),
+    };
   }
 
   /**
@@ -4996,7 +6016,7 @@ export class Game {
     this.chunks.markPlot(p);
     this.sfx.click();
     const o = option ? this.cozy.choice(p.id) : undefined;
-    this.hud.toast(o ? `${o.icon} ${o.name} it is<small>Change it any time: it's free.</small>` : '🌱 The plot is empty again', '', 2.4);
+    this.hud.toast(o ? `${o.icon} ${o.name} it is<small>Change your mind any time, for free.</small>` : '🌱 The plot is empty again', '', 2.4);
     if (this.bot) {
       this.bot.visuals.play(o ? 'cheer' : 'interact');
       if (o?.solid) this.bot.walker.settle(this.bot.pose); // never left standing inside it
@@ -5051,6 +6071,8 @@ export class Game {
       this.decorGift(gift);
       this.houseHintAfter = this.clock + HOUSE_HINT_WAIT; // the gift's toast first, the house's after it
     }
+    // #862: decorations a loaded game had to take out of the house (they had nowhere to go in the new rooms)
+    if (this.onScreen && this.houseBack.length) this.handBack(this.houseBack.splice(0));
     // #852: a piece for the room with each level of the house, and a Keeper's piece as each wakes (a save past them, once)
     const earned = this.onScreen ? this.cozy.giveEarnedDecor() : [];
     if (earned.length) this.houseGifts(earned);
@@ -5060,7 +6082,7 @@ export class Game {
       this.sim.salvage.see(HOUSE_HINT);
       this.hud.toast(WORDS.house.canMend, 'gold', 7);
     }
-    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} It’s in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
     // The picker closes if bloombot wanders off.
     const pp = this.pickerPlot;
     if (pp && this.bot) {
@@ -5073,8 +6095,8 @@ export class Game {
   private houseHintAfter = 0;
 
   /**
-   * #782: the first decoration arrived. One toast says what it is and how to put it down; the build menu opens on it
-   * next time; and it goes on a free button of the build bar (when one is free and it isn't there already).
+   * #782: the first decoration arrived. One toast says what it is and how to put it down, and the build menu opens on
+   * it next time, marked New until it is first placed.
    */
   private decorGift(o: DecorOption) {
     const tool: Tool = `decor:${o.id}`;
@@ -5082,22 +6104,42 @@ export class Game {
     this.offerDecor(tool);
   }
 
-  /** A gift decoration: the build menu opens on it next time, and it goes on a free build bar button (if not there). */
+  /** A gift decoration: the build menu opens on it next time, and it is marked New there until it is first placed. */
   private offerDecor(tool: Tool) {
     this.hud.buildMenu.showNext(tool);
-    const slots = this.hud.buildBar.slots();
-    const free = slots.indexOf('');
-    if (!slots.includes(tool) && free >= 0) {
-      slots[free] = tool;
-      this.setSetting('hotbar', slots);
-      this.hud.buildBar.render(this.hud.currentTool);
-    }
+    const fresh = this.settings.buildNew ?? [];
+    if (!fresh.includes(tool)) this.keepSetting('buildNew', [...fresh, tool]);
     this.save();
+  }
+
+  /** #915: ground styles Bloombot has (to spot the ones that open through play). */
+  private groundOpen = new Set<string>();
+  /** Marks New every ground style that has just opened (kept with this garden's save, not the settings). */
+  private groundUnlocks() {
+    const opened = GROUND_STYLES.filter((g) => !this.groundOpen.has(g.id) && this.sim.paths.isOpen(g.id));
+    if (!opened.length) return;
+    for (const g of opened) this.groundOpen.add(g.id);
+    const st = this.sim.state;
+    const fresh = st.groundNew ?? [];
+    st.groundNew = [...fresh, ...opened.map((g) => g.id).filter((id) => !fresh.includes(id))];
+  }
+
+  /** A piece marked New in the build menu has been placed: it isn't new any more. */
+  private placedNew(tool: Tool) {
+    const st = this.sim.state;
+    const style = tool.startsWith('ground:') ? tool.slice('ground:'.length) : undefined;
+    if (style && st.groundNew?.includes(style)) {
+      const left = st.groundNew.filter((id) => id !== style);
+      if (left.length) st.groundNew = left;
+      else delete st.groundNew;
+    }
+    const fresh = this.settings.buildNew;
+    if (fresh?.includes(tool)) this.keepSetting('buildNew', fresh.filter((t) => t !== tool));
   }
 
   /**
    * #852: pieces for the room arrived made. One says what it is and who it's from; several (a save already past them)
-   * share one toast. Either way the build menu opens on the first next time and it goes on a free build bar button.
+   * share one toast. Either way the build menu opens on the first next time, marked New.
    */
   private houseGifts(gifts: DecorGift[]) {
     const [g] = gifts;
@@ -5142,7 +6184,7 @@ export class Game {
     switch (t.ground) {
       case 'polluted': {
         const left = this.sim.cultivators.remaining(t);
-        if (left !== undefined) return `🚜 The Cultivator is softening this slab${left > 10 ? '' : ': nearly there'}. Press {pulse} on it to hurry it along.`;
+        if (left !== undefined) return `🚜 The Cultivator is softening this slab${left > 10 ? '' : ': nearly there'}. Press {pulse} on the slab to hurry things along.`;
         return 'Dead and grey. Press {pulse} to bring it back to life.';
       }
       case 'prepared':
@@ -5207,13 +6249,29 @@ export class Game {
       return 'none';
     }
     const t = p.tile;
+    // #875: a piece of the house's furniture in hand: it goes here
+    const fk = furnitureType(tool);
+    if (fk) return this.placeFurnitureAt(p, x, y, fk);
     const dk = decorType(tool);
     // E23.11: a decoration in hand, aimed at one already placed: that one comes back into bloombot's hands to move
     if (dk && this.cozy.decorOf(t.occupantId)) return this.removeDecorAt(p, x, y, true);
+    // #875: a decoration in hand, aimed at a piece of the house's furniture: that piece comes into Bloombot's hands to move
+    const aimed = dk && this.sim.house.isInside(p.roofId) ? this.sim.house.furnitureAt(t.x, t.z) : undefined;
+    if (aimed) {
+      if (!this.sim.house.movable(aimed)) {
+        this.hud.showFail(this.sim.house.placeProblem(aimed.id, aimed.x, aimed.z, aimed.rot) ?? 'This one stays put', x, y);
+        return 'none';
+      }
+      this.pickUpFurniture(aimed);
+      return 'select';
+    }
     if (dk) return this.placeDecorAt(p, x, y, dk);
     if (tool === 'remove') return this.removeDecorAt(p, x, y, false);
+    if (tool === 'wire') return this.wireAt(p, x, y);
     if (tool === 'pipe') return this.layPipeAt(p, x, y);
     if (laidTool(tool)) return this.layPathAt(p, x, y, tool);
+    const et = edgingTool(tool);
+    if (et) return this.layEdgingAt(p, x, y, et);
     if (machineTool(tool)) {
       const bt = tool;
       const a = this.sim.build.anchorFor(bt, p.fx, p.fz);
@@ -5384,7 +6442,7 @@ export class Game {
         })
         .join('');
     }
-    html += `<p>Its drones work in the lit-up area around it. ${esc(ROLE_INFO[current].upgrades)}.</p><p>A new job costs the Greens shown on its button, just the first time. Going back to a job it already knows is free.</p></div>`;
+    html += `<p>The drones work in the lit-up area around the hub. ${esc(ROLE_INFO[current].upgrades)}.</p><p>A new job costs the Greens shown on its button, just the first time. Going back to a job the hub already knows is free.</p></div>`;
     return html;
   }
 
@@ -5398,21 +6456,21 @@ export class Game {
         // E23.1.4: in words (no rates); what it makes goes into the grid
         const shining = s.power.output(m) > 0;
         const boosted = m.boostUntil > s.time;
-        extra = `<p class="stat">${shining ? 'Soaking up the sun and powering your machines' : 'Resting until the sun is up'}${boosted ? ' · flowers beside it make it shine brighter' : ''}${inSurge(s, m) ? ' · the Lucky Cat’s sunshine' : ''}</p><p>Turn the ground right next to it green and it shines brighter for a little while.</p>`;
+        extra = `<p class="stat">${shining ? 'Soaking up the sun and powering your machines' : 'Resting until the sun is up'}${boosted ? ' · flowers alongside make it shine brighter' : ''}${inSurge(s, m) ? ' · the Lucky Cat’s sunshine' : ''}</p><p>Turn the ground right next to the panel green and it shines brighter for a little while.</p>`;
         break;
       }
       case 'condenser': {
         const near = s.grid.tilesNear(m, TUNING.condenser.radius);
         const mossy = near.filter((t) => t.ground === 'prepared').length;
         const pct = Math.round(((m.charge ?? 0) / TUNING.condenser.threshold) * 100);
-        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>When it fills up, it waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the grey ground beside it and moss appears.'}</p>`;
+        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>Once full, the condenser waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the grey ground beside it and moss appears.'}</p>`;
         break;
       }
       case 'pollinator': {
         const zone = s.grid.tilesNear(m, s.upgrades.pollinatorReach(m));
         const mossy = zone.filter((t) => t.ground === 'prepared').length;
         const green = zone.filter((t) => t.ground === 'restored').length;
-        extra = `<p class="stat">🌸 ${green} of ${zone.length} patches in the lit-up area are green</p><p class="stat">✨ ${mossy} mossy patch${mossy === 1 ? '' : 'es'} waiting for flowers</p><p>Turn the ground beside it green and the flowers spread to the mossy ground around it. Build gardens, panels and the Mother Tree close together and the flowers carry on from one to the next.</p>`;
+        extra = `<p class="stat">🌸 ${green} of ${zone.length} patches in the lit-up area are green</p><p class="stat">✨ ${mossy} mossy patch${mossy === 1 ? '' : 'es'} waiting for flowers</p><p>Turn the ground next to the garden green, and the flowers spread out over the mossy ground nearby. Build gardens, panels and the Mother Tree close together and the flowers carry on from one to the next.</p>`;
         break;
       }
       case 'droneHub': {
@@ -5429,19 +6487,19 @@ export class Game {
       case 'relay': {
         const linked = s.relays.linked(m);
         const ready = linked.filter((o) => s.relays.ready(relayLinkId(m, o))).length;
-        extra = `<p class="stat">📡 Joined to ${linked.length} other Bloom Relay${linked.length === 1 ? '' : 's'} · ${ready} ready</p><p>When flowers spread to this relay, the ground around it bursts into flower and the next relay joins in. Then it rests for a moment.${linked.length ? '' : ' <b>Build another Bloom Relay nearby and the two join up.</b>'}</p>`;
+        extra = `<p class="stat">📡 Joined to ${linked.length} other Bloom Relay${linked.length === 1 ? '' : 's'} · ${ready} ready</p><p>When flowers spread to this relay, the ground around it bursts into flower and the next relay joins in. Then this relay rests for a moment.${linked.length ? '' : ' <b>Build another Bloom Relay nearby and the two join up.</b>'}</p>`;
         break;
       }
       case 'motherTree': {
         const pct = Math.round(((m.charge ?? 0) / TUNING.motherTree.threshold) * 100);
-        extra = `<p class="stat">🌳 ${pct}% full</p><p>Every patch you turn green or bring into flower in the lit-up area fills it a little. When it's full, everything around it bursts into flower at once.</p>`;
+        extra = `<p class="stat">🌳 ${pct}% full</p><p>Every patch you turn green or bring into flower in the lit-up area fills the tree a little. Once the tree is full, everything around bursts into flower at once.</p>`;
         break;
       }
       case 'reservoirGarden': {
         const R = TUNING.neighbourhood.reservoir;
         const conds = s.state.machines.filter((x) => x.type === 'condenser' && x.roofId === m.roofId && distToFootprint(x.x, x.z, m.x, m.z, m.size) <= R.condenserRange).length;
         const dry = s.chains.overflowTargets(m, 99).length;
-        extra = `<p class="stat">⛲ Basin ${Math.round(((m.charge ?? 0) / R.threshold) * 100)}% full · ${conds} 💧 Water Condenser${conds === 1 ? '' : 's'} filling it</p><p class="stat">🌱 ${dry} dry patch${dry === 1 ? '' : 'es'} in the lit-up area</p><p>Water Condensers right next to it fill the basin. When it's full, water spills out and the nearest dry ground grows lush.${conds ? '' : ' <b>Build a Water Condenser right next to it to fill it.</b>'}</p>`;
+        extra = `<p class="stat">⛲ Basin ${Math.round(((m.charge ?? 0) / R.threshold) * 100)}% full · ${conds} 💧 Water Condenser${conds === 1 ? '' : 's'} filling it</p><p class="stat">🌱 ${dry} dry patch${dry === 1 ? '' : 'es'} in the lit-up area</p><p>Water Condensers right next to the garden fill the basin. When the basin is full, water spills out and the nearest dry ground grows lush.${conds ? '' : ' <b>Build a Water Condenser right next to the garden to fill the basin.</b>'}</p>`;
         break;
       }
       // E23.6.4: a supply crate, and (E23.6.5) the Assembler and what it makes
@@ -5488,6 +6546,10 @@ export class Game {
   private wireEvents() {
     const b = this.bus;
     const s = this.sim;
+    // #915: a ground style that opens through play (a Keeper's step, a place restored, the house grown, a gift) is
+    // marked New in the build menu until it is first laid
+    this.groundOpen = new Set(GROUND_STYLES.filter((g) => s.paths.isOpen(g.id)).map((g) => g.id));
+    for (const ev of ['keeper.step', 'keeper.friend', 'keeper.gift', 'area.cleared', 'house.level'] as const) b.on(ev, () => this.groundUnlocks());
     for (const ev of ['tile.restoring', 'tile.restored', 'tile.prepared', 'tile.softened', 'tile.nurtured', 'tile.decayChanged', 'tile.lush', 'tile.knocked', 'tile.transition'] as const) b.on(ev, ({ tile }) => this.chunks.markTile(tile));
     b.on('tile.decayChanged', ({ tile }) => this.grid.refresh(tile, false));
     // trees grow over game days: one that grew a stage grows into it on screen
@@ -5523,8 +6585,8 @@ export class Game {
       for (const nb of s.areas.info(areaId).neighbours) this.chunks.markArea(nb); // soft fog edges
       const info = s.areas.info(areaId);
       // E21.5: an Old City region names itself; its backstreets open quietly
-      if (info.region) this.hud.toast(`🔓 ${s.gates.regionById(info.region)!.name} is open!<small>The clouds lift. Find its Keeper and bring it back to life.</small>`, 'gold', 4);
-      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on its grey ground to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
+      if (info.region) this.hud.toast(`🔓 ${s.gates.regionById(info.region)!.name} is open!<small>The clouds lift. Find the Keeper there and bring the place back to life.</small>`, 'gold', 4);
+      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on the grey ground there to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
       if (!info.noLandmark) this.sfx.areaOpen();
       this.save();
     });
@@ -5551,7 +6613,7 @@ export class Game {
     b.on('area.specialty', ({ areaId, met }) => {
       if (!met || s.areas.ready(areaId) || this.specialtyToasted.has(areaId)) return;
       this.specialtyToasted.add(areaId);
-      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the grey ground left around it to wake it.</small>`, 'gold', 3.5);
+      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the last grey ground nearby and it wakes.</small>`, 'gold', 3.5);
     });
     b.on('tile.restoring', ({ tile, source }) => {
       this.grid.refresh(tile, true);
@@ -5725,12 +6787,12 @@ export class Game {
       const msg: Partial<Record<MachineData['type'], string>> = {
         solar: '☀️ Put a Charger right beside this Solar Panel to give Bloombot a place to fill its Charge.',
         charger: '🔌 In daylight, press {interact} beside your powered Charger to sit and refill Charge.',
-        condenser: '💧 Your Water Condenser is running: it gathers water from the air all on its own.',
+        condenser: '💧 Your Water Condenser is running, pulling water out of the air all on its own.',
         pollinator: '🌸 Pollinator Garden planted. Turn the ground beside it green and watch the flowers spread.',
         droneHub: '🛸 Drone Hub built. A little drone flies out and helps turn the ground green nearby.',
         motherTree: '🌳 Mother Tree planted. Turn the ground around it green and, in time, everything nearby bursts into flower.',
         relay: '📡 Bloom Relay built. Build a second one nearby, and flowers reaching one will bloom at the other too.',
-        reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to it to fill its basin.',
+        reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to the garden to fill the basin.',
       };
       if (first && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
     });
@@ -5796,7 +6858,7 @@ export class Game {
       this.drones.wake(droneId);
       this.sfx.at(p, (q) => q.powerUp());
       this.tweens.add(0.01, () => {}, { delay: 0.45, done: () => this.sfx.at(p, (q) => q.drone('restorer')) });
-      this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! It follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
+      this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! The drone follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
       this.save();
     });
     b.on('drone.jobStarted', ({ droneId }) => {
@@ -5845,7 +6907,7 @@ export class Game {
       const f = s.state.stats.firsts;
       if (f.chargeEmpty !== undefined) return;
       f.chargeEmpty = Math.round(s.time);
-      this.hud.toast(`Bloombot is out of Charge<small>It walks slowly and can't pulse. Press ${this.hudKeys('eat')} for a snack of Greens or Food, or sit on a bench to rest.</small>`, '', 6);
+      this.hud.toast(`Bloombot is out of Charge<small>Bloombot walks slowly and can't pulse. Press ${this.hudKeys('eat')} for a snack of Greens or Food, or sit on a bench to rest.</small>`, '', 6);
     });
     // E23.2.2.1: the load wheel is a new concept: one short introduction the first time bloombot carries something
     // to load (the ring shows with it); after that the wheel and the chip show it
@@ -5913,9 +6975,15 @@ export class Game {
       const u = RESEARCH_UPGRADES.find((x) => x.id === id);
       if (u?.branch === 'bloombot') this.grown.push(WORDS.bloombot.upgraded(u.name, level, u.levels.length));
     });
+    // #855: a piece of furniture moved: a tall one may have uncovered a window (or covered one a curtain hangs on), so
+    // a wall piece now in the way moves along its wall, or comes back to the build menu with a toast
+    b.on('house.furnitureMoved', () => {
+      const back = this.cozy.settleWalls();
+      this.handBack(back.map((p) => ({ roofId: p.roofId, x: p.x, z: p.z, key: p.key, kind: p.kind, rot: 0 })));
+    });
     // #782: the house grew: it is drawn anew, its room's furniture moves any decoration out of its way, and a toast says so
     b.on('house.level', ({ level }) => {
-      this.cozy.clearCells(s.house.sync());
+      this.handBack(this.cozy.settleHouse());
       const sh = PARK_SET.shed;
       for (let z = sh.z - 2; z <= sh.z + sh.size + 2; z++) for (let x = sh.x - 2; x <= sh.x + sh.size + 2; x++) {
         const t = s.grid.get(GROUND, x, z);
@@ -6643,7 +7711,8 @@ export class Game {
     this.pollinators.quality = quality;
     this.pollinators.update(wdt, near);
     this.birds.resident = eco.has('birds');
-    this.birds.update(wdt, this.camera.goalPoint, this.sim.progression.parkStage() >= 2 || this.birds.resident);
+    // #856: never while the room's inside view shows (a flock passes just over the camera there, huge in front of the room)
+    this.birds.update(wdt, this.camera.goalPoint, (this.sim.progression.parkStage() >= 2 || this.birds.resident) && !this.camera.isIndoors);
     this.birdHeart.update(wdt, this.camera.cam);
     this.fauna.update(wdt, near, { quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
@@ -6654,8 +7723,9 @@ export class Game {
       const s = this.loadSteps();
       const ready = s.models === 1 && s.view === 1;
       // #596: once the view is complete, every shader it could need is compiled behind the loading screen
-      if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
-      this.warmup.update();
+      if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...surfaceWarmupSamples(this.app.graphicsDevice), ...edgingWarmupSamples(this.app.graphicsDevice), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
+      // #922: then two with the water's reflection on, where it draws (its own variants)
+      this.warmup.update(2, this.waterReflection && waterReflectOn(this.gfxTier, this.deck) ? 2 : 0);
       this.readyFrames = ready ? this.readyFrames + 1 : 0;
     }
     this.updateChainPresentation(wdt);
@@ -6677,6 +7747,8 @@ export class Game {
     this.overlays.update(dt, camP);
     this.waterLevels.update();
     this.pipes.update(dt);
+    this.edgingVis.update();
+    if (!this.building()) this.edgingVis.hidePreview();
     this.waterOverlay.visible = this.waterView && this.building();
     if (this.bot) this.waterOverlay.update(dt, this.bot.pose);
     for (const r of this.sim.water.takeFadeChanges()) this.chunks.markRect(...r); // E23.4.4: land around low water
@@ -6818,4 +7890,22 @@ export class Game {
 /** E22.11: what the desktop (Steam Deck) build's preload offers the page, if anything. */
 export function desktopApi(): { quit?: () => void; onPower?: (cb: (state: 'suspend' | 'resume') => void) => void; deck?: boolean } | undefined {
   return (globalThis as { solarbloomDesktop?: { quit?: () => void; onPower?: (cb: (state: 'suspend' | 'resume') => void) => void; deck?: boolean } }).solarbloomDesktop;
+}
+
+/**
+ * #857: a photo's small copy for a frame on the wall: no bigger than WALL.photoSide along its longest side, a JPEG
+ * as a data URL within WALL.photoMaxChars (a little lower quality each try until it fits). Undefined if none fits.
+ */
+async function smallPhoto(blob: Blob): Promise<string | undefined> {
+  for (const q of [WALL.photoQuality, 0.6, 0.5, 0.4]) {
+    const e = await shrinkBlob(blob, WALL.photoSide, q);
+    const data = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(e.blob);
+    });
+    if (data.length <= WALL.photoMaxChars) return data;
+  }
+  return undefined;
 }

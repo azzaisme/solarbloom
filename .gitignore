@@ -16,3 +16,13 @@ dist-base/
 docs/audio/captures/*.webm
 # throwaway local probes
 tests/e2e/tmp-*
+
+# klad bundles: the render cache
+*.klad/.cache/
+dist-*/
+# e2e runs write their shots and results here on every run (tests/e2e/run.mjs)
+docs/review/e2e/
+# seam-check repeats from assets/tools/klad_*.sh
+.klad-review/
+# #922: the single review shots (the contact sheets are committed)
+docs/review/922/[0-9]*.jpg

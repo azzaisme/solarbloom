@@ -44,13 +44,13 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-mastRow-1',
     stage: 'ring1',
     title: 'The mast',
-    text: 'The mast told every machine in the city what to do, day and night. Pump more. Dig deeper. Burn what is left over. I keep wondering what it would say if we let it listen instead.',
+    text: 'The mast told every machine in the city what to do, day and night. Pump more. Dig deeper. Burn what is left over. I keep wondering what the mast would say if it listened instead.',
   },
   {
     id: 'p-mastRow-2',
     stage: 'ring1',
     title: 'About Pylon',
-    text: 'Pylon passed the mast\'s orders down the line and never once asked where they came from. It is a good robot. It only ever did what it was told. Be patient with it.',
+    text: 'Pylon passed the mast\'s orders down the line and never once asked where they came from. Pylon is a good robot, and only ever did what the mast said. Be patient.',
   },
   {
     id: 'p-oldMarket-1',
@@ -62,7 +62,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-oldMarket-2',
     stage: 'ring1',
     title: 'Tally\'s ledger',
-    text: 'Tally counted everything the market ever sold. Today I drew a new column in its ledger, for what we give back. It is empty for now, but not for long.',
+    text: 'Tally counted everything the market ever sold. Today I drew a new column in Tally’s ledger, for what we give back. Empty for now, but not for long.',
   },
   {
     id: 'p-saltwind-1',
@@ -74,19 +74,19 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-saltwind-2',
     stage: 'ring1',
     title: 'Under the jetty',
-    text: 'I found a crab under the jetty today, the first in years. I left it alone. I think that was most of what it wanted.',
+    text: 'I found a crab under the jetty today, the first in years. I left the crab alone. I think that was most of what it wanted.',
   },
   {
     id: 'p-elderGrove-1',
     stage: 'ring1',
     title: 'The Elder Tree',
-    text: 'The grove was cut back a little every year to make room. The Elder Tree is all that is left of it, and it is still alive. Trees are patient. I am trying to learn that from it.',
+    text: 'The grove was cut back a little every year to make room. The Elder Tree is all that is left, and the old tree is still alive. Trees are patient. I am trying to learn that from them.',
   },
   {
     id: 'p-elderGrove-2',
     stage: 'ring1',
     title: 'Moss\'s list',
-    text: 'Moss wrote this in big square letters and pinned it to the tree: "Water the stumps. Talk to the tree. Wait." I could not have put it better.',
+    text: 'Moss wrote this in big square letters and pinned the note to the tree: "Water the stumps. Talk to the tree. Wait." I could not have put it better.',
   },
 
   // ── Ring 2: how the fog came, and how everyone faded away ──
@@ -94,7 +94,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-cistern-1',
     stage: 'ring2',
     title: 'The dry basin',
-    text: 'The cistern was the last water the city had. The week it ran dry, the fog rose out of the empty basin, thick and quiet, and it did not lift. I do not think it was angry. I think the land was tired.',
+    text: 'The cistern held the last water the city had. The week the basin ran dry, fog rose out of the empty bowl, thick and quiet, and never lifted. I do not think the fog was angry. I think the land was tired.',
   },
   {
     id: 'p-cistern-2',
@@ -112,7 +112,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-clockPlaza-2',
     stage: 'ring2',
     title: 'Tock keeps time',
-    text: 'Tock still winds the clock every Sunday, though it has not run in years. I asked it why. It said someone ought to keep the time until the time is worth keeping again.',
+    text: 'Tock still winds the clock every Sunday, though the hands have not moved in years. I asked Tock why. Someone ought to keep the time, Tock said, until the time is worth keeping again.',
   },
   {
     id: 'p-terraces-1',
@@ -124,7 +124,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-terraces-2',
     stage: 'ring2',
     title: 'From the roofs',
-    text: 'From up here I can see how far the fog goes. It is not an ending. It is the world closing its eyes for a while. I think it will open them again, if we are gentle with it.',
+    text: 'From up here I can see how far the fog goes. Not an ending, I think: the world is only closing its eyes for a while, and will open them again if we are gentle.',
   },
 
   // ── Ring 3: his plan for the Great Bloom, and what he never finished ──
@@ -144,13 +144,13 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-observatory-1',
     stage: 'ring3',
     title: 'The Star Lens',
-    text: 'Vega helped me grind the Star Lens. It gathers the morning sun into one bright point. With the Heart Seed and the Lens together, the fountain could wake the whole island at once. I have worked out everything except the time to do it.',
+    text: 'Vega helped me grind the Star Lens, which gathers the morning sun into one bright point. With the Heart Seed and the Lens together, the fountain could wake the whole island at once. I have worked out everything but the time.',
   },
   {
     id: 'p-observatory-2',
     stage: 'ring3',
     title: 'No lights tonight',
-    text: 'No lights on the mainland again tonight. The fog lies over it like snow. One island first, and then the next. That is how it will have to go.',
+    text: 'No lights on the mainland again tonight. The fog lies over the whole coast like snow. One island first, and then the next: that is how this will have to go.',
   },
   {
     id: 'p-spireHeights-1',
@@ -162,7 +162,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-spireHeights-2',
     stage: 'ring3',
     title: 'The causeway',
-    text: 'From the top of the Spire you can just see the old causeway, sunk under the bay. When the island blooms, it will rise. Where it leads after that, I never got to see. You will.',
+    text: 'From the top of the Spire you can just see the old causeway, sunk under the bay. When the island blooms, the causeway will rise. Where the road leads after that, I never got to see. You will.',
   },
 
   // ── The Great Bloom: his last message ──
@@ -170,7 +170,7 @@ export const JOURNAL: JournalPage[] = [
     id: LAST_PAGE,
     stage: 'bloom',
     title: 'His last page',
-    text: 'If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back, gently, with it and never against it. You did. It was never for us. It was for them. There is more fog out there, and more ground that remembers how to grow. Go and see it, little one. Take your friends.',
+    text: 'If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back gently, with the land and never against it. You did. None of this was ever for us; every bit was for them. There is more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.',
   },
 ];
 

@@ -166,6 +166,10 @@ const BODIES = {
   road: P('M8.5 3h7L21 21H3z', 'stone') + L('M12 5v2.6M12 10.4v3M12 16.4v3', '#ffe7a3', 1.6),
   // a footpath: paving stones laid in a staggered run
   footpath: P('M4 15.2h7.2v5H4zM12.8 15.2H20v5h-7.2zM8.4 9h7.2v5H8.4zM4 2.8h7.2v5H4zM12.8 2.8H20v5h-7.2z', 'stone'),
+  // #920: edging, a low run two courses high along the foot of the icon (bricks, a pair of sleepers with a post, blocks)
+  edgingBrick: P('M2 13.5h6.2v3.4H2zM9 13.5h6.2v3.4H9zM16 13.5H22v3.4h-6zM2 17.7h2.6v3.4H2zM5.4 17.7h6.2v3.4H5.4zM12.4 17.7h6.2v3.4h-6.2zM19.4 17.7H22v3.4h-2.6z', 'red'),
+  edgingTimber: P('M2 13.4h17v3.6H2zM2 17.8h17v3.6H2z', 'wood') + P('M19 11.8h3v9.6h-3z', 'wood') + L('M4 15.2h12M4 19.6h12', '#a8794f', 0.9),
+  edgingStone: P('M2 13.4h9.4v3.6H2zM12.2 13.4H22v3.6h-9.8zM2 17.8h4.6v3.6H2zM7.4 17.8h9.4v3.6H7.4zM17.6 17.8H22v3.6h-4.4z', 'stone'),
   boat: P('M2.5 12.5h19l-3.4 5.6H5.9z', 'wood') + L('M14.5 3.5 9 17', '#3a2a1a', 1.6) + P('M8.2 19.4l1.6-3.8 2 .8-1.6 3.8z', 'wood'),
   // E18: drone roles (Scout, Courier)
   telescope: L('M9 14l-3.5 7M12 14v7M15 14l3.5 7', '#3a2a1a', 1.6) + P('M3.5 11.2l13.8-6.4 1.6 3.4-13.8 6.4z', 'cream') + P('M16.6 4.2l3.2-1.5 2 4.3-3.2 1.5z', 'gold') + C(5, 13.4, 1.6, 'dark'),
@@ -203,7 +207,19 @@ const BODIES = {
   houseplant: P('M7.5 14h9l-1.4 7H8.9z', 'orange') + P('M12 14c-.5-4-3.5-6.5-7.5-6 .4 3.8 3.4 6 7.5 6z', 'leaf') + P('M12 14c.3-4.6 3.4-7.6 7.6-7.2-.2 4.2-3.4 7-7.6 7.2z', 'leaf') + P('M12 13.5c-1-3.6-.4-7.6 1.6-10 1.4 3 1 7-1.6 10z', 'leaf'),
   pottedTree: P('M7 15.5h10l-1.6 6H8.6z', 'orange') + L('M12 15.5v-4', '#3a2a1a', 1.8) + C(12, 8, 5.6, 'leaf'),
   cushions: E(12, 17.5, 8, 3, 'red') + E(10, 13.5, 6, 2.6, 'water') + E(13.5, 10, 5, 2.3, 'sun'),
+  // #843: a framed picture, for the Walls group of Decorations
+  frame: L('M9 4.5 12 2l3 2.5', '#3a2a1a', 1.4) + R(3.5, 4.5, 17, 15, 1.2, 'wood') + R(6, 7, 12, 10, 0.6, 'water') + P('M6 17l4.2-5 3 3.4 1.8-2 3 3.6z', 'leaf') + C(15.2, 9.6, 1.4, 'sun'),
   clock: R(7, 2.5, 10, 19, 1.4, 'wood') + C(12, 8, 3.4, 'cream') + L('M12 8V6M12 8l1.5 1', '#3a2a1a', 1.4) + L('M12 13v4', '#3a2a1a', 1.4) + C(12, 17.6, 1.4, 'gold'),
+  // #843: the pieces for the house's walls
+  wallPicture: L('M8 5.5 12 2.5l4 3', '#3a2a1a', 1.3) + R(3, 5.5, 18, 14, 1, 'wood') + R(5.5, 8, 13, 9, 0.4, 'water') + P('M5.5 17l4.2-4.6 3 3 2-2 3.8 3.6z', 'leaf') + C(15.4, 10.6, 1.4, 'sun'),
+  photoFrame: R(4, 3.5, 16, 17, 1.2, 'wood') + R(6.5, 6, 11, 12, 0.4, 'cream') + C(12, 10.4, 2.4, 'orange') + P('M7.6 17.4c.8-2.8 2.4-4 4.4-4s3.6 1.2 4.4 4z', 'water'),
+  wallShelf: R(5, 7, 2.4, 6, 0.4, 'red') + R(7.8, 8, 2.4, 5, 0.4, 'water') + P('M13.4 13h4.2l-.7-3.8h-2.8z', 'orange') + C(15.5, 7.8, 1.7, 'leaf') + R(3, 13, 18, 2.4, 0.6, 'wood') + L('M6 15.4v3.2l2.2-1.8M18 15.4v3.2l-2.2-1.8', '#3a2a1a', 1.4),
+  pennant: L('M4.5 3v18', '#3a2a1a', 1.7) + P('M5.5 4.5 20.5 9.5 5.5 14.5z', 'red') + C(9.5, 9.5, 1.7, 'cream'),
+  mirror: E(12, 12, 7, 9, 'gold') + E(12, 12, 4.8, 6.8, 'water') + SH('M9.4 9.8c.5-1.6 1.5-2.6 2.8-2.9'),
+  curtains: R(8, 5, 8, 12, 0.5, 'water') + L('M2.5 3.5h19', '#3a2a1a', 1.8) + P('M3.5 4h5.6c-.6 4.6.6 9.4 2.2 15.5H3.5z', 'pink') + P('M20.5 4h-5.6c.6 4.6-.6 9.4-2.2 15.5h7.8z', 'pink'),
+  hangingPlant: L('M3.5 4h10M6 4v3.5M12 4v4', '#3a2a1a', 1.5) + E(12, 12.6, 4.4, 1.6, 'leaf') + E(8.6, 15.6, 1.7, 2.8, 'leaf') + E(15.4, 15.8, 1.7, 2.8, 'leaf') + E(11.8, 18.4, 1.6, 2.6, 'leaf') + P('M8 8h8l-1.2 4.6H9.2z', 'orange'),
+  wallClock: C(12, 12, 8.6, 'wood') + C(12, 12, 6.4, 'cream') + L('M12 12V7.4M12 12l3.2 2', '#3a2a1a', 1.6),
+  stringLights: L('M2.5 5.5c3 4.2 6 5.6 9.5 5.6s6.5-1.4 9.5-5.6', '#3a2a1a', 1.3) + C(5.2, 9.2, 1.9, 'sun') + C(9.4, 11.6, 1.9, 'sun') + C(14.6, 11.6, 1.9, 'sun') + C(18.8, 9.2, 1.9, 'sun'),
   bulb: P('M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.8.6 1.3 1.6 1.3 2.6h5c0-1 .5-2 1.3-2.6A6.5 6.5 0 0 0 12 2.5z', 'sun') + R(9.4, 17, 5.2, 4.2, 1.4, 'steel') + HI('M9.4 6.8a3.6 3.6 0 0 1 2.4-1.6'),
   coins: P('M8 6.5h8l-1.4-3h-5.2zM12 6.5c5 0 8 4.2 8 8.2 0 3.6-3 5.8-8 5.8s-8-2.2-8-5.8c0-4 3-8.2 8-8.2z', 'gold') + L('M12 10v7.4M10 11.6h3.2a1.4 1.4 0 0 1 0 2.8h-2.4a1.4 1.4 0 0 0 0 2.8H14', '#9a5f08', 1.4),
   puzzle: P('M4 8h4a2.2 2.2 0 1 1 4 0h4v4a2.2 2.2 0 1 1 0 4v4H4z', 'leaf'),
@@ -219,6 +235,8 @@ const BODIES = {
   pump: R(7, 9, 10, 11, 2, 'steel') + C(12, 14.5, 2.6, 'water') + L('M12 9V4.5M12 4.5h5.5M4 20.5h16', '#fff', 1.6) + P('M18 3.4c-.8 1.2-1.3 1.9-1.3 2.6a1.3 1.3 0 0 0 2.6 0c0-.7-.5-1.4-1.3-2.6z', 'water'),
   desalination: P('M3.5 20.5h17v-7l-4-3-4 3v-3l-4-3-5 4z', 'stone') + R(15.5, 5, 3, 9, 1.2, 'water') + L('M2 21.5c2-1.2 4 1.2 6 0s4 1.2 6 0 4 1.2 6 0', '#2ba0e0', 1.5),
   pipe: L('M3.5 9h9.5a3.5 3.5 0 0 1 3.5 3.5V21', '#5aa3c9', 4.6) + L('M3.5 9h9.5a3.5 3.5 0 0 1 3.5 3.5V21', '#9fe3f5', 1.4) + R(2.5, 6.6, 2.6, 4.8, 0.6, 'steel') + R(14.2, 18.5, 4.6, 2.6, 0.6, 'steel'),
+  // a wire placed by hand between two powered pieces
+  wire: L('M4.5 8.5c2.5 9 12.5 9 15 0', '#c87a4a', 2.4) + R(2.4, 4.2, 4.2, 5, 1, 'steel') + R(17.4, 4.2, 4.2, 5, 1, 'steel') + L('M4.5 4.2V2.6M19.5 4.2V2.6', '#f2a91e', 1.6),
   crate: R(4, 6, 16, 14, 1.8, 'wood') + L('M4 11h16M12 6v14', '#3a2a1a', 1.2) + P('M4 6l2.4-2.5h11.2L20 6z', 'wood'),
   // E19: plot options
   carrot: P('M14.5 9.5 5 20.5l11.2-8.8a2.6 2.6 0 0 0-1.7-2.2z', 'orange') + L('M9 15.6l1.6 1.2M11.6 12.8l1.4 1.2', '#b5560f', 1.1) + P('M15.4 8.6c-.4-2.6.6-4.6 2.8-5.4.6 2.4-.6 4.6-2.8 5.4z', 'leaf') + P('M16 9.4c2.2-1.2 4.4-.8 5.6 1-2 1.2-4.2.8-5.6-1z', 'leaf'),
@@ -227,6 +245,11 @@ const BODIES = {
   peach: P('M12 7.6c-4.2 0-7.2 3-7.2 6.8S8 21 12 21s7.2-2.8 7.2-6.6S16.2 7.6 12 7.6z', 'orange') + L('M12 8c-1.4 3.2-1.4 8.6 0 12.6', '#c9502f', 1.1) + P('M12 7.6c.6-2 2.4-3.4 4.8-3.2-.6 2.2-2.4 3.4-4.8 3.2z', 'leaf') + HI('M7.4 12.4a3.4 3.4 0 0 1 2-2.4'),
   lemon: P('M3 13c1.4-4 4.8-6.6 9-6.6s7.6 2.6 9 6.6c-1.4 4-4.8 6.6-9 6.6S4.4 17 3 13z', 'sun') + L('M3 13H1.8M21 13h1.2', '#b08a10', 1.4) + P('M12 6.4c.6-2 2.4-3.2 4.6-3-.6 2-2.4 3.2-4.6 3z', 'leaf') + HI('M6.6 11.6a4 4 0 0 1 2.4-2.4'),
   apple: P('M12 7.5c-2.4-1.6-7-1-7 4.6 0 4.6 3 8.4 5.2 8.4.8 0 1.2-.4 1.8-.4s1 .4 1.8.4c2.2 0 5.2-3.8 5.2-8.4 0-5.6-4.6-6.2-7-4.6z', 'red') + L('M12 7.5c0-1.6.4-3 1.4-4', '#3a2a1a', 1.4) + P('M13 5.4c.6-1.8 2.4-2.6 4.4-2-.6 1.8-2.4 2.6-4.4 2z', 'leaf') + HI('M7.6 11a3 3 0 0 1 1.8-2.2'),
+  // #874: meals from the stove (a steaming bowl, a bowl of salad, a baking dish, a lattice pie)
+  soupBowl: P('M3 11h18a9 7.5 0 0 1-18 0z', 'orange') + L('M3 11h18', '#3a2a1a', 1.6) + L('M8.5 3c-.8 1.2.8 2.4 0 3.6M12 3c-.8 1.2.8 2.4 0 3.6M15.5 3c-.8 1.2.8 2.4 0 3.6', '#a39d90', 1.2),
+  saladBowl: P('M7 10.5c-1-3.6 2.6-5 4.4-3 .8-2.8 4.6-2.8 5.4.2 2-1 4 .8 3.2 2.8z', 'leaf') + C(9.4, 10, 1.9, 'red') + C(14.6, 9.6, 1.9, 'red') + P('M3 12h18a9 7 0 0 1-18 0z', 'cream') + L('M3 12h18', '#3a2a1a', 1.6),
+  bakeDish: R(2.5, 8, 19, 11, 2, 'stone') + R(4.6, 9.8, 14.8, 7.4, 1.4, 'sun') + L('M8 10.4v6.2M12 10.4v6.2M16 10.4v6.2', '#b07a2a', 1.2),
+  pie: P('M2.5 13.5C2.5 8.6 7 5.5 12 5.5s9.5 3.1 9.5 8l-1.4 4.5H3.9z', 'orange') + L('M4.6 11h14.8M4.2 14.4h15.6M8.6 6.8 7.4 18M12 5.6V18M15.4 6.8l1.2 11.2', '#8a4a1a', 1.1) + L('M3 18h18', '#3a2a1a', 1.6),
   cup: P('M4.5 9h12v5.5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z', 'cream') + L('M16.5 10.6h1.6a2.2 2.2 0 0 1 0 4.4h-1.8', '#3a2a1a', 1.6) + L('M8.5 3.5c-.8 1 .8 2 0 3M12 3.5c-.8 1 .8 2 0 3', '#a39d90', 1.2) + P('M3.5 20.5h15v1h-15z', 'stone'),
   slide: L('M5 21V6M9 21V6M5 9.5h4M5 13h4M5 16.5h4', '#3a2a1a', 1.6) + P('M9 6c4 0 5 10 11.5 14l-1 1.2C12.6 17 12 8.4 9 8.4z', 'red') + P('M4 5h6v1.6H4z', 'gold'),
   pot: P('M6.5 13h11l-1.6 7.5H8.1z', 'orange') + R(5.5, 11.5, 13, 2.4, 1, 'orange') + P('M12 11.5C12 7 9 4.6 5 5.2c0 4 3 6.6 7 6.3z', 'leaf') + P('M12 11c0-3.6 2.6-6 6.6-5.6 0 3.4-2.8 5.8-6.6 5.6z', 'leaf'),
@@ -355,7 +378,10 @@ export const EMOJI_ICONS: Record<string, IconName> = {
   // #850: furniture for the house
   '🛋': 'armchair', '🥁': 'stool', '🍽': 'diningTable', '🫖': 'sideTable', '📚': 'bookshelf', '🧥': 'coatStand',
   // #851: soft furnishings
+  '🍲': 'soupBowl', '🥗': 'saladBowl', '🫓': 'bakeDish', '🥧': 'pie', // #874: meals
   '🔘': 'rugRound', '🎞': 'rugRunner', '🟥': 'rugBig', '🔶': 'rugPattern', '🪔': 'floorLamp', '🕯': 'tableLamp', '🌵': 'houseplant', '🌴': 'pottedTree', '🧸': 'cushions', '🕰': 'clock',
+  // #843: the pieces for the walls
+  '🖼': 'wallPicture', '📷': 'photoFrame', '🗄': 'wallShelf', '🚩': 'pennant', '🪞': 'mirror', '🎐': 'curtains', '🎍': 'hangingPlant', '⏰': 'wallClock', '🎇': 'stringLights',
 };
 
 /** Emoji (with optional variation selector / ZWJ sequences). */

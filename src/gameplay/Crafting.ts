@@ -1,5 +1,5 @@
-import type { BuildableType, ComponentId, SalvageState } from '../core/types';
-import { COMPONENT_RECIPES, CRAFT, DECOR_RECIPES, MACHINE_RECIPES, type ComponentRecipe, type DecorRecipe, type MachineRecipe, type Unlock } from '../data/crafting';
+import type { BuildableType, SalvageState } from '../core/types';
+import { COMPONENT_RECIPES, CRAFT, DECOR_RECIPES, MACHINE_RECIPES, MATERIAL_RECIPES, type ComponentRecipe, type ItemCost, type DecorRecipe, type MachineRecipe, type Unlock } from '../data/crafting';
 import { HOUSE, KEEPERS, REGIONS } from '../data/oldcity';
 import { itemDef } from '../data/items';
 import { MACHINES } from '../data/machines';
@@ -104,13 +104,14 @@ export class Crafting {
     return this.unlockLabel(u);
   }
 
+  /** A recipe made at the table: a component, or (#925) a material such as Glass. */
   component(id: string): ComponentRecipe | undefined {
-    return COMPONENT_RECIPES.find((r) => r.id === id);
+    return COMPONENT_RECIPES.find((r) => r.id === id) ?? MATERIAL_RECIPES.find((r) => r.id === id);
   }
 
-  /** The component recipes known now, in table order. */
+  /** The table's recipes known now, in table order: the components, then (#925) the materials made from others. */
   components(): ComponentRecipe[] {
-    return COMPONENT_RECIPES.filter((r) => this.unlocked(r.unlock));
+    return [...COMPONENT_RECIPES, ...MATERIAL_RECIPES].filter((r) => this.unlocked(r.unlock));
   }
 
   /**
@@ -255,7 +256,7 @@ export class Crafting {
       j.left -= step;
       t -= step;
       if (j.left > 1e-9) break;
-      this.sim.inventory.refund({ [r.id]: r.makes } as Partial<Record<ComponentId, number>>);
+      this.sim.inventory.refund({ [r.id]: r.makes } as ItemCost);
       this.sim.bus.emit('craft.done', { id: r.id, made: r.makes });
       j.n--;
       if (j.n > 0) j.left = r.seconds;

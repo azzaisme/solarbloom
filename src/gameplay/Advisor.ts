@@ -87,7 +87,7 @@ export function walkCost(sim: Sim, x: number, z: number, size = 1): number | und
   const roof = sim.bot?.roofId ?? sim.state.bot?.roofId ?? GROUND;
   if (roof !== GROUND) return undefined;
   const sv = sim.state.salvage;
-  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}`;
+  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}`;
   let c = reachCache.get(sim);
   if (!c || c.key !== key) {
     c = { key, costs: new Walker(sim).costsFrom(GROUND, b.x + 0.5, b.z + 0.5) };
@@ -128,7 +128,7 @@ export function nearestByFoot<T>(sim: Sim, list: readonly T[], at: (t: T) => { x
 /** Machines that rest bloombot (E23.2.3 / E23.3.3): the charge hint points at the nearest. */
 const RESTING = new Set<string>(['charger', 'bench']);
 /** Farm machines (E23.5) whose neighbours the farm hint looks at. */
-const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester']);
+const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester', 'soil']);
 
 /**
  * E23.1.5: the advisor. One achievable next step, always about the new loop: bloombot's charge, the grid, water,
@@ -209,7 +209,7 @@ export class Advisor {
       if (id === PARK || s.areas.fog(id) === 'cleared' || !s.areas.ready(id)) continue;
       const lm = s.areas.landmark(id);
       const name = s.areas.info(id).landmarkName;
-      if (lm) return { topic: 'keeper', text: `The ${name} has all it needs. Walk up to it and press {interact} to wake it.`, label: `✨ Wake the ${name}`, action: { kind: 'wake', machineId: lm.id }, place: { kind: 'landmark', name: `the ${name}` } };
+      if (lm) return { topic: 'keeper', text: `The ${name} has everything now. Walk up and press {interact} to wake it.`, label: `✨ Wake the ${name}`, action: { kind: 'wake', machineId: lm.id }, place: { kind: 'landmark', name: `the ${name}` } };
     }
     return undefined;
   }
@@ -237,10 +237,11 @@ export class Advisor {
   /** E23.5: a farm machine with dead ground beside it. */
   farmStep(): Suggestion | undefined {
     const s = this.sim;
-    for (const m of s.state.machines) {
+    // #918: the farm soil squares in use are farm too
+    for (const m of [...s.state.machines, ...s.farm.soilBeds()]) {
       if (!FARM.has(m.type)) continue;
       const t = s.grid.tilesNear(m, 1).find((n) => n.ground !== 'restored' && s.restoration.checkPulse(n).ok);
-      if (t) return { topic: 'farm', text: 'Your farm needs green ground around it. Press {pulse} on the bare soil next to it.', label: '🌱 Show me where', action: { kind: 'focus', x: t.x, z: t.z }, place: { kind: 'spot', name: 'the ground by your farm' } };
+      if (t) return { topic: 'farm', text: 'Your farm needs green ground nearby. Press {pulse} on the bare soil next to it.', label: '🌱 Show me where', action: { kind: 'focus', x: t.x, z: t.z }, place: { kind: 'spot', name: 'the ground by your farm' } };
     }
     return undefined;
   }
@@ -314,7 +315,7 @@ export class Advisor {
       if (lamp)
         return {
           topic: 'restore',
-          text: 'An old drone is fast asleep on the lamp by the fountain. Walk up to the lamp and press {interact} to wake it. It will follow you and help turn the park green.',
+          text: 'An old drone is fast asleep on the lamp by the fountain. Walk up to the lamp and press {interact} to wake it, and the drone will follow you and help turn the park green.',
           label: '🛸 Show me where',
           action: { kind: 'focus', x: lamp.x, z: lamp.z },
           place: { kind: 'machine', name: 'the old lamp' },

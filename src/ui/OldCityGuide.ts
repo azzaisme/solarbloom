@@ -1,4 +1,5 @@
 import { PARK } from '../core/Areas';
+import { pileById } from '../core/OldCityLayout';
 import type { MaterialId } from '../core/types';
 import { REGIONS } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
@@ -92,14 +93,14 @@ export function oldCityHint(sim: Sim, step: number, keyFor: (a: 'pulse' | 'inter
     case 4: {
       const s = sim.fountain.remaining('scrap');
       const e = sim.fountain.remaining('seeds');
-      return { text: `Bring the fountain what it asks for: walk up to it and press ${keyFor('interact')} · still ${s} Scrap, ${e} Seeds`, target: '#obj' };
+      return { text: `Bring the fountain what it asks for: walk up and press ${keyFor('interact')} · still ${s} Scrap, ${e} Seeds`, target: '#obj' };
     }
     case 5:
       return { text: `Water flows again, and three beacons glow through the fog. Hold ${keyFor('interact')} at the green glow in a hedge round the park to prune a way through` };
     case 6: {
       const r = REGIONS.find((q) => q.ring === 1 && sim.gates.isOpen(q.gate.id) && q.gate.opensRegion !== false);
       const k = r ? sim.keepers.def(r.keeper) : undefined;
-      return { text: k ? `A robot sleeps in ${r!.name}. Press ${keyFor('pulse')} beside ${k.name} to stir it, then press ${keyFor('interact')} to give it any 5 things` : 'A robot sleeps behind each dead hedge: prune a way through and wake it' };
+      return { text: k ? `A robot sleeps in ${r!.name}. Press ${keyFor('pulse')} beside ${k.name} to stir them, then press ${keyFor('interact')} to hand over any 5 things` : 'A robot sleeps behind each dead hedge: prune a way through and wake it' };
     }
     default:
       // E23.1.5: after the first fifteen minutes the hint line carries the advisor's next step in the loop
@@ -125,7 +126,8 @@ export function earlyPowerHint(sim: Sim): string | undefined {
 export function oldCityStep(sim: Sim): number {
   const sv = sim.state.salvage;
   if (!sv) return 0;
-  const salvaged = Object.keys(sv.piles).length > 0;
+  // a salvage pile taken from (#925: not a dig spot: digging Stone or Sand isn't the first salvage, and a spot fills again in minutes)
+  const salvaged = Object.keys(sv.piles).some((id) => !pileById(id)?.dig);
   const seeds = (sv.pack.seeds ?? 0) + (sv.store.seeds ?? 0) + (sv.delivered.seeds ?? 0) > 0 || sv.tier >= 1;
   const pried = REGIONS.some((r) => r.ring === 1 && r.gate.opensRegion !== false && sv.opened.includes(r.gate.id));
   const keeper = REGIONS.some((r) => sv.opened.includes(r.gate.id) && (sv.keepers[r.keeper]?.step ?? 'asleep') !== 'asleep');

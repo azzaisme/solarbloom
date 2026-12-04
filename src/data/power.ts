@@ -1,5 +1,6 @@
 import { CHARGE } from './charge';
 import { DAY_SECONDS } from './time';
+import type { MaterialCost } from './salvage';
 /**
  * E23.3: the power grid's starting values (tuning lives here, not in code).
  *
@@ -25,6 +26,11 @@ export const POWER = {
     /** Bloom Relays as poles: the relay's own range (TUNING.relay, plus Relay Lens) is used. */
     attachReach: 5,
   },
+  /**
+   * A wire placed by hand (gameplay/PowerWires): pick one piece, then a second. It joins the two on top of touching and
+   * relay range. `reach`: the longest wire, centre to centre (tiles); `cost`: what one takes (back when it comes down).
+   */
+  wire: { reach: 12, cost: { wire: 1 } as MaterialCost },
   /** Solar panel (E23.3.2.1): output at full sun. Cloud takes −20%; none at night. */
   solar: { output: 4, cloudFactor: 0.8 },
   /**

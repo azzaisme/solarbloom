@@ -5,7 +5,8 @@ import { gameUrl } from './start-game.mjs';
 export const TIMES = { day: 0.3, golden: 0.6, night: 0.83 };
 export const SHORE = { at: [-3.75, 30.5], look: [0, 1] };
 export const ISO = { at: [2, 30], yaw: 200 };
-export const CHROME_ARGS = ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+// extra Chrome flags for these scenes; the renderer flags come from lib/browser.mjs (the GPU unless SOFTWARE=1)
+export const CHROME_ARGS = ['--no-sandbox', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'];
 export const HUD_HIDE = '#hud, #res, #obj, #minimap, #prompt, #dock, .toast, #toasts { visibility: hidden !important; }';
 
 /**

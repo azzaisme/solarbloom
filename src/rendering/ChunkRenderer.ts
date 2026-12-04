@@ -1,4 +1,7 @@
-import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT } from './PavingSurface';
+import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
+import { registerSoilRows } from './SoilRows';
+import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
+import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
 import { CHUNK } from '../core/Hash';
@@ -9,12 +12,13 @@ import type { TileData, TileTransition } from '../core/types';
 import type { Sim } from '../gameplay/Sim';
 import { CITY_GEN, PARK_LAYOUT } from '../data/city';
 import { RARE_PLANT_DEFAULT, RARE_PLANTS } from '../data/pulse';
-import { buildingPlots, type BuildingPlot } from '../core/Generation';
+import { buildingPlots, generateTile, type BuildingPlot } from '../core/Generation';
 import { PALETTE } from './Materials';
-import { flowerAt, grassTone } from './Palette';
+import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
 import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
+import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
 import { edgeHeight, levelAt, levelY, rampAt } from '../core/Height';
@@ -32,7 +36,7 @@ import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lo
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
 import { warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
-import { areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
+import { DEAD_DARK, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
 import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
@@ -50,6 +54,7 @@ import { clearWaterLife, lifeForTile, outletSpots, setWaterLife, type LifeSpot }
 import { chunkBuilders, type ChunkHost, type GeoSink, type Sink, type TransitionRenderer, type TreeBloom } from './transitions/TransitionRenderer';
 import { worksOf } from '../data/works';
 import { MOVE_TRIPS } from '../data/moveSpots';
+import { drawDigSpot } from './DigSpots';
 
 /** A land tile for `waterDistance`: its corner, its rounded corners, and whether it slopes into the water as a bank. */
 export interface ShoreLand {
@@ -186,6 +191,11 @@ export function lin(hex: string): [number, number, number] {
     linCache.set(hex, c);
   }
   return c;
+}
+
+/** linear 0–1 → sRGB hex (the inverse of `lin`) */
+function srgbHex(c: readonly number[]): string {
+  return '#' + c.slice(0, 3).map((v) => Math.round(Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0')).join('');
 }
 
 type V3 = [number, number, number];
@@ -516,6 +526,11 @@ const hash01 = (x: number, z: number, salt: number) => {
 const ALIVE = PALETTE.ground.alive;
 /** The slab colours under a painted dead tile (the painting's average), or undefined where none is painted. */
 const PAINTED_DEAD: Record<string, string[]> = PALETTE.ground.painted;
+/** #919: dead ground's slab colour where it drifts at (x, z); badly polluted ground (over 80) is darker. */
+function deadShade(dead: readonly string[], t: TileData, x: number, z: number): string {
+  const c = lawnDrift(dead, x, z);
+  return t.pollution > 80 ? darkerHex(c, DEAD_DARK) : c;
+}
 function paintedDead(t: TileData): string[] | undefined {
   if (t.level === undefined) return undefined;
   const g = groundTexFor(t.feature);
@@ -571,6 +586,13 @@ interface ChunkView {
   water?: pc.Entity;
   /** painted ground (GroundTex): one mesh per texture over the chunk's dead sand and dead earth */
   gtex?: (pc.Entity | undefined)[];
+  /** #919: laid grass styles' paintings over their lawn (one mesh: they share the grass array) */
+  grass?: pc.Entity;
+  /** #916: laid and restored ground (GroundSurface): one textured mesh per style, and its soft edges */
+  surf?: pc.Entity[];
+  surfEdge?: pc.Entity;
+  /** #916: some of its ground drew flat in a map colour (its type's texture array was full) */
+  surfFlat?: boolean;
   /** near skyscrapers, each its own meshes so it can fade when it blocks the view */
   towers?: Tower[];
   modelVBs?: pc.VertexBuffer[];
@@ -676,6 +698,15 @@ export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x:
   return [runs(-1), runs(1)];
 }
 
+/** #923: a tile and its four neighbours. */
+const NB4: readonly [number, number][] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
 /**
  * Renders the endless city ground: one merged, vertex-coloured mesh per 16×16 chunk (slabs + decoration),
  * streamed in around the camera and rebuilt within a per-frame budget when its tiles change, plus a per-tile
@@ -705,6 +736,8 @@ export class ChunkRenderer {
   ) {
     this.root = new pc.Entity('city-ground');
     parent.addChild(this.root);
+    // #918: soil with rows lies the way each square was laid
+    registerSoilRows((x, z) => this.sim.paths?.dirAt(x, z) ?? 'x');
   }
 
   get loadedCount() {
@@ -733,6 +766,9 @@ export class ChunkRenderer {
       v.dirty = true;
       v.fogDirty = true;
     }
+    // #923: a ring's middle or a stripe re-lays across its whole patch: when laid ground changes, rebuild every chunk
+    // the patch covers (once a frame, in update)
+    this.laidChanged(t);
     // Fog alpha is smoothed across tile corners, so neighbouring chunks may need a fog refresh too.
     const lx = t.x - Math.floor(t.x / CHUNK) * CHUNK;
     const lz = t.z - Math.floor(t.z / CHUNK) * CHUNK;
@@ -741,6 +777,14 @@ export class ChunkRenderer {
         const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
         if (n) n.fogDirty = true;
       }
+    // #916: laid ground and city paving join across chunk edges (fills, rims, lips, the blend into a neighbour's
+    // look): a square on an edge rebuilds the chunks round it
+    if ((lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1) && (t.laid || t.feature === 'paving'))
+      for (let dz = -1; dz <= 1; dz++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
+          if (n && n !== v) n.dirty = true;
+        }
     // P7-E30 (#743): a wall over this tile is drawn by the higher tile beside it, in its own chunk: rebuild that one
     // when this tile's restoration changes how the wall is dressed
     if ((lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1) && t.level !== undefined && this.rockyRegion(t))
@@ -757,6 +801,62 @@ export class ChunkRenderer {
           const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
           if (n && n !== v) n.dirty = true;
         }
+  }
+
+  /** #923: patches of laid ground found so far, shared by every chunk's build; cleared when laid ground changes. */
+  private patchMemo: SurfacePatchMemo = new Map();
+  /** #923: the style each marked tile was last seen with, to tell a change of laid ground from any other redraw. */
+  private seenStyle = new Map<string, string | undefined>();
+  /** #923: tiles whose laid ground changed since the last frame (their patches are rebuilt once, in update). */
+  private patchTodo = new Map<string, TileData>();
+
+  /**
+   * #923: a marked tile: if its laid (or restored) style changed, forget the patches found so far, and if a patch-wide
+   * style ('rings', 'strip') is on or beside it, queue its patches to be rebuilt. Lush, decay, water and machines
+   * mark tiles without changing their style, and cost nothing here. A tile not seen before counts as changed only
+   * with a patch-wide style on or beside it.
+   */
+  private laidChanged(t: TileData) {
+    const id = this.styleFor(t)?.id;
+    const known = this.seenStyle.has(t.id);
+    if (known && this.seenStyle.get(t.id) === id) return;
+    this.seenStyle.set(t.id, id);
+    const cells = this.surfaceCells();
+    let near = false;
+    for (const [dx, dz] of NB4) if (patchWide(cells.style(t.x + dx, t.z + dz))) near = true;
+    if (!known && !near) return;
+    this.patchMemo.clear();
+    if (near) this.patchTodo.set(t.id, t);
+  }
+
+  /**
+   * #923: the patches of a patch-wide style on or beside the tiles whose laid ground changed (beside: a lifted square
+   * leaves its neighbours' patch smaller), each rebuilt over its bounds and a square round them. Once a frame, each
+   * patch once.
+   */
+  private markPatches() {
+    if (!this.patchTodo.size) return;
+    const cells = this.surfaceCells();
+    const done = new Set<object>();
+    for (const t of this.patchTodo.values())
+      for (const [dx, dz] of NB4) {
+        const x = t.x + dx;
+        const z = t.z + dz;
+        const s = cells.style(x, z);
+        if (!s || !patchWide(s)) continue;
+        const p = surfacePatchInfo(cells, s, x, z);
+        if (done.has(p)) continue;
+        done.add(p);
+        let [x0, z0, x1, z1] = [x, z, x, z];
+        for (const [px, pz] of p.cells) {
+          x0 = Math.min(x0, px);
+          z0 = Math.min(z0, pz);
+          x1 = Math.max(x1, px);
+          z1 = Math.max(z1, pz);
+        }
+        this.markRect(x0 - 1, z0 - 1, x1 + 1, z1 + 1);
+      }
+    this.patchTodo.clear();
   }
 
   /** E23.4.4: rebuild every chunk touching these tile bounds (inclusive). */
@@ -811,6 +911,7 @@ export class ChunkRenderer {
   }
 
   markAll() {
+    this.patchMemo.clear();
     for (const v of this.views.values()) {
       v.dirty = true;
       v.fogDirty = true;
@@ -833,6 +934,8 @@ export class ChunkRenderer {
 
   update(dt: number, rect: { x0: number; x1: number; z0: number; z1: number; poly?: [number, number][] }, focus: { x: number; z: number }, zoom = 1, wind = 0) {
     this.time += dt;
+    this.markPatches();
+    this.retryFlatSurfaces(dt);
     this.warmTrees();
     // Phase 5 / Look 3.16: foliage, grass, flowers, vines and banners sway; still with reduced motion or `?still`
     updateWind(ChunkRenderer.still ? 0 : this.time, this.reducedMotion || ChunkRenderer.still ? 0 : 0.65 + 1.2 * wind);
@@ -947,6 +1050,10 @@ export class ChunkRenderer {
     clearWaterDisturbers(`rocks:${v.key}`);
     clearWaterLife(`life:${v.key}`);
     v.gtex?.forEach((e) => e?.destroy());
+    v.grass?.destroy();
+    v.surf?.forEach((e) => e.destroy());
+    v.surfEdge?.destroy();
+    holdSurfaceLayers(`chunk:${v.key}`, undefined);
     for (const t of v.towers ?? []) for (const e of t.entities) e.destroy();
     v.trees?.destroy();
     v.fog?.destroy();
@@ -1282,6 +1389,11 @@ export class ChunkRenderer {
     if (prop.startsWith('pile:')) {
       const pile = pileById(prop.slice(5));
       if (!pile) return false;
+      // #925: a dig spot (Stone, Sand) is drawn by DigSpots: it stays put, its loose heap shrinking as it is dug
+      if (pile.dig) {
+        drawDigSpot(b, pile.dig, t.x, t.z, x, y, z, Math.max(0, this.sim.salvage.left(pile.id)) / this.sim.salvage.size(pile));
+        return true;
+      }
       const size = SALVAGE.units[pile.size];
       const k = Math.max(0, this.sim.salvage.left(pile.id)) / size;
       // the salvage-* models (#379) are made one tile across; the older scrap and seed props are smaller
@@ -1877,6 +1989,7 @@ export class ChunkRenderer {
       wilting: (t) => s.decay.wilting(t),
       // P7-E28: planting zones, memoised for this build (a pure function of the cell, so a rebuild matches)
       landmark: s.areas.info(area).noLandmark ? undefined : s.areas.info(area).landmark,
+      turfMemo: new Map(),
       zone: (x, z) => {
         const k = `${x},${z}`;
         let zn = zones.get(k);
@@ -1896,6 +2009,12 @@ export class ChunkRenderer {
       }
     const pool: PoolGeo = { pos: [], col: [], idx: [], tr: [] };
     const gtex = GROUND_TEXTURES.map(emptyGroundTexGeo);
+    this.grassTops = emptyGrassTopGeo();
+    this.gtexNow = gtex;
+    this.surfMemo = new WeakMap();
+    // #916: laid and restored ground, one continuous surface per style (GroundSurface)
+    const surf = new SurfaceBuild(this.surfaceCells());
+    const dress = this.surfaceDress(b, fb);
     for (const t of c.tiles) {
       if (!t) continue;
       // Hidden ground is grey; fogged ground is greyed unless restored.
@@ -1940,6 +2059,7 @@ export class ChunkRenderer {
         }
       }
       if (!v.far && fog !== 'hidden') this.pathCorners(b, t, th, gtex);
+      if (!v.far && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
       // E23.13: ground poking out into water is rounded off (its slab, in `slabInto`): the water fills the corner
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
@@ -1963,7 +2083,8 @@ export class ChunkRenderer {
       if (ws && !v.far) this.waterLife(t, h, th, ws);
       // painted ground over each dead Old City tile's slab (sand on the beach, dry earth elsewhere)
       // (not the jetty: its tiles are paving underneath, but its wooden deck is the model's)
-      const gt = !v.far && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) ? this.paintedGround(t) : undefined;
+      // (#916: not under laid ground, which draws its own base and surface)
+      const gt = !v.far && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) && !this.styleFor(t) ? this.paintedGround(t) : undefined;
       if (gt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
         const cut = this.landCuts(t);
@@ -1983,6 +2104,25 @@ export class ChunkRenderer {
     setWaterDisturbers(`rocks:${v.key}`, this.rocks);
     setWaterLife(`life:${v.key}`, this.life);
     v.gtex = GROUND_TEXTURES.map((name, i) => this.setMesh(v.gtex?.[i], `ground-${name}-${v.key}`, groundTexMesh(this.device, gtex[i]), groundTexMaterial(this.device, name), false));
+    // #919: laid grass styles' paintings over their lawn
+    const grassTop = grassTopMesh(this.device, this.grassTops);
+    if (grassTop) v.grass = this.setMesh(v.grass, `grass-${v.key}`, grassTop.mesh, grassTop.material, false);
+    else v.grass = void v.grass?.destroy();
+    this.gtexNow = undefined;
+    v.surf?.forEach((e) => e.destroy());
+    v.surfEdge?.destroy();
+    const sm = surf.meshes(this.device);
+    // the looks this chunk shows stay in the texture arrays while it does
+    // #919: and the grass styles' looks its painted grass shows
+    if (this.grassTops.layers.size) {
+      const held = surf.held.get('grass') ?? new Set<number>();
+      for (const l of this.grassTops.layers) held.add(l);
+      surf.held.set('grass', held);
+    }
+    holdSurfaceLayers(`chunk:${v.key}`, surf.held);
+    v.surfFlat = [...surf.held.values()].some((set) => [...set].some(isSurfaceFlat));
+    v.surf = sm.tops.map(({ type, mesh }) => this.setMesh(undefined, `ground-${type}-${v.key}`, mesh, surfaceMaterial(this.device, type), false)!);
+    v.surfEdge = this.setMesh(undefined, `ground-surface-edge-${v.key}`, sm.edge, surfaceEdgeMaterial(), false);
     if (this.inPark && !v.far) {
       b.grey = fb.grey = 0;
       for (const p of PARK_LAYOUT.pergolas) this.pergola(b, fb, p, h + 0.08);
@@ -2084,6 +2224,24 @@ export class ChunkRenderer {
   }
 
   /** Far level of detail: one coloured slab per tile, with a bump for full bloom. */
+  /** #919: the laid grass styles' paintings in the chunk being built */
+  private grassTops: GrassTopGeo = emptyGrassTopGeo();
+
+  /** #919: a green square of laid grass in a painted style: the painting over its turf, in the turf's colours. */
+  private grassTop(t: TileData, top: number) {
+    const s = laidGrassStyle(t);
+    if (!s) return;
+    if (!grassPaintsNow(this.role, t.tr)) return;
+    const peek = (x: number, z: number) => this.sim.grid.peek(t.roofId, x, z);
+    addGrassTop(this.grassTops, s, t, top + 0.002 + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
+  }
+
+  /** #919: does `n` draw as plain dead ground like `t` (so their tops blend at a shared corner)? */
+  private plainDead(n: TileData, t: TileData): boolean {
+    const f = n.feature ?? 'lawn';
+    return n.ground === 'polluted' && !n.blocked && !n.laid && !n.occupantId && f !== 'water' && f !== 'paving' && f !== 'road' && (n.level ?? 0) === (t.level ?? 0) && !paintedDead(n);
+  }
+
   private farTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     this.cutNow = undefined; // far off, ground stays square
@@ -2093,10 +2251,16 @@ export class ChunkRenderer {
     // E21.4: the open sea stays sea zoomed out
     if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
-    const col = t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? dead[t.variant % dead.length] : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
+    const laid = this.styleFor(t);
+    const col = laid ? styleColour(laid) : t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : deadShade(dead, t, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
     this.slab(b, col, [t.x + 0.5, f === 'water' && !t.blocked ? h - WATER.drop : h, t.z + 0.5], [1, 0.16, 1]);
+    // #919: far off, a lawn keeps its blended turf top too (one quad), so zoomed out it shows no grid either
+    // (laid sand, soil or paving keeps its own colour: only lawn gets turf)
+    if (t.ground === 'restored' && !t.blocked && !laid && f !== 'water' && f !== 'paving' && f !== 'road') turfTop(this.ctx, t, h + 0.08);
+    // #919: and dead ground drifts across the squares
+    else if (t.ground === 'polluted' && !t.blocked && !laid && f !== 'water' && !paintedDead(t)) deadTop(this.ctx, t, h + 0.08, dead, (n) => this.plainDead(n, t));
     // Phase 5 E16: stages stay apart zoomed out too: a colour patch for Blooming, a gold disc for Radiant.
-    if (t.ground === 'restored' && f !== 'water' && f !== 'paving' && f !== 'road') {
+    if (t.ground === 'restored' && !laid && f !== 'water' && f !== 'paving' && f !== 'road') {
       if (stage === 2) b.add('box', flowerAt(t.x, t.z), [t.x + 0.4, h + 0.085, t.z + 0.55], [0.34, 0.02, 0.3]);
       if (stage === 4) b.add('cylinder', PALETTE.flowers.radiantFar, [t.x + 0.5, h + 0.085, t.z + 0.5], [0.8, 0.02, 0.8]);
     }
@@ -2124,9 +2288,13 @@ export class ChunkRenderer {
   private sink: Sink = { add() {}, grey: 0 };
   private solidSink(): SolidSink {
     const b = this.sink;
+    // #919: while the transition framework takes a tile's ground quads (`quadCap`), they go to its living surface
+    const cap = this.quadCap;
+    if (b instanceof MeshBuilder && cap) return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow), addGeo: (g, x, y, z, r, s) => b.addGeo(g, x, y, z, r, s), quad: (p, cols, o) => cap(p, cols, o) };
     if (b instanceof MeshBuilder) return b;
     // area-wave edges (#135): rails and clutter go through the transition builder so they grow in with the ivy
-    if (b instanceof TrMeshBuilder) return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow), addGeo: (g, x, y, z, r, s) => b.addGeo(g, x, y, z, r, s), quad() {} };
+    // #919: a transitioning tile's blended quads (turf top, fringe) go to the living surface through `quadCap`
+    if (b instanceof TrMeshBuilder) return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type, hex, p, sc, glow), addGeo: (g, x, y, z, r, s) => b.addGeo(g, x, y, z, r, s), quad: (p, cols, o) => this.quadCap?.(p, cols, o) };
     return { get grey() { return b.grey; }, add: (type, hex, p, sc, glow) => b.add(type as 'box', hex, p, sc, glow), addGeo() {}, quad() {} };
   }
 
@@ -2357,6 +2525,10 @@ export class ChunkRenderer {
   /** E28.W01: the water's clock (held still for reduced motion), read by Game for WaterSurface */
   waterTime = 0;
   private slabCap?: (hex: string, p: [number, number, number], s: [number, number, number]) => void;
+  /** #919: see ChunkHost.quadCap */
+  private quadCap?: (p: number[], cols: number[], overlay?: boolean) => void;
+  /** #919: see ChunkHost.role */
+  private role?: 'to' | 'from';
 
   /** E23.7.1: the fog sheets' tint by the time of day (unlit, so the light can't dim them): DayNight sets it */
   fogTint = new pc.Color(1, 1, 1);
@@ -2560,6 +2732,18 @@ export class ChunkRenderer {
       set slabCap(v) {
         self.slabCap = v;
       },
+      get quadCap() {
+        return self.quadCap;
+      },
+      set quadCap(v) {
+        self.quadCap = v;
+      },
+      get role() {
+        return self.role;
+      },
+      set role(v) {
+        self.role = v;
+      },
     };
   })();
   private chunkFb = new FoliageBuilder();
@@ -2665,15 +2849,35 @@ export class ChunkRenderer {
       obstacleClutter(this.ctx, t, x, z, h + 0.08); // Look 3.11
       return;
     }
+    // #916: laid ground and restored city paving: the ground under it here (it shows where a corner is rounded off);
+    // the surface itself is drawn over it by GroundSurface, the same on any ground
+    const surface = this.styleFor(t);
+    if (surface) {
+      if (b instanceof TrMeshBuilder && !t.laid) {
+        // restored paving fading in through its transition: its colour, flat; the textured surface comes with the
+        // rebuild when the transition ends
+        this.slab(b, styleColour(surface), [x, h, z], [1, 0.16, 1]);
+        return;
+      }
+      this.surfaceBase(b, t, h, x, z);
+      if (!t.laid && !t.occupantId && t.ground === 'restored') {
+        if (treeSpot(t, this.areaType, treeWorldOf(this.sim))?.planter) planterBed(this.ctx, t, true, x, z, h + 0.08 + SURFACE_LIFT[surface.type], 0.62, 0.62);
+        this.addTree(t, h, 1);
+      }
+      return;
+    }
     if (t.occupantId || this.plotCells.has(`${t.x},${t.z}`)) {
       this.slab(b, t.ground === 'restored' ? (t.feature === 'paving' ? this.slabTone(t) : grassTone(Math.max(1, this.sim.water.bloomShown(t) || 1), t.x, t.z)) : PALETTE.soil, [x, h, z], [1, 0.16, 1]);
+      // #919: a machine on restored lawn stands on the same blended turf as the lawn round it, not on a flat square
+      if (t.ground === 'restored' && t.occupantId && (t.feature ?? 'lawn') === 'lawn') turfTop(this.ctx, t, h + 0.08);
       return;
     }
     const top = h + 0.08;
     if (f === 'water') return this.waterTile(b, t, h, x, z, r);
     switch (t.ground) {
       case 'polluted': {
-        const shade = t.pollution > 80 ? dead[(t.variant + 1) % dead.length] : dead[t.variant % dead.length];
+        // #919: dead ground's colour drifts over the ground in world space, not one shade per square
+        const shade = deadShade(dead, t, x, z);
         if (f === 'paving' && !paintedDead(t)) {
           // Look 3.2: cracked slabs with weeds in the gaps (scrubbed lighter once the park is swept)
           paving(this.ctx, t, false, x, z, h, this.inPark && this.level >= 1);
@@ -2692,6 +2896,8 @@ export class ChunkRenderer {
           break;
         }
         this.slab(b, shade, [x, h, z], [1, 0.16, 1]);
+        // #919: its top drifts across the squares (the slab's one colour shows only on its sides)
+        if (f !== 'road') deadTop(this.ctx, t, top, dead, (n) => this.plainDead(n, t));
         if (f === 'road') {
           const piece = this.roads?.pieceAt(t.x, t.z);
           if (piece) this.roadMarks(b, piece, t, x, z, top, false);
@@ -2753,11 +2959,141 @@ export class ChunkRenderer {
     }
   }
 
+  // ───────────── laid ground (#916) ─────────────
+
+  /** The painted-ground meshes of the chunk being built (a surface's base can lay painted earth). */
+  private gtexNow?: GroundTexGeo[];
+  /**
+   * Surfaces looked up during one build, by tile (a cell is asked about by its neighbours several times). Keyed by the
+   * tile object, so a transition's old tile (a copy) is judged by its own state, not the live one's.
+   */
+  private surfMemo = new WeakMap<TileData, SurfaceStyle | null>();
+
+  /**
+   * #916: the surface a tile wears (GroundSurface): a laid footpath's style on any ground, or restored city paving's.
+   * Not under the fog, on the jetty or over water, nor roads (they keep their own look).
+   */
+  styleFor(t: TileData | undefined, cached = true): SurfaceStyle | undefined {
+    if (!t || t.blocked || t.roofId !== GROUND) return undefined;
+    const memo = cached ? this.surfMemo.get(t) : undefined;
+    if (memo !== undefined) return memo ?? undefined;
+    let s: SurfaceStyle | undefined;
+    // the fog of the cell's own area (a neighbour may lie in another area's chunk)
+    if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(t.x, t.z)) === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
+    else if (t.laid) s = laidSurface(t);
+    else if (t.feature === 'paving' && t.ground === 'restored') s = restoredSurface(t);
+    if (cached) this.surfMemo.set(t, s ?? null);
+    return s;
+  }
+
+  /**
+   * #916: draws a cell's part of the surface (its own top, or fills reaching into it from the squares beside it). A
+   * surface is laid or restored ground and is never greyed, so its fills, lips and dressing take its full colour too,
+   * whatever the grey of the open cell they are drawn from.
+   */
+  private surfaceCell(surf: SurfaceBuild, t: TileData, th: number, b: MeshBuilder, fb: FoliageBuilder, dress: SurfaceDress | undefined, dens: number) {
+    const grey = b.grey;
+    const fgrey = fb.grey;
+    b.grey = fb.grey = 0;
+    surf.cell(t.x, t.z, th + 0.08, 255, b, dress, dens);
+    b.grey = grey;
+    fb.grey = fgrey;
+  }
+
+  private flatWait = 0;
+  /**
+   * #916: chunks whose ground drew flat (every texture layer of its type was held) are rebuilt once a layer can be
+   * had, looked at once a second.
+   */
+  private retryFlatSurfaces(dt: number) {
+    this.flatWait += dt;
+    if (this.flatWait < 1) return;
+    this.flatWait = 0;
+    let any = false;
+    for (const v of this.views.values()) if (v.surfFlat) any = true;
+    if (!any || !surfaceRoomForFlat()) return;
+    for (const v of this.views.values()) if (v.surfFlat) v.dirty = true;
+  }
+
+  /**
+   * #916: a tile whose ground is mid-transition and not laid (restored city paving fading in): the transition draws
+   * it (its old slabs fading out, the new surface's colour fading in), so the chunk's static surface leaves it out
+   * until the transition ends and the chunk is rebuilt.
+   */
+  private surfaceFading(t: TileData): boolean {
+    return !t.laid && this.transitions?.fadeWindow(t) !== undefined;
+  }
+
+  /** What GroundSurface asks about the cells round the one it draws. */
+  private surfaceCells(): SurfaceCells {
+    const g = this.sim.grid;
+    const at = (x: number, z: number) => g.peek(GROUND, x, z);
+    return {
+      patches: this.patchMemo,
+      style: (x, z) => {
+        const n = at(x, z);
+        return n && this.surfaceFading(n) ? undefined : this.styleFor(n);
+      },
+      open: (x, z) => {
+        const n = at(x, z);
+        if (!n || n.blocked || n.occupantId || n.ramp || this.styleFor(n) || this.overWater(n)) return false;
+        const f = n.feature ?? 'lawn';
+        return f === 'lawn' || f === 'litter' || f === 'clay' || f === 'sand';
+      },
+      level: (x, z) => at(x, z)?.level,
+      lift: (x, z) => this.soilBedLift(at(x, z)),
+    };
+  }
+
+  /**
+   * #918 with #920: laid soil inside edging is a raised bed, its surface `bedHeight` above the ground (read through
+   * `sim.edging` when the edging system is there; 0 without it). Only soil rises: edged paving stays at its own height.
+   */
+  private soilBedLift(t: TileData | undefined): number {
+    if (!t || t.laid !== 'soil') return 0;
+    const edging = (this.sim as { edging?: { bedHeight(x: number, z: number): number } }).edging;
+    return edging?.bedHeight(t.x, t.z) ?? 0;
+  }
+
+  /** The pebbles, grass, moss and flowers along a surface's edge and in its joints. */
+  private surfaceDress(b: MeshBuilder, fb: FoliageBuilder): SurfaceDress {
+    return {
+      pebble: (x, y, z, size, seed) => b.add('sphere', seed % 3 ? PALETTE.stone.pebble : PALETTE.stone.warm, [x, y + size * 0.25, z], [size, size * 0.55, size * 0.8]),
+      tuft: (x, y, z, scale, seed) => fb.add(grassGeo(1, seed, 1), x, y, z, seed * 1.7, scale),
+      moss: (x, y, z, seed) => b.add('sphere', PALETTE.moss, [x, y, z], [0.07 + (seed % 5) * 0.01, 0.012, 0.05 + (seed % 3) * 0.01]),
+      flower: (x, y, z, seed) => fb.add(flowerGeo('wild', seed, true, seed, 1), x, y, z, seed * 0.7, 0.42),
+    };
+  }
+
+  /**
+   * The ground under a surface cell: what was there before it was laid (or lawn under restored paving), as plain as
+   * the ground beside it: a green slab on restored ground, the dead colour (and the painted earth or sand in the Old
+   * City) on dead ground. It shows only where the surface's corner is rounded off.
+   */
+  private surfaceBase(b: Sink, t: TileData, h: number, x: number, z: number) {
+    const nat = t.laid ? (generateTile(this.sim.grid.seed, this.sim.grid.layer(GROUND)!, t.x, t.z)?.feature ?? 'lawn') : 'lawn';
+    if (t.ground === 'restored') {
+      // restored ground beside it is lawn (a beach's sand only by the sea): the same blended turf top as the lawn
+      const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1));
+      const beach = nat === 'sand' && zoneOf(this.ctx, t.x, t.z) === 'beach';
+      this.slab(b, beach ? PALETTE.beachSand[t.variant % 3] : grassTone(stage, t.x, t.z), [x, h, z], [1, 0.16, 1]);
+      if (!beach) turfTop(this.ctx, t, h + 0.08);
+      return;
+    }
+    const gt = t.level !== undefined ? groundTexFor(nat) : undefined;
+    const dead = (gt ? PAINTED_DEAD[gt] : undefined) ?? DEAD[nat] ?? DEAD.lawn;
+    this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, 0.16, 1]);
+    if (gt && this.gtexNow) {
+      const k = Math.round(255 * (1 - 0.3 * b.grey));
+      addGroundQuad(this.gtexNow[GROUND_TEXTURES.indexOf(gt)], gt, t.x, t.z, h + 0.086, [k, k, k]);
+    }
+  }
+
   // ───────────── curved paths ─────────────
 
   /** Paving a path can curve through: open, or under a landmark or machine (the plaza runs on under the fountain). */
   private isPath(t: TileData | undefined): t is TileData {
-    return !!t && !t.blocked && t.feature === 'paving';
+    return !!t && !t.blocked && t.feature === 'paving' && !this.styleFor(t);
   }
 
   /** Soft ground a path curves against: open lawn, leaf litter or clay. */
@@ -2769,6 +3105,7 @@ export class ChunkRenderer {
 
   /** The painted texture a tile's top wears now (dead, unoccupied Old City ground), if any. */
   private paintedTop(t: TileData | undefined): GroundTexName | undefined {
+    if (this.styleFor(t)) return undefined; // #916: laid ground wears its own surface
     return t && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) ? this.paintedGround(t) : undefined;
   }
 
@@ -2884,7 +3221,10 @@ export class ChunkRenderer {
       const raised = !paved && this.raisedPaving(from);
       const y = raised ? top + 0.002 + PAVING_RAISE.lift : top + (alive ? PATH_CURVE.lift : PATH_CURVE.liftDead);
       b.grey = this.greyOf(from);
-      b.prism(raised ? PALETTE.ground.pavingKerb : this.topColour(from), [cx, cz], rim(R), false, y, top - 0.02);
+      // #919: restored lawn filling a path's crook takes the blended turf's colour at that corner, as the turf beside it
+      // shows it (the lawn's flat tone there made a lighter or darker triangle in the grass)
+      const turf = !paved && !raised && from.ground === 'restored' && !from.blocked && (from.feature ?? 'lawn') === 'lawn';
+      b.prism(raised ? PALETTE.ground.pavingKerb : turf ? srgbHex(turfAt(this.ctx, from, cx, cz)) : this.topColour(from), [cx, cz], rim(R), false, y, top - 0.02);
       // the same painted ground as the tile it extends (as `build` lays it over that tile's slab)
       const gt = gtex ? this.paintedTop(from) : undefined;
       if (gt) {
@@ -3877,6 +4217,7 @@ export class ChunkRenderer {
     } else {
       this.slab(b, grass, [x, h, z], [1, 0.16, 1]);
       turfTop(c, t, top); // Look 3.3: corner-blended turf, no square seams between lawns
+      this.grassTop(t, top);
       lawnFringe(c, t, top); // P7-E28: a ragged grass edge over dead ground next door, not a grid of squares
       this.edges(b, t, x, z, top, false);
       // Look 3.9: some reservoir clay becomes a raised bed
@@ -3943,6 +4284,7 @@ export class ChunkRenderer {
     for (const [dx, dz] of EDGE_DIRS) {
       const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
       if (!n || n.ground !== 'restored' || n.blocked || n.occupantId) continue;
+      if (this.styleFor(n) || this.styleFor(t)) continue; // #916: a surface draws its own edge, along its curves
       const nf = n.feature ?? 'lawn';
       if (paving ? nf !== 'lawn' : nf !== 'paving') continue;
       const ex = x + dx * (paving ? 0.455 : 0.47);

@@ -23,16 +23,16 @@ describe('#620: Bloombot\'s page', () => {
     const sim = fresh();
     const moves = moveRows(sim);
     expect(moves.map((m) => `${m.name} ${m.state}`)).toEqual(['Prune next', 'Hover later', 'Climb later', 'Glide later']);
-    expect(moves[0].how).toBe('Bring the fountain what it asks for and it teaches this. The goal card at the top left lists what that is.');
-    expect(moves[1].how).toBe("The fountain teaches this once you've brought it what it asks for twice more.");
+    expect(moves[0].how).toBe('The fountain teaches this once you bring everything on its list. The goal card at the top left shows what’s needed.');
+    expect(moves[1].how).toBe("The fountain teaches this once you've brought everything it asks for twice more.");
     expect(moves[0].where?.name).toBe('the fountain');
     const ups = bloombotUpgradeRows(sim);
     expect(ups.map((u) => u.name)).toEqual(['Bigger charge', 'Gentler on charge', 'Longer stride', 'Wider pulse', 'Roomier backpack', 'Quick hands', 'Keen eye', 'Sun soak', 'Lantern', 'Lucky pulse']);
-    expect(ups[0].does).toBe('Bloombot holds more charge, so it can keep going longer before it rests.');
+    expect(ups[0].does).toBe('Bloombot holds more charge and can keep going longer before resting.');
     expect(ups[4].does).toBe('Bloombot can carry 20 more of each thing.');
     expect(ups.every((u) => u.level === 0 && u.max === (u.id === 'lantern' ? 2 : ['quickHands', 'keenEye', 'sunSoak', 'luckyPulse'].includes(u.id) ? 3 : 5) && u.state === 'later')).toBe(true);
     // before the first Keeper wakes, the workshop doesn't research yet: it says so
-    expect(ups[0].how).toBe('The workbench beside the house can work out how to make this. It starts once you wake another robot out in the city.');
+    expect(ups[0].how).toBe('The workbench beside the house can work out how to make this, once you wake another robot out in the city.');
     expect(ups[0].where?.name).toBe('the workbench');
   });
 
@@ -43,7 +43,7 @@ describe('#620: Bloombot\'s page', () => {
     expect(moves.map((m) => m.state)).toEqual(['have', 'next', 'later', 'later']);
     expect(moves[0]).toMatchObject({ how: 'The fountain taught Bloombot this.', where: undefined });
     sim.state.salvage!.tier = 1;
-    expect(moveRows(sim)[1].how).toBe('Bring the fountain what it asks for and it teaches this. The goal card at the top left lists what that is.');
+    expect(moveRows(sim)[1].how).toBe('The fountain teaches this once you bring everything on its list. The goal card at the top left shows what’s needed.');
   });
 
   it('an opened upgrade says what its next level takes, and where; at the top it says so', () => {
@@ -54,7 +54,7 @@ describe('#620: Bloombot\'s page', () => {
     sim.state.salvage!.keepers['k'] = { step: 'request1' } as never;
     const cells = bloombotUpgradeRows(sim).find((u) => u.id === 'chargeCells')!;
     expect(cells).toMatchObject({ state: 'next', level: 1, max: 5 });
-    expect(cells.how).toBe('Go to the workbench beside the house and make level 2 in its Upgrade tab. It takes 3 Battery cell and 4 Gears.');
+    expect(cells.how).toBe('Go to the workbench beside the house and make level 2 in the Upgrade tab. You’ll need 3 Battery cell and 4 Gears.');
     research(sim).levels.chargeCells = 5; // #623: five levels
     const top = bloombotUpgradeRows(sim).find((u) => u.id === 'chargeCells')!;
     expect(top).toMatchObject({ state: 'have', how: 'As far as it goes.', where: undefined });

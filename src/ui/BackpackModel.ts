@@ -7,6 +7,7 @@ import { BLUEPRINTS, ITEMS, KEEPERS, KEEPSAKES, PAGES, REGIONS } from '../data/o
 import { DECOR_OPTIONS, PLOT_OPTIONS } from '../data/cozy';
 import { MACHINES } from '../data/machines';
 import { MATERIALS, visibleMaterials } from '../data/salvage';
+import { GROUND_STYLES, GROUND_TYPE_NAME } from '../data/ground';
 import { itemDef } from '../data/items';
 
 export { visibleMaterials };
@@ -55,6 +56,8 @@ export function materialSeen(sim: Sim, m: MaterialId): boolean {
 
 /** What needs a material next: the pinned request, the fountain's next step, then the first recipe open to build. */
 export function neededNext(sim: Sim, m: MaterialId): string {
+  // #874: a meal is for eating, or for a Keeper (every one of them loves a meal)
+  if (MATERIALS[m].meal) return 'Eat one for Charge, or give one to a Keeper: they all love a home-cooked meal';
   const pin = pinnedRequest(sim);
   const want = pin ? sim.keepers.wants(pin.id)?.[m] : undefined;
   if (pin && want) return `${sim.keepers.def(pin.id).name} asks for ${want}`;
@@ -63,6 +66,9 @@ export function neededNext(sim: Sim, m: MaterialId): string {
   // E23.6.1: the first known machine or component recipe that takes it
   for (const r of sim.crafting.machines()) if (r.builds && r.cost[m]) return `A ${MACHINES[r.builds].name} takes ${r.cost[m]}`;
   for (const r of sim.crafting.components()) if (r.cost[m]) return `${itemDef(r.id).name} takes ${r.cost[m]}`;
+  // #925: laying ground (Stone for paving and gravel, Sand for soft sand, Clay for brick, Glass for tile, Timber for decking)
+  const lay = GROUND_STYLES.find((st) => st.cost?.item === m);
+  if (lay) return `Laying ${GROUND_TYPE_NAME[lay.type].toLowerCase()} takes 1 for every ${lay.cost!.per} squares`;
   return 'Nothing needs it yet';
 }
 

@@ -4,7 +4,7 @@
 
 import type { AbilityId, MaterialId } from '../core/types';
 import type { AreaType } from './city';
-import type { MaterialCost, PileSize } from './salvage';
+import type { DigKind, MaterialCost, PileSize } from './salvage';
 import { TERRAIN } from './terrain';
 
 /**
@@ -123,6 +123,8 @@ export interface PileDef {
   size: PileSize;
   /** which model draws it (one of the material's models) */
   model: string;
+  /** #925: a dig spot (Stone, Sand): never goes away, holds DIG.units and fills again in minutes (data/salvage DIG) */
+  dig?: DigKind;
 }
 
 export interface SpotDef {
@@ -321,11 +323,12 @@ export const REGIONS: RegionDef[] = [
     // the first pile: right in front of bloombot as it steps off the jetty
     piles: [
       P('sw-s1', 8, 44, 'scrap', 'small', 'crate'),
-      P('sw-t1', -15, 44, 'timber', 'large', 'salvage-driftwood'),
-      P('sw-t2', 3, 44, 'timber', 'large', 'salvage-driftwood'),
+      // sw-t1, sw-t2 and sw-t5 sit a row up from z 44, which the shallows cover since the E28 shoreline (2 Dec 2026)
+      P('sw-t1', -16, 43, 'timber', 'large', 'salvage-driftwood'),
+      P('sw-t2', 3, 43, 'timber', 'large', 'salvage-driftwood'),
       P('sw-t3', -15, 29, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t4', -15, 16, 'timber', 'medium', 'salvage-driftwood'),
-      P('sw-t5', 14, 44, 'timber', 'medium', 'salvage-driftwood'),
+      P('sw-t5', 13, 43, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t6', 1, 34, 'timber', 'medium', 'salvage-driftwood'),
       P('sw-t7', -5, 24, 'timber', 'small', 'salvage-driftwood'),
       P('sw-t8', 14, 34, 'timber', 'small', 'salvage-driftwood'),
@@ -945,6 +948,29 @@ export const PARK_SET = {
   ] as SpotDef[],
 };
 
+/**
+ * #925: where Bloombot digs Stone and Sand. A dig spot is a pile that never goes away (data/salvage DIG): dug out, it
+ * fills again within minutes. Sand on Saltwind Beach (open from the start, just below the park's south steps), Stone
+ * in fallen rubble at the top of the beach, then an old quarry face, broken paving and a spoil heap in the regions
+ * past the first hedges. Placed on open, reachable ground (scripts: the same rules as place-region-piles).
+ */
+const D = (id: string, x: number, z: number, material: 'stone' | 'sand', dig: DigKind): PileDef => ({ id, x, z, material, size: 'medium', model: `dig-${dig}`, dig });
+
+export const DIG_SPOTS: PileDef[] = [
+  // Saltwind Beach, open from the start: rubble from the old sea wall at the top of the beach, west of the steps,
+  // and soft sand to either side of the walk up from the jetty (kept off it)
+  D('dg-rubble1', 3, 18, 'stone', 'rubble'),
+  D('dg-sand1', 3, 21, 'sand', 'shore'),
+  D('dg-sand2', -5, 21, 'sand', 'shore'),
+  D('dg-sand3', 12, 28, 'sand', 'shore'),
+  // past the first hedges (open once the fountain wakes): an old quarry face in Mast Row, broken paving in the
+  // Old Market, both a few steps past the hedge from the park
+  D('dg-quarry1', 6, -6, 'stone', 'quarry'),
+  D('dg-paving1', 19, 5, 'stone', 'paving'),
+  // further out: a spoil heap in the Cistern basin
+  D('dg-spoil1', 40, 40, 'stone', 'spoil'),
+];
+
 // ───────────── §8 Keepers ─────────────
 
 export type RewardId = 'beacons' | 'trade' | 'lockBridge' | 'seedsDouble' | 'waterCap' | 'helpersFast' | 'energyCap' | 'heartSeed' | 'starLens' | 'lifts';
@@ -981,7 +1007,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'pylon', name: 'Pylon', region: 'mastRow', x: 10, z: -4, tint: '#d08a4c', prop: 'copper-pipe',
     request1: { seeds: 8 }, landmark: { copper: 20, scrap: 10 }, reward: 'beacons', rewardText: 'Every landmark beacon shows on the minimap',
     say: {
-      asleep: ['Slumped against a lamp post. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Slumped against a lamp post. Stand close and press {pulse} to stir them.'],
       stirred: ['…bzzt. Signal? Is someone there?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Pylon, signal keeper of Mast Row! You woke me!'],
       request1: ["Could you bring me 8 Seeds? The broken pots round the fountain have them. I'd like to plant the verges."],
@@ -994,7 +1020,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'tally', name: 'Tally', region: 'oldMarket', x: 19, z: 10, tint: '#7fb8c4', prop: 'lantern',
     request1: { timber: 10 }, landmark: { glass: 20, timber: 10 }, reward: 'trade', rewardText: 'Tally trades any 3 of one material for 1 of another',
     say: {
-      asleep: ['Asleep behind a broken stall. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Asleep behind a broken stall. Stand close and press {pulse} to stir them.'],
       stirred: ['A customer? Let\'s talk business.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Tally, keeper of the Old Market. Everything here had a price.'],
       request1: ["The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."],
@@ -1007,7 +1033,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'tide', name: 'Tide', region: 'saltwind', x: 10, z: 19, tint: '#5f9ec0', prop: 'barrel',
     request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
     say: {
-      asleep: ['Half buried in the sand, facing the sea. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Half buried in the sand, facing the sea. Stand close and press {pulse} to stir them.'],
       stirred: ['…the tide? Is it in?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Tide, keeper of Saltwind Beach. I kept the Sea Lock.'],
       request1: ["The lock's hinges are gone. 10 Copper, please. Try the street with the tall mast."],
@@ -1020,7 +1046,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'moss', name: 'Moss', region: 'elderGrove', x: -4, z: 10, tint: '#7aa05a', prop: 'planter-pot',
     request1: { glass: 10 }, landmark: { seeds: 20, biomass: 40 }, reward: 'seedsDouble', rewardText: 'Loose Seeds piles give double',
     say: {
-      asleep: ['Curled up in the dead leaves. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Curled up in the dead leaves. Stand close and press {pulse} to stir them.'],
       stirred: ['Mm. Five more minutes…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Moss, keeper of Elder Grove. Mm. Good morning.'],
       request1: ['The seedlings need cloches. 10 Glass, if you would. The old market stalls have some.'],
@@ -1033,9 +1059,9 @@ export const KEEPERS: KeeperDef[] = [
     id: 'sluice', name: 'Sluice', region: 'cistern', x: 38, z: 37, tint: '#6a8fb0', prop: 'dry-drain',
     request1: { gears: 12 }, landmark: { clay: 30, copper: 15 }, reward: 'waterCap', rewardText: 'Water Condensers fill twice as fast',
     say: {
-      asleep: ['Asleep on the rim of a dry basin. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Asleep on the rim of a dry basin. Stand close and press {pulse} to stir them.'],
       stirred: ['Water? No… just you.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
-      woke: ['Sluice, keeper of Cistern Basin. Is it raining? It never rains.'],
+      woke: ['Sluice, keeper of Cistern Basin. Is that rain? There’s never any rain.'],
       request1: ['The valves are seized. 12 Gears, please, from the square with the big clock. Sorry. Please.'],
       request2: ['Pulse the spillway green again, so the water has somewhere to go.'],
       landmark: ['Bring 30 Clay and 15 Copper to the old cistern to wake it.'],
@@ -1046,7 +1072,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'tock', name: 'Tock', region: 'clockPlaza', x: 52, z: 8, tint: '#c4a85a', prop: 'vent',
     request1: { glass: 12 }, landmark: { gears: 30, glass: 15 }, reward: 'helpersFast', rewardText: 'Helpers work 25% faster',
     say: {
-      asleep: ['Frozen mid-step at the foot of the stair. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Frozen mid-step at the foot of the stair. Stand close and press {pulse} to stir them.'],
       stirred: ['Tick… tick… Who\'s there? Promptly, please.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ["Tock, keeper of Clock Plaza. You're late. The clock stopped at twenty past four."],
       request1: ['The clock face is shattered. 12 Glass, please. The old market stalls have it.'],
@@ -1059,7 +1085,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'gable', name: 'Gable', region: 'terraces', x: 10, z: -36, tint: '#b07a8a', prop: 'planter-trough',
     request1: { clay: 15 }, landmark: { sunstone: 30, gears: 15 }, reward: 'energyCap', rewardText: 'Batteries hold twice as much',
     say: {
-      asleep: ['Asleep against a chimney. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Asleep against a chimney. Stand close and press {pulse} to stir them.'],
       stirred: ["Up here? Someone climbed all the way up here?", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
       woke: ['Gable, keeper of The Terraces! Mind the edge.'],
       request1: ['The roof beds need clay. 15 Clay, please, from the dry basin by the water.'],
@@ -1072,7 +1098,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'fern', name: 'Fern', region: 'glasshouse', x: -38, z: 4, tint: '#5aa07a', prop: 'planter-bed',
     request1: { sunstone: 15 }, landmark: { glass: 40, seeds: 40, clay: 20 }, reward: 'heartSeed', rewardText: 'The Heart Seed',
     say: {
-      asleep: ['Asleep among cracked glass. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Asleep among cracked glass. Stand close and press {pulse} to stir them.'],
       stirred: ["Oh. Oh! Hello? I can't quite see you.", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
       woke: ['Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello.'],
       request1: ['The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs.'],
@@ -1085,7 +1111,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'vega', name: 'Vega', region: 'observatory', x: 36, z: -46, tint: '#8a7ac4', prop: 'satellite-dish',
     request1: { glass: 20 }, landmark: { sunstone: 40, copper: 30, gears: 20 }, reward: 'starLens', rewardText: 'The Star Lens; buried boxes show on the map',
     say: {
-      asleep: ['Staring at the sky, not moving. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Staring at the sky, not moving. Stand close and press {pulse} to stir them.'],
       stirred: ['Someone down there? I\'ll look down. For once.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Vega, keeper of Observatory Hill.'],
       request1: ['The telescope needs lenses. 20 Glass, please. The old market stalls have it.'],
@@ -1098,7 +1124,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'atlas', name: 'Atlas', region: 'spireHeights', x: -24, z: -36, tint: '#9aa6b8', prop: 'lamp-post',
     request1: { clay: 20 }, landmark: { glass: 40, gears: 30, sunstone: 20 }, reward: 'lifts', rewardText: 'Every tower lift runs; the Spire\'s top becomes a travel point',
     say: {
-      asleep: ['Tall, and asleep under a fallen skybridge. Stand beside it and press {pulse} to stir it.'],
+      asleep: ['Tall, and asleep under a fallen skybridge. Stand close and press {pulse} to stir them.'],
       stirred: ['Floors… so many floors. Who\'s that?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Atlas, keeper of Spire Heights. I ran the lifts.'],
       request1: ['The planters on the terraces are bare. 20 Clay, please, from the dry basin by the water.'],
@@ -1169,16 +1195,49 @@ export const HOUSE_GROWTH = {
 
 /** #782: a piece of furniture inside the house (cells from the room's north-west corner; `w` × `d` cells). */
 export interface HouseFurniture {
-  id: 'bed' | 'chest' | 'radio' | 'shelf' | 'desk';
+  id: 'bed' | 'chest' | 'radio' | 'shelf' | 'desk' | 'stove' | 'counter' | 'table' | 'fireplace' | 'nook';
   name: string;
-  /** what {interact} does at it, as the prompt says it ("Sleep", "Open") */
-  verb: string;
+  /** what {interact} does at it, as the prompt says it ("Sleep", "Open"); none for a piece that is only there to look at */
+  verb?: string;
+  /** the level it arrives at */
+  level: number;
+  x: number;
+  z: number;
+  /** its footprint, as it stands now (a quarter turn swaps them) */
+  w: number;
+  d: number;
+  /** #875: quarter turns from how it is drawn by default (0 at its level's own spot) */
+  rot: number;
+  /** #875: built into the house (the fireplace: its chimney is in the wall): it can't be moved */
+  fixed?: boolean;
+}
+
+/** #860: a room of the house: the main room is the whole floor less the others (cells from the north-west corner). */
+export interface HouseRoom {
+  id: 'main' | 'kitchen' | 'bedroom';
+  /** as a sentence says it ("the kitchen") */
+  name: string;
   /** the level it arrives at */
   level: number;
   x: number;
   z: number;
   w: number;
   d: number;
+}
+
+/**
+ * #860: a straight inner wall standing on the cells' edges. `axis` 'x' runs along x on the line z = `at` (between rows
+ * at − 1 and at), from cell `from` up to `to` (not included); 'z' runs along z on the line x = `at`. `door` is the
+ * cell along it left open as the doorway.
+ */
+export interface HouseWall {
+  axis: 'x' | 'z';
+  at: number;
+  from: number;
+  to: number;
+  door?: number;
+  /** the level it arrives at */
+  level: number;
 }
 
 /**
@@ -1202,18 +1261,193 @@ export const HOUSE_INSIDE = {
  */
 export const HOUSE_GARDEN = { x: 0, z: 2, w: 2, d: 4, gate: 'e' as const, level: 3 };
 
+/**
+ * #782 / #860: where each piece stands at each level (cells from the room's north-west corner, by level 1 … 4). The
+ * Shed and the Cottage keep the spots they always had. From the House on, the kitchen fills the north-west corner, so
+ * the bed, the radio and the desk move along; at the Home the bed and the chest go into the bedroom.
+ */
+const FURNITURE: (Omit<HouseFurniture, 'x' | 'z' | 'rot'> & { at: ([number, number] | undefined)[] })[] = [
+  { id: 'bed', name: 'the bed', verb: 'Sleep', level: 1, w: 1, d: 2, at: [[0, 0], [0, 0], [5, 0], [11, 0]] },
+  { id: 'radio', name: 'the radio', verb: 'Listen to', level: 1, w: 1, d: 1, at: [[2, 0], [3, 0], [7, 0], [5, 0]] },
+  { id: 'chest', name: 'the chest', verb: 'Open', level: 1, w: 1, d: 1, at: [[5, 0], [7, 0], [9, 0], [8, 0]] },
+  { id: 'shelf', name: 'the keepsake shelf', verb: 'Look at', level: 2, w: 1, d: 2, at: [undefined, [7, 2], [9, 2], [11, 7]] },
+  { id: 'desk', name: 'the journal desk', verb: 'Read', level: 2, w: 1, d: 1, at: [undefined, [0, 3], [0, 6], [0, 6]] },
+  // #858: the kitchen (the House on): a stove in its corner and a counter along its back wall, a table with four chairs
+  { id: 'stove', name: 'the stove', verb: 'Cook at', level: 3, w: 1, d: 1, at: [undefined, undefined, [0, 0], [0, 0]] },
+  { id: 'counter', name: 'the kitchen counter', level: 3, w: 2, d: 1, at: [undefined, undefined, [1, 0], [1, 0]] },
+  { id: 'table', name: 'the kitchen table', level: 3, w: 2, d: 2, at: [undefined, undefined, [0, 2], [0, 2]] },
+  // #859: the Home's main room: a fireplace on the west wall to sit by (Charge comes back quicker there), between the
+  // journal desk and a window, and a reading nook in the south-east corner (an armchair, a standing lamp and a low
+  // bookcase under the window) for reading the journal's pages again
+  { id: 'fireplace', name: 'the fire', verb: 'Sit by', level: 4, w: 1, d: 2, fixed: true, at: [undefined, undefined, undefined, [0, 7]] },
+  { id: 'nook', name: 'the reading nook', verb: 'Read in', level: 4, w: 2, d: 2, at: [undefined, undefined, undefined, [10, 10]] },
+];
+
+/**
+ * #843: how high each piece of furniture reaches up a wall it stands against (m above the floor), as HouseArt draws it:
+ * a wall piece hung on that square's stretch of wall must start above it (the bed's headboard, the counter's tiles,
+ * the stove's flue and the fireplace's chimney breast, which goes up to the ceiling).
+ */
+export const FURNITURE_TOP: Record<HouseFurniture['id'], number> = { bed: 0.75, radio: 0.6, chest: 0.55, shelf: 1.65, desk: 0.8, stove: 2.1, counter: 1.25, table: 0.9, fireplace: 2.2, nook: 0.9 };
+
 /** #782: the room's furniture at a level (each piece from the level it arrives at). */
 export function houseFurniture(level: number): HouseFurniture[] {
+  if (!HOUSE[level - 1]) return [];
+  return FURNITURE.flatMap(({ at, ...f }) => {
+    const p = f.level <= level ? at[level - 1] : undefined;
+    return p ? [{ ...f, x: p[0], z: p[1], rot: 0 }] : [];
+  });
+}
+
+/**
+ * #875: a piece of furniture moved to (`x`, `z`) and turned `rot` quarter turns: its footprint swaps on an odd turn.
+ */
+export function furnitureAt(f: HouseFurniture, x: number, z: number, rot: number): HouseFurniture {
+  const base = FURNITURE.find((p) => p.id === f.id)!;
+  const r = ((rot % 4) + 4) % 4;
+  return { ...f, x, z, rot: r, w: r % 2 ? base.d : base.w, d: r % 2 ? base.w : base.d };
+}
+
+/** #875: a piece's footprint as drawn by default (before any turn): `w` × `d` cells. */
+export function furnitureBase(id: HouseFurniture['id']): { w: number; d: number } {
+  const b = FURNITURE.find((p) => p.id === id)!;
+  return { w: b.w, d: b.d };
+}
+
+/**
+ * #860: the rooms beyond the main one. The Shed and the Cottage are one room; the House adds a kitchen in the
+ * north-west corner, and the Home a bedroom in the north-east one. Each keeps its cells as the house grows (the room
+ * widens to the east and the south), so what was placed in the kitchen stays in the kitchen.
+ */
+export const HOUSE_ROOMS: HouseRoom[] = [
+  { id: 'kitchen', name: 'the kitchen', level: 3, x: 0, z: 0, w: 4, d: 4 },
+  { id: 'bedroom', name: 'the bedroom', level: 4, x: 8, z: 0, w: 4, d: 5 },
+];
+
+/** #860: the inner walls round those rooms, each with its doorway (on the south side, toward the camera). */
+export const HOUSE_WALLS: HouseWall[] = [
+  { axis: 'z', at: 4, from: 0, to: 4, level: 3 }, // the kitchen's east wall
+  { axis: 'x', at: 4, from: 0, to: 4, door: 2, level: 3 }, // the kitchen's south wall, with its doorway
+  { axis: 'z', at: 8, from: 0, to: 5, level: 4 }, // the bedroom's west wall
+  { axis: 'x', at: 5, from: 8, to: 12, door: 10, level: 4 }, // the bedroom's south wall, with its doorway
+];
+
+/** #860: the rooms at a level, the main room (the rest of the floor) first. */
+export function houseRooms(level: number): HouseRoom[] {
   const room = HOUSE[level - 1]?.room ?? 0;
   if (!room) return [];
-  const all: HouseFurniture[] = [
-    { id: 'bed', name: 'the bed', verb: 'Sleep', level: 1, x: 0, z: 0, w: 1, d: 2 },
-    { id: 'radio', name: 'the radio', verb: 'Listen to', level: 1, x: Math.floor(room / 2) - 1, z: 0, w: 1, d: 1 },
-    { id: 'chest', name: 'the chest', verb: 'Open', level: 1, x: room - 1, z: 0, w: 1, d: 1 },
-    { id: 'shelf', name: 'the keepsake shelf', verb: 'Look at', level: 2, x: room - 1, z: 2, w: 1, d: 2 },
-    { id: 'desk', name: 'the journal desk', verb: 'Read', level: 2, x: 0, z: 3, w: 1, d: 1 },
-  ];
-  return all.filter((f) => f.level <= level);
+  return [{ id: 'main', name: 'the main room', level: 1, x: 0, z: 0, w: room, d: room }, ...HOUSE_ROOMS.filter((r) => r.level <= level)];
+}
+
+/** #860: the inner walls standing at a level. */
+export function houseWalls(level: number): HouseWall[] {
+  return HOUSE[level - 1] ? HOUSE_WALLS.filter((w) => w.level <= level) : [];
+}
+
+/**
+ * #860: is there a wall between two cells side by side (not the doorway)? Diagonal neighbours: see
+ * HouseSystem.connected.
+ */
+export function houseWallBetween(level: number, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  if (Math.abs(dx) + Math.abs(dz) !== 1) return false;
+  const axis = dz ? 'x' : 'z';
+  const line = dz ? Math.max(az, bz) : Math.max(ax, bx);
+  const along = dz ? ax : az;
+  return houseWalls(level).some((w) => w.axis === axis && w.at === line && along >= w.from && along < w.to && along !== w.door);
+}
+
+/** #860: the room a cell is in at a level (the main room for any cell outside the others). */
+export function houseRoomAt(level: number, x: number, z: number): HouseRoom | undefined {
+  const rooms = houseRooms(level);
+  return rooms.slice(1).find((r) => x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d) ?? rooms[0];
+}
+
+/** #861: the pieces too tall for a window above them (a window there is left out). */
+const TALL = new Set<string>(['shelf', 'fireplace']);
+
+/**
+ * #861: the room's windows, more as it widens. Along the back wall each room's stretch has its own (one every three
+ * squares or so), none behind the radio; from the Cottage on, the side walls have them too (one every four squares),
+ * clear of where an inner wall meets them and of anything tall against them. `along` is in cells along the wall.
+ */
+export function windowSpots(p: { room: number; level: number; furniture: HouseFurniture[]; walls: HouseWall[] }): { axis: 'z' | 'x'; at: number; along: number }[] {
+  const R = p.room;
+  const out: { axis: 'z' | 'x'; at: number; along: number }[] = [];
+  const cuts = [0, ...p.walls.filter((w) => w.axis === 'z' && w.from === 0).map((w) => w.at), R].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [a, c] = [cuts[i], cuts[i + 1]];
+    const n = Math.max(1, Math.floor((c - a) / 3));
+    for (let k = 0; k < n; k++) {
+      const wx = a + ((c - a) * (k + 0.5)) / n;
+      if (p.furniture.some((f) => f.z === 0 && wx >= f.x - 0.2 && wx <= f.x + f.w + 0.2 && (f.id === 'radio' || TALL.has(f.id)))) continue;
+      out.push({ axis: 'z', at: 0, along: wx });
+    }
+  }
+  if (p.level < 2) return out;
+  for (const side of [0, R]) {
+    const n = Math.floor(R / 4);
+    const joins = p.walls.filter((w) => w.axis === 'x' && (side === 0 ? w.from === 0 : w.to === R)).map((w) => w.at);
+    const col = side === 0 ? 0 : R - 1;
+    for (let k = 0; k < n; k++) {
+      const wz = (R * (k + 0.5)) / n;
+      if (joins.some((j) => Math.abs(j - wz) < 0.6)) continue;
+      if (p.furniture.some((f) => TALL.has(f.id) && col >= f.x && col < f.x + f.w && wz >= f.z - 0.2 && wz <= f.z + f.d + 0.2)) continue;
+      out.push({ axis: 'x', at: side, along: wz });
+    }
+  }
+  return out;
+}
+
+/**
+ * #861: the lamps on the back walls (cells from the room's north-west corner, along x and the wall's z): one in each
+ * room, the main room's moved out of the kitchen's corner once there is a kitchen. Each hangs at 1.75–2.0 m (HouseArt).
+ */
+export function houseWallLamps(rooms: HouseRoom[]): [number, number][] {
+  const lamps: [number, number][] = [[rooms.some((r) => r.id === 'kitchen') ? 4.6 : 0.6, 0.05]];
+  for (const r of rooms.slice(1)) lamps.push([r.x + r.w - 0.5, r.z + 0.05]);
+  return lamps;
+}
+
+/** #861: a rug laid in the room (cells from its north-west corner; its middle and its size, edge to edge). */
+export interface HouseRug {
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  colour: 'red' | 'blue' | 'green';
+}
+
+/**
+ * #861: the rugs that come with the room, more as it grows: one in the middle of the main room at every size; from
+ * the Cottage on a small one beside the bed; from the House on a runner along the kitchen's counter; at the Home one
+ * at the reading nook's armchair's feet.
+ */
+export function houseRugs(level: number, furniture: HouseFurniture[] = houseFurniture(level)): HouseRug[] {
+  const R = HOUSE[level - 1]?.room ?? 0;
+  if (!R) return [];
+  const out: HouseRug[] = [{ x: R / 2, z: R / 2 + 0.3, w: Math.min(3.2, R - 3), d: Math.min(2.2, R - 3.5), colour: 'red' }];
+  const bed = furniture.find((f) => f.id === 'bed');
+  if (level >= 2 && bed) {
+    // beside the bed's long side (#875: wherever it stands, and however it is turned)
+    if (bed.d >= bed.w) out.push({ x: bed.x + (bed.x + bed.w < R ? bed.w + 0.5 : -0.5), z: bed.z + bed.d / 2, w: 0.8, d: 1.4, colour: 'blue' });
+    else out.push({ x: bed.x + bed.w / 2, z: bed.z + (bed.z + bed.d < R ? bed.d + 0.5 : -0.5), w: 1.4, d: 0.8, colour: 'blue' });
+  }
+  if (level >= 3) out.push({ x: 2, z: 1.5, w: 3.3, d: 0.7, colour: 'green' });
+  // #859: the reading nook's, at the armchair's feet (just west of the nook, clear of it)
+  const nook = furniture.find((f) => f.id === 'nook');
+  if (nook) out.push({ x: nook.x - 0.5, z: nook.z + nook.d / 2 + 0.05, w: 0.9, d: 1.5, colour: 'green' });
+  // #875: with the furniture moved, a rug that would end up under a piece, outside the room or across a wall is left
+  // rolled up (today's layout keeps every one)
+  return out.filter((r) => {
+    const [x0, x1, z0, z1] = [r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2];
+    if (x0 < 0 || z0 < 0 || x1 > R || z1 > R) return false;
+    if (furniture.some((f) => x0 < f.x + f.w && x1 > f.x && z0 < f.z + f.d && z1 > f.z)) return false;
+    const cells: [number, number][] = [];
+    for (let x = Math.floor(x0); x < Math.ceil(x1); x++) for (let z = Math.floor(z0); z < Math.ceil(z1); z++) cells.push([x, z]);
+    return !cells.some(([ax, az]) => cells.some(([bx, bz]) => houseWallBetween(level, ax, az, bx, bz)));
+  });
 }
 
 /** #782: the room's door cell (inside, in the middle of the south wall) at a level. */
@@ -1225,8 +1459,8 @@ export function houseDoorInside(level: number): [number, number] {
 export const HOUSE: HouseLevel[] = [
   { level: 1, name: 'Shed', delivery: { scrap: 15, timber: 10 }, room: 6, decor: 12, gives: ['A bed', 'A storage chest', 'A radio by the window'] },
   { level: 2, name: 'Cottage', delivery: { timber: 30, glass: 20, clay: 20 }, room: 8, decor: 40, gives: ['Keepsake shelf', 'Journal desk'] },
-  { level: 3, name: 'House', delivery: { gears: 40, copper: 40, glass: 30 }, room: 10, decor: 80, gives: ['A fenced garden outside'] },
-  { level: 4, name: 'Home', delivery: { sunstone: 40, timber: 60, clay: 40 }, room: 12, decor: 140, gives: ['Travel home from anywhere'] },
+  { level: 3, name: 'House', delivery: { gears: 40, copper: 40, glass: 30 }, room: 10, decor: 80, gives: ['A kitchen with a stove for cooking', 'A kitchen counter', 'A table and four chairs', 'A fenced garden outside'] },
+  { level: 4, name: 'Home', delivery: { sunstone: 40, timber: 60, clay: 40 }, room: 12, decor: 140, gives: ['A bedroom', 'A fireplace to sit by', 'A reading nook', 'Travel home from anywhere'] },
 ];
 
 /** §17 one-off items. */

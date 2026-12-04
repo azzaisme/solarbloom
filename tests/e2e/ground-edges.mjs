@@ -2,17 +2,15 @@
 // `node tests/e2e/ground-edges.mjs [outDir]` after `vite build` (DIST=<dir> serves a copied build; GFX=low|medium|high
 // picks the graphics tier, High by default).
 // Writes JPEG screenshots and prints what each shows; fails on page errors.
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/ground-edges';
 mkdirSync(out, { recursive: true });
 const server = await preview({ root: process.cwd(), build: { outDir: process.env.DIST ?? 'dist' }, preview: { port: 4251 + Math.floor(Math.random() * 400), strictPort: false }, logLevel: 'silent' });
 const URL0 = server.resolvedUrls.local[0];
 // GPU=1: the machine's graphics card (D3D11) instead of the software renderer
-const browser = await chromium.launch({ args: process.env.GPU ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const shots = [];
 const until = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 }).then(() => true, () => false);

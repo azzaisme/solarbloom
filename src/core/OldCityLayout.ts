@@ -1,5 +1,5 @@
 import { chunkPiles, chunkRuins, isMainlandCell, mainlandPileById, mainlandShore, onCauseway, type RuinDef } from './Mainland';
-import { COAST, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
+import { COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
 import { MOVE_LAND, STASHES, VAULTS, type MoveLandDef, type StashDef, type VaultDef } from '../data/moveSpots';
 import { WORKS, type WorksDef } from '../data/works';
 
@@ -49,6 +49,11 @@ function build() {
     for (const c of r.caches) put(c.x, c.z, { kind: 'cache', id: c.id, region: r.id });
     for (const c of r.pages) put(c.x, c.z, { kind: 'page', id: c.id, region: r.id });
     put(r.lookout.x, r.lookout.z, { kind: 'lookout', id: r.lookout.id, region: r.id });
+  }
+  // #925: dig spots for Stone and Sand stand like piles (they block their tile and are dug with Interact)
+  for (const p of DIG_SPOTS) {
+    put(p.x, p.z, { kind: 'pile', pile: p });
+    piles.set(p.id, p);
   }
   for (const k of KEEPERS) put(k.x, k.z, { kind: 'keeper', keeper: k });
   for (const v of VAULTS) put(v.x, v.z, { kind: 'vault', vault: v });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, Bindings, defaultKeys } from '../src/app/Bindings';
-import { actionGlyph, GlyphTracker, keyGlyph, PAD_NAMES, padGlyph, padStyleFromId, type GlyphStyle, type PadStyle } from '../src/ui/Glyphs';
+import { actionGlyph, actionGlyphs, GlyphTracker, keyGlyph, PAD_NAMES, padGlyph, padStyleFromId, type GlyphStyle, type PadStyle } from '../src/ui/Glyphs';
 
 /** E22.3 (#340): glyphs that follow the device. */
 const STYLES: GlyphStyle[] = ['keys', 'xbox', 'ps', 'deck'];
@@ -22,6 +22,26 @@ describe('E22.3: glyphs', () => {
           expect(label(g), `${a.id} in ${style}`).not.toBe('Not bound');
         }
     }
+  });
+
+  it("Turn shows only the inputs that exist: R alone on keys (Turn back has no key), LB and RB on a pad, never a dash", () => {
+    const b = new Bindings();
+    const labels = (svg: string) => [...svg.matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+    const keys = actionGlyphs(b, ['rotateBack', 'rotate'], 'keys');
+    expect(labels(keys)).toEqual([label(keyGlyph('KeyR'))]);
+    expect(keys).not.toContain('—');
+    for (const s of PADS) {
+      const pad = actionGlyphs(b, ['rotateBack', 'rotate'], s);
+      expect(labels(pad), s).toEqual([label(padGlyph(s, 4)), label(padGlyph(s, 5))]);
+      expect(pad, s).not.toContain('Not bound');
+    }
+    // the player gives Turn back a key: it shows, back first
+    b.keys.rotateBack = ['KeyT'];
+    expect(labels(actionGlyphs(b, ['rotateBack', 'rotate'], 'keys'))).toEqual([label(keyGlyph('KeyT')), label(keyGlyph('KeyR'))]);
+    // nothing bound at all: the one case that still says so
+    b.keys.rotateBack = [];
+    b.keys.rotate = [];
+    expect(label(actionGlyphs(b, ['rotateBack', 'rotate'], 'keys'))).toBe('Not bound');
   });
 
   it('draws every key and mouse input the defaults use, and every pad button in each family', () => {
@@ -54,6 +74,26 @@ describe('E22.3: glyphs', () => {
       expect(glyph).toMatch(new RegExp(`<text[^>]*class="g-ink"[^>]*>${letter}</text>`));
       expect(label(glyph)).toBe(`${letter} button`);
     }
+  });
+
+  it('the build dock and the build menu name their buttons in every set', () => {
+    const b = new Bindings();
+    // the piece in hand opens the menu: Q, or Y (Triangle on a PlayStation pad)
+    expect(label(actionGlyph(b, 'buildMenu', 'keys'))).toBe('Q key');
+    expect(label(actionGlyph(b, 'buildMenu', 'xbox'))).toBe('Y button');
+    expect(label(actionGlyph(b, 'buildMenu', 'ps'))).toBe('Triangle button');
+    expect(label(actionGlyph(b, 'buildMenu', 'deck'))).toBe('Y button');
+    // on a pad, the d-pad's left and right at its sides swap it for the piece beside it
+    for (const s of PADS) {
+      expect(actionGlyph(b, 'slotPrev', s)).toBe(padGlyph(s, 14));
+      expect(actionGlyph(b, 'slotNext', s)).toBe(padGlyph(s, 15));
+    }
+    // the menu's foot: Choose and Back (Enter and Esc on the keyboard, A and B on a pad)
+    expect(label(keyGlyph('Enter'))).toBeTruthy();
+    expect(label(keyGlyph('Escape'))).toBeTruthy();
+    expect(label(actionGlyph(b, 'cancel', 'xbox'))).toBe('B button');
+    // no build bar buttons are left to draw
+    expect(ACTIONS.some((a) => /^slot\d$/.test(a.id) || (a.id as string) === 'pinSlot')).toBe(false);
   });
 
   it('a rebound action shows its new input', () => {

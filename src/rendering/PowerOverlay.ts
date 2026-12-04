@@ -157,7 +157,7 @@ export class PowerOverlay {
       dark,
       batteries: this.bars.length,
       tripped: this.sim.state.machines.filter((m) => this.sim.power.isTripped(m)).length,
-      links: nets.reduce((a, n) => a + n.links.length + n.feeds.length, 0),
+      links: nets.reduce((a, n) => a + n.links.length + n.feeds.length + n.wires.length, 0),
     };
   }
 
@@ -187,6 +187,7 @@ export class PowerOverlay {
       }
       for (const [a, b] of n.links) this.lines.push({ mi: this.glowCable(a, b, line, POWER.view.cable[0]), net: i, network: n });
       for (const [p, m] of n.feeds) if (!isLight(m)) this.lines.push({ mi: this.glowCable(p, m, line, POWER.view.cable[1]), net: i, network: n });
+      for (const [a, b] of n.wires) this.lines.push({ mi: this.glowCable(a, b, line, POWER.view.cable[0]), net: i, network: n });
     });
     // Poles lightning tripped: a red ring at the foot (they are on no network until reset).
     const red = this.redMat;

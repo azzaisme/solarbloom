@@ -15,13 +15,11 @@
 //   LOOK_QUERY='gfx=low' …                 (the page URL's query; default gfx=high, the High graphics tier)
 //   LOOK_RAW=1 …                           (also keep the raw PNG of each shot, for diffing)
 //   LOOK_EVAL='g.look…' …                  (JavaScript run in the page after each scene's setup, `g` = the game)
-import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { preview } from 'vite';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 
 const tag = process.argv[2] ?? 'current';
 const out = `docs/look/${tag}`;
@@ -169,7 +167,7 @@ const sizeKeys = pick(process.env.LOOK_SIZES, SIZES);
 const SEED_SCRIPT = `(() => { let a = 0x5eed1e5; Math.random = () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();`;
 
 const server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: 'silent' });
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const errors = [];
 const metrics = { tag, query, renderer: 'headless Chromium, SwiftShader (software GL)', when: new Date().toISOString(), shots: {} };
 const target = `data:image/png;base64,${readFileSync('docs/reference/target-look.png').toString('base64')}`;

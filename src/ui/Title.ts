@@ -252,7 +252,7 @@ export class Title {
             `<article class="t-slot old" data-slot="${slot}" aria-label="Garden ${slot}, ${esc(h.name)}, from an earlier version">` +
             `<div class="${picClass(h)}" aria-hidden="true"><span class="t-tag">Earlier version</span></div>` +
             `<div class="t-info"><h3>${esc(h.name)}</h3>` +
-            `<p class="t-soft">This garden grew in an earlier version of Solarbloom. It starts fresh here.</p>` +
+            `<p class="t-soft">This garden grew in an earlier version of Solarbloom, so here it starts fresh.</p>` +
             `<div class="t-btns"><button id="tLoad${slot}" class="t-btn primary" data-t="fresh" data-slot="${slot}">${ICON.seed}Start fresh</button>` +
             `<div class="t-row"><button id="tDelete${slot}" class="t-btn quiet clay" data-t="delete" data-slot="${slot}">Delete</button></div></div></div></article>`
           );
@@ -390,7 +390,7 @@ export class Title {
       what: { name: h.name, facts: factsLine(h), pictureClass: picClass(h) },
       body:
         what === 'start'
-          ? "Everything in this garden goes away for good: your builds, your backpack and your friends' progress. A new garden starts in its place. You can't get it back."
+          ? "Everything in this garden goes away for good: your builds, your backpack and your friends' progress. A new garden starts in its place. There's no getting this one back."
           : "Everything in this garden goes away for good: your builds, your backpack and your friends' progress. You can't get it back.",
       keep: 'Keep my garden',
       go: what === 'start' ? 'Hold to start over' : 'Hold to delete',

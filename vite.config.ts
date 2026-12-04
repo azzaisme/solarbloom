@@ -16,11 +16,24 @@ const QUICK = [
   'smoke', 'advisor', 'grid', 'world', 'economy', 'placement', 'save-storage', 'save-v4', 'area-switches',
   'area-panel', 'upgrades-city', 'feedback-phase4', 'playtest-metrics',
   'relay-city', 'no-growing-prices', 'look', 'wall-edges', 'palette-lint', 'icons', 'hud-contrast', 'look3-budget', 'roads', 'drone-roles',
-  'bloombot-walk', 'bindings', 'padFocus', 'deck', 'framing', 'interact', 'pause', 'bloombot-words', 'glow-setting', 'glyphs', 'rebind', 'save-slots', 'backpack', 'charge', 'pulse-load', 'pulse-wash', 'rest', 'wildlife', 'seatbox', 'e23-models', 'farmland-art', 'keeper-seat', 'model-wait', 'visitor-models', 'visitor-sit-shape', 'bloombot-settle', 'bench-sit',
+  'bloombot-walk', 'bot-mood', 'bindings', 'padFocus', 'deck', 'framing', 'interact', 'pause', 'bloombot-words', 'glow-setting', 'glyphs', 'rebind', 'save-slots', 'backpack', 'charge', 'pulse-load', 'pulse-wash', 'unplaced-sfx', 'rest', 'wildlife', 'seatbox', 'e23-models', 'farmland-art', 'keeper-seat', 'model-wait', 'visitor-models', 'visitor-sit-shape', 'bloombot-settle', 'bench-sit',
   // giant trees, and trees that grow over game days (26 Nov 2026)
   'giant-trees',
   // build mode from above: drag to lay a run or fill a patch, and footpaths and roads to lay (28 Nov 2026)
   'build-shape', 'laid-paths',
+  // #915: ground styles you lay, as data
+  'ground',
+  // #919: lawn without the grid
+  'lawn-grid', 'grass-styles',
+  // #921: restored areas' paving styles
+  'restored-paving',
+  // #923: 32 more paving styles: textures and normal maps on disk, every Keeper step given once
+  'ground-paving',
+  // #923: rings round a patch, a stripe down a wide path, a painted brick kerb
+  'ground-patterns',
+  // #916: laid ground as one surface (the shared ground surface renderer)
+  'ground-surface',
+  'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // E23: a living world
@@ -28,7 +41,7 @@ const QUICK = [
   // E23.7: time, weather and salvage
   'clock', 'timers', 'photo-scene', 'photo-lens', 'photo-album', 'weather',
   // E23.3: the power grid
-  'power-grid', 'power-helpers', 'power-lights', 'moonlit-night', 'sun-moon', 'twilight-sky', 'sunlit-look',
+  'power-grid', 'power-wires', 'power-helpers', 'power-lights', 'moonlit-night', 'sun-moon', 'twilight-sky', 'sunlit-look',
   // E23.8: regions and the mainland
   'region-strengths', 'region-unlocks-e23',
   // E23.8.3: the mainland
@@ -80,11 +93,17 @@ const QUICK = [
   'tree-placement',
   'p7-terrain', 'tile-markers',
   // #782: the first decoration, a gift at the fountain's first step
-  'first-decor', 'house',
+  'first-decor', 'house', 'house-rooms', 'house-grow-decor', 'house-dressing', 'house-kitchen', 'house-fireplace', 'house-move-furniture', 'house-decor-reload', 'build-drag', 'cooking',
   // #787: the regions' works (power, water, drones) and the unlock-order walk
   'region-works', 'seasons',
   // #842: furnishing the house (#849 pieces bigger than one square, #847 the tray's order)
   'decor-footprint', 'decor-tray', 'decor-furniture', 'decor-soft', 'decor-unlocks',
+  // #920: edging along the edges of squares
+  'edging',
+  // #925: Stone and Sand dig spots, and what laying ground costs
+  'dig-spots', 'ground-cost', 'dig-balance',
+  // #843: the pieces hung on the house's walls
+  'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

@@ -215,9 +215,9 @@ describe('#625: each Keeper teaches Bloombot a knack', () => {
     rows = knackRows(sim);
     expect(rows[0]).toMatchObject({ state: 'next', where: { name: 'Pylon' } });
     expect(stateWords(rows[0])).toBe('Next');
-    expect(rows[0].how).toBe('Pylon is a robot asleep in Mast Row. Pulse it to stir it, then bring it 5 of anything to wake it. It teaches this as it wakes.');
+    expect(rows[0].how).toBe('Pylon is a robot asleep in Mast Row. Pulse beside Pylon, then bring 5 of anything. Pylon wakes up and teaches this.');
     sim.keepers.pulse('pylon');
-    expect(knackRows(sim)[0].how).toBe('Pylon is stirring in Mast Row. Bring it 5 of anything and talk to it, and it wakes and teaches this.');
+    expect(knackRows(sim)[0].how).toBe('Pylon is stirring in Mast Row. Bring 5 of anything and say hello: Pylon wakes up and teaches this.');
     wake(sim, 'pylon');
     expect(knackRows(sim)[0]).toMatchObject({ state: 'have', how: 'Pylon taught Bloombot this when it woke in Mast Row.', where: undefined });
     expect(stateWords(knackRows(sim)[0])).toBe('Learned');

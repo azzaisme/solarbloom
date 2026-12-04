@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION, ACTIONS, Bindings, defaultKeys, defaultPad } from '../src/app/Bindings';
 import { bindMessage } from '../src/ui/ControlsTable';
+import { bannedIn } from '../src/ui/words';
 
 /** E22.4 (#341): rebind everything. */
 describe('E22.4: rebinding', () => {
@@ -70,12 +71,13 @@ describe('E22.4: rebinding', () => {
 
   it('E23.11: the build dock pad controls are listed in plain words, and can go on keys too', () => {
     const build = ACTIONS.filter((a) => a.group === 'build').map((a) => a.label);
-    expect(build).toEqual(expect.arrayContaining(['Previous button on the build bar', 'Next button on the build bar', 'Switch between the water, power and normal views', 'Put this on the build bar']));
+    expect(build).toEqual(expect.arrayContaining(['Swap for the piece before it in the build menu', 'Swap for the piece after it in the build menu', 'Switch between the water, power and normal views']));
+    for (const l of build) expect(bannedIn(l), l).toEqual([]);
     expect([ACTION.slotPrev.keys, ACTION.slotNext.keys, ACTION.viewCycle.keys]).toEqual([true, true, true]);
     const b = new Bindings();
     expect(b.bindKey('slotNext', 'KeyT')).toEqual({ ok: true, swapped: undefined });
     expect(b.actionForCode('KeyT', ['build', 'world', 'any'])).toBe('slotNext');
-    // d-pad left in build mode is taken by Previous build slot: binding Turn the piece there asks first
+    // d-pad left in build mode swaps the piece in hand: binding Turn the piece there asks first
     expect(b.bindButton('rotate', 14)).toEqual({ ok: false, reason: 'clash', other: 'slotPrev' });
     expect(b.conflicts()).toEqual([]);
   });

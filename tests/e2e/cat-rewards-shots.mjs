@@ -5,17 +5,15 @@
 //
 //   npm run build && node tests/e2e/cat-rewards-shots.mjs      (serves the build)
 //   BASE=http://localhost:5181 node tests/e2e/cat-rewards-shots.mjs
-import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { preview } from 'vite';
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+import { launchBrowser } from './lib/browser.mjs';
 const out = process.argv[2] ?? 'docs/review/e23-12-2';
 mkdirSync(out, { recursive: true });
 const port = Number(process.env.PORT ?? 4391);
 const server = process.env.BASE ? undefined : await preview({ preview: { port, strictPort: true }, logLevel: 'silent' });
 const base = process.env.BASE ?? `http://localhost:${port}`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
@@ -143,11 +141,13 @@ const frame = async (zoom, file) => {
 await frame(1.7, 'cat-decor-near.png');
 await frame(0.5, 'cat-decor-far.png');
 
-// The build menu's Decorations tab lists them (E23.11: #buildMenu).
+// The build menu's Decorations › All lists them (#buildMenu).
 await page.evaluate(async () => {
   const g = window.solarbloom;
   g.hud.toggleTray(true);
-  for (let i = 0; i < 8 && document.querySelector('#buildMenu [role=tab][aria-selected=true]')?.textContent !== 'Decorations'; i++) g.hud.buildMenu.tab(1);
+  for (let i = 0; i < 8 && document.querySelector('#buildMenu [data-kind].on')?.dataset.kind !== 'decorations'; i++) g.hud.buildMenu.tab(1);
+    document.querySelector('#buildMenu [data-kind].on')?.click(); // into Decorations (its groups)
+    document.querySelector('#bmGroups [data-group="all"]')?.click(); // and into its All group
 });
 await page.waitForTimeout(800);
 const tray = await page.evaluate(() =>

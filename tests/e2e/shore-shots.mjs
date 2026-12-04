@@ -21,12 +21,10 @@
 // E28.W05 (#698) adds the `lamps` spot: solar lamp posts, lanterns, stake lights and glow-pods (all lit without a grid)
 // along the island's shore by the start, the camera on the bank looking out past them over the water.
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { preview } from 'vite';
 import { startGame } from './lib/start-game.mjs';
+import { launchBrowser } from './lib/browser.mjs';
 
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 const dir = process.argv[2] ?? 'docs/review/e28-695';
 mkdirSync(dir, { recursive: true });
 const TAG = process.env.TAG ?? 'after';
@@ -47,8 +45,7 @@ const LOOKS = { outlet: [0.45, -1], culvert: [-0.55, -1] };
 const ALONG = { canal: Number(process.env.CANAL_YAW ?? -60), pond: Number(process.env.POND_YAW ?? 60) };
 const port = 4246;
 const server = await preview({ build: { outDir: process.env.DIST ?? 'dist' }, preview: { port, strictPort: true }, logLevel: 'silent' });
-const gpu = ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
-const browser = await chromium.launch({ args: process.env.GPU ? gpu : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await launchBrowser();
 let failed = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });

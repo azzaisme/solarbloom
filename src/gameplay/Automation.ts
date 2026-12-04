@@ -1,5 +1,5 @@
 import { distToFootprint } from '../core/Grid';
-import type { ComponentId, DroneData, ItemId, MachineData, SalvageState } from '../core/types';
+import type { DroneData, ItemId, MachineData, SalvageState } from '../core/types';
 import { AUTOMATION, HAND_JOBS, type HandJob, type RouteItem } from '../data/automation';
 import type { ComponentRecipe } from '../data/crafting';
 import { ITEM_IDS, itemDef } from '../data/items';
@@ -430,8 +430,8 @@ export class Automation {
     return this.setCrate(m, which, c[(i + 1) % c.length].id);
   }
 
-  recipeOf(m: MachineData): ComponentId | undefined {
-    return this.stateOf(m)?.recipe as ComponentId | undefined;
+  recipeOf(m: MachineData): ComponentRecipe['id'] | undefined {
+    return this.stateOf(m)?.recipe as ComponentRecipe['id'] | undefined;
   }
 
   private recipe(id: string | undefined): ComponentRecipe | undefined {
@@ -452,7 +452,7 @@ export class Automation {
    * Sets what an Assembler makes (any item recipe the table knows). The same recipe again changes nothing; another
    * one gives back what the craft in hand took first.
    */
-  setRecipe(m: MachineData, recipe: ComponentId | undefined): boolean {
+  setRecipe(m: MachineData, recipe: ComponentRecipe['id'] | undefined): boolean {
     if (recipe && !this.recipe(recipe)) return false;
     const st = this.stateOf(m);
     if ((st?.recipe ?? undefined) === recipe) return true;
@@ -470,7 +470,7 @@ export class Automation {
     const r = this.recipe(this.recipeOf(m));
     if (!r) return 'Choose what it makes';
     const { input, output } = this.io(m);
-    if (!input) return 'Put a supply crate beside it for what it uses';
+    if (!input) return 'Put a supply crate alongside for what it uses';
     if (this.stateOf(m)?.left === undefined) for (const [k, v] of Object.entries(r.cost) as [ItemId, number][]) if (this.count(input.id, k) < v) return `Waiting for ${itemDef(k).name}`;
     if (output && this.room(output.id) < r.makes) return 'The crate it fills is full';
     if (!this.sim.power.isPowered(m)) return 'Waiting for power';
