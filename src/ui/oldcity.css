@@ -26,6 +26,8 @@
 .oc-tile-row b { flex: 1; min-width: 0; font: 900 18px var(--font-ui); color: var(--ink); }
 .oc-crop-ic { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 12px; background: var(--key-bg); font-size: 26px; line-height: 1; }
 .oc-row { display: flex; gap: 10px; flex-wrap: wrap; }
+/* #958: the fountain's plain line when nothing it wants can be handed in */
+.oc-nothing { margin: 0 0 10px; color: var(--ink-2); line-height: 1.4; }
 .oc-row > .pn-btn { flex: 1 1 auto; }
 .oc-row.oc-col { flex-direction: column; }
 .oc-row.oc-col > .pn-btn { justify-content: flex-start; }

@@ -33,6 +33,7 @@ import { ORCHARD } from '../data/farmExtras';
 import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
+import { recentreStep } from '../rendering/Recentre';
 import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
@@ -94,6 +95,7 @@ import { PALETTE } from '../rendering/Materials';
 import { Overlays } from '../rendering/Overlays';
 import { Waymark } from '../rendering/Waymark';
 import { Trail } from '../rendering/Trail';
+import { FountainMark } from '../rendering/FountainMark';
 import { trailRoute } from '../gameplay/TrailRoute';
 import { WAYMARK } from '../data/waymark';
 import { PowerLines } from '../rendering/PowerLines';
@@ -168,6 +170,7 @@ import { calmHud, parseSettings, potterPace, SETTINGS_KEY } from './Settings';
 import { padStick, type PhotoDir, PhotoMode } from './PhotoMode';
 import { frameRect, PHOTO_FILTERS, PHOTO_FRAMES, PHOTO_MAX_SIDE } from '../data/photo';
 import { sceneNow } from './PhotoScene';
+import { WorldSolids } from './WorldSolids';
 import { daylightAt, gameSecondsOf } from '../gameplay/Clock';
 import { GLOOMY } from '../gameplay/PowerEnv';
 import { DayNight, type LightMoment } from '../rendering/DayNight';
@@ -415,6 +418,8 @@ export class Game {
   private waymark!: Waymark;
   /** #632: Show me where's trail on the ground */
   private trail!: Trail;
+  /** #958: the soft ring of light round the fountain while Bloombot carries something it still wants */
+  private fountainMark!: FountainMark;
   /** E19.4.1 (#260): photo mode and its controls bar */
   private photo!: PhotoMode;
   private photoBar!: PhotoBar;
@@ -603,6 +608,8 @@ export class Game {
     this.rings = new ProgressRings(this.sim, this.scene.world);
     this.rings.prepare(); // #596: its shader warms with the rest
     this.warmup = new ShaderWarmup(this.app, this.camera.entity.camera!);
+    // #960: behind the loading screen, shaders link in parallel and no frame waits for one (until the warm-up ends)
+    this.warmup.linkInParallel();
     // Look 3.19: the hand-built models load in the background; until then (or with ?models=classic) everything keeps
     // its procedural look. Once they're in, what was already drawn is rebuilt with them.
     const models = createModels(this.app);
@@ -646,6 +653,7 @@ export class Game {
       this.vfx.burst(lift, 6, { up: 1.4, speed: 0.8, size: 0.09, life: 2.2, gravity: 0.6, hex: PALETTE.signal.waymarkLeaf, glow: 0.6 });
     };
     this.trail = new Trail(this.sim, this.scene.world);
+    this.fountainMark = new FountainMark(this.sim, this.scene.world, this.app.graphicsDevice);
 
     this.hud = new Hud(
       this.sim,
@@ -859,7 +867,9 @@ export class Game {
       this.camera.explore = true;
       this.chunks.fadeTo = 0.3; // E21.22: buildings between the camera and bloombot fade to 30%
       this.camera.ground = (x, z) => this.groundY(x, z);
-      this.camera.blockers = this.giants.blockers; // giant trees: round their trunks, under their leaves
+      // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble
+      const solids = new WorldSolids(this.sim, (x, z) => this.groundY(x, z), (x, z) => this.hedgeLine.solids.top(x, z));
+      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => this.giants.blockers.ceiling(x, z), solid: (x, z) => solids.top(x, z) };
       this.glyphs.deckBuild = !!desktopApi()?.deck;
       bot.lastInput = this.startDevice; // E22.12: the title's first input picked the glyph set
       this.hud.setKeyMap('keys', this.bindings);
@@ -1317,12 +1327,21 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
+  /**
+   * #960: when the loading screen faded (`shown`), and how long after it shaders still link in parallel (ms): at
+   * least 10 s, then until no chunk is waiting to be built, 30 s at most. In those first seconds the water's reflection
+   * starts drawing (its own variants of the clouds, the trees, the restore transition and the water) and the far
+   * ground queues again; linked on the spot, those froze the game for 2-6 s just after the fade.
+   */
+  private shownAt = 0;
+  static PARALLEL_AFTER_FADE = { least: 10_000, most: 30_000 };
   /** Notes for the player that wait until the loading screen has faded (`shown`), so none expires unseen. */
   private openingNotes: (() => void)[] = [];
 
   /** E23.1.1: the loading screen has faded and the world is on screen: show the waiting notes. */
   shown() {
     this.onScreen = true;
+    this.shownAt = performance.now();
     const notes = this.openingNotes.splice(0);
     notes.forEach((n, i) => setTimeout(n, 400 + i * 600));
   }
@@ -1347,7 +1366,7 @@ export class Game {
     const viewDone = nearDone && (all === 0 || performance.now() - this.nearDoneAt > Game.VIEW_WAIT);
     // the bar: the ground round bloombot fills the first 60%, the rest of the view the last 40% (never steps back)
     const view = !loaded ? 0 : nearDone ? 0.6 + 0.4 * ((loaded - all) / loaded) : 0.6 * ((loaded - near) / loaded);
-    return { models: modelsDone ? 1 : Math.min(0.99, (m?.loaded.size ?? 0) / total), world: 1, view: viewDone ? 1 : Math.min(0.99, view * (modelsDone ? 1 : 0.5)), shaders: Math.min(this.warmup.state === 'done' ? 1 : 0.9, this.readyFrames / 4) };
+    return { models: modelsDone ? 1 : Math.min(0.99, (m?.loaded.size ?? 0) / total), world: 1, view: viewDone ? 1 : Math.min(0.99, view * (modelsDone ? 1 : 0.5)), shaders: this.warmup.state === 'done' && this.readyFrames >= 4 ? 1 : Math.min(0.99, this.warmup.progress) };
   }
 
   /** Freezes or unfreezes the game without the menu (tools, screenshots). */
@@ -2604,15 +2623,12 @@ export class Game {
     const f = b.pose.facing;
     this.camera.setLead(moving && b.following ? Math.sin(f) * EXPLORE.lead : 0, moving && b.following ? Math.cos(f) * EXPLORE.lead : 0);
     // Third person, as action-platformers do: running, the camera swings in behind bloombot once the player has
-    // left it alone for a moment (eased, faster the further round it is). Running at the camera never flips it
-    // round, and aiming a build leaves it where it is.
+    // left it alone for a moment (eased, faster the further round it is). #956: steered, only while bloombot walks
+    // roughly away from the camera (recentreStep): strafing, backing up and running at it leave the view alone (a
+    // clicked path swings it from anywhere short of running at it), and aiming a build leaves it where it is.
     if (!this.settings.noRecentre && !this.building() && this.stillFor < 0.5 && this.camIdle >= EXPLORE.recentreAfter && this.walkedFor >= EXPLORE.recentreWalk) {
-      const behind = (f * 180) / Math.PI + 180;
-      const now = this.camera.heading;
-      const diff = ((((behind - now) % 360) + 540) % 360) - 180;
-      const rate = EXPLORE.recentreSpeed * Math.min(1, Math.abs(diff) / 45) * Math.min(1, b.speed / 2);
-      const step = Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
-      if (Math.abs(diff) > 0.5 && Math.abs(diff) < 150) this.camera.turnTo(now + step, true);
+      const next = recentreStep(f, this.camera.heading, b.speed, dt, EXPLORE.recentreSpeed, b.walking);
+      if (next !== undefined) this.camera.turnTo(next, true);
     }
   }
 
@@ -3269,9 +3285,21 @@ export class Game {
     if (stash) out.push({ kind: 'cache', id: `stash:${stash.id}`, verb: 'Open', name: 'the stash', distance: fd, at: front, run });
     const trip = oc.tripAhead(f);
     if (trip) out.push({ kind: 'gate', id: `trip:${trip.id}`, verb: trip.verb, name: trip.name, distance: fd, at: front, refused: s.moves.tripProblem(trip), run: () => oc.takeTrip(trip, f) });
-    if (occ?.type === 'core' && s.areas.areaOf(occ) === PARK)
-      out.push({ kind: 'landmark', id: `fountain:${occ.id}`, verb: 'Bring things to', name: 'the fountain', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
-    else if (occ?.type === 'core') {
+    // #958: the fountain's prompt reaches all round it (within FOUNTAIN_REACH of its footprint), whichever way Bloombot
+    // faces; "Bring things to" while there is something to hand in, "Look at" (its panel says what it wants) otherwise
+    const fountain = s.fountain.near(b.pose);
+    if (fountain) {
+      const m = fountain.machine;
+      out.push({
+        kind: 'landmark', id: `fountain:${m.id}`, verb: s.fountain.canGive() ? 'Bring things to' : 'Look at', name: 'the fountain', distance: fountain.distance, at: front,
+        frame: { roofId: m.roofId, x: m.x, z: m.z, size: m.size },
+        run: () => {
+          b.turnTo(Math.atan2(m.x + m.size / 2 - b.pose.x, m.z + m.size / 2 - b.pose.z));
+          oc.openFountain();
+        },
+      });
+    }
+    if (occ?.type === 'core' && s.areas.areaOf(occ) !== PARK) {
       const r = s.landmarks.regionAt(occ.x, occ.z);
       if (r && s.areas.fog(r.id) !== 'cleared') out.push({ kind: 'landmark', id: `lm:${occ.id}`, verb: 'Wake', name: `the ${r.landmark.name}`, distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
       else if (s.inventory.accessPoints().some((p) => p.x === occ.x && p.z === occ.z && p.roofId === occ.roofId)) out.push({ kind: 'storage', id: `store:${occ.id}`, verb: 'Open', name: 'the store', distance: fd, at: front, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run });
@@ -7643,6 +7671,14 @@ export class Game {
     if (rect) this.grid.stream(rect);
     this.transitions.sync(this.sim.time + Math.min(this.acc, TUNING.simStep));
     const wind = this.weatherVisuals.wind;
+    // #960: long build slices behind the loading screen, once the models are in (they rebuild every chunk when they
+    // arrive, so ground built before is thrown away) and until the warm-up (whose waits are counted in frames)
+    this.chunks.loading = !this.onScreen && this.warmup.state === 'idle' && (!this.models || !useModels() || this.models.waitOver());
+    // #960: shaders link in parallel for the first seconds of play too, until the far ground is built (30 s at most)
+    if (this.onScreen && this.warmup.parallel) {
+      const since = performance.now() - this.shownAt;
+      if ((since > Game.PARALLEL_AFTER_FADE.least && this.chunks.pending === 0) || since > Game.PARALLEL_AFTER_FADE.most) this.warmup.endParallel();
+    }
     if (rect) this.chunks.update(wdt, rect, this.camera.target, this.camera.zoom, wind); // streams while paused; the wind and growth wait
     this.giants.update(this.camera.target, this.camera.entity.getPosition(), !!this.settings.reducedMotion);
     detailTextures.step(); // Look 3.1: builds the detail maps a slice per frame after first paint
@@ -7791,6 +7827,8 @@ export class Game {
         : [], (tile) => this.overlays.framesTile(tile), camP);
       this.trail.reducedMotion = !!this.settings.reducedMotion;
       this.trail.update(dt, !this.cinematic && !this.photo.active && !this.building(), this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
+      this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
+      this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }

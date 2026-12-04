@@ -1,7 +1,8 @@
 # Solarbloom on a Steam Deck
 
 The Steam Deck build (#243) is the web game wrapped with Electron as a Linux AppImage. Every merge of `testing`
-into `main` publishes one as a GitHub release (`.github/workflows/release-steamdeck.yml`).
+into `main` publishes one in a GitHub release (`.github/workflows/release-steamdeck.yml`), next to the Windows and
+Mac builds.
 
 ## Install
 

@@ -29,7 +29,7 @@ function restore(sim: Sim, id: string, n: number) {
 describe('area panel (City 14.2)', () => {
   it('shows live patch progress and a tick only when the region meets its target', () => {
     const sim = city();
-    expect(regionProgress(sim, PARK).target).toBe(TUNING.park.restoredTiles);
+    expect(regionProgress(sim, PARK).target).toBe(TUNING.park.fountainTiles); // #959: the fountain's goal until it wakes
     const id = 'oldMarket';
     expect(areaPanelHtml(sim, id)).not.toContain('role="progressbar"');
     sim.gates.open('g-oldMarket', true);

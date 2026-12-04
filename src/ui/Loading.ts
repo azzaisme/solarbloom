@@ -40,7 +40,12 @@ export interface LoadSteps {
   shaders: number;
 }
 
-const WEIGHTS: LoadSteps = { models: 0.4, world: 0.2, view: 0.3, shaders: 0.1 };
+/**
+ * #960: each step's share of the bar is its share of the time a load takes, as measured (tests/e2e/load-perf.mjs, a
+ * new game in Chromium on the GPU, 4 Dec 2026, three cold and three warm loads): the page and the world built 10-13%,
+ * the models 40-46%, the ground round Bloombot 25-28%, the shaders 18-19%. The shader step used to get a tenth.
+ */
+export const WEIGHTS: LoadSteps = { models: 0.4, world: 0.12, view: 0.28, shaders: 0.2 };
 const LINES: [keyof LoadSteps, string][] = [
   ['models', 'Unpacking the city'],
   ['world', 'Laying out the streets'],
