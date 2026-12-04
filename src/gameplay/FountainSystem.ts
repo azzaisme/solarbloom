@@ -1,8 +1,19 @@
 import { PARK } from '../core/Areas';
-import type { MaterialId } from '../core/types';
+import { GROUND } from '../core/GameState';
+import type { MachineData, MaterialId } from '../core/types';
 import { REGIONS } from '../data/oldcity';
-import { TIERS, type TierDef } from '../data/salvage';
+import { MATERIALS, TIERS, type TierDef } from '../data/salvage';
 import type { Sim } from './Sim';
+
+/** #958: how far (squares, from the edge of its footprint) the fountain's prompt reaches, whichever way Bloombot faces. */
+export const FOUNTAIN_REACH = 1.5;
+
+/** #958: the straight-line distance from a point to a footprint's edge (squares; 0 inside it). */
+export function footprintGap(x: number, z: number, f: { x: number; z: number; size: number }): number {
+  const dx = Math.max(f.x - x, 0, x - (f.x + f.size));
+  const dz = Math.max(f.z - z, 0, z - (f.z + f.size));
+  return Math.hypot(dx, dz);
+}
 
 /**
  * E21.6 (§5): the fountain's tiers. Each tier is a delivery (handed in a bit at a time; part deliveries are saved in
@@ -33,6 +44,57 @@ export class FountainSystem {
   remaining(m: MaterialId): number {
     const t = this.next();
     return Math.max(0, ((t?.delivery[m] as number | undefined) ?? 0) - this.given(m));
+  }
+
+  /**
+   * #958: the fountain, when Bloombot stands within FOUNTAIN_REACH of its footprint, whichever way it faces, with its
+   * distance from the footprint's edge (for nearest-first between prompts).
+   */
+  near(at: { roofId: string; x: number; z: number } | undefined = this.sim.bot): { machine: MachineData; distance: number } | undefined {
+    if (!at || at.roofId !== GROUND) return undefined;
+    const machine = this.sim.areas.landmark(PARK);
+    if (!machine) return undefined;
+    const distance = footprintGap(at.x, at.z, machine);
+    return distance <= FOUNTAIN_REACH ? { machine, distance } : undefined;
+  }
+
+  /** #958: the materials the next tier still wants, for each the units still wanted. */
+  private stillWanted(): MaterialId[] {
+    const t = this.next();
+    if (!t) return [];
+    return (Object.keys(t.delivery) as (MaterialId | 'biomass')[]).filter((k): k is MaterialId => k !== 'biomass' && this.remaining(k as MaterialId) > 0);
+  }
+
+  /** #958: what Bloombot carries in its backpack that the fountain still wants (the fountain's marker shows while any). */
+  wantedInPack(): MaterialId[] {
+    return this.stillWanted().filter((m) => this.sim.inventory.count(m) > 0);
+  }
+
+  /** #958: the fountain glows softly while Bloombot carries something it still wants. */
+  marked(): boolean {
+    return this.wantedInPack().length > 0;
+  }
+
+  /** #958: is there anything to hand in from here (the backpack, or the store the fountain opens onto)? */
+  canGive(): boolean {
+    return this.stillWanted().some((m) => this.sim.inventory.available(m) > 0);
+  }
+
+  /**
+   * #958: plain words for the fountain's panel when nothing it wants can be handed in: what it still wants and where
+   * to find it, or, once every material is in, what else it waits for. Undefined when something can be given (or when
+   * every step is done).
+   */
+  nothingToGive(): string | undefined {
+    const t = this.next();
+    if (!t || this.canGive()) return undefined;
+    const left = this.stillWanted().map((m) => `${this.remaining(m)} ${MATERIALS[m].name}`);
+    if (left.length) return `You have nothing the fountain needs yet. It still wants ${left.join(' and ')}. Dig in the glinting piles to find them.`;
+    const c = this.condition(t);
+    if (c.done) return undefined;
+    return t.needs.parkTiles !== undefined
+      ? `The fountain has all the things it needs from you. Now turn more of the park green round it: ${Math.min(c.have, c.need)} of ${c.need}.`
+      : `The fountain has all the things it needs from you. Now wake more landmarks out in the city: ${c.have} of ${c.need}.`;
   }
 
   /** Landmarks awake (Old City regions cleared). */
