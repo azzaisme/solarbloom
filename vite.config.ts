@@ -59,6 +59,8 @@ const QUICK = [
   'e23-gentle-failure', 'jetty-ropes',
   // E23 polish (#596): shaders warm behind the loading screen
   'shader-warmup',
+  // #960: the loading bar weighted by real step times
+  'loading-bar',
   // Phase 8: audio (the dead-to-living soundscape, mix, music, manifest)
   'audio',
   // E24: a clear path (the goal card, the guide's lines, the goal spot)

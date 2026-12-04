@@ -24,6 +24,20 @@ export class ShaderWarmup {
   private node?: pc.GraphNode;
   private culling = true;
   private frames = -1;
+  /**
+   * #960: the shaders the scene's draws asked for behind the loading screen. The engine links a shader on its first
+   * draw and waits there for the driver, one shader after another: on a cold first load that was 14-17 s of frozen
+   * frames, in frames of up to 7 s, while the models and the ground round Bloombot came in. From `linkInParallel` (the
+   * game calls it as it is built) until `endParallel`, a draw whose shader is still linking is skipped instead (the
+   * engine's own async compile, which its forward renderer never turns on), so every shader a frame needs is handed
+   * to the driver at once and links in parallel (KHR_parallel_shader_compile), and the loading screen keeps moving.
+   */
+  private seen = new Set<pc.Shader>();
+  private unpatch: (() => void)[] = [];
+  private ended = false;
+  private startedAt = 0;
+  /** Waits at most this long for the driver; whatever is still linking then links as it is drawn, as before. */
+  static MAX_WAIT_MS = 90_000;
 
   constructor(
     private app: pc.AppBase,
@@ -67,6 +81,83 @@ export class ShaderWarmup {
     // and what is out of view
     this.culling = this.camera.frustumCulling;
     this.camera.frustumCulling = false;
+    this.startedAt = performance.now();
+    this.linkInParallel();
+  }
+
+  /**
+   * #960: from now until `endParallel`, the scene's draws (the forward passes and the shadow casters) don't wait for
+   * a shader to link: the draw is skipped until the driver has it. Anything else the engine draws (a one-off render
+   * into a texture, a post effect) still waits as before, so nothing that is drawn only once is ever lost. Once only:
+   * after `endParallel` (or a warm-up that ended without it) it changes nothing.
+   */
+  linkInParallel() {
+    if (this.unpatch.length || this.ended || this.state === 'done') return;
+    const device = this.app.graphicsDevice as unknown as { setShader?: (s: pc.Shader, async?: boolean) => void };
+    const renderer = (this.app as unknown as { renderer?: { renderForwardInternal?: unknown; shadowRenderer?: { submitCasters?: unknown } } }).renderer;
+    if (typeof device.setShader !== 'function' || !renderer) return;
+    let inScene = 0;
+    const patch = (obj: object, name: string, make: (orig: (...a: unknown[]) => unknown) => (...a: unknown[]) => unknown) => {
+      const o = obj as Record<string, unknown>;
+      const orig = o[name];
+      if (typeof orig !== 'function') return;
+      const own = Object.prototype.hasOwnProperty.call(o, name);
+      o[name] = make(orig as (...a: unknown[]) => unknown);
+      this.unpatch.push(() => {
+        if (own) o[name] = orig;
+        else delete o[name];
+      });
+    };
+    const scene = (orig: (...a: unknown[]) => unknown) =>
+      function (this: unknown, ...a: unknown[]) {
+        inScene++;
+        try {
+          return orig.apply(this, a);
+        } finally {
+          inScene--;
+        }
+      };
+    const seen = this.seen;
+    patch(device, 'setShader', (orig) =>
+      function (this: unknown, ...a: unknown[]) {
+        const shader = a[0] as pc.Shader | undefined;
+        if (!inScene || !shader) return orig.apply(this, a);
+        if (!shader.ready && !shader.failed) seen.add(shader);
+        return orig.call(this, shader, true);
+      },
+    );
+    patch(renderer, 'renderForwardInternal', scene);
+    if (renderer.shadowRenderer) patch(renderer.shadowRenderer, 'submitCasters', scene);
+  }
+
+  /** Shaders the warm-up's draws asked for that the driver hasn't finished linking yet. */
+  get linking(): number {
+    let n = 0;
+    for (const s of this.seen) if (ShaderWarmup.stillLinking(s, this.app.graphicsDevice)) n++;
+    return n;
+  }
+
+  /**
+   * Asks the driver itself (KHR_parallel_shader_compile's completion status), not whether the shader has been drawn:
+   * a shader whose only user was rebuilt meanwhile (a chunk swapping its meshes) is never drawn again, and waiting
+   * for that draw held the warm-up for its whole 90 s. Destroyed and failed shaders are not waited for.
+   */
+  private static stillLinking(s: pc.Shader, device: pc.GraphicsDevice): boolean {
+    if (s.ready || s.failed) return false;
+    const impl = (s as unknown as { impl?: { glProgram?: unknown; isLinked?: (d: pc.GraphicsDevice) => boolean } }).impl;
+    if (impl?.glProgram === null) return false; // destroyed
+    return typeof impl?.isLinked === 'function' ? !impl.isLinked(device) : true;
+  }
+
+  /**
+   * How far the warm-up is (0..1), for the loading bar: the share of its shaders linked so far, and the drawn
+   * frames after that. Moves on every frame the driver finishes a few shaders.
+   */
+  get progress(): number {
+    if (this.state === 'idle') return 0;
+    if (this.state === 'done') return 1;
+    const linked = this.seen.size ? 1 - this.linking / this.seen.size : 0;
+    return Math.min(0.95, 0.05 + 0.85 * linked + 0.02 * Math.max(0, this.frames - 1));
   }
 
   private add(layer: pc.Layer, list: readonly pc.MeshInstance[], comp?: pc.RenderComponent) {
@@ -104,6 +195,8 @@ export class ShaderWarmup {
   /** Called once a frame: after `frames` drawn frames (and `reflectFrames` more with the reflection), takes it all out again. */
   update(frames = 2, reflectFrames = 0) {
     if (this.state !== 'running') return;
+    // #960: a frame counts only once every shader asked for so far has linked (its draws were skipped until then)
+    if (this.linking > 0 && performance.now() - this.startedAt < ShaderWarmup.MAX_WAIT_MS) return;
     ++this.frames;
     if (this.frames <= frames) return;
     if (reflectFrames > 0 && this.reflectFrom < 0) {
@@ -137,5 +230,23 @@ export class ShaderWarmup {
     this.own = [];
     this.camera.frustumCulling = this.culling;
     this.frames = Infinity;
+  }
+
+  /** True while draws skip a shader that is still linking (from `linkInParallel` to `endParallel`). */
+  get parallel(): boolean {
+    return this.unpatch.length > 0;
+  }
+
+  /**
+   * #960: back to the engine's own way (a draw waits for its shader). The game calls it once the opening view is
+   * complete after the fade, not when the warm-up ends: the far ground of that view is still building then, and a
+   * shader the warm-up didn't have (a far tree, a restore transition, the clouds) took 2-6 s to link on the spot,
+   * a frozen frame just after the fade. Drawn in parallel, that chunk shows a moment later instead, as a chunk still
+   * building does anyway.
+   */
+  endParallel() {
+    this.ended = true;
+    for (const u of this.unpatch.splice(0).reverse()) u();
+    this.seen.clear();
   }
 }

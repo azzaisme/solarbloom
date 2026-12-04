@@ -147,6 +147,128 @@ describe('#596: shaders warm behind the loading screen', () => {
     a.destroy();
   });
 
+  /** A device and renderer whose scene draws ask for `shader`; `asks` records each setShader's async flag. */
+  function sceneDraws(a: pc.AppBase) {
+    const device = a.graphicsDevice as unknown as { setShader: (s: unknown, async?: boolean) => void };
+    const renderer = (a as unknown as { renderer: { renderForwardInternal: () => void; shadowRenderer: { submitCasters: () => void } } }).renderer;
+    const asks: boolean[] = [];
+    device.setShader = (_s, async = false) => void asks.push(async);
+    const shader = { ready: false, failed: false };
+    const shadow = { ready: false, failed: false };
+    renderer.renderForwardInternal = () => device.setShader(shader);
+    renderer.shadowRenderer.submitCasters = () => device.setShader(shadow);
+    return { device, renderer, asks, shader, shadow };
+  }
+
+  it('#960: the scene asks for its shaders without waiting while it runs, and its frames wait for them to link', () => {
+    const { a, cam } = app();
+    const { device, renderer, asks, shader, shadow } = sceneDraws(a);
+    const w = new ShaderWarmup(a, cam);
+    expect(w.progress).toBe(0);
+    w.start(a.root, [], [pc.LAYERID_WORLD]);
+    device.setShader(shader); // anything else the engine draws (a render into a texture) waits as before
+    renderer.renderForwardInternal();
+    renderer.shadowRenderer.submitCasters();
+    expect(asks).toEqual([false, true, true]);
+    expect(w.linking).toBe(2);
+    const p0 = w.progress;
+    for (let i = 0; i < 10; i++) w.update(2);
+    expect(w.state).toBe('running'); // held: nothing counts while the driver is linking
+    shader.ready = true; // the driver finished one: the bar moves
+    expect(w.linking).toBe(1);
+    expect(w.progress).toBeGreaterThan(p0);
+    w.update(2);
+    expect(w.state).toBe('running');
+    shadow.ready = true;
+    for (let i = 0; i < 2; i++) w.update(2);
+    expect(w.state).toBe('running'); // then the usual drawn frames, with every shader in place
+    w.update(2);
+    expect([w.state, w.progress]).toEqual(['done', 1]);
+    asks.length = 0;
+    renderer.renderForwardInternal(); // the warm-up is over, but the far ground after the fade still links in parallel
+    expect([asks, w.parallel]).toEqual([[true], true]);
+    w.endParallel(); // the opening view is complete: the engine is as it was, draws wait for their shader
+    asks.length = 0;
+    renderer.renderForwardInternal();
+    renderer.shadowRenderer.submitCasters();
+    expect([asks, w.parallel]).toEqual([[false, false], false]);
+    a.destroy();
+  });
+
+  it('#960: from linkInParallel (as the game is built) the whole loading screen links in parallel, not only the warm-up', () => {
+    const { a, cam } = app();
+    const { renderer, asks, shader, shadow } = sceneDraws(a);
+    const w = new ShaderWarmup(a, cam);
+    w.linkInParallel();
+    w.linkInParallel(); // once
+    renderer.renderForwardInternal(); // the models and the ground coming in, before the warm-up
+    expect(asks).toEqual([true]);
+    expect([w.state, w.linking, w.progress]).toEqual(['idle', 1, 0]);
+    shader.ready = true;
+    w.start(a.root, [], [pc.LAYERID_WORLD]);
+    renderer.shadowRenderer.submitCasters();
+    expect(asks).toEqual([true, true]);
+    expect(w.linking).toBe(1);
+    w.update(2);
+    expect(w.state).toBe('running');
+    shadow.ready = true;
+    for (let i = 0; i < 3; i++) w.update(2);
+    expect(w.state).toBe('done');
+    w.endParallel();
+    asks.length = 0;
+    renderer.renderForwardInternal();
+    w.linkInParallel(); // once only: after endParallel it changes nothing
+    renderer.renderForwardInternal();
+    expect(asks).toEqual([false, false]);
+    a.destroy();
+  });
+
+  it('#960: asks the driver whether a shader has linked, so one never drawn again (its chunk rebuilt) holds nothing', () => {
+    const { a, cam } = app();
+    const device = a.graphicsDevice as unknown as { setShader: (s: unknown, async?: boolean) => void };
+    const renderer = (a as unknown as { renderer: { renderForwardInternal: () => void } }).renderer;
+    device.setShader = () => {};
+    let linked = false;
+    const orphan = { ready: false, failed: false, impl: { glProgram: {}, isLinked: () => linked } };
+    const gone = { ready: false, failed: false, impl: { glProgram: null as unknown, isLinked: () => false } };
+    renderer.renderForwardInternal = () => {
+      device.setShader(orphan);
+      device.setShader(gone);
+    };
+    const w = new ShaderWarmup(a, cam);
+    w.start(a.root, [], [pc.LAYERID_WORLD]);
+    renderer.renderForwardInternal();
+    expect(w.linking).toBe(1); // the destroyed one isn't waited for
+    renderer.renderForwardInternal = () => {}; // its user is gone: never drawn again, so never `ready`
+    w.update(2);
+    expect(w.state).toBe('running');
+    linked = true; // the driver has it
+    for (let i = 0; i < 3; i++) w.update(2);
+    expect(w.state).toBe('done');
+    a.destroy();
+  });
+
+  it('#960: a failed shader is not waited for, and after MAX_WAIT_MS nothing is', () => {
+    const { a, cam } = app();
+    const { renderer, shader, shadow } = sceneDraws(a);
+    const w = new ShaderWarmup(a, cam);
+    w.start(a.root, [], [pc.LAYERID_WORLD]);
+    renderer.renderForwardInternal();
+    renderer.shadowRenderer.submitCasters();
+    shader.failed = true;
+    expect(w.linking).toBe(1);
+    const max = ShaderWarmup.MAX_WAIT_MS;
+    ShaderWarmup.MAX_WAIT_MS = 0; // a driver that never finishes: the rest link as they are drawn, as before
+    try {
+      for (let i = 0; i < 3; i++) w.update(2);
+      expect(w.state).toBe('done');
+      expect(shadow.ready).toBe(false);
+    } finally {
+      ShaderWarmup.MAX_WAIT_MS = max;
+    }
+    a.destroy();
+  });
+
   it('starts once', () => {
     const { a, cam, world, thing } = app();
     const w = new ShaderWarmup(a, cam);

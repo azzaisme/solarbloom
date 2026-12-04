@@ -722,6 +722,17 @@ export class ChunkRenderer {
   /** most chunk rebuilds per frame, and the time they may take (ms) */
   budget = 4;
   budgetMs = 6;
+  /**
+   * #960: true while the loading screen is up (the game sets it). Nothing is on screen to keep smooth then (the
+   * loading screen's Bloombot walks on the compositor), and every frame also draws the whole scene, so the ground
+   * builds in long slices: on a cold first load the 6 ms ones stretched the ground round Bloombot over 15-25 s.
+   */
+  loading = false;
+  static LOADING_BUDGET = { chunks: 64, ms: 40 };
+  /** This frame's rebuild budget: chunks and milliseconds (the long one while loading). */
+  frameBudget(): { chunks: number; ms: number } {
+    return this.loading ? ChunkRenderer.LOADING_BUDGET : { chunks: this.budget, ms: this.budgetMs };
+  }
   private time = 0;
   private lastFocus = { x: 8, z: 8 };
   /** Look 3.17: current zoom band (1 mid, 2 near) */
@@ -1020,13 +1031,14 @@ export class ChunkRenderer {
     dirty.sort((a, b) => dist(a, focus) - dist(b, focus));
     // Rebuild nearest first, within a time budget (at least one per frame so streaming always progresses).
     const t0 = performance.now();
-    const over = () => performance.now() - t0 > this.budgetMs;
+    const { chunks: most, ms } = this.frameBudget();
+    const over = () => performance.now() - t0 > ms;
     // City 15.4: the camera left the chunk being built (it was dropped above): abandon the job.
     if (this.job && this.views.get(this.job.v.key) !== this.job.v) this.job = undefined;
     let n = 0;
     if (!this.job || this.runJob(over))
       for (const v of dirty) {
-        if (n >= this.budget || (n > 0 && over())) break;
+        if (n >= most || (n > 0 && over())) break;
         if (v.dirty) {
           this.job = { v, steps: this.buildGround(v) };
           if (!this.runJob(over)) break; // carries on next frame

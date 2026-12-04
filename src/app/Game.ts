@@ -603,6 +603,8 @@ export class Game {
     this.rings = new ProgressRings(this.sim, this.scene.world);
     this.rings.prepare(); // #596: its shader warms with the rest
     this.warmup = new ShaderWarmup(this.app, this.camera.entity.camera!);
+    // #960: behind the loading screen, shaders link in parallel and no frame waits for one (until the warm-up ends)
+    this.warmup.linkInParallel();
     // Look 3.19: the hand-built models load in the background; until then (or with ?models=classic) everything keeps
     // its procedural look. Once they're in, what was already drawn is rebuilt with them.
     const models = createModels(this.app);
@@ -1317,12 +1319,16 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
+  /** #960: when the loading screen faded (`shown`), and how long after it shaders may still link in parallel (ms) */
+  private shownAt = 0;
+  static PARALLEL_AFTER_FADE = 20_000;
   /** Notes for the player that wait until the loading screen has faded (`shown`), so none expires unseen. */
   private openingNotes: (() => void)[] = [];
 
   /** E23.1.1: the loading screen has faded and the world is on screen: show the waiting notes. */
   shown() {
     this.onScreen = true;
+    this.shownAt = performance.now();
     const notes = this.openingNotes.splice(0);
     notes.forEach((n, i) => setTimeout(n, 400 + i * 600));
   }
@@ -1347,7 +1353,7 @@ export class Game {
     const viewDone = nearDone && (all === 0 || performance.now() - this.nearDoneAt > Game.VIEW_WAIT);
     // the bar: the ground round bloombot fills the first 60%, the rest of the view the last 40% (never steps back)
     const view = !loaded ? 0 : nearDone ? 0.6 + 0.4 * ((loaded - all) / loaded) : 0.6 * ((loaded - near) / loaded);
-    return { models: modelsDone ? 1 : Math.min(0.99, (m?.loaded.size ?? 0) / total), world: 1, view: viewDone ? 1 : Math.min(0.99, view * (modelsDone ? 1 : 0.5)), shaders: Math.min(this.warmup.state === 'done' ? 1 : 0.9, this.readyFrames / 4) };
+    return { models: modelsDone ? 1 : Math.min(0.99, (m?.loaded.size ?? 0) / total), world: 1, view: viewDone ? 1 : Math.min(0.99, view * (modelsDone ? 1 : 0.5)), shaders: this.warmup.state === 'done' && this.readyFrames >= 4 ? 1 : Math.min(0.99, this.warmup.progress) };
   }
 
   /** Freezes or unfreezes the game without the menu (tools, screenshots). */
@@ -7643,6 +7649,9 @@ export class Game {
     if (rect) this.grid.stream(rect);
     this.transitions.sync(this.sim.time + Math.min(this.acc, TUNING.simStep));
     const wind = this.weatherVisuals.wind;
+    this.chunks.loading = !this.onScreen; // #960: long build slices behind the loading screen
+    // #960: shaders link in parallel until the opening view's far ground is built too (20 s at most after the fade)
+    if (this.onScreen && this.warmup.parallel && (this.chunks.pending === 0 || performance.now() - this.shownAt > Game.PARALLEL_AFTER_FADE)) this.warmup.endParallel();
     if (rect) this.chunks.update(wdt, rect, this.camera.target, this.camera.zoom, wind); // streams while paused; the wind and growth wait
     this.giants.update(this.camera.target, this.camera.entity.getPosition(), !!this.settings.reducedMotion);
     detailTextures.step(); // Look 3.1: builds the detail maps a slice per frame after first paint
