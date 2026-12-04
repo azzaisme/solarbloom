@@ -169,6 +169,7 @@ import { calmHud, parseSettings, potterPace, SETTINGS_KEY } from './Settings';
 import { padStick, type PhotoDir, PhotoMode } from './PhotoMode';
 import { frameRect, PHOTO_FILTERS, PHOTO_FRAMES, PHOTO_MAX_SIDE } from '../data/photo';
 import { sceneNow } from './PhotoScene';
+import { WorldSolids } from './WorldSolids';
 import { daylightAt, gameSecondsOf } from '../gameplay/Clock';
 import { GLOOMY } from '../gameplay/PowerEnv';
 import { DayNight, type LightMoment } from '../rendering/DayNight';
@@ -860,7 +861,9 @@ export class Game {
       this.camera.explore = true;
       this.chunks.fadeTo = 0.3; // E21.22: buildings between the camera and bloombot fade to 30%
       this.camera.ground = (x, z) => this.groundY(x, z);
-      this.camera.blockers = this.giants.blockers; // giant trees: round their trunks, under their leaves
+      // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble
+      const solids = new WorldSolids(this.sim, (x, z) => this.groundY(x, z), (x, z) => this.hedgeLine.solids.top(x, z));
+      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => this.giants.blockers.ceiling(x, z), solid: (x, z) => solids.top(x, z) };
       this.glyphs.deckBuild = !!desktopApi()?.deck;
       bot.lastInput = this.startDevice; // E22.12: the title's first input picked the glyph set
       this.hud.setKeyMap('keys', this.bindings);

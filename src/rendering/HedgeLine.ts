@@ -12,6 +12,7 @@ import { giantGeo } from './GiantTreeGen';
 import { laidHedge } from './HedgeGen';
 import { PALETTE } from './Palette';
 import { SLAB_TOP } from './SceneBuilder';
+import { SolidField } from './CameraSolids';
 
 /** One sealed (or still hidden) area's wall: its hedge, the dead trees and forcefield at its entrance, and its leaving. */
 interface Line {
@@ -56,8 +57,18 @@ interface Field {
  * One mesh per area (the hedge batched with FoliageBuilder, so it takes the park's plant shading) plus the entrance's
  * trees and forcefield. Purely visual: the gates and the Walker keep Bloombot out.
  */
+/**
+ * #957: the walls' solid size for the camera: a hedge is `half` either side of its line, each cell's piece reaching`n * `ends` past it; a forcefield is `fieldHalf` thick; an entrance tree's trunk `treeR` round and `treeTop` tall. A wall`n * counts `over` taller than it stands: past it is a sealed area's ground, and looking down over the stems from beyond`n * it, they still hide Bloombot (the boom stays on Bloombot's side unless the view is high above).
+ */
+export const HEDGE_SOLID = { half: 0.32, ends: 0.25, over: 1.6, fieldHalf: 0.12, treeR: 0.35, treeTop: 3 };
+
 export class HedgeLine {
   private lines = new Map<string, Line>();
+  /**
+   * #957: the standing walls as solid columns for the follow camera (hedges, forcefields, the entrance trees), rebuilt
+   * with them; a wall withering away no longer counts
+   */
+  readonly solids = new SolidField();
   /** the forcefields of the wall being built */
   private building: Field[] = [];
   private root: pc.Entity;
@@ -77,6 +88,7 @@ export class HedgeLine {
   /** Rebuilds every sealed area's wall (call after reveals and gate openings). */
   sync() {
     const s = this.sim;
+    this.solids.clear();
     const sealed = new Set(s.areas.sealedAreas());
     if (LOOK.hedgeLine.ring) for (const id of this.hiddenNeighbours()) sealed.add(id);
     // hedge gates inside open ground (Saltwind's boardwalk): a short plug of hedge across the way
@@ -164,6 +176,7 @@ export class HedgeLine {
           const y = ground + lift(x + (along === 'x' ? 0.5 : 0), z + (along === 'z' ? 0.5 : 0));
           anchor ??= [x, y, z];
           b.add(laidHedge(Math.floor(h * 600)), x - anchor[0], y - anchor[1] - 0.04, z - anchor[2], along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * hash01(a, line, 3, 5)));
+          this.solidHedge(along, off, a, y);
         }
       }
     }
@@ -198,6 +211,7 @@ export class HedgeLine {
       const h = hash01(a, line, 5, 11);
       const [x, z] = P.along === 'x' ? [a, line] : [line, a];
       b.add(laidHedge(Math.floor(h * 600)), x, 0, z, P.along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * h));
+      this.solidHedge(P.along, line, a, ground);
     }
     const mesh = b.build(this.device);
     if (mesh) {
@@ -233,6 +247,8 @@ export class HedgeLine {
         const t = new pc.Entity('entranceTree');
         t.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, foliageMaterial())], castShadows: true, receiveShadows: true });
         t.setLocalPosition(tx, e.y - 0.05, tz);
+        const r = HEDGE_SOLID.treeR;
+        this.solids.add({ x0: tx - r, z0: tz - r, x1: tx + r, z1: tz + r, top: e.y + HEDGE_SOLID.treeTop });
         root.addChild(t);
       }
     }
@@ -245,6 +261,9 @@ export class HedgeLine {
   /** A see-through green wall `w` long, its wavy top and foot glowing, vines in it and a padlock on it. */
   private field(x: number, y: number, z: number, along: 'x' | 'z', w: number, gate?: GateDef): pc.Entity {
     const F = LOOK.hedgeLine.field;
+    const fh = HEDGE_SOLID.fieldHalf;
+    const [fx1, fz1] = along === 'x' ? [x + w, z] : [x, z + w];
+    this.solids.add({ x0: x - fh, z0: z - fh, x1: fx1 + fh, z1: fz1 + fh, top: y + F.height + F.wave + HEDGE_SOLID.over });
     const segs = Math.max(8, Math.round(w * 6));
     const P: number[] = [];
     const U: number[] = [];
@@ -302,6 +321,14 @@ export class HedgeLine {
     e.addChild(edge);
     this.building.push({ mat: m, phase: hash01(Math.round(x), Math.round(z), 9, 9) * 6, gate, fill, edge });
     return e;
+  }
+
+  /** #957: one cell of laid hedge along its line (long the edge, line across it, from ), standing on y. */
+  private solidHedge(along: 'x' | 'z', line: number, a: number, y: number) {
+    const S = HEDGE_SOLID;
+    const top = y + LOOK.hedgeLine.height + S.over;
+    if (along === 'z') this.solids.add({ x0: line - S.half, z0: a - S.ends, x1: line + S.half, z1: a + 1 + S.ends, top });
+    else this.solids.add({ x0: a - S.ends, z0: line - S.half, x1: a + 1 + S.ends, z1: line + S.half, top });
   }
 
   /** The forcefields pulse softly; a wall whose gate opened withers back into the ground, then goes. */
