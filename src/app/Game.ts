@@ -2605,11 +2605,11 @@ export class Game {
     const f = b.pose.facing;
     this.camera.setLead(moving && b.following ? Math.sin(f) * EXPLORE.lead : 0, moving && b.following ? Math.cos(f) * EXPLORE.lead : 0);
     // Third person, as action-platformers do: running, the camera swings in behind bloombot once the player has
-    // left it alone for a moment (eased, faster the further round it is). #956: only while bloombot walks roughly
-    // away from the camera (recentreStep): strafing, backing up and running at it leave the view alone, and aiming a
-    // build leaves it where it is.
+    // left it alone for a moment (eased, faster the further round it is). #956: steered, only while bloombot walks
+    // roughly away from the camera (recentreStep): strafing, backing up and running at it leave the view alone (a
+    // clicked path swings it from anywhere short of running at it), and aiming a build leaves it where it is.
     if (!this.settings.noRecentre && !this.building() && this.stillFor < 0.5 && this.camIdle >= EXPLORE.recentreAfter && this.walkedFor >= EXPLORE.recentreWalk) {
-      const next = recentreStep(f, this.camera.heading, b.speed, dt, EXPLORE.recentreSpeed);
+      const next = recentreStep(f, this.camera.heading, b.speed, dt, EXPLORE.recentreSpeed, b.walking);
       if (next !== undefined) this.camera.turnTo(next, true);
     }
   }

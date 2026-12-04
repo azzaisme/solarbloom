@@ -69,6 +69,18 @@ describe('#956 camera swing-in', () => {
     }
   });
 
+  it('following a clicked path, it still swings in from side-on, but never flips round from in front', () => {
+    // the path's way doesn't turn with the camera: from 90° off, the camera comes round behind
+    const facing = Math.PI; // behind = 0°
+    let heading = 90;
+    expect(recentreStep(facing, heading, 2.5, 1 / 60, EXPLORE.recentreSpeed)).toBeUndefined(); // steered: stays put
+    for (let i = 0; i < 300; i++) heading = recentreStep(facing, heading, 2.5, 1 / 60, EXPLORE.recentreSpeed, true) ?? heading;
+    expect(Math.abs(angleDiff(0, heading))).toBeLessThan(1);
+    // walking straight at the camera along a path: it stays
+    expect(recentreStep(facing, 175, 2.5, 1 / 60, EXPLORE.recentreSpeed, true)).toBeUndefined();
+    expect(RECENTRE.pathCone).toBeGreaterThan(RECENTRE.cone);
+  });
+
   it('never steps past straight behind, and does nothing standing still', () => {
     const facing = Math.PI; // behind = 360 = 0°
     const next = recentreStep(facing, 1, 2.5, 1, 90)!;
