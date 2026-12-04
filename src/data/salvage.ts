@@ -9,6 +9,7 @@ import { MACHINES } from './machines';
 /** #874: each meal's tint (its fly-ups and panel row) */
 const MEAL_COLOURS: Record<MealId, string> = { soup: '#d9893f', salad: '#d8503a', cornBake: '#f0c24a', pie: '#e88a3a' };
 import { MAINLAND } from './mainland';
+import { TUNING } from './tuning';
 
 export interface MaterialDef {
   id: MaterialId;
@@ -176,7 +177,7 @@ export interface TierDef {
 }
 
 export const TIERS: TierDef[] = [
-  { tier: 1, name: 'Water returns', needs: { parkTiles: 60 }, delivery: { scrap: 20, seeds: 6 }, ability: 'prune', gives: ['Prune', 'Water Condenser', 'The house plot'], look: 'trickle' },
+  { tier: 1, name: 'Water returns', needs: { parkTiles: TUNING.park.fountainTiles }, delivery: { scrap: 20, seeds: 6 }, ability: 'prune', gives: ['Prune', 'Water Condenser', 'The house plot'], look: 'trickle' },
   { tier: 2, name: 'The pump turns', needs: { landmarks: 2 }, delivery: { copper: 30, timber: 30, glass: 20 }, ability: 'hover', gives: ['Hover', 'Pollinator Garden', 'Drone Hub', 'Carry 60 of each thing'], look: 'flowing' },
   { tier: 3, name: 'The garden climbs', needs: { landmarks: 4 }, delivery: { clay: 40, gears: 30, seeds: 40 }, ability: 'climb', gives: ['Climb', 'Reservoir Garden', 'Mother Tree', 'Carry 80 of each thing'], look: 'lit' },
   { tier: 4, name: 'Light on the roofs', needs: { landmarks: 6 }, delivery: { sunstone: 40, copper: 60, gears: 40 }, ability: 'glide', gives: ['Glide', 'Cultivator', 'Carry 120 of each thing'], look: 'lit' },

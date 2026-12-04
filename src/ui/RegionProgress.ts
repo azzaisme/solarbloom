@@ -3,11 +3,16 @@ import { AREA_TYPES } from '../data/city';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
 
+/** #959: the park's goal on the map: what the fountain asks for until it wakes, then the whole park. */
+export function parkGoal(sim: Sim): number {
+  return sim.fountain.tier < 1 ? TUNING.park.fountainTiles : TUNING.park.restoredTiles;
+}
+
 export function regionProgress(sim: Sim, id: string) {
   const area = sim.areas.info(id);
   const name = id === PARK ? 'The Park' : sim.gates.regionById(area.region ?? id)?.name ?? AREA_TYPES[area.type].name;
   const restored = sim.areas.counts(id).restored;
-  const target = id === PARK ? TUNING.park.restoredTiles : sim.areas.need(id);
+  const target = id === PARK ? parkGoal(sim) : sim.areas.need(id);
   const green = Math.min(restored, target);
   // #787: a gated region's works (power, water or drones) its landmark waits on, and whether they run yet
   const def = id === PARK ? undefined : sim.works.def(area.region ?? id);
