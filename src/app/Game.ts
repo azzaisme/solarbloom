@@ -135,7 +135,7 @@ import type { DroneStatus } from '../gameplay/DroneSystem';
 import { EventBus } from './EventBus';
 import { BotController } from './BotController';
 import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
-import { type Candidate, holdFor, pickTarget, promptText } from './Interact';
+import { type Candidate, holdFor, pickTarget, promptText, SLEEPING_DRONE_KIND } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
 import { drawTime, Pause, runSimFrame, volumesFor } from './Pause';
 import { Menu, type MenuHeader, type MenuItem } from '../ui/Menu';
@@ -3140,6 +3140,20 @@ export class Game {
       if (!out.some((c) => c.kind === 'gate'))
         out.push({ kind: 'gate', id: `seal:${sealed}`, verb: 'Look at', name: 'the hedge', distance: fd, at: front, refused: this.sim.areas.sealText(sealed).replace(/<[^>]*>/g, ''), run: () => {} });
     }
+    // #989: the old drone asleep on its lamp: its prompt reaches all round the lamp (as the fountain's does round the
+    // basin), so wherever Show me where's trail ends beside the lamp, Interact wakes the drone
+    const lamp = this.building() ? undefined : this.sim.drones.nearSleepingLamp(b.pose);
+    if (lamp) {
+      const m = lamp.machine;
+      out.push({
+        kind: SLEEPING_DRONE_KIND, id: `m:${m.id}`, verb: 'Wake', name: 'the old drone', distance: lamp.distance, at: this.sim.grid.get(m.roofId, m.x, m.z),
+        frame: { roofId: m.roofId, x: m.x, z: m.z, size: m.size },
+        run: () => {
+          b.turnTo(Math.atan2(m.x + m.size / 2 - b.pose.x, m.z + m.size / 2 - b.pose.z));
+          this.wakeOldDrone();
+        },
+      });
+    }
     const lift = this.liftAhead();
     if (lift) {
       const up = lift.up;
@@ -3185,8 +3199,9 @@ export class Game {
         run: () => this.botAnim(this.removeDecorAt(p, sc().x, sc().y, true)),
       });
     } else if (occ && this.sim.drones.oldAsleep && occ.id === this.sim.drones.oldHomeId()) {
-      // the old drone sleeps on this lamp in a new garden: Interact wakes it
-      out.push({ kind: 'machine', id: `m:${occ.id}`, verb: 'Wake', name: 'the old drone', distance: dist, at: tile, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => this.wakeOldDrone() });
+      // the old drone sleeps on this lamp in a new garden: Interact wakes it (#989: its all-round prompt above, unless
+      // building, when the lamp aimed at still wakes it)
+      if (!out.some((c) => c.id === `m:${occ.id}`)) out.push({ kind: SLEEPING_DRONE_KIND, id: `m:${occ.id}`, verb: 'Wake', name: 'the old drone', distance: dist, at: tile, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => this.wakeOldDrone() });
     } else if (occ && !out.some((c) => c.id.endsWith(`:${occ.id}`))) {
       const area = occ.type === 'core' ? this.sim.areas.areaOf(occ) : undefined;
       const lmName = area === PARK ? 'the fountain' : area ? this.sim.areas.info(area).landmarkName : undefined;

@@ -270,7 +270,7 @@ export class Advisor {
     if (open) return gate(open, `A robot sleeps past ${gateThing(open.gate)}. You can get through now: walk up to it.`);
     const f = this.fountainStep();
     if (f) return f;
-    if (shut[0]) return gate(shut[0], `A robot sleeps past ${gateThing(shut[0].gate)}. ${shut[0].gate.how}`);
+    if (shut[0]) return gate(shut[0], `A robot sleeps past ${gateThing(shut[0].gate)}. ${s.gates.wayText(shut[0].gate)}`);
     return undefined;
   }
 

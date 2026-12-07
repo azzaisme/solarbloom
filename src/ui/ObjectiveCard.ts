@@ -240,7 +240,7 @@ export class ObjectiveCard extends HudPart {
     const o = objectiveSentence(s, this.advice);
     this.current = o;
     const r = this.root;
-    this.set('objTitle', $(r, '#objTitle'), 'text', o.text);
+    this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title
     // #605: what the goal brings, and every part of it, counted from the start
     const why = $(r, '#objWhy');
     if (why.hidden !== !o.why) why.hidden = !o.why;

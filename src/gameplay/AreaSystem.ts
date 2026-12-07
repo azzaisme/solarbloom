@@ -84,7 +84,7 @@ export class AreaSystem {
    */
   sealText(id: string): string {
     const r = regionById(id);
-    if (r) return `${r.name} is overgrown. ${r.gate.how}`;
+    if (r) return `${r.name} is overgrown. ${this.sim.gates.wayText(r.gate)}`; // #990: what holds it shut now
     return 'Brambles block this street. Turn the ground green in the place next to it, and they will die back.';
   }
 

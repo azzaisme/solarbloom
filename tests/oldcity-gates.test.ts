@@ -58,6 +58,66 @@ describe('#hedge-line: a hedge lock needs a third of the ground on the near side
   });
 });
 
+describe('#990: a hedge says what really holds it shut, at every stage', () => {
+  const elder = () => region('elderGrove');
+  const HOW = 'Wake the fountain and Bloombot will learn to prune a way through.';
+
+  it('the fountain asleep: the Elder Grove hedge says to wake the fountain', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.areas.clear(PARK, true); // the regions beside the park show, each behind its hedge
+    expect(sim.state.salvage!.tier).toBe(0);
+    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. ${HOW}`);
+    expect(sim.gates.problem(elder().gate)).toBe(`A dead hedge blocks the way. ${HOW}`);
+  });
+
+  it('the fountain awake but the park not green enough: the park hedge\'s line, with how far along it is', () => {
+    const sim = tier1();
+    sim.state.salvage!.abilities.push('prune'); // what waking the fountain gives
+    const want = /^The hedge won't give yet\. Bring a third of the park back to life first \((\d+)% so far\)\.$/;
+    expect(sim.gates.problem(elder().gate)).toMatch(want);
+    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. ${sim.gates.problem(elder().gate)}`);
+    green(sim, PARK, 0.2);
+    const pct = Math.round(sim.gates.aliveShare(elder().gate) * 100);
+    expect(pct).toBeGreaterThan(0);
+    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. The hedge won't give yet. Bring a third of the park back to life first (${pct}% so far).`);
+  });
+
+  it('ready to prune: the hedge says how to prune it, and the prompt and the gate agree', () => {
+    const sim = tier1();
+    sim.state.salvage!.abilities.push('prune');
+    green(sim, PARK, 0.5);
+    expect(sim.gates.problem(elder().gate)).toBeUndefined();
+    expect(sim.areas.sealText('elderGrove')).toBe('Elder Grove is overgrown. Hold {interact} at the green glow in the hedge to prune a way through.');
+  });
+
+  it('out of Charge with everything else ready: the hedge says so', () => {
+    const sim = tier1();
+    sim.state.salvage!.abilities.push('prune');
+    green(sim, PARK, 0.5);
+    for (let i = 0; i < 1000 && sim.charge.use('prune'); i++); // spend every bit of Charge on prunes
+    expect(sim.charge.canUse('prune')).toBe(false);
+    const why = sim.gates.problem(elder().gate);
+    expect(why).toMatch(/^Out of Charge/);
+    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. ${why}`);
+  });
+
+  it('once the fountain is awake, no hedge and no guide line says "Wake the fountain"', () => {
+    const sim = tier1();
+    sim.state.salvage!.abilities.push('prune');
+    for (const share of [0, 0.2, 0.5]) {
+      green(sim, PARK, share);
+      for (const r of REGIONS.filter((q) => q.gate.kind === 'hedge')) {
+        expect(sim.gates.wayText(r.gate), r.id).not.toMatch(/Wake the fountain/);
+        const why = sim.gates.problem(r.gate);
+        if (why) expect(why, r.id).not.toMatch(/Wake the fountain/);
+        if (sim.areas.sealed(r.id)) expect(sim.areas.sealText(r.id), r.id).not.toMatch(/Wake the fountain/);
+      }
+      const s = sim.advisor.suggest();
+      expect(s?.text ?? '', 'advisor').not.toMatch(/Wake the fountain/);
+    }
+  });
+});
+
 describe('E21.5: gates', () => {
   it('revealed regions are sealed, and their seal says what is in the way (nothing is bought)', () => {
     const sim = tier1();
