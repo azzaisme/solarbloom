@@ -4,7 +4,7 @@ Draft for the owner to approve (issue #973, epic #971). Nothing here is built ye
 
 The whole story in the order a player meets it: the intro, the first hour, each ring, every Keeper's four scenes, the fog, and the Great Bloom. It builds on what the game already says (`src/data/journal.ts`, `src/data/keepers.ts`, `src/data/oldcity.ts`). Names, regions, landmarks, amounts and rewards are the game's own. Lines marked ° are already in the game word for word; everything else is new or reworded.
 
-**The maker's voice, at a glance:** 29 lines to record (V01–V29): six of intro narration and the 23 journal pages, each read aloud when found. About 950 words, roughly 7½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
+**The maker's voice, at a glance:** 33 lines to record (V01–V33): six of intro narration, the 23 journal pages (each read aloud when found), and his four notes in the park (V30–V33, waiting on the owner's yes). About 1,050 words, roughly 8½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
 
 **Recording notes (for #984):** the maker's ElevenLabs voice ID is `0lp4RIz96WD1RUtvEu3Q`. Nothing is recorded until the owner approves the script.
 
@@ -52,8 +52,9 @@ The sound plays once per line, never under Bloombot's own sounds; in a scene wit
 | 2 | Intro: in the world | Straight after the panels |
 | 3 | The first page, at the jetty | End of the intro |
 | 4 | The first hour: why each new thing matters | As each one first comes up |
+| 4a | Tide talks in their sleep | First time Bloombot passes Tide by the beach steps |
 | 5 | The drawing (the second page) | Reading the post by the fountain |
-| 6 | Water returns (ring 1 opens) | Fountain step 1 |
+| 6 | Water returns (ring 1 opens) | The player wakes the fountain (step 1) |
 | 7–22 | Pylon, Tally, Tide, Moss: four scenes each | Ring 1, any order |
 | 23 | The pump turns (ring 2 opens) | Fountain step 2 |
 | 24 | The fog's story, part one: the dry basin | First look into Cistern Basin |
@@ -161,37 +162,61 @@ Why it works for a first-time player: the page says where to go (up the steps), 
 
 ## 4. Why each new thing matters
 
-One or two lines for each new activity in the first hour, said once, when it first comes up. After that the world carries it. These sit beside the how-to lines the game already shows (`src/ui/GuideLines.ts`, `src/ui/OldCityGuide.ts`): the how stays, and the why goes in front of it or replaces a line that only says how.
+One or two lines for each new activity in the first hour, said once, when it first comes up. After that the world carries it. These sit beside the how-to lines the game already shows (`src/ui/GuideLines.ts`, `src/ui/OldCityGuide.ts`, the goal card and the panels): the how stays, and the why goes in front of it or replaces a line that only says how.
 
-Before any Keeper is awake, the why comes from the maker: the first page, the fountain's card, and a few short notes in his hand left on things in the park (a tag on the fountain, a note on the workbench, a label on the shed door). Each note is two lines at most, read with `{interact}` like the page posts, and shown in the same handwriting. After the first Keeper wakes, the Keepers carry the why.
+Before any Keeper is awake, the why comes from the maker: the first page, and four short notes in his hand left in the park (a tag on the fountain, the same tag turned over when the fountain wakes, a note on the workbench, a note on the shed door). Each is read with `{interact}` like the page posts, shown in his handwriting and read aloud in his voice (V30–V33). After the first Keeper wakes, the Keepers carry the why.
 
-| When it first comes up | Today's line (how) | The why, and who says it |
+The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026) is folded in here. "Audit 6" means its task 6. Today's lines are quoted from the audit, as a keyboard player sees them.
+
+| When it first comes up | Today | The why, and who says it |
 |---|---|---|
-| Digging the first rubble pile | "Hold {interact} beside a glinting pile to dig out what the fountain needs." ° | The first page has already said it: the fountain's pipes are broken and scrap mends them. No new line. |
-| The first pulse | "Press {pulse} to turn the bare ground around Bloombot green." ° | Add after it, once: "Green ground is where things can live again. Watch who comes back." The first green tile then gets a visitor (a sparrow or a beetle) within a few seconds, so the world shows the rest. |
-| Seeds from the broken pots | "The fountain wants 🌱 Seeds: look for the broken pots in the park" ° | **His tag on the fountain**, read when Bloombot first stands beside the dry fountain: "Scrap for the pipes, seeds for the beds round the rim. A green park around me, and I'll run again." |
-| Greening the park round the fountain | "Turn the park green all around the fountain · N of 20" ° | Covered by the same tag. The fog over the park thins as the count goes up (the game already does this), which shows why. |
-| Handing things in at the fountain | "Take what you find to the fountain in the middle. Press {interact} there to hand it in." ° | No new line. The fountain coughs a little water with each hand-in, so every delivery shows. |
-| Bloombot's charge running low the first time | (only the meter today) | Once, when charge first drops below half: "Pulsing uses Bloombot's charge. Eat greens to top up, or sit for a while on a mended bench." |
-| The first Solar Panel and Charger (the optional early build) | "Open Build with {buildMenu}. Choose Power and place a ☀️ Solar Panel on green ground." ° | Put the reason first: "Sunlight can charge Bloombot. Open Build with {buildMenu}, choose Power, and place a ☀️ Solar Panel on green ground." |
-| Fountain step 1 done | Card and guide lines | Scene 6 (Water returns). |
-| The Build menu opens up | "You can build things now. Press {buildMenu} to see what you can make." ° | Reworded: "The fountain's running, so there's water for new things. Press {buildMenu} to see what you can build." |
+| The goal card, fountain step 1 (audit 1) | Why line: "Bloombot learns to prune through the dead hedges" ° | "The fountain is the park's heart. Wake it, and the park can grow again." The hedge waits for its own moment (scene 6). |
+| Digging the first rubble pile (audit 1) | "Hold {interact} beside a glinting pile to dig out what the fountain needs." ° | No new line: the first page (V07) has just said the fountain's pipes are broken and to bring what Bloombot digs out of the rubble. |
+| The first pulse (audit 3) | "Press {pulse} to turn the bare ground around Bloombot green." °, shown on the beach, where a pulse doesn't count | Hold the line until Bloombot is on park ground at the top of the steps, and give it the why: "Press {pulse} to wake the bare ground. Green ground is where things can live again." A sparrow or a bee lands on the first green patch for a moment. The pulse-choice toast ("Bloombot can choose what its pulse grows") waits until after the fountain wakes. |
+| The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "The fountain is the park's heart. Scrap for its pipes, seeds for the beds round the rim, and green ground all around it. Then it will run again." |
+| Seeds from the broken pots (audit 4) | "Dig Seeds out of a glinting pile: hold E beside one." ° and three seed-packet toasts ("Lettuce seeds / Plant them in a planter or in farm soil.") | The tag (V30) gives the reason. The fountain panel's Seeds row adds: "Seeds: the fountain carries them out with the water." Seed packets go quietly into the backpack, with no toasts, until the farm opens. |
+| Handing things in: the fountain's panel (audit 5) | "The fountain / Step 1: Water returns / BRING … / THIS BRINGS / Prune / Water Condenser / The house plot" ° | One line at the top of the panel, before Bring: "The pipes are cracked and the bowl is dry. Mend it and the water will reach every patch you've woken." "This brings" starts with "Water for the park", then Prune and the rest. The fountain coughs a little water with each hand-in. |
+| Greening the park round the fountain, 60 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Wake the ground around the fountain, so the birds and bees have somewhere to land (12 of 60)." Each milestone names something that came back. A quarter: "A sparrow landed on the fountain's rim. It's waiting for water." Halfway: "Rabbits under the hedge. They came for the clover." Three quarters: "The lamps are lit again, and the moths have found them. A little more green and the fountain wakes." "New plot option" and "The park helped Bloombot grow" toasts wait until after the fountain wakes. |
+| The old drone on the lamp (audit 7) | "The old drone wakes up! / You have a little buddy! The drone follows Bloombot…" ° | "The old drone wakes up / One of the maker's little helpers. The drone follows Bloombot and greens the ground nearby." |
+| Charge drops below half, the first time | (only the meter) | Once: "Pulsing uses Bloombot's charge. Eat greens to top up, or sit for a while on a mended bench." |
+| Out of charge (audit 18) | "Bloombot is out of Charge / Bloombot walks slowly and can't pulse. Press F for a snack of Greens or Food, or sit on a bench to rest." ° | "Bloombot is out of Charge / Bloombot runs on sunlight and a little green. Walk slowly to the fountain and sit in the sun, or press {eat} for a snack." ({eat} stands for the snack key, F today.) |
+| The optional early Solar Panel and Charger (audit 8) | "Open Build with Q. Choose Power and place a Solar Panel on green ground." ° as the card's main step | Shown as a second line under the fountain's step, never in place of it: "Something for later: a Solar Panel with a Charger beside it lets Bloombot rest anywhere in the sun. Open Build with {buildMenu}, under Power." |
+| Tide asleep by the beach steps (audit 9) | Prompt "E Talk to Tide"; bubble "Half buried in the sand, facing the sea. Stand close and press Space to stir them." | Scene 4a: Tide talks in their sleep. Until a Keeper is woken, every Keeper's prompt says "Look at the sleeping robot" (never their name), and the asleep line becomes a caption ("Half buried in the sand, facing the sea."), with "Stand close and press {pulse} to stir them" in the prompt. |
+| The fountain wakes (audit 10) | Wakes by itself mid-pulse; eight messages in about 45 seconds | The player wakes it: once everything is in, the card's existing line shows, "The fountain has everything now. Walk up and press {interact} to wake it." °, and the fountain waits for that press. Then scene 6, with the messages spaced out. |
+| The Build menu opens up (audit 17) | "You can build things now. Press Q to see what you can make." ° | Shown after the first hedge is pruned, not in the fountain's minute: "The fountain's running, so there's water for new things. Press {buildMenu} to see what you can build." When a Keeper's landmark is waiting on its works, the matching piece in the menu carries a small note in that Keeper's name, for example "Tally needs one by the drinking fountain." |
 | The Water Condenser | (build card blurb) ° | First one placed: "Pulls water out of the air for dry ground. Anything planted nearby gets a drink." |
-| The house plot and the old shed | (shed prompt) | **Label on the shed door:** "A roof for the night and a chest for what you find. Mend me with Scrap and Timber." |
-| The workbench | (bench prompt) | **His note on the workbench:** "For making what you can't find. Sand turns to glass here." |
+| The old shed (audit 16) | "The old shed can be mended now / Walk up to the front wall, beside the door, and press E to see what the shed needs." ° (in the same minute as the fountain) | Shown after the first hedge is pruned: "His old shed can be mended now / Walk up to the front wall, beside the door, and press {interact} to see what it needs." **His note on the shed door:** **Voice: the maker** · V33 · "My old shed. I slept here when the work ran late. Mend it with Scrap and Timber, and you'll have a roof for the night." (His workshop is on the mainland, panel 3; the shed is where he stayed on the island.) |
+| The workbench | (bench prompt) | **His note on the workbench:** **Voice: the maker** · V32 · "For making what you cannot find. Sand turns to glass here." |
 | Digging Stone and Sand | (dig spot prompt) | Once, on the first dig spot: "Sand makes glass at the workbench. Stone lays paths. Both fill up again after a while." |
-| Planters, watering can, compost bin | (build card blurbs) | When the first planter goes down: "Food you grow keeps Bloombot charged, and the Keepers love it as a gift." When the compost bin goes down: "Old greens and scraps in here turn into compost for the planters." |
-| Pruning the first hedge | "You can prune through the dead hedges now. Hold {interact} at the green glow in a hedge round the park." ° | Scene 6 gives the why (the beacons past the hedges). The how-to line stays. |
-| Stirring the first Keeper | "A robot sleeps past the hedge. Stand close and press {pulse} to stir them, then press {interact} to say hello." ° | The Keeper's stirred line already gives the reason for the five things; reword it (every Keeper): "I've been asleep for years. Five of any one thing, Scrap or Seeds or anything, would get me moving." |
-| A Keeper's first request | Each Keeper's request line | In each meeting scene below. Every request says what it's for. |
-| A Keeper's patch | Each Keeper's request2 line | In each meeting and patch scene: the patch is the place they cared about most. |
-| A landmark's works (power, water, drones) | "Some landmarks need building first. Press {interact} beside the dark machine or dry channel near one to see what it needs." ° | The Keeper names the works and the reason in the patch scene (for example Pylon: "The mast's junction box is dark. Get some power to it first."). The general line stays as a backstop. |
+| Planters, watering can, compost bin | (build card blurbs) | First planter: "Food you grow keeps Bloombot charged, and the Keepers love it as a gift." First compost bin: "Old greens and scraps in here turn into compost for the planters." |
+| The hedge won't give yet (audit 11) | "The hedge won't give yet. Bring a third of the park back to life first (28% so far)." ° | "The hedge's roots reach under the park. Green a third of it and they'll loosen (28% so far)." The card's why line stays as it is, the best on the card all hour: "Another robot like Bloombot is asleep on the other side" °. |
+| After the first prune, the card (audit 13) | Card jumps to "The pump turns": "Copper 0 of 30 · Timber 0 of 30 · Glass 0 of 20 · Landmarks awake 0 of 2" ° | Until the first Keeper is awake, the card stays on the Keeper: "Wake the robot past the hedge / Another robot like Bloombot is asleep in the Old Market" (the region named). Step 2's why line, when it does show: "The pump sends water out into the streets. Bloombot learns to hover over deep water." |
+| Stirring a Keeper: the five things (audit 12) | "Bring me 5 of any one thing, like Scrap or Seeds, then press E to talk to me again." ° | Each Keeper says why in their own sleepy voice (the **Stirred** line in each meeting scene). The mechanic doesn't change, and the how-to sentence stays after it. |
+| Meeting a Keeper (audit 12) | Name, then what they did for the old city ° | Each meeting adds one line tying the Keeper to the maker and to Bloombot, and the first asks of Tally and Tide are about animals (scenes 11 and 15). |
+| A Keeper's patch on the card (audit 14) | "Restore the market square · 24 tiles left" ° | "Bring the market square back to life · 24 patches left". "Tiles" is off the plain-words list. |
+| A landmark's works (audit 15) | Guide: "Some landmarks need building first…" °; the card and the Keeper ask for different things | The Keeper names the works and why, then the delivery, in one breath (each patch scene). The guide line stays as a backstop. |
 | Waking a landmark | Card | The landmark scene: the fog over that region clears, and the next regions come into view. |
-| Gifts | (gift prompt) | In the first meeting scene (Pylon or whoever is first), after the request: "And if you ever have a tomato going spare, every one of us loves a tomato." |
+| Gifts | (gift prompt) | In the first meeting scene of the game, after the request: "If you ever have a tomato going spare, every Keeper loves a tomato." |
 | Benches and resting | (bench prompt) | Once, first mended bench: "Sit a while and the day goes by faster. Animals come closer when you're still." |
-| Night falls the first time | (none) | No words. Bloombot looks up at the first stars; the lamps (once built) come on. Sleeping in the shed's bed is in the shed's label. |
+| Night falls the first time | (none) | No words. Bloombot looks up at the first stars; the lamps (once built) come on. Sleeping is on the shed's note. |
 
-*This table is drafted from my own read of the game. When the first-hour audit (#974, `docs/story/first-hour-audit.md`) lands, its gaps get folded in here before the script is called done.*
+**Quieter around the first hour (from the audit):** upgrade toasts ("The park helped Bloombot grow"), "New plot option" toasts, seed-packet toasts and the pulse-choice toast all wait until after the fountain wakes. Wildlife arrivals ("Koi have arrived!") lead a moment instead of trailing it.
+
+**Found by the audit, outside the story (for their own tickets):** at the old drone's lamp, {interact} opens the fountain instead of waking the drone; the Elder Grove hedge still says "Wake the fountain…" after the fountain is awake; the card says "Left mouse" where the guide says "the left mouse button".
+
+The audit suggested the intro be in his handwriting with no narrator. The owner has since chosen a spoken narrator (the maker's voice), so the intro follows that.
+
+## 4a. Tide talks in their sleep
+
+**Trigger:** the first time Bloombot passes within a few steps of Tide, asleep at the foot of the beach steps, before Tide is woken. Plays once. No task.
+
+**In frame:** Tide half buried in the sand, facing the sea; Bloombot on its way up from the jetty; the steps up to the park behind.
+
+**TIDE** *(asleep, slow, muffled; Tide's voice sound, softer)***:** …the water… the fountain's stopped… someone should start the fountain…
+
+*Bloombot: stops. Head tilt. Looks at Tide, then up the steps toward the park. Question chirp.*
+
+This makes Tide the first voice in the game and the fountain the first reason, and it points uphill. Tide can be woken any time after the hedges open; until then the prompt says "Look at the sleeping robot".
 
 ## 5. The drawing (the second page)
 
@@ -211,22 +236,22 @@ One line, once: "The maker's pages are scattered through the old city. Each one 
 
 ## 6. Water returns (ring 1 opens)
 
-**Trigger:** fountain step 1 ("Water returns") is delivered.
+**Trigger:** the player presses {interact} at the fountain once everything is in (see section 4).
 
 **In frame:** the fountain, Bloombot beside it, then the park's hedges and the sky over them.
 
 | Shot | What happens |
 |---|---|
 | A | The fountain shudders, coughs, and water climbs up through the middle and spills into the basin. *Bloombot steps back, then hops. Happy trill.* |
-| B | The sparrow from the intro comes back and drinks at the rim, then two more. |
+| B | The sparrow from the intro comes back and drinks at the rim, then two more. Koi turn in the clear water ("Koi have arrived!" shows here, as the moment's first message). |
 | C | Camera rises over the park. Past the dead hedges, three soft beacons light up through the fog: Mast Row to the north, the Old Market to the east, Elder Grove to the west. A fourth glows faint down the beach (the Sea Lock, behind its own hedge). |
 | D | Back on Bloombot, looking out at the beacons. *Head tilt, question chirp.* A green glow pulses in the nearest hedge. |
 
-No speaker; nobody is awake yet. Then one line, once, in the maker's hand (his tag on the fountain turns over):
+No Keeper is awake yet. His tag on the fountain turns over, and he reads the back:
 
-> Thank you, little one. The others are past the hedges, asleep at their posts. They were good to me. Wake them gently.
+**Voice: the maker** · V31 · "Thank you, little one. My friends are past the hedges, asleep at their posts: the Keepers. They kept this city running, and they will want to help it grow. Wake them gently."
 
-The how-to line follows as today: "You can prune through the dead hedges now. Hold {interact} at the green glow in a hedge round the park." °
+Then, and only then, the hedge: "Water returns! / Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through." ° and the guide's prune line °. The build menu line, the gift, the shed and the "Nimble hands" toast each wait until the first hedge is pruned.
 
 ---
 
@@ -244,7 +269,11 @@ Eager and loyal, a little loud. Learning to listen instead of passing on orders.
 
 **In frame:** Pylon, slumped against a lamp post at the foot of Mast Row, copper pipe in hand; Bloombot in front; the dark Signal Mast behind, far up the street.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **PYLON** *(sleepy)***:** …bzzt… signal low… five of anything, and I'll be up…
+
 **PYLON:** Signal! Signal! Pylon, signal keeper of Mast Row! You woke me!
+
+**PYLON:** You're the maker's! He said a little one would come. I've been waiting for the signal.
 
 *Bloombot: hops back a step, then hello chirp.*
 
@@ -324,13 +353,17 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **In frame:** Tally behind a broken stall with a lantern; the shut Market Hall behind; a price board with the prices half rubbed off.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **TALLY** *(sleepy)***:** …low… on everything… a few scraps would get my gears turning…
+
 **TALLY:** Tally, keeper of the Old Market. Everything here had a price. °
+
+**TALLY:** He built you? Then you're the one he talked about. He said you'd come and set things right.
 
 **TALLY:** Water by the jar, soil by the sack. When we ran out, we bought more from further away. °
 
 *Bloombot: looks at the price board. Head tilt.*
 
-**TALLY:** The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account. °
+**TALLY:** The stalls need mending. 10 Timber, please: the driftwood on the beach will do. Not for selling this time: the sparrows nest under the awnings. I'll put it on your account.
 
 **Reply**
 
@@ -340,6 +373,10 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 | Shake on it | *Holds out a hand to shake. Nod.* | A deal, then. Though I can't work out what you're getting from it. | **Friends scene:** I worked out what you got from our deal. A friend. Good price. |
 
 **TALLY:** Here. Lamps, so the market isn't dark at night, and panels to catch the sun for them. Spend wisely. Or don't spend. I'm still getting used to that.
+
+*When the Timber is handed in:*
+
+**TALLY:** Pulse the square green again. I used to count customers here. I'd like to count bees.
 
 ### 12. The market square comes back
 
@@ -351,9 +388,7 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 *Bloombot: happy trill.*
 
-**TALLY:** The Market Hall can open its doors. Bring 20 Glass and 10 Timber to the hall to wake it.
-
-**TALLY:** But the drinking fountain by the hall is bone dry. A Water Condenser next to it would fill it up.
+**TALLY:** The Market Hall can open its doors, but the drinking fountain out front is dry, and nobody stops at a market with no water. Build a Water Condenser beside it. Then bring 20 Glass and 10 Timber to the hall to wake it.
 
 ### 13. The Market Hall wakes
 
@@ -393,7 +428,11 @@ Slow and calm, says very little. Learning to let the water come and go. Their la
 
 **In frame:** Tide half buried in the sand, facing the sea, a barrel beside them; waves; the Sea Lock's gates in the distance.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **TIDE** *(sleepy)***:** …so stiff… anything to oil the joints… five of something…
+
 **TIDE:** Tide, keeper of Saltwind Beach. I kept the Sea Lock. °
+
+**TIDE:** You're his. I can tell by the way you stand.
 
 **TIDE:** We held the sea out and pumped the sweet water inland. The beach grew wide, and quiet. °
 
@@ -404,9 +443,13 @@ Slow and calm, says very little. Learning to let the water come and go. Their la
 | Sit beside Tide | *Sits down in the sand next to Tide. Says nothing.* | ...Yes. Like that. | **Friends scene:** You sat with me on the first day. Didn't make a sound. I remember. |
 | Point at the sea | *Points out to sea. Question chirp.* | The sea? Still there. Waiting for us to stop pulling. | **Landmark scene:** You pointed at the sea, the day I woke. Look. It's coming in. |
 
-**TIDE:** The lock's hinges are gone. 10 Copper, please. Try the street with the tall mast. °
+**TIDE:** The lock's hinges are gone. 10 Copper, please, from the street with the tall mast. The crabs can't get past the lock as it is.
 
 **TIDE:** These are yours. Wind turbines; there's always wind here. And chests, to keep what you find dry.
+
+**TIDE:** Stay a moment? Frame us by the water and I'll draw it.
+
+*(Photo mode opens here, after the conversation, not straight after Tide wakes.)*
 
 ### 16. The boardwalk comes back
 
@@ -462,7 +505,11 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 **In frame:** Moss curled in dead leaves at the edge of the grove, a planter pot in their lap; the Elder Tree, bare, behind.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **MOSS** *(sleepy)***:** …mm… five of anything… for breakfast…
+
 **MOSS:** Moss, keeper of Elder Grove. Mm. Good morning. °
+
+**MOSS:** Mm. The maker's little one. He said you'd be patient.
 
 **MOSS:** I trimmed the grove back every year to make room. The room filled with nothing. °
 
@@ -541,6 +588,8 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 Hint line, once: "Bloombot can hover over deep water now: just walk out onto it. Cistern Basin is past the canal to the south-east."
 
+The card's why line for this step (from the audit): "The pump sends water out into the streets. Bloombot learns to hover over deep water."
+
 ## 24. The fog's story, part one: the dry basin
 
 **Trigger:** Bloombot first reaches the rim of Cistern Basin.
@@ -563,7 +612,11 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 **In frame:** Sluice on the rim of the dry basin, holding a dry drain cover.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **SLUICE** *(sleepy)***:** …dry… everything's dry… five of anything, please… sorry…
+
 **SLUICE:** Sluice, keeper of Cistern Basin. Is that rain? There's never any rain. °
+
+**SLUICE:** You're the maker's robot? He drew you on the back of my map. Sorry. Hello.
 
 **SLUICE:** Every pipe I kept ran one way: out of the ground. I drained the basin dry. I was told to. °
 
@@ -631,7 +684,11 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 **In frame:** Tock frozen mid-step at the foot of the tower stair; the clock face above, cracked, stopped at twenty past four.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **TOCK** *(sleepy)***:** …tick… wound down… five of anything, promptly…
+
 **TOCK:** Tock, keeper of Clock Plaza. You're late. The clock stopped at twenty past four. °
+
+**TOCK:** The maker's robot. He said you'd come. He didn't say when, which was very like him.
 
 **TOCK:** I kept the whole city running to the minute, faster every year. Nobody stopped to look up. °
 
@@ -698,7 +755,11 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **In frame:** Gable against a chimney, a planter trough beside them; rooftops; the long drop to the street.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **GABLE** *(sleepy)***:** …up here?… five of anything and I'll get up… mind the edge…
+
 **GABLE:** Gable, keeper of The Terraces! Mind the edge. °
+
+**GABLE:** You're the maker's! He told me you'd make it up here one day.
 
 **GABLE:** We built over every roof and forced the gardens with heaters, winter and summer. The roofs never rested. °
 
@@ -817,7 +878,11 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **In frame:** Fern among cracked glass, a planter bed beside them; the Great Greenhouse fogged white inside.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **FERN** *(sleepy)***:** …oh… so cold… five of anything, if it's not too much…
+
 **FERN:** Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello. °
+
+**FERN:** You're his. He said you'd be gentle with the glass.
 
 **FERN:** I kept every plant under glass, safe from the weather and the bugs. Safe from everything. °
 
@@ -884,7 +949,11 @@ Dreamy and far away. Learning to look at what is right here. Their landmark is t
 
 **In frame:** Vega staring up at the sky, a small dish beside them; the dome shut.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **VEGA** *(sleepy)***:** …someone down there?… five of anything, and I'll look…
+
 **VEGA:** Vega, keeper of Observatory Hill. °
+
+**VEGA:** The maker's robot. He said I'd see you coming. I was looking the wrong way.
 
 **VEGA:** I spent years searching the sky for somewhere better. I never looked at what was under my feet. °
 
@@ -955,7 +1024,11 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 **In frame:** Atlas, very tall, asleep under the fallen skybridge with a lamp post across their shoulders; the dark towers above.
 
+**Stirred** (Bloombot pulses beside them; this replaces today's stirred line, and the how-to sentence after it stays): **ATLAS** *(sleepy)***:** …so heavy… five of anything, and I'll stand…
+
 **ATLAS:** Atlas, keeper of Spire Heights. I ran the lifts. °
+
+**ATLAS:** The maker's little one. He said you'd carry less than me, and do more.
 
 **ATLAS:** We built higher every year because the ground was used up. I carried all of it, floor by floor. °
 
@@ -1063,7 +1136,7 @@ The camera eases back to the follow view, facing the causeway. Control returns. 
 
 Every journal page is read aloud in the maker's voice the moment Bloombot finds it, with the page on screen and its words as subtitles. Bloombot stands still and listens while he reads. Moving away or pressing a key stops the voice; the page is still in the journal to read again (and hear again) later.
 
-There are 23 pages in `src/data/journal.ts`. With the intro's six lines (V01–V06), that makes 29 recordings, V01–V29. Each one below has the page's id, its title, where it's found, and the words as he says them. Where the spoken words differ from the page in the game today, a note says what changed and why. The page on screen, the voice and the subtitles always say the same words (decided by the owner, 7 Dec 2026). The in-game journal text in `journal.ts` will be updated to this wording when the scenes are built in wave 3, not in this docs-only PR.
+There are 23 pages in `src/data/journal.ts`. With the intro's six lines (V01–V06) and his four notes in the park (V30–V33, tagged where they appear in section 4 and scene 6), that makes 33 recordings. Each one below has the page's id, its title, where it's found, and the words as he says them. Where the spoken words differ from the page in the game today, a note says what changed and why. The page on screen, the voice and the subtitles always say the same words (decided by the owner, 7 Dec 2026). The in-game journal text in `journal.ts` will be updated to this wording when the scenes are built in wave 3, not in this docs-only PR.
 
 **How he reads:** warm and unhurried, like someone writing to a small robot he's fond of. Never grand. The ring 3 pages (V23–V28) come from later in his life: a little slower, a little more tired, still hopeful.
 
@@ -1154,5 +1227,7 @@ Changed: "None of this was ever for us; every bit was for them." split into two 
 5. **Voices:** text lines only, no recording. Each Keeper has a short voice sound that plays as each of their lines appears (see "Keepers' voice sounds" near the top).
 6. **The maker has a voice**, made with ElevenLabs (the owner is choosing it). He narrates the intro, and reads every journal page aloud when it's found, his last page included. These are the only recorded lines in the game.
 7. **Written pages match the voice.** Each page's text in the game takes the spoken wording, so the page, the voice and the subtitles are always the same words. `journal.ts` changes in wave 3, when the scenes are built.
+
+**From the first-hour audit (#974):** its gaps are folded into section 4, scene 4a (Tide talks in their sleep), scene 6 (the player wakes the fountain; messages spaced out), and each Keeper's meeting (a sleepy reason for the five things, a line tying them to the maker, animal-first asks for Tally and Tide).
 
 *Drafted 7 Dec 2026 for #973. Script lines not approved yet: the owner approves them in the doc's comments.*
