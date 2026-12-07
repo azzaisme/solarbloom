@@ -38,7 +38,7 @@ export default {
       await t.page.waitForFunction(() => /Start with the park/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
       const shown = await t.run(() => ({ open: !!window.solarbloom.hud.backpack.isOpen, text: document.querySelector('#bpDetail')?.textContent ?? '' }));
       t.expect(shown.open && /Start with the park/.test(shown.text), `the Journal should open at his first page (${shown.text.slice(0, 80)})`);
-      t.expect(/jetty/.test(shown.text) && /Saltwind Beach/.test(shown.text) && /steps/.test(shown.text) && /park/.test(shown.text), `its words should say where Bloombot is and where it goes next (${shown.text.slice(0, 200)})`);
+      t.expect(/jetty/.test(shown.text) && /top of the beach, up the stone steps/.test(shown.text) && /park/.test(shown.text) && /rubble/.test(shown.text), `its words should say where Bloombot is and where it goes next (${shown.text.slice(0, 200)})`);
       const still = await t.run(() => window.solarbloom.bot.pose.z);
       t.expect(still > 40, `Bloombot should still be on the beach while it reads (z ${still.toFixed(1)})`);
       await t.shot('first-page-3-journal');

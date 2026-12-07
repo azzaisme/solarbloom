@@ -130,10 +130,11 @@ describe('#975: his first page at the jetty, not by the fountain', () => {
   it('its words match where bloombot stands and where it goes next, and say why', () => {
     const text = PAGES[FIRST_PAGE].text;
     expect(text).toMatch(/jetty/);
-    expect(text).toMatch(/Saltwind Beach/);
-    expect(text).toMatch(/steps/);
+    expect(text).toMatch(/top of the beach, up the stone steps/);
     expect(text).toMatch(/park/);
-    expect(text).toMatch(/birds/);
+    // and why: the fountain's pipes are broken, so dig what it needs out of the rubble (right in front of the jetty)
+    expect(text).toMatch(/pipes are broken/);
+    expect(text).toMatch(/rubble/);
     // nothing in the journal sends bloombot to a page by the fountain
     for (const pg of JOURNAL) expect(pg.text, pg.id).not.toMatch(/(page|note)[^.]*by the fountain|by the fountain[^.]*(page|note)/i);
   });

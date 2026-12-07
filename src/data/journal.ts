@@ -37,7 +37,8 @@ export const JOURNAL: JournalPage[] = [
     id: FIRST_PAGE,
     stage: 'arrival',
     title: 'Start with the park',
-    text: 'Good morning, little one. If you are reading this, the boat found the jetty and you are standing on Saltwind Beach. Go up the steps at the top of the sand to the park, and start there, because the ground in the park still remembers how to grow. Wake one patch and the next will follow. The birds will come back to see what you have done.',
+    // the wording agreed with the story script (docs/story/script.md, "The first page, at the jetty", #973)
+    text: 'Good morning, little one. If you are reading this, you woke up, and the boat found the jetty. The park is at the top of the beach, up the stone steps. Start there. The ground still remembers how to grow, and the old fountain in the middle will show you what it needs. Its pipes are broken, so bring anything you can dig out of the rubble. Wake one patch and the next will follow.',
   },
   {
     id: 'p-park-2',
