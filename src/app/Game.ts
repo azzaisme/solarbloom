@@ -151,6 +151,7 @@ import { PadFocus } from '../ui/PadFocus';
 import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
+import { StoryActors } from './StoryActors';
 import { Visitors } from '../rendering/Visitors';
 import { VISITORS } from '../data/wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
@@ -447,6 +448,8 @@ export class Game {
   private photoShutterPending = false;
   /** E21.8: the Keepers */
   private keepers?: KeeperVisuals;
+  /** #978: the actors in a story scene: Bloombot's chirps and gestures, the Keepers facing it and posing */
+  actors?: StoryActors;
   /** E23.2.3: sitting on benches and meditating at chargers */
   private resting?: Resting;
   /** E23.2.4.2: the animals that come over while bloombot sits */
@@ -810,6 +813,7 @@ export class Game {
       bot.onMainlandClosed = () => this.hud.toast(`${MAINLAND_CLOSED.title}<small>${MAINLAND_CLOSED.detail}</small>`, 'gold', MAINLAND_CLOSED.seconds);
       this.keepers = new KeeperVisuals(this.sim, this.scene.world, this.app);
       this.keepers.reducedMotion = !!this.settings.reducedMotion;
+      this.actors = new StoryActors({ sim: this.sim, bot, keepers: this.keepers, sfx: this.sfx, reducedMotion: () => !!this.settings.reducedMotion });
       this.oc = new OldCityController(this.oldCityHost());
       this.resting = new Resting({
         sim: this.sim, bot, camera: this.camera, hud: this.hud, sfx: this.sfx, keepers: this.keepers,
@@ -1195,6 +1199,9 @@ export class Game {
     this.faunaTier = this.gfxTier;
     this.tileFx.reducedMotion = this.birds.reducedMotion = this.clouds.reducedMotion = this.butterflies.reducedMotion = this.grid.reducedMotion = this.machines.reducedMotion = this.drones.reducedMotion = this.cat.reducedMotion = this.camera.reducedMotion = rm;
     if (this.chunks) this.chunks.reducedMotion = rm;
+    // #978: Bloombot's gestures and the Keepers' scene poses keep their meaning as still poses
+    if (this.bot) this.bot.visuals.reducedMotion = !!rm;
+    if (this.keepers) this.keepers.reducedMotion = !!rm;
     // E28.W04: the water's drifting flecks go with the air's motes (reduced motion stills the rest: it stops waterTime)
     if (this.waterLife) this.waterLife.particles = !s.lowVfx && this.gfxTier !== 'low';
     if (this.overlays) this.overlays.reducedMotion = this.overlays.holo.reducedMotion = rm;
@@ -7826,6 +7833,7 @@ export class Game {
       this.updateMouseCapture();
       this.oc?.update(wdt);
       this.keepers?.update(wdt);
+      this.actors?.update(wdt);
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
           !this.paused && !this.cinematic) {
         this.tidePhotoIntroQueued = false;

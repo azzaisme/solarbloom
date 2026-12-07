@@ -233,7 +233,7 @@ export function moodFor(s: SoundscapeInput, restoredOnce: boolean): Mood | undef
 // ───────────────────────── voices and repetition ─────────────────────────
 
 /** Sound families: each has its own concurrency cap, cooldown and priority. */
-export type Family = 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat';
+export type Family = 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat' | 'voice';
 
 export interface FamilyRule {
   /** most voices of this family at once */
@@ -248,6 +248,8 @@ export interface FamilyRule {
 export const FAMILIES: Record<Family, FamilyRule> = {
   event: { max: 10, gap: 0.4, priority: 5 },
   cat: { max: 6, gap: 0.3, priority: 5 },
+  // #978: Bloombot's chirps in a story scene (its whole part in the conversation: never dropped)
+  voice: { max: 12, gap: 0.05, priority: 5 },
   ui: { max: 3, gap: 0.04, priority: 4 },
   build: { max: 4, gap: 0.08, priority: 4 },
   restore: { max: 6, gap: 0.06, priority: 4 },

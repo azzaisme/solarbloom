@@ -110,6 +110,8 @@ const QUICK = [
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
+  // #978: Bloombot's chirps and gestures in story scenes, and the Keepers facing it
+  'story-gestures',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

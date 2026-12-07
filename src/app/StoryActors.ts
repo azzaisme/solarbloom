@@ -1,0 +1,340 @@
+import * as pc from 'playcanvas';
+import type { BotController } from './BotController';
+import type { KeeperVisuals } from '../rendering/KeeperVisuals';
+import type { Sfx } from '../audio/Sfx';
+import type { Sim } from '../gameplay/Sim';
+import { ACTS } from '../data/botActs';
+import {
+  bearingTo,
+  chirpLength,
+  GESTURES,
+  KEEPER_POSES,
+  LOOK,
+  lookAngles,
+  replyCues,
+  type ChirpHow,
+  type ChirpId,
+  type Cue,
+  type GestureId,
+  type KeeperCue,
+  type KeeperPoseId,
+  type LookTarget,
+} from '../data/storyGestures';
+
+/** What the actors need from the game. */
+export interface ActorsHost {
+  sim: Sim;
+  bot: BotController;
+  keepers: KeeperVisuals;
+  sfx: Sfx;
+  reducedMotion: () => boolean;
+}
+
+export type Actor = 'bloombot' | string;
+
+type V = { x: number; y: number; z: number };
+
+/** how far off a named point a look aims when the target is a direction ('up', 'down', 'away'), in metres */
+const AIM = { upAhead: 4, upHigh: 7, downAhead: 1.1, awayDist: 6 };
+/** a world point's default height above Bloombot's feet (a named thing at about eye level) */
+const LEVEL = 0.6;
+/** when a gesture with no chirp time of its own says its cue's chirp (seconds in) */
+const CHIRP_AT = 0.12;
+
+interface Playing {
+  cue: Cue;
+  /** seconds into it */
+  t: number;
+  /** how long it runs before the next cue starts */
+  len: number;
+  chirpAt?: number;
+  chirped: boolean;
+  /** what it aims at, resolved when it started (a point in the world) */
+  aim?: V;
+  /** it turned the body to its target (so the body turns back to the speaker after) */
+  turned: boolean;
+}
+
+/**
+ * #978: the actors in a story scene, and the one way scene data makes them act. The scene runner (#976) calls:
+ *
+ *   begin(keepers, speaker?)     the Keepers stop what they're doing and turn to face Bloombot; Bloombot faces the speaker
+ *   speak(keeper) / quiet(keeper) a Keeper talks (its 'talk' pose loops, Bloombot looks at it) and stops
+ *   perform(actor, cue)          one gesture, chirp or pose now: Bloombot (a Cue or a GestureId) or a Keeper (a
+ *                                KeeperCue or a KeeperPoseId). Returns how long it runs, in seconds
+ *   play(cues)                   Bloombot's part of a beat, one cue after another (returns the total seconds)
+ *   reply(keeper, choice)        a picked reply, acted out (REPLY_CUES)
+ *   chirp(id, how)               a chirp by itself
+ *   end()                        everyone goes back to what they were doing
+ *
+ * and update(dt) every frame. Nothing here moves Bloombot from where it stands, takes input or touches the save.
+ */
+export class StoryActors {
+  private keepersIn = new Set<string>();
+  private speaker?: string;
+  private queue: Cue[] = [];
+  private now?: Playing;
+  private botHead = new pc.Vec3();
+  private tmp = new pc.Vec3();
+
+  constructor(private h: ActorsHost) {}
+
+  /** Is a scene on? */
+  get active(): boolean {
+    return this.keepersIn.size > 0 || !!this.now || this.queue.length > 0 || this.inScene;
+  }
+  private inScene = false;
+
+  /** Is Bloombot still acting (a cue playing or waiting)? A held cue counts as done once it is in its pose. */
+  get busy(): boolean {
+    return !!this.now || this.queue.length > 0;
+  }
+
+  /** The Keeper speaking now, if any. */
+  get speaking(): string | undefined {
+    return this.speaker;
+  }
+
+  /**
+   * A scene starts with these Keepers (awake ones turn to face Bloombot and stop what they were doing; a sleeping one
+   * stays asleep). Bloombot turns to the speaker (or the first Keeper).
+   */
+  begin(keepers: readonly string[], speaker?: string) {
+    this.inScene = true;
+    const head = this.head();
+    for (const id of keepers) {
+      this.keepersIn.add(id);
+      this.h.keepers.sceneJoin(id, head);
+    }
+    this.speaker = speaker ?? keepers[0];
+    this.faceSpeaker();
+  }
+
+  /** A Keeper joins a scene already on (a second Keeper walks into the Great Bloom). */
+  join(keeper: string) {
+    this.begin([keeper], this.speaker ?? keeper);
+  }
+
+  /** A Keeper speaks a line: it talks (its 'talk' pose loops until quiet), and Bloombot turns to it. */
+  speak(keeper: string, pose: KeeperPoseId = 'talk') {
+    if (!this.keepersIn.has(keeper)) this.begin([keeper], keeper);
+    if (this.speaker && this.speaker !== keeper) this.quiet(this.speaker);
+    this.speaker = keeper;
+    this.h.keepers.scenePose(keeper, pose);
+    // Bloombot turns to the new speaker unless it is busy looking somewhere else
+    if (!this.now?.aim) this.faceSpeaker();
+  }
+
+  /** A Keeper stops talking (its line has gone). */
+  quiet(keeper: string) {
+    if (this.h.keepers.scenePoseOf(keeper) === 'talk') this.h.keepers.sceneQuiet(keeper);
+  }
+
+  /**
+   * One gesture now. Bloombot: a Cue (or just a gesture's id), which cuts in over whatever it was doing (play()
+   * queues instead). A Keeper: a KeeperCue (or a pose's id). Returns how long it runs (seconds).
+   */
+  perform(actor: Actor, cue: Cue | GestureId | KeeperCue | KeeperPoseId): number {
+    if (actor === 'bloombot') {
+      const c: Cue = typeof cue === 'string' ? { gesture: cue as GestureId } : (cue as Cue);
+      this.queue.length = 0;
+      return this.start(c);
+    }
+    const kc: KeeperCue = typeof cue === 'string' ? { pose: cue as KeeperPoseId } : (cue as KeeperCue);
+    if (!this.keepersIn.has(actor)) this.begin([actor], this.speaker ?? actor);
+    const pointAt = kc.at ? this.resolve(kc.at, actor) : undefined;
+    this.h.keepers.sceneLook(actor, this.head(), pointAt);
+    return kc.pose ? this.h.keepers.scenePose(actor, kc.pose) : 0;
+  }
+
+  /** Bloombot's part, one cue after another (after whatever it is doing now). Returns the total seconds from now. */
+  play(cues: readonly Cue[]): number {
+    let total = this.now ? Math.max(0, this.now.len - this.now.t) : 0;
+    for (const c of this.queue) total += this.lengthOf(c);
+    for (const c of cues) {
+      this.queue.push(c);
+      total += this.lengthOf(c);
+    }
+    if (!this.now) this.next();
+    return total;
+  }
+
+  /** A picked reply, acted out (REPLY_CUES). Returns its seconds, or 0 if the script has no such reply. */
+  reply(keeper: string, choice: string): number {
+    const cues = replyCues(keeper, choice);
+    if (!cues) return 0;
+    this.queue.length = 0;
+    if (this.now) this.finish(true);
+    return this.play(cues);
+  }
+
+  /** A chirp by itself, from Bloombot. */
+  chirp(id: ChirpId, how: ChirpHow = {}): number {
+    const p = this.h.bot.visuals.root.getPosition();
+    this.h.sfx.at({ x: p.x, y: p.y + 0.6, z: p.z }, (s) => s.chirp(id, how));
+    return chirpLength(id, how);
+  }
+
+  /** The scene ends: Bloombot lets go of any held pose, the Keepers turn back and carry on. */
+  end() {
+    this.queue.length = 0;
+    if (this.now) this.finish(true);
+    this.h.bot.visuals.endGesture();
+    for (const id of this.keepersIn) this.h.keepers.sceneLeave(id);
+    this.keepersIn.clear();
+    this.speaker = undefined;
+    this.inScene = false;
+  }
+
+  /** Every frame: the Keepers keep their eyes on Bloombot, Bloombot's cues run and aim, chirps sound on time. */
+  update(dt: number) {
+    if (!this.inScene && !this.now && !this.queue.length) return;
+    const head = this.head();
+    for (const id of this.keepersIn) this.h.keepers.sceneLook(id, head);
+    const n = this.now;
+    if (!n) return;
+    n.t += dt;
+    if (!n.chirped && n.cue.chirp && n.chirpAt !== undefined && n.t >= n.chirpAt) {
+      n.chirped = true;
+      this.chirp(n.cue.chirp, n.cue.how);
+    }
+    this.aimAt(n);
+    if (n.t >= n.len) this.next();
+  }
+
+  /** The cue's length before the next one starts (a held gesture: once it is in its pose). */
+  private lengthOf(c: Cue): number {
+    const speed = c.speed ?? 1;
+    let len = 0;
+    if (c.gesture) {
+      const d = GESTURES[c.gesture];
+      const ks = d.keys;
+      // a held one is done once it reaches its last key (it stays there)
+      len = ks[ks.length - 1].t / speed;
+    } else if (c.act) len = ACTS[c.act].once;
+    if (c.chirp) len = Math.max(len, this.chirpTime(c) + chirpLength(c.chirp, c.how));
+    return len;
+  }
+
+  private chirpTime(c: Cue): number {
+    const own = c.gesture ? GESTURES[c.gesture].chirp : undefined;
+    return own && own.id === c.chirp ? own.at / (c.speed ?? 1) : c.gesture || c.act ? CHIRP_AT : 0;
+  }
+
+  private next() {
+    if (this.now) this.finish(false);
+    const c = this.queue.shift();
+    if (c) this.start(c);
+  }
+
+  /** Starts a cue now. */
+  private start(c: Cue): number {
+    const v = this.h.bot.visuals;
+    if (this.now) this.finish(true);
+    const len = this.lengthOf(c);
+    const n: Playing = { cue: c, t: 0, len, chirped: false, turned: false };
+    if (c.chirp) n.chirpAt = this.chirpTime(c);
+    const d = c.gesture ? GESTURES[c.gesture] : undefined;
+    // its own chirp, when the cue doesn't name one (heaving puffs as it gives up)
+    if (d?.chirp && !c.chirp) {
+      n.cue = { ...c, chirp: d.chirp.id };
+      n.chirpAt = d.chirp.at / (c.speed ?? 1);
+    }
+    if (c.gesture) {
+      const target = c.at ?? (d?.aim ? 'speaker' : undefined);
+      if (target && (d?.aim || c.at)) n.aim = this.resolve(target);
+      v.gesture(c.gesture, { speed: c.speed, hold: c.hold, seat: c.seat, face: c.face });
+      // a sit or a pat beside someone: turn to them first
+      if (n.aim && !d?.aim) this.faceTo(n.aim, n);
+    } else if (c.act) {
+      v.endGesture();
+      v.startAct(c.act);
+      if (c.at) this.faceTo(this.resolve(c.at), n);
+      if (c.face) v.setFace(c.face, len);
+    } else if (c.face) v.setFace(c.face, Math.max(0.6, len));
+    this.now = n;
+    if (n.chirpAt === 0 && n.cue.chirp) {
+      n.chirped = true;
+      this.chirp(n.cue.chirp, n.cue.how);
+    }
+    this.aimAt(n);
+    return len;
+  }
+
+  /** A cue ends (or is cut short): a gesture that isn't held eases out; the body turns back to the speaker. */
+  private finish(cut: boolean) {
+    const n = this.now;
+    this.now = undefined;
+    if (!n) return;
+    const g = n.cue.gesture ? GESTURES[n.cue.gesture] : undefined;
+    if (cut && g && !(n.cue.hold || g.hold)) this.h.bot.visuals.endGesture();
+    if (n.turned && !(n.cue.hold || g?.hold)) this.faceSpeaker();
+    const v = this.h.bot.visuals;
+    if (!n.cue.hold && !g?.hold) {
+      v.gestureAim.yaw = 0;
+      v.gestureAim.pitch = 0;
+    }
+  }
+
+  /** Turns the head (and the body, when it is well off to one side) toward what the cue aims at. */
+  private aimAt(n: Playing) {
+    const v = this.h.bot.visuals;
+    if (!n.aim) return;
+    const p = this.h.bot.pose;
+    const eye = v.eyeWorld(this.tmp);
+    const b = bearingTo(eye, p.facing, n.aim);
+    const a = lookAngles(b.bearing, b.up);
+    // pointing: the body faces it (the arm goes out in front); looking: only past LOOK.turnPast
+    const pointing = n.cue.gesture ? GESTURES[n.cue.gesture].aim === 'point' : false;
+    if ((a.turn || (pointing && Math.abs(b.bearing) > 0.2)) && !n.turned) this.faceTo(n.aim, n);
+    v.gestureAim.yaw = pointing ? Math.max(-25, Math.min(25, a.yaw)) : a.yaw;
+    v.gestureAim.pitch = a.pitch;
+  }
+
+  private faceTo(at: V, n: Playing) {
+    this.h.bot.faceToward(at.x, at.z);
+    n.turned = true;
+  }
+
+  private faceSpeaker() {
+    const s = this.speaker;
+    if (!s) return;
+    const k = this.h.sim.keepers.pose(s);
+    this.h.bot.faceToward(k.x, k.z);
+  }
+
+  /** Bloombot's head (world). */
+  private head(): V {
+    const e = this.h.bot.visuals.eyeWorld(this.botHead);
+    return { x: e.x, y: e.y, z: e.z };
+  }
+
+  /** A target as a point in the world, as seen by `by` (Bloombot unless a Keeper's id). */
+  private resolve(t: LookTarget, by: Actor = 'bloombot'): V {
+    const feet = by === 'bloombot' ? this.h.bot.visuals.root.getPosition() : (this.h.keepers.headWorld(by) ?? this.h.bot.visuals.root.getPosition());
+    const base = { x: feet.x, y: by === 'bloombot' ? feet.y : feet.y - 1.15, z: feet.z };
+    const facing = by === 'bloombot' ? this.h.bot.pose.facing : (this.h.keepers.facingOf(by) ?? 0);
+    const ahead = (d: number, y: number): V => ({ x: base.x + Math.sin(facing) * d, y: base.y + y, z: base.z + Math.cos(facing) * d });
+    if (t === 'up') return ahead(AIM.upAhead, AIM.upHigh);
+    if (t === 'down') return ahead(AIM.downAhead, 0);
+    if (t === 'bloombot') return this.head();
+    if (t === 'speaker' || t === 'away') {
+      const s = this.speaker ?? [...this.keepersIn][0];
+      const kh = s ? this.h.keepers.headWorld(s) : undefined;
+      if (t === 'speaker') return kh ? { x: kh.x, y: kh.y - 0.2, z: kh.z } : ahead(2, LEVEL);
+      // away: level, on past Bloombot from the speaker (or behind it)
+      const dx = kh ? base.x - kh.x : -Math.sin(facing);
+      const dz = kh ? base.z - kh.z : -Math.cos(facing);
+      const l = Math.hypot(dx, dz) || 1;
+      return { x: base.x + (dx / l) * AIM.awayDist, y: base.y + LEVEL, z: base.z + (dz / l) * AIM.awayDist };
+    }
+    if ('keeper' in t) {
+      const kh = this.h.keepers.headWorld(t.keeper);
+      return kh ? { x: kh.x, y: kh.y - 0.2, z: kh.z } : ahead(2, LEVEL);
+    }
+    return { x: t.x, y: base.y + (t.y ?? LEVEL), z: t.z };
+  }
+}
+
+/** The Keeper poses and Bloombot gestures scene data may name (for the scene runner's checks). */
+export const SCENE_POSES = { bloombot: Object.keys(GESTURES) as GestureId[], keepers: Object.keys(KEEPER_POSES) as KeeperPoseId[], look: LOOK };

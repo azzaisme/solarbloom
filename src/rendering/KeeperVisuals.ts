@@ -8,6 +8,9 @@ import type { Sim } from '../gameplay/Sim';
 import { MODELS, oldCityModel } from './Models';
 import { SLAB_TOP } from './SceneBuilder';
 import { color } from './Materials';
+import { applyActPose, emptyPose } from './BotActs';
+import { GesturePlayer, gestureActPose } from './Gestures';
+import { bearingTo, KEEPER_TURN, lookAngles, type KeeperPoseId } from '../data/storyGestures';
 
 /** The Keepers' own rigged models (assets/raw/models/final/keeper-<id>.glb: clips idle, wave, sleep, and B5's
  * sit-down, sit and stand-up). Fetched here only, when a Keeper is first shown (ModelLibrary leaves them out). */
@@ -23,6 +26,23 @@ const MODEL_SCALE = 0.95;
  */
 const SEAT = { model: 'stone-block', scale: 0.42, height: 0.32 };
 const INV = new pc.Mat4();
+/** #978: a Keeper's head height (world units above its feet), where it looks from in a scene */
+const KEEPER_HEAD = 0.95;
+
+/** #978: a Keeper in a story scene: where it faces and looks, the pose it is in, and whether it is going back. */
+interface SceneHold {
+  /** where it looks (world: x, y, z), normally Bloombot's head; it turns to face it */
+  look: { x: number; y: number; z: number };
+  /** where a pointing pose points (world), if not where it looks */
+  pointAt?: { x: number; y: number; z: number };
+  /** the angle it is drawn facing now (radians), turned toward `look` a little each frame */
+  facing?: number;
+  /** how far its head is turned to `look` (0..1, eased) */
+  lookW: number;
+  player?: GesturePlayer;
+  /** left the scene: it turns back to the sim's facing, then the hold ends */
+  leaving: boolean;
+}
 const HIP = new pc.Vec3();
 
 interface KeeperView {
@@ -59,6 +79,115 @@ export class KeeperVisuals {
   private root: pc.Entity;
   private clock = 0;
   reducedMotion = false;
+  /** #978: Keepers in a story scene (StoryActors) */
+  private scene = new Map<string, SceneHold>();
+  private scenePoseNow = emptyPose();
+
+  /**
+   * #978: a Keeper joins a story scene: it stops what it is doing (KeeperSystem.holdForScene), turns to face `look`
+   * (Bloombot's head; keep it current with sceneLook) and looks at it until sceneLeave.
+   */
+  sceneJoin(id: string, look: { x: number; y: number; z: number }) {
+    this.sim.keepers.holdForScene(id, true);
+    const h = this.scene.get(id);
+    if (h) {
+      h.leaving = false;
+      h.look = { ...look };
+    } else this.scene.set(id, { look: { ...look }, lookW: 0, leaving: false });
+  }
+
+  /** #978: where a Keeper in a scene looks and faces (world), and where it points if pointing somewhere else. */
+  sceneLook(id: string, look: { x: number; y: number; z: number }, pointAt?: { x: number; y: number; z: number }) {
+    const h = this.scene.get(id);
+    if (!h || h.leaving) return;
+    h.look = { ...look };
+    h.pointAt = pointAt ? { ...pointAt } : undefined;
+  }
+
+  /**
+   * #978: a scene pose (storyGestures KEEPER_POSES): 'talk' loops while its line shows (until sceneQuiet), the
+   * others play once (`hold` keeps them). Returns how long it runs (0 when the Keeper isn't in a scene).
+   */
+  scenePose(id: string, pose: KeeperPoseId, hold = false): number {
+    const h = this.scene.get(id);
+    if (!h || h.leaving) return 0;
+    h.player = new GesturePlayer(pose, true, 1, hold, h.player?.pose);
+    return h.player.length;
+  }
+
+  /** #978: ends a looping or held scene pose (it eases back to standing). */
+  sceneQuiet(id: string) {
+    this.scene.get(id)?.player?.release();
+  }
+
+  /** #978: the scene pose playing now (tests and review shots). */
+  scenePoseOf(id: string): KeeperPoseId | undefined {
+    const p = this.scene.get(id)?.player;
+    return p && !p.done ? (p.id as KeeperPoseId) : undefined;
+  }
+
+  /** #978: the angle a Keeper is drawn facing now (radians; tests). */
+  facingOf(id: string): number | undefined {
+    const v = this.views.get(id);
+    return v ? (v.root.getEulerAngles().y * Math.PI) / 180 : undefined;
+  }
+
+  /** #978: is the Keeper still held by a scene (in it, or turning back after)? */
+  inScene(id: string): boolean {
+    return this.scene.has(id);
+  }
+
+  /** #978: the Keeper leaves the scene: it turns back and goes on with what it was doing. */
+  sceneLeave(id: string) {
+    const h = this.scene.get(id);
+    if (!h) return;
+    h.leaving = true;
+    h.player?.release();
+    this.sim.keepers.holdForScene(id, false);
+  }
+
+  /**
+   * #978: draws a Keeper in a scene: turned toward what it looks at (reduced motion: at once), its head on it, and
+   * its pose over the clip. `simFacing` is where the sim has it facing (it turns back to that as it leaves). Returns
+   * the facing to draw. Ends the hold once it is back.
+   */
+  private drawScene(id: string, v: KeeperView, h: SceneHold, simFacing: number, dt: number): number {
+    const p = v.root.getPosition();
+    const goal = h.leaving ? simFacing : Math.atan2(h.look.x - p.x, h.look.z - p.z);
+    let f = h.facing ?? simFacing;
+    const d = Math.atan2(Math.sin(goal - f), Math.cos(goal - f));
+    if (this.reducedMotion) f = goal;
+    else {
+      const step = KEEPER_TURN.rate * dt * Math.min(1, Math.abs(d) / KEEPER_TURN.ease + 0.25);
+      f = Math.abs(d) <= step ? goal : f + Math.sign(d) * step;
+    }
+    h.facing = f;
+    h.lookW = Math.max(0, Math.min(1, h.lookW + (h.leaving ? -dt : dt) / 0.4));
+    const pl = h.player;
+    pl?.update(dt, this.reducedMotion);
+    if (pl?.done) h.player = undefined;
+    const back = Math.abs(Math.atan2(Math.sin(simFacing - f), Math.cos(simFacing - f))) < 0.02;
+    if (h.leaving && back && !h.player && h.lookW <= 0) {
+      this.scene.delete(id);
+      return simFacing;
+    }
+    return f;
+  }
+
+  /** #978: the head on what it looks at and the pose over the clip (after the root is placed and turned). */
+  private poseScene(v: KeeperView, h: SceneHold) {
+    if (!v.rig) return;
+    const ch: Record<string, number> = { ...(h.player?.pose ?? {}) };
+    const pointing = h.player?.def.aim === 'point' && !h.player.done;
+    const target = pointing && h.pointAt ? h.pointAt : h.look;
+    const from = v.root.getPosition();
+    const b = bearingTo({ x: from.x, y: from.y + KEEPER_HEAD, z: from.z }, h.facing ?? 0, target);
+    const a = lookAngles(b.bearing, b.up);
+    // the head stays on what it looks at (eased in as it joins, out as it leaves); pointing, the pose's own aim
+    ch.aim = Math.max(ch.aim ?? 0, h.lookW);
+    applyActPose(v.rig, v.root, gestureActPose(ch, a.yaw, a.pitch, pointing, false, this.scenePoseNow), 1);
+  }
+
   /** E23.2.3: a Keeper who is a friend sits beside bloombot on a bench (world position, facing) */
   beside?: { id: string; x: number; y: number; z: number; facing: number; seat: number };
 
@@ -217,7 +346,8 @@ export class KeeperVisuals {
       v.root.enabled = true;
       const step = k.step(def.id);
       const seat = this.seatOf(v);
-      const dozing = step === 'asleep' || (step === 'settled' && night);
+      // #978: a settled Keeper in a story scene is up for it, even at night
+      const dozing = step === 'asleep' || (step === 'settled' && night && !this.scene.has(def.id));
       if (seat) seat.enabled = dozing && !v.standIn;
       // E23.2.3: on a bench beside bloombot (handled first, so its own clip choice below doesn't fight the sitting)
       const b = this.beside?.id === def.id ? this.beside : undefined;
@@ -278,7 +408,9 @@ export class KeeperVisuals {
         v.x = p.x;
         v.z = p.z;
         v.facing = p.facing;
-        if (!waving && !(step === 'settled' && night)) {
+        const held = this.scene.get(def.id);
+        if (held) this.play(v, 'idle');
+        else if (!waving && !(step === 'settled' && night)) {
           if (p.doing === 'walk') this.play(v, 'walk');
           else if (p.doing === 'tend') {
             // tending: leaning over its tile, working the soil (a bob on top of whatever clip it has)
@@ -290,6 +422,14 @@ export class KeeperVisuals {
       }
       if (v.prop) v.prop.enabled = true;
       v.root.setPosition(v.x, this.y(v.x, v.z), v.z);
+      // #978: in a story scene (awake): turned to Bloombot, looking at it, in its scene pose
+      const sh = step !== 'asleep' ? this.scene.get(def.id) : undefined;
+      if (sh) {
+        const f = this.drawScene(def.id, v, sh, v.facing, dt);
+        v.root.setEulerAngles(0, (f * 180) / Math.PI, 0);
+        if (this.scene.has(def.id)) this.poseScene(v, sh);
+        continue;
+      }
       v.root.setEulerAngles(0, (v.facing * 180) / Math.PI, 0);
     }
   }

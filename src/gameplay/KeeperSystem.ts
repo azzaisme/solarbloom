@@ -119,6 +119,24 @@ export class KeeperSystem {
     return p;
   }
 
+  /** #978: Keepers in a story scene right now: they stand where they are (no wandering, no walking off to tend). */
+  private inScene = new Set<string>();
+
+  /**
+   * #978: holds a Keeper still for a story scene (`on`), or lets it go back to what it was doing: a walk carries on
+   * from where it stopped, and a tile it was tending blooms once it is back at it. Not saved (a scene never outlives
+   * a load).
+   */
+  holdForScene(id: string, on: boolean) {
+    if (on) this.inScene.add(id);
+    else this.inScene.delete(id);
+  }
+
+  /** #978: is the Keeper held for a scene? */
+  inSceneNow(id: string): boolean {
+    return this.inScene.has(id);
+  }
+
   /** Can bloombot reach the Keeper (its region is open)? A Keeper is never shown or met in fog. */
   visible(id: string): boolean {
     return this.sim.areas.fog(this.def(id).region) !== 'hidden';
@@ -290,6 +308,8 @@ export class KeeperSystem {
       const step = this.step(k.id);
       if (step === 'asleep') continue;
       const p = this.pose(k.id);
+      // #978: in a scene it stands where it is; it picks up where it left off afterwards
+      if (this.inScene.has(k.id)) continue;
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;

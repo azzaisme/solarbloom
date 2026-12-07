@@ -2,6 +2,7 @@ import { AudioDirector, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
 import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, pickVariant, type Surface } from './AudioMath';
 import { MusicDirector } from './MusicDirector';
+import { chirpNotes, type ChirpHow, type ChirpId } from '../data/storyGestures';
 import { type Perch, SoundscapeDirector } from './SoundscapeDirector';
 
 export type { V3 };
@@ -485,6 +486,20 @@ export class Sfx {
       this.hiss('event', 2, 0.03, 2000, 4000, { attack: 0.6, delay: 1 });
       this.director.duck(-2.5, 2.5);
     } else this.director.duck(-1.5, 1.6);
+  }
+
+  // ───────────────────────── #978: Bloombot's voice ─────────────────────────
+
+  /**
+   * #978: one of Bloombot's chirps (storyGestures CHIRPS), said `how`: its whole part in a story scene, so it is
+   * never dropped for a busy pool. Play it at Bloombot with `at()`; reduced motion keeps every chirp.
+   */
+  chirp(id: ChirpId, how: ChirpHow = {}) {
+    if (!this.admit('voice')) return;
+    for (const n of chirpNotes(id, how)) {
+      if (n.breath) this.hiss('voice', n.dur, 0.09 * (n.vol ?? 1), n.f, n.f * (n.glide ?? 1), { attack: n.attack ?? 0.02, delay: n.delay, q: 0.8 });
+      else this.tone('voice', n.f, n.dur, { vol: 0.12 * (n.vol ?? 1), type: n.type, glide: n.glide, delay: n.delay, attack: n.attack ?? 0.008, cutoff: Math.min(4200, n.f * 3.2) });
+    }
   }
 
   // ───────────────────────── drones and machines ─────────────────────────
