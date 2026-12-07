@@ -200,7 +200,6 @@ import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSur
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
-import { StandInPerformer } from '../story/StandInPerformer';
 import { MemorySceneMemory } from '../story/SceneRunner';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
@@ -835,7 +834,6 @@ export class Game {
       this.keepers = new KeeperVisuals(this.sim, this.scene.world, this.app);
       this.keepers.reducedMotion = !!this.settings.reducedMotion;
       this.actors = new StoryActors({ sim: this.sim, bot, keepers: this.keepers, sfx: this.sfx, reducedMotion: () => !!this.settings.reducedMotion });
-      this.performer = new StoryPerformer(this.actors);
       this.oc = new OldCityController(this.oldCityHost());
       this.resting = new Resting({
         sim: this.sim, bot, camera: this.camera, hud: this.hud, sfx: this.sfx, keepers: this.keepers,
@@ -7437,16 +7435,8 @@ export class Game {
    */
   private createStory(bot: BotController) {
     const oc = this.oc!;
-    const performer = new StandInPerformer({
-      face: (f, secs) => bot.visuals.setFace(f, secs),
-      act: (id) => bot.visuals.startAct(id),
-      cheer: () => bot.visuals.play('cheer'),
-      faceActor: (a) => {
-        if (a === 'bloombot') return;
-        const p = this.sim.keepers.pose(a);
-        bot.faceToward(p.x, p.z);
-      },
-    });
+    // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
+    const performer = (this.performer = new StoryPerformer(this.actors!, (n) => this.story?.spot(n)));
     this.story = new StoryScenes(
       {
         sim: this.sim,
