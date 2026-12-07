@@ -468,7 +468,13 @@ export class Backpack {
     if (!this.selMoment) this.journalOn = 'page';
     const list = moments.length
       ? `<div class="bp-pages bp-moments" role="listbox" aria-labelledby="bpMomentsH">` +
-        moments.map((m) => `<button class="bp-page bp-moment" role="option" id="bpmoment-${m.id}" data-moment="${m.id}" aria-selected="${this.journalOn === 'moment' && m.id === this.selMoment}" aria-label="${esc(`${m.title}, from ${m.part}`)}"><span class="bp-pn">${icon('star', 's')}</span>${esc(m.title)}</button>`).join('') +
+        moments
+          .map((m) => {
+            const label = esc(m.title + ', from ' + m.part);
+            const on = this.journalOn === 'moment' && m.id === this.selMoment;
+            return `<button class="bp-page bp-moment" role="option" id="bpmoment-${m.id}" data-moment="${m.id}" aria-selected="${on}" aria-label="${label}"><span class="bp-pn">${icon('star', 's')}</span>${esc(m.title)}</button>`;
+          })
+          .join('') +
         `</div>`
       : `<p class="pn-empty bp-empty">The big moments of Bloombot’s story are kept here once they’ve happened, so you can watch them again.</p>`;
     return (
