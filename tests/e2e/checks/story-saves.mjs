@@ -59,7 +59,7 @@ export default {
       s.state.salvage.tier = 1;
       if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
       s.areas.clear('park', true);
-      s.gates.open('g-mastRow');
+      s.gates.open('g-mastRow', true); // free: the hedge only gives once a third of the park is green
     });
   },
   checks: {
@@ -127,7 +127,7 @@ export default {
       await t.shot('story-saves-2-journal-moment');
       await t.page.click('#bp-watch');
       await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
-      const start = await t.run(() => ({ open: window.solarbloom.hud.backpack.isOpen, playing: window.solarbloom.story.playing }));
+      const start = await t.run(() => { const g = window.solarbloom; const gate = g.sceneGate?.() ?? {}; return { open: g.hud.backpack.isOpen, playing: g.story.playing, held: Object.keys(gate).filter((k) => gate[k]) }; });
       t.expect(!start.open && start.playing, `the backpack should close and the moment play (${JSON.stringify(start)})`);
       await t.settle(600);
       await t.shot('story-saves-3-watching-again');

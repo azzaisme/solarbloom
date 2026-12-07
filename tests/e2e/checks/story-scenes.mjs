@@ -110,7 +110,7 @@ export function storyScenes(o) {
         s.state.salvage.tier = 1;
         if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
         s.areas.clear('park', true);
-        s.gates.open('g-mastRow');
+        s.gates.open('g-mastRow', true); // free: the hedge only gives once a third of the park is green
       });
       await usePad(t.page);
     },
@@ -303,7 +303,7 @@ export function storyScenes(o) {
           const s = window.solarbloom.sim;
           s.state.salvage.tier = 1;
           if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
-          s.gates.open('g-mastRow');
+          s.gates.open('g-mastRow', true); // free: the hedge only gives once a third of the park is green
         });
       },
     },

@@ -7467,6 +7467,8 @@ export class Game {
    */
   private replayScene(id: string) {
     this.syncPanelPause();
+    // the player asked for it: a Keeper's passing chatter gives way (it would otherwise hold the scene back)
+    this.oc?.bubble.hush();
     const vars = { gift: REPLAY_GIFT, ...this.sim.storyLog.varsOf(id) };
     if (!this.story?.runner.replay(id, vars, { anywhere: true })) this.hud.toast(REPLAY_BUSY, '', 3);
   }
