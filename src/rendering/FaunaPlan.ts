@@ -28,6 +28,15 @@ export function idHash(id: string): number {
   return h >>> 0;
 }
 
+/**
+ * Does this tile get one of the animals that live one per `every` matching tiles? Decided by the tile alone (a hash
+ * of where it is and `salt`), never by its place in a list sorted around the view: a pick that hung on the view
+ * centre changed whenever the camera moved, and the pooled animal then jumped to its new tile (it "teleported").
+ */
+export function pickTile(x: number, z: number, salt: number, every: number): boolean {
+  return every <= 1 || hash01(x, z, salt, 0x51ed) * every < 1;
+}
+
 export interface Rect {
   x0: number;
   x1: number;
@@ -201,8 +210,9 @@ export function localHabitat(species: LocalSpecies, t: TileData, nearWater: () =
 
 /**
  * E19.3.1 (#257): animal slots in view. Only areas whose fog is cleared get their area type's cast
- * (`TUNING.ecosystem.locals`); one animal per `localsEvery` matching tiles, nearest the view centre first. Pure
- * and seeded by tile: the same world and view give the same slots. Reads the simulation, never writes it.
+ * (`TUNING.ecosystem.locals`); about one animal per `localsEvery` matching tiles (pickTile: chosen by the tile, so
+ * moving the view never moves an animal), nearest the view centre first. Pure and seeded by tile: the same world
+ * and view give the same slots. Reads the simulation, never writes it.
  */
 export function localSlots(sim: Sim, rect: Rect): LocalSlot[] {
   const E = TUNING.ecosystem;
@@ -221,13 +231,12 @@ export function localSlots(sim: Sim, rect: Rect): LocalSlot[] {
   };
   const tiles = tilesIn(sim, rect, (t) => t.ground === 'restored' && cast(t).length > 0, 600, 18);
   tiles.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
-  const seen: Record<LocalSpecies, number> = { rabbits: 0, pigeons: 0, ducks: 0, frogs: 0, squirrels: 0 };
   const out: LocalSlot[] = [];
   for (const t of tiles) {
     const nearWater = () => sim.grid.neighbors(t).some((n) => n.feature === 'water');
     for (const sp of cast(t)) {
+      if (!pickTile(t.x, t.z, LOCAL_SPECIES.indexOf(sp) + 1, E.localsEvery)) continue;
       if (!localHabitat(sp, t, nearWater)) continue;
-      if (seen[sp]++ % E.localsEvery !== 0) continue;
       out.push({ species: sp, key: `${sp}:${t.x}:${t.z}`, home: { x: t.x + 0.5, z: t.z + 0.5 }, water: t.feature === 'water' });
     }
   }
