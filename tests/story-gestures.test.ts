@@ -25,8 +25,11 @@ import {
   SCRIPT_SOUND_LIST,
   SCRIPT_WORDS,
   STILL_EASE,
+  type Cue,
   type GestureId,
 } from '../src/data/storyGestures';
+import type { StoryActors } from '../src/app/StoryActors';
+import { StoryPerformer } from '../src/app/StoryPerformer';
 import { ACTS } from '../src/data/botActs';
 import { Sim } from '../src/gameplay/Sim';
 import { GesturePlayer, gestureActPose } from '../src/rendering/Gestures';
@@ -410,6 +413,62 @@ describe("#978: Bloombot's chirps", () => {
     expect(sfx).toMatch(/chirp\(id: ChirpId/);
     const math = readFileSync('src/audio/AudioMath.ts', 'utf8');
     expect(math).toMatch(/voice: \{ max: \d+, gap: [\d.]+, priority: 5 \}/);
+  });
+});
+
+describe("#978: the scene runner's performer (#976's ScenePerformer)", () => {
+  /** the runner's gesture names (SceneTypes.ts GESTURES) and chirp names (CHIRPS) */
+  const RUNNER_GESTURES = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn'];
+  const RUNNER_CHIRPS = ['hello', 'question', 'trill', 'coo', 'warble', 'sleepy'];
+  const calls: unknown[][] = [];
+  const fake = {
+    play: (cues: Cue[]) => (calls.push(['play', cues]), cues.length),
+    perform: (a: string, c: unknown) => (calls.push(['perform', a, c]), 1.5),
+    begin: (k: string[]) => calls.push(['begin', k]),
+    speak: (k: string) => calls.push(['speak', k]),
+    stop: () => calls.push(['stop']),
+    end: () => calls.push(['end']),
+  } as unknown as StoryActors;
+  const p = new StoryPerformer(fake, (n) => (n === 'mast' ? { x: 10.5, z: -9.5, y: 6 } : undefined));
+
+  it('every gesture and chirp the runner can name plays something', () => {
+    for (const name of RUNNER_GESTURES) expect(p.cues({ gestures: [{ name }] }).length, name).toBe(1);
+    for (const chirp of RUNNER_CHIRPS) expect(p.cues({ chirp })[0].chirp, chirp).toBe(chirp);
+    expect(p.cues({ gestures: [{ name: 'still' }] })[0].gesture).toBe('freeze');
+    expect(p.cues({ gestures: [{ name: 'turn' }] })[0]).toMatchObject({ gesture: 'look', at: 'away' });
+  });
+
+  it('an Act becomes cues in order: the chirp with the first gesture, said twice, the eyes on each', () => {
+    const c = p.cues({ chirp: 'hello', times: 2, eyes: 'happy', gestures: [{ name: 'shake' }, { name: 'point', at: { spot: 'mast' } }, { name: 'nonsense' }] });
+    expect(c).toEqual([
+      { gesture: 'shake', face: 'happy', chirp: 'hello', how: { twice: true } },
+      { gesture: 'point', at: { x: 10.5, z: -9.5, y: 6 }, face: 'happy' },
+    ]);
+    expect(p.cues({ gestures: [{ name: 'look', at: 'tide' }] })[0].at).toEqual({ keeper: 'tide' });
+    expect(p.cues({ gestures: [{ name: 'look', at: { x: 3, z: 4 } }] })[0].at).toEqual({ x: 3.5, z: 4.5 });
+    expect(p.cues({ gestures: [{ name: 'look', at: { spot: 'nowhere' } }] })[0].at).toBe('speaker');
+    expect(p.cues({ eyes: 'sleepy' })).toEqual([{ face: 'tired' }]);
+    expect(p.cues({})).toEqual([]);
+  });
+
+  it('the runner drives the actors: begin, said, perform, stop, end', () => {
+    calls.length = 0;
+    p.begin({ frame: { actors: ['bloombot', 'pylon'] } });
+    p.said('pylon');
+    p.said('maker');
+    expect(p.perform('bloombot', { chirp: 'question', gestures: [{ name: 'tilt' }] })).toBe(1);
+    expect(p.perform('pylon', { gestures: [{ name: 'point', at: { x: 1, z: 2 } }, { name: 'look', at: 'bloombot' }, { name: 'hop' }] })).toBe(1.5);
+    p.stop();
+    p.end();
+    expect(calls).toEqual([
+      ['begin', ['pylon']],
+      ['speak', 'pylon'],
+      ['play', [{ gesture: 'tilt', chirp: 'question' }]],
+      ['perform', 'pylon', { pose: 'point', at: { x: 1.5, z: 2.5 } }],
+      ['perform', 'pylon', { at: 'bloombot' }],
+      ['stop'],
+      ['end'],
+    ]);
   });
 });
 

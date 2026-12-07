@@ -1,7 +1,7 @@
 # Phase 8 — Audio event map
 
 Every game event with a sound, where it is triggered, and what plays. Families set caps and cooldowns
-(`FAMILIES` in `src/audio/AudioMath.ts`); priority: events/cat (5) > UI, build, restore (4) > economy, chain (3) >
+(`FAMILIES` in `src/audio/AudioMath.ts`); priority: events/cat/voice (5) > UI, build, restore (4) > economy, chain (3) >
 stage, footstep (2) > drone, wildlife (1). The pool holds 24 voices; when it is full only priority ≥ 4 starts.
 "Recorded" means a human recording is used when its file is in the build, with the designed sound as fallback.
 
@@ -18,6 +18,7 @@ stage, footstep (2) > drone, wildlife (1). The pool holds 24 voices; when it is 
 | Economy | Spend / upgrade / deliver | `celebrateUpgrade`, deliveries, crafting | `coin()` | sfx | economy | two mallet notes; quick repeats soften |
 | Building | Place / merge | build placement, decor | `build()` | sfx | build | wooden knock, latch, settling notes |
 | Building | Machine wakes | `machines.onActivated` | `powerUp()` | sfx | build | rising hum into a bright note |
+| Story | Bloombot chirps (#978) | `StoryActors` cues and replies in a scene (`src/data/storyGestures.ts` CHIRPS) | `chirp(id, how)` | sfx 3D at Bloombot | voice (5, 0.05 s) | hello, question, happy trill, soft coo, worried warble, sleepy beep, determined, gasp, puff: short glided sine/triangle notes, low-passed; kept in reduced motion |
 | Automation | Drone sets off | drone jobs | `drone(role)` | sfx 3D | drone (0.4 s per role) | one quiet chirp per role |
 | Automation | Cultivator working near view | frame loop | `stage('hum')` | sfx 3D | stage (1.2 s) | low soft hum, proximity-bound |
 | Water | Clean water near | 0.25 s scan `placeBrook` | `setBrook` | ambience 3D | — | brook loop at the water's centroid |

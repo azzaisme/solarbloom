@@ -207,11 +207,11 @@ const REST: GesturePose = {};
 
 export const GESTURES: Record<GestureId, GestureDef> = {
   // the head dips twice, the second smaller
-  nod: { says: 'nod', keys: k([0, REST], [0.18, { headPitch: 20, lean: 3 }], [0.36, { headPitch: -3 }], [0.54, { headPitch: 15, lean: 2 }], [0.8, REST]), still: 0.18 },
+  nod: { says: 'nod', keys: k([0, REST], [0.18, { headPitch: 26, lean: 6 }], [0.36, { headPitch: -4 }], [0.54, { headPitch: 19, lean: 4 }], [0.8, REST]), still: 0.18 },
   // the head turns side to side, smaller each time
   shake: {
     says: 'shake of the head',
-    keys: k([0, REST], [0.16, { headYaw: 24, headPitch: 4 }], [0.38, { headYaw: -24, headPitch: 4 }], [0.6, { headYaw: 18, headPitch: 4 }], [0.8, { headYaw: -12, headPitch: 3 }], [1.0, REST]),
+    keys: k([0, REST], [0.16, { headYaw: 30, headPitch: 5, twist: 4 }], [0.38, { headYaw: -30, headPitch: 5, twist: -4 }], [0.6, { headYaw: 22, headPitch: 4, twist: 3 }], [0.8, { headYaw: -14, headPitch: 3 }], [1.0, REST]),
     still: 0.16,
   },
   // the head tips over to one side and stays a moment

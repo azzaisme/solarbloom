@@ -152,6 +152,7 @@ import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
+import { StoryPerformer } from './StoryPerformer';
 import { Visitors } from '../rendering/Visitors';
 import { VISITORS } from '../data/wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
@@ -450,6 +451,8 @@ export class Game {
   private keepers?: KeeperVisuals;
   /** #978: the actors in a story scene: Bloombot's chirps and gestures, the Keepers facing it and posing */
   actors?: StoryActors;
+  /** #978: the scene runner's performer (#976's ScenePerformer) over the actors */
+  performer?: StoryPerformer;
   /** E23.2.3: sitting on benches and meditating at chargers */
   private resting?: Resting;
   /** E23.2.4.2: the animals that come over while bloombot sits */
@@ -814,6 +817,7 @@ export class Game {
       this.keepers = new KeeperVisuals(this.sim, this.scene.world, this.app);
       this.keepers.reducedMotion = !!this.settings.reducedMotion;
       this.actors = new StoryActors({ sim: this.sim, bot, keepers: this.keepers, sfx: this.sfx, reducedMotion: () => !!this.settings.reducedMotion });
+      this.performer = new StoryPerformer(this.actors);
       this.oc = new OldCityController(this.oldCityHost());
       this.resting = new Resting({
         sim: this.sim, bot, camera: this.camera, hud: this.hud, sfx: this.sfx, keepers: this.keepers,

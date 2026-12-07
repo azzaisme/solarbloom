@@ -12,6 +12,8 @@ import {
   LOOK,
   lookAngles,
   replyCues,
+  REPLY_CUES,
+  CHIRPS,
   type ChirpHow,
   type ChirpId,
   type Cue,
@@ -71,6 +73,10 @@ interface Playing {
  */
 export class StoryActors {
   private keepersIn = new Set<string>();
+  /** a Keeper told to look at something else (until it next speaks or is told again) */
+  private keeperLooks = new Map<string, V>();
+  /** where a Keeper's pointing pose points (until its next pose) */
+  private keeperPoints = new Map<string, V>();
   private speaker?: string;
   private queue: Cue[] = [];
   private now?: Playing;
@@ -78,6 +84,11 @@ export class StoryActors {
   private tmp = new pc.Vec3();
 
   constructor(private h: ActorsHost) {}
+
+  /** The whole set, for the scene runner's checks and the review shots: gestures, Keeper poses, replies, chirps. */
+  get catalogue() {
+    return { gestures: GESTURES, keeperPoses: KEEPER_POSES, replies: REPLY_CUES, chirps: CHIRPS };
+  }
 
   /** Is a scene on? */
   get active(): boolean {
@@ -120,6 +131,9 @@ export class StoryActors {
     if (!this.keepersIn.has(keeper)) this.begin([keeper], keeper);
     if (this.speaker && this.speaker !== keeper) this.quiet(this.speaker);
     this.speaker = keeper;
+    // it talks to Bloombot
+    this.keeperLooks.delete(keeper);
+    this.keeperPoints.delete(keeper);
     this.h.keepers.scenePose(keeper, pose);
     // Bloombot turns to the new speaker unless it is busy looking somewhere else
     if (!this.now?.aim) this.faceSpeaker();
@@ -142,8 +156,15 @@ export class StoryActors {
     }
     const kc: KeeperCue = typeof cue === 'string' ? { pose: cue as KeeperPoseId } : (cue as KeeperCue);
     if (!this.keepersIn.has(actor)) this.begin([actor], this.speaker ?? actor);
-    const pointAt = kc.at ? this.resolve(kc.at, actor) : undefined;
-    this.h.keepers.sceneLook(actor, this.head(), pointAt);
+    const at = kc.at ? this.resolve(kc.at, actor) : undefined;
+    // no pose: it turns to look at the thing (until it next speaks); a pose with a place points there
+    if (kc.at === 'bloombot' && !kc.pose) this.keeperLooks.delete(actor);
+    else if (at && !kc.pose) this.keeperLooks.set(actor, at);
+    if (kc.pose) {
+      if (at) this.keeperPoints.set(actor, at);
+      else this.keeperPoints.delete(actor);
+    }
+    this.h.keepers.sceneLook(actor, this.keeperLooks.get(actor) ?? this.head(), this.keeperPoints.get(actor));
     return kc.pose ? this.h.keepers.scenePose(actor, kc.pose) : 0;
   }
 
@@ -175,6 +196,13 @@ export class StoryActors {
     return chirpLength(id, how);
   }
 
+  /** A skip: Bloombot stops what it is doing and what it was about to do (the scene itself goes on). */
+  stop() {
+    this.queue.length = 0;
+    if (this.now) this.finish(true);
+    this.h.bot.visuals.endGesture();
+  }
+
   /** The scene ends: Bloombot lets go of any held pose, the Keepers turn back and carry on. */
   end() {
     this.queue.length = 0;
@@ -182,6 +210,8 @@ export class StoryActors {
     this.h.bot.visuals.endGesture();
     for (const id of this.keepersIn) this.h.keepers.sceneLeave(id);
     this.keepersIn.clear();
+    this.keeperLooks.clear();
+    this.keeperPoints.clear();
     this.speaker = undefined;
     this.inScene = false;
   }
@@ -190,7 +220,7 @@ export class StoryActors {
   update(dt: number) {
     if (!this.inScene && !this.now && !this.queue.length) return;
     const head = this.head();
-    for (const id of this.keepersIn) this.h.keepers.sceneLook(id, head);
+    for (const id of this.keepersIn) this.h.keepers.sceneLook(id, this.keeperLooks.get(id) ?? head, this.keeperPoints.get(id));
     const n = this.now;
     if (!n) return;
     n.t += dt;

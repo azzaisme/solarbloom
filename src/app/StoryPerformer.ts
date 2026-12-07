@@ -1,0 +1,105 @@
+import type { StoryActors } from './StoryActors';
+import { CHIRPS, GESTURES, KEEPER_POSES, type ChirpId, type Cue, type GestureFace, type GestureId, type KeeperPoseId, type LookTarget } from '../data/storyGestures';
+
+/**
+ * #978 for #976: the scene runner's performer (`ScenePerformer` in src/story/SceneTypes.ts) over StoryActors. The
+ * shapes below are that interface's, written out here so this file stands on its own (TypeScript matches them by
+ * shape): a scene step's `Act` is a chirp (said `times` times), gestures in order and Bloombot's eyes.
+ *
+ * Names map onto the gesture set (src/data/storyGestures.ts): the script's list as the runner names it, 'still' is
+ * Bloombot freezing to listen, 'turn' turns it to face something; any id in GESTURES works as well. A Keeper's
+ * gestures are its scene poses (KEEPER_POSES); 'look' and 'turn' turn its head and body to something. A name an
+ * actor has nothing for is skipped, never an error.
+ */
+export type PerformerLookAt = string | { spot: string } | { x: number; z: number };
+export interface PerformerAct {
+  chirp?: string;
+  times?: number;
+  gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
+  eyes?: 'happy' | 'sleepy' | 'worried';
+  note?: string;
+}
+export interface PerformerScene {
+  frame: { actors: string[] };
+}
+
+/** the runner's gesture names that aren't ids of the set, and the gesture each is */
+const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };
+/** the Keepers' gestures (the runner's names) and the pose each is */
+const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point' };
+const EYES: Record<NonNullable<PerformerAct['eyes']>, GestureFace> = { happy: 'happy', sleepy: 'tired', worried: 'sad' };
+
+export class StoryPerformer {
+  /**
+   * `spot` finds a named spot in the scene's place (the mast's top, the steps), as the runner knows them; a spot it
+   * can't place is looked at as the speaker.
+   */
+  constructor(
+    private actors: StoryActors,
+    private spot: (name: string) => { x: number; z: number; y?: number } | undefined = () => undefined,
+  ) {}
+
+  begin(scene: PerformerScene) {
+    const keepers = scene.frame.actors.filter((a) => a !== 'bloombot');
+    if (keepers.length) this.actors.begin(keepers);
+  }
+
+  /** A line is said: a Keeper talks (and Bloombot turns to it); the maker's lines leave everyone as they are. */
+  said(speaker: string) {
+    if (speaker === 'maker') return;
+    this.actors.speak(speaker);
+  }
+
+  /** One beat. Returns its seconds (Bloombot's whole part, in order; a Keeper's pose). */
+  perform(actor: string, act: PerformerAct): number {
+    if (actor === 'bloombot') return this.actors.play(this.cues(act));
+    let longest = 0;
+    for (const g of act.gestures ?? []) {
+      const at = g.at !== undefined ? this.target(g.at) : undefined;
+      if (g.name === 'look' || g.name === 'turn') {
+        if (at) this.actors.perform(actor, { at });
+        continue;
+      }
+      const pose = (g.name in KEEPER_POSES ? g.name : KEEPER_ALIASES[g.name]) as KeeperPoseId | undefined;
+      if (pose) longest = Math.max(longest, this.actors.perform(actor, { pose, at }));
+    }
+    return longest;
+  }
+
+  /** A skip: Bloombot stops what it is doing (the scene goes on). */
+  stop() {
+    this.actors.stop();
+  }
+
+  end() {
+    this.actors.end();
+  }
+
+  /** An Act as Bloombot's cues: the chirp with the first gesture, the eyes on all of them. */
+  cues(act: PerformerAct): Cue[] {
+    const chirp = act.chirp && act.chirp in CHIRPS ? (act.chirp as ChirpId) : undefined;
+    const face = act.eyes ? EYES[act.eyes] : undefined;
+    const how = (act.times ?? 1) > 1 ? { twice: true } : undefined;
+    const out: Cue[] = [];
+    for (const g of act.gestures ?? []) {
+      const id = (g.name in GESTURES ? g.name : ALIASES[g.name]) as GestureId | undefined;
+      if (!id) continue;
+      const cue: Cue = { gesture: id };
+      if (g.at !== undefined) cue.at = this.target(g.at);
+      // turning on the spot with nowhere given: all the way round to what is behind it
+      if (g.name === 'turn' && g.at === undefined) cue.at = 'away';
+      if (face) cue.face = face;
+      out.push(cue);
+    }
+    if (!out.length && (chirp || face)) out.push({ face });
+    if (chirp) Object.assign(out[0], { chirp, ...(how ? { how } : {}) });
+    return out;
+  }
+
+  private target(at: PerformerLookAt): LookTarget {
+    if (typeof at === 'string') return at === 'bloombot' ? 'bloombot' : { keeper: at };
+    if ('spot' in at) return this.spot(at.spot) ?? 'speaker';
+    // a ground cell: its middle
+    return { x: at.x + 0.5, z: at.z + 0.5 };
+  }
+}
