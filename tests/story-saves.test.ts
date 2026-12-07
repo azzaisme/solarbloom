@@ -8,6 +8,8 @@ import { KEEPER_STORIES } from '../src/data/keepers';
 import { KEEPERS } from '../src/data/oldcity';
 import { keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { SCENES } from '../src/data/scenes';
+import { QuietPerformer, SceneRunner } from '../src/story/SceneRunner';
 
 SaveService.clock = () => 0;
 const saver = new SaveService(undefined);
@@ -175,6 +177,39 @@ describe('#977: replies are saved and change later lines, never the economy', ()
       expect(said).not.toContain(line('listen'));
       for (const l of story.chatter) expect(said).toContain(l);
     });
+  });
+});
+
+describe('#977: the scene data and the story memory agree', () => {
+  it('every scene in the scene data has an id the save and journal know', () => {
+    for (const s of SCENES) expect(STORY_SCENES.map((x) => x.id), s.id).toContain(s.id);
+  });
+
+  it('a Keeper meeting asks its reply with the ids the chatter points at, and every later line goes to a known scene', () => {
+    for (const s of SCENES) {
+      const replies = s.steps.filter((x) => x.kind === 'reply');
+      const keeper = KEEPERS.find((k) => s.id === keeperScene(k.id, 'meet'));
+      if (keeper) {
+        const want = MEET_REPLIES[keeper.id];
+        expect(replies.map((r) => r.id), s.id).toEqual([want.step]);
+        expect(replies[0].choices.map((c) => c.id), s.id).toEqual(want.choices);
+      }
+      for (const r of replies) for (const c of r.choices) if (c.later) expect(STORY_SCENES.map((x) => x.id), `${s.id} ${c.id}`).toContain(c.later.scene);
+    }
+  });
+
+  it('the saved memory is the runner\'s: a scene triggered, cut off and loaded again waits with its words, and a replay reads them', () => {
+    let sim = new Sim(createInitialState(3));
+    const runner = new SceneRunner(SCENES, { memory: sim.storyLog, performer: new QuietPerformer(), fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m), textSpeed: () => 0, reducedMotion: () => true, blocker: () => undefined });
+    expect(runner.trigger({ on: 'keeper.woke', keeper: 'pylon' }, { gift: 'pieces of Scrap' })).toEqual(['meet-pylon']);
+    sim = reload(sim);
+    expect(sim.storyLog.pending()).toEqual([{ id: 'meet-pylon', vars: { gift: 'pieces of Scrap' } }]);
+    sim.storyLog.markPlayed('meet-pylon');
+    sim.storyLog.dequeue('meet-pylon');
+    sim = reload(sim);
+    expect(sim.storyLog.pending()).toEqual([]);
+    expect(sim.storyLog.varsOf('meet-pylon')).toEqual({ gift: 'pieces of Scrap' });
+    expect(sim.storyLog.varsOf('meet-tally')).toEqual({});
   });
 });
 

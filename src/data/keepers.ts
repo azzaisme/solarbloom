@@ -114,7 +114,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['A sparrow took a crumb off my counter today. I let it.', 'Three bees, two butterflies, one beetle. Business is good.', 'The ledger balances. First time in years.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('tally', 'free'), text: "Things you've done for me and wouldn't take anything for: forty-two. Forty-one. I'd counted the stalls twice." },
+      { when: meetReply('tally', 'free'), text: "I count the jobs you've done for me without taking a thing. Forty-one so far. I had forty-two, but I'd written the stalls down twice." },
       { when: meetReply('tally', 'shake'), text: "We shook on a deal, the day I woke up. You still haven't got a single thing out of it. I'll check my book again Thursday." },
     ],
   },
@@ -133,8 +133,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['Low tide. Good for crabs.', 'The gulls came back. Loud. I don\'t mind.', 'Rain upriver. It will reach us.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('tide', 'sit'), text: "Your spot's still there. Beside me. ...From the first day. The sand kept the dent." },
-      { when: meetReply('tide', 'point'), text: "You pointed at the sea, when I woke. ...It's in now. Out again by supper." },
+      { when: meetReply('tide', 'sit'), text: "Sit in your spot beside me, if you like. The one you sat in on the first day. ...The sand still has the dent you made." },
+      { when: meetReply('tide', 'point'), text: "You pointed at the sea, the day I woke. ...The tide's come in now, all the way up. It'll go out again by suppertime." },
     ],
   },
   moss: {
@@ -152,8 +152,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['A hedgehog sleeps under the roots. Shh.', 'The tree said good morning. In its way.', 'Mm. Mushrooms after the rain.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('moss', 'yawn'), text: "You yawned at me the morning I woke, and now the hedgehog does it too. Or it always did. Mm. I had porridge. Where was I." },
-      { when: meetReply('moss', 'green'), text: "That green you showed me the first morning has got as far as the bench by the gate. I had three acorns while I watched." },
+      { when: meetReply('moss', 'yawn'), text: "You yawned at me the morning I woke, and now the hedgehog under the roots yawns at me too. Mm. I've been mulching all day. Where was I." },
+      { when: meetReply('moss', 'green'), text: "The green you showed me the first morning has got as far as the bench by the gate. I watered the moss on the stones while I waited." },
     ],
   },
   sluice: {
@@ -171,7 +171,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['The frogs are back. Very loud. Very good.', 'The level\'s fine. I checked. Twice.', 'Rain tomorrow, maybe. I hope so.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('sluice', 'nod'), text: "When we met you nodded, about me doing what I was told. Was that a kind nod? Don't... no, don't answer. Seven drains today." },
+      { when: meetReply('sluice', 'nod'), text: "When we met I said I only drained the basin because I was told to, and you nodded. I was so... I was glad you didn't think badly of me." },
       { when: meetReply('sluice', 'rain'), text: "Do you still look up for rain? You did, the day we met. I do it every morning now. It's rained twice this week! Is that a lot?" },
       { when: meetReply('sluice', 'hand'), text: "The sticky valve by the spillway turned first go this morning. With this hand, the one you held. It didn't shake. Hardly." },
     ],
@@ -248,7 +248,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['A comet tonight, maybe. Or a moth. Both are nice.', 'The owls are back on the hill.', 'I used to look for lights out there. Now I count the stars, and the fireflies.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('vega', 'up'), text: "Were the stars out, when we looked up together the morning you woke me? No. Was it morning? I keep thinking we saw Vega. The star." },
+      { when: meetReply('vega', 'up'), text: "The morning you woke me, we looked up at the sky together. I keep thinking we saw Vega, the star with my name. But it was daylight." },
       { when: meetReply('vega', 'down'), text: "You looked down at the grass when we met. There's a beetle down there with a shell like Jupiter. Browner. Is Jupiter brown?" },
     ],
   },
@@ -267,8 +267,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     chatter: ['Swallows on the forty-first floor. No rent.', 'I took the stairs today. Slowly. Nice view.', 'The causeway is down there, under the bay. Waiting.'],
     // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
     replyChatter: [
-      { when: meetReply('atlas', 'lift'), text: "That block you tried to lift is still there. I've grown fond of it. Don't tell it." },
-      { when: meetReply('atlas', 'sit'), text: "Kerb's warm today. Sit. You showed me how, that first day." },
+      { when: meetReply('atlas', 'lift'), text: "That block you tried to lift on the first day is still lying where it fell. I've grown fond of it, so I'm leaving it there for good." },
+      { when: meetReply('atlas', 'sit'), text: "The kerb's warm from the sun today, so sit with me. You're the one who showed me how to sit down and rest, the day you woke me." },
     ],
   },
 };

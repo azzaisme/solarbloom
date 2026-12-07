@@ -601,6 +601,8 @@ export interface StoryState {
    * before one ends plays it again
    */
   pending?: { id: string; vars: Record<string, string> }[];
+  /** the words each scene filled in when it was triggered (`{gift}`), by scene id, so a replay reads the same */
+  vars?: Record<string, Record<string, string>>;
   /** scenes counted as played when an older save was loaded (they played before the story could remember) */
   carried?: string[];
 }

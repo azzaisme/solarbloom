@@ -110,3 +110,10 @@ export const STORY_SCENES: StoryScene[] = [
 ];
 
 export const STORY_SCENE_IDS = new Set(STORY_SCENES.map((s) => s.id));
+
+/**
+ * Watching a moment again (the journal): `{gift}` for a Keeper's waking that played before the game kept what was
+ * handed over ("Five things, for me?"), and the note when a moment can't play just now (something else is on).
+ */
+export const REPLAY_GIFT = 'things';
+export const REPLAY_BUSY = "That moment can't play just now. Try again in a little while.";

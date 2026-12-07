@@ -25,6 +25,7 @@ import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData 
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { FIRST_PAGE } from '../data/journal';
+import { REPLAY_BUSY, REPLAY_GIFT } from '../data/storyScenes';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GATHER } from '../data/farm';
@@ -199,7 +200,6 @@ import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
 import { StandInPerformer } from '../story/StandInPerformer';
-import { MemorySceneMemory } from '../story/SceneRunner';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -707,6 +707,7 @@ export class Game {
         },
         glyph: (a) => this.glyph(a),
         showWhere: () => this.showWhere(),
+        replayScene: (id) => this.replayScene(id),
         pointTo: (at) => {
           this.syncPanelPause();
           this.pointTo({ roofId: at.roofId, cell: { x: at.x, z: at.z }, x: at.x + 0.5, z: at.z + 0.5, kind: 'spot', name: at.name });
@@ -7453,9 +7454,21 @@ export class Game {
         gate: () => this.sceneGate(),
         ended: () => this.save(),
       },
-      new MemorySceneMemory(),
+      this.sim.storyLog, // #977: the memory kept in the save
       performer,
     );
+  }
+
+  /**
+   * #977: Watch again, from the journal's moments. The backpack has closed; the scene plays where Bloombot stands
+   * (its speakers may be anywhere), with the words it filled in the first time. A scene that woke a Keeper before
+   * the game kept those words reads "five things". Nothing is saved: a replay never counts as played and never
+   * changes a reply (the reply picked the first time plays by itself).
+   */
+  private replayScene(id: string) {
+    this.syncPanelPause();
+    const vars = { gift: REPLAY_GIFT, ...this.sim.storyLog.varsOf(id) };
+    if (!this.story?.runner.replay(id, vars, { anywhere: true })) this.hud.toast(REPLAY_BUSY, '', 3);
   }
 
   /** #976: what the game is in the middle of, for a scene waiting to start (StoryScenes adds "far"). */

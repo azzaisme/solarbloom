@@ -1,0 +1,166 @@
+// #977: the story remembers. A reply the player picks in Meeting Pylon is saved, comes back after the game is
+// loaded again, and changes what Pylon says later, as a friend. The journal lists the moments that have played, and
+// Watch again plays one from anywhere on the island with the saved reply acted out by itself (no choices), changing
+// nothing. A garden saved before the story existed loads with the moments it had passed in the journal.
+import { readFileSync } from 'node:fs';
+
+const NEAR_PYLON = { x: 10.5, z: -1.8 };
+const LISTEN = "Shh, listen, like you did when I woke up! Hear that squeak? There's no cart! It's a starling copying one!";
+
+/** Loads the same garden again (the start URL's new=1 would begin a fresh one) and waits for it. */
+async function loadAgain(t) {
+  await t.page.goto(t.page.url().replace(/[&?]new=1/, ''), { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
+  await t.run(() => window.solarbloom.pause?.clear?.('blur'));
+  await t.settle(800);
+}
+
+/** What the scene box shows now. */
+const scene = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const el = document.querySelector('#scene');
+    return {
+      playing: g.story.playing,
+      kind: g.story.runner.view.kind,
+      text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
+      replies: el?.querySelectorAll('.sc-reply').length ?? 0,
+    };
+  });
+
+/** Plays a scene to its end with E, choosing the `pick`th reply (0-based) if choices show. Returns the lines seen. */
+async function playThrough(t, pick, label) {
+  const seen = [];
+  let choices = 0;
+  for (let i = 0; i < 60; i++) {
+    const n = await scene(t);
+    if (!n.playing) break;
+    if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
+    if (n.kind === 'reply' && n.replies) {
+      choices++;
+      for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');
+      await t.page.keyboard.press('Enter');
+    } else await t.page.keyboard.press('KeyE');
+    await t.settle(250);
+  }
+  t.expect(!(await scene(t)).playing, `${label}: the scene should end after its last line`);
+  return { seen, choices };
+}
+
+export default {
+  topic: 'story-saves',
+  about: 'Replies saved and remembered after a reload, a friend bringing one up, Watch again from the journal, and an older garden loading with its moments.',
+  areas: ['story'],
+  viewport: { width: 1280, height: 720 },
+  settings: { hints: false },
+  setup: async (t) => {
+    await t.run(() => {
+      const s = window.solarbloom.sim;
+      s.state.salvage.tier = 1;
+      if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
+      s.areas.clear('park', true);
+      s.gates.open('g-mastRow');
+    });
+  },
+  checks: {
+    'a reply is picked, saved, comes back after a reload, and Pylon brings it up later as a friend': async (t) => {
+      await t.run((near) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        g.story.memory.restore(undefined);
+        s.state.salvage.keepers.pylon = { step: 'asleep', pulsed: true };
+        s.inventory.add('scrap', 10);
+        g.bot.teleport('g', near.x, near.z);
+        g.bot.faceToward(10.5, -3.5);
+      }, NEAR_PYLON);
+      await t.settle(600);
+      await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
+      await t.settle(400);
+      // the third reply: Listen to the street
+      const first = await playThrough(t, 2, 'Meeting Pylon');
+      t.expect(first.choices === 1, `the reply's choices should show once (${first.choices})`);
+      t.expect(first.seen.some((l) => /never used to be this quiet/.test(l)), 'Pylon should answer "Listen to the street"');
+      await t.run(() => window.solarbloom.saveNow());
+
+      await loadAgain(t);
+      const back = await t.run(() => ({ reply: window.solarbloom.sim.storyLog.reply('meet-pylon', 'why'), played: window.solarbloom.sim.storyLog.hasPlayed('meet-pylon'), playing: window.solarbloom.story.playing }));
+      t.expect(back.reply === 'listen' && back.played && !back.playing, `after loading again the pick should be there and the scene not play again (${JSON.stringify(back)})`);
+
+      // later, as a friend: talking to Pylon goes round the chatter, and the line about listening is one of them
+      const said = await t.run((near) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        s.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
+        g.bot.teleport('g', near.x, near.z);
+        const out = [];
+        s.bus.on('keeper.said', (e) => e.keeperId === 'pylon' && out.push(...e.lines));
+        for (let i = 0; i < 8; i++) s.keepers.interact('pylon');
+        return out;
+      }, NEAR_PYLON);
+      t.expect(said.includes(LISTEN), `as a friend, Pylon should bring up the listening (${JSON.stringify(said)})`);
+      t.expect(!said.some((l) => /patting/.test(l) || /asking why/.test(l)), 'and never the replies Bloombot did not give');
+      // and it shows in Pylon's bubble on screen
+      let bubble = '';
+      for (let i = 0; i < 4 && !bubble.includes('starling'); i++) {
+        await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
+        await t.settle(500);
+        bubble = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
+      }
+      t.expect(bubble.includes('starling'), `Pylon's bubble should show the line (${bubble})`);
+      await t.shot('story-saves-1-friend-remembers');
+    },
+
+    'Watch again from the journal, across the island: the saved reply plays by itself and nothing changes': async (t) => {
+      await t.run(() => {
+        const g = window.solarbloom;
+        // far from Pylon, by the fountain
+        g.bot.teleport('g', 0.5, 3.5);
+        g.hud.backpack.open('journal');
+      });
+      await t.page.waitForSelector('#bpmoment-meet-pylon', { timeout: 10_000 });
+      const before = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      await t.page.click('#bpmoment-meet-pylon');
+      await t.settle(300);
+      const detail = await t.run(() => document.querySelector('#bpDetail')?.textContent ?? '');
+      t.expect(/Meeting Pylon/.test(detail) && /Watch again/.test(detail), `the moment should show with Watch again (${detail})`);
+      await t.shot('story-saves-2-journal-moment');
+      await t.page.click('#bp-watch');
+      await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
+      const start = await t.run(() => ({ open: window.solarbloom.hud.backpack.isOpen, playing: window.solarbloom.story.playing }));
+      t.expect(!start.open && start.playing, `the backpack should close and the moment play (${JSON.stringify(start)})`);
+      await t.settle(600);
+      await t.shot('story-saves-3-watching-again');
+      const again = await playThrough(t, 0, 'Watch again');
+      t.expect(again.choices === 0, `no choices on a replay: the saved reply plays by itself (${again.choices} shown)`);
+      t.expect(again.seen.some((l) => /never used to be this quiet/.test(l)), 'the saved reply (listen) should be acted out and answered');
+      const after = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      t.expect(after === before, 'watching again changes nothing the story remembers');
+      await t.settle(800);
+      const b = await t.run(() => ({ following: window.solarbloom.bot.following, scene: document.querySelector('#hud')?.classList.contains('scene-on') }));
+      t.expect(b.following && !b.scene, `then the game is back in play (${JSON.stringify(b)})`);
+    },
+
+    'a garden saved before the story loads with the moments it had passed in the journal': async (t) => {
+      const raw = readFileSync('tests/fixtures/pre-story/c-ring-one.json', 'utf8').trim();
+      await t.run((raw) => {
+        // nothing saves over it on the way out
+        window.solarbloom.saveNow = () => {};
+        window.solarbloom.save = () => {};
+        localStorage.setItem('solarbloom.save.1', raw);
+        localStorage.removeItem('solarbloom.save.1.head');
+      }, raw);
+      await loadAgain(t);
+      const st = await t.run(() => ({ tier: window.solarbloom.sim.state.salvage.tier, played: window.solarbloom.sim.storyLog.played().length, playing: window.solarbloom.story.playing }));
+      t.expect(st.tier === 1 && st.played === 16 && !st.playing, `the older garden should load as it was, 16 moments counted, none playing (${JSON.stringify(st)})`);
+      await t.run(() => window.solarbloom.hud.backpack.open('journal'));
+      await t.page.waitForSelector('[data-moment]', { timeout: 10_000 });
+      const list = await t.run(() => [...document.querySelectorAll('[data-moment]')].map((b) => b.textContent.trim()));
+      t.expect(list.length === 16 && list[0] === 'The painted panels' && list.includes('Friends with Pylon') && !list.includes('Friends with Tally'), `the journal should list what it had passed (${list.join(' | ')})`);
+      await t.page.click('#bpmoment-meet-tally');
+      await t.settle(300);
+      await t.shot('story-saves-4-older-garden');
+      await t.run(() => window.solarbloom.hud.backpack.close());
+    },
+  },
+};

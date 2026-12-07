@@ -4,7 +4,7 @@ Owner's decision (7 Dec 2026, issue #977): every reply in a Keeper's meeting get
 
 The reply labels are the script's (`docs/story/script.md`, each meeting's Reply table). The lines live in `src/data/keepers.ts` (`replyChatter`). Not voiced: Keepers' lines are text with their voice sound. Every line is under 140 characters, the length a Keeper's bubble takes.
 
-**Waiting for the owner's approval.**
+**Approved by the owner, 7 Dec 2026.**
 
 ## Pylon
 
@@ -18,28 +18,28 @@ The reply labels are the script's (`docs/story/script.md`, each meeting's Reply 
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| No charge | Things you've done for me and wouldn't take anything for: forty-two. Forty-one. I'd counted the stalls twice. |
+| No charge | I count the jobs you've done for me without taking a thing. Forty-one so far. I had forty-two, but I'd written the stalls down twice. |
 | Shake on it | We shook on a deal, the day I woke up. You still haven't got a single thing out of it. I'll check my book again Thursday. |
 
 ## Tide
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| Sit beside Tide | Your spot's still there. Beside me. ...From the first day. The sand kept the dent. |
-| Point at the sea | You pointed at the sea, when I woke. ...It's in now. Out again by supper. |
+| Sit beside Tide | Sit in your spot beside me, if you like. The one you sat in on the first day. ...The sand still has the dent you made. |
+| Point at the sea | You pointed at the sea, the day I woke. ...The tide's come in now, all the way up. It'll go out again by suppertime. |
 
 ## Moss
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| Yawn with Moss | You yawned at me the morning I woke, and now the hedgehog does it too. Or it always did. Mm. I had porridge. Where was I. |
-| Show Moss the green | That green you showed me the first morning has got as far as the bench by the gate. I had three acorns while I watched. |
+| Yawn with Moss | You yawned at me the morning I woke, and now the hedgehog under the roots yawns at me too. Mm. I've been mulching all day. Where was I. |
+| Show Moss the green | The green you showed me the first morning has got as far as the bench by the gate. I watered the moss on the stones while I waited. |
 
 ## Sluice
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| Nod: you were told to | When we met you nodded, about me doing what I was told. Was that a kind nod? Don't... no, don't answer. Seven drains today. |
+| Nod: you were told to | When we met I said I only drained the basin because I was told to, and you nodded. I was so... I was glad you didn't think badly of me. |
 | Look up for rain | Do you still look up for rain? You did, the day we met. I do it every morning now. It's rained twice this week! Is that a lot? |
 | Hold Sluice's hand | The sticky valve by the spillway turned first go this morning. With this hand, the one you held. It didn't shake. Hardly. |
 
@@ -68,15 +68,15 @@ The reply labels are the script's (`docs/story/script.md`, each meeting's Reply 
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| Look up with Vega | Were the stars out, when we looked up together the morning you woke me? No. Was it morning? I keep thinking we saw Vega. The star. |
+| Look up with Vega | The morning you woke me, we looked up at the sky together. I keep thinking we saw Vega, the star with my name. But it was daylight. |
 | Look down at the grass | You looked down at the grass when we met. There's a beetle down there with a shell like Jupiter. Browner. Is Jupiter brown? |
 
 ## Atlas
 
 | Reply at the meeting | Later, as a friend |
 |---|---|
-| Try to lift a stone | That block you tried to lift is still there. I've grown fond of it. Don't tell it. |
-| Sit down, and make room | Kerb's warm today. Sit. You showed me how, that first day. |
+| Try to lift a stone | That block you tried to lift on the first day is still lying where it fell. I've grown fond of it, so I'm leaving it there for good. |
+| Sit down, and make room | The kerb's warm from the sun today, so sit with me. You're the one who showed me how to sit down and rest, the day you woke me. |
 
 ## The four checks
 

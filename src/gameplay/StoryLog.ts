@@ -1,5 +1,6 @@
 import { newStory } from '../core/StoryMigration';
 import type { StoryState } from '../core/types';
+import type { SceneMemory, SceneVars } from '../story/SceneTypes';
 import { STORY_SCENES, type StoryScene } from '../data/storyScenes';
 import type { Sim } from './Sim';
 
@@ -25,7 +26,7 @@ const replyKey = (scene: string, line: string) => `${scene}/${line}`;
  * pick back. Replies change words only: nothing here is read by the economy, rewards or
  * friendship. Played scenes can be watched again from the journal (ui/Backpack), which never changes what is saved.
  */
-export class StoryLog {
+export class StoryLog implements SceneMemory {
   constructor(private sim: Sim) {}
 
   private get st(): StoryState {
@@ -73,10 +74,20 @@ export class StoryLog {
     return this.st.replies[replyKey(sceneId, lineId)];
   }
 
-  /** A scene was triggered: it waits to play (once; a scene already waiting keeps its first words). */
-  queue(sceneId: string, vars: Record<string, string>): void {
+  /**
+   * A scene was triggered: it waits to play (once; a scene already waiting keeps its first words). Its words are
+   * also kept for good (`{gift}`: what woke a Keeper), so watching it again from the journal reads the same.
+   */
+  queue(sceneId: string, vars: SceneVars): void {
     const p = (this.st.pending ??= []);
-    if (!p.some((x) => x.id === sceneId)) p.push({ id: sceneId, vars: { ...vars } });
+    if (p.some((x) => x.id === sceneId)) return;
+    p.push({ id: sceneId, vars: { ...vars } });
+    if (Object.keys(vars).length) (this.st.vars ??= {})[sceneId] = { ...vars };
+  }
+
+  /** The words a played scene filled in when it played (none for one an older save passed, or one with no words). */
+  varsOf(sceneId: string): SceneVars {
+    return { ...(this.st.vars?.[sceneId] ?? {}) };
   }
 
   /** Scenes waiting to play, oldest first. */
@@ -90,6 +101,16 @@ export class StoryLog {
     if (!p) return;
     this.st.pending = p.filter((x) => x.id !== sceneId);
     if (!this.st.pending.length) delete this.st.pending;
+  }
+
+  /** What the story remembers, as a copy (tests and tools; the save keeps `GameState.story` itself). */
+  snapshot(): StoryState {
+    return structuredClone(this.st);
+  }
+
+  /** Puts back what `snapshot` gave; nothing (undefined) is a new garden's story: nothing played, nothing picked. */
+  restore(s: Partial<StoryState> | undefined) {
+    this.sim.state.story = s ? (structuredClone({ ...newStory(), ...s }) as StoryState) : newStory();
   }
 
   /** Does this reply-hung line show (plain lines always do)? */

@@ -80,5 +80,13 @@ export function migrateStory(state: GameState): void {
       if (q.vars && typeof q.vars === 'object') for (const [k, v] of Object.entries(q.vars)) if (typeof v === 'string') vars[k] = v;
       pending.push({ id: q.id, vars });
     }
-  state.story = { v: STORY_VERSION, played: ids(st.played), replies, ...(pending.length ? { pending } : {}), ...(st.carried ? { carried: ids(st.carried) } : {}) };
+  const vars: Record<string, Record<string, string>> = {};
+  if (st.vars && typeof st.vars === 'object')
+    for (const [id, v] of Object.entries(st.vars)) {
+      if (!v || typeof v !== 'object') continue;
+      const w: Record<string, string> = {};
+      for (const [k, x] of Object.entries(v)) if (typeof x === 'string') w[k] = x;
+      vars[id] = w;
+    }
+  state.story = { v: STORY_VERSION, played: ids(st.played), replies, ...(pending.length ? { pending } : {}), ...(Object.keys(vars).length ? { vars } : {}), ...(st.carried ? { carried: ids(st.carried) } : {}) };
 }
