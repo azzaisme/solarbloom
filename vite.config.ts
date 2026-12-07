@@ -68,6 +68,8 @@ const QUICK = [
   // E24: a clear path (the goal card, the guide's lines, the goal spot)
   'clear-path', 'goal-reachable', 'bloombot-levels', 'bloombot-page', 'park-growth', 'knacks', 'charging-order', 'bloombot-new-upgrades', 'bloombot-parts', 'move-levels',
   'first-time-text',
+  // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
+  'scenes',
   // the load wheel takes the arrow keys and the d-pad (the Deck)
   'load-wheel-arrows',
   // E24 (#609): the way marked on the map and in the world

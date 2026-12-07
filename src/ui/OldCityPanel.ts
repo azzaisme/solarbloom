@@ -315,6 +315,13 @@ export class SpeechBubble {
     return !this.el.hidden || (!!this.next && now < this.until + SpeechBubble.NEXT_GRACE_MS);
   }
   static readonly NEXT_GRACE_MS = 4000;
+
+  /** #976: a conversation scene says it instead: this bubble, and the one waiting after it, go. */
+  hush() {
+    this.next = undefined;
+    this.until = 0;
+    this.el.hidden = true;
+  }
 }
 
 // ───────────── Tally's trade (E21.9) ─────────────

@@ -79,6 +79,8 @@ export const WAYMARK = {
     /** the soft glow stays this long (s), then sinks away over `fadeOut` s */
     linger: 30,
     fadeOut: 2,
+    /** #976: a conversation scene clears the soft glow away this fast (s), so the speakers' faces are clear */
+    quiet: 0.5,
     /** the next goal's beam waits this long after the pulse starts (s), so the two never compete */
     wait: 1.6,
   },

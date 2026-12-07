@@ -1,0 +1,319 @@
+/**
+ * Story #976: the game side of conversation scenes. Listens for the events that trigger scenes, keeps a waiting
+ * scene from starting in the middle of something (the gate), frames the camera on the speakers, steps the HUD back,
+ * holds the world (the game stops ticking the simulation while `holdsWorld`), and reads the keyboard, mouse and pad
+ * while a scene plays. The scene logic itself is in `story/SceneRunner`, the words in `data/scenes`.
+ *
+ * Ends: a skip ends it where it is (counted as played) and puts the camera back behind Bloombot; a quit or a reload
+ * mid-scene leaves it queued in the memory, so it plays again from the start once the gate allows. With the
+ * in-memory memory (until #977's saved one), a reload forgets it.
+ */
+import type { Action, Bindings } from './Bindings';
+import type { BotController } from './BotController';
+import type { Sim } from '../gameplay/Sim';
+import type { Hud, Settings } from '../ui/Hud';
+import type { CameraController } from '../rendering/CameraController';
+import type { SpeechBubble } from '../ui/OldCityPanel';
+import { GROUND } from '../core/GameState';
+import { MATERIALS } from '../data/salvage';
+import { SCENES } from '../data/scenes';
+import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
+import { giftWords, type ActorId, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
+import { sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+import { SceneBox } from '../ui/SceneBox';
+
+/** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
+export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
+
+export interface StoryHost {
+  sim: Sim;
+  hud: Hud;
+  bot: BotController;
+  camera: CameraController;
+  bindings: Bindings;
+  /** the Keepers' speech bubble (a scene takes over from a wake's bubbles) */
+  bubble: SpeechBubble;
+  settings(): Settings;
+  glyph(a: Action): string;
+  /** what the game is in the middle of (all but `far`, which this works out) */
+  gate(): Omit<SceneGateState, 'far'>;
+  /** the screen's width over its height */
+  aspect(): number;
+  /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
+  quietEffects?(): void;
+  /** the scene ended: save, so a played scene stays played */
+  ended?(scene: SceneDef, how: SceneEnd): void;
+}
+
+/** Text speed setting → characters a second. */
+export function textCps(s: Settings): number {
+  const v: TextSpeed | undefined = s.textSpeed;
+  return TEXT_SPEEDS[v && v in TEXT_SPEEDS ? v : 'normal'];
+}
+
+export class StoryScenes {
+  readonly runner: SceneRunner;
+  readonly box: SceneBox;
+  /** the view the player had before the scene, put back after it */
+  private before?: { yaw: number; zoom: number; pitch: number };
+  private nearT = 0;
+
+  constructor(
+    private host: StoryHost,
+    readonly memory: SceneMemory = new MemorySceneMemory(),
+    performer: ScenePerformer,
+    scenes: readonly SceneDef[] = SCENES,
+  ) {
+    const rm = () => !!host.settings().reducedMotion;
+    this.runner = new SceneRunner(scenes, {
+      memory,
+      performer,
+      fill: (text, vars) => host.hud.keys(text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)),
+      textSpeed: () => textCps(host.settings()),
+      reducedMotion: rm,
+      blocker: (s) => this.blocker(s),
+      onStart: (s) => this.started(s),
+      onEnd: (s, how, vars) => this.ended(s, how, vars),
+    });
+    this.box = new SceneBox(host.hud.root, {
+      name: (sp) => this.name(sp),
+      glyph: (a) => host.glyph(a),
+      advance: () => this.runner.advance(),
+      choose: (i) => this.runner.choose(i),
+      focusOn: (i) => this.runner.focusOn(i),
+      skip: () => this.runner.skip(),
+    });
+    const bus = host.sim.bus;
+    bus.on('keeper.woke', ({ keeperId, gift, knack }) => {
+      const vars: SceneVars = { gift: giftWords(gift, MATERIALS[gift]?.name), keeper: keeperId };
+      if (knack) vars.knack = knack;
+      // the meeting scene says it all: the wake's two bubbles go (the knack comes back after the scene)
+      if (this.runner.trigger({ on: 'keeper.woke', keeper: keeperId }, vars).length) host.bubble.hush();
+    });
+    bus.on('keeper.step', ({ keeperId, step }) => {
+      if (step === 'landmark') this.runner.trigger({ on: 'keeper.patch', keeper: keeperId }, { keeper: keeperId });
+      else if (step === 'settled') this.runner.trigger({ on: 'landmark.woke', keeper: keeperId }, { keeper: keeperId });
+    });
+    bus.on('keeper.friend', ({ keeperId }) => this.runner.trigger({ on: 'keeper.friend', keeper: keeperId }, { keeper: keeperId }));
+    bus.on('fountain.tier', ({ tier }) => this.runner.trigger({ on: 'fountain.step', step: tier }));
+    bus.on('journal.page', ({ id }) => this.runner.trigger({ on: 'page.read', page: id }));
+  }
+
+  get playing(): boolean {
+    return this.runner.playing;
+  }
+
+  /** While a scene plays the world waits: no clock, weather or charge (the game skips its simulation ticks). */
+  /** a scene is about to start, waiting only for a Bloom Pulse to finish (the waymark stays away meanwhile) */
+  get waitingOnPulse(): boolean {
+    return this.runner.waitingOn?.blocker === 'waking';
+  }
+
+  get holdsWorld(): boolean {
+    return this.runner.playing;
+  }
+
+  /** Per frame, only while the game is not paused. */
+  update(dt: number) {
+    this.nearT -= dt;
+    if (this.nearT <= 0 && !this.runner.playing) {
+      this.nearT = 0.25;
+      this.checkNear();
+    }
+    this.runner.update(dt);
+    this.box.render(this.runner.view);
+  }
+
+  /** The game is leaving (quit to the title): the scene stops where it is and stays queued. */
+  abort() {
+    this.runner.abort();
+  }
+
+  /** What is keeping a scene from starting now (undefined: nothing). */
+  blocker(s: SceneDef): SceneBlocker | undefined {
+    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) });
+  }
+
+  /** Are all of a scene's Keepers close to Bloombot, out in the world with it? */
+  private near(s: SceneDef): boolean {
+    const b = this.host.bot.pose;
+    const ks = sceneKeepers(s);
+    if (!ks.length) return true;
+    if (b.roofId !== GROUND) return false;
+    return ks.every((id) => {
+      if (!this.host.sim.keepers.visible(id)) return false;
+      const p = this.host.sim.keepers.pose(id);
+      return Math.hypot(p.x - b.x, p.z - b.z) <= SCENE_NEAR_TILES;
+    });
+  }
+
+  /** `near` triggers: Bloombot walked close enough. */
+  private checkNear() {
+    const b = this.host.bot.pose;
+    const k = this.host.sim.keepers;
+    for (const s of this.runner.all()) {
+      const t = s.trigger;
+      if (t.on !== 'near' || this.memory.hasPlayed(s.id) || this.memory.pending().some((p) => p.id === s.id)) continue;
+      if (b.roofId !== GROUND) continue;
+      let at: ShotPoint | undefined;
+      if (t.keeper) {
+        if (!k.visible(t.keeper)) continue;
+        if (t.asleep && k.step(t.keeper) !== 'asleep') continue;
+        at = k.pose(t.keeper);
+      } else if (t.x !== undefined && t.z !== undefined) at = { x: t.x + 0.5, z: t.z + 0.5 };
+      if (at && Math.hypot(at.x - b.x, at.z - b.z) <= t.tiles) this.runner.trigger(t, t.keeper ? { keeper: t.keeper } : {});
+    }
+  }
+
+  name(sp: Speaker): string {
+    if (sp === 'maker') return 'The maker';
+    try {
+      return this.host.sim.keepers.def(sp).name;
+    } catch {
+      return sp;
+    }
+  }
+
+  /**
+   * A named spot in the scene playing now, in ground cells (#978's performer looks and points at it): `landmark` is
+   * the scene's Keeper's landmark. Undefined for a spot with no place yet, or with no scene playing.
+   */
+  spot(name: string): ShotPoint | undefined {
+    const s = this.runner.scene;
+    return s ? this.where({ spot: name }, s) : undefined;
+  }
+
+  // ───────── the camera ─────────
+
+  /** A scene's actor or spot, in ground cells. */
+  private where(a: ActorId | LookAt, s: SceneDef): ShotPoint | undefined {
+    if (a === 'bloombot') return { x: this.host.bot.pose.x, z: this.host.bot.pose.z };
+    if (typeof a === 'string') return this.host.sim.keepers.pose(a);
+    if ('spot' in a) {
+      // a named spot: the Keeper's landmark (other spots: no fixed place yet, so not framed)
+      const keeper = sceneKeepers(s)[0];
+      if (a.spot === 'landmark' && keeper) {
+        const l = this.host.sim.keepers.region(keeper).landmark;
+        return { x: l.x + 1, z: l.z + 1 };
+      }
+      return undefined;
+    }
+    return { x: a.x + 0.5, z: a.z + 0.5 };
+  }
+
+  /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number } };
+
+  private started(s: SceneDef) {
+    const h = this.host;
+    const cam = h.camera;
+    const rm = !!h.settings().reducedMotion;
+    h.bot.cancelWalk();
+    // toasts wait for the scene to end, then show in the order they came
+    h.hud.toasts.hold(true);
+    // and the glow a Bloom Pulse left (the gate waited out its flash) clears off the speakers' faces
+    h.quietEffects?.();
+    if (!this.near(s)) {
+      // a journal replay far from its speakers: the camera stays with Bloombot, only the box and the bars come in
+      this.box.show(true, rm);
+      return;
+    }
+    this.before = { yaw: cam.heading, zoom: cam.zoomTarget, pitch: cam.pitchGoal };
+    h.bot.following = false;
+    // the box first: the shot is sized to the room above it
+    this.box.show(true, rm);
+    const framed = s.frame.actors.map((a) => ({ a, p: this.where(a, s) })).filter((q): q is { a: (typeof s.frame.actors)[number]; p: ShotPoint } => !!q.p);
+    const look = s.frame.look ? this.where(s.frame.look, s) : undefined;
+    // cells → world (the ground layer's own offset, read off Bloombot)
+    const [bx, by, bz] = h.bot.world();
+    const ox = bx - h.bot.pose.x;
+    const oz = bz - h.bot.pose.z;
+    // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
+    const B = cam.blockers;
+    const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
+    const shot = sceneShot(
+      framed.map((q) => q.p),
+      {
+        look,
+        heading: cam.heading,
+        aspect: h.aspect(),
+        heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
+        band: this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : []))),
+        minZoom: cam.minZoom,
+        maxZoom: cam.maxZoom,
+        solid,
+      },
+    );
+    // the shot's height is over their feet
+    const x = shot.x + ox;
+    const y = by + shot.y;
+    const z = shot.z + oz;
+    this.lastShot = { ...shot, world: { x, y, z } };
+    cam.glide(x, y, z, shot.zoom);
+    cam.turnTo(shot.yaw, rm);
+    cam.pitchGoal = shot.pitch;
+    if (rm) {
+      // reduced motion: a cut, not a move
+      cam.target.set(x, y, z);
+      cam.jumpZoom(shot.zoom);
+    }
+  }
+
+  private ended(s: SceneDef, how: SceneEnd, vars: SceneVars) {
+    const h = this.host;
+    const cam = h.camera;
+    const rm = !!h.settings().reducedMotion;
+    const b = this.before;
+    this.before = undefined;
+    this.box.show(false, rm);
+    h.hud.toasts.hold(false);
+    h.bot.following = true;
+    if (b) {
+      cam.turnTo(b.yaw, rm);
+      cam.pitchGoal = b.pitch;
+      const [bx, by, bz] = h.bot.world();
+      cam.glide(bx, by, bz, b.zoom);
+      if (rm) {
+        cam.target.set(bx, by, bz);
+        cam.jumpZoom(b.zoom);
+      }
+    }
+    // the knack a waking Keeper teaches Bloombot comes after its meeting scene, in its own bubble
+    if (how !== 'aborted' && vars.knack && vars.keeper) h.sim.bus.emit('keeper.said', { keeperId: vars.keeper, lines: [vars.knack] });
+    h.ended?.(s, how);
+  }
+
+  // ───────── input while a scene plays ─────────
+
+  /** A key went down during a scene: true when the scene used it (every key but the debug one is the scene's). */
+  key(code: string, repeat: boolean): boolean {
+    if (!this.runner.playing) return false;
+    if (repeat) return true;
+    const r = this.runner;
+    if (code === 'Escape') return r.skip();
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
+    if (digit) return r.choose(Number(digit[1]) - 1) || true;
+    if (code === 'ArrowUp' || code === 'ArrowLeft') return r.focus(-1) || true;
+    if (code === 'ArrowDown' || code === 'ArrowRight') return r.focus(1) || true;
+    if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') return r.advance();
+    const a = this.host.bindings.actionForCode(code, ['world', 'any']);
+    if (a === 'interact' || a === 'pulse') return r.advance();
+    if (a === 'up' || a === 'left') return r.focus(-1) || true;
+    if (a === 'down' || a === 'right') return r.focus(1) || true;
+    if (a === 'debug') return false;
+    return true;
+  }
+
+  /** A pad button during a scene: A moves on (or picks), B skips, the d-pad moves the reply. Menu is the menu's. */
+  pad(i: number): boolean {
+    if (!this.runner.playing) return false;
+    const r = this.runner;
+    if (i === 9) return false;
+    if (i === 1) return r.skip();
+    if (i === 12 || i === 14) return r.focus(-1) || true;
+    if (i === 13 || i === 15) return r.focus(1) || true;
+    const a = this.host.bindings.actionForButton(i, ['world', 'any']);
+    if (i === 0 || a === 'interact' || a === 'pulse') return r.advance();
+    return true;
+  }
+}
