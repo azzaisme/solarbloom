@@ -24,5 +24,7 @@ dist-*/
 docs/review/e2e/
 # seam-check repeats from assets/tools/klad_*.sh
 .klad-review/
+# #979: full-size PNG exports of the intro panels (the shipped .webp and the .klad sources are committed)
+assets/raw/story/panels/*.png
 # #922: the single review shots (the contact sheets are committed)
 docs/review/922/[0-9]*.jpg
