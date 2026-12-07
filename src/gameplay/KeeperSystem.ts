@@ -204,6 +204,8 @@ export class KeeperSystem {
       // words and asks for its first request
       const knack = this.sim.knacks.of(id)?.taught;
       this.say(id, [...d.say.woke, ...this.beat(id, 'taker')], [...(knack ? [knack] : []), ...d.say.request1]);
+      // #976: the meeting scene (if the Keeper has one) plays in place of those bubbles; it names the gift
+      s.bus.emit('keeper.woke', { keeperId: id, gift: m, ...(knack ? { knack } : {}) });
       return 'woke';
     }
     if (st.step === 'request1') {

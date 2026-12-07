@@ -109,6 +109,8 @@ export interface Settings {
   uiScale?: number;
   /** How long messages stay on screen: 1 (long enough to read), 1.6 (longer) or 2.5 (much longer) */
   messageTime?: number;
+  /** #976: how fast a conversation's words appear (unset: normal) */
+  textSpeed?: 'slow' | 'normal' | 'fast' | 'instant';
   /** Phase 5 E16: fireflies over lush tiles (ambience only). */
   fireflies?: boolean;
   /** #633: the glow round lamps and lit windows (bloom): 0 Off, 0.5 Soft, 1 Normal (unset), 1.6 Strong. */
