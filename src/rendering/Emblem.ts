@@ -1,5 +1,6 @@
 import type { GoalKind } from '../gameplay/Advisor';
 import { PALETTE } from './Palette';
+import { WAYMARK } from '../data/waymark';
 
 /**
  * The Solarbloom lotus: the game's logo, and the waymark's emblem (#609 follow-up). The beam says where to go, the
@@ -382,4 +383,22 @@ export function doneHere(
   if (!p) return false;
   if ((p.roofId ?? at.roofId) !== at.roofId) return false;
   return Math.hypot(p.x - at.x, p.z - at.z) <= reach;
+}
+
+/**
+ * #976: is a Bloom Pulse `age` seconds old still flashing? It draws in, lets go, and its flash settles to the soft
+ * glow by `gather + settle × 1.6` (the flash's own fade in Waymark). A conversation scene waits for it, so the
+ * speakers' faces aren't behind the burst of light when the first line comes.
+ */
+export function pulseFlashing(age: number, P = WAYMARK.pulse): boolean {
+  return age < P.gather + P.settle * 1.6;
+}
+
+/**
+ * How much of a Bloom Pulse's glow shows at `age` (1 … 0): it lingers, then sinks away over `fadeOut`. Once a scene
+ * has asked it to clear (`quietAt`, its age then), it goes in `quiet` seconds instead.
+ */
+export function glowFade(age: number, quietAt?: number, P = WAYMARK.pulse): number {
+  const fade = age > P.linger ? Math.max(0, 1 - (age - P.linger) / P.fadeOut) : 1;
+  return quietAt === undefined ? fade : Math.min(fade, Math.max(0, 1 - (age - quietAt) / P.quiet));
 }

@@ -28,14 +28,73 @@ async function ready(t) {
   await t.settle(600);
 }
 
-/** Pylon wakes (as {interact} beside a stirred Keeper does) and the scene's first line shows. */
-async function wake(t) {
+/**
+ * The waymark stands fully on Pylon (its goal pinned there, as "Find Pylon" puts it), so waking Pylon finishes that
+ * goal and the gold Bloom Pulse goes off on Pylon. `releaseGoal` lets the game pick its goals again.
+ */
+async function waymarkOnPylon(t) {
+  await t.run(() => {
+    const g = window.solarbloom;
+    const k = g.sim.keepers.pose('pylon');
+    g.goal = { roofId: g.bot.pose.roofId, x: k.x, z: k.z, cell: { x: Math.floor(k.x), z: Math.floor(k.z) }, kind: 'keeper', name: 'Pylon' };
+    g.goalT = 1e9;
+  });
+  await t.page
+    .waitForFunction(
+      () => {
+        const g = window.solarbloom;
+        const p = g.waymark.place;
+        const k = g.sim.keepers.pose('pylon');
+        return g.waymark.state.shown > 0.99 && p && Math.hypot(p.x - k.x, p.z - k.z) < 1;
+      },
+      null,
+      { timeout: 20_000 },
+    )
+    .catch(() => {});
+  const w = await t.run(() => ({ shown: window.solarbloom.waymark.state.shown, place: window.solarbloom.waymark.place }));
+  t.expect(w.shown > 0.99, `the waymark should stand on Pylon before the wake (${JSON.stringify(w)})`);
+}
+const releaseGoal = (t) => t.run(() => (window.solarbloom.goalT = 0));
+
+/** Records what a scene waits on before it starts (`window.__sceneWaits`). */
+const recordWaits = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    window.__sceneWaits = [];
+    clearInterval(window.__sceneWaitsTimer);
+    window.__sceneWaitsTimer = setInterval(() => {
+      const w = g.story.runner.waitingOn;
+      if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
+      if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
+    }, 30);
+  });
+
+/** At the first line: the scene waited for the Bloom Pulse, and no glow shows over Pylon. */
+async function glowGone(t, label) {
+  const at = await t.run(() => {
+    const g = window.solarbloom;
+    return { waits: window.__sceneWaits, glows: g.waymark.state.glows, blooming: g.waymark.blooming, waymark: Math.round(g.waymark.state.shown * 100) / 100, kind: g.story.runner.view.kind };
+  });
+  t.log(`${label}: before the first line the scene waited on ${at.waits.join(', ') || 'nothing'}`);
+  t.expect(at.waits.includes('waking'), `${label}: the scene should wait for the gold Bloom Pulse over Pylon to finish (${JSON.stringify(at)})`);
+  t.expect(at.kind === 'line' && at.glows === 0 && !at.blooming, `${label}: no glow should be showing over Pylon at the first line (${JSON.stringify(at)})`);
+  // nor the waymark's lotus, back on Pylon for its next ask
+  t.expect(at.waymark < 0.05, `${label}: the waymark should not be standing on Pylon at the first line (${JSON.stringify(at)})`);
+}
+
+/**
+ * Pylon wakes (as {interact} beside a stirred Keeper does) and the scene's first line shows. With `pulse` (after
+ * waymarkOnPylon), it checks the scene waited out the Bloom Pulse and starts with Pylon's face clear.
+ */
+async function wake(t, { pulse = false } = {}) {
+  if (pulse) await recordWaits(t);
   await t.run(() => {
     const s = window.solarbloom.sim;
     s.charge.eat('biomass'); // still eating when the scene starts
     return { woke: s.keepers.interact('pylon'), step: s.keepers.step('pylon'), visible: s.keepers.visible('pylon') };
   }).then((r) => t.expect(r.woke === 'woke', `Pylon should wake (${JSON.stringify(r)})`));
   await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line' && !document.querySelector('#scene')?.hidden, null, { timeout: 15_000 }).catch(() => {});
+  if (pulse) await glowGone(t, 'first line');
   await t.settle(400); // past the guard that keeps the waking press from skipping a line
 }
 
@@ -164,6 +223,7 @@ export function storyScenes(o) {
       'keyboard: Pylon wakes, the camera frames them, lines come one at a time with the name, the world waits': async (t) => {
         await ready(t);
         const before = await t.run(() => ({ yaw: window.solarbloom.camera.heading }));
+        await waymarkOnPylon(t);
         // a toast up just before the wake (as "Mast Row is open!" is when the hedge opens): it steps aside for the scene
         // and comes back after it. (The setup's unlock toasts are cleared first, so it is the one up.)
         await t.run(() => {
@@ -175,7 +235,7 @@ export function storyScenes(o) {
         });
         const pre = await toastsShown(t);
         t.expect(pre.some((x) => /Mast Row is open/.test(x)), `the toast should show before the scene (${pre.join(' / ')})`);
-        await wake(t);
+        await wake(t, { pulse: true });
         let n = await now(t);
         t.expect((await toastsShown(t)).length === 0, `no toast should show over the scene (${(await toastsShown(t)).join(' / ')})`);
         // and one that comes during it waits
@@ -224,6 +284,7 @@ export function storyScenes(o) {
         t.expect(seen.some((l) => /I need 8 Seeds/.test(l)), 'Pylon should ask for 8 Seeds');
         const m = await t.run(() => ({ played: window.solarbloom.story.memory.hasPlayed('meet-pylon'), reply: window.solarbloom.story.memory.reply('meet-pylon', 'why') }));
         t.expect(m.played && m.reply === 'pat', `the scene should count as played with the pat remembered (${JSON.stringify(m)})`);
+        await releaseGoal(t);
         await backToPlay(t, 'keyboard');
         const bubble = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
         t.expect(/charger/.test(bubble), `Pylon's knack should follow the scene in a bubble (${bubble})`);
@@ -349,8 +410,11 @@ export function storyScenes(o) {
       'reduced motion: the camera cuts straight to the speakers and the first line shows at once': async (t) => {
         await t.run(() => window.solarbloom.setSetting('reducedMotion', true));
         await ready(t);
+        await waymarkOnPylon(t);
+        await recordWaits(t);
         await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
         await t.page.waitForFunction(() => window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
+        await glowGone(t, 'reduced motion');
         const r = await t.run(() => {
           const g = window.solarbloom;
           const c = g.camera;
@@ -361,6 +425,7 @@ export function storyScenes(o) {
         t.expect(r.calm, 'the scene box should not slide or fade');
         await t.shot(`${o.topic}-6-reduced-motion`);
         await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Digit1'), 'reduced motion');
+        await releaseGoal(t);
         await backToPlay(t, 'reduced motion');
         await t.run(() => window.solarbloom.setSetting('reducedMotion', false));
       },

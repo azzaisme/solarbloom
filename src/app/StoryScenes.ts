@@ -39,6 +39,8 @@ export interface StoryHost {
   gate(): Omit<SceneGateState, 'far'>;
   /** the screen's width over its height */
   aspect(): number;
+  /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
+  quietEffects?(): void;
   /** the scene ended: save, so a played scene stays played */
   ended?(scene: SceneDef, how: SceneEnd): void;
 }
@@ -102,6 +104,11 @@ export class StoryScenes {
   }
 
   /** While a scene plays the world waits: no clock, weather or charge (the game skips its simulation ticks). */
+  /** a scene is about to start, waiting only for a Bloom Pulse to finish (the waymark stays away meanwhile) */
+  get waitingOnPulse(): boolean {
+    return this.runner.waitingOn?.blocker === 'waking';
+  }
+
   get holdsWorld(): boolean {
     return this.runner.playing;
   }
@@ -204,6 +211,8 @@ export class StoryScenes {
     h.bot.cancelWalk();
     // toasts wait for the scene to end, then show in the order they came
     h.hud.toasts.hold(true);
+    // and the glow a Bloom Pulse left (the gate waited out its flash) clears off the speakers' faces
+    h.quietEffects?.();
     if (!this.near(s)) {
       // a journal replay far from its speakers: the camera stays with Bloombot, only the box and the bars come in
       this.box.show(true, rm);

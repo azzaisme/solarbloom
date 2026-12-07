@@ -7450,6 +7450,7 @@ export class Game {
           const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
           return c.clientWidth / Math.max(1, c.clientHeight);
         },
+        quietEffects: () => this.waymark.quiet(),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
       },
@@ -7473,6 +7474,7 @@ export class Game {
       holding: !!this.oc?.busy || !!this.megaHold || !!this.drag || b?.visuals.busy === 'assemble',
       map: this.overviewOn,
       page: this.firstPageOpenAt > 0,
+      waking: !!this.waymark?.blooming,
       talking: !!this.oc?.bubble.speaking(),
       indoors: !!b && this.sim.house.isInside(b.pose.roofId),
     };
@@ -7933,9 +7935,12 @@ export class Game {
       }
       this.minimap?.update(dt, this.bot.pose, this.goal);
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
-      this.waymark.held = this.cinematic;
+      // a Bloom Pulse waits for a cutscene; a conversation scene starts only once the pulse is over (the gate's
+      // "waking") and clears its glow away (StoryScenes), so that never freezes it
+      this.waymark.held = this.cineOn;
       const marked = this.wayMarked();
-      const shown = !this.cinematic && !this.photo.active && !this.building() && (!this.settings.potter || marked);
+      // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
+      const shown = !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && !this.building() && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
       const canSeePatch = patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'
