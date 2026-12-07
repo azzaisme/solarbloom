@@ -243,10 +243,15 @@ export class SceneRunner {
    * #977's journal replay: plays a scene again now, whatever has played (the gate still has to allow it). Nothing
    * is remembered: no played mark, no reply. A reply picked the first time plays by itself (no choices shown, the
    * owner's call); one never picked (the scene was skipped) shows its choices, and the pick is not kept.
+   * `anywhere`: plays even with its speakers far from Bloombot (the journal's Watch again).
    */
-  replay(id: string, vars: SceneVars = {}): boolean {
+  replay(id: string, vars: SceneVars = {}, o: { anywhere?: boolean } = {}): boolean {
     const s = this.scenes.get(id);
-    if (!s || this.now || this.host.blocker(s)) return false;
+    if (!s || this.now) return false;
+    const b = this.host.blocker(s);
+    // `anywhere` (Watch again in the journal): the speakers may be far away ("far" is the gate's last check, so any
+    // other blocker still comes first); the camera then stays with Bloombot
+    if (b && !(o.anywhere && b === 'far')) return false;
     this.start(s, vars, true);
     return true;
   }

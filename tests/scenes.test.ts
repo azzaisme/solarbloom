@@ -320,6 +320,18 @@ describe('#976 the scene runner', () => {
     expect(t.memory.reply('meet-test', 'why')).toBe('pat');
   });
 
+  it('journal replay from anywhere: plays with the speakers far away, but never over anything else', () => {
+    const t = rig();
+    t.memory.markPlayed('meet-test');
+    t.gate.far = true;
+    expect(t.runner.replay('meet-test')).toBe(false);
+    t.gate.panel = true;
+    expect(t.runner.replay('meet-test', {}, { anywhere: true })).toBe(false);
+    t.gate.panel = false;
+    expect(t.runner.replay('meet-test', {}, { anywhere: true })).toBe(true);
+    expect(line(t.runner)).toContain('Hello');
+  });
+
   it('journal replay of a scene skipped before its reply: the choices show and nothing is kept', () => {
     const t = rig();
     t.memory.markPlayed('meet-test');

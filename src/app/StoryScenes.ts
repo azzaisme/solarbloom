@@ -186,8 +186,13 @@ export class StoryScenes {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
-    this.before = { yaw: cam.heading, zoom: cam.zoomTarget, pitch: cam.pitchGoal };
     h.bot.cancelWalk();
+    if (!this.near(s)) {
+      // a journal replay far from its speakers: the camera stays with Bloombot, only the box and the bars come in
+      this.box.show(true, rm);
+      return;
+    }
+    this.before = { yaw: cam.heading, zoom: cam.zoomTarget, pitch: cam.pitchGoal };
     h.bot.following = false;
     const pts = s.frame.actors.map((a) => this.where(a, s)).filter((p): p is ShotPoint => !!p);
     const look = s.frame.look ? this.where(s.frame.look, s) : undefined;
