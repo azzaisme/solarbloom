@@ -37,8 +37,9 @@ export class StoryPerformer {
   /** the Keepers in the scene now (the first one's region gives { spot: 'landmark' }) */
   private keepers: string[] = [];
   /**
-   * `spot` finds a named spot in the scene's place (the mast's top, the steps), as the runner knows them; a spot it
-   * can't place is looked at as the speaker.
+   * `spot` finds a named spot in the scene's place, as the runner knows it (#976: `game.story.spot`, a ground cell);
+   * 'landmark' is the scene's Keeper's region landmark, looked at up its height. A spot nobody can place is looked
+   * at as the speaker.
    */
   constructor(
     private actors: StoryActors,
@@ -114,7 +115,11 @@ export class StoryPerformer {
 
   private target(at: PerformerLookAt): LookTarget {
     if (typeof at === 'string') return at === 'bloombot' ? 'bloombot' : { keeper: at };
-    if ('spot' in at) return this.spot(at.spot) ?? this.landmark(at.spot) ?? 'speaker';
+    if ('spot' in at) {
+      // the landmark up its height; any other spot the runner places (a ground cell: its middle)
+      const c = this.landmark(at.spot) ? undefined : this.spot(at.spot);
+      return this.landmark(at.spot) ?? (c ? { x: c.x + 0.5, z: c.z + 0.5, ...(c.y !== undefined ? { y: c.y } : {}) } : 'speaker');
+    }
     // a ground cell: its middle
     return { x: at.x + 0.5, z: at.z + 0.5 };
   }

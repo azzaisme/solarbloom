@@ -129,7 +129,10 @@ export class KeeperVisuals {
   /** #978: the angle a Keeper is drawn facing now (radians; tests). */
   facingOf(id: string): number | undefined {
     const v = this.views.get(id);
-    return v ? (v.root.getEulerAngles().y * Math.PI) / 180 : undefined;
+    if (!v) return undefined;
+    // from its front (local +z; the root's forward is -z), not its Euler angles (which flip past ±90°)
+    const f = v.root.forward;
+    return Math.atan2(-f.x, -f.z);
   }
 
   /** #978: is the Keeper still held by a scene (in it, or turning back after)? */

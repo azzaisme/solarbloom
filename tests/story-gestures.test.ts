@@ -429,7 +429,7 @@ describe("#978: the scene runner's performer (#976's ScenePerformer)", () => {
     stop: () => calls.push(['stop']),
     end: () => calls.push(['end']),
   } as unknown as StoryActors;
-  const p = new StoryPerformer(fake, (n) => (n === 'mast' ? { x: 10.5, z: -9.5, y: 6 } : undefined));
+  const p = new StoryPerformer(fake, (n) => (n === 'mast' ? { x: 10, z: -10, y: 6 } : n === 'landmark' ? { x: 0, z: 0 } : undefined));
 
   it('every gesture and chirp the runner can name plays something', () => {
     for (const name of RUNNER_GESTURES) expect(p.cues({ gestures: [{ name }] }).length, name).toBe(1);

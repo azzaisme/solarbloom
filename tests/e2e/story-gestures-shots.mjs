@@ -37,7 +37,10 @@ let keeperPoses = [];
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('pageerror', (e) => {
+    errors.push(String(e));
+    if (errors.length <= 3) console.error(`  page error: ${e.stack ?? e}`);
+  });
   page.setDefaultTimeout(240_000);
   await startGame(page, 'http://localhost:4237', { slot: 3, query: 'gfx=deck', settings: { uiScale: 150, hints: false } });
   await page.addStyleTag({ content: 'body.photo #hud, body.photo #obj, body.photo #prompt, body.photo #toasts { visibility: hidden !important; }' });
@@ -47,6 +50,8 @@ try {
     s.weather.forceForTest('sunny', 1e9);
     (s.state.clock ??= { offset: 0 }).offset += (0.42 - s.clock.dayFraction()) * 2880;
     s.state.salvage.keepers.pylon = { step: 'settled' };
+    // #975: the maker's first page opens the Journal (and pauses the world) on the beach sand: read already
+    s.journal.read('p-park-1'); // FIRST_PAGE (src/data/journal.ts)
     s.state.areas.mastRow = { ...(s.state.areas.mastRow ?? { revealedAt: 0 }), fog: 'cleared' };
     document.body.classList.add('photo');
     window.__PYLON = { x: 8.5, z: 23.0 };
@@ -79,6 +84,8 @@ try {
       g.camera.zoomTo(zoom);
     }, { BOT, PYLON, zoom, yaw: PLAY_YAW });
     await page.waitForTimeout(1500);
+    const why = await page.evaluate(() => window.solarbloom.pause.list());
+    if (why.length) fail(`the world is paused (${why.join(', ')}): nothing would move`);
   };
   /** the game's pixels around Bloombot and Pylon, as played (no scaling) */
   const pair = () =>

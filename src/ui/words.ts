@@ -13,6 +13,28 @@
  */
 const phrase = (...words: string[]) => words.join(' ');
 
+/**
+ * #978 (owner, 7 Dec 2026): "tap" is a banned input verb only as an input instruction: next to a key, button, screen,
+ * mouse or click word, a single-letter key ("tap E"), a key placeholder ("tap {interact}"), "to continue" or
+ * "anywhere". Bloombot tapping something in the world ("Tap the broken glass") is plain words. Case matters for the
+ * single-letter key, so "Tap a cracked pane" is not read as a key (nor "A tap of a hammer", nor "I tap").
+ */
+const TAP = /\b[Tt]ap(?:s|ped|ping)?\b/.source;
+/** a key, button or screen word, a single-letter key (not "A" or "I"), or a key placeholder ({interact}) */
+const INPUT = /(?:\b(?:[Kk]eys?|[Bb]uttons?|[Ss]creens?|[Mm]ouse|[Tt]riggers?|[Cc]lick(?:s|ed|ing)?|[Tt]ouch(?:pad|screen)?|[Ss]ticks?)\b|\b[B-HJ-Z]\b(?!['’])|\{[A-Za-z]+\})/.source;
+/** the little words between a verb and its thing ("tap on the button", "tap the A button") */
+const FILLER = /(?:[\s,]+(?:the|a|an|on|your|any|or|and|with|at|of|again|[A-Z])\b)*[\s,]+/.source;
+export const TAP_INPUT = new RegExp(
+  [
+    // tap, then the input ("tap E", "tap the button", "taps on the screen", "tap {pulse}")
+    `${TAP}${FILLER}${INPUT}`,
+    // the input, then tap ("the screen, tap", "{interact} or tap", "E, tap")
+    `${INPUT}${FILLER}(?:\\w+[\\s,]+){0,1}${TAP}`,
+    // tap to go on, tap anywhere
+    `${TAP}\\s+(?:to\\s+(?:continue|skip|start|open|close|go on)|anywhere)\\b`,
+  ].join('|'),
+);
+
 /** Words (and patterns) never on screen, each with what to say instead where there is one. */
 export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] = [
   { word: 'rate', re: /\brates?\b/i },
@@ -56,7 +78,8 @@ export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] =
   { word: 'role', re: /\broles?\b/i, instead: 'job' },
   { word: phrase('in', 'range'), re: /\b(in|out of) range\b/i, instead: 'nearby' },
   { word: 'recharge', re: /\brecharg(e|es|ed|ing)\b/i, instead: 'rests for a moment' },
-  { word: 'click', re: /\b(click|clicks|clicked|clicking|tap|taps|tapped|tapping)\b/i, instead: 'press' },
+  { word: 'click', re: /\b(click|clicks|clicked|clicking)\b/i, instead: 'press' },
+  { word: 'tap', re: TAP_INPUT, instead: 'press' },
   { word: 'N s', re: /\b\d+(\.\d+)?\s?s\b/, instead: 'a few seconds' },
   { word: 'Interact', re: /\bInteract\b/, instead: '{interact}' },
   { word: phrase('as', 'usual'), re: /\bas usual\b/i },
