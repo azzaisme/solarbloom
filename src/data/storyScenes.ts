@@ -13,6 +13,31 @@ export type KeeperSceneKind = (typeof KEEPER_SCENE_KINDS)[number];
 /** A Keeper's scene id, as the scene data (#976, data/scenes) names it: `meet-pylon`, `friends-tally` and so on. */
 export const keeperScene = (keeper: string, kind: KeeperSceneKind) => `${kind}-${keeper}`;
 
+/**
+ * The reply in each Keeper's meeting: its step id in the scene data (#976, data/scenes) and its choices' ids, in the
+ * script's order. Pylon's are the scene data's own; the rest are what the scene data is to use when those scenes are
+ * written (tests/story-saves.test.ts checks every scene that exists against this).
+ */
+export const MEET_REPLIES: Record<string, { step: string; choices: string[] }> = {
+  pylon: { step: 'why', choices: ['ask', 'pat', 'listen'] },
+  tally: { step: 'price', choices: ['free', 'shake'] },
+  tide: { step: 'sea', choices: ['sit', 'point'] },
+  moss: { step: 'morning', choices: ['yawn', 'green'] },
+  sluice: { step: 'told', choices: ['nod', 'rain', 'hand'] },
+  tock: { step: 'late', choices: ['sorry', 'hurry'] },
+  gable: { step: 'edge', choices: ['peek', 'back'] },
+  fern: { step: 'hello', choices: ['wave', 'tap'] },
+  vega: { step: 'sky', choices: ['up', 'down'] },
+  atlas: { step: 'stone', choices: ['lift', 'sit'] },
+};
+
+/** A Keeper's meeting reply, as a later line refers to it: `{ scene: 'meet-pylon', line: 'why', choice: 'ask' }`. */
+export function meetReply(keeper: string, choice: string): { scene: string; line: string; choice: string } {
+  const r = MEET_REPLIES[keeper];
+  if (!r?.choices.includes(choice)) throw new Error(`no reply choice ${choice} for ${keeper}`);
+  return { scene: keeperScene(keeper, 'meet'), line: r.step, choice };
+}
+
 export type StoryPart = 'intro' | 'firstHour' | 'ring1' | 'ring2' | 'ring3' | 'bloom';
 
 export interface StoryScene {

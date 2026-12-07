@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SaveService, slotKey } from '../src/app/SaveService';
 import { createInitialState } from '../src/core/GameState';
 import { STORY_VERSION } from '../src/core/StoryMigration';
 import { KEEPER_STORIES } from '../src/data/keepers';
 import { KEEPERS } from '../src/data/oldcity';
-import { keeperScene, STORY_SCENES } from '../src/data/storyScenes';
+import { keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 
 SaveService.clock = () => 0;
@@ -132,36 +132,48 @@ describe('#977: replies are saved and change later lines, never the economy', ()
     expect(JSON.stringify({ salvage: sim.state.salvage, upgrades: sim.state.upgrades, progression: sim.state.progression, stats: sim.state.stats })).toBe(before);
   });
 
-  describe('chatter', () => {
-    const story = KEEPER_STORIES.pylon;
-    afterEach(() => delete story.replyChatter);
+  describe('chatter (owner, 7 Dec 2026: one line for every reply)', () => {
+    it('every reply choice in every Keeper\'s meeting has exactly one chatter line, pointing at that choice', () => {
+      for (const k of KEEPERS) {
+        const r = MEET_REPLIES[k.id];
+        expect(r, k.id).toBeDefined();
+        const lines = KEEPER_STORIES[k.id].replyChatter ?? [];
+        expect(lines.map((l) => l.when.choice), k.id).toEqual(r.choices);
+        for (const l of lines) expect(l.when).toEqual({ scene: keeperScene(k.id, 'meet'), line: r.step, choice: l.when.choice });
+      }
+    });
 
-    it('a friend’s chatter brings up a reply only once it was picked', () => {
-      story.replyChatter = [{ text: 'About that day you asked me why…', when: { scene: meet, line: REPLY, choice: 'ask' } }];
+    it('the lines are plain: no banned word, no dash or semicolon, and none repeats another', async () => {
+      const { bannedIn } = await import('../src/ui/words');
+      const all = KEEPERS.flatMap((k) => (KEEPER_STORIES[k.id].replyChatter ?? []).map((l) => l.text));
+      expect(all.length).toBe(Object.values(MEET_REPLIES).reduce((n, r) => n + r.choices.length, 0));
+      expect(new Set(all).size).toBe(all.length);
+      for (const t of all) {
+        expect(bannedIn(t), t).toEqual([]);
+        expect(/[\u2014\u2013;]/.test(t), t).toBe(false);
+      }
+    });
+
+    it('a friend brings up the reply Bloombot gave, after a reload, and never the ones it didn\'t', () => {
+      const story = KEEPER_STORIES.pylon;
+      const line = (c: string) => story.replyChatter!.find((l) => l.when.choice === c)!.text;
       let sim = new Sim(createInitialState(3));
       sim.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
       const said: string[] = [];
       const listen = (s: Sim) => s.bus.on('keeper.said', (e) => e.keeperId === 'pylon' && said.push(...e.lines));
       listen(sim);
-      for (let i = 0; i < story.chatter.length + 1; i++) sim.keepers.chat('pylon');
-      expect(said).not.toContain('About that day you asked me why…');
+      for (let i = 0; i < story.chatter.length * 2; i++) sim.keepers.chat('pylon');
+      // nothing picked yet (an older save, or a meeting from before replies): the usual chatter, as before
+      expect(new Set(said)).toEqual(new Set(story.chatter));
       sim.storyLog.recordReply(meet, REPLY, 'ask');
       sim = reload(sim);
       listen(sim);
       said.length = 0;
-      for (let i = 0; i < story.chatter.length + 1; i++) sim.keepers.chat('pylon');
-      expect(said).toContain('About that day you asked me why…');
-      for (const line of story.chatter) expect(said).toContain(line);
-    });
-
-    it('with no reply chatter, a friend chats exactly as before', () => {
-      const sim = new Sim(createInitialState(3));
-      sim.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
-      sim.storyLog.recordReply(meet, REPLY, 'ask');
-      const said: string[] = [];
-      sim.bus.on('keeper.said', (e) => said.push(...e.lines));
-      for (let i = 0; i < story.chatter.length; i++) sim.keepers.chat('pylon');
-      expect(said).toEqual(story.chatter);
+      for (let i = 0; i < (story.chatter.length + 1) * 2; i++) sim.keepers.chat('pylon');
+      expect(said).toContain(line('ask'));
+      expect(said).not.toContain(line('pat'));
+      expect(said).not.toContain(line('listen'));
+      for (const l of story.chatter) expect(said).toContain(l);
     });
   });
 });

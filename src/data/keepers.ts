@@ -10,6 +10,7 @@
 
 import { gameDays, gameHours, gameMinutes } from './time';
 import type { MaterialCost } from './salvage';
+import { meetReply } from './storyScenes';
 
 export type ArcBeat = 'taker' | 'turning' | 'tender' | 'friend';
 export const ARC_BEATS: ArcBeat[] = ['taker', 'turning', 'tender', 'friend'];
@@ -91,6 +92,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You cooked this? For me? I'll tell everyone. Quietly, I mean.",
     giftBack: { gears: 5 },
     chatter: ['The swallows are back on the wires. I counted eleven!', 'Wind from the sea today. Rain by evening, I think.', 'I don\'t miss the orders. I thought I would.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('pylon', 'ask'), text: "Why do swallows on a wire all face the same way? Why? You got me asking why, the day I woke up, and now I can't stop!" },
+      { when: meetReply('pylon', 'pat'), text: "Tally says I've got to stop patting everybody. So I patted the lamp post! You started it, patting my arm the day we met." },
+      { when: meetReply('pylon', 'listen'), text: "Shh, listen, like you did when I woke up! Hear that squeak? There's no cart! It's a starling copying one!" },
+    ],
   },
   tally: {
     personality: 'Fussy and exact, counts everything. Learning that some things are worth more given away.',
@@ -105,6 +112,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Home-cooked. That's worth more than I can count.",
     giftBack: { copper: 5 },
     chatter: ['A sparrow took a crumb off my counter today. I let it.', 'Three bees, two butterflies, one beetle. Business is good.', 'The ledger balances. First time in years.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('tally', 'free'), text: "Things you've done for me and wouldn't take anything for: forty-two. Forty-one. I'd counted the stalls twice." },
+      { when: meetReply('tally', 'shake'), text: "We shook on a deal, the day I woke up. You still haven't got a single thing out of it. I'll check my book again Thursday." },
+    ],
   },
   tide: {
     personality: 'Slow and calm, says very little. Learning to let the water come and go.',
@@ -119,6 +131,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Warm. Like the shallows at noon. Thank you.",
     giftBack: { glass: 5 },
     chatter: ['Low tide. Good for crabs.', 'The gulls came back. Loud. I don\'t mind.', 'Rain upriver. It will reach us.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('tide', 'sit'), text: "Your spot's still there. Beside me. ...From the first day. The sand kept the dent." },
+      { when: meetReply('tide', 'point'), text: "You pointed at the sea, when I woke. ...It's in now. Out again by supper." },
+    ],
   },
   moss: {
     personality: 'Sleepy and gentle. Learning that waiting can be a kind of work.',
@@ -133,6 +150,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Mm, still warm. I'll eat it slowly, little one.",
     giftBack: { timber: 5 },
     chatter: ['A hedgehog sleeps under the roots. Shh.', 'The tree said good morning. In its way.', 'Mm. Mushrooms after the rain.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('moss', 'yawn'), text: "You yawned at me the morning I woke, and now the hedgehog does it too. Or it always did. Mm. I had porridge. Where was I." },
+      { when: meetReply('moss', 'green'), text: "That green you showed me the first morning has got as far as the bench by the gate. I had three acorns while I watched." },
+    ],
   },
   sluice: {
     personality: 'Anxious and exact. Learning that water comes back if you let it.',
@@ -147,6 +169,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You made this yourself? Perfect. Is that right? Yes, perfect. Thank you.",
     giftBack: { copper: 5 },
     chatter: ['The frogs are back. Very loud. Very good.', 'The level\'s fine. I checked. Twice.', 'Rain tomorrow, maybe. I hope so.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('sluice', 'nod'), text: "When we met you nodded, about me doing what I was told. Was that a kind nod? Don't... no, don't answer. Seven drains today." },
+      { when: meetReply('sluice', 'rain'), text: "Do you still look up for rain? You did, the day we met. I do it every morning now. It's rained twice this week! Is that a lot?" },
+      { when: meetReply('sluice', 'hand'), text: "The sticky valve by the spillway turned first go this morning. With this hand, the one you held. It didn't shake. Hardly." },
+    ],
   },
   tock: {
     personality: 'Punctual and fussy, always in a hurry. Learning to keep time with the seasons.',
@@ -161,6 +189,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Cooked and still hot. Perfect timing!",
     giftBack: { glass: 5 },
     chatter: ['The bees are early today. Good for them.', 'Sunset at about… whenever it likes.', 'I wound the clock and forgot to look at it. Lovely.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('tock', 'sorry'), text: "Twenty past nine. You bowed to me once and said sorry for being late. Nobody's apologised to me since. Carry on." },
+      { when: meetReply('tock', 'hurry'), text: "I timed a snail across the plaza. Forty minutes. Didn't hurry it once. You're the one who asked me what the hurry was." },
+    ],
   },
   gable: {
     personality: 'Cheerful and busy, always building. Learning to leave some roofs to the birds.',
@@ -175,6 +208,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Ha! Home cooking! That's how you build a friend.",
     giftBack: { seeds: 5 },
     chatter: ['Twelve swallow nests and counting!', 'The north roofs went wild. I love them.', 'You can see the sea from every roof. Did you know?'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('gable', 'peek'), text: "You leaned right over the edge the first time you came up here, and I've had one eye on you since, and one on that gutter. Mind the edge." },
+      { when: meetReply('gable', 'back'), text: "After you stepped back from the edge that first time, I put a little rail up out of old nails and driftwood, and look, sparrows!" },
+    ],
   },
   fern: {
     personality: 'Shy and careful. Learning to open the glass and let the world in.',
@@ -189,6 +227,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You cooked? For me? It smells like the glasshouse in spring. Thank you.",
     giftBack: { seeds: 5 },
     chatter: ['The lavender\'s out. The bees are very happy about it.', 'I left a window open for the moths.', 'The seedlings are hardier now. So am I.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('fern', 'wave'), text: "Hello. Hello again. You waved at me very slowly when we met, so I wouldn't jump (I jumped a bit, inside). Wave like that any time." },
+      { when: meetReply('fern', 'tap'), text: "I kept the cracked pane, the one you knocked on when you found me. The bee uses the crack as its door (it's a very small bee)." },
+    ],
   },
   vega: {
     personality: 'Dreamy and far away. Learning to look at what is right here.',
@@ -203,6 +246,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Something warm, from right here. I'll remember this one.",
     giftBack: { copper: 5 },
     chatter: ['A comet tonight, maybe. Or a moth. Both are nice.', 'The owls are back on the hill.', 'I used to look for lights out there. Now I count the stars, and the fireflies.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('vega', 'up'), text: "Were the stars out, when we looked up together the morning you woke me? No. Was it morning? I keep thinking we saw Vega. The star." },
+      { when: meetReply('vega', 'down'), text: "You looked down at the grass when we met. There's a beetle down there with a shell like Jupiter. Browner. Is Jupiter brown?" },
+    ],
   },
   atlas: {
     personality: 'Big, proud and tired. Learning to set things down and rest.',
@@ -217,5 +265,10 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "A hot meal. I'll sit down for this one. Thank you.",
     giftBack: { sunstone: 5 },
     chatter: ['Swallows on the forty-first floor. No rent.', 'I took the stairs today. Slowly. Nice view.', 'The causeway is down there, under the bay. Waiting.'],
+    // #977: chatter about how Bloombot answered at their first meeting (owner's Q2, 7 Dec 2026)
+    replyChatter: [
+      { when: meetReply('atlas', 'lift'), text: "That block you tried to lift is still there. I've grown fond of it. Don't tell it." },
+      { when: meetReply('atlas', 'sit'), text: "Kerb's warm today. Sit. You showed me how, that first day." },
+    ],
   },
 };
