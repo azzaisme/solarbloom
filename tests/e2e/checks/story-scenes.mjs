@@ -33,8 +33,8 @@ async function wake(t) {
   await t.run(() => {
     const s = window.solarbloom.sim;
     s.charge.eat('biomass'); // still eating when the scene starts
-    s.keepers.interact('pylon');
-  });
+    return { woke: s.keepers.interact('pylon'), step: s.keepers.step('pylon'), visible: s.keepers.visible('pylon') };
+  }).then((r) => t.expect(r.woke === 'woke', `Pylon should wake (${JSON.stringify(r)})`));
   await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line' && !document.querySelector('#scene')?.hidden, null, { timeout: 15_000 }).catch(() => {});
   await t.settle(400); // past the guard that keeps the waking press from skipping a line
 }
@@ -70,9 +70,12 @@ const world = (t) =>
 /** Plays the scene to its end with `press` (one press moves on once), picking the reply with `pick`. */
 async function playThrough(t, press, pick, label) {
   const seen = [];
+  /** the world as it was at the last look while the scene still played */
+  seen.world = undefined;
   for (let i = 0; i < 40; i++) {
     const n = await now(t);
     if (!n.playing) break;
+    seen.world = await world(t);
     if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
     if (n.kind === 'reply') await pick(n);
     else await press();
@@ -110,7 +113,8 @@ export function storyScenes(o) {
         s.state.salvage.tier = 1;
         if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
         s.areas.clear('park', true);
-        s.gates.open('g-mastRow', true); // free: the hedge only gives once a third of the park is green
+        s.gates.open('g-mastRow', true); // free: the hedge's park-greening rule is not what this tests
+        if (s.areas.fog('mastRow') === 'hidden') s.areas.reveal('mastRow');
       });
       await usePad(t.page);
     },
@@ -128,6 +132,21 @@ export function storyScenes(o) {
         t.log(`camera heading ${before.yaw.toFixed(0)} → ${cam.yaw.toFixed(0)}`);
         const w0 = await world(t);
         await t.settle(1200);
+        // both of them on screen, above the box (the camera has settled by now)
+        const framed = await t.run(() => {
+          const g = window.solarbloom;
+          const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
+          const Vec3 = g.camera.entity.getPosition().constructor;
+          const at = (x, y, z) => g.camera.onScreen(new Vec3(x, y, z), 0);
+          const [bx, by, bz] = g.bot.world();
+          const kp = g.keepers.headWorld('pylon');
+          const head = at(bx, by + 0.9, bz);
+          const feet = at(bx, by, bz);
+          const k = kp && at(kp.x, kp.y, kp.z);
+          return { top, bot: head && feet ? { head: head.y, feet: feet.y } : null, pylon: k ? k.y : null };
+        });
+        t.expect(framed.bot && framed.bot.feet < framed.top, `Bloombot should stand above the box, not behind it (${JSON.stringify(framed)})`);
+        t.expect(framed.pylon !== null && framed.pylon < framed.top, `Pylon's head should be in view above the box (${JSON.stringify(framed)})`);
         await t.shot(`${o.topic}-1-first-line`);
         // the waking E press never skips; E moves on a line at a time
         await t.page.keyboard.press('KeyE'); // shows the whole line if it is still appearing
@@ -153,7 +172,7 @@ export function storyScenes(o) {
           },
           'keyboard',
         );
-        const w1 = await world(t);
+        const w1 = seen.world ?? (await world(t));
         t.expect(w1.time === w0.time, `the clock should not move during the scene (${w0.time} → ${w1.time})`);
         t.expect(w1.weather === w0.weather, 'the weather should not change during the scene');
         t.expect(w1.charge === w0.charge, `Bloombot's charge should not change during the scene (${w0.charge} → ${w1.charge})`);
@@ -173,9 +192,11 @@ export function storyScenes(o) {
           t,
           () => t.page.mouse.click(Math.round(o.viewport?.width ?? 1280) / 2, 200),
           async () => {
-            const b = await t.page.$('#scene .sc-reply[data-i="2"]');
-            await b?.hover();
-            await b?.click();
+            await t.page.hover('#scene .sc-reply[data-i="2"]');
+            await t.settle(100);
+            const f = await now(t);
+            t.expect(f.focus === 2, `the pointer over a reply should put the focus on it (${f.focus})`);
+            await t.page.click('#scene .sc-reply[data-i="2"]');
           },
           'mouse',
         );
@@ -225,8 +246,8 @@ export function storyScenes(o) {
         await t.settle(300);
         await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
         await t.settle(1500);
-        let m = await t.run(() => ({ playing: window.solarbloom.story.playing, waiting: window.solarbloom.story.runner.waitingOn }));
-        t.expect(!m.playing && m.waiting?.blocker === 'panel', `the scene should wait for the backpack (${JSON.stringify(m)})`);
+        let m = await t.run(() => ({ playing: window.solarbloom.story.playing, open: !!window.solarbloom.hud.backpack.isOpen, pending: window.solarbloom.story.memory.pending().map((p) => p.id) }));
+        t.expect(m.open && !m.playing && m.pending.includes('meet-pylon'), `the scene should wait, queued, while the backpack is open (${JSON.stringify(m)})`);
         await t.run(() => window.solarbloom.hud.toggleBackpack());
         await t.page.waitForFunction(() => window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
         m = await t.run(() => ({ playing: window.solarbloom.story.playing }));
@@ -279,8 +300,8 @@ export function storyScenes(o) {
         await ready(t);
         await wake(t);
         await t.run(() => window.solarbloom.saveNow());
-        // the same garden again (the start URL's new=1 would begin a fresh one)
-        await t.page.goto(t.page.url().replace(/[&?]new=1/, ''), { waitUntil: 'domcontentloaded' });
+        // the same garden loaded again (the page's own address without "new")
+        await t.page.goto(t.page.url().replace(/[?&]new=1/, ''), { waitUntil: 'domcontentloaded' });
         await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
         // #977: the save keeps the cut-off scene waiting, so it plays again from its first line, words and all
         await t.page.waitForFunction(() => window.solarbloom.story?.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
@@ -290,8 +311,6 @@ export function storyScenes(o) {
         await t.shot(`${o.topic}-7-after-reload`);
         await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Enter'), 'after a reload');
         const r = await t.run(() => ({
-          cine: window.solarbloom.cinematic,
-          following: window.solarbloom.bot.following,
           pylon: window.solarbloom.sim.keepers.step('pylon'),
           played: window.solarbloom.story.memory.hasPlayed('meet-pylon'),
           waiting: window.solarbloom.story.memory.pending().length,
@@ -303,7 +322,8 @@ export function storyScenes(o) {
           const s = window.solarbloom.sim;
           s.state.salvage.tier = 1;
           if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
-          s.gates.open('g-mastRow', true); // free: the hedge only gives once a third of the park is green
+          s.gates.open('g-mastRow', true); // free: the hedge's park-greening rule is not what this tests
+        if (s.areas.fog('mastRow') === 'hidden') s.areas.reveal('mastRow');
         });
       },
     },

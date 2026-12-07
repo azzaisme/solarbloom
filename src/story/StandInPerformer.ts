@@ -39,7 +39,7 @@ const GESTURE_ACT: Partial<Record<GestureName, ActId>> = {
 };
 
 const EYES: Record<NonNullable<Act['eyes']>, BotFace> = { happy: 'happy', sleepy: 'tired', worried: 'sad' };
-const CHIRP_FACE: Record<string, BotFace> = { hello: 'happy', question: 'surprised', trill: 'happy', coo: 'content', warble: 'sad', sleepy: 'tired' };
+const CHIRP_FACE: Record<string, BotFace> = { hello: 'happy', question: 'surprised', trill: 'happy', coo: 'content', warble: 'sad', sleepy: 'tired', determined: 'content', gasp: 'surprised', puff: 'tired' };
 
 export class StandInPerformer {
   constructor(private host: StandInHost) {}

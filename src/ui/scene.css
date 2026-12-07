@@ -24,6 +24,8 @@
 #scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; }
 #scene .sc-rest { visibility: hidden; }
 #scene .sc-box.past .sc-text, #scene .sc-box.past .sc-name { opacity: .55; }
+/* at a reply the line above it has been read: only the name stays, so the box stays low and the speakers in view */
+#scene .sc-box.asking .sc-text, #scene .sc-box.asking .sc-name { display: none; }
 #scene .sc-replies { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px; }
 #scene .sc-replies[hidden] { display: none; }
 #scene .sc-reply {

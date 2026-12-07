@@ -38,9 +38,15 @@ export type ChirpName =
   /** a wobble down: unsure, sorry, a bit scared */
   | 'warble'
   /** one slow low note, eyes half shut */
-  | 'sleepy';
+  | 'sleepy'
+  /** a short firm beep: ready, set on it (#978) */
+  | 'determined'
+  /** a gasp of a beep (scene 33) */
+  | 'gasp'
+  /** puffs, out of breath (scene 49) */
+  | 'puff';
 
-export const CHIRPS: readonly ChirpName[] = ['hello', 'question', 'trill', 'coo', 'warble', 'sleepy'];
+export const CHIRPS: readonly ChirpName[] = ['hello', 'question', 'trill', 'coo', 'warble', 'sleepy', 'determined', 'gasp', 'puff'];
 
 /**
  * Gestures (script, "Bloombot's gestures"), plus the few a Keeper needs. #978 owns how each one looks; a gesture
@@ -69,9 +75,22 @@ export type GestureName =
   /** stands very still (listening) */
   | 'still'
   /** turns on the spot to face `at` (or all the way round with no `at`) */
-  | 'turn';
+  | 'turn'
+  // #978's further gestures, for the script's other scenes
+  | 'offerHand'
+  | 'crouch'
+  | 'holdUp'
+  | 'heave'
+  | 'tap'
+  | 'peek'
+  | 'pushAway'
+  | 'takeHands'
+  | 'freeze'
+  /** looks down at itself (its own hands, the top of its head) */
+  | 'lookSelf'
+  | 'droop';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop'];
 
 /** Bloombot's eyes: curved up when happy, drooping when sleepy (the battery mood still wins when low). */
 export type Eyes = 'happy' | 'sleepy' | 'worried';
