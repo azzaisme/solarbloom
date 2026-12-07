@@ -448,6 +448,10 @@ describe("#978: the scene runner's performer (#976's ScenePerformer)", () => {
     expect(p.cues({ gestures: [{ name: 'look', at: { x: 3, z: 4 } }] })[0].at).toEqual({ x: 3.5, z: 4.5 });
     expect(p.cues({ gestures: [{ name: 'look', at: { spot: 'nowhere' } }] })[0].at).toBe('speaker');
     expect(p.cues({ eyes: 'sleepy' })).toEqual([{ face: 'tired' }]);
+    // the scene's Keeper's landmark: Pylon's is the Signal Mast
+    p.begin({ frame: { actors: ['bloombot', 'pylon'] } });
+    expect(p.cues({ gestures: [{ name: 'point', at: { spot: 'landmark' } }] })[0].at).toEqual({ x: 18.5, z: -25.5, y: 3 });
+    p.end();
     expect(p.cues({})).toEqual([]);
   });
 

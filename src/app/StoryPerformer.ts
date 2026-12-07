@@ -1,4 +1,5 @@
 import type { StoryActors } from './StoryActors';
+import { keeperById, regionById } from '../core/OldCityLayout';
 import { CHIRPS, GESTURES, KEEPER_POSES, type ChirpId, type Cue, type GestureFace, type GestureId, type KeeperPoseId, type LookTarget } from '../data/storyGestures';
 
 /**
@@ -29,7 +30,12 @@ const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };
 const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point' };
 const EYES: Record<NonNullable<PerformerAct['eyes']>, GestureFace> = { happy: 'happy', sleepy: 'tired', worried: 'sad' };
 
+/** how high up a landmark is looked at (metres above Bloombot's feet): its top half, a mast or a tower */
+const LANDMARK_LOOK_UP = 3;
+
 export class StoryPerformer {
+  /** the Keepers in the scene now (the first one's region gives { spot: 'landmark' }) */
+  private keepers: string[] = [];
   /**
    * `spot` finds a named spot in the scene's place (the mast's top, the steps), as the runner knows them; a spot it
    * can't place is looked at as the speaker.
@@ -41,6 +47,7 @@ export class StoryPerformer {
 
   begin(scene: PerformerScene) {
     const keepers = scene.frame.actors.filter((a) => a !== 'bloombot');
+    this.keepers = keepers;
     if (keepers.length) this.actors.begin(keepers);
   }
 
@@ -72,6 +79,7 @@ export class StoryPerformer {
   }
 
   end() {
+    this.keepers = [];
     this.actors.end();
   }
 
@@ -96,9 +104,17 @@ export class StoryPerformer {
     return out;
   }
 
+  /** `landmark`: the scene's Keeper's region landmark (the Signal Mast for Pylon), up its height */
+  private landmark(name: string): { x: number; z: number; y: number } | undefined {
+    if (name !== 'landmark') return undefined;
+    const k = this.keepers.map((id) => keeperById(id)).find(Boolean);
+    const l = k ? regionById(k.region)?.landmark : undefined;
+    return l ? { x: l.x + 0.5, z: l.z + 0.5, y: LANDMARK_LOOK_UP } : undefined;
+  }
+
   private target(at: PerformerLookAt): LookTarget {
     if (typeof at === 'string') return at === 'bloombot' ? 'bloombot' : { keeper: at };
-    if ('spot' in at) return this.spot(at.spot) ?? 'speaker';
+    if ('spot' in at) return this.spot(at.spot) ?? this.landmark(at.spot) ?? 'speaker';
     // a ground cell: its middle
     return { x: at.x + 0.5, z: at.z + 0.5 };
   }
