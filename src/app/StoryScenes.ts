@@ -164,6 +164,15 @@ export class StoryScenes {
     }
   }
 
+  /**
+   * A named spot in the scene playing now, in ground cells (#978's performer looks and points at it): `landmark` is
+   * the scene's Keeper's landmark. Undefined for a spot with no place yet, or with no scene playing.
+   */
+  spot(name: string): ShotPoint | undefined {
+    const s = this.runner.scene;
+    return s ? this.where({ spot: name }, s) : undefined;
+  }
+
   // ───────── the camera ─────────
 
   /** A scene's actor or spot, in ground cells. */
