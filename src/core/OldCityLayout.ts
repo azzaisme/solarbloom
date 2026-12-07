@@ -1,5 +1,5 @@
 import { chunkPiles, chunkRuins, isMainlandCell, mainlandPileById, mainlandShore, onCauseway, type RuinDef } from './Mainland';
-import { COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
+import { ARRIVAL_PAGES, COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
 import { MOVE_LAND, STASHES, VAULTS, type MoveLandDef, type StashDef, type VaultDef } from '../data/moveSpots';
 import { WORKS, type WorksDef } from '../data/works';
 
@@ -37,7 +37,7 @@ function build() {
     put(p.x, p.z, { kind: 'pile', pile: p });
     piles.set(p.id, p);
   }
-  for (const pg of PARK_SET.pages) put(pg.x, pg.z, { kind: 'page', id: pg.id });
+  for (const pg of ARRIVAL_PAGES) put(pg.x, pg.z, { kind: 'page', id: pg.id }); // #975: the first at the jetty
   const sh = PARK_SET.shed;
   for (let dz = 0; dz < sh.size; dz++) for (let dx = 0; dx < sh.size; dx++) put(sh.x + dx, sh.z + dz, { kind: 'shed' });
   for (const r of REGIONS) {

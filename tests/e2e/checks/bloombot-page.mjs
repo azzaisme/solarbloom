@@ -452,6 +452,7 @@ async function wakeTide(t) {
     const ideas = (window.solarbloom.sim.state.progression.ideas ??= []);
     if (!ideas.includes('bloombotPage')) ideas.push('bloombotPage');
     const g = window.solarbloom;
+    g.sim.journal.read('p-park-1'); // #975: his first page already read, so the Journal doesn't open on the beach
     g.bot.teleport('g', 10.5, 17.5);
     g.sim.keepers.pulse('tide');
     g.sim.inventory.add('scrap', 5);

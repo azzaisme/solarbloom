@@ -2,7 +2,7 @@
 //
 // He is never seen. He built bloombot last, to give back what the old city took and to bring the island back for
 // its wildlife. The pages are told in stages, and each stage is only reachable once bloombot gets that far:
-//   arrival      the park: his first note ("Start with the park")
+//   arrival      the jetty, where the boat lands bloombot: his first note ("Start with the park", #975); then the park
 //   ring 1       how the old city ran, and what it took from the land
 //   ring 2       how the fog came, and how everyone faded away
 //   ring 3       his plan for the Great Bloom, and what he never finished
@@ -23,14 +23,22 @@ export interface JournalPage {
 /** The page bloombot is given when the Great Bloom happens (E23.9.3). */
 export const LAST_PAGE = 'p-bloom';
 
-/** Every page, in book order. The posts that hold them are placed in data/oldcity (the park and each region). */
+/**
+ * #975: his first note, written to be read on waking. Its post stands at the foot of the jetty (data/oldcity
+ * LANDING.page), and bloombot is handed the page as it steps off the jetty onto the sand, so it is always read on the
+ * beach before the walk up to the park. The id keeps its old name (it used to stand in the park) so saves keep it.
+ */
+export const FIRST_PAGE = 'p-park-1';
+
+/** Every page, in book order. The posts that hold them are placed in data/oldcity (the jetty, the park and each region). */
 export const JOURNAL: JournalPage[] = [
-  // ── Arrival: the park ──
+  // ── Arrival: the jetty, then the park ──
   {
-    id: 'p-park-1',
+    id: FIRST_PAGE,
     stage: 'arrival',
     title: 'Start with the park',
-    text: 'Good morning, little one. If you are reading this, you woke up, and the boat found the jetty. Start with the park. The ground there still remembers how to grow. Wake one patch and the next will follow.',
+    // the wording agreed with the story script (docs/story/script.md, "The first page, at the jetty", #973)
+    text: 'Good morning, little one. If you are reading this, you woke up, and the boat found the jetty. The park is at the top of the beach, up the stone steps. Start there. The ground still remembers how to grow, and the old fountain in the middle will show you what it needs. Its pipes are broken, so bring anything you can dig out of the rubble. Wake one patch and the next will follow.',
   },
   {
     id: 'p-park-2',

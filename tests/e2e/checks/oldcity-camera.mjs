@@ -267,6 +267,7 @@ export default {
 async function swing(t) {
   await t.run(() => {
     const g = window.solarbloom;
+    g.sim.journal.read('p-park-1'); // #975: his first page already read, so the Journal doesn't stop the run
     g.bot.teleport('g', 8.5, 34.5);
     g.bot.pose.facing = Math.PI;
     g.camTurn(90, 0);

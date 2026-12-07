@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
 import { createInitialState, OLD_CITY_GEN } from '../src/core/GameState';
 import type { ItemId, MaterialId } from '../src/core/types';
-import { HOUSE, KEEPERS, PAGES, PARK_SET, REGIONS, BLUEPRINTS, KEEPSAKES } from '../src/data/oldcity';
+import { ARRIVAL_PAGES, HOUSE, KEEPERS, PAGES, REGIONS, BLUEPRINTS, KEEPSAKES } from '../src/data/oldcity';
 import { MATERIALS, TIERS, type MaterialCost } from '../src/data/salvage';
 import { MACHINE_RECIPES } from '../src/data/crafting';
 import { ITEM_DEFS } from '../src/data/items';
@@ -69,7 +69,7 @@ describe('E21.0: the data', () => {
       expect(r.patch.w * r.patch.d).toBeGreaterThan(0);
     }
     expect(Object.keys(PAGES)).toHaveLength(23);
-    for (const p of PARK_SET.pages) expect(PAGES[p.id]).toBeDefined();
+    for (const p of ARRIVAL_PAGES) expect(PAGES[p.id]).toBeDefined();
     expect(BLUEPRINTS.map((b) => b.region)).toEqual(REGIONS.map((r) => r.id));
     expect(KEEPSAKES.map((b) => b.region)).toEqual(REGIONS.map((r) => r.id));
   });

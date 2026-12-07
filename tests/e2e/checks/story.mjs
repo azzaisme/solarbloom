@@ -13,14 +13,16 @@ export default {
   about: "The maker's story: his journal pages, the Keepers who become friends, and the Great Bloom.",
   areas: ['story', 'oldcity'],
   checks: {
+    // #975: his first page stands on its post at the foot of the jetty, and is handed over as bloombot steps off the
+    // jetty (topic first-page): read already here, so its post offers it again
     'facing his first page, the prompt says Read the page': async (t) => {
-      await stand(t, 4.5, 14.4, Math.PI); // his first note waits at the top of the beach steps
+      await standAtFirstPage(t);
       const p = await promptSays(t, /Read the page/);
       t.expect(/Read the page/.test(p), `facing the post, the prompt should say "Read the page" (${p})`);
       await t.shot('journal-1-post');
     },
     'Interact on his first page opens the Journal at it': async (t) => {
-      await stand(t, 4.5, 14.4, Math.PI);
+      await standAtFirstPage(t);
       await promptSays(t, /Read the page/);
       await t.page.keyboard.press('KeyE');
       await t.page.waitForFunction(() => /Start with the park/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
@@ -232,6 +234,13 @@ async function stand(t, x, z, facing) {
   }, [x, z, facing]);
   await t.page.waitForFunction(() => document.querySelector('#loading')?.classList.contains('gone'), null, { timeout: 30_000 });
   await frames(t, 10);
+}
+
+/** Bloombot on the sand just north of his first page's post (6, 44), facing it, the page already read. */
+async function standAtFirstPage(t) {
+  await t.run(() => window.solarbloom.sim.journal.read('p-park-1'));
+  await closeBackpack(t);
+  await stand(t, 6.5, 43.4, 0);
 }
 
 /** Waits `n` drawn frames. */
