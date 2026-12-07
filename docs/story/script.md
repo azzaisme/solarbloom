@@ -6,6 +6,8 @@ The whole story in the order a player meets it: the intro, the first hour, each 
 
 **The maker's voice, at a glance:** 29 lines to record (V01–V29): six of intro narration and the 23 journal pages, each read aloud when found. About 950 words, roughly 7½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
 
+**Recording notes (for #984):** the maker's ElevenLabs voice ID is `0lp4RIz96WD1RUtvEu3Q`. Nothing is recorded until the owner approves the script.
+
 ## How to read a scene
 
 Each scene gives its **trigger** (what makes it play), **in frame** (who and what the camera shows), then the lines in order. Keepers speak in words. Bloombot never does: its part is in italics, as a sound and a gesture.
