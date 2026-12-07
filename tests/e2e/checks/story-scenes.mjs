@@ -153,6 +153,68 @@ async function checkFraming(t, label) {
   t.expect(botTall >= 0.28 * band, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(band)}px)`);
 }
 
+/**
+ * #978: how Pylon stands. `off` is how far (radians) Pylon's drawn facing is from Bloombot during a scene, or from
+ * the sim's own facing after it; `held`/`drawn` are the sim's scene hold and the scene look on its body.
+ */
+const pylonFacing = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const bot = g.bot.visuals.root.getPosition();
+    const k = g.sim.keepers.pose('pylon');
+    const f = g.keepers.facingOf('pylon');
+    const gap = (a) => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f)));
+    return {
+      toBot: gap(Math.atan2(bot.x - k.x, bot.z - k.z)),
+      toOwn: gap(k.facing),
+      held: g.sim.keepers.inSceneNow('pylon'),
+      drawn: g.keepers.inScene('pylon'),
+    };
+  });
+
+/** #978: during the scene Pylon is held and faces Bloombot. */
+async function pylonFacesBot(t, label) {
+  const p = await pylonFacing(t);
+  t.expect(p.held && p.drawn, `${label}: Pylon should be held in the scene (${JSON.stringify(p)})`);
+  t.expect(p.toBot < 0.2, `${label}: Pylon should face Bloombot while they talk (${p.toBot.toFixed(2)} rad off)`);
+}
+
+/** #978: after the scene Pylon is let go and faces where the sim has it again (it turns back over about a second). */
+async function pylonLetGo(t, label) {
+  await t.page
+    .waitForFunction(
+      () => {
+        const g = window.solarbloom;
+        const f = g.keepers.facingOf('pylon');
+        const s = g.sim.keepers.pose('pylon').facing;
+        return !g.keepers.inScene('pylon') && Math.abs(Math.atan2(Math.sin(s - f), Math.cos(s - f))) < 0.05;
+      },
+      null,
+      { timeout: 6_000 },
+    )
+    .catch(() => {});
+  const p = await pylonFacing(t);
+  t.expect(!p.held && !p.drawn, `${label}: Pylon should be let go after the scene (${JSON.stringify(p)})`);
+  t.expect(p.toOwn < 0.05, `${label}: Pylon should turn back to what it was doing (${p.toOwn.toFixed(2)} rad off its own facing)`);
+}
+
+/** #978: records the gestures Bloombot plays from now on (`window.__gestures`). */
+const recordGestures = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    window.__gestures = [];
+    clearInterval(window.__gesturesTimer);
+    window.__gesturesTimer = setInterval(() => {
+      const id = g.bot.visuals.gesturing;
+      if (id && window.__gestures.at(-1) !== id) window.__gestures.push(id);
+    }, 30);
+  });
+const gesturesSeen = (t) =>
+  t.run(() => {
+    clearInterval(window.__gesturesTimer);
+    return window.__gestures ?? [];
+  });
+
 /** The toasts on screen now (their words). */
 const toastsShown = (t) =>
   t.run(() =>
@@ -251,6 +313,7 @@ export function storyScenes(o) {
         const w0 = await world(t);
         await t.settle(1200);
         await checkFraming(t, `${o.viewport?.width ?? 1280}×${o.viewport?.height ?? 720}`);
+        await pylonFacesBot(t, 'first line');
         await t.shot(`${o.topic}-1-first-line`);
         // the waking E press never skips; E moves on a line at a time
         await t.page.keyboard.press('KeyE'); // shows the whole line if it is still appearing
@@ -272,10 +335,16 @@ export function storyScenes(o) {
             await t.settle(150);
             const f = await now(t);
             t.expect(f.focus === 1, `the arrow key should move to the second reply (${f.focus})`);
+            await pylonFacesBot(t, 'the reply');
+            await recordGestures(t);
             await t.page.keyboard.press('Enter');
           },
           'keyboard',
         );
+        // #978: the picked reply (the pat) is acted out, Bloombot reaching to pat Pylon
+        const acted = await gesturesSeen(t);
+        t.log(`the pat reply played: ${acted.join(' → ') || 'nothing'}`);
+        t.expect(acted.includes('pat'), `Bloombot should act out the pat it picked (${acted.join(' → ') || 'no gesture'})`);
         const w1 = seen.world ?? (await world(t));
         t.expect(w1.time === w0.time, `the clock should not move during the scene (${w0.time} → ${w1.time})`);
         t.expect(w1.weather === w0.weather, 'the weather should not change during the scene');
@@ -286,6 +355,7 @@ export function storyScenes(o) {
         t.expect(m.played && m.reply === 'pat', `the scene should count as played with the pat remembered (${JSON.stringify(m)})`);
         await releaseGoal(t);
         await backToPlay(t, 'keyboard');
+        await pylonLetGo(t, 'keyboard');
         const bubble = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
         t.expect(/charger/.test(bubble), `Pylon's knack should follow the scene in a bubble (${bubble})`);
         await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts > *')].some((e) => e.style.opacity !== '0' && /Mast Row is open/.test(e.textContent ?? '')), null, { timeout: 20_000 }).catch(() => {});

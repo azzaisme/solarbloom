@@ -15,6 +15,9 @@ import { ACT_EASE, ACTS, type ActEffect, type ActId } from '../data/botActs';
 import { actPose, applyActPose, boneOf, emptyPose, turnBone } from './BotActs';
 import { BotProp } from './BotProps';
 import { moodColour, moodFor, type BotMood } from '../data/botMood';
+import { GESTURES, type GestureFace, type GestureId } from '../data/storyGestures';
+import type { PropId } from '../data/botProps';
+import { GesturePlayer, gestureActPose } from './Gestures';
 
 /**
  * Bloombot (#234, G.10 + G.1): the player character, and the game's first skinned model. The GLB comes from
@@ -653,7 +656,7 @@ export class BloombotVisuals {
     this.leanNow += (look.lean - this.leanNow) * Math.min(1, dt * TURN_LOOK.leanEase);
     this.moveIn.reduced = this.reducedMotion;
     // no idle moments over an act, a one-shot clip or a seat
-    if (this.act || this.action || this.pose) this.moveIn.still = 0;
+    if (this.act || this.action || this.pose || this.gest) this.moveIn.still = 0;
     const mv = this.moves.update(dt, this.moveIn);
     if (this.runLayer) this.runLayer.weight = !this.pose && !this.action && this.loop === 'walk' ? mv.run : 0;
     if (this.pose) return;
@@ -1195,6 +1198,104 @@ export class BloombotVisuals {
     }
   }
 
+  // ───────────────────────── #978: story gestures ─────────────────────────
+
+  /** #978: the story gesture playing now (storyGestures GESTURES), drawn over the clip after the body */
+  private gest?: GesturePlayer;
+  /** #978: what it holds in its right hand while it gestures (the page held to its chest) */
+  private gestProp?: BotProp;
+  /** #978: sat down by a gesture (it gets up when the gesture is let go) */
+  private gestSat = false;
+  private gestPose = emptyPose();
+  /** #978: where the head turns while a gesture aims (degrees: yaw + toward its left, pitch + down; StoryActors) */
+  readonly gestureAim = { yaw: 0, pitch: 0 };
+
+  /**
+   * #978: plays a story gesture. `speed` under 1 is slower; `hold` keeps its pose until `endGesture` (a held gesture
+   * always does); `seat` sits on a seat that high rather than the ground; `prop` is held in its right hand. It flows
+   * on from the gesture before it, ends any act, and shows its face for as long as it runs. Returns how long it runs
+   * before it eases out by itself (seconds; a held one: how long until it is in its pose).
+   */
+  gesture(id: GestureId, o: { speed?: number; hold?: boolean; seat?: number; prop?: PropId; face?: GestureFace } = {}): number {
+    const d = GESTURES[id];
+    if (this.act && this.act.ending === undefined) this.act.ending = this.act.t;
+    const from = this.gest?.pose;
+    if (this.gest?.def.sit && !d.sit) this.standUp();
+    this.gest = new GesturePlayer(id, false, o.speed ?? 1, !!o.hold, from);
+    if (d.sit && !this.pose) {
+      this.setPose(o.seat ? 'sit' : 'meditate', o.seat ?? 0);
+      // sitting with the Keeper, eyes open (meditating closes them)
+      this.clearFace();
+      this.gestSat = true;
+    }
+    const want = o.prop;
+    if (this.gestProp?.id !== want) {
+      this.gestProp?.destroy();
+      this.gestProp = want && this.model ? new BotProp(want, this.root) : undefined;
+      this.gestProp?.grow(0);
+    }
+    const len = this.gest.length;
+    const face = o.face ?? d.face;
+    if (face) this.setFace(face, this.gest.held ? 0 : len + 0.2);
+    return len;
+  }
+
+  /** #978: lets go of the gesture (a held one): it eases back to the clip, and stands up if it sat. */
+  endGesture() {
+    const g = this.gest;
+    if (!g) return;
+    g.release();
+    if (this.gestSat) this.standUp();
+    if (g.held && (g.def.face || this.expr)) this.clearFace();
+  }
+
+  /** #978: the story gesture being drawn now (tests), and whether it is held in its pose. */
+  get gesturing(): GestureId | undefined {
+    return this.gest?.id as GestureId | undefined;
+  }
+
+  /** #978: the gesture's channels as last drawn (tests and review shots). */
+  get gestureChannels(): Readonly<Record<string, number>> | undefined {
+    return this.gest?.pose;
+  }
+
+  private standUp() {
+    if (!this.gestSat) return;
+    this.gestSat = false;
+    if (this.pose) this.setPose(undefined);
+  }
+
+  /** #978: runs the gesture and draws it over the body (after drawBody): knees sink the model, a hop lifts it. */
+  private runGesture(dt: number) {
+    const g = this.gest;
+    if (!g) return;
+    const ch = g.update(dt, this.reducedMotion);
+    if (g.done) {
+      this.gest = undefined;
+      this.gestProp?.destroy();
+      this.gestProp = undefined;
+      if (!this.pose && !this.act) this.holder?.setLocalPosition(0, 0, 0);
+      return;
+    }
+    if (!this.model || this.act) return;
+    const seated = !!this.pose;
+    const p = gestureActPose(ch, this.gestureAim.yaw, this.gestureAim.pitch, g.def.aim === 'point', seated, this.gestPose);
+    const before = seated ? 0 : this.feetHeight();
+    applyActPose(this.model, this.root, p, 1);
+    if (!seated && this.holder) {
+      const sink = p.knee ? this.feetHeight() - before : 0;
+      const at = this.holder.getLocalPosition();
+      // (its front is local +z: a step back is -z)
+      this.holder.setLocalPosition(at.x, at.y - sink + (ch.lift ?? 0), at.z - (ch.back ?? 0));
+    }
+    if (this.gestProp) {
+      const fore = this.model.findByName('RightForeArm');
+      const hand = this.model.findByName('RightHand');
+      if (fore && hand) this.gestProp.place(fore.getPosition(), hand.getPosition(), this.root.up);
+      this.gestProp.grow(Math.min(1, g.t / 0.25) * (g.ending === undefined ? 1 : Math.max(0, 1 - (g.t - g.ending) / 0.3)));
+    }
+  }
+
   /** #628: how far the act sank the model last frame (bending the knees lifts the feet; this puts them back down). */
   lastSink = 0;
 
@@ -1231,6 +1332,7 @@ export class BloombotVisuals {
     }
     this.runAct(dt);
     this.drawBody(dt);
+    this.runGesture(dt);
     this.placeGrowth();
     if (this.pose) this.posed();
     // Faces: an expression times out back to the battery mood face; now and then a blink.
