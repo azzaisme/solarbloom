@@ -116,6 +116,8 @@ export interface GameEvents {
   /** `then`: a second bubble once the first has been read (#625: a Keeper's knack and first request, after it wakes) */
   'keeper.said': { keeperId: string; lines: string[]; then?: string[] };
   'keeper.step': { keeperId: string; step: import('../core/types').KeeperStep };
+  /** #976: a Keeper woke from five of `gift` (after its wake lines; `knack`: what it teaches Bloombot, if anything) */
+  'keeper.woke': { keeperId: string; gift: import('../core/types').MaterialId; knack?: string };
   /** #977: a story scene played for the first time (gameplay/StoryLog); a reply was picked in one */
   'story.played': { sceneId: string };
   'story.replied': { sceneId: string; lineId: string; choiceId: string };

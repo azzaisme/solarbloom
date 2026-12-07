@@ -1,0 +1,520 @@
+// #976: the conversation scene system: the runner, the gate, the scene camera's shot, and the scene data.
+import { describe, expect, it } from 'vitest';
+import { hedgeReady } from './helpers';
+import { createInitialState, GROUND } from '../src/core/GameState';
+import { KEEPERS } from '../src/data/oldcity';
+import { MEET_PYLON, SCENES } from '../src/data/scenes';
+import { Sim } from '../src/gameplay/Sim';
+import { textCps } from '../src/app/StoryScenes';
+import { GATE_ORDER, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, sceneBlocker, TEXT_SPEEDS, type SceneBlocker, type SceneGateState, type SceneRunnerHost } from '../src/story/SceneRunner';
+import { nearestTurn, sceneShot, SHOT } from '../src/story/SceneCamera';
+import { CHIRPS, GESTURES, giftWords, type Act, type ActorId, type SceneDef } from '../src/story/SceneTypes';
+import { ACTION } from '../src/app/Bindings';
+
+/** A small scene with every kind of step (and a later scene that calls back to its reply). */
+const MEET: SceneDef = {
+  id: 'meet-test',
+  num: 't1',
+  title: 'Meeting a test Keeper',
+  trigger: { on: 'keeper.woke', keeper: 'pylon' },
+  frame: { actors: ['bloombot', 'pylon'] },
+  steps: [
+    { kind: 'say', id: 'hi', speaker: 'pylon', text: 'Five {gift}! Hello.' },
+    { kind: 'act', id: 'shrug', actor: 'bloombot', act: { gestures: [{ name: 'shrug' }] } },
+    {
+      kind: 'reply',
+      id: 'why',
+      choices: [
+        { id: 'ask', label: 'Ask why', act: { chirp: 'question' }, answer: [{ kind: 'say', id: 'a1', speaker: 'pylon', text: 'Why? Huh.' }], later: { scene: 'later-test', speaker: 'pylon', text: 'You asked me why.' } },
+        { id: 'pat', label: 'Pat', act: { gestures: [{ name: 'pat' }] }, answer: [{ kind: 'say', id: 'a2', speaker: 'pylon', text: 'Thanks!' }], later: { scene: 'later-test', speaker: 'pylon', text: 'You patted my arm.' } },
+      ],
+    },
+    { kind: 'say', id: 'bye', speaker: 'pylon', text: 'Press {interact}!' },
+  ],
+};
+const LATER: SceneDef = {
+  id: 'later-test',
+  num: 't2',
+  title: 'Later',
+  trigger: { on: 'keeper.patch', keeper: 'pylon' },
+  frame: { actors: ['bloombot', 'pylon'] },
+  steps: [
+    { kind: 'say', id: 'green', speaker: 'pylon', text: 'All green!' },
+    { kind: 'callback', id: 'cb', from: { scene: 'meet-test', reply: 'why' } },
+    { kind: 'say', id: 'end', speaker: 'pylon', text: 'Bye.' },
+  ],
+};
+
+interface Rig {
+  runner: SceneRunner;
+  memory: MemorySceneMemory;
+  gate: Partial<SceneGateState>;
+  log: string[];
+  acted: { actor: ActorId; act: Act }[];
+  opts: { cps: number; rm: boolean };
+}
+
+function rig(memory = new MemorySceneMemory(), scenes: SceneDef[] = [MEET, LATER]): Rig {
+  const gate: Partial<SceneGateState> = {};
+  const log: string[] = [];
+  const acted: { actor: ActorId; act: Act }[] = [];
+  const opts = { cps: 0, rm: true };
+  const quiet = new QuietPerformer();
+  const host: SceneRunnerHost = {
+    memory,
+    performer: {
+      perform: (a, act) => {
+        acted.push({ actor: a, act });
+        return quiet.perform(a, act);
+      },
+      stop: () => log.push('stop'),
+    },
+    fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? (k === 'interact' ? 'E' : m)),
+    textSpeed: () => opts.cps,
+    reducedMotion: () => opts.rm,
+    blocker: () => sceneBlocker(gate),
+    onStart: (s) => log.push(`start ${s.id}`),
+    onEnd: (s, how) => log.push(`end ${s.id} ${how}`),
+  };
+  return { runner: new SceneRunner(scenes, host), memory, gate, log, acted, opts };
+}
+
+/** Past the start guard, so presses count. */
+function settle(r: SceneRunner) {
+  r.update(SCENE_TIMING.startGuard + 0.01);
+}
+
+/** Text on screen now ('' for none). */
+function line(r: SceneRunner): string {
+  const v = r.view;
+  return v.kind === 'line' ? v.text : v.kind === 'reply' ? `?${v.choices.map((c) => c.label).join('|')}` : v.kind === 'act' ? `(${v.actor})` : '';
+}
+
+describe('#976 the scene runner', () => {
+  it('a trigger queues the scene; it plays one line at a time with the {gift} and keys filled in, then ends played', () => {
+    const t = rig();
+    expect(t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' }, { gift: 'pieces of Scrap' })).toEqual(['meet-test']);
+    expect(t.runner.trigger({ on: 'keeper.woke', keeper: 'tally' })).toEqual([]);
+    expect(t.runner.playing).toBe(false);
+    t.runner.update(0.016);
+    expect(t.runner.playing).toBe(true);
+    expect(line(t.runner)).toBe('Five pieces of Scrap! Hello.');
+    settle(t.runner);
+    t.runner.advance();
+    expect(line(t.runner)).toBe('(bloombot)'); // Bloombot's beat: no words
+    t.runner.update(5); // an act moves on by itself once it has played
+    expect(line(t.runner)).toBe('?Ask why|Pat');
+    t.runner.advance(); // A / Interact picks the one in focus
+    expect(t.acted.at(-1)?.act.chirp).toBe('question'); // Bloombot acts the pick out
+    t.runner.advance(); // past the act
+    expect(line(t.runner)).toBe('Why? Huh.');
+    t.runner.advance();
+    expect(line(t.runner)).toBe('Press E!');
+    t.runner.advance();
+    expect(t.runner.playing).toBe(false);
+    expect(t.log).toEqual(['start meet-test', 'end meet-test done']);
+    expect(t.memory.hasPlayed('meet-test')).toBe(true);
+    expect(t.memory.pending()).toEqual([]);
+    expect(t.memory.reply('meet-test', 'why')).toBe('ask');
+    // played: the same trigger never queues it again
+    expect(t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' })).toEqual([]);
+  });
+
+  it('words appear at the text speed; a press shows the whole line, the next press moves on', () => {
+    const t = rig();
+    t.opts.cps = TEXT_SPEEDS.normal;
+    t.runner.queue('meet-test', { gift: 'Seeds' });
+    t.runner.update(0);
+    settle(t.runner);
+    let v = t.runner.view;
+    expect(v.kind === 'line' && v.shown).toBe(Math.floor((SCENE_TIMING.startGuard + 0.01) * 50));
+    expect(v.kind === 'line' && v.done).toBe(false);
+    t.runner.advance();
+    v = t.runner.view;
+    expect(v.kind === 'line' && v.done).toBe(true);
+    expect(line(t.runner)).toBe('Five Seeds! Hello.');
+    t.runner.advance();
+    expect(line(t.runner)).toBe('(bloombot)');
+  });
+
+  it('text speed setting: slow, normal, fast, all at once', () => {
+    expect(textCps({ textSpeed: 'slow' } as never)).toBe(25);
+    expect(textCps({} as never)).toBe(50);
+    expect(textCps({ textSpeed: 'fast' } as never)).toBe(100);
+    expect(textCps({ textSpeed: 'instant' } as never)).toBe(0);
+    const t = rig();
+    t.opts.cps = 0;
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    const v = t.runner.view;
+    expect(v.kind === 'line' && v.done).toBe(true);
+  });
+
+  it('the press that set the scene off never skips its first line', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    expect(t.runner.advance()).toBe(true);
+    expect(line(t.runner)).toContain('Hello');
+  });
+
+  it('with motion, the camera frames the speakers first (a press cuts it short); reduced motion cuts straight in', () => {
+    const t = rig();
+    t.opts.rm = false;
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    expect(t.runner.view.kind).toBe('framing');
+    t.runner.update(SCENE_TIMING.frameSeconds + 0.01);
+    expect(line(t.runner)).toContain('Hello');
+    const u = rig();
+    u.opts.rm = true;
+    u.runner.queue('meet-test');
+    u.runner.update(0);
+    expect(line(u.runner)).toContain('Hello');
+  });
+
+  it('replies: the focus moves and wraps, a number or a click picks, and the pick is remembered at once', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance();
+    expect(t.runner.focus(1)).toBe(true);
+    let v = t.runner.view;
+    expect(v.kind === 'reply' && v.focus).toBe(1);
+    t.runner.focus(1);
+    v = t.runner.view;
+    expect(v.kind === 'reply' && v.focus).toBe(0);
+    t.runner.focusOn(1);
+    t.runner.choose(1);
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+    t.runner.advance();
+    expect(line(t.runner)).toBe('Thanks!');
+  });
+
+  it("a later scene plays the reply's later line, or nothing when no reply was picked", () => {
+    const t = rig();
+    t.memory.recordReply('meet-test', 'why', 'pat');
+    t.runner.queue('later-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    expect(line(t.runner)).toBe('You patted my arm.');
+    const u = rig();
+    u.runner.queue('later-test');
+    u.runner.update(0);
+    settle(u.runner);
+    u.runner.advance();
+    expect(line(u.runner)).toBe('Bye.');
+  });
+
+  it('skip: ends at once, counts as played, nothing picked, nothing more said, and the camera and HUD go back', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance(); // at the reply
+    expect(t.runner.skip()).toBe(true);
+    expect(t.runner.playing).toBe(false);
+    expect(t.runner.view.kind).toBe('none');
+    expect(t.log).toEqual(['start meet-test', 'stop', 'end meet-test skipped']);
+    expect(t.memory.hasPlayed('meet-test')).toBe(true);
+    expect(t.memory.pending()).toEqual([]);
+    expect(t.memory.reply('meet-test', 'why')).toBeUndefined();
+    expect(t.runner.skip()).toBe(false);
+    // and a later scene's callback then says nothing
+    t.runner.queue('later-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    expect(line(t.runner)).toBe('Bye.');
+  });
+
+  it('skip on the very first line, and on the last line, both end cleanly', () => {
+    for (const steps of [0, 4]) {
+      const t = rig();
+      t.runner.queue('meet-test');
+      t.runner.update(0);
+      settle(t.runner);
+      for (let i = 0; i < steps; i++) t.runner.advance();
+      t.runner.skip();
+      expect(t.runner.playing).toBe(false);
+      expect(t.log.at(-1)).toBe('end meet-test skipped');
+      expect(t.memory.hasPlayed('meet-test')).toBe(true);
+    }
+  });
+
+  it('quit mid-scene: it stops (camera and HUD back) and stays queued; nothing counts as played', () => {
+    const t = rig();
+    t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' }, { gift: 'Seeds' });
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.abort();
+    expect(t.runner.playing).toBe(false);
+    expect(t.log.at(-1)).toBe('end meet-test aborted');
+    expect(t.memory.hasPlayed('meet-test')).toBe(false);
+    expect(t.memory.pending()).toEqual([{ id: 'meet-test', vars: { gift: 'Seeds' } }]);
+  });
+
+  it('reload mid-scene: the saved memory brings it back, and it plays again from its first line with the same words', () => {
+    const t = rig();
+    t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' }, { gift: 'panes of Glass' });
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance();
+    t.runner.choose(0); // a reply picked before the reload is kept
+    const saved = JSON.stringify(t.memory.snapshot()); // the page goes; only the save is left
+    const back = new MemorySceneMemory();
+    back.restore(JSON.parse(saved));
+    const u = rig(back);
+    expect(u.runner.playing).toBe(false);
+    u.gate.loading = true; // the loading screen: it waits
+    u.runner.update(0);
+    expect(u.runner.playing).toBe(false);
+    u.gate.loading = false;
+    u.runner.update(0);
+    expect(line(u.runner)).toBe('Five panes of Glass! Hello.');
+    expect(back.reply('meet-test', 'why')).toBe('ask');
+  });
+
+  it('reload after a scene ended: it never plays again', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    t.runner.skip();
+    const back = new MemorySceneMemory();
+    back.restore(JSON.parse(JSON.stringify(t.memory.snapshot())));
+    const u = rig(back);
+    u.runner.update(0);
+    expect(u.runner.playing).toBe(false);
+    expect(u.runner.queue('meet-test')).toBe(false);
+  });
+
+  it('a save from before scenes (no memory) and an unknown queued scene are both harmless', () => {
+    const m = new MemorySceneMemory();
+    m.restore(undefined);
+    m.queue('gone-in-this-build', {});
+    const t = rig(m);
+    t.runner.update(0);
+    expect(t.runner.playing).toBe(false);
+    expect(m.pending()).toEqual([]);
+  });
+
+  it('journal replay: the reply picked the first time plays by itself, no choices shown', () => {
+    const t = rig();
+    t.memory.markPlayed('meet-test');
+    t.memory.recordReply('meet-test', 'why', 'pat');
+    expect(t.runner.replay('meet-test')).toBe(true);
+    settle(t.runner);
+    t.runner.advance(); // past the first line
+    expect(line(t.runner)).toBe('(bloombot)'); // the shrug
+    t.runner.advance();
+    expect(t.runner.view.kind).toBe('act'); // straight into acting out the old pick: no choices
+    expect(t.acted.at(-1)?.act.gestures?.[0].name).toBe('pat');
+    t.runner.advance();
+    expect(line(t.runner)).toBe('Thanks!');
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+  });
+
+  it('journal replay from anywhere: plays with the speakers far away, but never over anything else', () => {
+    const t = rig();
+    t.memory.markPlayed('meet-test');
+    t.gate.far = true;
+    expect(t.runner.replay('meet-test')).toBe(false);
+    t.gate.panel = true;
+    expect(t.runner.replay('meet-test', {}, { anywhere: true })).toBe(false);
+    t.gate.panel = false;
+    expect(t.runner.replay('meet-test', {}, { anywhere: true })).toBe(true);
+    expect(line(t.runner)).toContain('Hello');
+  });
+
+  it('journal replay of a scene skipped before its reply: the choices show and nothing is kept', () => {
+    const t = rig();
+    t.memory.markPlayed('meet-test');
+    expect(t.runner.replay('meet-test')).toBe(true);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance();
+    t.runner.choose(1);
+    t.runner.skip();
+    expect(t.memory.reply('meet-test', 'why')).toBeUndefined();
+    expect(t.memory.pending()).toEqual([]);
+  });
+
+  it('two scenes triggered together play one after the other, oldest first', () => {
+    const t = rig();
+    t.runner.queue('later-test');
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    expect(t.runner.scene?.id).toBe('later-test');
+    t.runner.skip();
+    t.runner.update(0);
+    expect(t.runner.scene?.id).toBe('meet-test');
+  });
+});
+
+describe('#976 never in the middle of something: a waiting scene waits, then plays', () => {
+  const CASES: [SceneBlocker, string][] = [
+    ['loading', 'the loading screen'],
+    ['paused', 'the menu (any pause)'],
+    ['panel', 'a panel open'],
+    ['modal', 'a confirm box'],
+    ['building', 'building'],
+    ['photo', 'photo mode'],
+    ['resting', 'resting on a bench'],
+    ['cinematic', 'another cinematic'],
+    ['holding', 'a held dig or prune'],
+    ['map', 'the map'],
+    ['page', 'a journal page'],
+    ['talking', "a Keeper's bubble"],
+    ['indoors', 'inside the house'],
+    ['far', 'its speakers far away'],
+  ];
+  it('every gate case is covered here', () => {
+    expect(CASES.map((c) => c[0]).sort()).toEqual([...GATE_ORDER].sort());
+  });
+  for (const [k, what] of CASES)
+    it(`${what}: waits, and starts once it is over`, () => {
+      const t = rig();
+      t.gate[k] = true;
+      t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' });
+      for (let i = 0; i < 30; i++) t.runner.update(0.1);
+      expect(t.runner.playing).toBe(false);
+      expect(t.runner.waitingOn).toEqual({ id: 'meet-test', blocker: k });
+      expect(t.memory.pending().map((p) => p.id)).toEqual(['meet-test']);
+      t.gate[k] = false;
+      t.runner.update(0.1);
+      expect(t.runner.playing).toBe(true);
+    });
+  it('the gate reports the most important thing first', () => {
+    expect(sceneBlocker({})).toBeUndefined();
+    expect(sceneBlocker({ far: true, building: true, paused: true })).toBe('paused');
+  });
+});
+
+describe('#976 the scene camera', () => {
+  const hfovHalf = (aspect: number) => Math.atan(Math.tan((SHOT.fov * Math.PI) / 360) * aspect);
+  /** angle (radians) of a point off the camera's line of sight, seen from the camera */
+  function off(shot: ReturnType<typeof sceneShot>, p: { x: number; z: number }) {
+    const yr = (shot.yaw * Math.PI) / 180;
+    const cx = shot.x + Math.sin(yr) * shot.boom;
+    const cz = shot.z + Math.cos(yr) * shot.boom;
+    const fx = shot.x - cx;
+    const fz = shot.z - cz;
+    const px = p.x - cx;
+    const pz = p.z - cz;
+    return Math.abs(Math.atan2(fx * pz - fz * px, fx * px + fz * pz));
+  }
+  it('both speakers are in frame, side by side, at 16:9 and 16:10 (the Steam Deck)', () => {
+    for (const aspect of [16 / 9, 16 / 10, 4 / 3]) {
+      for (const [bot, keeper] of [
+        [{ x: 10, z: -2 }, { x: 10.5, z: -3.5 }],
+        [{ x: 0, z: 0 }, { x: 4, z: 0 }],
+        [{ x: 3, z: 3 }, { x: 3, z: 3 }],
+      ]) {
+        const s = sceneShot([bot, keeper], { heading: 45, aspect });
+        expect(off(s, bot)).toBeLessThan(hfovHalf(aspect));
+        expect(off(s, keeper)).toBeLessThan(hfovHalf(aspect));
+      }
+    }
+  });
+  it('a landmark ends up behind the speakers, and the camera sits on Bloombot side', () => {
+    const bot = { x: 10, z: -2 };
+    const keeper = { x: 12, z: -2 };
+    const look = { x: 11, z: -20 }; // far north
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9 });
+    const yr = (s.yaw * Math.PI) / 180;
+    const cz = s.z + Math.cos(yr) * s.boom;
+    const cx = s.x + Math.sin(yr) * s.boom;
+    expect(cz).toBeGreaterThan(s.z); // camera south, looking north toward the mast
+    expect(Math.hypot(cx - bot.x, cz - bot.z)).toBeLessThan(Math.hypot(cx - keeper.x, cz - keeper.z));
+  });
+  it('turns the short way round', () => {
+    expect(nearestTurn(710, 0)).toBe(720);
+    expect(nearestTurn(-170, 170)).toBe(-190);
+    const s = sceneShot([{ x: 0, z: 0 }, { x: 2, z: 0 }], { heading: 1080, aspect: 1.6 });
+    expect(Math.abs(s.yaw - 1080)).toBeLessThanOrEqual(180);
+  });
+  it('keeps to the camera zoom range', () => {
+    const s = sceneShot([{ x: 0, z: 0 }, { x: 30, z: 0 }], { heading: 0, aspect: 1.6, minZoom: 2, maxZoom: 4.3 });
+    expect(s.zoom).toBeGreaterThanOrEqual(2);
+    expect(s.zoom).toBeLessThanOrEqual(4.3);
+  });
+});
+
+describe('#976 the scene data', () => {
+  const keepers = new Set(KEEPERS.map((k) => k.id));
+  const known = new Set([...Object.keys(ACTION), 'gift']);
+  it('every scene is well formed: ids, speakers, replies, gestures, chirps, words to fill in', () => {
+    const ids = new Set<string>();
+    for (const s of SCENES) {
+      expect(ids.has(s.id), s.id).toBe(false);
+      ids.add(s.id);
+      const steps = new Set<string>();
+      const acts: Act[] = [];
+      const texts: string[] = [];
+      for (const a of s.frame.actors) expect(a === 'bloombot' || keepers.has(a), a).toBe(true);
+      for (const st of s.steps) {
+        expect(steps.has(st.id), `${s.id}/${st.id}`).toBe(false);
+        steps.add(st.id);
+        if (st.kind === 'say') {
+          expect(st.speaker === 'maker' || keepers.has(st.speaker)).toBe(true);
+          texts.push(st.text);
+          if (st.act) acts.push(st.act);
+        }
+        if (st.kind === 'act') acts.push(st.act);
+        if (st.kind === 'reply') {
+          expect(st.choices.length).toBeGreaterThanOrEqual(2);
+          expect(st.choices.length).toBeLessThanOrEqual(3);
+          for (const c of st.choices) {
+            acts.push(c.act);
+            texts.push(c.label, ...c.answer.map((a) => a.text));
+            if (c.later) texts.push(c.later.text);
+            expect(c.later, `${s.id}: every reply has a later line`).toBeDefined();
+          }
+        }
+      }
+      for (const a of acts) {
+        if (a.chirp) expect(CHIRPS).toContain(a.chirp);
+        for (const g of a.gestures ?? []) expect(GESTURES).toContain(g.name);
+      }
+      for (const t of texts) for (const m of t.matchAll(/\{(\w+)\}/g)) expect(known.has(m[1]), `${s.id}: {${m[1]}}`).toBe(true);
+    }
+  });
+  it("Meeting Pylon is the script's scene 7, word for word (spot checks), with its three replies", () => {
+    expect(MEET_PYLON.num).toBe('7');
+    const say = MEET_PYLON.steps.filter((s) => s.kind === 'say');
+    expect(say[0].kind === 'say' && say[0].text).toMatch(/^Signal! Signal! Five \{gift\}, for me\?/);
+    const reply = MEET_PYLON.steps.find((s) => s.kind === 'reply');
+    expect(reply?.kind === 'reply' && reply.choices.map((c) => c.label)).toEqual(['Ask why', "Pat Pylon's arm", 'Listen to the street']);
+  });
+  it('{gift} reads as the counted plural', () => {
+    expect(giftWords('scrap')).toBe('pieces of Scrap');
+    expect(giftWords('biomass')).toBe('bunches of Greens');
+    expect(giftWords('apple', 'Apple')).toBe('Apple');
+  });
+});
+
+describe('#976 a Keeper waking sets its meeting scene off', () => {
+  it('Pylon woken with Scrap: keeper.woke names the gift, and the meeting scene queues with "pieces of Scrap"', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.state.salvage!.tier = 1;
+    sim.state.salvage!.abilities.push('prune');
+    hedgeReady(sim);
+    sim.areas.clear('park', true);
+    sim.gates.open('g-mastRow');
+    sim.bot = { roofId: GROUND, x: 10.5, z: -2.5 };
+    const t = rig(new MemorySceneMemory(), [...SCENES]);
+    sim.bus.on('keeper.woke', (e) => t.runner.trigger({ on: 'keeper.woke', keeper: e.keeperId }, { gift: giftWords(e.gift) }));
+    sim.keepers.pulse('pylon');
+    sim.inventory.add('scrap', 7);
+    expect(sim.keepers.interact('pylon')).toBe('woke');
+    expect(t.memory.pending()).toEqual([{ id: 'meet-pylon', vars: { gift: 'pieces of Scrap' } }]);
+    t.runner.update(0);
+    expect(line(t.runner)).toMatch(/^Signal! Signal! Five pieces of Scrap, for me\?/);
+  });
+});

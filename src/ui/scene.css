@@ -1,0 +1,52 @@
+/* ───────── Story #976: a conversation scene ───────── */
+/* Inside #hud, so it grows with the UI scale. Viewport units are divided by --ui-zoom (the HUD is CSS-zoomed). */
+
+/* the rest of the HUD steps back while a scene plays (toasts stay, moved up out of the way) */
+#hud.scene-on > *:not(#scene):not(#toasts):not(#cine) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
+#hud.scene-on #toasts { bottom: auto; top: calc(9vh / var(--ui-zoom, 1) + 14px); }
+
+#scene { position: absolute; inset: 0; z-index: 30; pointer-events: auto; cursor: pointer; }
+#scene[hidden] { display: none; }
+#scene .sc-bar { position: absolute; left: 0; right: 0; height: calc(9vh / var(--ui-zoom, 1)); background: var(--ink); transition: transform .45s ease-out; pointer-events: none; }
+#scene .sc-bar.t { top: 0; transform: translateY(-100%); }
+#scene .sc-bar.b { bottom: 0; transform: translateY(100%); }
+#scene.in .sc-bar { transform: none; }
+
+#scene .sc-box {
+  position: absolute; left: 50%; bottom: calc(9vh / var(--ui-zoom, 1) + 18px + var(--safe-b, 0px)); transform: translateX(-50%);
+  width: min(760px, calc(100vw / var(--ui-zoom, 1) - 40px)); box-sizing: border-box;
+  padding: 16px 22px 12px; border-radius: var(--r); background: var(--paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+  color: var(--ink); font: 700 20px/1.42 var(--font-ui); transition: opacity .25s;
+}
+#scene .sc-box.empty { opacity: 0; pointer-events: none; }
+#scene .sc-name { font: 900 18px var(--font-ui); color: var(--leaf-ink, #2c6e2a); letter-spacing: .01em; }
+#scene .sc-name i { font-weight: 700; font-style: italic; color: var(--ink-2); }
+#scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; }
+#scene .sc-rest { visibility: hidden; }
+#scene .sc-box.past .sc-text, #scene .sc-box.past .sc-name { opacity: .55; }
+#scene .sc-replies { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px; }
+#scene .sc-replies[hidden] { display: none; }
+#scene .sc-reply {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px 6px 8px; text-align: left;
+  border-radius: 14px; border: 2px solid var(--line-2, #d8cfb8); background: var(--key-bg, #fff); color: var(--ink);
+  font: 800 19px var(--font-ui); cursor: pointer;
+}
+#scene .sc-reply.focus { border-color: var(--leaf-ink, #2c6e2a); background: var(--leaf-soft); box-shadow: var(--focus-ring); }
+#scene .sc-n { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--paper-3); font: 900 16px var(--font-ui); color: var(--ink-2); }
+#scene .sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+#scene .sc-next { display: inline-flex; align-items: center; gap: 8px; font: 800 16px var(--font-ui); color: var(--ink-2); }
+#scene .sc-skip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-left: auto; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line, #e2d9c3); background: var(--paper); color: var(--ink); font: 800 16px var(--font-ui); cursor: pointer;
+}
+#scene .sc-next svg.glyph, #scene .sc-skip svg.glyph { width: 30px; height: 22px; }
+#scene .icon { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
+
+/* reduced motion: no sliding or fading, everything cuts */
+#scene.calm .sc-bar, #scene.calm .sc-box, #hud.scene-calm > * { transition: none !important; }
+
+/* a narrow or short screen (the Steam Deck at 150%): a little tighter */
+@media (max-height: 620px) {
+  #scene .sc-box { padding: 10px 16px 8px; font-size: 18px; }
+  #scene .sc-reply { min-height: 42px; font-size: 17px; }
+}

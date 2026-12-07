@@ -1,0 +1,149 @@
+/**
+ * Story #976: the conversation box. Lives inside the HUD root, so its text follows the UI scale. Shows the line
+ * being said with the speaker's name, the replies to pick from, and what moves on and what skips (as the player's
+ * own keys or buttons). A click anywhere moves on; a reply is clicked; Skip is a button. The rest of the HUD steps
+ * back while it is up (`#hud.scene-on`, scene.css).
+ */
+import './scene.css';
+import type { SceneView } from '../story/SceneRunner';
+import type { Speaker } from '../story/SceneTypes';
+import { esc } from './HudPart';
+import { iconize } from './Icons';
+
+export interface SceneBoxHost {
+  /** the speaker's name as the player knows it */
+  name(speaker: Speaker): string;
+  /** a control's key or button, as HTML (the glyph set in use) */
+  glyph(a: 'interact' | 'cancel'): string;
+  advance(): void;
+  choose(i: number): void;
+  focusOn(i: number): void;
+  skip(): void;
+}
+
+export class SceneBox {
+  readonly el: HTMLElement;
+  private box: HTMLElement;
+  private nameEl: HTMLElement;
+  private textEl: HTMLElement;
+  private repliesEl: HTMLElement;
+  private nextEl: HTMLElement;
+  private skipEl: HTMLButtonElement;
+  private key = '';
+  private replyKey = '';
+  private on = false;
+
+  constructor(
+    private root: HTMLElement,
+    private host: SceneBoxHost,
+  ) {
+    const el = document.createElement('div');
+    el.id = 'scene';
+    el.hidden = true;
+    el.innerHTML =
+      '<div class="sc-bar t"></div><div class="sc-bar b"></div>' +
+      '<div class="sc-box" role="dialog" aria-label="Conversation">' +
+      '<div class="sc-name"></div><p class="sc-text" aria-live="polite"></p>' +
+      '<div class="sc-replies" role="listbox" aria-label="Your reply"></div>' +
+      '<div class="sc-foot"><span class="sc-next"></span><button type="button" class="sc-skip"></button></div>' +
+      '</div>';
+    root.appendChild(el);
+    this.el = el;
+    this.box = el.querySelector('.sc-box')!;
+    this.nameEl = el.querySelector('.sc-name')!;
+    this.textEl = el.querySelector('.sc-text')!;
+    this.repliesEl = el.querySelector('.sc-replies')!;
+    this.nextEl = el.querySelector('.sc-next')!;
+    this.skipEl = el.querySelector('.sc-skip')!;
+    // a click anywhere on the scene moves on (not on a reply or Skip: they have their own)
+    el.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.sc-skip, .sc-reply')) return;
+      this.host.advance();
+    });
+    this.skipEl.addEventListener('click', () => this.host.skip());
+    this.repliesEl.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.sc-reply');
+      if (b) this.host.choose(Number(b.dataset.i));
+    });
+    this.repliesEl.addEventListener('pointermove', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.sc-reply');
+      if (b) this.host.focusOn(Number(b.dataset.i));
+    });
+    // the scene layer keeps its clicks (the world under it never sees them)
+    for (const t of ['pointerdown', 'mousedown', 'contextmenu', 'wheel'] as const) el.addEventListener(t, (e) => e.stopPropagation());
+  }
+
+  get shown(): boolean {
+    return this.on;
+  }
+
+  /** The scene starts or ends: bars in, the HUD steps back (or the other way). */
+  show(on: boolean, reducedMotion: boolean) {
+    if (on === this.on) return;
+    this.on = on;
+    this.el.classList.toggle('calm', reducedMotion);
+    this.root.classList.toggle('scene-on', on);
+    this.root.classList.toggle('scene-calm', on && reducedMotion);
+    this.key = this.replyKey = '';
+    if (on) {
+      this.el.hidden = false;
+      this.el.classList.remove('in');
+      this.box.classList.add('empty');
+      void this.el.offsetWidth; // so the bars slide in
+      this.el.classList.add('in');
+    } else {
+      this.el.classList.remove('in');
+      const done = () => {
+        if (!this.on) this.el.hidden = true;
+      };
+      if (reducedMotion) done();
+      else setTimeout(done, 400);
+    }
+  }
+
+  /** Per frame: draws what the runner shows (only what changed). */
+  render(v: SceneView) {
+    if (!this.on) return;
+    if (v.kind === 'none' || v.kind === 'framing') {
+      this.box.classList.add('empty');
+      return;
+    }
+    this.box.classList.remove('empty');
+    this.skipEl.innerHTML = iconize(`${this.host.glyph('cancel')} Skip`);
+    if (v.kind === 'line') {
+      this.box.classList.remove('past', 'asking');
+      const key = `${v.speaker}|${v.text}|${v.shown}`;
+      if (key !== this.key) {
+        this.key = key;
+        this.nameEl.innerHTML = `${esc(this.host.name(v.speaker))}${v.manner ? ` <i>(${esc(v.manner)})</i>` : ''}`;
+        // the whole line is laid out from the start (the rest kept invisible), so the box never jumps as it appears
+        this.textEl.innerHTML = `${esc(v.text.slice(0, v.shown))}<span class="sc-rest" aria-hidden="true">${esc(v.text.slice(v.shown))}</span>`;
+        this.textEl.setAttribute('aria-label', v.text);
+      }
+      this.nextEl.innerHTML = v.done ? iconize(`${this.host.glyph('interact')} Next`) : '';
+      this.repliesEl.hidden = true;
+      return;
+    }
+    if (v.kind === 'act') {
+      // Bloombot has no words: the last line stays, dimmed, while it acts
+      this.box.classList.add('past');
+      this.box.classList.remove('asking');
+      this.nextEl.innerHTML = '';
+      this.repliesEl.hidden = true;
+      return;
+    }
+    // a reply: the last line stays above the choices
+    this.box.classList.remove('past');
+    this.box.classList.add('asking');
+    this.nextEl.innerHTML = iconize(`${this.host.glyph('interact')} Choose`);
+    const rk = `${v.choices.map((c) => c.label).join('|')}#${v.focus}`;
+    if (rk !== this.replyKey) {
+      this.replyKey = rk;
+      this.repliesEl.innerHTML = v.choices
+        .map((c, i) => `<button type="button" class="sc-reply${i === v.focus ? ' focus' : ''}" role="option" aria-selected="${i === v.focus}" data-i="${i}"><span class="sc-n">${i + 1}</span>${esc(c.label)}</button>`)
+        .join('');
+    }
+    this.repliesEl.hidden = false;
+  }
+}

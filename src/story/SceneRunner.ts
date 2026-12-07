@@ -1,0 +1,483 @@
+/**
+ * Story epic #971, #976: plays conversation scenes (data in `src/data/scenes.ts`, shapes in `SceneTypes`).
+ *
+ * Pure: no DOM, no engine. The game feeds it time (`update`), the player's presses (`advance`, `focus`, `choose`,
+ * `skip`) and a gate that says whether a scene may start now. The scene UI reads `view` each frame.
+ *
+ * - A trigger queues a scene in the memory (so a quit or reload before it ends plays it again).
+ * - It starts only when the gate allows: never in the middle of building, a panel, photo mode, resting, a held
+ *   dig, the menu, another cinematic, and never with its speakers far from Bloombot. Until then it waits.
+ * - Lines come one at a time, the words appearing at the player's text speed. A press shows the whole line, the
+ *   next press moves on. Bloombot's beats have no words: they last as long as the gesture, or until a press.
+ * - A reply waits for a pick. The pick is remembered at once, Bloombot acts it out, the Keeper answers.
+ * - Skip ends it at once: marked as played, nothing more said. A scene cut off any other way (`abort`: the game
+ *   leaving, a reload) stays queued and plays again from its start.
+ */
+import type { Act, ActorId, ReplyChoice, ReplyStep, SayStep, SceneDef, SceneMemory, ScenePerformer, SceneStep, SceneTrigger, SceneVars, Speaker } from './SceneTypes';
+
+// ───────────────────────── the gate ─────────────────────────
+
+/**
+ * What the game is in the middle of, as the gate sees it. Each one keeps a waiting scene from starting (the order
+ * is the order they are reported in, most important first).
+ */
+export interface SceneGateState {
+  /** the loading screen is still up */
+  loading: boolean;
+  /** the menu is open, the page is hidden, the pad was lost (any pause) */
+  paused: boolean;
+  /** a full-screen panel, the backpack, Settings, a Keeper's or the fountain's panel */
+  panel: boolean;
+  /** a confirm box or any other modal */
+  modal: boolean;
+  /** build mode */
+  building: boolean;
+  /** photo mode, or the picture just taken */
+  photo: boolean;
+  /** sitting on a bench, a charger or by the fire */
+  resting: boolean;
+  /** another cinematic (the fountain waking, a vista) */
+  cinematic: boolean;
+  /** a held dig, prune or pry, or Bloombot busy putting something together */
+  holding: boolean;
+  /** the map (the overview) */
+  map: boolean;
+  /** a journal page is open on screen */
+  page: boolean;
+  /** a Keeper's speech bubble is still up */
+  talking: boolean;
+  /** Bloombot is inside the house */
+  indoors: boolean;
+  /** the scene's speakers are not all close to Bloombot (or not in the world) */
+  far: boolean;
+}
+
+export type SceneBlocker = keyof SceneGateState;
+
+export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'talking', 'indoors', 'far'];
+
+/** The first thing keeping a scene from starting now, or undefined when it may start. */
+export function sceneBlocker(s: Partial<SceneGateState>): SceneBlocker | undefined {
+  return GATE_ORDER.find((k) => !!s[k]);
+}
+
+/** How close (tiles) every Keeper in a scene's frame has to be to Bloombot for it to start. */
+export const SCENE_NEAR_TILES = 6;
+
+// ───────────────────────── the memory (#977 swaps in the saved one) ─────────────────────────
+
+export interface SceneMemorySnapshot {
+  played: string[];
+  replies: Record<string, string>;
+  pending: { id: string; vars: SceneVars }[];
+}
+
+/** An in-memory `SceneMemory` (#977 replaces it with one kept in the save). `snapshot`/`restore` round-trip it. */
+export class MemorySceneMemory implements SceneMemory {
+  private played = new Set<string>();
+  private replies = new Map<string, string>();
+  private waiting: { id: string; vars: SceneVars }[] = [];
+
+  hasPlayed(id: string): boolean {
+    return this.played.has(id);
+  }
+  markPlayed(id: string) {
+    this.played.add(id);
+  }
+  recordReply(sceneId: string, replyId: string, choiceId: string) {
+    this.replies.set(`${sceneId}/${replyId}`, choiceId);
+  }
+  reply(sceneId: string, replyId: string): string | undefined {
+    return this.replies.get(`${sceneId}/${replyId}`);
+  }
+  queue(id: string, vars: SceneVars) {
+    if (!this.waiting.some((p) => p.id === id)) this.waiting.push({ id, vars: { ...vars } });
+  }
+  pending() {
+    return this.waiting.map((p) => ({ id: p.id, vars: { ...p.vars } }));
+  }
+  dequeue(id: string) {
+    this.waiting = this.waiting.filter((p) => p.id !== id);
+  }
+  snapshot(): SceneMemorySnapshot {
+    return { played: [...this.played], replies: Object.fromEntries(this.replies), pending: this.pending() };
+  }
+  restore(s: Partial<SceneMemorySnapshot> | undefined) {
+    this.played = new Set(s?.played ?? []);
+    this.replies = new Map(Object.entries(s?.replies ?? {}));
+    this.waiting = (s?.pending ?? []).map((p) => ({ id: p.id, vars: { ...p.vars } }));
+  }
+}
+
+/** A performer that does nothing but give each beat a readable length (#978 replaces it). */
+export class QuietPerformer implements ScenePerformer {
+  perform(_actor: ActorId, act: Act): number {
+    return actSeconds(act);
+  }
+}
+
+/** How long a beat of acting lasts when nothing better is known: a little for each chirp and gesture. */
+export function actSeconds(act: Act): number {
+  const n = (act.chirp ? Math.max(1, act.times ?? 1) : 0) + (act.gestures?.length ?? 0);
+  return Math.min(3, Math.max(SCENE_TIMING.actMin, 0.6 * n));
+}
+
+// ───────────────────────── timing ─────────────────────────
+
+/** Text speed setting (characters a second); 0 shows a whole line at once. */
+export const TEXT_SPEEDS = { slow: 25, normal: 50, fast: 100, instant: 0 } as const;
+export type TextSpeed = keyof typeof TEXT_SPEEDS;
+
+export const SCENE_TIMING = {
+  /** a press within this long of a scene starting is ignored (the press that woke the Keeper never skips a line) */
+  startGuard: 0.3,
+  /** the shortest a beat of acting lasts */
+  actMin: 0.5,
+  /** the longest the camera takes to frame the speakers before the first line (a cut with reduced motion) */
+  frameSeconds: 0.8,
+};
+
+// ───────────────────────── the runner ─────────────────────────
+
+/** What the scene UI shows now. */
+export type SceneView =
+  | { kind: 'none' }
+  /** the camera is moving in; nothing to read yet */
+  | { kind: 'framing' }
+  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; shown: number; done: boolean }
+  /** Bloombot (or a Keeper) acting: no words */
+  | { kind: 'act'; actor: ActorId }
+  | { kind: 'reply'; choices: { id: string; label: string }[]; focus: number };
+
+export type SceneEnd = 'done' | 'skipped' | 'aborted';
+
+export interface SceneRunnerHost {
+  memory: SceneMemory;
+  performer: ScenePerformer;
+  /** fills in the player's keys (`{interact}`) and the scene's words (`{gift}`) */
+  fill(text: string, vars: SceneVars): string;
+  /** characters a second (0: a whole line at once) */
+  textSpeed(): number;
+  /** reduced motion: the camera cuts, no framing wait */
+  reducedMotion(): boolean;
+  /** the first thing keeping this scene from starting now (undefined: it may start) */
+  blocker(scene: SceneDef): SceneBlocker | undefined;
+  /** the scene starts: frame the camera, step the HUD back, hold the world */
+  onStart?(scene: SceneDef): void;
+  /** it ends, however it ends: the camera, the HUD and the world go back */
+  onEnd?(scene: SceneDef, how: SceneEnd, vars: SceneVars): void;
+}
+
+type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act } | { kind: 'reply'; step: ReplyStep };
+
+interface Playing {
+  scene: SceneDef;
+  vars: SceneVars;
+  /** a journal replay: nothing is remembered */
+  replay: boolean;
+  /** next step index in scene.steps */
+  next: number;
+  /** beats waiting before the next step (a reply's act and answer) */
+  queue: Beat[];
+  beat?: Beat;
+  /** the current line's filled-in text */
+  text: string;
+  /** seconds into the current beat */
+  t: number;
+  /** how long the current act lasts */
+  dur: number;
+  /** seconds since the scene started */
+  age: number;
+  framing: number;
+  focus: number;
+  /** the current line was asked for whole (a press while it was still appearing) */
+  revealed?: boolean;
+}
+
+export class SceneRunner {
+  private scenes = new Map<string, SceneDef>();
+  private now?: Playing;
+  /** the scene the gate is holding back, and why (for tests and the debug view) */
+  waitingOn?: { id: string; blocker: SceneBlocker };
+
+  constructor(
+    scenes: readonly SceneDef[],
+    private host: SceneRunnerHost,
+  ) {
+    for (const s of scenes) this.scenes.set(s.id, s);
+  }
+
+  get playing(): boolean {
+    return !!this.now;
+  }
+  get scene(): SceneDef | undefined {
+    return this.now?.scene;
+  }
+  def(id: string): SceneDef | undefined {
+    return this.scenes.get(id);
+  }
+  all(): SceneDef[] {
+    return [...this.scenes.values()];
+  }
+
+  /** Scenes a game event triggers (that haven't played). */
+  matching(ev: SceneTrigger): SceneDef[] {
+    return this.all().filter((s) => sameTrigger(s.trigger, ev) && !this.host.memory.hasPlayed(s.id));
+  }
+
+  /** A game event happened: queue the scenes it triggers. Returns the ids queued. */
+  trigger(ev: SceneTrigger, vars: SceneVars = {}): string[] {
+    const hit = this.matching(ev);
+    for (const s of hit) this.host.memory.queue(s.id, vars);
+    return hit.map((s) => s.id);
+  }
+
+  /** Queues one scene by id (a `manual` trigger, or a test). False when it is unknown or already played. */
+  queue(id: string, vars: SceneVars = {}): boolean {
+    if (!this.scenes.has(id) || this.host.memory.hasPlayed(id)) return false;
+    this.host.memory.queue(id, vars);
+    return true;
+  }
+
+  /**
+   * #977's journal replay: plays a scene again now, whatever has played (the gate still has to allow it). Nothing
+   * is remembered: no played mark, no reply. A reply picked the first time plays by itself (no choices shown, the
+   * owner's call); one never picked (the scene was skipped) shows its choices, and the pick is not kept.
+   * `anywhere`: plays even with its speakers far from Bloombot (the journal's Watch again).
+   */
+  replay(id: string, vars: SceneVars = {}, o: { anywhere?: boolean } = {}): boolean {
+    const s = this.scenes.get(id);
+    if (!s || this.now) return false;
+    const b = this.host.blocker(s);
+    // `anywhere` (Watch again in the journal): the speakers may be far away ("far" is the gate's last check, so any
+    // other blocker still comes first); the camera then stays with Bloombot
+    if (b && !(o.anywhere && b === 'far')) return false;
+    this.start(s, vars, true);
+    return true;
+  }
+
+  /** Is a scene waiting to play? */
+  get waiting(): boolean {
+    return this.host.memory.pending().some((p) => this.scenes.has(p.id) && !this.host.memory.hasPlayed(p.id));
+  }
+
+  /** Per frame (only while the game isn't paused): starts a waiting scene when the gate allows, runs the one playing. */
+  update(dt: number) {
+    if (!this.now) return this.tryStart();
+    const p = this.now;
+    p.age += dt;
+    if (p.framing > 0) {
+      p.framing = Math.max(0, p.framing - dt);
+      if (p.framing === 0) this.nextBeat();
+      return;
+    }
+    p.t += dt;
+    const b = p.beat;
+    if (b?.kind === 'act' && p.t >= p.dur) this.nextBeat();
+  }
+
+  private tryStart() {
+    this.waitingOn = undefined;
+    const mem = this.host.memory;
+    for (const w of mem.pending()) {
+      const s = this.scenes.get(w.id);
+      if (!s || mem.hasPlayed(w.id)) {
+        mem.dequeue(w.id); // unknown (an older build's scene) or already played: drop it
+        continue;
+      }
+      const blocker = this.host.blocker(s);
+      if (blocker) {
+        this.waitingOn = { id: s.id, blocker };
+        return; // oldest first: the next waits its turn
+      }
+      this.start(s, w.vars, false);
+      return;
+    }
+  }
+
+  private start(scene: SceneDef, vars: SceneVars, replay: boolean) {
+    const rm = this.host.reducedMotion();
+    this.now = { scene, vars, replay, next: 0, queue: [], text: '', t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
+    this.host.performer.begin?.(scene);
+    this.host.onStart?.(scene);
+    if (this.now && this.now.framing === 0) this.nextBeat();
+  }
+
+  /** Moves to the next beat (or ends the scene when there is none). */
+  private nextBeat() {
+    const p = this.now;
+    if (!p) return;
+    let b = p.queue.shift();
+    while (!b && p.next < p.scene.steps.length) b = this.beatOf(p.scene.steps[p.next++], p);
+    if (!b) return this.finish('done');
+    p.beat = b;
+    p.t = 0;
+    p.dur = 0;
+    p.revealed = false;
+    if (b.kind === 'say') {
+      p.text = this.host.fill(b.step.text, p.vars);
+      this.host.performer.said?.(b.step.speaker);
+      if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
+    } else if (b.kind === 'act') {
+      p.dur = Math.max(SCENE_TIMING.actMin, this.host.performer.perform(b.actor, b.act));
+    } else {
+      p.focus = 0;
+      // a replay plays the reply picked the first time by itself: no choices, Bloombot acts out the old pick
+      const picked = p.replay ? this.host.memory.reply(p.scene.id, b.step.id) : undefined;
+      const i = picked ? b.step.choices.findIndex((c) => c.id === picked) : -1;
+      if (i >= 0) this.choose(i);
+    }
+  }
+
+  private beatOf(step: SceneStep, p: Playing): Beat | undefined {
+    switch (step.kind) {
+      case 'say':
+        return { kind: 'say', step };
+      case 'act':
+        return { kind: 'act', actor: step.actor, act: step.act };
+      case 'reply':
+        return { kind: 'reply', step };
+      case 'callback': {
+        const choice = this.pickedChoice(step.from.scene, step.from.reply);
+        const later = choice?.later;
+        if (!later || later.scene !== p.scene.id) return undefined;
+        return { kind: 'say', step: { kind: 'say', id: step.id, speaker: later.speaker, text: later.text } };
+      }
+    }
+  }
+
+  /** The choice the player picked at a reply in some scene (undefined: none picked, or the scene is unknown). */
+  pickedChoice(sceneId: string, replyId: string): ReplyChoice | undefined {
+    const id = this.host.memory.reply(sceneId, replyId);
+    if (!id) return undefined;
+    const r = this.scenes.get(sceneId)?.steps.find((s): s is ReplyStep => s.kind === 'reply' && s.id === replyId);
+    return r?.choices.find((c) => c.id === id);
+  }
+
+  /** What the UI shows now. */
+  get view(): SceneView {
+    const p = this.now;
+    if (!p) return { kind: 'none' };
+    if (p.framing > 0 || !p.beat) return { kind: 'framing' };
+    const b = p.beat;
+    if (b.kind === 'act') return { kind: 'act', actor: b.actor };
+    if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
+    const shown = this.shownChars(p);
+    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, shown, done: shown >= p.text.length };
+  }
+
+  private shownChars(p: Playing): number {
+    const cps = this.host.textSpeed();
+    if (!(cps > 0) || p.revealed) return p.text.length;
+    return Math.min(p.text.length, Math.floor(p.t * cps));
+  }
+
+  /**
+   * The player moves on (Interact, Pulse, a click, A): a line still appearing shows whole; a shown line, an act or
+   * the camera moving in goes on to the next; at a reply it picks the one in focus. True when it was used.
+   */
+  advance(): boolean {
+    const p = this.now;
+    if (!p) return false;
+    if (p.age < SCENE_TIMING.startGuard) return true;
+    if (p.framing > 0) {
+      p.framing = 0;
+      this.nextBeat();
+      return true;
+    }
+    const b = p.beat;
+    if (b?.kind === 'reply') return this.choose(p.focus);
+    if (b?.kind === 'say' && this.shownChars(p) < p.text.length) {
+      p.revealed = true;
+      return true;
+    }
+    this.nextBeat();
+    return true;
+  }
+
+  /** Moves the reply focus (d-pad, arrows, the stick). */
+  focus(delta: number): boolean {
+    const p = this.now;
+    if (p?.beat?.kind !== 'reply') return false;
+    const n = p.beat.step.choices.length;
+    p.focus = (((p.focus + delta) % n) + n) % n;
+    return true;
+  }
+
+  /** Puts the focus on a reply (the mouse is over it). */
+  focusOn(i: number) {
+    const p = this.now;
+    if (p?.beat?.kind === 'reply' && i >= 0 && i < p.beat.step.choices.length) p.focus = i;
+  }
+
+  /** Picks a reply: remembered at once (never in a replay), acted out, answered. */
+  choose(i: number): boolean {
+    const p = this.now;
+    if (p?.beat?.kind !== 'reply') return false;
+    const r = p.beat.step;
+    const c = r.choices[i];
+    if (!c) return false;
+    if (!p.replay) this.host.memory.recordReply(p.scene.id, r.id, c.id);
+    p.queue.unshift({ kind: 'act', actor: 'bloombot', act: c.act }, ...c.answer.map((a): Beat => ({ kind: 'say', step: a })));
+    this.nextBeat();
+    return true;
+  }
+
+  /** Skip: the scene ends now and counts as played (a reply not yet picked stays unpicked). */
+  skip(): boolean {
+    if (!this.now) return false;
+    this.finish('skipped');
+    return true;
+  }
+
+  /**
+   * The scene is cut off without the player choosing to (the game is leaving, the speakers are gone). It stays
+   * queued, so it plays again from the start once the gate allows. The camera, HUD and world go back.
+   */
+  abort() {
+    if (this.now) this.finish('aborted');
+  }
+
+  private finish(how: SceneEnd) {
+    const p = this.now;
+    if (!p) return;
+    this.now = undefined;
+    const mem = this.host.memory;
+    if (how !== 'aborted' && !p.replay) {
+      mem.markPlayed(p.scene.id);
+      mem.dequeue(p.scene.id);
+    }
+    if (how !== 'done') this.host.performer.stop?.();
+    this.host.performer.end?.(p.scene);
+    this.host.onEnd?.(p.scene, how, p.vars);
+  }
+}
+
+/** Does a scene's trigger match a game event? (`near` matches on the Keeper or the cell; the game checks the distance) */
+export function sameTrigger(t: SceneTrigger, ev: SceneTrigger): boolean {
+  if (t.on !== ev.on) return false;
+  switch (t.on) {
+    case 'keeper.woke':
+    case 'keeper.patch':
+    case 'landmark.woke':
+    case 'keeper.friend':
+      return t.keeper === (ev as { keeper: string }).keeper;
+    case 'fountain.step':
+      return t.step === (ev as { step: number }).step;
+    case 'page.read':
+      return t.page === (ev as { page: string }).page;
+    case 'near': {
+      const e = ev as typeof t;
+      return t.keeper !== undefined ? t.keeper === e.keeper : t.x === e.x && t.z === e.z;
+    }
+    case 'manual':
+      return false;
+  }
+}
+
+/** Every actor a scene frames, and every Keeper who speaks in it (for the gate's "far" check). */
+export function sceneKeepers(s: SceneDef): string[] {
+  const out = new Set<string>();
+  for (const a of s.frame.actors) if (a !== 'bloombot') out.add(a);
+  return [...out];
+}
