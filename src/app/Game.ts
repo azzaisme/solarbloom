@@ -24,6 +24,7 @@ import { distToFootprint } from '../core/Grid';
 import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
+import { FIRST_PAGE } from '../data/journal';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GATHER } from '../data/farm';
@@ -231,6 +232,8 @@ const WHEEL_TURN_MS = 140;
 const WAY_MARK_MS = 12000;
 /** #607: the least time between two guide lines (one idea at a time, each left to sink in). */
 const IDEA_GAP_MS = 14000;
+/** #975: how long bloombot holds his first page up to read before the Journal opens at it. */
+const FIRST_PAGE_READ_MS = 1400;
 /** #608: how often the piles the fountain still wants glint, and how near bloombot they must be (tiles). */
 const PILE_GLINT_MS = 1800;
 const PILE_GLINT_REACH = 26;
@@ -769,7 +772,7 @@ export class Game {
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
       bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
-      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
+      bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy || performance.now() < this.firstPageOpenAt;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
       bot.onPad = (i) => {
@@ -2348,6 +2351,34 @@ export class Game {
    * walking: never over the loading screen, a cinematic, photo mode, the menu or a panel; never with hints off or
    * at the potter-about pace; one at a time, with a gap.
    */
+  /**
+   * #975: his first page, handed to bloombot as it steps off the jetty onto the sand (or, in an older save on the
+   * beach that never read it, where it stands): it stops, holds the page up to read, and the Journal opens at it.
+   * Never over the loading screen, a cinematic, photo mode, the menu or a panel.
+   */
+  private firstPageOpenAt = 0;
+  private updateFirstPage() {
+    const b = this.bot;
+    if (!b) return;
+    const away = this.cinematic || this.photo.active || this.paused || this.hud.modalOpen || this.panelOpen();
+    if (this.firstPageOpenAt && performance.now() >= this.firstPageOpenAt) {
+      if (away) return; // the menu opened while bloombot read: the Journal waits until it closes
+      this.firstPageOpenAt = 0;
+      this.oc?.panel.close();
+      this.hud.backpack.openPage(FIRST_PAGE);
+      this.syncPanelPause();
+      return;
+    }
+    if (this.firstPageOpenAt || away) return;
+    if (document.body.classList.contains('loading-on')) return;
+    if (!this.sim.journal.firstPageDue(b.pose.roofId, b.pose.x, b.pose.z)) return;
+    this.sim.journal.read(FIRST_PAGE);
+    this.sfx.click();
+    b.visuals.startAct('read');
+    this.firstPageOpenAt = performance.now() + FIRST_PAGE_READ_MS;
+    this.save();
+  }
+
   private ideaCheckAt = 0;
   private ideaAt = -Infinity;
   /** the idea whose line is showing: it fades early once its moment passes, or the player has done it */
@@ -7765,6 +7796,7 @@ export class Game {
       this.readyFrames = ready ? this.readyFrames + 1 : 0;
     }
     this.updateChainPresentation(wdt);
+    this.updateFirstPage();
     this.updateGuideLines();
     this.updatePlotGrowth();
     this.updatePileGlints();

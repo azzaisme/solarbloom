@@ -7,7 +7,7 @@ import { DEFAULT_STYLE } from '../src/data/ground';
 import { STASHES, VAULTS } from '../src/data/moveSpots';
 import { WORKS } from '../src/data/works';
 import { oldCityStep } from '../src/ui/OldCityGuide';
-import { DIG_SPOTS, KEEPERS, PARK_SET, REGIONS } from '../src/data/oldcity';
+import { ARRIVAL_PAGES, DIG_SPOTS, KEEPERS, PARK_SET, REGIONS } from '../src/data/oldcity';
 import { DIG, MATERIALS, SALVAGE } from '../src/data/salvage';
 import { ITEM_IDS } from '../src/data/items';
 import { gameDays } from '../src/data/time';
@@ -167,7 +167,7 @@ describe('#925: dig spots and what is already on the map', () => {
     const others = new Map<string, string>();
     const add = (x: number, z: number, what: string) => others.set(`${x},${z}`, what);
     for (const q of PARK_SET.piles) add(q.x, q.z, `pile ${q.id}`);
-    for (const pg of PARK_SET.pages) add(pg.x, pg.z, `page ${pg.id}`);
+    for (const pg of ARRIVAL_PAGES) add(pg.x, pg.z, `page ${pg.id}`);
     const sh = PARK_SET.shed;
     for (let dz = 0; dz < sh.size; dz++) for (let dx = 0; dx < sh.size; dx++) add(sh.x + dx, sh.z + dz, 'shed');
     for (const r of REGIONS) {

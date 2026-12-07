@@ -3,7 +3,7 @@ import { SaveService } from '../src/app/SaveService';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import type { TileData } from '../src/core/types';
-import { PARK_SET, REGIONS } from '../src/data/oldcity';
+import { ARRIVAL_PAGES, PARK_SET, REGIONS } from '../src/data/oldcity';
 import { LOAD_WHEEL, PULSE_LOAD, RARE_PLANTS, RIPPLE } from '../src/data/pulse';
 import { MACHINE_RECIPES } from '../src/data/crafting';
 import { faunaGoal } from '../src/gameplay/Ecosystem';
@@ -240,7 +240,7 @@ describe('E23.2.2.3: the reveal ripple', () => {
     const targets = sim.pulseLoad.ripple({ roofId: GROUND, x: p.x + 1, z: p.z });
     expect(targets.some((g) => g.kind === 'salvage' && g.id === p.id)).toBe(true);
     for (const g of targets) expect(Math.hypot(g.x - p.x - 1, g.z - p.z)).toBeLessThanOrEqual(RIPPLE.radius + 1e-9);
-    const page = PARK_SET.pages[0];
+    const page = ARRIVAL_PAGES[0]; // #975: his first page, at the jetty
     expect(sim.pulseLoad.ripple({ roofId: GROUND, x: page.x, z: page.z }).some((g) => g.kind === 'page' && g.id === page.id)).toBe(true);
     const cache = REGIONS[0].caches[0];
     expect(sim.pulseLoad.ripple({ roofId: GROUND, x: cache.x, z: cache.z }).some((g) => g.kind === 'cache' && g.id === cache.id)).toBe(true);
@@ -261,7 +261,7 @@ describe('E23.2.2.3: the reveal ripple', () => {
   it('never reveals a Lucky Cat: no target is a cat, and cats change nothing it shows', () => {
     const sim = oldSim();
     // every place a pulse could be fired from near a cat nook or a salvage target
-    const centres = [...CAT_ANCHORS.filter((a) => a.roofId === GROUND).map((a) => ({ x: Math.floor(a.pos[0]), z: Math.floor(a.pos[2]) })), ...PARK_SET.piles, ...PARK_SET.pages];
+    const centres = [...CAT_ANCHORS.filter((a) => a.roofId === GROUND).map((a) => ({ x: Math.floor(a.pos[0]), z: Math.floor(a.pos[2]) })), ...PARK_SET.piles, ...ARRIVAL_PAGES];
     const before = centres.map((c) => JSON.stringify(sim.pulseLoad.ripple({ roofId: GROUND, ...c })));
     // hide a cat in every park nook at once
     const cats = CAT_ANCHORS.filter((a) => a.roofId === GROUND).map((a, i) => ({ id: `c${i + 1}`, anchorId: a.id, spawnedAt: 0, variant: 'standard' as const }));

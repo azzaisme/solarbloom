@@ -915,6 +915,11 @@ export const LANDING = {
   spawn: [8.5, 45.5] as [number, number],
   /** radians, 0 = +z (south): π faces north, up the beach to the park */
   facing: Math.PI,
+  /**
+   * #975: his first page (data/journal FIRST_PAGE) on its post at the foot of the jetty, on the sand just west of the
+   * planks, beside the way off them (the first pile stands straight ahead at 8, 44). It used to stand in the park.
+   */
+  page: { id: 'p-park-1', x: 6, z: 44 } as SpotDef,
 };
 
 /** The park's set pieces (chunk 0, 0). The first pile stands right in front of bloombot when it wakes. */
@@ -942,11 +947,13 @@ export const PARK_SET = {
   /** broad steps down to the beach through the south gate */
   ramps: [{ x: 6, z: 14, w: 4, d: 2, dir: 's', from: 1, to: 0, kind: 'stair' }] as RampDef[],
   pages: [
-    // E23.9.1: his first note waits at the top of the beach steps, beside the path up (never across the way in)
-    { id: 'p-park-1', x: 4, z: 13 },
+    // #975: his first note no longer waits here at the top of the beach steps (4, 13): it is at the jetty (LANDING.page)
     { id: 'p-park-2', x: 14, z: 9 },
   ] as SpotDef[],
 };
+
+/** The arrival pages' posts: his first note at the jetty, then the park's (all count as the park's for seed finds). */
+export const ARRIVAL_PAGES: SpotDef[] = [LANDING.page, ...PARK_SET.pages];
 
 /**
  * #925: where Bloombot digs Stone and Sand. A dig spot is a pile that never goes away (data/salvage DIG): dug out, it

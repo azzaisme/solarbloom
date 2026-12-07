@@ -1,5 +1,6 @@
-import { setPieceAt } from '../core/OldCityLayout';
-import { JOURNAL, LAST_PAGE, PAGES } from '../data/journal';
+import { GROUND } from '../core/GameState';
+import { onJetty, regionOfCell, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { FIRST_PAGE, JOURNAL, LAST_PAGE, PAGES } from '../data/journal';
 import { TIERS } from '../data/salvage';
 import type { Sim } from './Sim';
 
@@ -22,6 +23,19 @@ export class JournalSystem {
     if (sp?.kind !== 'page' || !PAGES[sp.id]) return undefined;
     if (sp.region && this.sim.areas.fog(sp.region) === 'hidden') return undefined;
     return sp.id;
+  }
+
+  /**
+   * #975: whether bloombot should be handed his first page here: it has not read it, and it stands on the sand of
+   * Saltwind Beach, off the jetty's planks (a new game: the moment it steps off the jetty; an older save on the beach
+   * that never read it: where it stands). Never on a roof, in the park or anywhere else, so a save past the beach
+   * loads as it was and the page waits on its post at the jetty.
+   */
+  firstPageDue(roofId: string, x: number, z: number): boolean {
+    if (roofId !== GROUND || this.found(FIRST_PAGE) || !this.sim.state.salvage) return false;
+    const cx = Math.floor(x);
+    const cz = Math.floor(z);
+    return regionOfCell(cx, cz)?.id === 'saltwind' && !onJetty(cx, cz) && !seaCell(cx, cz);
   }
 
   found(id: string): boolean {
