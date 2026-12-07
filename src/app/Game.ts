@@ -197,6 +197,9 @@ import { LOOK } from '../data/look';
 import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSurface';
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
+import { StoryScenes } from './StoryScenes';
+import { StandInPerformer } from '../story/StandInPerformer';
+import { MemorySceneMemory } from '../story/SceneRunner';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -452,7 +455,20 @@ export class Game {
   /** E23.2.4.2: the animals that come over while bloombot sits */
   private visitors?: Visitors;
   private inspectTimer = 0;
-  private cinematic = false;
+  /** a cinematic of the old kind (the fountain waking, a vista) */
+  private cineOn = false;
+  /**
+   * In a cinematic: one of the old kind, or a conversation scene (#976). Everything that waits for a cinematic
+   * (Bloombot's controls, the guide's lines, the waymark, holds, the camera's own moves) waits for a scene too.
+   */
+  private get cinematic(): boolean {
+    return this.cineOn || !!this.story?.playing;
+  }
+  private set cinematic(v: boolean) {
+    this.cineOn = v;
+  }
+  /** #976: conversation scenes (triggers, the gate, the scene camera and box) */
+  private story?: StoryScenes;
   private specialtyToasted = new Set<string>();
   private cinematicEnd?: () => void;
   private meowTimer = 35;
@@ -776,6 +792,8 @@ export class Game {
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
       bot.onPad = (i) => {
+        // #976: a conversation scene has the buttons (B skips it; Menu still opens the menu)
+        if (this.story?.playing && !this.menu.isOpen && !this.settingsUi.isOpen && this.story.pad(i)) return;
         // #photo-2: in photo mode the d-pad works the panel (Tide's lesson has no panel: its buttons keep their actions)
         if (this.photoShot?.open) return PHOTO_NAV_PAD[i] ? this.photoShot.nav(PHOTO_NAV_PAD[i]) : i === 0 ? this.photoShot.press() : i === 1 ? this.photoShot.back() : undefined;
         // #857: the photo frame's picker: the d-pad moves, A chooses, B goes back
@@ -820,6 +838,7 @@ export class Game {
         },
       });
       this.visitors = new Visitors(this.scene.world, this.app);
+      this.createStory(bot);
       // E23.2.4.3: a kind that has never visited before goes in the log (Backpack → Collection → Visitors)
       this.sim.bus.on('wildlife.logged', (e) => {
         if (!e.first) return;
@@ -1723,6 +1742,7 @@ export class Game {
   /** "Quit to title" saves first (nothing in the menu loses progress), then goes to the title screen. */
   async quitToTitle() {
     if (this.resetting) return;
+    this.story?.abort(); // #976: a scene cut off here stays queued and plays again from its start
     this.saveNow();
     this.resetting = true; // nothing writes after this save
     // E22.12: the loading screen covers the way out, as it covered the way in.
@@ -2109,6 +2129,13 @@ export class Game {
         else this.photo.action(a);
         return;
       }
+      // #976: a conversation scene has the keys (Esc skips it) unless the menu or Settings is over it
+      if (this.bot && this.story?.playing && !this.menu.isOpen && !this.settingsUi.isOpen) {
+        if (this.story.key(e.code, e.repeat)) {
+          e.preventDefault();
+          return;
+        }
+      }
       if (this.bot) {
         // E22.1: the epic's map (docs/E22_CONTROLS_UI.md), every action rebindable. Esc is back, or the menu.
         if (e.code === FIXED_KEY) {
@@ -2171,6 +2198,7 @@ export class Game {
 
   /** Bloombot: one action from a key, mouse input or pad button. Movement and sprint are read by BotController. */
   private doAction(a: Action) {
+    if (this.story?.playing && a !== 'menu' && a !== 'debug') return; // #976: a scene's input is its own (StoryScenes)
     this.bot?.wake(); // #671: no idle moment while it plays
     if (this.photoShot?.open) return; // #photo-2: the picture just taken has the keys and buttons
     if (this.wallPicker?.open) return; // #857: so does the photo frame's picker
@@ -7392,6 +7420,64 @@ export class Game {
     this.save();
   }
 
+  /**
+   * #976: conversation scenes. The memory (which scenes played, the replies picked) is in memory only until #977
+   * keeps it in the save; Bloombot's acting is a stand-in until #978.
+   */
+  private createStory(bot: BotController) {
+    const oc = this.oc!;
+    const performer = new StandInPerformer({
+      face: (f, secs) => bot.visuals.setFace(f, secs),
+      act: (id) => bot.visuals.startAct(id),
+      cheer: () => bot.visuals.play('cheer'),
+      faceActor: (a) => {
+        if (a === 'bloombot') return;
+        const p = this.sim.keepers.pose(a);
+        bot.faceToward(p.x, p.z);
+      },
+    });
+    this.story = new StoryScenes(
+      {
+        sim: this.sim,
+        hud: this.hud,
+        bot,
+        camera: this.camera,
+        bindings: this.bindings,
+        bubble: oc.bubble,
+        settings: () => this.settings,
+        glyph: (a) => this.glyph(a),
+        aspect: () => {
+          const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
+          return c.clientWidth / Math.max(1, c.clientHeight);
+        },
+        gate: () => this.sceneGate(),
+        ended: () => this.save(),
+      },
+      new MemorySceneMemory(),
+      performer,
+    );
+  }
+
+  /** #976: what the game is in the middle of, for a scene waiting to start (StoryScenes adds "far"). */
+  private sceneGate() {
+    const b = this.bot;
+    return {
+      loading: !this.onScreen || document.body.classList.contains('loading-on'),
+      paused: this.pause.paused,
+      panel: this.panelOpen(),
+      modal: this.hud.modalOpen || !!this.wallPicker?.open || !!this.photoShot?.open,
+      building: this.building(),
+      photo: !!this.photo?.active,
+      resting: !!this.resting?.active,
+      cinematic: this.cineOn,
+      holding: !!this.oc?.busy || !!this.megaHold || !!this.drag || b?.visuals.busy === 'assemble',
+      map: this.overviewOn,
+      page: this.firstPageOpenAt > 0,
+      talking: !!this.oc?.bubble.speaking(),
+      indoors: !!b && this.sim.house.isInside(b.pose.roofId),
+    };
+  }
+
   private skipCinematic() {
     if (!this.cinematic) return;
     for (let i = 0; i < 4; i++) this.tweens.update(10);
@@ -7690,7 +7776,8 @@ export class Game {
     // E23.6.1: the table keeps working while its panel holds the game paused (the engine's clock is stopped then)
     const realDt = paused ? this.realDt() : dt;
     this.hud.craft.update(realDt, paused);
-    if (!paused && !this.photo.frozen) {
+    // #976: while a conversation scene plays the world waits: no clock, weather or charge (it still draws and moves)
+    if (!paused && !this.photo.frozen && !this.story?.holdsWorld) {
       this.runSim(dt);
     }
     /** the world's own time: nothing moves while paused (the camera, streaming and the HUD still run) */
@@ -7825,6 +7912,7 @@ export class Game {
       this.updateExploreCamera(wdt);
       this.updateMouseCapture();
       this.oc?.update(wdt);
+      if (!paused) this.story?.update(dt);
       this.keepers?.update(wdt);
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
           !this.paused && !this.cinematic) {
