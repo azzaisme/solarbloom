@@ -1,0 +1,263 @@
+/**
+ * Story epic #971, #976: the data a conversation scene is made of, in the approved script's own shape
+ * (`docs/story/script.md`, "How to read a scene"). Scenes are data: a content ticket adds a `SceneDef` to
+ * `src/data/scenes.ts` and nothing else.
+ *
+ * - A scene has a **trigger** (what makes it play) and an **in frame** (who and what the camera shows), then its
+ *   steps in order.
+ * - Keepers speak in words (`say`). Bloombot never does: its part is a sound and a gesture (`act`).
+ * - A **reply** shows two or three short choices. Bloombot acts the pick out and the Keeper answers it straight
+ *   away. A later scene with that Keeper plays the matching **later** line (`callback`). Replies change words only.
+ * - Text may hold `{interact}`, `{pulse}`, `{buildMenu}`, `{map}`, `{eat}` (the player's own key or button) and
+ *   `{gift}` (filled in when a Keeper wakes; always the plural, counted form, see `giftWords`).
+ *
+ * Three small interfaces let the sibling tickets plug in without touching the runner:
+ * - `SceneMemory` (#977): which scenes played, which reply was picked, a scene still to play after a reload.
+ * - `ScenePerformer` (#978): Bloombot's chirps and gestures, a Keeper's pose and facing.
+ * - the gate (`SceneGate` in SceneRunner): never in the middle of something.
+ */
+
+/** Who can be in a scene: Bloombot, or a Keeper by its id (`pylon`, `tally`, … as in data/oldcity KEEPERS). */
+export type ActorId = 'bloombot' | KeeperActor;
+/** A Keeper's id (kept a string so a content ticket never has to touch this file to add one). */
+export type KeeperActor = string;
+
+/** Who a line of words belongs to: a Keeper, or the maker (narration, his pages and notes, read aloud). */
+export type Speaker = KeeperActor | 'maker';
+
+/** Bloombot's sounds: one small set every scene draws from (script, "Bloombot's sounds"). #978 plays them. */
+export type ChirpName =
+  /** two quick notes going up: greeting, pleased */
+  | 'hello'
+  /** one note that bends up at the end */
+  | 'question'
+  /** a quick run of notes: delight or pride */
+  | 'trill'
+  /** low and round: comfort, sympathy, "I'm here" */
+  | 'coo'
+  /** a wobble down: unsure, sorry, a bit scared */
+  | 'warble'
+  /** one slow low note, eyes half shut */
+  | 'sleepy';
+
+export const CHIRPS: readonly ChirpName[] = ['hello', 'question', 'trill', 'coo', 'warble', 'sleepy'];
+
+/**
+ * Gestures (script, "Bloombot's gestures"), plus the few a Keeper needs. #978 owns how each one looks; a gesture
+ * an actor has no animation for is skipped, never an error.
+ */
+export type GestureName =
+  | 'nod'
+  | 'shake'
+  | 'tilt'
+  /** looks at `at` */
+  | 'look'
+  /** arm out, head turned the same way, toward `at` */
+  | 'point'
+  | 'wave'
+  | 'hop'
+  | 'shrug'
+  | 'sit'
+  | 'pat'
+  /** holds out `item` (or both arms, to take something) */
+  | 'holdOut'
+  | 'leanIn'
+  | 'stepBack'
+  | 'bow'
+  /** hugs `item` (a keepsake) or `at` */
+  | 'hug'
+  /** stands very still (listening) */
+  | 'still'
+  /** turns on the spot to face `at` (or all the way round with no `at`) */
+  | 'turn';
+
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn'];
+
+/** Bloombot's eyes: curved up when happy, drooping when sleepy (the battery mood still wins when low). */
+export type Eyes = 'happy' | 'sleepy' | 'worried';
+
+/** Something to look or point at: an actor, a named spot in the scene's place, or a ground cell. */
+export type LookAt = ActorId | { spot: string } | { x: number; z: number };
+
+export interface Gesture {
+  name: GestureName;
+  at?: LookAt;
+  /** an item id, for holdOut / hug (a keepsake, a page) */
+  item?: string;
+}
+
+/**
+ * One beat of acting: an optional sound and gestures played in order. `note` keeps the script's stage direction
+ * word for word (it is never shown to the player: Bloombot has no words; it is there for #978 and reviewers).
+ */
+export interface Act {
+  chirp?: ChirpName;
+  /** how many times the chirp plays ("two quick chirps"); 1 when left out */
+  times?: number;
+  gestures?: Gesture[];
+  eyes?: Eyes;
+  note?: string;
+}
+
+interface StepBase {
+  /** unique inside its scene: replies are remembered by it, and tests and saves name steps by it */
+  id: string;
+  /** ° in the script: the line is already in the game word for word */
+  existing?: boolean;
+}
+
+/** A line of words, shown with the speaker's name. */
+export interface SayStep extends StepBase {
+  kind: 'say';
+  speaker: Speaker;
+  text: string;
+  /** the script's (sleepy), (shouting down the empty street): how it is said, shown small beside the name */
+  manner?: string;
+  /** what the speaker does as they say it (a Keeper's pose or facing, #978) */
+  act?: Act;
+  /** the maker's recording number (V01–V33), for #984's voice lines */
+  voice?: string;
+}
+
+/** A beat with no words: Bloombot (or a Keeper) acts something out. */
+export interface ActStep extends StepBase {
+  kind: 'act';
+  actor: ActorId;
+  act: Act;
+}
+
+/** One reply the player can pick (two or three per reply, plain short words). */
+export interface ReplyChoice {
+  /** remembered by this id (#977), so its wording can change without losing old saves' picks */
+  id: string;
+  /** the words on the button */
+  label: string;
+  /** Bloombot acts the pick out (no words, ever) */
+  act: Act;
+  /** the Keeper's answer, straight away */
+  answer: SayStep[];
+  /** the matching line a later scene plays (that scene has a `callback` step pointing back here) */
+  later?: { scene: string; speaker: Speaker; text: string };
+}
+
+/** The player picks one of two or three replies. */
+export interface ReplyStep extends StepBase {
+  kind: 'reply';
+  choices: ReplyChoice[];
+}
+
+/**
+ * "(Reply line here if the player chose …)": plays the `later` line of whichever choice was picked at
+ * `from.reply` in `from.scene`, if that choice's later line belongs to this scene. Nothing plays when no reply was
+ * picked (the earlier scene was skipped, or the save is older than replies).
+ */
+export interface CallbackStep extends StepBase {
+  kind: 'callback';
+  from: { scene: string; reply: string };
+}
+
+export type SceneStep = SayStep | ActStep | ReplyStep | CallbackStep;
+
+/**
+ * What makes a scene play. A scene that triggers while the game is in the middle of something waits (see the gate)
+ * and plays as soon as it can.
+ */
+export type SceneTrigger =
+  /** a sleeping Keeper is handed five of the same thing and wakes (`{gift}` is filled in) */
+  | { on: 'keeper.woke'; keeper: KeeperActor }
+  /** the last patch of a Keeper's ground turns green (its second request done) */
+  | { on: 'keeper.patch'; keeper: KeeperActor }
+  /** a Keeper's landmark wakes */
+  | { on: 'landmark.woke'; keeper: KeeperActor }
+  /** the third gift a Keeper likes */
+  | { on: 'keeper.friend'; keeper: KeeperActor }
+  /** a fountain step is reached (1 = water returns … 5 = the Great Bloom) */
+  | { on: 'fountain.step'; step: number }
+  /** a journal page is read */
+  | { on: 'page.read'; page: string }
+  /**
+   * Bloombot comes within `tiles` of a Keeper (or a ground cell). `asleep: true` only while that Keeper still
+   * sleeps (scene 4a, Tide talking in their sleep).
+   */
+  | { on: 'near'; keeper?: KeeperActor; x?: number; z?: number; tiles: number; asleep?: boolean }
+  /** started by code (the intro, tests) */
+  | { on: 'manual' };
+
+/** Who and what the camera shows. */
+export interface SceneFrame {
+  /** everyone the camera keeps in frame (Bloombot and the Keeper, usually) */
+  actors: ActorId[];
+  /** something else kept in view behind them if it fits (the landmark up the street) */
+  look?: LookAt;
+  /** the script's "in frame" note, word for word (for reviewers; never shown) */
+  note?: string;
+}
+
+export interface SceneDef {
+  /** stable id, e.g. `meet-pylon`: saves remember scenes by it */
+  id: string;
+  /** the script's scene number ("7", "4a") */
+  num: string;
+  title: string;
+  trigger: SceneTrigger;
+  frame: SceneFrame;
+  steps: SceneStep[];
+}
+
+/** Words the game fills in at play time (`{gift}`), besides the player's keys. */
+export type SceneVars = Record<string, string>;
+
+/**
+ * #977 owns this: which scenes have played, which reply was picked, and a scene that was triggered (or started) but
+ * not finished, so a reload plays it again. `SceneRunner` ships an in-memory version (`MemorySceneMemory`).
+ */
+export interface SceneMemory {
+  hasPlayed(sceneId: string): boolean;
+  /** the scene ran to its end or was skipped: it never plays again from its trigger */
+  markPlayed(sceneId: string): void;
+  recordReply(sceneId: string, replyId: string, choiceId: string): void;
+  /** the choice id picked at a reply, if any */
+  reply(sceneId: string, replyId: string): string | undefined;
+  /** a scene waiting to play (triggered, or cut off by a quit or reload), with the words it fills in */
+  queue(sceneId: string, vars: SceneVars): void;
+  /** scenes waiting, oldest first */
+  pending(): { id: string; vars: SceneVars }[];
+  dequeue(sceneId: string): void;
+}
+
+/**
+ * #978 owns this: plays a chirp and gestures, and settles the actors for a scene (facing each other) and after it.
+ * `perform` returns how long the beat takes, in seconds (the runner waits that long before moving on by itself,
+ * unless the player moves on first). `stop` cuts anything still playing (a skip).
+ */
+export interface ScenePerformer {
+  begin?(scene: SceneDef): void;
+  perform(actor: ActorId, act: Act): number;
+  /** a line is said (a Keeper's voice sound plays once, never under Bloombot's) */
+  said?(speaker: Speaker): void;
+  stop?(): void;
+  end?(scene: SceneDef): void;
+}
+
+/** `{gift}`: the plural, counted form of a material, as the script's table gives it ("Five {gift}"). */
+export const GIFT_WORDS: Record<string, string> = {
+  scrap: 'pieces of Scrap',
+  seeds: 'Seeds',
+  copper: 'bits of Copper',
+  timber: 'lengths of Timber',
+  glass: 'panes of Glass',
+  clay: 'lumps of Clay',
+  gears: 'Gears',
+  sunstone: 'pieces of Sunstone',
+  steel: 'bars of Steel',
+  stone: 'blocks of Stone',
+  sand: 'handfuls of Sand',
+  biomass: 'bunches of Greens',
+  compost: 'scoops of Compost',
+  fertiliser: 'bags of Fertiliser',
+};
+
+/** `{gift}` for a material id; any other material reads as its backpack name (`name`). */
+export function giftWords(material: string, name?: string): string {
+  return GIFT_WORDS[material] ?? name ?? material;
+}
