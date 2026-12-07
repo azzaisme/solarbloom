@@ -134,6 +134,10 @@ svg.mi-unknown .mi-line { stroke: var(--text-strong); }
 .bp-pn { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 50%; background: var(--sun-soft); font: 900 16px var(--font-ui); color: var(--sun-ink); }
 .bp-read { width: 420px; }
 .bp-prose { font: 700 17px/1.6 var(--font-ui); color: var(--ink); }
+/* #977: the story's moments, to watch again */
+.bp-moments-h { margin: 18px 0 8px; }
+.bp-moment .bp-pn { background: var(--leaf-soft); color: var(--leaf-ink); }
+.bp-watch { margin-top: 8px; }
 /* Collection and Blueprints */
 .bp-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 .bp-group { margin: 0; padding: 14px 16px; border-radius: var(--r-tile); background: var(--paper-2); border: 1.5px solid transparent; }

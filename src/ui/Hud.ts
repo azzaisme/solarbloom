@@ -76,6 +76,8 @@ export interface HudCallbacks {
   showWhere(): boolean;
   /** #620: point the way to a place (the Bloombot page's Show me where) */
   pointTo(at: { roofId: string; x: number; z: number; name: string }): void;
+  /** #977: play a story scene again from the journal (the scene runner's replay; absent: no Watch again) */
+  replayScene?(id: string): void;
   /** E18.5: open a machine's panel (the advisor's role hint). */
   inspectAt(machineId: string): void;
 }
@@ -246,7 +248,7 @@ export class Hud {
     this.wire();
     this.prompt = new Prompt(this.root);
     setPromptKeys((t) => this.keys(t));
-    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at) });
+    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}) });
     this.craft = new CraftTable(this.root, { sim: this.sim });
     this.crate = new CratePanel(this.root, { sim: this.sim });
   }

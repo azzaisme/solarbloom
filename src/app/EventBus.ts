@@ -116,6 +116,9 @@ export interface GameEvents {
   /** `then`: a second bubble once the first has been read (#625: a Keeper's knack and first request, after it wakes) */
   'keeper.said': { keeperId: string; lines: string[]; then?: string[] };
   'keeper.step': { keeperId: string; step: import('../core/types').KeeperStep };
+  /** #977: a story scene played for the first time (gameplay/StoryLog); a reply was picked in one */
+  'story.played': { sceneId: string };
+  'story.replied': { sceneId: string; lineId: string; choiceId: string };
   /** E23.9.2: a Keeper took a gift it loves, or bloombot grew its garden */
   'keeper.gift': { keeperId: string; /** a material, or 'garden' for a grown Keeper garden (E23.5.4.6) */ item: string; hearts: number };
   /** E23.9.2: a settled Keeper sets off to tend a tile of its region */

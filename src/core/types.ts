@@ -586,6 +586,20 @@ export interface PlanterState {
   flooded?: boolean;
 }
 
+/**
+ * #977: what the story remembers. Scene ids and reply ids are data/storyScenes'. Words only: nothing here touches the
+ * economy, so it never needs SAVE_VERSION (which would scrap every older save); `v` is the story part's own version.
+ */
+export interface StoryState {
+  v: number;
+  /** scenes that have played, in the order they first played (a scene plays on its own once) */
+  played: string[];
+  /** the reply chosen at each reply line, by `sceneId/lineId` → choice id (the first pick stays) */
+  replies: Record<string, string>;
+  /** scenes counted as played when an older save was loaded (they played before the story could remember) */
+  carried?: string[];
+}
+
 export interface GameState {
   version: number;
   /** E21: the Old City's own state (E23.1.1: every game has it: one rule set). */
@@ -606,6 +620,11 @@ export interface GameState {
    * the lamp). false: asleep. Unset (gardens saved before it could sleep) counts as awake, so no drone falls asleep.
    */
   oldDroneAwake?: boolean;
+  /**
+   * #977: the story's memory (gameplay/StoryLog): which scenes have played and the replies the player chose. Unset only
+   * in a save from before the story epic: loading one works out what it has already passed (core/StoryMigration).
+   */
+  story?: StoryState;
   /** Tide's Photo Mode introduction and the number of eligible shots since the last sketch. */
   tidePhoto?: { introPending: boolean; misses: number };
   upgrades: Record<string, number>;

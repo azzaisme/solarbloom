@@ -380,6 +380,9 @@ export class SaveService {
         progression: { ...base.progression, ...s.progression },
         stats: { ...base.stats, ...s.stats, firsts: { ...(s.stats?.firsts ?? {}) } },
         salvage: { ...base.salvage, ...s.salvage },
+        // #977: never a new garden's empty story: a save without one is from before the story, and migrateSave works
+        // out what it has passed
+        story: s.story,
       });
     } catch {
       return undefined;

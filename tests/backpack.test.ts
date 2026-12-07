@@ -3,7 +3,7 @@ import { createInitialState } from '../src/core/GameState';
 import { Sim } from '../src/gameplay/Sim';
 import { MATERIAL_IDS } from '../src/data/salvage';
 import { PAGES } from '../src/data/oldcity';
-import { visibleMaterials, blueprintRows, collection, itemCells, journalPages, pinNext, pinnedRequest, pinRequest, requestRows, TABS } from '../src/ui/BackpackModel';
+import { visibleMaterials, blueprintRows, collection, itemCells, journalPages, momentRows, pinNext, pinnedRequest, pinRequest, requestRows, TABS } from '../src/ui/BackpackModel';
 import { materialIcon, MATERIAL_ICON_IDS } from '../src/ui/MaterialIcons';
 import { bannedIn } from '../src/ui/words';
 import { SaveService } from '../src/app/SaveService';
@@ -84,6 +84,17 @@ describe('E22.6: the backpack', () => {
     expect(pages.length).toBe(Object.keys(PAGES).length);
     expect(pages.filter((p) => p.found).map((p) => p.title)).toEqual(['The mast']);
     expect(pages[0]).toMatchObject({ n: 1, found: false, title: 'A missing page' });
+  });
+
+  it('#977: lists the moments that have played, in story order, and nothing still ahead', () => {
+    const sim = oldCity();
+    expect(momentRows(sim)).toEqual([]);
+    for (const id of ['pylon-meet', 'intro-panels', 'water-returns']) sim.storyLog.markPlayed(id);
+    expect(momentRows(sim)).toEqual([
+      { id: 'intro-panels', title: 'The painted panels', part: 'Arriving' },
+      { id: 'water-returns', title: 'Water returns', part: 'The park' },
+      { id: 'pylon-meet', title: 'Meeting Pylon', part: 'Ring 1' },
+    ]);
   });
 
   it('lists blueprints found and not', () => {

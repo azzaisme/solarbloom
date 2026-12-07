@@ -9,6 +9,7 @@ import { MACHINES } from '../data/machines';
 import { MATERIALS, visibleMaterials } from '../data/salvage';
 import { GROUND_STYLES, GROUND_TYPE_NAME } from '../data/ground';
 import { itemDef } from '../data/items';
+import { STORY_PARTS } from '../data/storyScenes';
 
 export { visibleMaterials };
 import type { Sim } from '../gameplay/Sim';
@@ -176,6 +177,22 @@ export interface PageRow {
 export function journalPages(sim: Sim): PageRow[] {
   const found = new Set(sim.state.salvage?.pages ?? []);
   return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.' }));
+}
+
+export interface MomentRow {
+  /** the scene's id (data/storyScenes) */
+  id: string;
+  title: string;
+  /** the part of the story it is from ("Ring 1") */
+  part: string;
+}
+
+/**
+ * #977: the story's moments that have played (or that an older save had passed), in story order, to watch again from
+ * the journal. Moments not reached yet aren't listed, so nothing ahead is given away.
+ */
+export function momentRows(sim: Sim): MomentRow[] {
+  return sim.storyLog.replayable().map((s) => ({ id: s.id, title: s.title, part: STORY_PARTS.find((p) => p.id === s.part)!.title }));
 }
 
 export interface BlueprintRow {

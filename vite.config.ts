@@ -110,6 +110,8 @@ const QUICK = [
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
+  // #977: the story's memory: scenes played, replies, older saves, journal replay
+  'story-saves',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

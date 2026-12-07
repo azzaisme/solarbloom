@@ -480,7 +480,9 @@ export class KeeperSystem {
     }
     const n = st.chats ?? 0;
     this.set(id, { ...st, chats: n + 1 });
-    this.say(id, [story.chatter[n % story.chatter.length]]);
+    // #977: chatter about a reply Bloombot gave joins the turn once that reply was picked
+    const lines = [...story.chatter, ...this.sim.storyLog.pick(story.replyChatter ?? [])];
+    this.say(id, [lines[n % lines.length]]);
     return 'talked';
   }
 

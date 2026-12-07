@@ -32,6 +32,11 @@ export interface KeeperStory {
   giftBack: MaterialCost;
   /** what it says when talked to as a friend (one line, in turn) */
   chatter: string[];
+  /**
+   * #977: chatter that hangs on a reply the player picked (gameplay/StoryLog): each line joins the turn only once that
+   * pick was made, so a friend can bring up how Bloombot answered them. Words only.
+   */
+  replyChatter?: { text: string; when: { scene: string; line: string; choice: string } }[];
 }
 
 /** Starting values for friendship. */
