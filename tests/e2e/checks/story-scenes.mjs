@@ -28,14 +28,73 @@ async function ready(t) {
   await t.settle(600);
 }
 
-/** Pylon wakes (as {interact} beside a stirred Keeper does) and the scene's first line shows. */
-async function wake(t) {
+/**
+ * The waymark stands fully on Pylon (its goal pinned there, as "Find Pylon" puts it), so waking Pylon finishes that
+ * goal and the gold Bloom Pulse goes off on Pylon. `releaseGoal` lets the game pick its goals again.
+ */
+async function waymarkOnPylon(t) {
+  await t.run(() => {
+    const g = window.solarbloom;
+    const k = g.sim.keepers.pose('pylon');
+    g.goal = { roofId: g.bot.pose.roofId, x: k.x, z: k.z, cell: { x: Math.floor(k.x), z: Math.floor(k.z) }, kind: 'keeper', name: 'Pylon' };
+    g.goalT = 1e9;
+  });
+  await t.page
+    .waitForFunction(
+      () => {
+        const g = window.solarbloom;
+        const p = g.waymark.place;
+        const k = g.sim.keepers.pose('pylon');
+        return g.waymark.state.shown > 0.99 && p && Math.hypot(p.x - k.x, p.z - k.z) < 1;
+      },
+      null,
+      { timeout: 20_000 },
+    )
+    .catch(() => {});
+  const w = await t.run(() => ({ shown: window.solarbloom.waymark.state.shown, place: window.solarbloom.waymark.place }));
+  t.expect(w.shown > 0.99, `the waymark should stand on Pylon before the wake (${JSON.stringify(w)})`);
+}
+const releaseGoal = (t) => t.run(() => (window.solarbloom.goalT = 0));
+
+/** Records what a scene waits on before it starts (`window.__sceneWaits`). */
+const recordWaits = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    window.__sceneWaits = [];
+    clearInterval(window.__sceneWaitsTimer);
+    window.__sceneWaitsTimer = setInterval(() => {
+      const w = g.story.runner.waitingOn;
+      if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
+      if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
+    }, 30);
+  });
+
+/** At the first line: the scene waited for the Bloom Pulse, and no glow shows over Pylon. */
+async function glowGone(t, label) {
+  const at = await t.run(() => {
+    const g = window.solarbloom;
+    return { waits: window.__sceneWaits, glows: g.waymark.state.glows, blooming: g.waymark.blooming, waymark: Math.round(g.waymark.state.shown * 100) / 100, kind: g.story.runner.view.kind };
+  });
+  t.log(`${label}: before the first line the scene waited on ${at.waits.join(', ') || 'nothing'}`);
+  t.expect(at.waits.includes('waking'), `${label}: the scene should wait for the gold Bloom Pulse over Pylon to finish (${JSON.stringify(at)})`);
+  t.expect(at.kind === 'line' && at.glows === 0 && !at.blooming, `${label}: no glow should be showing over Pylon at the first line (${JSON.stringify(at)})`);
+  // nor the waymark's lotus, back on Pylon for its next ask
+  t.expect(at.waymark < 0.05, `${label}: the waymark should not be standing on Pylon at the first line (${JSON.stringify(at)})`);
+}
+
+/**
+ * Pylon wakes (as {interact} beside a stirred Keeper does) and the scene's first line shows. With `pulse` (after
+ * waymarkOnPylon), it checks the scene waited out the Bloom Pulse and starts with Pylon's face clear.
+ */
+async function wake(t, { pulse = false } = {}) {
+  if (pulse) await recordWaits(t);
   await t.run(() => {
     const s = window.solarbloom.sim;
     s.charge.eat('biomass'); // still eating when the scene starts
     return { woke: s.keepers.interact('pylon'), step: s.keepers.step('pylon'), visible: s.keepers.visible('pylon') };
   }).then((r) => t.expect(r.woke === 'woke', `Pylon should wake (${JSON.stringify(r)})`));
   await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line' && !document.querySelector('#scene')?.hidden, null, { timeout: 15_000 }).catch(() => {});
+  if (pulse) await glowGone(t, 'first line');
   await t.settle(400); // past the guard that keeps the waking press from skipping a line
 }
 
@@ -59,6 +118,110 @@ const now = (t) =>
       win: { w: innerWidth, h: innerHeight },
     };
   });
+
+/**
+ * A two-shot: both of them between the top bar and the box, big enough to read Pylon's face (the camera has settled).
+ * A far-off pair fails: Pylon fills at least 40% of the room above the box (about 18% when the camera stood back).
+ */
+async function checkFraming(t, label) {
+  const framed = await t.run(() => {
+    const g = window.solarbloom;
+    const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
+    const bar = document.querySelector('#scene .sc-bar.t').getBoundingClientRect().bottom;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const at = (x, y, z) => g.camera.onScreen(new Vec3(x, y, z), 0);
+    const [bx, by, bz] = g.bot.world();
+    const kp = g.keepers.headWorld('pylon');
+    const head = at(bx, by + 0.9, bz);
+    const feet = at(bx, by, bz);
+    const kh = kp && at(kp.x, kp.y, kp.z);
+    const kf = kp && at(kp.x, kp.y - 1.15, kp.z);
+    const r = (p) => (p ? { x: Math.round(p.x), y: Math.round(p.y) } : null);
+    return { top, bar, h: innerHeight, w: innerWidth, pitch: g.camera.pitch, bot: { head: r(head), feet: r(feet) }, pylon: { head: r(kh), feet: r(kf) }, shot: g.story.lastShot };
+  });
+  const fj = JSON.stringify(framed);
+  const band = framed.top - framed.bar;
+  t.expect(framed.bot.feet && framed.bot.head && framed.bot.feet.y < framed.top, `${label}: Bloombot should stand above the box, not behind it (${fj})`);
+  t.expect(framed.pylon.feet && framed.pylon.head && framed.pylon.feet.y < framed.top, `${label}: Pylon should stand above the box (${fj})`);
+  t.expect(framed.pylon.head && framed.bot.head && framed.pylon.head.y > framed.bar - 4 && framed.bot.head.y > framed.bar - 4, `${label}: their heads should be under the top bar (${fj})`);
+  for (const p of [framed.bot.feet, framed.pylon.feet]) t.expect(p && p.x > 0 && p.x < framed.w, `${label}: both should be on screen across (${fj})`);
+  t.expect(framed.pitch <= 16.5, `${label}: the camera should look at them nearly level, the horizon in the picture, not down from above (${framed.pitch.toFixed(1)}°)`);
+  const pylonTall = framed.pylon.feet && framed.pylon.head ? framed.pylon.feet.y - framed.pylon.head.y : 0;
+  const botTall = framed.bot.feet && framed.bot.head ? framed.bot.feet.y - framed.bot.head.y : 0;
+  t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box (screen ${framed.h}px)`);
+  t.expect(pylonTall >= 0.4 * band, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(band)}px)`);
+  t.expect(botTall >= 0.28 * band, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(band)}px)`);
+}
+
+/**
+ * #978: how Pylon stands. `off` is how far (radians) Pylon's drawn facing is from Bloombot during a scene, or from
+ * the sim's own facing after it; `held`/`drawn` are the sim's scene hold and the scene look on its body.
+ */
+const pylonFacing = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const bot = g.bot.visuals.root.getPosition();
+    const k = g.sim.keepers.pose('pylon');
+    const f = g.keepers.facingOf('pylon');
+    const gap = (a) => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f)));
+    return {
+      toBot: gap(Math.atan2(bot.x - k.x, bot.z - k.z)),
+      toOwn: gap(k.facing),
+      held: g.sim.keepers.inSceneNow('pylon'),
+      drawn: g.keepers.inScene('pylon'),
+    };
+  });
+
+/** #978: during the scene Pylon is held and faces Bloombot. */
+async function pylonFacesBot(t, label) {
+  const p = await pylonFacing(t);
+  t.expect(p.held && p.drawn, `${label}: Pylon should be held in the scene (${JSON.stringify(p)})`);
+  t.expect(p.toBot < 0.2, `${label}: Pylon should face Bloombot while they talk (${p.toBot.toFixed(2)} rad off)`);
+}
+
+/** #978: after the scene Pylon is let go and faces where the sim has it again (it turns back over about a second). */
+async function pylonLetGo(t, label) {
+  await t.page
+    .waitForFunction(
+      () => {
+        const g = window.solarbloom;
+        const f = g.keepers.facingOf('pylon');
+        const s = g.sim.keepers.pose('pylon').facing;
+        return !g.keepers.inScene('pylon') && Math.abs(Math.atan2(Math.sin(s - f), Math.cos(s - f))) < 0.05;
+      },
+      null,
+      { timeout: 6_000 },
+    )
+    .catch(() => {});
+  const p = await pylonFacing(t);
+  t.expect(!p.held && !p.drawn, `${label}: Pylon should be let go after the scene (${JSON.stringify(p)})`);
+  t.expect(p.toOwn < 0.05, `${label}: Pylon should turn back to what it was doing (${p.toOwn.toFixed(2)} rad off its own facing)`);
+}
+
+/** #978: records the gestures Bloombot plays from now on (`window.__gestures`). */
+const recordGestures = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    window.__gestures = [];
+    clearInterval(window.__gesturesTimer);
+    window.__gesturesTimer = setInterval(() => {
+      const id = g.bot.visuals.gesturing;
+      if (id && window.__gestures.at(-1) !== id) window.__gestures.push(id);
+    }, 30);
+  });
+const gesturesSeen = (t) =>
+  t.run(() => {
+    clearInterval(window.__gesturesTimer);
+    return window.__gestures ?? [];
+  });
+
+/** The toasts on screen now (their words). */
+const toastsShown = (t) =>
+  t.run(() =>
+    [...document.querySelectorAll('#toasts > *')]
+      .filter((e) => e.style.opacity !== '0' && getComputedStyle(e).display !== 'none' && getComputedStyle(document.querySelector('#toasts')).visibility !== 'hidden' && e.getBoundingClientRect().width > 0)
+      .map((e) => e.textContent ?? ''),
+  );
 
 /** The world's clock, weather and Bloombot's charge. */
 const world = (t) =>
@@ -122,8 +285,25 @@ export function storyScenes(o) {
       'keyboard: Pylon wakes, the camera frames them, lines come one at a time with the name, the world waits': async (t) => {
         await ready(t);
         const before = await t.run(() => ({ yaw: window.solarbloom.camera.heading }));
-        await wake(t);
+        await waymarkOnPylon(t);
+        // a toast up just before the wake (as "Mast Row is open!" is when the hedge opens): it steps aside for the scene
+        // and comes back after it. (The setup's unlock toasts are cleared first, so it is the one up.)
+        await t.run(() => {
+          const T = window.solarbloom.hud.toasts;
+          T.queue.length = 0;
+          T.readUntil = 0;
+          document.querySelector('#toasts').replaceChildren();
+          window.solarbloom.hud.toast('🔓 Mast Row is open!', 'gold', 4);
+        });
+        const pre = await toastsShown(t);
+        t.expect(pre.some((x) => /Mast Row is open/.test(x)), `the toast should show before the scene (${pre.join(' / ')})`);
+        await wake(t, { pulse: true });
         let n = await now(t);
+        t.expect((await toastsShown(t)).length === 0, `no toast should show over the scene (${(await toastsShown(t)).join(' / ')})`);
+        // and one that comes during it waits
+        await t.run(() => window.solarbloom.hud.toast('🎁 A gift for the house', 'gold', 4));
+        await t.settle(300);
+        t.expect((await toastsShown(t)).length === 0, `a toast that comes during the scene should wait for its end (${(await toastsShown(t)).join(' / ')})`);
         t.expect(n.playing && n.shown && n.hudBack, `the scene should start with the HUD stepped back (${JSON.stringify(n)})`);
         t.expect(n.name.startsWith('Pylon'), `the line should carry Pylon's name (${n.name})`);
         t.expect(/^Signal! Signal! Five pieces of Scrap, for me\?/.test(n.text), `the first line should name the gift (${n.text.slice(0, 60)})`);
@@ -132,21 +312,8 @@ export function storyScenes(o) {
         t.log(`camera heading ${before.yaw.toFixed(0)} → ${cam.yaw.toFixed(0)}`);
         const w0 = await world(t);
         await t.settle(1200);
-        // both of them on screen, above the box (the camera has settled by now)
-        const framed = await t.run(() => {
-          const g = window.solarbloom;
-          const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
-          const Vec3 = g.camera.entity.getPosition().constructor;
-          const at = (x, y, z) => g.camera.onScreen(new Vec3(x, y, z), 0);
-          const [bx, by, bz] = g.bot.world();
-          const kp = g.keepers.headWorld('pylon');
-          const head = at(bx, by + 0.9, bz);
-          const feet = at(bx, by, bz);
-          const k = kp && at(kp.x, kp.y, kp.z);
-          return { top, bot: head && feet ? { head: head.y, feet: feet.y } : null, pylon: k ? k.y : null };
-        });
-        t.expect(framed.bot && framed.bot.feet < framed.top, `Bloombot should stand above the box, not behind it (${JSON.stringify(framed)})`);
-        t.expect(framed.pylon !== null && framed.pylon < framed.top, `Pylon's head should be in view above the box (${JSON.stringify(framed)})`);
+        await checkFraming(t, `${o.viewport?.width ?? 1280}×${o.viewport?.height ?? 720}`);
+        await pylonFacesBot(t, 'first line');
         await t.shot(`${o.topic}-1-first-line`);
         // the waking E press never skips; E moves on a line at a time
         await t.page.keyboard.press('KeyE'); // shows the whole line if it is still appearing
@@ -168,10 +335,16 @@ export function storyScenes(o) {
             await t.settle(150);
             const f = await now(t);
             t.expect(f.focus === 1, `the arrow key should move to the second reply (${f.focus})`);
+            await pylonFacesBot(t, 'the reply');
+            await recordGestures(t);
             await t.page.keyboard.press('Enter');
           },
           'keyboard',
         );
+        // #978: the picked reply (the pat) is acted out, Bloombot reaching to pat Pylon
+        const acted = await gesturesSeen(t);
+        t.log(`the pat reply played: ${acted.join(' → ') || 'nothing'}`);
+        t.expect(acted.includes('pat'), `Bloombot should act out the pat it picked (${acted.join(' → ') || 'no gesture'})`);
         const w1 = seen.world ?? (await world(t));
         t.expect(w1.time === w0.time, `the clock should not move during the scene (${w0.time} → ${w1.time})`);
         t.expect(w1.weather === w0.weather, 'the weather should not change during the scene');
@@ -180,11 +353,37 @@ export function storyScenes(o) {
         t.expect(seen.some((l) => /I need 8 Seeds/.test(l)), 'Pylon should ask for 8 Seeds');
         const m = await t.run(() => ({ played: window.solarbloom.story.memory.hasPlayed('meet-pylon'), reply: window.solarbloom.story.memory.reply('meet-pylon', 'why') }));
         t.expect(m.played && m.reply === 'pat', `the scene should count as played with the pat remembered (${JSON.stringify(m)})`);
+        await releaseGoal(t);
         await backToPlay(t, 'keyboard');
+        await pylonLetGo(t, 'keyboard');
         const bubble = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
         t.expect(/charger/.test(bubble), `Pylon's knack should follow the scene in a bubble (${bubble})`);
+        await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts > *')].some((e) => e.style.opacity !== '0' && /Mast Row is open/.test(e.textContent ?? '')), null, { timeout: 20_000 }).catch(() => {});
+        const after = await toastsShown(t);
+        t.expect(after.some((x) => /Mast Row is open/.test(x)), `the toast held back should show after the scene (${after.join(' / ')})`);
+        const queued = await t.run(() => window.solarbloom.hud.toasts.waiting());
+        t.expect(queued.some((x) => /gift for the house/.test(x)) || (await toastsShown(t)).some((x) => /gift for the house/.test(x)), `the toast that came during the scene should wait its turn after it (${queued.join(' / ')})`);
         await t.shot(`${o.topic}-3-after`);
       },
+      ...(o.screens
+        ? {
+            'the two-shot at other screen shapes (16:10 and a wide 16:9): both clear of the box, Pylon big enough to read': async (t) => {
+              for (const v of o.screens) {
+                await t.page.setViewportSize(v);
+                await t.settle(600);
+                await ready(t);
+                await wake(t);
+                await t.settle(1200);
+                await checkFraming(t, `${v.width}×${v.height}`);
+                await t.shot(`${o.topic}-8-shot-${v.width}x${v.height}`);
+                await t.page.keyboard.press('Escape');
+                await t.settle(300);
+              }
+              await t.page.setViewportSize(o.viewport);
+              await t.settle(600);
+            },
+          }
+        : {}),
       'mouse: a click moves on, a click picks a reply': async (t) => {
         await ready(t);
         await wake(t);
@@ -281,8 +480,11 @@ export function storyScenes(o) {
       'reduced motion: the camera cuts straight to the speakers and the first line shows at once': async (t) => {
         await t.run(() => window.solarbloom.setSetting('reducedMotion', true));
         await ready(t);
+        await waymarkOnPylon(t);
+        await recordWaits(t);
         await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
         await t.page.waitForFunction(() => window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
+        await glowGone(t, 'reduced motion');
         const r = await t.run(() => {
           const g = window.solarbloom;
           const c = g.camera;
@@ -293,6 +495,7 @@ export function storyScenes(o) {
         t.expect(r.calm, 'the scene box should not slide or fade');
         await t.shot(`${o.topic}-6-reduced-motion`);
         await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Digit1'), 'reduced motion');
+        await releaseGoal(t);
         await backToPlay(t, 'reduced motion');
         await t.run(() => window.solarbloom.setSetting('reducedMotion', false));
       },
@@ -334,4 +537,8 @@ export default storyScenes({
   topic: 'story-scenes',
   about: 'A conversation scene (Meeting Pylon) plays with the keyboard, the mouse and the pad, skips, waits for a panel, fits every interface size, cuts with reduced motion and plays again after a reload.',
   viewport: { width: 1280, height: 720 },
+  screens: [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ],
 });

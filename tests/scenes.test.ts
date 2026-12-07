@@ -8,6 +8,8 @@ import { Sim } from '../src/gameplay/Sim';
 import { textCps } from '../src/app/StoryScenes';
 import { GATE_ORDER, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, sceneBlocker, TEXT_SPEEDS, type SceneBlocker, type SceneGateState, type SceneRunnerHost } from '../src/story/SceneRunner';
 import { nearestTurn, sceneShot, SHOT } from '../src/story/SceneCamera';
+import { glowFade, pulseFlashing } from '../src/rendering/Emblem';
+import { WAYMARK } from '../src/data/waymark';
 import { CHIRPS, GESTURES, giftWords, type Act, type ActorId, type SceneDef } from '../src/story/SceneTypes';
 import { ACTION } from '../src/app/Bindings';
 
@@ -370,6 +372,7 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
     ['holding', 'a held dig or prune'],
     ['map', 'the map'],
     ['page', 'a journal page'],
+    ['waking', "the gold Bloom Pulse still flashing as a Keeper wakes"],
     ['talking', "a Keeper's bubble"],
     ['indoors', 'inside the house'],
     ['far', 'its speakers far away'],
@@ -396,42 +399,144 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
   });
 });
 
+describe('#976 a scene after a wake waits for the Bloom Pulse, then clears its glow', () => {
+  it('the pulse flashes for under two seconds; the gate waits that long and no longer', () => {
+    const P = WAYMARK.pulse;
+    const end = P.gather + P.settle * 1.6;
+    expect(pulseFlashing(0)).toBe(true);
+    expect(pulseFlashing(end - 0.01)).toBe(true);
+    expect(pulseFlashing(end + 0.01)).toBe(false);
+    expect(end).toBeLessThan(2); // short: not a fixed delay, and never the 30 s the soft glow lingers
+  });
+  it('a scene clears the soft glow in half a second, where it would linger half a minute', () => {
+    const P = WAYMARK.pulse;
+    expect(glowFade(10)).toBe(1); // lingering
+    expect(glowFade(P.linger + P.fadeOut + 0.01)).toBe(0);
+    expect(glowFade(2, 2)).toBe(1);
+    expect(glowFade(2 + P.quiet / 2, 2)).toBeCloseTo(0.5);
+    expect(glowFade(2 + P.quiet, 2)).toBe(0);
+    expect(P.quiet).toBeLessThanOrEqual(SCENE_TIMING.frameSeconds); // gone before the first line, while the camera moves
+  });
+  it('the runner: a scene queued as the pulse flashes starts as soon as it is over', () => {
+    const t = rig();
+    let age = 0;
+    t.gate.waking = pulseFlashing(age);
+    t.runner.trigger({ on: 'keeper.woke', keeper: 'pylon' });
+    t.runner.update(0.1);
+    expect(t.runner.waitingOn?.blocker).toBe('waking');
+    while (t.gate.waking) {
+      age += 0.1;
+      t.gate.waking = pulseFlashing(age);
+      t.runner.update(0.1);
+    }
+    expect(t.runner.playing).toBe(true);
+    expect(age).toBeLessThan(2);
+  });
+});
+
 describe('#976 the scene camera', () => {
-  const hfovHalf = (aspect: number) => Math.atan(Math.tan((SHOT.fov * Math.PI) / 360) * aspect);
-  /** angle (radians) of a point off the camera's line of sight, seen from the camera */
-  function off(shot: ReturnType<typeof sceneShot>, p: { x: number; z: number }) {
-    const yr = (shot.yaw * Math.PI) / 180;
-    const cx = shot.x + Math.sin(yr) * shot.boom;
-    const cz = shot.z + Math.cos(yr) * shot.boom;
-    const fx = shot.x - cx;
-    const fz = shot.z - cz;
-    const px = p.x - cx;
-    const pz = p.z - cz;
-    return Math.abs(Math.atan2(fx * pz - fz * px, fx * px + fz * pz));
+  /** Where the chase camera ends up for a shot (as CameraController.apply places it: target raised by the pivot, boom back at the pitch). */
+  function cameraOf(s: ReturnType<typeof sceneShot>) {
+    const yr = (s.yaw * Math.PI) / 180;
+    const pr = (s.pitch * Math.PI) / 180;
+    const t = { x: s.x, y: s.y + SHOT.pivot, z: s.z };
+    const c = { x: t.x + s.boom * Math.cos(pr) * Math.sin(yr), y: t.y + s.boom * Math.sin(pr), z: t.z + s.boom * Math.cos(pr) * Math.cos(yr) };
+    return { t, c };
   }
-  it('both speakers are in frame, side by side, at 16:9 and 16:10 (the Steam Deck)', () => {
-    for (const aspect of [16 / 9, 16 / 10, 4 / 3]) {
+  /** A point on screen, as fractions of the screen across and down (0..1 is on screen). */
+  function project(s: ReturnType<typeof sceneShot>, aspect: number, p: { x: number; y: number; z: number }) {
+    const { t, c } = cameraOf(s);
+    const f = { x: t.x - c.x, y: t.y - c.y, z: t.z - c.z };
+    const fl = Math.hypot(f.x, f.y, f.z);
+    f.x /= fl;
+    f.y /= fl;
+    f.z /= fl;
+    // right = f × up(0,1,0), up = right × f
+    const r = { x: -f.z, y: 0, z: f.x };
+    const rl = Math.hypot(r.x, r.z);
+    r.x /= rl;
+    r.z /= rl;
+    const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+    const v = { x: p.x - c.x, y: p.y - c.y, z: p.z - c.z };
+    const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+    const T = Math.tan((SHOT.fov * Math.PI) / 360);
+    const nx = (v.x * r.x + v.y * r.y + v.z * r.z) / depth / (T * aspect);
+    const ny = (v.x * u.x + v.y * u.y + v.z * u.z) / depth / T;
+    return { across: (1 + nx) / 2, down: (1 - ny) / 2, depth };
+  }
+  const HEIGHTS = [0.9, 1.3];
+  const SCREENS = [
+    { name: '16:9', aspect: 16 / 9, band: { top: 0.125, bottom: 0.62 } },
+    { name: '16:10', aspect: 16 / 10, band: { top: 0.125, bottom: 0.6 } },
+    { name: 'the Steam Deck at 150%', aspect: 16 / 10, band: { top: 0.125, bottom: 0.5 } },
+    { name: '4:3', aspect: 4 / 3, band: { top: 0.125, bottom: 0.6 } },
+  ];
+  it('both speakers stand between the top bar and the box, wholly on screen, at 16:9, 16:10 and the Steam Deck', () => {
+    for (const sc of SCREENS) {
       for (const [bot, keeper] of [
         [{ x: 10, z: -2 }, { x: 10.5, z: -3.5 }],
         [{ x: 0, z: 0 }, { x: 4, z: 0 }],
         [{ x: 3, z: 3 }, { x: 3, z: 3 }],
       ]) {
-        const s = sceneShot([bot, keeper], { heading: 45, aspect });
-        expect(off(s, bot)).toBeLessThan(hfovHalf(aspect));
-        expect(off(s, keeper)).toBeLessThan(hfovHalf(aspect));
+        const s = sceneShot([bot, keeper], { heading: 45, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        [bot, keeper].forEach((p, i) => {
+          const feet = project(s, sc.aspect, { x: p.x, y: 0, z: p.z });
+          const head = project(s, sc.aspect, { x: p.x, y: HEIGHTS[i], z: p.z });
+          const at = `${sc.name}, speaker ${i} at ${p.x},${p.z}`;
+          expect(feet.depth, at).toBeGreaterThan(0.5);
+          expect(feet.down, at).toBeLessThanOrEqual(sc.band.bottom + 1e-3);
+          expect(head.down, at).toBeGreaterThanOrEqual(sc.band.top - 1e-3);
+          expect(feet.across, at).toBeGreaterThan(0);
+          expect(feet.across, at).toBeLessThan(1);
+        });
       }
     }
+  });
+  it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
+    for (const sc of SCREENS) {
+      const bot = { x: 10, z: -2 };
+      const keeper = { x: 10.5, z: -3.5 };
+      const s = sceneShot([bot, keeper], { heading: 45, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      const tall = project(s, sc.aspect, { x: keeper.x, y: 0, z: keeper.z }).down - project(s, sc.aspect, { x: keeper.x, y: HEIGHTS[1], z: keeper.z }).down;
+      // the Keeper is at least 60% of the band's height (it was about a fifth before: a tenth of the screen)
+      expect(tall, sc.name).toBeGreaterThan(0.6 * (sc.band.bottom - sc.band.top));
+      // and the camera is near, about eye height: not up and away
+      expect(s.dist, sc.name).toBeLessThan(4.5);
+      expect(s.height, sc.name).toBeLessThan(1.6);
+      // never steeply down on them: the horizon, and the landmark behind them, stay in the picture
+      expect(s.pitch, sc.name).toBeLessThanOrEqual(16);
+      expect(Math.atan(Math.tan((SHOT.fov * Math.PI) / 360) * (1 - 2 * sc.band.top)) * (180 / Math.PI), sc.name).toBeGreaterThan(s.pitch);
+    }
+  });
+  it('a wall or a building where the camera would stand: it takes another angle with a clear view of both', () => {
+    const bot = { x: 10, z: -2 };
+    const keeper = { x: 12, z: -2 };
+    const look = { x: 11, z: -20 }; // the landmark north: the camera wants the south side
+    const free = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS });
+    expect(cameraOf(free).c.z).toBeGreaterThan(-2);
+    // a house along the whole south side, a step away from them
+    const solid = (_x: number, z: number) => (z > -0.6 ? 3 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS, solid });
+    const { c } = cameraOf(s);
+    expect(solid(c.x, c.z)).toBe(-Infinity); // not inside the house
+    expect(c.z).toBeLessThan(-0.6);
+    [bot, keeper].forEach((p, i) => {
+      const head = project(s, 16 / 9, { x: p.x, y: HEIGHTS[i], z: p.z });
+      expect(head.depth).toBeGreaterThan(0.5);
+      expect(head.across).toBeGreaterThan(0);
+      expect(head.across).toBeLessThan(1);
+    });
   });
   it('a landmark ends up behind the speakers, and the camera sits on Bloombot side', () => {
     const bot = { x: 10, z: -2 };
     const keeper = { x: 12, z: -2 };
     const look = { x: 11, z: -20 }; // far north
-    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9 });
-    const yr = (s.yaw * Math.PI) / 180;
-    const cz = s.z + Math.cos(yr) * s.boom;
-    const cx = s.x + Math.sin(yr) * s.boom;
-    expect(cz).toBeGreaterThan(s.z); // camera south, looking north toward the mast
-    expect(Math.hypot(cx - bot.x, cz - bot.z)).toBeLessThan(Math.hypot(cx - keeper.x, cz - keeper.z));
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS });
+    const { c } = cameraOf(s);
+    expect(c.z).toBeGreaterThan(-2); // camera south, looking north toward the mast
+    expect(Math.hypot(c.x - bot.x, c.z - bot.z)).toBeLessThan(Math.hypot(c.x - keeper.x, c.z - keeper.z));
+    // the landmark is ahead of the camera, past them
+    expect(project(s, 16 / 9, { x: look.x, y: 0, z: look.z }).depth).toBeGreaterThan(project(s, 16 / 9, { x: keeper.x, y: 0, z: keeper.z }).depth);
   });
   it('turns the short way round', () => {
     expect(nearestTurn(710, 0)).toBe(720);

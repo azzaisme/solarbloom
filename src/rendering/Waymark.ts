@@ -4,7 +4,7 @@ import type { GoalKind } from '../gameplay/Advisor';
 import type { Sim } from '../gameplay/Sim';
 import { WAYMARK } from '../data/waymark';
 import type { GoalSpot } from '../ui/GoalSpot';
-import { doneHere, emblemBacking, emblemFrame, emblemSymbol, HEART, type Flat, type Spot } from './Emblem';
+import { doneHere, glowFade, pulseFlashing, emblemBacking, emblemFrame, emblemSymbol, HEART, type Flat, type Spot } from './Emblem';
 import { setBloomWave } from './Foliage';
 import { PALETTE } from './Materials';
 import { SLAB_TOP } from './SceneBuilder';
@@ -268,6 +268,8 @@ interface Glow {
   /** world position of the spot */
   at: pc.Vec3;
   kind: GoalKind;
+  /** #976: its age when a scene asked it to clear away */
+  quietAt?: number;
 }
 
 const smooth = (t: number) => {
@@ -367,6 +369,27 @@ export class Waymark {
     for (const g of this.glows) this.dropGlow(g);
     this.glows = [];
     setBloomWave(0, 0, 0, 0);
+  }
+
+  /** #976: a Bloom Pulse is still flashing (a conversation scene waits for it: the speakers' faces would be behind it). */
+  get blooming(): boolean {
+    return this.glows.some((g) => g.quietAt === undefined && pulseFlashing(g.age));
+  }
+
+  /**
+   * #976: a conversation scene starts: the soft glows a pulse left clear away quickly, off the speakers' faces (at
+   * once with reduced motion, where the first line comes straight away, and the waymark with them).
+   */
+  quiet() {
+    if (this.reducedMotion) {
+      for (const g of this.glows) this.dropGlow(g);
+      this.glows = [];
+      // and the waymark itself, which a scene hides, goes at once too
+      this.shown = 0;
+      this.root.enabled = false;
+      return;
+    }
+    for (const g of this.glows) g.quietAt ??= g.age;
   }
 
   /** Where it is standing, while it shows (tests and screenshots read it). */
@@ -550,14 +573,14 @@ export class Waymark {
         }
       }
       // then it lingers, softly breathing, and sinks away
-      const end = P.linger;
-      const fade = t > end ? Math.max(0, 1 - (t - end) / P.fadeOut) : 1;
+      const fade = glowFade(t, g.quietAt);
       const yaw = (Math.atan2(this.camera.x - g.at.x, this.camera.z - g.at.z) * 180) / Math.PI;
       g.emblem.pose(1, scale, yaw, 1 - fade);
       g.emblem.light(fade, intensity, this.backing);
     }
-    for (const g of this.glows.filter((x) => x.age > P.linger + P.fadeOut)) this.dropGlow(g);
-    this.glows = this.glows.filter((x) => x.age <= P.linger + P.fadeOut);
+    const gone = (x: Glow) => glowFade(x.age, x.quietAt) <= 0;
+    for (const g of this.glows.filter(gone)) this.dropGlow(g);
+    this.glows = this.glows.filter((x) => !gone(x));
     if (wave[3] > 0 || this.waveOn) setBloomWave(...wave);
     this.waveOn = wave[3] > 0;
   }

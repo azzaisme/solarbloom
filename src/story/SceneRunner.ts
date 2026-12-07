@@ -44,6 +44,8 @@ export interface SceneGateState {
   map: boolean;
   /** a journal page is open on screen */
   page: boolean;
+  /** a Bloom Pulse (the waymark's gold lotus when a goal is done, as a Keeper wakes) is still flashing over them */
+  waking: boolean;
   /** a Keeper's speech bubble is still up */
   talking: boolean;
   /** Bloombot is inside the house */
@@ -54,7 +56,7 @@ export interface SceneGateState {
 
 export type SceneBlocker = keyof SceneGateState;
 
-export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'talking', 'indoors', 'far'];
+export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far'];
 
 /** The first thing keeping a scene from starting now, or undefined when it may start. */
 export function sceneBlocker(s: Partial<SceneGateState>): SceneBlocker | undefined {

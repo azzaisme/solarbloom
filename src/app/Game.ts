@@ -152,6 +152,8 @@ import { PadFocus } from '../ui/PadFocus';
 import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
+import { StoryActors } from './StoryActors';
+import { StoryPerformer } from './StoryPerformer';
 import { Visitors } from '../rendering/Visitors';
 import { VISITORS } from '../data/wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
@@ -199,7 +201,6 @@ import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSur
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
-import { StandInPerformer } from '../story/StandInPerformer';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -450,6 +451,10 @@ export class Game {
   private photoShutterPending = false;
   /** E21.8: the Keepers */
   private keepers?: KeeperVisuals;
+  /** #978: the actors in a story scene: Bloombot's chirps and gestures, the Keepers facing it and posing */
+  actors?: StoryActors;
+  /** #978: the scene runner's performer (#976's ScenePerformer) over the actors */
+  performer?: StoryPerformer;
   /** E23.2.3: sitting on benches and meditating at chargers */
   private resting?: Resting;
   /** E23.2.4.2: the animals that come over while bloombot sits */
@@ -829,6 +834,7 @@ export class Game {
       bot.onMainlandClosed = () => this.hud.toast(`${MAINLAND_CLOSED.title}<small>${MAINLAND_CLOSED.detail}</small>`, 'gold', MAINLAND_CLOSED.seconds);
       this.keepers = new KeeperVisuals(this.sim, this.scene.world, this.app);
       this.keepers.reducedMotion = !!this.settings.reducedMotion;
+      this.actors = new StoryActors({ sim: this.sim, bot, keepers: this.keepers, sfx: this.sfx, reducedMotion: () => !!this.settings.reducedMotion });
       this.oc = new OldCityController(this.oldCityHost());
       this.resting = new Resting({
         sim: this.sim, bot, camera: this.camera, hud: this.hud, sfx: this.sfx, keepers: this.keepers,
@@ -1215,6 +1221,9 @@ export class Game {
     this.faunaTier = this.gfxTier;
     this.tileFx.reducedMotion = this.birds.reducedMotion = this.clouds.reducedMotion = this.butterflies.reducedMotion = this.grid.reducedMotion = this.machines.reducedMotion = this.drones.reducedMotion = this.cat.reducedMotion = this.camera.reducedMotion = rm;
     if (this.chunks) this.chunks.reducedMotion = rm;
+    // #978: Bloombot's gestures and the Keepers' scene poses keep their meaning as still poses
+    if (this.bot) this.bot.visuals.reducedMotion = !!rm;
+    if (this.keepers) this.keepers.reducedMotion = !!rm;
     // E28.W04: the water's drifting flecks go with the air's motes (reduced motion stills the rest: it stops waterTime)
     if (this.waterLife) this.waterLife.particles = !s.lowVfx && this.gfxTier !== 'low';
     if (this.overlays) this.overlays.reducedMotion = this.overlays.holo.reducedMotion = rm;
@@ -7427,16 +7436,8 @@ export class Game {
    */
   private createStory(bot: BotController) {
     const oc = this.oc!;
-    const performer = new StandInPerformer({
-      face: (f, secs) => bot.visuals.setFace(f, secs),
-      act: (id) => bot.visuals.startAct(id),
-      cheer: () => bot.visuals.play('cheer'),
-      faceActor: (a) => {
-        if (a === 'bloombot') return;
-        const p = this.sim.keepers.pose(a);
-        bot.faceToward(p.x, p.z);
-      },
-    });
+    // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
+    const performer = (this.performer = new StoryPerformer(this.actors!, (n) => this.story?.spot(n)));
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -7451,6 +7452,7 @@ export class Game {
           const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
           return c.clientWidth / Math.max(1, c.clientHeight);
         },
+        quietEffects: () => this.waymark.quiet(),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
       },
@@ -7488,6 +7490,7 @@ export class Game {
       holding: !!this.oc?.busy || !!this.megaHold || !!this.drag || b?.visuals.busy === 'assemble',
       map: this.overviewOn,
       page: this.firstPageOpenAt > 0,
+      waking: !!this.waymark?.blooming,
       talking: !!this.oc?.bubble.speaking(),
       indoors: !!b && this.sim.house.isInside(b.pose.roofId),
     };
@@ -7929,6 +7932,7 @@ export class Game {
       this.oc?.update(wdt);
       if (!paused) this.story?.update(dt);
       this.keepers?.update(wdt);
+      this.actors?.update(wdt);
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
           !this.paused && !this.cinematic) {
         this.tidePhotoIntroQueued = false;
@@ -7948,9 +7952,12 @@ export class Game {
       }
       this.minimap?.update(dt, this.bot.pose, this.goal);
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
-      this.waymark.held = this.cinematic;
+      // a Bloom Pulse waits for a cutscene; a conversation scene starts only once the pulse is over (the gate's
+      // "waking") and clears its glow away (StoryScenes), so that never freezes it
+      this.waymark.held = this.cineOn;
       const marked = this.wayMarked();
-      const shown = !this.cinematic && !this.photo.active && !this.building() && (!this.settings.potter || marked);
+      // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
+      const shown = !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && !this.building() && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
       const canSeePatch = patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'

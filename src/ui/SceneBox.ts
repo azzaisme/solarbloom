@@ -102,6 +102,36 @@ export class SceneBox {
     }
   }
 
+  /**
+   * The band of the screen the speakers can stand in, as fractions of its height from the top: under the top bar,
+   * over the box at its tallest (a two-line line with its name, or the scene's replies). Measured with the box laid
+   * out each way for a moment, so it follows the UI scale and the screen's shape.
+   */
+  band(replies: string[][] = []): { top: number; bottom: number } {
+    // (screen pixels: the canvas fills the window)
+    const H = window.innerHeight || 1;
+    const keep = { cls: this.box.className, name: this.nameEl.innerHTML, text: this.textEl.innerHTML, replies: this.repliesEl.innerHTML, hidden: this.repliesEl.hidden };
+    this.box.classList.remove('asking', 'past');
+    this.nameEl.textContent = 'Pylon';
+    this.textEl.textContent = 'M';
+    this.repliesEl.hidden = true;
+    let top = this.box.getBoundingClientRect().top;
+    this.box.classList.add('asking');
+    this.repliesEl.hidden = false;
+    for (const set of replies) {
+      this.repliesEl.innerHTML = set.map((l, i) => `<button type="button" class="sc-reply"><span class="sc-n">${i + 1}</span>${esc(l)}</button>`).join('');
+      top = Math.min(top, this.box.getBoundingClientRect().top);
+    }
+    this.box.className = keep.cls;
+    this.nameEl.innerHTML = keep.name;
+    this.textEl.innerHTML = keep.text;
+    this.repliesEl.innerHTML = keep.replies;
+    this.repliesEl.hidden = keep.hidden;
+    this.replyKey = '';
+    const bar = this.el.querySelector('.sc-bar.t')?.getBoundingClientRect().height ?? 0;
+    return { top: Math.min(0.4, bar / H + 0.035), bottom: Math.max(0.35, top / H - 0.025) };
+  }
+
   /** Per frame: draws what the runner shows (only what changed). */
   render(v: SceneView) {
     if (!this.on) return;

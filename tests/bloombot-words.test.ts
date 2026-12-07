@@ -129,7 +129,8 @@ describe('E22.10: plain words', () => {
     expect(bannedIn('Restore tiles 14/130 · reward at 20')).toEqual(['reward at', 'tile']);
     expect(bannedIn('+71/min')).toContain('/min');
     expect(bannedIn('Bloom Frenzy ×3 combo')).toEqual(expect.arrayContaining(['Frenzy', 'combo', '×N']));
-    expect(BANNED.length).toBe(44);
+    // #978: "click" and "tap" are two entries now (tap only as an input instruction)
+    expect(BANNED.length).toBe(45);
   });
 });
 
@@ -223,5 +224,55 @@ describe('Text pass: plain words everywhere a player reads', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('#978: every "tap" a player reads is either an input instruction (banned) or one of the world taps reviewed here', async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    // the old rule banned every tap; the new one lets through only Bloombot (or a Keeper) tapping a thing in the
+    // world. Each string it lets through is listed here, so a new one has to be looked at before it ships.
+    const REVIEWED = ['fern:Tap the broken glass'];
+    const through: string[] = [];
+    for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
+      // (words.ts holds the rule's own pattern pieces)
+      if (DEV.test(f) || f.endsWith('/words.ts')) continue;
+      for (const lit of literals(stripComments(readFileSync(f, 'utf8')))) {
+        if (!/[a-z] [a-z]/i.test(lit) || !/\b(tap|taps|tapped|tapping)\b/i.test(lit)) continue;
+        if (!bannedIn(lit).includes('tap')) through.push(lit.trim());
+      }
+    }
+    expect(through.sort()).toEqual(REVIEWED);
+  });
+});
+
+describe('#978: "tap" is banned as an input instruction, not as something Bloombot does (owner, 7 Dec 2026)', () => {
+  it('input uses still fail', async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    for (const s of [
+      'Tap E to pick it up',
+      'tap the button to plant',
+      'Taps on the screen move Bloombot',
+      'Tap {interact} to wake them',
+      'Press {pulse}, or tap the screen',
+      'Tap anywhere to go on',
+      'Tap to continue',
+      'Tap a key to start',
+      'Tap the A button',
+      'tapping the mouse twice',
+      'On the screen, tap twice',
+      'Click the panel',
+    ])
+      expect(bannedIn(s), s).not.toEqual([]);
+  });
+
+  it("Bloombot tapping a thing in the world is plain words: Fern's reply and its later line", async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    for (const s of [
+      'Tap the broken glass',
+      'Taps a cracked pane. Question chirp.',
+      "You tapped that pane, remember? That's the one the bee came in through. So... thank you? I think?",
+      'A cheerful tap of a hammer',
+      'I tap the glass',
+    ])
+      expect(bannedIn(s), s).toEqual([]);
   });
 });
