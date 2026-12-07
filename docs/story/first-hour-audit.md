@@ -6,7 +6,7 @@ Issue #974, part of the story epic #971. Played 7 Dec 2026 on `e-story` (same co
 
 A new garden, started from the title the way a player starts one: Press any button, Play, Start a new garden, "The game's own day". Then the opening on the jetty, the first dig, the maker's first page, the first pulses, the Seeds, the hand-in at the fountain, the old drone, sixty patches of park and the fountain waking. After that: the first hedge, the Keeper behind it (Tally, Old Market), both of Tally's asks and the landmark's dry drinking fountain, plus Tide on the beach, the shed, the build menu and running out of charge.
 
-Three headless runs drove it in Chrome on the GPU at 1280 × 800. Digging, pulsing, handing in and talking used the real keys, and walking used the game's own path to a spot, as a click there does. The long stretches (the rest of the Scrap, most of the sixty park patches in the second run, the Timber for Tally, Tally's square) were filled in through the `window.solarbloom` hooks. A recorder wrote down every goal card, guide line, prompt, toast and Keeper bubble in the order they appeared, so every quote below is copied from the screen, with E, Q, Space and the left mouse button as a keyboard player sees them.
+Four headless runs drove it in Chrome on the GPU at 1280 × 800. Digging, pulsing, handing in and talking used the real keys, and walking used the game's own path to a spot, as a click there does. The long stretches (the rest of the Scrap, most of the sixty park patches in the second run, the Timber for Tally, Tally's square) were filled in through the `window.solarbloom` hooks. A recorder wrote down every goal card, guide line, prompt, toast and Keeper bubble in the order they appeared, so every quote below is copied from the screen, with E, Q, F, H and the left mouse button as a keyboard-and-mouse player sees them.
 
 The script never hesitates, so its times are a floor, not a guess at a person's: from the jetty to the fountain waking took it about 11 minutes, with the sixty park patches as about two minutes of back-to-back pulses (the old drone and Spreading pulse helping). A first-time player reads, looks around, gets lost and runs out of charge, so they'll take several times as long; I haven't timed a person, but the stretch from the jetty to the first Keeper's landmark is what a first hour holds.
 
@@ -224,9 +224,9 @@ The second page ("A drawing of you") sits on a post in the park (14, 9). It's fo
 
 ### 9. Tide, asleep by the beach steps (met any time)
 
-**When:** from the first minute. Tide sits half buried in the sand at the foot of the park's beach steps (10, 19), on the way from the jetty to the park, and Saltwind Beach is open from the start (`data/oldcity.ts`: "The boat lands here, so the beach is open from the start"). The game never points there before the hedges, and the card ignores Tide entirely. (The shot below is from the first run, met after the fountain had woken.)
+**When:** from the first minute. Tide sits half buried in the sand at the foot of the park's beach steps (10, 19), on the way from the jetty to the park, and Saltwind Beach is open from the start (`data/oldcity.ts`: "The boat lands here, so the beach is open from the start"). The game never points there before the hedges, and the card ignores Tide entirely. The shot below is from the first minute of a fresh garden.
 
-**On screen:** the prompt "E Talk to Tide" gives the robot's name away, while the bubble calls them "A sleeping robot" and reads "Half buried in the sand, facing the sea. Stand close and press Space to stir them." (A stage direction, said in Tide's own bubble.)
+**On screen:** the prompt "E Talk to Tide" gives the robot's name away, while the bubble calls them "A sleeping robot" and reads "Half buried in the sand, facing the sea. Stand close and press the left mouse button to stir them." (A stage direction, said in Tide's own bubble.)
 
 **Why given?** No. A robot is lying in the sand and the player isn't told whether to help it, or why.
 
@@ -237,7 +237,7 @@ The second page ("A drawing of you") sits on a post in the park (14, 9). It's fo
 **Proposed:**
 - Before Tide wakes, the prompt says "E Look at the sleeping robot".
 - Tide talks in their sleep when Bloombot comes near, no task attached: "…the water… the fountain's stopped… someone should start the fountain…" Bloombot tilts its head and looks up the steps. This makes Tide the first voice and the fountain the first reason.
-- Write the asleep line as a caption, not as speech: "Half buried in the sand, facing the sea." and put "Stand close and press Space to stir them" in the prompt.
+- Write the asleep line as a caption, not as speech: "Half buried in the sand, facing the sea." and put "Stand close and press the left mouse button to stir them" in the prompt.
 
 ![Tide, asleep by the beach steps](audit/10-tide-asleep.png)
 
@@ -297,7 +297,7 @@ The second page ("A drawing of you") sits on a post in the park (14, 9). It's fo
 
 **On screen:**
 - Prompt: "E Talk to Tally" (the name again, before the meeting).
-- Asleep: bubble "Asleep behind a broken stall. Stand close and press Space to stir them."
+- Asleep: bubble "Asleep behind a broken stall. Stand close and press the left mouse button to stir them."
 - Stirred by a pulse: bubble "A sleeping robot / A customer? Let's talk business. / Bring me 5 of any one thing, like Scrap or Seeds, then press E to talk to me again." Tide's version: "…the tide? Is it in? / Bring me 5 of any one thing, like Scrap or Seeds, then press E to talk to me again."
 - With 5 of something and E: "Tally, keeper of the Old Market. Everything here had a price. / Water by the jar, soil by the sack. When we ran out, we bought more from further away." then "Junk is never just junk. Look twice and there's one more good piece in there. / The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."
 - Toasts: "Tally gave you a patterned rug / Press Q and the build menu opens right on the gift. Put down as many as you like: they're free." and "Tally taught Bloombot a knack: Eye for value / Every fourth dig at a glinting pile turns up one extra piece."
@@ -380,17 +380,17 @@ The Keeper's ask sits under it ("Bring Tally 10 Timber."), but the first thing t
 
 **When:** a few seconds after the fountain wakes (see task 10): "The old shed can be mended now / Walk up to the front wall, beside the door, and press E to see what the shed needs."
 
-**On screen:** the panel reads "The old shed / Mend it into a little shed of your own / Bring: Scrap 0 of 15, Timber 0 of 10 / The shed brings: A bed, A storage chest, A radio by the window, Room inside for 12 decorations / Give all I have". Before the fountain wakes it says "The shed can be mended once the fountain flows again."
+**On screen:** facing the shed's wall, the prompt says "E Mend the house" (the toast and the panel call it the shed). The panel reads "The old shed / Mend it into a little shed of your own / Bring: Scrap 0 of 15, Timber 0 of 10 / The shed brings: A bed, A storage chest, A radio by the window, Room inside for 12 decorations / Give all I have". Before the fountain wakes it says "The shed can be mended once the fountain flows again."
 
 **Why given?** For Bloombot's comfort, yes ("a little shed of your own"). Whose it was and why it matters, no. It also arrives in the same forty seconds as the hedge, the build menu and the flower pot, so it reads as one more chore.
 
 **A first-time player asks:** whose shed? Why does a robot need a house?
 
-**Gap:** the house is the maker's (the journal desk comes with a later level), and nothing says so at the start.
+**Gap:** nothing says whose shed this was. The workbench beside it and the journal desk at a later level hint that it was his, but the game never says so.
 
-**Proposed:** the toast: "His old shed can be mended now / It was his workshop. Walk up to the front wall, beside the door, and press E to see what it needs." And on the panel: "He slept here when the work ran late."
+**Proposed** (if the owner agrees the shed was his): the toast: "His old shed can be mended now / It was his workshop. Walk up to the front wall, beside the door, and press E to see what it needs." And on the panel: "He slept here when the work ran late."
 
-The panel above is quoted from `houseHtml` (`ui/OldCityPanel.ts`) and `HOUSE` (`data/oldcity.ts`); its screenshot follows in a second commit once the shot run gets the shared heavy-job lock.
+![The shed's panel](audit/19-shed.png)
 
 ### 17. Build things (the build menu opens)
 
