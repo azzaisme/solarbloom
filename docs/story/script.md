@@ -4,9 +4,9 @@ Draft for the owner to approve (issue #973, epic #971). Nothing here is built ye
 
 The whole story in the order a player meets it: the intro, the first hour, each ring, every Keeper's four scenes, the fog, and the Great Bloom. It builds on what the game already says (`src/data/journal.ts`, `src/data/keepers.ts`, `src/data/oldcity.ts`). Names, regions, landmarks, amounts and rewards are the game's own. Lines marked ° are already in the game word for word; everything else is new or reworded.
 
-**The maker's voice, at a glance:** 33 lines to record (V01–V33): six of intro narration, the 23 journal pages (each read aloud when found), and his four notes in the park (V30–V33, waiting on the owner's yes). About 1,050 words, roughly 8½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
+**The maker's voice, at a glance:** 33 lines to record (V01–V33): six of intro narration, the 23 journal pages (each read aloud when found), and his four notes in the park (V30–V33). About 1,050 words, roughly 8½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
 
-**Recording notes (for #984):** the maker's ElevenLabs voice ID is `0lp4RIz96WD1RUtvEu3Q`. Nothing is recorded until the owner approves the script.
+**Recording notes (for #984):** the maker's ElevenLabs voice ID is `0lp4RIz96WD1RUtvEu3Q`. Nothing is recorded until the owner approves the script. The owner chose to voice all 33 lines, the four park notes included (7 Dec 2026).
 
 ## How to read a scene
 
@@ -1227,6 +1227,7 @@ Changed: "None of this was ever for us; every bit was for them." split into two 
 5. **Voices:** text lines only, no recording. Each Keeper has a short voice sound that plays as each of their lines appears (see "Keepers' voice sounds" near the top).
 6. **The maker has a voice**, made with ElevenLabs (the owner is choosing it). He narrates the intro, and reads every journal page aloud when it's found, his last page included. These are the only recorded lines in the game.
 7. **Written pages match the voice.** Each page's text in the game takes the spoken wording, so the page, the voice and the subtitles are always the same words. `journal.ts` changes in wave 3, when the scenes are built.
+8. **His four notes in the park are voiced too** (V30–V33), so anything in his handwriting sounds the same: 33 recordings, about 8½ minutes.
 
 **From the first-hour audit (#974):** its gaps are folded into section 4, scene 4a (Tide talks in their sleep), scene 6 (the player wakes the fountain; messages spaced out), and each Keeper's meeting (a sleepy reason for the five things, a line tying them to the maker, animal-first asks for Tally and Tide).
 
