@@ -89,11 +89,11 @@ describe('E22.6: the backpack', () => {
   it('#977: lists the moments that have played, in story order, and nothing still ahead', () => {
     const sim = oldCity();
     expect(momentRows(sim)).toEqual([]);
-    for (const id of ['pylon-meet', 'intro-panels', 'water-returns']) sim.storyLog.markPlayed(id);
+    for (const id of ['meet-pylon', 'intro-panels', 'water-returns']) sim.storyLog.markPlayed(id);
     expect(momentRows(sim)).toEqual([
       { id: 'intro-panels', title: 'The painted panels', part: 'Arriving' },
       { id: 'water-returns', title: 'Water returns', part: 'The park' },
-      { id: 'pylon-meet', title: 'Meeting Pylon', part: 'Ring 1' },
+      { id: 'meet-pylon', title: 'Meeting Pylon', part: 'Ring 1' },
     ]);
   });
 

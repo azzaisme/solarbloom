@@ -6,7 +6,7 @@ import { createInitialState } from '../src/core/GameState';
 import { STORY_VERSION } from '../src/core/StoryMigration';
 import { KEEPER_STORIES } from '../src/data/keepers';
 import { KEEPERS } from '../src/data/oldcity';
-import { keeperScene, MEET_REPLY, STORY_SCENES } from '../src/data/storyScenes';
+import { keeperScene, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 
 SaveService.clock = () => 0;
@@ -21,7 +21,9 @@ function reload(sim: Sim): Sim {
 
 const fixture = (name: string) => readFileSync(join(__dirname, 'fixtures', 'pre-story', `${name}.json`), 'utf8');
 const ids = (...list: string[]) => list;
-const keeperAll = (k: string) => ['meet', 'patch', 'landmark', 'friends'].map((x) => `${k}-${x}`);
+const keeperAll = (k: string) => ['meet', 'patch', 'landmark', 'friends'].map((x) => `${x}-${k}`);
+/** the reply step in Pylon's meeting (data/scenes names it `why`) */
+const REPLY = 'why';
 /** the ids in script order, so a test can say which scenes without caring how they are listed */
 const inOrder = (list: string[]) => STORY_SCENES.map((s) => s.id).filter((id) => list.includes(id));
 
@@ -39,20 +41,20 @@ describe('#977: scenes play once and are remembered', () => {
     sim.bus.on('story.played', (e) => heard.push(e.sceneId));
     expect(sim.storyLog.markPlayed('intro-panels')).toBe(true);
     expect(sim.storyLog.markPlayed('intro-panels')).toBe(false);
-    expect(sim.storyLog.markPlayed('pylon-meet')).toBe(true);
-    expect(heard).toEqual(['intro-panels', 'pylon-meet']);
+    expect(sim.storyLog.markPlayed('meet-pylon')).toBe(true);
+    expect(heard).toEqual(['intro-panels', 'meet-pylon']);
     sim = reload(sim);
     expect(sim.storyLog.hasPlayed('intro-panels')).toBe(true);
-    expect(sim.storyLog.hasPlayed('pylon-meet')).toBe(true);
-    expect(sim.storyLog.hasPlayed('tally-meet')).toBe(false);
-    expect(sim.storyLog.markPlayed('pylon-meet')).toBe(false);
-    expect(sim.storyLog.played()).toEqual(['intro-panels', 'pylon-meet']);
+    expect(sim.storyLog.hasPlayed('meet-pylon')).toBe(true);
+    expect(sim.storyLog.hasPlayed('meet-tally')).toBe(false);
+    expect(sim.storyLog.markPlayed('meet-pylon')).toBe(false);
+    expect(sim.storyLog.played()).toEqual(['intro-panels', 'meet-pylon']);
   });
 
   it('the journal lists played scenes in story order, whatever order they played in', () => {
     const sim = new Sim(createInitialState(3));
-    for (const id of ['tally-meet', 'pylon-meet', 'intro-panels', 'not-a-scene']) sim.storyLog.markPlayed(id);
-    expect(sim.storyLog.replayable().map((s) => s.id)).toEqual(['intro-panels', 'pylon-meet', 'tally-meet']);
+    for (const id of ['meet-tally', 'meet-pylon', 'intro-panels', 'not-a-scene']) sim.storyLog.markPlayed(id);
+    expect(sim.storyLog.replayable().map((s) => s.id)).toEqual(['intro-panels', 'meet-pylon', 'meet-tally']);
   });
 
   it('every scene in the script has one id, and every Keeper has its four', () => {
@@ -72,27 +74,50 @@ describe('#977: replies are saved and change later lines, never the economy', ()
     let sim = new Sim(createInitialState(3));
     const later = [
       'The mast is humming!',
-      { text: 'You asked me why. I have an answer now.', when: { scene: meet, line: MEET_REPLY, choice: 'ask-why' } },
-      { text: 'You patted my arm.', when: { scene: meet, line: MEET_REPLY, choice: 'pat-arm' } },
+      { text: 'You asked me why. I have an answer now.', when: { scene: meet, line: REPLY, choice: 'ask' } },
+      { text: 'You patted my arm.', when: { scene: meet, line: REPLY, choice: 'pat' } },
     ];
     expect(sim.storyLog.pick(later)).toEqual(['The mast is humming!']);
     const picked: string[] = [];
     sim.bus.on('story.replied', (e) => picked.push(`${e.sceneId}/${e.lineId}=${e.choiceId}`));
-    expect(sim.storyLog.recordReply(meet, MEET_REPLY, 'ask-why')).toBe(true);
-    expect(picked).toEqual([`${meet}/${MEET_REPLY}=ask-why`]);
+    expect(sim.storyLog.recordReply(meet, REPLY, 'ask')).toBe(true);
+    expect(picked).toEqual([`${meet}/${REPLY}=ask`]);
     sim = reload(sim);
-    expect(sim.storyLog.reply(meet, MEET_REPLY)).toBe('ask-why');
+    expect(sim.storyLog.reply(meet, REPLY)).toBe('ask');
     expect(sim.storyLog.pick(later)).toEqual(['The mast is humming!', 'You asked me why. I have an answer now.']);
   });
 
-  it('the first pick stays: a replay from the journal can show the choices but never rewrites what happened', () => {
+  it('a pick is fixed once its scene has played: a replay from the journal never rewrites what happened', () => {
     let sim = new Sim(createInitialState(3));
-    sim.storyLog.recordReply(meet, MEET_REPLY, 'listen');
-    expect(sim.storyLog.recordReply(meet, MEET_REPLY, 'pat-arm')).toBe(false);
+    sim.storyLog.recordReply(meet, REPLY, 'listen');
+    // the scene was cut off (a reload) and plays again from the start: the new pick is the one that counts
     sim = reload(sim);
-    expect(sim.storyLog.recordReply(meet, MEET_REPLY, 'pat-arm')).toBe(false);
-    expect(sim.storyLog.reply(meet, MEET_REPLY)).toBe('listen');
-    expect(sim.storyLog.reply(keeperScene('tally', 'meet'), MEET_REPLY)).toBeUndefined();
+    expect(sim.storyLog.recordReply(meet, REPLY, 'pat')).toBe(true);
+    sim.storyLog.markPlayed(meet);
+    sim = reload(sim);
+    // watched again from the journal: whatever is picked, what happened stays
+    expect(sim.storyLog.recordReply(meet, REPLY, 'ask')).toBe(false);
+    expect(sim.storyLog.reply(meet, REPLY)).toBe('pat');
+    expect(sim.storyLog.reply(keeperScene('tally', 'meet'), REPLY)).toBeUndefined();
+  });
+
+  it('a scene triggered but not finished waits in the save, with its words, and plays after a reload', () => {
+    let sim = new Sim(createInitialState(3));
+    sim.storyLog.queue('meet-tide', { gift: 'pieces of Scrap' });
+    sim.storyLog.queue('meet-tide', { gift: 'Seeds' });
+    sim.storyLog.queue('water-returns', {});
+    sim = reload(sim);
+    expect(sim.storyLog.pending()).toEqual([
+      { id: 'meet-tide', vars: { gift: 'pieces of Scrap' } },
+      { id: 'water-returns', vars: {} },
+    ]);
+    sim.storyLog.markPlayed('meet-tide');
+    sim.storyLog.dequeue('meet-tide');
+    sim = reload(sim);
+    expect(sim.storyLog.pending()).toEqual([{ id: 'water-returns', vars: {} }]);
+    sim.storyLog.dequeue('water-returns');
+    expect(sim.storyLog.pending()).toEqual([]);
+    expect(sim.state.story!.pending).toBeUndefined();
   });
 
   it('a pick changes nothing but words: backpack, store, Keepers, friendship and rewards stay as they were', () => {
@@ -101,8 +126,9 @@ describe('#977: replies are saved and change later lines, never the economy', ()
     sv.pack.scrap = 12;
     sv.keepers.pylon = { step: 'settled', hearts: 1 };
     const before = JSON.stringify({ salvage: sim.state.salvage, upgrades: sim.state.upgrades, progression: sim.state.progression, stats: sim.state.stats });
-    for (const k of KEEPERS) sim.storyLog.recordReply(keeperScene(k.id, 'meet'), MEET_REPLY, 'any');
-    sim.storyLog.markPlayed('pylon-meet');
+    for (const k of KEEPERS) sim.storyLog.recordReply(keeperScene(k.id, 'meet'), REPLY, 'any');
+    sim.storyLog.queue('meet-tide', { gift: 'Seeds' });
+    sim.storyLog.markPlayed('meet-pylon');
     expect(JSON.stringify({ salvage: sim.state.salvage, upgrades: sim.state.upgrades, progression: sim.state.progression, stats: sim.state.stats })).toBe(before);
   });
 
@@ -111,7 +137,7 @@ describe('#977: replies are saved and change later lines, never the economy', ()
     afterEach(() => delete story.replyChatter);
 
     it('a friend’s chatter brings up a reply only once it was picked', () => {
-      story.replyChatter = [{ text: 'About that day you asked me why…', when: { scene: meet, line: MEET_REPLY, choice: 'ask-why' } }];
+      story.replyChatter = [{ text: 'About that day you asked me why…', when: { scene: meet, line: REPLY, choice: 'ask' } }];
       let sim = new Sim(createInitialState(3));
       sim.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
       const said: string[] = [];
@@ -119,7 +145,7 @@ describe('#977: replies are saved and change later lines, never the economy', ()
       listen(sim);
       for (let i = 0; i < story.chatter.length + 1; i++) sim.keepers.chat('pylon');
       expect(said).not.toContain('About that day you asked me why…');
-      sim.storyLog.recordReply(meet, MEET_REPLY, 'ask-why');
+      sim.storyLog.recordReply(meet, REPLY, 'ask');
       sim = reload(sim);
       listen(sim);
       said.length = 0;
@@ -131,7 +157,7 @@ describe('#977: replies are saved and change later lines, never the economy', ()
     it('with no reply chatter, a friend chats exactly as before', () => {
       const sim = new Sim(createInitialState(3));
       sim.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
-      sim.storyLog.recordReply(meet, MEET_REPLY, 'ask-why');
+      sim.storyLog.recordReply(meet, REPLY, 'ask');
       const said: string[] = [];
       sim.bus.on('keeper.said', (e) => said.push(...e.lines));
       for (let i = 0; i < story.chatter.length; i++) sim.keepers.chat('pylon');
@@ -149,13 +175,13 @@ describe('#977: saves from before the story load with what they passed counted a
     // Pylon a friend, Tally settled, Tide waiting on the Sea Lock, Moss just woken
     'c-ring-one': ids(
       'intro-panels', 'intro-world', 'first-page', 'tide-asleep', 'the-drawing', 'water-returns',
-      ...keeperAll('pylon'), 'tally-meet', 'tally-patch', 'tally-landmark', 'tide-meet', 'tide-patch', 'moss-meet',
+      ...keeperAll('pylon'), 'meet-tally', 'patch-tally', 'landmark-tally', 'meet-tide', 'patch-tide', 'meet-moss',
     ),
     // ring 1 all friends, Cistern Basin entered and its landmark awake (Sluice one gift short of a friend), Tock on its patch
     'd-ring-two': ids(
       'intro-panels', 'intro-world', 'first-page', 'tide-asleep', 'the-drawing', 'water-returns',
       ...keeperAll('pylon'), ...keeperAll('tally'), ...keeperAll('tide'), ...keeperAll('moss'),
-      'pump-turns', 'fog-dry-basin', 'sluice-meet', 'sluice-patch', 'sluice-landmark', 'fog-basin-fills', 'tock-meet', 'garden-climbs',
+      'pump-turns', 'fog-dry-basin', 'meet-sluice', 'patch-sluice', 'landmark-sluice', 'fog-basin-fills', 'meet-tock', 'garden-climbs',
     ),
     // after the Great Bloom: everything
     'e-great-bloom': STORY_SCENES.map((s) => s.id),
@@ -189,12 +215,14 @@ describe('#977: saves from before the story load with what they passed counted a
     // Moss's patch comes back after the load: its scene hasn't played, so it plays (and only then counts)
     sim.state.salvage.keepers.moss = { step: 'landmark' };
     sim = reload(sim);
-    expect(sim.storyLog.hasPlayed('moss-patch')).toBe(false);
-    expect(sim.storyLog.markPlayed('moss-patch')).toBe(true);
-    expect(sim.storyLog.recordReply('moss-meet', MEET_REPLY, 'yawn')).toBe(true);
+    expect(sim.storyLog.hasPlayed('patch-moss')).toBe(false);
+    expect(sim.storyLog.markPlayed('patch-moss')).toBe(true);
+    // Moss was met before replies existed: there's no pick to remember, so its later lines play none
+    expect(sim.storyLog.recordReply('meet-moss', 'yawn', 'yawn')).toBe(false);
     sim = reload(sim);
-    expect(sim.storyLog.hasPlayed('moss-patch')).toBe(true);
-    expect(sim.storyLog.reply('moss-meet', MEET_REPLY)).toBe('yawn');
+    expect(sim.storyLog.hasPlayed('patch-moss')).toBe(true);
+    expect(sim.storyLog.reply('meet-moss', 'yawn')).toBeUndefined();
+    expect(sim.storyLog.pick(['Mm.', { text: 'You yawned with me.', when: { scene: 'meet-moss', line: 'yawn', choice: 'yawn' } }])).toEqual(['Mm.']);
   });
 
   it('through the real slot loader, as the title screen loads a garden', () => {
@@ -204,18 +232,19 @@ describe('#977: saves from before the story load with what they passed counted a
     expect(r.scrapped).toBeFalsy();
     expect(r.backedUpAs).toBeUndefined();
     expect(r.state?.story?.played).toContain('fog-basin-fills');
-    expect(r.state?.story?.played).not.toContain('gable-meet');
+    expect(r.state?.story?.played).not.toContain('meet-gable');
+    expect(r.state?.story?.pending).toBeUndefined();
   });
 
   it('a damaged story part keeps what it can and never stops the save loading', () => {
     const base = JSON.parse(fixture('b-first-hour'));
-    for (const story of [{ played: 'x', replies: 4 }, { played: ['a', 7, 'a'], replies: { 'pylon-meet/reply': 'listen', bad: 3 } }, { v: 1 }]) {
+    for (const story of [{ played: 'x', replies: 4, pending: 'no' }, { played: ['a', 7, 'a'], replies: { 'meet-pylon/why': 'listen', bad: 3 } }, { v: 1, pending: [{ id: 3 }, null] }]) {
       const state = saver.deserialize(JSON.stringify({ ...base, story }))!;
       expect(state).toBeDefined();
       expect(Array.isArray(state.story!.played)).toBe(true);
       expect(Object.values(state.story!.replies).every((v) => typeof v === 'string')).toBe(true);
     }
-    const kept = saver.deserialize(JSON.stringify({ ...base, story: { played: ['a', 7, 'a'], replies: { 'pylon-meet/reply': 'listen', bad: 3 } } }))!;
-    expect(kept.story).toEqual({ v: STORY_VERSION, played: ['a'], replies: { 'pylon-meet/reply': 'listen' } });
+    const kept = saver.deserialize(JSON.stringify({ ...base, story: { played: ['a', 7, 'a'], replies: { 'meet-pylon/why': 'listen', bad: 3 }, pending: [{ id: 'b', vars: { gift: 'Seeds', n: 5 } }, { id: 'b' }, 4] } }))!;
+    expect(kept.story).toEqual({ v: STORY_VERSION, played: ['a'], replies: { 'meet-pylon/why': 'listen' }, pending: [{ id: 'b', vars: { gift: 'Seeds' } }] });
   });
 });

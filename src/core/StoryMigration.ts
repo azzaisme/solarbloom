@@ -71,5 +71,14 @@ export function migrateStory(state: GameState): void {
   const ids = (a: unknown) => (Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === 'string'))] : []);
   const replies: Record<string, string> = {};
   if (st.replies && typeof st.replies === 'object') for (const [k, v] of Object.entries(st.replies)) if (typeof v === 'string') replies[k] = v;
-  state.story = { v: STORY_VERSION, played: ids(st.played), replies, ...(st.carried ? { carried: ids(st.carried) } : {}) };
+  const pending: { id: string; vars: Record<string, string> }[] = [];
+  if (Array.isArray(st.pending))
+    for (const p of st.pending as unknown[]) {
+      const q = p as { id?: unknown; vars?: unknown };
+      if (!q || typeof q.id !== 'string' || pending.some((x) => x.id === q.id)) continue;
+      const vars: Record<string, string> = {};
+      if (q.vars && typeof q.vars === 'object') for (const [k, v] of Object.entries(q.vars)) if (typeof v === 'string') vars[k] = v;
+      pending.push({ id: q.id, vars });
+    }
+  state.story = { v: STORY_VERSION, played: ids(st.played), replies, ...(pending.length ? { pending } : {}), ...(st.carried ? { carried: ids(st.carried) } : {}) };
 }

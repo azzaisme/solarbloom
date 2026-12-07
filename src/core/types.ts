@@ -594,8 +594,13 @@ export interface StoryState {
   v: number;
   /** scenes that have played, in the order they first played (a scene plays on its own once) */
   played: string[];
-  /** the reply chosen at each reply line, by `sceneId/lineId` → choice id (the first pick stays) */
+  /** the reply chosen at each reply step, by `sceneId/replyId` → choice id (fixed once its scene has played) */
   replies: Record<string, string>;
+  /**
+   * scenes triggered but not finished yet, oldest first, with the words they fill in (`{gift}`): a quit or reload
+   * before one ends plays it again
+   */
+  pending?: { id: string; vars: Record<string, string> }[];
   /** scenes counted as played when an older save was loaded (they played before the story could remember) */
   carried?: string[];
 }

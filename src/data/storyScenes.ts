@@ -10,11 +10,8 @@ import { KEEPERS } from './oldcity';
 export const KEEPER_SCENE_KINDS = ['meet', 'patch', 'landmark', 'friends'] as const;
 export type KeeperSceneKind = (typeof KEEPER_SCENE_KINDS)[number];
 
-/** A Keeper's scene id: `pylon-meet`, `tally-friends` and so on. */
-export const keeperScene = (keeper: string, kind: KeeperSceneKind) => `${keeper}-${kind}`;
-
-/** The line id of the reply in a Keeper's meeting scene (each meeting has exactly one). */
-export const MEET_REPLY = 'reply';
+/** A Keeper's scene id, as the scene data (#976, data/scenes) names it: `meet-pylon`, `friends-tally` and so on. */
+export const keeperScene = (keeper: string, kind: KeeperSceneKind) => `${kind}-${keeper}`;
 
 export type StoryPart = 'intro' | 'firstHour' | 'ring1' | 'ring2' | 'ring3' | 'bloom';
 

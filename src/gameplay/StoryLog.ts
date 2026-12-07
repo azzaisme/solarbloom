@@ -7,7 +7,7 @@ import type { Sim } from './Sim';
 export interface ReplyWhen {
   /** the scene the reply was in */
   scene: string;
-  /** the reply's line in that scene */
+  /** the reply's step id in that scene */
   line: string;
   /** the choice that brings this line out */
   choice: string;
@@ -19,9 +19,10 @@ export type StoryLine = string | { text: string; when: ReplyWhen };
 const replyKey = (scene: string, line: string) => `${scene}/${line}`;
 
 /**
- * #977: the story's memory, kept in the save (`GameState.story`). The scene runner (#976) asks it whether a scene has
- * played (a scene plays on its own once), tells it when one has, and records the reply the player picks; later lines
- * and Keeper chatter read the pick back. Replies change words only: nothing here is read by the economy, rewards or
+ * #977: the story's memory, kept in the save (`GameState.story`): the scene runner's SceneMemory (#976). The runner asks
+ * it whether a scene has played (a scene plays on its own once), tells it when one has, records the reply the player
+ * picks, and keeps scenes triggered but not finished (so a reload plays them); later lines and Keeper chatter read the
+ * pick back. Replies change words only: nothing here is read by the economy, rewards or
  * friendship. Played scenes can be watched again from the journal (ui/Backpack), which never changes what is saved.
  */
 export class StoryLog {
@@ -55,12 +56,13 @@ export class StoryLog {
   }
 
   /**
-   * The player picked a reply. The first pick stays: a scene watched again from the journal shows its choices again,
-   * but what really happened is what later lines remember. True when this pick was saved.
+   * The player picked a reply. Once its scene has played the pick is fixed: a scene watched again from the journal
+   * shows its choices again, but what really happened is what later lines remember. A scene cut off before its end
+   * (a quit, a reload) plays again from the start, and its pick then may change. True when this pick was saved.
    */
   recordReply(sceneId: string, lineId: string, choiceId: string): boolean {
     const k = replyKey(sceneId, lineId);
-    if (this.st.replies[k] !== undefined) return false;
+    if (this.hasPlayed(sceneId) || this.st.replies[k] === choiceId) return false;
     this.st.replies[k] = choiceId;
     this.sim.bus.emit('story.replied', { sceneId, lineId, choiceId });
     return true;
@@ -69,6 +71,25 @@ export class StoryLog {
   /** The choice picked at a reply line, or undefined (not reached yet, or a save from before replies). */
   reply(sceneId: string, lineId: string): string | undefined {
     return this.st.replies[replyKey(sceneId, lineId)];
+  }
+
+  /** A scene was triggered: it waits to play (once; a scene already waiting keeps its first words). */
+  queue(sceneId: string, vars: Record<string, string>): void {
+    const p = (this.st.pending ??= []);
+    if (!p.some((x) => x.id === sceneId)) p.push({ id: sceneId, vars: { ...vars } });
+  }
+
+  /** Scenes waiting to play, oldest first. */
+  pending(): { id: string; vars: Record<string, string> }[] {
+    return (this.st.pending ?? []).map((p) => ({ id: p.id, vars: { ...p.vars } }));
+  }
+
+  /** A scene no longer waits (it played to its end, or was skipped). */
+  dequeue(sceneId: string): void {
+    const p = this.st.pending;
+    if (!p) return;
+    this.st.pending = p.filter((x) => x.id !== sceneId);
+    if (!this.st.pending.length) delete this.st.pending;
   }
 
   /** Does this reply-hung line show (plain lines always do)? */
