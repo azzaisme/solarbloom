@@ -1,6 +1,7 @@
 import type { GameState, MaterialId } from './types';
 import { LEGACY_RECLAIMER } from '../data/salvage';
 import { CAT_DECOR } from '../data/cozy';
+import { migrateStory } from './StoryMigration';
 
 /**
  * E23.7.4 (#398): saves from before the Reclaimer was dropped. Every placed Reclaimer is taken down and its recipe
@@ -30,5 +31,7 @@ export function migrateSave(state: GameState): GameState {
   // #hedge-line (owner, 27 Nov 2026): the first move is Prune now (it was Pry, for rubble): a save that learned it
   // keeps it, and its second level (the pry bar for vaults) with it
   if (sv?.abilities.includes('pry' as never)) sv.abilities = sv.abilities.map((a) => ((a as string) === 'pry' ? 'prune' : a));
+  // #977: the story's memory (a save from before the story epic: what it has passed counts as played)
+  migrateStory(state);
   return state;
 }

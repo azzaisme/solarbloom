@@ -499,24 +499,28 @@ export function storyScenes(o) {
         await backToPlay(t, 'reduced motion');
         await t.run(() => window.solarbloom.setSetting('reducedMotion', false));
       },
-      'reload mid-scene: the game comes back in play, never stuck in the scene': async (t) => {
+      'reload mid-scene: the scene plays again from its start, then the game is back in play': async (t) => {
         await ready(t);
         await wake(t);
         await t.run(() => window.solarbloom.saveNow());
         // the same garden loaded again (the page's own address without "new")
         await t.page.goto(t.page.url().replace(/[?&]new=1/, ''), { waitUntil: 'domcontentloaded' });
         await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
-        await t.settle(1500);
-        const r = await t.run(() => ({
-          scene: !!document.querySelector('#hud')?.classList.contains('scene-on'),
-          cine: window.solarbloom.cinematic,
-          following: window.solarbloom.bot.following,
-          pylon: window.solarbloom.sim.keepers.step('pylon'),
-        }));
-        // (#977 keeps the cut-off scene in the save and it plays again here; until then it is forgotten)
-        t.expect(!r.cine && r.following, `after a reload Bloombot should be in play, not stuck in a scene (${JSON.stringify(r)})`);
-        t.expect(r.pylon === 'request1', `Pylon should still be awake after the reload (${r.pylon})`);
+        // #977: the save keeps the cut-off scene waiting, so it plays again from its first line, words and all
+        await t.page.waitForFunction(() => window.solarbloom.story?.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
+        await t.settle(400);
+        const again = await now(t);
+        t.expect(again.playing && /^Signal! Signal! Five pieces of Scrap/.test(again.text), `after a reload the cut-off scene should play again from its first line (${JSON.stringify({ playing: again.playing, text: again.text.slice(0, 50) })})`);
         await t.shot(`${o.topic}-7-after-reload`);
+        await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Enter'), 'after a reload');
+        const r = await t.run(() => ({
+          pylon: window.solarbloom.sim.keepers.step('pylon'),
+          played: window.solarbloom.story.memory.hasPlayed('meet-pylon'),
+          waiting: window.solarbloom.story.memory.pending().length,
+        }));
+        t.expect(r.played && r.waiting === 0, `played to its end it counts as played and waits no more (${JSON.stringify(r)})`);
+        await backToPlay(t, 'after a reload');
+        t.expect(r.pylon === 'request1', `Pylon should still be awake after the reload (${r.pylon})`);
         await t.run(() => {
           const s = window.solarbloom.sim;
           s.state.salvage.tier = 1;
@@ -531,7 +535,7 @@ export function storyScenes(o) {
 
 export default storyScenes({
   topic: 'story-scenes',
-  about: 'A conversation scene (Meeting Pylon) plays with the keyboard, the mouse and the pad, skips, waits for a panel, fits every interface size, cuts with reduced motion and survives a reload.',
+  about: 'A conversation scene (Meeting Pylon) plays with the keyboard, the mouse and the pad, skips, waits for a panel, fits every interface size, cuts with reduced motion and plays again after a reload.',
   viewport: { width: 1280, height: 720 },
   screens: [
     { width: 1440, height: 900 },
