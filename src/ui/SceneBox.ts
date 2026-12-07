@@ -137,13 +137,19 @@ export class SceneBox {
     this.box.classList.remove('past');
     this.box.classList.add('asking');
     this.nextEl.innerHTML = iconize(`${this.host.glyph('interact')} Choose`);
-    const rk = `${v.choices.map((c) => c.label).join('|')}#${v.focus}`;
+    // built once per reply; moving the focus only moves the highlight (a rebuilt button under the pointer would drop
+    // the click that is landing on it)
+    const rk = v.choices.map((c) => c.label).join('|');
     if (rk !== this.replyKey) {
       this.replyKey = rk;
       this.repliesEl.innerHTML = v.choices
-        .map((c, i) => `<button type="button" class="sc-reply${i === v.focus ? ' focus' : ''}" role="option" aria-selected="${i === v.focus}" data-i="${i}"><span class="sc-n">${i + 1}</span>${esc(c.label)}</button>`)
+        .map((c, i) => `<button type="button" class="sc-reply" role="option" data-i="${i}"><span class="sc-n">${i + 1}</span>${esc(c.label)}</button>`)
         .join('');
     }
+    this.repliesEl.querySelectorAll<HTMLElement>('.sc-reply').forEach((b, i) => {
+      b.classList.toggle('focus', i === v.focus);
+      b.setAttribute('aria-selected', String(i === v.focus));
+    });
     this.repliesEl.hidden = false;
   }
 }

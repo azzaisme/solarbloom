@@ -13,7 +13,10 @@ export interface ShotPoint {
 }
 
 export interface SceneShot {
-  /** what the camera looks at: between the speakers */
+  /**
+   * what the camera looks at: a little in front of the speakers (toward the camera), so they stand in the upper
+   * middle of the screen, clear of the conversation box along the bottom
+   */
   x: number;
   z: number;
   /** heading (degrees), the short way round from the view the player had */
@@ -32,10 +35,12 @@ export const SHOT = {
   /** world units of room either side of the outermost speakers */
   margin: 0.9,
   /** the boom is never shorter or longer than this */
-  minBoom: 3.4,
+  minBoom: 3.6,
   maxBoom: 8,
-  /** a little above eye level, looking slightly down */
-  pitch: 10,
+  /** looking down a little, from above their heads */
+  pitch: 22,
+  /** world units the look point sits in front of the speakers: their feet land just above the box (about half way down, clear of the box at 150% on the Deck) */
+  ahead: 2.4,
   /** the chase camera's vertical field of view (EXPLORE.fov) */
   fov: 62,
   /** EXPLORE.boom */
@@ -95,9 +100,11 @@ export function sceneShot(actors: ShotPoint[], o: { look?: ShotPoint; heading: n
   const vHalf = (SHOT.fov * Math.PI) / 360;
   const hHalf = Math.atan(Math.tan(vHalf) * Math.max(0.5, o.aspect));
   const halfWidth = Math.max(...pts.map((p) => Math.hypot(p.x - mx, p.z - mz))) + SHOT.margin;
-  const boom = Math.min(SHOT.maxBoom, Math.max(SHOT.minBoom, halfWidth / Math.tan(hHalf) + 1));
+  // (the camera is the boom plus the look point's lead away from them)
+  const boom = Math.min(SHOT.maxBoom, Math.max(SHOT.minBoom, halfWidth / Math.tan(hHalf) + 1 - SHOT.ahead));
   let zoom = ((3.2 * 3.2) / boom) * SHOT.boomUnit;
   if (o.minZoom !== undefined) zoom = Math.max(o.minZoom, zoom);
   if (o.maxZoom !== undefined) zoom = Math.min(o.maxZoom, zoom);
-  return { x: mx, z: mz, yaw: nearestTurn(o.heading, yaw), zoom, pitch: SHOT.pitch, boom };
+  const yr = (yaw * Math.PI) / 180;
+  return { x: mx + Math.sin(yr) * SHOT.ahead, z: mz + Math.cos(yr) * SHOT.ahead, yaw: nearestTurn(o.heading, yaw), zoom, pitch: SHOT.pitch, boom };
 }
