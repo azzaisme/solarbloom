@@ -2347,11 +2347,6 @@ export class Game {
   }
 
   /**
-   * #607 (E24): the guide's lines, each once, when its idea comes up (GuideLines.ts). Only while bloombot is out
-   * walking: never over the loading screen, a cinematic, photo mode, the menu or a panel; never with hints off or
-   * at the potter-about pace; one at a time, with a gap.
-   */
-  /**
    * #975: his first page, handed to bloombot as it steps off the jetty onto the sand (or, in an older save on the
    * beach that never read it, where it stands): it stops, holds the page up to read, and the Journal opens at it.
    * Never over the loading screen, a cinematic, photo mode, the menu or a panel.
@@ -2379,6 +2374,11 @@ export class Game {
     this.save();
   }
 
+  /**
+   * #607 (E24): the guide's lines, each once, when its idea comes up (GuideLines.ts). Only while bloombot is out
+   * walking: never over the loading screen, a cinematic, photo mode, the menu or a panel; never with hints off or
+   * at the potter-about pace; one at a time, with a gap.
+   */
   private ideaCheckAt = 0;
   private ideaAt = -Infinity;
   /** the idea whose line is showing: it fades early once its moment passes, or the player has done it */
