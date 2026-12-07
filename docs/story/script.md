@@ -1063,7 +1063,7 @@ The camera eases back to the follow view, facing the causeway. Control returns. 
 
 Every journal page is read aloud in the maker's voice the moment Bloombot finds it, with the page on screen and its words as subtitles. Bloombot stands still and listens while he reads. Moving away or pressing a key stops the voice; the page is still in the journal to read again (and hear again) later.
 
-There are 23 pages in `src/data/journal.ts`. With the intro's six lines (V01–V06), that makes 29 recordings, V01–V29. Each one below has the page's id, its title, where it's found, and the words as he says them. Where the spoken words differ from the page in the game today, a note says what changed and why. The written page should match the spoken words, so the change also goes into `journal.ts` when this is built (wave 3).
+There are 23 pages in `src/data/journal.ts`. With the intro's six lines (V01–V06), that makes 29 recordings, V01–V29. Each one below has the page's id, its title, where it's found, and the words as he says them. Where the spoken words differ from the page in the game today, a note says what changed and why. The page on screen, the voice and the subtitles always say the same words (decided by the owner, 7 Dec 2026). The in-game journal text in `journal.ts` will be updated to this wording when the scenes are built in wave 3, not in this docs-only PR.
 
 **How he reads:** warm and unhurried, like someone writing to a small robot he's fond of. Never grand. The ring 3 pages (V23–V28) come from later in his life: a little slower, a little more tired, still hopeful.
 
@@ -1153,5 +1153,6 @@ Changed: "None of this was ever for us; every bit was for them." split into two 
 4. **Ring-opening scenes 23, 38 and 39** are spoken by whichever Keeper Bloombot woke first, as drafted.
 5. **Voices:** text lines only, no recording. Each Keeper has a short voice sound that plays as each of their lines appears (see "Keepers' voice sounds" near the top).
 6. **The maker has a voice**, made with ElevenLabs (the owner is choosing it). He narrates the intro, and reads every journal page aloud when it's found, his last page included. These are the only recorded lines in the game.
+7. **Written pages match the voice.** Each page's text in the game takes the spoken wording, so the page, the voice and the subtitles are always the same words. `journal.ts` changes in wave 3, when the scenes are built.
 
 *Drafted 7 Dec 2026 for #973. Script lines not approved yet: the owner approves them in the doc's comments.*
