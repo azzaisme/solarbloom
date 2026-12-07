@@ -34,7 +34,10 @@ describe('E23.9.1: the maker\'s journal', () => {
   it('the book runs in story order: arrival, ring 1, ring 2, ring 3, the Great Bloom', () => {
     const order = JOURNAL.map((p) => JOURNAL_STAGES.indexOf(p.stage));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(JOURNAL[0].text).toContain('Start with the park');
+    // #975: the book opens with his first note (its words now say "Start there"; the title keeps the name)
+    expect(JOURNAL[0].id).toBe(FIRST_PAGE);
+    expect(JOURNAL[0].title).toBe('Start with the park');
+    expect(JOURNAL[0].text).toContain('Start there');
     expect(JOURNAL[JOURNAL.length - 1].id).toBe(LAST_PAGE);
     for (const st of JOURNAL_STAGES) expect(JOURNAL.some((p) => p.stage === st), st).toBe(true);
   });
