@@ -110,6 +110,8 @@ const QUICK = [
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
+  // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
+  'mouse-words', 'drone-lamp',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

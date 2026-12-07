@@ -13,6 +13,13 @@
 export const PRIORITY = ['cat', 'keeper', 'salvage', 'cache', 'gate', 'door', 'storage', 'bench', 'landmark', 'machine', 'decoration', 'plot'] as const;
 export type TargetKind = (typeof PRIORITY)[number];
 
+/**
+ * #989: the old drone asleep on its lamp is a robot to wake, so it ranks with the Keepers. Its prompt reaches all round
+ * the lamp, as the fountain's does round the basin; where the two reaches meet (between the lamp and the basin, where
+ * Show me where leads) Interact wakes the drone the goal card points to. The fountain opens from everywhere else round it.
+ */
+export const SLEEPING_DRONE_KIND: TargetKind = 'keeper';
+
 /** How long a hold takes, in seconds, for the actions that are holds (decision 4). */
 export const HOLD_SECONDS = { salvage: 0.6, prune: 2 } as const;
 

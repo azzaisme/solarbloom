@@ -5,7 +5,7 @@ import { REGIONS } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
-import { withKeys } from './words';
+import { keyInWords, withKeys } from './words';
 
 export interface Objective {
   title: string;
@@ -79,7 +79,8 @@ export function otherRequests(sim: Sim): string[] {
  */
 export const FIRST_STEPS = 8;
 
-export function oldCityHint(sim: Sim, step: number, keyFor: (a: 'pulse' | 'interact') => string): { text: string; target?: string } {
+export function oldCityHint(sim: Sim, step: number, keyOf: (a: 'pulse' | 'interact') => string): { text: string; target?: string } {
+  const keyFor = (a: 'pulse' | 'interact') => keyInWords(keyOf(a)); // #991: "the left mouse button", never "Left mouse"
   const park = sim.areas.counts(PARK).restored;
   const restored = sim.state.stats.tilesRestored;
   switch (step) {

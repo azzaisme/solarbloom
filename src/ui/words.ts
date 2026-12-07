@@ -94,7 +94,13 @@ export const RESOURCE_NAME = { energy: 'Energy', water: 'Water', biomass: 'Green
  * A line that names a control as `{interact}` (an Action in braces), filled with the player's own key or button.
  * The goal card and the hint line use it, so a card line can say what to press without knowing the device.
  */
-export const withKeys = (text: string, keyFor: (a: never) => string) => text.replace(/\{(\w+)\}/g, (_, a: string) => keyFor(a as never));
+export const withKeys = (text: string, keyFor: (a: never) => string) => text.replace(/\{(\w+)\}/g, (_, a: string) => keyInWords(keyFor(a as never)));
+
+/**
+ * #991: a key's name as it reads in a sentence. A mouse button is named as one ("press the left mouse button"), never
+ * by its key label ("press Left mouse"); keys and pad buttons keep their own names.
+ */
+export const keyInWords = (label: string) => label.replace(/^(Left|Right|Middle) mouse$/, (_, b: string) => `the ${b.toLowerCase()} mouse button`);
 
 /**
  * Text pass (the golden rule: say which key, and what the player will see): any string from anywhere (a Keeper's
@@ -102,7 +108,7 @@ export const withKeys = (text: string, keyFor: (a: never) => string) => text.rep
  * key or pad button as it draws. Only real action names are replaced, so other braces pass through untouched.
  */
 export function fillKeys(text: string, keyFor: (a: string) => string, isAction: (a: string) => boolean): string {
-  return text.indexOf('{') < 0 ? text : text.replace(/\{(\w+)\}/g, (m, a: string) => (isAction(a) ? keyFor(a) : m));
+  return text.indexOf('{') < 0 ? text : text.replace(/\{(\w+)\}/g, (m, a: string) => (isAction(a) ? keyInWords(keyFor(a)) : m));
 }
 
 /** Old-city strings: the objective card, the gauges, the prompt's refusals, the menu and the loading tips. */
