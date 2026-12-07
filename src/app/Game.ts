@@ -137,7 +137,7 @@ import { BotController } from './BotController';
 import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
 import { type Candidate, holdFor, pickTarget, promptText } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
-import { Pause, runSimFrame, volumesFor } from './Pause';
+import { drawTime, Pause, runSimFrame, volumesFor } from './Pause';
 import { Menu, type MenuHeader, type MenuItem } from '../ui/Menu';
 import { type SettingKey, SettingsScreen } from '../ui/SettingsScreen';
 import { settingsRows } from '../ui/SettingsRows';
@@ -7587,7 +7587,8 @@ export class Game {
     const solids: WorldBox[] = bb ? bb.solids : pad ? [{ x0: pad.x, x1: pad.x + pad.size, y0: by, y1: by + 0.1, z0: pad.z, z1: pad.z + pad.size }] : [];
     b.visuals.restingOn = bb ? bb.seat : pad ? { cx: pad.x, cz: pad.z, facing: 0, x: [0, pad.size], z: [0, pad.size], y: [by, by + 0.1] } : undefined;
     b.visuals.keepOutOf = bb?.back;
-    this.visitors.update(dt, this.sim.time, this.sim.wildlife.visits, {
+    // between ticks too (drawTime), so they move every frame rather than ten times a second
+    this.visitors.update(dt, drawTime(this.sim.time, this, TUNING.simStep), this.sim.wildlife.visits, {
       point: (p, out) => b.visuals.visitPoint(p, out),
       facing: b.pose.facing,
       groundY: () => by,
