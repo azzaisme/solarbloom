@@ -19,8 +19,11 @@ import { MATERIALS } from '../data/salvage';
 import { SCENES } from '../data/scenes';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
 import { giftWords, type ActorId, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
-import { sceneShot, type ShotPoint } from '../story/SceneCamera';
+import { sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 import { SceneBox } from '../ui/SceneBox';
+
+/** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
+export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
 
 export interface StoryHost {
   sim: Sim;
@@ -191,11 +194,16 @@ export class StoryScenes {
     return { x: a.x + 0.5, z: a.z + 0.5 };
   }
 
+  /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number } };
+
   private started(s: SceneDef) {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
     h.bot.cancelWalk();
+    // toasts wait for the scene to end, then show in the order they came
+    h.hud.toasts.hold(true);
     if (!this.near(s)) {
       // a journal replay far from its speakers: the camera stays with Bloombot, only the box and the bars come in
       this.box.show(true, rm);
@@ -203,24 +211,43 @@ export class StoryScenes {
     }
     this.before = { yaw: cam.heading, zoom: cam.zoomTarget, pitch: cam.pitchGoal };
     h.bot.following = false;
-    const pts = s.frame.actors.map((a) => this.where(a, s)).filter((p): p is ShotPoint => !!p);
+    // the box first: the shot is sized to the room above it
+    this.box.show(true, rm);
+    const framed = s.frame.actors.map((a) => ({ a, p: this.where(a, s) })).filter((q): q is { a: (typeof s.frame.actors)[number]; p: ShotPoint } => !!q.p);
     const look = s.frame.look ? this.where(s.frame.look, s) : undefined;
-    const shot = sceneShot(pts, { look, heading: cam.heading, aspect: h.aspect(), minZoom: cam.minZoom, maxZoom: cam.maxZoom });
     // cells → world (the ground layer's own offset, read off Bloombot)
     const [bx, by, bz] = h.bot.world();
     const ox = bx - h.bot.pose.x;
     const oz = bz - h.bot.pose.z;
+    // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
+    const B = cam.blockers;
+    const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
+    const shot = sceneShot(
+      framed.map((q) => q.p),
+      {
+        look,
+        heading: cam.heading,
+        aspect: h.aspect(),
+        heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
+        band: this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : []))),
+        minZoom: cam.minZoom,
+        maxZoom: cam.maxZoom,
+        solid,
+      },
+    );
+    // the shot's height is over their feet
     const x = shot.x + ox;
+    const y = by + shot.y;
     const z = shot.z + oz;
-    cam.glide(x, by, z, shot.zoom);
+    this.lastShot = { ...shot, world: { x, y, z } };
+    cam.glide(x, y, z, shot.zoom);
     cam.turnTo(shot.yaw, rm);
     cam.pitchGoal = shot.pitch;
     if (rm) {
       // reduced motion: a cut, not a move
-      cam.target.set(x, by, z);
+      cam.target.set(x, y, z);
       cam.jumpZoom(shot.zoom);
     }
-    this.box.show(true, rm);
   }
 
   private ended(s: SceneDef, how: SceneEnd, vars: SceneVars) {
@@ -230,6 +257,7 @@ export class StoryScenes {
     const b = this.before;
     this.before = undefined;
     this.box.show(false, rm);
+    h.hud.toasts.hold(false);
     h.bot.following = true;
     if (b) {
       cam.turnTo(b.yaw, rm);

@@ -29,7 +29,12 @@ export function readSecs(html: string): number {
 export class Toasts extends HudPart {
   /** at most this many wait; past that the oldest is dropped */
   static readonly QUEUE_MAX = 4;
+  /** #976: a scene can last a while; keep more of what came in meanwhile */
+  static readonly QUEUE_MAX_HELD = 8;
   private queue: { head: string; run: () => void; pickup?: string; n?: number }[] = [];
+  private held = false;
+  /** the item showing now, so a scene can put it back in line */
+  private current?: { head: string; run: () => void; pickup?: string; n?: number };
   private readUntil = 0;
   private drainTimer = 0;
   /** the clock (a test's own) */
@@ -65,21 +70,54 @@ export class Toasts extends HudPart {
     return this.queue.map((q) => q.head);
   }
 
+  /**
+   * #976: a conversation scene holds toasts. The one showing goes back to the front of the line (if it hadn't had
+   * its time yet), new ones wait, and when the scene ends they show in the order they came.
+   */
+  hold(on: boolean) {
+    if (on === this.held) return;
+    this.held = on;
+    if (on) {
+      clearTimeout(this.drainTimer);
+      const box = this.root.querySelector<HTMLElement>('#toasts');
+      if (this.current && this.now() < this.readUntil) this.queue.unshift(this.current);
+      this.current = undefined;
+      this.readUntil = 0;
+      if (box) while (box.firstElementChild) box.firstElementChild.remove();
+      return;
+    }
+    const next = this.queue.shift();
+    if (next) this.runItem(next);
+    this.drainLater();
+  }
+
+  /** #976: true while a scene holds toasts back. */
+  get holding(): boolean {
+    return this.held;
+  }
+
   /** Shows it now if the toast up has been read, else after it (the same headline waiting is replaced, not doubled). */
   private enqueue(item: { head: string; run: () => void; pickup?: string; n?: number }) {
-    if (!this.queue.length && this.now() >= this.readUntil) return item.run();
+    if (!this.held && !this.queue.length && this.now() >= this.readUntil) return this.runItem(item);
     const same = this.queue.findIndex((q) => q.head === item.head);
     if (same >= 0) this.queue[same] = item;
     else this.queue.push(item);
-    while (this.queue.length > Toasts.QUEUE_MAX) this.queue.shift();
+    const max = this.held ? Toasts.QUEUE_MAX_HELD : Toasts.QUEUE_MAX;
+    while (this.queue.length > max) this.queue.shift();
     this.drainLater();
+  }
+
+  private runItem(item: { head: string; run: () => void; pickup?: string; n?: number }) {
+    this.current = item;
+    item.run();
   }
 
   private drainLater() {
     clearTimeout(this.drainTimer);
-    if (!this.queue.length) return;
+    if (!this.queue.length || this.held) return;
     this.drainTimer = window.setTimeout(() => {
-      this.queue.shift()?.run();
+      const next = this.queue.shift();
+      if (next) this.runItem(next);
       this.drainLater();
     }, Math.max(0, this.readUntil - this.now()));
   }

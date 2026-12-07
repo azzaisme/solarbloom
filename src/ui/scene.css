@@ -1,9 +1,8 @@
 /* ───────── Story #976: a conversation scene ───────── */
 /* Inside #hud, so it grows with the UI scale. Viewport units are divided by --ui-zoom (the HUD is CSS-zoomed). */
 
-/* the rest of the HUD steps back while a scene plays (toasts stay, moved up out of the way) */
-#hud.scene-on > *:not(#scene):not(#toasts):not(#cine) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
-#hud.scene-on #toasts { bottom: auto; top: calc(9vh / var(--ui-zoom, 1) + 14px); }
+/* the rest of the HUD steps back while a scene plays; toasts are held until it ends (Toasts.hold) */
+#hud.scene-on > *:not(#scene):not(#cine) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
 
 #scene { position: absolute; inset: 0; z-index: 30; pointer-events: auto; cursor: pointer; }
 #scene[hidden] { display: none; }
@@ -26,9 +25,11 @@
 #scene .sc-box.past .sc-text, #scene .sc-box.past .sc-name { opacity: .55; }
 /* at a reply the line above it has been read: only the name stays, so the box stays low and the speakers in view */
 #scene .sc-box.asking .sc-text, #scene .sc-box.asking .sc-name { display: none; }
-#scene .sc-replies { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px; }
+/* side by side while they fit (the box stays low, the speakers in view), wrapping when the words are long */
+#scene .sc-replies { display: flex; flex-flow: row wrap; gap: 8px; margin: 2px 0 8px; }
 #scene .sc-replies[hidden] { display: none; }
 #scene .sc-reply {
+  flex: 1 1 0; min-width: min(100%, 190px); box-sizing: border-box;
   display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px 6px 8px; text-align: left;
   border-radius: 14px; border: 2px solid var(--line-2, #d8cfb8); background: var(--key-bg, #fff); color: var(--ink);
   font: 800 19px var(--font-ui); cursor: pointer;
