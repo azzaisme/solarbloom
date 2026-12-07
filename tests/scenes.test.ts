@@ -304,7 +304,23 @@ describe('#976 the scene runner', () => {
     expect(m.pending()).toEqual([]);
   });
 
-  it('journal replay: plays a played scene again, remembering nothing', () => {
+  it('journal replay: the reply picked the first time plays by itself, no choices shown', () => {
+    const t = rig();
+    t.memory.markPlayed('meet-test');
+    t.memory.recordReply('meet-test', 'why', 'pat');
+    expect(t.runner.replay('meet-test')).toBe(true);
+    settle(t.runner);
+    t.runner.advance(); // past the first line
+    expect(line(t.runner)).toBe('(bloombot)'); // the shrug
+    t.runner.advance();
+    expect(t.runner.view.kind).toBe('act'); // straight into acting out the old pick: no choices
+    expect(t.acted.at(-1)?.act.gestures?.[0].name).toBe('pat');
+    t.runner.advance();
+    expect(line(t.runner)).toBe('Thanks!');
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+  });
+
+  it('journal replay of a scene skipped before its reply: the choices show and nothing is kept', () => {
     const t = rig();
     t.memory.markPlayed('meet-test');
     expect(t.runner.replay('meet-test')).toBe(true);

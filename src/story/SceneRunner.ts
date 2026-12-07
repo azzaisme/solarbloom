@@ -241,7 +241,8 @@ export class SceneRunner {
 
   /**
    * #977's journal replay: plays a scene again now, whatever has played (the gate still has to allow it). Nothing
-   * is remembered: no played mark, no reply.
+   * is remembered: no played mark, no reply. A reply picked the first time plays by itself (no choices shown, the
+   * owner's call); one never picked (the scene was skipped) shows its choices, and the pick is not kept.
    */
   replay(id: string, vars: SceneVars = {}): boolean {
     const s = this.scenes.get(id);
@@ -314,7 +315,13 @@ export class SceneRunner {
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
       p.dur = Math.max(SCENE_TIMING.actMin, this.host.performer.perform(b.actor, b.act));
-    } else p.focus = 0;
+    } else {
+      p.focus = 0;
+      // a replay plays the reply picked the first time by itself: no choices, Bloombot acts out the old pick
+      const picked = p.replay ? this.host.memory.reply(p.scene.id, b.step.id) : undefined;
+      const i = picked ? b.step.choices.findIndex((c) => c.id === picked) : -1;
+      if (i >= 0) this.choose(i);
+    }
   }
 
   private beatOf(step: SceneStep, p: Playing): Beat | undefined {

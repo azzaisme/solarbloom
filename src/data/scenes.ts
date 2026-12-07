@@ -1,6 +1,9 @@
 // Story epic #971: the conversation scenes, as data (shapes in src/story/SceneTypes.ts). Every word is the approved
 // script's (docs/story/script.md, approved 7 Dec 2026), copied word for word; a content ticket adds a scene here and
-// nothing else. Scene ids are kept forever: saves remember scenes and replies by them.
+// nothing else. Scene ids are kept forever: saves remember scenes and replies by them. Ids (agreed with #977):
+// meet-, patch-, landmark-, friends-<keeper> for each Keeper's four scenes; intro-panels, intro-world, first-page,
+// tide-asleep, the-drawing, water-returns, pump-turns, fog-dry-basin, fog-basin-fills, garden-climbs, light-on-roofs,
+// broken-bridge, great-bloom for the rest.
 
 import type { SceneDef } from '../story/SceneTypes';
 
@@ -35,21 +38,21 @@ export const MEET_PYLON: SceneDef = {
           label: 'Ask why',
           act: { chirp: 'question', gestures: [{ name: 'tilt' }, { name: 'look', at: { spot: 'landmark' } }], note: 'Head tilt, question chirp, looks up at the mast.' },
           answer: [{ kind: 'say', id: 'why-ask', speaker: 'pylon', text: "Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it." }],
-          later: { scene: 'pylon-mast-wakes', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer." },
+          later: { scene: 'landmark-pylon', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer." },
         },
         {
           id: 'pat',
           label: "Pat Pylon's arm",
           act: { chirp: 'coo', gestures: [{ name: 'pat', at: 'pylon' }], note: "Reaches up and pats Pylon's arm. Soft coo." },
           answer: [{ kind: 'say', id: 'why-pat', speaker: 'pylon', text: "Ha, thanks! I'm fine, just a bit rusty in the elbow after all that standing." }],
-          later: { scene: 'pylon-friends', speaker: 'pylon', text: "You patted my arm the day you woke me up, and I've been patting everybody since. Tally, the Keeper down at the market, hates it." },
+          later: { scene: 'friends-pylon', speaker: 'pylon', text: "You patted my arm the day you woke me up, and I've been patting everybody since. Tally, the Keeper down at the market, hates it." },
         },
         {
           id: 'listen',
           label: 'Listen to the street',
           act: { gestures: [{ name: 'turn', at: { spot: 'street' } }, { name: 'still' }], note: 'Turns and looks down the empty street. Stands very still.' },
           answer: [{ kind: 'say', id: 'why-listen', speaker: 'pylon', text: "...It's quiet, isn't it? This street used to be so noisy. It never used to be this quiet." }],
-          later: { scene: 'pylon-tram-stop', speaker: 'pylon', text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!' },
+          later: { scene: 'patch-pylon', speaker: 'pylon', text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!' },
         },
       ],
     },
