@@ -4,6 +4,8 @@ Draft for the owner to approve (issue #973, epic #971). Nothing here is built ye
 
 The whole story in the order a player meets it: the intro, the first hour, each ring, every Keeper's four scenes, the fog, and the Great Bloom. It builds on what the game already says (`src/data/journal.ts`, `src/data/keepers.ts`, `src/data/oldcity.ts`). Names, regions, landmarks, amounts and rewards are the game's own. Lines marked ° are already in the game word for word; everything else is new or reworded.
 
+**The maker's voice, at a glance:** 29 lines to record (V01–V29): six of intro narration and the 23 journal pages, each read aloud when found. About 950 words, roughly 7½ minutes spoken at an unhurried pace. The intro narration is about 115 words (just under a minute) and the first page about 65 words (25–30 seconds). Every line is tagged **Voice: the maker** with its number, so the recording list can be pulled with a search for that tag; the full list is in "The maker's pages, read aloud" near the end.
+
 ## How to read a scene
 
 Each scene gives its **trigger** (what makes it play), **in frame** (who and what the camera shows), then the lines in order. Keepers speak in words. Bloombot never does: its part is in italics, as a sound and a gesture.
@@ -74,56 +76,76 @@ A Keeper's first stirring (`{pulse}` beside them, then "bring me 5 of any one th
 
 # The intro
 
-About a minute: four painted panels (about 24 seconds), then the camera in the world (about 35 seconds). The panels are painted with klad (#979). Any key skips a panel; holding it skips the whole intro and goes straight to the first page. Soft music, no voice sounds (no Keeper is awake yet). One line of text under each panel, fading in after a beat.
+The maker tells it. His voice runs over four painted panels and then the camera in the world, about a minute in all, and ends at the jetty where the first page is read in the same voice. The panels are painted with klad (#979). The music is soft. There are no Keeper voice sounds yet, because no Keeper is awake.
+
+His words show as subtitles at the bottom of the screen as he says them (the only text in the intro). Any key skips to the next line; holding it skips the whole intro and goes straight to the first page.
+
+Each narrated line has a tag, **Voice: the maker**, and a number (V01, V02 and so on) for the recording list. The journal pages carry on the same numbers in "The maker's pages, read aloud" near the end.
+
+| Part | Seconds | What we see | Narration |
+|---|---|---|---|
+| Panel 1 | 0–9 | The city from the sea | V01 |
+| Panel 2 | 9–18 | The fog | V02 |
+| Panel 3 | 18–28 | The workshop across the bay | V03 |
+| Panel 4 | 28–35 | The boat leaves | V04 |
+| Shots A–B | 35–49 | The island, the dead park | V05 |
+| Shots C–D | 49–58 | The jetty, Bloombot wakes | V06 |
+| Shots E–F | 58–86 | The first page | V07 (scene 3) |
 
 ## 1. The painted panels
 
 **Panel 1: The city that ran all night.** The island seen from the sea at dusk, crowded with grey towers. Chimneys smoke. The Signal Mast blinks red at the top of Mast Row. Pipes run down into the ground like roots, pulling water up. Small lit windows, and in the streets small robot shapes hard at work (the Keepers, too small to make out). No people, only the city.
 
-> The island had a city once. It ran day and night, and took more than the island could give.
+**Voice: the maker** · V01 · "There was a city on this island once. It ran all day and all night. And it took more than the island could give."
 
 **Panel 2: The fog.** The same view, years on. A dry, cracked bowl (the Old Cistern) with fog pouring over its rim into the streets. The clock on the Clock Tower shows twenty past four. The windows are dark. One robot sits slumped against a lamp post, asleep.
 
-> When the water ran out, fog rose from the dry ground. Everyone went away, and the robots fell asleep.
+**Voice: the maker** · V02 · "When the water ran out, fog came up from the dry ground. The people went away, one by one. And the robots fell asleep at their posts."
 
 **Panel 3: One lamp.** The maker's workshop on the mainland, at night. A desk lamp, a pencil, a page of drawings of a small round robot. On the bench, under a folded cloth, Bloombot lies asleep, eyes dark. A sparrow on the windowsill looks in. Through the window, across the bay, the dark island and the old causeway sinking into the water between. The chair is pushed back, empty: he has just stepped away.
 
-> Across the bay, past the old causeway, the maker kept one lamp lit. He built one more robot, a small one, to give back what the city took.
+**Voice: the maker** · V03 · "In the end I left too, for my workshop across the bay. And there I built one last robot. A small one. One who listens."
 
 **Panel 4: The boat.** Dawn, mist on flat water. A small wooden boat with a lantern on its bow drifts away from the workshop's slipway on the mainland shore, out toward the island. Bloombot sits asleep in the bottom of the boat with a folded page tucked under one arm.
 
-> Then he wrote a note, and the morning tide took the boat out.
+**Voice: the maker** · V04 · "The morning tide will carry you over, little one. I have tucked a note under your arm."
 
 ## 2. In the world
 
-The panels dissolve into the real game, same dawn colours.
+The panels dissolve into the real game, same dawn colours. Bloombot's model, the jetty and the beach are the real ones; nothing is drawn only for the intro except the panels.
 
 | Shot | Camera | What happens | Length |
 |---|---|---|---|
 | A | Low over the sea, fog on the water, following the boat's lantern | The fog thins ahead. The island's outline comes out of it: the Signal Mast, the Clock Tower, the Solar Spire, all dark. | 7 s |
 | B | Rising over Saltwind Beach and up the stone steps into the park | Grey ground, dead hedges all round, the dry fountain in the middle. A sparrow lands on the fountain's rim, finds no water, and flies off. | 7 s |
 | C | Back down the beach to the jetty | The boat bumps against the jetty and stops. The lantern goes out. | 4 s |
-| D | Close on Bloombot in the boat | Eyes flicker on. *Sleepy beep.* Bloombot sits up, looks round at the sea, the beach and the fog, then climbs onto the jetty. | 7 s |
-| E | Close, over Bloombot's shoulder | Bloombot notices the folded page under its arm. *Question chirp, head tilt.* Unfolds it. The page opens on screen (scene 3). | 5 s |
-| F | Eases round behind Bloombot into the usual follow view | Bloombot folds the page away and looks up the beach toward the steps. The rubble pile just in front of the jetty glints. Control comes to the player, and the first hint shows. | 5 s |
+| D | Close on Bloombot in the boat | Eyes flicker on. *Sleepy beep.* Bloombot sits up, looks round at the sea, the beach and the fog, then climbs onto the jetty. | 5 s |
+| E | Close, over Bloombot's shoulder | Bloombot notices the folded page under its arm. *Question chirp, head tilt.* Unfolds it. The page opens on screen and he reads it (scene 3). | 25 s |
+| F | Eases round behind Bloombot into the usual follow view | Bloombot folds the page away and looks up the beach toward the steps. The rubble pile just in front of the jetty glints. Control comes to the player, and the first hint shows. | 3 s |
 
-Bloombot's model, the jetty and the beach are the real ones; nothing is drawn only for the intro except the panels.
+Over shots A and B, as the island comes out of the fog and the sparrow leaves the dry fountain:
+
+**Voice: the maker** · V05 · "There it is. Grey, and very quiet. But the ground still remembers how to grow."
+
+Over shots C and D, as the boat bumps the jetty and Bloombot's eyes come on:
+
+**Voice: the maker** · V06 · "Wake up, little one. You're there."
 
 ## 3. The first page, at the jetty
 
 **Trigger:** shot E of the intro (#975 lands this before the intro exists, as Bloombot steps off the boat).
 
-**In frame:** the page, full screen in his handwriting, over a soft view of the jetty.
+**In frame:** the page, full screen in his handwriting, over a soft view of the jetty. He reads it aloud as it shows (V07 in the recording list); the words on the page are the words he says.
 
-This is `p-park-1`, reworded for where Bloombot stands and what comes next:
+This is `p-park-1`, reworded for where Bloombot stands, what comes next, and for reading aloud:
 
 > **Start with the park**
 >
 > Good morning, little one. If you are reading this, you woke up, and the boat found the jetty.
 >
-> The park is at the top of the beach, up the stone steps. Start there. The ground still remembers how to grow, and the old fountain in the middle will show you what it needs. Its pipes are broken, so bring anything you can dig out of the rubble.
+> The park is up the stone steps, at the top of the beach. Start there. The old fountain in the middle will show you what it needs. Its pipes are broken, so bring whatever you can dig out of the rubble.
 >
-> Wake one patch and the next will follow.
+> Wake one patch, and the next will follow.
 
 *Bloombot closes the page and holds it to its chest for a moment. Soft coo. Looks up the beach to the steps.*
 
@@ -175,9 +197,11 @@ Before any Keeper is awake, the why comes from the maker: the first page, the fo
 
 **In frame:** Bloombot at the post, the page on screen.
 
-> **A drawing of you** °
+The page shows his pencil drawing of a small round robot holding a watering can, with a sparrow sitting on its head. He reads the words he wrote under it (V08):
+
+> **A drawing of you**
 >
-> A pencil drawing of a small round robot holding a watering can, with a sparrow sitting on its head. Underneath, in his hand: "Bloombot. The last one. This one listens."
+> Bloombot. The last one. This one listens.
 
 *The page closes. Bloombot looks down at its own hands, then up at the top of its own head. Head tilt. A sparrow flutters down and lands on Bloombot's head. Bloombot freezes, eyes curving up, and lets out a tiny happy trill. The sparrow stays a few seconds and flies off.*
 
@@ -523,7 +547,7 @@ Hint line, once: "Bloombot can hover over deep water now: just walk out onto it.
 
 *No words. The camera pulls back from Bloombot to show the whole bowl. Fog spills over the edge like water. Bloombot steps back from the rim. Worried warble. Then sees Sluice asleep, and walks toward them.*
 
-The page post nearby (`p-cistern-1`, "The dry basin") glows. Reading it here tells the start of the fog's story in his words: °
+The page post nearby (`p-cistern-1`, "The dry basin") glows. Reading it here tells the start of the fog's story, in his voice (V17): °
 
 > The cistern held the last water the city had. The week the basin ran dry, fog rose out of the empty bowl, thick and quiet, and never lifted. I do not think the fog was angry. I think the land was tired.
 
@@ -1007,11 +1031,11 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 *Bloombot: turns the lid over. A folded page is tucked inside. Head tilt. Unfolds it.*
 
-The page opens on screen (`p-bloom`): °
+The page opens on screen (`p-bloom`) and he reads it (V29). The Keepers stand still and listen too:
 
 > **His last page**
 >
-> If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back gently, with the land and never against it. You did. None of this was ever for us; every bit was for them. There is more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.
+> If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back gently, with the land and never against it. You did. None of this was ever for us. Every bit of it was for them. There is more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.
 
 *Bloombot holds the page to its chest, the way it did at the jetty. Looks round at the Keepers one by one.*
 
@@ -1033,6 +1057,92 @@ The camera eases back to the follow view, facing the causeway. Control returns. 
 
 ---
 
+# The maker's pages, read aloud
+
+Every journal page is read aloud in the maker's voice the moment Bloombot finds it, with the page on screen and its words as subtitles. Bloombot stands still and listens while he reads. Moving away or pressing a key stops the voice; the page is still in the journal to read again (and hear again) later.
+
+There are 23 pages in `src/data/journal.ts`. With the intro's six lines (V01–V06), that makes 29 recordings, V01–V29. Each one below has the page's id, its title, where it's found, and the words as he says them. Where the spoken words differ from the page in the game today, a note says what changed and why. The written page should match the spoken words, so the change also goes into `journal.ts` when this is built (wave 3).
+
+**How he reads:** warm and unhurried, like someone writing to a small robot he's fond of. Never grand. The ring 3 pages (V23–V28) come from later in his life: a little slower, a little more tired, still hopeful.
+
+## Arrival: the park
+
+**Voice: the maker** · V07 · `p-park-1` "Start with the park" · read at the jetty (scene 3) · "Good morning, little one. If you are reading this, you woke up, and the boat found the jetty. The park is up the stone steps, at the top of the beach. Start there. The old fountain in the middle will show you what it needs. Its pipes are broken, so bring whatever you can dig out of the rubble. Wake one patch, and the next will follow."
+
+Changed: reworded for the jetty (scene 3); "The ground still remembers how to grow" moved into the intro (V05) so it isn't said twice.
+
+**Voice: the maker** · V08 · `p-park-2` "A drawing of you" · the post by the fountain (scene 5) · "Bloombot. The last one. This one listens."
+
+Changed: the page shows his pencil drawing, and he reads only the words he wrote under it. The game's text today describes the drawing in words ("A pencil drawing of a small round robot..."), which only works on paper.
+
+## Ring 1: how the old city ran, and what it took
+
+**Voice: the maker** · V09 · `p-mastRow-1` "The mast" · Mast Row · "The mast told every machine in the city what to do, day and night. Pump more. Dig deeper. Burn what is left over. I keep wondering what the mast would say if it listened instead." °
+
+**Voice: the maker** · V10 · `p-mastRow-2` "About Pylon" · Mast Row · "Pylon passed the mast's orders down the line, and never once asked where they came from. Pylon is a good robot, and only ever did what the mast said. Be patient with Pylon."
+
+Changed: "Be patient." becomes "Be patient with Pylon.", so a listener knows who he means.
+
+**Voice: the maker** · V11 · `p-oldMarket-1` "The price board" · Old Market · "Water by the jar, soil by the sack, shade by the hour. Everything here had a price. When something ran out, we fetched more from further away. I would like to try growing our own, right here."
+
+Changed: one long sentence split in two; "growing it here instead" becomes "growing our own, right here", because "it" has nothing to point at when heard.
+
+**Voice: the maker** · V12 · `p-oldMarket-2` "Tally's ledger" · Old Market · "Tally counted everything the market ever sold. Today I drew a new column in Tally's ledger, for what we give back. Empty for now, but not for long." °
+
+**Voice: the maker** · V13 · `p-saltwind-1` "The tide table" · Saltwind Beach · "The Sea Lock kept the canals full. We pumped the fresh water inland, faster than the rain could bring it back. Every year the beach grew a little wider, and a little quieter."
+
+Changed: the long second sentence split in two, for breath.
+
+**Voice: the maker** · V14 · `p-saltwind-2` "Under the jetty" · Saltwind Beach · "I found a crab under the jetty today, the first in years. I left the crab alone. I think that was most of what it wanted." °
+
+**Voice: the maker** · V15 · `p-elderGrove-1` "The Elder Tree" · Elder Grove · "The grove was cut back a little every year to make room. The Elder Tree is all that is left, and the old tree is still alive. Trees are patient. I am trying to learn that from them." °
+
+**Voice: the maker** · V16 · `p-elderGrove-2` "Moss's list" · Elder Grove · "Moss pinned a note to the tree, in big square letters. Water the stumps. Talk to the tree. Wait. I could not have put it better."
+
+Changed: the quotation marks and the colon only work on paper; heard aloud, the list now comes after its own short sentence, read slowly with a beat between each item.
+
+## Ring 2: how the fog came, and how everyone faded away
+
+**Voice: the maker** · V17 · `p-cistern-1` "The dry basin" · Cistern Basin (scene 24) · "The cistern held the last water the city had. The week the basin ran dry, fog rose out of the empty bowl, thick and quiet, and never lifted. I do not think the fog was angry. I think the land was tired." °
+
+**Voice: the maker** · V18 · `p-cistern-2` "Sluice's map" · Cistern Basin · "Sluice drew me every pipe under the city. They all run the same way, out of the ground and into the machines. Tomorrow we are going to draw one that runs the other way." °
+
+**Voice: the maker** · V19 · `p-clockPlaza-1` "Twenty past four" · Clock Plaza · "The clock stopped at twenty past four, the day the fog reached the plaza. After that, people left a few at a time, for somewhere that still had water. Fewer came back each year, and then no one did." °
+
+**Voice: the maker** · V20 · `p-clockPlaza-2` "Tock keeps time" · Clock Plaza · "Tock still winds the clock every Sunday, though the hands have not moved in years. I asked Tock why. Someone ought to keep the time, Tock said, until the time is worth keeping again." °
+
+**Voice: the maker** · V21 · `p-terraces-1` "The roof gardens" · The Terraces · "Beans on the south roofs, herbs on the north. The roof gardens were the last green things in the city. When everyone had gone, Gable and I watered them for as long as the tanks held out." °
+
+**Voice: the maker** · V22 · `p-terraces-2` "From the roofs" · The Terraces · "From up here I can see how far the fog goes. It isn't an ending, I think. The world is only closing its eyes for a while. It will open them again, if we are gentle."
+
+Changed: "Not an ending, I think: the world is..." leaned on a colon; split into three spoken sentences.
+
+## Ring 3: his plan for the Great Bloom, and what he never finished
+
+**Voice: the maker** · V23 · `p-glasshouse-1` "The Heart Seed" · Glasshouse Gardens · "Fern and I saved one seed of every plant the island ever grew, and kept them warm under the glass. The Heart Seed. When the fountain is ready, it goes into the water, and the whole island remembers how to bloom." °
+
+**Voice: the maker** · V24 · `p-glasshouse-2` "The bridge, half done" · Glasshouse Gardens · "For the hedgehogs. Finish before winter." *(A pause. Then older, slower, a little shaky:)* "Next winter, then."
+
+Changed: like V08, the page shows his drawing of the bridge with its middle missing, and he reads only the two notes in the margin. Record the second note as its own take, so the pause and the change in his voice can be set in the game.
+
+**Voice: the maker** · V25 · `p-observatory-1` "The Star Lens" · Observatory Hill · "Vega helped me grind the Star Lens, which gathers the morning sun into one bright point. With the Heart Seed and the Lens together, the fountain could wake the whole island at once. I have worked out everything but the time." °
+
+**Voice: the maker** · V26 · `p-observatory-2` "No lights tonight" · Observatory Hill · "No lights on the mainland again tonight. The fog lies over the whole coast like snow. One island first, and then the next: that is how this will have to go." °
+
+**Voice: the maker** · V27 · `p-spireHeights-1` "Things I did not finish" · Spire Heights · "The glasshouse bridge. The lifts on the Spire. The nesting boxes for the swallows. The old causeway. Saying a proper goodbye to the Keepers. I am leaving them to you, little one. Take your time. There is no hurry any more." °
+
+**Voice: the maker** · V28 · `p-spireHeights-2` "The causeway" · Spire Heights · "From the top of the Spire you can just see the old causeway, sunk under the bay. When the island blooms, the causeway will rise. It runs to my workshop, and on past it, to places I never got to see. You will."
+
+Changed: "Where the road leads after that, I never got to see" now names his workshop, since the intro shows it is on the mainland past the causeway. This sets up the Great Bloom's last shot (the workshop window) without saying anything new.
+
+## The Great Bloom: his last message
+
+**Voice: the maker** · V29 · `p-bloom` "His last page" · in the lid of the Heart Seed tin (scene 53) · "If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back gently, with the land and never against it. You did. None of this was ever for us. Every bit of it was for them. There is more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends."
+
+Changed: "None of this was ever for us; every bit was for them." split into two sentences, so the second lands on its own.
+
+---
+
 # Decided by the owner (7 Dec 2026)
 
 1. **The maker's notes on things in the park** stay as drafted: a tag on the fountain, a note on the workbench, a label on the shed door (section 4 and scene 6).
@@ -1040,5 +1150,6 @@ The camera eases back to the follow view, facing the causeway. Control returns. 
 3. **What the Keepers call him:** "the maker", as the journal does; mostly they just say "he".
 4. **Ring-opening scenes 23, 38 and 39** are spoken by whichever Keeper Bloombot woke first, as drafted.
 5. **Voices:** text lines only, no recording. Each Keeper has a short voice sound that plays as each of their lines appears (see "Keepers' voice sounds" near the top).
+6. **The maker has a voice**, made with ElevenLabs (the owner is choosing it). He narrates the intro, and reads every journal page aloud when it's found, his last page included. These are the only recorded lines in the game.
 
 *Drafted 7 Dec 2026 for #973. Script lines not approved yet: the owner approves them in the doc's comments.*
