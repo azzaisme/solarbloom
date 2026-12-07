@@ -70,6 +70,8 @@ const QUICK = [
   'first-time-text',
   // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
   'scenes',
+  // #979: the intro's painted panels (shipped small, with their klad sources)
+  'intro-panels',
   // the load wheel takes the arrow keys and the d-pad (the Deck)
   'load-wheel-arrows',
   // E24 (#609): the way marked on the map and in the world
