@@ -101,11 +101,15 @@ export class TideSketchbook {
       </div></div>`, (action) => {
         if (action === 'tide') back();
         if (action === 'another') this.page(backToTide);
-        if (action === 'keep' && page) {
-          saved = this.saves.keepSketch(page);
-          error = saved ? '' : 'There isn’t room to save this page here.';
-          this.panel.refresh();
-          if (saved) this.panel.el.querySelector<HTMLElement>('[data-act="another"]')?.focus();
+        if (action === 'keep' && page && !saved) {
+          const full = this.saves.sketchesFull();
+          void this.saves.keepSketch(page).then((ok) => {
+            saved = ok;
+            error = ok ? '' : full ? 'Your Collection is full, so this page can’t be kept.' : 'There isn’t room to save this page here.';
+            if (visit !== this.visit || !this.panel.isOpen) return;
+            this.panel.refresh();
+            if (ok) this.panel.el.querySelector<HTMLElement>('[data-act="another"]')?.focus();
+          });
         }
       }, back);
 

@@ -8,6 +8,7 @@ import { TideSketchbook } from '/src/ui/TideSketchbook.ts';
 import { captureFrog } from '/src/rendering/SketchCapture.ts';
 import { drawPencil } from '/src/rendering/SketchPencil.ts';
 import { SaveService } from '/src/app/SaveService.ts';
+import { sketchStore } from '/src/app/SketchStore.ts';
 import { Backpack } from '/src/ui/Backpack.ts';
 import { Sim } from '/src/gameplay/Sim.ts';
 import { createInitialState } from '/src/core/GameState.ts';
@@ -16,10 +17,17 @@ const app = new pc.Application(document.querySelector('canvas'));
 app.start();
 const hud = document.querySelector('#hud');
 const save = new SaveService();
+// Tide's pages live in IndexedDB: read them in before anything shows them (Boot does the same for the game)
+await save.loadSketches();
 const panel = new OldCityPanel(hud);
 const book = new TideSketchbook(panel, save, async seed => drawPencil(await captureFrog(app, seed), seed));
 const bag = new Backpack(hud, { sim: new Sim(createInitialState(11)) });
 bag.savedSketches = () => save.sketches();
 window.tide = () => book.open(() => {}, 'Talk with Tide');
 window.collection = () => bag.open('collection');
+// nothing kept from an earlier check (the pages and the saves)
+window.clearPages = async () => {
+  localStorage.clear();
+  await sketchStore().clear(1);
+};
 </script></html>

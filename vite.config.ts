@@ -1,8 +1,18 @@
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 /** The build's version (the Steam Deck release workflow stamps package.json with "0.1.<build>" first). */
 const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
+/** The commit this build is from, for crash reports (Crash.ts buildId); empty outside a git checkout. */
+function commit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return '';
+  }
+}
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -112,13 +122,17 @@ const QUICK = [
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
+  // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
+  'stability',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
   base: './',
   server: { host: true },
-  define: { __APP_VERSION__: JSON.stringify(VERSION) },
-  build: { target: 'es2022', chunkSizeWarningLimit: 2500 },
+  define: { __APP_VERSION__: JSON.stringify(VERSION), __BUILD_ID__: JSON.stringify(commit()) },
+  // Stability: source maps are written but not linked from the code (players never download them). The release
+  // workflows move them out of dist/ and keep them with the run, so a crash report's stack can be read later.
+  build: { target: 'es2022', chunkSizeWarningLimit: 2500, sourcemap: 'hidden' },
   // Benchmarks (tests/perf/*.perf.ts) run separately with `npm run test:perf`.
   // The soak (tests/soak/*.soak.ts) runs with `npm run test:soak`.
   test: {
