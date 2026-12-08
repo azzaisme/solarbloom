@@ -48,6 +48,9 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         t.expect(s.pulses === 0 && !s.ideas.includes('pulse') && !s.ideas.includes('park'), JSON.stringify(s));
       },
       'the first guide line says where to dig': async (t) => {
+        // the line waits the guide's gap after the fade (the card says it first), so a player who digs at once never
+        // sees the same words twice
+        await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 16_000 }).catch(() => {});
         const g = await t.run(() => window.solarbloom.hud.guide.lastText);
         t.expect(/^Hold .+ beside a glinting pile to dig out what the fountain needs\.$/.test(g ?? ''), `"${g}"`);
       },

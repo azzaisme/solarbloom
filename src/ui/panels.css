@@ -198,6 +198,8 @@
 .menu-where .pn-soft { font-weight: 700; color: var(--ink-2); }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }
 .menu-list .pn-btn { justify-content: flex-start; width: 100%; }
+/* .pn-btn's display beats the browser's [hidden], so Go home showed (and did nothing) before the house could take it */
+.menu-list .pn-btn[hidden] { display: none; }
 .menu-list .pn-btn.primary { min-height: 56px; }
 .menu-saved { min-height: 24px; margin: 0; font: 800 16px var(--font-ui); color: var(--leaf-ink); }
 #menu .pn-acts { justify-content: flex-start; margin-top: auto; }
@@ -430,6 +432,7 @@ body.reduced #inspect.open, body.reduced #plotPicker.open { animation: none; }
 .pn-ic.i-heart { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z'/%3E%3C/svg%3E"); }
 .pn-ic.i-save { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4.5h11l3 3V19.5H5zM8 4.5v5h7v-5M8 19.5v-6h8v6'/%3E%3C/svg%3E"); }
 .pn-ic.i-door { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4.5H6.5v15H14M10.5 12H21M17.5 8.5L21 12l-3.5 3.5'/%3E%3C/svg%3E"); }
+.pn-ic.i-home { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 11.5 12 4l8.5 7.5M6 9.8V20h12V9.8M10 20v-5.5h4V20'/%3E%3C/svg%3E"); }
 .pn-ic.i-play { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M8 5.5v13l10.5-6.5z'/%3E%3C/svg%3E"); }
 /* the slider's value beside it */
 .set-range { display: inline-flex; align-items: center; gap: 12px; }
