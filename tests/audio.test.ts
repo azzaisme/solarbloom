@@ -6,7 +6,6 @@ import {
   birdRate,
   busGains,
   chainTone,
-  creakRate,
   DEAD_AREA,
   duckFor,
   followArea,
@@ -51,12 +50,11 @@ describe('Phase 8 A04: dead → living is local', () => {
     expect(l.wind).toBeGreaterThan(0.1);
     expect(l.leaves + l.meadow + l.night).toBe(0);
     expect(birdRate(day())).toBe(0);
-    expect(creakRate(day())).toBeGreaterThan(0);
     // at night as well: dead ground has no insects
     expect(bedLevels({ ...day(), daylight: 0 }).night).toBe(0);
   });
 
-  it('thriving ground: the wind steps back, leaves and meadow come in by day, insects by night; ruins fall silent', () => {
+  it('thriving ground: the wind steps back, leaves and meadow come in by day, insects by night', () => {
     const area = sampleArea(split(-100, { trees: true }), 0, 0);
     const d = bedLevels(day(area));
     const n = bedLevels({ ...day(area), daylight: 0 });
@@ -68,7 +66,6 @@ describe('Phase 8 A04: dead → living is local', () => {
     expect(n.meadow).toBe(0);
     expect(birdRate(day(area))).toBeGreaterThan(0.1);
     expect(birdRate({ ...day(area), daylight: 0 })).toBe(0);
-    expect(creakRate(day(area))).toBe(0);
   });
 
   it('a thriving world elsewhere never brings life into a dead area (the world score only colours the music)', () => {

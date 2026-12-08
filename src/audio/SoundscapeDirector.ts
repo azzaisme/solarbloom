@@ -1,6 +1,6 @@
 import { type AudioDirector, type LoopVoice, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
-import { type AreaSound, bedLevels, type BedLevels, birdRate, creakRate, DEAD_AREA, followArea, pickVariant, type SoundscapeInput, type Stage, stageOf } from './AudioMath';
+import { type AreaSound, bedLevels, type BedLevels, birdRate, DEAD_AREA, followArea, pickVariant, type SoundscapeInput, type Stage, stageOf } from './AudioMath';
 
 /** Asset ids of the beds (assets/audio/ambience/…). Missing files are simply silent. */
 export const BEDS: Record<keyof BedLevels, string> = {
@@ -12,7 +12,6 @@ export const BEDS: Record<keyof BedLevels, string> = {
 export const BROOK = 'ambience/water/brook';
 export const SEA = 'ambience/water/shore';
 export const BIRD_CALLS = 'ambience/wildlife/bird';
-export const CREAKS = 'ambience/barren/creak';
 
 /** A tree where birds may sing (world position) and how grown it is (0..1). */
 export type Perch = V3 & { amount: number };
@@ -20,7 +19,8 @@ export type Perch = V3 & { amount: number };
 /**
  * Phase 8 A04 (the signature epic): the world's own sound, from what is actually around the listener.
  *
- * - Dead ground has only a thin dry wind and, rarely, a far-off creak of ruins. Long pauses.
+ * - Dead ground has only a thin dry wind. Long pauses. (A far-off ruin creak was planned, but no creak recording
+ *   ships, so there is none.)
  * - Restored ground brings leaves moving in the breeze; well restored ground a quiet meadow by day and insects
  *   at night; grown trees bring occasional bird calls from their crowns (one-shots, never a constant loop).
  * - Water is heard only where clean water is (3D, swelling as you approach); the sea from the nearest shore.
@@ -38,9 +38,7 @@ export class SoundscapeDirector {
   private perches: Perch[] = [];
   private listener: V3 = { x: 0, y: 0, z: 0 };
   private birdT = 2;
-  private creakT = 12;
   private lastBird = -1;
-  private lastCreak = -1;
   /** for the debug HUD: the last few wildlife events */
   readonly log: string[] = [];
   brookLevel = 0;
@@ -58,7 +56,7 @@ export class SoundscapeDirector {
     // 3D water: refDistance 6 m (louder up close, a quiet presence 30 m away)
     this.brook = a.loop(BROOK, 'ambience', { spatial: 6 });
     this.sea = a.loop(SEA, 'ambience', { spatial: 10 });
-    a.preload([...variants(BIRD_CALLS), ...variants(CREAKS)]);
+    a.preload([...variants(BIRD_CALLS)]);
   }
 
   /** Places the brook at the clean water near the listener (`amount` 0..1; 0 fades it out where it is). */
@@ -104,12 +102,6 @@ export class SoundscapeDirector {
       this.birdT = br > 0.001 ? (0.5 + Math.random()) / br : 3;
       if (br > 0.001) this.bird();
     }
-    const cr = creakRate(s) * k;
-    this.creakT -= dt;
-    if (this.creakT <= 0) {
-      this.creakT = cr > 0.001 ? (0.6 + Math.random() * 0.8) / cr : 10;
-      if (cr > 0.001) this.creak();
-    }
   }
 
   /** One bird call from a grown tree near the listener (or, in restored ground with no tree yet, the hedge). */
@@ -123,17 +115,6 @@ export class SoundscapeDirector {
     this.lastBird = pickVariant(ids.length, this.lastBird);
     const vol = 0.32 * (tree ? 0.6 + 0.4 * tree.amount : 0.55);
     if (this.a.play(ids[this.lastBird], { bus: 'ambience', fam: 'wildlife', vol, rate: 0.94 + Math.random() * 0.12, pos, ref: 7 })) this.note(`bird ${ids[this.lastBird].split('/').pop()}`);
-  }
-
-  /** A far-off creak of the ruins: quiet, from somewhere out in the dead land. */
-  private creak() {
-    const ids = variants(CREAKS);
-    if (!ids.length) return;
-    const l = this.listener;
-    const ang = Math.random() * Math.PI * 2;
-    const r = 18 + Math.random() * 14;
-    this.lastCreak = pickVariant(ids.length, this.lastCreak);
-    if (this.a.play(ids[this.lastCreak], { bus: 'ambience', fam: 'wildlife', vol: 0.28, rate: 0.85 + Math.random() * 0.2, pos: { x: l.x + Math.cos(ang) * r, y: l.y, z: l.z + Math.sin(ang) * r }, ref: 8 })) this.note('creak');
   }
 
   private note(s: string) {

@@ -29,13 +29,28 @@ export const UNPLACED_LIFT_DB = { click: 14, error: 3, coin: 7, build: 6, powerU
 /** How many grown trees near the listener may host bird calls. */
 export const BIRD_VOICES = 6;
 
-/** Recorded one-shots (assets/audio/sfx/…), as variation sets. */
+/**
+ * Recorded one-shots (assets/audio/sfx/…), as variation sets. Only sets that exist on disk are listed: soil
+ * handling and wading have no recording with provenance (tools/audio/bake.py), so they stay designed.
+ */
 const SAMPLES = {
-  soil: 'sfx/restoration/soil',
   leaf: 'sfx/restoration/leaf',
   meow: 'sfx/events/meow',
   step: (s: Surface) => `sfx/player/step-${s}`,
 };
+
+/** The surfaces with recorded footsteps; the rest (water) use the designed step. */
+export const RECORDED_STEPS: readonly Surface[] = ['grass', 'dirt', 'stone', 'wood', 'sand'];
+
+/**
+ * How near (metres) a placed sound plays at full level; beyond it the level falls as ref / distance (the inverse
+ * model). Small, close sounds get a short reach so they sit under the actions: steps 3 m, the pulse 6 m; restored
+ * tiles, blooms and transition stages carry further. Families not listed keep the old 30 m.
+ */
+export const REF_M: Partial<Record<Family, number>> = { footstep: 3, restore: 10, chain: 12, stage: 12 };
+/** Per-event reach that differs from its family's. */
+export const REF_EVENT_M = { pulse: 6 } as const;
+const REF_DEFAULT_M = 30;
 
 /** What Game tells the soundscape a few times a second. */
 export interface WorldSense {
@@ -65,6 +80,13 @@ export class Sfx {
   private pos?: V3;
   /** the gain the event being played gets (UNPLACED_LIFT_DB, only while it has no place) */
   private lift = 1;
+  /** a reach (m) the event being played asks for instead of its family's REF_M */
+  private refOverride?: number;
+
+  /** The full-level reach of a placed voice of `fam` (metres). */
+  refFor(fam: Family): number {
+    return this.refOverride ?? REF_M[fam] ?? REF_DEFAULT_M;
+  }
 
   /** Runs one event's voices, lifted by `db` when the event has no place in the world. */
   private unplaced(db: number, play: () => void) {
@@ -85,6 +107,8 @@ export class Sfx {
   // ───────────────────────── lifecycle and mix ─────────────────────────
 
   unlock() {
+    // every gesture: a piece the browser refused to start gets another try now that there is a gesture
+    this.music.gesture();
     if (!this.director.unlock()) return;
     const ctx = this.director.ctx!;
     // one shared noise buffer: every noise voice is a slice of it (no allocation per sound)
@@ -93,7 +117,7 @@ export class Sfx {
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     this.soundscape.start();
-    this.director.preload([...variants(SAMPLES.soil), ...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...(['grass', 'dirt', 'stone', 'wood', 'sand', 'water'] as Surface[]).flatMap((s) => variants(SAMPLES.step(s)))]);
+    this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s)))]);
   }
 
   /** #673: after the page was hidden, picks the sound up again if the browser put it to sleep. */
@@ -204,7 +228,7 @@ export class Sfx {
   /** The output for a voice: a 3D panner when at() placed it, else its bus. */
   private out(fam: Family): AudioNode | undefined {
     const bus = this.busFor(fam);
-    if (this.pos && fam !== 'ui') return this.director.spatialOut(this.pos, bus, 30);
+    if (this.pos && fam !== 'ui') return this.director.spatialOut(this.pos, bus, this.refFor(fam));
     return this.director.bus[bus];
   }
 
@@ -279,14 +303,19 @@ export class Sfx {
     };
   }
 
-  /** A recorded sample from a variation set (no repeats in a row, small pitch/level variation). False if none. */
+  /**
+   * A recorded sample from a variation set (no repeats in a row, small pitch/level variation). False if none.
+   * Most events run admit() first and then play their layers, so by default the sample skips the voice limiter's
+   * admit (a second admit at the same instant always fails the family's gap). `admit`: the sample is the event's
+   * first voice and must be admitted itself (footsteps).
+   */
   private lastVar: Record<string, number> = {};
-  private sample(base: string, fam: Family, vol: number, o: { spread?: number; delay?: number } = {}): boolean {
+  private sample(base: string, fam: Family, vol: number, o: { spread?: number; delay?: number; admit?: boolean } = {}): boolean {
     const ids = variants(base);
     if (!ids.length) return false;
     const i = pickVariant(ids.length, this.lastVar[base] ?? -1);
     const spread = o.spread ?? 0.06;
-    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: 30, delay: o.delay });
+    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: this.refFor(fam), delay: o.delay, preAdmitted: !o.admit });
     if (ok) this.lastVar[base] = i;
     return ok;
   }
@@ -307,8 +336,13 @@ export class Sfx {
   /** 1. Action: bloombot's pulse: a soft, textured intake of energy (a breathy whoosh rising). */
   pulse() {
     if (!this.admit('restore', 'pulse', 0.12)) return;
-    this.hiss('restore', 0.42, 0.11, 380, 1500, { attack: 0.16, q: 0.7 });
-    this.tone('restore', 196, 0.38, { vol: 0.05, glide: 1.5, attack: 0.12, type: 'triangle', cutoff: 900 });
+    this.refOverride = REF_EVENT_M.pulse;
+    try {
+      this.hiss('restore', 0.42, 0.11, 380, 1500, { attack: 0.16, q: 0.7 });
+      this.tone('restore', 196, 0.38, { vol: 0.05, glide: 1.5, attack: 0.12, type: 'triangle', cutoff: 900 });
+    } finally {
+      this.refOverride = undefined;
+    }
   }
 
   /**
@@ -317,7 +351,8 @@ export class Sfx {
    */
   restored(n = 0) {
     if (!this.admit('restore', 'restored', 0.06)) return;
-    if (!this.sample(SAMPLES.soil, 'restore', 0.5)) this.hiss('restore', 0.22, 0.07, 260, 160, { attack: 0.01, q: 0.6 });
+    // soil settling: designed (no soil recording ships)
+    this.hiss('restore', 0.22, 0.07, 260, 160, { attack: 0.01, q: 0.6 });
     if (!this.sample(SAMPLES.leaf, 'restore', 0.35, { delay: 0.05 })) this.hiss('restore', 0.35, 0.035, 2200, 3200, { attack: 0.08, delay: 0.05 });
     this.tone('restore', this.note(n % 7), 0.7, { vol: 0.11, mallet: true, delay: 0.06 });
     this.tone('restore', this.note((n % 7) + 2), 0.6, { vol: 0.05, mallet: true, delay: 0.13 });
@@ -520,8 +555,7 @@ export class Sfx {
         case 'creak':
           return this.tone('stage', 130 + Math.random() * 40, 0.34, { vol: 0.04, type: 'triangle', glide: 1.4, attack: 0.08, cutoff: 600 });
         case 'thud':
-          if (!this.sample(SAMPLES.soil, 'stage', 0.35)) this.tone('stage', 95, 0.18, { vol: 0.12, glide: 0.55, cutoff: 400 });
-          return;
+          return this.tone('stage', 95, 0.18, { vol: 0.12, glide: 0.55, cutoff: 400 });
         case 'sprout':
           return this.tone('stage', 700 + Math.random() * 160, 0.12, { vol: 0.045, glide: 1.4, cutoff: 1800 });
         case 'rustle':
@@ -547,7 +581,7 @@ export class Sfx {
     this.pos = p;
     try {
       const vol = 0.32 * Math.min(1.2, 0.7 + 0.3 * pace);
-      if (this.sample(SAMPLES.step(surface), 'footstep', vol, { spread: 0.08 })) return;
+      if (RECORDED_STEPS.includes(surface) && this.sample(SAMPLES.step(surface), 'footstep', vol, { spread: 0.08, admit: true })) return;
       if (!this.admit('footstep')) return;
       switch (surface) {
         case 'grass':
@@ -584,6 +618,7 @@ export class Sfx {
       brook: sc.brookLevel,
       sea: sc.seaLevel,
       music: this.music.status,
+      musicRefusals: this.music.refusals,
       intensity: this.music.intensity,
       ducking: this.director.ducking,
       wildlife: sc.log,
