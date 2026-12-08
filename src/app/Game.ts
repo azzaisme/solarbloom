@@ -1342,6 +1342,9 @@ export class Game {
   shown() {
     this.onScreen = true;
     this.shownAt = performance.now();
+    // The goal card already says what to do first, so the first guide line waits the usual gap after the fade:
+    // a player who follows the card never sees the same words twice, and one who is stuck still gets the line.
+    this.ideaAt = this.shownAt;
     const notes = this.openingNotes.splice(0);
     notes.forEach((n, i) => setTimeout(n, 400 + i * 600));
   }
@@ -2360,6 +2363,8 @@ export class Game {
     if (was && this.hud.guide.text && (!was.comes(this.sim) || was.known(this.sim))) this.hud.guide.hide();
     if (!this.bot || this.cinematic || this.photo.active || this.paused || this.hud.modalOpen || this.panelOpen()) return;
     if (document.body.classList.contains('loading-on')) return;
+    // the loading screen drops its class as it starts to fade, half a second before shown(): wait for shown()
+    if (!this.onScreen) return;
     // #662: while a Keeper talks, its bubble has the floor: Bloombot's moment (a knack it just taught) and the next
     // guide line wait until it's done
     if (this.oc?.bubble.speaking()) return;
@@ -2600,7 +2605,9 @@ export class Game {
       this.dropWireEnd(); // a wire's first end lets go when the build view closes
       this.cursor = undefined; // the next build starts from the square in front again
     }
-    if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
+    // the camera tip waits until bloombot has walked a little and no guide line is up, so the first frame isn't three
+    // notes at once
+    if (!this.lookHinted && this.bot && this.walkedFor > 1.5 && !this.hud.guide.text && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
       if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
@@ -3876,7 +3883,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = c.shadowDistance();
+    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
