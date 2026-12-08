@@ -3883,7 +3883,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = c.shadowDistance();
+    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
