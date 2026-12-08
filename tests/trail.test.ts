@@ -250,6 +250,38 @@ describe('#632: the dots along the way', () => {
     }
   });
 
+  it('a corner beside something solid keeps its point: no curve cuts across a cell Bloombot cannot stand in', () => {
+    const pts = [
+      { x: 0.5, z: 0.5 },
+      { x: 1.5, z: 0.5 },
+      { x: 2.5, z: 0.5 },
+      { x: 2.5, z: 1.5 },
+      { x: 2.5, z: 2.5 },
+    ];
+    // something solid sits right inside the turn, where the softened curve would cut across
+    const open = (x: number, z: number) => !(x > 1.9 && x < 2.45 && z > 0.55 && z < 1.1);
+    const free = trailDots(pts, 0.1);
+    expect(free.some((d) => !open(d.x, d.z))).toBe(true); // without the check the curve cuts in
+    const dots = trailDots(pts, 0.1, 200, open);
+    expect(dots.every((d) => open(d.x, d.z))).toBe(true);
+  });
+
+  it('a pile: the trail ends right beside it, where Interact picks it', () => {
+    const sim = fresh();
+    const walker = new Walker(sim);
+    const bot = spawnPose(sim, walker);
+    let checked = 0;
+    for (const pile of allPiles()) {
+      if (sim.areas.fog(sim.areas.map.areaOfCell(pile.x, pile.z)) === 'hidden' || Math.hypot(pile.x - bot.x, pile.z - bot.z) > 40) continue;
+      const r = trailRoute(sim, walker, bot, at(pile.x, pile.z, 'pile'));
+      if (!r.reached) continue;
+      const end = r.points[r.points.length - 1];
+      expect(Math.max(Math.abs(Math.floor(end.x) - pile.x), Math.abs(Math.floor(end.z) - pile.z)), pile.id).toBeLessThanOrEqual(1);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('a very long way keeps its first stretch, up to the cap', () => {
     const pts = [
       { x: 0, z: 0 },

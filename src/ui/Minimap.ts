@@ -626,8 +626,9 @@ export class Minimap {
    */
   private rim() {
     const c = this.sim.clock;
-    const w = this.sim.weather.label();
     const kind = this.sim.weather.kind();
+    // no sun at night: a sunny night is a clear one
+    const w = kind === 'sunny' && c.isNight() ? 'Clear' : this.sim.weather.label();
     const time = `${String(c.hour()).padStart(2, '0')}:${String(c.minute()).padStart(2, '0')}`;
     const text = w ? `${time} · ${w}` : time;
     if (this.time.textContent !== text) {

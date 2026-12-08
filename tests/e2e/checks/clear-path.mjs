@@ -28,7 +28,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       // ── a new game ──
       'the card shows the goal and what it brings': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.title === 'Wake the fountain' && c.why === 'Bloombot learns to prune through the dead hedges', `"${c.title}" · "${c.why}"`);
+        t.expect(c.title === 'Wake the fountain' && c.why === 'Then Bloombot can prune through the dead hedges', `"${c.title}" · "${c.why}"`);
       },
       'every part of the goal is counted from the start': async (t) => {
         const c = await t.run(cardNow);

@@ -915,6 +915,11 @@ export const LANDING = {
   spawn: [8.5, 45.5] as [number, number],
   /** radians, 0 = +z (south): π faces north, up the beach to the park */
   facing: Math.PI,
+  /**
+   * the follow camera's turn (degrees) on a new game's first frame: a little west of straight behind, so Bloombot
+   * stands clear beside the first crate with the park ahead, no rope post across it
+   */
+  cameraYaw: -15,
 };
 
 /** The park's set pieces (chunk 0, 0). The first pile stands right in front of bloombot when it wakes. */

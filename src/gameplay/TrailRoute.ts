@@ -24,6 +24,8 @@ export interface TrailRoute {
   points: TrailPoint[];
   reached: boolean;
   why?: string;
+  /** can Bloombot stand here? The leaves' curves never cut across a spot where it can't. */
+  open?: (x: number, z: number) => boolean;
 }
 
 /**
@@ -35,9 +37,11 @@ export function trailRoute(sim: Sim, walker: Walker, from: BotPose, goal: GoalSp
   const T = WAYMARK.trail;
   const start = { x: from.x, z: from.z };
   if (goal.roofId !== from.roofId) return { roofId: from.roofId, points: [start], reached: false, why: WORDS.trail.level };
-  // beside the goal counts as there: within `reach`, or further out when the goal is wide and solid (a landmark, a
-  // hall), as far as its nearest open cell that bloombot can stand on
-  const reach = Math.max(T.reach, besideGoal(sim, walker, from.roofId, goal) + 0.01);
+  // beside the goal counts as there. A solid goal (a pile, a lamp, a hall) is reached at its nearest open cell that
+  // bloombot can stand on, so the trail ends right beside it, where Interact picks it; open ground within `reach`.
+  const beside = besideGoal(sim, walker, from.roofId, goal);
+  const reach = walker.walkable(from.roofId, goal.cell.x, goal.cell.z) || beside === 0 ? T.reach : beside + 0.01;
+  const open = (x: number, z: number) => walker.fits(from.roofId, x, z);
   const targets = goal.patchKeeperId ? [...sim.keepers.patchTiles(goal.patchKeeperId)].filter(tile => tile.ground !== 'restored') : undefined;
   const area = goal.roofId === GROUND ? sim.areas.map.areaOfCell(goal.cell.x, goal.cell.z) : undefined;
   const near = (x: number, z: number) => targets?.length
@@ -45,9 +49,9 @@ export function trailRoute(sim: Sim, walker: Walker, from: BotPose, goal: GoalSp
     : Math.hypot(x + 0.5 - goal.x, z + 0.5 - goal.z) <= reach;
   const r = walker.pathOrNearest(from.roofId, from.x, from.z, near, goal.cell, T.budget);
   const points = [start, ...r.path];
-  if (r.reached) return { roofId: from.roofId, points, reached: true };
+  if (r.reached) return { roofId: from.roofId, points, reached: true, open };
   const end = points[points.length - 1];
-  return { roofId: from.roofId, points, reached: false, why: whyStops(sim, walker, from.roofId, end, goal) };
+  return { roofId: from.roofId, points, reached: false, why: whyStops(sim, walker, from.roofId, end, goal), open };
 }
 
 /**
@@ -113,23 +117,41 @@ function gateWhy(sim: Sim, gate: GateDef): string {
 }
 
 /**
- * The dots along a way: the corners softened (two rounds of corner cutting, so the trail curves like a path someone
- * walks rather than stepping cell to cell), then a dot every `spacing` cells. Each dot keeps how far along the way it
- * lies (`s`, cells). The first dot sits one gap out from bloombot, not under it.
+ * A way with its corners cut twice (Chaikin), so it curves like a path someone walks. With `open` (can Bloombot
+ * stand here?), a corner whose cut would cross something solid (a sand mound, a wall's end) keeps its point, so the
+ * leaves never lead Bloombot into what it can't walk through.
  */
-export function trailDots(points: readonly TrailPoint[], spacing: number = WAYMARK.trail.spacing, max: number = WAYMARK.trail.max): (TrailPoint & { s: number; heading: number })[] {
+export function smoothWay(points: readonly TrailPoint[], open?: (x: number, z: number) => boolean): TrailPoint[] {
+  const clear = (a: TrailPoint, b: TrailPoint) => {
+    if (!open) return true;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.15));
+    for (let i = 0; i <= n; i++) if (!open(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return false;
+    return true;
+  };
   let pts = points.slice();
   for (let round = 0; round < 2 && pts.length > 2; round++) {
     const out: TrailPoint[] = [pts[0]];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      if (i > 0) out.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
-      if (i < pts.length - 2) out.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+    for (let k = 1; k < pts.length - 1; k++) {
+      const [a, p, b] = [pts[k - 1], pts[k], pts[k + 1]];
+      const c1 = { x: a.x * 0.25 + p.x * 0.75, z: a.z * 0.25 + p.z * 0.75 };
+      const c2 = { x: p.x * 0.75 + b.x * 0.25, z: p.z * 0.75 + b.z * 0.25 };
+      out.push(c1);
+      if (!clear(c1, c2)) out.push(p);
+      out.push(c2);
     }
     out.push(pts[pts.length - 1]);
     pts = out;
   }
+  return pts;
+}
+
+/**
+ * The dots along a way: the corners softened (two rounds of corner cutting, so the trail curves like a path someone
+ * walks rather than stepping cell to cell), then a dot every `spacing` cells. Each dot keeps how far along the way it
+ * lies (`s`, cells). The first dot sits one gap out from bloombot, not under it.
+ */
+export function trailDots(points: readonly TrailPoint[], spacing: number = WAYMARK.trail.spacing, max: number = WAYMARK.trail.max, open?: (x: number, z: number) => boolean): (TrailPoint & { s: number; heading: number })[] {
+  const pts = smoothWay(points, open);
   const dots: (TrailPoint & { s: number; heading: number })[] = [];
   let along = 0;
   let next = spacing;

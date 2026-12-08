@@ -286,7 +286,7 @@ export class Backpack {
       .map(
         (c) =>
           `<button class="pn-cell bp-cell${c.seen ? '' : ' unseen'}" role="option" id="bpmat-${c.id}" data-mat="${c.id}" aria-selected="${c.id === this.selMat}" aria-label="${esc(c.label)}">` +
-          `${materialIcon(c.seen ? c.id : 'unknown', 40)}<span class="bp-name">${esc(c.name)}</span>${c.seen ? `<span class="pn-n bp-count">${c.count} of ${c.limit}</span>` : ''}${store && c.seen ? `<span class="pn-n bp-stored">${c.stored} stored</span>` : ''}</button>`,
+          `${materialIcon(c.seen ? c.id : 'unknown', 40)}<span class="bp-name">${esc(c.name)}</span>${c.seen ? `<span class="pn-n bp-count">${c.count} <small>· holds ${c.limit}</small></span>` : ''}${store && c.seen ? `<span class="pn-n bp-stored">${c.stored} stored</span>` : ''}</button>`,
       )
       .join('');
     const extra = oneOffItems(sim);
@@ -319,7 +319,7 @@ export class Backpack {
     const eat = edible ? `<div class="pn-moves bp-eat"><button class="pn-btn small primary" id="bp-eat" data-eat="${c.id}" aria-label="${esc(`Eat one ${c.name}, for ${Math.round(edible.charge)} Charge`)}" ${c.count > 0 ? '' : 'aria-disabled="true"'}>Eat one (${Math.round(edible.charge)} Charge)</button></div>` : '';
     return (
       `<h3><span class="pn-tile">${materialIcon(c.id, 40)}</span>${esc(c.name)}</h3>` +
-      `<dl><dt>In your backpack</dt><dd>${c.count} of ${c.limit}</dd><dt>Put away</dt><dd>${c.stored}</dd></dl>` +
+      `<dl><dt>In your backpack</dt><dd>${c.count}, room for ${c.limit}</dd><dt>Put away</dt><dd>${c.stored}</dd></dl>` +
       eat +
       `<h4>Where it comes from</h4><p>${esc(c.from)}.</p><h4>Needed next</h4><p>${esc(c.next)}.</p>` +
       moves
