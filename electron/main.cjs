@@ -5,7 +5,7 @@
 // The game's sound is game audio, never a call: label every stream the game opens that way for PipeWire/PulseAudio,
 // so the Deck keeps Bluetooth headphones in their stereo music profile. (Set before Chromium's audio starts.)
 process.env.PULSE_PROP = [process.env.PULSE_PROP, 'media.role=game', 'application.name=Solarbloom'].filter(Boolean).join(' ');
-const { app, BrowserWindow, ipcMain, net, powerMonitor, protocol, session } = require('electron');
+const { app, BrowserWindow, crashReporter, ipcMain, net, powerMonitor, protocol, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -14,6 +14,34 @@ const DIST = path.join(__dirname, '..', 'dist');
 
 // The user data folder is named after this: ~/.config/Solarbloom on Linux (saves live in its saves/ folder).
 app.setName('Solarbloom');
+
+// Stability: native crashes (the GPU process, the renderer) leave a minidump in <user data>/Crashpad, kept on this
+// machine only (nothing is uploaded). Started before the app is ready so it covers every process.
+crashReporter.start({ uploadToServer: false });
+
+// Stability: a small log in <user data>/logs/solarbloom.log (crashes, the renderer going away, the game's own crash
+// reports). When it passes LOG_MAX it moves to solarbloom.old.log, so it never grows without end.
+const LOG_MAX = 1024 * 1024;
+const logFile = () => path.join(app.getPath('userData'), 'logs', 'solarbloom.log');
+function log(line) {
+  try {
+    const file = logFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    try {
+      if (fs.statSync(file).size > LOG_MAX) fs.renameSync(file, file.replace(/\.log$/, '.old.log'));
+    } catch {
+      /* no log yet */
+    }
+    fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).slice(0, 20000)}\n`, 'utf8');
+  } catch {
+    /* a log that can't be written must never stop the game */
+  }
+}
+process.on('uncaughtException', (err) => log(`main: uncaught ${err && err.stack ? err.stack : err}`));
+process.on('unhandledRejection', (err) => log(`main: unhandled ${err && err.stack ? err.stack : err}`));
+app.on('child-process-gone', (_e, d) => log(`child process gone: ${d.type} ${d.reason} (exit ${d.exitCode})`));
+// the game's own crash reports (src/app/Crash.ts writeReport)
+ipcMain.on('sb:log', (_e, line) => log(`game: ${String(line)}`));
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
@@ -150,6 +178,28 @@ app.whenReady().then(() => {
     if (!url.startsWith('app://solarbloom/')) e.preventDefault();
   });
   win.loadURL('app://solarbloom/');
+  log(`start ${app.getVersion()} ${process.platform}`);
+  // Stability: if the game's page dies (out of memory, a GPU crash), say so in the log and bring the title back.
+  // The save is the last one the game wrote (autosave, or the crash card's). Twice inside a minute stops trying,
+  // so a page that dies on load can't loop: the window then shows a plain note.
+  let gone = [];
+  win.webContents.on('render-process-gone', (_e, d) => {
+    log(`renderer gone: ${d.reason} (exit ${d.exitCode})`);
+    if (d.reason === 'clean-exit' || win.isDestroyed()) return;
+    const now = Date.now();
+    gone = gone.filter((t) => now - t < 60_000).concat(now);
+    if (gone.length <= 2) win.loadURL('app://solarbloom/?title=1');
+    else
+      win.loadURL(
+        'data:text/html;charset=utf-8,' +
+          encodeURIComponent(
+            '<body style="background:#0e2224;color:#fffcf3;font:20px system-ui;display:grid;place-items:center;height:100vh;margin:0;text-align:center">' +
+              '<div><h1>Your garden is saved</h1><p>Solarbloom stopped and couldn’t start again. Close it and open it once more.</p></div></body>',
+          ),
+      );
+  });
+  win.webContents.on('unresponsive', () => log('renderer unresponsive'));
+  win.webContents.on('responsive', () => log('renderer responsive again'));
   // E22.11: the game pauses while the Deck (or computer) sleeps.
   powerMonitor.on('suspend', () => win.webContents.send('sb:power', 'suspend'));
   powerMonitor.on('resume', () => win.webContents.send('sb:power', 'resume'));

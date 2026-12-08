@@ -5,6 +5,7 @@ import type { GameState } from '../core/types';
 import { TIERS } from '../data/salvage';
 import { clockHours, gameDayOf, gameFraction, realFraction } from '../gameplay/Clock';
 import { migrateSave } from '../core/SaveMigrations';
+import { SKETCH_CAP, SKETCH_MAX_CHARS, sketchStore, type SketchStore } from './SketchStore';
 
 /** The single save from before E22.12; it moves to slot 1 the first time the game starts. */
 export const SAVE_KEY = 'solarbloom.save';
@@ -15,7 +16,14 @@ export type Slot = 1 | 2 | 3;
 export const slotKey = (slot: Slot) => `${SAVE_KEY}.${slot}`;
 /** The small header stored beside a slot's save, so the title screen never parses whole saves. */
 export const headerKey = (slot: Slot) => `${SAVE_KEY}.${slot}.head`;
-const sketchKey = (slot: Slot) => `${slotKey(slot)}.sketches`;
+/** Tide's pages from before they moved to IndexedDB (SketchStore); moved over the first time a garden opens. */
+export const sketchKey = (slot: Slot) => `${slotKey(slot)}.sketches`;
+/** Stability: the save before the newest, a few minutes older; a newest save that can't be read falls back to it. */
+export const prevKey = (slot: Slot) => `${slotKey(slot)}.prev`;
+/** Stability: the list of a slot's `.backup.<time>` copies, oldest first (so old ones can be let go). */
+const backupsKey = (slot: Slot) => `${slotKey(slot)}.backups`;
+/** Unreadable saves kept per slot; older ones are removed. */
+export const MAX_BACKUPS = 3;
 
 export interface SavedSketch {
   seed: number;
@@ -70,6 +78,8 @@ export interface LoadResult {
   backedUpAs?: string;
   /** A save from an earlier version was discarded: the game starts fresh (E23.1.1: with a calm note). */
   scrapped?: boolean;
+  /** Stability: the newest save couldn't be read, so this is the one before it (`.prev`). */
+  fromPrevious?: boolean;
 }
 
 /**
@@ -150,6 +160,7 @@ export class SaveService {
   constructor(
     private storage: StorageLike | undefined = safeStorage(),
     readonly slot: Slot = 1,
+    private sketchBook: SketchStore = sketchStore(),
   ) {
     this.key = slotKey(slot);
   }
@@ -234,30 +245,55 @@ export class SaveService {
     }
   }
 
-  /** The encoded pages live beside the garden so autosaves never have to serialize the images. */
+  /** Tide's pages for this garden, newest first (from memory once loadSketches has run). */
   sketches(): SavedSketch[] {
+    return (this.sketchBook.cached(this.slot) ?? this.legacySketches()).filter(validSketch);
+  }
+
+  /** Pages still in localStorage from before SketchStore. */
+  private legacySketches(): SavedSketch[] {
     try {
       const pages: unknown = JSON.parse(this.storage?.getItem(sketchKey(this.slot)) ?? '[]');
-      if (!Array.isArray(pages)) return [];
-      return pages.filter((page): page is SavedSketch => !!page && Number.isInteger(page.seed) &&
-        typeof page.title === 'string' && typeof page.note === 'string' &&
-        typeof page.image === 'string' && /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(page.image));
+      return Array.isArray(pages) ? pages.filter(validSketch) : [];
     } catch {
       return [];
     }
   }
 
-  keepSketch(page: SavedSketch): boolean {
-    const pages = this.sketches();
-    if (pages.some((old) => old.seed === page.seed)) return true;
-    return this.writeSketches([page, ...pages]);
+  /** Whether the garden has no room for another page. */
+  sketchesFull(): boolean {
+    return this.sketches().length >= SKETCH_CAP;
   }
 
-  private writeSketches(pages: SavedSketch[]): boolean {
+  /**
+   * Reads this garden's pages into memory, first moving any still in localStorage into the store (the old key is
+   * removed only after every page is written). False if the store couldn't be read (the old pages still show).
+   */
+  async loadSketches(): Promise<boolean> {
     try {
-      if (!this.storage) return false;
-      const key = sketchKey(this.slot);
-      this.storage.setItem(key, JSON.stringify(pages));
+      const have = await this.sketchBook.load(this.slot);
+      const old = this.legacySketches();
+      if (old.length) {
+        const now = Date.now();
+        // the old list is newest first: keep that order
+        for (let i = old.length - 1; i >= 0; i--) if (!have.some((p) => p.seed === old[i].seed)) await this.sketchBook.put(this.slot, old[i], now - i);
+        this.storage?.removeItem(sketchKey(this.slot));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Keeps a page. False if it's malformed, the garden is full, or the store refused it. */
+  async keepSketch(page: SavedSketch): Promise<boolean> {
+    try {
+      // a store not read yet this page: read it first, so the cap and the order count every page
+      if (!this.sketchBook.cached(this.slot)) await this.loadSketches();
+      const pages = this.sketches();
+      if (pages.some((old) => old.seed === page.seed)) return true;
+      if (!validSketch(page) || pages.length >= SKETCH_CAP) return false;
+      await this.sketchBook.put(this.slot, page);
       return true;
     } catch {
       return false;
@@ -268,11 +304,13 @@ export class SaveService {
   deleteSlot(slot: Slot = this.slot) {
     try {
       this.storage?.removeItem(slotKey(slot));
+      this.storage?.removeItem(prevKey(slot));
       this.storage?.removeItem(headerKey(slot));
       this.storage?.removeItem(sketchKey(slot));
     } catch {
       /* ignore */
     }
+    void this.sketchBook.clear(slot).catch(() => {});
   }
 
   /** E22.12: every slot's header (undefined for an empty slot). A save without a header gets one (one parse). */
@@ -394,10 +432,35 @@ export class SaveService {
 
   /** Synchronous, uncompressed save: for page unload, when there is no time to compress. */
   save(state: GameState): boolean {
+    let data: string;
     try {
-      this.storage?.setItem(this.key, this.serialize(state));
-      this.writeHeader(state);
-      return !!this.storage;
+      data = this.serialize(state);
+    } catch {
+      return false;
+    }
+    if (!this.put(data)) return false;
+    this.writeHeader(state);
+    return true;
+  }
+
+  /**
+   * Writes the slot. When storage is full, the previous save (`.prev`) gives way to the newest one, which matters
+   * more; a refused write leaves the save that was there.
+   */
+  private put(data: string): boolean {
+    const st = this.storage;
+    if (!st) return false;
+    try {
+      st.setItem(this.key, data);
+      return true;
+    } catch {
+      /* full? make room */
+    }
+    try {
+      if (st.getItem(prevKey(this.slot)) === null) return false;
+      st.removeItem(prevKey(this.slot));
+      st.setItem(this.key, data);
+      return true;
     } catch {
       return false;
     }
@@ -406,41 +469,105 @@ export class SaveService {
   /** Writes an already-serialized save. False if storage refused it (full, private mode). */
   write(data: string): boolean {
     const t = performance.now();
-    try {
-      this.storage?.setItem(this.key, data);
-      this.timings.write = performance.now() - t;
-      return !!this.storage;
-    } catch {
-      return false;
-    }
+    const ok = this.put(data);
+    this.timings.write = performance.now() - t;
+    return ok;
   }
 
   /** Compressed save (autosave). Resolves false if storage refused it (full, private mode). */
   async saveCompressed(state: GameState): Promise<boolean> {
     try {
       const data = await this.serializeCompressed(state);
-      this.storage?.setItem(this.key, data);
+      if (!this.put(data)) return false;
       this.writeHeader(state);
-      return !!this.storage;
+      return true;
     } catch {
       return false;
     }
   }
 
-  private handle(raw: string, json: string | undefined): LoadResult {
+  /**
+   * Stability: the save in the slot becomes `.prev` before a new one is written (the game calls this at most every
+   * few minutes). A storage too full for the copy keeps the old `.prev`; the save itself matters more.
+   */
+  keepPrevious(): boolean {
+    try {
+      const cur = this.storage?.getItem(this.key);
+      if (!cur) return false;
+      this.storage!.setItem(prevKey(this.slot), cur);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Keeps an unreadable save as `.backup.<time>`, letting the oldest go past MAX_BACKUPS. */
+  private backup(raw: string): string {
+    const key = `${this.key}.backup.${Date.now()}`;
+    const st = this.storage;
+    try {
+      st?.setItem(key, raw);
+    } catch {
+      /* storage full: nothing more we can do */
+    }
+    try {
+      let list: string[] = [];
+      try {
+        const v: unknown = JSON.parse(st?.getItem(backupsKey(this.slot)) ?? '[]');
+        if (Array.isArray(v)) list = v.filter((k): k is string => typeof k === 'string');
+      } catch {
+        /* a broken list starts again */
+      }
+      // backups from before the list (browser storage can say which keys it has)
+      const ls = st as Partial<Storage> | undefined;
+      if (typeof ls?.length === 'number' && typeof ls.key === 'function') {
+        for (let i = 0; i < ls.length; i++) {
+          const k = ls.key(i);
+          if (k?.startsWith(`${this.key}.backup.`) && !list.includes(k)) list.push(k);
+        }
+      }
+      if (!list.includes(key)) list.push(key);
+      const at = (k: string) => Number(k.slice(k.lastIndexOf('.') + 1)) || 0;
+      list.sort((a, b) => at(a) - at(b));
+      while (list.length > MAX_BACKUPS) st?.removeItem(list.shift()!);
+      st?.setItem(backupsKey(this.slot), JSON.stringify(list));
+    } catch {
+      /* the backup itself is written */
+    }
+    return key;
+  }
+
+  /**
+   * The slot's save could not be read: it is kept as a backup, and the save before it (`.prev`) opens instead, if
+   * that one reads. `.prev` is copied back into the slot so the next save's `.prev` is a good one too.
+   */
+  private handle(raw: string, json: string | undefined, prev: () => { raw: string; json: string | undefined } | undefined): LoadResult {
     const parsed = json === undefined ? undefined : this.parse(json);
     if (parsed === 'scrapped') {
       this.clear();
       return { scrapped: true };
     }
     if (parsed) return { state: parsed };
-    const key = `${this.key}.backup.${Date.now()}`;
-    try {
-      this.storage?.setItem(key, raw);
-    } catch {
-      /* storage full: nothing more we can do */
+    const backedUpAs = this.backup(raw);
+    const p = prev();
+    const older = p?.json === undefined ? undefined : this.parse(p.json);
+    if (p && older && older !== 'scrapped') {
+      try {
+        this.storage?.setItem(this.key, p.raw);
+      } catch {
+        /* it still opens; the next save writes the slot */
+      }
+      return { state: older, backedUpAs, fromPrevious: true };
     }
-    return { backedUpAs: key };
+    return { backedUpAs };
+  }
+
+  private prevRaw(): string | undefined {
+    try {
+      return this.storage?.getItem(prevKey(this.slot)) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Loads a plain-JSON save synchronously (a compressed save needs loadResultAsync). */
@@ -449,7 +576,10 @@ export class SaveService {
     try {
       const raw = this.storage?.getItem(this.key);
       if (!raw) return {};
-      return this.handle(raw, raw.startsWith(Z) ? undefined : raw);
+      return this.handle(raw, raw.startsWith(Z) ? undefined : raw, () => {
+        const p = this.prevRaw();
+        return p ? { raw: p, json: p.startsWith(Z) ? undefined : p } : undefined;
+      });
     } catch {
       return {};
     }
@@ -464,13 +594,23 @@ export class SaveService {
       return {};
     }
     if (!raw) return {};
-    let json: string | undefined;
-    try {
-      json = await SaveService.decode(raw);
-    } catch {
-      json = undefined;
+    const json = await SaveService.tryDecode(raw);
+    const first = json === undefined ? undefined : this.parse(json);
+    // the previous save is only decoded when the newest can't be read
+    let prev: { raw: string; json: string | undefined } | undefined;
+    if (!first) {
+      const p = this.prevRaw();
+      if (p) prev = { raw: p, json: await SaveService.tryDecode(p) };
     }
-    return this.handle(raw, json);
+    return this.handle(raw, json, () => prev);
+  }
+
+  private static async tryDecode(raw: string): Promise<string | undefined> {
+    try {
+      return await SaveService.decode(raw);
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -495,9 +635,17 @@ export class SaveService {
   clear() {
     try {
       this.storage?.removeItem(this.key);
+      this.storage?.removeItem(prevKey(this.slot));
       this.storage?.removeItem(headerKey(this.slot));
     } catch {
       /* ignore */
     }
   }
+}
+
+/** A page the book can show: a whole number seed, words, and a JPEG within SKETCH_MAX_CHARS. */
+function validSketch(page: unknown): page is SavedSketch {
+  const p = page as SavedSketch;
+  return !!p && Number.isInteger(p.seed) && typeof p.title === 'string' && typeof p.note === 'string' &&
+    typeof p.image === 'string' && p.image.length <= SKETCH_MAX_CHARS && /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(p.image);
 }

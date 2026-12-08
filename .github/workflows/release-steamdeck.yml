@@ -69,6 +69,20 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Typecheck and build the game
         run: npm run build
+        env:
+          VITE_RELEASE: '1' # src/app/release.ts: no test hooks in what players get
+      # Stability: the source maps stay with this run (to read crash reports' stacks), not in the packaged game
+      - name: Keep the source maps aside
+        shell: bash
+        run: |
+          mkdir -p sourcemaps
+          (cd dist && find . -name '*.map' | while read -r f; do mkdir -p "../sourcemaps/$(dirname "$f")"; mv "$f" "../sourcemaps/$f"; done)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sourcemaps-${{ matrix.name }}
+          path: sourcemaps/
+          if-no-files-found: warn
+          retention-days: 90
       - name: Package
         env:
           # only the job a certificate belongs to sees it

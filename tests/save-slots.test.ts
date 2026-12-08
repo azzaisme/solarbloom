@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dayPartAt, headerKey, SAVE_KEY, SaveService, slotKey, type Slot, type SlotHeader } from '../src/app/SaveService';
+import { MemorySketchStore } from '../src/app/SketchStore';
 import { holdProgress } from '../src/ui/Confirm';
 import { dayText, factsLine, fountainText } from '../src/ui/Title';
 import { createInitialState, SAVE_VERSION } from '../src/core/GameState';
@@ -78,19 +79,22 @@ describe('E22.12: save slots', () => {
     expect(heads.map((h) => h?.name)).toEqual([undefined, 'Rooftop garden', undefined]);
   });
 
-  it('keeps each exact sketch once and clears it only with its garden', () => {
+  it('keeps each exact sketch once and clears it only with its garden', async () => {
     const store = memory();
-    const first = service(store, 1);
-    const second = service(store, 2);
+    const book = new MemorySketchStore();
+    const first = new SaveService(store, 1, book);
+    const second = new SaveService(store, 2, book);
     const page = { seed: 39, title: 'Frog', note: 'It stayed still.', image: 'data:image/jpeg;base64,/9j/2Q==' };
-    expect(first.keepSketch(page)).toBe(true);
-    expect(first.keepSketch({ ...page, note: 'A repeated save' })).toBe(true);
-    expect(service(store, 1).sketches()).toEqual([page]);
+    expect(await first.keepSketch(page)).toBe(true);
+    expect(await first.keepSketch({ ...page, note: 'A repeated save' })).toBe(true);
+    expect(new SaveService(store, 1, book).sketches()).toEqual([page]);
     expect(second.sketches()).toEqual([]);
-    expect(second.keepSketch(page)).toBe(true);
+    expect(await second.keepSketch(page)).toBe(true);
     first.deleteSlot();
     expect(first.sketches()).toEqual([]);
     expect(second.sketches()).toEqual([page]);
+    // nothing of the pages is in the save storage
+    expect([...store.data.keys()].some((k) => k.includes('sketch'))).toBe(false);
   });
 
   it('keeps backups per slot', () => {
