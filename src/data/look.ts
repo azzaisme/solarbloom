@@ -241,6 +241,12 @@ export const LOOK = {
    */
   cascadeDistribution: 0.6,
   /**
+   * Look review (8 Dec 2026, owner's pick): how far the sun's shadows reach from the camera on each tier, in metres
+   * (was the camera's own reach, about 9 m in play, so nothing past the jetty cast a shadow). Where it is set, the
+   * cascades split at 0.7 and fade out over the last tenth (LookController.setTier). 0 keeps the camera's own reach.
+   */
+  shadowReach: { high: 50, medium: 30, low: 0 } satisfies Record<GfxTier, number>,
+  /**
    * #648: the Old City's retaining walls (ChunkRenderer.terrace), in metres. The coping runs straight along a wall
    * and only reaches past the tile where the wall ends or turns, so neighbouring stones never overlap in a notch.
    * Brick courses stand far enough off the face that their top edge is never thinner than a pixel.
