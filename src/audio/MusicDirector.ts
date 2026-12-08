@@ -57,6 +57,8 @@ interface Playing {
   el: HTMLAudioElement;
   gain: GainNode;
   mood: Mood;
+  /** the browser refused play() (no gesture yet, or a media policy): retried on the next gesture */
+  refused?: boolean;
 }
 
 /**
@@ -76,6 +78,8 @@ export class MusicDirector {
   intensity = 0.6;
   /** for the debug HUD */
   status = 'waiting';
+  /** how many times the browser refused to start a piece (the debug HUD and the audio e2e read it) */
+  refusals = 0;
 
   constructor(
     private readonly a: AudioDirector,
@@ -99,6 +103,7 @@ export class MusicDirector {
       const suits = mood && cur.track.moods.includes(mood);
       if (!mood && this.moodFor > 4) this.stop(XFADE * 2); // back to the beginning: hush
       else if (mood && !suits && this.moodFor > MOOD_HOLD && this.better(mood)) this.stop(XFADE, true);
+      else if (cur.refused) this.status = `${cur.track.title}: refused by the browser, waiting for a press (${this.refusals} refused)`;
       else this.status = `${cur.track.title} (${Math.floor(cur.el.currentTime)}/${Math.floor(cur.el.duration || 0)} s)`;
       return;
     }
@@ -147,12 +152,29 @@ export class MusicDirector {
         }
         this.release(p);
       });
-      void el.play().catch(() => {});
+      this.start(p);
       this.cur = p;
       this.last = track.id;
     } catch {
       this.rest = 30;
     }
+  }
+
+  /** Asks the element to play; a refusal is counted and the piece waits for the next gesture (gesture()). */
+  private start(p: Playing) {
+    p.refused = false;
+    p.el.play().catch(() => {
+      // a piece already let go (stopped, ended) is not retried
+      if (this.cur !== p) return;
+      this.refusals++;
+      p.refused = true;
+    });
+  }
+
+  /** A user gesture happened: a piece the browser refused gets one more try. */
+  gesture() {
+    const p = this.cur;
+    if (p?.refused) this.start(p);
   }
 
   /** Fades the playing piece out over `fade` s; `soon`: the next begins after a short breath instead of a rest. */

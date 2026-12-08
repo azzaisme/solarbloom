@@ -9,7 +9,7 @@ stage, footstep (2) > drone, wildlife (1). The pool holds 24 voices; when it is 
 |---|---|---|---|---|---|---|
 | Movement | Footfall | `BloombotVisuals.onFootfall` (foot plant in the walk clip) → `footfall()` | `footstep(surface)` | sfx 3D | footstep (2, 0.12 s) | grass / dirt / stone / wood (decks) / sand / water (wading); recorded variations, no repeats |
 | Restoration | Pulse | `tile.restoring` (source pulse) | `pulse()` | sfx 3D | restore | breathy rising whoosh + low glide |
-| Restoration | Tile restored (by hand) | `tile.restored` (manual) | `restored(n)` | sfx 3D | restore | soil + leaf (recorded) + mallet note climbing the scale |
+| Restoration | Tile restored (by hand) | `tile.restored` (manual) | `restored(n)` | sfx 3D | restore | designed soil hiss + leaf (recorded) + mallet note climbing the scale |
 | Restoration | Tile grows a stage | `tile.nurtured` | `nurture(level)` | sfx 3D | restore | leaf unfolding + two-note rise |
 | Restoration | Transition stages | tile transition timeline | `stage(crack/grind/creak/thud/sprout/rustle)` | sfx 3D | stage | rate-limited per stage |
 | Restoration | Life returns | — (continuous) | `SoundscapeDirector` | ambience | — | local beds rise over 5–12 s |
@@ -23,7 +23,6 @@ stage, footstep (2) > drone, wildlife (1). The pool holds 24 voices; when it is 
 | Water | Clean water near | 0.25 s scan `placeBrook` | `setBrook` | ambience 3D | — | brook loop at the water's centroid |
 | Water | Sea near | `placeSea` | `setSea` | ambience 3D | — | shore wash at the nearest open water |
 | Wildlife | Bird calls | `placeBirds` → perches; `birdRate` | SoundscapeDirector | ambience 3D | wildlife | one-shot calls from grown trees, by day, rate by habitat |
-| Wildlife | Ruin creak | `creakRate` | SoundscapeDirector | ambience 3D | wildlife | rare, 18–32 m away, dead ground only |
 | Milestone | Goal done (waymark pulse) | `waymark.onPulse` | `bloomPulse()` | sfx 3D | event | swell + rising chord, small duck |
 | Milestone | Area unlocked | `area.unlocked` | `areaOpen()` | sfx | event | airy triad, small duck |
 | Milestone | Landmark woken, fountain tier, core, tier/wake | several | `landmark()` (`fanfare()`) | sfx | event (3 s) | pad chord + rising phrase, duck −3 dB ~4 s |

@@ -8,7 +8,7 @@
    overview), sampled 4×/s and smoothed over 5–12 s (`sampleArea`, `followArea`). The world's overall progress only
    colours the music; it never brings leaves or birds into a dead area.
 2. **Dead is quiet, not oppressive.** Barren ground has a thin, high-passed dry wind (−24 LUFS master, played at
-   ~0.2) and, every half minute or so, a far-off creak. No drones, no hum, long pauses.
+   ~0.2) (no ruin creak: no recording ships). No drones, no hum, long pauses.
 3. **Life arrives in layers.** Leaves rustle once ground is restored (vegetation); a soft meadow bed by day and
    insects by night once it is well restored; bird *calls* (sparse one-shots, never a constant loop) from grown
    trees; water only where clean water exists, in 3D.
@@ -27,7 +27,7 @@
 
 | Stage | Local life | What you hear |
 |---|---|---|
-| Barren | < 0.08 | thin dry wind, rare distant creak, silence; no music before the first restoration |
+| Barren | < 0.08 | thin dry wind, silence; no music before the first restoration |
 | First Sprout | 0.08–0.25 | wind softening, the first rustle near the patch; the restoration motif |
 | Recovering | 0.25–0.5 | leaves; occasional birds where trees have grown; the score begins after its rest |
 | Thriving | 0.5–0.8 | meadow by day / insects by night, birds, brooks; wind in the background |
