@@ -92,7 +92,7 @@ Interact at the fountain opens the delivery panel. Materials can be handed in a 
 
 | Tier | Also needs | Delivery | Gives |
 |---|---|---|---|
-| 1 "Water returns" | 60 park tiles restored | 20 Scrap, 6 Seeds | **Pry**; build mode; Solar Panel, Condenser, Storage Chest; the house plot |
+| 1 "Water returns" | 30 park tiles restored | 12 Scrap, 4 Seeds | **Pry**; build mode; Solar Panel, Condenser, Storage Chest; the house plot |
 | 2 "The pump turns" | 2 landmarks awake | 30 Copper, 30 Timber, 20 Glass | **Hover**; Pollinator, Drone Hub, Reclaimer; stack 60 |
 | 3 "The garden climbs" | 4 landmarks awake | 40 Clay, 30 Gears, 40 Seeds | **Climb**; Reservoir Garden, Mother Tree; stack 80 |
 | 4 "Light on the roofs" | 6 landmarks awake | 40 Sunstone, 60 Copper, 40 Gears | **Glide**; Relay, Cultivator; stack 120 |
@@ -283,7 +283,7 @@ A third-person orbit camera made for walking and looking.
 3. Pulse four tiles.
 4. Find Seeds in the broken pots.
 5. Restore 60 tiles (starter lamp, Harvest Sunlight).
-6. Deliver 20 Scrap and 6 Seeds: water returns, bloombot gets Pry.
+6. Deliver 12 Scrap and 4 Seeds: water returns, bloombot gets Pry.
 7. Build a Solar Panel.
 8. Three beacons show through the fog to the north, east and west, and the Sea Lock stands at the far end of the beach. Pry open any of the four barricades.
 9. Wake the Keeper there.

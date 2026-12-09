@@ -67,6 +67,16 @@ export function pickTarget<T extends Candidate>(cands: readonly T[], reach = Inf
   return best;
 }
 
+/**
+ * While the fountain can take something Bloombot carries, it beats the salvage piles inside its reach. A pile beside
+ * the basin used to win the prompt (salvage ranks above landmarks), so a player standing at the rim with everything
+ * it wanted could never hand it over. Once nothing is left to give, the piles answer to Interact again.
+ */
+export function fountainFirst<T extends Candidate>(cands: T[], canGive: boolean): T[] {
+  if (!canGive || !cands.some((c) => c.id.startsWith('fountain:'))) return cands;
+  return cands.filter((c) => !(c.kind === 'salvage' && c.id.startsWith('pile:')));
+}
+
 /** The prompt's words for a target: "Talk to Pylon", "Wake the fountain", "Salvage". */
 export function promptText(c: Pick<Candidate, 'verb' | 'name'>): string {
   return c.name ? `${c.verb} ${c.name}` : c.verb;

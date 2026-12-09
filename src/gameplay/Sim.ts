@@ -30,7 +30,7 @@ import { TUNING } from '../data/tuning';
 import { Transitions } from './Transitions';
 import { CultivatorSystem } from './CultivatorSystem';
 import { Inventory, type BotAt } from './Inventory';
-import { SalvageSystem } from './SalvageSystem';
+import { playerCells, SalvageSystem } from './SalvageSystem';
 import { GateSystem } from './GateSystem';
 import { MoveSpots } from './MoveSpots';
 import { FountainSystem } from './FountainSystem';
@@ -194,6 +194,7 @@ export class Sim {
   ) {
     dryOccupiedPonds(state); // before any tile is generated
     skipOccupiedDigSpots(state); // #925: likewise
+    holdDigSpots(state); // and none stand while the fountain sleeps
     this.grid = new Grid(state.seed, state.layers);
     this.transitions = new Transitions(this);
     // Saved tile deltas are applied as each chunk is generated; occupancy is rebuilt from the machines.
@@ -431,12 +432,21 @@ export function skipOccupiedDigSpots(state: GameState) {
   const ground = state.layers.find((l) => l.kind === 'ground');
   if (!ground || ground.digChecked) return;
   ground.digChecked = true;
-  const taken = new Set<string>();
-  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) taken.add(`${m.x + dx},${m.z + dz}`);
-  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) taken.add(`${at.x},${at.z}`);
-  for (const list of Object.values(state.laid ?? {})) for (const k of list ?? []) taken.add(k);
+  const taken = playerCells(state, ground.id);
   const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
   if (skip.length) ground.digSkip = skip;
+}
+
+/**
+ * Owner, 9 Dec 2026: no dig spot stands while the fountain sleeps (a Sand mound beside the first Scrap piles drew new
+ * players off the card). Each load of a save whose fountain sleeps holds them all back (`digLater`); once it wakes,
+ * SalvageSystem stands each one as its cell comes free.
+ */
+export function holdDigSpots(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || !state.salvage || state.salvage.tier >= 1) return;
+  const later = DIG_SPOTS.filter((p) => !ground.digSkip?.includes(p.id)).map((p) => p.id);
+  if (later.length) ground.digLater = later;
 }
 
 /**

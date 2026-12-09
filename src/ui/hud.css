@@ -165,6 +165,8 @@ body.contrast #minimap .mm-goal { border-color: var(--ink); color: var(--ink); }
 /* #830: the season, on a paper pill along the map's top edge (right of the N) */
 #minimap .mm-season { position: absolute; left: 50%; top: -15px; transform: translateX(24px); display: flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-sm); font: 800 15px var(--font-ui); color: var(--ink); white-space: nowrap; }
 #minimap .mm-season[hidden] { display: none; }
+/* the season's little picture, big enough to read as a drawing, not a text glyph */
+#minimap .mm-season .icon { width: 22px; height: 22px; margin: 0 6px 0 -4px; flex: none; }
 #minimap .mm-season.spring { color: var(--leaf-ink); }
 #minimap .mm-season.summer { color: var(--sun-ink); }
 #minimap .mm-season.autumn { color: var(--clay-ink); }

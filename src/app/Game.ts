@@ -34,7 +34,7 @@ import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
 import { recentreStep } from '../rendering/Recentre';
-import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -135,7 +135,7 @@ import type { DroneStatus } from '../gameplay/DroneSystem';
 import { EventBus } from './EventBus';
 import { BotController } from './BotController';
 import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
-import { type Candidate, holdFor, pickTarget, promptText, SLEEPING_DRONE_KIND } from './Interact';
+import { type Candidate, fountainFirst, holdFor, pickTarget, promptText, SLEEPING_DRONE_KIND } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
 import { drawTime, Pause, runSimFrame, volumesFor } from './Pause';
 import { Menu, type MenuHeader, type MenuItem } from '../ui/Menu';
@@ -228,6 +228,8 @@ const CURSOR_SPEED = 9;
 const DRAG_PUFFS = 10;
 /** the shortest time between two quarter turns from the mouse wheel (a trackpad sends many small wheel events) */
 const WHEEL_TURN_MS = 140;
+/** Show me where asked for right beside the spot: its gold arrow still stands this long (ms). */
+const WAY_MARK_NEAR_MS = 2500;
 /** #605: how long the gold arrow stays on Show me where's spot (unless bloombot gets there first). */
 const WAY_MARK_MS = 12000;
 /** #607: the least time between two guide lines (one idea at a time, each left to sink in). */
@@ -753,7 +755,9 @@ export class Game {
         this.saveBindings(false);
         setTimeout(() => this.hud.toast('The controls changed in this update, so your own keys are back to the defaults.', '', 6), 900);
       }
+      const firstFrame = !this.sim.state.bot; // a new game: Bloombot starts at the Landing
       const bot = new BotController(this.sim, this.camera, visuals, this.bindings);
+      if (firstFrame) this.camera.turnTo(LANDING.cameraYaw, true);
       visuals.onFootfall = () => this.footfall(); // Phase 8 A05: footsteps on the foot plants of the walk
       this.bot = bot;
       // #629: the Bloombot page's live look at Bloombot
@@ -2379,7 +2383,7 @@ export class Game {
    * bloombot. When nothing walkable gets there yet, the trail goes as close as it can and a note says why. False
    * with nowhere to go. `to`: a spot other than the goal's (the review shots use it).
    */
-  private wayMark?: { roofId: string; x: number; z: number; until: number };
+  private wayMark?: { roofId: string; x: number; z: number; until: number; from: number };
   private showWhere(to?: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const spot = to ?? goalSpot(this.sim, this.hud.objective.current);
@@ -2404,9 +2408,12 @@ export class Game {
   /** #605 / #620: mark a place and turn the camera to it (the card's goal spot, or a place the Bloombot page names). */
   private pointTo(spot: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
-    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: performance.now() + WAY_MARK_MS };
+    const now = performance.now();
+    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
     // #632: a trail on the ground along the walkable way there; the camera stays with bloombot
     const route = trailRoute(this.sim, this.bot.walker, this.bot.pose, spot);
+    // already there: a few leaves still fall between bloombot and the spot, so the key never seems to do nothing
+    if (route.reached && route.points.length < 2) route.points.push({ x: spot.x, z: spot.z });
     this.trail.show(route);
     if (!route.reached && route.why) this.hud.toast(`${WORDS.trail.stops}<small>${route.why}</small>`, '', 4);
     return true;
@@ -2489,7 +2496,9 @@ export class Game {
     if (!w) return false;
     const p = this.bot?.pose;
     const there = !!p && p.roofId === w.roofId && Math.hypot(w.x + 0.5 - p.x, w.z + 0.5 - p.z) < 2;
-    if (there || performance.now() > w.until) this.wayMark = undefined;
+    // asked for while already there: the mark still shows a moment before it goes
+    const now = performance.now();
+    if ((there && now - w.from > WAY_MARK_NEAR_MS) || now > w.until) this.wayMark = undefined;
     return !!this.wayMark;
   }
 
@@ -3205,7 +3214,7 @@ export class Game {
     const f = b.front();
     const front = this.sim.grid.get(b.pose.roofId, f.x, f.z);
     const fd = Math.hypot(f.x + 0.5 - b.pose.x, f.z + 0.5 - b.pose.z);
-    if (this.oc) out.push(...this.oldCityCandidates(f, front, fd));
+    if (this.oc) out.push(...fountainFirst(this.oldCityCandidates(f, front, fd), this.sim.fountain.canGive()));
     // Facing a sealed area's fog: nothing is bought (E23.1.5). Its gate opens by pruning, repairing or waking, and
     // the prompt says what is in the way.
     const sealed = this.sealedAhead();
@@ -3771,6 +3780,14 @@ export class Game {
       this.holding = undefined;
       this.hud.prompt.show(undefined);
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
+      return;
+    }
+    // the map's overview is for looking: no prompt or outline from where Bloombot stands leaks over it
+    if (this.overviewOn) {
+      this.holding = undefined;
+      this.hud.prompt.show(undefined);
+      this.overlays.hideFrame();
+      this.botPreviewKey = '';
       return;
     }
     if (this.updateMegaHold()) return;
@@ -7029,6 +7046,9 @@ export class Game {
     // to load (the ring shows with it); after that the wheel and the chip show it
     const introWheel = () => {
       if (!s.pulseLoad.introDue()) return;
+      // not while the fountain's first step still wants the Seeds Bloombot carries (a ring offering to spend them on
+      // pulses would argue with the card), nor over an open panel: it comes with the next find after that
+      if (s.fountain.tier === 0 || this.panelOpen()) return;
       s.pulseLoad.introduced();
       this.hud.loadWheel.show(LOAD_WHEEL.introSeconds);
       this.hud.toast(`Bloombot can choose what its pulse grows<small>Press ${this.hudKeys('loadNext')} or ${this.hudKeys('loadPrev')} to pick from the ring of cards on screen. Each pulse uses one.</small>`, '', LOAD_WHEEL.introSeconds);

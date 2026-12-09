@@ -110,9 +110,17 @@ export function oldCityHint(sim: Sim, step: number, keyOf: (a: 'pulse' | 'intera
   }
 }
 
-/** An optional first build while the fountain is still dry and Bloombot has the Scrap to try it. */
+/** Bloombot's charge (a share of full) under which the card suggests a first Solar Panel: its eyes turn amber. */
+export const EARLY_POWER_SHARE = 0.45;
+
+/**
+ * An optional first build while the fountain is still dry and Bloombot has the Scrap to try it. Only once Bloombot's
+ * charge runs low: until then the card keeps to the fountain (the Scrap is the fountain's, and two steps at once
+ * pull a new player two ways).
+ */
 export function earlyPowerHint(sim: Sim): string | undefined {
   if (sim.fountain.tier > 0 || sim.state.stats.tilesRestored < 4 || sim.build.built('charger')) return undefined;
+  if (sim.charge.share > EARLY_POWER_SHARE && !sim.build.count('solar')) return undefined;
   if (sim.build.count('solar') === 0) {
     return sim.build.affordable('solar')
       ? 'Open Build with {buildMenu}. Choose Power and place a ☀️ Solar Panel on green ground.'

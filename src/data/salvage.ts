@@ -147,7 +147,7 @@ export const LEGACY_RECLAIMER = {
 /**
  * §3 loose yield of each region's own material (the target the piles in data/oldcity add up to) and Scrap.
  * Piles come in sizes of 6, so 80 Scrap is laid as 78. The park holds 18 Seeds, not 12: in the Milestone A slice
- * Elder Grove is not laid out yet, and the Pylon's first request (8 Seeds) must be payable after tier 1 (6 Seeds).
+ * Elder Grove is not laid out yet, and the Pylon's first request (8 Seeds) must be payable after tier 1 (4 Seeds).
  */
 export const LOOSE_YIELD = {
   ring: { 1: 120, 2: 160, 3: 200 } as Record<number, number>,
@@ -177,7 +177,7 @@ export interface TierDef {
 }
 
 export const TIERS: TierDef[] = [
-  { tier: 1, name: 'Water returns', needs: { parkTiles: TUNING.park.fountainTiles }, delivery: { scrap: 20, seeds: 6 }, ability: 'prune', gives: ['Prune', 'Water Condenser', 'The house plot'], look: 'trickle' },
+  { tier: 1, name: 'Water returns', needs: { parkTiles: TUNING.park.fountainTiles }, delivery: { scrap: 12, seeds: 4 }, ability: 'prune', gives: ['Prune', 'Water Condenser', 'The house plot'], look: 'trickle' },
   { tier: 2, name: 'The pump turns', needs: { landmarks: 2 }, delivery: { copper: 30, timber: 30, glass: 20 }, ability: 'hover', gives: ['Hover', 'Pollinator Garden', 'Drone Hub', 'Carry 60 of each thing'], look: 'flowing' },
   { tier: 3, name: 'The garden climbs', needs: { landmarks: 4 }, delivery: { clay: 40, gears: 30, seeds: 40 }, ability: 'climb', gives: ['Climb', 'Reservoir Garden', 'Mother Tree', 'Carry 80 of each thing'], look: 'lit' },
   { tier: 4, name: 'Light on the roofs', needs: { landmarks: 6 }, delivery: { sunstone: 40, copper: 60, gears: 40 }, ability: 'glide', gives: ['Glide', 'Cultivator', 'Carry 120 of each thing'], look: 'lit' },

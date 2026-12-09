@@ -38,8 +38,8 @@ describe('#605: the goal card says why and where', () => {
     const sim = new Sim(createInitialState(7));
     const o = objectiveSentence(sim);
     expect(o.text).toBe('Wake the fountain');
-    expect(o.why).toBe('Bloombot learns to prune through the dead hedges');
-    expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 20', 'Seeds 0 of 6', 'Park 0 of 60']);
+    expect(o.why).toBe('Then Bloombot can prune through the dead hedges');
+    expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 12', 'Seeds 0 of 4', 'Park 0 of 30']);
     expect(o.progress).toBe(0);
     // the next step under it points somewhere (Show me where)
     expect(o.next).toBeTruthy();
@@ -52,10 +52,10 @@ describe('#605: the goal card says why and where', () => {
     const o = objectiveSentence(sim);
     expect(o.text).toBe(TIERS[1].name);
     expect(o.lead).toBe("The fountain's next step.");
-    expect(o.why).toBe('Bloombot learns to hover over deep water');
+    expect(o.why).toBe('Then Bloombot can hover over deep water');
     expect(o.parts?.map((p) => p.label)).toEqual(['Copper', 'Timber', 'Glass', 'Landmarks awake']);
     sim.state.salvage!.tier = 4;
-    expect(objectiveSentence(sim).why).toBe('The whole city comes back into flower');
+    expect(objectiveSentence(sim).why).toBe('Then the whole city comes back into flower');
     // the Great Bloom's finds are named on the card
     expect(objectiveSentence(sim).parts?.map((p) => p.label)).toEqual(expect.arrayContaining(['Heart Seed', 'Star Lens']));
   });
@@ -118,6 +118,10 @@ describe('#607: the guide\'s lines, once each', () => {
     markShown(sim, 'salvage');
     expect(dueIdea(sim)).toBeUndefined(); // pulsing comes up once something is salvaged
     sim.state.salvage!.piles['p-test'] = 1;
+    sim.bot = { roofId: GROUND, x: 300, z: 300 }; // ... and only in the park, where the card's Park count grows
+    expect(dueIdea(sim)).toBeUndefined();
+    const [px, pz] = sim.areas.info(PARK).landmark;
+    sim.bot = { roofId: GROUND, x: px + 2.5, z: pz + 0.5 };
     expect(dueIdea(sim)?.id).toBe('pulse');
     markShown(sim, 'pulse');
     expect(sim.state.progression.ideas).toEqual(['salvage', 'pulse']);
@@ -130,6 +134,8 @@ describe('#607: the guide\'s lines, once each', () => {
     sim.state.stats.pulses = 3; // and pulsed
     markKnown(sim);
     expect(sim.state.progression.ideas).toEqual(expect.arrayContaining(['salvage', 'pulse']));
+    const [px, pz] = sim.areas.info(PARK).landmark;
+    sim.bot = { roofId: GROUND, x: px + 2.5, z: pz + 0.5 };
     expect(dueIdea(sim)?.id).toBe('park');
   });
 
@@ -188,7 +194,7 @@ describe('#608: greening moves you forward', () => {
     expect(idea.text(key as never, sim)).toBe('The fountain still needs Scrap and Seeds. Hold E by the glinting piles to find them.');
     // the card's next step names a pile to salvage, with a place to show
     const o = objectiveSentence(sim);
-    expect(o.next).toMatch(/^Dig (Scrap|Seeds) out of a glinting pile: hold \{interact\} beside one\.$/);
+    expect(o.next).toMatch(/^(Dig (Scrap|Seeds) out of|Salvage (Scrap|Seeds) from) a glinting pile: hold \{interact\} beside one\.$/);
     expect(o.where?.kind).toBe('focus');
   });
 
@@ -328,10 +334,10 @@ describe('#605 review: salvaging counts at once, and a full backpack goes to the
   it('the card counts what is carried as well as what is handed in', () => {
     const sim = new Sim(createInitialState(7));
     sim.inventory.add('scrap', 3);
-    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 3, need: 20 });
-    sim.state.salvage!.delivered = { scrap: 15 };
+    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 3, need: 12 });
+    sim.state.salvage!.delivered = { scrap: 8 };
     sim.inventory.add('scrap', 10); // more than it still wants: capped at what it needs
-    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 20, need: 20 });
+    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 12, need: 12 });
   });
 
   it('a card line names the key the player uses ({interact} filled in)', () => {
@@ -353,7 +359,7 @@ describe('#605 review: salvaging counts at once, and a full backpack goes to the
     const sim = new Sim(createInitialState(7));
     sim.inventory.add('scrap', 3);
     const o = objectiveSentence(sim);
-    expect(o.next).toMatch(/^Dig (Scrap|Seeds) out of a glinting pile: hold \{interact\} beside one\.$/);
+    expect(o.next).toMatch(/^(Dig (Scrap|Seeds) out of|Salvage (Scrap|Seeds) from) a glinting pile: hold \{interact\} beside one\.$/);
     expect(goalSpot(sim, o)!.kind).toBe('pile');
   });
 });

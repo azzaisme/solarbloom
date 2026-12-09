@@ -41,10 +41,16 @@ const handedIn = (sim: Sim) => Object.values(sv(sim)?.delivered ?? {}).some((n) 
 const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
 const keeperAwake = (sim: Sim) => Object.values(sv(sim)?.keepers ?? {}).some((k) => (k?.step ?? 'asleep') !== 'asleep');
 const built = (sim: Sim) => sim.state.machines.some((m) => !m.starter && m.type !== 'core');
+/**
+ * Bloombot carries all the fountain still wants of something: the moment the card itself says to take it there
+ * (a first handful while the card still says dig would pull two ways).
+ */
 const carriesForFountain = (sim: Sim) => {
   const t = sim.fountain.next();
-  return !!t && (Object.keys(t.delivery) as string[]).some((k) => k !== 'biomass' && sim.inventory.count(k as MaterialId) > 0);
+  return !!t && (Object.keys(t.delivery) as string[]).some((k) => k !== 'biomass' && sim.fountain.remaining(k as MaterialId) > 0 && sim.inventory.available(k as MaterialId) >= sim.fountain.remaining(k as MaterialId));
 };
+/** Bloombot is in the park, where the card's Park count grows (a line about it anywhere else points the wrong way). */
+const inPark = (sim: Sim) => !!sim.bot && sim.areas.areaOf(sim.bot) === PARK;
 
 /** #608: what the fountain's step still wants that bloombot doesn't carry (by name). */
 export function stillWanted(sim: Sim): string[] {
@@ -70,14 +76,14 @@ export const IDEAS: readonly Idea[] = [
   {
     id: 'pulse',
     text: (k) => `Press ${btn(k, 'pulse')} to turn the bare ground around Bloombot green.`,
-    comes: salvaged,
+    comes: (sim) => salvaged(sim) && inPark(sim),
     known: (sim) => (sim.state.stats.pulses ?? 0) > 0,
   },
   {
     id: 'park',
     text: (k) => `Keep pressing ${btn(k, 'pulse')} around the fountain. Every green patch adds to Park on the card at the top.`,
     // after the player's own first pulse (a drone's tile at the start is not the moment)
-    comes: (sim) => (sim.state.stats.pulses ?? 0) > 0,
+    comes: (sim) => (sim.state.stats.pulses ?? 0) > 0 && inPark(sim),
     known: (sim) => (sv(sim)?.tier ?? 0) >= 1 || sim.areas.counts(PARK).restored >= (sim.fountain.next()?.needs.parkTiles ?? Infinity),
   },
   {

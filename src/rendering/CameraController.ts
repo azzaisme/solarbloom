@@ -98,7 +98,32 @@ export const EXPLORE = {
   boomOut: 0.45,
   /** #957: the camera stays this far (along the boom) short of a wall, hedge, forcefield or building */
   solidGap: 0.35,
+  /** a wall or hedge that would pull the boom in shorter than this share lifts the camera over it instead */
+  liftBelow: 0.7,
+  /** degrees at a time the camera tries rising over a wall, and seconds it takes to get there */
+  liftStep: 6,
+  liftUp: 0.12,
 };
+
+/**
+ * How many degrees over `pitch` the camera rises so a wall or hedge right behind Bloombot doesn't pull the boom in
+ * shorter than `EXPLORE.liftBelow` (0 when it doesn't). `share(deg)` is how much of the boom is clear at that pitch.
+ * Tries a step at a time up to `max`; if nothing clears, the pitch where the most of the boom is clear.
+ */
+export function solidLift(pitch: number, max: number, share: (deg: number) => number): number {
+  if (share(pitch) >= EXPLORE.liftBelow) return 0;
+  let best = 0;
+  let bestShare = -1;
+  for (let d = EXPLORE.liftStep; pitch + d <= max + 1e-6; d += EXPLORE.liftStep) {
+    const k = share(pitch + d);
+    if (k >= EXPLORE.liftBelow) return d;
+    if (k > bestShare + 0.05) {
+      bestShare = k;
+      best = d;
+    }
+  }
+  return best;
+}
 
 /**
  * Build mode is a top-down builder: with something in hand to build, the camera lifts off the boom to look down on
@@ -262,6 +287,9 @@ export class CameraController {
   private boomShown = 1;
   /** the share of the boom clear of trunks in the last placement */
   private boomFree = 1;
+  /** degrees the camera rises over a wall or hedge Bloombot backs into (eased toward `liftGoal`) */
+  private lift = 0;
+  private liftGoal = 0;
 
   constructor(
     private app: pc.AppBase,
@@ -637,6 +665,8 @@ export class CameraController {
       this.buildDistNow += (this.buildDist - this.buildDistNow) * be;
       // past a trunk, the boom swings back out smoothly (it pulled in at once, in `apply`)
       this.boomShown = this.boomFree <= this.boomShown || this.reducedMotion ? this.boomFree : this.boomShown + (this.boomFree - this.boomShown) * (1 - Math.exp(-dt / EXPLORE.boomOut));
+      // over a wall Bloombot backs into: up briskly, down gently
+      this.lift = this.reducedMotion ? this.liftGoal : this.lift + (this.liftGoal - this.lift) * (1 - Math.exp(-dt / (this.liftGoal > this.lift ? EXPLORE.liftUp : EXPLORE.boomOut)));
     }
     if (!this.cinematic) {
       const k = 1 - Math.exp(-dt * this.follow);
@@ -742,21 +772,26 @@ export class CameraController {
     const sh = this.shoulder * ch * (1 - bk);
     const ld = ch * (1 - bk); // no look-ahead from above: the ground stays still under the pointer
     const t = this.explore ? new pc.Vec3(this.target.x + this.lead.x * ld + Math.cos(yr) * sh, this.target.y + pivot, this.target.z + this.lead.z * ld - Math.sin(yr) * sh) : this.target;
-    const pr = (this.pitch * Math.PI) / 180;
-    let x = t.x + this.dist * Math.cos(pr) * Math.sin(yr);
-    let z = t.z + this.dist * Math.cos(pr) * Math.cos(yr);
-    let y = t.y + this.dist * Math.sin(pr);
-    if (this.explore && this.ground) {
-      // The camera never ends below the ground: looking up, or over a rise, the boom shortens toward the pivot
-      // until it clears it (the way a chase camera slides along the ground), and never goes under it.
-      for (let i = 0; i < 12 && y < this.ground(x, z) + EXPLORE.clearance; i++) {
-        x = t.x + (x - t.x) * 0.8;
-        z = t.z + (z - t.z) * 0.8;
-        y = t.y + (y - t.y) * 0.8;
+    const at = (deg: number) => {
+      const pr = (deg * Math.PI) / 180;
+      let x = t.x + this.dist * Math.cos(pr) * Math.sin(yr);
+      let z = t.z + this.dist * Math.cos(pr) * Math.cos(yr);
+      let y = t.y + this.dist * Math.sin(pr);
+      if (this.explore && this.ground) {
+        // The camera never ends below the ground: looking up, or over a rise, the boom shortens toward the pivot
+        // until it clears it (the way a chase camera slides along the ground), and never goes under it.
+        for (let i = 0; i < 12 && y < this.ground(x, z) + EXPLORE.clearance; i++) {
+          x = t.x + (x - t.x) * 0.8;
+          z = t.z + (z - t.z) * 0.8;
+          y = t.y + (y - t.y) * 0.8;
+        }
+        y = Math.max(y, this.ground(x, z) + EXPLORE.clearance);
       }
-      y = Math.max(y, this.ground(x, z) + EXPLORE.clearance);
-    }
-    if (this.explore && this.blockers && ch > 0.5 && bk < 0.5) {
+      return { x, y, z };
+    };
+    const tracked = this.explore && !!this.blockers && ch > 0.5 && bk < 0.5;
+    let { x, y, z } = at(tracked ? Math.min(EXPLORE.pitchMax, this.pitch + this.lift) : this.pitch);
+    if (tracked && this.blockers) {
       // Giant trees: the boom pulls in short of a trunk between bloombot and the camera (at once, so it never shows
       // the inside of the bark; it swings back out in `update`), and the camera keeps under the canopy
       const B = this.blockers;
@@ -764,6 +799,13 @@ export class CameraController {
       this.boomFree = Math.max(EXPLORE.minBoom, boomClear(t, { x, z }, B.trunks(t.x, t.z, reach + 1)));
       // #957: and short of walls, hedges, forcefields, buildings and tall rubble (a march along the boom)
       const L = Math.hypot(x - t.x, y - t.y, z - t.z);
+      // backed up against a wall or a hedge, the boom would pull in until the camera sits in it: the camera rises
+      // over it instead, as little as it takes (eased in `update`), and comes back down once Bloombot steps away
+      if (B.solid && this.tracking) this.liftGoal = solidLift(this.pitch, EXPLORE.pitchMax, (deg) => {
+        const q = at(deg);
+        return solidBoom(boomSolid(t, q, B.solid!), Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z), EXPLORE.solidGap, 0);
+      });
+      else this.liftGoal = 0;
       const span = B.solid && this.tracking ? boomSolid(t, { x, y, z }, B.solid) : undefined;
       this.boomFree = Math.min(this.boomFree, solidBoom(span, L, EXPLORE.solidGap, EXPLORE.minBoom));
       const k = Math.min(this.boomShown, this.boomFree);
@@ -779,7 +821,10 @@ export class CameraController {
       // lowered, not pulled in: the view keeps its distance and looks along under the leaves
       const top = ceilingFor(t, { x, z }, B.ceiling);
       if (y > top) y = Math.max(top, this.ground ? this.ground(x, z) + EXPLORE.clearance : top);
-    } else this.boomFree = this.boomShown = 1;
+    } else {
+      this.boomFree = this.boomShown = 1;
+      this.lift = this.liftGoal = 0;
+    }
     this.entity.setPosition(x, y, z);
     this.entity.lookAt(t);
     if (this.roll) this.entity.rotateLocal(0, 0, -this.roll);

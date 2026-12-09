@@ -144,14 +144,14 @@ export const WORDS = {
     nextLead: "The fountain's next step.",
     /** #605: the goal when everything it wants is there */
     fountainReady: (step: number) => (step === 1 ? 'The fountain has everything now. Walk up and press {interact} to wake it.' : 'The fountain has everything now. Walk up and press {interact}.'),
-    /** #605: what the step brings, in a few plain words */
+    /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
     why: {
-      prune: 'Bloombot learns to prune through the dead hedges',
-      hover: 'Bloombot learns to hover over deep water',
-      climb: 'Bloombot learns to climb onto the roofs',
-      glide: 'Bloombot learns to glide off the roofs',
-      bloom: 'The whole city comes back into flower',
+      prune: 'Then Bloombot can prune through the dead hedges',
+      hover: 'Then Bloombot can hover over deep water',
+      climb: 'Then Bloombot can climb onto the roofs',
+      glide: 'Then Bloombot can glide off the roofs',
+      bloom: 'Then the whole city comes back into flower',
     },
     /** #605: after the fountain wakes, until the first prune: the goal is the hedge nearest bloombot */
     /** the region's name isn't known yet: the hedge is what the player can see */

@@ -28,11 +28,11 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       // ── a new game ──
       'the card shows the goal and what it brings': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.title === 'Wake the fountain' && c.why === 'Bloombot learns to prune through the dead hedges', `"${c.title}" · "${c.why}"`);
+        t.expect(c.title === 'Wake the fountain' && c.why === 'Then Bloombot can prune through the dead hedges', `"${c.title}" · "${c.why}"`);
       },
       'every part of the goal is counted from the start': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.parts.length === 3 && /Scrap.*0 of 20/.test(c.parts[0]) && /Seeds.*0 of 6/.test(c.parts[1]) && /Park.*of 60/.test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
+        t.expect(c.parts.length === 3 && /Scrap.*0 of 12/.test(c.parts[0]) && /Seeds.*0 of 4/.test(c.parts[1]) && /Park.*of 30/.test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
       },
       'the next step sits under the goal, with Show me where': async (t) => {
         const c = await t.run(cardNow);
@@ -132,12 +132,12 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       // ── greening the park ──
       "greening the park shows the park's count": async (t) => {
         const tally = await green(t);
-        t.expect(new RegExp(`^Park ${tally.have} of 60$`).test(tally.text ?? ''), `"${tally.text}" with ${tally.have} greened`);
+        t.expect(new RegExp(`^Park ${tally.have} of 30$`).test(tally.text ?? ''), `"${tally.text}" with ${tally.have} greened`);
       },
       'the card counts the park too': async (t) => {
         const tally = await green(t);
         const c = await t.run(cardNow);
-        t.expect(c.parts.some((p) => new RegExp(`Park.*${tally.have} of 60`).test(p)), `the card's park line: "${c.parts[2]}", ${tally.have} greened`);
+        t.expect(c.parts.some((p) => new RegExp(`Park.*${tally.have} of 30`).test(p)), `the card's park line: "${c.parts[2]}", ${tally.have} greened`);
       },
       "the park's count sits clear of everything": async (t) => {
         await green(t);

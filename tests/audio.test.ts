@@ -215,7 +215,7 @@ describe('Phase 8 A01/A08: shipped audio', () => {
   it('every shipped file has a manifest row with a creator, a source and a licence', () => {
     const rows = readFileSync('docs/audio/ASSET_MANIFEST.csv', 'utf8').trim().split('\n').slice(1);
     for (const f of files) {
-      const row = rows.find((r) => r.includes(f.replace(/^assets\/audio\//, '')));
+      const row = rows.find((r) => r.includes(f.split('\\').join('/').replace(/^assets\/audio\//, ''))); // Windows paths too
       expect(row, f).toBeTruthy();
       const cols = row!.split(',');
       expect(cols[3], `${f} creator`).not.toBe('');
