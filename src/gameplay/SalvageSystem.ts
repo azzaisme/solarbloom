@@ -1,6 +1,8 @@
 import { GROUND } from '../core/GameState';
+import { decorCellsOf } from '../core/Decor';
+import { stampOldCity } from '../core/Generation';
 import { allPiles, pileById, regionById, regionOfCell, setPieceAt } from '../core/OldCityLayout';
-import type { MaterialId, TileData } from '../core/types';
+import type { GameState, MaterialId, TileData } from '../core/types';
 import { gameDays } from '../data/time';
 import { SALVAGE_FIELDS } from '../data/mainland';
 
@@ -43,9 +45,44 @@ export class SalvageSystem {
     return sp.pile.dig || this.left(sp.pile.id) > 0 ? sp.pile : undefined;
   }
 
-  /** #925: a dig spot this save left out (something the player made already stood on its cell when dig spots came). */
+  /**
+   * #925: a dig spot this save left out (something the player made already stood on its cell when dig spots came),
+   * or one still to come (none stand while the fountain sleeps: `digLater`).
+   */
   skipped(p: PileDef): boolean {
-    return !!p.dig && !!this.sim.state.layers.find((l) => l.kind === 'ground')?.digSkip?.includes(p.id);
+    if (!p.dig) return false;
+    const g = this.sim.state.layers.find((l) => l.kind === 'ground');
+    return !!(g?.digSkip?.includes(p.id) || g?.digLater?.includes(p.id));
+  }
+
+  /**
+   * Once the fountain wakes, the dig spots still to come stand, each as soon as its cell is free: not while Bloombot
+   * stands on it. A cell the player built, placed or laid on keeps what they made, and that spot is left out for good,
+   * as on an old save.
+   */
+  standDigSpots() {
+    const s = this.sim;
+    const g = s.state.layers.find((l) => l.kind === 'ground');
+    if (!g?.digLater?.length || (s.state.salvage?.tier ?? 0) < 1) return;
+    const taken = playerCells(s.state, g.id);
+    const b = s.bot;
+    for (const id of [...g.digLater]) {
+      const p = pileById(id);
+      const t = p && s.grid.get(GROUND, p.x, p.z);
+      if (p && b && b.roofId === GROUND && Math.floor(b.x) === p.x && Math.floor(b.z) === p.z) continue; // waits for Bloombot to step off
+      g.digLater = g.digLater.filter((q) => q !== id);
+      if (!p || !t) continue;
+      if (taken.has(`${p.x},${p.z}`) || t.occupantId) {
+        (g.digSkip ??= []).push(id);
+        continue;
+      }
+      stampOldCity(t, g);
+      delete t.unblocked;
+      delete t.tr;
+      s.grid.touch(t);
+      s.bus.emit('pile.refilled', { pileId: id, left: this.left(id), x: p.x, z: p.z, storm: false });
+    }
+    if (!g.digLater.length) delete g.digLater;
   }
 
   /** #925: the dig spots in this game (DIG_SPOTS, less any this save left out). */
@@ -172,6 +209,7 @@ export class SalvageSystem {
     const s = this.sim;
     if (s.state.time < this.checkAt) return;
     this.checkAt = s.state.time + SALVAGE.refillCheckSeconds;
+    this.standDigSpots();
     const sv = s.state.salvage!;
     for (const id of Object.keys(sv.piles)) {
       const p = pileById(id);
@@ -270,4 +308,13 @@ function allPilesOf(where?: string): PileDef[] {
   if (!where) return allPiles();
   if (where === 'park') return PARK_SET.piles;
   return regionById(where)?.piles ?? [];
+}
+
+/** Ground cells on a layer that hold something the player built, placed or laid (a machine, a decoration, a laid square). */
+export function playerCells(state: GameState, roofId: string): Set<string> {
+  const taken = new Set<string>();
+  for (const m of state.machines) if (m.roofId === roofId) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) taken.add(`${m.x + dx},${m.z + dz}`);
+  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === roofId) taken.add(`${at.x},${at.z}`);
+  for (const list of Object.values(state.laid ?? {})) for (const k of list ?? []) taken.add(k);
+  return taken;
 }

@@ -41,19 +41,19 @@ const wakeLandmarks = (sim: Sim, n: number) => REGIONS.slice(0, n).forEach((r) =
 describe('E21.6: the fountain', () => {
   it('part deliveries are kept, also through a save', () => {
     const sim = oldSim();
-    sim.inventory.add('scrap', 12);
-    expect(sim.fountain.deliver('scrap')).toBe(12);
-    expect(sim.fountain.remaining('scrap')).toBe(8);
+    sim.inventory.add('scrap', 8);
+    expect(sim.fountain.deliver('scrap')).toBe(8);
+    expect(sim.fountain.remaining('scrap')).toBe(4);
     expect(sim.fountain.deliver('seeds')).toBe(0);
     const json = saver.serialize(sim.state);
     const back = new Sim(saver.deserialize(json)!);
-    expect(back.fountain.given('scrap')).toBe(12);
+    expect(back.fountain.given('scrap')).toBe(8);
     expect(saver.serialize(back.state)).toBe(json);
     // never more than is wanted
     back.bot = NEAR;
     back.inventory.add('scrap', 40);
-    expect(back.fountain.deliver('scrap')).toBe(8);
-    expect(back.inventory.count('scrap')).toBe(32);
+    expect(back.fountain.deliver('scrap')).toBe(4);
+    expect(back.inventory.count('scrap')).toBe(36);
   });
 
   it('a tier cannot advance without its condition, and advances as soon as it is met', () => {
@@ -62,10 +62,10 @@ describe('E21.6: the fountain', () => {
     sim.fountain.giveAll();
     expect(sim.fountain.delivered()).toBe(true);
     expect(sim.fountain.tier).toBe(0);
-    restorePark(sim, 59);
+    restorePark(sim, TIERS[0].needs.parkTiles! - 1);
     sim.tick();
     expect(sim.fountain.tier).toBe(0);
-    restorePark(sim, 60);
+    restorePark(sim, TIERS[0].needs.parkTiles!);
     sim.tick();
     expect(sim.fountain.tier).toBe(1);
   });
@@ -74,7 +74,7 @@ describe('E21.6: the fountain', () => {
     const sim = oldSim();
     const tiers: number[] = [];
     sim.bus.on('fountain.tier', (e) => tiers.push(e.tier));
-    restorePark(sim, 60);
+    restorePark(sim, TIERS[0].needs.parkTiles!);
     const abilities = ['prune', 'hover', 'climb', 'glide'];
     for (let tier = 1; tier <= 5; tier++) {
       wakeLandmarks(sim, TIERS[tier - 1].needs.landmarks ?? 0);
@@ -104,7 +104,7 @@ describe('E21.6: the fountain', () => {
 
   it('tier 1 wakes the park and shows the ring-1 regions behind their barricades', () => {
     const sim = oldSim();
-    restorePark(sim, 60);
+    restorePark(sim, TIERS[0].needs.parkTiles!);
     stock(sim, 1);
     sim.fountain.giveAll();
     expect(sim.state.progression.coreActivated).toBe(true);

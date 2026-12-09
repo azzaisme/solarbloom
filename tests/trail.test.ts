@@ -272,7 +272,7 @@ describe('#632: the dots along the way', () => {
     const bot = spawnPose(sim, walker);
     let checked = 0;
     for (const pile of allPiles()) {
-      if (sim.areas.fog(sim.areas.map.areaOfCell(pile.x, pile.z)) === 'hidden' || Math.hypot(pile.x - bot.x, pile.z - bot.z) > 40) continue;
+      if (sim.salvage.skipped(pile) || sim.areas.fog(sim.areas.map.areaOfCell(pile.x, pile.z)) === 'hidden' || Math.hypot(pile.x - bot.x, pile.z - bot.z) > 40) continue;
       const r = trailRoute(sim, walker, bot, at(pile.x, pile.z, 'pile'));
       if (!r.reached) continue;
       const end = r.points[r.points.length - 1];

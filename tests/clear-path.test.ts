@@ -39,7 +39,7 @@ describe('#605: the goal card says why and where', () => {
     const o = objectiveSentence(sim);
     expect(o.text).toBe('Wake the fountain');
     expect(o.why).toBe('Then Bloombot can prune through the dead hedges');
-    expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 20', 'Seeds 0 of 6', 'Park 0 of 60']);
+    expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 12', 'Seeds 0 of 4', 'Park 0 of 30']);
     expect(o.progress).toBe(0);
     // the next step under it points somewhere (Show me where)
     expect(o.next).toBeTruthy();
@@ -334,10 +334,10 @@ describe('#605 review: salvaging counts at once, and a full backpack goes to the
   it('the card counts what is carried as well as what is handed in', () => {
     const sim = new Sim(createInitialState(7));
     sim.inventory.add('scrap', 3);
-    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 3, need: 20 });
-    sim.state.salvage!.delivered = { scrap: 15 };
+    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 3, need: 12 });
+    sim.state.salvage!.delivered = { scrap: 8 };
     sim.inventory.add('scrap', 10); // more than it still wants: capped at what it needs
-    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 20, need: 20 });
+    expect(objectiveSentence(sim).parts!.find((p) => p.label === 'Scrap')).toMatchObject({ have: 12, need: 12 });
   });
 
   it('a card line names the key the player uses ({interact} filled in)', () => {

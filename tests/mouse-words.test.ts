@@ -62,7 +62,7 @@ describe('#991: the mouse button is named the same way on the card and in the gu
   it('the card while the park greens says "the left mouse button", as the guide does (the audit\'s 12 of 60)', () => {
     const sim = greening(12);
     const lines = cardLines(sim, mouseKey);
-    expect(lines.join('\n')).toContain('Press the left mouse button on the bare ground around the fountain to bring it back to life (12 of 60).');
+    expect(lines.join('\n')).toContain('Press the left mouse button on the bare ground around the fountain to bring it back to life (12 of 30).');
     const park = IDEAS.find((i) => i.id === 'park')!;
     expect(park.text(() => CLICK, sim)).toContain('Keep pressing the left mouse button around the fountain.');
     for (const l of lines) expect(l, l).not.toMatch(/Left mouse|Right mouse|\{\w+\}/);

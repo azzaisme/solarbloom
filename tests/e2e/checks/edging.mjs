@@ -16,6 +16,9 @@ import { gameUrl, waitForGame } from '../lib/start-game.mjs';
 async function findPlot(t) {
   const plot = await t.run(() => {
     const g = window.solarbloom;
+    // the fountain awake first: its dig spots stand then, and the search below keeps clear of them
+    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
+    g.sim.salvage.standDigSpots();
     const S = 11; // the block's squares run from the corner -1 to +9
     const [x0, x1, z0, z1] = [-40, 60, -40, 90];
     const W = x1 - x0 + 1;
@@ -65,7 +68,6 @@ async function findPlot(t) {
         q.pollution = 0;
         g.sim.grid.touch(q);
       }
-    g.sim.state.salvage.tier = Math.max(g.sim.state.salvage.tier, 1);
     for (let dx = -1; dx <= 9; dx++) for (let dz = -1; dz <= 9; dz++) if (!g.bot.walker.walkable('g', best.x + dx, best.z + dz)) return { ...best, notWalkable: [best.x + dx, best.z + dz] };
     g.chunks.markAll();
     return best;
@@ -96,6 +98,7 @@ async function fresh(t, tool) {
     g.bot.cancelWalk?.();
     g.bot.teleport('g', P.x + 4.5, P.z + 4.5);
     g.bot.pose.facing = Math.PI;
+    g.camera.turnTo(45, true); // the view these drags were drawn for (the old default; a new game now opens at -15)
     g.bot.following = true;
   }, P);
   if (tool) {

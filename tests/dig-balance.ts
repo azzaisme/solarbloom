@@ -27,6 +27,7 @@ export function afterPark(seed = 7): Sim {
   const sv = sim.state.salvage!;
   sv.tier = 1;
   sv.abilities = [TIERS[0].ability!];
+  sim.salvage.standDigSpots(); // the dig spots stand once the fountain wakes
   for (const r of REGIONS) {
     if (r.gate.kind !== 'hedge' || r.ring !== 1) continue;
     sim.state.areas[r.id] = { fog: 'thinning', revealedAt: 0 };
