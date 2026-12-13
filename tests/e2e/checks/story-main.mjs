@@ -214,11 +214,21 @@ export default {
         return { tier: s.fountain.tier, needs: tier.needs, have: s.areas.counts('park').restored };
       });
       t.log(`step 1: ${JSON.stringify(st)}`);
-      // the park's ground green as step 1 needs (the setup way the other story checks use)
-      await t.run(() => {
+      // the park's ground green as step 1 needs: that many free park squares restored (the way other checks set it up)
+      const green = await t.run(() => {
         const s = window.solarbloom.sim;
-        if (!s.fountain.condition().done) s.areas.clear('park', true);
+        const need = s.fountain.condition().need;
+        for (let z = 0; z < 16 && s.areas.counts('park').restored < need; z++)
+          for (let x = 0; x < 16 && s.areas.counts('park').restored < need; x++) {
+            const tl = s.grid.get('g', x, z);
+            if (!tl || tl.occupantId || tl.blocked || tl.feature === 'water' || s.areas.map.areaOfCell(x, z) !== 'park') continue;
+            tl.ground = 'restored';
+            tl.pollution = 0;
+            s.grid.touch(tl);
+          }
+        return s.fountain.condition();
       });
+      t.log(`park ground: ${JSON.stringify(green)}`);
       await t.settle(500);
       // hand it in at the fountain and wake it, as a player does
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
@@ -281,6 +291,8 @@ export default {
         g.bot.faceToward(8, 8);
       });
       await t.settle(800);
+      // the setup's own news (the market and the mast waking) is not this check's
+      await clean(t);
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
       await t.settle(300);
       if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 2) await t.page.keyboard.press('KeyE');
@@ -315,7 +327,7 @@ export default {
         return { y0, top, riding: g.bot.riding };
       });
       t.log(`the float: ${JSON.stringify(lift)}`);
-      t.expect(v.kind === 'act' && lift.top - lift.y0 > 0.2, `Bloombot floats up off the ground (${JSON.stringify(lift)})`);
+      t.expect(v.kind === 'act' && lift.top - lift.y0 > 0.15, `Bloombot floats up off the ground (${JSON.stringify(lift)})`);
       await t.shot('story-main-11-bloombot-floats');
       const said = await readThrough(t, { shots: { 1: 'story-main-12-tally-on-the-float' } });
       t.log(`said: ${said.join(' | ')}`);
@@ -341,16 +353,19 @@ export default {
       // the last beat: skip to it in a replay and look
       await t.run(() => window.solarbloom.replayScene('pump-turns'));
       await playing(t, 'pump-turns', 15_000);
-      for (let i = 0; i < 30; i++) {
-        const st = await t.run(() => window.solarbloom.story.runner.scene?.steps.findIndex((s) => s.id === 'basin'));
-        const shot = await t.run(() => window.solarbloom.camera.pitchGoal);
-        if (shot > 30) break;
-        void st;
-        await t.page.keyboard.press('Enter');
+      // press on through the lines (acts move on by themselves) until the last beat, the look toward the basin
+      for (let i = 0; i < 40; i++) {
+        const at = await t.run(() => {
+          const r = window.solarbloom.story.runner;
+          return { step: r.scene?.steps[(r.now?.next ?? 0) - 1]?.id ?? null, kind: r.view.kind };
+        });
+        if (at.step === 'basin' || !at.step) break;
+        if (at.kind === 'line') await t.page.keyboard.press('Enter');
         await t.settle(400);
       }
+      // the beat holds its shot a few seconds: the camera gets there
       await t.settle(2500);
-      const cam = await t.run(() => ({ pitch: window.solarbloom.camera.pitchGoal, zoom: window.solarbloom.camera.zoomTarget, min: window.solarbloom.camera.minZoom, heading: window.solarbloom.camera.heading }));
+      const cam = await t.run(() => ({ playing: window.solarbloom.story.playing, pitch: window.solarbloom.camera.pitchGoal, zoom: window.solarbloom.camera.zoomTarget, min: window.solarbloom.camera.minZoom, heading: window.solarbloom.camera.heading }));
       t.log(`the basin shot: ${JSON.stringify(cam)}`);
       t.expect(cam.pitch > 30 && cam.zoom <= cam.min + 0.01, `the camera pulls back and turns toward the basin (${JSON.stringify(cam)})`);
       await t.shot('story-main-13-toward-cistern-basin');

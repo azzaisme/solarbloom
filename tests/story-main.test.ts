@@ -17,6 +17,7 @@ import { REGIONS } from '../src/data/oldcity';
 import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
 import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
 import { StoryPerformer } from '../src/app/StoryPerformer';
+import { pagePicture } from '../src/ui/pagePictures';
 import type { StoryActors } from '../src/app/StoryActors';
 
 const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
@@ -194,6 +195,31 @@ describe('#982 a camera shot for one beat', () => {
     playThrough(t.runner);
     expect(t.shots).toEqual([undefined, { look: { x: 56, z: 48 }, wide: true }, undefined]);
   });
+
+  it('a beat with a shot holds it long enough for the camera to get there (or as long as the beat says)', () => {
+    const s: SceneDef = {
+      id: 'hold',
+      num: 't',
+      title: 'Hold',
+      trigger: { on: 'manual' },
+      frame: { actors: ['bloombot'] },
+      steps: [
+        { kind: 'act', id: 'a', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { x: 56, z: 48 } }] }, shot: { look: { x: 56, z: 48 } } },
+        { kind: 'act', id: 'b', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { x: 56, z: 48 } }] }, shot: { look: { x: 56, z: 48 }, seconds: 6 } },
+      ],
+    };
+    const t = rig([s]);
+    t.runner.queue('hold');
+    t.runner.update(0);
+    t.runner.update(SCENE_TIMING.shotMin - 0.1);
+    expect(t.shots).toHaveLength(1);
+    t.runner.update(0.2);
+    expect(t.shots).toHaveLength(2);
+    t.runner.update(5.8);
+    expect(t.runner.playing).toBe(true);
+    t.runner.update(0.3);
+    expect(t.runner.playing).toBe(false);
+  });
 });
 
 describe('#982 one scene straight after another', () => {
@@ -257,6 +283,9 @@ describe("#982 the maker's words show as his page", () => {
   it('the drawing page has his drawing', () => {
     expect(PAGES['p-park-2'].picture).toBe('drawing-of-you');
     expect(() => readFileSync(new URL('../assets/raw/story/pages/drawing-of-you.png', import.meta.url))).not.toThrow();
+    // the build serves it (assets/raw is not copied: it comes in through Vite)
+    expect(pagePicture('drawing-of-you')).toBeTruthy();
+    expect(pagePicture('no-such-page')).toBeUndefined();
   });
 });
 

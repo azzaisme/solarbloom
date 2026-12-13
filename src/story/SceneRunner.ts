@@ -140,6 +140,8 @@ export const SCENE_TIMING = {
   replyGuard: 0.5,
   /** the shortest a beat of acting lasts */
   actMin: 0.5,
+  /** #982: the shortest a beat with its own camera shot lasts: the camera gets there and the player takes it in */
+  shotMin: 3,
   /** the longest the camera takes to frame the speakers before the first line (a cut with reduced motion) */
   frameSeconds: 0.8,
 };
@@ -340,6 +342,7 @@ export class SceneRunner {
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
       p.dur = Math.max(SCENE_TIMING.actMin, this.host.performer.perform(b.actor, b.act));
+      if (b.shot) p.dur = Math.max(p.dur, b.shot.seconds ?? SCENE_TIMING.shotMin);
     } else {
       p.focus = 0;
       // a replay plays the reply picked the first time by itself: no choices, Bloombot acts out the old pick

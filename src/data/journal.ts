@@ -196,9 +196,6 @@ export const JOURNAL: JournalPage[] = [
 /** The pages by id (title and text), in book order. */
 export const PAGES: Record<string, { title: string; text: string; picture?: string }> = Object.fromEntries(JOURNAL.map((p) => [p.id, { title: p.title, text: p.text, ...(p.picture ? { picture: p.picture } : {}) }]));
 
-/** #982: where a page's picture is served from */
-export const pagePicture = (name: string) => `assets/raw/story/pages/${name}.png`;
-
 /** A page's stage. */
 export function pageStage(id: string): JournalStage | undefined {
   return JOURNAL.find((p) => p.id === id)?.stage;

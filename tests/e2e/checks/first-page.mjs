@@ -80,6 +80,9 @@ export default {
         const g = window.solarbloom;
         g.sim.journal.read(id);
         if (g.hud.backpack.isOpen) g.hud.backpack.close();
+        // Tide talking in their sleep (topic story-main) would stop the walk on the way past them
+        g.story.memory.markPlayed('tide-asleep');
+        g.story.memory.dequeue('tide-asleep');
         g.bot.teleport('g', 7.5, 43.5);
         g.bot.goTo('g', 8, 11, 1, () => {}, true);
       }, FIRST);
