@@ -176,11 +176,13 @@ export interface SceneRunnerHost {
   onEnd?(scene: SceneDef, how: SceneEnd, vars: SceneVars, replay?: boolean): void;
   /** #982: each beat starts: the beat's camera shot, or undefined (back to the scene's frame) */
   onShot?(shot: BeatShot | undefined, scene: SceneDef): void;
+  /** #982: an act beat's world cue starts (the basin fills); `replay` when watched again from the journal */
+  onCue?(cue: string, scene: SceneDef, replay: boolean): void;
   /** #982: words a scene fills in when it triggers (its guide), added to the trigger's own */
   cast?(scene: SceneDef): SceneVars;
 }
 
-type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act; shot?: BeatShot } | { kind: 'reply'; step: ReplyStep };
+type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act; shot?: BeatShot; cue?: string } | { kind: 'reply'; step: ReplyStep };
 
 interface Playing {
   scene: SceneDef;
@@ -331,6 +333,7 @@ export class SceneRunner {
     p.dur = 0;
     p.revealed = false;
     this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
+    if (b.kind === 'act' && b.cue) this.host.onCue?.(b.cue, p.scene, p.replay);
     if (b.kind === 'say') {
       p.text = this.host.fill(b.step.text, p.vars);
       this.host.performer.said?.(b.step.speaker);
@@ -351,7 +354,7 @@ export class SceneRunner {
       case 'say':
         return { kind: 'say', step };
       case 'act':
-        return { kind: 'act', actor: step.actor, act: step.act, shot: step.shot };
+        return { kind: 'act', actor: step.actor, act: step.act, shot: step.shot, cue: step.cue };
       case 'reply':
         return { kind: 'reply', step };
       case 'callback': {

@@ -17,7 +17,14 @@ export const MAIN_SPOTS = {
   northHedge: { x: 7, z: -1 },
   /** the Old Cistern, in the middle of Cistern Basin, south-east of the park */
   cistern: { x: 56, z: 48 },
+  /** where Sluice sleeps, at the north-west corner of the bowl (data/oldcity KEEPER_SPOTS) */
+  sluice: { x: 38, z: 37 },
+  /** out over the island to the north-east, where the fog still lies over the far regions (Clock Plaza, the Terraces) */
+  farFog: { x: 40, z: -24 },
 };
+
+/** Cistern Basin's sunken bowl (the region's level 0 stamp): its rim is the edge of this box. */
+export const BASIN = { x: 36, z: 36, w: 40, d: 24 };
 
 /** The four ring 1 Keepers, in the script's order: the first one Bloombot woke is the guide at the fountain. */
 export const RING1_KEEPERS = ['pylon', 'tally', 'tide', 'moss'];
@@ -182,6 +189,118 @@ export const PUMP_TURNS: SceneDef = {
   ],
 };
 
+/** Script scene 24: the fog's story, part one (the dry basin). No words; the page post nearby glows. */
+export const FOG_DRY_BASIN: SceneDef = {
+  id: 'fog-dry-basin',
+  num: '24',
+  title: "The fog's story, part one: the dry basin",
+  trigger: { on: 'near', x: BASIN.x, z: BASIN.z, w: BASIN.w, d: BASIN.d, tiles: 2 },
+  frame: {
+    actors: ['bloombot'],
+    look: MAIN_SPOTS.cistern,
+    note: 'The huge cracked bowl of the Old Cistern. Fog rolling slowly out of it and over the rim. Sluice asleep on the rim, very small.',
+  },
+  steps: [
+    {
+      kind: 'act',
+      id: 'bowl',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.cistern, wide: true },
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.cistern }], note: 'No words. The camera pulls back from Bloombot to show the whole bowl. Fog spills over the edge like water.' },
+    },
+    { kind: 'act', id: 'back', actor: 'bloombot', act: { chirp: 'warble', eyes: 'worried', gestures: [{ name: 'stepBack' }], note: 'Bloombot steps back from the rim. Worried warble.' } },
+    {
+      kind: 'act',
+      id: 'sluice',
+      actor: 'bloombot',
+      cue: 'page-glow',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.sluice }], note: 'Then it sees Sluice asleep,' },
+    },
+    { kind: 'act', id: 'walk', actor: 'bloombot', act: { gestures: [{ name: 'walkToward', at: MAIN_SPOTS.sluice }], note: 'and walks toward them.' } },
+  ],
+};
+
+/** Script scene 37: the fog's story, part two (the basin fills), straight after the Old Cistern wakes. */
+export const FOG_BASIN_FILLS: SceneDef = {
+  id: 'fog-basin-fills',
+  num: '37',
+  title: "The fog's story, part two: the basin fills",
+  // "straight after scene 27": the Old Cistern waking; Sluice's own landmark scene (#981) comes first in the list,
+  // so when both wait on the same moment it plays first and this one follows it
+  trigger: { on: 'landmark.woke', keeper: 'sluice' },
+  frame: { actors: ['bloombot', 'sluice'], look: MAIN_SPOTS.cistern, note: 'The whole basin from above. Sluice and Bloombot on the rim.' },
+  steps: [
+    {
+      kind: 'act',
+      id: 'fills',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.cistern, wide: true },
+      cue: 'basin-fills',
+      act: {
+        gestures: [{ name: 'look', at: MAIN_SPOTS.cistern }],
+        note: 'Water wells up from the springs and spreads across the bottom of the bowl. As it rises, the fog over the basin thins, and the last of it slips over the rim and away. The streets round the basin come into view.',
+      },
+    },
+    { kind: 'say', id: 'watched', speaker: 'sluice', text: 'The fog came up out of this bowl the week the basin went dry. I was here. I watched it come.' },
+    { kind: 'act', id: 'coo', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'look', at: 'sluice' }], note: 'Bloombot: looks at Sluice. Soft coo.' } },
+    { kind: 'say', id: 'where', speaker: 'sluice', text: "Where's it going now? Out to sea, do you think? ...Fog doesn't like green ground. I've noticed that." },
+    {
+      kind: 'act',
+      id: 'out',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.farFog, wide: true },
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.farFog }, { name: 'nod' }], note: 'Bloombot: looks out over the island, at the fog still lying over the far regions. Nod.' },
+    },
+  ],
+};
+
+/** Script scene 39: light on the roofs (the cliff). The fountain lit gold; the same Keeper as scene 23. */
+export const LIGHT_ON_ROOFS: SceneDef = {
+  id: 'light-on-roofs',
+  num: '39',
+  title: 'Light on the roofs',
+  trigger: { on: 'fountain.step', step: 4 },
+  guide: RING1_KEEPERS,
+  gather: 'walkUp',
+  frame: { actors: ['bloombot', 'guide'], look: MAIN_SPOTS.fountain, note: 'The fountain lit gold. The same Keeper.' },
+  steps: [
+    {
+      kind: 'act',
+      id: 'glide',
+      actor: 'bloombot',
+      act: { chirp: 'hello', eyes: 'happy', gestures: [{ name: 'glideHop', at: 'guide' }], note: "Bloombot hops off the fountain's rim and, instead of dropping, drifts a little way, arms out. Lands. Hello chirp, very pleased with itself." },
+    },
+    {
+      kind: 'say',
+      id: 'glide-pylon',
+      for: 'pylon',
+      speaker: 'pylon',
+      text: "Gliding! You're gliding. Climb up onto the Terraces' roofs and walk off the east edge, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it!",
+    },
+    {
+      kind: 'say',
+      id: 'glide-tally',
+      for: 'tally',
+      speaker: 'tally',
+      text: "You're gliding now. Right. Climb onto the Terraces' roofs, walk off the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take.",
+    },
+    {
+      kind: 'say',
+      id: 'glide-tide',
+      for: 'tide',
+      speaker: 'tide',
+      text: "...You can glide now. Climb up on the Terraces' roofs... and walk off the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top.",
+    },
+    {
+      kind: 'say',
+      id: 'glide-moss',
+      for: 'moss',
+      speaker: 'moss',
+      text: "You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Walk off the edge of those roofs and you'll float across. Nobody's been up there in years. Go on, then.",
+    },
+  ],
+};
+
 /**
  * What the game says once, as a toast, when a main scene has played to its end or been skipped (never when it's
  * watched again): the script's "Hint, once" and "One toast, once" lines, word for word. Keys fill in as the player's
@@ -193,7 +312,9 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
   // then the journal's key, the way the game already names it (ui/words: the backpack holds the journal)
   'the-drawing': { title: "The maker's pages are scattered through the old city. Each page you find goes in the journal.", body: 'Press {backpack} to open your backpack: what you carry, your requests and your journal.' },
   'pump-turns': { title: 'Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep.' },
+  'garden-climbs': { title: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces' roofs are up the ladder north of Mast Row." },
+  'light-on-roofs': { title: "Bloombot can glide now. Walk off a high edge and Bloombot glides down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge." },
 };
 
 /** The main story's scenes, in story order. */
-export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS];
+export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, LIGHT_ON_ROOFS];

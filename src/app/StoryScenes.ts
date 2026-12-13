@@ -22,7 +22,7 @@ import { PAGES, pagePicture } from '../data/journal';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
 import { castScene } from '../story/SceneRunner';
 import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
-import { gatherSpots, pickGuide } from '../story/SceneCast';
+import { gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
@@ -51,6 +51,10 @@ export interface StoryHost {
   quietEffects?(): void;
   /** the scene ended: save, so a played scene stays played */
   ended?(scene: SceneDef, how: SceneEnd): void;
+  /** #982: a scene's world cue (the basin filling, ivy up the lamp posts): the game shows it happening */
+  cue?(cue: string, scene: SceneDef, replay: boolean): void;
+  /** #982: a scene with world cues ended (however it ended): the game snaps the world to how it should be now */
+  settle?(scene: SceneDef): void;
 }
 
 /** Text speed setting → characters a second. */
@@ -83,6 +87,7 @@ export class StoryScenes {
       onStart: (s) => this.started(s),
       onEnd: (s, how, vars, replay) => this.ended(s, how, vars, !!replay),
       onShot: (shot, s) => this.shotFor(shot, s),
+      onCue: (cue, s, replay) => this.host.cue?.(cue, s, replay),
       cast: (s) => this.cast(s),
     });
     this.box = new SceneBox(host.hud.root, {
@@ -198,7 +203,7 @@ export class StoryScenes {
         if (t.asleep && k.step(t.keeper) !== 'asleep') continue;
         at = k.pose(t.keeper);
       } else if (t.x !== undefined && t.z !== undefined) at = { x: t.x + 0.5, z: t.z + 0.5 };
-      if (at && Math.hypot(at.x - b.x, at.z - b.z) <= t.tiles) this.runner.trigger(t, t.keeper ? { keeper: t.keeper } : {});
+      if (at && nearBy(t, at, b)) this.runner.trigger(t, t.keeper ? { keeper: t.keeper } : {});
     }
   }
 
@@ -402,6 +407,7 @@ export class StoryScenes {
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
     h.bot.following = true;
+    if (s.steps.some((st) => st.kind === 'act' && st.cue)) h.settle?.(s);
     if (b) {
       cam.turnTo(b.yaw, rm);
       cam.pitchGoal = b.pitch;

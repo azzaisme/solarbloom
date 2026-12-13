@@ -83,3 +83,16 @@ export function gatherSpots(how: 'walkUp' | 'ring', ids: readonly string[], regi
     return { id, stand, from: w.gap };
   });
 }
+
+/**
+ * #982: a `near` trigger's reach: within `tiles` of the point (a Keeper, a cell's middle), or, given `w` and `d`, of
+ * the box from the cell (`at` less the half cell) that wide and deep, measured from its edge (inside it counts).
+ */
+export function nearBy(t: { w?: number; d?: number; tiles: number }, at: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  if (t.w === undefined || t.d === undefined) return Math.hypot(at.x - b.x, at.z - b.z) <= t.tiles;
+  const x0 = at.x - 0.5;
+  const z0 = at.z - 0.5;
+  const dx = Math.max(x0 - b.x, 0, b.x - (x0 + t.w));
+  const dz = Math.max(z0 - b.z, 0, b.z - (z0 + t.d));
+  return Math.hypot(dx, dz) <= t.tiles;
+}

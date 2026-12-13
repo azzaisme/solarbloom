@@ -181,6 +181,12 @@ export interface ActStep extends StepBase {
   act: Act;
   /** #982: the camera eases to show this for the beat, then goes back to the scene's frame on the next one */
   shot?: BeatShot;
+  /**
+   * #982: something in the world happens on this beat (the basin filling, ivy climbing the lamp posts): the game
+   * plays it as the beat starts. The change itself comes from the game's state, so a skipped scene still leaves the
+   * world as it should be; the cue only shows it happening (again, in a replay).
+   */
+  cue?: string;
 }
 
 /**
@@ -244,9 +250,10 @@ export type SceneTrigger =
   | { on: 'page.read'; page: string }
   /**
    * Bloombot comes within `tiles` of a Keeper (or a ground cell). `asleep: true` only while that Keeper still
-   * sleeps (scene 4a, Tide talking in their sleep).
+   * sleeps (scene 4a, Tide talking in their sleep). #982: with `w` and `d`, the cell is a box's corner and `tiles`
+   * counts from the box's edge (inside it counts as there): Bloombot first reaches the rim of Cistern Basin's bowl.
    */
-  | { on: 'near'; keeper?: KeeperActor; x?: number; z?: number; tiles: number; asleep?: boolean }
+  | { on: 'near'; keeper?: KeeperActor; x?: number; z?: number; w?: number; d?: number; tiles: number; asleep?: boolean }
   /** #982: another scene ended (played to its end or skipped): "straight after scene 27" */
   | { on: 'scene.ended'; scene: string }
   /** started by code (the intro, tests) */

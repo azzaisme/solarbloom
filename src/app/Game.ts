@@ -154,6 +154,7 @@ import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
+import { StoryWorld } from './StoryWorld';
 import { StoryMoves, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
 import { VISIT, VISITORS, type Perch } from '../data/wildlife';
@@ -478,6 +479,8 @@ export class Game {
   }
   /** #976: conversation scenes (triggers, the gate, the scene camera and box) */
   private story?: StoryScenes;
+  /** #982: the bits of the world the main scenes change (Cistern Basin's fog, a glowing page post) */
+  private storyWorld?: StoryWorld;
   private specialtyToasted = new Set<string>();
   private cinematicEnd?: () => void;
   private meowTimer = 35;
@@ -7452,6 +7455,14 @@ export class Game {
    */
   private createStory(bot: BotController) {
     const oc = this.oc!;
+    this.storyWorld = new StoryWorld({
+      sim: this.sim,
+      parent: this.scene.world,
+      device: this.app.graphicsDevice,
+      eye: () => this.camera.entity.getPosition(),
+      played: (id) => this.sim.storyLog.hasPlayed(id),
+      reducedMotion: () => !!this.settings.reducedMotion,
+    });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
     const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z));
@@ -7487,6 +7498,8 @@ export class Game {
         quietEffects: () => this.waymark.quiet(),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
+        cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),
+        settle: (s) => this.storyWorld?.settle(s),
       },
       this.sim.storyLog, // #977: the memory kept in the save
       performer,
@@ -8017,6 +8030,7 @@ export class Game {
         && this.sim.keepers.step(patchId) === 'request2'
         && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9
         && !this.cinematic && !this.photo.active && !this.building();
+      this.storyWorld?.update(dt);
       this.waymark.update(dt, this.goal, shown && !canSeePatch, this.bot.pose, this.camera.entity.getPosition(), 1 - this.dayNight.light);
       this.tileFx.showObjectiveTiles(canSeePatch && patchId
         ? [...this.sim.keepers.patchTiles(patchId)].filter(tile => tile.ground !== 'restored')

@@ -113,7 +113,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-cistern-1',
     stage: 'ring2',
     title: 'The dry basin',
-    text: 'The cistern held the last water the city had. The week the basin ran dry, fog rose out of the empty bowl, thick and quiet, and never lifted. I do not think the fog was angry. I think the land was tired.',
+    text: "This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?",
   },
   {
     id: 'p-cistern-2',

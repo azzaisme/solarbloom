@@ -7,11 +7,13 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
 import { SCENES } from '../src/data/scenes';
-import { MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
-import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, PARK_WAYS, pickGuide, RING_RADIUS } from '../src/story/SceneCast';
+import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, nearBy, PARK_WAYS, pickGuide, RING_RADIUS } from '../src/story/SceneCast';
+import { fogPath } from '../src/rendering/BasinFog';
+import { REGIONS } from '../src/data/oldcity';
 import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
 import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
 import { StoryPerformer } from '../src/app/StoryPerformer';
@@ -41,6 +43,7 @@ function rig(scenes: readonly SceneDef[], cast?: (s: SceneDef) => Record<string,
     onStart: (s) => log.push(`start ${s.id} [${s.frame.actors.join(',')}]`),
     onEnd: (s, how, _v, replay) => log.push(`end ${s.id} ${how}${replay ? ' replay' : ''}`),
     onShot: (shot) => shots.push(shot),
+    onCue: (cue, _s, replay) => log.push(`cue ${cue}${replay ? ' replay' : ''}`),
     cast,
   };
   return { runner: new SceneRunner(scenes, host), memory, log, shots, acted };
@@ -380,5 +383,61 @@ describe('#982 the main scenes, from the approved script', () => {
       for (const a of s.frame.actors) expect(a === 'bloombot' || a === GUIDE || KEEPERS.some((k) => k.id === a), `${s.id}: ${a}`).toBe(true);
     }
     expect(MAIN_SPOTS.fountain).toEqual({ x: FOUNTAIN.x, z: FOUNTAIN.z });
+  });
+});
+
+describe("#982 the fog's story (scenes 24 and 37)", () => {
+  it('the rim: Bloombot within two tiles of the bowl\'s edge (or in it), never further off', () => {
+    const t = FOG_DRY_BASIN.trigger;
+    expect(t.on).toBe('near');
+    if (t.on !== 'near') return;
+    const at = { x: t.x! + 0.5, z: t.z! + 0.5 };
+    expect(nearBy(t, at, { x: 40.5, z: 34.5 })).toBe(true); // just over the deep water, on the north rim
+    expect(nearBy(t, at, { x: 56, z: 48 })).toBe(true); // in the bowl
+    expect(nearBy(t, at, { x: 40.5, z: 31.5 })).toBe(false); // still out on the canal side
+    expect(nearBy(t, at, { x: 79.5, z: 48 })).toBe(false); // well east of the bowl
+    expect(nearBy({ tiles: 3 }, { x: 0, z: 0 }, { x: 3, z: 0 })).toBe(true); // a point, as before
+    expect(nearBy({ tiles: 3 }, { x: 0, z: 0 }, { x: 3.1, z: 0 })).toBe(false);
+    // the bowl is Cistern Basin's own sunken stamp
+    const stamp = REGIONS.find((r) => r.id === 'cistern')!.stamps[0];
+    expect({ x: stamp.x, z: stamp.z, w: stamp.w, d: stamp.d }).toEqual(BASIN);
+  });
+
+  it("the post nearby is the dry basin's page, and it reads his words from the script (V17)", () => {
+    const line = SCRIPT.match(/V17 · `p-cistern-1` "The dry basin" · [^·]+· "(.+)"/);
+    expect(line).not.toBeNull();
+    expect(PAGES['p-cistern-1'].text).toBe(line![1]);
+    expect(FOG_DRY_BASIN.steps.some((st) => st.kind === 'act' && st.cue === 'page-glow')).toBe(true);
+  });
+
+  it('the basin fills straight after the Old Cistern wakes, and the fog clears on that beat', () => {
+    expect(FOG_BASIN_FILLS.trigger).toEqual({ on: 'landmark.woke', keeper: 'sluice' });
+    expect(FOG_BASIN_FILLS.steps[0].kind === 'act' && FOG_BASIN_FILLS.steps[0].cue).toBe('basin-fills');
+    // Sluice's own landmark scene (#981) comes before it in the list, so it plays first when both are due
+    const at = (id: string) => SCENES.findIndex((s) => s.id === id);
+    if (at('landmark-sluice') >= 0) expect(at('landmark-sluice')).toBeLessThan(at('fog-basin-fills'));
+  });
+
+  it('a world cue goes to the game as its beat starts, and says when the scene is watched again', () => {
+    const t = rig([FOG_BASIN_FILLS]);
+    t.runner.trigger({ on: 'landmark.woke', keeper: 'sluice' }, { keeper: 'sluice' });
+    t.runner.update(0);
+    playThrough(t.runner);
+    expect(t.log.filter((l) => l.startsWith('cue'))).toEqual(['cue basin-fills']);
+    t.runner.replay('fog-basin-fills');
+    playThrough(t.runner);
+    expect(t.log.filter((l) => l.startsWith('cue'))).toEqual(['cue basin-fills', 'cue basin-fills replay']);
+  });
+
+  it('fog starts in the bowl and drifts out to the nearest rim', () => {
+    expect(fogPath(BASIN, 0, 0.5)).toMatchObject({ dx: -1, dz: 0 });
+    expect(fogPath(BASIN, 1, 0.5)).toMatchObject({ dx: 1, dz: 0 });
+    expect(fogPath(BASIN, 0.5, 0)).toMatchObject({ dx: 0, dz: -1 });
+    expect(fogPath(BASIN, 0.5, 1)).toMatchObject({ dx: 0, dz: 1 });
+    const p = fogPath(BASIN, 0.3, 0.7);
+    expect(p.x).toBeGreaterThan(BASIN.x);
+    expect(p.x).toBeLessThan(BASIN.x + BASIN.w);
+    expect(p.z).toBeGreaterThan(BASIN.z);
+    expect(p.z).toBeLessThan(BASIN.z + BASIN.d);
   });
 });
