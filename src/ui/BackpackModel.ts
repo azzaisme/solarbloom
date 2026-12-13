@@ -178,6 +178,22 @@ export function journalPages(sim: Sim): PageRow[] {
   return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.' }));
 }
 
+export interface MomentRow {
+  /** the scene's id (data/storyScenes) */
+  id: string;
+  title: string;
+  /** where and when it happened, in plain words ("On Mast Row, the day you woke Pylon up.") */
+  where: string;
+}
+
+/**
+ * #977: the story's moments that have played (or that an older save had passed), in story order, to watch again from
+ * the journal. Moments not reached yet aren't listed, so nothing ahead is given away.
+ */
+export function momentRows(sim: Sim): MomentRow[] {
+  return sim.storyLog.replayable().map((s) => ({ id: s.id, title: s.title, where: s.where }));
+}
+
 export interface BlueprintRow {
   id: string;
   found: boolean;

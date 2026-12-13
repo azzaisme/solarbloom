@@ -23,7 +23,7 @@ const roundTrip = (sim: Sim) => {
 function allLines(id: string): string[] {
   const k = KEEPERS.find((x) => x.id === id)!;
   const st = KEEPER_STORIES[id];
-  return [...Object.values(k.say).flat(), ...Object.values(st.arc).flat(), st.thanks, ...st.chatter, st.personality];
+  return [...Object.values(k.say).flat(), ...Object.values(st.arc).flat(), st.thanks, ...st.chatter, ...(st.replyChatter ?? []).map((l) => l.text), st.personality];
 }
 
 describe('E23.9.2: Keepers as friends', () => {

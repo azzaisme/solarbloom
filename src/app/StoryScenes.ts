@@ -292,7 +292,7 @@ export class StoryScenes {
     const r = this.runner;
     if (code === 'Escape') return r.skip();
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
-    if (digit) return r.choose(Number(digit[1]) - 1) || true;
+    if (digit) return r.chooseByKey(Number(digit[1]) - 1) || true;
     if (code === 'ArrowUp' || code === 'ArrowLeft') return r.focus(-1) || true;
     if (code === 'ArrowDown' || code === 'ArrowRight') return r.focus(1) || true;
     if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') return r.advance();

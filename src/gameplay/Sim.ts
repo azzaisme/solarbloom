@@ -66,6 +66,7 @@ import { Weather } from './Weather';
 import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
+import { StoryLog } from './StoryLog';
 import { Edging } from './Edging';
 import { GroundCost } from './GroundCost';
 
@@ -126,6 +127,8 @@ export class Sim {
   readonly mainland: MainlandSystem;
   /** E23.9.1: the maker's journal (pages on posts, his last page at the Great Bloom). */
   readonly journal: JournalSystem;
+  /** #977: the story's memory: scenes played, replies picked. */
+  readonly storyLog: StoryLog;
   /** E21.9: waking landmarks and their lasting rewards. */
   readonly landmarks: LandmarkSystem;
   /** #787: each region's works (power, water or drones) its landmark waits on. */
@@ -263,6 +266,7 @@ export class Sim {
     this.droneFuel = new DroneFuel(this);
     this.mainland = new MainlandSystem(this);
     this.journal = new JournalSystem(this);
+    this.storyLog = new StoryLog(this);
     this.gather = new GatherSystem(this);
     this.plotWork = new PlotWork(this);
     this.farm = new FarmSystem(this);

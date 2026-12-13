@@ -118,6 +118,9 @@ export interface GameEvents {
   'keeper.step': { keeperId: string; step: import('../core/types').KeeperStep };
   /** #976: a Keeper woke from five of `gift` (after its wake lines; `knack`: what it teaches Bloombot, if anything) */
   'keeper.woke': { keeperId: string; gift: import('../core/types').MaterialId; knack?: string };
+  /** #977: a story scene played for the first time (gameplay/StoryLog); a reply was picked in one */
+  'story.played': { sceneId: string };
+  'story.replied': { sceneId: string; lineId: string; choiceId: string };
   /** E23.9.2: a Keeper took a gift it loves, or bloombot grew its garden */
   'keeper.gift': { keeperId: string; /** a material, or 'garden' for a grown Keeper garden (E23.5.4.6) */ item: string; hearts: number };
   /** E23.9.2: a settled Keeper sets off to tend a tile of its region */

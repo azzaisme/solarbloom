@@ -133,6 +133,11 @@ export type TextSpeed = keyof typeof TEXT_SPEEDS;
 export const SCENE_TIMING = {
   /** a press within this long of a scene starting is ignored (the press that woke the Keeper never skips a line) */
   startGuard: 0.3,
+  /**
+   * a press (keys, pad, a click off the replies) within this long of the replies appearing picks nothing: a quick
+   * tap meant for the line before never answers for the player. A click on a reply itself goes straight through.
+   */
+  replyGuard: 0.5,
   /** the shortest a beat of acting lasts */
   actMin: 0.5,
   /** the longest the camera takes to frame the speakers before the first line (a cut with reduced motion) */
@@ -388,13 +393,25 @@ export class SceneRunner {
       return true;
     }
     const b = p.beat;
-    if (b?.kind === 'reply') return this.choose(p.focus);
+    if (b?.kind === 'reply') return this.replyGuarded(p) || this.choose(p.focus);
     if (b?.kind === 'say' && this.shownChars(p) < p.text.length) {
       p.revealed = true;
       return true;
     }
     this.nextBeat();
     return true;
+  }
+
+  /** A reply's number key (1, 2, 3...): picks it, unless the replies have only just appeared. */
+  chooseByKey(i: number): boolean {
+    const p = this.now;
+    if (p?.beat?.kind !== 'reply') return false;
+    return this.replyGuarded(p) || this.choose(i);
+  }
+
+  /** The replies have only just appeared: a press now was meant for the line before, so it picks nothing. */
+  private replyGuarded(p: Playing): boolean {
+    return p.beat?.kind === 'reply' && p.t < SCENE_TIMING.replyGuard;
   }
 
   /** Moves the reply focus (d-pad, arrows, the stick). */
@@ -412,7 +429,7 @@ export class SceneRunner {
     if (p?.beat?.kind === 'reply' && i >= 0 && i < p.beat.step.choices.length) p.focus = i;
   }
 
-  /** Picks a reply: remembered at once (never in a replay), acted out, answered. */
+  /** Picks a reply (a click on it, or a guarded press): remembered at once (never in a replay), acted out, answered. */
   choose(i: number): boolean {
     const p = this.now;
     if (p?.beat?.kind !== 'reply') return false;
