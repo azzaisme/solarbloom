@@ -251,29 +251,32 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
   const len = body.halfExtents.x * 2;
   const neck = headAtMinX ? body.getMin().x + len * 0.5 : body.getMax().x - len * 0.5;
   const x0 = headAtMinX ? neck : body.getMin().x - 0.28;
-  const x1 = headAtMinX ? body.getMax().x + 0.12 : neck;
+  const x1 = headAtMinX ? body.getMax().x + 0.26 : neck;
   const z0 = body.getMin().z - 0.3;
   const hang = 0.42;
   const z1 = front + hang;
   // body as an ellipsoid on the bench
   const c = body.center;
   const he = body.halfExtents;
-  const rx = he.x * 1.08;
+  // centred on the body under the cloth (neck to feet, not the head), long enough to cover the feet
+  const bodyMid = (neck + (headAtMinX ? body.getMax().x : body.getMin().x)) / 2;
+  const rx = Math.abs((headAtMinX ? body.getMax().x : body.getMin().x) - neck) * 0.5 * 1.45;
   const rz = he.z * 0.95;
   // the bounds take in the head, the tallest part: the body under the cloth is about half as high
-  const bodyTop = top + (body.getMax().y - top) * 0.72 + 0.03;
+  const bodyTop = top + (body.getMax().y - top) * 0.66 + 0.03;
   const hgt: number[][] = [];
   for (let j = 0; j <= N; j++) {
     hgt.push([]);
     for (let i = 0; i <= N; i++) {
       const x = x0 + ((x1 - x0) * i) / N;
       const z = z0 + ((z1 - z0) * j) / N;
-      const q = ((x - c.x) / rx) ** 2 + ((z - c.z) / rz) ** 2;
-      hgt[j].push(q < 1 ? top + (bodyTop - top) * Math.sqrt(1 - q) : top);
+      const q = ((x - bodyMid) / rx) ** 2 + ((z - c.z) / rz) ** 2;
+      // a flattened dome: level over the body, falling away at its edges
+      hgt[j].push(q < 1 ? top + (bodyTop - top) * Math.sqrt(1 - q * q) : top);
     }
   }
   // tent it: the cloth spans from the body's top out to the bench, so blur upwards a few times
-  for (let pass = 0; pass < 10; pass++) {
+  for (let pass = 0; pass < 14; pass++) {
     const nb = hgt.map((row) => row.slice());
     for (let j = 1; j < N; j++)
       for (let i = 1; i < N; i++) {
@@ -292,7 +295,7 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
       const z = z0 + ((z1 - z0) * j) / N;
       let wrinkle = 0;
       for (const f of folds) wrinkle += f.a * Math.sin((x + z * f.dir) * f.f + f.p);
-      let y = hgt[j][i] + 0.012 + wrinkle * (hgt[j][i] > top + 0.02 ? 1 : 0.5);
+      let y = hgt[j][i] + 0.006 + wrinkle * (hgt[j][i] > top + 0.02 ? 1 : 0.5);
       let zz = z;
       let xx = x;
       if (z > front) {
@@ -480,11 +483,30 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   bi.root.translate(0, benchTop - bb.getMin().y + 0.01, 0);
   app.update(0);
   app.render();
+  // the upper arm (its left, facing up once it lies on its side) lowered to lie along its body, as a sleeper's does,
+  // so the cloth lies smooth over it; the pose is frozen first so the clip does not put it back
+  anim.enabled = false;
+  const arm = bi.model!.findByName('LeftArm');
+  const fore = bi.model!.findByName('LeftForeArm');
+  const hand = bi.model!.findByName('LeftHand');
+  if (arm && fore && hand) {
+    const turn = (bone: pc.GraphNode, child: pc.GraphNode, want: pc.Vec3) => {
+      const now = child.getPosition().clone().sub(bone.getPosition()).normalize();
+      const axis = new pc.Vec3().cross(now, want);
+      const ang = Math.acos(Math.max(-1, Math.min(1, now.dot(want))));
+      if (axis.length() < 1e-6) return;
+      const q = new pc.Quat().setFromAxisAngle(axis.normalize(), (ang * 180) / Math.PI);
+      bone.setRotation(q.mul(bone.getRotation()));
+    };
+    turn(arm, fore, new pc.Vec3(1, -0.95, 0.2).normalize());
+    turn(fore, hand, new pc.Vec3(1, -0.9, 0.3).normalize());
+  }
+  app.render();
   const body = bounds(bi.model!);
   debug.body = [body.getMin().toArray(), body.getMax().toArray()];
   debug.benchB = [benchB.getMin().toArray(), benchB.getMax().toArray()];
   // a folded pad under the head
-  const clothMat = mat({ color: '#ffffff', map: clothTexture(app), twoSided: true, gloss: 0.12, normalMap: noiseNormal(app, 256, 6, 500, 2, 6, 2.5), bumpiness: 0.5, tiling: [1, 1] });
+  const clothMat = mat({ color: '#a9abb0', map: clothTexture(app), twoSided: true, gloss: 0.12, normalMap: noiseNormal(app, 256, 6, 500, 2, 6, 2.5), bumpiness: 0.5, tiling: [1, 1] });
   const padMat = mat({ color: '#e9dfc9', map: mottle(app, '#e9dfc9', ['#d9ccb2aa', '#f4ecdaaa'], 14, 256, 80), gloss: 0.1 });
   prim(app, subject, 'box', padMat, [body.getMin().x + 0.2, benchTop + 0.03, body.center.z + 0.02], [0.4, 0.06, 0.4], [0, 6, 0]);
   const benchFront = benchB.getMax().z - 0.04;
@@ -519,7 +541,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   lamp.addComponent('light', {
     type: 'spot',
     color: rgb('#ffc27e'),
-    intensity: 5,
+    intensity: 3.2,
     range: 6,
     innerConeAngle: 18,
     outerConeAngle: 55,
@@ -534,6 +556,15 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   lamp.lookAt(head.aim);
   lamp.rotateLocal(90, 0, 0);
   root.addChild(lamp);
+  // Bloombot's key: a narrow warm beam from the lamp's side onto its head, so the glossy shell and visor catch the
+  // light (a broad lamp alone lights the matte cloth and leaves the shiny robot dark)
+  const headAt = new pc.Vec3(body.getMin().x + 0.24, body.center.y + 0.06, body.center.z + 0.08);
+  const key = new pc.Entity('head-key');
+  key.addComponent('light', { type: 'spot', color: rgb('#ffcf94'), intensity: 4.5, range: 4, innerConeAngle: 7, outerConeAngle: 15, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
+  key.setPosition(headAt.x + 0.75, headAt.y + 0.65, headAt.z + 1.1);
+  key.lookAt(headAt);
+  key.rotateLocal(90, 0, 0);
+  root.addChild(key);
   // a soft warm bounce off the bench and the page, so the room's near side is not black
   const bounce = new pc.Entity('bounce');
   bounce.addComponent('light', { type: 'omni', color: rgb('#ff9a5a'), intensity: 0.25, range: 4, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: false });
@@ -597,10 +628,13 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     const e = place(M[n], outside, [islandX + dx, SEA + 3, islandZ + dz], s, yaw);
     // the island is dark: its stone dulled into night, no lit windows
     tintModel(e, (m) => {
-      m.diffuse = new pc.Color(m.diffuse.r * 0.22, m.diffuse.g * 0.24, m.diffuse.b * 0.3);
-      m.gloss = 0.1;
+      // a dark skyline: no lit windows, no haze lifting it towards the sky
+      m.diffuse = new pc.Color(0.035, 0.045, 0.075);
+      m.diffuseMap = null;
+      m.gloss = 0.05;
       m.metalness = 0;
       m.useSkybox = false;
+      m.useFog = false;
       m.emissive = new pc.Color(0, 0, 0);
       m.emissiveMap = null;
     });
@@ -651,7 +685,8 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   frame.grading.enabled = true;
   frame.grading.contrast = 1.06;
   frame.grading.saturation = 1.08;
-  frame.volumetricFog.enabled = true;
+  // the volumetric fog lifted the far island into pale haze and made no visible shafts: off (the paint-over adds them)
+  frame.volumetricFog.enabled = new URLSearchParams(location.search).get('vol') === '1';
   frame.volumetricFog.light = moon.light!;
   frame.volumetricFog.localSpotLights = true;
   frame.volumetricFog.localIntensity = 0.2;
