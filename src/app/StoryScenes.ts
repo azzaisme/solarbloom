@@ -315,11 +315,46 @@ export class StoryScenes {
   /** #982: a beat's camera: the beat's own shot, or back to the scene's frame after one */
   private beatShot?: BeatShot;
   private shotFor(shot: BeatShot | undefined, s: SceneDef) {
-    if (!this.framing || shot === this.beatShot) return;
+    if (shot === this.beatShot) return;
     const had = this.beatShot;
     this.beatShot = shot;
-    if (shot) this.wideShot(shot, s);
+    const place = !!shot && (!!shot.wide || !!shot.alone);
+    if (!this.framing) {
+      // a replay far from its speakers keeps the camera on Bloombot, but a shot of a place (the basin, the causeway)
+      // shows wherever Bloombot is: the camera goes there for the beat, then back to Bloombot
+      if (!place) return;
+      this.before = { yaw: this.host.camera.heading, zoom: this.host.camera.zoomTarget, pitch: this.host.camera.pitchGoal };
+      this.host.bot.following = false;
+      this.shotOnly = true;
+      this.wideShot(shot!, s);
+      return;
+    }
+    if (shot && (place || !this.shotOnly)) this.wideShot(shot, s);
+    else if (had && this.shotOnly) this.giveBack();
     else if (had) this.frameShot(s);
+  }
+
+  /** the camera was taken only for a beat's shot of a place: back to following Bloombot as it was */
+  private shotOnly = false;
+
+  /** The camera goes back to how it was before the scene took it (or the beat's shot did). */
+  private giveBack() {
+    const h = this.host;
+    const cam = h.camera;
+    const rm = !!h.settings().reducedMotion;
+    const b = this.before;
+    this.before = undefined;
+    this.shotOnly = false;
+    h.bot.following = true;
+    if (!b) return;
+    cam.turnTo(b.yaw, rm);
+    cam.pitchGoal = b.pitch;
+    const [bx, by, bz] = h.bot.world();
+    cam.glide(bx, by, bz, b.zoom);
+    if (rm) {
+      cam.target.set(bx, by, bz);
+      cam.jumpZoom(b.zoom);
+    }
   }
 
   /** #982: a beat's shot: `look` behind the speakers, or pulled well back over it (`wide`), or it alone (`alone`) */
@@ -395,24 +430,11 @@ export class StoryScenes {
 
   private ended(s: SceneDef, how: SceneEnd, vars: SceneVars, replay = false) {
     const h = this.host;
-    const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
-    const b = this.before;
-    this.before = undefined;
     this.beatShot = undefined;
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
-    h.bot.following = true;
-    if (b) {
-      cam.turnTo(b.yaw, rm);
-      cam.pitchGoal = b.pitch;
-      const [bx, by, bz] = h.bot.world();
-      cam.glide(bx, by, bz, b.zoom);
-      if (rm) {
-        cam.target.set(bx, by, bz);
-        cam.jumpZoom(b.zoom);
-      }
-    }
+    this.giveBack();
     // the knack a waking Keeper teaches Bloombot comes after its meeting scene, in its own bubble
     if (how !== 'aborted' && vars.knack && vars.keeper) h.sim.bus.emit('keeper.said', { keeperId: vars.keeper, lines: [vars.knack] });
     // #982: the script's "hint, once" after a main scene (the toasts were held till now, so it comes after them)

@@ -7,106 +7,7 @@
 //
 // Scenes are judged headless: the hidden browser pane runs at about 1 fps.
 
-/** What the scene shows now, as the page draws it. */
-const view = (t) =>
-  t.run(() => {
-    const g = window.solarbloom;
-    const v = g.story.runner.view;
-    const el = document.querySelector('#scene');
-    return {
-      scene: g.story.runner.scene?.id ?? null,
-      kind: v.kind,
-      speaker: v.kind === 'line' ? v.speaker : null,
-      page: !!el?.querySelector('.sc-box.page'),
-      name: el?.querySelector('.sc-name')?.textContent ?? '',
-      text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
-      pic: (() => {
-        const i = el?.querySelector('.sc-pic');
-        return i && !i.hidden ? { src: i.getAttribute('src'), w: i.naturalWidth } : null;
-      })(),
-    };
-  });
-
-/** Waits until scene `id` is playing (and past the press guard). */
-async function playing(t, id, timeout = 30_000) {
-  await t.page.waitForFunction((id) => window.solarbloom.story.runner.scene?.id === id && window.solarbloom.story.runner.view.kind !== 'framing', id, { timeout }).catch(() => {});
-  await t.settle(400);
-  const v = await view(t);
-  t.expect(v.scene === id, `scene ${id} should be playing (${JSON.stringify(v).slice(0, 160)}; waiting on ${JSON.stringify(await t.run(() => window.solarbloom.story.runner.waitingOn ?? null))})`);
-  return v;
-}
-
-/** Presses on through the scene, collecting every line said; returns them once it has ended. */
-async function readThrough(t, { shots = {}, max = 40 } = {}) {
-  const said = [];
-  for (let i = 0; i < max; i++) {
-    const v = await view(t);
-    if (!v.scene) break;
-    if (v.kind === 'line' && said.at(-1) !== `${v.speaker}: ${v.text}`) said.push(`${v.speaker}: ${v.text}`);
-    const at = await t.run(() => window.solarbloom.story.runner.scene && window.solarbloom.story.runner.scene.steps.length);
-    void at;
-    const step = await t.run(() => {
-      const r = window.solarbloom.story.runner;
-      const b = r.view;
-      return b.kind;
-    });
-    if (shots[said.length] && step === 'line') {
-      await t.settle(600);
-      await t.shot(shots[said.length]);
-      delete shots[said.length];
-    }
-    if (step === 'act') {
-      // Bloombot's beat moves on by itself once it has played
-      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind !== 'act', null, { timeout: 8_000 }).catch(() => {});
-      continue;
-    }
-    await t.page.keyboard.press('Enter');
-    await t.settle(120);
-    await t.page.keyboard.press('Enter');
-    await t.settle(200);
-  }
-  await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
-  return said;
-}
-
-/** The toasts on screen now (their words). */
-const toasts = (t) => t.run(() => [...document.querySelectorAll('#toasts > *')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()));
-
-/** Clears the toasts and anything left from another check. */
-async function clean(t) {
-  await t.run(() => {
-    const g = window.solarbloom;
-    g.story.runner.skip();
-    if (g.hud.backpack.isOpen) g.hud.backpack.close();
-    g.oc?.panel.close();
-    const T = g.hud.toasts;
-    T.queue.length = 0;
-    T.readUntil = 0;
-    document.querySelector('#toasts').replaceChildren();
-  });
-}
-
-/** Journal: Watch again plays the scene (from anywhere), and nothing about it changes. */
-async function watchAgain(t, id, shot) {
-  await clean(t);
-  const ok = await t.run((id) => {
-    const g = window.solarbloom;
-    g.hud.backpack.open('journal');
-    const m = document.querySelector(`[data-moment="${id}"]`);
-    m?.click();
-    const w = document.querySelector('#bp-watch');
-    w?.click();
-    return { listed: !!m, button: !!w };
-  }, id);
-  t.expect(ok.listed && ok.button, `the journal should list ${id} with Watch again (${JSON.stringify(ok)})`);
-  const v = await playing(t, id, 15_000);
-  if (shot) {
-    await t.settle(800);
-    await t.shot(shot);
-  }
-  await readThrough(t);
-  return v;
-}
+import { clean, playing, readThrough, seeToast, toasts, view, watchAgain } from '../lib/storyMain.mjs';
 
 export default {
   topic: 'story-main',
@@ -186,8 +87,7 @@ export default {
       if (bird.at) t.expect(Math.hypot(bird.at.dx, bird.at.dz) < 0.4 && bird.at.dy > 0.5, `the sparrow should sit on top of Bloombot's head (${JSON.stringify(bird.at)})`);
       await t.shot('story-main-4-sparrow-on-its-head');
       await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 20_000 }).catch(() => {});
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /maker's pages are scattered.*journal/);
       t.expect(ts.some((x) => /maker's pages are scattered/.test(x) && /journal/.test(x)), `afterwards, once: the toast about his pages and the journal (${ts.join(' / ')})`);
       await t.shot('story-main-5-pages-toast');
       // read again from its post: the Journal opens at it, no scene
@@ -261,8 +161,7 @@ export default {
       t.expect(/^You did it, little one, the fountain's running!/.test(tag.text) && /give it a pulse, and it'll tell you what it needs to wake up\.$/.test(tag.text), `V31 word for word (${tag.text.slice(0, 80)})`);
       await t.shot('story-main-8-his-tag');
       await readThrough(t);
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /Water returns!.*prune a way through/);
       t.expect(ts.some((x) => /Water returns!/.test(x) && /prune a way through/.test(x)), `then, and only then, the hedge: "Water returns!" (${ts.join(' / ')})`);
       await t.shot('story-main-9-then-the-hedge');
     },
@@ -333,8 +232,7 @@ export default {
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said[0] === "tally: Your feet are off the ground. That's new." && /^tally: Past the canal, the water channel south-east of the park/.test(said[1] ?? ''), `Tally's two lines, and only Tally's (${said.join(' | ')})`);
       t.expect(said.length === 2, `no other Keeper's lines (${said.length})`);
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /hover over deep water now.*Cistern Basin/);
       t.expect(ts.some((x) => /hover over deep water now/.test(x) && /Cistern Basin/.test(x)), `the hint once, after the scene (${ts.join(' / ')})`);
       // and Tally walks back out through the hedge and home
       await t.page.waitForFunction(() => !window.solarbloom.sim.keepers.visiting('tally'), null, { timeout: 60_000 }).catch(() => {});

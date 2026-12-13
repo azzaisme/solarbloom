@@ -1,0 +1,117 @@
+// #982: helpers for the main story's scene topics (story-main.mjs, story-ring2.mjs): what the scene box shows, waiting
+// for a scene, pressing on through it, the toasts, and Watch again from the journal.
+
+/** What the scene shows now, as the page draws it. */
+export const view = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const v = g.story.runner.view;
+    const el = document.querySelector('#scene');
+    return {
+      scene: g.story.runner.scene?.id ?? null,
+      kind: v.kind,
+      speaker: v.kind === 'line' ? v.speaker : null,
+      page: !!el?.querySelector('.sc-box.page'),
+      name: el?.querySelector('.sc-name')?.textContent ?? '',
+      text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
+      pic: (() => {
+        const i = el?.querySelector('.sc-pic');
+        return i && !i.hidden ? { src: i.getAttribute('src'), w: i.naturalWidth } : null;
+      })(),
+    };
+  });
+
+/** Waits until scene `id` is playing (and past the press guard). */
+export async function playing(t, id, timeout = 30_000) {
+  await t.page.waitForFunction((id) => window.solarbloom.story.runner.scene?.id === id && window.solarbloom.story.runner.view.kind !== 'framing', id, { timeout }).catch(() => {});
+  await t.settle(400);
+  const v = await view(t);
+  t.expect(v.scene === id, `scene ${id} should be playing (${JSON.stringify(v).slice(0, 160)}; waiting on ${JSON.stringify(await t.run(() => window.solarbloom.story.runner.waitingOn ?? null))})`);
+  return v;
+}
+
+/** Presses on through the scene, collecting every line said; returns them once it has ended. */
+export async function readThrough(t, { shots = {}, max = 40 } = {}) {
+  const said = [];
+  for (let i = 0; i < max; i++) {
+    const v = await view(t);
+    if (!v.scene) break;
+    if (v.kind === 'line' && said.at(-1) !== `${v.speaker}: ${v.text}`) said.push(`${v.speaker}: ${v.text}`);
+    const at = await t.run(() => window.solarbloom.story.runner.scene && window.solarbloom.story.runner.scene.steps.length);
+    void at;
+    const step = await t.run(() => {
+      const r = window.solarbloom.story.runner;
+      const b = r.view;
+      return b.kind;
+    });
+    if (shots[said.length] && step === 'line') {
+      await t.settle(600);
+      await t.shot(shots[said.length]);
+      delete shots[said.length];
+    }
+    if (step === 'act') {
+      // Bloombot's beat moves on by itself once it has played
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind !== 'act', null, { timeout: 8_000 }).catch(() => {});
+      continue;
+    }
+    await t.page.keyboard.press('Enter');
+    await t.settle(120);
+    await t.page.keyboard.press('Enter');
+    await t.settle(200);
+  }
+  await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
+  return said;
+}
+
+/** The toasts on screen now (their words). */
+export const toasts = (t) => t.run(() => [...document.querySelectorAll('#toasts > *')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()));
+
+/**
+ * Waits for a toast whose words match `re` to come up on screen (toasts take turns: the game's own news can be ahead
+ * of it in the line); returns every toast seen meanwhile.
+ */
+export async function seeToast(t, re, timeout = 40_000) {
+  const seen = new Set();
+  for (let waited = 0; waited < timeout; waited += 500) {
+    for (const x of await toasts(t)) seen.add(x);
+    if ([...seen].some((x) => re.test(x))) break;
+    await t.settle(500);
+  }
+  return [...seen];
+}
+
+/** Clears the toasts and anything left from another check. */
+export async function clean(t) {
+  await t.run(() => {
+    const g = window.solarbloom;
+    g.story.runner.skip();
+    if (g.hud.backpack.isOpen) g.hud.backpack.close();
+    g.oc?.panel.close();
+    const T = g.hud.toasts;
+    T.queue.length = 0;
+    T.readUntil = 0;
+    document.querySelector('#toasts').replaceChildren();
+  });
+}
+
+/** Journal: Watch again plays the scene (from anywhere), and nothing about it changes. */
+export async function watchAgain(t, id, shot) {
+  await clean(t);
+  const ok = await t.run((id) => {
+    const g = window.solarbloom;
+    g.hud.backpack.open('journal');
+    const m = document.querySelector(`[data-moment="${id}"]`);
+    m?.click();
+    const w = document.querySelector('#bp-watch');
+    w?.click();
+    return { listed: !!m, button: !!w };
+  }, id);
+  t.expect(ok.listed && ok.button, `the journal should list ${id} with Watch again (${JSON.stringify(ok)})`);
+  const v = await playing(t, id, 15_000);
+  if (shot) {
+    await t.settle(800);
+    await t.shot(shot);
+  }
+  await readThrough(t);
+  return v;
+}
