@@ -19,7 +19,7 @@ export interface PerformerAct {
   gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
-  visitor?: { kind: string; perch: string; seconds: number };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
 }
 export interface PerformerScene {
   frame: { actors: string[] };

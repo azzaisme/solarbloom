@@ -116,3 +116,16 @@ export class StoryMoves {
     return sides[0] ?? here;
   }
 }
+
+/**
+ * #982: the way a scene's animal comes to Bloombot, as the visitors' `from` angle (radians round its spot on the
+ * ground, x = cos, z = sin) for Bloombot facing `facing` (forward is sin, cos): `behind` it, so a passer-by goes on
+ * ahead of it; `side`, from its right, along beside it; otherwise from behind and to one side.
+ */
+export function visitFrom(facing: number, way?: 'side' | 'behind'): number {
+  const fx = Math.sin(facing);
+  const fz = Math.cos(facing);
+  if (way === 'behind') return Math.atan2(-fz, -fx);
+  if (way === 'side') return Math.atan2(-fx, fz);
+  return facing + Math.PI * 0.75;
+}

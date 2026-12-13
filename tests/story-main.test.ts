@@ -7,7 +7,7 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
 import { SCENES } from '../src/data/scenes';
-import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { BASIN, BRIDGE, BRIDGE_GATE, BROKEN_BRIDGE, FOG_BASIN_FILLS, FOG_DRY_BASIN, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
@@ -15,7 +15,7 @@ import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, nearBy, PARK_WAYS, pickGuide, RING
 import { fogPath } from '../src/rendering/BasinFog';
 import { REGIONS } from '../src/data/oldcity';
 import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
-import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
+import { STORY_MOVES, StoryMoves, stepToward, visitFrom, type StoryMoveBot } from '../src/app/StoryMoves';
 import { StoryPerformer } from '../src/app/StoryPerformer';
 import { pagePicture } from '../src/ui/pagePictures';
 import type { StoryActors } from '../src/app/StoryActors';
@@ -468,5 +468,37 @@ describe("#982 the fog's story (scenes 24 and 37)", () => {
     expect(p.x).toBeLessThan(BASIN.x + BASIN.w);
     expect(p.z).toBeGreaterThan(BASIN.z);
     expect(p.z).toBeLessThan(BASIN.z + BASIN.d);
+  });
+});
+
+describe('#982 the broken bridge (scene 40)', () => {
+  const gate = REGIONS.find((r) => r.gate.id === BRIDGE_GATE)!.gate;
+
+  it('plays as Bloombot first comes up to the bridge: the box is the gate\'s own cells', () => {
+    const xs = gate.cells.map(([x]) => x);
+    const zs = gate.cells.map(([, z]) => z);
+    expect(BRIDGE).toEqual({ x: Math.min(...xs), z: Math.min(...zs), w: Math.max(...xs) - Math.min(...xs) + 1, d: Math.max(...zs) - Math.min(...zs) + 1 });
+    const t = BROKEN_BRIDGE.trigger;
+    expect(t).toMatchObject({ on: 'near', x: BRIDGE.x, z: BRIDGE.z, w: BRIDGE.w, d: BRIDGE.d });
+    if (t.on !== 'near') return;
+    expect(nearBy(t, { x: t.x! + 0.5, z: t.z! + 0.5 }, { x: -30.5, z: 0.5 })).toBe(true); // on the Elder Grove bank
+    expect(nearBy(t, { x: t.x! + 0.5, z: t.z! + 0.5 }, { x: -25.5, z: 0.5 })).toBe(false);
+  });
+
+  it("its prompt is the script's, worded so it says why, and the price is the bridge's own", () => {
+    expect(`${gate.blocked} ${gate.how}`).toBe('The maker started this bridge for the hedgehogs and never finished it. Bring 30 Timber, 20 Copper and 10 Gears to mend the bridge.');
+    expect(SCRIPT).toContain(`The prompt, reworded so it says why: "${gate.blocked} ${gate.how}"`);
+    expect(gate.needs.repair).toEqual({ timber: 30, copper: 20, gears: 10 });
+  });
+
+  it('a hedgehog comes for the scene; the way a scene animal comes is behind or beside Bloombot', () => {
+    const act = BROKEN_BRIDGE.steps.find((st) => st.kind === 'act' && st.act.visitor);
+    expect(act?.kind === 'act' && act.act.visitor?.kind).toBe('hedgehog');
+    const dir = (a: number) => [Math.round(Math.cos(a) * 100) / 100 + 0, Math.round(Math.sin(a) * 100) / 100 + 0];
+    // facing +z (0): behind is -z, beside is +x or -x
+    expect(dir(visitFrom(0, 'behind'))).toEqual([0, -1]);
+    expect(Math.abs(dir(visitFrom(0, 'side'))[0])).toBe(1);
+    // facing +x (π/2): behind is -x
+    expect(dir(visitFrom(Math.PI / 2, 'behind'))).toEqual([-1, 0]);
   });
 });

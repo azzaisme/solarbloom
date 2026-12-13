@@ -21,7 +21,14 @@ export const MAIN_SPOTS = {
   sluice: { x: 38, z: 37 },
   /** out over the island to the north-east, where the fog still lies over the far regions (Clock Plaza, the Terraces) */
   farFog: { x: 40, z: -24 },
+  /** the middle of the broken bridge's gap */
+  bridge: { x: -35, z: 0 },
 };
+
+/** The broken bridge to the Glasshouse Gardens (its gate's cells, data/oldcity g-glasshouse): from (-36, 0), 4 × 2. */
+export const BRIDGE = { x: -36, z: 0, w: 4, d: 2 };
+/** its gate: once mended, the hedgehog from scene 40 crosses first (app/Game) */
+export const BRIDGE_GATE = 'g-glasshouse';
 
 /** Cistern Basin's sunken bowl (the region's level 0 stamp): its rim is the edge of this box. */
 export const BASIN = { x: 36, z: 36, w: 40, d: 24 };
@@ -301,6 +308,28 @@ export const LIGHT_ON_ROOFS: SceneDef = {
   ],
 };
 
+/** Script scene 40: the broken bridge. A hedgehog tries to find a way across and turns back. */
+export const BROKEN_BRIDGE: SceneDef = {
+  id: 'broken-bridge',
+  num: '40',
+  title: 'The broken bridge',
+  trigger: { on: 'near', x: BRIDGE.x, z: BRIDGE.z, w: BRIDGE.w, d: BRIDGE.d, tiles: 3 },
+  frame: {
+    actors: ['bloombot'],
+    look: MAIN_SPOTS.bridge,
+    note: 'The bridge with its middle gone. The timber stacked on the bank, grey with age. A hedgehog trying to find a way across and turning back.',
+  },
+  steps: [
+    {
+      kind: 'act',
+      id: 'hedgehog',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.bridge }], visitor: { kind: 'hedgehog', perch: 'sniff', seconds: 3, from: 'side' }, note: 'A hedgehog trying to find a way across and turning back. Bloombot watches the hedgehog.' },
+    },
+    { kind: 'act', id: 'coo', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'tilt' }], note: 'Head tilt. Soft coo.' } },
+  ],
+};
+
 /**
  * What the game says once, as a toast, when a main scene has played to its end or been skipped (never when it's
  * watched again): the script's "Hint, once" and "One toast, once" lines, word for word. Keys fill in as the player's
@@ -317,4 +346,4 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
 };
 
 /** The main story's scenes, in story order. */
-export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, LIGHT_ON_ROOFS];
+export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, LIGHT_ON_ROOFS, BROKEN_BRIDGE];

@@ -155,7 +155,8 @@ import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StoryWorld } from './StoryWorld';
-import { StoryMoves, type StoryMoveName } from './StoryMoves';
+import { BRIDGE_GATE } from '../data/scenesMain';
+import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
 import { VISIT, VISITORS, type Perch } from '../data/wildlife';
 import type { Visit } from '../gameplay/Wildlife';
@@ -7587,8 +7588,14 @@ export class Game {
       this.actors!,
       (n) => this.story?.spot(n),
       (name, at) => moves.play(name as StoryMoveName, cellOf(at)),
-      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
     ));
+    // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
+    // first, on ahead of Bloombot, and Bloombot trills
+    this.sim.bus.on('gate.opened', ({ gateId }) => {
+      if (gateId !== BRIDGE_GATE || !this.bot) return;
+      performer.perform('bloombot', { chirp: 'trill', eyes: 'happy', visitor: { kind: 'hedgehog', perch: 'passBy', seconds: 0, from: 'behind' } });
+    });
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -7864,10 +7871,10 @@ export class Game {
    */
   private sceneVisits: Visit[] = [];
   private sceneVisitNow = 0;
-  private sceneVisitor(kind: string, perch: Perch, seconds: number): number {
+  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;
-    this.sceneVisits.push({ id: kind, perch, slot: 0, from: this.bot ? this.bot.pose.facing + Math.PI * 0.75 : 0, start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + seconds });
+    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + (perch === 'passBy' ? VISIT.passSeconds : seconds) });
     return VISIT.approach;
   }
 
