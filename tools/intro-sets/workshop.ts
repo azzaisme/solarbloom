@@ -18,13 +18,15 @@ const WIN = { x0: -1.05, x1: 1.55, y0: 1.45, y1: 3.15 };
 /** props are scaled from the game's island scale up to the maker's (a person's furniture beside a small robot) */
 const S = 1.25;
 /** the workbench's top, as a share of its model height scale (measured) */
-const BENCH_TOP = 0.87;
+const BENCH_TOP = 0.92;
+/** where the workbench model's own lamp hangs its bulb (model units, measured from the GLB) */
+const WB_LAMP = [-0.5, 1.3, 0.02];
 /** the sea's level, below the bluff the workshop stands on */
 const SEA = -9;
 /** the moon: where its disc hangs (seen through the window) and where its light comes from */
-const MOON_DIR = new pc.Vec3(-0.22, 0.13, -1).normalize();
+const MOON_DIR = new pc.Vec3(0.2, 0.19, -1).normalize();
 /** which way the moonlight travels: down, into the room and to the right, so its shafts cross the frame */
-const MOONLIGHT_TRAVEL = new pc.Vec3(0.75, -0.5, 1);
+const MOONLIGHT_TRAVEL = new pc.Vec3(-0.55, -0.28, 1);
 
 /** The night sky behind everything: deep blue overhead, a pale band at the horizon, stars. */
 function skyTexture(app: pc.AppBase): pc.Texture {
@@ -247,9 +249,9 @@ function chair(app: pc.AppBase, parent: pc.Entity, wood: pc.Material): pc.Entity
 function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: number, front: number, m: pc.Material, headAtMinX: boolean): pc.Entity {
   const N = 72;
   const len = body.halfExtents.x * 2;
-  const neck = headAtMinX ? body.getMin().x + len * 0.42 : body.getMax().x - len * 0.42;
+  const neck = headAtMinX ? body.getMin().x + len * 0.5 : body.getMax().x - len * 0.5;
   const x0 = headAtMinX ? neck : body.getMin().x - 0.28;
-  const x1 = headAtMinX ? body.getMax().x + 0.28 : neck;
+  const x1 = headAtMinX ? body.getMax().x + 0.12 : neck;
   const z0 = body.getMin().z - 0.3;
   const hang = 0.42;
   const z1 = front + hang;
@@ -257,8 +259,9 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
   const c = body.center;
   const he = body.halfExtents;
   const rx = he.x * 1.08;
-  const rz = he.z * 1.12;
-  const bodyTop = body.getMax().y + 0.035;
+  const rz = he.z * 0.95;
+  // the bounds take in the head, the tallest part: the body under the cloth is about half as high
+  const bodyTop = top + (body.getMax().y - top) * 0.72 + 0.03;
   const hgt: number[][] = [];
   for (let j = 0; j <= N; j++) {
     hgt.push([]);
@@ -347,11 +350,13 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   scene.envAtlas = pc.EnvLighting.generateAtlas(lighting);
   scene.skyboxIntensity = 1;
   scene.skyboxMip = 0;
-  scene.ambientLight = new pc.Color(0.03, 0.04, 0.07);
+  scene.ambientLight = new pc.Color(0.05, 0.065, 0.1);
   scene.fog.type = pc.FOG_EXP2;
   scene.fog.color = rgb('#1f3452');
   scene.fog.density = 0.0105;
   scene.exposure = 1;
+  // the camera's own fog settings, or the forward pass under CameraFrame draws without fog
+  camera.camera!.fog = scene.fog;
 
   const debug: Record<string, unknown> = { fog: [scene.fog.type, scene.fog.density] };
   const room = depth(new pc.Entity('room'), 'middle');
@@ -459,14 +464,19 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   app.render();
   const benchB = bounds(bench);
   const benchTop = BENCH_TOP * S;
-  const botAt = new pc.Vec3(benchX - 0.05, benchTop, benchZ + 0.12);
-  bi.root.setLocalEulerAngles(-6, -8, 84);
+  const botAt = new pc.Vec3(benchX - 0.05, benchTop, benchZ - 0.08);
+  // laid on its side (roll), then turned a little so its face and head come round towards the room
+  const Q = new URLSearchParams(location.search);
+  const yawQ = Number(Q.get('yaw') ?? 0);
+  const rollQ = Number(Q.get('roll') ?? 84);
+  const lay = new pc.Quat().setFromEulerAngles(0, yawQ, 0).mul(new pc.Quat().setFromEulerAngles(0, 0, rollQ)).mul(new pc.Quat().setFromEulerAngles(-6, 0, 0));
+  bi.root.setLocalRotation(lay);
   bi.root.setLocalPosition(botAt.x, botAt.y + 0.3, botAt.z);
   app.update(0);
   app.render();
   // settle it onto the bench top
   const bb = bounds(bi.model!);
-  bi.root.translate(0, benchTop - bb.getMin().y + 0.06, 0);
+  bi.root.translate(0, benchTop - bb.getMin().y + 0.01, 0);
   app.update(0);
   app.render();
   const body = bounds(bi.model!);
@@ -477,28 +487,30 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   const padMat = mat({ color: '#e9dfc9', map: mottle(app, '#e9dfc9', ['#d9ccb2aa', '#f4ecdaaa'], 14, 256, 80), gloss: 0.1 });
   prim(app, subject, 'box', padMat, [body.getMin().x + 0.2, benchTop + 0.03, body.center.z + 0.02], [0.4, 0.06, 0.4], [0, 6, 0]);
   const benchFront = benchB.getMax().z - 0.04;
-  cloth(app, subject, body, benchTop, benchFront, clothMat, true);
+  if (Q.get('cloth') !== '0') cloth(app, subject, body, benchTop, benchFront, clothMat, true);
 
   // ---- the lamp, the page and the pencil on the bench to Bloombot's right; the chair pushed back, foreground left
-  const lampBase = new pc.Vec3(body.getMax().x + 0.55, benchTop, benchZ - 0.05);
-  const head = deskLamp(app, subject, lampBase, new pc.Vec3(body.getMax().x + 0.05, benchTop, benchZ + 0.3));
-  const page = prim(app, subject, 'plane', mat({ color: '#ffffff', map: pageTexture(app), gloss: 0.05 }), [body.getMax().x + 0.32, benchTop + 0.004, benchZ + 0.32], [0.3, 1, 0.41], [0, 12, 0], false);
+  // the workbench model has its own angled lamp at its back left corner: that is the lamp, lit
+  const lampAt = new pc.Vec3(benchX + WB_LAMP[0] * S, WB_LAMP[1] * S, benchZ + WB_LAMP[2] * S);
+  prim(app, subject, 'sphere', mat({ color: '#000000', emissive: '#ffe2b0', emissiveIntensity: 30 }), [lampAt.x, lampAt.y, lampAt.z], [0.06, 0.06, 0.06], [0, 0, 0], false);
+  const head = { pos: lampAt.clone().add(new pc.Vec3(0.06, -0.12, 0.18)), aim: new pc.Vec3(body.center.x + 0.35, benchTop, body.center.z + 0.38) };
+  const page = prim(app, subject, 'plane', mat({ color: '#ffffff', map: pageTexture(app), gloss: 0.05 }), [body.getMax().x + 0.34, benchTop + 0.006, benchZ + 0.42], [0.3, 1, 0.41], [0, 22, 0], false);
   page.render!.receiveShadows = true;
   const pencilMat = mat({ color: '#d9a531', gloss: 0.4 });
   const pencil = new pc.Entity('pencil');
   subject.addChild(pencil);
   prim(app, pencil, 'cylinder', pencilMat, [0, 0, 0], [0.016, 0.19, 0.016]);
   prim(app, pencil, 'cone', mat({ color: '#d8b48a' }), [0, 0.106, 0], [0.016, 0.022, 0.016]);
-  pencil.setLocalPosition(body.getMax().x + 0.5, benchTop + 0.009, benchZ + 0.42);
+  pencil.setLocalPosition(body.getMax().x + 0.55, benchTop + 0.011, benchZ + 0.5);
   pencil.setLocalEulerAngles(90, 0, 58);
   const chairE = chair(app, near, chairWood);
-  chairE.setLocalPosition(body.center.x - 1.05, 0, benchZ + 1.55);
-  chairE.setLocalEulerAngles(0, 205, 0);
+  chairE.setLocalPosition(body.getMax().x + 0.95, 0, benchZ + 0.75);
+  chairE.setLocalEulerAngles(0, 125, 0);
 
   // ---- the camera: a little above the bench, close in on Bloombot, the window and the island over it
   const focusAt = new pc.Vec3(body.center.x + 0.2, benchTop + 0.25, body.center.z);
-  camera.setPosition(focusAt.x - 0.55, focusAt.y + 0.52, focusAt.z + 2.85);
-  camera.lookAt(new pc.Vec3(focusAt.x + 0.05, focusAt.y + 0.38, focusAt.z - 1));
+  camera.setPosition(focusAt.x + 0.05, focusAt.y + 0.3, focusAt.z + 2.7);
+  camera.lookAt(new pc.Vec3(focusAt.x + 0.15, focusAt.y + 0.36, focusAt.z - 1));
   camera.camera!.fov = 32;
 
   // the lamp's light: a warm cone on the page and Bloombot
@@ -506,7 +518,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   lamp.addComponent('light', {
     type: 'spot',
     color: rgb('#ffc27e'),
-    intensity: 2.2,
+    intensity: 5,
     range: 6,
     innerConeAngle: 18,
     outerConeAngle: 55,
@@ -519,7 +531,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   });
   lamp.setPosition(head.pos);
   lamp.lookAt(head.aim);
-  lamp.rotateLocal(-90, 0, 0);
+  lamp.rotateLocal(90, 0, 0);
   root.addChild(lamp);
   // a soft warm bounce off the bench and the page, so the room's near side is not black
   const bounce = new pc.Entity('bounce');
@@ -527,12 +539,20 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   bounce.setPosition(focusAt.x + 0.3, benchTop + 0.35, benchZ + 1.2);
   root.addChild(bounce);
 
+  // a cool rim on Bloombot from the window side, as the moonlight would give it (no shadows: it only edges the subject)
+  const rim = new pc.Entity('rim');
+  rim.addComponent('light', { type: 'spot', color: rgb('#8fb4ff'), intensity: 3.5, range: 5, innerConeAngle: 8, outerConeAngle: 22, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
+  rim.setPosition(body.center.x + 0.9, body.getMax().y + 0.9, WALL_Z - 0.6);
+  rim.lookAt(body.center);
+  rim.rotateLocal(90, 0, 0);
+  root.addChild(rim);
+
   // ---- the moon and its light: cool, from behind and left, through the window
   const moon = new pc.Entity('moonlight');
   moon.addComponent('light', {
     type: 'directional',
     color: rgb('#9ab8ff'),
-    intensity: 0.9,
+    intensity: 2.6,
     castShadows: true,
     shadowResolution: 4096,
     shadowDistance: 14,
@@ -542,12 +562,12 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     numCascades: 1,
   });
   moon.lookAt(MOONLIGHT_TRAVEL);
-  moon.rotateLocal(-90, 0, 0);
+  moon.rotateLocal(90, 0, 0);
   root.addChild(moon);
   const eye = camera.getPosition();
-  const disc = prim(app, skyGroup, 'sphere', mat({ color: '#000000', emissive: '#f6f1df', emissiveIntensity: 9, unlit: true }), [0, 0, 0], [9, 9, 9], [0, 0, 0], false);
+  const disc = prim(app, skyGroup, 'sphere', mat({ color: '#000000', emissive: '#f6f1df', emissiveIntensity: 9, unlit: true, noFog: true }), [0, 0, 0], [9, 9, 9], [0, 0, 0], false);
   disc.setPosition(eye.clone().add(MOON_DIR.clone().mulScalar(700)));
-  const halo = prim(app, skyGroup, 'sphere', mat({ color: '#000000', emissive: '#8fb2e8', emissiveIntensity: 0.5, unlit: true, opacity: 0.2 }), [0, 0, 0], [46, 46, 46], [0, 0, 0], false);
+  const halo = prim(app, skyGroup, 'sphere', mat({ color: '#000000', emissive: '#8fb2e8', emissiveIntensity: 0.5, unlit: true, noFog: true, opacity: 0.2 }), [0, 0, 0], [46, 46, 46], [0, 0, 0], false);
   halo.setPosition(disc.getPosition());
 
   // ---- outside: the bluff under the window, the bay, the causeway, the island
@@ -556,10 +576,10 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   seaE.render!.castShadows = false;
   // the island: a low dark mass with its towers
   const islandZ = -420;
-  const islandX = 60;
+  const islandX = -25;
   prim(app, outside, 'cylinder', rock, [islandX, SEA - 1, islandZ], [150, 6, 60]);
   prim(app, outside, 'cylinder', rock, [islandX + 8, SEA + 3, islandZ - 4], [70, 6, 30]);
-  const T = 2.6;
+  const T = 2.1;
   const towers: [string, number, number, number, number][] = [
     ['twin-tower', -18, 2, T, 20],
     ['glass-tower', -6, -6, T, 0],
@@ -576,7 +596,10 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     const e = place(M[n], outside, [islandX + dx, SEA + 3, islandZ + dz], s, yaw);
     // the island is dark: its stone dulled into night, no lit windows
     tintModel(e, (m) => {
-      m.diffuse = new pc.Color(m.diffuse.r * 0.45, m.diffuse.g * 0.47, m.diffuse.b * 0.55);
+      m.diffuse = new pc.Color(m.diffuse.r * 0.22, m.diffuse.g * 0.24, m.diffuse.b * 0.3);
+      m.gloss = 0.1;
+      m.metalness = 0;
+      m.useSkybox = false;
       m.emissive = new pc.Color(0, 0, 0);
       m.emissiveMap = null;
     });

@@ -36,6 +36,7 @@ export interface MatOpts {
   twoSided?: boolean;
   opacity?: number;
   unlit?: boolean;
+  noFog?: boolean;
 }
 
 export function mat(o: MatOpts): pc.StandardMaterial {
@@ -64,6 +65,7 @@ export function mat(o: MatOpts): pc.StandardMaterial {
     m.depthWrite = false;
   }
   if (o.unlit) m.useLighting = false;
+  if (o.noFog) m.useFog = false;
   m.update();
   return m;
 }
