@@ -80,7 +80,7 @@ const KEEPER_PLACES: Record<string, { at: string; patch: string; patchWhere: str
   moss: {
     at: 'In Elder Grove',
     patch: 'The ring of stumps comes back',
-    patchWhere: 'In Elder Grove, when the ground round the circle of old tree stumps turned green.',
+    patchWhere: 'In Elder Grove, when the bare ground round the circle of old tree stumps, where Moss asked you to start, turned green again.',
     landmark: 'The Elder Tree wakes',
     landmarkWhere: 'In Elder Grove, the day the Elder Tree woke up.',
   },
