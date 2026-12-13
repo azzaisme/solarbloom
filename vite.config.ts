@@ -1,8 +1,18 @@
+import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 
 /** The build's version (the Steam Deck release workflow stamps package.json with "0.1.<build>" first). */
 const VERSION = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
+/** The commit this build is from, for crash reports (Crash.ts buildId); empty outside a git checkout. */
+function commit(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return '';
+  }
+}
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
@@ -15,8 +25,8 @@ const env = (globalThis as { process?: { env: Record<string, string | undefined>
 const QUICK = [
   'smoke', 'advisor', 'grid', 'world', 'economy', 'placement', 'save-storage', 'save-v4', 'area-switches',
   'area-panel', 'fountain-reach', 'park-count', 'upgrades-city', 'feedback-phase4', 'playtest-metrics',
-  'relay-city', 'no-growing-prices', 'look', 'wall-edges', 'palette-lint', 'icons', 'hud-contrast', 'look3-budget', 'roads', 'drone-roles',
-  'bloombot-walk', 'bot-mood', 'bindings', 'padFocus', 'deck', 'framing', 'interact', 'pause', 'bloombot-words', 'glow-setting', 'glyphs', 'rebind', 'save-slots', 'backpack', 'charge', 'pulse-load', 'pulse-wash', 'unplaced-sfx', 'rest', 'wildlife', 'seatbox', 'e23-models', 'farmland-art', 'keeper-seat', 'model-wait', 'visitor-models', 'visitor-sit-shape', 'bloombot-settle', 'bench-sit',
+  'relay-city', 'no-growing-prices', 'look', 'wall-edges', 'palette-lint', 'icons', 'panel-icons', 'hud-contrast', 'look3-budget', 'roads', 'drone-roles',
+  'bloombot-walk', 'bot-mood', 'bindings', 'padFocus', 'deck', 'framing', 'interact', 'pause', 'bloombot-words', 'glow-setting', 'glyphs', 'rebind', 'save-slots', 'backpack', 'charge', 'pulse-load', 'pulse-wash', 'unplaced-sfx', 'sfx-samples', 'rest', 'wildlife', 'seatbox', 'e23-models', 'farmland-art', 'keeper-seat', 'model-wait', 'visitor-models', 'visitor-sit-shape', 'bloombot-settle', 'bench-sit',
   // giant trees, and trees that grow over game days (26 Nov 2026)
   'giant-trees',
   // #956: the camera swings in behind bloombot only when it walks away from it
@@ -116,6 +126,10 @@ const QUICK = [
   'story-saves',
   // #978: Bloombot's chirps and gestures in story scenes, and the Keepers facing it
   'story-gestures',
+  // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
+  'mouse-words', 'drone-lamp',
+  // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
+  'stability',
   // #981: every Keeper's four scenes, word for word from the script, at their moments
   'keeper-scenes',
 ].map((name) => `tests/${name}.test.ts`);
@@ -123,8 +137,10 @@ const QUICK = [
 export default defineConfig(({ mode }) => ({
   base: './',
   server: { host: true },
-  define: { __APP_VERSION__: JSON.stringify(VERSION) },
-  build: { target: 'es2022', chunkSizeWarningLimit: 2500 },
+  define: { __APP_VERSION__: JSON.stringify(VERSION), __BUILD_ID__: JSON.stringify(commit()) },
+  // Stability: source maps are written but not linked from the code (players never download them). The release
+  // workflows move them out of dist/ and keep them with the run, so a crash report's stack can be read later.
+  build: { target: 'es2022', chunkSizeWarningLimit: 2500, sourcemap: 'hidden' },
   // Benchmarks (tests/perf/*.perf.ts) run separately with `npm run test:perf`.
   // The soak (tests/soak/*.soak.ts) runs with `npm run test:soak`.
   test: {

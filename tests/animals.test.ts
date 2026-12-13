@@ -3,7 +3,7 @@ import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND, isRestorable } from '../src/core/GameState';
 import { TUNING } from '../src/data/tuning';
 import { Sim } from '../src/gameplay/Sim';
-import { localSlots, type Rect } from '../src/rendering/FaunaPlan';
+import { localSlots, pickTile, type Rect } from '../src/rendering/FaunaPlan';
 
 /** E19.3.1 (#257): animals move into cleared areas, by area type. Cosmetic: planning never touches the sim. */
 
@@ -76,6 +76,39 @@ describe('E19.3.1: animals for each area type', () => {
     const before = JSON.stringify(sim.state);
     for (let i = 0; i < 5; i++) localSlots(sim, rectOf(sim, PARK));
     expect(JSON.stringify(sim.state)).toBe(before);
+  });
+
+  it('as the camera follows bloombot, an animal keeps its spot (no slot jumps to another tile)', () => {
+    const sim = world(4);
+    restoreAll(sim, PARK);
+    sim.areas.clear(PARK, true);
+    const r = rectOf(sim, PARK);
+    const view = (cx: number, cz: number): Rect => ({ x0: cx - 12, x1: cx + 12, z0: cz - 12, z1: cz + 12 });
+    const inside = (h: { x: number; z: number }, v: Rect) => h.x > v.x0 + 3 && h.x < v.x1 - 3 && h.z > v.z0 + 3 && h.z < v.z1 - 3;
+    let cx = (r.x0 + r.x1) / 2 - 3;
+    let cz = (r.z0 + r.z1) / 2 - 2;
+    let prev = localSlots(sim, view(cx, cz));
+    expect(prev.length).toBeGreaterThan(0);
+    // a slow walk, a quarter tile a step (the camera target moves smoothly with bloombot)
+    for (let i = 0; i < 24; i++) {
+      cx += 0.25;
+      cz += 0.15;
+      const v = view(cx, cz);
+      const now = localSlots(sim, v);
+      const keys = new Set(now.map((s) => s.key));
+      for (const s of prev) if (inside(s.home, v)) expect(keys, `step ${i}: ${s.key} vanished`).toContain(s.key);
+      prev = now;
+    }
+  });
+
+  it('pickTile keeps about one animal per "every" tiles, decided by the tile alone', () => {
+    for (const every of [3, 5, 6, 7]) {
+      let n = 0;
+      for (let x = -40; x < 40; x++) for (let z = -40; z < 40; z++) if (pickTile(x, z, 1, every)) n++;
+      expect(n / 6400, `every ${every}`).toBeGreaterThan(0.8 / every);
+      expect(n / 6400, `every ${every}`).toBeLessThan(1.2 / every);
+    }
+    expect(pickTile(3, 4, 2, 5)).toBe(pickTile(3, 4, 2, 5));
   });
 
   it('every area type has a cast, and every species has a cap on every tier', () => {

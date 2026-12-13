@@ -36,7 +36,7 @@ import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
 import { recentreStep } from '../rendering/Recentre';
-import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -137,9 +137,9 @@ import type { DroneStatus } from '../gameplay/DroneSystem';
 import { EventBus } from './EventBus';
 import { BotController } from './BotController';
 import { type Action, Bindings, type Context, FIXED_KEY, keyLabel, migrateBindings } from './Bindings';
-import { type Candidate, holdFor, pickTarget, promptText } from './Interact';
+import { type Candidate, fountainFirst, holdFor, pickTarget, promptText, SLEEPING_DRONE_KIND } from './Interact';
 import type { PromptModel } from '../ui/Prompt';
-import { Pause, runSimFrame, volumesFor } from './Pause';
+import { drawTime, Pause, runSimFrame, volumesFor } from './Pause';
 import { Menu, type MenuHeader, type MenuItem } from '../ui/Menu';
 import { type SettingKey, SettingsScreen } from '../ui/SettingsScreen';
 import { settingsRows } from '../ui/SettingsRows';
@@ -201,6 +201,7 @@ import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSur
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
+import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, setCrashHooks } from './Crash';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -232,6 +233,8 @@ const CURSOR_SPEED = 9;
 const DRAG_PUFFS = 10;
 /** the shortest time between two quarter turns from the mouse wheel (a trackpad sends many small wheel events) */
 const WHEEL_TURN_MS = 140;
+/** Show me where asked for right beside the spot: its gold arrow still stands this long (ms). */
+const WAY_MARK_NEAR_MS = 2500;
 /** #605: how long the gold arrow stays on Show me where's spot (unless bloombot gets there first). */
 const WAY_MARK_MS = 12000;
 /** #607: the least time between two guide lines (one idea at a time, each left to sink in). */
@@ -777,7 +780,9 @@ export class Game {
         this.saveBindings(false);
         setTimeout(() => this.hud.toast('The controls changed in this update, so your own keys are back to the defaults.', '', 6), 900);
       }
+      const firstFrame = !this.sim.state.bot; // a new game: Bloombot starts at the Landing
       const bot = new BotController(this.sim, this.camera, visuals, this.bindings);
+      if (firstFrame) this.camera.turnTo(LANDING.cameraYaw, true);
       visuals.onFootfall = () => this.footfall(); // Phase 8 A05: footsteps on the foot plants of the walk
       this.bot = bot;
       // #629: the Bloombot page's live look at Bloombot
@@ -992,7 +997,21 @@ export class Game {
     };
     // #673: the sound only changes when the player is away (page hidden, device asleep), not for a pause or a menu
     this.pause.onReasons = () => this.applyVolumes();
-    window.addEventListener('beforeunload', () => this.saveNow());
+    window.addEventListener('beforeunload', () => {
+      if (this.saveNow()) endSession();
+    });
+    // Stability: what escapes a frame saves the garden and keeps a report (Crash.ts)
+    setCrashHooks({
+      save: () => this.crashSave(),
+      log: () => this.sim.log.entries.slice(-60).map((e) => JSON.stringify(e)),
+      counts: () => ({ ...this.guard.counts }),
+      halt: () => {
+        this.app.timeScale = 0;
+        this.sfx.director.ctx?.suspend().catch(() => {});
+      },
+    });
+    installCrashHandlers();
+    beginSession();
 
     this.app.on('update', (dt: number) => this.update(dt));
     this.app.on('frameend', () => this.measureCatsAfterFrame()); // E23.12.3: what the player could see on that frame
@@ -1000,7 +1019,9 @@ export class Game {
     // E23.1.1: a garden from an earlier version starts fresh, said calmly once, when the world is on screen. From the
     // title the new-garden question already said it (and cleared the slot); this is for a start with no title (?slot=)
     if (lr.scrapped) this.openingNotes.push(() => this.hud.toast('Starting fresh 🌱<small>Your garden was from an earlier version, so a new one begins here.</small>', '', 7));
-    if (lr.backedUpAs) this.openingNotes.push(() => this.hud.toast("A new garden has started 🌱<small>This version couldn't open your old garden, so it's been tucked away safely as a backup.</small>", '', 8));
+    // Stability: the newest save couldn't be read, so the one before it opened
+    if (lr.fromPrevious) this.openingNotes.push(() => this.hud.toast("Welcome back 🌱<small>Your newest save couldn't be read, so your garden opened from the one before it, a few minutes earlier. The newer copy is kept as a backup.</small>", '', 9));
+    else if (lr.backedUpAs) this.openingNotes.push(() => this.hud.toast("A new garden has started 🌱<small>This version couldn't open your old garden, so it's been tucked away safely as a backup.</small>", '', 8));
     else if (loaded) setTimeout(() => this.hud.toast('Welcome back. Your garden is just as you left it 🌱', '', 2.6), 400);
   }
 
@@ -1267,7 +1288,7 @@ export class Game {
   private saving = false;
   /** Autosave: compressed, off the frame (the next idle moment). Unload uses the plain synchronous save. */
   save() {
-    if (this.resetting || this.saving) return;
+    if (this.resetting || this.saving || crashed()) return;
     this.bot?.save();
     this.saving = true;
     const seq = ++this.saveSeq;
@@ -1275,17 +1296,21 @@ export class Game {
       void this.saver
         .serializeCompressed(this.sim.state)
         .then((data) => {
-          // A newer synchronous save (unload) or a New Game wins over this one.
-          if (this.resetting || seq !== this.saveSeq) return;
+          // A newer synchronous save (unload) or a New Game wins over this one. So does the crash card's save.
+          if (this.resetting || seq !== this.saveSeq || crashed()) return;
+          this.keepPrevious();
           const ok = this.saver.write(data);
           if (ok) {
             this.saver.writeHeader(this.sim.state);
             this.showSaved();
           }
-          if (!ok && !this.warnedStorage) {
-            this.warnedStorage = true;
-            this.hud.toast("Couldn't save your garden: this browser's storage is full or blocked.", '', 6);
-          }
+          this.savedOk(ok);
+        })
+        .catch((err) => {
+          // the state wouldn't serialize: counted like any other error, and said once
+          console.error('[solarbloom] autosave failed:', err);
+          this.guard.counts.autosave = (this.guard.counts.autosave ?? 0) + 1;
+          this.savedOk(false);
         })
         .finally(() => (this.saving = false));
     const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
@@ -1295,12 +1320,55 @@ export class Game {
   private warnedStorage = false;
   private saveSeq = 0;
 
+  /** Says once when a save fails, and again after one has gone through since. */
+  private savedOk(ok: boolean) {
+    if (ok) {
+      this.warnedStorage = false;
+      return;
+    }
+    if (this.warnedStorage) return;
+    this.warnedStorage = true;
+    this.hud.toast("Couldn't save your garden just now<small>This browser's storage may be full or blocked. The game will keep trying.</small>", '', 6);
+  }
+
+  /** when the previous good save (`.prev`) was last moved up; 0 = not yet this session */
+  private prevKeptAt = 0;
+  /**
+   * Stability: before a save overwrites the slot, the save there becomes `.prev`. The first time each session, that's
+   * the save this session loaded (it was read fine), then at most every PREV_EVERY_MS, so `.prev` is always a few
+   * minutes older than the newest save and a save written from a broken moment never replaces both.
+   */
+  private keepPrevious() {
+    const now = performance.now();
+    if (this.prevKeptAt && now - this.prevKeptAt < Game.PREV_EVERY_MS) return;
+    this.prevKeptAt = now;
+    this.saver.keepPrevious();
+  }
+  static PREV_EVERY_MS = 10 * 60_000;
+
   /** Immediate, uncompressed save for page unload (no time to compress). */
-  saveNow() {
-    if (this.resetting) return;
+  saveNow(): boolean {
+    if (this.resetting || crashed()) return false;
     this.bot?.save();
     this.saveSeq++;
-    if (this.saver.save(this.sim.state)) this.showSaved();
+    this.keepPrevious();
+    const ok = this.saver.save(this.sim.state);
+    if (ok) this.showSaved();
+    this.savedOk(ok);
+    return ok;
+  }
+
+  /** The crash card's save: the same as an unload, written before the card says so. */
+  private crashSave(): boolean {
+    if (this.resetting) return false;
+    try {
+      this.bot?.save();
+    } catch {
+      /* bloombot may be what broke: the rest of the state still saves */
+    }
+    this.saveSeq++;
+    this.keepPrevious();
+    return this.saver.save(this.sim.state);
   }
 
   /** E22.12: a leaf in the corner for a second whenever the game saves. */
@@ -1374,6 +1442,9 @@ export class Game {
   shown() {
     this.onScreen = true;
     this.shownAt = performance.now();
+    // The goal card already says what to do first, so the first guide line waits the usual gap after the fade:
+    // a player who follows the card never sees the same words twice, and one who is stuck still gets the line.
+    this.ideaAt = this.shownAt;
     const notes = this.openingNotes.splice(0);
     notes.forEach((n, i) => setTimeout(n, 400 + i * 600));
   }
@@ -1738,13 +1809,13 @@ export class Game {
       case 'settings':
         return this.settingsUi.open();
       case 'save':
-        this.saveNow();
-        this.menu.note('Saved');
+        // the toast says why when it fails (saveNow)
+        this.menu.note(this.saveNow() ? 'Saved' : "Couldn't save just now");
         return;
       case 'title':
         return this.quitToTitle();
       case 'desktop':
-        this.saveNow();
+        if (this.saveNow()) endSession();
         return desktopApi()?.quit?.();
     }
   }
@@ -1753,7 +1824,7 @@ export class Game {
   async quitToTitle() {
     if (this.resetting) return;
     this.story?.abort(); // #976: a scene cut off here stays queued and plays again from its start
-    this.saveNow();
+    if (this.saveNow()) endSession(); // a clean close (Crash.ts: the next start isn't told otherwise)
     this.resetting = true; // nothing writes after this save
     // E22.12: the loading screen covers the way out, as it covered the way in.
     await new Loading(!!this.settings.reducedMotion).show();
@@ -2001,7 +2072,8 @@ export class Game {
     if (this.sim.keepers.step('tide') === 'asleep' || this.tideFirstPhotoWriting) return;
     const story = this.sim.state.tidePhoto ??= { introPending: false, misses: 0 };
     const first = story.introPending;
-    if (!tideDrawsPhoto(story.misses, first, Math.random())) {
+    // a full sketchbook: Tide just doesn't draw this one (the first picture always has room: the book is empty then)
+    if (!tideDrawsPhoto(story.misses, first, Math.random()) || (!first && this.saver.sketchesFull())) {
       story.misses++;
       this.save();
       return;
@@ -2014,7 +2086,7 @@ export class Game {
     void Promise.all([
       capturePhotoSketch(this.app, this.camera.cam, this.look.post.frame, LOOK.haze.color, filter),
       import('../rendering/SketchPencil'),
-    ]).then(([capture, { drawPencil }]) => {
+    ]).then(async ([capture, { drawPencil }]) => {
       if (this.resetting) return;
       const page: SavedSketch = {
         seed,
@@ -2023,7 +2095,8 @@ export class Game {
         image: drawPencil(capture, seed),
         photo: first ? 'first' : 'photo',
       };
-      if (!this.saver.keepSketch(page)) throw new Error('The Collection could not save the page.');
+      if (!(await this.saver.keepSketch(page))) throw new Error('The Collection could not save the page.');
+      if (this.resetting) return;
       if (first) story.introPending = false;
       this.save();
       if (first && tutorial && this.photo.active && this.photo.tutorial) {
@@ -2351,7 +2424,7 @@ export class Game {
    * bloombot. When nothing walkable gets there yet, the trail goes as close as it can and a note says why. False
    * with nowhere to go. `to`: a spot other than the goal's (the review shots use it).
    */
-  private wayMark?: { roofId: string; x: number; z: number; until: number };
+  private wayMark?: { roofId: string; x: number; z: number; until: number; from: number };
   private showWhere(to?: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const spot = to ?? goalSpot(this.sim, this.hud.objective.current);
@@ -2376,9 +2449,12 @@ export class Game {
   /** #605 / #620: mark a place and turn the camera to it (the card's goal spot, or a place the Bloombot page names). */
   private pointTo(spot: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
-    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: performance.now() + WAY_MARK_MS };
+    const now = performance.now();
+    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
     // #632: a trail on the ground along the walkable way there; the camera stays with bloombot
     const route = trailRoute(this.sim, this.bot.walker, this.bot.pose, spot);
+    // already there: a few leaves still fall between bloombot and the spot, so the key never seems to do nothing
+    if (route.reached && route.points.length < 2) route.points.push({ x: spot.x, z: spot.z });
     this.trail.show(route);
     if (!route.reached && route.why) this.hud.toast(`${WORDS.trail.stops}<small>${route.why}</small>`, '', 4);
     return true;
@@ -2429,6 +2505,8 @@ export class Game {
     if (was && this.hud.guide.text && (!was.comes(this.sim) || was.known(this.sim))) this.hud.guide.hide();
     if (!this.bot || this.cinematic || this.photo.active || this.paused || this.hud.modalOpen || this.panelOpen()) return;
     if (document.body.classList.contains('loading-on')) return;
+    // the loading screen drops its class as it starts to fade, half a second before shown(): wait for shown()
+    if (!this.onScreen) return;
     // #662: while a Keeper talks, its bubble has the floor: Bloombot's moment (a knack it just taught) and the next
     // guide line wait until it's done
     if (this.oc?.bubble.speaking()) return;
@@ -2487,7 +2565,9 @@ export class Game {
     if (!w) return false;
     const p = this.bot?.pose;
     const there = !!p && p.roofId === w.roofId && Math.hypot(w.x + 0.5 - p.x, w.z + 0.5 - p.z) < 2;
-    if (there || performance.now() > w.until) this.wayMark = undefined;
+    // asked for while already there: the mark still shows a moment before it goes
+    const now = performance.now();
+    if ((there && now - w.from > WAY_MARK_NEAR_MS) || now > w.until) this.wayMark = undefined;
     return !!this.wayMark;
   }
 
@@ -2669,7 +2749,9 @@ export class Game {
       this.dropWireEnd(); // a wire's first end lets go when the build view closes
       this.cursor = undefined; // the next build starts from the square in front again
     }
-    if (!this.lookHinted && this.bot && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
+    // the camera tip waits until bloombot has walked a little and no guide line is up, so the first frame isn't three
+    // notes at once
+    if (!this.lookHinted && this.bot && this.walkedFor > 1.5 && !this.hud.guide.text && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
       if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
@@ -3201,13 +3283,27 @@ export class Game {
     const f = b.front();
     const front = this.sim.grid.get(b.pose.roofId, f.x, f.z);
     const fd = Math.hypot(f.x + 0.5 - b.pose.x, f.z + 0.5 - b.pose.z);
-    if (this.oc) out.push(...this.oldCityCandidates(f, front, fd));
+    if (this.oc) out.push(...fountainFirst(this.oldCityCandidates(f, front, fd), this.sim.fountain.canGive()));
     // Facing a sealed area's fog: nothing is bought (E23.1.5). Its gate opens by pruning, repairing or waking, and
     // the prompt says what is in the way.
     const sealed = this.sealedAhead();
     if (sealed) {
       if (!out.some((c) => c.kind === 'gate'))
         out.push({ kind: 'gate', id: `seal:${sealed}`, verb: 'Look at', name: 'the hedge', distance: fd, at: front, refused: this.sim.areas.sealText(sealed).replace(/<[^>]*>/g, ''), run: () => {} });
+    }
+    // #989: the old drone asleep on its lamp: its prompt reaches all round the lamp (as the fountain's does round the
+    // basin), so wherever Show me where's trail ends beside the lamp, Interact wakes the drone
+    const lamp = this.building() ? undefined : this.sim.drones.nearSleepingLamp(b.pose);
+    if (lamp) {
+      const m = lamp.machine;
+      out.push({
+        kind: SLEEPING_DRONE_KIND, id: `m:${m.id}`, verb: 'Wake', name: 'the old drone', distance: lamp.distance, at: this.sim.grid.get(m.roofId, m.x, m.z),
+        frame: { roofId: m.roofId, x: m.x, z: m.z, size: m.size },
+        run: () => {
+          b.turnTo(Math.atan2(m.x + m.size / 2 - b.pose.x, m.z + m.size / 2 - b.pose.z));
+          this.wakeOldDrone();
+        },
+      });
     }
     const lift = this.liftAhead();
     if (lift) {
@@ -3254,8 +3350,9 @@ export class Game {
         run: () => this.botAnim(this.removeDecorAt(p, sc().x, sc().y, true)),
       });
     } else if (occ && this.sim.drones.oldAsleep && occ.id === this.sim.drones.oldHomeId()) {
-      // the old drone sleeps on this lamp in a new garden: Interact wakes it
-      out.push({ kind: 'machine', id: `m:${occ.id}`, verb: 'Wake', name: 'the old drone', distance: dist, at: tile, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => this.wakeOldDrone() });
+      // the old drone sleeps on this lamp in a new garden: Interact wakes it (#989: its all-round prompt above, unless
+      // building, when the lamp aimed at still wakes it)
+      if (!out.some((c) => c.id === `m:${occ.id}`)) out.push({ kind: SLEEPING_DRONE_KIND, id: `m:${occ.id}`, verb: 'Wake', name: 'the old drone', distance: dist, at: tile, frame: { roofId: occ.roofId, x: occ.x, z: occ.z, size: occ.size }, run: () => this.wakeOldDrone() });
     } else if (occ && !out.some((c) => c.id.endsWith(`:${occ.id}`))) {
       const area = occ.type === 'core' ? this.sim.areas.areaOf(occ) : undefined;
       const lmName = area === PARK ? 'the fountain' : area ? this.sim.areas.info(area).landmarkName : undefined;
@@ -3754,6 +3851,14 @@ export class Game {
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
+    // the map's overview is for looking: no prompt or outline from where Bloombot stands leaks over it
+    if (this.overviewOn) {
+      this.holding = undefined;
+      this.hud.prompt.show(undefined);
+      this.overlays.hideFrame();
+      this.botPreviewKey = '';
+      return;
+    }
     if (this.updateMegaHold()) return;
     // E22.2: one prompt, every frame (the hold ring fills smoothly); the target gets a soft outline.
     const target = this.interactTarget();
@@ -3930,7 +4035,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = c.shadowDistance();
+    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
@@ -7010,6 +7115,9 @@ export class Game {
     // to load (the ring shows with it); after that the wheel and the chip show it
     const introWheel = () => {
       if (!s.pulseLoad.introDue()) return;
+      // not while the fountain's first step still wants the Seeds Bloombot carries (a ring offering to spend them on
+      // pulses would argue with the card), nor over an open panel: it comes with the next find after that
+      if (s.fountain.tier === 0 || this.panelOpen()) return;
       s.pulseLoad.introduced();
       this.hud.loadWheel.show(LOAD_WHEEL.introSeconds);
       this.hud.toast(`Bloombot can choose what its pulse grows<small>Press ${this.hudKeys('loadNext')} or ${this.hudKeys('loadPrev')} to pick from the ring of cards on screen. Each pulse uses one.</small>`, '', LOAD_WHEEL.introSeconds);
@@ -7722,7 +7830,8 @@ export class Game {
     const solids: WorldBox[] = bb ? bb.solids : pad ? [{ x0: pad.x, x1: pad.x + pad.size, y0: by, y1: by + 0.1, z0: pad.z, z1: pad.z + pad.size }] : [];
     b.visuals.restingOn = bb ? bb.seat : pad ? { cx: pad.x, cz: pad.z, facing: 0, x: [0, pad.size], z: [0, pad.size], y: [by, by + 0.1] } : undefined;
     b.visuals.keepOutOf = bb?.back;
-    this.visitors.update(dt, this.sim.time, this.sim.wildlife.visits, {
+    // between ticks too (drawTime), so they move every frame rather than ten times a second
+    this.visitors.update(dt, drawTime(this.sim.time, this, TUNING.simStep), this.sim.wildlife.visits, {
       point: (p, out) => b.visuals.visitPoint(p, out),
       facing: b.pose.facing,
       groundY: () => by,
@@ -7778,35 +7887,86 @@ export class Game {
     this.lastReal = now;
     return Math.min(d, 1);
   }
+  /**
+   * Stability: each system of a frame runs on its own (FrameGuard), so one that throws doesn't stop the rest or the
+   * autosave. One that keeps throwing has stopped the game: then the garden is saved and the calm card shows.
+   */
+  readonly guard = new FrameGuard({ onStuck: (system, err) => crash(err, `frame: ${system}`) });
+  /** Test hook: a system that throws every frame (the stability e2e injects one to show the card). */
+  injectFault?: string;
+
   private update(rawDt: number) {
+    if (crashed()) return;
+    const g = this.guard;
+    if (this.injectFault) g.run(this.injectFault, () => {
+      throw new Error(`Injected fault in ${this.injectFault}`);
+    });
     if (!this.pause.paused) this.lastReal = performance.now();
     const dt = Math.min(rawDt, TUNING.maxFrameDt);
     this.frameDt = dt;
     this.clock += dt;
-    this.adaptQuality(rawDt);
-    // City 11.4: drones well outside the view fly by the clock (no per-tick moves); near ones fly for real.
-    const view = this.city ? this.groundRect() : undefined;
-    this.sim.drones.focus = view ? { x: (view.x0 + view.x1) / 2, z: (view.z0 + view.z1) / 2, radius: Math.hypot(view.x1 - view.x0, view.z1 - view.z0) / 2 + 24 } : undefined;
-    // E22.11: a full-screen panel (the backpack, Settings) pauses the game while it is open.
-    this.syncPanelPause();
-    this.padFocus?.tick(); // #616: a menu that just opened starts with its first control in focus
+    let view: ReturnType<Game['groundRect']> | undefined;
+    g.run('pacing', () => {
+      this.adaptQuality(rawDt);
+      // City 11.4: drones well outside the view fly by the clock (no per-tick moves); near ones fly for real.
+      view = this.city ? this.groundRect() : undefined;
+      this.sim.drones.focus = view ? { x: (view.x0 + view.x1) / 2, z: (view.z0 + view.z1) / 2, radius: Math.hypot(view.x1 - view.x0, view.z1 - view.z0) / 2 + 24 } : undefined;
+      // E22.11: a full-screen panel (the backpack, Settings) pauses the game while it is open.
+      this.syncPanelPause();
+      this.padFocus?.tick(); // #616: a menu that just opened starts with its first control in focus
+    });
     const paused = this.pause.paused;
     // E23.6.1: the table keeps working while its panel holds the game paused (the engine's clock is stopped then)
     const realDt = paused ? this.realDt() : dt;
-    this.hud.craft.update(realDt, paused);
+    g.run('crafting', () => this.hud.craft.update(realDt, paused));
     // #976: while a conversation scene plays the world waits: no clock, weather or charge (it still draws and moves)
     if (!paused && !this.photo.frozen && !this.story?.holdsWorld) {
-      this.runSim(dt);
+      g.run('sim', () => this.runSim(dt));
     }
     /** the world's own time: nothing moves while paused (the camera, streaming and the HUD still run) */
     const wdt = paused ? 0 : dt;
+    const rect = view;
+    const wind = this.weatherVisuals.wind;
+    const camP = this.camera.entity.getPosition();
+    g.run('world', () => this.updateWorld(wdt, rect, wind));
+    g.run('machines', () => this.updateMachines(dt, wdt, rect, paused));
+    g.run('audio', () => this.updateAudio(dt, realDt));
+    g.run('creatures', () => this.updateCreatures(dt, wdt, rect, paused));
+    this.frameNo++;
+    g.run('warmup', () => this.updateWarmup());
+    g.run('presentation', () => this.updatePresentation(dt, wdt, rect, wind, camP));
+    if (this.bot) g.run('bloombot', () => this.updateBloombot(dt, wdt, camP));
+    g.run('camera', () => this.updateCameraAndSky(dt, wdt));
+    g.run('look', () => {
+      this.updateMood(dt);
+      this.look.update(dt);
+      this.updateTreeCursor(dt);
+    });
+    g.run('hud', () => this.hud.update(dt));
+    g.run('sound', () => {
+      const restored = this.sim.progression.restoredCount(HOME);
+      this.sfx.layers = Math.min(3, Math.floor(restored / 12));
+      this.sfx.life = Math.min(1, restored / 48);
+      this.sfx.update(realDt); // #673: the music plays on through a pause (its fallback pad counts real time)
+    });
+    g.run('details', () => this.updateDetails(dt, wdt));
+
+    // the autosave runs whatever else failed this frame
+    if (!paused) this.saveTimer += dt; // E22.11: a pause writes nothing (savedAt doesn't move)
+    if (this.saveTimer >= TUNING.autosaveSeconds) {
+      this.saveTimer = 0;
+      g.run('autosave', () => this.save());
+    }
+    if (this.settings.debug) g.run('debug', () => this.updateDebug(rawDt));
+    g.endFrame();
+  }
+
+  private updateWorld(wdt: number, rect: ReturnType<Game['groundRect']> | undefined, wind: number) {
     this.tweens.update(wdt);
     this.scene.update(wdt);
     this.grid.update(wdt);
-    const rect = view;
     if (rect) this.grid.stream(rect);
     this.transitions.sync(this.sim.time + Math.min(this.acc, TUNING.simStep));
-    const wind = this.weatherVisuals.wind;
     // #960: long build slices behind the loading screen, once the models are in (they rebuild every chunk when they
     // arrive, so ground built before is thrown away) and until the warm-up (whose waits are counted in frames)
     this.chunks.loading = !this.onScreen && this.warmup.state === 'idle' && (!this.models || !useModels() || this.models.waitOver());
@@ -7820,6 +7980,9 @@ export class Game {
     detailTextures.step(); // Look 3.1: builds the detail maps a slice per frame after first paint
     const camP = this.camera.entity.getPosition();
     detailTextures.setCamera(camP.x, camP.y, camP.z);
+  }
+
+  private updateMachines(dt: number, wdt: number, rect: ReturnType<Game['groundRect']> | undefined, paused: boolean) {
     this.machines.update(wdt, rect);
     this.powerLines.update();
     const powerOn = this.powerView && this.building();
@@ -7856,6 +8019,9 @@ export class Game {
       const tiller = this.sim.cultivators.working().find((t) => Math.abs(t.x - f.x) < 10 && Math.abs(t.z - f.z) < 8);
       if (tiller) this.sfx.at(this.tileVec(tiller), (q) => q.stage('hum'));
     }
+  }
+
+  private updateAudio(dt: number, realDt: number) {
     // 3D audio: the listener rides the camera; the brook sits at the clean water near the view.
     const camE = this.camera.entity;
     this.sfx.setListener(camE.getPosition(), camE.forward, camE.up);
@@ -7868,6 +8034,9 @@ export class Game {
     }
     this.audioHud.update(realDt);
     this.padUnlock();
+  }
+
+  private updateCreatures(dt: number, wdt: number, rect: ReturnType<Game['groundRect']> | undefined, paused: boolean) {
     this.drones.update(paused || this.photo.frozen ? 0 : dt); // drone personality freezes with the game
     this.cat.update(wdt);
     // Phase 5 E16: fauna by unlock, capped per quality tier ("Fewer particles" = low).
@@ -7890,7 +8059,9 @@ export class Game {
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
     this.nightFindVisuals.update(wdt);
     this.tileFx.update(wdt);
-    this.frameNo++;
+  }
+
+  private updateWarmup() {
     if (this.readyFrames < 4 || this.warmup.state !== 'done') {
       const s = this.loadSteps();
       const ready = s.models === 1 && s.view === 1;
@@ -7900,6 +8071,9 @@ export class Game {
       this.warmup.update(2, this.waterReflection && waterReflectOn(this.gfxTier, this.deck) ? 2 : 0);
       this.readyFrames = ready ? this.readyFrames + 1 : 0;
     }
+  }
+
+  private updatePresentation(dt: number, wdt: number, rect: ReturnType<Game['groundRect']> | undefined, wind: number, camP: pc.Vec3) {
     this.updateChainPresentation(wdt);
     this.updateFirstPage();
     this.updateGuideLines();
@@ -7925,12 +8099,15 @@ export class Game {
     this.waterOverlay.visible = this.waterView && this.building();
     if (this.bot) this.waterOverlay.update(dt, this.bot.pose);
     for (const r of this.sim.water.takeFadeChanges()) this.chunks.markRect(...r); // E23.4.4: land around low water
+  }
+
+  private updateBloombot(dt: number, wdt: number, camP: pc.Vec3) {
     if (this.bot) {
       this.bot.update(wdt); // still reads the pad (the menu's focus ring), but nothing moves
       this.updateExploreCamera(wdt);
       this.updateMouseCapture();
       this.oc?.update(wdt);
-      if (!paused) this.story?.update(dt);
+      if (!this.pause.paused) this.story?.update(dt);
       this.keepers?.update(wdt);
       this.actors?.update(wdt);
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
@@ -7974,6 +8151,9 @@ export class Game {
       const [cx, cy, cz] = this.bot.world();
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }
+  }
+
+  private updateCameraAndSky(dt: number, wdt: number) {
     this.camera.update(dt);
     this.sky.clarity += (this.skyClarity() - this.sky.clarity) * Math.min(1, dt * 0.8);
     this.sky.reducedMotion = this.settings.reducedMotion;
@@ -8007,15 +8187,9 @@ export class Game {
       this.hedgeLine.update(wdt);
       this.clouds.update(wdt, { zoom: c.zoom, yaw: c.yaw, dist: c.dist, viewHeight: c.viewHeight, aspect: cv.clientWidth / Math.max(1, cv.clientHeight), position: c.entity.getPosition(), forward: c.entity.forward });
     }
-    this.updateMood(dt);
-    this.look.update(dt);
-    this.updateTreeCursor(dt);
-    this.hud.update(dt);
-    const restored = this.sim.progression.restoredCount(HOME);
-    this.sfx.layers = Math.min(3, Math.floor(restored / 12));
-    this.sfx.life = Math.min(1, restored / 48);
-    this.sfx.update(realDt); // #673: the music plays on through a pause (its fallback pad counts real time)
+  }
 
+  private updateDetails(dt: number, wdt: number) {
     if (this.selected) {
       this.inspectTimer -= dt;
       if (this.inspectTimer <= 0) {
@@ -8039,13 +8213,10 @@ export class Game {
     this.updateAreaLabels();
     this.updateRegionArrival(wdt);
     this.updateBoostRings(dt);
+  }
 
-    if (!paused) this.saveTimer += dt; // E22.11: a pause writes nothing (savedAt doesn't move)
-    if (this.saveTimer >= TUNING.autosaveSeconds) {
-      this.saveTimer = 0;
-      this.save();
-    }
-    if (this.settings.debug) {
+  private updateDebug(rawDt: number) {
+    {
       this.fpsAcc.t += rawDt;
       this.fpsAcc.n++;
       if (this.fpsAcc.t >= 0.5) {

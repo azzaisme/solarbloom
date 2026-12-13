@@ -4,7 +4,7 @@ import { CITY_GEN } from '../src/data/city';
 import { PARK_SET } from '../src/data/oldcity';
 import { Sim } from '../src/gameplay/Sim';
 import { solidTileTop, SOLID_TOPS, WorldSolids } from '../src/app/WorldSolids';
-import { EXPLORE } from '../src/rendering/CameraController';
+import { EXPLORE, solidLift } from '../src/rendering/CameraController';
 import { BOOM_SOLID, boomSolid, SolidField, solidBoom, solidClip } from '../src/rendering/CameraSolids';
 
 /** A wall along x = `at` (from z −50 to 50), `thick` through and standing `top` high. */
@@ -104,6 +104,35 @@ describe('#957 the boom against solid squares', () => {
     const f = new SolidField();
     f.add({ x0: -50, z0: 0.4, x1: 50, z1: 1, top: 3 });
     for (let x = -2; x <= 2; x += 0.13) expect(boomSolid({ ...P, x }, { ...C, x: C.x + x }, top(f))).toBeUndefined();
+  });
+});
+
+describe('backed up against a hedge, the camera rises over it', () => {
+  // the boom at `deg` degrees of pitch, 4.2 long, from the pivot over bloombot; a hedge 1.6 high just behind it
+  const share = (f: SolidField, deg: number) => {
+    const r = (deg * Math.PI) / 180;
+    const c = { x: 4.2 * Math.cos(r), y: P.y + 4.2 * Math.sin(r), z: 0 };
+    const l = Math.hypot(c.x - P.x, c.y - P.y);
+    return solidBoom(boomSolid(P, c, top(f)), l, EXPLORE.solidGap, 0);
+  };
+
+  it('stays put when nothing is in the way', () => {
+    expect(solidLift(16, EXPLORE.pitchMax, (d) => share(new SolidField(), d))).toBe(0);
+  });
+
+  it('rises as little as it takes to clear a hedge right behind Bloombot, instead of sinking into it', () => {
+    const hedge = wall(0.7, 1.9);
+    expect(share(hedge, 16)).toBeLessThan(EXPLORE.liftBelow); // at its pitch the boom would pull in to the hedge
+    const d = solidLift(16, EXPLORE.pitchMax, (deg) => share(hedge, deg));
+    expect(d).toBeGreaterThan(0);
+    expect(share(hedge, 16 + d)).toBeGreaterThanOrEqual(EXPLORE.liftBelow);
+    expect(share(hedge, 16 + d - EXPLORE.liftStep)).toBeLessThan(EXPLORE.liftBelow); // no higher than needed
+  });
+
+  it('a wall too tall to clear: rises to where the most of the boom is free, never past the top pitch', () => {
+    const tower = wall(0.7, 40);
+    const d = solidLift(16, EXPLORE.pitchMax, (deg) => share(tower, deg));
+    expect(16 + d).toBeLessThanOrEqual(EXPLORE.pitchMax);
   });
 });
 

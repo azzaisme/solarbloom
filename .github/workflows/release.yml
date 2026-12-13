@@ -29,6 +29,19 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_RELEASE: '1' # src/app/release.ts: no test hooks in what players get
+      # Stability: the source maps stay with this run (to read crash reports' stacks), not in the game players download
+      - name: Keep the source maps aside
+        run: |
+          mkdir -p sourcemaps
+          (cd dist && find . -name '*.map' | while read -r f; do mkdir -p "../sourcemaps/$(dirname "$f")"; mv "$f" "../sourcemaps/$f"; done)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sourcemaps-web
+          path: sourcemaps/
+          if-no-files-found: warn
+          retention-days: 90
 
       - name: Work out the version
         id: version

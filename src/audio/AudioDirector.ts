@@ -194,14 +194,15 @@ export class AudioDirector {
 
   /**
    * Plays a sample once. `pos`: a world sound (3D), else centred. Voice-limited by family; returns whether it
-   * started. Rate and level variation are the caller's (kept small).
+   * started. Rate and level variation are the caller's (kept small). `preAdmitted`: the caller already ran
+   * voices.admit for this event at this instant (a second admit would fail the family's gap and drop the sample).
    */
-  play(id: string, o: { bus: BusId; fam: Family; vol?: number; rate?: number; pos?: V3; ref?: number; key?: string; keyGap?: number; delay?: number; offset?: number }): boolean {
+  play(id: string, o: { bus: BusId; fam: Family; vol?: number; rate?: number; pos?: V3; ref?: number; key?: string; keyGap?: number; delay?: number; offset?: number; preAdmitted?: boolean }): boolean {
     const ctx = this.ctx;
     const buf = this.bufferNow(id);
     const bus = this.bus[o.bus];
     if (!ctx || !buf || !bus) return false;
-    if (!this.voices.admit(o.fam, ctx.currentTime, 1, o.key, o.keyGap)) return false;
+    if (!o.preAdmitted && !this.voices.admit(o.fam, ctx.currentTime, 1, o.key, o.keyGap)) return false;
     this.voices.start(o.fam);
     const src = new AudioBufferSourceNode(ctx, { buffer: buf, playbackRate: o.rate ?? 1 });
     const g = new GainNode(ctx, { gain: o.vol ?? 1 });
