@@ -1,0 +1,224 @@
+// #982, part 2: the main story's scenes in ring 2 and the first of ring 3, each set off at its real moment. The fog's
+// story, part one, as Bloombot first reaches the rim of Cistern Basin (fog spilling over it, the page post nearby
+// glowing until it is read); part two straight after the Old Cistern wakes (the fog thinning and slipping away over
+// the rim); light on the roofs when fountain step 4 is handed in (the first Keeper Bloombot woke walks up to see
+// Bloombot glide). Then each is watched again from the journal.
+//
+// Scenes are judged headless: the hidden browser pane runs at about 1 fps.
+
+import { clean, playing, readThrough, toasts, watchAgain } from '../lib/storyMain.mjs';
+
+/** Ring 2 open: the fountain at step 2 (hover), Cistern Basin in view, its deep water crossed. */
+async function ringTwo(t) {
+  await t.run(() => {
+    const g = window.solarbloom;
+    const s = g.sim;
+    const sv = s.state.salvage;
+    if (s.fountain.tier < 2) sv.tier = 2;
+    for (const a of ['prune', 'hover']) if (!sv.abilities.includes(a)) sv.abilities.push(a);
+    for (const id of ['first-page', 'tide-asleep', 'the-drawing', 'water-returns', 'pump-turns']) {
+      g.story.memory.markPlayed(id);
+      g.story.memory.dequeue(id);
+    }
+    if (s.areas.fog('cistern') === 'hidden') s.areas.reveal('cistern');
+    s.gates.open('g-cistern', true);
+  });
+}
+
+/** The fog over the bowl, as the game holds it. */
+const fog = (t) => t.run(() => ({ thick: window.solarbloom.storyWorld.fog.thickness, glow: window.solarbloom.storyWorld.glow.page ?? null }));
+
+export default {
+  topic: 'story-ring2',
+  about: "The fog's story at Cistern Basin and light on the roofs play at their real moments, and the journal plays them again.",
+  areas: ['story'],
+  settings: { hints: false },
+  checks: {
+    "the fog's story, part one: Bloombot reaches the rim, the camera pulls back over the foggy bowl, and the page post nearby glows": async (t) => {
+      await clean(t);
+      await ringTwo(t);
+      // on the north rim, a few steps short of the bowl, then walk up to its edge
+      const st = await t.run(() => {
+        const g = window.solarbloom;
+        g.bot.teleport('g', 50.5, 32.5);
+        const ok = g.bot.walker.walkable('g', 50, 34);
+        g.bot.goTo('g', 50, 34, 1, () => {}, true);
+        return { ok, played: g.story.memory.hasPlayed('fog-dry-basin'), sluice: g.sim.keepers.step('sluice') };
+      });
+      t.expect(st.ok && !st.played && st.sluice === 'asleep', `the rim is walkable, the scene not played, Sluice asleep (${JSON.stringify(st)})`);
+      const f0 = await fog(t);
+      t.expect(f0.thick === 1 && !f0.glow, `fog lies over the dry bowl, and no post glows yet (${JSON.stringify(f0)})`);
+      const v = await playing(t, 'fog-dry-basin', 60_000);
+      const at = await t.run(() => ({ x: window.solarbloom.bot.pose.x, z: window.solarbloom.bot.pose.z }));
+      t.expect(at.z > 33 && at.z < 36.5, `it plays as Bloombot reaches the rim (${at.x.toFixed(1)}, ${at.z.toFixed(1)})`);
+      t.expect(v.kind === 'act', `no words: Bloombot acts (${v.kind})`);
+      await t.settle(2600);
+      const cam = await t.run(() => ({ pitch: window.solarbloom.camera.pitchGoal, zoom: window.solarbloom.camera.zoomTarget, min: window.solarbloom.camera.minZoom }));
+      t.expect(cam.pitch > 30 && cam.zoom <= cam.min + 0.01, `the camera pulls back to show the whole bowl (${JSON.stringify(cam)})`);
+      await t.shot('story-ring2-1-the-foggy-bowl');
+      // steps back, worried; then sees Sluice and walks toward them
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.scene?.steps[window.solarbloom.story.runner.now?.next - 1]?.id === 'back', null, { timeout: 15_000 }).catch(() => {});
+      await t.settle(600);
+      await t.shot('story-ring2-2-steps-back');
+      await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 30_000 }).catch(() => {});
+      const end = await t.run(() => {
+        const g = window.solarbloom;
+        const k = g.sim.keepers.pose('sluice');
+        return { played: g.story.memory.hasPlayed('fog-dry-basin'), x: g.bot.pose.x, z: g.bot.pose.z, toSluice: Math.hypot(g.bot.pose.x - k.x, g.bot.pose.z - k.z) };
+      });
+      t.log(`after: ${JSON.stringify(end)}`);
+      t.expect(end.played, 'played once');
+      t.expect(end.toSluice < Math.hypot(50.5 - 38.5, 34.5 - 37.5) - 0.5, `Bloombot walked toward Sluice (${end.toSluice.toFixed(1)} tiles off)`);
+      const f1 = await fog(t);
+      t.expect(f1.glow === 'p-cistern-1' && f1.thick === 1, `the post nearby glows, and the fog is still there (${JSON.stringify(f1)})`);
+      // look at the glowing post
+      await t.run(() => {
+        const g = window.solarbloom;
+        g.bot.teleport('g', 63.5, 36.5);
+        g.bot.faceToward(64.5, 36.5);
+      });
+      await t.settle(1500);
+      await t.shot('story-ring2-3-the-post-glows');
+      // reading it there: his words, V17, in the journal; the glow goes
+      await t.page.keyboard.press('KeyE');
+      await t.page.waitForFunction(() => /The dry basin/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
+      const page = await t.run(() => document.querySelector('#bpDetail')?.textContent ?? '');
+      t.expect(page.includes("This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"), `the page reads V17 word for word (${page.slice(0, 100)})`);
+      await t.shot('story-ring2-4-the-dry-basin-page');
+      await clean(t);
+      await t.settle(500);
+      t.expect((await fog(t)).glow === null, 'once read, the post stops glowing');
+    },
+
+    "the fog's story, part two: straight after the Old Cistern wakes, the fog thins and slips away over the rim, and Sluice talks": async (t) => {
+      await clean(t);
+      await ringTwo(t);
+      // Sluice met and asking for the Old Cistern's delivery; it in the backpack; Bloombot at the cistern on its island
+      const st = await t.run(() => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        g.story.memory.markPlayed('fog-dry-basin');
+        g.story.memory.markPlayed('meet-sluice');
+        s.state.salvage.keepers.sluice = { step: 'landmark', given: {} };
+        for (const [m, n] of Object.entries(s.keepers.wants('sluice') ?? {})) s.inventory.add(m, n);
+        g.bot.teleport('g', 56.5, 46.5);
+        g.bot.faceToward(56.5, 48.5);
+        return { wants: s.keepers.wants('sluice'), fog: s.areas.fog('cistern') };
+      });
+      t.log(`setup: ${JSON.stringify(st)}`);
+      t.expect((await fog(t)).thick === 1, 'fog over the bowl before the cistern wakes');
+      // wake it, the way Interact at the landmark does
+      const woke = await t.run(() => window.solarbloom.sim.landmarks.interact('cistern'));
+      t.expect(woke === 'woke', `the Old Cistern wakes (${woke})`);
+      // Sluice hurries over (#981) or, before that lands, the scene waits until Bloombot is back with them
+      let w;
+      for (let i = 0; i < 20; i++) {
+        w = await t.run(() => window.solarbloom.story.runner.waitingOn?.blocker ?? (window.solarbloom.story.playing ? 'playing' : null));
+        if (w === 'playing') break;
+        await t.settle(500);
+      }
+      t.log(`the scene waited on: ${w}`);
+      if (w === 'far') {
+        await t.run(() => {
+          const g = window.solarbloom;
+          g.bot.teleport('g', 40.5, 37.5);
+          g.bot.faceToward(38.5, 37.5);
+        });
+      }
+      const v = await playing(t, 'fog-basin-fills', 30_000);
+      t.expect(v.kind === 'act', `it opens on the basin (${v.kind})`);
+      await t.settle(2500);
+      const mid = await fog(t);
+      const cam = await t.run(() => ({ pitch: window.solarbloom.camera.pitchGoal, zoom: window.solarbloom.camera.zoomTarget, min: window.solarbloom.camera.minZoom }));
+      t.log(`the fog as it clears: ${JSON.stringify(mid)}; camera ${JSON.stringify(cam)}`);
+      t.expect(mid.thick < 1, `the fog thins as the beat plays (${mid.thick.toFixed(2)})`);
+      t.expect(cam.pitch > 30 && cam.zoom <= cam.min + 0.01, `the whole basin from above (${JSON.stringify(cam)})`);
+      await t.shot('story-ring2-5-the-fog-thins');
+      const said = await readThrough(t, { shots: { 1: 'story-ring2-6-sluice-watched-it-come' } });
+      t.log(`said: ${said.join(' | ')}`);
+      t.expect(said[0] === 'sluice: The fog came up out of this bowl the week the basin went dry. I was here. I watched it come.', `Sluice's first line, word for word (${said[0]})`);
+      t.expect(said[1] === "sluice: Where's it going now? Out to sea, do you think? ...Fog doesn't like green ground. I've noticed that.", `and the second (${said[1]})`);
+      const after = await fog(t);
+      t.expect(after.thick === 0, `the fog is gone from the basin once it's over (${after.thick})`);
+      await t.settle(800);
+      await t.shot('story-ring2-7-the-basin-clear');
+    },
+
+    'light on the roofs: step 4 handed in, the first Keeper Bloombot woke walks up, Bloombot hops off and glides, and the hint after': async (t) => {
+      await clean(t);
+      await ringTwo(t);
+      await t.run(() => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        const sv = s.state.salvage;
+        sv.tier = 3;
+        if (!sv.abilities.includes('climb')) sv.abilities.push('climb');
+        g.story.memory.markPlayed('garden-climbs');
+        g.story.memory.dequeue('garden-climbs');
+        // six landmarks awake (step 4's condition): ring 1, then Cistern Basin and Clock Plaza
+        for (const r of ['mastRow', 'oldMarket', 'saltwind', 'elderGrove', 'cistern', 'clockPlaza']) {
+          if (s.areas.fog(r) === 'hidden') s.areas.reveal(r);
+          s.areas.clear(r, true);
+        }
+        for (const id of ['pylon', 'tally', 'tide', 'moss']) sv.keepers[id] = { step: 'settled' };
+        for (const id of ['meet-moss', 'meet-tally', 'meet-pylon', 'meet-tide']) g.story.memory.markPlayed(id);
+        for (const [m, n] of Object.entries(s.fountain.next().delivery)) s.inventory.add(m, n);
+        g.bot.teleport('g', 9.5, 9.5);
+        g.bot.faceToward(8, 8);
+      });
+      await t.settle(800);
+      await t.run(() => window.solarbloom.sim.fountain.giveAll());
+      await t.settle(300);
+      if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 4) await t.page.keyboard.press('KeyE');
+      await t.page.waitForFunction(() => window.solarbloom.sim.fountain.tier >= 4, null, { timeout: 15_000 }).catch(() => {});
+      t.expect((await t.run(() => window.solarbloom.sim.fountain.tier)) >= 4, 'step 4 should be reached (light on the roofs)');
+      const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'light-on-roofs') ?? null);
+      t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
+      const v = await playing(t, 'light-on-roofs', 60_000);
+      const k = await t.run(() => window.solarbloom.sim.keepers.pose('moss'));
+      t.log(`Moss at the fountain: ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
+      t.expect(Math.hypot(k.x - 8, k.z - 8) < 4, `Moss stands by the fountain (${k.x.toFixed(1)}, ${k.z.toFixed(1)})`);
+      // the glide: Bloombot drifts a little way, arms out, and lands
+      const glide = await t.run(async () => {
+        const g = window.solarbloom;
+        const p0 = { x: g.bot.pose.x, z: g.bot.pose.z };
+        const y0 = g.bot.world()[1];
+        let top = y0;
+        for (let i = 0; i < 30; i++) {
+          await new Promise((r) => setTimeout(r, 60));
+          top = Math.max(top, g.bot.world()[1]);
+        }
+        return { y0, top, moved: Math.hypot(g.bot.pose.x - p0.x, g.bot.pose.z - p0.z) };
+      });
+      t.log(`the glide: ${JSON.stringify(glide)}`);
+      t.expect(v.kind === 'act' && glide.top - glide.y0 > 0.2, `Bloombot lifts into a glide (${JSON.stringify(glide)})`);
+      await t.shot('story-ring2-8-bloombot-glides');
+      const said = await readThrough(t, { shots: { 1: 'story-ring2-9-moss-like-a-seed' } });
+      t.log(`said: ${said.join(' | ')}`);
+      t.expect(said.length === 1 && /^moss: You came down like a seed!/.test(said[0]), `Moss's line, and only Moss's (${said.join(' | ')})`);
+      await t.settle(800);
+      const ts = await toasts(t);
+      t.expect(ts.some((x) => /Bloombot can glide now/.test(x) && /Observatory Hill/.test(x)), `the hint once, after the scene (${ts.join(' / ')})`);
+      await t.shot('story-ring2-10-glide-hint');
+    },
+
+    'the journal plays each of them again, in story order, and nothing about them changes': async (t) => {
+      const ids = ['fog-dry-basin', 'fog-basin-fills', 'light-on-roofs'];
+      await clean(t);
+      const listed = await t.run(() => {
+        window.solarbloom.hud.backpack.open('journal');
+        return [...document.querySelectorAll('[data-moment]')].map((e) => e.dataset.moment);
+      });
+      const order = ids.map((id) => listed.indexOf(id));
+      t.expect(order.every((i) => i >= 0) && order.every((i, n) => n === 0 || i > order[n - 1]), `the journal lists them in story order (${listed.join(', ')})`);
+      const before = await t.run(() => JSON.stringify(window.solarbloom.sim.storyLog.snapshot()));
+      for (const id of ids) {
+        const v = await watchAgain(t, id, id === 'fog-basin-fills' ? 'story-ring2-11-watch-again-basin' : undefined);
+        t.expect(v.scene === id, `${id} plays again`);
+      }
+      const after = await t.run(() => JSON.stringify(window.solarbloom.sim.storyLog.snapshot()));
+      t.expect(before === after, 'watching again changes nothing the story remembers');
+      t.expect((await fog(t)).thick === 0, 'and the basin is clear again after its replay');
+    },
+  },
+};
