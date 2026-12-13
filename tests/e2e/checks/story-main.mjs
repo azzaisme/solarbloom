@@ -7,7 +7,7 @@
 //
 // Scenes are judged headless: the hidden browser pane runs at about 1 fps.
 
-import { clean, playing, readThrough, toasts, view, watchAgain } from '../lib/storyMain.mjs';
+import { clean, playing, readThrough, seeToast, toasts, view, watchAgain } from '../lib/storyMain.mjs';
 
 export default {
   topic: 'story-main',
@@ -87,8 +87,7 @@ export default {
       if (bird.at) t.expect(Math.hypot(bird.at.dx, bird.at.dz) < 0.4 && bird.at.dy > 0.5, `the sparrow should sit on top of Bloombot's head (${JSON.stringify(bird.at)})`);
       await t.shot('story-main-4-sparrow-on-its-head');
       await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 20_000 }).catch(() => {});
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /maker's pages are scattered.*journal/);
       t.expect(ts.some((x) => /maker's pages are scattered/.test(x) && /journal/.test(x)), `afterwards, once: the toast about his pages and the journal (${ts.join(' / ')})`);
       await t.shot('story-main-5-pages-toast');
       // read again from its post: the Journal opens at it, no scene
@@ -162,8 +161,7 @@ export default {
       t.expect(/^You did it, little one, the fountain's running!/.test(tag.text) && /give it a pulse, and it'll tell you what it needs to wake up\.$/.test(tag.text), `V31 word for word (${tag.text.slice(0, 80)})`);
       await t.shot('story-main-8-his-tag');
       await readThrough(t);
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /Water returns!.*prune a way through/);
       t.expect(ts.some((x) => /Water returns!/.test(x) && /prune a way through/.test(x)), `then, and only then, the hedge: "Water returns!" (${ts.join(' / ')})`);
       await t.shot('story-main-9-then-the-hedge');
     },
@@ -234,8 +232,7 @@ export default {
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said[0] === "tally: Your feet are off the ground. That's new." && /^tally: Past the canal, the water channel south-east of the park/.test(said[1] ?? ''), `Tally's two lines, and only Tally's (${said.join(' | ')})`);
       t.expect(said.length === 2, `no other Keeper's lines (${said.length})`);
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /hover over deep water now.*Cistern Basin/);
       t.expect(ts.some((x) => /hover over deep water now/.test(x) && /Cistern Basin/.test(x)), `the hint once, after the scene (${ts.join(' / ')})`);
       // and Tally walks back out through the hedge and home
       await t.page.waitForFunction(() => !window.solarbloom.sim.keepers.visiting('tally'), null, { timeout: 60_000 }).catch(() => {});

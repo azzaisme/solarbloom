@@ -66,6 +66,20 @@ export async function readThrough(t, { shots = {}, max = 40 } = {}) {
 /** The toasts on screen now (their words). */
 export const toasts = (t) => t.run(() => [...document.querySelectorAll('#toasts > *')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.textContent.trim()));
 
+/**
+ * Waits for a toast whose words match `re` to come up on screen (toasts take turns: the game's own news can be ahead
+ * of it in the line); returns every toast seen meanwhile.
+ */
+export async function seeToast(t, re, timeout = 40_000) {
+  const seen = new Set();
+  for (let waited = 0; waited < timeout; waited += 500) {
+    for (const x of await toasts(t)) seen.add(x);
+    if ([...seen].some((x) => re.test(x))) break;
+    await t.settle(500);
+  }
+  return [...seen];
+}
+
 /** Clears the toasts and anything left from another check. */
 export async function clean(t) {
   await t.run(() => {
