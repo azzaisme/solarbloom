@@ -240,8 +240,11 @@ async function playThrough(t, press, pick, label) {
     if (!n.playing) break;
     seen.world = await world(t);
     if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
-    if (n.kind === 'reply') await pick(n);
-    else await press();
+    if (n.kind === 'reply') {
+      // read the replies first: a press as they appear picks nothing (#977's reply guard)
+      await t.settle(600);
+      await pick(n);
+    } else await press();
     await t.settle(250);
   }
   t.expect(!(await now(t)).playing, `${label}: the scene should end after its last line`);

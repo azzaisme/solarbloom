@@ -67,6 +67,20 @@ describe('#977: scenes play once and are remembered', () => {
     for (const k of KEEPERS) for (const id of keeperAll(k.id)) expect(all).toContain(id);
     for (const s of STORY_SCENES) expect(s.title.trim().length).toBeGreaterThan(3);
   });
+
+  it("each moment's card says where and when it happened in plain words: no rings or tiers, one line each", () => {
+    const wheres = STORY_SCENES.map((s) => s.where);
+    expect(new Set(wheres).size).toBe(wheres.length);
+    for (const s of STORY_SCENES) {
+      // the card shows the title and the where line; "the ring of stumps" is a place in Elder Grove, not a stage of the game
+      const card = `${s.title} ${s.where}`.replace(/\bring of stumps\b/gi, 'stumps');
+      expect(card, s.id).not.toMatch(/\b(rings?|tiers?|levels?|stages?)\b/i);
+      expect(s.where, s.id).toMatch(/^[A-Z].{20,140}\.$/);
+      expect(s.where, s.id).not.toMatch(/[—–;]/);
+      // a Keeper's moments name their home ground, so a new player knows where to look
+      if (s.keeper) expect(s.where, s.id).toMatch(/^(On|In|At|Up on) /);
+    }
+  });
 });
 
 describe('#977: replies are saved and change later lines, never the economy', () => {

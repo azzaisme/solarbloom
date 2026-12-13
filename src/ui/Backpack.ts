@@ -470,7 +470,7 @@ export class Backpack {
       ? `<div class="bp-pages bp-moments" role="listbox" aria-labelledby="bpMomentsH">` +
         moments
           .map((m) => {
-            const label = esc(m.title + ', from ' + m.part);
+            const label = esc(m.title);
             const on = this.journalOn === 'moment' && m.id === this.selMoment;
             return `<button class="bp-page bp-moment" role="option" id="bpmoment-${m.id}" data-moment="${m.id}" aria-selected="${on}" aria-label="${label}"><span class="bp-pn">${icon('star', 's')}</span>${esc(m.title)}</button>`;
           })
@@ -495,7 +495,7 @@ export class Backpack {
     const m = momentRows(this.host.sim).find((x) => x.id === this.selMoment);
     if (!m) return '';
     const watch = this.host.replayScene ? `<button class="pn-btn primary bp-watch" id="bp-watch" data-watch="${m.id}">${icon('star', 's')}Watch again</button>` : '';
-    return `<h3><span class="pn-badge">${icon('star')}</span>${esc(m.title)}</h3><p class="bp-prose">From ${esc(m.part)}.</p>${watch}`;
+    return `<h3><span class="pn-badge">${icon('star')}</span>${esc(m.title)}</h3><p class="bp-prose">${esc(m.where)}</p>${watch}`;
   }
 
   // ───────── Collection ─────────

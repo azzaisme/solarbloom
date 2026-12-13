@@ -9,7 +9,6 @@ import { MACHINES } from '../data/machines';
 import { MATERIALS, visibleMaterials } from '../data/salvage';
 import { GROUND_STYLES, GROUND_TYPE_NAME } from '../data/ground';
 import { itemDef } from '../data/items';
-import { STORY_PARTS } from '../data/storyScenes';
 
 export { visibleMaterials };
 import type { Sim } from '../gameplay/Sim';
@@ -183,8 +182,8 @@ export interface MomentRow {
   /** the scene's id (data/storyScenes) */
   id: string;
   title: string;
-  /** the part of the story it is from ("Ring 1") */
-  part: string;
+  /** where and when it happened, in plain words ("On Mast Row, the day you woke Pylon up.") */
+  where: string;
 }
 
 /**
@@ -192,7 +191,7 @@ export interface MomentRow {
  * the journal. Moments not reached yet aren't listed, so nothing ahead is given away.
  */
 export function momentRows(sim: Sim): MomentRow[] {
-  return sim.storyLog.replayable().map((s) => ({ id: s.id, title: s.title, part: STORY_PARTS.find((p) => p.id === s.part)!.title }));
+  return sim.storyLog.replayable().map((s) => ({ id: s.id, title: s.title, where: s.where }));
 }
 
 export interface BlueprintRow {

@@ -106,6 +106,7 @@ describe('#976 the scene runner', () => {
     expect(line(t.runner)).toBe('(bloombot)'); // Bloombot's beat: no words
     t.runner.update(5); // an act moves on by itself once it has played
     expect(line(t.runner)).toBe('?Ask why|Pat');
+    t.runner.update(SCENE_TIMING.replyGuard); // the replies have been up a moment
     t.runner.advance(); // A / Interact picks the one in focus
     expect(t.acted.at(-1)?.act.chirp).toBe('question'); // Bloombot acts the pick out
     t.runner.advance(); // past the act
@@ -193,6 +194,53 @@ describe('#976 the scene runner', () => {
     expect(t.memory.reply('meet-test', 'why')).toBe('pat');
     t.runner.advance();
     expect(line(t.runner)).toBe('Thanks!');
+  });
+
+  it('#977: a quick press as the replies appear picks nothing; a press once they have been up a moment picks the one in focus', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance(); // past the first line
+    t.runner.advance(); // past Bloombot's shrug: the replies appear now
+    expect(line(t.runner)).toBe('?Ask why|Pat');
+    // a tap meant for the line before lands as the replies appear: nothing is picked or saved
+    expect(t.runner.advance()).toBe(true);
+    expect(t.runner.chooseByKey(1)).toBe(true);
+    t.runner.update(SCENE_TIMING.replyGuard - 0.05);
+    expect(t.runner.advance()).toBe(true);
+    expect(line(t.runner)).toBe('?Ask why|Pat');
+    expect(t.memory.reply('meet-test', 'why')).toBeUndefined();
+    // the arrows still move the focus meanwhile
+    expect(t.runner.focus(1)).toBe(true);
+    // once they have been up the guard's length, the press picks the one in focus
+    t.runner.update(0.05);
+    t.runner.advance();
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+    expect(t.acted.at(-1)?.act.gestures?.[0]?.name).toBe('pat');
+  });
+
+  it('#977: a click on a reply picks it at once, guard or not; a number key waits out the guard like any press', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance();
+    expect(t.runner.choose(1)).toBe(true); // the mouse on a reply the player can see
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+    const u = rig();
+    u.runner.queue('meet-test');
+    u.runner.update(0);
+    settle(u.runner);
+    u.runner.advance();
+    u.runner.advance();
+    u.runner.chooseByKey(0);
+    expect(u.memory.reply('meet-test', 'why')).toBeUndefined();
+    u.runner.update(SCENE_TIMING.replyGuard);
+    expect(u.runner.chooseByKey(0)).toBe(true);
+    expect(u.memory.reply('meet-test', 'why')).toBe('ask');
+    expect(u.runner.chooseByKey(0)).toBe(false); // the reply is over: no reply to pick
   });
 
   it("a later scene plays the reply's later line, or nothing when no reply was picked", () => {

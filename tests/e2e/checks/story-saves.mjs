@@ -38,6 +38,7 @@ async function playThrough(t, pick, label) {
     if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
     if (n.kind === 'reply' && n.replies) {
       choices++;
+      await t.settle(600); // read the replies first: a press as they appear picks nothing
       for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');
       await t.page.keyboard.press('Enter');
     } else await t.page.keyboard.press('KeyE');
@@ -111,6 +112,50 @@ export default {
       await t.shot('story-saves-1-friend-remembers');
     },
 
+    'a quick tap as the replies appear picks nothing; a click on a reply then picks it and saves it': async (t) => {
+      await t.run((near) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        g.oc?.bubble.hush();
+        g.story.memory.restore(undefined);
+        s.state.salvage.keepers.pylon = { step: 'asleep', pulsed: true };
+        s.inventory.add('scrap', 10);
+        g.bot.teleport('g', near.x, near.z);
+        g.bot.faceToward(10.5, -3.5);
+      }, NEAR_PYLON);
+      await t.settle(600);
+      await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
+      await t.settle(400);
+      // tapping through the lines; the moment the replies come up, one more tap (the second of a double tap)
+      const up = t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'reply', null, { timeout: 30_000, polling: 'raf' }).then(() => true, () => false);
+      let shown = false;
+      up.then((v) => (shown = v));
+      for (let i = 0; i < 60 && !shown; i++) {
+        await t.page.keyboard.press('Space');
+        await Promise.race([up, t.settle(300)]);
+      }
+      t.expect(await up, 'the replies should come up');
+      await t.page.keyboard.press('Space');
+      const tapped = await t.run(() => {
+        const g = window.solarbloom;
+        return { kind: g.story.runner.view.kind, age: g.story.runner.now?.t ?? -1, reply: g.sim.storyLog.reply('meet-pylon', 'why') ?? null };
+      });
+      t.expect(tapped.age >= 0 && tapped.age < 0.5, `the tap should land as the replies appear (${tapped.age.toFixed(2)} s in)`);
+      t.expect(tapped.kind === 'reply' && tapped.reply === null, `a tap as the replies appear should leave them up and save nothing (${JSON.stringify(tapped)})`);
+      const box = await t.run(() => document.querySelectorAll('#scene:not([hidden]) .sc-reply').length);
+      t.expect(box === 3, `the three replies should still be on screen (${box})`);
+      await t.shot('story-saves-1b-replies-after-quick-tap');
+      // the player reads them and clicks "Listen to the street": that pick is saved at once
+      await t.page.click('#scene .sc-reply[data-i="2"]');
+      await t.settle(200);
+      const picked = await t.run(() => window.solarbloom.sim.storyLog.reply('meet-pylon', 'why'));
+      t.expect(picked === 'listen', `the clicked reply should be saved (${picked})`);
+      const rest = await playThrough(t, 0, 'after the click');
+      t.expect(rest.choices === 0 && rest.seen.some((l) => /never used to be this quiet/.test(l)), 'Pylon should answer the click, with no second set of replies');
+      t.expect(await t.run(() => window.solarbloom.sim.storyLog.hasPlayed('meet-pylon')), 'and the meeting counts as played');
+    },
+
     'Watch again from the journal, across the island: the saved reply plays by itself and nothing changes': async (t) => {
       await t.run(() => {
         const g = window.solarbloom;
@@ -123,7 +168,7 @@ export default {
       await t.page.click('#bpmoment-meet-pylon');
       await t.settle(300);
       const detail = await t.run(() => document.querySelector('#bpDetail')?.textContent ?? '');
-      t.expect(/Meeting Pylon/.test(detail) && /Watch again/.test(detail), `the moment should show with Watch again (${detail})`);
+      t.expect(/Meeting Pylon/.test(detail) && /On Mast Row, the day you woke Pylon up\./.test(detail) && /Watch again/.test(detail), `the moment should say where it happened and show Watch again (${detail})`);
       await t.shot('story-saves-2-journal-moment');
       await t.page.click('#bp-watch');
       await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
