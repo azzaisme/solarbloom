@@ -131,7 +131,8 @@ export class OldCityController {
     });
     host.sim.bus.on('seeds.found', (e) => {
       const c = CROPS[e.crop as CropId];
-      if (c) host.hud.toast(`${c.icon} ${c.name} seeds<small>Plant them in a planter or in farm soil.</small>`, '', 5);
+      // before the fountain first wakes, the goal is the fountain: the seeds go quietly into the backpack
+      if (c && host.sim.fountain.tier > 0) host.hud.toast(`${c.icon} ${c.name} seeds<small>Plant them in a planter or in farm soil.</small>`, '', 5);
     });
     // E23.6.2: a crossbreed found at a harvest
     host.sim.bus.on('cross.found', (e) => {

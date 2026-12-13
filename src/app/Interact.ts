@@ -13,6 +13,13 @@
 export const PRIORITY = ['cat', 'keeper', 'salvage', 'cache', 'gate', 'door', 'storage', 'bench', 'landmark', 'machine', 'decoration', 'plot'] as const;
 export type TargetKind = (typeof PRIORITY)[number];
 
+/**
+ * #989: the old drone asleep on its lamp is a robot to wake, so it ranks with the Keepers. Its prompt reaches all round
+ * the lamp, as the fountain's does round the basin; where the two reaches meet (between the lamp and the basin, where
+ * Show me where leads) Interact wakes the drone the goal card points to. The fountain opens from everywhere else round it.
+ */
+export const SLEEPING_DRONE_KIND: TargetKind = 'keeper';
+
 /** How long a hold takes, in seconds, for the actions that are holds (decision 4). */
 export const HOLD_SECONDS = { salvage: 0.6, prune: 2 } as const;
 
@@ -58,6 +65,16 @@ export function pickTarget<T extends Candidate>(cands: readonly T[], reach = Inf
     }
   }
   return best;
+}
+
+/**
+ * While the fountain can take something Bloombot carries, it beats the salvage piles inside its reach. A pile beside
+ * the basin used to win the prompt (salvage ranks above landmarks), so a player standing at the rim with everything
+ * it wanted could never hand it over. Once nothing is left to give, the piles answer to Interact again.
+ */
+export function fountainFirst<T extends Candidate>(cands: T[], canGive: boolean): T[] {
+  if (!canGive || !cands.some((c) => c.id.startsWith('fountain:'))) return cands;
+  return cands.filter((c) => !(c.kind === 'salvage' && c.id.startsWith('pile:')));
 }
 
 /** The prompt's words for a target: "Talk to Pylon", "Wake the fountain", "Salvage". */

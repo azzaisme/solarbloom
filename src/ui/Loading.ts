@@ -62,7 +62,29 @@ export function loadFraction(s: LoadSteps): number {
 
 /** The step under way, in words. */
 export function loadLine(s: LoadSteps): string {
-  return (LINES.find(([k]) => s[k] < 1) ?? LINES[LINES.length - 1])[1];
+  return LINES[loadStepIndex(s)][1];
+}
+
+/** Which of the steps is under way (the first not yet done; the last once all are). */
+function loadStepIndex(s: LoadSteps): number {
+  const i = LINES.findIndex(([k]) => s[k] < 1);
+  return i < 0 ? LINES.length - 1 : i;
+}
+
+/**
+ * What the bar shows: it only ever moves forward. A step can slip back while loading (the ground round bloombot
+ * wakes in rings, and a new ring adds chunks still to build), and the bar used to follow it down, from 73% to 66%
+ * on a cold start. The fill and the line keep the furthest point reached.
+ */
+export class LoadProgress {
+  private best = 0;
+  private step = 0;
+
+  update(s: LoadSteps): { pct: number; line: string } {
+    this.best = Math.max(this.best, loadFraction(s));
+    this.step = Math.max(this.step, loadStepIndex(s));
+    return { pct: Math.round(this.best * 100), line: LINES[this.step][1] };
+  }
 }
 
 /** Bloombot's frames, rendered from the real model (tools/bot-sprite/make.mjs): one walk cycle, and a turn to face us. */
@@ -99,6 +121,7 @@ export class Loading {
   private bar: HTMLElement;
   private line: HTMLElement;
   private shownAt = 0;
+  private meter = new LoadProgress();
 
   constructor(reducedMotion = false, tip = TIPS[Math.floor(Math.random() * TIPS.length)]) {
     this.el = document.getElementById('loading') ?? document.createElement('div');
@@ -129,10 +152,9 @@ export class Loading {
   }
 
   progress(s: LoadSteps) {
-    const pct = Math.round(loadFraction(s) * 100);
+    const { pct, line: l } = this.meter.update(s);
     (this.bar.firstElementChild as HTMLElement).style.width = `${pct}%`;
     this.bar.setAttribute('aria-valuenow', String(pct));
-    const l = loadLine(s);
     if (this.line.textContent !== l) this.line.textContent = l;
   }
 

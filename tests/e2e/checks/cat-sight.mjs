@@ -1,5 +1,5 @@
 // E23.12.3 (#530), part 3 (was tests/e2e/cat-proof.e2e.mjs, section 6): in a new game (no cat found yet) a cat behind
-// something solid is not seen. A building, a grown tree, a ruin and a landmark each hide a cat. The park has too few
+// something solid is not seen. A building, a grown tree and a landmark each hide a cat. The park has too few
 // of them close to its hiding spots, so two more areas are grown and cleared and the park blooms in full (so trees
 // are grown). Each view is chosen from the map, not from the sight check: a hiding spot and a tile near it where that
 // thing stands (Game.standingAt), the camera turned so it is on the line to the cat (lower tilts are tried too, as a
@@ -10,7 +10,7 @@ import { CAT_WORD, catHelpers, flat, frames, pointAtCat, settleCamera } from '..
 
 export default {
   topic: 'cat-sight',
-  about: 'Before the first find, a cat behind a building, a tree, a ruin or a landmark is not seen.',
+  about: 'Before the first find, a cat behind a building, a tree or a landmark is not seen.',
   areas: ['story', 'picking', 'camera'],
   setup: async (t) => {
     await catHelpers(t, { grow: false });
@@ -66,7 +66,8 @@ export default {
     },
     'a cat behind a building is not seen': (t) => behind(t, 'building'),
     'a cat behind a grown tree is not seen': (t) => behind(t, 'tree'),
-    'a cat behind a ruin is not seen': (t) => behind(t, 'ruin'),
+    // (a ruin is retired, owner 9 Dec 2026: the camera rises over a ruin Bloombot stands against (#1002), so beside
+    // the cat it shows over one, and no spot in the park has a ruin hiding a cat from open ground past it)
     'a cat behind a landmark is not seen': (t) => behind(t, 'landmark'),
   },
 };

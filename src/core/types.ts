@@ -163,6 +163,11 @@ export interface LayerData {
   digSkip?: string[];
   /** #925: the check above has run for this save (once, on the first load after the dig spots came; never again) */
   digChecked?: boolean;
+  /**
+   * Dig spots still to come (owner, 9 Dec 2026): none stand while the fountain sleeps, so the first minutes show only
+   * what the card asks for. Once it wakes each one stands as soon as its cell is free (`SalvageSystem.standDigSpots`).
+   */
+  digLater?: string[];
   /** City 12.1: a generated rooftop uses this template's layout and look ('seed', 'reservoir' or 'canopy'). */
   template?: string;
   /** City 12.1: the city area whose rooftop cluster this is (such roofs are not part of the rooftop campaign). */

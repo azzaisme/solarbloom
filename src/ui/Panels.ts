@@ -166,6 +166,14 @@ export class Panels extends HudPart {
       const [l, t, rt, b] = [toHud(r.left), toHud(r.top), toHud(r.right), toHud(r.bottom)];
       if (px < rt && px + w > l && py < b && py + h > t) py = Math.max(8, t - h - 8);
     }
+    // and never over the goal card or the charge meter at the top: below them instead
+    for (const sel of ['#obj', '#chargeRow']) {
+      const e = this.root.querySelector<HTMLElement>(sel);
+      const r = e && !e.hidden && e.getClientRects().length ? e.getBoundingClientRect() : undefined;
+      if (!r || !r.width || !r.height) continue;
+      const [l, t, rt, b] = [toHud(r.left), toHud(r.top), toHud(r.right), toHud(r.bottom)];
+      if (px < rt && px + w > l && py < b && py + h > t) py = b + 8;
+    }
     tip.style.transform = `translate(${px}px, ${py}px)`;
     tip.style.left = '0';
     tip.style.top = '0';

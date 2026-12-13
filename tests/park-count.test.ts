@@ -29,7 +29,7 @@ const key = (a: 'pulse' | 'interact') => (a === 'pulse' ? 'E' : 'Q');
 
 describe('#959: one park count for the card, the guide and the map', () => {
   it('the fountain goal lives in tuning and the fountain asks for exactly that', () => {
-    expect(TUNING.park.fountainTiles).toBe(60);
+    expect(TUNING.park.fountainTiles).toBe(30);
     expect(TIERS[0].needs.parkTiles).toBe(TUNING.park.fountainTiles);
     expect(TUNING.park.fountainTiles).toBeLessThan(TUNING.park.restoredTiles);
   });

@@ -17,7 +17,13 @@ import { materialIcon } from '../src/ui/MaterialIcons';
 
 SaveService.clock = () => 0;
 const saver = new SaveService(undefined);
-const fresh = () => new Sim(createInitialState(7));
+/** A new game whose fountain is awake (dig spots stand only once it wakes). */
+const fresh = () => {
+  const state = createInitialState(7);
+  state.salvage!.tier = 1;
+  return new Sim(state);
+};
+const asleep = () => new Sim(createInitialState(7));
 const spot = (id: string) => DIG_SPOTS.find((p) => p.id === id)!;
 
 describe('#925: Stone and Sand', () => {
@@ -219,10 +225,92 @@ describe('#925: dig spots and what is already on the map', () => {
     expect([...(again.state.layers.find((l) => l.kind === 'ground')!.digSkip ?? [])].sort()).toEqual(DIG_SPOTS.map((p) => p.id).sort());
   });
 
-  it('a new game has every dig spot', () => {
+  it('a game whose fountain is awake has every dig spot', () => {
     const sim = fresh();
     expect(sim.state.layers.find((l) => l.kind === 'ground')!.digSkip).toBeUndefined();
     expect(sim.salvage.digSpots().map((p) => p.id)).toEqual(DIG_SPOTS.map((p) => p.id));
     for (const p of DIG_SPOTS) expect(sim.grid.get(GROUND, p.x, p.z)!.prop, p.id).toBe(`pile:${p.id}`);
+  });
+});
+
+describe('dig spots wait for the fountain (owner, 9 Dec 2026)', () => {
+  const wake = (sim: Sim) => {
+    sim.state.salvage!.tier = 1;
+    sim.state.time += SALVAGE.refillCheckSeconds;
+    sim.salvage.tick(SALVAGE.refillCheckSeconds);
+  };
+
+  it('a new game shows none: no mound, no blocked cell, nothing to dig, nothing on the map', () => {
+    const sim = asleep();
+    const g = sim.state.layers.find((l) => l.kind === 'ground')!;
+    expect([...(g.digLater ?? [])].sort()).toEqual(DIG_SPOTS.map((p) => p.id).sort());
+    expect(sim.salvage.digSpots()).toEqual([]);
+    for (const p of DIG_SPOTS) {
+      const t = sim.grid.get(GROUND, p.x, p.z)!;
+      expect(t.prop ?? '', p.id).not.toBe(`pile:${p.id}`);
+      expect(t.feature, p.id).not.toBe('obstacle');
+      expect(sim.salvage.pileAt(p.x, p.z), p.id).toBeUndefined();
+      expect(sim.salvage.problem(p.id), p.id).toBe('Nothing to salvage here');
+    }
+    // the Sand mound that sat beside the first Scrap piles is plain beach
+    const sand3 = spot('dg-sand3');
+    expect(sim.grid.get(GROUND, sand3.x, sand3.z)!.blocked).toBe(false);
+  });
+
+  it('they stand once the fountain wakes, and stay after a save and load', () => {
+    const sim = asleep();
+    for (const p of DIG_SPOTS) sim.grid.get(GROUND, p.x, p.z); // their cells are already made
+    const stood: string[] = [];
+    sim.bus.on('pile.refilled', (e) => stood.push(e.pileId));
+    wake(sim);
+    expect(sim.state.layers.find((l) => l.kind === 'ground')!.digLater).toBeUndefined();
+    expect(sim.salvage.digSpots().map((p) => p.id)).toEqual(DIG_SPOTS.map((p) => p.id));
+    expect(stood.sort()).toEqual(DIG_SPOTS.map((p) => p.id).sort());
+    for (const p of DIG_SPOTS) {
+      const t = sim.grid.get(GROUND, p.x, p.z)!;
+      expect(t.prop, p.id).toBe(`pile:${p.id}`);
+      expect(t.blocked, p.id).toBe(true);
+    }
+    expect(sim.salvage.salvage('dg-sand1')).toBe(DIG.perTake);
+    const back = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+    expect(back.salvage.digSpots().map((p) => p.id)).toEqual(DIG_SPOTS.map((p) => p.id));
+    expect(back.salvage.left('dg-sand1')).toBe(DIG.units - DIG.perTake);
+    for (const p of DIG_SPOTS) expect(back.grid.get(GROUND, p.x, p.z)!.prop, p.id).toBe(`pile:${p.id}`);
+  });
+
+  it('a save made while the fountain slept and loaded after it woke has them all', () => {
+    const sim = asleep();
+    sim.state.salvage!.tier = 1;
+    const back = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+    // still held from the save; the first check stands them
+    back.state.time += SALVAGE.refillCheckSeconds;
+    back.salvage.tick(SALVAGE.refillCheckSeconds);
+    for (const p of DIG_SPOTS) expect(back.grid.get(GROUND, p.x, p.z)!.prop, p.id).toBe(`pile:${p.id}`);
+  });
+
+  it('one waits while Bloombot stands on its cell, then stands', () => {
+    const sim = asleep();
+    const p = spot('dg-sand1');
+    sim.bot = { roofId: GROUND, x: p.x + 0.5, z: p.z + 0.5 } as Sim['bot'];
+    wake(sim);
+    expect(sim.salvage.pileAt(p.x, p.z)).toBeUndefined();
+    expect(sim.grid.get(GROUND, p.x, p.z)!.blocked).toBe(false);
+    expect(sim.state.layers.find((l) => l.kind === 'ground')!.digLater).toEqual([p.id]);
+    sim.bot = { roofId: GROUND, x: p.x + 2.5, z: p.z + 0.5 } as Sim['bot'];
+    wake(sim);
+    expect(sim.salvage.pileAt(p.x, p.z)?.id).toBe(p.id);
+  });
+
+  it('one whose cell the player built on before it woke is left out, and what they made stays', () => {
+    const state = createInitialState(7);
+    const p = spot('dg-sand2');
+    state.laid = { [DEFAULT_STYLE.paving]: [`${p.x},${p.z}`] };
+    const sim = new Sim(state);
+    wake(sim);
+    const g = sim.state.layers.find((l) => l.kind === 'ground')!;
+    expect(g.digSkip).toEqual([p.id]);
+    expect(sim.salvage.pileAt(p.x, p.z)).toBeUndefined();
+    expect(sim.grid.get(GROUND, p.x, p.z)!.prop ?? '').not.toBe(`pile:${p.id}`);
+    expect(sim.salvage.digSpots().map((q) => q.id)).toEqual(DIG_SPOTS.filter((q) => q.id !== p.id).map((q) => q.id));
   });
 });

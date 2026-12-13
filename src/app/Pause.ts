@@ -100,3 +100,13 @@ export function runSimFrame(sim: SimTicker, clock: SimClock, dt: number, o: { pa
   if (clock.acc > o.step) clock.acc = o.step;
   return n;
 }
+
+/**
+ * Sim time for drawing: the last tick's time plus what has built up towards the next one. The sim ticks every
+ * `step` (0.1 s), so anything placed from `sim.time` alone moves ten times a second however fast the screen draws
+ * (the animals coming to sit with bloombot stepped along their path). This moves on every frame, never runs past the
+ * next tick, and stands still while paused (nothing builds up then).
+ */
+export function drawTime(simTime: number, clock: SimClock, step: number): number {
+  return simTime + Math.min(Math.max(clock.acc, 0), step);
+}

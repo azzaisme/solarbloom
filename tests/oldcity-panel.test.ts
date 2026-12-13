@@ -31,6 +31,9 @@ describe('First power in the park', () => {
       const tile = sim.grid.get(GROUND, x, z)!;
       expect(sim.restoration.complete(tile, 'pulse')).toBeGreaterThan(0);
     }
+    // with charge to spare the card keeps to the fountain; running low, it suggests the panel
+    expect(earlyPowerHint(sim)).toBeUndefined();
+    sim.state.charge = { ...sim.state.charge, value: sim.charge.max * 0.3 };
     expect(earlyPowerHint(sim)).toContain('{buildMenu}');
     expect(objectiveSentence(sim, undefined).next).toContain('Solar Panel');
     const solar = sim.build.place('solar', GROUND, 11, 10)!;
