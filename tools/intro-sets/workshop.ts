@@ -370,7 +370,8 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   const plaster = mat({ color: '#e2cfae', map: mottle(app, '#e8d8bb', ['#d4bc97aa', '#f3e6cc99', '#c9ad86aa', '#bfa27c66'], 3), tiling: [2, 2], normalMap: noiseNormal(app, 256, 4, 300, 4, 22), bumpiness: 0.6, gloss: 0.12 });
   const floorWood = mat({ color: '#ffffff', map: planks(app, 9, ['#7a4d2e', '#6e4428', '#835636', '#704a2d', '#62402a']), tiling: [2.2, 2.2], gloss: 0.38 });
   const darkWood = mat({ color: '#5a3a24', map: mottle(app, '#6a4429', ['#5a361faa', '#7a5234aa', '#4c2e1a88'], 8, 256, 120), gloss: 0.3 });
-  const frameWood = mat({ color: '#7a5233', map: mottle(app, '#7a5233', ['#6a4429aa', '#8a6040aa'], 12, 256, 120), gloss: 0.3 });
+  // faded sage green, as the workshop's window frame looks from outside (#982 builds the outside on the mainland shore)
+  const frameWood = mat({ color: '#8a9a7e', map: mottle(app, '#8a9a7e', ['#7a8a6eaa', '#9aaa8caa', '#6e7a64aa'], 12, 256, 120), gloss: 0.3 });
   const chairWood = mat({ color: '#8a5a36', map: mottle(app, '#8a5a36', ['#7a4c2caa', '#9a6a44aa', '#6a3e22aa'], 13, 256, 160), gloss: 0.42 });
   const rock = mat({ color: '#2a2a30', map: mottle(app, '#3a3634', ['#2a2624aa', '#4a4440aa'], 21), gloss: 0.15 });
   const seaNormal = noiseNormal(app, 512, 17, 900, 3, 14, 3);
