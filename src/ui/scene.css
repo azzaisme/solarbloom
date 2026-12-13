@@ -18,6 +18,10 @@
   color: var(--ink); font: 700 20px/1.42 var(--font-ui); transition: opacity .25s;
 }
 #scene .sc-box.empty { opacity: 0; pointer-events: none; }
+/* #982: Bloombot acting with nothing said yet, or a shot of a place: no card and no words, only Skip where it always is */
+#scene .sc-box.bare { background: transparent; box-shadow: none; pointer-events: none; }
+#scene .sc-box.bare .sc-name, #scene .sc-box.bare .sc-text, #scene .sc-box.bare .sc-pic { visibility: hidden; }
+#scene .sc-box.bare .sc-skip { pointer-events: auto; }
 #scene .sc-name { font: 900 18px var(--font-ui); color: var(--leaf-ink, #2c6e2a); letter-spacing: .01em; }
 #scene .sc-name i { font-weight: 700; font-style: italic; color: var(--ink-2); }
 #scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; }

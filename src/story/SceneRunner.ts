@@ -156,7 +156,8 @@ export type SceneView =
   /** `title`: the heading on the maker's page (his lines show as his page, never with a name) */
   | { kind: 'line'; speaker: Speaker; text: string; manner?: string; title?: string; page?: string; shown: number; done: boolean }
   /** Bloombot (or a Keeper) acting: no words */
-  | { kind: 'act'; actor: ActorId }
+  /** `place`: the beat's camera shows a place (a wide or lone shot): the box steps out of the way */
+  | { kind: 'act'; actor: ActorId; place?: boolean }
   | { kind: 'reply'; choices: { id: string; label: string }[]; focus: number };
 
 export type SceneEnd = 'done' | 'skipped' | 'aborted';
@@ -383,7 +384,7 @@ export class SceneRunner {
     if (!p) return { kind: 'none' };
     if (p.framing > 0 || !p.beat) return { kind: 'framing' };
     const b = p.beat;
-    if (b.kind === 'act') return { kind: 'act', actor: b.actor };
+    if (b.kind === 'act') return b.shot && (b.shot.wide || b.shot.alone) ? { kind: 'act', actor: b.actor, place: true } : { kind: 'act', actor: b.actor };
     if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
     const shown = this.shownChars(p);
     return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, title: b.step.title, page: b.step.page, shown, done: shown >= p.text.length };

@@ -82,6 +82,9 @@ export class SceneBox {
     return this.on;
   }
 
+  /** whether a line has been said in the scene showing (the box keeps the last one, dimmed, while Bloombot acts) */
+  private saidLine = false;
+
   /** The scene starts or ends: bars in, the HUD steps back (or the other way). */
   show(on: boolean, reducedMotion: boolean) {
     if (on === this.on) return;
@@ -90,6 +93,8 @@ export class SceneBox {
     this.root.classList.toggle('scene-on', on);
     this.root.classList.toggle('scene-calm', on && reducedMotion);
     this.key = this.replyKey = '';
+    // no line said yet in this scene: an act before the first line shows no box (never the last scene's words)
+    this.saidLine = false;
     if (on) {
       this.el.hidden = false;
       this.el.classList.remove('in');
@@ -144,8 +149,10 @@ export class SceneBox {
       return;
     }
     this.box.classList.remove('empty');
+    if (v.kind !== 'act') this.box.classList.remove('bare');
     this.skipEl.innerHTML = iconize(`${this.host.glyph('cancel')} Skip`);
     if (v.kind === 'line') {
+      this.saidLine = true;
       this.box.classList.remove('past', 'asking');
       // #982: the maker is never seen: his words show as a page in his journal, headed by its title
       const page = v.speaker === 'maker';
@@ -168,6 +175,15 @@ export class SceneBox {
       return;
     }
     if (v.kind === 'act') {
+      // #982: a shot of a place (the whole basin, the causeway) is the beat: the box steps out of its way
+      if (v.place || !this.saidLine) {
+        this.box.classList.add('bare');
+        this.box.classList.remove('asking', 'page');
+        this.nextEl.innerHTML = '';
+        this.repliesEl.hidden = true;
+        return;
+      }
+      this.box.classList.remove('bare');
       // Bloombot has no words: the last line stays, dimmed, while it acts
       this.box.classList.add('past');
       this.box.classList.remove('asking', 'page');
