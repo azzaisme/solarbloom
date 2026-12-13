@@ -105,8 +105,8 @@ describe('#620: Bloombot\'s page', () => {
     const { TIERS } = await import('../src/data/salvage');
     const sim = fresh();
     const names = moveRows(sim).map((m) => m.name);
-    expect(objectiveSentence(sim)?.why).toBe('Bloombot learns to prune through the dead hedges');
-    for (const [i, t] of TIERS.filter((x) => x.ability).entries()) expect(WORDS.objective.why[t.ability!]).toContain(`learns to ${names[i].toLowerCase()} `);
+    expect(objectiveSentence(sim)?.why).toBe('Then Bloombot can prune through the dead hedges');
+    for (const [i, t] of TIERS.filter((x) => x.ability).entries()) expect(WORDS.objective.why[t.ability!]).toContain(`Bloombot can ${names[i].toLowerCase()} `);
   });
 
   it('each row names the part of Bloombot it changes (E25\'s turntable lights it)', () => {

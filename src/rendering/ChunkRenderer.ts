@@ -570,7 +570,10 @@ interface ChunkView {
   /** Phase 5: trees and shrubs (merged, vertex-coloured, swaying in the wind) */
   trees?: pc.Entity;
   fog?: pc.Entity;
+  /** the fog sheets' one shared material (set while this chunk has a sheet); its own fade is `fogOpacity` */
   fogMat?: pc.StandardMaterial;
+  /** this chunk's fog opacity (1, fading to 0 as its area clears), on its sheet's mesh instance */
+  fogOpacity?: number;
   dirty: boolean;
   fogDirty: boolean;
   fading?: boolean;
@@ -1001,9 +1004,9 @@ export class ChunkRenderer {
     // Fog fades (area cleared): opacity → 0, then rebuild.
     for (const v of this.views.values()) {
       if (!v.fading || !v.fogMat) continue;
-      v.fogMat.opacity = Math.max(0, v.fogMat.opacity - dt * 0.8);
-      v.fogMat.update();
-      if (v.fogMat.opacity <= 0) {
+      v.fogOpacity = Math.max(0, (v.fogOpacity ?? 1) - dt * 0.8);
+      fogSheet(v)?.setParameter('material_opacity', v.fogOpacity);
+      if (v.fogOpacity <= 0) {
         v.fading = false;
         v.fogDirty = true;
       }
@@ -2546,6 +2549,12 @@ export class ChunkRenderer {
   /** E23.7.1: the fog sheets' tint by the time of day (unlit, so the light can't dim them): DayNight sets it */
   fogTint = new pc.Color(1, 1, 1);
   private fogTintBuilt = new pc.Color(1, 1, 1);
+  /**
+   * One material for every chunk's fog sheet: a material per chunk made each new chunk look up its shader variant
+   * afresh (hashing the custom chunk's whole source), a burst of ~350 ms the first time the map showed the far city.
+   * Each sheet keeps its own fade and receding front as parameters on its mesh instance.
+   */
+  private fogShared?: pc.StandardMaterial;
 
   /** E23.7.1: applies `fogTint` to every fog sheet when it changes (and to new sheets as they're built). */
   tintFog(force = false) {
@@ -2553,10 +2562,10 @@ export class ChunkRenderer {
     const b = this.fogTintBuilt;
     if (!force && Math.abs(t.r - b.r) + Math.abs(t.g - b.g) + Math.abs(t.b - b.b) < 0.004) return;
     b.copy(t);
-    for (const v of this.views.values()) {
-      if (!v.fogMat) continue;
-      v.fogMat.emissive = new pc.Color(t.r, t.g, t.b);
-      v.fogMat.update();
+    const m = this.fogShared;
+    if (m) {
+      m.emissive = new pc.Color(t.r, t.g, t.b);
+      m.update();
     }
   }
 
@@ -2567,7 +2576,7 @@ export class ChunkRenderer {
       if (!v.fogMat) continue;
       const a = this.sim.areas.map.areaOfChunk(v.cx, v.cz);
       const f = v.fogHold ? tr.fogFront(a) : undefined;
-      v.fogMat.setParameter('uFogFront', f ?? [0, 0, 0, 0]);
+      fogSheet(v)?.setParameter('uFogFront', f ?? [0, 0, 0, 0]);
       if (v.fogHold && !tr.waving(a)) {
         v.fogHold = false;
         v.fogDirty = true;
@@ -4852,7 +4861,7 @@ export class ChunkRenderer {
     m.setColors32(col);
     m.setIndices(idx);
     m.update(pc.PRIMITIVE_TRIANGLES);
-    if (!v.fogMat) {
+    if (!this.fogShared) {
       const mat = new pc.StandardMaterial();
       mat.useLighting = false;
       mat.diffuse = new pc.Color(0, 0, 0);
@@ -4871,12 +4880,23 @@ export class ChunkRenderer {
         }
         mat.setParameter('uFogFront', [0, 0, 0, 0]);
       }
-      v.fogMat = mat;
+      // just under 1, so its shader always reads the opacity each sheet sets on its own mesh instance
+      mat.opacity = 0.999;
+      mat.update();
+      this.fogShared = mat;
     }
-    v.fogMat.opacity = 1;
-    v.fogMat.update();
+    v.fogMat = this.fogShared;
+    v.fogOpacity = 1;
     v.fog = this.setMesh(v.fog, 'fog', m, v.fogMat, false);
+    const sheet = fogSheet(v);
+    sheet?.setParameter('material_opacity', 1);
+    if (this.transitions) sheet?.setParameter('uFogFront', [0, 0, 0, 0]);
   }
+}
+
+/** A chunk's fog sheet (its mesh instance carries the chunk's own fog opacity and front). */
+function fogSheet(v: ChunkView): pc.MeshInstance | undefined {
+  return v.fog?.render?.meshInstances[0];
 }
 
 function dist(v: ChunkView, f: { x: number; z: number }) {

@@ -209,11 +209,6 @@ export function birdRate(s: SoundscapeInput): number {
   return day * habitat * 0.22; // one call every ~4.5 s at the most
 }
 
-/** How often a distant ruin creak happens: only in dead ground, rarely. */
-export function creakRate(s: SoundscapeInput): number {
-  return (1 - ramp(s.area.life, 0.05, 0.35)) * (1 / 35);
-}
-
 // ───────────────────────── music moods ─────────────────────────
 
 export type Mood = 'quiet' | 'garden' | 'water' | 'night';

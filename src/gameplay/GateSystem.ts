@@ -4,6 +4,7 @@ import type { GateDef, RegionDef } from '../data/oldcity';
 import { REGIONS, aliveText, gateText } from '../data/oldcity';
 import { PARK } from '../core/Areas';
 import { itemDef } from '../data/items';
+import { WORDS } from '../ui/words';
 import type { Sim } from './Sim';
 
 /**
@@ -58,6 +59,16 @@ export class GateSystem {
     // E23.2.1: abilities cost charge; at zero bloombot can't use them (it walks on, nothing is lost)
     if (n.ability && !this.sim.charge.canUse(n.ability as 'prune')) return 'Out of Charge: press {eat} for a snack, or stand still by the fountain for a while.';
     return undefined;
+  }
+
+  /**
+   * #990: what to do about a shut gate now, for the words beside its region's clouds and in the guide. A hedge says
+   * "Wake the fountain…" only until Bloombot can prune; after that, what really holds it shut (the park's share so
+   * far, or Charge), or how to prune it once nothing does. Other gates keep their own `how`.
+   */
+  wayText(g: GateDef): string {
+    if (g.kind !== 'hedge' || (g.needs.ability && !this.has(g.needs.ability))) return g.how;
+    return this.problem(g) ?? WORDS.objective.pruneNext;
   }
 
   /**

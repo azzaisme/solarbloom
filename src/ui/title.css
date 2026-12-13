@@ -107,7 +107,7 @@ button.t-act:hover { background: var(--glass-hi-2); }
 .t-btns { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
 .t-row { display: flex; gap: 8px; }
 .t-btns .t-row .t-btn { flex: 1 1 auto; padding: 0 10px; font-size: 16px; }
-.t-slot.empty { align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; border: 2.5px dashed var(--line-2); background: rgba(var(--glass-rgb), .72); box-shadow: none; }
+.t-slot.empty { align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; border: 2.5px dashed var(--line-2); background: rgba(var(--glass-rgb), .9); box-shadow: none; } /* opaque enough that the flowers behind never tint one card pink */
 .t-slot.empty .t-soft { max-width: 240px; }
 .t-slot.empty .t-btn { min-width: 140px; }
 .t-slot.old .t-soft { color: var(--ink-2); }

@@ -21,7 +21,9 @@ export const SKY = {
   glow: ['#6695c7', '#579ae3'],
   /** the horizon and the distance (scene fog colour; as seen) */
   // P7-E27: cool pale blue haze (atmospheric perspective), not cream: the distance fades blue and the near scene stays clean
-  haze: ['#c8d6e0', '#d6e4ee'],
+  // look review (8 Dec 2026, owner's pick): toward the sky's lower blue (was #c8d6e0 / #d6e4ee, which read paler and
+  // greyer than the sky behind it)
+  haze: ['#b4c6d6', '#a9c2dc'],
   /** extra warmth in the sky toward the sun (on screen a soft warm ivory near the sun only) */
   sunGlow: ['#c9ccc4', '#ffe0af'],
   /** #painted-clouds: warm ivory where the clouds face the sun (on screen #f2f0ea fogged, #fff6e6 clear) */
@@ -81,7 +83,9 @@ export const CLOUDS = {
 export const HAZE = {
   // P7-E27.5: the haze starts and completes further out (was 8/6 → 56/76), so the playable island near the camera stays
   // crisp and only the distance fades
-  start: [12, 10],
+  // look review (8 Dec 2026): starts about 27 m from the camera (was 12/10, about 14 m), so the jetty and the near
+  // beach stay clear
+  start: [23, 23],
   end: [64, 88],
 };
 
@@ -98,8 +102,9 @@ export const CLOSE_VIEW_REACH: Record<'high' | 'medium' | 'low', number> = { hig
  */
 export const NIGHT_SKY = {
   dusk: { haze: '#e8b994', glow: '#f2a477', upper: '#c9a3b8', zenith: '#5d6f9c', sun: '#ff9a5c', cloud: '#f0b8a0' },
-  // E23.7.5: a moonlit night: a clear deep blue all the way down, never grey and never black
-  night: { haze: '#33487c', glow: '#3a5290', upper: '#27407c', zenith: '#16265a', sun: '#6f8fd8', cloud: '#4a5f96' },
+  // E23.7.5: a moonlit night: a clear deep blue all the way down, never grey and never black. Look review (8 Dec 2026):
+  // the haze sits under the glow band (was #33487c), so the fogged distance is never brighter than the sky behind it
+  night: { haze: '#2a3f74', glow: '#3a5290', upper: '#27407c', zenith: '#16265a', sun: '#6f8fd8', cloud: '#4a5f96' },
 } as const;
 
 /**

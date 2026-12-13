@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('solarbloomDesktop', {
     restart: () => ipcRenderer.send('sb:update-restart'),
   },
   onPower: (cb) => ipcRenderer.on('sb:power', (_e, state) => cb(state)),
+  // Stability: the game's crash reports also go to <user data>/logs/solarbloom.log
+  log: (line) => ipcRenderer.send('sb:log', String(line).slice(0, 20000)),
 });
 
 window.addEventListener('DOMContentLoaded', () => {

@@ -54,14 +54,15 @@ export function generateTile(seed: number, layer: LayerData, x: number, z: numbe
  * E21 (generation 5): the Old City's set pieces stamped over generated ground: salvage piles, Keepers, gates and
  * the ruined shed stand on their tile (blocked, with a prop the renderer draws). Pure: the layout never changes.
  */
-export function stampOldCity(t: TileData, digSkip?: readonly string[]): TileData {
+export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater'>): TileData {
   // E21.24: the terrace height (every Old City tile has one)
   t.level = tileLevel(t.x, t.z);
   if (rampAt(t.x, t.z)) t.ramp = true;
   const p = setPieceAt(t.x, t.z);
   if (!p) return t;
-  // #925: a dig spot this save left out (something the player made stands there) is the ground it would be
-  if (p.kind === 'pile' && p.pile.dig && digSkip?.includes(p.pile.id)) return t;
+  // #925: a dig spot this save left out (something the player made stands there) is the ground it would be, and so
+  // is one still to come (digLater: none stand until the fountain wakes)
+  if (p.kind === 'pile' && p.pile.dig && (dig?.digSkip?.includes(p.pile.id) || dig?.digLater?.includes(p.pile.id))) return t;
   if (p.kind === 'pile') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `pile:${p.pile.id}` });
   if (p.kind === 'keeper') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `keeper:${p.keeper.id}` });
   // E23.8.3.2: the industrial ruins round a steel field: frames and gantry legs block, stains are on the ground
@@ -90,7 +91,7 @@ export function stampOldCity(t: TileData, digSkip?: readonly string[]): TileData
 }
 
 /** The hand-made starting park: lawns, a round plaza about the fountain, winding paths, benches, a bandstand, a lamp. */
-function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, digSkip?: readonly string[]): TileData {
+function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater'>): TileData {
   const L = PARK_LAYOUT;
   const prop = L.props.find((p) => p.at[0] === x && p.at[1] === z)?.prop;
   const path = parkPath(x, z);
@@ -110,7 +111,7 @@ function generatePark(seed: number, lh: number, x: number, z: number, gen = GROU
     growthRemainingSec: 0,
     bloom: 0,
   };
-  return gen >= OLD_CITY_GEN_ID ? stampOldCity(t, digSkip) : t;
+  return gen >= OLD_CITY_GEN_ID ? stampOldCity(t, dig) : t;
 }
 
 /** Ground generations: 4 is the city ground; 5 is the Old City laid over it (core/GameState OLD_CITY_GEN). */
@@ -226,7 +227,7 @@ function generateGround(seed: number, layer: LayerData, x: number, z: number): T
   const cz = Math.floor(z / CHUNK);
   const lz = z - cz * CHUNK;
   const area = map.info(map.areaOfChunk(cx, cz));
-  if (area.id === PARK) return generatePark(seed, lh, x, z, layer.gen ?? 1, layer.digSkip);
+  if (area.id === PARK) return generatePark(seed, lh, x, z, layer.gen ?? 1, layer);
   if (genKey(layer.gen ?? 1) === 5) return generateOldCity(seed, layer, lh, x, z, area);
   const def = AREA_TYPES[area.type];
   let feature: TileFeature = def.ground;
@@ -341,20 +342,20 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     const feature: TileFeature = ml.ground === 'sand' ? 'sand' : 'paving';
     const lo = Math.max(TUNING.restore.pollutionMin, area.pollutionFloor);
     const pollution = Math.min(100, Math.round(lo + (Math.max(lo, TUNING.restore.pollutionMax) - lo) * tileRandom(seed, lh, x, z, 1)));
-    return stampOldCity(Object.assign(base, { feature, pollution, prop: undefined }), layer.digSkip);
+    return stampOldCity(Object.assign(base, { feature, pollution, prop: undefined }), layer);
   }
   // E23.8.3.1: the Long Causeway to the mainland; its broken middle is rubble across the gap until the Great Bloom
   if (onCauseway(x, z)) {
     const broken = causewayBroken(x, z);
-    return stampOldCity(Object.assign(base, { feature: 'road' as TileFeature, blocked: broken, prop: broken ? 'causeway-broken' : undefined, pollution: pollutionMax }), layer.digSkip);
+    return stampOldCity(Object.assign(base, { feature: 'road' as TileFeature, blocked: broken, prop: broken ? 'causeway-broken' : undefined, pollution: pollutionMax }), layer);
   }
   // the sea all round the island, the bay and the coast band: open water nothing crosses; canals: deep water
-  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer.digSkip);
+  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
   // E23.5.4.6: a Keeper's garden pond: a silted bed (dead, walkable) until restored, then fresh water
   if (regionPond(x, z, layer.dryPonds)) {
     const lo = Math.max(pollutionMin, area.pollutionFloor);
     const pollution = Math.min(100, Math.round(lo + (Math.max(lo, pollutionMax) - lo) * tileRandom(seed, lh, x, z, 1)));
-    return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, pollution }), layer.digSkip);
+    return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, pollution }), layer);
   }
   const def = AREA_TYPES[area.type];
   let feature: TileFeature = area.noLandmark ? 'paving' : def.ground;
@@ -375,5 +376,5 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     feature,
     prop: building ? 'building' : blocked ? def.prop : undefined,
   });
-  return stampOldCity(base, layer.digSkip);
+  return stampOldCity(base, layer);
 }

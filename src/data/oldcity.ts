@@ -920,6 +920,11 @@ export const LANDING = {
    * planks, beside the way off them (the first pile stands straight ahead at 8, 44). It used to stand in the park.
    */
   page: { id: 'p-park-1', x: 6, z: 44 } as SpotDef,
+  /**
+   * the follow camera's turn (degrees) on a new game's first frame: a little west of straight behind, so Bloombot
+   * stands clear beside the first crate with the park ahead, no rope post across it
+   */
+  cameraYaw: -15,
 };
 
 /** The park's set pieces (chunk 0, 0). The first pile stands right in front of bloombot when it wakes. */

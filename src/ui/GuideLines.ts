@@ -41,10 +41,16 @@ const handedIn = (sim: Sim) => Object.values(sv(sim)?.delivered ?? {}).some((n) 
 const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
 const keeperAwake = (sim: Sim) => Object.values(sv(sim)?.keepers ?? {}).some((k) => (k?.step ?? 'asleep') !== 'asleep');
 const built = (sim: Sim) => sim.state.machines.some((m) => !m.starter && m.type !== 'core');
+/**
+ * Bloombot carries all the fountain still wants of something: the moment the card itself says to take it there
+ * (a first handful while the card still says dig would pull two ways).
+ */
 const carriesForFountain = (sim: Sim) => {
   const t = sim.fountain.next();
-  return !!t && (Object.keys(t.delivery) as string[]).some((k) => k !== 'biomass' && sim.inventory.count(k as MaterialId) > 0);
+  return !!t && (Object.keys(t.delivery) as string[]).some((k) => k !== 'biomass' && sim.fountain.remaining(k as MaterialId) > 0 && sim.inventory.available(k as MaterialId) >= sim.fountain.remaining(k as MaterialId));
 };
+/** Bloombot is in the park, where the card's Park count grows (a line about it anywhere else points the wrong way). */
+const inPark = (sim: Sim) => !!sim.bot && sim.areas.areaOf(sim.bot) === PARK;
 
 /** #608: what the fountain's step still wants that bloombot doesn't carry (by name). */
 export function stillWanted(sim: Sim): string[] {
@@ -63,26 +69,26 @@ const listWords = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', 
 export const IDEAS: readonly Idea[] = [
   {
     id: 'salvage',
-    text: (k) => `Hold ${k('interact')} beside a glinting pile to dig out what the fountain needs.`,
+    text: (k) => `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
     comes: () => true,
     known: salvaged,
   },
   {
     id: 'pulse',
     text: (k) => `Press ${btn(k, 'pulse')} to turn the bare ground around Bloombot green.`,
-    comes: salvaged,
+    comes: (sim) => salvaged(sim) && inPark(sim),
     known: (sim) => (sim.state.stats.pulses ?? 0) > 0,
   },
   {
     id: 'park',
     text: (k) => `Keep pressing ${btn(k, 'pulse')} around the fountain. Every green patch adds to Park on the card at the top.`,
     // after the player's own first pulse (a drone's tile at the start is not the moment)
-    comes: (sim) => (sim.state.stats.pulses ?? 0) > 0,
+    comes: (sim) => (sim.state.stats.pulses ?? 0) > 0 && inPark(sim),
     known: (sim) => (sv(sim)?.tier ?? 0) >= 1 || sim.areas.counts(PARK).restored >= (sim.fountain.next()?.needs.parkTiles ?? Infinity),
   },
   {
     id: 'fountain',
-    text: (k) => `Take what you find to the fountain in the middle. Press ${k('interact')} there to hand it in.`,
+    text: (k) => `Take what you find to the fountain in the middle. Press ${btn(k, 'interact')} there to hand it in.`,
     comes: carriesForFountain,
     known: handedIn,
   },
@@ -92,8 +98,8 @@ export const IDEAS: readonly Idea[] = [
     text: (k, sim) => {
       const short = stillWanted(sim);
       return short.length
-        ? `The fountain still needs ${listWords(short)}. Hold ${k('interact')} by the glinting piles to find them.`
-        : `The fountain has everything now. Walk up and press ${k('interact')} to wake it.`;
+        ? `The fountain still needs ${listWords(short)}. Hold ${btn(k, 'interact')} by the glinting piles to find them.`
+        : `The fountain has everything now. Walk up and press ${btn(k, 'interact')} to wake it.`;
     },
     comes: (sim) => {
       const t = sim.fountain.next();
@@ -103,26 +109,26 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'build',
-    text: (k) => `You can build things now. Press ${k('buildMenu')} to see what you can make.`,
+    text: (k) => `You can build things now. Press ${btn(k, 'buildMenu')} to see what you can make.`,
     comes: (sim) => (sv(sim)?.tier ?? 0) >= 1,
     known: built,
   },
   {
     id: 'prune',
-    text: (k) => `You can prune through the dead hedges now. Hold ${k('interact')} at the green glow in a hedge round the park.`,
+    text: (k) => `You can prune through the dead hedges now. Hold ${btn(k, 'interact')} at the green glow in a hedge round the park.`,
     comes: (sim) => !!sv(sim)?.abilities.includes('prune'),
     known: pruned,
   },
   {
     id: 'keepers',
-    text: (k) => `A robot sleeps past the hedge. Stand close and press ${btn(k, 'pulse')} to stir them, then press ${k('interact')} to say hello.`,
+    text: (k) => `A robot sleeps past the hedge. Stand close and press ${btn(k, 'pulse')} to stir them, then press ${btn(k, 'interact')} to say hello.`,
     comes: pruned,
     known: keeperAwake,
   },
   {
     // #787: the first time a region's landmark waits on its works (its Keeper is awake there): building is needed now
     id: 'works',
-    text: (k) => `Some landmarks need building first. Press ${k('interact')} beside the dark machine or dry channel near one to see what it needs.`,
+    text: (k) => `Some landmarks need building first. Press ${btn(k, 'interact')} beside the dark machine or dry channel near one to see what it needs.`,
     // (after the fountain's first step, so the opening minutes stay about the park)
     comes: (sim) => (sv(sim)?.tier ?? 0) >= 1 && WORKS.some((w) => !sim.works.running(w.region) && sim.areas.fog(w.region) !== 'hidden' && (sv(sim)?.keepers[regionKeeper(w.region)]?.step ?? 'asleep') !== 'asleep'),
     known: (sim) => (sv(sim)?.works?.length ?? 0) > 0,
