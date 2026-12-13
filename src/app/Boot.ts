@@ -12,6 +12,8 @@ import { Loading, preloadLoadingBot, type LoadSteps } from '../ui/Loading';
 import { settingsRows } from '../ui/SettingsRows';
 import { SettingsScreen } from '../ui/SettingsScreen';
 import { Title } from '../ui/Title';
+import { buildId, crash, showCrashCard } from './Crash';
+import { testHooks } from './release';
 
 /**
  * E22.12 (#350): how the game opens. Splash (up to 2 s) → title (Continue · New game · Load game · Settings ·
@@ -49,6 +51,38 @@ function applyTitleLook(s: Settings, el?: HTMLElement) {
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+/**
+ * Stability: holds the slot's lock for as long as this page lives, so a second tab can't open the same garden. A
+ * page that just reloaded may wait a moment for the old one to let go. True where the browser has no locks.
+ */
+export function holdSlot(slot: Slot, waitMs = 2500): Promise<boolean> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), waitMs);
+    locks
+      .request(`solarbloom.slot.${slot}`, { signal: ac.signal }, () => {
+        clearTimeout(t);
+        resolve(true);
+        return new Promise<void>(() => {}); // held until the page closes
+      })
+      .catch(() => resolve(false));
+  });
+}
+
+function showSlotBusy() {
+  document.getElementById('boot')?.classList.add('gone');
+  showCrashCard('start', { message: '', source: 'slot lock', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+    title: 'This garden is already open',
+    body: 'It’s open in another tab or window. Close it there, then try again here.',
+    buttons: [
+      { label: 'Try again', run: () => location.reload(), primary: true },
+      { label: 'Return to title', run: () => (location.href = `${location.pathname}?title=1`) },
+    ],
+  });
+}
 const done = (s: LoadSteps) => s.models >= 1 && s.world >= 1 && s.view >= 1 && s.shaders >= 1;
 
 export async function boot(canvas: HTMLCanvasElement) {
@@ -66,18 +100,38 @@ export async function boot(canvas: HTMLCanvasElement) {
   const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false) => {
     if (starting) return;
     starting = true;
-    const loading = new Loading(!!settings.reducedMotion);
-    await loading.show();
-    title?.destroy();
-    title = undefined;
+    // Stability: one tab per garden (two would each overwrite the other's saves)
+    if (!(await holdSlot(slot))) {
+      starting = false;
+      showSlotBusy();
+      return;
+    }
+    let loading: Loading | undefined;
+    try {
+      loading = new Loading(!!settings.reducedMotion);
+      await loading.show();
+      title?.destroy();
+      title = undefined;
+      await openGame(loading, slot, fresh, device, realClock);
+    } catch (err) {
+      // Stability: a game that fails to start says so, instead of leaving the loading screen up
+      console.error('[solarbloom] the game could not start:', err);
+      document.getElementById('boot')?.classList.add('gone');
+      if (loading) loading.el.hidden = true;
+      crash(err, 'start', true);
+    }
+  };
+
+  const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean) => {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
     const lr = await saver.loadResultAsync();
+    await saver.loadSketches(); // Tide's pages, from IndexedDB (moving any from localStorage first)
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
     await frame(); // the loading screen is on screen before the world is built
     await frame();
     const game = new Game(canvas, lr, { slot, device, realClock: fresh && realClock });
-    (window as unknown as { solarbloom: Game }).solarbloom = game;
+    if (testHooks) (window as unknown as { solarbloom: Game }).solarbloom = game;
     // Debug tools (Phase 4 E00.5) exist only on the dev server; production builds drop this branch.
     if (import.meta.env.DEV) void import('./DevTools').then((m) => m.installDevTools(game));
     document.getElementById('boot')?.classList.add('gone');
@@ -92,7 +146,8 @@ export async function boot(canvas: HTMLCanvasElement) {
     game.shown();
   };
 
-  const slotQ = Number(q.get('slot'));
+  // a test hook: released builds always open on the title (release.ts)
+  const slotQ = testHooks ? Number(q.get('slot')) : 0;
   if (slotQ >= 1 && slotQ <= SLOT_COUNT) return start(slotQ as Slot, q.has('new'), 'keys', q.get('clock') === 'real');
 
   // ───── the title, with the same Settings screen as the game ─────

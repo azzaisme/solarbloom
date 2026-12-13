@@ -4,7 +4,7 @@ import * as pc from 'playcanvas';
  * Painted ground textures (owner, 18 Nov 2026): tiling images laid over Old City ground tiles in world space, so
  * the ground runs on without seams from tile to tile and chunk to chunk, instead of flat slabs with drawn-on cracks.
  *
- *  - `sand`: the beach's dead sand (warm gold, wind ripples, pale pebbles)
+ *  - `sand`: the beach's dead sand (dusty orange, wind ripples with a gentle normal map, pale pebbles)
  *  - `dead-earth`: dead grass, leaf litter and clay (dry brown earth, cracked in patches, small stones)
  *  - `dead-paving`: dead paving (worn cream stone pavers, orange dust in the joints and drifted across)
  *  - `silt-bed`: a dried-out pond's bed (dark silt cracked into curled plates, damp patches, a few pebbles); the
@@ -208,7 +208,7 @@ function paintSiltBed(px: Uint8ClampedArray, H: Float32Array) {
 }
 
 /** Warm beach sand: soft wind ripples on the diagonal, pale and tawny mottling, the odd pale pebble. */
-function paintSand(px: Uint8ClampedArray) {
+function paintSand(px: Uint8ClampedArray, H: Float32Array) {
   const n1 = makeNoise(41), n2 = makeNoise(53), n3 = makeNoise(67);
   const peb = stones(rng(15), 26, 0.005, 0.014);
   // P7-E27: pale warm sand (was a saturated orange-gold, base 232,196,128); the Palette's painted.sand is its average
@@ -216,9 +216,12 @@ function paintSand(px: Uint8ClampedArray) {
   // near the brief's pale warm sand (~#E2CFA4) rather than tan
   // P7-E28 (#714): dead sand is dull and spent: desaturated toward a dusty grey-beige (was 240,228,196 …), so the restored
   // beach's clean cream-gold reads as a change. Still a beach (ripples, pebbles), not concrete
-  const base: RGB = [222, 214, 196], pale: RGB = [234, 228, 212], tawny: RGB = [204, 194, 174], shade: RGB = [172, 164, 148];
-  const stoneBody: RGB = [228, 212, 190], stoneLight: RGB = [252, 244, 228], stoneDark: RGB = [168, 132, 92];
-  const wrack: RGB = [128, 120, 100], grit: RGB = [140, 136, 128];
+  // look review (8 Dec 2026, owner's pick): dusty orange-red, about 0.4 linear on average (was 222,214,196, about 0.67,
+  // which read white by day and as snow at dusk and night), toward the Pre-Restored reference; still well apart from
+  // the restored beach's pale gold (PALETTE.beachSand)
+  const base: RGB = [200, 168, 128], pale: RGB = [214, 186, 150], tawny: RGB = [184, 148, 110], shade: RGB = [150, 118, 88];
+  const stoneBody: RGB = [206, 186, 160], stoneLight: RGB = [228, 214, 192], stoneDark: RGB = [132, 98, 66];
+  const wrack: RGB = [112, 90, 68], grit: RGB = [122, 106, 92];
   for (let y = 0; y < SIZE; y++)
     for (let x = 0; x < SIZE; x++) {
       const u = x / SIZE, v = y / SIZE;
@@ -235,10 +238,12 @@ function paintSand(px: Uint8ClampedArray) {
       c = mix(c, wrack, smooth(0.86, 0.97, -w) * smooth(0.62, 0.8, n1(u, v, 6)) * 0.55);
       if (n3(u, v, 220) > 0.86 && n2(u, v, 140) > 0.7) c = mix(c, grit, 0.6);
       const g = (n3(u, v, 160) - 0.5) * 10 + (n1(u, v, 80) - 0.5) * 6; // grains
+      // the ripples' relief for the normal map: soft crests and troughs, a little grain (gentle: wind marks, not dunes)
+      H[y * SIZE + x] = 0.5 + w * strength * 0.3 + (n3(u, v, 160) - 0.5) * 0.04;
       const i = (y * SIZE + x) * 4;
       px[i] = c[0] + g;
-      px[i + 1] = c[1] + g;
-      px[i + 2] = c[2] + g * 0.9;
+      px[i + 1] = c[1] + g * 0.9;
+      px[i + 2] = c[2] + g * 0.75;
       px[i + 3] = 255;
     }
 }
@@ -362,9 +367,9 @@ function canvasOf(fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
 }
 
 function painted(name: GroundTexName): { colour: HTMLCanvasElement; normal?: HTMLCanvasElement } {
-  if (name !== 'dead-paving' && name !== 'silt-bed') return { colour: canvasOf(name === 'sand' ? paintSand : paintDeadEarth) };
+  if (name === 'dead-earth') return { colour: canvasOf(paintDeadEarth) };
   const H = new Float32Array(SIZE * SIZE);
-  const colour = canvasOf((px) => (name === 'silt-bed' ? paintSiltBed(px, H) : paintDeadPaving(px, H)));
+  const colour = canvasOf((px) => (name === 'sand' ? paintSand(px, H) : name === 'silt-bed' ? paintSiltBed(px, H) : paintDeadPaving(px, H)));
   // a tangent-space normal map from the heights (wrapped, so it tiles like the colour)
   const at = (x: number, y: number) => H[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)];
   const normal = canvasOf((px) => {

@@ -25,6 +25,9 @@ export default {
       g.hud.loadWheel.shown = 0; // nor the load wheel's (it would sit over every picture)
     });
     const lay = await game(t, (g, s) => {
+      // the fountain awake first: its dig spots stand now, so none comes up later on the restored patch
+      s.state.salvage.tier = 3;
+      s.salvage.standDigSpots();
       const bx = Math.floor(g.bot.pose.x);
       const bz = Math.floor(g.bot.pose.z);
       const level = s.grid.get('g', bx, bz)?.level ?? 0;

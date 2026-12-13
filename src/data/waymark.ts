@@ -76,8 +76,11 @@ export const WAYMARK = {
     waveTime: 1.0,
     /** how hard the grass and flowers lean as the ring passes */
     sway: 1,
-    /** the soft glow stays this long (s), then sinks away over `fadeOut` s */
-    linger: 30,
+    /**
+     * the soft glow stays this long (s), then sinks away over `fadeOut` s. Short: a done goal's lotus looks like a
+     * live one, and half a minute of it on an empty pile read as "dig here" to a new player
+     */
+    linger: 4,
     fadeOut: 2,
     /** #976: a conversation scene clears the soft glow away this fast (s), so the speakers' faces are clear */
     quiet: 0.5,

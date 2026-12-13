@@ -454,11 +454,12 @@ describe('#976 a scene after a wake waits for the Bloom Pulse, then clears its g
     expect(pulseFlashing(0)).toBe(true);
     expect(pulseFlashing(end - 0.01)).toBe(true);
     expect(pulseFlashing(end + 0.01)).toBe(false);
-    expect(end).toBeLessThan(2); // short: not a fixed delay, and never the 30 s the soft glow lingers
+    expect(end).toBeLessThan(2); // short: not a fixed delay, and never as long as the soft glow lingers
   });
-  it('a scene clears the soft glow in half a second, where it would linger half a minute', () => {
+  it('a scene clears the soft glow in half a second, where it would linger for seconds', () => {
     const P = WAYMARK.pulse;
-    expect(glowFade(10)).toBe(1); // lingering
+    expect(glowFade(P.linger - 0.5)).toBe(1); // lingering
+    expect(P.quiet).toBeLessThan(P.linger); // a scene clears it sooner than it would go by itself
     expect(glowFade(P.linger + P.fadeOut + 0.01)).toBe(0);
     expect(glowFade(2, 2)).toBe(1);
     expect(glowFade(2 + P.quiet / 2, 2)).toBeCloseTo(0.5);

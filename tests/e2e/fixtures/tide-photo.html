@@ -84,6 +84,11 @@ window.shoot = async (usePost, pan = 0) => {
 window.keep = (image) => new SaveService().keepSketch({
   image, seed: 14, title: 'Our first picture', note: 'My first page since waking.', photo: 'first',
 });
-window.saved = () => new SaveService().sketches()[0];
+// Tide's pages live in IndexedDB: a fresh page reads them in first, as the game's Boot does
+window.saved = async () => {
+  const save = new SaveService();
+  await save.loadSketches();
+  return save.sketches()[0];
+};
 </script>
 </html>

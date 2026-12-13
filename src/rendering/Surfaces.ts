@@ -505,14 +505,15 @@ const RARE: Bloom = ['cosmos', 0];
  * Stages 1–2 are mostly grass; density and diversity rise by zone. `flowers`: clumps on the tile; `tufts`: grass
  * clumps; `shrub`: chance of a medium bush; `reeds`: reed clumps along each water side.
  */
+/** A patch pulsed green a moment ago (stage 1) already stands thick with young grass clumps: never a bare green slab. */
 const ZONE_PLAN: Record<PlantingZone, { flowers: number[]; tufts: number[]; shrub: number[]; reeds?: number[] }> = {
-  flower_garden: { flowers: [0, 2, 8, 14, 16], tufts: [0, 2, 1, 1, 1], shrub: [0, 0, 0.1, 0.3, 0.35] },
-  meadow: { flowers: [0, 0, 3, 6, 7], tufts: [0, 3, 3, 3, 3], shrub: [0, 0, 0, 0.08, 0.1] },
-  path_edge: { flowers: [0, 0, 2, 3, 3], tufts: [0, 1, 1, 1, 1], shrub: [0, 0, 0, 0, 0] },
+  flower_garden: { flowers: [0, 2, 8, 14, 16], tufts: [0, 3, 2, 1, 1], shrub: [0, 0, 0.1, 0.3, 0.35] },
+  meadow: { flowers: [0, 0, 3, 6, 7], tufts: [0, 5, 4, 3, 3], shrub: [0, 0, 0, 0.08, 0.1] },
+  path_edge: { flowers: [0, 0, 2, 3, 3], tufts: [0, 3, 2, 1, 1], shrub: [0, 0, 0, 0, 0] },
   shoreline: { flowers: [0, 0, 1, 2, 2], tufts: [0, 2, 2, 2, 2], shrub: [0, 0, 0, 0.08, 0.1], reeds: [0, 1, 2, 2, 3] },
   woodland_understory: { flowers: [0, 0, 1, 2, 3], tufts: [0, 2, 3, 3, 3], shrub: [0, 0.15, 0.4, 0.6, 0.7] },
-  open_lawn: { flowers: [0, 0, 1, 1, 1], tufts: [0, 2, 2, 2, 2], shrub: [0, 0, 0, 0, 0] },
-  landmark_clearance: { flowers: [0, 0, 0, 1, 1], tufts: [0, 1, 1, 1, 1], shrub: [0, 0, 0, 0, 0] },
+  open_lawn: { flowers: [0, 0, 1, 1, 1], tufts: [0, 5, 4, 3, 3], shrub: [0, 0, 0, 0, 0] },
+  landmark_clearance: { flowers: [0, 0, 0, 1, 1], tufts: [0, 4, 3, 2, 2], shrub: [0, 0, 0, 0, 0] },
   beach: { flowers: [0, 0, 0, 0, 0], tufts: [0, 0, 0, 0, 0], shrub: [0, 0, 0, 0, 0] }, // dressed by beachDressing
 };
 

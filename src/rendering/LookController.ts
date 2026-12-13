@@ -84,10 +84,24 @@ export class LookController {
     sun.shadowResolution = Math.min(this.shadowCap ?? Infinity, this.lowVfx ? Math.min(1024, T.shadowRes) : T.shadowRes);
     sun.numCascades = this.lowVfx ? 1 : T.shadowCascades;
     sun.cascadeDistribution = LOOK.cascadeDistribution;
+    // look review (8 Dec 2026): a long shadow reach (shadowReach) splits its cascades more toward the camera and fades out at
+    // its far edge (cascadeBlend also dithers between cascades), so the end of the shadows is never a hard line
+    if (this.shadowReach() > 0) {
+      sun.cascadeDistribution = 0.7;
+      sun.cascadeBlend = 0.1;
+    } else sun.cascadeBlend = 0;
     sun.shadowType = T.softShadows ? pc.SHADOW_PCF5_32F : pc.SHADOW_PCF3_32F;
     // E19.4.1 (#260): photo mode brings depth of field back (Phase 6 set it aside for play) where post runs.
     this.post.apply(this.photoDof ? { ...T, dof: true } : T, this.app.scene.fog.color);
     this.applyAtmosphere();
+  }
+
+  /**
+   * Look review (8 Dec 2026): how far the sun's shadows reach on this tier (metres from the camera), 0 = the camera's
+   * own short reach (about 9 m, CameraController.shadowDistance). Not with Fewer effects: its one small map would blur.
+   */
+  shadowReach(): number {
+    return this.lowVfx ? 0 : LOOK.shadowReach[this.tier];
   }
 
   /** E19.4.1: depth of field for photo mode (tiers with post-processing only; Low has no post stack). */

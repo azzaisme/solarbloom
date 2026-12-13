@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Candidate, holdFor, HOLD_SECONDS, pickTarget, PRIORITY, promptText, SAME_DEPTH } from '../src/app/Interact';
+import { type Candidate, fountainFirst, holdFor, HOLD_SECONDS, pickTarget, PRIORITY, promptText, SAME_DEPTH } from '../src/app/Interact';
 import { promptHtml } from '../src/ui/Prompt';
 
 /** E22.2 (#339): one prompt, one obvious action. */
@@ -32,6 +32,14 @@ describe('E22.2: what Interact acts on', () => {
     const all = [...PRIORITY].reverse().map((k, i) => c(k, 0.2 + i * 0.01));
     expect(pickTarget(all)?.kind).toBe('cat');
     expect(pickTarget(all.filter((x) => x.kind !== 'cat' && x.kind !== 'keeper'))?.kind).toBe('salvage');
+  });
+
+  it('lets the fountain take E over a nearer scrap pile while Bloombot carries something it wants', () => {
+    const pile = c('salvage', 0.5, { id: 'pile:p1' });
+    const fountain = c('landmark', 1.2, { id: 'fountain:park' });
+    expect(pickTarget(fountainFirst([pile, fountain], true))?.id).toBe('fountain:park');
+    expect(pickTarget(fountainFirst([pile, fountain], false))?.id).toBe('pile:p1');
+    expect(fountainFirst([pile], true)).toEqual([pile]); // no fountain near: the pile stays
   });
 
   it('is nearest first within a kind', () => {
