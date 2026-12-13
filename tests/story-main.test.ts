@@ -196,6 +196,26 @@ describe('#982 a camera shot for one beat', () => {
     expect(t.shots).toEqual([undefined, { look: { x: 56, z: 48 }, wide: true }, undefined]);
   });
 
+  it('a beat that shows a place (wide or alone) tells the box to step out of the way; other acts keep the last line', () => {
+    const s: SceneDef = {
+      id: 'place',
+      num: 't',
+      title: 'Place',
+      trigger: { on: 'manual' },
+      frame: { actors: ['bloombot'] },
+      steps: [
+        { kind: 'act', id: 'a', actor: 'bloombot', act: { chirp: 'hello' }, shot: { look: { x: 1, z: 1 } } },
+        { kind: 'act', id: 'b', actor: 'bloombot', act: { chirp: 'coo' }, shot: { look: { x: 56, z: 48 }, wide: true } },
+      ],
+    };
+    const t = rig([s]);
+    t.runner.queue('place');
+    t.runner.update(0);
+    expect(t.runner.view).toEqual({ kind: 'act', actor: 'bloombot' });
+    t.runner.update(SCENE_TIMING.shotMin + 0.1);
+    expect(t.runner.view).toEqual({ kind: 'act', actor: 'bloombot', place: true });
+  });
+
   it('a beat with a shot holds it long enough for the camera to get there (or as long as the beat says)', () => {
     const s: SceneDef = {
       id: 'hold',
