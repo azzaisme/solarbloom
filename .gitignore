@@ -28,3 +28,4 @@ docs/review/e2e/
 assets/raw/story/panels/*.png
 # #922: the single review shots (the contact sheets are committed)
 docs/review/922/[0-9]*.jpg
+assets/raw/story/panels/renders/
