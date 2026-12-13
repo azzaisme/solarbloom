@@ -610,7 +610,8 @@ describe('#976 the scene data', () => {
       const steps = new Set<string>();
       const acts: Act[] = [];
       const texts: string[] = [];
-      for (const a of s.frame.actors) expect(a === 'bloombot' || keepers.has(a), a).toBe(true);
+      // #982: `guide` stands for the scene's guide Keeper (a scene with a guide list)
+      for (const a of s.frame.actors) expect(a === 'bloombot' || keepers.has(a) || (a === 'guide' && !!s.guide), a).toBe(true);
       for (const st of s.steps) {
         expect(steps.has(st.id), `${s.id}/${st.id}`).toBe(false);
         steps.add(st.id);

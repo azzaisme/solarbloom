@@ -132,6 +132,84 @@ export class KeeperSystem {
     else this.inScene.delete(id);
   }
 
+  /**
+   * #982: Keepers visiting the fountain for a story scene: where each stands, and the gap in the park's hedge it
+   * leaves by. Not saved (a scene waiting after a reload sends them again).
+   */
+  private visits = new Map<string, { to: { x: number; z: number }; exit: { x: number; z: number }; leaving?: boolean }>();
+
+  /**
+   * #982: a Keeper comes to stand on the cell `stand` for a scene: it is put at `start` (a gap in the park's hedge, or
+   * already on `stand`) and walks there, then waits facing Bloombot. `exit` is where it leaves by (`leave`).
+   */
+  visit(id: string, stand: { x: number; z: number }, start: { x: number; z: number }, exit: { x: number; z: number }) {
+    if (this.step(id) === 'asleep') return;
+    const p = this.pose(id);
+    p.x = start.x + 0.5;
+    p.z = start.z + 0.5;
+    p.path = [];
+    p.to = undefined;
+    p.doing = 'still';
+    this.visits.set(id, { to: stand, exit });
+  }
+
+  /** #982: the scene is over: the Keeper walks back out through its gap and is home again. */
+  leave(id: string) {
+    const v = this.visits.get(id);
+    if (!v || v.leaving) return;
+    const p = this.pose(id);
+    p.path = [];
+    p.to = undefined;
+    this.visits.set(id, { to: v.exit, exit: v.exit, leaving: true });
+  }
+
+  /** #982: is the Keeper visiting the fountain (on its way there, there, or on its way back)? */
+  visiting(id: string): boolean {
+    return this.visits.has(id);
+  }
+
+  /** #982: has a visiting Keeper got to its spot (and is waiting there for the scene)? */
+  arrived(id: string): boolean {
+    const v = this.visits.get(id);
+    if (!v || v.leaving) return false;
+    const p = this.pose(id);
+    return Math.hypot(p.x - (v.to.x + 0.5), p.z - (v.to.z + 0.5)) < 0.01;
+  }
+
+  /** #982: a visiting Keeper's walk: straight to its spot (the park is open lawn), or back out and home. */
+  private moveVisit(id: string, p: KeeperPose, dt: number) {
+    const v = this.visits.get(id)!;
+    const gx = v.to.x + 0.5;
+    const gz = v.to.z + 0.5;
+    const dx = gx - p.x;
+    const dz = gz - p.z;
+    const dist = Math.hypot(dx, dz);
+    // it hurries a little, to see what the fountain is doing
+    const sp = KEEPER_HELP.walkSpeed * KEEPER_HELP.visitHurry * dt;
+    if (dist > Math.max(sp, KEEPER_HELP.arriveTiles)) {
+      p.x += (dx / dist) * sp;
+      p.z += (dz / dist) * sp;
+      p.facing = Math.atan2(dx, dz);
+      p.doing = 'walk';
+      return;
+    }
+    p.x = gx;
+    p.z = gz;
+    if (v.leaving) {
+      // out through the hedge: home, where it was before (it walks back to what it was doing from there)
+      const d = this.def(id);
+      p.x = d.x + 0.5;
+      p.z = d.z + 0.5;
+      p.facing = Math.PI;
+      p.doing = 'still';
+      this.visits.delete(id);
+      return;
+    }
+    const bot = this.sim.bot;
+    if (bot) p.facing = Math.atan2(bot.x - p.x, bot.z - p.z);
+    p.doing = 'home';
+  }
+
   /** #978: is the Keeper held for a scene? */
   inSceneNow(id: string): boolean {
     return this.inScene.has(id);
@@ -312,6 +390,11 @@ export class KeeperSystem {
       const p = this.pose(k.id);
       // #978: in a scene it stands where it is; it picks up where it left off afterwards
       if (this.inScene.has(k.id)) continue;
+      // #982: visiting the fountain for a scene: nothing else until it's home again
+      if (this.visits.has(k.id)) {
+        this.moveVisit(k.id, p, dt);
+        continue;
+      }
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;

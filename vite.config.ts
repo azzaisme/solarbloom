@@ -116,6 +116,8 @@ const QUICK = [
   'story-saves',
   // #978: Bloombot's chirps and gestures in story scenes, and the Keepers facing it
   'story-gestures',
+  // #982: the main story's scenes, and the guide, beat shots, moves and gathering they need
+  'story-main',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

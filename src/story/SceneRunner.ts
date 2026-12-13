@@ -13,7 +13,7 @@
  * - Skip ends it at once: marked as played, nothing more said. A scene cut off any other way (`abort`: the game
  *   leaving, a reload) stays queued and plays again from its start.
  */
-import type { Act, ActorId, ReplyChoice, ReplyStep, SayStep, SceneDef, SceneMemory, ScenePerformer, SceneStep, SceneTrigger, SceneVars, Speaker } from './SceneTypes';
+import { GUIDE, type Act, type ActorId, type BeatShot, type Gesture, type LookAt, type ReplyChoice, type ReplyStep, type SayStep, type SceneDef, type SceneMemory, type ScenePerformer, type SceneStep, type SceneTrigger, type SceneVars, type Speaker } from './SceneTypes';
 
 // ───────────────────────── the gate ─────────────────────────
 
@@ -151,7 +151,8 @@ export type SceneView =
   | { kind: 'none' }
   /** the camera is moving in; nothing to read yet */
   | { kind: 'framing' }
-  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; shown: number; done: boolean }
+  /** `title`: the heading on the maker's page (his lines show as his page, never with a name) */
+  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; title?: string; page?: string; shown: number; done: boolean }
   /** Bloombot (or a Keeper) acting: no words */
   | { kind: 'act'; actor: ActorId }
   | { kind: 'reply'; choices: { id: string; label: string }[]; focus: number };
@@ -172,10 +173,14 @@ export interface SceneRunnerHost {
   /** the scene starts: frame the camera, step the HUD back, hold the world */
   onStart?(scene: SceneDef): void;
   /** it ends, however it ends: the camera, the HUD and the world go back */
-  onEnd?(scene: SceneDef, how: SceneEnd, vars: SceneVars): void;
+  onEnd?(scene: SceneDef, how: SceneEnd, vars: SceneVars, replay?: boolean): void;
+  /** #982: each beat starts: the beat's camera shot, or undefined (back to the scene's frame) */
+  onShot?(shot: BeatShot | undefined, scene: SceneDef): void;
+  /** #982: words a scene fills in when it triggers (its guide), added to the trigger's own */
+  cast?(scene: SceneDef): SceneVars;
 }
 
-type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act } | { kind: 'reply'; step: ReplyStep };
+type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act; shot?: BeatShot } | { kind: 'reply'; step: ReplyStep };
 
 interface Playing {
   scene: SceneDef;
@@ -235,14 +240,15 @@ export class SceneRunner {
   /** A game event happened: queue the scenes it triggers. Returns the ids queued. */
   trigger(ev: SceneTrigger, vars: SceneVars = {}): string[] {
     const hit = this.matching(ev);
-    for (const s of hit) this.host.memory.queue(s.id, vars);
+    for (const s of hit) this.host.memory.queue(s.id, { ...vars, ...this.host.cast?.(s) });
     return hit.map((s) => s.id);
   }
 
   /** Queues one scene by id (a `manual` trigger, or a test). False when it is unknown or already played. */
   queue(id: string, vars: SceneVars = {}): boolean {
-    if (!this.scenes.has(id) || this.host.memory.hasPlayed(id)) return false;
-    this.host.memory.queue(id, vars);
+    const s = this.scenes.get(id);
+    if (!s || this.host.memory.hasPlayed(id)) return false;
+    this.host.memory.queue(id, { ...vars, ...this.host.cast?.(s) });
     return true;
   }
 
@@ -253,8 +259,10 @@ export class SceneRunner {
    * `anywhere`: plays even with its speakers far from Bloombot (the journal's Watch again).
    */
   replay(id: string, vars: SceneVars = {}, o: { anywhere?: boolean } = {}): boolean {
-    const s = this.scenes.get(id);
-    if (!s || this.now) return false;
+    const def = this.scenes.get(id);
+    if (!def || this.now) return false;
+    // a scene watched again keeps the guide it had (saved with its words); one never played picks it now
+    const s = castScene(def, { ...(def.guide && !vars.guide ? this.host.cast?.(def) : {}), ...vars });
     const b = this.host.blocker(s);
     // `anywhere` (Watch again in the journal): the speakers may be far away ("far" is the gate's last check, so any
     // other blocker still comes first); the camera then stays with Bloombot
@@ -287,11 +295,12 @@ export class SceneRunner {
     this.waitingOn = undefined;
     const mem = this.host.memory;
     for (const w of mem.pending()) {
-      const s = this.scenes.get(w.id);
-      if (!s || mem.hasPlayed(w.id)) {
+      const def = this.scenes.get(w.id);
+      if (!def || mem.hasPlayed(w.id)) {
         mem.dequeue(w.id); // unknown (an older build's scene) or already played: drop it
         continue;
       }
+      const s = castScene(def, w.vars);
       const blocker = this.host.blocker(s);
       if (blocker) {
         this.waitingOn = { id: s.id, blocker };
@@ -321,6 +330,7 @@ export class SceneRunner {
     p.t = 0;
     p.dur = 0;
     p.revealed = false;
+    this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
     if (b.kind === 'say') {
       p.text = this.host.fill(b.step.text, p.vars);
       this.host.performer.said?.(b.step.speaker);
@@ -341,7 +351,7 @@ export class SceneRunner {
       case 'say':
         return { kind: 'say', step };
       case 'act':
-        return { kind: 'act', actor: step.actor, act: step.act };
+        return { kind: 'act', actor: step.actor, act: step.act, shot: step.shot };
       case 'reply':
         return { kind: 'reply', step };
       case 'callback': {
@@ -370,7 +380,7 @@ export class SceneRunner {
     if (b.kind === 'act') return { kind: 'act', actor: b.actor };
     if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
     const shown = this.shownChars(p);
-    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, shown, done: shown >= p.text.length };
+    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, title: b.step.title, page: b.step.page, shown, done: shown >= p.text.length };
   }
 
   private shownChars(p: Playing): number {
@@ -468,7 +478,9 @@ export class SceneRunner {
     }
     if (how !== 'done') this.host.performer.stop?.();
     this.host.performer.end?.(p.scene);
-    this.host.onEnd?.(p.scene, how, p.vars);
+    this.host.onEnd?.(p.scene, how, p.vars, p.replay);
+    // #982: a scene that plays straight after this one ("straight after scene 27") waits its turn now
+    if (how !== 'aborted' && !p.replay) this.trigger({ on: 'scene.ended', scene: p.scene.id });
   }
 }
 
@@ -485,6 +497,8 @@ export function sameTrigger(t: SceneTrigger, ev: SceneTrigger): boolean {
       return t.step === (ev as { step: number }).step;
     case 'page.read':
       return t.page === (ev as { page: string }).page;
+    case 'scene.ended':
+      return t.scene === (ev as { scene: string }).scene;
     case 'near': {
       const e = ev as typeof t;
       return t.keeper !== undefined ? t.keeper === e.keeper : t.x === e.x && t.z === e.z;
@@ -499,4 +513,29 @@ export function sceneKeepers(s: SceneDef): string[] {
   const out = new Set<string>();
   for (const a of s.frame.actors) if (a !== 'bloombot') out.add(a);
   return [...out];
+}
+
+/**
+ * #982: a scene as it plays with its guide: `guide` in the frame, the acts, the looks and the speakers becomes the
+ * Keeper in `vars.guide`, and lines and acts kept `for` another Keeper drop out. A scene with no guide and no `for`
+ * comes back as it is (the same object).
+ */
+export function castScene(s: SceneDef, vars: SceneVars): SceneDef {
+  if (!s.guide && !s.steps.some((st) => st.for)) return s;
+  const g = vars.guide;
+  const who = <T extends string>(a: T): T => (a === GUIDE && g ? (g as T) : a);
+  const at = (l: LookAt | undefined): LookAt | undefined => (typeof l === 'string' ? who(l) : l);
+  const act = (a: Act): Act => (a.gestures ? { ...a, gestures: a.gestures.map((x): Gesture => (x.at !== undefined ? { ...x, at: at(x.at) } : x)) } : a);
+  const say = (st: SayStep): SayStep => ({ ...st, speaker: who(st.speaker), ...(st.act ? { act: act(st.act) } : {}) });
+  const steps: SceneStep[] = [];
+  for (const st of s.steps) {
+    if (st.for && st.for !== g) continue;
+    if (st.kind === 'say') steps.push(say(st));
+    else if (st.kind === 'act') steps.push({ ...st, actor: who(st.actor), act: act(st.act), ...(st.shot ? { shot: { ...st.shot, look: at(st.shot.look)! } } : {}) });
+    else if (st.kind === 'reply') steps.push({ ...st, choices: st.choices.map((c) => ({ ...c, act: act(c.act), answer: c.answer.map(say) })) });
+    else steps.push(st);
+  }
+  // a guide nobody could name (no Keeper of the list awake) is left out of the frame
+  const actors = s.frame.actors.map(who).filter((a) => a !== GUIDE);
+  return { ...s, frame: { ...s.frame, actors, ...(s.frame.look ? { look: at(s.frame.look) } : {}) }, steps };
 }

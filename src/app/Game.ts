@@ -153,9 +153,11 @@ import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
-import { StoryPerformer } from './StoryPerformer';
+import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
+import { StoryMoves, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
-import { VISITORS } from '../data/wildlife';
+import { VISIT, VISITORS, type Perch } from '../data/wildlife';
+import type { Visit } from '../gameplay/Wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
 import { chunkKey } from '../core/Grid';
@@ -462,6 +464,8 @@ export class Game {
   private inspectTimer = 0;
   /** a cinematic of the old kind (the fountain waking, a vista) */
   private cineOn = false;
+  /** #982: a vista is about to start (a story scene waits for it) */
+  private vistaSoon = false;
   /**
    * In a cinematic: one of the old kind, or a conversation scene (#976). Everything that waits for a cinematic
    * (Bloombot's controls, the guide's lines, the waymark, holds, the camera's own moves) waits for a scene too.
@@ -2397,6 +2401,8 @@ export class Game {
     if (this.firstPageOpenAt && performance.now() >= this.firstPageOpenAt) {
       if (away) return; // the menu opened while bloombot read: the Journal waits until it closes
       this.firstPageOpenAt = 0;
+      // #982: the first page's scene shows the page and he reads it (it starts now the read is over)
+      if (this.story?.pageScene(FIRST_PAGE)) return;
       this.oc?.panel.close();
       this.hud.backpack.openPage(FIRST_PAGE);
       this.syncPanelPause();
@@ -3543,6 +3549,8 @@ export class Game {
       },
       // E23.9.1: a page read from its post opens the journal at it
       openPage: (id: string) => {
+        // #982: the first read of a page with a scene (the drawing): the scene shows it; read again, the journal opens
+        if (this.story?.pageScene(id)) return;
         this.oc?.panel.close();
         this.hud.backpack.openPage(id);
         this.syncPanelPause();
@@ -7421,9 +7429,17 @@ export class Game {
       if (!this.cinematic) return;
       this.cinematic = false;
       this.hud.cinematic(false);
-      this.hud.toast('⛲ Water returns!<small>Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.</small>', 'gold', 7);
+      // #982: with the scene still to come (shot D and his tag turned over), its end brings this news instead
+      if (!this.story?.due('water-returns')) this.hud.toast('⛲ Water returns!<small>Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.</small>', 'gold', 7);
       // E21.12: a 4 s vista turning past the beacons around the park (skippable; a still with reduced motion)
-      if (!this.settings.noVistas) setTimeout(() => this.vista(8, 8, 4, (seen) => seen.forEach((r) => this.sim.salvage.see(`beacon:${r}`)), 300), 200);
+      if (!this.settings.noVistas) {
+        // #982: the scene after it (shot D) waits for this look round the park, not just for the fountain
+        this.vistaSoon = true;
+        setTimeout(() => {
+          this.vistaSoon = false;
+          this.vista(8, 8, 4, (seen) => seen.forEach((r) => this.sim.salvage.see(`beacon:${r}`)), 300);
+        }, 200);
+      }
       this.save();
     };
     this.tweens.add(0.01, () => {}, { delay: TUNING.core.sequenceSeconds, done: () => this.cinematicEnd?.() });
@@ -7437,7 +7453,23 @@ export class Game {
   private createStory(bot: BotController) {
     const oc = this.oc!;
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
-    const performer = (this.performer = new StoryPerformer(this.actors!, (n) => this.story?.spot(n)));
+    // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
+    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z));
+    const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
+      if (at === undefined) return undefined;
+      if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
+      if ('spot' in at) {
+        const c = this.story?.spot(at.spot);
+        return c && { x: c.x + 0.5, z: c.z + 0.5 };
+      }
+      return { x: at.x + 0.5, z: at.z + 0.5 };
+    };
+    const performer = (this.performer = new StoryPerformer(
+      this.actors!,
+      (n) => this.story?.spot(n),
+      (name, at) => moves.play(name as StoryMoveName, cellOf(at)),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds),
+    ));
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -7486,7 +7518,7 @@ export class Game {
       building: this.building(),
       photo: !!this.photo?.active,
       resting: !!this.resting?.active,
-      cinematic: this.cineOn,
+      cinematic: this.cineOn || this.vistaSoon,
       holding: !!this.oc?.busy || !!this.megaHold || !!this.drag || b?.visuals.busy === 'assemble',
       map: this.overviewOn,
       page: this.firstPageOpenAt > 0,
@@ -7705,10 +7737,32 @@ export class Game {
     }
   }
 
+  /**
+   * #982: animals that come to Bloombot in a story scene (the sparrow on its head in scene 5), with their own clock:
+   * the world's clock stands still while a scene plays.
+   */
+  private sceneVisits: Visit[] = [];
+  private sceneVisitNow = 0;
+  private sceneVisitor(kind: string, perch: Perch, seconds: number): number {
+    if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
+    const now = this.sceneVisitNow;
+    this.sceneVisits.push({ id: kind, perch, slot: 0, from: this.bot ? this.bot.pose.facing + Math.PI * 0.75 : 0, start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + seconds });
+    return VISIT.approach;
+  }
+
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */
   private updateVisitors(dt: number) {
     const b = this.bot;
     if (!this.visitors || !b) return;
+    // #982: a scene's visitor keeps its own time, and is gone once it has flown off
+    let now = this.sim.time;
+    let visits: readonly Visit[] = this.sim.wildlife.visits;
+    if (this.sceneVisits.length) {
+      this.sceneVisitNow += dt;
+      now = this.sceneVisitNow;
+      this.sceneVisits = this.sceneVisits.filter((v) => now < (v.leave ?? 0) + VISIT.leave + 0.5);
+      visits = this.sceneVisits;
+    }
     const [, by] = b.world();
     const r = this.sim.rest.sitting;
     const pad = r?.kind === 'charger' ? this.sim.machine(r.machineId) : undefined;
@@ -7722,7 +7776,7 @@ export class Game {
     const solids: WorldBox[] = bb ? bb.solids : pad ? [{ x0: pad.x, x1: pad.x + pad.size, y0: by, y1: by + 0.1, z0: pad.z, z1: pad.z + pad.size }] : [];
     b.visuals.restingOn = bb ? bb.seat : pad ? { cx: pad.x, cz: pad.z, facing: 0, x: [0, pad.size], z: [0, pad.size], y: [by, by + 0.1] } : undefined;
     b.visuals.keepOutOf = bb?.back;
-    this.visitors.update(dt, this.sim.time, this.sim.wildlife.visits, {
+    this.visitors.update(dt, now, visits, {
       point: (p, out) => b.visuals.visitPoint(p, out),
       facing: b.pose.facing,
       groundY: () => by,

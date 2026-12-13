@@ -69,6 +69,8 @@ export const KEEPER_HELP = {
   talkTiles: 1.6,
   /** how fast a Keeper walks, in tiles a second (bloombot strolls at about 2) */
   walkSpeed: 0.7,
+  /** #982: a Keeper walking up to the fountain for a story scene goes this many times faster (eager to see) */
+  visitHurry: 2,
   /** time a Keeper spends tending a tile once it gets there (a little over a game minute) */
   tendSeconds: gameMinutes(1.25),
   /** how close to a cell's centre counts as there, in tiles */

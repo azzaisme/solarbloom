@@ -1,0 +1,118 @@
+/**
+ * #982: Bloombot showing off a move the fountain has just taught it, in a story scene (the gestures in
+ * SceneTypes.MOVES). Unlike the other gestures these really move it, through BotController's own trips (the same
+ * hover, climb and glide a level II move uses) and walks, so it always ends standing on a cell it can stand on.
+ *
+ * - `float`: lifts off where it stands, bobs in the air and drops back down (the pump turns).
+ * - `hoverOut`: hovers out over the water toward a cell and back again in one trip, landing with a hop.
+ * - `climbPost`: walks up beside a lamp post, climbs halfway up it, looks out, and comes back down.
+ * - `glideHop`: hops off toward a cell and drifts a little way, arms out, before it lands.
+ * - `walkToward`: walks a few steps toward a cell.
+ *
+ * Each returns the seconds it takes, so the scene waits for it (a press moves the scene on, and the move finishes
+ * by itself). Reduced motion: BotController shortens every trip to half a second.
+ */
+import { GROUND } from '../core/GameState';
+
+export interface StoryMoveBot {
+  pose: { roofId: string; x: number; z: number };
+  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void, back?: boolean): void;
+  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void): boolean;
+  faceToward(x: number, z: number): void;
+  readonly riding: boolean;
+  readonly walking: boolean;
+}
+
+/** The moves' sizes and lengths (seconds; arcs in tiles). */
+export const STORY_MOVES = {
+  float: { dur: 1.8, arc: 0.55 },
+  hoverOut: { dur: 1.3, arc: 0.3 },
+  climbPost: { dur: 2.6, arc: 1.5 },
+  glideHop: { dur: 1.4, arc: 0.7, tiles: 2.5 },
+  walkToward: { tiles: 3 },
+  /** Bloombot strolls at about this many tiles a second (the time a walk is given) */
+  walkSpeed: 2,
+};
+
+export type StoryMoveName = 'float' | 'hoverOut' | 'climbPost' | 'glideHop' | 'walkToward';
+
+/** A cell `tiles` from (x, z) toward (tx, tz), never past it. */
+export function stepToward(x: number, z: number, tx: number, tz: number, tiles: number): { x: number; z: number } {
+  const dx = tx - x;
+  const dz = tz - z;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-6) return { x: Math.floor(x), z: Math.floor(z) };
+  const k = Math.min(1, tiles / d);
+  return { x: Math.floor(x + dx * k), z: Math.floor(z + dz * k) };
+}
+
+export class StoryMoves {
+  constructor(
+    private bot: StoryMoveBot,
+    /** can Bloombot stand on this ground cell (a glide's landing, a walk's end)? */
+    private standable: (x: number, z: number) => boolean,
+  ) {}
+
+  /** Plays a move toward `at` (a ground cell's middle, for the moves that go somewhere). Returns its seconds. */
+  play(name: StoryMoveName, at?: { x: number; z: number }): number {
+    const b = this.bot;
+    const p = b.pose;
+    if (p.roofId !== GROUND || b.riding) return 0;
+    const here = { x: Math.floor(p.x), z: Math.floor(p.z) };
+    const M = STORY_MOVES;
+    switch (name) {
+      case 'float':
+        b.travel(here.x, here.z, 'hover', M.float.dur, M.float.arc);
+        return M.float.dur;
+      case 'hoverOut': {
+        if (!at) return 0;
+        const out = { x: Math.floor(at.x), z: Math.floor(at.z) };
+        // out over the water and back in one trip (it never lands on the water), with a hop as it lands
+        b.travel(out.x, out.z, 'hover', M.hoverOut.dur * 2, M.hoverOut.arc, undefined, true);
+        return M.hoverOut.dur * 2;
+      }
+      case 'climbPost': {
+        if (!at) return 0;
+        // beside the post first (on the side Bloombot is on), then up it and back down where it stands
+        const post = { x: Math.floor(at.x), z: Math.floor(at.z) };
+        const side = this.besidePost(post, here);
+        const climb = () => {
+          b.faceToward(post.x + 0.5, post.z + 0.5);
+          b.travel(side.x, side.z, 'climb', M.climbPost.dur, M.climbPost.arc);
+        };
+        const walk = Math.abs(side.x - here.x) + Math.abs(side.z - here.z);
+        if (walk === 0 || !b.goToCell(GROUND, side.x, side.z, { x: post.x, z: post.z }, climb)) climb();
+        return walk / M.walkSpeed + M.climbPost.dur;
+      }
+      case 'glideHop': {
+        const to = at ? stepToward(p.x, p.z, at.x, at.z, M.glideHop.tiles) : here;
+        const land = this.standable(to.x, to.z) ? to : here;
+        b.travel(land.x, land.z, 'glide', M.glideHop.dur, M.glideHop.arc);
+        return M.glideHop.dur;
+      }
+      case 'walkToward': {
+        if (!at) return 0;
+        // the furthest standable cell on the way, up to a few steps
+        for (let t = M.walkToward.tiles; t >= 1; t--) {
+          const c = stepToward(p.x, p.z, at.x, at.z, t);
+          if ((c.x !== here.x || c.z !== here.z) && this.standable(c.x, c.z) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z))) {
+            return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;
+          }
+        }
+        return 0;
+      }
+    }
+  }
+
+  /** The cell beside a post nearest Bloombot that it can stand on (where it stands, if none). */
+  private besidePost(post: { x: number; z: number }, here: { x: number; z: number }): { x: number; z: number } {
+    const sides = [
+      { x: post.x + 1, z: post.z },
+      { x: post.x - 1, z: post.z },
+      { x: post.x, z: post.z + 1 },
+      { x: post.x, z: post.z - 1 },
+    ].filter((c) => this.standable(c.x, c.z));
+    sides.sort((a, c) => Math.hypot(a.x - here.x, a.z - here.z) - Math.hypot(c.x - here.x, c.z - here.z));
+    return sides[0] ?? here;
+  }
+}

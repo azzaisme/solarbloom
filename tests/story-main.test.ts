@@ -1,0 +1,384 @@
+// #982: the main story's scenes (data/scenesMain) and the five small additions to the scene system they need: the
+// maker's words as his page, the guide Keeper who walks up to the fountain, a camera shot per beat, Bloombot's moves,
+// and Keepers standing round the fountain.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { createInitialState, GROUND } from '../src/core/GameState';
+import { KEEPERS } from '../src/data/oldcity';
+import { PAGES } from '../src/data/journal';
+import { SCENES } from '../src/data/scenes';
+import { MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { STORY_SCENES } from '../src/data/storyScenes';
+import { Sim } from '../src/gameplay/Sim';
+import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
+import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, PARK_WAYS, pickGuide, RING_RADIUS } from '../src/story/SceneCast';
+import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
+import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
+import { StoryPerformer } from '../src/app/StoryPerformer';
+import type { StoryActors } from '../src/app/StoryActors';
+
+const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
+
+/** A runner over some scenes with a memory, a quiet performer, and a log of what it asked the game for. */
+function rig(scenes: readonly SceneDef[], cast?: (s: SceneDef) => Record<string, string>) {
+  const memory = new MemorySceneMemory();
+  const log: string[] = [];
+  const shots: (BeatShot | undefined)[] = [];
+  const acted: { actor: ActorId; act: Act }[] = [];
+  const quiet = new QuietPerformer();
+  const host: SceneRunnerHost = {
+    memory,
+    performer: {
+      perform: (a, act) => {
+        acted.push({ actor: a, act });
+        return quiet.perform(a, act);
+      },
+    },
+    fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m),
+    textSpeed: () => 0,
+    reducedMotion: () => true,
+    blocker: () => undefined,
+    onStart: (s) => log.push(`start ${s.id} [${s.frame.actors.join(',')}]`),
+    onEnd: (s, how, _v, replay) => log.push(`end ${s.id} ${how}${replay ? ' replay' : ''}`),
+    onShot: (shot) => shots.push(shot),
+    cast,
+  };
+  return { runner: new SceneRunner(scenes, host), memory, log, shots, acted };
+}
+
+/** Plays the scene now playing to its end, pressing on through every beat; returns what was said, in order. */
+function playThrough(r: SceneRunner): string[] {
+  const said: string[] = [];
+  r.update(SCENE_TIMING.startGuard + 0.01);
+  for (let i = 0; i < 200 && r.playing; i++) {
+    const v = r.view;
+    if (v.kind === 'line') said.push(`${v.speaker}: ${v.text}`);
+    if (v.kind === 'reply') r.update(SCENE_TIMING.replyGuard);
+    r.advance();
+  }
+  return said;
+}
+
+describe('#982 the guide: the first ring 1 Keeper Bloombot woke', () => {
+  it('picks the awake Keeper whose meeting played first; one met before scenes comes after, in the list order', () => {
+    const awake = new Set(['tally', 'moss', 'tide']);
+    expect(pickGuide(RING1_KEEPERS, (id) => awake.has(id), ['meet-moss', 'meet-tally'])).toBe('moss');
+    expect(pickGuide(RING1_KEEPERS, (id) => awake.has(id), ['intro-panels', 'meet-tide'])).toBe('tide');
+    // an older save: no meetings played, so the list's own order
+    expect(pickGuide(RING1_KEEPERS, (id) => awake.has(id), [])).toBe('tally');
+    expect(pickGuide(RING1_KEEPERS, () => false, [])).toBeUndefined();
+  });
+
+  it("castScene puts the guide in the frame and the speakers, and keeps only the guide's own lines", () => {
+    const s = castScene(PUMP_TURNS, { guide: 'tide' });
+    expect(s.frame.actors).toEqual(['bloombot', 'tide']);
+    const says = s.steps.filter((st) => st.kind === 'say');
+    expect(says.map((st) => st.kind === 'say' && st.speaker)).toEqual(['tide', 'tide']);
+    expect(says.every((st) => st.for === 'tide')).toBe(true);
+    // Bloombot's own beats stay for every guide
+    expect(s.steps.filter((st) => st.kind === 'act')).toHaveLength(PUMP_TURNS.steps.filter((st) => st.kind === 'act').length);
+    // no guide awake (never in play, but safe): the Keeper lines drop out and the frame is Bloombot alone
+    const none = castScene(PUMP_TURNS, {});
+    expect(none.frame.actors).toEqual(['bloombot']);
+    expect(none.steps.some((st) => st.kind === 'say')).toBe(false);
+  });
+
+  it('a scene with no guide and no per-Keeper lines comes back untouched (Meeting Pylon plays as before)', () => {
+    const pylon = SCENES.find((s) => s.id === 'meet-pylon')!;
+    expect(castScene(pylon, { guide: 'tide', gift: 'Seeds' })).toBe(pylon);
+  });
+
+  it('the runner picks the guide when the scene triggers, keeps it with the scene (so a reload keeps it), and plays only its lines', () => {
+    const t = rig([PUMP_TURNS], () => ({ guide: 'moss' }));
+    expect(t.runner.trigger({ on: 'fountain.step', step: 2 })).toEqual(['pump-turns']);
+    expect(t.memory.pending()).toEqual([{ id: 'pump-turns', vars: { guide: 'moss' } }]);
+    t.runner.update(0);
+    expect(t.log[0]).toBe('start pump-turns [bloombot,moss]');
+    const said = playThrough(t.runner);
+    expect(said).toEqual([
+      "moss: Oh! You're up in the air. Mind yourself.",
+      "moss: There's a big round basin past the canal, the water channel south-east of here... the city kept its water in it. The fog's worst there. Nobody goes in. I wouldn't. But you might... and there's a Keeper asleep on the edge, I think, who'd be glad of the company.",
+    ]);
+    expect(t.memory.hasPlayed('pump-turns')).toBe(true);
+  });
+
+  it('every ring 1 Keeper has both of their lines in each guide scene', () => {
+    for (const s of MAIN_SCENES.filter((x) => x.guide)) {
+      for (const k of s.guide!) {
+        const lines = s.steps.filter((st) => st.kind === 'say' && st.for === k);
+        expect(lines.length, `${s.id} / ${k}`).toBeGreaterThan(0);
+        expect(lines.every((st) => st.kind === 'say' && st.speaker === k)).toBe(true);
+      }
+    }
+  });
+});
+
+describe('#982 Keepers come to the fountain', () => {
+  const regionOf = (id: string) => KEEPERS.find((k) => k.id === id)!.region;
+  const home = (id: string) => KEEPERS.find((k) => k.id === id)!;
+
+  it('the guide walks in through the gap on its own side and stands beside the fountain, facing it', () => {
+    for (const k of RING1_KEEPERS) {
+      const [sp] = gatherSpots('walkUp', [k], regionOf, home);
+      const way = PARK_WAYS[regionOf(k)];
+      expect(sp).toEqual({ id: k, stand: way.stand, from: way.gap });
+      // two cells off the rim, never on the fountain
+      const d = Math.hypot(sp.stand.x + 0.5 - FOUNTAIN_MID.x, sp.stand.z + 0.5 - FOUNTAIN_MID.z);
+      expect(d).toBeGreaterThan(1.5);
+      expect(d).toBeLessThan(4);
+    }
+  });
+
+  it('the ring: all ten Keepers round the fountain, each on its own cell, none on the fountain, all within reach of the camera', () => {
+    const ids = KEEPERS.map((k) => k.id);
+    const spots = gatherSpots('ring', ids, regionOf, home);
+    expect(spots.map((s) => s.id).sort()).toEqual([...ids].sort());
+    const cells = new Set(spots.map((s) => `${s.stand.x},${s.stand.z}`));
+    expect(cells.size).toBe(ids.length);
+    for (const s of spots) {
+      const onFountain = s.stand.x >= FOUNTAIN.x && s.stand.x < FOUNTAIN.x + FOUNTAIN.size && s.stand.z >= FOUNTAIN.z && s.stand.z < FOUNTAIN.z + FOUNTAIN.size;
+      expect(onFountain, s.id).toBe(false);
+      expect(Math.hypot(s.stand.x + 0.5 - FOUNTAIN_MID.x, s.stand.z + 0.5 - FOUNTAIN_MID.z)).toBeLessThanOrEqual(RING_RADIUS + 1);
+    }
+  });
+
+  it('KeeperSystem: a visiting Keeper is put at its gap, walks to its spot, waits there, then walks back out and is home', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.state.salvage!.keepers.pylon = { step: 'request1' };
+    sim.bot = { roofId: GROUND, x: 8.5, z: 6.5 };
+    const way = PARK_WAYS.mastRow;
+    sim.keepers.visit('pylon', way.stand, way.gap, way.gap);
+    expect(sim.keepers.visiting('pylon')).toBe(true);
+    expect(sim.keepers.pose('pylon')).toMatchObject({ x: way.gap.x + 0.5, z: way.gap.z + 0.5 });
+    expect(sim.keepers.arrived('pylon')).toBe(false);
+    for (let i = 0; i < 400 && !sim.keepers.arrived('pylon'); i++) sim.keepers.tick(0.05);
+    expect(sim.keepers.arrived('pylon')).toBe(true);
+    expect(sim.keepers.pose('pylon')).toMatchObject({ x: way.stand.x + 0.5, z: way.stand.z + 0.5, doing: 'home' });
+    // it stays while the scene waits
+    sim.keepers.tick(5);
+    expect(sim.keepers.arrived('pylon')).toBe(true);
+    sim.keepers.leave('pylon');
+    for (let i = 0; i < 400 && sim.keepers.visiting('pylon'); i++) sim.keepers.tick(0.05);
+    expect(sim.keepers.visiting('pylon')).toBe(false);
+    const d = KEEPERS.find((k) => k.id === 'pylon')!;
+    expect(sim.keepers.pose('pylon')).toMatchObject({ x: d.x + 0.5, z: d.z + 0.5 });
+  });
+
+  it('a sleeping Keeper is never sent to the fountain', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.keepers.visit('tally', PARK_WAYS.oldMarket.stand, PARK_WAYS.oldMarket.gap, PARK_WAYS.oldMarket.gap);
+    expect(sim.keepers.visiting('tally')).toBe(false);
+  });
+});
+
+describe('#982 a camera shot for one beat', () => {
+  it('a beat with a shot asks for it as it starts; the next beat without one goes back to the frame', () => {
+    const s: SceneDef = {
+      id: 'shots',
+      num: 't',
+      title: 'Shots',
+      trigger: { on: 'manual' },
+      frame: { actors: ['bloombot'] },
+      steps: [
+        { kind: 'act', id: 'a', actor: 'bloombot', act: { chirp: 'hello' } },
+        { kind: 'act', id: 'b', actor: 'bloombot', act: { chirp: 'coo' }, shot: { look: { x: 56, z: 48 }, wide: true } },
+        { kind: 'say', id: 'c', speaker: 'maker', text: 'Hello.' },
+      ],
+    };
+    const t = rig([s]);
+    t.runner.queue('shots');
+    t.runner.update(0);
+    playThrough(t.runner);
+    expect(t.shots).toEqual([undefined, { look: { x: 56, z: 48 }, wide: true }, undefined]);
+  });
+});
+
+describe('#982 one scene straight after another', () => {
+  const first: SceneDef = { id: 'one', num: 't1', title: 'One', trigger: { on: 'manual' }, frame: { actors: ['bloombot'] }, steps: [{ kind: 'say', id: 'a', speaker: 'maker', text: 'One.' }] };
+  const second: SceneDef = { id: 'two', num: 't2', title: 'Two', trigger: { on: 'scene.ended', scene: 'one' }, frame: { actors: ['bloombot'] }, steps: [{ kind: 'say', id: 'a', speaker: 'maker', text: 'Two.' }] };
+
+  it('plays when the first ends, or is skipped; never after a replay or a quit', () => {
+    let t = rig([first, second]);
+    t.runner.queue('one');
+    t.runner.update(0);
+    playThrough(t.runner);
+    expect(t.memory.pending().map((p) => p.id)).toEqual(['two']);
+    t.runner.update(0);
+    expect(playThrough(t.runner)).toEqual(['maker: Two.']);
+
+    t = rig([first, second]);
+    t.runner.queue('one');
+    t.runner.update(0);
+    t.runner.skip();
+    expect(t.memory.pending().map((p) => p.id)).toEqual(['two']);
+
+    t = rig([first, second]);
+    t.runner.queue('one');
+    t.runner.update(0);
+    t.runner.abort();
+    expect(t.memory.pending().map((p) => p.id)).toEqual(['one']);
+
+    t = rig([first, second]);
+    expect(t.runner.replay('one')).toBe(true);
+    playThrough(t.runner);
+    expect(t.memory.pending()).toEqual([]);
+  });
+});
+
+describe("#982 the maker's words show as his page", () => {
+  it('a maker line carries its page title and page id to the box, with no manner', () => {
+    const t = rig(MAIN_SCENES);
+    t.runner.queue('first-page');
+    t.runner.update(0);
+    const v = t.runner.view;
+    expect(v.kind).toBe('line');
+    if (v.kind !== 'line') return;
+    expect(v.speaker).toBe('maker');
+    expect(v.title).toBe('Start with the park');
+    expect(v.page).toBe('p-park-1');
+  });
+
+  it('every maker line that is a journal page says exactly what the page in the journal says', () => {
+    let n = 0;
+    for (const s of MAIN_SCENES)
+      for (const st of s.steps)
+        if (st.kind === 'say' && st.page) {
+          n++;
+          expect(st.speaker).toBe('maker');
+          expect(PAGES[st.page]?.text, `${s.id}: ${st.page}`).toBe(st.text);
+          expect(PAGES[st.page]?.title).toBe(st.title);
+        }
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
+
+  it('the drawing page has his drawing', () => {
+    expect(PAGES['p-park-2'].picture).toBe('drawing-of-you');
+    expect(() => readFileSync(new URL('../assets/raw/story/pages/drawing-of-you.png', import.meta.url))).not.toThrow();
+  });
+});
+
+describe("#982 Bloombot's moves", () => {
+  function fakeBot(x = 9.5, z = 8.5) {
+    const log: string[] = [];
+    const bot: StoryMoveBot & { log: string[] } = {
+      log,
+      pose: { roofId: GROUND, x, z },
+      riding: false,
+      walking: false,
+      travel: (tx, tz, style, dur, arc, _done, back) => log.push(`travel ${tx},${tz} ${style} ${dur} ${arc}${back ? ' back' : ''}`),
+      goToCell: (_r, cx, cz, _f, arrive) => {
+        log.push(`walk ${cx},${cz}`);
+        arrive();
+        return true;
+      },
+      faceToward: (fx, fz) => log.push(`face ${fx},${fz}`),
+    };
+    return bot;
+  }
+
+  it('float lifts off where it stands and drops back; hoverOut goes out over the water and back in one trip', () => {
+    const b = fakeBot();
+    const m = new StoryMoves(b, () => true);
+    expect(m.play('float')).toBe(STORY_MOVES.float.dur);
+    expect(b.log).toEqual([`travel 9,8 hover ${STORY_MOVES.float.dur} ${STORY_MOVES.float.arc}`]);
+    b.log.length = 0;
+    expect(m.play('hoverOut', { x: 7.5, z: 7.5 })).toBe(STORY_MOVES.hoverOut.dur * 2);
+    expect(b.log).toEqual([`travel 7,7 hover ${STORY_MOVES.hoverOut.dur * 2} ${STORY_MOVES.hoverOut.arc} back`]);
+  });
+
+  it('climbPost walks up beside the post, then climbs it and comes down where it stands', () => {
+    const b = fakeBot(12.5, 8.5);
+    const m = new StoryMoves(b, (x, z) => !(x === 10 && z === 8));
+    const secs = m.play('climbPost', { x: 10.5, z: 8.5 });
+    expect(b.log[0]).toBe('walk 11,8');
+    expect(b.log.at(-1)).toBe(`travel 11,8 climb ${STORY_MOVES.climbPost.dur} ${STORY_MOVES.climbPost.arc}`);
+    expect(secs).toBeCloseTo(1 / STORY_MOVES.walkSpeed + STORY_MOVES.climbPost.dur);
+  });
+
+  it('glideHop lands a little way off, or where it stands when it could not land there; walkToward stops short of what it can not stand on', () => {
+    let b = fakeBot();
+    new StoryMoves(b, () => true).play('glideHop', { x: 20.5, z: 8.5 });
+    expect(b.log).toEqual([`travel 12,8 glide ${STORY_MOVES.glideHop.dur} ${STORY_MOVES.glideHop.arc}`]);
+    b = fakeBot();
+    new StoryMoves(b, () => false).play('glideHop', { x: 20.5, z: 8.5 });
+    expect(b.log[0]).toMatch(/^travel 9,8 glide/);
+    b = fakeBot();
+    new StoryMoves(b, (x) => x <= 11).play('walkToward', { x: 20.5, z: 8.5 });
+    expect(b.log[0]).toBe('walk 11,8');
+    expect(stepToward(0, 0, 10, 0, 3)).toEqual({ x: 3, z: 0 });
+    expect(stepToward(0, 0, 1, 0, 3)).toEqual({ x: 1, z: 0 });
+  });
+
+  it('a move off the ground (a roof) or mid-trip does nothing', () => {
+    const b = fakeBot();
+    b.pose.roofId = 'r1';
+    expect(new StoryMoves(b, () => true).play('float')).toBe(0);
+    expect(b.log).toEqual([]);
+  });
+
+  it('the performer plays a move through the game (its chirp alongside), and every other gesture as before', () => {
+    const played: string[] = [];
+    const actors = { play: (cues: unknown[]) => (played.push(`cues ${cues.length}`), 0.5), begin() {}, end() {}, stop() {}, speak() {} } as unknown as StoryActors;
+    const moves: string[] = [];
+    const p = new StoryPerformer(actors, () => undefined, (name, at) => (moves.push(`${name} ${JSON.stringify(at)}`), 2));
+    expect(p.perform('bloombot', { chirp: 'trill', gestures: [{ name: 'hoverOut', at: { x: 7, z: 7 } }] })).toBe(2);
+    expect(moves).toEqual(['hoverOut {"x":7,"z":7}']);
+    expect(played).toEqual(['cues 1']); // the chirp
+    expect(p.perform('bloombot', { gestures: [{ name: 'nod' }] })).toBe(0.5);
+    expect(moves).toHaveLength(1);
+  });
+
+  it('a scene act with a move holds only that move (its chirp and eyes play with it)', () => {
+    for (const s of SCENES)
+      for (const st of s.steps)
+        if (st.kind === 'act' && st.act.gestures?.some((g) => MOVES.includes(g.name))) expect(st.act.gestures, `${s.id}/${st.id}`).toHaveLength(1);
+    for (const m of MOVES) expect(GESTURES).toContain(m);
+  });
+});
+
+describe('#982 the main scenes, from the approved script', () => {
+  const said = (s: SceneDef) =>
+    s.steps.flatMap((st) => (st.kind === 'say' ? [st] : st.kind === 'reply' ? st.choices.flatMap((c) => c.answer) : []));
+
+  it('every line is the script word for word (a page read as one paragraph, as it is recorded)', () => {
+    for (const s of MAIN_SCENES)
+      for (const st of said(s)) {
+        const words = st.text.replace(/\n\n/g, ' ');
+        expect(SCRIPT.includes(words), `${s.id}/${st.id}: ${words.slice(0, 60)}`).toBe(true);
+      }
+  });
+
+  it("every hint is the script's own, or the game's line it keeps (°)", () => {
+    const game = readFileSync(new URL('../src/ui/words.ts', import.meta.url), 'utf8');
+    for (const [id, h] of Object.entries(MAIN_SCENE_HINTS)) {
+      const title = h.title.replace(/^⛲ /, '');
+      expect(SCRIPT.includes(title) || game.includes(title), `${id} title`).toBe(true);
+      if (h.body) expect(SCRIPT.includes(h.body) || game.includes(h.body), `${id} body`).toBe(true);
+    }
+  });
+
+  it("the maker's lines carry their recording numbers (V07, V08, V31 …), each once", () => {
+    const voices = MAIN_SCENES.flatMap((s) => s.steps.flatMap((st) => (st.kind === 'say' && st.speaker === 'maker' ? [st.voice] : [])));
+    expect(voices.every((v) => /^V\d\d$/.test(v ?? ''))).toBe(true);
+    expect(new Set(voices).size).toBe(voices.length);
+    for (const v of voices) expect(SCRIPT).toContain(`**Voice: the maker** · ${v}`);
+  });
+
+  it('they play in story order: the same order as the journal lists its moments', () => {
+    const order = STORY_SCENES.map((s) => s.id);
+    const ids = MAIN_SCENES.map((s) => s.id);
+    const at = ids.map((id) => order.indexOf(id));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('each has its script number and title, a trigger a game event sets off, and spots on the island', () => {
+    for (const s of MAIN_SCENES) {
+      const story = STORY_SCENES.find((x) => x.id === s.id)!;
+      expect(String(story.n), s.id).toBe(s.num);
+      expect(s.trigger.on).not.toBe('manual');
+      for (const a of s.frame.actors) expect(a === 'bloombot' || a === GUIDE || KEEPERS.some((k) => k.id === a), `${s.id}: ${a}`).toBe(true);
+    }
+    expect(MAIN_SPOTS.fountain).toEqual({ x: FOUNTAIN.x, z: FOUNTAIN.z });
+  });
+});

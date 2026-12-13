@@ -19,10 +19,14 @@ export interface PerformerAct {
   gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
+  visitor?: { kind: string; perch: string; seconds: number };
 }
 export interface PerformerScene {
   frame: { actors: string[] };
 }
+
+/** #982: Bloombot's moves (SceneTypes.MOVES): they move it, through `moves`, never as a gesture */
+const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward']);
 
 /** the runner's gesture names that aren't ids of the set, and the gesture each is */
 const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };
@@ -44,6 +48,13 @@ export class StoryPerformer {
   constructor(
     private actors: StoryActors,
     private spot: (name: string) => { x: number; z: number; y?: number } | undefined = () => undefined,
+    /**
+     * #982: plays one of Bloombot's moves (SceneTypes.MOVES: float, hoverOut, climbPost, glideHop, walkToward) toward
+     * `at`, really moving it; returns its seconds. Without one, a move is skipped like any gesture nobody animates.
+     */
+    private moves?: (name: string, at?: PerformerLookAt) => number,
+    /** #982: an animal comes to Bloombot for a beat (SceneTypes Act.visitor); returns the seconds until it has settled */
+    private visitor?: (v: NonNullable<PerformerAct['visitor']>) => number,
   ) {}
 
   begin(scene: PerformerScene) {
@@ -60,7 +71,18 @@ export class StoryPerformer {
 
   /** One beat. Returns its seconds (Bloombot's whole part, in order; a Keeper's pose). */
   perform(actor: string, act: PerformerAct): number {
-    if (actor === 'bloombot') return this.actors.play(this.cues(act));
+    if (actor === 'bloombot') {
+      const comes = act.visitor ? (this.visitor?.(act.visitor) ?? 0) : 0;
+      if (comes) return Math.max(comes, this.actors.play(this.cues(act)));
+      // #982: a move (it goes somewhere) plays by itself, its chirp and eyes with it
+      const move = act.gestures?.find((g) => MOVE_NAMES.has(g.name));
+      if (move) {
+        const secs = this.moves?.(move.name, move.at) ?? 0;
+        const rest = this.cues({ ...act, gestures: act.gestures!.filter((g) => g !== move) });
+        return Math.max(secs, rest.length ? this.actors.play(rest) : 0);
+      }
+      return this.actors.play(this.cues(act));
+    }
     let longest = 0;
     for (const g of act.gestures ?? []) {
       const at = g.at !== undefined ? this.target(g.at) : undefined;

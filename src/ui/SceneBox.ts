@@ -11,6 +11,8 @@ import { esc } from './HudPart';
 import { iconize } from './Icons';
 
 export interface SceneBoxHost {
+  /** #982: the picture on a journal page (his drawing), as an image URL, if it has one */
+  picture?(page: string): string | undefined;
   /** the speaker's name as the player knows it */
   name(speaker: Speaker): string;
   /** a control's key or button, as HTML (the glyph set in use) */
@@ -25,6 +27,7 @@ export class SceneBox {
   readonly el: HTMLElement;
   private box: HTMLElement;
   private nameEl: HTMLElement;
+  private picEl: HTMLImageElement;
   private textEl: HTMLElement;
   private repliesEl: HTMLElement;
   private nextEl: HTMLElement;
@@ -43,7 +46,7 @@ export class SceneBox {
     el.innerHTML =
       '<div class="sc-bar t"></div><div class="sc-bar b"></div>' +
       '<div class="sc-box" role="dialog" aria-label="Conversation">' +
-      '<div class="sc-name"></div><p class="sc-text" aria-live="polite"></p>' +
+      '<div class="sc-name"></div><img class="sc-pic" alt="" hidden><p class="sc-text" aria-live="polite"></p>' +
       '<div class="sc-replies" role="listbox" aria-label="Your reply"></div>' +
       '<div class="sc-foot"><span class="sc-next"></span><button type="button" class="sc-skip"></button></div>' +
       '</div>';
@@ -51,6 +54,7 @@ export class SceneBox {
     this.el = el;
     this.box = el.querySelector('.sc-box')!;
     this.nameEl = el.querySelector('.sc-name')!;
+    this.picEl = el.querySelector('.sc-pic')!;
     this.textEl = el.querySelector('.sc-text')!;
     this.repliesEl = el.querySelector('.sc-replies')!;
     this.nextEl = el.querySelector('.sc-next')!;
@@ -143,10 +147,18 @@ export class SceneBox {
     this.skipEl.innerHTML = iconize(`${this.host.glyph('cancel')} Skip`);
     if (v.kind === 'line') {
       this.box.classList.remove('past', 'asking');
-      const key = `${v.speaker}|${v.text}|${v.shown}`;
+      // #982: the maker is never seen: his words show as a page in his journal, headed by its title
+      const page = v.speaker === 'maker';
+      this.box.classList.toggle('page', page);
+      this.box.setAttribute('aria-label', page ? 'A page from the journal' : 'Conversation');
+      const key = `${v.speaker}|${v.title ?? ''}|${v.text}|${v.shown}`;
       if (key !== this.key) {
         this.key = key;
-        this.nameEl.innerHTML = `${esc(this.host.name(v.speaker))}${v.manner ? ` <i>(${esc(v.manner)})</i>` : ''}`;
+        this.nameEl.innerHTML = page ? esc(v.title ?? this.host.name(v.speaker)) : `${esc(this.host.name(v.speaker))}${v.manner ? ` <i>(${esc(v.manner)})</i>` : ''}`;
+        const pic = page && v.page ? this.host.picture?.(v.page) : undefined;
+        if (pic && this.picEl.getAttribute('src') !== pic) this.picEl.src = pic;
+        this.picEl.hidden = !pic;
+        this.picEl.alt = pic ? 'His pencil drawing on the page' : '';
         // the whole line is laid out from the start (the rest kept invisible), so the box never jumps as it appears
         this.textEl.innerHTML = `${esc(v.text.slice(0, v.shown))}<span class="sc-rest" aria-hidden="true">${esc(v.text.slice(v.shown))}</span>`;
         this.textEl.setAttribute('aria-label', v.text);
@@ -158,13 +170,15 @@ export class SceneBox {
     if (v.kind === 'act') {
       // Bloombot has no words: the last line stays, dimmed, while it acts
       this.box.classList.add('past');
-      this.box.classList.remove('asking');
+      this.box.classList.remove('asking', 'page');
+      this.picEl.hidden = true;
       this.nextEl.innerHTML = '';
       this.repliesEl.hidden = true;
       return;
     }
     // a reply: the last line stays above the choices
-    this.box.classList.remove('past');
+    this.box.classList.remove('past', 'page');
+    this.picEl.hidden = true;
     this.box.classList.add('asking');
     this.nextEl.innerHTML = iconize(`${this.host.glyph('interact')} Choose`);
     // built once per reply; moving the focus only moves the highlight (a rebuilt button under the pointer would drop

@@ -72,7 +72,7 @@ export class BotController {
   /** G.13: riding a rooftop lift: rising (or sinking) in place, then stepping off on the other layer */
   private lift?: { roofId: string; x: number; z: number; fromY: number; toY: number; t: number; dur: number };
   /** E25 (#626): a hover, climb or glide across to another cell (MoveSpots), over water or up a wall */
-  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void };
+  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void; back?: boolean };
   /** world speed this frame */
   speed = 0;
   sprinting = false;
@@ -251,9 +251,10 @@ export class BotController {
   /**
    * E25 (#626): a level II move's trip to the cell (x, z) on the ground: across the water, up or down a wall, over
    * a gap. Bloombot travels there over `dur` seconds (rising `arc` tiles over the line between), then stands on
-   * the cell; `done` runs when it lands.
+   * the cell; `done` runs when it lands. #982 `back`: out to the cell and back again in the one trip, landing where
+   * it started (a story scene's hover out over the fountain's basin, where it can't stand).
    */
-  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void) {
+  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void, back = false) {
     if (this.lift || this.trip) return;
     this.walk = undefined;
     const p = this.pose;
@@ -262,7 +263,7 @@ export class BotController {
     const ty = l.origin[1] + l.height + SLAB_TOP + (this.sim.grid.terraced(p.roofId) ? levelY(heightAt(x + 0.5, z + 0.5)) : 0);
     this.turner.faceTo(p.x, p.z, x + 0.5, z + 0.5);
     this.stride.stop();
-    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done };
+    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty: back ? fy : ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done, back };
     this.following = true;
   }
 
@@ -373,7 +374,7 @@ export class BotController {
       tr.t += dt;
       const k = Math.min(1, tr.t / tr.dur);
       // a climb goes up before it goes over; the others move evenly
-      const kx = tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
+      const kx = tr.back ? Math.sin(Math.PI * k) : tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
       const p = this.pose;
       const was = [p.x, p.z];
       p.x = tr.fx + (tr.tx - tr.fx) * kx;
@@ -388,7 +389,8 @@ export class BotController {
       this.follow(x, y, z);
       if (k >= 1) {
         this.trip = undefined;
-        this.teleport(p.roofId, tr.tx, tr.tz);
+        if (tr.back) this.teleport(p.roofId, tr.fx, tr.fz);
+        else this.teleport(p.roofId, tr.tx, tr.tz);
         this.visuals.land(1); // #671: a crouch and a little hop as it lands
         tr.done?.();
       }

@@ -17,9 +17,17 @@ import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
 import { MATERIALS } from '../data/salvage';
 import { SCENES } from '../data/scenes';
+import { MAIN_SCENE_HINTS } from '../data/scenesMain';
+import { PAGES, pagePicture } from '../data/journal';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
-import { giftWords, type ActorId, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
-import { sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+import { castScene } from '../story/SceneRunner';
+import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
+import { gatherSpots, pickGuide } from '../story/SceneCast';
+import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+
+/** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
+export const SCENE_WIDE_PITCH = 34;
+export const SCENE_ALONE_PITCH = 14;
 import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
@@ -73,10 +81,13 @@ export class StoryScenes {
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
       onStart: (s) => this.started(s),
-      onEnd: (s, how, vars) => this.ended(s, how, vars),
+      onEnd: (s, how, vars, replay) => this.ended(s, how, vars, !!replay),
+      onShot: (shot, s) => this.shotFor(shot, s),
+      cast: (s) => this.cast(s),
     });
     this.box = new SceneBox(host.hud.root, {
       name: (sp) => this.name(sp),
+      picture: (page) => (PAGES[page]?.picture ? pagePicture(PAGES[page].picture!) : undefined),
       glyph: (a) => host.glyph(a),
       advance: () => this.runner.advance(),
       choose: (i) => this.runner.choose(i),
@@ -103,6 +114,24 @@ export class StoryScenes {
     return this.runner.playing;
   }
 
+  /**
+   * #982: does reading this journal page play a scene (waiting to start, or playing now)? Then the scene shows the
+   * page, and the journal doesn't open over it.
+   */
+  pageScene(page: string): boolean {
+    const hit = (id: string) => {
+      const t = this.runner.def(id)?.trigger;
+      return t?.on === 'page.read' && t.page === page;
+    };
+    if (this.runner.scene && hit(this.runner.scene.id)) return true;
+    return this.memory.pending().some((p) => hit(p.id) && !this.memory.hasPlayed(p.id));
+  }
+
+  /** #982: is this scene still to play (waiting for its turn, or playing now)? */
+  due(id: string): boolean {
+    return this.runner.scene?.id === id || this.memory.pending().some((p) => p.id === id && !this.memory.hasPlayed(id));
+  }
+
   /** While a scene plays the world waits: no clock, weather or charge (the game skips its simulation ticks). */
   /** a scene is about to start, waiting only for a Bloom Pulse to finish (the waymark stays away meanwhile) */
   get waitingOnPulse(): boolean {
@@ -119,6 +148,7 @@ export class StoryScenes {
     if (this.nearT <= 0 && !this.runner.playing) {
       this.nearT = 0.25;
       this.checkNear();
+      this.gather();
     }
     this.runner.update(dt);
     this.box.render(this.runner.view);
@@ -131,7 +161,14 @@ export class StoryScenes {
 
   /** What is keeping a scene from starting now (undefined: nothing). */
   blocker(s: SceneDef): SceneBlocker | undefined {
-    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) });
+    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) || !this.gatheredFor(s) });
+  }
+
+  /** #982: a gathering scene's Keepers have all got to their spots by the fountain (a replay doesn't wait for them) */
+  private gatheredFor(s: SceneDef): boolean {
+    if (!s.gather || this.memory.hasPlayed(s.id)) return true;
+    const k = this.host.sim.keepers;
+    return sceneKeepers(s).every((id) => k.step(id) === 'asleep' || k.arrived(id));
   }
 
   /** Are all of a scene's Keepers close to Bloombot, out in the world with it? */
@@ -162,6 +199,50 @@ export class StoryScenes {
         at = k.pose(t.keeper);
       } else if (t.x !== undefined && t.z !== undefined) at = { x: t.x + 0.5, z: t.z + 0.5 };
       if (at && Math.hypot(at.x - b.x, at.z - b.z) <= t.tiles) this.runner.trigger(t, t.keeper ? { keeper: t.keeper } : {});
+    }
+  }
+
+  /**
+   * #982: the words a scene fills in when it triggers: its guide, the first of its `guide` Keepers Bloombot woke (in
+   * the order their meeting scenes played; an older save's order is the list's own). No guide awake: none.
+   */
+  cast(s: SceneDef): SceneVars {
+    if (!s.guide) return {};
+    const k = this.host.sim.keepers;
+    const mem = this.memory as SceneMemory & { played?(): readonly string[] };
+    const g = pickGuide(s.guide, (id) => k.step(id) !== 'asleep', mem.played?.() ?? []);
+    return g ? { guide: g } : {};
+  }
+
+  /** the Keepers walking to the fountain for a scene waiting to play (or the one playing), by scene id */
+  private gathered = new Map<string, string[]>();
+
+  /**
+   * #982: a scene that brings its Keepers to the fountain (`gather`): while it waits to play, they walk there (the
+   * guide from the edge of the park on its side) or stand round it; once it has played (or was skipped) they walk
+   * home. Not saved: after a reload a waiting scene sends them again.
+   */
+  private gather() {
+    const k = this.host.sim.keepers;
+    const live = new Set<string>();
+    const now = this.runner.scene;
+    const waiting = this.memory.pending().filter((p) => !this.memory.hasPlayed(p.id));
+    for (const w of [...waiting, ...(now ? [{ id: now.id, vars: {} as SceneVars }] : [])]) {
+      const def = this.runner.def(w.id);
+      if (!def?.gather) continue;
+      live.add(w.id);
+      if (this.gathered.has(w.id)) continue;
+      const s = now?.id === w.id ? now : castScene(def, w.vars);
+      const ids = s.frame.actors.filter((a) => a !== 'bloombot' && k.step(a) !== 'asleep');
+      const spots = gatherSpots(def.gather, ids, (id) => k.def(id).region, (id) => k.def(id));
+      // the guide walks in through its gap; the ring is already standing round the fountain (the panel was open)
+      for (const sp of spots) k.visit(sp.id, sp.stand, def.gather === 'walkUp' ? sp.from : sp.stand, sp.from);
+      this.gathered.set(w.id, ids);
+    }
+    for (const [id, ids] of this.gathered) {
+      if (live.has(id)) continue;
+      this.gathered.delete(id);
+      for (const kid of ids) k.leave(kid);
     }
   }
 
@@ -222,8 +303,60 @@ export class StoryScenes {
     h.bot.following = false;
     // the box first: the shot is sized to the room above it
     this.box.show(true, rm);
+    this.frameShot(s);
+  }
+
+  /** whether the scene playing took the camera (its speakers were near when it started) */
+  private get framing(): boolean {
+    return !!this.before;
+  }
+
+  /** #982: a beat's camera: the beat's own shot, or back to the scene's frame after one */
+  private beatShot?: BeatShot;
+  private shotFor(shot: BeatShot | undefined, s: SceneDef) {
+    if (!this.framing || shot === this.beatShot) return;
+    const had = this.beatShot;
+    this.beatShot = shot;
+    if (shot) this.wideShot(shot, s);
+    else if (had) this.frameShot(s);
+  }
+
+  /** #982: a beat's shot: `look` behind the speakers, or pulled well back over it (`wide`), or it alone (`alone`) */
+  private wideShot(shot: BeatShot, s: SceneDef) {
+    const look = this.where(shot.look, s);
+    if (!look) return;
+    if (!shot.wide && !shot.alone) {
+      this.frameShot(s, look);
+      return;
+    }
+    const h = this.host;
+    const cam = h.camera;
+    const rm = !!h.settings().reducedMotion;
+    const b = h.bot.pose;
+    const [bx, by, bz] = h.bot.world();
+    const ox = bx - b.x;
+    const oz = bz - b.z;
+    // the camera stands behind Bloombot (or behind where it stands, for a look at the spot alone), looking out at it
+    const yaw = (Math.atan2(b.x - look.x, b.z - look.z) * 180) / Math.PI;
+    const tx = shot.alone ? look.x : (look.x + b.x) / 2;
+    const tz = shot.alone ? look.z : (look.z + b.z) / 2;
+    const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * 1.6);
+    cam.glide(tx + ox, by, tz + oz, zoom);
+    cam.turnTo(nearestTurn(cam.heading, yaw), rm);
+    cam.pitchGoal = shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
+    if (rm) {
+      cam.target.set(tx + ox, by, tz + oz);
+      cam.jumpZoom(zoom);
+    }
+  }
+
+  /** The scene's two-shot of its speakers (`lookOverride`: a beat's spot kept behind them instead of the scene's). */
+  private frameShot(s: SceneDef, lookOverride?: ShotPoint) {
+    const h = this.host;
+    const cam = h.camera;
+    const rm = !!h.settings().reducedMotion;
     const framed = s.frame.actors.map((a) => ({ a, p: this.where(a, s) })).filter((q): q is { a: (typeof s.frame.actors)[number]; p: ShotPoint } => !!q.p);
-    const look = s.frame.look ? this.where(s.frame.look, s) : undefined;
+    const look = lookOverride ?? (s.frame.look ? this.where(s.frame.look, s) : undefined);
     // cells → world (the ground layer's own offset, read off Bloombot)
     const [bx, by, bz] = h.bot.world();
     const ox = bx - h.bot.pose.x;
@@ -259,12 +392,13 @@ export class StoryScenes {
     }
   }
 
-  private ended(s: SceneDef, how: SceneEnd, vars: SceneVars) {
+  private ended(s: SceneDef, how: SceneEnd, vars: SceneVars, replay = false) {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
     const b = this.before;
     this.before = undefined;
+    this.beatShot = undefined;
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
     h.bot.following = true;
@@ -280,6 +414,9 @@ export class StoryScenes {
     }
     // the knack a waking Keeper teaches Bloombot comes after its meeting scene, in its own bubble
     if (how !== 'aborted' && vars.knack && vars.keeper) h.sim.bus.emit('keeper.said', { keeperId: vars.keeper, lines: [vars.knack] });
+    // #982: the script's "hint, once" after a main scene (the toasts were held till now, so it comes after them)
+    const hint = MAIN_SCENE_HINTS[s.id];
+    if (hint && how !== 'aborted' && !replay) h.hud.toast(hint.body ? `${hint.title}<small>${hint.body}</small>` : hint.title, hint.gold ? 'gold' : '', hint.seconds ?? 8);
     h.ended?.(s, how);
   }
 

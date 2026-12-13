@@ -6,6 +6,7 @@
 // broken-bridge, great-bloom for the rest.
 
 import type { SceneDef } from '../story/SceneTypes';
+import { MAIN_SCENES } from './scenesMain';
 
 /** Script scene 7, "Meeting Pylon" (#976's sample scene: it proves the scene system end to end). */
 export const MEET_PYLON: SceneDef = {
@@ -67,5 +68,5 @@ export const MEET_PYLON: SceneDef = {
   ],
 };
 
-/** Every scene in the game. */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON];
+/** Every scene in the game: the Keepers' own here, the main story's (#982) in data/scenesMain. */
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, ...MAIN_SCENES];

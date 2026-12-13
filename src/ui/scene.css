@@ -45,6 +45,21 @@
 #scene .sc-next svg.glyph, #scene .sc-skip svg.glyph { width: 30px; height: 22px; }
 #scene .icon { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
 
+/* #982: the maker's words: a page from his journal, held up in the middle of the screen over a soft view of the world.
+   The journal's own paper and type; the heading is the page's title. Never a name tag: he is never seen. */
+#scene .sc-box.page {
+  bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(680px, calc(100vw / var(--ui-zoom, 1) - 40px));
+  max-height: calc(82vh / var(--ui-zoom, 1)); overflow: auto; padding: 26px 34px 14px; border-radius: 6px;
+  background: var(--paper); border: 1px solid var(--line-2, #d8cfb8); box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  font: 700 19px/1.62 var(--font-ui); transform-origin: 50% 60%;
+}
+#scene .sc-box.page .sc-name { font: 600 25px var(--font-title, 'Fredoka', var(--font-ui)); color: var(--ink); margin-bottom: 6px; }
+#scene .sc-box.page .sc-text { min-height: 0; white-space: pre-line; }
+#scene .sc-pic { display: block; width: min(300px, 60%); margin: 4px auto 10px; mix-blend-mode: multiply; }
+#scene .sc-pic[hidden] { display: none; }
+#scene:has(.sc-box.page) .sc-bar { background: rgba(20, 18, 14, .55); }
+#scene:has(.sc-box.page)::before { content: ''; position: absolute; inset: 0; background: rgba(28, 24, 18, .32); backdrop-filter: blur(2px); pointer-events: none; }
+
 /* reduced motion: no sliding or fading, everything cuts */
 #scene.calm .sc-bar, #scene.calm .sc-box, #hud.scene-calm > * { transition: none !important; }
 

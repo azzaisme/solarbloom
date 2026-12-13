@@ -250,7 +250,7 @@ export class Hud {
     this.wire();
     this.prompt = new Prompt(this.root);
     setPromptKeys((t) => this.keys(t));
-    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}) });
+    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at), keys: (t) => this.keys(t), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}) });
     this.craft = new CraftTable(this.root, { sim: this.sim });
     this.crate = new CratePanel(this.root, { sim: this.sim });
   }
