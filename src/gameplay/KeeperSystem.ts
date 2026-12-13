@@ -137,6 +137,118 @@ export class KeeperSystem {
     return this.inScene.has(id);
   }
 
+  /**
+   * #981: Keepers on their way to Bloombot for a scene (their patch turned green, their landmark woke, out past where
+   * they wander), where they are headed, and Keepers walking home again after. Not saved: after a load a Keeper
+   * starts at home, and a scene still waiting calls it over again.
+   */
+  private visits = new Map<string, { x: number; z: number }>();
+  private returning = new Set<string>();
+
+  /**
+   * #981: a Keeper hurries over to stand beside a cell (Bloombot, at the Keeper's patch or landmark) for a scene, or,
+   * with `to` undefined, stops coming and strolls home. It walks Bloombot's ways, faster than its stroll; if there
+   * is no way there it steps in from beside the cell.
+   */
+  comeTo(id: string, to: { x: number; z: number } | undefined) {
+    const p = this.pose(id);
+    if (!to) {
+      if (!this.visits.delete(id)) return;
+      // home along Bloombot's ways (it may be out past where it wanders), then its usual day
+      const d = this.def(id);
+      this.returning.add(id);
+      this.walkPath(p, this.pathTo(id, p, { x: d.x, z: d.z }) ?? []);
+      return;
+    }
+    const was = this.visits.get(id);
+    this.visits.set(id, { x: to.x, z: to.z });
+    this.returning.delete(id);
+    if (this.near(p, to)) return;
+    // set off (again when Bloombot has moved a good way off where it was headed)
+    if (!was || Math.hypot(was.x - to.x, was.z - to.z) > 2 || !p.to) {
+      const path = this.pathTo(id, p, to);
+      if (path) this.walkPath(p, path);
+      else this.stepIn(p, to);
+    }
+  }
+
+  /** #981: is the Keeper on its way over for a scene (or there, waiting for it)? */
+  visiting(id: string): boolean {
+    return this.visits.has(id);
+  }
+
+  /** #981: on its way over for a scene and not there yet (the scene waits for it to arrive, not just come close) */
+  onTheWay(id: string): boolean {
+    const v = this.visits.get(id);
+    return !!v && !this.near(this.pose(id), v);
+  }
+
+  /** close enough to talk: beside Bloombot, inside the scene's reach */
+  private near(p: KeeperPose, to: { x: number; z: number }): boolean {
+    return Math.hypot(p.x - to.x, p.z - to.z) <= KEEPER_HELP.visitStopTiles;
+  }
+
+  private walkPath(p: KeeperPose, cells: { x: number; z: number }[]) {
+    p.path = cells.map((c) => ({ x: Math.floor(c.x) + 0.5, z: Math.floor(c.z) + 0.5 }));
+    p.to = p.path.shift();
+  }
+
+  /** No way over: it steps in from a cell beside the one it was headed to, facing it. */
+  private stepIn(p: KeeperPose, to: { x: number; z: number }) {
+    const tx = Math.floor(to.x);
+    const tz = Math.floor(to.z);
+    for (const [dx, dz] of [[0, 2], [2, 0], [0, -2], [-2, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+      const t = this.sim.grid.peek(GROUND, tx + dx, tz + dz);
+      if (!t || t.blocked || t.occupantId || t.feature === 'water') continue;
+      p.x = tx + dx + 0.5;
+      p.z = tz + dz + 0.5;
+      p.to = undefined;
+      p.path = [];
+      p.facing = Math.atan2(to.x - p.x, to.z - p.z);
+      return;
+    }
+    // nowhere to stand nearby: right beside it
+    p.x = to.x;
+    p.z = to.z + 1;
+    p.to = undefined;
+    p.path = [];
+  }
+
+  /** a visit's or a walk home's step: false when there is none (the Keeper's day goes on as usual) */
+  private moveAway(id: string, p: KeeperPose, dt: number): boolean {
+    const visit = this.visits.get(id);
+    if (!visit && !this.returning.has(id)) return false;
+    if (visit && this.near(p, visit)) {
+      p.to = undefined;
+      p.path = [];
+      const bot = this.sim.bot;
+      if (bot) p.facing = Math.atan2(bot.x - p.x, bot.z - p.z);
+      p.doing = 'home';
+      return true;
+    }
+    if (!p.to) {
+      // home (or stuck): the usual day again
+      if (!visit) this.returning.delete(id);
+      else this.stepIn(p, visit);
+      return !!visit;
+    }
+    const sp = (visit ? KEEPER_HELP.hurrySpeed : KEEPER_HELP.walkSpeed) * dt;
+    const dx = p.to.x - p.x;
+    const dz = p.to.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= Math.max(sp, KEEPER_HELP.arriveTiles)) {
+      p.x = p.to.x;
+      p.z = p.to.z;
+      p.to = p.path.shift();
+    } else {
+      p.x += (dx / dist) * sp;
+      p.z += (dz / dist) * sp;
+      p.facing = Math.atan2(dx, dz);
+    }
+    p.doing = 'walk';
+    return true;
+  }
+
   /** Can bloombot reach the Keeper (its region is open)? A Keeper is never shown or met in fog. */
   visible(id: string): boolean {
     return this.sim.areas.fog(this.def(id).region) !== 'hidden';
@@ -312,6 +424,8 @@ export class KeeperSystem {
       const p = this.pose(k.id);
       // #978: in a scene it stands where it is; it picks up where it left off afterwards
       if (this.inScene.has(k.id)) continue;
+      // #981: on its way over to Bloombot for a scene, or home again after
+      if (this.moveAway(k.id, p, dt)) continue;
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;

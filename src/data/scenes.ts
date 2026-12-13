@@ -67,5 +67,65 @@ export const MEET_PYLON: SceneDef = {
   ],
 };
 
-/** Every scene in the game. */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON];
+/** Script scene 8, "The tram stop comes back" (#981). */
+export const PATCH_PYLON: SceneDef = {
+  id: 'patch-pylon',
+  num: '8',
+  title: 'The tram stop comes back',
+  trigger: { on: 'keeper.patch', keeper: 'pylon' },
+  frame: {
+    actors: ['bloombot', 'pylon'],
+    look: { spot: 'patch' },
+    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.',
+  },
+  steps: [
+    { kind: 'say', id: 'green', speaker: 'pylon', text: "Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!", act: { gestures: [{ name: 'turn', at: { spot: 'patch' } }] } },
+    { kind: 'callback', id: 'listen', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
+    {
+      kind: 'say',
+      id: 'mast',
+      speaker: 'pylon',
+      text: "And swallows on the wire, ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 9, "The Signal Mast wakes" (#981). */
+export const LANDMARK_PYLON: SceneDef = {
+  id: 'landmark-pylon',
+  num: '9',
+  title: 'The Signal Mast wakes',
+  trigger: { on: 'landmark.woke', keeper: 'pylon' },
+  frame: {
+    actors: ['bloombot', 'pylon'],
+    look: { spot: 'landmark' },
+    note: 'the mast, lights running up to the top. The fog across Mast Row rolling back. Pylon at the base, head tipped back.',
+  },
+  steps: [
+    { kind: 'act', id: 'hum', actor: 'pylon', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }], note: 'The mast hums, a low note that rises and falls with the wind. Gulls wheel round the top.' } },
+    { kind: 'say', id: 'weather', speaker: 'pylon', text: "The mast's humming! What's it saying? Hang on... wind from the west... rain by teatime. That's the weather! The mast's telling me the weather!" },
+    { kind: 'callback', id: 'ask', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'act', id: 'listen', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'leanIn' }], note: 'Bloombot: leans in, listening. Soft coo.' } },
+    { kind: 'say', id: 'map', speaker: 'pylon', manner: 'shouting down the empty street', text: 'Rain by teatime, everybody! ...And press {map} to look at your map, little one. The mast is showing you where every big landmark on the island is now.' },
+  ],
+};
+
+/** Script scene 10, "Friends with Pylon" (#981). */
+export const FRIENDS_PYLON: SceneDef = {
+  id: 'friends-pylon',
+  num: '10',
+  title: 'Friends with Pylon',
+  trigger: { on: 'keeper.friend', keeper: 'pylon' },
+  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post. Swallows on the wires.' },
+  steps: [
+    { kind: 'say', id: 'present', speaker: 'pylon', text: "Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on." },
+    { kind: 'callback', id: 'pat', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'say', id: 'sign', speaker: 'pylon', text: "Here, it's the old sign from the tram stop. It's meant to say Mast Row, but... well, it says Mast Ro. The W fell off.", act: { gestures: [{ name: 'holdOut', item: 'ks-mast' }] } },
+    { kind: 'act', id: 'hug', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'holdOut' }, { name: 'hug', item: 'ks-mast' }], eyes: 'happy', note: 'Bloombot: holds out both arms, takes the tram sign, hugs it. Happy trill.' } },
+  ],
+};
+
+/** Every scene in the game, each Keeper's four together (meet, patch, landmark, friends). */
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON];

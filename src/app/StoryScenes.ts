@@ -15,6 +15,8 @@ import type { Hud, Settings } from '../ui/Hud';
 import type { CameraController } from '../rendering/CameraController';
 import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
+import { regionOfCell } from '../core/OldCityLayout';
+import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
 import { SCENES } from '../data/scenes';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
@@ -90,11 +92,17 @@ export class StoryScenes {
       // the meeting scene says it all: the wake's two bubbles go (the knack comes back after the scene)
       if (this.runner.trigger({ on: 'keeper.woke', keeper: keeperId }, vars).length) host.bubble.hush();
     });
+    // #981: a Keeper's patch, landmark and friends scenes say what its bubble would (the beat and what comes next), so
+    // that bubble goes too. The Keeper speaks it just after this event, in the same call, so it is hushed once that
+    // call is over.
+    const instead = (keeperId: string, on: 'keeper.patch' | 'landmark.woke' | 'keeper.friend') => {
+      if (this.runner.trigger({ on, keeper: keeperId }, { keeper: keeperId }).length) queueMicrotask(() => host.bubble.hush());
+    };
     bus.on('keeper.step', ({ keeperId, step }) => {
-      if (step === 'landmark') this.runner.trigger({ on: 'keeper.patch', keeper: keeperId }, { keeper: keeperId });
-      else if (step === 'settled') this.runner.trigger({ on: 'landmark.woke', keeper: keeperId }, { keeper: keeperId });
+      if (step === 'landmark') instead(keeperId, 'keeper.patch');
+      else if (step === 'settled') instead(keeperId, 'landmark.woke');
     });
-    bus.on('keeper.friend', ({ keeperId }) => this.runner.trigger({ on: 'keeper.friend', keeper: keeperId }, { keeper: keeperId }));
+    bus.on('keeper.friend', ({ keeperId }) => instead(keeperId, 'keeper.friend'));
     bus.on('fountain.tier', ({ tier }) => this.runner.trigger({ on: 'fountain.step', step: tier }));
     bus.on('journal.page', ({ id }) => this.runner.trigger({ on: 'page.read', page: id }));
   }
@@ -121,7 +129,41 @@ export class StoryScenes {
       this.checkNear();
     }
     this.runner.update(dt);
+    this.callOver();
     this.box.render(this.runner.view);
+  }
+
+  /** #981: Keepers hurrying over to Bloombot for a scene waiting on them */
+  private called = new Set<string>();
+
+  /**
+   * #981: a Keeper's patch and landmark lie out past where it wanders. When one of those scenes waits only because
+   * its Keeper is far off, and Bloombot is in that Keeper's region, the Keeper hurries over to Bloombot and the
+   * scene plays where it happened. Once it has played (or Bloombot leaves the region) the Keeper strolls home.
+   */
+  private callOver() {
+    const k = this.host.sim.keepers;
+    const want = new Set<string>();
+    const w = this.runner.waitingOn;
+    const s = w?.blocker === 'far' ? this.runner.def(w.id) : undefined;
+    const b = this.host.bot.pose;
+    if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke') && b.roofId === GROUND) {
+      for (const id of sceneKeepers(s)) {
+        if (!k.visible(id) || regionOfCell(Math.floor(b.x), Math.floor(b.z))?.id !== k.def(id).region) continue;
+        const p = k.pose(id);
+        if (Math.hypot(p.x - b.x, p.z - b.z) > KEEPER_HELP.visitReach) continue;
+        want.add(id);
+        k.comeTo(id, { x: b.x, z: b.z });
+      }
+    }
+    // the scene playing keeps its Keepers where they stand; they go home after it
+    const playing = this.runner.scene ? sceneKeepers(this.runner.scene) : [];
+    for (const id of this.called) {
+      if (want.has(id) || playing.includes(id)) continue;
+      k.comeTo(id, undefined);
+      this.called.delete(id);
+    }
+    for (const id of want) this.called.add(id);
   }
 
   /** The game is leaving (quit to the title): the scene stops where it is and stays queued. */
@@ -142,6 +184,8 @@ export class StoryScenes {
     if (b.roofId !== GROUND) return false;
     return ks.every((id) => {
       if (!this.host.sim.keepers.visible(id)) return false;
+      // #981: hurrying over: the scene starts once it is beside Bloombot, not as it comes into reach
+      if (this.host.sim.keepers.onTheWay(id)) return false;
       const p = this.host.sim.keepers.pose(id);
       return Math.hypot(p.x - b.x, p.z - b.z) <= SCENE_NEAR_TILES;
     });
@@ -195,6 +239,11 @@ export class StoryScenes {
       if (a.spot === 'landmark' && keeper) {
         const l = this.host.sim.keepers.region(keeper).landmark;
         return { x: l.x + 1, z: l.z + 1 };
+      }
+      // #981: the Keeper's patch (the tram stop, the market square …): its middle
+      if (a.spot === 'patch' && keeper) {
+        const p = this.host.sim.keepers.region(keeper).patch;
+        return { x: p.x + p.w / 2, z: p.z + p.d / 2 };
       }
       return undefined;
     }

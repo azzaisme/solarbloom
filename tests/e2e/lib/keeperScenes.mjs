@@ -1,0 +1,283 @@
+// #981: a region's Keeper and its four scenes, played the way a player meets them: woken with five of one thing,
+// its patch pulsed green, its landmark woken, then three gifts it likes. Each scene plays at its moment, where it
+// happened (for the patch and the landmark the Keeper hurries over from where it stands), with both of them in frame
+// above the box, the script's first line first, the Keeper's bubble quiet (the scene says it instead), and the reply
+// picked at the meeting coming back in the scene the script puts it in. One topic per region (story-keepers-*.mjs).
+
+/** What the scene box shows now. */
+const view = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const el = document.querySelector('#scene');
+    return {
+      id: g.story.runner.scene?.id ?? null,
+      playing: g.story.playing,
+      kind: g.story.runner.view.kind,
+      name: el?.querySelector('.sc-name')?.textContent ?? '',
+      text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
+      replies: [...(el?.querySelectorAll('.sc-reply') ?? [])].map((b) => b.textContent),
+      bubble: !document.querySelector('.oc-bubble')?.hidden,
+    };
+  });
+
+/** Waits for the scene `id` to show its first line (the Keeper may first have to walk over). */
+async function waitFor(t, id, label, timeout = 30_000) {
+  await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want && window.solarbloom.story.runner.view.kind === 'line', id, { timeout }).catch(() => {});
+  const v = await view(t);
+  t.expect(v.id === id && v.kind === 'line', `${label}: the scene ${id} should be playing (${JSON.stringify(v)})`);
+  await t.settle(1200); // the camera settles; past the start guard
+}
+
+/** Both of them above the box and under the top bar, on screen, big enough to read. */
+async function framed(t, keeper, label) {
+  const f = await t.run((id) => {
+    const g = window.solarbloom;
+    const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
+    const bar = document.querySelector('#scene .sc-bar.t').getBoundingClientRect().bottom;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const at = (x, y, z) => g.camera.onScreen(new Vec3(x, y, z), 0);
+    const [bx, by, bz] = g.bot.world();
+    const kp = g.keepers.headWorld(id);
+    const r = (p) => (p ? { x: Math.round(p.x), y: Math.round(p.y) } : null);
+    const k = g.sim.keepers.pose(id);
+    return {
+      top,
+      bar,
+      w: innerWidth,
+      bot: { head: r(at(bx, by + 0.9, bz)), feet: r(at(bx, by, bz)) },
+      keeper: { head: r(kp && at(kp.x, kp.y, kp.z)), feet: r(kp && at(kp.x, kp.y - 1.15, kp.z)) },
+      apart: Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z),
+    };
+  }, keeper);
+  const j = JSON.stringify(f);
+  for (const [who, p] of [['Bloombot', f.bot], [keeper, f.keeper]]) {
+    t.expect(p.head && p.feet, `${label}: ${who} should be on screen (${j})`);
+    if (!p.head || !p.feet) continue;
+    t.expect(p.feet.y < f.top && p.head.y > f.bar - 4, `${label}: ${who} should stand between the top bar and the box (${j})`);
+    t.expect(p.feet.x > 0 && p.feet.x < f.w, `${label}: ${who} should be on screen across (${j})`);
+  }
+  const band = f.top - f.bar;
+  const tall = f.keeper.feet && f.keeper.head ? f.keeper.feet.y - f.keeper.head.y : 0;
+  t.expect(tall >= 0.3 * band, `${label}: ${keeper} should be big enough to read, a two-shot (${tall}px of ${Math.round(band)}px)`);
+  t.log(`${label}: ${keeper} ${tall}px tall in a ${Math.round(band)}px band, ${f.apart.toFixed(1)} tiles from Bloombot`);
+}
+
+/** How far the Keeper stands from Bloombot, and from its home. */
+const where = (t, K) =>
+  t.run((K) => {
+    const g = window.solarbloom;
+    const k = g.sim.keepers.pose(K);
+    const d = g.sim.keepers.def(K);
+    return { apart: Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z), home: Math.hypot(k.x - d.x - 0.5, k.z - d.z - 0.5) };
+  }, K);
+
+/**
+ * The owner's pick (A, 14 Dec 2026): for its patch and landmark scenes a Keeper hurries over from far off, about ten
+ * seconds at most, and the scene starts with it beside Bloombot. `t0` is when the moment happened.
+ */
+async function cameOver(t, K, before, t0, label) {
+  const secs = (Date.now() - t0) / 1000;
+  const w = await where(t, K);
+  t.log(`${label}: ${K} came ${before.toFixed(1)} tiles and the scene started ${secs.toFixed(1)} s after the moment, ${w.apart.toFixed(1)} tiles from Bloombot`);
+  t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
+  t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
+  t.expect(secs <= 15, `${label}: ${K} should be there in about ten seconds (${secs.toFixed(1)} s)`);
+}
+
+/** After the scene the Keeper strolls home (a walk, so this waits for it). */
+async function wentHome(t, K, label) {
+  await t.page.waitForFunction((K) => {
+    const g = window.solarbloom;
+    const k = g.sim.keepers.pose(K);
+    const d = g.sim.keepers.def(K);
+    return !g.sim.keepers.visiting(K) && Math.hypot(k.x - d.x - 0.5, k.z - d.z - 0.5) <= 1.5;
+  }, K, { timeout: 120_000 }).catch(() => {});
+  const w = await where(t, K);
+  t.expect(w.home <= 1.5, `${label}: ${K} should be back home after the scene (${w.home.toFixed(1)} tiles from it)`);
+}
+
+/** Plays the scene to its end with E, picking reply `pick` (0-based); returns the lines and whether a bubble showed. */
+async function playOut(t, pick, label, { knackAfter = false } = {}) {
+  const seen = [];
+  let bubble = false;
+  for (let i = 0; i < 60; i++) {
+    const n = await view(t);
+    if (!n.playing) break;
+    bubble ||= n.bubble;
+    if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
+    if (n.kind === 'reply') {
+      await t.settle(600); // read the replies first: a press as they appear picks nothing
+      for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');
+      await t.page.keyboard.press('Enter');
+    } else await t.page.keyboard.press('KeyE');
+    await t.settle(250);
+  }
+  t.expect(!(await view(t)).playing, `${label}: the scene should end after its last line`);
+  t.expect(!bubble, `${label}: the Keeper's bubble should stay quiet while the scene says it`);
+  await t.settle(600);
+  // after the meeting the Keeper's knack comes in its own bubble (#976 keeps it out of the scene); nothing else
+  const after = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
+  if (knackAfter) t.expect(!after || after.includes(knackAfter), `${label}: only the knack's bubble should come after it (${after})`);
+  else t.expect(!after, `${label}: and no bubble should pop up after it (the scene said it all): ${after}`);
+  return seen;
+}
+
+/** The script's text with `{gift}` and the keys filled in as this game shows them. */
+const fillers = (t) => t.run(() => ({ interact: window.solarbloom.hud.keys('{interact}'), buildMenu: window.solarbloom.hud.keys('{buildMenu}'), map: window.solarbloom.hud.keys('{map}') }));
+
+/**
+ * One region's topic. `o`: { topic, keeper, region, gate, pick (meeting reply index), likes (a gift it likes, a
+ * material id), shot (which scene gets the review shots: 'meet' | 'patch' | 'landmark' | 'friends') }.
+ */
+export function keeperRegion(o) {
+  const K = o.keeper;
+  const scene = (kind) => `${kind}-${K}`;
+  return {
+    topic: o.topic,
+    about: `${o.name}'s four scenes in ${o.place}: meeting, ${o.patchName}, ${o.landmarkName}, friends; each at its moment, both in frame, the reply remembered.`,
+    areas: ['story'],
+    viewport: { width: 1280, height: 720 },
+    settings: { hints: false },
+    setup: async (t) => {
+      await t.run((o) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        s.state.salvage.tier = Math.max(s.state.salvage.tier, o.tier ?? 1);
+        if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
+        s.areas.clear('park', true);
+        for (const gate of o.gates ?? []) s.gates.open(gate, true);
+        if (s.areas.fog(o.region) === 'hidden') s.areas.reveal(o.region);
+        g.story.memory.restore?.(undefined);
+      }, { region: o.region, gates: o.gates, tier: o.tier });
+    },
+    checks: {
+      [`${o.name}: the meeting plays as ${o.name} wakes, and the reply is kept`]: async (t) => {
+        await t.run((K) => {
+          const g = window.solarbloom;
+          const s = g.sim;
+          const d = s.keepers.def(K);
+          s.state.salvage.keepers[K] = { step: 'asleep', pulsed: true };
+          s.inventory.add('scrap', 10);
+          g.bot.teleport('g', d.x + 0.5, d.z + 2.2);
+          g.bot.faceToward(d.x + 0.5, d.z + 0.5);
+        }, K);
+        await t.settle(600);
+        const woke = await t.run((K) => window.solarbloom.sim.keepers.interact(K), K);
+        t.expect(woke === 'woke', `${o.name} should wake (${woke})`);
+        await waitFor(t, scene('meet'), 'meeting');
+        const first = await view(t);
+        t.expect(first.name.startsWith(o.name), `the line should carry ${o.name}'s name (${first.name})`);
+        t.expect(first.text.startsWith(o.firstLine.meet.replace('{gift}', 'pieces of Scrap')), `the first line should be the script's (${first.text.slice(0, 80)})`);
+        await framed(t, K, 'meeting');
+        if (o.shot === 'meet') await t.shot(`${o.topic}-meet`);
+        const knack = await t.run((K) => window.solarbloom.sim.knacks.of(K)?.taught ?? '', K);
+        const seen = await playOut(t, o.pick, 'meeting', { knackAfter: knack.slice(0, 30) || false });
+        t.expect(seen.includes(o.answer), `${o.name} should answer the reply picked (${seen.join(' | ').slice(0, 400)})`);
+        const kept = await t.run(([K, step]) => window.solarbloom.sim.storyLog.reply(`meet-${K}`, step), [K, o.replyStep]);
+        t.expect(kept === o.replyId, `the reply should be kept (${kept})`);
+      },
+
+      [`${o.name}: ${o.patchName} turns green and ${o.name} hurries over for the patch scene`]: async (t) => {
+        // the first request handed in; the patch all but one tile green; Bloombot standing on that last tile
+        const at = await t.run((K) => {
+          const g = window.solarbloom;
+          const s = g.sim;
+          s.state.salvage.keepers[K] = { step: 'request2' };
+          const p = s.keepers.region(K).patch;
+          const tiles = [...s.keepers.patchTiles(K)];
+          const last = tiles.find((tl) => tl.x === p.x + Math.floor(p.w / 2) && tl.z === p.z + Math.floor(p.d / 2)) ?? tiles.at(-1);
+          for (const tl of tiles) if (tl !== last && tl.ground !== 'restored') s.restoration.complete(tl, 'pulse');
+          g.bot.teleport('g', last.x + 0.5, last.z + 0.5);
+          const k = s.keepers.pose(K);
+          return { x: last.x, z: last.z, apart: Math.hypot(k.x - last.x - 0.5, k.z - last.z - 0.5), step: s.keepers.step(K) };
+        }, K);
+        t.expect(at.step === 'request2', `the patch should still be waiting on its last tile (${JSON.stringify(at)})`);
+        t.log(`${o.name} stands ${at.apart.toFixed(1)} tiles from the last tile of ${o.patchName}`);
+        await t.settle(500);
+        const t0 = Date.now();
+        await t.run(({ x, z }) => {
+          const s = window.solarbloom.sim;
+          s.restoration.complete(s.grid.get('g', x, z), 'pulse');
+        }, at);
+        // waitFor waits out the camera's settle too: take the time and place as the first line shows
+        await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, scene('patch'), { timeout: 60_000 }).catch(() => {});
+        await cameOver(t, K, at.apart, t0, 'patch');
+        await waitFor(t, scene('patch'), 'patch', 10_000);
+        const v = await view(t);
+        t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
+        await framed(t, K, 'patch');
+        if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
+        const seen = await playOut(t, 0, 'patch');
+        t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
+        if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
+        const keys = await fillers(t);
+        t.expect(!seen.some((l) => /\{\w+\}/.test(l)), `no {placeholders} left in the words (${JSON.stringify(keys)})`);
+        // and it strolls home again after
+        await wentHome(t, K, 'patch');
+      },
+
+      [`${o.name}: ${o.landmarkName} wakes and the landmark scene plays at its foot`]: async (t) => {
+        const ok = await t.run(([K, region]) => {
+          const g = window.solarbloom;
+          const s = g.sim;
+          s.state.salvage.keepers[K] = { step: 'landmark' };
+          for (const tl of s.areas.tiles(region)) if (s.areas.counts(region).restored < s.areas.need(region) && s.restoration.isEligible(tl)) s.restoration.complete(tl, 'pulse');
+          for (const [m, n] of Object.entries(s.keepers.def(K).landmark)) s.inventory.add(m, n);
+          if (s.works.gated(region)) s.works.start(region);
+          const l = s.keepers.region(K).landmark;
+          g.bot.teleport('g', l.x + 0.5, l.z + 3.5);
+          g.bot.faceToward(l.x + 0.5, l.z + 0.5);
+          return { problem: s.landmarks.problem(region) ?? null };
+        }, [K, o.region]);
+        t.expect(!ok.problem, `the landmark should be ready to wake (${ok.problem})`);
+        await t.settle(600);
+        const before = (await where(t, K)).apart;
+        const t0 = Date.now();
+        const r = await t.run((region) => window.solarbloom.sim.landmarks.interact(region), o.region);
+        t.expect(r === 'woke', `the landmark should wake (${r})`);
+        await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, scene('landmark'), { timeout: 60_000 }).catch(() => {});
+        await cameOver(t, K, before, t0, 'landmark');
+        await waitFor(t, scene('landmark'), 'landmark', 10_000);
+        await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
+        await framed(t, K, 'landmark');
+        if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
+        const seen = await playOut(t, 0, 'landmark');
+        t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
+        t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
+        await wentHome(t, K, 'landmark');
+      },
+
+      [`${o.name}: the third gift it likes, and the friends scene with its keepsake`]: async (t) => {
+        await t.run((K) => {
+          const g = window.solarbloom;
+          const s = g.sim;
+          s.state.salvage.keepers[K] = { step: 'settled', hearts: 2 };
+          const d = s.keepers.def(K);
+          // home again, where its friends' gifts are handed over
+          g.bot.teleport('g', d.x + 0.5, d.z + 2.2);
+          g.bot.faceToward(d.x + 0.5, d.z + 0.5);
+        }, K);
+        await t.page.waitForFunction((K) => {
+          const s = window.solarbloom.sim;
+          const k = s.keepers.pose(K);
+          return Math.hypot(k.x - window.solarbloom.bot.pose.x, k.z - window.solarbloom.bot.pose.z) < 3;
+        }, K, { timeout: 90_000 }).catch(() => {});
+        const r = await t.run(([K, gift]) => {
+          const s = window.solarbloom.sim;
+          s.inventory.add(gift, 1);
+          return s.keepers.interact(K);
+        }, [K, o.likes]);
+        t.expect(r === 'gave', `the gift should be handed over (${r})`);
+        await waitFor(t, scene('friends'), 'friends', 60_000);
+        const v = await view(t);
+        t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
+        await framed(t, K, 'friends');
+        if (o.shot === 'friends') await t.shot(`${o.topic}-friends`);
+        const seen = await playOut(t, 0, 'friends');
+        t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
+        const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
+        t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);
+      },
+    },
+  };
+}
