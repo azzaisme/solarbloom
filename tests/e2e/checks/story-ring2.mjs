@@ -6,7 +6,7 @@
 //
 // Scenes are judged headless: the hidden browser pane runs at about 1 fps.
 
-import { clean, playing, readThrough, toasts, watchAgain } from '../lib/storyMain.mjs';
+import { clean, playing, readThrough, seeToast, watchAgain } from '../lib/storyMain.mjs';
 
 /** Ring 2 open: the fountain at step 2 (hover), Cistern Basin in view, its deep water crossed. */
 async function ringTwo(t) {
@@ -196,8 +196,7 @@ export default {
       const said = await readThrough(t, { shots: { 1: 'story-ring2-9-moss-like-a-seed' } });
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said.length === 1 && /^moss: You came down like a seed!/.test(said[0]), `Moss's line, and only Moss's (${said.join(' | ')})`);
-      await t.settle(800);
-      const ts = await toasts(t);
+      const ts = await seeToast(t, /Bloombot can glide now.*Observatory Hill/);
       t.expect(ts.some((x) => /Bloombot can glide now/.test(x) && /Observatory Hill/.test(x)), `the hint once, after the scene (${ts.join(' / ')})`);
       await t.shot('story-ring2-10-glide-hint');
     },
