@@ -1,5 +1,6 @@
 // #975: the maker's first page at the jetty, not by the fountain. A new garden starts with Bloombot on the jetty; as
-// it steps off onto the sand of Saltwind Beach it holds his first page up to read and the Journal opens at it, before
+// it steps off onto the sand of Saltwind Beach it holds his first page up to read and the page shows (#982: as the
+// scene The first page, at the jetty; it used to open the Journal), before
 // it ever leaves the beach. The post at the top of the park's beach steps no longer holds it; its post now stands at
 // the foot of the jetty. Then on up the beach to the park, where nothing opens again.
 
@@ -23,7 +24,8 @@ export default {
       await t.settle(500);
       await t.shot('first-page-1-on-the-jetty');
     },
-    'stepping off the jetty, Bloombot reads his first page there and the Journal opens at it': async (t) => {
+    // #982: the page then shows as the scene "The first page, at the jetty" (script scene 3), not in the Journal
+    'stepping off the jetty, Bloombot reads his first page there: the scene shows the page and he reads it': async (t) => {
       // walk off the jetty onto the sand, as a player would (beside the first pile, straight ahead at 8, 44)
       await t.run(() => window.solarbloom.bot.goTo('g', 7, 43, 1, () => {}, true));
       await t.page.waitForFunction((id) => window.solarbloom.sim.journal.found(id), FIRST, { timeout: 20_000 }).catch(() => {});
@@ -35,13 +37,30 @@ export default {
       t.expect(read.z > 40 && read.z < 45.2, `it should be read at the foot of the jetty, on the beach (at ${read.x.toFixed(1)}, ${read.z.toFixed(1)})`);
       await t.settle(500);
       await t.shot('first-page-2-reading-at-the-jetty');
-      await t.page.waitForFunction(() => /Start with the park/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
-      const shown = await t.run(() => ({ open: !!window.solarbloom.hud.backpack.isOpen, text: document.querySelector('#bpDetail')?.textContent ?? '' }));
-      t.expect(shown.open && /Start with the park/.test(shown.text), `the Journal should open at his first page (${shown.text.slice(0, 80)})`);
-      t.expect(/jetty/.test(shown.text) && /top of the beach, up the stone steps/.test(shown.text) && /park/.test(shown.text) && /rubble/.test(shown.text), `its words should say where Bloombot is and where it goes next (${shown.text.slice(0, 200)})`);
+      await t.page.waitForFunction(() => document.querySelector('#scene .sc-box.page') && /Start with the park/.test(document.querySelector('#scene .sc-name')?.textContent ?? ''), null, { timeout: 15_000 }).catch(() => {});
+      const shown = await t.run(() => ({
+        scene: window.solarbloom.story.runner.scene?.id ?? null,
+        journal: !!window.solarbloom.hud.backpack.isOpen,
+        page: !!document.querySelector('#scene .sc-box.page'),
+        title: document.querySelector('#scene .sc-name')?.textContent ?? '',
+        text: document.querySelector('#scene .sc-text')?.getAttribute('aria-label') ?? '',
+      }));
+      t.expect(shown.scene === 'first-page' && shown.page && /Start with the park/.test(shown.title), `the scene should show his page, headed "Start with the park" (${JSON.stringify(shown).slice(0, 200)})`);
+      t.expect(!shown.journal, 'the Journal should not open over the scene');
+      t.expect(/jetty/.test(shown.text) && /stone steps at the top of the beach/.test(shown.text) && /rubble/.test(shown.text) && !/\{interact\}/.test(shown.text), `its words should say where Bloombot is and where it goes next, with the player's own key (${shown.text.slice(0, 200)})`);
       const still = await t.run(() => window.solarbloom.bot.pose.z);
       t.expect(still > 40, `Bloombot should still be on the beach while it reads (z ${still.toFixed(1)})`);
-      await t.shot('first-page-3-journal');
+      await t.settle(1200);
+      await t.shot('first-page-3-the-page');
+      // read through: Bloombot holds the page to its chest and looks up the beach, then the scene ends
+      await t.page.keyboard.press('Enter');
+      await t.page.keyboard.press('Enter');
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'act', null, { timeout: 5_000 }).catch(() => {});
+      await t.settle(500);
+      await t.shot('first-page-4-holds-it');
+      await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 10_000 }).catch(() => {});
+      const after = await t.run(() => ({ played: window.solarbloom.story.memory.hasPlayed('first-page'), journal: !!window.solarbloom.hud.backpack.isOpen }));
+      t.expect(after.played && !after.journal, `the scene should end played, the Journal still closed (${JSON.stringify(after)})`);
     },
     'its post at the jetty offers the page again': async (t) => {
       await t.run((id) => {
