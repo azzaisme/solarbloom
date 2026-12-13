@@ -30,6 +30,43 @@ RENDERS = os.path.join(OUT, "renders")
 KLAD = os.environ.get("KLAD") or shutil.which("klad") or os.path.expanduser("~/tools/klad/target/windows/release/klad")
 W, H = 1920, 1200
 DEPTHS = ["sky", "far", "middle", "subject", "near"]
+# Brush size by distance from the camera: the nearer, the finer. The chair and Bloombot get small tight strokes, the room
+# medium ones, the bay and island broad loose ones, the sky the broadest, so the eye stays up close and the distance
+# melts into paint. Each: sizes (biggest first), threshold.
+BANDS = {
+    "sky": ("64,32,16", "4"),
+    "far": ("40,20,10", "3.5"),
+    "middle": ("24,12,6", "3"),
+    "subject": ("12,6,3,2", "2"),
+    "near": ("10,5,3", "2.5"),
+}
+
+
+def depth_bands(n):
+    """Which depth layer is nearest at each pixel, from the layer renders' alpha, traced as one closed path per band."""
+    import cv2
+    import numpy as np
+    owner = np.zeros((H, W), np.uint8)
+    for i, d in enumerate(DEPTHS):
+        a = np.array(Image.open(os.path.join(RENDERS, f"panel-{n}-{d}.png")).convert("RGBA").getchannel("A"))
+        owner[a > 128 if i else np.ones_like(a, bool)] = i
+    paths = {}
+    for i, d in enumerate(DEPTHS):
+        m = (owner == i).astype(np.uint8) * 255
+        # grown a few px so neighbouring bands overlap and no seam is left unpainted
+        m = cv2.dilate(m, np.ones((7, 7), np.uint8))
+        contours, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        subs = []
+        for c in contours:
+            if cv2.contourArea(c) < 150:
+                continue
+            c = cv2.approxPolyDP(c, 1.5, True).reshape(-1, 2)
+            if len(c) < 3:
+                continue
+            subs.append("M" + " L".join(f"{x} {y}" for x, y in c) + " Z")
+        if subs:
+            paths[d] = " ".join(subs)
+    return paths
 
 
 def klad(*args, stdin=None):
@@ -112,8 +149,8 @@ def accent_ops(p, layer):
     """Light on top of the brushwork: the bulb, the moon's halo, dust turning in the lamp's beam."""
     ops = []
     lx, ly = p["lamp"]
-    ops.append({"op": "add", "in": layer, "node": {"type": "ellipse", "cx": lx, "cy": ly, "rx": 70, "ry": 70,
-                "fill": {"radial": {"center": [lx, ly], "radius": 70, "stops": [[0, "#fff6e2ff"], [0.3, "#ffd79a99"], [1, "#ff9a4a00"]]}}}})
+    ops.append({"op": "add", "in": layer, "node": {"type": "ellipse", "cx": lx, "cy": ly, "rx": 38, "ry": 38,
+                "fill": {"radial": {"center": [lx, ly], "radius": 38, "stops": [[0, "#fff6e2cc"], [0.35, "#ffd79a55"], [1, "#ff9a4a00"]]}}}})
     mx, my = p["moon"]
     ops.append({"op": "add", "in": layer, "node": {"type": "ellipse", "cx": mx, "cy": my, "rx": 150, "ry": 150,
                 "fill": {"radial": {"center": [mx, my], "radius": 150, "stops": [[0, "#e6efff66"], [0.25, "#b8ccff22"], [1, "#9ab4ff00"]]}}}})
@@ -129,7 +166,7 @@ def accent_ops(p, layer):
     return ops
 
 
-def build(n, name, src, panel, opaque, sizes, detail):
+def build(n, name, src, panel, opaque, sizes, detail, bands=None):
     """One bundle: the render as the underpainting, accents, brushwork, glows, grade; exported."""
     bundle = os.path.join(OUT, f"{name}.klad")
     shutil.rmtree(bundle, ignore_errors=True)
@@ -152,10 +189,20 @@ def build(n, name, src, panel, opaque, sizes, detail):
             ops = [o for o in ops if o["in"] == sea]
         apply(bundle, ops)
     brush = new_id(klad("add", bundle, "layer", "paint", "name=brushwork"))
-    args = ["paintover", bundle, brush, "--sizes", sizes, "--threshold", "3", "--vary", "0.016", "--length", "1,4", "--brush", "oil-load", "--seed", str(n)]
+    if bands:
+        # one pass per distance band, each held inside its own shape with its own brush sizes
+        apply(bundle, [{"op": "add", "in": sketch, "node": {"id": f"band-{d}", "type": "path", "d": dd}} for d, dd in bands.items()])
+        for k, (d, _) in enumerate(bands.items()):
+            sz, th = BANDS[d]
+            klad("paintover", bundle, brush, "--in", f"band-{d}", "--sizes", sz, "--threshold", th, "--vary", "0.016", "--length", "1,4",
+                 "--brush", "oil-load", "--seed", str(n * 10 + k))
+        sizes = None
+        detail = None
+    args = ["paintover", bundle, brush, "--sizes", sizes or "", "--threshold", BANDS.get(name.rsplit("-", 1)[-1], ("", "3"))[1], "--vary", "0.016", "--length", "1,4", "--brush", "oil-load", "--seed", str(n)]
     if opaque:
         args += ["--focus", "focus"]
-    klad(*args)
+    if sizes:
+        klad(*args)
     if detail:
         fine = new_id(klad("add", bundle, "layer", "paint", "name=detailwork"))
         klad("paintover", bundle, fine, "--in", "focus" if opaque else "all", "--sizes", detail, "--threshold", "2", "--vary", "0.01", "--brush", "oil-load",
@@ -172,7 +219,7 @@ def build(n, name, src, panel, opaque, sizes, detail):
         if name.endswith("-subject"):
             ops = ops[2:]
         apply(bundle, ops)
-        klad("effect", bundle, acc, "glow", "radius=18", "strength=0.6")
+        klad("effect", bundle, acc, "glow", "radius=12", "strength=0.4")
     if opaque:
         klad("add", bundle, "layer", "adjust", "curves", "points=[[0,0],[0.22,0.16],[0.6,0.63],[1,1]]", "blue=[[0,0.04],[1,1]]", "name=grade")
     png = os.path.join(OUT, f"{name}.png")
@@ -199,11 +246,11 @@ def build(n, name, src, panel, opaque, sizes, detail):
 def main():
     n = int(sys.argv[1])
     panel = {3: P3}[n]
-    build(n, f"panel-{n}", os.path.join(RENDERS, f"panel-{n}.png"), panel, True, "32,16,8", "4,2")
+    build(n, f"panel-{n}", os.path.join(RENDERS, f"panel-{n}.png"), panel, True, None, None, depth_bands(n))
     if "--layers" in sys.argv:
         for d in DEPTHS:
             src = os.path.join(RENDERS, f"panel-{n}-{d}.png")
-            build(n, f"panel-{n}-{d}", src, panel, d == "sky", "40,20,10" if d != "subject" else "32,16,8", "6,3" if d == "subject" else None)
+            build(n, f"panel-{n}-{d}", src, panel, d == "sky", BANDS[d][0], None)
 
 
 if __name__ == "__main__":
