@@ -2,7 +2,7 @@ import type { ItemId } from '../core/types';
 import type { SavedSketch } from '../app/SaveService';
 import { sketchPage } from './TideSketchbook';
 import type { Sim } from '../gameplay/Sim';
-import { pagePicture } from '../data/journal';
+import { pagePicture } from './pagePictures';
 import { blueprintRows, collection, itemCells, journalPages, momentRows, oneOffItems, pinRequest, requestRows, TABS, type TabId } from './BackpackModel';
 import { materialIcon } from './MaterialIcons';
 import { CHARGE } from '../data/charge';
@@ -490,7 +490,7 @@ export class Backpack {
   private pageText(): string {
     if (this.journalOn === 'moment') return this.momentText();
     const p = journalPages(this.host.sim).find((x) => x.id === this.selPage);
-    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>` : '';
+    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture && pagePicture(p.picture) ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>` : '';
   }
 
   /** #977: a moment's detail: its name, the part of the story it's from, and Watch again. */

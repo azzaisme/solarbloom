@@ -176,7 +176,7 @@ export const PUMP_TURNS: SceneDef = {
       kind: 'act',
       id: 'basin',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.cistern, wide: true },
+      shot: { look: MAIN_SPOTS.cistern, wide: true, seconds: 4.5 },
       act: { gestures: [{ name: 'look', at: MAIN_SPOTS.cistern }], note: 'Camera: a slow turn south-east toward Cistern Basin, a grey wall of fog over it.' },
     },
   ],

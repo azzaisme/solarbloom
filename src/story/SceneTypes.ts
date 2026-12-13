@@ -191,6 +191,8 @@ export interface BeatShot {
   look: LookAt;
   wide?: boolean;
   alone?: boolean;
+  /** how long the beat holds the shot at least, seconds (SCENE_TIMING.shotMin when left out) */
+  seconds?: number;
 }
 
 /** One reply the player can pick (two or three per reply, plain short words). */
