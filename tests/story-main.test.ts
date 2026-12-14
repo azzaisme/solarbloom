@@ -13,6 +13,7 @@ import { Sim } from '../src/gameplay/Sim';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, nearBy, PARK_WAYS, pickGuide, RING_RADIUS } from '../src/story/SceneCast';
 import { fogPath } from '../src/rendering/BasinFog';
+import { BASIN_WATER, basinFloorCells } from '../src/rendering/BasinWater';
 import { REGIONS } from '../src/data/oldcity';
 import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
 import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
@@ -488,5 +489,27 @@ describe("#982 the fog's story (scenes 24 and 37)", () => {
     expect(p.x).toBeLessThan(BASIN.x + BASIN.w);
     expect(p.z).toBeGreaterThan(BASIN.z);
     expect(p.z).toBeLessThan(BASIN.z + BASIN.d);
+  });
+});
+
+describe("#982 scene 37's water: the basin's floor stands in shallow water once it fills (owner's pick)", () => {
+  it('lies over the sunken floor only: not the pond, the ramps or the cistern on its island', () => {
+    const s = new Sim(createInitialState(1));
+    const cells = basinFloorCells(s, BASIN);
+    expect(cells.length).toBeGreaterThan(400);
+    for (const c of cells) {
+      const t = s.grid.get(GROUND, c.x, c.z)!;
+      expect(t.level).toBe(0);
+      expect(t.feature).not.toBe('water');
+    }
+    // the island in the middle (the cistern stands on it) stays dry
+    const island = cells.filter((c) => c.x >= 53 && c.x <= 61 && c.z >= 45 && c.z <= 51);
+    expect(island).toEqual([]);
+    // and the rim round the bowl (one cell outside the box, a terrace up)
+    expect(s.grid.get(GROUND, BASIN.x - 1, BASIN.z + 4)!.level).toBe(1);
+  });
+
+  it('is shallow enough to wade', () => {
+    expect(BASIN_WATER.depth).toBeLessThan(0.2);
   });
 });
