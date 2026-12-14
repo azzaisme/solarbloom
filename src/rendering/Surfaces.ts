@@ -147,6 +147,9 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
   return lin(lawnDrift(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], x, z));
 };
 
+/** The lawn overlay and the edge of its bank meet just above the slab. */
+export const TURF_LIFT = 0.002;
+
 /**
  * A restored lawn's top: one quad whose corner colours average the turf of the (up to) four tiles meeting there,
  * so neighbouring lawns blend instead of showing square seams; the grid only shows where a tool draws it.
@@ -154,7 +157,7 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
 export function turfTop(c: DressCtx, t: TileData, top: number) {
   const cols = turfCorners(c, t);
   const pos: number[] = [];
-  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + 0.002, t.z + cz);
+  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + TURF_LIFT, t.z + cz);
   c.b.quad(pos, cols);
 }
 

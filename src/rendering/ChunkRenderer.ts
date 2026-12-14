@@ -36,7 +36,7 @@ import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lo
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
 import { warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
-import { DEAD_DARK, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
+import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
 import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
@@ -2246,7 +2246,7 @@ export class ChunkRenderer {
     if (!s) return;
     if (!grassPaintsNow(this.role, t.tr)) return;
     const peek = (x: number, z: number) => this.sim.grid.peek(t.roofId, x, z);
-    addGrassTop(this.grassTops, s, t, top + 0.002 + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
+    addGrassTop(this.grassTops, s, t, top + TURF_LIFT + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
   }
 
   /** #919: does `n` draw as plain dead ground like `t` (so their tops blend at a shared corner)? */
@@ -3838,7 +3838,7 @@ export class ChunkRenderer {
     // a restored lawn's bank starts in the lawn's own mottled colour at that very point, so the lip never shows
     const lawn = restored && (t.feature ?? 'lawn') !== 'paving' && (t.feature ?? 'lawn') !== 'road';
     const topAt = lawn ? (x: number, z: number) => turfAt(this.ctx, t, x, z) : undefined;
-    const ranges = runs.map((run) => bankStrip(geo, run, top, surface, beach, colours, topAt, this.shoreRoom, [this.builtPast(t, run, 0), this.builtPast(t, run, run.length - 1)]));
+    const ranges = runs.map((run) => bankStrip(geo, run, top, surface, beach, colours, topAt, this.shoreRoom, [this.builtPast(t, run, 0), this.builtPast(t, run, run.length - 1)], lawn ? TURF_LIFT : 0));
     // E28.W03 (#696): the bank under a deck (the jetty, a canal bridge) lies in its shade
     const decks = this.decksNear(t);
     if (decks.length)
@@ -4059,7 +4059,12 @@ export class ChunkRenderer {
       // the bank carries on the land's painted ground (and stands as high as raised paving does)
       const lgt = gtex ? this.paintedTop(land) : undefined;
       const bankTop = top + (this.raisedPaving(land) ? PAVING_RAISE.lift : 0);
-      b.prism(lgt === 'dead-paving' ? PALETTE.ground.pavingKerb : this.topColour(land), [cx, cz], this.arc(cx, cz, sx, sz, R), false, bankTop, foot);
+      // The corner sits over the two bank shelves. Sample the shared lawn
+      // corner just as the shelves do, including the turf's mottling.
+      const corner = land.ground === 'restored' && this.shoreKind(land)
+        ? srgbHex(turfAt(this.ctx, land, cx, cz))
+        : this.topColour(land);
+      b.prism(lgt === 'dead-paving' ? PALETTE.ground.pavingKerb : corner, [cx, cz], this.arc(cx, cz, sx, sz, R), false, bankTop, foot);
       if (lgt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
         addGroundFan(gtex![GROUND_TEXTURES.indexOf(lgt)], lgt, [cx, cz], this.arc(cx, cz, sx, sz, R), bankTop + 0.006, [k, k, k]);
