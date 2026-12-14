@@ -1,0 +1,35 @@
+{
+  "format": "klad-brush/1",
+  "name": "Ivy",
+  "tip": {
+    "image": {
+      "image": "ivy-leaf",
+      "more": [
+        "ivy-leaf-b",
+        "ivy-leaf"
+      ]
+    }
+  },
+  "spacing": 0.9,
+  "angle": "follow",
+  "dynamics": {
+    "size": {
+      "pressure": {
+        "min": 0.6
+      }
+    }
+  },
+  "jitter": {
+    "size": 0.3,
+    "angle": 0.9,
+    "scatter": 0.7
+  },
+  "color": {
+    "hue": 5.0,
+    "saturation": 0.08,
+    "value": 0.1,
+    "pressure": {
+      "min": 0.0
+    }
+  }
+}

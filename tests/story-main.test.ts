@@ -7,7 +7,8 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
 import { SCENES } from '../src/data/scenes';
-import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PARK_LAMPS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
@@ -511,5 +512,50 @@ describe("#982 scene 37's water: the basin's floor stands in shallow water once 
 
   it('is shallow enough to wade', () => {
     expect(BASIN_WATER.depth).toBeLessThan(0.2);
+  });
+});
+
+describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round the plaza, owner\'s pick)', () => {
+  it('plays when fountain step 3 is handed in, between the basin filling and light on the roofs', () => {
+    expect(GARDEN_CLIMBS.trigger).toEqual({ on: 'fountain.step', step: 3 });
+    const order = MAIN_SCENES.map((x) => x.id);
+    expect(order.indexOf('garden-climbs')).toBe(order.indexOf('light-on-roofs') - 1);
+    expect(order.indexOf('garden-climbs')).toBeGreaterThan(order.indexOf('fog-basin-fills'));
+    expect(GARDEN_CLIMBS.guide).toEqual(RING1_KEEPERS);
+    expect(LIGHT_ON_ROOFS.guide).toEqual(RING1_KEEPERS);
+  });
+
+  it('each ring 1 Keeper has a line on seeing the climb and one about the roofs, and the ivy grows on the first beat', () => {
+    for (const k of RING1_KEEPERS) {
+      const lines = GARDEN_CLIMBS.steps.filter((st) => st.kind === 'say' && st.for === k);
+      expect(lines.map((l) => l.id)).toEqual([`see-${k}`, `roofs-${k}`]);
+    }
+    expect(GARDEN_CLIMBS.steps[0]).toMatchObject({ kind: 'act', cue: 'ivy' });
+    expect(MAIN_SCENE_HINTS['garden-climbs'].title).toContain('north of Mast Row');
+  });
+
+  it('the four posts are the park layout\'s old lamps, standing on their own tiles off the paths, and the one Bloombot climbs has a free side', () => {
+    const lamps = PARK_LAYOUT.props.filter((p) => p.prop === 'lamp').map((p) => ({ x: p.at[0], z: p.at[1] }));
+    expect(lamps).toEqual(expect.arrayContaining([...PARK_LAMPS]));
+    expect(PARK_LAMPS).toHaveLength(4);
+    const s = new Sim(createInitialState(1));
+    for (const p of PARK_LAMPS) {
+      const t = s.grid.get(GROUND, p.x, p.z)!;
+      expect(t.prop).toBe('lamp');
+      expect(t.blocked).toBe(true);
+    }
+    expect(PARK_LAMPS).toContainEqual(MAIN_SPOTS.lampPost);
+    const p = MAIN_SPOTS.lampPost;
+    const free = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => {
+      const t = s.grid.get(GROUND, p.x + dx, p.z + dz);
+      return t && !t.blocked && !t.occupantId;
+    });
+    expect(free.length).toBeGreaterThan(0);
+  });
+
+  it('climbs halfway up the post, not over it', () => {
+    // the lamp post model stands 2.6 tall at the chunk's scale of 0.44: 1.14 m to the top of its lamp
+    expect(STORY_MOVES.climbPost.arc).toBeGreaterThan(0.4);
+    expect(STORY_MOVES.climbPost.arc).toBeLessThan(0.8);
   });
 });

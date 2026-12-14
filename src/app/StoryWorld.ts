@@ -1,10 +1,11 @@
 import type * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
-import { BASIN } from '../data/scenesMain';
+import { BASIN, PARK_LAMPS } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
 import { BasinFog } from '../rendering/BasinFog';
 import { BasinWater } from '../rendering/BasinWater';
+import { IvyPosts } from '../rendering/IvyPosts';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
 import type { SceneDef } from '../story/SceneTypes';
@@ -30,12 +31,14 @@ export interface StoryWorldHost {
  *
  * - Cistern Basin's fog lies over the dry bowl until scene 37 (the basin fills) has played; then shallow water stands
  *   over its floor (the owner's pick), rising on that scene's beat.
+ * - Ivy climbs the park's four old lamp posts in scene 38 (the garden climbs), and stays.
  * - Scene 24's page post glows from that scene until the page is read.
  */
 export class StoryWorld {
   readonly fog: BasinFog;
   readonly glow: PostGlow;
   readonly water: BasinWater;
+  readonly ivy: IvyPosts;
   /** a cue played this session ahead of the save catching up (the scene is still on screen) */
   private cued = new Set<string>();
 
@@ -44,6 +47,7 @@ export class StoryWorld {
     this.fog.eye = () => host.eye();
     this.fog.groundAt = (x, z) => this.groundAt(x, z);
     this.water = new BasinWater(host.sim, host.parent, host.device, BASIN);
+    this.ivy = new IvyPosts(host.sim, host.parent, host.device, PARK_LAMPS);
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -68,6 +72,11 @@ export class StoryWorld {
     return this.cued.has('basin-fills') || this.host.played('fog-basin-fills');
   }
 
+  /** whether ivy should be up the lamp posts now (once the garden has climbed) */
+  ivyWanted(): boolean {
+    return this.cued.has('ivy') || this.host.played('garden-climbs');
+  }
+
   /** the page post that should glow now, if any */
   glowWanted(): string | undefined {
     const seen = this.cued.has('page-glow') || this.host.played('fog-dry-basin');
@@ -85,6 +94,7 @@ export class StoryWorld {
   settleAll() {
     this.fog.set(this.fogWanted());
     this.water.set(this.waterWanted());
+    this.ivy.set(this.ivyWanted());
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
   }
@@ -98,6 +108,10 @@ export class StoryWorld {
       } else this.cued.add(cue);
       this.fog.clear();
       this.water.rise();
+    } else if (cue === 'ivy') {
+      if (replay) this.ivy.set(false);
+      else this.cued.add(cue);
+      this.ivy.grow();
     } else if (cue === 'page-glow') {
       if (!replay) this.cued.add(cue);
       const page = replay ? BASIN_PAGE : this.glowWanted();
@@ -116,11 +130,13 @@ export class StoryWorld {
     this.fog.reducedMotion = rm;
     this.glow.reducedMotion = rm;
     this.water.reducedMotion = rm;
+    this.ivy.reducedMotion = rm;
     // the fog arrives with the region coming into view, and the glow goes once the page is read
     if (this.fog.thickness === 0 && this.fogWanted()) this.fog.set(true);
     if (this.glow.page && this.host.sim.journal.found(this.glow.page)) this.glow.show(undefined);
     this.fog.update(dt);
     this.water.update(dt);
+    this.ivy.update(dt);
     this.glow.update(dt);
   }
 }
