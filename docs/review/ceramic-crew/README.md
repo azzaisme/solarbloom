@@ -27,3 +27,11 @@ The near meshes have 23,304–25,340 triangles each. Subdivision rounds the cont
 From the game directory, run `python tools/crew/round.py` with NumPy to process fresh source models. The script skips processed assets. The original inputs are in commit c4716f4a.
 
 With Chromium installed at /usr/bin/chromium and the game dependencies installed, run `node docs/review/ceramic-crew/capture.mjs waist helpers-after clip=sit clip=wave clip=sleep far clip=sit-down clip=stand-up`. These are isolated model renders. They do not measure frame rates in the world.
+
+## Fern’s glasshouse
+
+[Previous model](fern-before.png) · [Updated lineup](lineup.png)
+
+![Fern from three angles](fern.png)
+
+The dome uses alpha blending with view-dependent highlights on WebGL. The plant, brass-mounted optics and moss are geometry inside the dome. The idle and wave clips use a planted stance. Reproduce both views with `node docs/review/ceramic-crew/capture.mjs fern lineup`.

@@ -151,7 +151,12 @@ def rounded(file):
     views = g["bufferViews"]
     chunks = [blob[v["byteOffset"] : v["byteOffset"] + v["byteLength"]] for v in views]
     flags = g["asset"].setdefault("extras", {})
-    if flags.get("rounded") and ("skins" not in g or flags.get("rigidTorso")):
+    fern = file.name.startswith("keeper-fern.")
+    if (
+        (not fern or flags.get("glasshouse"))
+        and flags.get("rounded")
+        and ("skins" not in g or flags.get("rigidTorso"))
+    ):
         return
 
     def stream(id, values=None):
@@ -231,9 +236,15 @@ def rounded(file):
     if "skins" in g:
         if not flags.get("rounded"):
             refine(g["meshes"][0]["primitives"][0])
-        bind_shell(g, stream, file.name.split(".")[0].removeprefix("keeper-"))
-        rigid_torso(g, stream)
-        flags["rigidTorso"] = True
+        if not flags.get("rigidTorso"):
+            bind_shell(g, stream, file.name.split(".")[0].removeprefix("keeper-"))
+            rigid_torso(g, stream)
+            flags["rigidTorso"] = True
+        if fern:
+            from fern import terrarium
+
+            terrarium(g, stream, chunks, ".lod1" in file.name)
+            flags["glasshouse"] = True
     else:
         # Keep all role attachments and the visor UVs intact.
         for node in g["nodes"]:

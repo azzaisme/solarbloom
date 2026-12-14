@@ -6,10 +6,11 @@
   const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: true, preserveDrawingBuffer: true } });
   app.setCanvasResolution(pc.RESOLUTION_FIXED, 1440, 750);
   app.scene.ambientLight = new pc.Color(0.59, 0.57, 0.56);
+  const fern = new URLSearchParams(location.search).has("fern");
   const cam = new pc.Entity();
   cam.addComponent('camera', {
     projection: pc.PROJECTION_ORTHOGRAPHIC,
-    orthoHeight: 1.31,
+    orthoHeight: fern ? 0.63 : 1.31,
     nearClip: 0.1,
     farClip: 20,
     clearColor: new pc.Color(0.95, 0.91, 0.86),
@@ -27,7 +28,7 @@
     app.root.addChild(sun);
   }
   const params = new URLSearchParams(location.search);
-  const ids = 'atlas fern gable moss pylon sluice tally tide tock vega'.split(' ');
+  const ids = fern ? ['fern', 'fern', 'fern'] : 'atlas fern gable moss pylon sluice tally tide tock vega'.split(' ');
   const load = (url) =>
     new Promise((resolve, reject) =>
       app.assets.loadFromUrl(url, 'container', (err, a) => (err ? reject(err) : resolve(a.resource))),
@@ -78,7 +79,10 @@
         const res = await load('/assets/raw/models/final/keeper-' + id + (params.has('far') ? '.lod1' : '') + '.glb');
         const wrap = new pc.Entity();
         app.root.addChild(wrap);
-        wrap.setPosition(((i % 5) - 2) * 1, i < 5 ? 1.26 : 0.03, 0);
+        if (fern) {
+          wrap.setPosition((i - 1) * 0.78, 0.64, 0);
+          wrap.setLocalEulerAngles(0, i * 90, 0);
+        } else wrap.setPosition(((i % 5) - 2) * 1, i < 5 ? 1.26 : 0.03, 0);
         const rig = res.instantiateRenderEntity();
         wrap.addChild(rig);
         finishKeeper(rig, app.graphicsDevice);

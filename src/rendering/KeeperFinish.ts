@@ -17,12 +17,38 @@ const finish = `
     dAlbedo = max(dAlbedo,vec3(.002));
     keeperFinish=vec3(max(visor,enamel*.45),gold,cyan);
 `;
+// Keep the centre clear and reflect more sky at grazing angles. The GLB's
+// alpha-blended material remains the fallback on devices using WGSL.
+const bellReflection = /* glsl */ `
+void getEmission() {
+    vec3 n = normalize(vNormalW);
+    vec3 v = normalize(view_position - vPositionW);
+    float edge = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.5);
+    vec3 ray = reflect(-v, n);
+    float sky = smoothstep(-.25, .8, ray.y);
+    float glint = pow(max(0.,dot(ray,normalize(vec3(-.7,.59,.23)))),48.);
+    float streak = smoothstep(.96,.997, -ray.x) * smoothstep(-.3,.2,ray.y);
+    dAlpha = min(.92, .19 + .68*edge + .18*sky + .63*glint + .55*streak);
+    dEmission = vec3(.014,.092,.15)*edge + vec3(.10,.25,.36)*sky + vec3(1.,.98,.9)*(glint*2.2+streak*1.6);
+}
+`;
 const applied = new WeakSet<pc.StandardMaterial>();
 export function finishKeeper(rig: pc.Entity, device: pc.GraphicsDevice) {
   for (const render of rig.findComponents('render') as pc.RenderComponent[]) {
     for (const mi of render.meshInstances) {
       const m = mi.material;
-      if (!(m instanceof pc.StandardMaterial) || !m.diffuseMap || applied.has(m)) continue;
+      if (!(m instanceof pc.StandardMaterial) || applied.has(m)) continue;
+      if (m.name === 'Fern glass') {
+        applied.add(m);
+        if (!device.isWebGPU) {
+          const glass = m.getShaderChunks(pc.SHADERLANGUAGE_GLSL);
+          glass.set('diffusePS', 'void getAlbedo() { dAlbedo = vec3(.016,.106,.15); }');
+          glass.set('emissivePS', bellReflection);
+        }
+        m.update();
+        continue;
+      }
+      if (!m.diffuseMap) continue;
       applied.add(m);
       m.gloss = 0.55;
       m.useMetalness = true;
