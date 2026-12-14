@@ -27,6 +27,8 @@ import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
+/** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
+export const SCENE_KNEE = 0.35;
 
 export interface StoryHost {
   sim: Sim;
@@ -44,6 +46,8 @@ export interface StoryHost {
   aspect(): number;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
+  /** #981: is a world point inside something drawn solid there (props, decorations, machines, buildings)? */
+  solidAt?(x: number, y: number, z: number): boolean;
   /** #981: is a region's clearing still rolling across it on screen (its landmark just woke)? */
   clearing?(region: string): boolean;
   /** the scene ended: save, so a played scene stays played */
@@ -69,20 +73,6 @@ export function stillChanging(sim: Sim, s: SceneDef, clearing?: (region: string)
   return false;
 }
 
-/** #981: every line a scene can show: its lines, each reply's answers and the later lines that may come back in it. */
-export function sceneTexts(s: SceneDef, all: readonly SceneDef[] = SCENES): string[] {
-  const out: string[] = [];
-  for (const st of s.steps) {
-    if (st.kind === 'say') out.push(st.text);
-    if (st.kind === 'reply') for (const c of st.choices) out.push(...c.answer.map((a) => a.text));
-    if (st.kind === 'callback')
-      for (const o of all)
-        if (o.id === st.from.scene)
-          for (const r of o.steps) if (r.kind === 'reply' && r.id === st.from.reply) for (const c of r.choices) if (c.later?.scene === s.id) out.push(c.later.text);
-  }
-  return out;
-}
-
 export class StoryScenes {
   readonly runner: SceneRunner;
   readonly box: SceneBox;
@@ -102,6 +92,8 @@ export class StoryScenes {
       performer,
       fill: (text, vars) => host.hud.keys(text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)),
       textSpeed: () => textCps(host.settings()),
+      // #981: a line longer than the box holds is read in pages
+      pages: (text) => this.box.pages(text),
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
       onStart: (s) => this.started(s),
@@ -320,11 +312,18 @@ export class StoryScenes {
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
-    // the room above the box at its tallest: its replies, and every line the scene can show as the player reads it
-    const band = this.box.band(
-      s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])),
-      sceneTexts(s).map((t) => h.hud.keys(t.replace(/\{gift\}/g, this.runner.vars?.gift ?? 'pieces of Scrap'))),
-    );
+    // #981: and the props in front of them (a planter, a stall), not the low ones: a look below knee height is taken
+    // at knee height, so a kerb or a drain never turns the shot but anything taller does
+    const at = h.solidAt;
+    const blocked = at
+      ? (x: number, y: number, z: number) => {
+          const wx = x + ox;
+          const wz = z + oz;
+          return at(wx, Math.max(by + y, (cam.ground?.(wx, wz) ?? by) + SCENE_KNEE), wz);
+        }
+      : undefined;
+    // the room above the box at its tallest: a full page (#981: longer lines are read in pages), or its replies
+    const band = this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])));
     const shot = sceneShot(
       framed.map((q) => q.p),
       {
@@ -336,6 +335,7 @@ export class StoryScenes {
         minZoom: cam.minZoom,
         maxZoom: cam.maxZoom,
         solid,
+        blocked,
       },
     );
     // the shot's height is over their feet

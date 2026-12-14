@@ -577,6 +577,30 @@ describe('#976 the scene camera', () => {
       expect(head.across).toBeLessThan(1);
     });
   });
+  it('#981: a prop between the camera and a speaker (a planter in front of the Keeper) turns the shot aside', () => {
+    const bot = { x: 10, z: -2 };
+    const keeper = { x: 12, z: -2 };
+    const look = { x: 11, z: -20 };
+    const free = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS });
+    const fc = cameraOf(free).c;
+    // a waist-high planter on the line from that camera to the Keeper, a little in front of the Keeper
+    const px = keeper.x + (fc.x - keeper.x) * 0.25;
+    const pz = keeper.z + (fc.z - keeper.z) * 0.25;
+    const planter = (x: number, y: number, z: number) => Math.abs(x - px) < 0.4 && Math.abs(z - pz) < 0.4 && y < 0.8;
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS, blocked: planter });
+    expect(s.yaw).not.toBeCloseTo(free.yaw, 1);
+    const { c } = cameraOf(s);
+    // nothing of the planter on the way to either speaker's middle or head
+    [bot, keeper].forEach((p, i) => {
+      for (const f of [0.5, 0.95])
+        for (let t = 0; t < 0.9; t += 0.02) {
+          const y = c.y + (HEIGHTS[i] * f - c.y) * t;
+          expect(planter(c.x + (p.x - c.x) * t, y, c.z + (p.z - c.z) * t)).toBe(false);
+        }
+    });
+    // and nothing in the way: the same shot as with no planter
+    expect(sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS, blocked: () => false }).yaw).toBe(free.yaw);
+  });
   it('a landmark ends up behind the speakers, and the camera sits on Bloombot side', () => {
     const bot = { x: 10, z: -2 };
     const keeper = { x: 12, z: -2 };

@@ -15,6 +15,15 @@ const view = (t) =>
       kind: g.story.runner.view.kind,
       name: el?.querySelector('.sc-name')?.textContent ?? '',
       text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
+      // #981: another page of this line follows (the runner's word, and the box's mark)
+      more: !!g.story.runner.view.more,
+      done: !!g.story.runner.view.done,
+      moreMark: !!el?.querySelector('.sc-more'),
+      // the page's words all inside the box (it never grows past three lines)
+      fits: (() => {
+        const p = el?.querySelector('.sc-text');
+        return !p || p.scrollHeight <= p.clientHeight + 1;
+      })(),
       replies: [...(el?.querySelectorAll('.sc-reply') ?? [])].map((b) => b.textContent),
       bubble: !document.querySelector('.oc-bubble')?.hidden,
     };
@@ -132,19 +141,30 @@ const clearOfBox = (t, K) =>
   }, K);
 
 async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
+  // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
+  const pages = [];
   let bubble = false;
   let worst = Infinity;
-  for (let i = 0; i < 60; i++) {
+  let more = false;
+  for (let i = 0; i < 90; i++) {
     const n = await view(t);
     if (!n.playing) break;
     bubble ||= n.bubble;
-    if (n.kind === 'line' && seen.at(-1) !== n.text) {
-      seen.push(n.text);
-      if (keeper) {
-        // the whole line shown (the box at its full height for it), then: both still clear of the box
-        await t.page.keyboard.press('KeyE');
+    if (n.kind === 'line' && pages.at(-1) !== n.text) {
+      pages.push(n.text);
+      if (more) seen[seen.length - 1] += ` ${n.text}`;
+      else seen.push(n.text);
+      more = n.more;
+      if (!n.done) {
+        await t.page.keyboard.press('KeyE'); // typed out whole (a press on a shown page would turn it)
         await t.settle(150);
+      }
+      const w = await view(t);
+      t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
+      t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
+      if (keeper) {
+        // the whole page shown (the box at its full height for it), then: both still clear of the box
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
         t.expect(!c || ((c.bot ?? -1) >= 0 && (c.keeper ?? -1) >= 0), `${label}: both should stay clear of the box on every line (${JSON.stringify(c)} at "${n.text.slice(0, 40)}")`);
@@ -160,11 +180,14 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
   t.expect(!(await view(t)).playing, `${label}: the scene should end after its last line`);
   if (keeper && worst < Infinity) t.log(`${label}: at the tallest the box came within ${worst}px of their feet`);
   t.expect(!bubble, `${label}: the Keeper's bubble should stay quiet while the scene says it`);
+  const long = pages.length - seen.length;
+  if (long) t.log(`${label}: ${seen.length} lines in ${pages.length} pages`);
   await t.settle(600);
   // after the meeting the Keeper's knack comes in its own bubble (#976 keeps it out of the scene); nothing else
   const after = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
   if (knackAfter) t.expect(!after || after.includes(knackAfter), `${label}: only the knack's bubble should come after it (${after})`);
   else t.expect(!after, `${label}: and no bubble should pop up after it (the scene said it all): ${after}`);
+  seen.pages = pages;
   return seen;
 }
 
