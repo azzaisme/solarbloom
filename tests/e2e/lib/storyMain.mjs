@@ -117,7 +117,15 @@ export async function shotInAir(t, name, timeout = 30_000) {
   await t.page.waitForFunction(() => window.__air?.held, null, { timeout }).catch(() => {});
   const air = await t.run(() => ({ held: window.__air.held, lift: window.__air.top - window.__air.y0, at: window.__air.at }));
   t.expect(air.held, `Bloombot is caught in the air for ${name} (${JSON.stringify(air)})`);
-  await t.settle(1500); // (a frame or two at the held moment, the camera settled on it)
+  // the clock is stopped, so the camera stops where it was gliding to: put it there (where the beat's shot was going)
+  await t.run(() => {
+    const c = window.solarbloom.camera;
+    c.target.copy(c.goal);
+    c.zoom = c.zoomGoal;
+    c.yaw = c.yawGoal;
+    if (c.explorePitch !== undefined) c.explorePitch = c.pitchGoal;
+  });
+  await t.settle(1500); // (a frame or two at the held moment)
   await t.shot(name);
   await t.run(() => {
     window.__air.done = true;
