@@ -716,6 +716,12 @@ const NB4: readonly [number, number][] = [
  * fog mesh that hangs over fogged areas and recedes tile by tile as the player restores.
  */
 export class ChunkRenderer {
+  /**
+   * #982: the Great Bloom's story scene shows the causeway rising: until its beat, the risen middle is still drawn
+   * under the sea (it is already open ground; only the picture waits). Game sets it and redraws those cells.
+   */
+  causewayHeld = false;
+
   private views = new Map<string, ChunkView>();
   /** E21.22: how far a building in front of the view fades (the Old City's exploration camera: to 30%) */
   fadeTo = TOWER_FADE.opacity;
@@ -2840,7 +2846,7 @@ export class ChunkRenderer {
     }
     // E23.8.3.1: the Long Causeway's broken middle: its low deck under the sea, a few deck stones breaking the surface,
     // until the Great Bloom raises it (then it draws as the road it is)
-    if (t.blocked && t.prop === 'causeway-broken') {
+    if ((t.blocked || this.causewayHeld) && t.prop === 'causeway-broken') {
       const sea = PALETTE.ground.sea;
       this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
       if (t.variant % 3 === 0) b.add('box', PALETTE.stone.light, [x + r.range(-0.25, 0.25), h + 0.02 - WATER.drop, z + r.range(-0.25, 0.25)], [r.range(0.3, 0.55), 0.16, r.range(0.25, 0.45)]);
@@ -3311,7 +3317,7 @@ export class ChunkRenderer {
    * a pond, whose level falls and rises) or the Long Causeway's broken middle, its deck under the sea.
    */
   private standsInWater(n: TileData): boolean {
-    return (this.liveWater(n) !== undefined && !pondCell(n.x, n.z)) || (n.blocked && n.prop === 'causeway-broken');
+    return (this.liveWater(n) !== undefined && !pondCell(n.x, n.z)) || ((n.blocked || this.causewayHeld) && n.prop === 'causeway-broken');
   }
 
   /**

@@ -189,7 +189,7 @@ export const JOURNAL: JournalPage[] = [
     id: LAST_PAGE,
     stage: 'bloom',
     title: 'His last page',
-    text: 'If this page has found you, the island is blooming. The bees are back, and the frogs in the fountain, and the swallows on the Spire. I built you to help the world grow back gently, with the land and never against it. You did. None of this was ever for us; every bit was for them. There is more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.',
+    text: "If this has found you, the island's blooming. The bees are back, and the frogs in the ponds, and the swallows up on the Spire. I built you to help the place grow back gently, at its own pace, and you did. Did the sparrow ever come back to drink at the fountain? I hope so. There's more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.",
   },
 ];
 
