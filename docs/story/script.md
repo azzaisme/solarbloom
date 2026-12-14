@@ -266,7 +266,7 @@ The page shows his pencil drawing of a small round robot holding a watering can,
 
 *The page closes. Bloombot looks down at its own hands, then up at the top of its own head. Head tilt. A sparrow flutters down and lands on Bloombot's head. Bloombot freezes, eyes curving up, and lets out a tiny happy trill. The sparrow stays a few seconds and flies off.*
 
-One toast, once: "The maker's pages are scattered through the old city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
+One toast, once: "The maker's pages are scattered through the city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
 
 ## 6. Water returns (ring 1 opens)
 

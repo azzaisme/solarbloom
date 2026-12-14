@@ -191,7 +191,7 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
   // the fountain's own news, held back until the scene: "Then, and only then, the hedge" (°, the game's words)
   'water-returns': { title: '⛲ Water returns!', body: 'Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.', gold: true, seconds: 7 },
   // then the journal's key, the way the game already names it (ui/words: the backpack holds the journal)
-  'the-drawing': { title: "The maker's pages are scattered through the old city. Each page you find goes in the journal.", body: 'Press {backpack} to open your backpack: what you carry, your requests and your journal.' },
+  'the-drawing': { title: "The maker's pages are scattered through the city. Each page you find goes in the journal.", body: 'Press {backpack} to open your backpack: what you carry, your requests and your journal.' },
   'pump-turns': { title: 'Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep.' },
 };
 
