@@ -215,7 +215,7 @@ export default {
       await clean(t);
       await ringTwo(t);
       await readyForStep(t, 3);
-      const posts = await t.run(() => [[4, 12], [6, 4], [11, 4], [11, 12]].map(([x, z]) => {
+      const posts = await t.run(() => [[4, 12], [5, 4], [11, 5], [13, 11]].map(([x, z]) => {
         const tl = window.solarbloom.sim.grid.get('g', x, z);
         return `${x},${z}:${tl.prop}:${tl.blocked}`;
       }));
@@ -244,14 +244,14 @@ export default {
       await t.page.waitForFunction(() => window.solarbloom.storyWorld.ivy.level > 0.3, null, { timeout: 20_000 }).catch(() => {});
       t.expect((await fog(t)).ivy > 0, 'ivy climbs the lamp posts as the scene opens');
       await t.shot('story-ring2-13-ivy-climbs-the-lamp-posts');
-      // the climb: up beside the lamp post north of the fountain, about halfway (the post is 1.14 m to its lamp)
+      // the climb: up beside the lamp post north-east of the fountain, about halfway (the post is 1.14 m to its lamp)
       await t.page.waitForFunction(() => window.__climb.top - window.__climb.y0 > 0.4, null, { timeout: 30_000 }).catch(() => {});
       await t.shot('story-ring2-14-bloombot-climbs-a-lamp-post');
       await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
       const climb = await t.run(() => ({ lift: window.__climb.top - window.__climb.y0, at: window.__climb.at }));
       t.log(`the climb: ${JSON.stringify(climb)}`);
       t.expect(climb.lift > 0.4 && climb.lift < 0.9, `Bloombot climbs about halfway up (${climb.lift.toFixed(2)} m)`);
-      t.expect(climb.at && Math.abs(climb.at[0] - 6.5) + Math.abs(climb.at[1] - 4.5) <= 1.2, `beside the lamp post at 6, 4 (${JSON.stringify(climb.at)})`);
+      t.expect(climb.at && Math.abs(climb.at[0] - 11.5) + Math.abs(climb.at[1] - 5.5) <= 1.2, `beside the lamp post at 11, 5 (${JSON.stringify(climb.at)})`);
       t.expect((await fog(t)).ivy === 1, 'the ivy is right up the posts by then');
       const said = await readThrough(t, { shots: { 1: 'story-ring2-15-moss-up-the-post-like-ivy', 2: 'story-ring2-16-moss-the-roofs' } });
       t.log(`said: ${said.join(' | ')}`);

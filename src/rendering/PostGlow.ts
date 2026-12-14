@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { color } from './Materials';
+import { PALETTE } from './Palette';
 import { worldLightLayers } from './WaterSurface';
 
 /**
@@ -33,7 +34,7 @@ void main(void) {
 `;
 
 export const POST_GLOW = {
-  colour: '#ffd27a',
+  colour: PALETTE.postGlow,
   /** the halo's size across, in tiles, and how high its middle stands over the ground */
   size: 1.5,
   height: 0.62,

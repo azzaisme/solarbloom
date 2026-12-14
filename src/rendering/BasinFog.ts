@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { PALETTE } from './Palette';
 
 /**
  * #982, story scenes 24 and 37: the fog over Cistern Basin's dry bowl. Soft grey puffs lie low in the bowl, drift
@@ -81,8 +82,8 @@ export const BASIN_FOG = {
   over: 4,
   alpha: 0.7,
   /** the colours: its lit top and its shaded foot (sRGB) */
-  lit: '#d9d6cf',
-  shade: '#9a9a98',
+  lit: PALETTE.basinFog.lit,
+  shade: PALETTE.basinFog.shade,
   /** seconds the fog takes to clear when the basin fills */
   clearSeconds: 7,
 };
