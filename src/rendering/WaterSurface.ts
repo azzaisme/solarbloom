@@ -230,18 +230,31 @@ vec3 sbRipple(sampler2D tex, vec2 uv) {
 	float e2 = v.b * 2.0 * uWaterRipC.w * uWaterRipC.w;
 	return vec3(s, max(0.0, e2 - dot(s, s)));
 }
-// light nets on the bed (as the old pool's caustics)
-float sbWaterCaustic(vec2 p, float t) {
-	// continuous (no wrap): a wrapped pattern leaves a seam at every period
-	vec2 cp = p * 1.9 * 6.2831853 - 250.0;
-	vec2 ci = cp;
-	float cs = 1.0;
-	for (int n = 0; n < 3; n++) {
-		float ct = t * 0.5 * (1.0 - 3.5 / float(n + 1));
-		ci = cp + vec2(cos(ct - ci.x) + sin(ct + ci.y), sin(ct - ci.y) + cos(ct + ci.x));
-		cs += 1.0 / length(vec2(cp.x / (sin(ci.x + ct) / 0.005), cp.y / (cos(ci.y + ct) / 0.005)));
+// Warped cell boundaries focus light into thin ribbons on the bed. Work in local
+// cell coordinates so width and brightness don't depend on the world origin.
+float sbWaterCaustic(vec2 p, float t, float px) {
+	vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p * 3.7;
+	q += 0.17 * sin(q.yx * 1.37 + t * vec2(0.67, -0.48))
+	   + 0.08 * sin(q * 2.3 + q.yx + t * 0.42);
+	vec2 cell = floor(q);
+	vec2 f = fract(q);
+	float first = 8.0;
+	float second = 8.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 o = vec2(float(i), float(j));
+			vec2 seed = cell + o;
+			vec2 d = o + 0.5 - f + 0.32 * sin(mat2(37.1, 53.7, 91.3, -17.5) * seed + t * 0.49);
+			float r = dot(d, d);
+			second = min(second, max(first, r));
+			first = min(first, r);
+		}
 	}
-	return clamp(pow(abs(1.17 - pow(cs / 3.0, 1.4)), 8.0), 0.0, 1.0);
+	float gap = sqrt(second) - sqrt(first);
+	float width = 0.044 + px * 2.2;
+	float line = 1.0 - smoothstep(0.0, width, gap);
+	float halo = 1.0 - smoothstep(0.0, 0.19, gap);
+	return (line * 0.044 / width + halo * 0.17) * (1.0 - smoothstep(0.025, 0.09, px));
 }
 void sbWaterSetup() {
 	vec2 p = vPositionW.xz;
@@ -328,16 +341,20 @@ void sbWaterSetup() {
 	vec3 c = mix(uWaterShallow, uWaterDeep, smoothstep(0.0, uWaterDepth.y, dist));
 	// the sand bed, and light nets on it, through the clear shallows (shifted by the ripples)
 	float bedK = (1.0 - smoothstep(0.0, uWaterDepth.z, dist)) * uWaterDepth.w * clarity;
-	// two layers at different scales and angles, so the nets never line up into a grid; only where the bed shows
-	// (most of the screen is open water, which skips them)
+	// Filter the warm bed through turquoise water. The light pattern vanishes
+	// under foam, in deep water, at night and once its cells are subpixel.
 	if (bedK > 0.001) {
+		vec2 bed = p + wNormal.xz * 0.24;
+		float sand = sbWaterNoise(bed * 3.1);
 		float caus = 0.0;
-		if (uWaterMisc.x > 0.0) {
-			vec2 pc1 = p * 2.6 + wNormal.xz * 0.6;
-			vec2 pc2 = mat2(0.8, -0.6, 0.6, 0.8) * p * 1.9 + vec2(3.7, 1.9) + wNormal.xz * 0.6;
-			caus = 0.6 * (sbWaterCaustic(pc1, t) + sbWaterCaustic(pc2, t * 0.83)) * uWaterMisc.x;
+		if (uWaterMisc.x > 0.0 && px < 0.09) {
+			caus = sbWaterCaustic(bed, t, px) * uWaterMisc.x * clarity * smoothstep(0.18, 0.71, sand);
 		}
-		c = mix(c, uWaterBed * (1.0 + caus * 1.5), bedK);
+		vec3 floorLight = uWaterBed * uWaterShallow * 1.36;
+		float depth = smoothstep(0.0, uWaterDepth.z, dist);
+		vec3 transmission = mix(uWaterShallow, uWaterDeep, depth);
+		c *= mix(vec3(1.0), transmission, clarity * (0.45 + 0.42 * depth) * (1.0 - smoothstep(0.65, 1.0, depth)));
+		c = mix(c, floorLight * (0.32 + 0.62 * sand) + caus * mix(uWaterShallow, uWaterFoam, 0.55), bedK);
 	}
 	c = mix(uWaterMurky, c, clarity);
 	// ── foam: an edge on the shore and lines lapping in, broken up so it never rings in perfect contours ──
@@ -347,7 +364,7 @@ void sbWaterSetup() {
 	if (edgeDist < fr * 2.0) {
 		float n1 = sbWaterNoise(p * 2.3 + vec2(t * 0.11, -t * 0.07));
 		float n2 = sbWaterNoise(p * 5.1 - vec2(t * 0.05, t * 0.09));
-		float edge = 1.0 - smoothstep(0.02, 0.09 + 0.05 * n1, edgeDist);
+		float edge = 1.0 - smoothstep(0.008, 0.044 + 0.048 * n1, edgeDist);
 		float band = fract(dist / fr * uWaterFoamL.y + t * uWaterFoamL.z + n1 * 0.35);
 		float lines = smoothstep(0.72, 0.9, band) * (1.0 - smoothstep(0.9, 1.0, band)) * (1.0 - smoothstep(0.0, fr * 2.0, dist));
 		wFoam = clamp((edge + lines * 0.7) * smoothstep(0.25, 0.65, n2 + 0.25 * edge) * uWaterFoamL.w, 0.0, 1.0) * mix(0.5, 1.0, clarity);

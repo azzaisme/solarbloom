@@ -3880,7 +3880,7 @@ export class ChunkRenderer {
         if (h(0, 6) < L.rock * len) {
           const at = on(h(0, 7), wetU + 0.08);
           const [x, y, z] = at ?? [0, 0, 0];
-          const r = 0.09 + 0.07 * h(0, 8);
+          const r = (restored ? 0.15 : 0.09) + 0.07 * h(0, 8);
           const base = Math.max(y, surface - r * 0.4);
           if (at) b.add('sphere', stones[Math.floor(h(0, 9) * stones.length)], [x, base + r * 0.2, z], [r * 1.35, r, r * 1.1]);
           if (at) this.rocks.push({ x, z, r: r * 0.7 });
@@ -3890,15 +3890,8 @@ export class ChunkRenderer {
         // a stand of reeds in the shallows (their feet on the bank under the water)
         if (h(0, 10) < L.reeds * len) {
           const s0 = h(0, 11);
-          const reeds = [PALETTE.leaf.dark, PALETTE.leaf.mid, PALETTE.leaf.deep, PALETTE.leaf.stalk, PALETTE.leaf.mid];
-          for (let j = 0; j < 5; j++) {
-            const at = on(Math.min(1, Math.max(0, s0 + ((j - 2) * 0.05) / Math.max(0.2, len))), wetU + 0.06 + 0.12 * h(j, 12));
-            if (!at) continue;
-            const [x, y, z] = at;
-            const ht = 0.24 + 0.16 * h(j, 13) + 0.04 * stage;
-            b.add('cone', reeds[j], [x, y + ht / 2, z], [0.04, ht, 0.04]);
-            if (j === 3 && t.bloom >= 2) b.add('capsule', PALETTE.wood.bark, [x, y + ht, z], [0.04, 0.06, 0.04]);
-          }
+          const at = on(s0, wetU + 0.06 + 0.12 * h(0, 12));
+          if (at) fb.add(reedGeo(t.variant + ri, stage >= 2 ? 1 : 0), ...at, h(0, 13) * 6.28, 0.9 + 0.1 * stage);
         }
         // a fringe of grass along the lip, so the lawn spills over the top of the bank
         const nFringe = Math.round(len * L.fringe);
@@ -3916,10 +3909,22 @@ export class ChunkRenderer {
           const [x, y, z] = at;
           fb.add(grassGeo(stage, t.variant + i, 1), x, y, z, h(i, 17) * 6.28, 0.6 + 0.35 * h(i, 18));
         }
-        if (h(2, 19) < L.flowers * len) {
-          const mix = ['daisy', 'cosmos', 'wild', 'lavender'] as const;
-          const at = on(h(2, 20), 0.05 + (wetU - 0.2) * h(2, 21));
-          if (at) fb.add(flowerGeo(mix[Math.floor(h(2, 22) * mix.length)], Math.floor(h(2, 23) * 4), true, t.variant, 1), at[0], at[1], at[2], h(2, 24) * 6.28, 0.7 + 0.3 * h(2, 25));
+        // Mature banks carry mixed drifts: tall colour at the lip and little
+        // flowers part way down. Leave narrow corners and young banks sparse.
+        const full = stage >= 3 && this.detail !== 'low';
+        const density = full ? (this.detail === 'high' ? 6 : 3) : 1;
+        const count = Math.floor(len * density * L.flowers + h(2, 19));
+        const species = ['cosmos', 'lavender', 'daisy', 'cosmos'] as const;
+        const main = species[Math.floor(h(2, 22) * species.length)];
+        const colour = Math.floor(h(2, 23) * 4);
+        for (let i = 0; i < count; i++) {
+          const s = (i + 0.12 + 0.76 * h(i, 20)) / count;
+          const tall = i % 2 === 0;
+          const at = on(s, 0.04 + (wetU - 0.16) * (tall ? 0.22 : 0.8) * h(i, 21));
+          if (!at) continue;
+          const sp = tall ? main : h(i, 25) < 0.5 ? 'daisy' : 'wild';
+          const size = (tall ? 1.28 : 0.92) + h(i, 29) * 0.35;
+          fb.add(flowerGeo(sp, colour, true, t.variant + i, tall ? 1 : 0), ...at, h(i, 24) * 6.28, size);
         }
         // now and then a plant standing on the top of the bank, leaning out over the water
         if (stage >= 2 && h(3, 26) < L.overhang.chance * len) {

@@ -272,14 +272,22 @@ export function buildReeds(variant: number, lod: Lod): TreeGeo {
     const d = R() * 0.07;
     const p: V = [Math.cos(a) * d, 0, Math.sin(a) * d];
     const h = 0.22 + R() * 0.18;
-    const lean = 0.08 + R() * 0.16;
-    const tipP: V = [p[0] + Math.cos(a) * h * lean, h, p[2] + Math.sin(a) * h * lean];
+    const rush = lod > 0 && i % 4 === 0;
+    const lean = rush ? 0.06 + R() * 0.09 : 0.25 + R() * 0.48;
+    const end: V = [p[0] + Math.cos(a) * h * lean, h, p[2] + Math.sin(a) * h * lean];
     const k = 0.88 + R() * 0.24;
-    blade(B, p, tipP, 0.014 + R() * 0.008, norm([-Math.sin(a), 0, Math.cos(a)]), scaleC(base, k), mix(scaleC(tip, k), base, R() * 0.2), 0.3 + h * 2.5);
-    // a seed head on every third stem, just under its tip
-    if (lod > 0 && i % 3 === 0) {
-      const hp: V = [p[0] + (tipP[0] - p[0]) * 0.8, h * 0.8, p[2] + (tipP[2] - p[2]) * 0.8];
-      blade(B, hp, [hp[0], hp[1] + 0.06, hp[2]], 0.026, norm([-Math.sin(a + 1.2), 0, Math.cos(a + 1.2)]), headC, scaleC(headC, 1.1), 0.5 + h * 2.5);
+    const flex = 0.3 + h * 2.5;
+    if (rush) {
+      // A single continuous stem and seed head. Shared rings keep the head
+      // attached when a gust or restoration wave bends the stem.
+      const at = (t: number) => mix(p, end, t);
+      tube(B, [p, at(0.78), at(0.81), at(0.96), end], [0.007, 0.005, 0.014, 0.013, 0.005], 5,
+        [base, tip, headC, scaleC(headC, 1.45), mix(headC, tip, 0.35)],
+        [0, flex * 0.78, flex * 0.81, flex * 0.96, flex]);
+    } else if (lod > 0) {
+      arch(B, p, end, 0.029 + R() * 0.015, scaleC(base, k), mix(scaleC(tip, k), LEAF_LIGHT, 0.38), flex);
+    } else {
+      blade(B, p, end, 0.025, norm([-Math.sin(a), 0, Math.cos(a)]), base, tip, flex);
     }
   }
   return B.done();

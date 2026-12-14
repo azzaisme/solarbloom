@@ -281,10 +281,10 @@ export const LOOK = {
     /** depth: the water deepens away from land (its distance to land stands in for depth), reaching `deep` by `deepAt` */
     deepAt: 5,
     /** the bed shows through the shallows, fading out by `bedReach` tiles from land, up to `bedShow` of the colour */
-    bedReach: 1.4,
-    bedShow: 0.35,
+    bedReach: 1.95,
+    bedShow: 0.56,
     /** light nets on the bed in the shallows (0 off) */
-    caustics: 0.1,
+    caustics: 1.15,
     /**
      * The large waves: a few long, low waves, each its own direction (`angle`, degrees round from +x toward +z),
      * wavelength (`length`), height (`amp`, crest to rest), speed (`speed`, units a second) and `phase`. They move
@@ -459,11 +459,11 @@ export const LOOK = {
     pebbles: 3,
     rock: 0.3,
     /** restored banks: chance of a stand of reeds in the shallows, grass tufts and flowers per tile of shore */
-    reeds: 0.45,
+    reeds: 0.62,
     tufts: 3,
     /** restored banks: grass tufts along the lip of the bank (per tile of shore), so the lawn spills over its edge */
     fringe: 6,
-    flowers: 0.5,
+    flowers: 0.85,
     /**
      * restored banks: the chance per tile of shore of a plant leaning out over the water (standing on the bank's top,
      * `inset` in from the edge, leaning by `lean` degrees), and its size

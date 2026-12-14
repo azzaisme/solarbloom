@@ -367,45 +367,48 @@ function face(g: Geo, pts: V3[], c: [number, number, number], out: V3) {
   for (let i = 1; i < pts.length - 1; i++) g.idx.push(first, first + i, first + i + 1);
 }
 
-/** A lily pad: a disc half a unit round with a notch cut to its middle, lighter toward its centre. */
+/** Pads scale in xz only. Keep the rolled rim a few millimetres above the water. */
 export function padGeo(colour: string, vein: string): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const mid = vert(g, 0, 0.002, 0, rgb(vein));
-  const n = 16;
-  const notch = 0.42;
-  const ring: number[] = [];
+  const mid = vert(g, 0, 0.001, 0, rgb(colour, 0.45));
+  const n = 24;
+  const notch = 0.36;
   for (let i = 0; i <= n; i++) {
     const a = notch / 2 + (i / n) * (TAU - notch);
-    const r = 0.5 * (0.96 + 0.04 * Math.cos(i * 2.7));
-    ring.push(vert(g, Math.cos(a) * r, 0, Math.sin(a) * r, rgb(colour, 0.94 + 0.06 * (i % 2))));
+    const r = 0.48 + 0.018 * Math.cos(a * 5);
+    const x = Math.cos(a), z = Math.sin(a);
+    const j = vert(g, x * r * 0.78, 0, z * r * 0.78, i % 3 === 0 ? rgb(vein, 0.8) : rgb(colour, 0.8));
+    vert(g, x * r, 0.003 + 0.002 * Math.cos(a * 7), z * r, rgb(vein, 0.95));
+    if (i > 0) g.idx.push(mid, j, j - 2, j - 2, j, j + 1, j - 2, j + 1, j - 1);
   }
-  for (let i = 0; i < n; i++) g.idx.push(mid, ring[i + 1], ring[i]);
   return g;
 }
 
-/** A water-lily flower: two rings of pointed petals round a gold heart, a unit across. */
+/** Staggered whorls of cupped petals. A low central crease catches the light differently on each side. */
 export function flowerGeo(petal: string, heart: string): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const P = rgb(petal);
-  const Pl = rgb(petal, 1.12);
-  for (const [n, r, h, off] of [
-    [8, 0.5, 0.22, 0],
-    [6, 0.32, 0.36, 0.4],
-  ] as const)
+  const root = rgb(petal, 0.54);
+  const blush = rgb(petal);
+  const tip = rgb(petal, 1.4);
+  for (const [n, r, h, off] of [[9, 0.5, 0.22, 0], [7, 0.34, 0.39, 0.4]] as const) {
     for (let i = 0; i < n; i++) {
       const a = off + (i / n) * TAU;
-      const w = (TAU / n) * 0.42;
-      const b = vert(g, 0, 0.02, 0, P);
-      const l = vert(g, Math.cos(a - w) * r * 0.45, h * 0.35, Math.sin(a - w) * r * 0.45, P);
-      const tip = vert(g, Math.cos(a) * r, h, Math.sin(a) * r, Pl);
-      const rr = vert(g, Math.cos(a + w) * r * 0.45, h * 0.35, Math.sin(a + w) * r * 0.45, P);
-      g.idx.push(b, tip, l, b, rr, tip);
+      const w = (TAU / n) * 0.44;
+      const b = vert(g, 0, 0.02, 0, root);
+      const l = vert(g, Math.cos(a - w) * r * 0.62, h * 0.53, Math.sin(a - w) * r * 0.62, blush);
+      const m = vert(g, Math.cos(a) * r * 0.6, h * 0.34, Math.sin(a) * r * 0.6, blush);
+      const end = vert(g, Math.cos(a) * r, h, Math.sin(a) * r, tip);
+      const rr = vert(g, Math.cos(a + w) * r * 0.62, h * 0.53, Math.sin(a + w) * r * 0.62, blush);
+      g.idx.push(b, m, l, m, end, l, b, rr, m, rr, end, m);
     }
-  const H = rgb(heart);
-  const c = vert(g, 0, 0.3, 0, H);
-  const ring: number[] = [];
-  for (let i = 0; i < 6; i++) ring.push(vert(g, Math.cos((i / 6) * TAU) * 0.12, 0.24, Math.sin((i / 6) * TAU) * 0.12, H));
-  for (let i = 0; i < 6; i++) g.idx.push(c, ring[(i + 1) % 6], ring[i]);
+  }
+  const c = vert(g, 0, 0.32, 0, rgb(heart, 1.28));
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8;
+    vert(g, Math.cos(a) * 0.135, 0.21, Math.sin(a) * 0.135, rgb(heart));
+    g.idx.push(c, c + 1 + (i + 1) % 8, c + 1 + i);
+  }
+  g.nrm = pc.calculateNormals(g.pos, g.idx);
   return g;
 }
 
