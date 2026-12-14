@@ -1,35 +1,35 @@
 {
   "format": "klad-brush/1",
-  "name": "Oil",
+  "name": "Loaded oil",
   "tip": {
     "round": {
-      "hardness": 0.55
+      "hardness": 0.78
     }
   },
-  "spacing": 0.05,
-  "roundness": 0.75,
+  "spacing": 0.04,
+  "roundness": 0.65,
   "angle": "follow",
   "dynamics": {
     "size": {
       "pressure": {
-        "min": 0.12
+        "min": 0.15
       }
     },
     "opacity": {
       "pressure": {
-        "min": 0.5
+        "min": 0.65
       }
     }
   },
   "jitter": {
-    "size": 0.04
+    "size": 0.05
   },
   "grain": {
     "paper": {
-      "seed": 11,
-      "feature": 3
+      "seed": 29,
+      "feature": 2
     },
-    "strength": 0.12
+    "strength": 0.28
   },
-  "body": 0.45
+  "body": 0.8
 }
