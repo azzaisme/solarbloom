@@ -454,6 +454,8 @@ export class StoryScenes {
 
   /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
   private keepOnMover() {
+    // a move (a climb, a hop) sets Bloombot's camera following it again: while a scene has the camera, it keeps it
+    if (this.before) this.host.bot.following = false;
     const c = this.beatShot?.close;
     if (!c?.follow || !this.before) return;
     const [bx, by, bz] = this.host.bot.world();
