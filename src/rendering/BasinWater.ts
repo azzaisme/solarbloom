@@ -11,7 +11,8 @@ export const BASIN_WATER = {
   depth: 0.12,
   /** seconds it takes to rise from dry to full when the basin fills (the scene's beat) */
   riseSeconds: 7,
-  opacity: 0.62,
+  /** strong enough to read as water over the bowl's pale dead clay, not only over green ground */
+  opacity: 0.8,
   gloss: 0.88,
 };
 

@@ -278,7 +278,8 @@ export const GARDEN_CLIMBS: SceneDef = {
       kind: 'act',
       id: 'ivy',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 5 },
+      // the lamp post north of the fountain, close enough to see the leaves climb, with the plaza round it
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 5, closer: 6 },
       cue: 'ivy',
       act: { gestures: [{ name: 'look', at: MAIN_SPOTS.lampPost }], note: 'Ivy climbs the lamp posts round the fountain.' },
     },
