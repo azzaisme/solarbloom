@@ -672,7 +672,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     });
   }
   // the old causeway: spans from the mainland shore to the island, sinking deeper the further out
-  const from = new pc.Vec3(-14, SEA, -22);
+  const from = new pc.Vec3(-10, SEA, -150);
   const to = new pc.Vec3(islandX - 40, SEA, islandZ + 20);
   const dir = to.clone().sub(from);
   const spanLen = 8 * 3.4;
@@ -688,9 +688,11 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     const span = place(broken ? M['causeway-broken'] : M['causeway-span'], outside, [p.x, SEA - sink, p.z], 3.4, yaw, [(cr() - 0.5) * 6, 0, (cr() - 0.5) * 8]);
     // dark wet stone at night, a touch lighter than the island so the line of it still reads
     tintModel(span, (m) => {
-      m.diffuse = new pc.Color(0.07, 0.08, 0.11);
+      m.diffuse = new pc.Color(0.05, 0.06, 0.09);
       m.diffuseMap = null;
-      m.gloss = 0.35;
+      m.gloss = 0.1;
+      m.useSkybox = false;
+      m.useFog = false;
       m.metalness = 0;
       m.emissive = new pc.Color(0, 0, 0);
       m.emissiveMap = null;
@@ -742,7 +744,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   });
 
   // ---- the post stack: a film still
-  frame.bloom.intensity = 0.035;
+  frame.bloom.intensity = 0.012;
   frame.bloom.blurLevel = 14;
   frame.dof.enabled = true;
   frame.dof.nearBlur = true;
