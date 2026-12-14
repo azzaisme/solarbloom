@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { treeGeo, SPECIES, type TreeGeo } from '../src/rendering/TreeGen';
-import { bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
+import { railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
 import { shrubGeo } from '../src/rendering/TreeGen';
 import { clutterGeo, pavingGeo, railGeo, PAVING_LAYOUTS } from '../src/rendering/Props';
-import { flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
+import { areaEdges, flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
+import { parkFenceGap } from '../src/core/ParkFence';
+import { CHUNK } from '../src/core/Hash';
 import type { TileData } from '../src/core/types';
 
 
@@ -63,6 +65,41 @@ describe('Look 3 detail budget', () => {
         }
       }
     }
+  });
+
+  it('keeps the park sun rail inside its footprint at both distances, even when broken', () => {
+    for (const lod of [0, 1] as const) for (const variant of [-1, 0]) {
+      for (const [alive, broken] of [[true, false], [false, false], [false, true]]) {
+        const g = railGeo('balustrade', alive, variant, broken, lod);
+        expect(g.tris).toBeLessThanOrEqual(lod ? 600 : 240);
+        expect(g.nrm.every(Number.isFinite)).toBe(true);
+        expect(g.idx.every(i => i < g.pos.length / 4)).toBe(true);
+        expect(g.pos.every((v, i) => {
+          switch (i % 4) {
+            case 0: return v >= 0 && v <= 1;
+            case 1: return v >= 0 && v <= 0.335001;
+            case 2: return Math.abs(v) <= 0.060001;
+            default: return v === 0;
+          }
+        })).toBe(true);
+      }
+      expect(railGarlandGeo(4, variant).tris).toBeLessThanOrEqual(700);
+    }
+  });
+
+  it('leaves all park gates and the beach stairs free of railings and their dressing', () => {
+    let gaps = 0;
+    for (let i = 0; i < CHUNK; i++) {
+      for (const [x, z, nx, nz] of [[0, i, -1, i], [CHUNK - 1, i, CHUNK, i], [i, 0, i, -1], [i, CHUNK - 1, i, CHUNK]]) {
+        const { c, count } = dress(2, 1);
+        c.areaAt = (a, b) => a === nx && b === nz ? 'outside' : 'park';
+        areaEdges(c, tile(x, z, 3), 0);
+        const gap = parkFenceGap(nx, nz);
+        if (gap) gaps++;
+        expect(count() === 0).toBe(gap);
+      }
+    }
+    expect(gaps).toBeGreaterThan(0);
   });
 
   it('small templates stay small', () => {

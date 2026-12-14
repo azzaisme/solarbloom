@@ -854,6 +854,10 @@ export const PALETTE = {
   stoneCreamTop: stone.bright,
   stoneDead: stone.dark,
   soilDry: '#9a8466',
+  railJade: '#216566',
+  railPatina: '#475656',
+  railGold: '#efb84f',
+  railAmber: '#ffab32',
   railRust: '#8f5434',
   railCopper: '#b97a4a',
   /** parapet wall: restored, dead, dead coping */

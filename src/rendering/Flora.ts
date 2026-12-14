@@ -350,12 +350,13 @@ const GOLD = hex(PALETTE.gold);
  * A sun-emblem banner. `kind` 'pole': on a pole with a gold finial (base at the origin, cloth on +x);
  * 'rail': cloth hanging from a rail at y = 0. Dead banners are faded and torn. Cloth sways (flex grows to the hem).
  */
-export function buildBanner(kind: 'pole' | 'rail', alive: boolean, variant: number, lod: Lod): TreeGeo {
+export function buildBanner(kind: 'pole' | 'rail' | 'pennant', alive: boolean, variant: number, lod: Lod): TreeGeo {
   const B = new Buf();
   const cloth = alive ? hex(PALETTE.banner[variant % PALETTE.banner.length]) : hex(PALETTE.bannerFaded);
   const emblem = alive ? hex(PALETTE.bannerEmblem) : hex(PALETTE.bannerEmblemFaded);
-  const W = kind === 'pole' ? 0.2 : 0.28;
-  const Hc = (kind === 'pole' ? 0.36 : 0.32) * (alive ? 1 : 0.8);
+  const pennant = kind === 'pennant';
+  const W = kind === 'pole' ? 0.2 : pennant ? 0.215 : 0.28;
+  const Hc = (kind === 'pole' ? 0.36 : pennant ? 0.274 : 0.32) * (alive ? 1 : 0.8);
   let topY = 0;
   let x0 = 0;
   if (kind === 'pole') {
@@ -369,21 +370,31 @@ export function buildBanner(kind: 'pole' | 'rail', alive: boolean, variant: numb
     x0 = -W / 2;
     topY = -0.01;
   }
-  // cloth: a 3 × 5 grid, flex rising toward the hem and the free edge
-  const cols = lod === 0 ? 1 : 3;
-  const rows = lod === 0 ? 2 : 5;
+  if (pennant) {
+    // Rolled hanging tabs above a tapered, embroidered hem.
+    for (const x of [-0.072, 0.072]) {
+      tube(B, [[x, 0.012, -0.052], [x, 0.012, 0], [x, -0.024, 0]], [0.009, 0.009, 0.009], 5, [GOLD, GOLD, GOLD], [0, 0, 0], false);
+    }
+  }
+  // Extra samples at the edge of the pennant form a narrow embroidered border.
+  const us = pennant && lod > 0 ? [0, 0.045, 0.22, 0.5, 0.78, 0.955, 1] : undefined;
+  const vs = pennant && lod > 0 ? [0, 0.06, 0.22, 0.45, 0.65, 0.8, 0.95, 1] : undefined;
+  const cols = us ? us.length - 1 : lod === 0 ? 1 : 3;
+  const rows = vs ? vs.length - 1 : lod === 0 ? 2 : 5;
   const vtx = (front: boolean) => {
     const ids: number[] = [];
     const nz = front ? 1 : -1;
     for (let r = 0; r <= rows; r++)
       for (let c = 0; c <= cols; c++) {
-        const u = c / cols;
-        const v = r / rows;
+        const u = us?.[c] ?? c / cols;
+        const v = vs?.[r] ?? r / rows;
         const torn = !alive && r === rows && c % 2 === 1 ? -0.05 : 0;
         const wave = Math.sin(u * 3 + v * 2) * 0.01;
-        const p: V = [x0 + u * W, topY - v * Hc - torn, wave * nz * 0 + wave];
+        const hem = pennant ? Math.abs(u - 0.5) * 0.115 * v ** 4 : 0;
+        const p: V = [x0 + u * W, topY - v * Hc - torn + hem, wave];
         const shade = 0.9 + 0.1 * Math.sin(u * 4 + v * 3);
-        ids.push(B.v(p, [0, 0, nz], scaleC(front ? cloth : scaleC(cloth, 0.8), shade), 0.15 + v * 0.75 + (kind === 'pole' ? u * 0.25 : 0)));
+        const fabric = us && (c === 0 || c === cols || r === rows) ? emblem : cloth;
+        ids.push(B.v(p, [0, 0, nz], scaleC(fabric, front ? shade : shade * 0.8), 0.15 + v * 0.75 + (kind === 'pole' ? u * 0.25 : 0)));
       }
     for (let r = 0; r < rows; r++)
       for (let c = 0; c < cols; c++) {
@@ -404,7 +415,7 @@ export function buildBanner(kind: 'pole' | 'rail', alive: boolean, variant: numb
     const ec: V = [x0 + W / 2, topY - Hc * 0.48, 0];
     for (const s of [1, -1]) {
       const f: V = [0, 0, s];
-      plate(B, add(ec, [0, 0, 0.012 * s]), W * 0.17, f, emblem, 0.5, 10);
+      plate(B, add(ec, [0, 0, 0.012 * s]), W * 0.17, f, emblem, 0.5, pennant ? 8 : 10);
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
         const dir: V = [Math.cos(a), Math.sin(a), 0];
@@ -466,7 +477,45 @@ export const vineGeo = (stage: number, hang: number, variant: number, lod: Lod) 
   const hq = Math.max(1, Math.min(6, Math.round(hang * 4))) / 4; // hang in quarter tiles
   return get(`v|${stage}|${hq}|${pmod(variant, FLORA_VARIANTS)}|${lod}`, () => buildVine(stage, hq, pmod(variant, FLORA_VARIANTS), lod));
 };
-export const bannerGeo = (kind: 'pole' | 'rail', alive: boolean, variant: number, lod: Lod) => get(`b|${kind}|${alive}|${pmod(variant, 3)}|${lod}`, () => buildBanner(kind, alive, pmod(variant, 3), lod));
+export const bannerGeo = (kind: 'pole' | 'rail' | 'pennant', alive: boolean, variant: number, lod: Lod) => get(`b|${kind}|${alive}|${pmod(variant, 3)}|${lod}`, () => buildBanner(kind, alive, pmod(variant, 3), lod));
+
+/** Flowering runners spill over the two ends of the handrail, leaving the
+ * openwork visible. Both faces get leaves, with the roots fixed to the rail. */
+export function railGarlandGeo(stage: number, variant: number): TreeGeo {
+  const v = pmod(variant, FLORA_VARIANTS);
+  return get(`garland|${stage}|${v}`, () => {
+    const B = new Buf();
+    const R = rng(5791 * v + 71);
+    const green = hex(PALETTE.vine[0]);
+    const fresh = hex(PALETTE.vine[2]);
+    const bloom = hex(PALETTE.vineFlower[v]);
+    for (const sign of [-1, 1]) {
+      const x = sign < 0 ? 0.12 : 0.88;
+      const length = 0.14 + R() * 0.14;
+      // Interpolate along the actual stem so the leaf bases ride with it.
+      const stem: V[] = [[x - sign * 0.22, 0.012, 0], [x, 0.018, 0.018],
+        [x + sign * 0.02, -0.035, 0.069], [x - sign * 0.046, -length, 0.076]];
+      const flex = [0, 0.04, 0.12, 0.56];
+      tube(B, stem, [0.004, 0.006, 0.005, 0.002], 3, stem.map(() => green), flex, false);
+      for (let k = 0; k < 16; k++) {
+        const segment = k < 6 ? 0 : k < 9 ? 1 : 2;
+        const t = segment === 0 ? k / 6 : segment === 1 ? (k - 6) / 3 : (k - 9) / 7;
+        const p = mix(stem[segment], stem[segment + 1], t);
+        const f = flex[segment] + (flex[segment + 1] - flex[segment]) * t;
+        const side = k % 2 ? 1 : -1;
+        const dir = segment === 0 ? norm([sign * 0.5, R() * 0.7, side]) : norm([side, -R(), 0.35]);
+        const size = (0.046 + R() * 0.038) * (k > 13 ? 0.72 : 1);
+        const col = mix(green, fresh, R() * 0.48);
+        card(B, p, dir, [0, 0.55, 1], size, size * 0.68, col, fresh, f, f + 0.14, 0.37, 0.26);
+        if (k === 3 || k === 7 || (stage === 4 && k === 11)) {
+          const face = norm([side * 0.24, segment === 0 ? 1 : 0.36, 1]);
+          head(B, add(p, mul(face, 0.023)), face, 6, 0.025, 0.014, bloom, GOLD, 0.008, f, 0.32, R, false, true);
+        }
+      }
+    }
+    return B.done();
+  });
+}
 
 /** Everything the ground uses at normal detail, so the caches fill ahead of need (a slice per frame). */
 export function* warmFlora(): Generator<void> {
