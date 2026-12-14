@@ -289,8 +289,9 @@ export const GARDEN_CLIMBS: SceneDef = {
       kind: 'act',
       id: 'climb',
       actor: 'bloombot',
-      // seen from the east, close: Bloombot climbs the post's south side, so the post and Bloombot on it both show
-      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 14, from: 100 },
+      // seen from the east at Bloombot's height, close, on a longer lens: Bloombot climbs the post's south side, so the
+      // post fills half the view from top to bottom with Bloombot holding on partway up, and nothing stands in front
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 20, from: 100, close: { pitch: 6, lens: 40, height: 0.75 } },
       act: { chirp: 'trill', eyes: 'happy', gestures: [{ name: 'climbPost', at: MAIN_SPOTS.lampPost }], note: 'Bloombot grabs a vine, climbs halfway up a lamp post, and looks out from it. Happy trill.' },
     },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'Up the lamp post, like the ivy! Can you see the mast from up there?' },
@@ -342,8 +343,8 @@ export const LIGHT_ON_ROOFS: SceneDef = {
       kind: 'act',
       id: 'glide',
       actor: 'bloombot',
-      // close on Bloombot with the fountain behind it, so it reads off the ground
-      shot: { look: 'bloombot', alone: true, seconds: 2, closer: 12, from: 45 },
+      // low and from the side, close, following Bloombot through the hop: the far plaza shows under it, so the gap reads
+      shot: { look: 'bloombot', alone: true, seconds: 2, closer: 20, from: 135, close: { pitch: 4, lens: 46, height: 0.9, follow: true } },
       act: { chirp: 'hello', eyes: 'happy', gestures: [{ name: 'glideHop', at: 'guide' }], note: "Bloombot hops off the fountain's rim and, instead of dropping, drifts a little way, arms out. Lands. Hello chirp, very pleased with itself." },
     },
     {
