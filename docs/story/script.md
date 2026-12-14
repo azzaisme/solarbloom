@@ -266,7 +266,7 @@ The page shows his pencil drawing of a small round robot holding a watering can,
 
 *The page closes. Bloombot looks down at its own hands, then up at the top of its own head. Head tilt. A sparrow flutters down and lands on Bloombot's head. Bloombot freezes, eyes curving up, and lets out a tiny happy trill. The sparrow stays a few seconds and flies off.*
 
-One toast, once: "The maker's pages are scattered through the old city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
+One toast, once: "The maker's pages are scattered through the city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
 
 ## 6. Water returns (ring 1 opens)
 
@@ -645,7 +645,7 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 *Camera: a slow turn south-east toward Cistern Basin, a grey wall of fog over it.*
 
-Hint, once: "Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
+Hint, once: "Bloombot can hover over deep water now. Walk up to the water's edge and press {interact} to hover across. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
 
 The card's why line for this step (from the audit): "The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water."
 
@@ -938,12 +938,12 @@ Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and
 
 | Keeper | Line |
 |---|---|
-| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs and walk off the east edge, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
-| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, walk off the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
-| Tide | ...You can glide now. Climb up on the Terraces' roofs... and walk off the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
-| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Walk off the edge of those roofs and you'll float across. Nobody's been up there in years. Go on, then. |
+| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs, go to the east edge and give it a go, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
+| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, stand at the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
+| Tide | ...You can glide now. Climb up on the Terraces' roofs... stand at the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
+| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Stand at the edge of those roofs, have a go, and you'll float across. Nobody's been up there in years. Go on, then. |
 
-Hint, once: "Bloombot can glide now. Walk off a high edge and Bloombot glides down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
+Hint, once: "Bloombot can glide now. Walk up to a high edge and press {interact} to glide down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
 
 ## 40. The broken bridge
 

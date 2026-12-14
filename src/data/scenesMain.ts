@@ -290,28 +290,28 @@ export const LIGHT_ON_ROOFS: SceneDef = {
       id: 'glide-pylon',
       for: 'pylon',
       speaker: 'pylon',
-      text: "Gliding! You're gliding. Climb up onto the Terraces' roofs and walk off the east edge, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it!",
+      text: "Gliding! You're gliding. Climb up onto the Terraces' roofs, go to the east edge and give it a go, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it!",
     },
     {
       kind: 'say',
       id: 'glide-tally',
       for: 'tally',
       speaker: 'tally',
-      text: "You're gliding now. Right. Climb onto the Terraces' roofs, walk off the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take.",
+      text: "You're gliding now. Right. Climb onto the Terraces' roofs, stand at the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take.",
     },
     {
       kind: 'say',
       id: 'glide-tide',
       for: 'tide',
       speaker: 'tide',
-      text: "...You can glide now. Climb up on the Terraces' roofs... and walk off the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top.",
+      text: "...You can glide now. Climb up on the Terraces' roofs... stand at the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top.",
     },
     {
       kind: 'say',
       id: 'glide-moss',
       for: 'moss',
       speaker: 'moss',
-      text: "You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Walk off the edge of those roofs and you'll float across. Nobody's been up there in years. Go on, then.",
+      text: "You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Stand at the edge of those roofs, have a go, and you'll float across. Nobody's been up there in years. Go on, then.",
     },
   ],
 };
@@ -415,10 +415,10 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
   // the fountain's own news, held back until the scene: "Then, and only then, the hedge" (°, the game's words)
   'water-returns': { title: '⛲ Water returns!', body: 'Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.', gold: true, seconds: 7 },
   // then the journal's key, the way the game already names it (ui/words: the backpack holds the journal)
-  'the-drawing': { title: "The maker's pages are scattered through the old city. Each page you find goes in the journal.", body: 'Press {backpack} to open your backpack: what you carry, your requests and your journal.' },
-  'pump-turns': { title: 'Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep.' },
+  'the-drawing': { title: "The maker's pages are scattered through the city. Each page you find goes in the journal.", body: 'Press {backpack} to open your backpack: what you carry, your requests and your journal.' },
+  'pump-turns': { title: "Bloombot can hover over deep water now. Walk up to the water's edge and press {interact} to hover across. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep." },
   'garden-climbs': { title: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces' roofs are up the ladder north of Mast Row." },
-  'light-on-roofs': { title: "Bloombot can glide now. Walk off a high edge and Bloombot glides down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge." },
+  'light-on-roofs': { title: "Bloombot can glide now. Walk up to a high edge and press {interact} to glide down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge." },
 };
 
 /** The main story's scenes, in story order. */
