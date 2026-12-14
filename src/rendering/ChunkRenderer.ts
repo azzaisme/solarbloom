@@ -1,3 +1,4 @@
+import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
 import { skerry } from '../core/IslandShore';
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
@@ -2123,6 +2124,7 @@ export class ChunkRenderer {
         this.rocks.push(...fall.rocks);
       }
       if (gen === ISLAND_GEN && fog !== 'hidden') shoreRock(b, t, th, !!v.far);
+      if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') islandGarden(b, t, th + 0.08, area);
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
         yield;

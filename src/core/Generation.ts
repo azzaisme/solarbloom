@@ -366,7 +366,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   }
   const def = AREA_TYPES[area.type];
   let feature: TileFeature = area.noLandmark ? 'paving' : def.ground;
-  const road = oldCityRoad(x, z, area);
+  const road = oldCityRoad(x, z, area) || (layer.gen === ISLAND_GEN && islandPatch(x, z)?.lane);
   if (road) feature = 'road';
   // the beach: shallow surf (wadable) in the rows before the sea
   if (area.type === 'beach' && inSurfBand(x, z)) feature = 'water'; // E23.13: a ragged band (surfDepth)
