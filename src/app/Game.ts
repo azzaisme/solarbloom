@@ -7562,6 +7562,7 @@ export class Game {
         },
         quietEffects: () => this.waymark.quiet(),
         clearing: (region) => this.transitions.waving(region),
+        solidAt: (x, y, z) => this.solidAt(x, y, z),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
       },

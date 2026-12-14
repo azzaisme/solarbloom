@@ -13,7 +13,8 @@ import { SCENES } from '../src/data/scenes';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
-import { sceneTexts, stillChanging } from '../src/app/StoryScenes';
+import { stillChanging } from '../src/app/StoryScenes';
+import { splitPages } from '../src/story/ScenePages';
 import { MemorySceneMemory, QuietPerformer, SCENE_NEAR_TILES, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import type { ReplyStep, SayStep, SceneDef, SceneTrigger } from '../src/story/SceneTypes';
 
@@ -404,15 +405,78 @@ describe('#981 a patch scene waits until the patch is green on screen', () => {
   });
 });
 
-describe('#981 the shot leaves room for the scene\'s longest line', () => {
-  it("sceneTexts: a scene's lines, its reply answers and the later lines that can come back in it", () => {
-    const meet = SCENES.find((s) => s.id === 'meet-tally')!;
-    const texts = sceneTexts(meet);
-    expect(texts).toContain(said(meet)[0].text);
-    expect(texts.some((t) => t.startsWith("You'll do it for nothing?"))).toBe(true);
-    const hall = sceneTexts(SCENES.find((s) => s.id === 'landmark-tally')!);
-    expect(hall.some((t) => t.startsWith('That first job you did for me'))).toBe(true);
-    // never another scene's later line
-    expect(hall.some((t) => t.startsWith('I worked out what you got'))).toBe(false);
+describe('#981 a line too long for the box is read in pages', () => {
+  // a stand-in for the box: so many characters fit a page
+  const upTo = (n: number) => (t: string) => t.length <= n;
+  const plans = SCENES.find((s) => s.id === 'meet-pylon')!.steps.find((s): s is SayStep => s.kind === 'say' && s.text.startsWith("Doesn't matter!"))!.text;
+
+  it('a line that fits is one page, as it is', () => {
+    expect(splitPages('Hello there. Nice day.', upTo(100))).toEqual(['Hello there. Nice day.']);
+  });
+
+  it('breaks at the end of a sentence, and no word changes', () => {
+    const pages = splitPages(plans, upTo(120));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.join(' ')).toBe(plans);
+    for (const p of pages) {
+      expect(p.length).toBeLessThanOrEqual(120);
+      expect(p).toMatch(/[.!?…]["'”’)\]]*$/);
+    }
+  });
+
+  it('a sentence longer than a page breaks between words', () => {
+    const pages = splitPages(plans, upTo(60));
+    expect(pages.join(' ')).toBe(plans);
+    for (const p of pages) expect(p.length).toBeLessThanOrEqual(60);
+    // a word never splits, and a page starts on a sentence where the sentence before ended on a page
+    for (const p of pages) for (const w of p.split(' ')) expect(plans.split(' ')).toContain(w);
+  });
+
+  it('"..." inside a line is kept with its words', () => {
+    const t = "The bridge... Mind, Tock shouts when you wake them. And that's that.";
+    const pages = splitPages(t, upTo(40));
+    expect(pages.join(' ')).toBe(t);
+    expect(pages[0].startsWith('The bridge...')).toBe(true);
+  });
+
+  it('the runner types out each page, moves on a page at a time and shows the replies only after the last', () => {
+    const memory = new MemorySceneMemory();
+    const host: SceneRunnerHost = {
+      memory,
+      performer: { perform: () => 0 },
+      fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m),
+      textSpeed: () => 50,
+      reducedMotion: () => true,
+      blocker: () => undefined,
+      pages: (t) => splitPages(t, upTo(120)),
+    };
+    const runner = new SceneRunner(SCENES, host);
+    runner.replay('meet-pylon', { gift: 'pieces of Scrap' }, { anywhere: true });
+    runner.update(1);
+    const seen: { text: string; more: boolean }[] = [];
+    for (let i = 0; i < 400 && runner.playing; i++) {
+      const v = runner.view;
+      if (v.kind === 'reply') break;
+      if (v.kind === 'line') {
+        // a fresh page types out from its start
+        if (seen.at(-1)?.text !== v.text) {
+          expect(v.shown).toBeLessThan(v.text.length);
+          seen.push({ text: v.text, more: !!v.more });
+        }
+        // a press while it types shows the page whole, and stays on it
+        if (!v.done) {
+          runner.advance();
+          expect(runner.view).toMatchObject({ kind: 'line', text: v.text, done: true });
+        }
+      }
+      runner.advance();
+      runner.update(0.05);
+    }
+    expect(runner.view.kind).toBe('reply');
+    const at = seen.findIndex((s) => plans.startsWith(s.text));
+    const n = splitPages(plans, upTo(120)).length;
+    const pages = seen.slice(at, at + n);
+    expect(pages.map((p) => p.text).join(' ')).toBe(plans);
+    expect(pages.map((p) => p.more)).toEqual([...Array(n - 1).fill(true), false]);
   });
 });

@@ -84,6 +84,12 @@ export interface ShotOptions {
    * speakers' feet (−Infinity for nothing): a camera with something in the way of a speaker tries another angle
    */
   solid?: (x: number, z: number) => number;
+  /**
+   * #981: is the point (x, z, y over the speakers' feet) inside something drawn there that stands taller than about
+   * knee height (a planter, a stall, a lamp, a machine)? A camera with one of those in front of a speaker tries
+   * another angle, the same as for a wall.
+   */
+  blocked?: (x: number, y: number, z: number) => boolean;
 }
 
 /**
@@ -140,7 +146,7 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
   for (const yaw of tries) {
     const shot = shotAt(yaw);
     best ??= shot;
-    if (!o.solid || clearView(shot, o.solid)) return shot;
+    if ((!o.solid && !o.blocked) || clearView(shot, o.solid ?? (() => -Infinity))) return shot;
   }
   return best!;
 
@@ -232,7 +238,10 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     };
   }
 
-  /** Nothing solid (a wall, a building, a rise in the ground) between the camera and any speaker, nor over the camera. */
+  /**
+   * Nothing solid (a wall, a building, a rise in the ground, a prop taller than knee height) between the camera and
+   * any speaker, nor over the camera.
+   */
   function clearView(shot: SceneShot, solid: (x: number, z: number) => number): boolean {
     const yr = (shot.yaw * Math.PI) / 180;
     const pr = (shot.pitch * Math.PI) / 180;
@@ -253,7 +262,7 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
           const x = cam.x + (to.x - cam.x) * t;
           const y = cam.y + (to.y - cam.y) * t;
           const z = cam.z + (to.z - cam.z) * t;
-          if (solid(x, z) > y - 0.05) return false;
+          if (solid(x, z) > y - 0.05 || o.blocked?.(x, y, z)) return false;
         }
         return true;
       });

@@ -157,7 +157,8 @@ export type SceneView =
   | { kind: 'none' }
   /** the camera is moving in; nothing to read yet */
   | { kind: 'framing' }
-  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; shown: number; done: boolean }
+  /** a line, or one page of a line too long for the box (`more`: another page of it follows) */
+  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; shown: number; done: boolean; more?: boolean }
   /** Bloombot (or a Keeper) acting: no words */
   | { kind: 'act'; actor: ActorId }
   | { kind: 'reply'; choices: { id: string; label: string }[]; focus: number };
@@ -171,6 +172,8 @@ export interface SceneRunnerHost {
   fill(text: string, vars: SceneVars): string;
   /** characters a second (0: a whole line at once) */
   textSpeed(): number;
+  /** #981: a line too long for the box, split into the pages it is read in (left out: every line is one page) */
+  pages?(text: string): string[];
   /** reduced motion: the camera cuts, no framing wait */
   reducedMotion(): boolean;
   /** the first thing keeping this scene from starting now (undefined: it may start) */
@@ -193,8 +196,11 @@ interface Playing {
   /** beats waiting before the next step (a reply's act and answer) */
   queue: Beat[];
   beat?: Beat;
-  /** the current line's filled-in text */
+  /** the current page of the current line's filled-in text */
   text: string;
+  /** the current line's pages (one, unless it is too long for the box), and which is showing */
+  pages: string[];
+  page: number;
   /** seconds into the current beat */
   t: number;
   /** how long the current act lasts */
@@ -314,7 +320,7 @@ export class SceneRunner {
 
   private start(scene: SceneDef, vars: SceneVars, replay: boolean) {
     const rm = this.host.reducedMotion();
-    this.now = { scene, vars, replay, next: 0, queue: [], text: '', t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
+    this.now = { scene, vars, replay, next: 0, queue: [], text: '', pages: [], page: 0, t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
     this.host.performer.begin?.(scene);
     this.host.onStart?.(scene);
     if (this.now && this.now.framing === 0) this.nextBeat();
@@ -332,7 +338,11 @@ export class SceneRunner {
     p.dur = 0;
     p.revealed = false;
     if (b.kind === 'say') {
-      p.text = this.host.fill(b.step.text, p.vars);
+      const full = this.host.fill(b.step.text, p.vars);
+      const pages = this.host.pages?.(full);
+      p.pages = pages?.length ? pages : [full];
+      p.page = 0;
+      p.text = p.pages[0];
       this.host.performer.said?.(b.step.speaker);
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
@@ -380,7 +390,7 @@ export class SceneRunner {
     if (b.kind === 'act') return { kind: 'act', actor: b.actor };
     if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
     const shown = this.shownChars(p);
-    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, shown, done: shown >= p.text.length };
+    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, shown, done: shown >= p.text.length, more: p.page < p.pages.length - 1 };
   }
 
   private shownChars(p: Playing): number {
@@ -390,8 +400,8 @@ export class SceneRunner {
   }
 
   /**
-   * The player moves on (Interact, Pulse, a click, A): a line still appearing shows whole; a shown line, an act or
-   * the camera moving in goes on to the next; at a reply it picks the one in focus. True when it was used.
+   * The player moves on (Interact, Pulse, a click, A): a line (or page) still appearing shows whole; a shown page
+   * goes on to the line's next page; a shown line, an act or the camera moving in goes on to the next; at a reply it picks the one in focus. True when it was used.
    */
   advance(): boolean {
     const p = this.now;
@@ -406,6 +416,13 @@ export class SceneRunner {
     if (b?.kind === 'reply') return this.replyGuarded(p) || this.choose(p.focus);
     if (b?.kind === 'say' && this.shownChars(p) < p.text.length) {
       p.revealed = true;
+      return true;
+    }
+    if (b?.kind === 'say' && p.page < p.pages.length - 1) {
+      // the next page of a long line, typed out like a line of its own
+      p.text = p.pages[++p.page];
+      p.t = 0;
+      p.revealed = false;
       return true;
     }
     this.nextBeat();

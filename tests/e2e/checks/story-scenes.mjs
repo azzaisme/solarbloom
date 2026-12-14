@@ -112,6 +112,16 @@ const now = (t) =>
       text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
       replies: [...(el?.querySelectorAll('.sc-reply') ?? [])].map((b) => b.textContent),
       focus: v.kind === 'reply' ? v.focus : -1,
+      // #981: a page of a long line: another follows (the runner), its mark (the box), its words inside the box
+      more: !!v.more,
+      done: !!v.done,
+      shownChars: v.kind === 'line' ? v.shown : 0,
+      moreMark: !!el?.querySelector('.sc-more'),
+      fits: (() => {
+        const p = el?.querySelector('.sc-text');
+        return !p || p.scrollHeight <= p.clientHeight + 1;
+      })(),
+      repliesUp: !!el && !el.querySelector('.sc-replies').hidden,
       hudBack: document.querySelector('#hud')?.classList.contains('scene-on') ?? false,
       shown: !!el && !el.hidden,
       box: box ? { left: box.left, right: box.right, top: box.top, bottom: box.bottom } : null,
@@ -148,8 +158,8 @@ async function checkFraming(t, label) {
   t.expect(framed.pitch <= 16.5, `${label}: the camera should look at them nearly level, the horizon in the picture, not down from above (${framed.pitch.toFixed(1)}°)`);
   const pylonTall = framed.pylon.feet && framed.pylon.head ? framed.pylon.feet.y - framed.pylon.head.y : 0;
   const botTall = framed.bot.feet && framed.bot.head ? framed.bot.feet.y - framed.bot.head.y : 0;
-  // #981: the shot is framed for the room left when the box is at its tallest (the scene's longest line), so both
-  // stay clear of it on every line; "fills the room" is measured against that room
+  // #981: the shot is framed for the room left when the box is at its tallest (a full page: longer lines are read in
+  // pages), so both stay clear of it on every page; "fills the room" is measured against that room
   const framedBand = framed.shot?.band ? (framed.shot.band.bottom - framed.shot.band.top) * framed.h : band;
   t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box now, ${Math.round(framedBand)}px at its tallest (screen ${framed.h}px)`);
   t.expect(pylonTall >= 0.4 * framedBand, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(framedBand)}px)`);
@@ -234,15 +244,71 @@ const world = (t) =>
   });
 
 /** Plays the scene to its end with `press` (one press moves on once), picking the reply with `pick`. */
+/**
+ * #981: Pylon's plans speech ("Doesn't matter! See the tall mast...") is too long for the box, so it is read in pages:
+ * each page types out from its start, a press shows it whole, the next press turns to the next page; every page fits
+ * the box, the more mark shows on all but the last, the replies come only after the last, and the pages joined are
+ * the script's line word for word. Space and Enter move on, as they do a line. Returns the pages.
+ */
+async function readPlans(t, label, shot) {
+  const want = await t.run(() => window.solarbloom.story.runner.def('meet-pylon').steps.find((s) => s.kind === 'say' && s.text.startsWith("Doesn't matter!")).text);
+  let n = await now(t);
+  for (let i = 0; i < 30 && n.playing && !(n.kind === 'line' && want.startsWith(n.text) && n.text.startsWith("Doesn't matter!")); i++) {
+    await t.page.keyboard.press('Space');
+    await t.settle(120);
+    n = await now(t);
+  }
+  t.expect(n.kind === 'line' && n.text.startsWith("Doesn't matter!"), `${label}: the plans speech should come (${n.text.slice(0, 50)})`);
+  const pages = [];
+  const tops = [];
+  for (let i = 0; i < 12 && n.kind === 'line'; i++) {
+    const page = n.text;
+    t.expect(!n.done && n.shownChars < page.length, `${label}: page ${i + 1} should type out from its start (${n.shownChars} of ${page.length})`);
+    await t.page.keyboard.press(i % 2 ? 'Enter' : 'Space'); // the whole page at once
+    await t.settle(150);
+    n = await now(t);
+    t.expect(n.text === page && n.done, `${label}: a press while page ${i + 1} types should show it whole, not turn it`);
+    t.expect(n.fits, `${label}: page ${i + 1} should fit the box ("${page.slice(0, 40)}")`);
+    t.expect(n.moreMark === n.more, `${label}: the more mark should show just when another page follows (page ${i + 1}, more ${n.more})`);
+    t.expect(!n.repliesUp, `${label}: the replies should wait for the last page (page ${i + 1})`);
+    tops.push(Math.round(n.box.top));
+    pages.push(page);
+    if (i === 0 && shot) {
+      await checkFraming(t, `${label} plans`);
+      await t.shot(shot);
+    }
+    const last = !n.more;
+    await t.page.keyboard.press(i % 2 ? 'Space' : 'Enter'); // the next page (or what follows the line)
+    await t.settle(150);
+    n = await now(t);
+    if (last) break;
+  }
+  t.log(`${label}: the plans speech in ${pages.length} pages; the box's top at ${tops.join(', ')}px`);
+  t.expect(pages.length >= 2, `${label}: the plans speech should be too long for one page (${pages.length})`);
+  t.expect(pages.join(' ') === want, `${label}: the pages joined should be the script's line word for word (${pages.join(' | ')})`);
+  const shot0 = await t.run(() => window.solarbloom.story.lastShot?.band);
+  if (shot0) for (const top of tops) t.expect(top >= shot0.bottom * (await now(t)).win.h, `${label}: a full page should stay inside the room the shot left for the box (${top} vs ${JSON.stringify(shot0)})`);
+  t.expect(n.kind === 'reply' || n.kind === 'act', `${label}: what follows the last page is the reply (${n.kind})`);
+  return pages;
+}
+
 async function playThrough(t, press, pick, label) {
   const seen = [];
   /** the world as it was at the last look while the scene still played */
   seen.world = undefined;
-  for (let i = 0; i < 40; i++) {
+  let page = '';
+  let more = false;
+  for (let i = 0; i < 50; i++) {
     const n = await now(t);
     if (!n.playing) break;
     seen.world = await world(t);
-    if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
+    if (n.kind === 'line' && page !== n.text) {
+      // a long line's pages, joined back into the line
+      if (more) seen[seen.length - 1] += ` ${n.text}`;
+      else seen.push(n.text);
+      page = n.text;
+      more = n.more;
+    }
     if (n.kind === 'reply') {
       // read the replies first: a press as they appear picks nothing (#977's reply guard)
       await t.settle(600);
@@ -459,6 +525,22 @@ export function storyScenes(o) {
         t.expect(m.playing, 'the scene should play once the backpack closes');
         await t.page.keyboard.press('Escape');
         await t.settle(300);
+      },
+      'long lines: Pylon\'s plans speech is read in pages, the same again in Watch again': async (t) => {
+        await ready(t);
+        await wake(t);
+        const pct = o.settings?.uiScale ?? 100;
+        const pages = await readPlans(t, `${pct}%`, `${o.topic}-6-pages-${pct}`);
+        await t.page.keyboard.press('Escape');
+        await t.settle(800);
+        // Watch again, from the journal: the same pages
+        await t.run(() => window.solarbloom.replayScene('meet-pylon'));
+        await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
+        await t.settle(500);
+        const again = await readPlans(t, `${pct}% Watch again`);
+        t.expect(JSON.stringify(again) === JSON.stringify(pages), `Watch again should read the same pages (${again.length} vs ${pages.length})`);
+        await t.page.keyboard.press('Escape');
+        await t.settle(600);
       },
       'every interface size: the box fits on screen and grows with the text': async (t) => {
         let last = 0;
