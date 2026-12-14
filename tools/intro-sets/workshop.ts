@@ -24,7 +24,7 @@ const WB_LAMP = [-0.5, 1.3, 0.02];
 /** the sea's level, below the bluff the workshop stands on */
 const SEA = -9;
 /** the moon: where its disc hangs (seen through the window) and where its light comes from */
-const MOON_DIR = new pc.Vec3(0.2, 0.19, -1).normalize();
+const MOON_DIR = new pc.Vec3(0.2, 0.15, -1).normalize();
 /** which way the moonlight travels: down, into the room and to the right, so its shafts cross the frame */
 const MOONLIGHT_TRAVEL = new pc.Vec3(-0.55, -0.28, 1);
 
@@ -353,7 +353,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   scene.envAtlas = pc.EnvLighting.generateAtlas(lighting);
   scene.skyboxIntensity = 1;
   scene.skyboxMip = 0;
-  scene.ambientLight = new pc.Color(0.05, 0.065, 0.1);
+  scene.ambientLight = new pc.Color(0.06, 0.075, 0.12);
   scene.fog.type = pc.FOG_EXP2;
   scene.fog.color = rgb('#1f3452');
   scene.fog.density = 0.0105;
@@ -419,14 +419,23 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   prim(app, room, 'box', frameWood, [fx, WIN.y0 - 0.04, WALL_Z - WALL_T - 0.1], [fw + 0.16, 0.06, 0.26]);
   // a lantern hanging from the beam, unlit
   const models = await Promise.all(
-    ['workbench', 'keepsake-shelf', 'keepsake-orrery', 'keepsake-cuckoo-clock', 'keepsake-water-jug', 'crate', 'storage-chest', 'lantern', 'causeway-span', 'causeway-broken', 'twin-tower', 'glass-tower', 'clock-tower', 'signal-mast', 'old-exchange', 'salvage-gears', 'salvage-copper'].map((n) => loadModel(app, MODEL(n)).then((res) => [n, res] as const)),
+    ['keepsake-shelf', 'keepsake-orrery', 'keepsake-cuckoo-clock', 'keepsake-water-jug', 'crate', 'storage-chest', 'lantern', 'causeway-span', 'causeway-broken', 'twin-tower', 'glass-tower', 'clock-tower', 'signal-mast', 'old-exchange', 'salvage-gears', 'salvage-copper'].map((n) => loadModel(app, MODEL(n)).then((res) => [n, res] as const)),
   );
   const M = Object.fromEntries(models) as Record<string, pc.ContainerResource>;
 
   // the bench under the window, where Bloombot lies
   const benchX = 0.05;
   const benchZ = WALL_Z + 0.43 * S + 0.02;
-  const bench = place(M.workbench, room, [benchX, 0, benchZ], S);
+  // a plain plank bench (new: the game's workbench has its own lamp built in, whose dark shade against the window
+  // read as a person's head and shoulders)
+  const BW = 2.3;
+  const BD = 0.95;
+  const bench = new pc.Entity('bench');
+  room.addChild(bench);
+  const benchWood = mat({ color: '#ffffff', map: planks(app, 31, ['#9a6a42', '#8e603a', '#a3734a', '#875a36']), tiling: [1, 0.5], gloss: 0.35 });
+  prim(app, bench, 'box', benchWood, [benchX, BENCH_TOP * S - 0.03, benchZ], [BW, 0.06, BD]);
+  prim(app, bench, 'box', darkWood, [benchX, BENCH_TOP * S - 0.12, benchZ + BD / 2 - 0.04], [BW - 0.1, 0.12, 0.04]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) prim(app, bench, 'box', darkWood, [benchX + sx * (BW / 2 - 0.08), (BENCH_TOP * S - 0.06) / 2, benchZ + sz * (BD / 2 - 0.08)], [0.08, BENCH_TOP * S - 0.06, 0.08]);
   // the shelf on the left wall, keepsakes on it and about
   place(M['keepsake-shelf'], room, [L + 0.42, 0, -1.9], S, 90);
   place(M['keepsake-cuckoo-clock'], room, [-2.3, 2.62, WALL_Z + 0.02], 1.1, 0, [0, 0, 0]).setLocalPosition(-2.25, 2.4, WALL_Z + 0.25);
@@ -466,7 +475,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   }
   // lying on its side along the bench, head to the left, face to the room
   app.render();
-  const benchB = bounds(bench);
+  const benchB = new pc.BoundingBox(new pc.Vec3(benchX, (BENCH_TOP * S) / 2, benchZ), new pc.Vec3(BW / 2, (BENCH_TOP * S) / 2, BD / 2));
   const benchTop = BENCH_TOP * S;
   const botAt = new pc.Vec3(benchX - 0.05, benchTop, benchZ - 0.08);
   // laid on its side (roll), then turned a little so its face and head come round towards the room
@@ -513,38 +522,49 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   if (Q.get('cloth') !== '0') cloth(app, subject, body, benchTop, benchFront, clothMat, true);
 
   // ---- the lamp, the page and the pencil on the bench to Bloombot's right; the chair pushed back, foreground left
-  // the workbench model has its own angled lamp at its back left corner: that is the lamp, lit
-  const lampAt = new pc.Vec3(benchX + WB_LAMP[0] * S, WB_LAMP[1] * S, benchZ + WB_LAMP[2] * S);
-  prim(app, subject, 'sphere', mat({ color: '#000000', emissive: '#ffe2b0', emissiveIntensity: 30 }), [lampAt.x, lampAt.y, lampAt.z], [0.06, 0.06, 0.06], [0, 0, 0], false);
-  const head = { pos: lampAt.clone().add(new pc.Vec3(0.06, -0.12, 0.18)), aim: new pc.Vec3(body.center.x + 0.35, benchTop, body.center.z + 0.38) };
-  const page = prim(app, subject, 'plane', mat({ color: '#ffffff', map: pageTexture(app), gloss: 0.05 }), [body.getMax().x + 0.34, benchTop + 0.006, benchZ + 0.42], [0.3, 1, 0.41], [0, 22, 0], false);
+  // the desk lamp at the bench's left end, in front of the plaster beside the window (lit wall behind it, so it reads
+  // as a lamp), leaning over Bloombot's head and the page
+  const head = deskLamp(app, subject, new pc.Vec3(body.getMin().x - 0.3, benchTop, benchZ - 0.12), new pc.Vec3(body.getMax().x + 0.05, benchTop, body.center.z + 0.25));
+  const page = prim(app, subject, 'plane', mat({ color: '#ffffff', map: pageTexture(app), gloss: 0.05 }), [body.getMax().x + 0.42, benchTop + 0.006, benchZ + 0.3], [0.3, 1, 0.41], [0, 12, 0], false);
   page.render!.receiveShadows = true;
+  // the maker's mug, gone cold: cream glaze with a blue band, a handle
+  const mug = new pc.Entity('mug');
+  subject.addChild(mug);
+  const glaze = mat({ color: '#efe4cc', gloss: 0.75 });
+  prim(app, mug, 'cylinder', glaze, [0, 0.055, 0], [0.085, 0.11, 0.085]);
+  prim(app, mug, 'cylinder', mat({ color: '#3d5f8a', gloss: 0.75 }), [0, 0.075, 0], [0.087, 0.022, 0.087]);
+  prim(app, mug, 'cylinder', mat({ color: '#3a2416', gloss: 0.9 }), [0, 0.1, 0], [0.074, 0.004, 0.074]);
+  prim(app, mug, 'torus', glaze, [0.05, 0.055, 0], [0.05, 0.05, 0.05], [90, 0, 0]);
+  mug.setLocalPosition(body.getMax().x + 0.7, benchTop, benchZ - 0.12);
+  mug.setLocalEulerAngles(0, -30, 0);
   const pencilMat = mat({ color: '#d9a531', gloss: 0.4 });
   const pencil = new pc.Entity('pencil');
   subject.addChild(pencil);
   prim(app, pencil, 'cylinder', pencilMat, [0, 0, 0], [0.016, 0.19, 0.016]);
   prim(app, pencil, 'cone', mat({ color: '#d8b48a' }), [0, 0.106, 0], [0.016, 0.022, 0.016]);
-  pencil.setLocalPosition(body.getMax().x + 0.55, benchTop + 0.011, benchZ + 0.5);
-  pencil.setLocalEulerAngles(90, 0, 58);
+  pencil.setLocalPosition(body.getMax().x + 0.5, benchTop + 0.017, benchZ + 0.32);
+  pencil.setLocalEulerAngles(90, 0, 70);
+  // the chair pushed back from the bench and turned aside, empty: he has just stepped away
   const chairE = chair(app, near, chairWood);
-  chairE.setLocalPosition(body.getMax().x + 0.95, 0, benchZ + 0.75);
-  chairE.setLocalEulerAngles(0, 125, 0);
+  chairE.setLocalPosition(body.getMax().x + 0.92, 0, benchZ + 0.95);
+  chairE.setLocalEulerAngles(0, 215, 0);
 
-  // ---- the camera: a little above the bench, close in on Bloombot, the window and the island over it
-  const focusAt = new pc.Vec3(body.center.x + 0.2, benchTop + 0.25, body.center.z);
-  camera.setPosition(focusAt.x + 0.05, focusAt.y + 0.3, focusAt.z + 2.7);
-  camera.lookAt(new pc.Vec3(focusAt.x + 0.15, focusAt.y + 0.36, focusAt.z - 1));
-  camera.camera!.fov = 32;
+  // ---- the camera: standing in the room, a little above the bench: Bloombot, the lamp, the page, the empty chair
+  // and the window with the island over them
+  const focusAt = new pc.Vec3(body.center.x + 0.42, benchTop + 0.2, body.center.z);
+  camera.setPosition(focusAt.x + 0.1, focusAt.y + 0.55, focusAt.z + 3.1);
+  camera.lookAt(new pc.Vec3(focusAt.x + 0.12, focusAt.y + 0.28, focusAt.z - 1));
+  camera.camera!.fov = 36;
 
   // the lamp's light: a warm cone on the page and Bloombot
   const lamp = new pc.Entity('lamp');
   lamp.addComponent('light', {
     type: 'spot',
     color: rgb('#ffc27e'),
-    intensity: 3.2,
+    intensity: 5,
     range: 6,
-    innerConeAngle: 18,
-    outerConeAngle: 55,
+    innerConeAngle: 20,
+    outerConeAngle: 52,
     castShadows: true,
     shadowResolution: 2048,
     shadowBias: 0.1,
@@ -560,17 +580,29 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   // light (a broad lamp alone lights the matte cloth and leaves the shiny robot dark)
   const headAt = new pc.Vec3(body.getMin().x + 0.24, body.center.y + 0.06, body.center.z + 0.08);
   const key = new pc.Entity('head-key');
-  key.addComponent('light', { type: 'spot', color: rgb('#ffcf94'), intensity: 4.5, range: 4, innerConeAngle: 7, outerConeAngle: 15, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
+  key.addComponent('light', { type: 'spot', color: rgb('#ffcf94'), intensity: 1.8, range: 4, innerConeAngle: 7, outerConeAngle: 15, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
   key.setPosition(headAt.x + 0.75, headAt.y + 0.65, headAt.z + 1.1);
   key.lookAt(headAt);
   key.rotateLocal(90, 0, 0);
   root.addChild(key);
+  // the lamp's spill across the bench to the page and the mug (the cloth would shadow them from the bulb)
+  const spillPage = new pc.Entity('page-light');
+  spillPage.addComponent('light', { type: 'spot', color: rgb('#ffc890'), intensity: 2.2, range: 4, innerConeAngle: 14, outerConeAngle: 34, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
+  spillPage.setPosition(head.pos.x + 0.5, head.pos.y + 0.35, head.pos.z + 0.3);
+  spillPage.lookAt(new pc.Vec3(body.getMax().x + 0.5, benchTop, benchZ + 0.15));
+  spillPage.rotateLocal(90, 0, 0);
+  root.addChild(spillPage);
   // a soft warm bounce off the bench and the page, so the room's near side is not black
   const bounce = new pc.Entity('bounce');
-  bounce.addComponent('light', { type: 'omni', color: rgb('#ff9a5a'), intensity: 0.25, range: 4, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: false });
+  bounce.addComponent('light', { type: 'omni', color: rgb('#ff9a5a'), intensity: 0.3, range: 4, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: false });
   bounce.setPosition(focusAt.x + 0.3, benchTop + 0.35, benchZ + 1.2);
   root.addChild(bounce);
 
+  // the bulb's spill: lights the inside of the shade and the plaster behind the lamp, so the lamp reads as a lamp
+  const spill = new pc.Entity('spill');
+  spill.addComponent('light', { type: 'omni', color: rgb('#ffc88a'), intensity: 0.35, range: 1.2, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, castShadows: false });
+  spill.setPosition(head.pos.x - 0.05, head.pos.y + 0.08, head.pos.z - 0.05);
+  root.addChild(spill);
   // a cool rim on Bloombot from the window side, as the moonlight would give it (no shadows: it only edges the subject)
   const rim = new pc.Entity('rim');
   rim.addComponent('light', { type: 'spot', color: rgb('#8fb4ff'), intensity: 3.5, range: 5, innerConeAngle: 8, outerConeAngle: 22, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
@@ -653,15 +685,57 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
     const sink = 1.5 + Math.sin(k * Math.PI) * 4.5 + cr() * 1.2;
     if (i === 3 || i === 6) continue; // gone entirely
     const broken = i % 2 === 1;
-    place(broken ? M['causeway-broken'] : M['causeway-span'], outside, [p.x, SEA - sink, p.z], 3.4, yaw, [(cr() - 0.5) * 6, 0, (cr() - 0.5) * 8]);
+    const span = place(broken ? M['causeway-broken'] : M['causeway-span'], outside, [p.x, SEA - sink, p.z], 3.4, yaw, [(cr() - 0.5) * 6, 0, (cr() - 0.5) * 8]);
+    // dark wet stone at night, a touch lighter than the island so the line of it still reads
+    tintModel(span, (m) => {
+      m.diffuse = new pc.Color(0.07, 0.08, 0.11);
+      m.diffuseMap = null;
+      m.gloss = 0.35;
+      m.metalness = 0;
+      m.emissive = new pc.Color(0, 0, 0);
+      m.emissiveMap = null;
+    });
+  }
+
+  // the moon's path on the water: a strip of broken glints from the horizon under the moon towards the shore
+  const glintTex = canvasTexture(app, 256, 1024, (g, w, h) => {
+    const gr = rng(77);
+    g.fillStyle = '#000000';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) {
+      const v = i / 900;
+      const y = Math.pow(gr(), 0.7) * h;
+      const spread = 0.12 + (y / h) * 0.38;
+      const x = w / 2 + (gr() + gr() + gr() - 1.5) * w * spread;
+      const a = 0.25 + gr() * 0.75;
+      g.fillStyle = `rgba(220,230,255,${a * (1 - v * 0.3)})`;
+      g.fillRect(x, y, 2 + gr() * (8 + (y / h) * 26), 1 + (y / h) * 3);
+    }
+  });
+  const glint = new pc.StandardMaterial();
+  glint.useLighting = false;
+  glint.useFog = false;
+  glint.diffuse = new pc.Color(0, 0, 0);
+  glint.emissive = rgb('#c8d6ff');
+  glint.emissiveMap = glintTex;
+  glint.emissiveIntensity = 1.4;
+  glint.blendType = pc.BLEND_ADDITIVE;
+  glint.depthWrite = false;
+  glint.update();
+  {
+    const md = MOON_DIR.clone().normalize();
+    const along = new pc.Vec3(md.x, 0, md.z).normalize();
+    const mid = eye.clone().add(along.clone().mulScalar(160));
+    const path = prim(app, outside, 'plane', glint, [mid.x, SEA + 0.05, mid.z], [26, 1, 300], [0, (Math.atan2(along.x, along.z) * 180) / Math.PI, 0], false);
+    path.render!.castShadows = false;
   }
 
   // ---- the sparrow on the outer sill, looking in
   const pigeon = await loadModel(app, FAUNA('pigeon'));
-  const sparrow = place(pigeon, room, [0.95, WIN.y0 - 0.01, WALL_Z - WALL_T - 0.12], 1, 180 + 25);
+  const sparrow = place(pigeon, room, [0.72, WIN.y0 - 0.01, WALL_Z - WALL_T - 0.12], 1, 180 + 35);
   app.update(0);
   const pb = bounds(sparrow);
-  const ps = 0.2 / Math.max(pb.halfExtents.x * 2, pb.halfExtents.z * 2);
+  const ps = 0.26 / Math.max(pb.halfExtents.x * 2, pb.halfExtents.z * 2);
   sparrow.setLocalScale(ps, ps, ps);
   tintModel(sparrow, (m) => {
     m.diffuse = new pc.Color(m.diffuse.r * 0.95, m.diffuse.g * 0.72, m.diffuse.b * 0.5);
