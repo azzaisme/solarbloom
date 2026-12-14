@@ -1,6 +1,6 @@
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
-import { skerry } from '../core/IslandShore';
+import { skerry, underArch } from '../core/IslandShore';
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
@@ -2124,6 +2124,11 @@ export class ChunkRenderer {
         this.rocks.push(...fall.rocks);
       }
       if (gen === ISLAND_GEN && fog !== 'hidden') shoreRock(b, t, th, !!v.far);
+      if (gen === ISLAND_GEN && underArch(t.x, t.z) && t.blocked) {
+        this.slab(b, PALETTE.beachSand[0], [t.x + 0.5, th, t.z + 0.5], [1, 0.16, 1]);
+        yield;
+        continue;
+      }
       if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') islandGarden(b, t, th + 0.08, area);
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
