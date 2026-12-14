@@ -1,5 +1,7 @@
 # Old City Island · From peaks to sea
 
+[Compare the four 3D blockouts and ramp measurements](BLOCKOUT.md)
+
 [Island redesign #1007](https://github.com/azzaisme/solarbloom/issues/1007) · [Landform study #1015](https://github.com/azzaisme/solarbloom/issues/1015) · [Restored island before this study](../sunlit-gardens/island-courtyards.png)
 
 From the fountain, look north through the low saddle between the Solar Spire and the Observatory. Walk south to see the water between the two headlands. The shortest route to the beach stays gentle. The biggest climbs sit beyond the first districts.

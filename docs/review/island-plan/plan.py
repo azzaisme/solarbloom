@@ -16,7 +16,7 @@ from scipy.spatial import cKDTree
 
 out = Path(__file__).parent
 data = json.load(open(sys.argv[1]))
-sea, wet, levels, special = np.array(data['rows'], dtype=object).transpose(2, 0, 1)
+sea, wet, levels, special, *extra = np.array(data['rows'], dtype=object).transpose(2, 0, 1)
 sea, wet, levels = sea.astype(bool), wet.astype(bool), levels.astype(int)
 regions = data['regions']
 Z, X = np.mgrid[-95.5:112, -95.5:112]
@@ -74,6 +74,10 @@ for line,source in [(west,8),(east,11)]:
     stream |= dist < 1.25
 h = np.clip(gaussian_filter(h,.85),0,16)*land
 stream &= land
+if len(sys.argv) == 3 and sys.argv[2] == '--blockout':
+    np.savez(out/'study.npz', current=extra[0].astype(float)*1.2, sea=sea,
+             wet=wet, h=h, land=land, stream=stream, deck=deck)
+    sys.exit()
 # One row per potentially displaced surface, including the complete gate footprints.
 anchors = {}
 def pin(x,z,name):
