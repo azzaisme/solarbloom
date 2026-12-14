@@ -1,3 +1,4 @@
+import { canal, riverFront } from '../core/IslandRiver';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
 import { POWER } from '../data/power';
@@ -1039,20 +1040,26 @@ export class Game {
   private placeBrook() {
     const f = this.camera.target;
     const R = 14;
-    let w = 0, x = 0, z = 0;
+    const island = this.sim.areas.map.gen === ISLAND_GEN;
+    const front = island ? riverFront(this.sim, this.settings.reducedMotion) : -1;
+    let w = 0, x = 0, y = 0, z = 0;
     for (let tz = Math.floor(f.z - R); tz <= f.z + R; tz++) {
       for (let tx = Math.floor(f.x - R); tx <= f.x + R; tx++) {
         const t = this.sim.grid.get(GROUND, tx, tz);
-        if (!t || t.blocked || t.occupantId || t.feature !== 'water' || t.ground !== 'restored') continue;
+        if (!t || t.occupantId || t.feature !== 'water') continue;
+        const channel = island && canal(tx, tz);
+        if (channel ? tz > front : t.blocked || t.ground !== 'restored') continue;
         const d = Math.hypot(tx + 0.5 - f.x, tz + 0.5 - f.z);
         if (d >= R) continue;
-        const k = (1 - d / R) ** 2;
+        const flow = channel ? this.sim.water.levelOf(tz < 38 ? '-3,16' : '-3,38') : 1;
+        const k = (1 - d / R) ** 2 * flow;
+        if (island) y += k * this.sim.grid.surfaceY(GROUND, tx + .5, tz + .5);
         w += k;
         x += k * (tx + 0.5);
         z += k * (tz + 0.5);
       }
     }
-    if (w > 0) this.sfx.setBrook(Math.min(1, w / 3), x / w, 0, z / w);
+    if (w > 0) this.sfx.setBrook(Math.min(1, w / 3), x / w, y / w, z / w);
     else this.sfx.setBrook(0, 0, 0, 0);
     this.placeSea();
   }

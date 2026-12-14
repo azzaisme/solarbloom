@@ -2200,7 +2200,7 @@ export class ChunkRenderer {
         continue;
       }
       if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') {
-        const solids = SOLID_SINK.current;
+        const solids: SolidCollector | undefined = SOLID_SINK.current;
         try {
           SOLID_SINK.current = undefined;
           islandGarden(b, t, th + 0.08, area);

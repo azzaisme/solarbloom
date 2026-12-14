@@ -1,3 +1,4 @@
+import { canal, riverFront } from '../core/IslandRiver';
 import { ISLAND_GEN } from "../core/OldCityLayout";
 import { rampAt } from "../core/Height";
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
@@ -245,6 +246,7 @@ export class Minimap {
     const g = this.sim.grid;
     const areas = this.sim.areas;
     const ground = roofId === GROUND;
+    const front = ground && areas.map.gen === ISLAND_GEN ? riverFront(this.sim) : undefined;
     const fogOf = new Map<string, string>();
     // E24 (#609): the regions still shut behind their gates show through the fog from the start
     const shut = new Set<string>(ground ? shutRegions(this.sim).filter((r) => r.gate.opensRegion !== false).map((r) => r.id) : []);
@@ -270,7 +272,8 @@ export class Minimap {
         } else if (!g.inBounds(roofId, cx, cz)) hidden = true;
         // peek, not get: the map must never generate chunks.
         const t = hidden ? undefined : g.peek(roofId, cx, cz);
-        const k = this.kind(t, hidden, frontier, sealed);
+        const dry = front !== undefined && t?.feature === 'water' && cz > front && canal(cx, cz);
+        const k = dry ? K.Dead : this.kind(t, hidden, frontier, sealed);
         if (k === K.Sealed) anySealed = true;
         const n = j * M + i;
         kinds[n] = k;
