@@ -25,7 +25,7 @@ export const MAKER_WORKSHOP = {
     stone: '#7a746b',
     wall: '#5c5853',
     trim: '#352c25',
-    roof: '#2b231e',
+    roof: '#3d3e44',
     slip: '#4a3d33',
     glass: '#1b2633',
     frame: '#2c241f',

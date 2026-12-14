@@ -11,8 +11,8 @@ type V3 = [number, number, number];
 /**
  * #982 (script scene 53): the maker's workshop and its slipway, out in the bay where the causeway reaches the
  * mainland (data/makerWorkshop). Built from the house's textures, painted by hand in klad (assets/raw/textures/house):
- * the footing in the hearth's stone, the walls in plaster tinted a weathered blue-grey, the roof, doors and slipway in
- * dark timber. The window is dark glass: nobody is home. Static; drawn once.
+ * the footing in the hearth's stone, the walls in plaster tinted a weathered grey, the roof in dark slate tiles (matte:
+ * the timber's sheen caught the dawn sky like brass), doors and slipway in dark timber. The window is dark glass: nobody is home. Static; drawn once.
  */
 export class MakerWorkshop {
   readonly entity = new pc.Entity('maker-workshop');
@@ -112,7 +112,7 @@ export class MakerWorkshop {
     for (const side of [-1, 1]) {
       const z = cz + side * (len * Math.cos(pitch)) / 2;
       const y = top + W.wall + W.ridge - (len * Math.sin(pitch)) / 2 + 0.06;
-      this.part(`roof-${side}`, [cx, y, z], [side * deg, 0, 0], (b) => box(b, 'wood', C.roof, [0, 0, 0], [h.w + 0.5, 0.12, len]));
+      this.part(`roof-${side}`, [cx, y, z], [side * deg, 0, 0], (b) => box(b, 'tiles', C.roof, [0, 0, 0], [h.w + 0.5, 0.12, len]));
     }
     this.part('ridge', [0, 0, 0], [0, 0, 0], (b) => box(b, 'wood', C.trim, [cx, top + W.wall + W.ridge + 0.1, cz], [h.w + 0.56, 0.12, 0.16]));
 

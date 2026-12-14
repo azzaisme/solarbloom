@@ -118,6 +118,9 @@ export default {
       t.expect(await t.run(() => window.solarbloom.birdHeart.active), 'the birds fly in on their beat');
       await t.shot('story-bloom-5-the-heart');
       t.expect(await t.run(() => window.solarbloom.chunks.causewayHeld), 'the causeway still waits for its beat');
+      // (the headless page runs at about a frame a second, and draws a few chunks a frame nearest the camera first: the
+      // risen road far out in the bay would still be drawn under the sea in the shot, so it may draw more a frame)
+      await t.run(() => (window.solarbloom.chunks.budgetMs = 200));
       await atStep(t, 'causeway');
       await t.page.waitForFunction(() => window.solarbloom.camera.target.x > 100, null, { timeout: 12_000 }).catch(() => {});
       await t.settle(2500); // (the risen road is drawn anew over a few frames)
