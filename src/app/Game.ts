@@ -8111,8 +8111,9 @@ export class Game {
       if (!this.pause.paused) this.story?.update(dt);
       this.keepers?.update(wdt);
       this.actors?.update(wdt);
+      // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
-          !this.paused && !this.cinematic) {
+          !this.paused && !this.cinematic && !this.story?.busyWith('meet-tide')) {
         this.tidePhotoIntroQueued = false;
         this.startTidePhotoIntro();
       }

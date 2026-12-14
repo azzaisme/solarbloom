@@ -141,6 +141,11 @@ export class StoryScenes {
     return this.runner.playing;
   }
 
+  /** #981: is this scene playing now, or waiting to play? (What comes after it waits: Tide's photo after her meeting.) */
+  busyWith(id: string): boolean {
+    return this.runner.scene?.id === id || this.memory.pending().some((p) => p.id === id);
+  }
+
   /** While a scene plays the world waits: no clock, weather or charge (the game skips its simulation ticks). */
   /** a scene is about to start, waiting only for a Bloom Pulse to finish (the waymark stays away meanwhile) */
   get waitingOnPulse(): boolean {

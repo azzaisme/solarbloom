@@ -17,6 +17,9 @@ const view = (t) =>
       text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
       replies: [...(el?.querySelectorAll('.sc-reply') ?? [])].map((b) => b.textContent),
       bubble: !document.querySelector('.oc-bubble')?.hidden,
+      waiting: g.story.runner.waitingOn ?? null,
+      pending: g.story.memory.pending().map((p) => p.id),
+      photo: !!g.photo?.active,
     };
   });
 
@@ -194,6 +197,8 @@ export function keeperRegion(o) {
         for (const gate of o.gates ?? []) s.gates.open(gate, true);
         if (s.areas.fog(o.region) === 'hidden') s.areas.reveal(o.region);
         g.story.memory.restore?.(undefined);
+        // the first page is handed over as bloombot steps onto the sand: a player this far on has read it
+        s.journal.read('p-park-1');
       }, { region: o.region, gates: o.gates, tier: o.tier });
     },
     checks: {
@@ -208,8 +213,32 @@ export function keeperRegion(o) {
           g.bot.faceToward(d.x + 0.5, d.z + 0.5);
         }, K);
         await t.settle(600);
-        const woke = await t.run((K) => window.solarbloom.sim.keepers.interact(K), K);
-        t.expect(woke === 'woke', `${o.name} should wake (${woke})`);
+        if (o.photoAfterMeet) {
+          // Tide's first sketch: photo mode must never open while the meeting waits or plays, only after it
+          await t.run((id) => {
+            const g = window.solarbloom;
+            window.__photoEarly = [];
+            clearInterval(window.__photoTimer);
+            window.__photoTimer = setInterval(() => {
+              if (g.photo.active && g.story.busyWith(id)) window.__photoEarly.push(g.story.runner.view.kind);
+            }, 30);
+          }, scene('meet'));
+          // woken as a player does: {interact} facing the Keeper (the game's own path, which queues the sketch)
+          await t.run((K) => {
+            const g = window.solarbloom;
+            const d = g.sim.keepers.def(K);
+            g.bot.teleport('g', d.x + 0.5, d.z + 1.5);
+            g.bot.faceToward(d.x + 0.5, d.z + 0.5);
+          }, K);
+          await t.settle(400);
+          await t.page.keyboard.press('KeyE');
+          await t.settle(300);
+          const st = await t.run((K) => window.solarbloom.sim.keepers.step(K), K);
+          t.expect(st !== 'asleep', `${o.name} should wake from {interact} (${st})`);
+        } else {
+          const woke = await t.run((K) => window.solarbloom.sim.keepers.interact(K), K);
+          t.expect(woke === 'woke', `${o.name} should wake (${woke})`);
+        }
         await waitFor(t, scene('meet'), 'meeting');
         const first = await view(t);
         t.expect(first.name.startsWith(o.name), `the line should carry ${o.name}'s name (${first.name})`);
@@ -221,6 +250,18 @@ export function keeperRegion(o) {
         t.expect(seen.includes(o.answer), `${o.name} should answer the reply picked (${seen.join(' | ').slice(0, 400)})`);
         const kept = await t.run(([K, step]) => window.solarbloom.sim.storyLog.reply(`meet-${K}`, step), [K, o.replyStep]);
         t.expect(kept === o.replyId, `the reply should be kept (${kept})`);
+        if (o.photoAfterMeet) {
+          await t.page.waitForFunction(() => window.solarbloom.photo.active, null, { timeout: 20_000 }).catch(() => {});
+          const ph = await t.run(() => {
+            clearInterval(window.__photoTimer);
+            return { active: window.solarbloom.photo.active, early: window.__photoEarly ?? [] };
+          });
+          t.expect(ph.early.length === 0, `photo mode should not open before or during the meeting (${ph.early.join(', ')})`);
+          t.expect(ph.active, `${o.name}'s photo should open after the meeting, as the script says`);
+          if (o.shot === 'photo') await t.shot(`${o.topic}-photo-after-meeting`);
+          await t.run(() => window.solarbloom.photo.exit());
+          await t.settle(500);
+        }
       },
 
       [`${o.name}: ${o.patchName} turns green and ${o.name} hurries over for the patch scene`]: async (t) => {
