@@ -28,7 +28,7 @@ export const STORY_MOVES = {
   float: { dur: 1.8, arc: 0.55 },
   hoverOut: { dur: 1.3, arc: 0.3 },
   /** halfway up one of the park's old lamp posts (1.14 m to the top of its lamp) */
-  climbPost: { dur: 2.6, arc: 0.6 },
+  climbPost: { dur: 2.6, arc: 0.6, hug: 0.4 },
   glideHop: { dur: 1.4, arc: 0.7, tiles: 2.5 },
   walkToward: { tiles: 3 },
   /** Bloombot strolls at about this many tiles a second (the time a walk is given) */
@@ -77,9 +77,14 @@ export class StoryMoves {
         // beside the post first (on the side Bloombot is on), then up it and back down where it stands
         const post = { x: Math.floor(at.x), z: Math.floor(at.z) };
         const side = this.besidePost(post, here);
+        // up the post itself: in against it as it rises (its middle `hug` tiles from the post's), then back down onto
+        // its own square (a trip out and back), so it's on the post at the top, not beside it in the air
         const climb = () => {
           b.faceToward(post.x + 0.5, post.z + 0.5);
-          b.travel(side.x, side.z, 'climb', M.climbPost.dur, M.climbPost.arc);
+          const dx = side.x - post.x;
+          const dz = side.z - post.z;
+          const n = Math.hypot(dx, dz) || 1;
+          b.travel(post.x + (dx / n) * M.climbPost.hug, post.z + (dz / n) * M.climbPost.hug, 'climb', M.climbPost.dur, M.climbPost.arc, undefined, true);
         };
         const walk = Math.abs(side.x - here.x) + Math.abs(side.z - here.z);
         if (walk === 0 || !b.goToCell(GROUND, side.x, side.z, { x: post.x, z: post.z }, climb, true)) climb();
