@@ -578,10 +578,7 @@ export function keeperCanStand(sim: Sim, id: string, x: number, z: number): bool
   const d = keeperById(id)!;
   if (x === d.x && z === d.z) return true;
   if (Math.abs(x - d.x) + Math.abs(z - d.z) > KEEPER_HELP.radius) return false;
-  const r = regionById(d.region)!;
-  const cx = Math.floor(x / 16);
-  const cz = Math.floor(z / 16);
-  if (cx < r.chunks.x0 || cx > r.chunks.x1 || cz < r.chunks.z0 || cz > r.chunks.z1) return false;
+  if (!sim.areas.map.contains(d.region, x, z)) return false;
   const t = sim.grid.peek(GROUND, x, z);
   return !!t && !t.blocked && !t.occupantId && t.ground === 'restored' && t.feature !== 'water';
 }

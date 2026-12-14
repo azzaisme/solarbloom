@@ -184,7 +184,7 @@ export class WaterSystem {
     let b = this.tanks.get(machineId);
     if (b?.reservoir !== m) {
       const tiles = new Set(this.sim.grid.footprint(m.roofId, m.x, m.z, m.size).flatMap((t) => (t ? [t.id] : [])));
-      const region = regionOfCell(m.x, m.z)?.id as RegionId | undefined;
+      const region = regionOfCell(m.x, m.z, this.sim.areas.map.gen)?.id as RegionId | undefined;
       b = { id: tankId(m), tiles, capacity: WATER_NET.reservoir.capacity, region, reservoir: m };
       this.tanks.set(machineId, b);
     }
@@ -308,7 +308,7 @@ export class WaterSystem {
       }
     }
     const id = `${anchor.x},${anchor.z}`;
-    const region = regionOfCell(anchor.x, anchor.z)?.id as RegionId | undefined;
+    const region = regionOfCell(anchor.x, anchor.z, this.sim.areas.map.gen)?.id as RegionId | undefined;
     const body: WaterBody = { id, tiles, capacity: tiles.size * WATER_NET.perTile, region };
     for (const tid of tiles) this.byTile.set(tid, body);
     this.bodies.set(id, body);

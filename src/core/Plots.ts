@@ -129,7 +129,7 @@ export function plotSpots(seed: number, areaId: string, gen = 2): PlotSpot[] {
 /** Plot spots whose cells lie in one ground chunk (each spot lies in exactly one). */
 export function plotsInChunk(seed: number, cx: number, cz: number, gen = 2): PlotSpot[] {
   const map = areaMapFor(seed, gen);
-  return plotSpots(seed, map.areaOfChunk(cx, cz), gen).filter((p) => Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz);
+  return map.areasInChunk(cx, cz).flatMap((id) => plotSpots(seed, id, gen)).filter((p) => Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz);
 }
 
 /** The plot covering a ground cell, if any. */

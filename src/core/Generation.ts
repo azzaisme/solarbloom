@@ -1,7 +1,7 @@
 import { AREA_TYPES, CITY_GEN, PARK_LAYOUT, parkPath, type TileFeature } from '../data/city';
 import { ROOF_TEMPLATES } from '../data/templates';
 import { TUNING } from '../data/tuning';
-import { areaMapFor, genKey, PARK, SEA, type AreaInfo } from './Areas';
+import { areaMapFor, genKey, PARK, SEA, type AreaInfo, type AreaMap } from './Areas';
 import { canalRow } from './Arterials';
 import { distToFootprintRaw } from './Footprint';
 import { roadPlanFor } from './RoadPlan';
@@ -143,9 +143,11 @@ export function buildingPlots(seed: number, cx: number, cz: number, gen = 4): Bu
   if (hit) return hit;
   const out: BuildingPlot[] = [];
   const map = areaMapFor(seed, gen);
-  const area = map.info(map.areaOfChunk(cx, cz));
-  if (genKey(gen) === 5) out.push(...oldCityPlots(seed, cx, cz, area));
-  else if (area.id !== PARK) out.push(...roadPlots(seed, cx, cz, area));
+  for (const id of map.areasInChunk(cx, cz)) {
+    const area = map.info(id);
+    if (genKey(gen) >= 5) out.push(...oldCityPlots(map, cx, cz, area));
+    else if (area.id !== PARK) out.push(...roadPlots(seed, cx, cz, area));
+  }
   if (plotCache.size > 4096) plotCache.clear();
   plotCache.set(key, out);
   return out;
@@ -223,12 +225,11 @@ export function buildingAt(seed: number, x: number, z: number, gen = 2): Buildin
 function generateGround(seed: number, layer: LayerData, x: number, z: number): TileData {
   const lh = hashString(layer.id);
   const map = areaMapFor(seed, layer.gen ?? 1);
-  const cx = Math.floor(x / CHUNK);
   const cz = Math.floor(z / CHUNK);
   const lz = z - cz * CHUNK;
-  const area = map.info(map.areaOfChunk(cx, cz));
+  const area = map.info(map.areaOfCell(x, z));
   if (area.id === PARK) return generatePark(seed, lh, x, z, layer.gen ?? 1, layer);
-  if (genKey(layer.gen ?? 1) === 5) return generateOldCity(seed, layer, lh, x, z, area);
+  if (genKey(layer.gen ?? 1) >= 5) return generateOldCity(seed, layer, lh, x, z, area);
   const def = AREA_TYPES[area.type];
   let feature: TileFeature = def.ground;
   // Generation 4 (City 16): the planned road network. Streets and arterials are road; lanes are paved footpaths;
@@ -294,7 +295,7 @@ function oldCityKeepClear(x: number, z: number, area: AreaInfo): boolean {
 }
 
 /** Old City buildings: at most one per chunk quarter, on its outer corner, never on roads, set pieces or terraces. */
-function oldCityPlots(_seed: number, cx: number, cz: number, area: AreaInfo): BuildingPlot[] {
+function oldCityPlots(map: AreaMap, cx: number, cz: number, area: AreaInfo): BuildingPlot[] {
   const out: BuildingPlot[] = [];
   if (area.id === PARK || area.id === SEA || area.type === 'beach' || area.id.startsWith('out_')) return out;
   const B = CITY_GEN.buildings;
@@ -308,7 +309,7 @@ function oldCityPlots(_seed: number, cx: number, cz: number, area: AreaInfo): Bu
     const x = cx * CHUNK + (qx === 0 ? 0 : CHUNK - w);
     const z = cz * CHUNK + (qz === 0 ? 0 : CHUNK - d);
     let ok = true;
-    for (let j = 0; j < d && ok; j++) for (let i = 0; i < w && ok; i++) if (oldCityRoad(x + i, z + j, area) || oldCityKeepClear(x + i, z + j, area)) ok = false;
+    for (let j = 0; j < d && ok; j++) for (let i = 0; i < w && ok; i++) if (!map.contains(area.id, x + i, z + j) || oldCityRoad(x + i, z + j, area) || oldCityKeepClear(x + i, z + j, area)) ok = false;
     if (!ok) continue;
     out.push({ x, z, w, d, storeys: lo + Math.floor(r(4) * (hi - lo + 1)), style: Math.floor(r(5) * 10) });
   }

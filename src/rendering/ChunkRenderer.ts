@@ -1026,8 +1026,7 @@ export class ChunkRenderer {
           v.trEnd = 0;
           v.dirty = true;
         } else if (v.waveAt !== undefined) {
-          const a = this.sim.areas.map.areaOfChunk(v.cx, v.cz);
-          if (!tr.waving(a)) {
+          if (!this.sim.areas.map.areasInChunk(v.cx, v.cz).some((id) => tr.waving(id))) {
             v.waveAt = undefined;
             v.dirty = true;
           } else if (tr.time - v.waveAt > 0.2) v.dirty = true;
@@ -1173,12 +1172,12 @@ export class ChunkRenderer {
   }
 
   private rockyRegion(t: TileData): boolean {
-    return TERRAIN.rockyWall.regions.includes(regionOfCell(t.x, t.z)?.id ?? '');
+    return TERRAIN.rockyWall.regions.includes(regionOfCell(t.x, t.z, this.sim.areas.map.gen)?.id ?? '');
   }
 
   /** P7-E30 (#743): is this the restored, open ground of a region whose walls turn rocky (Saltwind Beach)? */
   private rockyBelow(n: TileData): boolean {
-    return n.ground === 'restored' && n.feature !== 'water' && !n.blocked && !n.ramp && TERRAIN.rockyWall.regions.includes(regionOfCell(n.x, n.z)?.id ?? '');
+    return n.ground === 'restored' && n.feature !== 'water' && !n.blocked && !n.ramp && TERRAIN.rockyWall.regions.includes(regionOfCell(n.x, n.z, this.sim.areas.map.gen)?.id ?? '');
   }
 
   /** A canal dropping a level over this edge: its water falls over it instead of a wall. */
@@ -1946,7 +1945,10 @@ export class ChunkRenderer {
     const tB = tr ? chunkBuilders() : undefined;
     let trEnd = 0;
     let trLive = 0;
-    const area = s.areas.map.areaOfChunk(v.cx, v.cz);
+    // Keep one streaming mesh, but only sink it when all its owners are hidden.
+    const owners = s.areas.map.areasInChunk(v.cx, v.cz);
+    const mixed = owners.length > 1;
+    const area = owners.find((id) => s.areas.fog(id) !== 'hidden') ?? owners[0];
     this.areaType = s.areas.info(area).type;
     const gen = s.grid.layer(GROUND)?.gen ?? 1;
     this.roads = roadPlanFor(s.grid.seed, gen);
@@ -2021,6 +2023,7 @@ export class ChunkRenderer {
     this.chunkPlots = [];
     if (this.plots && fog !== 'hidden')
       for (const p of plotsInChunk(s.grid.seed, v.cx, v.cz, gen)) {
+        if (mixed && s.areas.fog(p.areaId) === 'hidden') continue;
         const look = this.plots.look(p);
         if (look === undefined) continue;
         this.chunkPlots.push({ p, look, growth: look ? (this.plots.growth?.(p) ?? 1) : 1 });
@@ -2036,6 +2039,18 @@ export class ChunkRenderer {
     const dress = this.surfaceDress(b, fb);
     for (const t of c.tiles) {
       if (!t) continue;
+      const area = mixed ? map.areaOfCell(t.x, t.z) : owners[0];
+      const fog = s.areas.fog(area);
+      if (mixed && this.ctx.area !== area) {
+        const info = s.areas.info(area);
+        this.ctx.area = area;
+        this.ctx.areaType = this.areaType = info.type;
+        this.ctx.landmark = info.noLandmark ? undefined : info.landmark;
+        this.fog = fog;
+        this.level = fog === 'cleared' ? 4 : 0;
+        this.ctx.dens = fog === 'hidden' ? 0 : tierK * (this.band >= 2 ? 1 : 0.6);
+        this.ctx.lod = v.far || fog === 'hidden' ? 0 : this.band >= 2 ? 2 : 1;
+      }
       // Hidden ground is grey; fogged ground is greyed unless restored.
       // Look 6.18: while an area-clear wave rolls, ground it hasn't reached yet keeps its fogged look.
       const ahead = fog === 'cleared' && tr?.waveAhead(area, t.x, t.z);
@@ -2150,8 +2165,9 @@ export class ChunkRenderer {
     }
     // Buildings (generation 2): grey and shuttered in the fog, white with roof gardens once the area is clear.
     if ((s.grid.layer(GROUND)!.gen ?? 1) >= 2) {
-      b.grey = fog === 'hidden' ? 0.75 : fog === 'cleared' ? 0 : 0.45;
-      for (const p of buildingPlots(s.grid.seed, v.cx, v.cz, s.grid.layer(GROUND)!.gen ?? 1)) {
+      for (const p of buildingPlots(s.grid.seed, v.cx, v.cz, gen)) {
+        const fog = s.areas.fog(map.areaOfCell(p.x, p.z));
+        b.grey = fog === 'hidden' ? 0.75 : fog === 'cleared' ? 0 : 0.45;
         // An entry fix may have opened one of its tiles: then it's rubble, not a building.
         const whole = s.grid.peek(GROUND, p.x, p.z)?.feature === 'building' && s.grid.peek(GROUND, p.x + p.w - 1, p.z + p.d - 1)?.feature === 'building';
         if (!whole) continue;
@@ -2203,7 +2219,7 @@ export class ChunkRenderer {
       const alive = fog === 'cleared' || this.inPark;
       b.grey = alive ? 0 : 0.4;
       for (const [dx, dz] of EDGE_DIRS)
-        if (s.areas.fog(s.areas.map.areaOfChunk(v.cx + dx, v.cz + dz)) === 'hidden') this.facade(b, v, dx, dz, city, alive, !!v.far);
+        if (map.areasInChunk(v.cx + dx, v.cz + dz).every((id) => s.areas.fog(id) === 'hidden')) this.facade(b, v, dx, dz, city, alive, !!v.far);
     }
     // E23.12.3: everything this build drew solid, the facades included, into the per-tile index
     this.solids.setChunk(v.key, solids.boxes);
@@ -2219,7 +2235,7 @@ export class ChunkRenderer {
       v.trans = this.setMesh(v.trans, `trans-${v.key}`, tB.tb.build(this.device), tr.material, !v.far);
       v.trEnd = trEnd;
       tr.liveByChunk.set(v.key, trLive);
-      if (tr.waving(area)) v.waveAt = tr.time;
+      if (owners.some((id) => tr.waving(id))) v.waveAt = tr.time;
     }
   }
 
@@ -2579,10 +2595,10 @@ export class ChunkRenderer {
     const tr = this.transitions!;
     for (const v of this.views.values()) {
       if (!v.fogMat) continue;
-      const a = this.sim.areas.map.areaOfChunk(v.cx, v.cz);
-      const f = v.fogHold ? tr.fogFront(a) : undefined;
+      const a = v.fogHold ? this.sim.areas.map.areasInChunk(v.cx, v.cz).find((id) => tr.waving(id)) : undefined;
+      const f = a ? tr.fogFront(a) : undefined;
       fogSheet(v)?.setParameter('uFogFront', f ?? [0, 0, 0, 0]);
-      if (v.fogHold && !tr.waving(a)) {
+      if (v.fogHold && !a) {
         v.fogHold = false;
         v.fogDirty = true;
       }
@@ -3668,7 +3684,7 @@ export class ChunkRenderer {
     const [cx, cz] = [Math.floor(t.x / CHUNK), Math.floor(t.z / CHUNK)];
     const [nx, nz] = [Math.floor(n.x / CHUNK), Math.floor(n.z / CHUNK)];
     if (cx === nx && cz === nz) return false;
-    return s.areas.fog(s.areas.map.areaOfChunk(cx, cz)) !== 'hidden' && s.areas.fog(s.areas.map.areaOfChunk(nx, nz)) === 'hidden';
+    return s.areas.map.areasInChunk(cx, cz).some((id) => s.areas.fog(id) !== 'hidden') && s.areas.map.areasInChunk(nx, nz).every((id) => s.areas.fog(id) === 'hidden');
   }
 
   /** E28.W04: how far the restored land within two tiles of a tile has bloomed (its best), or -1 when there is none. */

@@ -106,37 +106,53 @@ export class HedgeLine {
     }
   }
 
-  /** Hidden (never revealed, not sealed) areas that share a chunk edge with revealed ground. */
+  /** Neighbours share at least one tile edge, including seams inside a chunk. */
   private hiddenNeighbours(): Set<string> {
-    const s = this.sim;
-    const map = s.areas.map;
+    const areas = this.sim.areas;
     const out = new Set<string>();
-    for (const id of s.areas.revealed())
-      for (const [cx, cz] of s.areas.info(id).chunks)
-        for (const [dx, dz] of [
-          [-1, 0],
-          [1, 0],
-          [0, -1],
-          [0, 1],
-        ]) {
-          const a = map.areaOfChunk(cx + dx, cz + dz);
-          if (a !== id && s.areas.fog(a) === 'hidden') out.add(a);
-        }
+    for (const id of areas.revealed())
+      for (const other of areas.info(id).neighbours)
+        if (areas.fog(other) === 'hidden') out.add(other);
     return out;
   }
 
-  /** The hedge along each chunk edge this area shares with open ground, and the entrance on its gate. */
+  /** Merge consecutive exposed tile edges so entrances have the full straight run to work with. */
+  private *edges(id: string) {
+    const areas = this.sim.areas;
+    const map = areas.map;
+    for (const [cx, cz] of areas.info(id).chunks) {
+      for (const along of ['x', 'z'] as const) for (const inward of [1, -1]) {
+        const horizontal = along === 'x';
+        const first = (horizontal ? cx : cz) * CHUNK;
+        const base = (horizontal ? cz : cx) * CHUNK;
+        const mixed = map.areasInChunk(cx, cz).length > 1;
+        for (let row = 0; row < CHUNK; row++) {
+          if (!mixed && row !== (inward === 1 ? 0 : CHUNK - 1)) continue;
+          const line = base + row + (inward === 1 ? 0 : 1);
+          let start = first;
+          let neighbour: string | undefined;
+          for (let a = first; a <= first + CHUNK; a++) {
+            const x = horizontal ? a : base + row;
+            const z = horizontal ? base + row : a;
+            const other = a < first + CHUNK && map.contains(id, x, z)
+              ? map.areaOfCell(horizontal ? x : x - inward, horizontal ? z - inward : z)
+              : undefined;
+            if (other === neighbour) continue;
+            if (neighbour && areas.fog(neighbour) !== 'hidden') yield { along, inward, line, start, length: a - start, neighbour };
+            start = a;
+            neighbour = other;
+          }
+        }
+      }
+    }
+  }
+
   private build(id: string): pc.Entity {
     const s = this.sim;
-    const map = s.areas.map;
     const H = LOOK.hedgeLine;
     const root = new pc.Entity(`hedge:${id}`);
     this.root.addChild(root);
     const ground = (s.grid.layer(GROUND)?.height ?? 0) + SLAB_TOP;
-    const open = (cx: number, cz: number) => {
-      const a = map.areaOfChunk(cx, cz);
-      return a !== id && s.areas.fog(a) !== 'hidden';
-    };
     // the entrance: a sealed region's gate (a backstreet has none)
     const region = s.areas.sealed(id) ? regionById(id) : undefined;
     const cells = region && !s.gates.isOpen(region.gate.id) ? region.gate.cells.map(([x, z]) => [x + 0.5, z + 0.5] as [number, number]) : [];
@@ -146,65 +162,54 @@ export class HedgeLine {
     const b = new FoliageBuilder();
     let anchor: [number, number, number] | undefined;
     let entrance: Entrance | undefined;
-    for (const [cx, cz] of s.areas.info(id).chunks) {
-      // [neighbour chunk, along-axis, edge line, inward normal]: west, east, north, south edges
-      const sides: [number, number, 'x' | 'z', number, number][] = [
-        [cx - 1, cz, 'z', cx * CHUNK, 1],
-        [cx + 1, cz, 'z', (cx + 1) * CHUNK, -1],
-        [cx, cz - 1, 'x', cz * CHUNK, 1],
-        [cx, cz + 1, 'x', (cz + 1) * CHUNK, -1],
-      ];
-      for (const [nx, nz, along, line, inward] of sides) {
-        if (!open(nx, nz)) continue;
-        const start = along === 'z' ? cz * CHUNK : cx * CHUNK;
-        const off = line + inward * H.inset;
-        // the gate on this edge: how far along it sits and how wide it is (the hedge runs on across it, owner: the
-        // forcefield stands in front of the hedge, not in a gap)
-        if (cells.length && Math.abs((along === 'z' ? gx : gz) - line) < 2.5) {
-          const at = along === 'z' ? gz : gx;
-          if (at > start - 1 && at < start + CHUNK + 1) {
-            const half = cells.reduce((m, c) => Math.max(m, Math.abs((along === 'z' ? c[1] : c[0]) - at) + 0.5), 0.5) + H.gap;
-            const [ex, ez] = along === 'z' ? [off, at] : [at, off];
-            entrance = { along, at, line: off, front: off - inward * H.field.front, half, y: ground + lift(ex, ez) };
+    for (const { along, line, inward, start, length, neighbour } of this.edges(id)) {
+      const off = line + inward * H.inset;
+      // the gate on this edge: how far along it sits and how wide it is (the hedge runs on across it, owner: the
+      // forcefield stands in front of the hedge, not in a gap)
+      if (cells.length && Math.abs((along === 'z' ? gx : gz) - line) < 2.5) {
+        const at = along === 'z' ? gz : gx;
+        if (at > start - 1 && at < start + length + 1) {
+          const half = cells.reduce((m, c) => Math.max(m, Math.abs((along === 'z' ? c[1] : c[0]) - at) + 0.5), 0.5) + H.gap;
+          const [ex, ez] = along === 'z' ? [off, at] : [at, off];
+          entrance = { along, at, line: off, front: off - inward * H.field.front, half, y: ground + lift(ex, ez) };
+        }
+      }
+      for (let u = 0; u < length; u++) {
+        const a = start + u;
+        const h = hash01(a, line, along === 'z' ? 1 : 2, 7);
+        const wob = (h - 0.5) * 0.12;
+        const x = along === 'z' ? off + wob : a;
+        const z = along === 'z' ? a : off + wob;
+        const y = ground + lift(x + (along === 'x' ? 0.5 : 0), z + (along === 'z' ? 0.5 : 0));
+        anchor ??= [x, y, z];
+        b.add(laidHedge(Math.floor(h * 600)), x - anchor[0], y - anchor[1] - 0.04, z - anchor[2], along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * hash01(a, line, 3, 5)));
+        // Root small clumps in the binding, facing into the park. They
+        // wither with their parent hedge and leave the gate marker clear.
+        if (neighbour === 'park' && (!entrance || entrance.along !== along || entrance.line !== off || Math.abs(a + 0.5 - entrance.at) > entrance.half + 0.3)) {
+          const seed = Math.floor(h * 100);
+          const turn = along === 'z';
+          const px = x - anchor[0] + (turn ? -inward * 0.14 : 0.5);
+          const pz = z - anchor[2] + (turn ? 0.5 : -inward * 0.14);
+          const py = y - anchor[1] + H.height * (0.55 + 0.45 * h);
+          const dx = turn ? -inward : 0;
+          const dz = turn ? 0 : -inward;
+          b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.83 + 0.38 * h);
+          b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.25 - 0.32 * h);
+          // Bind the upper and lower growth with a run of foliage up the thorn wall.
+          b.add(brambleGeo(seed + 3), px + dx * 0.07, py * 0.5 + (y - anchor[1]) * 0.5,
+            pz + dz * 0.07, turn ? -Math.PI / 2 : Math.PI, 1.07);
+          const face = Math.atan2(-dx, dz);
+          for (const side of [-1, 1]) {
+            const offset = side * 0.23;
+            b.add(trailingLeavesGeo(seed + side), px + dx * 0.09 + dz * offset, py + 0.25,
+              pz + dz * 0.09 - dx * offset, face, 0.89 + 0.33 * hash01(a, line, side, 19));
+          }
+          if (h < 0.93) {
+            b.add(gardenSprayGeo(seed), px + dx * 0.24, py + 0.24 + h * 0.09, pz + dz * 0.24, seed, 2.2 - h * 0.46);
+            b.add(gardenSprayGeo(seed + 1), px + dx * 0.38, y - anchor[1] + 0.28, pz + dz * 0.38, seed + 1, 1.7);
           }
         }
-        for (let u = 0; u < CHUNK; u++) {
-          const a = start + u;
-          const h = hash01(a, line, along === 'z' ? 1 : 2, 7);
-          const wob = (h - 0.5) * 0.12;
-          const x = along === 'z' ? off + wob : a;
-          const z = along === 'z' ? a : off + wob;
-          const y = ground + lift(x + (along === 'x' ? 0.5 : 0), z + (along === 'z' ? 0.5 : 0));
-          anchor ??= [x, y, z];
-          b.add(laidHedge(Math.floor(h * 600)), x - anchor[0], y - anchor[1] - 0.04, z - anchor[2], along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * hash01(a, line, 3, 5)));
-          // Root small clumps in the binding, facing into the park. They
-          // wither with their parent hedge and leave the gate marker clear.
-          if (map.areaOfChunk(nx, nz) === 'park' && (!entrance || entrance.along !== along || entrance.line !== off || Math.abs(a + 0.5 - entrance.at) > entrance.half + 0.3)) {
-            const seed = Math.floor(h * 100);
-            const turn = along === 'z';
-            const px = x - anchor[0] + (turn ? -inward * 0.14 : 0.5);
-            const pz = z - anchor[2] + (turn ? 0.5 : -inward * 0.14);
-            const py = y - anchor[1] + H.height * (0.55 + 0.45 * h);
-            const dx = turn ? -inward : 0;
-            const dz = turn ? 0 : -inward;
-            b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.83 + 0.38 * h);
-            b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.25 - 0.32 * h);
-            // Bind the upper and lower growth with a run of foliage up the thorn wall.
-            b.add(brambleGeo(seed + 3), px + dx * 0.07, py * 0.5 + (y - anchor[1]) * 0.5,
-              pz + dz * 0.07, turn ? -Math.PI / 2 : Math.PI, 1.07);
-            const face = Math.atan2(-dx, dz);
-            for (const side of [-1, 1]) {
-              const offset = side * 0.23;
-              b.add(trailingLeavesGeo(seed + side), px + dx * 0.09 + dz * offset, py + 0.25,
-                pz + dz * 0.09 - dx * offset, face, 0.89 + 0.33 * hash01(a, line, side, 19));
-            }
-            if (h < 0.93) {
-              b.add(gardenSprayGeo(seed), px + dx * 0.24, py + 0.24 + h * 0.09, pz + dz * 0.24, seed, 2.2 - h * 0.46);
-              b.add(gardenSprayGeo(seed + 1), px + dx * 0.38, y - anchor[1] + 0.28, pz + dz * 0.38, seed + 1, 1.7);
-            }
-          }
-          this.solidHedge(along, off, a, y);
-        }
+        this.solidHedge(along, off, a, y);
       }
     }
     if (anchor) {

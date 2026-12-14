@@ -166,6 +166,7 @@ export interface TreeSpot {
 
 /** The world as generated, which placement reads (P7-E28 zones and paths). Pure: one per seed and ground layer. */
 export interface TreeWorld {
+  gen?: number;
   /** the generated tile at (x, z): its feature and blocking as the seed made it (never the live state) */
   peek(x: number, z: number): Pick<TileData, 'feature' | 'blocked' | 'occupantId' | 'level' | 'prop'> | undefined;
   areaAt(x: number, z: number): string;
@@ -187,6 +188,7 @@ export function treeWorldFor(seed: number, layer: LayerData): TreeWorld {
   const chunks = new Map<number, (TileData | undefined)[]>();
   const ck = (cx: number, cz: number) => (cx + 0x8000) * 0x10000 + (cz + 0x8000);
   w = {
+    gen: layer.gen,
     peek(x, z) {
       const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
       let c = chunks.get(ck(cx, cz));
@@ -567,8 +569,8 @@ export interface GiantSpot {
 }
 
 /** Points in the region that a giant keeps clear of. */
-export function giantKeepClear(x: number, z: number): boolean {
-  const r = regionOfCell(x, z);
+export function giantKeepClear(x: number, z: number, gen = 5): boolean {
+  const r = regionOfCell(x, z, gen);
   if (!r) return true;
   const K = GIANT.clear;
   const pts: [number, number, number][] = [[r.landmark.x + 1, r.landmark.z + 1, K.landmark + 1]];
@@ -589,7 +591,7 @@ function giantOfCell(w: TreeWorld, cx: number, cz: number): GiantSpot | undefine
   const [j0, j1] = GIANT.jitter;
   // most of the world has no giants: a cell with no woodland in it is settled at once (and ends the look-back below)
   let woods = false;
-  for (let i = 0; i <= 4 && !woods; i++) for (let j = 0; j <= 4 && !woods; j++) woods = GIANT.regions.includes(regionOfCell(Math.floor((cx + i / 4) * C), Math.floor((cz + j / 4) * C))?.id ?? '');
+  for (let i = 0; i <= 4 && !woods; i++) for (let j = 0; j <= 4 && !woods; j++) woods = GIANT.regions.includes(regionOfCell(Math.floor((cx + i / 4) * C), Math.floor((cz + j / 4) * C), w.gen)?.id ?? '');
   if (!woods) {
     memo.set(key, null);
     return undefined;
@@ -611,8 +613,8 @@ function giantOfCell(w: TreeWorld, cx: number, cz: number): GiantSpot | undefine
 
 /** Can a giant's trunk stand with its lower corner cell at (gx, gz)? */
 export function giantFits(w: TreeWorld, gx: number, gz: number): boolean {
-  const home = regionOfCell(gx, gz)?.id;
-  if (!GIANT.regions.includes(home ?? '') || giantKeepClear(gx + 1, gz + 1)) return false;
+  const home = regionOfCell(gx, gz, w.gen)?.id;
+  if (!GIANT.regions.includes(home ?? '') || giantKeepClear(gx + 1, gz + 1, w.gen)) return false;
   const R = GIANT.ring;
   const level = w.peek(gx, gz)?.level;
   let rubble = 0;
@@ -621,7 +623,7 @@ export function giantFits(w: TreeWorld, gx: number, gz: number): boolean {
       const x = gx + dx, z = gz + dz;
       // the whole footprint in the region, at one height; the trunk on open natural ground, the roots round it
       // among at most a little rubble (an old tree in an old wood)
-      if (regionOfCell(x, z)?.id !== home) return false;
+      if (regionOfCell(x, z, w.gen)?.id !== home) return false;
       const t = w.peek(x, z);
       if (!t || t.level !== level) return false;
       const f = t.feature ?? 'lawn';
@@ -638,7 +640,7 @@ export function giantFits(w: TreeWorld, gx: number, gz: number): boolean {
 /** The world giant whose trunk cells or surrounding ring (within `ring` cells of them) include (x, z), if any. */
 export function giantNear(w: TreeWorld, x: number, z: number, ring = 0): GiantSpot | undefined {
   // a cheap gate: giants grow only in their regions
-  if (!GIANT.regions.includes(regionOfCell(x, z)?.id ?? '')) return undefined;
+  if (!GIANT.regions.includes(regionOfCell(x, z, w.gen)?.id ?? '')) return undefined;
   const C = GIANT.cell;
   const cx = Math.floor(x / C), cz = Math.floor(z / C);
   for (let dz = -1; dz <= 1; dz++)

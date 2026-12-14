@@ -10,6 +10,16 @@ From the fountain, look north through the low saddle between the Solar Spire and
 
 ![North-up relief, sea level, contour bands and proposed drainage](terrain.png)
 
+## District ownership · [#1018](https://github.com/azzaisme/solarbloom/issues/1018)
+
+![Old Market and Clock Plaza before and after per-tile ownership](ownership.png)
+
+Run `npm run dev` and open `/docs/review/island-plan/ownership.html`. The page runs two temporary simulations with the same seed. Hover over a square to compare its owners, click to restore eligible ground, toggle fog on the second district and reload the simulation in memory. Changing the selected pair resets both simulations. No save slot is opened.
+
+The island study uses ground generation 6. Regular games and existing generation 5 saves retain their original borders pending #1021. Five test boundaries exchange 144 tiles across 17 mixed chunks. The four neighbours of the starting park, all landmark and Keeper patch footprints, and every gate stay in place. A signed offset moves a boundary by a whole number of tiles along each row or column. For overlapping claims, the lexicographically lowest district ID wins. Only shared tile edges count for adjacency.
+
+`areaOfCell` resolves the owner. `areasInChunk` lists every owner for streaming. A district’s chunk list is coverage, so counting all its chunks in full would double-count shared ground. The grid comparison reports restorable totals, which can also change when ownership affects generated obstacles. The study leaves height, water geometry and the final island-wide perimeter for the following tickets.
+
 ## Reading the island
 
 Each grid square spans 16 cells. The top left cell is (−96, −96), the bottom right (111, 111). Sea level is zero. The contour interval is two design bands. The existing game uses levels 0–4. The 0–16 study leaves vertical scale open for the [angled blockout #1016](https://github.com/azzaisme/solarbloom/issues/1016). Do not multiply these bands by the existing step height without testing the slopes.

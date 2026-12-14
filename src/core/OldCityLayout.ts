@@ -198,8 +198,64 @@ export function keeperById(id: string): KeeperDef | undefined {
   return KEEPERS.find((k) => k.id === id);
 }
 
-/** The region whose cell this is. */
-export function regionOfCell(x: number, z: number): RegionDef | undefined {
+/** Opt-in layout for the island work. Generation 5 keeps its original chunk boundaries. */
+export const ISLAND_GEN = 6;
+
+// A signed offset per row (x) or column (z) from an existing boundary.
+// Positive extends the west/north district, negative extends the east/south one.
+// Zero leaves the original edge intact, e.g. at a bridge or climb gate.
+interface Border {
+  axis: 'x' | 'z';
+  line: number;
+  start: number;
+  offsets: number[];
+}
+
+const borders: Border[] = [
+  // Glasshouse gorge and the Elder Grove bridge.
+  { axis: 'x', line: -32, start: -14, offsets: [1, 1, 2, 3, 2, 1, 0, -1, -2, -2, -1, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, -1, -2, -3, -2, -1] },
+  // Clock river bends around the lock on its way to the basin.
+  { axis: 'x', line: 48, start: 1, offsets: [1, 2, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4, 2, 1, 2, 1, -2, -3, -4, -4, -3, -2, -1, 0, 1, 2, 1] },
+  // Cistern ravine below Clock Plaza.
+  { axis: 'z', line: 32, start: 51, offsets: [-1, -2, -3, -3, -2, -1, 0, 1, 2, 1, 1, 0, -1, -2, -2, -1, 0, 1, 1] },
+  // Ridge above the mast, east of the climb.
+  { axis: 'z', line: -32, start: 12, offsets: [1, 2, 1, 2, 2, 1, 0, -1, -2, -2, -1, -2, -1, 0, 1, 2, 1] },
+  // Spire foothills above the glasshouses.
+  { axis: 'z', line: -32, start: -61, offsets: [1, 0, 1, 1, 0, -1, -2, -3, -2, -1, 0, 0, 1, 2, 2, 1, 0, -1, -2, -1] },
+];
+
+/** Sparse claims only. At a shared corner the lower stable ID wins, independent of load order. */
+function compileBorders() {
+  const cells = new Map<string, RegionDef>();
+  for (const { axis, line, start, offsets } of borders) {
+    offsets.forEach((offset, i) => {
+      const along = start + i;
+      const at = (p: number): [number, number] => axis === 'x' ? [p, along] : [along, p];
+      if (!offset) return;
+      const [u, v] = at(offset > 0 ? line - 1 : line);
+      const owner = regionOfChunk(Math.floor(u / 16), Math.floor(v / 16));
+      if (!owner) throw new Error(`No district at ${u},${v}`);
+      for (let j = Math.min(0, offset); j < Math.max(0, offset); j++) {
+        const [x, z] = at(line + j);
+        const k = key(x, z);
+        const prior = cells.get(k);
+        if (!prior || owner.id < prior.id) cells.set(k, owner);
+      }
+    });
+  }
+  return cells;
+}
+
+let claims: ReturnType<typeof compileBorders> | undefined;
+
+/** District at a tile. Fixed terrain features still use their original authored coordinates. */
+export function regionOfCell(x: number, z: number, gen = 5): RegionDef | undefined {
+  x = Math.floor(x);
+  z = Math.floor(z);
+  if (gen === ISLAND_GEN) {
+    const claim = (claims ??= compileBorders()).get(key(x, z));
+    if (claim) return claim;
+  }
   return regionOfChunk(Math.floor(x / 16), Math.floor(z / 16));
 }
 
