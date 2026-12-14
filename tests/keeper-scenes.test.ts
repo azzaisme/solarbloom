@@ -13,6 +13,7 @@ import { SCENES } from '../src/data/scenes';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
+import { hurryFor } from '../src/gameplay/KeeperSystem';
 import { stillChanging } from '../src/app/StoryScenes';
 import { splitPages } from '../src/story/ScenePages';
 import { MemorySceneMemory, QuietPerformer, SCENE_NEAR_TILES, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
@@ -333,7 +334,17 @@ describe('#981 a Keeper hurries over for its patch and landmark scenes', () => {
     }
   });
 
-  it('Pylon comes from the lamp post to Bloombot at the Signal Mast in well under fifteen seconds, then strolls home', () => {
+  it('from far off a Keeper hurries faster, to be there in about visitSeconds, never faster than hurryMax', () => {
+    expect(hurryFor(4)).toBe(KEEPER_HELP.hurrySpeed); // near: its usual hurry
+    expect(hurryFor(KEEPER_HELP.hurrySpeed * KEEPER_HELP.visitSeconds)).toBeCloseTo(KEEPER_HELP.hurrySpeed);
+    const far = 40;
+    expect(far / hurryFor(far)).toBeCloseTo(KEEPER_HELP.visitSeconds); // 40 tiles in visitSeconds
+    expect(hurryFor(500)).toBe(KEEPER_HELP.hurryMax);
+    // every Keeper's whole reach is covered in about ten seconds at the most
+    expect(KEEPER_HELP.visitReach / KEEPER_HELP.hurryMax).toBeLessThanOrEqual(10);
+  });
+
+  it('Pylon comes from the lamp post to Bloombot at the Signal Mast in under ten seconds, then strolls home', () => {
     const { sim } = mastRow();
     sim.state.salvage!.keepers.pylon = { step: 'settled' };
     sim.areas.clear('mastRow', true);
@@ -350,8 +361,8 @@ describe('#981 a Keeper hurries over for its patch and landmark scenes', () => {
       k.tick(0.1);
     }
     // it walked (it didn't just appear): a hurry, not a jump
-    expect(t, `${start.toFixed(1)} tiles`).toBeGreaterThan(start / KEEPER_HELP.hurrySpeed - 1);
-    expect(t, `${start.toFixed(1)} tiles`).toBeLessThan(15);
+    expect(t, `${start.toFixed(1)} tiles`).toBeGreaterThan(start / KEEPER_HELP.hurryMax - 1);
+    expect(t, `${start.toFixed(1)} tiles`).toBeLessThan(10);
     expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeLessThanOrEqual(SCENE_NEAR_TILES);
     // it waits there, facing Bloombot
     for (let i = 0; i < 20; i++) k.tick(0.1);

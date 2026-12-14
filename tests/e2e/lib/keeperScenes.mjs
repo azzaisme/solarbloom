@@ -112,7 +112,7 @@ async function cameOver(t, K, before, t0, label, sceneId) {
   t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${there.toFixed(1)} s; the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
   t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
   t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
-  t.expect(there <= 15, `${label}: ${K} should be there in about ten seconds (${there.toFixed(1)} s)`);
+  t.expect(there <= 10.5, `${label}: ${K} should be there in about ten seconds (${there.toFixed(1)} s)`);
   return waits;
 }
 
