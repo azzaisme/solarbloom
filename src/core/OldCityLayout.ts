@@ -1,3 +1,4 @@
+import { onIsland } from '../data/islandCoast';
 import { chunkPiles, chunkRuins, isMainlandCell, mainlandPileById, mainlandShore, onCauseway, type RuinDef } from './Mainland';
 import { COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
 import { MOVE_LAND, STASHES, VAULTS, type MoveLandDef, type StashDef, type VaultDef } from '../data/moveSpots';
@@ -131,7 +132,8 @@ export function coastSea(x: number, z: number): boolean {
 }
 
 /** E21.26: the shore just inland of a beach coast (sand). */
-export function coastSand(_x: number, z: number): boolean {
+export function coastSand(_x: number, z: number, gen = 5): boolean {
+  if (gen === ISLAND_GEN) return z > 30 && !inSurfBand(_x, z) && !seaCell(_x,z,gen) && seaCell(_x,z+2,gen);
   return COAST.south.kind === 'beach' && z > HI - COAST.south.band - 3 && z <= HI - COAST.south.band;
 }
 
@@ -141,13 +143,21 @@ export function onJetty(x: number, z: number): boolean {
 }
 
 /** E21.26 / E21.4: is this cell sea (open sea, the bay, the coast band), not counting the jetty? */
-export function seaCell(x: number, z: number): boolean {
+export function seaCell(x: number, z: number, gen = 5): boolean {
   if (onJetty(x, z) || moveLandAt(x, z)) return false;
   // E23.8.3.1: the Long Causeway is never sea; the mainland is land past its rocky shore
   if (onCauseway(x, z)) return false;
   if (isMainlandCell(x)) return mainlandShore(x, z);
   const cx = Math.floor(x / 16);
   const cz = Math.floor(z / 16);
+  if (gen === ISLAND_GEN && inOldCity(cx, cz) && !isSeaChunk(cx, cz)) {
+    // Narrow spits retain the authored salvage and caches cut by the new outline.
+    if (z >= -93 && z <= -70 && [-79,-77,-41,-30,-20,-18].some(u => Math.abs(x-u)<=1)) return false;
+    if (z >= -81 && z <= -70 && x >= 75 && x <= 79) return false;
+    if (x >= 32 && x <= 40 && z >= 58 && z <= 63) return false;
+    if (regionOfCell(x,z)?.type === 'beach' && (inSurfBand(x,z) || onIsland(x,z+1))) return false;
+    return !onIsland(x,z);
+  }
   return !inOldCity(cx, cz) || isSeaChunk(cx, cz) || coastSea(x, z);
 }
 
@@ -296,15 +306,20 @@ export function inSurfBand(x: number, z: number): boolean {
 }
 
 /** The beach's shallow surf: the wadable rows just before the bay (it reads as shallow sea, not a dried canal bed). */
-export function surfCell(x: number, z: number): boolean {
-  return !seaCell(x, z) && inSurfBand(x, z);
+export function surfCell(x: number, z: number, gen = 5): boolean {
+  return !seaCell(x, z, gen) && inSurfBand(x, z);
 }
 
 /**
  * E23.13: the bay's first rows off a beach are a shallow shelf, ragged like the surf (0…2 rows), so the shallows
  * fade into deep water along a wavy line rather than at the bay's straight edge. Drawing only: still open sea.
  */
-export function shallowSea(x: number, z: number): boolean {
+export function shallowSea(x: number, z: number, gen = 5): boolean {
+  if (gen === ISLAND_GEN) {
+    if (!seaCell(x,z,gen)) return false;
+    const d = 1 + Math.round(shoreWobble(x+z,4.1));
+    return !seaCell(x-d,z,gen) || !seaCell(x+d,z,gen) || !seaCell(x,z-d,gen) || !seaCell(x,z+d,gen);
+  }
   const edge = OLD_CITY.seaMinZ * 16;
   if (z < edge || !seaCell(x, z) || regionOfCell(x, edge - 1)?.type !== 'beach') return false;
   return z < edge + Math.round(2 * shoreWobble(x, 4.1));

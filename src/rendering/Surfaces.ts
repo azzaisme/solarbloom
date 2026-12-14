@@ -34,6 +34,7 @@ export interface FoliageSink {
   add(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
 }
 export interface DressCtx {
+  gen?: number;
   b: SolidSink;
   fb: FoliageSink;
   /** 0…1: how much small detail to add (quality tier × zoom band) */
@@ -668,7 +669,7 @@ export function beachDressing(c: DressCtx, t: TileData, x: number, z: number, to
   const dry = lin(pick(PALETTE.beachSand, t.variant));
   for (const [dx, dz] of SIDES) {
     const nb = c.peek(t.x + dx, t.z + dz);
-    if (!nb || (nb.feature ?? 'lawn') !== 'water' || !(seaCell(t.x + dx, t.z + dz) || surfCell(t.x + dx, t.z + dz))) continue;
+    if (!nb || (nb.feature ?? 'lawn') !== 'water' || !(seaCell(t.x + dx, t.z + dz, c.gen) || surfCell(t.x + dx, t.z + dz, c.gen))) continue;
     const w = 0.42 + (r(dx * 3 + dz) - 0.5) * 0.12;
     // edge corners (on the water side) and inner corners, counter-clockwise from above
     const ex = dx > 0 ? t.x + 1 : dx < 0 ? t.x : undefined;

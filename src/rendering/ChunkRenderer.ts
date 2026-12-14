@@ -2054,6 +2054,7 @@ export class ChunkRenderer {
       get level() {
         return self.level;
       },
+      gen: this.sim.areas.map.gen,
       peek: (x, z) => grid.peek(GROUND, x, z),
       areaAt: (x, z) => map.areaOfCell(x, z),
       slab: (hex, p, sc) => self.slab(self.sink, hex, p, sc),
@@ -2344,7 +2345,7 @@ export class ChunkRenderer {
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     // E21.4: the open sea stays sea zoomed out
     if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
-    if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
+    if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     const laid = this.styleFor(t);
     const col = laid ? styleColour(laid) : t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : deadShade(dead, t, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
     this.slab(b, col, [t.x + 0.5, f === 'water' && !t.blocked ? h - WATER.drop : h, t.z + 0.5], [1, 0.16, 1]);
@@ -2777,10 +2778,10 @@ export class ChunkRenderer {
   private waterHex(n: TileData): string {
     const v = n.variant;
     if (this.overWater(n) || (n.blocked && !pondCell(n.x, n.z))) {
-      const sea = shallowSea(n.x, n.z) || (n.level !== undefined && (regionWater(n.x, n.z) || onJetty(n.x, n.z)) && inSurfBand(n.x, n.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
+      const sea = shallowSea(n.x, n.z, this.sim.areas.map.gen) || (n.level !== undefined && (regionWater(n.x, n.z) || onJetty(n.x, n.z)) && inSurfBand(n.x, n.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
       return sea[v % sea.length];
     }
-    if (n.level !== undefined && n.ground !== 'restored' && surfCell(n.x, n.z)) return PALETTE.ground.shallows[v % PALETTE.ground.shallows.length];
+    if (n.level !== undefined && n.ground !== 'restored' && surfCell(n.x, n.z, this.sim.areas.map.gen)) return PALETTE.ground.shallows[v % PALETTE.ground.shallows.length];
     return n.ground === 'restored' || this.livePond(n) ? ALIVE.water : n.ground === 'polluted' ? PALETTE.aqua.bed : PALETTE.ground.wetSoil;
   }
 
@@ -2927,7 +2928,7 @@ export class ChunkRenderer {
         // the jetty (its end rail out to sea), deck at the beach
         const sc = J.d / 8;
         // water under the planks: the shallow surf where the jetty starts, open sea further out
-        const under = surfCell(t.x, t.z) || !seaCell(t.x, t.z + 1) ? PALETTE.ground.shallows : PALETTE.ground.sea;
+        const under = surfCell(t.x, t.z, this.sim.areas.map.gen) || !seaCell(t.x, t.z + 1, this.sim.areas.map.gen) ? PALETTE.ground.shallows : PALETTE.ground.sea;
         this.slab(b, under[t.variant % under.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
         // its deck is 1.7 m up the model (the rope posts rise above it), so that height goes at the beach, not the top
         if (t.x === J.x && t.z === J.z) this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
@@ -2969,7 +2970,7 @@ export class ChunkRenderer {
     // E21.4: the Old City's open sea: deep water, never restored
     if (t.blocked && f === 'water') {
       // E23.13: the bay's ragged shallow shelf, and a canal where it runs out through the surf, are the shallows' colour
-      const sea = shallowSea(t.x, t.z) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
+      const sea = shallowSea(t.x, t.z, this.sim.areas.map.gen) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
       // (E28.W01: no foam dashes on it any more: the water's surface draws its own glints, following the ripples)
       this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
       return;
@@ -3716,7 +3717,7 @@ export class ChunkRenderer {
   /** A dead shallow pond tile: its bed wears the painted silt (`silt-bed`). Not the surf, not deep water. */
   private siltBed(t: TileData): boolean {
     if (this.livePond(t)) return false; // its water is back: the bed it bares as it drains is WaterLevels'
-    return t.ground === 'polluted' && (!t.blocked || pondCell(t.x, t.z)) && !(t.level !== undefined && surfCell(t.x, t.z));
+    return t.ground === 'polluted' && (!t.blocked || pondCell(t.x, t.z)) && !(t.level !== undefined && surfCell(t.x, t.z, this.sim.areas.map.gen));
   }
 
   /**
@@ -3730,7 +3731,7 @@ export class ChunkRenderer {
   private waterTile(b: Sink, t: TileData, h: number, x: number, z: number, r: VRng) {
     const surf = h + 0.08 - WATER.drop;
     // the beach's surf is shallow sea, murky while dead: never the dried-out canal bed
-    const shallows = t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z);
+    const shallows = t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen);
     // a dead pond's slab is one colour, the painted silt's own (its top wears the silt texture: see `siltBed`)
     const hex = shallows ? PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length] : t.ground === 'restored' || this.livePond(t) ? ALIVE.water : t.ground === 'polluted' ? PALETTE.aqua.bed : PALETTE.ground.wetSoil;
     this.slab(b, hex, [x, surf - 0.04, z], [1, 0.08, 1]);
@@ -3778,7 +3779,7 @@ export class ChunkRenderer {
     const living = bloom >= 0;
     if (!living) return;
     const y = th + 0.08 - WATER.drop + 0.003;
-    const sea = t.level !== undefined && (seaCell(t.x, t.z) || surfCell(t.x, t.z));
+    const sea = t.level !== undefined && (seaCell(t.x, t.z, this.sim.areas.map.gen) || surfCell(t.x, t.z, this.sim.areas.map.gen));
     const reach = waterReach();
     const land = pond ? [] : this.landAround(t, reach);
     const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);
@@ -3826,11 +3827,11 @@ export class ChunkRenderer {
    */
   private liveWater(t: TileData): number | undefined {
     // under the jetty the water is as clear as the surf round it (restoring the jetty's paving doesn't clear it)
-    if (t.level !== undefined && this.overWater(t)) return surfCell(t.x, t.z) && !this.surfRestoredBy(t) ? WATER_CLARITY.murky : WATER_CLARITY.clear;
+    if (t.level !== undefined && this.overWater(t)) return surfCell(t.x, t.z, this.sim.areas.map.gen) && !this.surfRestoredBy(t) ? WATER_CLARITY.murky : WATER_CLARITY.clear;
     if (t.feature !== 'water' || t.occupantId) return undefined;
     if (t.blocked && !pondCell(t.x, t.z)) return t.level !== undefined ? WATER_CLARITY.clear : undefined;
     if (t.ground === 'restored' || pondCell(t.x, t.z)) return WATER_CLARITY.clear;
-    if (t.level !== undefined && surfCell(t.x, t.z)) return WATER_CLARITY.murky;
+    if (t.level !== undefined && surfCell(t.x, t.z, this.sim.areas.map.gen)) return WATER_CLARITY.murky;
     return undefined;
   }
 
@@ -3839,7 +3840,7 @@ export class ChunkRenderer {
     const g = this.sim.grid;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = g.peek(t.roofId, t.x + dx, t.z + dz);
-      if (n && n.feature === 'water' && n.ground === 'restored' && surfCell(n.x, n.z)) return true;
+      if (n && n.feature === 'water' && n.ground === 'restored' && surfCell(n.x, n.z, this.sim.areas.map.gen)) return true;
     }
     return false;
   }
@@ -3926,7 +3927,7 @@ export class ChunkRenderer {
     if (to === undefined) return undefined;
     const tr = this.transitions;
     const still = { to, from: to, ...NO_FADE };
-    if (!tr || to !== WATER_CLARITY.clear || !surfCell(t.x, t.z)) return still;
+    if (!tr || to !== WATER_CLARITY.clear || !surfCell(t.x, t.z, this.sim.areas.map.gen)) return still;
     let w: [number, number] | undefined;
     if (t.feature === 'water' && t.ground === 'restored') w = tr.fadeWindow(t);
     else if (this.overWater(t)) {
@@ -3934,7 +3935,7 @@ export class ChunkRenderer {
       const g = this.sim.grid;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const n = g.peek(t.roofId, t.x + dx, t.z + dz);
-        if (!n || n.feature !== 'water' || n.ground !== 'restored' || !surfCell(n.x, n.z)) continue;
+        if (!n || n.feature !== 'water' || n.ground !== 'restored' || !surfCell(n.x, n.z, this.sim.areas.map.gen)) continue;
         const nw = tr.fadeWindow(n);
         if (!nw) return still;
         w ??= nw;

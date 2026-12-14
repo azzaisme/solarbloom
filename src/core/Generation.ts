@@ -352,7 +352,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     return stampOldCity(Object.assign(base, { feature: 'road' as TileFeature, blocked: broken, prop: broken ? 'causeway-broken' : undefined, pollution: pollutionMax }), layer);
   }
   // the sea all round the island, the bay and the coast band: open water nothing crosses; canals: deep water
-  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
+  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z, layer.gen) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
   // E23.5.4.6: a Keeper's garden pond: a silted bed (dead, walkable) until restored, then fresh water
   if (regionPond(x, z, layer.dryPonds)) {
     const lo = Math.max(pollutionMin, area.pollutionFloor);
@@ -365,7 +365,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   if (road) feature = 'road';
   // the beach: shallow surf (wadable) in the rows before the sea
   if (area.type === 'beach' && inSurfBand(x, z)) feature = 'water'; // E23.13: a ragged band (surfDepth)
-  if (coastSand(x, z) && !road) feature = 'sand';
+  if (coastSand(x, z, layer.gen) && !road) feature = 'sand';
   const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && islandPatch(x, z)?.lane);
   const building = !road && !clear && !!buildingAt(seed, x, z, layer.gen ?? 5);
   const blocked = building || (!road && !clear && feature !== 'water' && tileRandom(OC_SEED, lh, x, z, 5) < def.obstacles);

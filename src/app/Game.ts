@@ -1071,7 +1071,7 @@ export class Game {
       for (let r = 2; r < 60; r += 2) {
         const x = Math.floor(f.x + dx * r);
         const z = Math.floor(f.z + dz * r);
-        if (!seaCell(x, z)) continue;
+        if (!seaCell(x, z, this.sim.areas.map.gen)) continue;
         if (r < best) [best, bx, bz] = [r, x + 0.5, z + 0.5];
         break;
       }

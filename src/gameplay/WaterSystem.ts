@@ -148,7 +148,7 @@ export class WaterSystem {
    */
   isFresh(t: TileData | undefined): t is TileData {
     if (!t || t.roofId !== GROUND || t.feature !== 'water') return false;
-    if (seaCell(t.x, t.z) || surfCell(t.x, t.z)) return false;
+    if (seaCell(t.x, t.z, this.sim.areas.map.gen) || surfCell(t.x, t.z, this.sim.areas.map.gen)) return false;
     return t.blocked || t.ground === 'restored';
   }
 
@@ -202,7 +202,7 @@ export class WaterSystem {
     for (let dz = -1; dz <= 1; dz++)
       for (let dx = -1; dx <= 1; dx++) {
         const n = this.sim.grid.get(GROUND, t.x + dx, t.z + dz);
-        if (n?.feature === 'water' && (seaCell(n.x, n.z) || surfCell(n.x, n.z))) return true;
+        if (n?.feature === 'water' && (seaCell(n.x, n.z, this.sim.areas.map.gen) || surfCell(n.x, n.z, this.sim.areas.map.gen))) return true;
       }
     return false;
   }

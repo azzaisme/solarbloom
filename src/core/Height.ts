@@ -90,7 +90,7 @@ export function levelAt(x: number, z: number, gen = 5): number {
     const patch = islandPatch(x, z);
     if (patch) return patch.level;
     const bank = islandBank(x, z);
-    if (bank && !regionWater(x, z) && !seaCell(x, z) && !moveLandAt(x, z)) return Math.max(bank, levelAt(x, z));
+    if (bank && !regionWater(x, z) && !seaCell(x, z, gen) && !moveLandAt(x, z)) return Math.max(bank, levelAt(x, z));
   }
   const cx = Math.floor(x / CHUNK);
   const cz = Math.floor(z / CHUNK);
@@ -102,7 +102,7 @@ export function levelAt(x: number, z: number, gen = 5): number {
   if (causewayBroken(x, z) || mainlandWater(x, z)) return OLD_CITY.seaLevel; // and the mainland's canals and ponds
   if (onCauseway(x, z) || (isMainlandCell(x) && !mainlandShore(x, z))) return OLD_CITY.baseLevel;
   // the sea all round (E21.26), the bay, the coast, the jetty and canals are all at sea level
-  if (!inOldCity(cx, cz) || isSeaChunk(cx, cz) || seaCell(x, z) || onJetty(x, z) || regionWater(x, z))
+  if (!inOldCity(cx, cz) || isSeaChunk(cx, cz) || seaCell(x, z, gen) || onJetty(x, z) || regionWater(x, z))
     return OLD_CITY.seaLevel;
   if (cx === 0 && cz === 0) return PARK_SET.level;
   const r = regionOfChunk(cx, cz);
@@ -192,7 +192,7 @@ export function islandPlotFits(x: number, z: number, w: number, d: number): bool
     for (let i = 0; i < w; i++) {
       const u = x + i,
         v = z + j;
-      if (islandPatch(u, v)?.lane || rampAt(u, v, ISLAND_GEN) || levelAt(u, v, ISLAND_GEN) !== level) return false;
+      if (seaCell(u, v, ISLAND_GEN) || islandPatch(u, v)?.lane || rampAt(u, v, ISLAND_GEN) || levelAt(u, v, ISLAND_GEN) !== level) return false;
     }
   return true;
 }
