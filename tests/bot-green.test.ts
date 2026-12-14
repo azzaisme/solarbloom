@@ -4,7 +4,7 @@ import { LOOK } from '../src/data/look';
 import { PALETTE } from '../src/rendering/Palette';
 
 /**
- * #631: Bloombot's colour is a light, warm leaf green (it was cyan): its eyes and trim glow, the pulse's waves and
+ * #631: Bloombot's colour is a light, warm leaf green (it was cyan): its pulse's waves and
  * rings, the reveal ripple and the build hologram. Light enough that the pulse still reads on restored grass.
  */
 
@@ -15,8 +15,8 @@ const luma = (hex: string) => {
 };
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-describe("#631: Bloombot's own colour is green", () => {
-  it('its glow, its pulse, the ripple and the hologram are greens, not cyans (green leads, blue trails red)', () => {
+describe("#631: Bloombot light and restoration colours", () => {
+  it('its gathering glow, its pulse, the ripple and the hologram are greens, not cyans (green leads, blue trails red)', () => {
     for (const [name, hex] of Object.entries({ botGlow: PALETTE.botGlow, botPulse: PALETTE.botPulse, ripple: PALETTE.ripple, holo: PALETTE.signal.holo })) {
       const [r, g, b] = rgb(hex);
       expect(g, name).toBeGreaterThan(r);
@@ -42,12 +42,14 @@ describe("#631: Bloombot's own colour is green", () => {
     expect(luma(C.rim)).toBeGreaterThan(240);
   });
 
-  it('the visor sheet, the loading screen and the palette agree on the one green', () => {
-    // the visor sheet's eyes are white (klad, assets/raw/bloombot/faces); the game tints them, leaf green when full
+  it('the visor sheet, the loading screen and the palette agree on cyan', () => {
+    // the visor sheet's eyes are white (klad, assets/raw/bloombot/faces); the game tints them, cyan when full
+    const [red, green, blue] = rgb(PALETTE.botLight);
+    expect(Math.min(green, blue)).toBeGreaterThan(red + 100);
     expect(read('../assets/raw/bloombot/faces/paint.py')).toContain("EYE = '#ffffff'");
-    expect(read('../src/data/botMood.ts')).toContain(`hex: '${PALETTE.botGlow}'`);
-    expect(read('../src/ui/styles.css')).toContain(`--bot-glow: ${PALETTE.botGlow};`);
-    // the loading screen's Bloombot is rendered from the real model by the game's own visuals (its green included)
+    expect(read('../src/data/botMood.ts')).toContain(`hex: '${PALETTE.botLight}'`);
+    expect(read('../src/ui/styles.css')).toContain(`--bot-glow: ${PALETTE.botLight};`);
+    // the loading screen's Bloombot is rendered from the real model by the game's own visuals (its cyan included)
     expect(read('../tools/bot-sprite/render.ts')).toContain("import { BloombotVisuals } from '../../src/rendering/BloombotVisuals';");
     expect(read('../src/ui/Loading.ts')).toContain("new URL('./loading/bot-walk.webp', import.meta.url)");
   });
@@ -59,6 +61,6 @@ describe("#631: Bloombot's own colour is green", () => {
     expect(vfx).toContain('const C = LOOK.pulseFx.colours;');
     const bot = read('../src/rendering/BloombotVisuals.ts');
     expect(bot).toContain("old?.name !== 'bloombot_glow'");
-    expect(bot).toContain('color(PALETTE.botGlow)');
+    expect(bot).toContain('color(PALETTE.botLight)');
   });
 });

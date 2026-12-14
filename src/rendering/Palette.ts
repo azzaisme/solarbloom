@@ -775,12 +775,9 @@ export const PALETTE = {
   water: aqua.water,
   darkFace: plastic.face,
   eyeCyan: glow.eye,
-  /**
-   * #631: Bloombot's own colour: a light, warm leaf green that glows. Its eyes and trim glow, the pulse's waves and
-   * rings, the reveal ripple and the build hologram it projects. Lighter than any grass, so the pulse still reads
-   * on restored ground. (Machines and drones keep their cyan: it's Bloombot's colour, not every robot's.)
-   */
+  /** Restoration effects stay green against grass. The visor and echo rings use cyan. */
   botGlow: '#94ff6e',
+  botLight: '#2df5ff',
   botPulse: '#e2ffb4',
   leafFin: '#a5d94d',
   leafVein: '#589d32',
