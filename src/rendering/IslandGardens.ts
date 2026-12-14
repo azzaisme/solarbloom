@@ -25,7 +25,7 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
   if (area === 'saltwind' && lane && z >= 16 && z < 45 && (z < 36 || z > 37)) {
     for (let j = 0; j < 5; j++) {
       const plank = alive ? ['#b37b46', '#cc8b54', '#b37443'] : ['#8a7058', '#8a7867', '#816b58'];
-      b.add('box', plank[(v + j) % 3], [x + .5, y + .005, z + .1 + j * .2], [.99, .04, .193]);
+      b.add('box', plank[(v + j) % 3], [x + 0.5, y + 0.005, z + 0.1 + j * 0.2], [0.99, 0.04, 0.193]);
     }
     return;
   }

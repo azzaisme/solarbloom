@@ -1,3 +1,4 @@
+import { canStep, rampAt } from '../src/core/Height';
 import { it, expect } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { Sim } from '../src/gameplay/Sim';
@@ -51,3 +52,45 @@ it('reaches every landmark, Keeper, seam and gate with reversible steps after un
     }
   }
 }, 30000);
+
+it('approaches each sealed border from the open side and returns after the gate lifts', () => {
+  const s = island();
+  const w = new Walker(s);
+  s.areas.clear('park', true);
+  for (const r of REGIONS) {
+    const { x, z } = r.landmark;
+    const approach = () =>
+      w.pathOrNearest(GROUND, 9.5, 45.5, (a, b) => Math.hypot(a - x, b - z) <= 1.5, { x, z }, 22000);
+    expect(approach().reached, r.id).toBe(false);
+    const [u, v] = r.gate.cells[0];
+    const edge = w.pathOrNearest(
+      GROUND,
+      9.5,
+      45.5,
+      (a, b) => r.gate.cells.some(([i, j]) => Math.hypot(i - a, j - b) <= (r.gate.kind === 'cliff' ? 2.5 : 1.5)),
+      { x: u, z: v },
+      22000,
+    );
+    expect(edge.reached, r.id).toBe(true);
+    // Bypass the material/ability cost only. Walker still uses live fog,
+    // fence, footprint and terrace checks on both sides of this gate.
+    expect(s.gates.open(r.gate.id, true)).toBe(true);
+    const p = approach().path.at(-1)!;
+    expect(Math.hypot(Math.floor(p.x) - x, Math.floor(p.z) - z), r.id).toBeLessThanOrEqual(1.5);
+    expect(w.pathOrNearest(GROUND, p.x, p.z, (a, b) => a === 9 && b === 45, { x: 9, z: 45 }, 22000).reached, r.id).toBe(
+      true,
+    );
+    s.areas.clear(r.id, true);
+  }
+}, 30000);
+it('keeps both ends of every grade connected and every set piece off the slope', () => {
+  for (let z = -96; z <= 111; z++)
+    for (let x = -96; x <= 111; x++) {
+      const h = rampAt(x, z, ISLAND_GEN);
+      if (!h) continue;
+      const dx = h.ramp.dir === 'e' ? 1 : 0,
+        dz = dx - 1;
+      expect(setPieceAt(x, z), [x, z].join()).toBeUndefined();
+      for (const d of [-1, 1]) expect(canStep(x, z, x + d * dx, z + d * dz, ISLAND_GEN), [x, z].join()).toBe(true);
+    }
+});

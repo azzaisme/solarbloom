@@ -197,32 +197,40 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
   }
   // Keep the top exactly flush. The last bed continues below the foot
   // even when the lower tile is an inclined ramp or a sunken shoreline.
-  const layers = Math.max(1, Math.round(height / rise));
-  for (let layer = 0; layer < layers; layer++) {
-    const strips = profile.map((_, row) => Array.from({ length: columns + 1 }, (_, c) => cliffPoint(e, c, layer, row)));
-    if (layer === layers - 1) strips.push(strips.at(-1)!.map(([u, , v]): V => [u, bottom, v]));
+  // Stretch one formation across the whole drop. Adjacent faces with
+  // different toes fold back at the seam (see ChunkRenderer.terrace).
+
+  const depth = Math.max(1, Math.round(height / rise)) * rise;
+  {
+    const strips = profile.map((_, row) =>
+      Array.from({ length: columns + 1 }, (_, c) => {
+        const [u, y, v] = cliffPoint(e, c, 0, row);
+        return [u, top - ((top - y) * depth) / rise, v] as V;
+      }),
+    );
+    strips.push(strips.at(-1)!.map(([u, , v]): V => [u, bottom, v]));
     for (let i = 0; i < strips.length - 1; i++) {
       for (let j = 0; j < columns; j++) {
         const a = strips[i][j],
           c = strips[i][j + 1],
           d = strips[i + 1][j + 1],
           f = strips[i + 1][j];
-        const tint = Math.floor(rand(37 * layer + 11 * i + j) * 2);
-        const moss = restored && (i === 0 || i === 3 || i === 7) && rand(201 + i + layer + j) > 0.31;
-        const rock = rand(313 + layer + (i < 4 ? 0 : i < 8 ? 1 : 2)) > 0.57 ? stone : shale;
+        const tint = Math.floor(rand(11 * i + j) * 2);
+        const moss = restored && (i === 0 || i === 3 || i === 7) && rand(201 + i + j) > 0.31;
+        const rock = rand(313 + (i < 4 ? 0 : i < 8 ? 1 : 2)) > 0.57 ? stone : shale;
         const color = moss ? leaves[tint + 2] : rock[profile[i][2] + tint];
         face(b, color, a, c, d, out);
         face(b, color, a, d, f, out);
       }
     }
-    if (restored || rand(72 + layer) < 0.2) {
-      const shelf = strips[rand(73 + layer) < 0.75 ? 4 : 8];
-      const root = mix(shelf[1], shelf[2], 0.15 + 0.7 * rand(74 + layer));
+    if (restored || rand(72) < 0.2) {
+      const shelf = strips[rand(73) < 0.75 ? 4 : 8];
+      const root = mix(shelf[1], shelf[2], 0.15 + 0.7 * rand(74));
       if (restored) {
-        garden(b, e, root, layer + dx + dz * 5);
-        if (rand(99 + layer) < 0.55) {
+        garden(b, e, root, dx + dz * 5);
+        if (rand(99) < 0.55) {
           const lip = strips[1];
-          garden(b, e, mix(lip[1], lip[2], rand(100 + layer)), layer + 55);
+          garden(b, e, mix(lip[1], lip[2], rand(100)), 55);
         }
       } else
         for (let i = 0; i < 5; i++) {

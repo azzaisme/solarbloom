@@ -65,7 +65,7 @@ function buildRelief() {
   run(-55, -13, false, 19, 7, { 3: 3, 10: 3 });
   run(-23, -12, false, 34, 5, { 1: 3, 9: 3, 17: 3, 25: 3 });
   run(-46, -48, true, 34, 11, { 3: -3, 10: -3, 17: -3 });
-  run(-52, -51, false, 20, 11, { 2: 3, 9: 3 });
+  run(-52, -51, false, 20, 11, { 2: 3, 9: 3, 13: 2, 18: -2 });
   // Branch off the tram line to the mast and the core.
   run(12, -26, true, 11, 6, {});
   run(-12, -48, true, 21, 8, {});
@@ -80,6 +80,52 @@ function buildRelief() {
   run(1, 36, true, 6, 0, { 5: 2 });
   run(4, 35, false, 7, 0, { 0: 3, 4: 3 });
   run(7, 43, false, 3, 0, { 0: 3 }, 3);
+  // Beyond the main roads the contours widen into level working areas.
+  // Round the hillside ends, leaving straight runs for construction.
+  function shelf(x: number, z: number, rx: number, rz: number, level: number) {
+    for (let j = -rz; j <= rz; j++) {
+      const half = Math.floor(rx * Math.sqrt(1 - (j / rz) ** 2));
+      pad(x - half, z + j, half * 2 + 1, 1, level);
+    }
+  }
+  // The timber crossing spans a shallow cut through Elder Grove.
+  run(-19, 6, false, 3, 5, { 1: -2 });
+  run(-19, 12, false, 3, 4, { 1: 2 });
+  shelf(-19, 7, 3, 6, 4);
+  // Delivery lanes run around a recessed trading floor. The road along
+  // the northern rim continues through to Clock Plaza.
+  run(24, 15, false, 6, 3, { 2: 2, 4: -2 });
+  run(31, 14, false, 5, 3, { 1: 2, 3: -2 });
+  run(25, 21, false, 4, 3, {});
+  pad(24, 14, 12, 9, 3);
+  shelf(29, 16, 10, 7, 4);
+  // The tower stands on an oval plinth with four approaches.
+  run(58, 7, true, 16, 6, { 0: 3, 12: -3 });
+  run(63, 14, false, 19, 6, { 2: 3, 14: -3 });
+  shelf(65, 5, 6, 6, 7);
+  // Upper service loop to the tram mast and a sheltered nursery deck.
+  run(13, -26, true, 11, 6, { 1: 3, 8: -3 });
+  shelf(18, -26, 4, 4, 7);
+  run(-54, -9, true, 9, 7, { 1: 2, 6: -2 });
+  shelf(-50, -10, 4, 4, 8);
+  // The outer farms step up in a switchback off the level 8 road.
+  run(0, -50, false, 12, 8, { 2: 3 });
+  run(2, -61, true, 16, 9, { 6: 3 });
+  shelf(2, -61, 6, 7, 9);
+  shelf(14, -61, 6, 6, 10);
+  run(-50, -66, true, 6, 14, { 3: -3 });
+  shelf(-50, -66, 5, 5, 14);
+  // Narrow these short flights on the side already occupied by salvage,
+  // Gable or the works. The other lane carries the complete grade.
+  for (const [x, z, n, level] of [
+    [-23, -15, 3, 5],
+    [10, -38, 3, 6],
+    [56, -50, 1, 11],
+    [56, -49, 1, 10],
+  ]) {
+    for (let j = 0; j < n; j++) patches.set(key(x, z + j), { level });
+  }
+  for (let i = -47; i <= -45; i++) patches.set(key(i, -66), { level: 13 });
   // Broad benches meet the route at its landings. Keep authored gates and
   // interaction footprints on flat ground, leaving the grade to the approaches.
   pad(53, -69, 11, 8, SUMMIT);

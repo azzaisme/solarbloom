@@ -1417,7 +1417,7 @@ export class ChunkRenderer {
       const wx = x + dx * 0.5;
       const wz = z + dz * 0.5;
       // a weir: where a canal drops a level, its water falls over the edge
-      if (this.weir(t.x, t.z, dx, dz)) {
+      if (this.weir(t.x, t.z, dx, dz) && !this.river(t)) {
         b.add('box', PALETTE.aqua.foam, [wx + dx * 0.04, bottom + H / 2, wz + dz * 0.04], [dx ? 0.1 : 1, H, dz ? 0.1 : 1], 0.3);
         b.add('box', PALETTE.ground.seaFoam, [wx + dx * 0.25, bottom + 0.06, wz + dz * 0.25], [dx ? 0.4 : 1, 0.05, dz ? 0.4 : 1]);
         continue;
@@ -1438,8 +1438,8 @@ export class ChunkRenderer {
         const kind = style(t.x, t.z);
         if (kind) {
           const joins: [boolean, boolean] = [
-            on0 && style(t.x - ax, t.z - az) === kind,
-            on1 && style(t.x + ax, t.z + az) === kind,
+            on0 && style(t.x - ax, t.z - az) === kind && wallDrop(t.x - ax, t.z - az, dx, dz, ISLAND_GEN) === lowLv,
+            on1 && style(t.x + ax, t.z + az) === kind && wallDrop(t.x + ax, t.z + az, dx, dz, ISLAND_GEN) === lowLv,
           ];
           // One wall occluder for the camera and sight queries. Individual
           // slivers of stone and leaves would otherwise add hundreds of boxes.
@@ -2199,7 +2199,15 @@ export class ChunkRenderer {
         yield;
         continue;
       }
-      if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') islandGarden(b, t, th + 0.08, area);
+      if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') {
+        const solids = SOLID_SINK.current;
+        try {
+          SOLID_SINK.current = undefined;
+          islandGarden(b, t, th + 0.08, area);
+        } finally {
+          SOLID_SINK.current = solids;
+        }
+      }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
         const repaired = s.grid.peek(GROUND, -4, 22)?.ground === 'restored';
         b.add('box', '#635041', [-3.1,h+.61,22.77],[.13,1.23,.15]);
@@ -2208,7 +2216,7 @@ export class ChunkRenderer {
           b.add('box', '#b99b79', [x,h+1.33,21.59],[.12,.28,repaired ? 1.26 : .72]);
         }
         if (repaired) b.add('box','#957858',[-2.65,h+1.24,21.62],[.6,.065,1.28]);
-        if (this.front >= RIVER.mill) {
+        if (this.front >= RIVER.mill && s.water.levelOf('-3,16') > .05) {
           const y = h + .083 - WATER.drop;
           this.life.push({ kind: 'sheet', x: -2, z: 22.1, y, size: 1.62, range: 1.2, yaw: -Math.PI/2, phase: 0, edge: 0, reach: .42, ...NO_FADE });
           this.life.push({ kind: 'foam', x: -2, z: 22.6, y, size: .55, range: 0, yaw: 0, phase: 0, edge: 0, ...NO_FADE });
@@ -3043,7 +3051,7 @@ export class ChunkRenderer {
     // E23.13: a gate or bridge standing on a canal keeps the canal under it: the water, then the barricade on it while
     // it's shut, or a plank boardwalk across once it's open (planks run along the canal, so you walk across them)
     if (t.feature === 'obstacle' && this.overWater(t)) {
-      const sea = PALETTE.ground.sea;
+      const sea = this.river(t) && this.front < t.z ? [PALETTE.aqua.bed] : PALETTE.ground.sea;
       this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
       this.feedPlankBridge(t);
       if (t.blocked && t.prop && this.oldCityProp(b, t, x, h + 0.08, z)) return;
@@ -3892,7 +3900,7 @@ export class ChunkRenderer {
     const covered = this.sim.water.covered(t);
     this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
     // an outlet: this channel ends against higher ground (the water carries on away from the wall)
-    if (sea || t.level === undefined || !covered) return;
+    if (sea || this.river(t) || t.level === undefined || !covered) return;
     const g = this.sim.grid;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = g.peek(t.roofId, t.x + dx, t.z + dz);

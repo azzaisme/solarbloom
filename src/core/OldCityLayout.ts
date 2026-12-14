@@ -151,12 +151,8 @@ export function seaCell(x: number, z: number, gen = 5): boolean {
   const cx = Math.floor(x / 16);
   const cz = Math.floor(z / 16);
   if (gen === ISLAND_GEN && inOldCity(cx, cz) && !isSeaChunk(cx, cz)) {
-    // Narrow spits retain the authored salvage and caches cut by the new outline.
-    if (z >= -93 && z <= -70 && [-79,-77,-41,-30,-20,-18].some(u => Math.abs(x-u)<=1)) return false;
-    if (z >= -81 && z <= -70 && x >= 75 && x <= 79) return false;
-    if (x >= 32 && x <= 40 && z >= 58 && z <= 63) return false;
-    if (regionOfCell(x,z)?.type === 'beach' && (inSurfBand(x,z) || onIsland(x,z+1))) return false;
-    return !onIsland(x,z);
+    if (z >= 40 && regionOfCell(x, z)?.type === 'beach' && (inSurfBand(x, z) || onIsland(x, z + 1))) return false;
+    return !onIsland(x, z);
   }
   return !inOldCity(cx, cz) || isSeaChunk(cx, cz) || coastSea(x, z);
 }
