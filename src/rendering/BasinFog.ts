@@ -70,16 +70,16 @@ void main(void) {
 
 /** The fog's numbers (tiles, seconds). */
 export const BASIN_FOG = {
-  puffs: 30,
+  puffs: 72,
   /** a puff's size across, from … to */
-  size: [5, 9] as [number, number],
+  size: [7, 13] as [number, number],
   /** how fast it drifts out toward the rim, tiles a second */
   drift: 0.35,
   /** seconds a puff lives (it fades in, drifts, fades out over the rim) */
   life: [16, 26] as [number, number],
   /** how far past the rim a puff gets before it is gone */
   over: 4,
-  alpha: 0.62,
+  alpha: 0.7,
   /** the colours: its lit top and its shaded foot (sRGB) */
   lit: '#d9d6cf',
   shade: '#9a9a98',
