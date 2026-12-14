@@ -28,6 +28,8 @@ export interface SceneBoxHost {
 export class SceneBox {
   readonly el: HTMLElement;
   private box: HTMLElement;
+  /** when the box goes once the scene has ended (performance.now, ms) */
+  private hideAt = 0;
   private nameEl: HTMLElement;
   private picEl: HTMLImageElement;
   private textEl: HTMLElement;
@@ -108,6 +110,9 @@ export class SceneBox {
       const done = () => {
         if (!this.on) this.el.hidden = true;
       };
+      // after the bars slide out: on the first frame past then (render), or by the timer when no frame comes (a
+      // paused game); a page in the background throttles its timers, so the frame is the sure one
+      this.hideAt = performance.now() + 400;
       if (reducedMotion) done();
       else setTimeout(done, 400);
     }
@@ -145,7 +150,10 @@ export class SceneBox {
 
   /** Per frame: draws what the runner shows (only what changed). */
   render(v: SceneView) {
-    if (!this.on) return;
+    if (!this.on) {
+      if (!this.el.hidden && performance.now() >= this.hideAt) this.el.hidden = true;
+      return;
+    }
     if (v.kind === 'none' || v.kind === 'framing') {
       this.box.classList.add('empty');
       return;

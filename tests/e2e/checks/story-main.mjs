@@ -102,7 +102,18 @@ export default {
         const sc = document.querySelector('#scene');
         const shown = !!sc && getComputedStyle(sc).display !== 'none';
         const text = document.querySelector('#scene .sc-text');
-        return { shown, text: shown && !!text && getComputedStyle(text).display !== 'none' && /last robot/.test(text.textContent ?? '') };
+        const g = window.solarbloom;
+        const r = g.story.runner;
+        return {
+          shown,
+          text: shown && !!text && getComputedStyle(text).display !== 'none' && /last robot/.test(text.textContent ?? ''),
+          scene: r.scene?.id ?? null,
+          view: r.view.kind,
+          replaying: !!r.now?.replay,
+          pageShown: g.hud.backpack.pageShown ?? null,
+          box: document.querySelector('#scene .sc-box')?.className,
+          pending: g.story.memory.pending().map((p) => p.id),
+        };
       });
       t.expect(!twice.text, `his words show once, on the journal's page (${JSON.stringify(twice)})`);
       await t.shot('story-main-6-journal-page-with-the-drawing');
