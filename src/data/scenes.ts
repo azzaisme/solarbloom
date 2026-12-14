@@ -68,5 +68,163 @@ export const MEET_PYLON: SceneDef = {
   ],
 };
 
-/** Every scene in the game: the Keepers' own here, the main story's (#982) in data/scenesMain. */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, ...MAIN_SCENES];
+/** Script scene 8, "The tram stop comes back" (#981). */
+export const PATCH_PYLON: SceneDef = {
+  id: 'patch-pylon',
+  num: '8',
+  title: 'The tram stop comes back',
+  trigger: { on: 'keeper.patch', keeper: 'pylon' },
+  frame: {
+    actors: ['bloombot', 'pylon'],
+    look: { spot: 'patch' },
+    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.',
+  },
+  steps: [
+    { kind: 'say', id: 'green', speaker: 'pylon', text: "Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!", act: { gestures: [{ name: 'turn', at: { spot: 'patch' } }] } },
+    { kind: 'callback', id: 'listen', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
+    {
+      kind: 'say',
+      id: 'mast',
+      speaker: 'pylon',
+      text: "And swallows on the wire, ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 9, "The Signal Mast wakes" (#981). */
+export const LANDMARK_PYLON: SceneDef = {
+  id: 'landmark-pylon',
+  num: '9',
+  title: 'The Signal Mast wakes',
+  trigger: { on: 'landmark.woke', keeper: 'pylon' },
+  frame: {
+    actors: ['bloombot', 'pylon'],
+    look: { spot: 'landmark' },
+    note: 'the mast, lights running up to the top. The fog across Mast Row rolling back. Pylon at the base, head tipped back.',
+  },
+  steps: [
+    { kind: 'act', id: 'hum', actor: 'pylon', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }], note: 'The mast hums, a low note that rises and falls with the wind. Gulls wheel round the top.' } },
+    { kind: 'say', id: 'weather', speaker: 'pylon', text: "The mast's humming! What's it saying? Hang on... wind from the west... rain by teatime. That's the weather! The mast's telling me the weather!" },
+    { kind: 'callback', id: 'ask', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'act', id: 'listen', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'leanIn' }], note: 'Bloombot: leans in, listening. Soft coo.' } },
+    { kind: 'say', id: 'map', speaker: 'pylon', manner: 'shouting down the empty street', text: 'Rain by teatime, everybody! ...And press {map} to look at your map, little one. The mast is showing you where every big landmark on the island is now.' },
+  ],
+};
+
+/** Script scene 10, "Friends with Pylon" (#981). */
+export const FRIENDS_PYLON: SceneDef = {
+  id: 'friends-pylon',
+  num: '10',
+  title: 'Friends with Pylon',
+  trigger: { on: 'keeper.friend', keeper: 'pylon' },
+  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post. Swallows on the wires.' },
+  steps: [
+    { kind: 'say', id: 'present', speaker: 'pylon', text: "Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on." },
+    { kind: 'callback', id: 'pat', from: { scene: 'meet-pylon', reply: 'why' } },
+    { kind: 'say', id: 'sign', speaker: 'pylon', text: "Here, it's the old sign from the tram stop. It's meant to say Mast Row, but... well, it says Mast Ro. The W fell off.", act: { gestures: [{ name: 'holdOut', item: 'ks-mast' }] } },
+    { kind: 'act', id: 'hug', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'holdOut' }, { name: 'hug', item: 'ks-mast' }], eyes: 'happy', note: 'Bloombot: holds out both arms, takes the tram sign, hugs it. Happy trill.' } },
+  ],
+};
+
+// ───────── Tally, Old Market (#981) ─────────
+
+/** Script scene 11, "Meeting Tally". */
+export const MEET_TALLY: SceneDef = {
+  id: 'meet-tally',
+  num: '11',
+  title: 'Meeting Tally',
+  trigger: { on: 'keeper.woke', keeper: 'tally' },
+  frame: {
+    actors: ['bloombot', 'tally'],
+    look: { spot: 'landmark' },
+    note: 'Tally behind a broken stall with a lantern. The shut Market Hall behind. A price board with the prices half rubbed off.',
+  },
+  steps: [
+    { kind: 'say', id: 'paying', speaker: 'tally', text: "Five {gift}, handed over just like that? And who's paying for them? ...Oh. I'm Tally, the Keeper of the Old Market. I keep the market's account books. Well, I kept them, back when there was a market." },
+    { kind: 'say', id: 'owes', speaker: 'tally', text: "The maker built you? He still owes me for nine jars of water, your maker. Well, I suppose you'll do instead." },
+    { kind: 'act', id: 'board', actor: 'bloombot', act: { gestures: [{ name: 'look', at: 'tally' }, { name: 'tilt' }], note: 'Bloombot: looks at the price board. Head tilt.' } },
+    { kind: 'say', id: 'prices', speaker: 'tally', text: "That's the old price board. Everything in this market had a price on it, even water, which was four coins a jar by the end. When the island ran dry we bought water from the mainland, until the mainland ran dry too." },
+    {
+      kind: 'say',
+      id: 'stalls',
+      speaker: 'tally',
+      text: "Now, the market stalls are falling apart, and I'd like them mended. It's not for selling. Sparrows used to nest under the stall roofs and I'd like them back... don't tell anyone. I need 10 Timber. Hold {interact} beside the driftwood piles on Saltwind Beach, south of the park, and they come apart into Timber. I'll write it in my book as something I owe you.",
+    },
+    {
+      kind: 'reply',
+      id: 'price',
+      choices: [
+        {
+          id: 'free',
+          label: 'No charge',
+          act: { chirp: 'hello', times: 2, gestures: [{ name: 'shake' }, { name: 'pushAway' }], note: 'Shakes head, two quick chirps, pushes the idea away with both hands.' },
+          answer: [{ kind: 'say', id: 'price-free', speaker: 'tally', text: "You'll do it for nothing? That's not... no. That's not how a market works. I'm writing it in my book anyway." }],
+          later: { scene: 'landmark-tally', speaker: 'tally', text: "That first job you did for me, mending the stalls, you wouldn't let me pay for. I wrote it in my new column. It was the very first entry." },
+        },
+        {
+          id: 'shake',
+          label: 'Shake on it',
+          act: { gestures: [{ name: 'offerHand', at: 'tally' }, { name: 'nod' }], note: 'Holds out a hand to shake. Nod.' },
+          answer: [{ kind: 'say', id: 'price-shake', speaker: 'tally', text: "A deal, then. Good. Though I can't for the life of me work out what you're getting out of it." }],
+          later: { scene: 'friends-tally', speaker: 'tally', text: 'I worked out what you got from our deal, by the way. Nothing at all! I\'ve checked my sums four times.' },
+        },
+      ],
+    },
+    { kind: 'say', id: 'lamps', speaker: 'tally', text: "Here, these are yours too: plans for street lamps, so the market isn't dark at night, and Solar Panels to power them. Don't ask me what they cost, I've stopped counting. Mostly.", act: { gestures: [{ name: 'holdOut' }] } },
+  ],
+};
+
+/** Script scene 12, "The market square comes back". */
+export const PATCH_TALLY: SceneDef = {
+  id: 'patch-tally',
+  num: '12',
+  title: 'The market square comes back',
+  trigger: { on: 'keeper.patch', keeper: 'tally' },
+  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies over it. Tally counting them with one finger.' },
+  steps: [
+    { kind: 'say', id: 'count', speaker: 'tally', text: 'Thirty-one butterflies. Thirty-two. Hold still, you... thirty-two butterflies.', act: { gestures: [{ name: 'point', at: { spot: 'patch' } }], note: 'Tally counting them with one finger.' } },
+    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: 'tally' }], eyes: 'happy', note: "Bloombot: happy trill. A butterfly lands on Tally's finger." } },
+    {
+      kind: 'say',
+      id: 'hall',
+      speaker: 'tally',
+      text: "Thirty-three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 13, "The Market Hall wakes". */
+export const LANDMARK_TALLY: SceneDef = {
+  id: 'landmark-tally',
+  num: '13',
+  title: 'The Market Hall wakes',
+  trigger: { on: 'landmark.woke', keeper: 'tally' },
+  frame: { actors: ['bloombot', 'tally'], look: { spot: 'landmark' }, note: "the hall's doors swinging open. Sparrows flying in under the roof. The fog lifting off the Old Market." },
+  steps: [
+    { kind: 'say', id: 'given', speaker: 'tally', text: 'Look at my account book. I\'ve started a new column for the things we give away, and I\'ve called it "Given". Eleven entries already, and it isn\'t even lunchtime.', act: { gestures: [{ name: 'holdOut' }] } },
+    { kind: 'callback', id: 'free', from: { scene: 'meet-tally', reply: 'price' } },
+    { kind: 'act', id: 'ledger', actor: 'bloombot', act: { gestures: [{ name: 'leanIn' }, { name: 'nod' }], note: "Bloombot: looks over Tally's shoulder at the ledger. Nod." } },
+    { kind: 'say', id: 'trade', speaker: 'tally', text: "And if you're ever short of something, come and see me. Bring me three of anything, and I'll swap them for one of whatever you need. I still like a trade." },
+  ],
+};
+
+/** Script scene 14, "Friends with Tally". */
+export const FRIENDS_TALLY: SceneDef = {
+  id: 'friends-tally',
+  num: '14',
+  title: 'Friends with Tally',
+  trigger: { on: 'keeper.friend', keeper: 'tally' },
+  frame: { actors: ['bloombot', 'tally'], note: 'Tally at the stall, ledger open.' },
+  steps: [
+    { kind: 'say', id: 'owe', speaker: 'tally', text: "A present? What do I owe you for it? ...Nothing, I suppose. Right. I'll get used to that." },
+    { kind: 'callback', id: 'shake', from: { scene: 'meet-tally', reply: 'price' } },
+    { kind: 'say', id: 'scales', speaker: 'tally', text: 'Take my market scales. They\'ve weighed everything three grams light since the day they came, and I never once told anyone.', act: { gestures: [{ name: 'holdOut', item: 'ks-market' }] } },
+    { kind: 'act', id: 'wobble', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'holdOut' }, { name: 'holdUp', item: 'ks-market' }, { name: 'tilt' }], eyes: 'happy', note: 'Bloombot: takes the scales, holds them level, wobbles. Happy trill.' } },
+  ],
+};
+
+/** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, ...MAIN_SCENES];

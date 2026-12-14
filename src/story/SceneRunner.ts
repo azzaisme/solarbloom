@@ -52,11 +52,17 @@ export interface SceneGateState {
   indoors: boolean;
   /** the scene's speakers are not all close to Bloombot (or not in the world) */
   far: boolean;
+  /**
+   * #981: what the scene talks about is still changing on screen: its Keeper's patch still turning green, its
+   * landmark's region still clearing. A scene holds the world, and those changes run on the world's clock, so they
+   * would stop half done under the first line ("the tram stop's all green again!" over dead ground).
+   */
+  restoring: boolean;
 }
 
 export type SceneBlocker = keyof SceneGateState;
 
-export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far'];
+export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far', 'restoring'];
 
 /** The first thing keeping a scene from starting now, or undefined when it may start. */
 export function sceneBlocker(s: Partial<SceneGateState>): SceneBlocker | undefined {
@@ -153,8 +159,11 @@ export type SceneView =
   | { kind: 'none' }
   /** the camera is moving in; nothing to read yet */
   | { kind: 'framing' }
-  /** `title`: the heading on the maker's page (his lines show as his page, never with a name) */
-  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; title?: string; page?: string; shown: number; done: boolean }
+  /**
+   * a line, or one page of a line too long for the box (`more`: another page of it follows). `title`: the heading on
+   * the maker's page (his lines show as his page, never with a name)
+   */
+  | { kind: 'line'; speaker: Speaker; text: string; manner?: string; title?: string; page?: string; shown: number; done: boolean; more?: boolean }
   /** Bloombot (or a Keeper) acting: no words */
   /** `place`: the beat's camera shows a place (a wide or lone shot): the box steps out of the way */
   | { kind: 'act'; actor: ActorId; place?: boolean }
@@ -169,6 +178,8 @@ export interface SceneRunnerHost {
   fill(text: string, vars: SceneVars): string;
   /** characters a second (0: a whole line at once) */
   textSpeed(): number;
+  /** #981: a line too long for the box, split into the pages it is read in (left out: every line is one page) */
+  pages?(text: string): string[];
   /** reduced motion: the camera cuts, no framing wait */
   reducedMotion(): boolean;
   /** the first thing keeping this scene from starting now (undefined: it may start) */
@@ -197,8 +208,11 @@ interface Playing {
   /** beats waiting before the next step (a reply's act and answer) */
   queue: Beat[];
   beat?: Beat;
-  /** the current line's filled-in text */
+  /** the current page of the current line's filled-in text */
   text: string;
+  /** the current line's pages (one, unless it is too long for the box), and which is showing */
+  pages: string[];
+  page: number;
   /** seconds into the current beat */
   t: number;
   /** how long the current act lasts */
@@ -229,6 +243,10 @@ export class SceneRunner {
   }
   get scene(): SceneDef | undefined {
     return this.now?.scene;
+  }
+  /** the words the scene playing now fills in (`{gift}`) */
+  get vars(): SceneVars | undefined {
+    return this.now?.vars;
   }
   def(id: string): SceneDef | undefined {
     return this.scenes.get(id);
@@ -318,7 +336,7 @@ export class SceneRunner {
 
   private start(scene: SceneDef, vars: SceneVars, replay: boolean) {
     const rm = this.host.reducedMotion();
-    this.now = { scene, vars, replay, next: 0, queue: [], text: '', t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
+    this.now = { scene, vars, replay, next: 0, queue: [], text: '', pages: [], page: 0, t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
     this.host.performer.begin?.(scene);
     this.host.onStart?.(scene);
     if (this.now && this.now.framing === 0) this.nextBeat();
@@ -338,7 +356,12 @@ export class SceneRunner {
     this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
     if (b.kind === 'act' && b.cue) this.host.onCue?.(b.cue, p.scene, p.replay);
     if (b.kind === 'say') {
-      p.text = this.host.fill(b.step.text, p.vars);
+      const full = this.host.fill(b.step.text, p.vars);
+      // #982: the maker's words are his whole page, never split (the page box holds them all)
+      const pages = b.step.speaker === 'maker' ? undefined : this.host.pages?.(full);
+      p.pages = pages?.length ? pages : [full];
+      p.page = 0;
+      p.text = p.pages[0];
       this.host.performer.said?.(b.step.speaker);
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
@@ -387,7 +410,7 @@ export class SceneRunner {
     if (b.kind === 'act') return b.shot && (b.shot.wide || b.shot.alone) ? { kind: 'act', actor: b.actor, place: true } : { kind: 'act', actor: b.actor };
     if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
     const shown = this.shownChars(p);
-    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, title: b.step.title, page: b.step.page, shown, done: shown >= p.text.length };
+    return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, title: b.step.title, page: b.step.page, shown, done: shown >= p.text.length, more: p.page < p.pages.length - 1 };
   }
 
   private shownChars(p: Playing): number {
@@ -397,8 +420,8 @@ export class SceneRunner {
   }
 
   /**
-   * The player moves on (Interact, Pulse, a click, A): a line still appearing shows whole; a shown line, an act or
-   * the camera moving in goes on to the next; at a reply it picks the one in focus. True when it was used.
+   * The player moves on (Interact, Pulse, a click, A): a line (or page) still appearing shows whole; a shown page
+   * goes on to the line's next page; a shown line, an act or the camera moving in goes on to the next; at a reply it picks the one in focus. True when it was used.
    */
   advance(): boolean {
     const p = this.now;
@@ -413,6 +436,13 @@ export class SceneRunner {
     if (b?.kind === 'reply') return this.replyGuarded(p) || this.choose(p.focus);
     if (b?.kind === 'say' && this.shownChars(p) < p.text.length) {
       p.revealed = true;
+      return true;
+    }
+    if (b?.kind === 'say' && p.page < p.pages.length - 1) {
+      // the next page of a long line, typed out like a line of its own
+      p.text = p.pages[++p.page];
+      p.t = 0;
+      p.revealed = false;
       return true;
     }
     this.nextBeat();
