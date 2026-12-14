@@ -141,15 +141,20 @@ export default {
       // watched again: the window beat
       const ok = await t.run(() => window.solarbloom.story.runner.replay('great-bloom', {}, { anywhere: true }));
       t.expect(ok, 'it plays again');
-      for (let i = 0; i < 80; i++) {
+      let reached = null;
+      for (let i = 0; i < 300; i++) {
         const st = await t.run(() => {
           const r = window.solarbloom.story.runner;
           return { id: r.scene?.steps[(r.now?.next ?? 1) - 1]?.id ?? null, kind: r.view.kind };
         });
-        if (!st.id || st.id === 'window') break;
+        if (!st.id || st.id === 'window') {
+          reached = st.id;
+          break;
+        }
         if (st.kind === 'line') await t.page.keyboard.press('Enter');
         await t.settle(400);
       }
+      t.expect(reached === 'window', `the replay reaches the window beat (${reached})`);
       await t.page.waitForFunction(() => Math.hypot(window.solarbloom.camera.target.x - 141, window.solarbloom.camera.target.z - 4) < 4, null, { timeout: 12_000 }).catch(() => {});
       await t.settle(1500);
       const cam = await camera(t);
