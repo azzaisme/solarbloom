@@ -1,6 +1,7 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
+import { POND_STEPS, pondAt, pondClearance, pondDistance, pondStrip, type Pond } from './PondBanks';
 import { courtyard, derelictCourt } from './Courtyards';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
@@ -2080,8 +2081,10 @@ export class ChunkRenderer {
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
       // E28.W02: natural ground slopes down into the water, its waterline wandering, dressed with stones and plants
       this.shore(b, fb, t, th, !!v.far);
+      const pond = this.gardenPond(t);
+      if (pond) this.gardenBank(b, fb, t, th, pond, !!v.far, gtex);
       if (!v.far && this.isWater(t)) {
-        this.poolBanks(b, fb, t, th, gtex);
+        if (!pond) this.poolBanks(b, fb, t, th, gtex);
         // a dead pond's bed: dried, cracked silt painted across the whole pond (no tile grid)
         if (this.siltBed(t)) {
           const k = Math.round(255 * (1 - 0.3 * b.grey));
@@ -2094,8 +2097,8 @@ export class ChunkRenderer {
       const ws = fog === 'hidden' ? undefined : this.waterState(t);
       // the same grid near and far: a coarser far chunk would meet its near neighbour in T-junctions, its colours and
       // swell interpolated differently along the shared edge (a seam at every chunk border)
-      if (ws) this.waterSurface(pool, t, th, ws, WATER.grid);
-      if (ws && !v.far) this.waterLife(t, h, th, ws);
+      if (ws) this.waterSurface(pool, t, th, ws, pond && !v.far ? 10 : WATER.grid, pond);
+      if (ws && !v.far) this.waterLife(t, h, th, ws, pond);
       // painted ground over each dead Old City tile's slab (sand on the beach, dry earth elsewhere)
       // (not the jetty: its tiles are paving underneath, but its wooden deck is the model's)
       // (#916: not under laid ground, which draws its own base and surface)
@@ -3322,6 +3325,69 @@ export class ChunkRenderer {
   /** Fog of the area being built (bank colours are greyed like the tile they copy). */
   private fog = 'cleared';
 
+  /** Edited or interrupted pools retain the per-tile banks, as do canals. */
+  private gardenPond(t: TileData) {
+    if (t.level === undefined || t.feature !== 'water' || t.blocked) return;
+    const p = pondAt(t.x, t.z);
+    if (!p) return;
+    for (let x = p.x; x < p.x + p.w; x++) for (let z = p.z; z < p.z + p.d; z++) {
+      const n = this.sim.grid.peek(t.roofId, x, z);
+      if (!this.isWater(n) || n.level !== t.level) return;
+    }
+    return p;
+  }
+
+  private gardenBank(b: MeshBuilder, fb: FoliageBuilder, t: TileData, h: number, p: Pond, far: boolean, gtex: GroundTexGeo[]) {
+    const geo: BankGeo = { pos: [], nrm: [], col: [], idx: [] };
+    const top = h + 0.08, water = top - WATER.drop + 0.003;
+    const alive = this.poolAlive(t);
+    const L = LOOK.shore;
+    const colours = {
+      top: lin(alive ? grassTone(2, t.x, t.z) : PAINTED_DEAD['dead-earth'][0]),
+      bank: lin(L.earth), wet: lin(alive ? L.wet : PALETTE.soilDark), under: lin(L.bed),
+    };
+    for (const [dx, dz] of EDGE_DIRS) {
+      if (pondAt(t.x + dx, t.z + dz) === p) continue;
+      const first = geo.idx.length;
+      const land = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+      const lawn = land && land.ground === 'restored' && (land.feature ?? 'lawn') === 'lawn';
+      const edge = lawn ? (x: number, z: number) => turfAt(this.ctx, land, x, z) : undefined;
+      const { outer, lip } = pondStrip(geo, p, t.x, t.z, dx, dz, top, water, colours, far ? 5 : POND_STEPS, edge);
+      // Continue dry earth over the shelf so the old square boundary disappears.
+      if (!far && land && this.paintedTop(land) === 'dead-earth') {
+        const k = Math.round(255 * (1 - 0.3 * this.greyOf(land)));
+        const shade = Math.round(k * 0.78);
+        addGroundStrip(gtex[GROUND_TEXTURES.indexOf('dead-earth')], 'dead-earth', outer, lip, top + 0.006, [k, k, k], [shade, shade, shade]);
+      }
+      if (far || this.fog === 'hidden') continue;
+      for (let i = 0; i < 5; i++) {
+        const seed = (dx + 2 * dz) * 73 + i;
+        const k = dhash(t.x, t.z, 519 + seed);
+        const along = (i + 0.2 + 0.6 * k) / 5 - 0.5;
+        const ax = t.x + 0.5 + dx * 0.5 - dz * along, az = t.z + 0.5 + dz * 0.5 + dx * along;
+        const vx = p.x + p.w / 2 - ax, vz = p.z + p.d / 2 - az;
+        const inset = -pondDistance(p, ax, az) * (i % 2 ? 0.35 : 0.88) / Math.hypot(vx, vz);
+        const x = ax + vx * inset, z = az + vz * inset;
+        const y = bankHeight(geo, [first, geo.idx.length], x, z);
+        if (y === undefined) continue;
+        // Break up the join to the lawn with bunches that straddle the lip.
+        if (alive && (lawn || k < 0.5)) {
+          const bx = ax + vx * inset * 0.14, bz = az + vz * inset * 0.14;
+          fb.add(grassGeo(2, t.variant + i, 1), bx, top - 0.005, bz, 6.28 * k, 1.4);
+          if (k < 0.38) fb.add(flowerGeo(i % 2 ? 'cosmos' : 'daisy', i, true, t.variant, 1), bx, top, bz, 5 * k, 1.1);
+        }
+        if (!(i % 2) && k < 0.58) {
+          const size = 0.08 + 0.24 * k;
+          b.add('sphere', i ? PALETTE.stone.pebble : PALETTE.stone.grey, [x, y, z], [size, size * 0.72, size * 0.89]);
+          this.rocks.push({ x, z, r: size / 2 });
+        } else if (alive && i === 2) fb.add(reedGeo(t.variant, 1), x, y, z, k * 6.28, 0.85 + k * 0.35);
+        else if (alive && i % 2 && k < 0.65) fb.add(gardenSprayGeo(t.variant + i), x, y, z, k * 6.28, 0.78);
+        else fb.add(grassGeo(alive ? 2 : 0, t.variant + i, 1), x, y, z, k * 6.28, 1.3);
+      }
+    }
+    b.patch(geo);
+  }
+
   /** A pool whose banks grow reeds and moss: restored, or a natural pond once its region is awake (cleared). */
   private poolAlive(t: TileData): boolean {
     return t.ground === 'restored' || (pondCell(t.x, t.z) && this.fog === 'cleared');
@@ -3614,7 +3680,7 @@ export class ChunkRenderer {
    * on restored clear water (`lifeForTile`), and an outlet where a restored channel of fresh water ends against
    * higher ground. Rocks for the rings go in `rocks`.
    */
-  private waterLife(t: TileData, h: number, th: number, ws: WaterState) {
+  private waterLife(t: TileData, h: number, th: number, ws: WaterState, pond?: Pond) {
     if (t.feature !== 'water' || t.occupantId) return;
     if (ws.to < WATER_CLARITY.clear - 1e-6) return;
     // living water: restored itself, a pond that has woken, or clear water beside a restored shore (a canal's or the
@@ -3627,8 +3693,8 @@ export class ChunkRenderer {
     const y = th + 0.08 - WATER.drop + 0.003;
     const sea = t.level !== undefined && (seaCell(t.x, t.z) || surfCell(t.x, t.z));
     const reach = waterReach();
-    const land = this.landAround(t, reach);
-    const dist = (px: number, pz: number) => Math.min(waterDistance(px, pz, land), reach);
+    const land = pond ? [] : this.landAround(t, reach);
+    const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);
     const covered = this.sim.water.covered(t);
     this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
     // an outlet: this channel ends against higher ground (the water carries on away from the wall)
@@ -3850,7 +3916,7 @@ export class ChunkRenderer {
     const g = this.sim.grid;
     return EDGE_DIRS.map(([dx, dz]) => {
       const n = g.peek(t.roofId, t.x + dx, t.z + dz);
-      return !!n && n.level === t.level && this.bankless(n);
+      return !!n && n.level === t.level && this.bankless(n) && !this.gardenPond(n);
     }) as [boolean, boolean, boolean, boolean];
   }
 
@@ -4019,14 +4085,14 @@ export class ChunkRenderer {
    * (encodeWater). The shader turns those into colour by depth, the sand bed in the shallows, foam on the shore and
    * waves that follow it. Replaces the old pool surface (which only covered restored pools).
    */
-  private waterSurface(out: PoolGeo, t: TileData, h: number, st: WaterState, N: number) {
+  private waterSurface(out: PoolGeo, t: TileData, h: number, st: WaterState, N: number, pond?: Pond) {
     const y = h + 0.08 - WATER.drop + 0.003;
     // the open sea's height: the plane the High-tier reflection mirrors in
     if (t.blocked && t.feature === 'water') this.seaY = y;
     const reach = waterReach();
-    const land = this.landAround(t, reach);
+    const land = pond ? [] : this.landAround(t, reach);
     const plain = bare(land);
-    const radius = this.isWater(t) ? this.poolCorners(t) : [0, 0, 0, 0];
+    const radius = this.isWater(t) && !pond ? this.poolCorners(t) : [0, 0, 0, 0];
     const base = out.pos.length / 3;
     // clarity (now and before a restore, and the restore's window) at the four corners, blended across the tile
     const k00 = this.cornerState(t, 0, 0, st);
@@ -4041,9 +4107,9 @@ export class ChunkRenderer {
         const pz = t.z + j / N;
         const u = i / N;
         const w = j / N;
-        let d = waterDistance(px, pz, land);
+        let d = pond ? pondClearance(pond, px, pz) : waterDistance(px, pz, land);
         // E28.W02: how far the banks pulled the water's edge out here
-        let d0 = waterDistance(px, pz, plain);
+        let d0 = pond ? d : waterDistance(px, pz, plain);
         // a pool's own rounded inside corners: the bank curves round them (as poolBanks builds it)
         for (let c = 0; c < 4; c++) {
           const R = radius[c];
