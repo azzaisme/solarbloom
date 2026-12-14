@@ -5,14 +5,15 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { hedgeReady } from './helpers';
 import { createInitialState, GROUND } from '../src/core/GameState';
-import { KEEPERS, REGIONS } from '../src/data/oldcity';
-import { KEEPER_HELP } from '../src/data/keepers';
+import { KEEPERS, KEEPSAKES, REGIONS } from '../src/data/oldcity';
+import { MATERIALS } from '../src/data/salvage';
+import { KEEPER_HELP, KEEPER_STORIES } from '../src/data/keepers';
 import { regionOfCell } from '../src/core/OldCityLayout';
 import { SCENES } from '../src/data/scenes';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
-import { stillChanging } from '../src/app/StoryScenes';
+import { sceneTexts, stillChanging } from '../src/app/StoryScenes';
 import { MemorySceneMemory, QuietPerformer, SCENE_NEAR_TILES, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import type { ReplyStep, SayStep, SceneDef, SceneTrigger } from '../src/story/SceneTypes';
 
@@ -31,6 +32,8 @@ interface ScriptScene {
   replies: ScriptReply[];
   /** "(Reply line here if the player chose …)": how many, and after which spoken line */
   callbacks: number[];
+  /** lines after "*When the … is handed in:*": not the scene's, a request's bubble later on */
+  handedIn: { speaker: string; text: string }[];
 }
 
 const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
@@ -38,10 +41,12 @@ const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url),
 function scriptScenes(): Map<string, ScriptScene> {
   const out = new Map<string, ScriptScene>();
   let cur: ScriptScene | undefined;
+  let handedIn = false;
   for (const raw of SCRIPT.split(/\r?\n/)) {
     const head = /^###? (\d+a?)\. (.+)$/.exec(raw);
     if (head) {
-      cur = { num: head[1], title: head[2], lines: [], replies: [], callbacks: [] };
+      cur = { num: head[1], title: head[2], lines: [], replies: [], callbacks: [], handedIn: [] };
+      handedIn = false;
       out.set(cur.num, cur);
       continue;
     }
@@ -52,8 +57,13 @@ function scriptScenes(): Map<string, ScriptScene> {
     if (!cur) continue;
     // **PYLON:** text   or   **PYLON** *(shouting down the empty street)***:** text
     const say = /^\*\*([A-Z ]+)(?::\*\*|\*\* \*\((.+?)\)\*\*\*:\*\*) (.+)$/.exec(raw);
+    if (/^\*When the .+ is handed in:\*$/.test(raw)) {
+      handedIn = true;
+      continue;
+    }
     if (say) {
-      cur.lines.push({ speaker: say[1], manner: say[2], text: say[3] });
+      if (handedIn) cur.handedIn.push({ speaker: say[1], text: say[3] });
+      else cur.lines.push({ speaker: say[1], manner: say[2], text: say[3] });
       continue;
     }
     if (/^\*\(Reply line here if the player chose/.test(raw)) {
@@ -145,6 +155,17 @@ describe('#981 the Keeper scenes are the approved script, word for word', () => 
     });
   }
 
+  it('a line the script gives for a request handed in is that Keeper\'s bubble then, word for word', () => {
+    for (const st of STORY_SCENES.filter((x) => x.keeper)) {
+      const sc = BY_NUM.get(String(st.n))!;
+      if (!sc.handedIn.length || !WITH_SCENES.includes(st.keeper!)) continue;
+      const k = KEEPERS.find((x) => x.id === st.keeper)!;
+      expect(sc.handedIn.every((l) => l.speaker === k.name.toUpperCase())).toBe(true);
+      // the bubble may break it into lines at sentence ends, never change a word
+      expect(k.say.request2.join(' ')).toBe(sc.handedIn.map((l) => l.text).join(' '));
+    }
+  });
+
   it("every reply's later line lands in a scene that plays it", () => {
     for (const s of keeperScenes)
       for (const st of s.steps) {
@@ -210,61 +231,94 @@ function mastRow() {
   return { sim, ...t };
 }
 
-describe('#981 Mast Row: Pylon\'s four scenes play at their moments, and a reply is remembered', () => {
-  for (const [pick, choice, where] of [
-    [0, 'ask', 'landmark-pylon'],
-    [1, 'pat', 'friends-pylon'],
-    [2, 'listen', 'patch-pylon'],
-  ] as const) {
-    it(`picking "${choice}": the meeting, the tram stop, the mast and friends, each once, with the later line in ${where}`, () => {
-      const { sim, runner, memory } = mastRow();
-      // wake
-      sim.keepers.pulse('pylon');
-      sim.inventory.add('scrap', 7);
-      expect(sim.keepers.interact('pylon')).toBe('woke');
-      expect(memory.pending().map((p) => p.id)).toEqual(['meet-pylon']);
-      playOut(runner, pick);
-      expect(memory.reply('meet-pylon', 'why')).toBe(choice);
-      const later = SCENES.find((s) => s.id === 'meet-pylon')!.steps.find((s): s is ReplyStep => s.kind === 'reply')!.choices[pick].later!;
-      // request 1, then the tram stop turns green: the patch scene
-      sim.inventory.add('seeds', 8);
-      expect(sim.keepers.interact('pylon')).toBe('done');
-      expect(memory.pending()).toEqual([]);
-      for (const t of sim.keepers.patchTiles('pylon')) {
-        t.ground = 'restored';
-        sim.keepers.onRestored(t.x, t.z);
-      }
-      expect(sim.keepers.step('pylon')).toBe('landmark');
-      expect(memory.pending().map((p) => p.id)).toEqual(['patch-pylon']);
-      const patch = playOut(runner);
-      expect(patch[0]).toMatch(/^Look, the tram stop's all green again!/);
-      expect(patch.includes(later.text)).toBe(where === 'patch-pylon');
-      // the mast wakes
-      sim.landmarks.reward(sim.keepers.def('pylon').reward);
-      sim.keepers.settle('pylon');
-      expect(memory.pending().map((p) => p.id)).toEqual(['landmark-pylon']);
-      const mast = playOut(runner);
-      expect(mast[0]).toMatch(/^The mast's humming!/);
-      expect(mast.includes(later.text)).toBe(where === 'landmark-pylon');
-      // three gifts it likes: friends
-      for (let day = 0; day < 3; day++) {
-        sim.inventory.add('copper', 1);
-        sim.state.time += 1e6;
-        sim.keepers.interact('pylon');
-        if (day < 2) expect(memory.pending()).toEqual([]);
-      }
-      expect(sim.keepers.isFriend('pylon')).toBe(true);
-      expect(memory.pending().map((p) => p.id)).toEqual(['friends-pylon']);
-      const friends = playOut(runner);
-      expect(friends[0]).toMatch(/^Is that present for me\? For me!/);
-      expect(friends.includes(later.text)).toBe(where === 'friends-pylon');
-      expect(sim.state.salvage!.items).toContain('ks-mast');
-      // and none of them plays twice
-      for (const id of ['meet-pylon', 'patch-pylon', 'landmark-pylon', 'friends-pylon']) expect(memory.hasPlayed(id)).toBe(true);
-      sim.keepers.settle('pylon');
-      expect(memory.pending()).toEqual([]);
-    });
+/** A sim with a Keeper's region open and Bloombot beside the Keeper, wired as StoryScenes wires the game. */
+function regionOf(keeper: string) {
+  const r = mastRow();
+  const { sim } = r;
+  const d = sim.keepers.def(keeper);
+  const gate = `g-${d.region}`;
+  try {
+    sim.gates.open(gate, true);
+  } catch {
+    // a region open from the start (no gate)
   }
+  if (sim.areas.fog(d.region) === 'hidden') sim.areas.reveal(d.region);
+  sim.bot = { roofId: GROUND, x: d.x + 0.5, z: d.z + 1.5 };
+  return r;
+}
+
+const firstLine = (id: string) => said(SCENES.find((s) => s.id === id)!)[0].text;
+
+describe('#981 each Keeper\'s four scenes play at their moments, and a reply is remembered', () => {
+  for (const keeper of WITH_SCENES) {
+    const choices = MEET_REPLIES[keeper].choices;
+    for (const [pick, choice] of choices.entries()) {
+      it(`${keeper}, picking "${choice}": the meeting, the patch, the landmark and friends, each once, with the later line where the script puts it`, () => {
+        const { sim, runner, memory } = regionOf(keeper);
+        const k = sim.keepers;
+        const d = k.def(keeper);
+        expect(k.visible(keeper)).toBe(true);
+        // wake
+        k.pulse(keeper);
+        sim.inventory.add('scrap', 7);
+        expect(k.interact(keeper)).toBe('woke');
+        expect(memory.pending().map((p) => p.id)).toEqual([`meet-${keeper}`]);
+        playOut(runner, pick);
+        expect(memory.reply(`meet-${keeper}`, MEET_REPLIES[keeper].step)).toBe(choice);
+        const later = SCENES.find((s) => s.id === `meet-${keeper}`)!.steps.find((s): s is ReplyStep => s.kind === 'reply')!.choices[pick].later!;
+        // request 1 (no scene), then the patch turns green: the patch scene
+        for (const [m, n] of Object.entries(d.request1)) sim.inventory.add(m as never, n as number);
+        expect(k.interact(keeper)).toBe('done');
+        expect(memory.pending()).toEqual([]);
+        for (const t of k.patchTiles(keeper)) {
+          t.ground = 'restored';
+          k.onRestored(t.x, t.z);
+        }
+        expect(k.step(keeper)).toBe('landmark');
+        expect(memory.pending().map((p) => p.id)).toEqual([`patch-${keeper}`]);
+        const lines: Record<string, string[]> = {};
+        lines.patch = playOut(runner);
+        expect(lines.patch[0]).toBe(firstLine(`patch-${keeper}`));
+        // the landmark wakes
+        sim.landmarks.reward(d.reward);
+        k.settle(keeper);
+        expect(memory.pending().map((p) => p.id)).toEqual([`landmark-${keeper}`]);
+        lines.landmark = playOut(runner);
+        expect(lines.landmark[0]).toBe(firstLine(`landmark-${keeper}`));
+        // three gifts it likes: friends
+        const gift = KEEPER_STORIES[keeper].likes.find((m) => m in MATERIALS)!;
+        for (let day = 0; day < 3; day++) {
+          sim.inventory.add(gift as never, 1);
+          sim.state.time += 1e6;
+          expect(k.interact(keeper)).toBe('gave');
+          if (day < 2) expect(memory.pending()).toEqual([]);
+        }
+        expect(k.isFriend(keeper)).toBe(true);
+        expect(memory.pending().map((p) => p.id)).toEqual([`friends-${keeper}`]);
+        lines.friends = playOut(runner);
+        expect(lines.friends[0]).toBe(firstLine(`friends-${keeper}`));
+        const ks = KEEPSAKES.find((x) => x.region === d.region)!.id;
+        expect(sim.state.salvage!.items).toContain(ks);
+        // the later line plays in its scene and nowhere else
+        for (const kind of ['patch', 'landmark', 'friends']) expect(lines[kind].includes(later.text), `${kind}`).toBe(later.scene === `${kind}-${keeper}`);
+        // and none of them plays twice
+        for (const kind of KEEPER_SCENE_KINDS) expect(memory.hasPlayed(`${kind}-${keeper}`)).toBe(true);
+        k.settle(keeper);
+        expect(memory.pending()).toEqual([]);
+      });
+    }
+  }
+
+  it("each Keeper with scenes says the script's sleepy stirred line, with the how-to sentence after it", () => {
+    const stirred = SCRIPT.split(/\r?\n/).flatMap((l) => /^\*\*Stirred\*\*.*?\*\*([A-Z]+)\*\* \*\(sleepy\)\*\*\*:\*\* (.+)$/.exec(l) ?? []).filter((_, i) => i % 3 !== 0);
+    for (const keeper of WITH_SCENES) {
+      const d = KEEPERS.find((x) => x.id === keeper)!;
+      const i = stirred.indexOf(d.name.toUpperCase());
+      expect(i, keeper).toBeGreaterThanOrEqual(0);
+      expect(d.say.stirred[0]).toBe(stirred[i + 1]);
+      expect(d.say.stirred[1]).toMatch(/press \{interact\}/);
+    }
+  });
 });
 
 describe('#981 a Keeper hurries over for its patch and landmark scenes', () => {
@@ -347,5 +401,18 @@ describe('#981 a patch scene waits until the patch is green on screen', () => {
     waving = false;
     expect(stillChanging(sim, landmark, (r) => r === 'mastRow' && waving)).toBe(false);
     for (const id of ['meet-pylon', 'friends-pylon']) expect(stillChanging(sim, SCENES.find((s) => s.id === id)!, () => true)).toBe(false);
+  });
+});
+
+describe('#981 the shot leaves room for the scene\'s longest line', () => {
+  it("sceneTexts: a scene's lines, its reply answers and the later lines that can come back in it", () => {
+    const meet = SCENES.find((s) => s.id === 'meet-tally')!;
+    const texts = sceneTexts(meet);
+    expect(texts).toContain(said(meet)[0].text);
+    expect(texts.some((t) => t.startsWith("You'll do it for nothing?"))).toBe(true);
+    const hall = sceneTexts(SCENES.find((s) => s.id === 'landmark-tally')!);
+    expect(hall.some((t) => t.startsWith('That first job you did for me'))).toBe(true);
+    // never another scene's later line
+    expect(hall.some((t) => t.startsWith('I worked out what you got'))).toBe(false);
   });
 });

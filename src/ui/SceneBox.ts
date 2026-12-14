@@ -107,7 +107,7 @@ export class SceneBox {
    * over the box at its tallest (a two-line line with its name, or the scene's replies). Measured with the box laid
    * out each way for a moment, so it follows the UI scale and the screen's shape.
    */
-  band(replies: string[][] = []): { top: number; bottom: number } {
+  band(replies: string[][] = [], texts: string[] = []): { top: number; bottom: number } {
     // (screen pixels: the canvas fills the window)
     const H = window.innerHeight || 1;
     const keep = { cls: this.box.className, name: this.nameEl.innerHTML, text: this.textEl.innerHTML, replies: this.repliesEl.innerHTML, hidden: this.repliesEl.hidden };
@@ -116,6 +116,12 @@ export class SceneBox {
     this.textEl.textContent = 'M';
     this.repliesEl.hidden = true;
     let top = this.box.getBoundingClientRect().top;
+    // #981: the scene's longest lines make the box taller (a Keeper who talks at length): the shot leaves room for them
+    for (const t of texts) {
+      this.textEl.textContent = t;
+      top = Math.min(top, this.box.getBoundingClientRect().top);
+    }
+    this.textEl.textContent = 'M';
     this.box.classList.add('asking');
     this.repliesEl.hidden = false;
     for (const set of replies) {

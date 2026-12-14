@@ -69,6 +69,20 @@ export function stillChanging(sim: Sim, s: SceneDef, clearing?: (region: string)
   return false;
 }
 
+/** #981: every line a scene can show: its lines, each reply's answers and the later lines that may come back in it. */
+export function sceneTexts(s: SceneDef, all: readonly SceneDef[] = SCENES): string[] {
+  const out: string[] = [];
+  for (const st of s.steps) {
+    if (st.kind === 'say') out.push(st.text);
+    if (st.kind === 'reply') for (const c of st.choices) out.push(...c.answer.map((a) => a.text));
+    if (st.kind === 'callback')
+      for (const o of all)
+        if (o.id === st.from.scene)
+          for (const r of o.steps) if (r.kind === 'reply' && r.id === st.from.reply) for (const c of r.choices) if (c.later?.scene === s.id) out.push(c.later.text);
+  }
+  return out;
+}
+
 export class StoryScenes {
   readonly runner: SceneRunner;
   readonly box: SceneBox;
@@ -313,7 +327,11 @@ export class StoryScenes {
         heading: cam.heading,
         aspect: h.aspect(),
         heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
-        band: this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : []))),
+        band: this.box.band(
+          s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])),
+          // every line the scene can show, as the player will read it
+          sceneTexts(s).map((t) => h.hud.keys(t.replace(/\{gift\}/g, this.runner.vars?.gift ?? 'pieces of Scrap'))),
+        ),
         minZoom: cam.minZoom,
         maxZoom: cam.maxZoom,
         solid,

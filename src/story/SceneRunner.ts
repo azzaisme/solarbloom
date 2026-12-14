@@ -226,6 +226,10 @@ export class SceneRunner {
   get scene(): SceneDef | undefined {
     return this.now?.scene;
   }
+  /** the words the scene playing now fills in (`{gift}`) */
+  get vars(): SceneVars | undefined {
+    return this.now?.vars;
+  }
   def(id: string): SceneDef | undefined {
     return this.scenes.get(id);
   }

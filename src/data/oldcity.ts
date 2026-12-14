@@ -1034,12 +1034,15 @@ export const KEEPERS: KeeperDef[] = [
     request1: { timber: 10 }, landmark: { glass: 20, timber: 10 }, reward: 'trade', rewardText: 'Tally trades any 3 of one material for 1 of another',
     say: {
       asleep: ['Asleep behind a broken stall. Stand close and press {pulse} to stir them.'],
-      stirred: ['A customer? Let\'s talk business.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 11); the how-to sentence after it stays
+      stirred: ["…stock's low… the market's low on everything… five of the same thing from your backpack, that's my price… five Scrap, say, or five Seeds… any one kind…", 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Tally, keeper of the Old Market. Everything here had a price.'],
       request1: ["The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."],
-      request2: ['Pulse the market square green again, so the stalls have somewhere nice to stand.'],
+      // #981: the script's line when the Timber is handed in (scene 11), in two bubbles' worth of lines
+      request2: ["Thank you. Now, could you bring the market square back to life? Pulse the bare grey ground until it's green.", "I'd like to count bees there. I counted customers for forty years, so bees should be easy."],
       landmark: ['The Market Hall can open its doors.', 'Bring 20 Glass and 10 Timber to the hall to wake it.'],
-      settled: ["Bring me 3 of anything, and I'll give you 1 of what you need."],
+      // #981: the trade, as the script's Market Hall scene says it (scene 13)
+      settled: ["And if you're ever short of something, come and see me.", "Bring me three of anything, and I'll swap them for one of whatever you need. I still like a trade."],
     },
   },
   {
