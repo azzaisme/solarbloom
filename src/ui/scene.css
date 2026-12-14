@@ -64,6 +64,15 @@
 #scene:has(.sc-box.page) .sc-bar { background: rgba(20, 18, 14, .55); }
 #scene:has(.sc-box.page)::before { content: ''; position: absolute; inset: 0; background: rgba(28, 24, 18, .32); backdrop-filter: blur(2px); pointer-events: none; }
 
+/* the same page open in the journal (read from its post): the page there is the line, so the box keeps only its keys,
+   low and out of the way, and the world isn't dimmed over the journal */
+#scene .sc-box.page.over-page {
+  top: auto; bottom: 24px; transform: translateX(-50%); width: auto; padding: 8px 12px; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+}
+#scene .sc-box.over-page .sc-name, #scene .sc-box.over-page .sc-text, #scene .sc-box.over-page .sc-pic { display: none; }
+#scene .sc-box.over-page .sc-foot { gap: 16px; }
+#scene:has(.sc-box.over-page)::before { content: none; }
+
 /* reduced motion: no sliding or fading, everything cuts */
 #scene.calm .sc-bar, #scene.calm .sc-box, #hud.scene-calm > * { transition: none !important; }
 

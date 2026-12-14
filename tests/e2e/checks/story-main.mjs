@@ -7,7 +7,7 @@
 //
 // Scenes are judged headless: the hidden browser pane runs at about 1 fps.
 
-import { clean, playing, readThrough, seeToast, toasts, view, watchAgain } from '../lib/storyMain.mjs';
+import { catchInAir, clean, playing, readThrough, seeToast, shotInAir, toasts, view, watchAgain } from '../lib/storyMain.mjs';
 
 export default {
   topic: 'story-main',
@@ -97,6 +97,14 @@ export default {
       const again = await t.run(() => ({ scene: window.solarbloom.story.playing, detail: document.querySelector('#bpDetail')?.textContent ?? '', pic: document.querySelector('#bpDetail .bp-pic')?.naturalWidth ?? 0 }));
       t.expect(!again.scene && /A drawing of you/.test(again.detail), `read again, the Journal opens at the page (${again.detail.slice(0, 60)})`);
       t.expect(again.pic > 100, `the journal's page shows his drawing too (${again.pic})`);
+      // the page is the line: no scene box over it typing the same words (at most its keys, low down)
+      const twice = await t.run(() => {
+        const sc = document.querySelector('#scene');
+        const shown = !!sc && getComputedStyle(sc).display !== 'none';
+        const text = document.querySelector('#scene .sc-text');
+        return { shown, text: shown && !!text && getComputedStyle(text).display !== 'none' && /last robot/.test(text.textContent ?? '') };
+      });
+      t.expect(!twice.text, `his words show once, on the journal's page (${JSON.stringify(twice)})`);
       await t.shot('story-main-6-journal-page-with-the-drawing');
       await clean(t);
     },
@@ -192,6 +200,8 @@ export default {
       await t.settle(800);
       // the setup's own news (the market and the mast waking) is not this check's
       await clean(t);
+      // the float (arc 0.55 m), caught near its top for the shot
+      await catchInAir(t, 'pump-turns', 0.4, 'float');
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
       await t.settle(300);
       if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 2) await t.page.keyboard.press('KeyE');
@@ -215,19 +225,9 @@ export default {
       const k = await t.run(() => window.solarbloom.sim.keepers.pose('tally'));
       t.expect(Math.abs(k.x - 10.5) < 0.2 && Math.abs(k.z - 8.5) < 0.2, `Tally stands beside the fountain on the market side (${k.x.toFixed(2)}, ${k.z.toFixed(2)})`);
       // the float: Bloombot's feet lift off
-      const lift = await t.run(async () => {
-        const g = window.solarbloom;
-        const y0 = g.bot.world()[1];
-        let top = y0;
-        for (let i = 0; i < 30; i++) {
-          await new Promise((r) => setTimeout(r, 60));
-          top = Math.max(top, g.bot.world()[1]);
-        }
-        return { y0, top, riding: g.bot.riding };
-      });
+      const lift = await shotInAir(t, 'story-main-11-bloombot-floats');
       t.log(`the float: ${JSON.stringify(lift)}`);
-      t.expect(v.kind === 'act' && lift.top - lift.y0 > 0.15, `Bloombot floats up off the ground (${JSON.stringify(lift)})`);
-      await t.shot('story-main-11-bloombot-floats');
+      t.expect(v.kind === 'act' && lift.lift > 0.15, `Bloombot floats up off the ground (${JSON.stringify(lift)})`);
       const said = await readThrough(t, { shots: { 1: 'story-main-12-tally-on-the-float' } });
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said[0] === "tally: Your feet are off the ground. That's new." && /^tally: Past the canal, the water channel south-east of the park/.test(said[1] ?? ''), `Tally's two lines, and only Tally's (${said.join(' | ')})`);

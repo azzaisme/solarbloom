@@ -89,6 +89,7 @@ export class StoryScenes {
     this.box = new SceneBox(host.hud.root, {
       name: (sp) => this.name(sp),
       picture: (page) => (PAGES[page]?.picture ? pagePicture(PAGES[page].picture!) : undefined),
+      pageOpen: (page) => host.hud.backpack.pageShown === page,
       glyph: (a) => host.glyph(a),
       advance: () => this.runner.advance(),
       choose: (i) => this.runner.choose(i),

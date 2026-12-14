@@ -13,6 +13,8 @@ import { iconize } from './Icons';
 export interface SceneBoxHost {
   /** #982: the picture on a journal page (his drawing), as an image URL, if it has one */
   picture?(page: string): string | undefined;
+  /** #982: is this journal page open on screen now? Then the page itself is the line: the box shows only its keys */
+  pageOpen?(page: string): boolean;
   /** the speaker's name as the player knows it */
   name(speaker: Speaker): string;
   /** a control's key or button, as HTML (the glyph set in use) */
@@ -157,6 +159,7 @@ export class SceneBox {
       // #982: the maker is never seen: his words show as a page in his journal, headed by its title
       const page = v.speaker === 'maker';
       this.box.classList.toggle('page', page);
+      this.box.classList.toggle('over-page', page && !!v.page && !!this.host.pageOpen?.(v.page));
       this.box.setAttribute('aria-label', page ? 'A page from the journal' : 'Conversation');
       const key = `${v.speaker}|${v.title ?? ''}|${v.text}|${v.shown}`;
       if (key !== this.key) {
@@ -178,7 +181,7 @@ export class SceneBox {
       // #982: a shot of a place (the whole basin, the causeway) is the beat: the box steps out of its way
       if (v.place || !this.saidLine) {
         this.box.classList.add('bare');
-        this.box.classList.remove('asking', 'page');
+        this.box.classList.remove('asking', 'page', 'over-page');
         this.nextEl.innerHTML = '';
         this.repliesEl.hidden = true;
         return;
@@ -186,14 +189,14 @@ export class SceneBox {
       this.box.classList.remove('bare');
       // Bloombot has no words: the last line stays, dimmed, while it acts
       this.box.classList.add('past');
-      this.box.classList.remove('asking', 'page');
+      this.box.classList.remove('asking', 'page', 'over-page');
       this.picEl.hidden = true;
       this.nextEl.innerHTML = '';
       this.repliesEl.hidden = true;
       return;
     }
     // a reply: the last line stays above the choices
-    this.box.classList.remove('past', 'page');
+    this.box.classList.remove('past', 'page', 'over-page');
     this.picEl.hidden = true;
     this.box.classList.add('asking');
     this.nextEl.innerHTML = iconize(`${this.host.glyph('interact')} Choose`);
