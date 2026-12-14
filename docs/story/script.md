@@ -645,7 +645,7 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 *Camera: a slow turn south-east toward Cistern Basin, a grey wall of fog over it.*
 
-Hint, once: "Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
+Hint, once: "Bloombot can hover over deep water now. Walk up to the water's edge and press {interact} to hover across. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
 
 The card's why line for this step (from the audit): "The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water."
 
