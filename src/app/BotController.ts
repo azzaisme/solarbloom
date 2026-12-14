@@ -3,7 +3,6 @@ import type { BloombotVisuals } from '../rendering/BloombotVisuals';
 import { SLAB_TOP } from '../core/Picking';
 import type { Sim } from '../gameplay/Sim';
 import { BOT, type BotPose, spawnPose, Walker } from '../gameplay/Walker';
-import { heightAt, levelY } from '../core/Height';
 import { TurnBack } from '../gameplay/TurnBack';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GROUND } from '../core/GameState';
@@ -193,11 +192,11 @@ export class BotController {
     const l = this.sim.grid.layer(this.pose.roofId)!;
     const sink = this.walker.wading(this.pose) ? 0.07 : 0;
     // E21.24: on the Old City's terraces bloombot stands at the ground's height (sloping on ramps)
-    const lift = this.sim.grid.terraced(this.pose.roofId) ? levelY(heightAt(this.pose.x, this.pose.z)) : 0;
+    const surface = this.sim.grid.surfaceY(this.pose.roofId, this.pose.x, this.pose.z);
     // #920: stepping over one course of edging, bloombot rises over it; inside a raised bed it stands on the soil
     const ed = this.sim.edging;
     const hop = this.pose.roofId === GROUND ? Math.max(ed.hop(this.pose.x, this.pose.z), ed.bedHeight(Math.floor(this.pose.x), Math.floor(this.pose.z))) : 0;
-    let y = l.origin[1] + l.height + SLAB_TOP - sink + lift + hop;
+    let y = surface - sink + hop;
     if (this.trip) {
       const tr = this.trip;
       const k = Math.min(1, tr.t / tr.dur);
@@ -258,8 +257,7 @@ export class BotController {
     this.walk = undefined;
     const p = this.pose;
     const fy = this.world()[1];
-    const l = this.sim.grid.layer(p.roofId)!;
-    const ty = l.origin[1] + l.height + SLAB_TOP + (this.sim.grid.terraced(p.roofId) ? levelY(heightAt(x + 0.5, z + 0.5)) : 0);
+    const ty = this.sim.grid.surfaceY(p.roofId, x + 0.5, z + 0.5);
     this.turner.faceTo(p.x, p.z, x + 0.5, z + 0.5);
     this.stride.stop();
     this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done };

@@ -368,7 +368,7 @@ export class KeeperSystem {
     for (const [dx, dz] of N4) {
       const x = cx + dx;
       const z = cz + dz;
-      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z)) continue;
+      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z, this.sim.areas.map.gen)) continue;
       opts.push({ x: x + 0.5, z: z + 0.5 });
     }
     if (!opts.length) return undefined;
@@ -598,7 +598,7 @@ export function keeperReach(sim: Sim, id: string): { x: number; z: number; steps
         const x = c.x + dx;
         const z = c.z + dz;
         const k = `${x},${z}`;
-        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         seen.add(k);
         const n = { x, z, steps: c.steps + 1 };
         out.push(n);
@@ -620,7 +620,7 @@ export function keeperPath(sim: Sim, id: string, from: { x: number; z: number },
       for (const [dx, dz] of N4) {
         const x = c.x + dx;
         const z = c.z + dz;
-        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         prev.set(key(x, z), key(c.x, c.z));
         next.push({ x, z });
       }

@@ -158,7 +158,7 @@ export class HedgeLine {
     const cells = region && !s.gates.isOpen(region.gate.id) ? region.gate.cells.map(([x, z]) => [x + 0.5, z + 0.5] as [number, number]) : [];
     const gx = cells.reduce((t, c) => t + c[0], 0) / Math.max(1, cells.length);
     const gz = cells.reduce((t, c) => t + c[1], 0) / Math.max(1, cells.length);
-    const lift = (x: number, z: number) => (s.grid.terraced(GROUND) ? levelY(levelAt(Math.floor(x), Math.floor(z))) : 0);
+    const lift = (x: number, z: number) => (s.grid.terraced(GROUND) ? levelY(levelAt(Math.floor(x), Math.floor(z), s.areas.map.gen)) : 0);
     const b = new FoliageBuilder();
     let anchor: [number, number, number] | undefined;
     let entrance: Entrance | undefined;

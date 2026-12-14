@@ -41,7 +41,7 @@ import { HouseInterior } from '../rendering/HouseInterior';
 const HOUSE_HINT = 'house:canMend';
 /** #782: seconds the house's hint waits after the gift's toast, so the two never crowd the toast queue together */
 const HOUSE_HINT_WAIT = 20;
-import { allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { ISLAND_GEN, allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
 import { TUNING } from '../data/tuning';
 import { LOAD_WHEEL, RIPPLE } from '../data/pulse';
 import { REST } from '../data/rest';
@@ -111,8 +111,9 @@ import { surfaceFlatStyles, surfaceLayersUsed, surfaceWarmupSamples } from '../r
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
 import { CLOSE_VIEW_REACH, DAY_LIGHT, HAZE } from '../data/sky';
-import { droneTapRadius, pickDrone, pickLayers, pickTerraced } from '../core/Picking';
-import { heightAt, levelY } from '../core/Height';
+import { droneTapRadius, pickDrone, pickLayers } from '../core/Picking';
+import { SUMMIT } from '../core/IslandRelief';
+import { heightAt } from '../core/Height';
 import { ChainSummary, VfxBudget } from '../ui/ChainSummary';
 import { FAUNA_INFO } from '../gameplay/Ecosystem';
 import { relayLinkId } from '../gameplay/RelaySystem';
@@ -3833,17 +3834,17 @@ export class Game {
     // #782: inside the house only its floor; outside never the house's inside (it hangs high over the park)
     const inside = this.sim.house.isInside(this.bot?.pose.roofId);
     const layers = this.sim.grid.allLayers.filter((l) => (inside ? !!l.interior : !l.interior && (l.kind === 'raised' || l.unlocked)));
-    const hit = pickLayers(layers, o, d);
+    const gen = this.sim.grid.layer(GROUND)?.gen;
+    const terraced = this.sim.grid.terraced(GROUND);
+    const hit = pickLayers(layers, o, d, terraced ? {
+      top: gen === ISLAND_GEN ? SUMMIT : 4,
+      levelHeight: OLD_CITY.levelHeight,
+      heightOf: (x, z) => heightAt(x, z, gen) - (this.sunkAt(x, z) ? SINK / OLD_CITY.levelHeight : 0),
+    } : undefined);
     if (!hit) return undefined;
-    // E21.24: the Old City's terraces: the first ground the ray meets as drawn (terraces, slopes, sunk fog)
-    if (hit.layerId === GROUND && this.sim.grid.terraced(GROUND)) {
-      const l = this.sim.grid.layer(GROUND)!;
-      const tp = pickTerraced(o, d, l.origin[1] + l.height + SLAB_TOP, (x, z) => heightAt(x, z) - (this.sunkAt(x, z) ? SINK / OLD_CITY.levelHeight : 0));
-      return tp ? { roofId: GROUND, fx: tp.fx, fz: tp.fz, tile: this.sim.grid.get(GROUND, Math.floor(tp.fx), Math.floor(tp.fz)) } : undefined;
-    }
     // Look 4.9: unrevealed areas are drawn SINK lower. A ray that lands on one at the city level carries on
     // down to the sunk ground; if it ends under the revealed terrace instead, it hit the facade (nothing).
-    if (hit.layerId === GROUND && this.city && this.sunkAt(hit.fx, hit.fz)) {
+    if (!terraced && hit.layerId === GROUND && this.city && this.sunkAt(hit.fx, hit.fz)) {
       const y = this.sim.grid.layer(GROUND)!.height + SLAB_TOP - SINK;
       const t = (y - o.y) / d.y;
       const fx = o.x + d.x * t;
@@ -3856,8 +3857,7 @@ export class Game {
 
   /** E21.24: world y of the ground's top under a point as drawn (terraces, slopes, fog sunk; the picking e2e reads it). */
   groundY(px: number, pz: number): number {
-    const l = this.sim.grid.layer(GROUND)!;
-    return l.origin[1] + l.height + SLAB_TOP + (this.sim.grid.terraced(GROUND) ? levelY(heightAt(px, pz)) : 0) - (this.city && this.sunkAt(px, pz) ? SINK : 0);
+    return this.sim.grid.surfaceY(GROUND, px, pz) - (this.city && this.sunkAt(px, pz) ? SINK : 0);
   }
 
   /** Look 4.9: how far unrevealed ground is drawn below the city (tests read it). */
@@ -3865,7 +3865,7 @@ export class Game {
 
   /** Look 4.9: a city cell drawn sunk (its area not revealed yet). */
   sunkAt(x: number, z: number): boolean {
-    return this.sim.areas.fog(this.sim.areas.map.areaOfCell(Math.floor(x), Math.floor(z))) === 'hidden';
+    return this.sim.areas.map.areasInChunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)).every((id) => this.sim.areas.fog(id) === 'hidden');
   }
 
   /** See-through trees: 0..1, eases in while the cursor rests on the world and out when it leaves or pans. */

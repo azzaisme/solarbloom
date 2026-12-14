@@ -5,8 +5,9 @@ import { areaMapFor, genKey, PARK, SEA, type AreaInfo, type AreaMap } from './Ar
 import { canalRow } from './Arterials';
 import { distToFootprintRaw } from './Footprint';
 import { roadPlanFor } from './RoadPlan';
-import { coastSand, inRect, inSurfBand, moveLandAt, onJetty, regionById, regionPond, regionWater, seaCell, setPieceAt } from './OldCityLayout';
-import { rampAt, tileLevel } from './Height';
+import { ISLAND_GEN, coastSand, inRect, inSurfBand, moveLandAt, onJetty, regionById, regionPond, regionWater, seaCell, setPieceAt } from './OldCityLayout';
+import { islandPatch } from './IslandRelief';
+import { islandPlotFits, rampAt, tileLevel } from './Height';
 import { causewayBroken, mainlandWater, onCauseway } from './Mainland';
 import { CHUNK, hashString, tileId, tileRandom } from './Hash';
 import type { GroundState, LayerData, TileData } from './types';
@@ -54,10 +55,10 @@ export function generateTile(seed: number, layer: LayerData, x: number, z: numbe
  * E21 (generation 5): the Old City's set pieces stamped over generated ground: salvage piles, Keepers, gates and
  * the ruined shed stand on their tile (blocked, with a prop the renderer draws). Pure: the layout never changes.
  */
-export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater'>): TileData {
+export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
   // E21.24: the terrace height (every Old City tile has one)
-  t.level = tileLevel(t.x, t.z);
-  if (rampAt(t.x, t.z)) t.ramp = true;
+  t.level = tileLevel(t.x, t.z, dig?.gen);
+  if (rampAt(t.x, t.z, dig?.gen)) t.ramp = true;
   const p = setPieceAt(t.x, t.z);
   if (!p) return t;
   // #925: a dig spot this save left out (something the player made stands there) is the ground it would be, and so
@@ -91,7 +92,7 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
 }
 
 /** The hand-made starting park: lawns, a round plaza about the fountain, winding paths, benches, a bandstand, a lamp. */
-function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater'>): TileData {
+function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
   const L = PARK_LAYOUT;
   const prop = L.props.find((p) => p.at[0] === x && p.at[1] === z)?.prop;
   const path = parkPath(x, z);
@@ -308,7 +309,7 @@ function oldCityPlots(map: AreaMap, cx: number, cz: number, area: AreaInfo): Bui
     const d = 2 + Math.floor(r(3) * 3);
     const x = cx * CHUNK + (qx === 0 ? 0 : CHUNK - w);
     const z = cz * CHUNK + (qz === 0 ? 0 : CHUNK - d);
-    let ok = true;
+    let ok = map.gen !== ISLAND_GEN || islandPlotFits(x, z, w, d);
     for (let j = 0; j < d && ok; j++) for (let i = 0; i < w && ok; i++) if (!map.contains(area.id, x + i, z + j) || oldCityRoad(x + i, z + j, area) || oldCityKeepClear(x + i, z + j, area)) ok = false;
     if (!ok) continue;
     out.push({ x, z, w, d, storeys: lo + Math.floor(r(4) * (hi - lo + 1)), style: Math.floor(r(5) * 10) });
@@ -336,7 +337,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     bloom: 0,
   };
   // E21.26: the Landing's jetty: walkable planks out over the surf and the bay
-  if (onJetty(x, z)) return Object.assign(base, { feature: 'paving' as TileFeature, prop: undefined, level: tileLevel(x, z) });
+  if (onJetty(x, z)) return Object.assign(base, { feature: 'paving' as TileFeature, prop: undefined, level: tileLevel(x, z, layer.gen) });
   // E25 (#626): the sandbar and the sea stack out in the sea, and the ruins' flat roofs: clear ground at their own level
   const ml = moveLandAt(x, z);
   if (ml) {
@@ -365,7 +366,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   // the beach: shallow surf (wadable) in the rows before the sea
   if (area.type === 'beach' && inSurfBand(x, z)) feature = 'water'; // E23.13: a ragged band (surfDepth)
   if (coastSand(x, z) && !road) feature = 'sand';
-  const clear = oldCityKeepClear(x, z, area);
+  const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && islandPatch(x, z)?.lane);
   const building = !road && !clear && !!buildingAt(seed, x, z, layer.gen ?? 5);
   const blocked = building || (!road && !clear && feature !== 'water' && tileRandom(OC_SEED, lh, x, z, 5) < def.obstacles);
   if (building) feature = 'building';

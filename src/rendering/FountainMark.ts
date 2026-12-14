@@ -108,7 +108,7 @@ export class FountainMark {
       lift = Math.max(lift, pavingOverlayLift(this.sim.grid, tile));
     }
     const terraced = this.sim.grid.terraced(GROUND);
-    const y = layer.origin[1] + layer.height + SLAB_TOP + lift + (terraced ? levelY(heightAt(cx, cz)) : 0) + M.lift;
+    const y = layer.origin[1] + layer.height + SLAB_TOP + lift + (terraced ? levelY(heightAt(cx, cz, layer.gen)) : 0) + M.lift;
     this.root.setLocalPosition(layer.origin[0] + cx, y, layer.origin[2] + cz);
     this.placed = key;
     return true;

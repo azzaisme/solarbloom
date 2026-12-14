@@ -1,0 +1,152 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Solarbloom · Beach to summit</title>
+<style>
+  body {
+    margin: 0;
+    background: #172f33;
+    font: 16px system-ui;
+    color: #fff4da;
+    padding: 32px;
+  }
+  h1 {
+    font-size: 32px;
+    letter-spacing: -1px;
+    margin: 0 0 6px;
+  }
+  p {
+    margin: 0 0 22px;
+    color: #bdd3ce;
+  }
+  main {
+    display: flex;
+    gap: 18px;
+  }
+  section {
+    background: #214044;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  h2 {
+    margin: 18px 22px 0;
+    font-size: 20px;
+  }
+  canvas {
+    width: 560px;
+    display: block;
+  }
+  footer {
+    margin-top: 18px;
+    font-size: 15px;
+    color: #e9cf9b;
+  }
+</style>
+<h1>From the beach to the observatory</h1>
+<p>Solarbloom &nbsp; / &nbsp; Terrain study &nbsp; · &nbsp; Same camera and vertical scale, with district gates open</p>
+<main></main>
+<footer>
+  Gold traces Bloombot’s uphill walk. The route dips at the saddle before the final six flights of stairs.
+</footer>
+<script type="module">
+  import { heightAt, levelY } from '/src/core/Height.ts';
+  import { createInitialState, GROUND } from '/src/core/GameState.ts';
+  import { Sim } from '/src/gameplay/Sim.ts';
+  import { Walker } from '/src/gameplay/Walker.ts';
+  import { openIsland } from '/tests/helpers.ts';
+  import { ISLAND_GEN } from '/src/core/OldCityLayout.ts';
+  for (const gen of [5, ISLAND_GEN]) {
+    const state = createInitialState(7);
+    state.layers[0].gen = gen;
+    const sim = openIsland(new Sim(state));
+    const route = new Walker(sim).pathOrNearest(
+      GROUND,
+      9.5,
+      45.5,
+      (x, z) => x === 57 && z === -63,
+      { x: 57, z: -63 },
+      20000,
+    );
+    const panel = document.createElement('section');
+    panel.innerHTML =
+      '<h2>' +
+      (gen === 5 ? 'Before · Old City' : 'After · 19.2 units above sea level') +
+      '</h2><canvas width="1120" height="1120"></canvas>';
+    document.querySelector('main').append(panel);
+    const c = panel.querySelector('canvas').getContext('2d');
+    c.scale(2, 2);
+    const project = (x, z, l) => [125 + x * 3.38 - z * 1.99, 298 + x * 1.42 + z * 3.38 - levelY(l) * 4.3];
+    const path = (pts, color) => {
+      c.fillStyle = color;
+      c.strokeStyle = color;
+      c.lineWidth = 0.55;
+      c.beginPath();
+      for (const p of pts) c.lineTo(...p);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    };
+    for (let z = -75; z < 51; z++)
+      for (let x = -5; x < 73; x++) {
+        if (x > 21 && z > -34) continue;
+        const t = sim.grid.get(GROUND, x, z);
+        if (!t) continue;
+        const l = t.level;
+        const tone = l * 1.6;
+        const top = [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ].map(([u, v]) => project(x + u, z + v, heightAt(x + 0.001 + u * 0.998, z + 0.001 + v * 0.998, gen)));
+        const a = project(x + 1, z, -0.65),
+          b = project(x + 1, z + 1, -0.65),
+          d = project(x, z + 1, -0.65);
+        path([top[1], a, b, top[2]], '#694c40');
+        path([top[3], d, b, top[2]], '#987253');
+        path(
+          top,
+          t.feature === 'water'
+            ? '#427c84'
+            : t.ramp
+              ? '#ecb766'
+              : l === 0
+                ? '#ceb284'
+                : `hsl(${28 + tone / 2} 31% ${48 + tone + (t.variant % 4)}%)`,
+        );
+      }
+    if (gen === ISLAND_GEN) {
+      if (!route.reached) throw Error('Unreachable summit');
+      c.beginPath();
+      for (const { x, z } of route.path) c.lineTo(...project(x, z, heightAt(x, z, gen)));
+      c.lineJoin = 'round';
+      c.strokeStyle = '#774629';
+      c.lineWidth = 6;
+      c.stroke();
+      c.lineWidth = 3;
+      c.strokeStyle = '#ffe16c';
+      c.stroke();
+    }
+    for (const [x, z, label] of [
+      [9, 45, 'Beach'],
+      [10, 9, 'Fountain'],
+      [38, -47, 'Saddle'],
+      [57, -63, 'Summit'],
+    ]) {
+      const [u, v] = project(x, z, heightAt(x, z, gen));
+      c.fillStyle = '#132d30';
+      c.beginPath();
+      c.arc(u, v, 6, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#ffe785';
+      c.beginPath();
+      c.arc(u, v, 3, 0, Math.PI * 2);
+      c.fill();
+      c.font = 'bold 14px system-ui';
+      c.lineWidth = 4;
+      c.strokeStyle = '#1d3536';
+      c.fillStyle = '#fff4da';
+      c.strokeText(label, u + 9, v + 5);
+      c.fillText(label, u + 9, v + 5);
+    }
+  }
+</script>

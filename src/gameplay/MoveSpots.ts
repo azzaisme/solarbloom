@@ -99,8 +99,8 @@ export class MoveSpots {
     const t = MOVE_TRIPS.find((q) => inRect(q.from, ax, az) && inRect(q.at, fx, fz));
     if (t) return t;
     if (!walkable(fx, fz)) return undefined;
-    const here = levelAt(ax, az);
-    const there = levelAt(fx, fz);
+    const here = levelAt(ax, az, this.sim.areas.map.gen);
+    const there = levelAt(fx, fz, this.sim.areas.map.gen);
     const up = moveLandAt(fx, fz);
     if (up?.ground === 'roof' && there === here + 1) return { id: `climb:${up.id}`, move: 'climb', verb: 'Climb up onto', name: up.name, to: [fx, fz] };
     const on = moveLandAt(ax, az);

@@ -23,7 +23,8 @@ import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regi
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
-import { edgeHeight, levelAt, levelY, rampAt } from '../core/Height';
+import { SLAB_TOP } from '../core/Picking';
+import { edgeHeight, levelAt, levelY, rampAt, rampHeight } from '../core/Height';
 import { fitOnGround, geoRadius, type GroundFit } from './GroundFit';
 import { LOOK } from '../data/look';
 import { GATE_MODELS, HOUSE_GARDEN, LANDING, PARK_SET } from '../data/oldcity';
@@ -679,11 +680,11 @@ export const FACADE_DEPTH = 0.4;
  * wall there (the neighbour is as high or higher, or this cell is a ramp's side). Beside a ramp the wall drops to
  * the ramp's lowest point.
  */
-export function wallDrop(x: number, z: number, dx: number, dz: number): number | undefined {
-  const mine = edgeHeight(x, z, dx, dz);
+export function wallDrop(x: number, z: number, dx: number, dz: number, gen = 5): number | undefined {
+  const mine = edgeHeight(x, z, dx, dz, gen);
   if (typeof mine !== 'number') return undefined;
-  const theirs = edgeHeight(x + dx, z + dz, -dx, -dz);
-  const ramp = rampAt(x + dx, z + dz)?.ramp;
+  const theirs = edgeHeight(x + dx, z + dz, -dx, -dz, gen);
+  const ramp = rampAt(x + dx, z + dz, gen)?.ramp;
   const low = typeof theirs === 'number' ? theirs : ramp ? Math.min(ramp.from, ramp.to) : mine;
   return low < mine - 1e-6 ? low : undefined;
 }
@@ -693,13 +694,13 @@ export function wallDrop(x: number, z: number, dx: number, dz: number): number |
  * +1 (the same height, the same drop on the same side, and no weir there). Where it doesn't, the wall ends or turns
  * a corner, and its stones reach on past the cell to close the corner.
  */
-export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x: number, z: number, dx: number, dz: number) => boolean): [boolean, boolean] {
+export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x: number, z: number, dx: number, dz: number) => boolean, gen = 5): [boolean, boolean] {
   const ax = dz ? 1 : 0;
   const az = dx ? 1 : 0;
   const runs = (k: number) => {
     const nx = x + ax * k;
     const nz = z + az * k;
-    return !rampAt(nx, nz) && levelAt(nx, nz) === levelAt(x, z) && wallDrop(nx, nz, dx, dz) !== undefined && !weir(nx, nz, dx, dz);
+    return !rampAt(nx, nz, gen) && levelAt(nx, nz, gen) === levelAt(x, z, gen) && wallDrop(nx, nz, dx, dz, gen) !== undefined && !weir(nx, nz, dx, dz);
   };
   return [runs(-1), runs(1)];
 }
@@ -808,7 +809,7 @@ export class ChunkRenderer {
     if ((lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1) && t.level !== undefined && this.rockyRegion(t))
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
-        if (n && n !== v && wallDrop(t.x + dx, t.z + dz, -dx, -dz) !== undefined) n.dirty = true;
+        if (n && n !== v && wallDrop(t.x + dx, t.z + dz, -dx, -dz, this.sim.areas.map.gen) !== undefined) n.dirty = true;
       }
     // E28.W01: the water's clarity blends across tile corners, so a water tile on a chunk's edge reaches into the
     // chunks round it (diagonals too): rebuild those
@@ -1247,7 +1248,7 @@ export class ChunkRenderer {
     const water = (dx: number, dz: number) => this.sim.grid.peek(GROUND, t.x + dx, t.z + dz)?.feature === 'water';
     const doorSide = (dx: number, dz: number) => (boathouse ? water(dx, dz) || (dz === 1 && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => this.waterBeside(ml, a, c))) : dz === 1);
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const low = wallDrop(t.x, t.z, dx, dz);
+      const low = wallDrop(t.x, t.z, dx, dz, this.sim.areas.map.gen);
       if (low === undefined) continue;
       const ground = h + levelY(low);
       const H = top - ground;
@@ -1319,19 +1320,41 @@ export class ChunkRenderer {
    * coping on top) drops to it, with ivy once the ground above is restored. A ramp or stair tile is drawn as
    * steps from its low end to its high end. `h` is the chunk's base height, `th` this tile's.
    */
-  private terrace(b: Sink, t: TileData, h: number, th: number) {
+  private terrace(b: MeshBuilder, t: TileData, h: number, th: number) {
     const R = PALETTE.retaining;
     const x = t.x + 0.5;
     const z = t.z + 0.5;
     const alive = t.ground === 'restored' ? 0 : 1;
     if (t.ramp) {
-      const hit = rampAt(t.x, t.z);
+      const hit = rampAt(t.x, t.z, this.sim.areas.map.gen);
       if (!hit) return;
       const steps = hit.ramp.kind === 'stair' ? 2 : 3;
       const [fx, fz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[hit.ramp.dir];
       const col = t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
+      if (hit.blended) {
+        const start = h + levelY(rampHeight(hit, 0)) + SLAB_TOP;
+        const end = h + levelY(rampHeight(hit, 1)) + SLAB_TOP;
+        const point = (along: number, side: number, y: number): V3 =>
+          [x + (along * fx - side * fz) / 2, y, z + (along * fz + side * fx) / 2];
+        const a = point(-1, -1, start), c = point(-1, 1, start);
+        const d = point(1, -1, end), e = point(1, 1, end);
+        const pitch = end - start;
+        const len = Math.hypot(1, pitch);
+        const normal: V3 = [-fx * pitch / len, 1 / len, -fz * pitch / len];
+        b.tri(col, a, c, e, normal);
+        b.tri(col, a, e, d, normal);
+        for (const side of [-1, 1]) {
+          const u = point(-1, side, start), v = point(1, side, end);
+          const bottom = h + levelY(0) - 0.4;
+          const lo = point(-1, side, bottom), hi = point(1, side, bottom);
+          const n: V3 = [-fz * side, 0, fx * side];
+          b.tri(R.stone[1], u, v, hi, n);
+          b.tri(R.stone[1], u, hi, lo, n);
+        }
+        return;
+      }
       for (let k = 0; k < steps; k++) {
-        const lv = hit.ramp.from + ((hit.ramp.to - hit.ramp.from) * (hit.i + (k + 0.5) / steps)) / hit.n;
+        const lv = rampHeight(hit, (k + 0.5) / steps);
         const top = h + levelY(lv);
         const low = Math.min(top, h + levelY(Math.min(hit.ramp.from, hit.ramp.to))) - 0.4;
         const off = (k + 0.5) / steps - 0.5;
@@ -1345,7 +1368,7 @@ export class ChunkRenderer {
     }
     const W = LOOK.wall;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const lowLv = wallDrop(t.x, t.z, dx, dz);
+      const lowLv = wallDrop(t.x, t.z, dx, dz, this.sim.areas.map.gen);
       if (lowLv === undefined) continue;
       const top = th + 0.08;
       const ground = h + levelY(lowLv);
@@ -1364,7 +1387,7 @@ export class ChunkRenderer {
       // the wall ends or turns a corner it reaches on to close the corner
       const ax = dz ? 1 : 0;
       const az = dx ? 1 : 0;
-      const [on0, on1] = wallRuns(t.x, t.z, dx, dz, this.weir);
+      const [on0, on1] = wallRuns(t.x, t.z, dx, dz, this.weir, this.sim.areas.map.gen);
       const end0 = on0 ? 0 : 1;
       const end1 = on1 ? 0 : 1;
       // stone wall with brick courses, a coping stone on top
@@ -5033,7 +5056,7 @@ export class ChunkRenderer {
           const a = (cell(x - 1, z - 1) + cell(x, z - 1) + cell(x - 1, z) + cell(x, z)) / 4;
           const wob = 0.9 + 0.2 * Math.sin((x0 + x) * 0.9 + (z0 + z) * 1.3);
           // E21.24: on the terraces the fog follows the highest ground at each vertex
-          const lift = terraced ? Math.max(levelY(levelAt(x0 + x - 1, z0 + z - 1)), levelY(levelAt(x0 + x, z0 + z - 1)), levelY(levelAt(x0 + x - 1, z0 + z)), levelY(levelAt(x0 + x, z0 + z))) : 0;
+          const lift = terraced ? Math.max(levelY(levelAt(x0 + x - 1, z0 + z - 1, this.sim.areas.map.gen)), levelY(levelAt(x0 + x, z0 + z - 1, this.sim.areas.map.gen)), levelY(levelAt(x0 + x - 1, z0 + z, this.sim.areas.map.gen)), levelY(levelAt(x0 + x, z0 + z, this.sim.areas.map.gen))) : 0;
           pos.push(x0 + x, h + sh.y + a * 0.25 + lift, z0 + z);
           col.push(sh.tint[0], sh.tint[1], sh.tint[2], Math.round(Math.min(1, a * sh.alpha * wob) * 255));
         }

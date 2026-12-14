@@ -285,7 +285,7 @@ export class Edging {
     const tb = this.sim.grid.get(GROUND, b.x, b.z);
     const why = this.cellProblem(ta, a.x, a.z) ?? this.cellProblem(tb, b.x, b.z);
     if (why) return why;
-    if (this.sim.grid.terraced(GROUND) && !canStep(a.x, a.z, b.x, b.z)) return 'Not along the edge of a step';
+    if (this.sim.grid.terraced(GROUND) && !canStep(a.x, a.z, b.x, b.z, this.sim.areas.map.gen)) return 'Not along the edge of a step';
     // inside one thing standing over both squares (a machine's or a decoration's own footprint)
     if (ta!.occupantId && ta!.occupantId === tb!.occupantId) return 'Something stands here';
     const solid = (t: TileData) => t.blocked || t.feature === 'building';

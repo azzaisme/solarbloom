@@ -1,3 +1,5 @@
+import { ISLAND_GEN } from './OldCityLayout';
+import { islandPlotFits } from './Height';
 import { CITY_GEN, PARK_LAYOUT } from '../data/city';
 import { PLOT_GEN } from '../data/cozy';
 import { areaMapFor, genKey, PARK } from './Areas';
@@ -89,6 +91,7 @@ export function plotSpots(seed: number, areaId: string, gen = 2): PlotSpot[] {
     return v;
   };
   const fits = (x: number, z: number) => {
+    if (gen === ISLAND_GEN && !islandPlotFits(x, z, S, S)) return false;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) if (!free(x + i, z + j)) return false;
     // a tile of space from every other plot
     return out.every((p) => x + S < p.x || p.x + p.size < x || z + S < p.z || p.z + p.size < z);
