@@ -180,6 +180,22 @@ export default {
         g.bot.faceToward(8, 8);
       });
       await t.settle(800);
+      // Bloombot's height through the scene, watched from its start (the headless page runs at about a frame a second,
+      // so sampling after the scene is seen to play can miss most of a short glide)
+      await t.run(() => {
+        const g = window.solarbloom;
+        const w = (window.__glide = { y0: null, top: -Infinity, x0: 0, z0: 0, moved: 0 });
+        const tick = () => {
+          if (g.story.runner.scene?.id === 'light-on-roofs') {
+            const y = g.bot.world()[1];
+            if (w.y0 === null) Object.assign(w, { y0: y, x0: g.bot.pose.x, z0: g.bot.pose.z });
+            w.top = Math.max(w.top, y);
+            w.moved = Math.max(w.moved, Math.hypot(g.bot.pose.x - w.x0, g.bot.pose.z - w.z0));
+          }
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
       await t.settle(300);
       if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 4) await t.page.keyboard.press('KeyE');
@@ -192,20 +208,11 @@ export default {
       t.log(`Moss at the fountain: ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
       t.expect(Math.hypot(k.x - 8, k.z - 8) < 4, `Moss stands by the fountain (${k.x.toFixed(1)}, ${k.z.toFixed(1)})`);
       // the glide: Bloombot drifts a little way, arms out, and lands
-      const glide = await t.run(async () => {
-        const g = window.solarbloom;
-        const p0 = { x: g.bot.pose.x, z: g.bot.pose.z };
-        const y0 = g.bot.world()[1];
-        let top = y0;
-        for (let i = 0; i < 30; i++) {
-          await new Promise((r) => setTimeout(r, 60));
-          top = Math.max(top, g.bot.world()[1]);
-        }
-        return { y0, top, moved: Math.hypot(g.bot.pose.x - p0.x, g.bot.pose.z - p0.z) };
-      });
+      await t.shot('story-ring2-8-bloombot-glides');
+      await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind !== 'act', null, { timeout: 15_000 }).catch(() => {});
+      const glide = await t.run(() => ({ y0: window.__glide.y0, top: window.__glide.top, moved: window.__glide.moved }));
       t.log(`the glide: ${JSON.stringify(glide)}`);
       t.expect(v.kind === 'act' && glide.top - glide.y0 > 0.2, `Bloombot lifts into a glide (${JSON.stringify(glide)})`);
-      await t.shot('story-ring2-8-bloombot-glides');
       const said = await readThrough(t, { shots: { 1: 'story-ring2-9-moss-like-a-seed' } });
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said.length === 1 && /^moss: You came down like a seed!/.test(said[0]), `Moss's line, and only Moss's (${said.join(' | ')})`);
