@@ -1,3 +1,5 @@
+import { ISLAND_GEN } from "../core/OldCityLayout";
+import { rampAt } from "../core/Height";
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
 import { iconize } from './Icons';
 import { PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
@@ -275,7 +277,7 @@ export class Minimap {
         tiles[n] = t;
         const c = this.baseColour(k);
         // E21.24: terraces shade by level (higher is lighter)
-        const shade = t?.level === undefined ? 1 : 0.86 + 0.07 * t.level;
+        const shade = t?.level === undefined ? 1 : areas.map.gen === ISLAND_GEN ? 0.83 + 0.026 * t.level : 0.86 + 0.07 * t.level;
         const q = n * 4;
         d[q] = Math.min(255, c[0] * shade);
         d[q + 1] = Math.min(255, c[1] * shade);
@@ -420,6 +422,25 @@ export class Minimap {
     ctx.stroke();
 
     // the paper grain
+    // Place one uphill chevron per grade. Only use tiles visible on the map.
+    if (ground && areas.map.gen === ISLAND_GEN) {
+      ctx.strokeStyle = p['gate-ink'];
+      ctx.lineWidth = 1.5;
+      for (const t of tiles) {
+        if (!t?.ramp) continue;
+        const r = rampAt(t.x, t.z, ISLAND_GEN)?.ramp;
+        if (!r || r.x !== t.x || r.z !== t.z) continue;
+        ctx.save();
+        ctx.translate((t.x - x0 + r.w / 2) * RES, (t.z - z0 + r.d / 2) * RES);
+        ctx.rotate((r.dir === 'e' ? Math.PI / 2 : 0) + (r.to < r.from ? Math.PI : 0));
+        ctx.beginPath();
+        ctx.moveTo(-RES * .55, RES * .3);
+        ctx.lineTo(0, -RES * .35);
+        ctx.lineTo(RES * .55, RES * .3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     ctx.globalCompositeOperation = 'multiply';
     ctx.globalAlpha = 0.16;
     ctx.drawImage(this.grainTexture(W), 0, 0);

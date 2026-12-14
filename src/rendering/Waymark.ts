@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { levelY } from '../core/Height';
+import { heightAt, levelY } from '../core/Height';
 import type { GoalKind } from '../gameplay/Advisor';
 import type { Sim } from '../gameplay/Sim';
 import { WAYMARK } from '../data/waymark';
@@ -404,7 +404,7 @@ export class Waymark {
   private worldOf(s: { roofId: string; x: number; z: number }): pc.Vec3 | undefined {
     const layer = this.sim.grid.layer(s.roofId);
     if (!layer) return undefined;
-    const lv = this.sim.grid.peek(s.roofId, Math.floor(s.x), Math.floor(s.z))?.level;
+    const lv = this.sim.grid.terraced(s.roofId) ? heightAt(s.x, s.z, layer.gen) : undefined;
     return new pc.Vec3(layer.origin[0] + s.x, layer.origin[1] + layer.height + SLAB_TOP + (lv !== undefined ? levelY(lv) : 0), layer.origin[2] + s.z);
   }
 

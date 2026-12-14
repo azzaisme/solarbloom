@@ -1,0 +1,53 @@
+import { it, expect } from 'vitest';
+import { createInitialState, GROUND } from '../src/core/GameState';
+import { Sim } from '../src/gameplay/Sim';
+import { Walker } from '../src/gameplay/Walker';
+import { REGIONS, KEEPERS } from '../src/data/oldcity';
+import { ISLAND_GEN, setPieceAt, seaCell } from '../src/core/OldCityLayout';
+import { openIsland } from './helpers';
+
+function island() {
+  const state = createInitialState(7);
+  state.layers[0].gen = ISLAND_GEN;
+  return new Sim(state);
+}
+
+it('keeps authored shore locations and both cave entrances reachable before upgrades', () => {
+  const s = island(),
+    w = new Walker(s);
+  for (let x = -96; x < 112; x++)
+    for (let z = -96; z < 112; z++) if (setPieceAt(x, z)) expect(seaCell(x, z, ISLAND_GEN), [x, z].join()).toBe(false);
+  for (const [x, z] of [
+    [8, 12],
+    [4, 38],
+    [5, 41],
+    [10, 20],
+    [9, 44],
+  ])
+    expect(w.pathOrNearest(GROUND, 8.5, 45.5, (u, v) => u === x && z === v, { x, z }).reached, [x, z].join()).toBe(
+      true,
+    );
+  expect(w.walkable(GROUND, 3, 39)).toBe(false);
+  expect(s.build.footprintProblem(GROUND, 4, 39, 1, ['polluted'])).toContain('cave');
+  expect(w.pathOrNearest(GROUND, 8.5, 45.5, (x, z) => x === -6 && z === 39, { x: -6, z: 39 }).reached).toBe(false);
+});
+it('reaches every landmark, Keeper, seam and gate with reversible steps after unlocking', () => {
+  const s = openIsland(island()),
+    w = new Walker(s);
+  for (const r of REGIONS) {
+    const [x, z] = r.gate.cells[0];
+    for (const p of [r.landmark, KEEPERS.find((k) => k.id === r.keeper)!, r.seam, { x, z }]) {
+      const result = w.pathOrNearest(GROUND, 9.5, 45.5, (u, v) => Math.hypot(u - p.x, v - p.z) <= 1.5, p, 22000);
+      expect(result.reached, r.id + ' ' + [p.x, p.z]).toBe(true);
+      let u = 9,
+        v = 45;
+      for (const step of result.path) {
+        const a = Math.floor(step.x),
+          b = Math.floor(step.z);
+        expect(w.stepOk(GROUND, a, b, u, v)).toBe(true);
+        u = a;
+        v = b;
+      }
+    }
+  }
+}, 30000);

@@ -65,7 +65,7 @@ export function rampAt(x: number, z: number, gen = 5): RampHit | undefined {
         i: r.dir === 'n' ? r.z + r.d - 1 - z : x - r.x,
         n: r.dir === 'n' ? r.d : r.w,
       };
-    if (patch || islandBank(x, z)) return undefined;
+    if (patch || (islandBank(x, z) !== undefined && !onCauseway(x,z))) return undefined;
   }
   for (const { ramp, key } of ramps()) {
     if (!inRect(ramp, x, z)) continue;
@@ -87,10 +87,11 @@ export function rampAt(x: number, z: number, gen = 5): RampHit | undefined {
 /** The terrace level of a ground cell (a ramp's cells report the level they are cut into). */
 export function levelAt(x: number, z: number, gen = 5): number {
   if (gen === ISLAND_GEN) {
+    if (onJetty(x,z) || seaCell(x,z,gen) || regionWater(x,z)) return OLD_CITY.seaLevel;
     const patch = islandPatch(x, z);
     if (patch) return patch.level;
     const bank = islandBank(x, z);
-    if (bank && !regionWater(x, z) && !seaCell(x, z, gen) && !moveLandAt(x, z)) return Math.max(bank, levelAt(x, z));
+    if (bank !== undefined && !moveLandAt(x, z) && !onCauseway(x,z)) return bank;
   }
   const cx = Math.floor(x / CHUNK);
   const cz = Math.floor(z / CHUNK);
