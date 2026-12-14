@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, surfaceSheets, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { finishSandstone, cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, surfaceSheets, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
 import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
 import { RESTORED_PAVING } from '../src/data/restoredPaving';
@@ -703,4 +703,17 @@ describe('texture memory (#916 review)', () => {
       setSurfaceClock(() => performance.now());
     }
   });
+});
+
+it('warms sandstone and deepens the joints consistently across reloads', () => {
+  const paint = () => {
+    const px = new Uint8Array([225, 212, 195, 255, 180, 160, 144, 170]);
+    finishSandstone(px);
+    return px;
+  };
+  const px = paint();
+  expect(px).toEqual(paint());
+  expect(px[0] - px[2]).toBeGreaterThan(30);
+  expect(px[1] - px[5]).toBeGreaterThan(52);
+  expect([px[3], px[7]]).toEqual([255, 170]);
 });

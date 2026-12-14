@@ -9,6 +9,7 @@ import type { Sim } from '../gameplay/Sim';
 import { hash01 } from './FaunaPlan';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
 import { giantGeo } from './GiantTreeGen';
+import { brambleGeo, gardenSprayGeo } from './Flora';
 import { laidHedge } from './HedgeGen';
 import { PALETTE } from './Palette';
 import { SLAB_TOP } from './SceneBuilder';
@@ -176,6 +177,20 @@ export class HedgeLine {
           const y = ground + lift(x + (along === 'x' ? 0.5 : 0), z + (along === 'z' ? 0.5 : 0));
           anchor ??= [x, y, z];
           b.add(laidHedge(Math.floor(h * 600)), x - anchor[0], y - anchor[1] - 0.04, z - anchor[2], along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * hash01(a, line, 3, 5)));
+          // Root small clumps in the binding, facing into the park. They
+          // wither with their parent hedge and leave the gate marker clear.
+          if (map.areaOfChunk(nx, nz) === 'park' && (!entrance || entrance.along !== along || entrance.line !== off || Math.abs(a + 0.5 - entrance.at) > entrance.half + 0.3)) {
+            const seed = Math.floor(h * 100);
+            const turn = along === 'z';
+            const px = x - anchor[0] + (turn ? -inward * 0.14 : 0.5);
+            const pz = z - anchor[2] + (turn ? 0.5 : -inward * 0.14);
+            const py = y - anchor[1] + H.height * (0.42 + 0.58 * h);
+            const dx = turn ? -inward : 0;
+            const dz = turn ? 0 : -inward;
+            b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.94);
+            b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.14);
+            if (h < 0.8) b.add(gardenSprayGeo(seed), px + dx * 0.23, py + 0.3, pz + dz * 0.23, seed, 1.94);
+          }
           this.solidHedge(along, off, a, y);
         }
       }

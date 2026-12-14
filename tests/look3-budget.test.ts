@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { treeGeo, SPECIES, type TreeGeo } from '../src/rendering/TreeGen';
-import { railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
+import { brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
 import { shrubGeo } from '../src/rendering/TreeGen';
 import { clutterGeo, pavingGeo, railGeo, PAVING_LAYOUTS } from '../src/rendering/Props';
 import { areaEdges, flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
@@ -158,4 +158,22 @@ describe('Look 3 detail budget', () => {
     expect(railGeo('pipe', false, -3, true, 1).tris).toBeGreaterThan(0);
     expect(vineGeo(0, 0.3, -7, 1).tris).toBeGreaterThan(0);
   });
+});
+
+it('keeps the park sprays low and the hanging flowers anchored to the beams', () => {
+  for (let v = 0; v < 8; v++) {
+    const spray = gardenSprayGeo(v);
+    const vine = wisteriaGeo(v);
+    expect(spray.tris).toBeLessThan(350);
+    expect(vine.tris).toBeLessThan(250);
+    expect(brambleGeo(v).tris).toBeLessThan(400);
+    expect(gardenSprayGeo(v - 8)).toBe(spray);
+    expect(wisteriaGeo(v - 4)).toBe(vine);
+    expect(spray.height).toBeLessThan(0.3);
+    const ys = vine.pos.filter((_, i) => i % 4 === 1);
+    expect(Math.max(...ys)).toBeLessThan(0.01);
+    expect(Math.min(...ys)).toBeLessThan(-0.4);
+    expect(Math.min(...ys)).toBeGreaterThan(-0.6);
+    expect(vine.pos[3]).toBe(0);
+  }
 });

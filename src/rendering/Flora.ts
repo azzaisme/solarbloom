@@ -565,3 +565,74 @@ export function tintGeo(g: TreeGeo, hex: string): TreeGeo {
   byHex.set(hex, out);
   return out;
 }
+
+/** A pendant raceme. Each whorl narrows and lightens towards the swinging tip. */
+export function wisteriaGeo(variant: number): TreeGeo {
+  const v = pmod(variant, FLORA_VARIANTS);
+  return get(`wisteria|${v}`, () => {
+    const B = new Buf();
+    const R = rng(3877 + 131 * v);
+    const purple = hex(PALETTE.flowerLavender[v % 3]);
+    const pink = hex(PALETTE.flowerCosmos[2]);
+    for (let j = -1; j <= 1; j++) {
+      const length = (j ? 0.24 : 0.43) + R() * 0.12;
+      const root: V = [j * 0.088, 0, 0];
+      const end: V = [root[0] + R() * 0.06 - 0.03, -length, 0.04 + R() * 0.04];
+      tube(B, [root, end], [0.005, 0.001], 3, [LEAF, LEAF_LIGHT], [0, 0.78], false);
+      for (let i = 0; i < 18; i++) {
+        const t = i / 18;
+        const a = i * 2.4 + j;
+        const dir = norm([Math.cos(a), -0.46 - t, Math.sin(a)]);
+        const size = 0.075 - 0.046 * t;
+        const col = mix(purple, pink, t * 0.62 + R() * 0.25);
+        card(B, mix(root, end, t), dir, UP, size, size * 0.84, scaleC(col, 0.55),
+          mix(col, [1, 1, 1], 0.22), t * 0.78, t * 0.78 + 0.07, 0.65, 0.32);
+      }
+    }
+    return B.done();
+  });
+}
+
+/** Low, wind-swept rosette with flowers at staggered heights. Also fits between pergola rafters. */
+export function gardenSprayGeo(variant: number): TreeGeo {
+  const v = pmod(variant, 8);
+  return get(`gardenSpray|${v}`, () => {
+    const B = new Buf();
+    const R = rng(577 + v * 131);
+    const shade = hex(PALETTE.vine[0]);
+    const tip = hex(PALETTE.vine[2]);
+    const petal = hex(v % 2 ? PALETTE.flowerDaisy[v === 5 ? 1 : 0] : PALETTE.flowerCosmos[v / 2]);
+    for (let i = 0; i < 26; i++) {
+      const a = i * 2.4;
+      const d: V = [Math.cos(a), 0, Math.sin(a)];
+      const root = mul(d, R() * 0.1);
+      const dir = norm(add(d, [0, 0.26 + R() * 1.15, 0]));
+      card(B, root, dir, UP, 0.08 + R() * 0.1, 0.032 + R() * 0.04, shade, mix(LEAF, tip, R()), 0, 0.31, 0.44, 0.25);
+      if (i >= 6) continue;
+      const p = add(mul(d, 0.05 + R() * 0.11), [0, 0.12 + R() * 0.105, 0]);
+      stem(B, root, p, 0.004, 0.4);
+      head(B, p, norm(add(UP, mul(d, 0.4 + R()))), 7, 0.026 + R() * 0.016, 0.016,
+        i === 5 ? hex(PALETTE.flowerDaisy[0]) : petal, GOLD, 0.012, 0.4, 0.32, R, false, true);
+    }
+    return B.done();
+  });
+}
+
+/** Climbing foliage with a shaded interior and loose sprays around its rim. */
+export function brambleGeo(variant: number): TreeGeo {
+  const v = pmod(variant, FLORA_VARIANTS);
+  return get(`bramble|${v}`, () => {
+    const B = new Buf();
+    const R = rng(611 + v * 1709);
+    const base = hex(PALETTE.vine[v % 2]);
+    const light = hex(PALETTE.vine[2]);
+    const dark = scaleC(base, 0.36);
+    for (const i of [-1, 0, 1]) {
+      const c: V = [i * 0.29, 0.16 + R() * 0.13, 0];
+      const r: V = [0.26, 0.17 + R() * 0.07, 0.21];
+      puff(B, { c, r, base: scaleC(base, 0.65), light: base, dark, flex: 0.06, seed: v * 3 + i + 1, detail: 0, lump: 0.18 });
+      leafShell(B, c, r, 27, base, light, dark, 0.21, 0.16, R, 0.76);
+    }
+    return B.done();
+  });
+}

@@ -356,6 +356,12 @@ void sbWaterSetup() {
 		c *= mix(vec3(1.0), transmission, clarity * (0.45 + 0.42 * depth) * (1.0 - smoothstep(0.65, 1.0, depth)));
 		c = mix(c, floorLight * (0.32 + 0.62 * sand) + caus * mix(uWaterShallow, uWaterFoam, 0.55), bedK);
 	}
+	// Darken the sheltered perimeter and deepen the blue between ripples.
+	// Reuse the shore distance and filtered slopes so the tint follows the bank.
+	float shelter = 1.0 - smoothstep(0.0, 0.46, edgeDist);
+	float ripple = smoothstep(-0.15, 0.15, wNormal.x + wNormal.z);
+	c = mix(c, uWaterDeep, (0.26 + 0.42 * ripple) * (1.0 - smoothstep(0.5, 2.2, dist)));
+	c *= 1.0 - 0.48 * shelter;
 	c = mix(uWaterMurky, c, clarity);
 	// ── foam: an edge on the shore and lines lapping in, broken up so it never rings in perfect contours ──
 	// (only near the shore: further out there is none, and the noise is skipped)

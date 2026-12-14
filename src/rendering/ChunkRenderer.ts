@@ -35,7 +35,7 @@ import { FoliageBuilder, foliageBounds, foliageMaterial, updateWind } from './Fo
 import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lod } from './TreeGen';
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
-import { warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
+import { gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
@@ -3876,11 +3876,12 @@ export class ChunkRenderer {
           const r = 0.035 + 0.04 * h(i, 4);
           b.add('sphere', stones[Math.floor(h(i, 5) * stones.length)], [x, y + r * 0.25, z], [r * 1.3, r * 0.75, r]);
         }
+        const garden = this.inPark && restored && this.level >= 2 && !this.sim.decay.wilting(t) && this.detail !== 'low';
         // a bigger rock, half in the water
-        if (h(0, 6) < L.rock * len) {
+        if (h(0, 6) < (garden ? 0.78 : L.rock) * len) {
           const at = on(h(0, 7), wetU + 0.08);
           const [x, y, z] = at ?? [0, 0, 0];
-          const r = (restored ? 0.15 : 0.09) + 0.07 * h(0, 8);
+          const r = (garden ? 0.23 : restored ? 0.15 : 0.09) + 0.07 * h(0, 8);
           const base = Math.max(y, surface - r * 0.4);
           if (at) b.add('sphere', stones[Math.floor(h(0, 9) * stones.length)], [x, base + r * 0.2, z], [r * 1.35, r, r * 1.1]);
           if (at) this.rocks.push({ x, z, r: r * 0.7 });
@@ -3891,7 +3892,7 @@ export class ChunkRenderer {
         if (h(0, 10) < L.reeds * len) {
           const s0 = h(0, 11);
           const at = on(s0, wetU + 0.06 + 0.12 * h(0, 12));
-          if (at) fb.add(reedGeo(t.variant + ri, stage >= 2 ? 1 : 0), ...at, h(0, 13) * 6.28, 0.9 + 0.1 * stage);
+          if (at) fb.add(reedGeo(t.variant + ri, garden || stage >= 2 ? 1 : 0), ...at, h(0, 13) * 6.28, garden ? 1.48 : 0.9 + 0.1 * stage);
         }
         // a fringe of grass along the lip, so the lawn spills over the top of the bank
         const nFringe = Math.round(len * L.fringe);
@@ -3908,6 +3909,15 @@ export class ChunkRenderer {
           if (!at) continue;
           const [x, y, z] = at;
           fb.add(grassGeo(stage, t.variant + i, 1), x, y, z, h(i, 17) * 6.28, 0.6 + 0.35 * h(i, 18));
+        }
+        // Keep the park's waterline open between irregular pockets of colour.
+        if (garden && len > 0.35) {
+          const centre = 0.26 + h(0, 41) * 0.48;
+          const variant = Math.floor(h(1, 42) * 8);
+          for (let i = 0; i < (this.detail === 'high' ? 3 : 1); i++) {
+            const at = on(centre + [0, -0.22, 0.22][i], 0.04 + h(i, 43) * wetU * 0.38);
+            if (at) fb.add(gardenSprayGeo(variant + (i === 2 ? 1 : 0)), ...at, i * 2, (i ? 0.81 : 1.22) + h(i, 44) * 0.28);
+          }
         }
         // Mature banks carry mixed drifts: tall colour at the lip and little
         // flowers part way down. Leave narrow corners and young banks sparse.
@@ -4144,6 +4154,12 @@ export class ChunkRenderer {
         }
         b.add('box', L >= 2 ? PALETTE.stone.warm : PALETTE.stone.dark, at(uu, v, y + 0.06), [0.2, 0.12, 0.2]);
         b.add('cylinder', wood, at(uu, v, y + H / 2), [0.09, H, 0.09]);
+        if (L >= 2) {
+          box(wood, uu, v, y + 0.135, 0.165, 0.04, 0.165);
+          box(wood, uu, v, y + H - 0.03, 0.175, 0.06, 0.175);
+          for (const rise of [0.17, H - 0.075])
+            b.add('cylinder', PALETTE.brass, at(uu, v, y + rise), [0.12, 0.03, 0.12]);
+        }
       }
       if (L >= 2 || v < 1) box(wood, len / 2, v, y + H + 0.04, len + 0.3, 0.08, 0.09);
     }
@@ -4168,7 +4184,7 @@ export class ChunkRenderer {
         continue;
       }
       // a fringe along each beam, longer as the park wakes, and a climber down each post
-      for (let u = 0; u < len; u++) vine(u, outer, y + H + 0.02, 0.4 + 0.15 * (stage - 2) + r.range(0, 0.15), 1, p.x * 7 + u + (outer ? 11 : 0));
+      for (let u = 0; u < len; u++) vine(u, outer, y + H + 0.02, 0.22 + 0.08 * (stage - 2) + r.range(0, 0.15), 1, p.x * 7 + u + (outer ? 11 : 0));
       for (let u = 0; u <= len; u++) vine(Math.min(len - 0.17, Math.max(-0.17, u - 0.17)), outer, y + H, 3.2, 0.34, p.z * 5 + u + (outer ? 3 : 0));
     }
     if (L < 2) return;
@@ -4179,6 +4195,14 @@ export class ChunkRenderer {
         const [wx, wy, wz] = at(u + r.range(-0.08, 0.08), v, y + H + 0.08);
         fb.add(leafyShrubGeo(i + (v > 1 ? 3 : 0), 1, L >= 3 && i % 2 === 0), wx, wy, wz, r.range(0, 6.28), r.range(0.68, 0.86));
         if (L < 3) continue;
+        const side = v > 1 ? 1 : -1;
+        if (this.ctx.lod && this.detail !== 'low') {
+          const seed = i + side * 7;
+          const lip = v + side * 0.12;
+          fb.add(gardenSprayGeo(seed), ...at(u, lip, y + H + 0.16), i * 2.4, 1.26);
+          if (i % 3 !== 1)
+            fb.add(wisteriaGeo(seed), ...at(u, lip + side * 0.06, y + H + 0.13), alongX ? 0 : Math.PI / 2, 0.72 + dhash(i, side, 19) * 0.68);
+        }
         const [fx, fy, fz] = at(u + 0.25, v + (v > 1 ? -0.1 : 0.1), y + H + 0.1);
         fb.add(flowerGeo('lavender', i % 2, true, i, 1), fx, fy, fz, i * 1.3, 0.95);
       }
@@ -4260,6 +4284,25 @@ export class ChunkRenderer {
     if (planted) this.plantExtras(t, x, z, top); // E23.2.2: what a loaded pulse grew
     const tree = this.addTree(t, h, 1);
     zonedPlanting(c, t, stage, x, z, top, zone, tree || planted);
+    if (this.inPark && this.level >= 2 && c.lod && !t.laid && !t.occupantId && !this.sim.decay.wilting(t) && !planted && !tree) {
+      // Leave tile centres readable. Cluster blossoms on the grass side of walks.
+      for (const [dx, dz] of EDGE_DIRS) {
+        const n = c.peek(t.x + dx, t.z + dz);
+        if (n?.feature !== 'paving' || n.blocked || n.laid || dhash(t.x + dx, t.z + dz, 801) < 0.32) continue;
+        const offset = dhash(t.x, t.z, 802) * 0.48 - 0.24;
+        const px = x + dx * 0.34 + dz * offset;
+        const pz = z + dz * 0.34 + dx * offset;
+        c.fb.add(gardenSprayGeo(t.variant), px, top, pz, t.variant, 0.82 + stage * 0.065);
+        if (c.dens > 0.8) c.fb.add(grassGeo(3, t.variant, 1), px - dz * 0.18, top, pz - dx * 0.18, t.variant, 1.35);
+      }
+      if (this.detail === 'high') {
+        for (let i = 0; i < 7; i++) {
+          const px = x + dhash(t.x, t.z, 811 + i) * 0.94 - 0.47;
+          const pz = z + dhash(t.x, t.z, 821 + i) * 0.94 - 0.47;
+          c.fb.add(i === 0 ? flowerGeo('wild', t.variant, true, i, 0) : grassGeo(2, i, 1), px, top, pz, i * 2.4, i ? 0.54 : 0.98);
+        }
+      }
+    }
     if (stage <= 2 && !tree && (zone === 'open_lawn' || zone === 'landmark_clearance') && dhash(t.x, t.z, 67) < 0.07) {
       // the odd pebble in young lawns (seeded), so open lawn doesn't repeat exactly
       b.add('sphere', PALETTE.stone.pebble, this.at(x + (dhash(t.x, t.z, 68) - 0.5) * 0.6, top + 0.03, z + (dhash(t.x, t.z, 69) - 0.5) * 0.6, 0.08), [0.16, 0.08, 0.13]);
@@ -4628,8 +4671,13 @@ export class ChunkRenderer {
   /** A tree in a stone planter: bare twigs until it leafs out. */
   private planterTree(b: Sink, x: number, y: number, z: number, leafy: boolean) {
     b.add('box', leafy ? PALETTE.stone.warm : PALETTE.props.planterDead, [x, y + 0.09, z], [0.26, 0.18, 0.26]);
-    if (leafy) this.fb.add(treeGeo('cherry', 2, 1, 1), x, y + 0.18, z, 0.7, 0.55); // Phase 5: a real little tree
-    else {
+    if (leafy) {
+      b.add('box', PALETTE.stone.cream, [x, y + 0.173, z], [0.29, 0.035, 0.29]);
+      b.add('box', PALETTE.brass, [x, y + 0.147, z], [0.268, 0.015, 0.268]);
+      b.add('box', PALETTE.soil, [x, y + 0.19, z], [0.225, 0.01, 0.225]);
+      this.fb.add(treeGeo('cherry', 2, 1, 1), x, y + 0.19, z, 0.7, 0.68);
+      if (this.ctx.lod) this.fb.add(gardenSprayGeo(0), x, y + 0.19, z, 0.4, 0.85);
+    } else {
       b.add('cylinder', PALETTE.trunk, [x, y + 0.36, z], [0.04, 0.4, 0.04]);
       b.add('box', PALETTE.wood.bark, [x + 0.05, y + 0.58, z], [0.14, 0.02, 0.02]);
       b.add('box', PALETTE.wood.bark, [x - 0.04, y + 0.52, z + 0.03], [0.02, 0.02, 0.12]);
