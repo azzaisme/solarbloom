@@ -71,6 +71,15 @@ export const KEEPER_HELP = {
   walkSpeed: 0.7,
   /** #982: a Keeper walking up to the fountain for a story scene goes this many times faster (eager to see) */
   visitHurry: 2,
+  /**
+   * #981: how fast a Keeper hurries over to Bloombot for a scene at its patch or landmark, in tiles a second (about
+   * twice Bloombot's stroll: from the far end of its region in ten seconds or so)
+   */
+  hurrySpeed: 4,
+  /** #981: hurrying over, it stops this close to Bloombot, in tiles */
+  visitStopTiles: 2,
+  /** #981: it comes over only while Bloombot is in its region and no further than this, in tiles */
+  visitReach: 48,
   /** time a Keeper spends tending a tile once it gets there (a little over a game minute) */
   tendSeconds: gameMinutes(1.25),
   /** how close to a cell's centre counts as there, in tiles */

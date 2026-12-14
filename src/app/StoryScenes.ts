@@ -15,6 +15,9 @@ import type { Hud, Settings } from '../ui/Hud';
 import type { CameraController } from '../rendering/CameraController';
 import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
+import { regionOfCell } from '../core/OldCityLayout';
+import { trActive } from '../gameplay/Transitions';
+import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
 import { SCENES } from '../data/scenes';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
@@ -33,6 +36,8 @@ import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
+/** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
+export const SCENE_KNEE = 0.35;
 
 export interface StoryHost {
   sim: Sim;
@@ -44,12 +49,16 @@ export interface StoryHost {
   bubble: SpeechBubble;
   settings(): Settings;
   glyph(a: Action): string;
-  /** what the game is in the middle of (all but `far`, which this works out) */
-  gate(): Omit<SceneGateState, 'far'>;
+  /** what the game is in the middle of (all but `far` and `restoring`, which this works out) */
+  gate(): Omit<SceneGateState, 'far' | 'restoring'>;
   /** the screen's width over its height */
   aspect(): number;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
+  /** #981: is a world point inside something drawn solid there (props, decorations, machines, buildings)? */
+  solidAt?(x: number, y: number, z: number): boolean;
+  /** #981: is a region's clearing still rolling across it on screen (its landmark just woke)? */
+  clearing?(region: string): boolean;
   /** the scene ended: save, so a played scene stays played */
   ended?(scene: SceneDef, how: SceneEnd): void;
   /** #982: a scene's world cue (the basin filling, ivy up the lamp posts): the game shows it happening */
@@ -62,6 +71,19 @@ export interface StoryHost {
 export function textCps(s: Settings): number {
   const v: TextSpeed | undefined = s.textSpeed;
   return TEXT_SPEEDS[v && v in TEXT_SPEEDS ? v : 'normal'];
+}
+
+/**
+ * #981: is what a scene talks about still changing on screen? Its Keeper's patch tiles still turning green (a patch
+ * scene), or its landmark's region still clearing (`clearing`, the renderer's wave; a landmark scene).
+ */
+export function stillChanging(sim: Sim, s: SceneDef, clearing?: (region: string) => boolean): boolean {
+  const t = s.trigger;
+  if (t.on !== 'keeper.patch' && t.on !== 'landmark.woke') return false;
+  const k = sim.keepers;
+  if (t.on === 'landmark.woke') return !!clearing?.(k.def(t.keeper).region);
+  for (const tile of k.patchTiles(t.keeper)) if (trActive(tile, sim.time)) return true;
+  return false;
 }
 
 export class StoryScenes {
@@ -83,6 +105,8 @@ export class StoryScenes {
       performer,
       fill: (text, vars) => host.hud.keys(text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)),
       textSpeed: () => textCps(host.settings()),
+      // #981: a line longer than the box holds is read in pages
+      pages: (text) => this.box.pages(text),
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
       onStart: (s) => this.started(s),
@@ -108,11 +132,17 @@ export class StoryScenes {
       // the meeting scene says it all: the wake's two bubbles go (the knack comes back after the scene)
       if (this.runner.trigger({ on: 'keeper.woke', keeper: keeperId }, vars).length) host.bubble.hush();
     });
+    // #981: a Keeper's patch, landmark and friends scenes say what its bubble would (the beat and what comes next), so
+    // that bubble goes too. The Keeper speaks it just after this event, in the same call, so it is hushed once that
+    // call is over.
+    const instead = (keeperId: string, on: 'keeper.patch' | 'landmark.woke' | 'keeper.friend') => {
+      if (this.runner.trigger({ on, keeper: keeperId }, { keeper: keeperId }).length) queueMicrotask(() => host.bubble.hush());
+    };
     bus.on('keeper.step', ({ keeperId, step }) => {
-      if (step === 'landmark') this.runner.trigger({ on: 'keeper.patch', keeper: keeperId }, { keeper: keeperId });
-      else if (step === 'settled') this.runner.trigger({ on: 'landmark.woke', keeper: keeperId }, { keeper: keeperId });
+      if (step === 'landmark') instead(keeperId, 'keeper.patch');
+      else if (step === 'settled') instead(keeperId, 'landmark.woke');
     });
-    bus.on('keeper.friend', ({ keeperId }) => this.runner.trigger({ on: 'keeper.friend', keeper: keeperId }, { keeper: keeperId }));
+    bus.on('keeper.friend', ({ keeperId }) => instead(keeperId, 'keeper.friend'));
     bus.on('fountain.tier', ({ tier }) => this.runner.trigger({ on: 'fountain.step', step: tier }));
     bus.on('journal.page', ({ id }) => this.runner.trigger({ on: 'page.read', page: id }));
   }
@@ -158,7 +188,42 @@ export class StoryScenes {
       this.gather();
     }
     this.runner.update(dt);
+    this.callOver();
     this.box.render(this.runner.view);
+  }
+
+  /** #981: Keepers hurrying over to Bloombot for a scene waiting on them */
+  private called = new Set<string>();
+
+  /**
+   * #981: a Keeper's patch and landmark lie out past where it wanders. When one of those scenes waits only because
+   * its Keeper is far off, and Bloombot is in that Keeper's region, the Keeper hurries over to Bloombot and the
+   * scene plays where it happened. Once it has played (or Bloombot leaves the region) the Keeper strolls home.
+   */
+  private callOver() {
+    const k = this.host.sim.keepers;
+    const want = new Set<string>();
+    const w = this.runner.waitingOn;
+    // waiting on the Keeper, or on the change still showing (it comes over meanwhile)
+    const s = w?.blocker === 'far' || w?.blocker === 'restoring' ? this.runner.def(w.id) : undefined;
+    const b = this.host.bot.pose;
+    if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke') && b.roofId === GROUND) {
+      for (const id of sceneKeepers(s)) {
+        if (!k.visible(id) || regionOfCell(Math.floor(b.x), Math.floor(b.z))?.id !== k.def(id).region) continue;
+        const p = k.pose(id);
+        if (Math.hypot(p.x - b.x, p.z - b.z) > KEEPER_HELP.visitReach) continue;
+        want.add(id);
+        k.comeTo(id, { x: b.x, z: b.z });
+      }
+    }
+    // the scene playing keeps its Keepers where they stand; they go home after it
+    const playing = this.runner.scene ? sceneKeepers(this.runner.scene) : [];
+    for (const id of this.called) {
+      if (want.has(id) || playing.includes(id)) continue;
+      k.comeTo(id, undefined);
+      this.called.delete(id);
+    }
+    for (const id of want) this.called.add(id);
   }
 
   /** The game is leaving (quit to the title): the scene stops where it is and stays queued. */
@@ -168,7 +233,7 @@ export class StoryScenes {
 
   /** What is keeping a scene from starting now (undefined: nothing). */
   blocker(s: SceneDef): SceneBlocker | undefined {
-    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) || !this.gatheredFor(s) });
+    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) || !this.gatheredFor(s), restoring: this.restoring(s) });
   }
 
   /** #982: a gathering scene's Keepers have all got to their spots by the fountain (a replay doesn't wait for them) */
@@ -176,6 +241,15 @@ export class StoryScenes {
     if (!s.gather || this.memory.hasPlayed(s.id)) return true;
     const k = this.host.sim.keepers;
     return sceneKeepers(s).every((id) => k.step(id) === 'asleep' || k.arrived(id));
+  }
+
+  /**
+   * #981: is what this scene talks about still changing on screen? A patch scene waits for every tile of its Keeper's
+   * patch to finish turning green, a landmark scene for its region's clearing to finish rolling out. The world runs
+   * meanwhile (the Keeper hurries over in that time); the scene starts once the change is whole.
+   */
+  restoring(s: SceneDef): boolean {
+    return stillChanging(this.host.sim, s, this.host.clearing);
   }
 
   /** Are all of a scene's Keepers close to Bloombot, out in the world with it? */
@@ -189,6 +263,8 @@ export class StoryScenes {
     if (ring && Math.hypot(FOUNTAIN_MID.x - b.x, FOUNTAIN_MID.z - b.z) > SCENE_NEAR_TILES) return false;
     return ks.every((id) => {
       if (!this.host.sim.keepers.visible(id)) return false;
+      // #981: hurrying over: the scene starts once it is beside Bloombot, not as it comes into reach
+      if (this.host.sim.keepers.onTheWay(id)) return false;
       const p = this.host.sim.keepers.pose(id);
       const from = ring ? FOUNTAIN_MID : b;
       return Math.hypot(p.x - from.x, p.z - from.z) <= SCENE_NEAR_TILES;
@@ -288,13 +364,18 @@ export class StoryScenes {
         const l = this.host.sim.keepers.region(keeper).landmark;
         return { x: l.x + 1, z: l.z + 1 };
       }
+      // #981: the Keeper's patch (the tram stop, the market square …): its middle
+      if (a.spot === 'patch' && keeper) {
+        const p = this.host.sim.keepers.region(keeper).patch;
+        return { x: p.x + p.w / 2, z: p.z + p.d / 2 };
+      }
       return undefined;
     }
     return { x: a.x + 0.5, z: a.z + 0.5 };
   }
 
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
-  lastShot?: SceneShot & { world: { x: number; y: number; z: number } };
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
   private started(s: SceneDef) {
     const h = this.host;
@@ -410,6 +491,18 @@ export class StoryScenes {
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
+    // #981: and the props in front of them (a planter, a stall), not the low ones: a look below knee height is taken
+    // at knee height, so a kerb or a drain never turns the shot but anything taller does
+    const at = h.solidAt;
+    const blocked = at
+      ? (x: number, y: number, z: number) => {
+          const wx = x + ox;
+          const wz = z + oz;
+          return at(wx, Math.max(by + y, (cam.ground?.(wx, wz) ?? by) + SCENE_KNEE), wz);
+        }
+      : undefined;
+    // the room above the box at its tallest: a full page (#981: longer lines are read in pages), or its replies
+    const band = this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])));
     const shot = sceneShot(
       framed.map((q) => q.p),
       {
@@ -417,17 +510,18 @@ export class StoryScenes {
         heading: cam.heading,
         aspect: h.aspect(),
         heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
-        band: this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : []))),
+        band,
         minZoom: cam.minZoom,
         maxZoom: cam.maxZoom,
         solid,
+        blocked,
       },
     );
     // the shot's height is over their feet
     const x = shot.x + ox;
     const y = by + shot.y;
     const z = shot.z + oz;
-    this.lastShot = { ...shot, world: { x, y, z } };
+    this.lastShot = { ...shot, world: { x, y, z }, band };
     cam.glide(x, y, z, shot.zoom);
     cam.turnTo(shot.yaw, rm);
     cam.pitchGoal = shot.pitch;

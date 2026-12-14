@@ -24,7 +24,8 @@
 #scene .sc-box.bare .sc-skip { pointer-events: auto; }
 #scene .sc-name { font: 900 18px var(--font-ui); color: var(--leaf-ink, #2c6e2a); letter-spacing: .01em; }
 #scene .sc-name i { font-weight: 700; font-style: italic; color: var(--ink-2); }
-#scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; }
+/* #981: three lines at most (1.42 × 3); a longer line is read in pages (SceneBox.pages), so the box never grows past it */
+#scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; max-height: 4.26em; overflow: hidden; }
 #scene .sc-rest { visibility: hidden; }
 #scene .sc-box.past .sc-text, #scene .sc-box.past .sc-name { opacity: .55; }
 /* at a reply the line above it has been read: only the name stays, so the box stays low and the speakers in view */
@@ -42,6 +43,10 @@
 #scene .sc-n { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--paper-3); font: 900 16px var(--font-ui); color: var(--ink-2); }
 #scene .sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
 #scene .sc-next { display: inline-flex; align-items: center; gap: 8px; font: 800 16px var(--font-ui); color: var(--ink-2); }
+/* another page of the line follows */
+#scene .sc-more { font-size: 12px; color: var(--leaf-ink, #2c6e2a); animation: sc-more 1.1s ease-in-out infinite; }
+@keyframes sc-more { 50% { transform: translateY(3px); } }
+#scene.calm .sc-more { animation: none; }
 #scene .sc-skip {
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-left: auto; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--line, #e2d9c3); background: var(--paper); color: var(--ink); font: 800 16px var(--font-ui); cursor: pointer;
@@ -58,7 +63,7 @@
   font: 700 19px/1.62 var(--font-ui); transform-origin: 50% 60%;
 }
 #scene .sc-box.page .sc-name { font: 600 25px var(--font-title, 'Fredoka', var(--font-ui)); color: var(--ink); margin-bottom: 6px; }
-#scene .sc-box.page .sc-text { min-height: 0; white-space: pre-line; }
+#scene .sc-box.page .sc-text { min-height: 0; max-height: none; overflow: visible; white-space: pre-line; } /* his whole page, never in pages (the box scrolls if it must) */
 #scene .sc-pic { display: block; width: min(300px, 60%); margin: 4px auto 10px; mix-blend-mode: multiply; }
 #scene .sc-pic[hidden] { display: none; }
 #scene:has(.sc-box.page) .sc-bar { background: rgba(20, 18, 14, .55); }
