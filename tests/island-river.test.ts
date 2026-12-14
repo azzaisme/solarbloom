@@ -66,7 +66,7 @@ it('holds both sides of the bridge dry then resumes the one-time rush after a re
 
 it('keeps a dry spring free of water effects and spreads the restored fall across the pool', async () => {
   const { springFlow } = await import('../src/rendering/IslandFalls');
-  const mesh = { tri() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
+  const mesh = { tri() {}, patch() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
   const dry = springFlow(mesh, 0, 0, () => false);
   expect(dry.life).toHaveLength(0);
   expect(dry.rocks).toHaveLength(0);
@@ -78,4 +78,31 @@ it('keeps a dry spring free of water effects and spreads the restored fall acros
     expect(canal(Math.floor(d.x), Math.floor(z))).toBe(true);
     expect(wet.life.some((s) => s.kind === 'foam' && s.x === d.x && s.z === z)).toBe(true);
   }
+});
+
+it('joins the spring wall and moss with continuous shading across detail levels', async () => {
+  const { springWall } = await import('../src/rendering/IslandFalls');
+  function edge(x: number, far: boolean) {
+    const patches: import('../src/rendering/Shore').BankGeo[] = [];
+    const sink = {
+      tri() {},
+      patch(g: import('../src/rendering/Shore').BankGeo) {
+        patches.push(g);
+      },
+    };
+    springWall(sink as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder, x, 3, 0, true, far);
+    return patches.map(({ pos, nrm, col, idx }) => {
+      expect(Math.max(...idx)).toBeLessThan(pos.length / 3);
+      expect(idx.length).toBeGreaterThan(pos.length);
+      const seam: number[][] = [];
+      for (let i = 0; i < pos.length; i += 3) {
+        const n = nrm.slice(i, i + 3);
+        expect(Math.hypot(...n)).toBeCloseTo(1, 6);
+        if (pos[i] === -4) seam.push([...pos.slice(i, i + 3), ...n, ...col.slice(i, i + 3)]);
+      }
+      expect(seam.length).toBeGreaterThan(1);
+      return seam;
+    });
+  }
+  expect(edge(-5, false)).toEqual(edge(-4, true));
 });

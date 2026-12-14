@@ -6,7 +6,7 @@ This is an opt-in development build. Use a disposable browser profile on the dev
 
 ## The spring
 
-[First pass](falls-before.jpg) · [Dry bed](districts/falls-dead-walk.jpg) · [Partly restored](districts/falls-partial-walk.jpg) · [Restored from above](districts/falls-restored-above.jpg)
+[First pass](falls-before.jpg) · [Before smooth shading](falls-faceted.jpg) · [Dry bed](districts/falls-dead-walk.jpg) · [Partly restored](districts/falls-partial-walk.jpg) · [Restored from above](districts/falls-restored-above.jpg)
 
 ![Restored spring and plunge pool](districts/falls-restored-walk.jpg)
 

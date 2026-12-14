@@ -1,6 +1,6 @@
 import { levelY } from '../core/Height';
 import { tileRandom } from '../core/Hash';
-import type { MeshBuilder } from './ChunkRenderer';
+import { lin, type MeshBuilder } from './ChunkRenderer';
 import { garden } from './IslandCliffs';
 import type { FallParts } from './Terrain';
 import { WATER } from './Water';
@@ -10,14 +10,54 @@ type V = [number, number, number];
 const stone = ['#786058', '#856e64', '#907462', '#9c816b', '#a8896d'];
 const moss = ['#35552f', '#456c34', '#5c8435', '#74963a', '#91af42', '#b3c94d'];
 const wave = (x: number) => 0.51 * Math.sin(3.3 * x) + 0.27 * Math.sin(6.7 * x + 2) + 0.22 * Math.sin(11.1 * x);
-function face(b: MeshBuilder, tone: string, a: V, c: V, d: V) {
-  const [x, y, z] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  const [u, v, w] = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-  const nx = y * w - z * v,
-    ny = z * u - x * w,
-    nz = x * v - y * u;
-  const len = Math.hypot(nx, ny, nz);
-  if (len > 0.00001) b.tri(tone, a, c, d, [nx / len, ny / len, nz / len]);
+// Sample tangents in surface space, including across tile boundaries.
+// This keeps lighting and tint continuous even when chunks rebuild separately.
+function surface(
+  b: MeshBuilder,
+  cols: number,
+  rows: number,
+  point: (u: number, v: number) => V,
+  palette: string[],
+  tone: (u: number, v: number) => number,
+  reverse = false,
+) {
+  const pos: number[] = [],
+    nrm: number[] = [],
+    col: number[] = [],
+    idx: number[] = [];
+  const colors = palette.map(lin);
+  for (let i = 0; i <= cols; i++)
+    for (let j = 0; j <= rows; j++) {
+      const u = i / cols,
+        v = j / rows;
+      pos.push(...point(u, v));
+      const l = point(u - 0.001, v),
+        r = point(u + 0.001, v);
+      const a = point(u, Math.max(0, v - 0.001)),
+        d = point(u, Math.min(1, v + 0.001));
+      const x = d[0] - a[0],
+        y = d[1] - a[1],
+        z = d[2] - a[2];
+      const X = r[0] - l[0],
+        Y = r[1] - l[1],
+        Z = r[2] - l[2];
+      const nx = y * Z - z * Y,
+        ny = z * X - x * Z,
+        nz = x * Y - y * X;
+      const length = Math.hypot(nx, ny, nz);
+      const k = (reverse ? -1 : 1) / length;
+      if (length < 1e-13) nrm.push(0, 1, 0);
+      else nrm.push(nx * k, ny * k, nz * k);
+      const t = Math.min(colors.length - 1, Math.max(0, tone(u, v)));
+      const f = Math.floor(t);
+      for (let c = 0; c < 3; c++) col.push(colors[f][c] + (colors[Math.ceil(t)][c] - colors[f][c]) * (t - f));
+      if (i === cols || j === rows) continue;
+      const p = i * (rows + 1) + j,
+        q = p + rows + 1;
+      if (reverse) idx.push(p, q + 1, p + 1, p, q, q + 1);
+      else idx.push(p, p + 1, q + 1, p, q + 1, q);
+    }
+  b.patch({ pos, nrm, col, idx });
 }
 
 // Each column follows the same world-space surface on either side of a
@@ -31,50 +71,62 @@ export function springWall(b: MeshBuilder, x: number, top: number, bottom: numbe
       falloff * (0.09 + flank * (shoulder + 0.13 * Math.sin(t * 6 + u * 1.5) + 0.22 * t * t)) * (1 - Math.exp(-18 * t));
     return [u, top - (top - bottom) * t, 16 + out];
   };
-  const n = 8;
-  const root = (p: V, seed: number) => garden(b, { x, z: 15, dx: 0, dz: 1, far, bottom }, p, seed);
-  for (let i = 0; i < n; i++) {
-    const u = x + i / n,
-      v = u + 1 / n;
+  surface(
+    b,
+    12,
+    10,
+    (u, v) => point(x + u, v),
+    ['#524e48', ...stone],
+    (u, v) => {
+      const w = x + u;
+      return (
+        Math.min(1, Math.abs(w + 2) * 1.4) * (3.1 + 1.4 * wave(w * 0.51) + 0.45 * Math.sin(w * 5 + v * 4) - v * 0.6)
+      );
+    },
+  );
+  if (!live) return;
+  const mat = (s: number, k: number): V => {
+    const depth = 0.18 + 0.115 * wave(s + 0.18) + 0.14 * (0.5 + 0.5 * Math.sin(1.2 * s)) + 0.028 * Math.sin(16 * s);
+    const p = point(s, depth * k);
+    const thickness = (0.071 + 0.032 * wave(s * 2)) * (1 - k * 0.45);
+    return [s, p[1] + thickness * (1 - k), p[2] + thickness + 0.013];
+  };
+  const start = x === -2 ? -1.5 : x;
+  const end = x === -3 ? -2.5 : x + 1;
+  const world = (u: number) => start + (end - start) * u;
+  const cols = (end - start) * (far ? 16 : 32);
+  surface(
+    b,
+    cols,
+    8,
+    (u, v) => mat(world(u), v),
+    moss,
+    (u, v) => 4.7 - 4.35 * v + 0.55 * wave(world(u) * 2 + v) + 0.22 * wave(world(u) * 5 - v * 1.7),
+  );
+  surface(
+    b,
+    cols,
+    2,
+    (u, v) => {
+      const w = world(u),
+        p = mat(w, 0);
+      const back = 15.64 + 0.16 * wave(w);
+      return [w, top + 0.002 + (p[1] - top - 0.002) * v, back + (p[2] - back) * v];
+    },
+    moss,
+    (u, v) => 3.6 + v * (1.1 + 0.55 * wave(world(u) * 2)),
+  );
+  for (let i = 0; i < 8; i++) {
+    const u = x + i / 8;
+    if (u < start || u >= end) continue;
     const rand = (k: number) => tileRandom(604, 2, x, i, k);
-    const stoneTone = Math.min(4, Math.max(0, Math.floor(2.5 + 1.8 * wave(u * 0.51))));
-    for (let j = 0; j < 8; j++) {
-      const a = point(u, j / 8),
-        c = point(v, j / 8),
-        d = point(v, (j + 1) / 8),
-        e = point(u, (j + 1) / 8);
-      const tone = Math.abs(u + 2) < 0.61 ? '#524e48' : stone[stoneTone];
-      face(b, tone, a, e, d);
-      face(b, tone, a, d, c);
-    }
-    if (!live || Math.abs((u + v) / 2 + 2) < 0.5) continue;
-    // Cushion at the rim, scalloped curtain down the face, shadow under the fringe.
-    const mat = (s: number, k: number): V => {
-      const depth = 0.18 + 0.115 * wave(s + 0.18) + 0.14 * (0.5 + 0.5 * Math.sin(1.2 * s)) + 0.04 * Math.sin(19 * s);
-      const p = point(s, depth * k);
-      const thickness = (0.071 + 0.032 * wave(s * 2)) * (1 - k * 0.45);
-      return [s, p[1] + thickness * (1 - k), p[2] + thickness + 0.013];
-    };
-    for (let j = 0; j < 6; j++) {
-      const a = mat(u, j / 6),
-        c = mat(v, j / 6),
-        d = mat(v, (j + 1) / 6),
-        e = mat(u, (j + 1) / 6);
-      const tone = moss[Math.min(5, Math.floor(4.7 - j * 0.65 + rand(j)))];
-      face(b, tone, a, e, d);
-      face(b, tone, a, d, c);
-    }
-    const a = mat(u, 0),
-      c = mat(v, 0);
-    const back = (s: number): V => [s, top + 0.002, 15.64 + 0.16 * wave(s)];
-    face(b, moss[4], back(u), a, c);
-    face(b, moss[4], back(u), c, back(v));
+    const root = (p: V, seed: number) => garden(b, { x, z: 15, dx: 0, dz: 1, far, bottom }, p, seed);
     if (!far && rand(9) < 0.48) root(mat(u, 0.06), i + 13);
     if (Math.abs(u + 2) > 0.86 && rand(8) < 0.46) root(mat(u, 0.92), i + 27);
   }
 }
 
-// Rounded, asymmetrical boulders, each with a second skin covering the
+// Rounded, asymmetrical boulders, with moss blending into the
 // sunlit crown. The lower edge of the moss varies around its circumference.
 function outcrop(
   b: MeshBuilder,
@@ -88,30 +140,31 @@ function outcrop(
   far: boolean,
 ) {
   const ring = (a: number, t: number, lift = 0): V => {
-    const rad = r * Math.cos(t) * (1 + 0.085 * Math.sin(3 * a + seed)) + lift;
+    const rad = (r + lift) * Math.cos(t) * (1 + 0.085 * Math.sin(3 * a + seed) * Math.cos(t));
     return [x + rad * Math.cos(a) + 0.12 * r * Math.sin(t), y + h * Math.sin(t) + lift, z + 0.84 * rad * Math.sin(a)];
   };
-  const n = far ? 7 : 12;
-  for (let i = 0; i < n; i++) {
-    const a = (2 * Math.PI * i) / n,
-      c = (2 * Math.PI * (i + 1)) / n;
-    const patch = (lo: number, hi: number, green: boolean, color: string) => {
-      const at = (angle: number, f: number) =>
-        ring(
-          angle,
-          green ? f + (0.28 + 0.22 * Math.sin(seed + angle * 3) + 0.13 * Math.sin(5 * angle)) * (1 - f / 1.571) : f,
-          green ? 0.027 : 0,
-        );
-      const p = at(a, lo),
-        q = at(c, lo),
-        s = at(a, hi),
-        t = at(c, hi);
-      face(b, color, p, s, t);
-      face(b, color, p, t, q);
-    };
-    for (let j = 0; j < 5; j++) patch(-0.93 + j * 0.5, -0.93 + (j + 1) * 0.5, false, stone[(seed + j) % 3]);
-    if (live) for (let j = 0; j < 4; j++) patch(j * 0.393, (j + 1) * 0.393, true, moss[1 + j]);
-  }
+  const n = far ? 10 : 20;
+  const angle = (u: number) => 2 * Math.PI * u;
+  // Reserve a narrow transition around the wavy edge. One continuous
+  // surface avoids an open rim and a second layer of hidden triangles.
+  const latitude = (u: number, v: number) => {
+    if (!live) return -0.93 + (Math.PI / 2 + 0.93) * v;
+    const a = angle(u);
+    const hem = 0.28 + 0.22 * Math.sin(seed + 3 * a) + 0.13 * Math.sin(5 * a);
+    return v < 0.5 ? -0.93 + (hem + 0.93) * 2 * v : hem + (Math.PI / 2 - hem) * (2 * v - 1);
+  };
+  surface(
+    b,
+    n,
+    live ? (far ? 8 : 14) : far ? 5 : 8,
+    (u, v) => ring(angle(u), latitude(u, v), live ? 0.027 * Math.min(1, Math.max(0, (v - 0.4) * 7)) : 0),
+    live ? [...stone.slice(0, 3), ...moss] : stone,
+    (u, v) => {
+      const variation = Math.sin(seed + angle(u) * 3 + v * 4) * (1 - v);
+      if (!live) return 0.25 + 3 * v + 0.4 * variation;
+      return v < 0.5 ? 0.3 + 3.8 * v + 0.38 * variation : 3.3 + 8.2 * (v - 0.5) + variation;
+    },
+  );
   if (live && !far)
     garden(b, { x: Math.floor(x), z: Math.floor(z), dx: 0, dz: 1, bottom: y - 0.7, far }, ring(0.7, 1.21, 0.019), seed);
 }
@@ -199,15 +252,16 @@ export function springFlow(
       const x = side < 0 ? -3 : -2,
         z = 13 + Math.floor(i / 8);
       const live = restored(x, z);
-      for (let j = 0; j < 5; j++) {
-        const a = ridge(i, j),
-          c = ridge(i + 1, j),
-          d = ridge(i + 1, j + 1),
-          e = ridge(i, j + 1);
-        const tone = live ? moss[5 - Math.abs(j - 2)] : stone[4 - Math.abs(j - 2)];
-        face(b, tone, a, side > 0 ? d : c, side > 0 ? c : d);
-        face(b, tone, a, side > 0 ? e : d, side > 0 ? d : e);
-      }
+      if (i % 8 === 0)
+        surface(
+          b,
+          8,
+          7,
+          (u, v) => ridge(i + 8 * u, v * 5),
+          live ? moss : stone,
+          (_u, v) => (live ? 4.7 : 3.7) - Math.abs(v - 0.5) * 5,
+          side < 0,
+        );
       if (!far && live && tileRandom(81, side, x, z, i) < 0.19)
         garden(b, { x, z, dx: side, dz: 0, bottom: top, far: false }, ridge(i, 2), i);
     }
