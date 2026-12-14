@@ -20,8 +20,9 @@ export const MAIN_SPOTS = {
   cistern: { x: 56, z: 48 },
   /** where Sluice sleeps, at the north-west corner of the bowl (data/oldcity KEEPER_SPOTS) */
   sluice: { x: 38, z: 37 },
-  /** the old lamp post north of the fountain Bloombot climbs in scene 38 (one of four round the plaza: PARK_LAMPS) */
-  lampPost: { x: 6, z: 4 },
+  /** the old lamp post north-east of the fountain Bloombot climbs in scene 38, looking north toward the Terraces (one of
+   * four round the plaza: PARK_LAMPS) */
+  lampPost: { x: 11, z: 5 },
   /** out over the island to the north-east, where the fog still lies over the far regions (Clock Plaza, the Terraces) */
   farFog: { x: 40, z: -24 },
   /** the middle of the broken bridge's gap */
@@ -42,9 +43,9 @@ export const BRIDGE_GATE = 'g-glasshouse';
 /** The four old lamp posts round the park's plaza (data/city PARK_LAYOUT's lamps), where the ivy climbs in scene 38. */
 export const PARK_LAMPS: readonly { x: number; z: number }[] = [
   { x: 4, z: 12 },
-  { x: 6, z: 4 },
-  { x: 11, z: 4 },
-  { x: 11, z: 12 },
+  { x: 5, z: 4 },
+  { x: 11, z: 5 },
+  { x: 13, z: 11 },
 ];
 
 /** Cistern Basin's sunken bowl (the region's level 0 stamp): its rim is the edge of this box. */
@@ -292,7 +293,8 @@ export const GARDEN_CLIMBS: SceneDef = {
       kind: 'act',
       id: 'ivy',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 5 },
+      // the lamp post north of the fountain, close enough to see the leaves climb, with the plaza round it
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 5, closer: 6 },
       cue: 'ivy',
       act: { gestures: [{ name: 'look', at: MAIN_SPOTS.lampPost }], note: 'Ivy climbs the lamp posts round the fountain.' },
     },

@@ -200,7 +200,7 @@ export interface BeatShot {
   alone?: boolean;
   /** how long the beat holds the shot at least, seconds (SCENE_TIMING.shotMin when left out) */
   seconds?: number;
-  /** a shot of a spot alone: this much closer than the camera's farthest view (scene 53's window across the bay) */
+  /** a shot of a spot alone: this much closer than the camera's farthest view (the ivy on a lamp post in scene 38, the window across the bay in 53) */
   closer?: number;
 }
 
