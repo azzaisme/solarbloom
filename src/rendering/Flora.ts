@@ -731,3 +731,24 @@ export function petalDriftGeo(variant: number): TreeGeo {
     return B.done();
   });
 }
+
+/** A weather-split snag with exposed roots and a fallen, forked bough. */
+export const snagGeo = (variant: number) => get(`snag|${pmod(variant, 5)}`, () => {
+  const B = new Buf();
+  const R = rng(912 + pmod(variant, 5));
+  const bark = hex(PALETTE.wood.deep), wood = hex(PALETTE.wood.mid), split = hex(PALETTE.wood.light);
+  const limb = (a: V, bend: V, end: V, radius: number, tip: number) =>
+    tube(B, [a, bend, end], [radius, radius * 0.61, tip], 6, [bark, wood, split], [0, 0, 0]);
+  const h = 0.38 + R() * 0.55;
+  const fork: V = [-0.05, h * 0.62, 0.04];
+  limb([0, -0.025, 0], fork, [0.05, h, 0], 0.14, 0.046);
+  limb(fork, [-0.23, h * 0.83, 0.06], [-0.28, h * 1.16, 0.1], 0.053, 0.012);
+  limb([0, h * 0.85, 0], [0.16, h, -0.06], [0.23, h * 1.18, -0.13], 0.035, 0.006);
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.57 + R() * 0.45;
+    const d: V = [Math.cos(a), 0, Math.sin(a)];
+    limb([0, 0.11, 0], add(mul(d, 0.14), [0, 0.04, 0]), mul(d, 0.26 + R() * 0.13), 0.066, 0.009);
+  }
+  limb([-0.28, 0.05, -0.18], [0, 0.035, -0.24], [0.25, 0.023, -0.18], 0.052, 0.013);
+  return B.done();
+});

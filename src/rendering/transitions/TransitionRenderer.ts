@@ -2,6 +2,7 @@ import type * as pc from 'playcanvas';
 import type { TileData, TileTransition } from '../../core/types';
 import { TUNING } from '../../data/tuning';
 import type { Sim } from '../../gameplay/Sim';
+import { courtyard } from '../Courtyards';
 import type { TreeGeo } from '../TreeGen';
 import { FEATURE, fromTile, KIND, surfaceState } from './EndStates';
 import { transitionMaterial } from './TransitionMaterial';
@@ -338,9 +339,9 @@ export class TransitionRenderer {
       // #919: the incoming look's turf top and fringe go into the living surface (below), not lost
       host.quadCap = capture;
       host.role = 'to';
-      // Show the destination lawn during the short simulation grow timer too.
-      // Otherwise five temporary tufts disappear just as the wave finishes.
-      const incoming = tb.pulseFront && t.ground === 'growing' && (t.feature ?? 'lawn') === 'lawn'
+      // Grow the destination lawn or planted courtyard from the start of the pulse.
+      // Otherwise temporary tufts disappear when the simulation grow timer ends.
+      const incoming = tb.pulseFront && t.ground === 'growing' && ((t.feature ?? 'lawn') === 'lawn' || courtyard(t))
         ? { ...t, ground: 'restored' as const, bloom: Math.max(1, t.bloom) } : t;
       if (far) host.far(tb, incoming, h);
       else host.tile(tb, incoming, h);

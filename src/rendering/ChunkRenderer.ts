@@ -1,6 +1,7 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
+import { courtyard, derelictCourt } from './Courtyards';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -35,7 +36,7 @@ import { FoliageBuilder, foliageBounds, foliageMaterial, updateWind } from './Fo
 import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lod } from './TreeGen';
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
-import { trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
+import { snagGeo, trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
@@ -533,12 +534,13 @@ function deadShade(dead: readonly string[], t: TileData, x: number, z: number): 
 }
 function paintedDead(t: TileData): string[] | undefined {
   if (t.level === undefined) return undefined;
-  const g = groundTexFor(t.feature);
+  const g = derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
   if (g === 'sand' && moveLandAt(t.x, t.z)) return PALETTE.ground.wetSand; // #626: the sandbar's wet sand
   return g ? PAINTED_DEAD[g] : undefined;
 }
 /** #626: the vertex tint on a tile's painted ground: the sandbar's sand is wet and darker than the beach's. */
 function paintTint(t: TileData, k: number): [number, number, number] {
+  if (derelictCourt(t) === 'parking') return [Math.round(k * 0.42), Math.round(k * 0.61), Math.round(k * 0.79)];
   if (!moveLandAt(t.x, t.z)) return [k, k, k];
   const c = new pc.Color().fromString(PALETTE.ground.wetSandTint);
   return [Math.round(c.r * k), Math.round(c.g * k), Math.round(c.b * k)];
@@ -2226,7 +2228,7 @@ export class ChunkRenderer {
    * it stands on the beach or the earth, not on a square of its own.
    */
   private paintedGround(t: TileData): GroundTexName | undefined {
-    if (!t.blocked) return groundTexFor(t.feature);
+    if (!t.blocked) return derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
     if (t.feature !== 'obstacle') return undefined;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
@@ -2771,6 +2773,40 @@ export class ChunkRenderer {
     }
   }
 
+  /** A dead court and its restored planting share the same footprint and transition sinks. */
+  private dressCourt(t: TileData, y: number, style: SurfaceStyle) {
+    const near = this.ctx.lod === 2;
+    const dx = (dhash(t.x, t.z, 901) - 0.5) * 0.58;
+    const dz = (dhash(t.x, t.z, 902) - 0.5) * 0.58;
+    const x = t.x + 0.5, z = t.z + 0.5;
+    const a = t.variant * 2.4;
+    const k = dhash(t.x, t.z, 903);
+    if (near) this.fb.add(turfGeo(2, t.variant, 1), x, y, z, 0, 0.95);
+    if (k < this.ctx.dens * 0.24) this.fb.add(leafyShrubGeo(t.variant, 1, true), x, y, z, a, 0.48);
+    else if (k < this.ctx.dens * 0.8) {
+      const sp = style.id === 'clover-lawn' ? 'daisy' : 'lavender';
+      this.fb.add(flowerGeo(sp, t.variant, true, t.variant, near ? 2 : 0), x + dx, y, z + dz, a, 1.15);
+      if (near) this.fb.add(gardenSprayGeo(t.variant), x - dx, y, z - dz, a, 0.85);
+    }
+  }
+
+  private derelictBed(b: Sink, t: TileData, y: number, parking: boolean) {
+    const x = t.x + 0.5, z = t.z + 0.5;
+    const k = dhash(t.x, t.z, 903);
+    if (parking) {
+      // Worn paint, two tiles per bay, with chipped wheel stops on the closed end.
+      const row = t.z & 3;
+      if (row !== 3 && !(t.x & 1)) b.add('box', PALETTE.paving.roadLine, [x - 0.43, y, z], [0.072, 0.009, 0.72 + k * 0.27]);
+      if (row === 0) {
+        b.add('box', PALETTE.paving.roadLine, [x, y, z - 0.42], [0.96, 0.009, 0.072]);
+        if ((t.x & 1) && k > 0.15) b.add('box', PALETTE.stone.grey, [x - 0.32, y + 0.05, z - 0.13], [0.89, 0.1, 0.16]);
+      }
+    } else if (k < 0.135) {
+      this.fb.add(snagGeo(t.variant), x, y, z, t.variant * 2.4, 0.75 + k * 3);
+    }
+    if (k < 0.52) this.fb.add(grassGeo(0, t.variant, 1), x + 0.23, y, z - 0.16, t.variant, 1.3);
+  }
+
   private dressTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     const cut = this.landCuts(t);
@@ -2866,6 +2902,8 @@ export class ChunkRenderer {
     // the surface itself is drawn over it by GroundSurface, the same on any ground
     const surface = this.styleFor(t);
     if (surface) {
+      if (surface.type === 'grass' && !this.plotCells.has(`${t.x},${t.z}`))
+        this.dressCourt(t, h + 0.08 + SURFACE_LIFT.grass, surface);
       if (b instanceof TrMeshBuilder && !t.laid) {
         // restored paving fading in through its transition: its colour, flat; the textured surface comes with the
         // rebuild when the transition ends
@@ -2891,6 +2929,12 @@ export class ChunkRenderer {
       case 'polluted': {
         // #919: dead ground's colour drifts over the ground in world space, not one shade per square
         const shade = deadShade(dead, t, x, z);
+        const bed = derelictCourt(t);
+        if (bed) {
+          this.slab(b, bed === 'parking' ? PALETTE.stone.dark : shade, [x, h, z], [1, 0.16, 1]);
+          this.derelictBed(b, t, top + 0.008, bed === 'parking');
+          break;
+        }
         if (f === 'paving' && !paintedDead(t)) {
           // Look 3.2: cracked slabs with weeds in the gaps (scrubbed lighter once the park is swept)
           paving(this.ctx, t, false, x, z, h, this.inPark && this.level >= 1);
@@ -2994,7 +3038,7 @@ export class ChunkRenderer {
     // the fog of the cell's own area (a neighbour may lie in another area's chunk)
     if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(t.x, t.z)) === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
     else if (t.laid) s = laidSurface(t);
-    else if (t.feature === 'paving' && t.ground === 'restored') s = restoredSurface(t);
+    else if (t.feature === 'paving' && t.ground === 'restored') s = courtyard(t) ?? restoredSurface(t);
     if (cached) this.surfMemo.set(t, s ?? null);
     return s;
   }
@@ -3110,14 +3154,14 @@ export class ChunkRenderer {
 
   /** Paving a path can curve through: open, or under a landmark or machine (the plaza runs on under the fountain). */
   private isPath(t: TileData | undefined): t is TileData {
-    return !!t && !t.blocked && t.feature === 'paving' && !this.styleFor(t);
+    return !!t && !t.blocked && t.feature === 'paving' && !derelictCourt(t) && !this.styleFor(t);
   }
 
   /** Soft ground a path curves against: open lawn, leaf litter or clay. */
   private isSoft(t: TileData | undefined): t is TileData {
     if (!t || t.blocked || t.occupantId) return false;
     const f = t.feature ?? 'lawn';
-    return f === 'lawn' || f === 'litter' || f === 'clay';
+    return f === 'lawn' || f === 'litter' || f === 'clay' || !!derelictCourt(t);
   }
 
   /** The painted texture a tile's top wears now (dead, unoccupied Old City ground), if any. */
@@ -3246,7 +3290,7 @@ export class ChunkRenderer {
       const gt = gtex ? this.paintedTop(from) : undefined;
       if (gt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
-        addGroundFan(gtex![GROUND_TEXTURES.indexOf(gt)], gt, [cx, cz], rim(R), y + 0.004, [k, k, k]);
+        addGroundFan(gtex![GROUND_TEXTURES.indexOf(gt)], gt, [cx, cz], rim(R), y + 0.004, paintTint(from, k));
       }
       // the lip's contact shadow on this tile's own earth, inside the curve
       const own = raised && gtex ? this.paintedTop(t) : undefined;
@@ -4081,7 +4125,7 @@ export class ChunkRenderer {
       b.prism(lgt === 'dead-paving' ? PALETTE.ground.pavingKerb : corner, [cx, cz], this.arc(cx, cz, sx, sz, R), false, bankTop, foot);
       if (lgt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
-        addGroundFan(gtex![GROUND_TEXTURES.indexOf(lgt)], lgt, [cx, cz], this.arc(cx, cz, sx, sz, R), bankTop + 0.006, [k, k, k]);
+        addGroundFan(gtex![GROUND_TEXTURES.indexOf(lgt)], lgt, [cx, cz], this.arc(cx, cz, sx, sz, R), bankTop + 0.006, paintTint(land, k));
       }
       b.grey = keep;
       const k = hash01(t.x * 2 + sx, t.z * 2 + sz, 91);
