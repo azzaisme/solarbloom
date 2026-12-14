@@ -123,14 +123,15 @@ vec4 sbcBanks(vec3 dir) {
 	for (int i = -1; i <= 1; ++i) {
 		float n = mod(cell + float(i), 40.0);
 		float size = sbcHash(vec2(n, 4.7));
-		float rise = 0.05 + 1.24 * size * size;
+		float rise = 0.12 + 1.05 * size * size;
 		for (int j = 0; j < 4; ++j) {
 			float f = float(j) / 3.0;
 			float seed = sbcHash(vec2(n, 7.2 + float(j)));
 			vec2 centre = vec2(float(i) + f, rise * (0.32 + 0.44 * seed));
-			float r = 0.09 + rise * (0.16 + 0.24 * seed);
+			float r = 0.14 + rise * (0.16 + 0.23 * seed);
 			vec2 v = (p - centre) / r;
-			float field = 1.0 - dot(v, v) + fluff * 1.33;
+			v.x *= 0.82;
+			float field = 1.0 - dot(v, v) + fluff * 1.6 + wisp * 0.17;
 			float light = clamp(0.36 + v.y * 0.38 + side * v.x * 0.42 + fluff * 1.1, 0.0, 1.0);
 			lit = mix(lit, light, smoothstep(-0.15, 0.15, field - d));
 			d = max(d, field);
@@ -138,7 +139,10 @@ vec4 sbcBanks(vec3 dir) {
 	}
 	float silver = (1.0 - smoothstep(0.0, 0.24, d)) * lit;
 	vec3 shade = mix(uCloudShade, uCloudLit, 0.08) * vec3(1.0, 0.92, 1.06);
-	vec3 col = mix(shade, uCloudLit * 1.4, lit) + uCloudLit * silver * 1.15;
+	// Warm crowns over lavender undersides, fading back to the sky palette at dusk.
+	float day = smoothstep(0.0, 0.32, uCloudSun.y) * uCloudSun.w * 2.0;
+	vec3 crown = uCloudLit * mix(vec3(1.0), vec3(1.7, 1.18, 0.94), day);
+	vec3 col = mix(shade, crown, lit) + crown * silver * 0.81;
 	col = mix(col, mix(uCloudGlow, uCloudTop, lit), uCloudMix.x);
 	return vec4(col, smoothstep(-0.08, 0.1, d) * uCloudMix.w);
 }
@@ -159,6 +163,12 @@ void sbcSkyCompute() {
 		c.rgb = mix(c.rgb, bank.rgb, bank.a / max(0.001, alpha));
 		c.a = alpha;
 	}
+	// Scatter across clear sky and thin edges. Weight by solar elevation and cloud cover.
+	float facing = max(0.0, dot(dir, uCloudSun.xyz));
+	float glow = smoothstep(0.0, 0.24, uCloudSun.y) * uCloudSun.w * pow(facing, 5.0);
+	float veil = glow * (1.0 - c.a);
+	c.rgb = mix(c.rgb, uCloudLit * vec3(2.1, 1.47, 0.92), veil / max(c.a + veil, 0.001));
+	c.a += veil;
 	// atmospheric depth: far clouds take on the horizon's colour and thin away into it
 	c.rgb = mix(uCloudHorizon, c.rgb, smoothstep(0.0, uCloudMix.z * 0.68, dir.y));
 	c.a *= smoothstep(0.0, uCloudMix.y, dir.y);

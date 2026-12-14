@@ -215,7 +215,7 @@ export const LOOK = {
     shafts: { high: 1, medium: 0, low: 0 },
     moteColor: '#ffe9a8',
     moteGlow: 1.4,
-    moteSize: 0.031,
+    moteSize: 0.021,
     shaftColor: '#ffd9a0',
     shaftGlow: 0.145,
     shaftWidth: 1.6,

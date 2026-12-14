@@ -205,6 +205,8 @@ export class DayNight {
     if (this.dim > 0) this.tmp.lerp(this.tmp, this.viewLight, this.dim);
     sunLight.color = this.tmp.clone();
     // under cloud the sun all but goes: soft, shadowless light from the sky instead
+    // Warm bounce in shade under clear skies. Let cloud cover diffuse the remaining shadow.
+    sunLight.shadowIntensity = 1 - day * (0.105 + oc * 0.44);
     const sunI = lerp(L.moonIntensity, LOOK.sun.intensity, day) * (1 - oc * 0.88);
     const keep = this.lightKeep;
     sunLight.intensity = (sunI * (1 - tw * (1 - TWILIGHT.lightKeep)) + (m.flash ?? 0) * LOOK.sun.intensity * 0.8) * keep;
