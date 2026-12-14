@@ -12,7 +12,7 @@ import type { Action, Bindings } from './Bindings';
 import type { BotController } from './BotController';
 import type { Sim } from '../gameplay/Sim';
 import type { Hud, Settings } from '../ui/Hud';
-import type { CameraController } from '../rendering/CameraController';
+import { EXPLORE, type CameraController } from '../rendering/CameraController';
 import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
 import { regionOfCell } from '../core/OldCityLayout';
@@ -188,6 +188,7 @@ export class StoryScenes {
       this.gather();
     }
     this.runner.update(dt);
+    this.keepOnMover();
     this.callOver();
     this.box.render(this.runner.view);
   }
@@ -405,6 +406,7 @@ export class StoryScenes {
     if (shot === this.beatShot) return;
     const had = this.beatShot;
     this.beatShot = shot;
+    this.lens(shot?.close?.lens);
     const place = !!shot && (!!shot.wide || !!shot.alone);
     if (!this.framing) {
       // a replay far from its speakers keeps the camera on Bloombot, but a shot of a place (the basin, the causeway)
@@ -444,6 +446,26 @@ export class StoryScenes {
     }
   }
 
+  /** #982: the lens a close shot put on (undefined: none), and the one it took off, to give back */
+  private lensOn?: number;
+  private lensBefore?: number;
+  private lens(fov: number | undefined) {
+    const cam = this.host.camera;
+    if (fov === this.lensOn) return;
+    if (this.lensOn === undefined) this.lensBefore = cam.fovOverride;
+    this.lensOn = fov;
+    cam.fovOverride = fov ?? this.lensBefore;
+  }
+
+  /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
+  private keepOnMover() {
+    const c = this.beatShot?.close;
+    if (!c?.follow || !this.before) return;
+    const [bx, by, bz] = this.host.bot.world();
+    const ground = this.host.camera.ground?.(bx, bz) ?? by;
+    this.host.camera.glide(bx, ground + c.height - EXPLORE.pivot, bz);
+  }
+
   /** #982: a beat's shot: `look` behind the speakers, or pulled well back over it (`wide`), or it alone (`alone`) */
   private wideShot(shot: BeatShot, s: SceneDef) {
     const look = this.where(shot.look, s);
@@ -464,11 +486,14 @@ export class StoryScenes {
     const tx = shot.alone ? look.x : (look.x + b.x) / 2;
     const tz = shot.alone ? look.z : (look.z + b.z) / 2;
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
-    cam.glide(tx + ox, by, tz + oz, zoom);
+    // a close shot looks at a height over the ground there (the boom's pivot already lifts the look point)
+    const c = shot.alone ? shot.close : undefined;
+    const ty = c ? (cam.ground?.(tx + ox, tz + oz) ?? by) + c.height - EXPLORE.pivot : by;
+    cam.glide(tx + ox, ty, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
-    cam.pitchGoal = shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
+    cam.pitchGoal = c ? c.pitch : shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
     if (rm) {
-      cam.target.set(tx + ox, by, tz + oz);
+      cam.target.set(tx + ox, ty, tz + oz);
       cam.jumpZoom(zoom);
     }
   }
@@ -532,6 +557,7 @@ export class StoryScenes {
     const h = this.host;
     const rm = !!h.settings().reducedMotion;
     this.beatShot = undefined;
+    this.lens(undefined);
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
     this.giveBack();
