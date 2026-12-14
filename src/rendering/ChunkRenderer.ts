@@ -35,7 +35,7 @@ import { FoliageBuilder, foliageBounds, foliageMaterial, updateWind } from './Fo
 import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lod } from './TreeGen';
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
-import { petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
+import { trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
@@ -4203,6 +4203,8 @@ export class ChunkRenderer {
         if (this.ctx.lod && this.detail !== 'low') {
           const seed = i + side * 7;
           const lip = v + side * 0.14;
+          const face = alongX ? (side > 0 ? 0 : Math.PI) : -side * Math.PI / 2;
+          fb.add(trailingLeavesGeo(seed), ...at(u, lip, y + H + 0.21), face, 0.73 + dhash(i, side, 28) * 0.52);
           fb.add(gardenSprayGeo(seed), ...at(u, lip, y + H + 0.16), i * 2.4, 1.58);
           if (i % 3 !== 1 || L === 4)
             fb.add(wisteriaGeo(seed), ...at(u, lip + side * 0.12, y + H + 0.13), alongX ? 0 : Math.PI / 2, 0.72 + dhash(i, side, 19) * 0.68);
@@ -4289,11 +4291,15 @@ export class ChunkRenderer {
     const tree = this.addTree(t, h, 1);
     zonedPlanting(c, t, stage, x, z, top, zone, tree || planted);
     if (this.inPark && c.lod && !t.laid && !t.occupantId && !this.sim.decay.wilting(t)) {
-      // Short blades under the taller clumps, with a second offset layer up close.
+      // Cross the jittered grids to fill the gaps between tufts. Keep the
+      // extra density close to the camera and leave laid paths unobstructed.
       if (this.detail !== 'low') {
-        c.fb.add(turfGeo(stage, t.variant, c.lod), x, top, z, 0, 0.97);
-        if (this.detail === 'high' && c.lod === 2)
-          c.fb.add(turfGeo(stage, t.variant + 1, 2), x, top, z, Math.PI / 2, 0.96);
+        const layers = c.lod === 2 ? (this.detail === 'high' ? 5 : 2) : 1;
+        for (let i = 0; i < layers; i++) {
+          const yaw = i * Math.PI / 2;
+          const seed = i < 4 ? t.variant + i : t.variant + 2;
+          c.fb.add(turfGeo(stage, seed, c.lod), x, top, z, yaw, 0.99 - i * 0.018);
+        }
       }
       if (this.level >= 2 && !tree && !planted) this.parkFlowers(t, x, z, top, stage);
     }

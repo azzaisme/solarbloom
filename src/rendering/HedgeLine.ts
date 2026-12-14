@@ -9,7 +9,7 @@ import type { Sim } from '../gameplay/Sim';
 import { hash01 } from './FaunaPlan';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
 import { giantGeo } from './GiantTreeGen';
-import { brambleGeo, gardenSprayGeo } from './Flora';
+import { trailingLeavesGeo, brambleGeo, gardenSprayGeo } from './Flora';
 import { laidHedge } from './HedgeGen';
 import { PALETTE } from './Palette';
 import { SLAB_TOP } from './SceneBuilder';
@@ -189,6 +189,15 @@ export class HedgeLine {
             const dz = turn ? 0 : -inward;
             b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.83 + 0.38 * h);
             b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.25 - 0.32 * h);
+            // Bind the upper and lower growth with a run of foliage up the thorn wall.
+            b.add(brambleGeo(seed + 3), px + dx * 0.07, py * 0.5 + (y - anchor[1]) * 0.5,
+              pz + dz * 0.07, turn ? -Math.PI / 2 : Math.PI, 1.07);
+            const face = Math.atan2(-dx, dz);
+            for (const side of [-1, 1]) {
+              const offset = side * 0.23;
+              b.add(trailingLeavesGeo(seed + side), px + dx * 0.09 + dz * offset, py + 0.25,
+                pz + dz * 0.09 - dx * offset, face, 0.89 + 0.33 * hash01(a, line, side, 19));
+            }
             if (h < 0.93) {
               b.add(gardenSprayGeo(seed), px + dx * 0.24, py + 0.24 + h * 0.09, pz + dz * 0.24, seed, 2.2 - h * 0.46);
               b.add(gardenSprayGeo(seed + 1), px + dx * 0.38, y - anchor[1] + 0.28, pz + dz * 0.38, seed + 1, 1.7);

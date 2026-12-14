@@ -449,19 +449,20 @@ export function buildTurf(stage: number, variant: number, lod: Lod): TreeGeo {
   const B = new Buf();
   const R = rng(variant * 7121 + stage * 59 + lod);
   const g = lod >= 2 ? 10 : 7;
-  const tall = stage === 1 ? 0.048 : stage === 4 ? 0.062 : 0.055;
+  const tall = stage === 1 ? 0.078 : stage === 4 ? 0.113 : 0.096;
   const baseC = scaleC(hex(PALETTE.bladeBase[stage]), 0.55);
   const tipC = mix(hex(PALETTE.bladeTip[stage]), baseC, 0.34);
   for (let j = 0; j < g; j++)
     for (let i = 0; i < g; i++) {
       const x = -0.5 + (i + 0.15 + R() * 0.7) / g * 1.06 - 0.03;
       const z = -0.5 + (j + 0.15 + R() * 0.7) / g * 1.06 - 0.03;
-      const h = tall * (0.6 + R() * 0.7) * (0.85 + 0.3 * Math.sin(x * 4 + z * 3 + variant));
+      const wave = Math.sin(x * 8 + z * 5 + variant) * Math.cos(z * 7 - x * 3);
+      const h = tall * (0.68 + R() * 0.58) * (0.98 + 0.31 * wave);
       const a = R() * Math.PI * 2;
-      const lean = 0.2 + R() * 0.45;
+      const lean = 0.23 + R() * 0.58;
       const tipP: V = [x + Math.cos(a) * h * lean, h, z + Math.sin(a) * h * lean];
       const k = 0.86 + R() * 0.28;
-      blade(B, [x, 0, z], tipP, 0.02 + R() * 0.012, norm([-Math.sin(a), 0, Math.cos(a)]), scaleC(baseC, k), mix(scaleC(tipC, k), baseC, R() * 0.25), 0.3 + h * 4);
+      blade(B, [x, 0, z], tipP, 0.012 + R() * 0.011, norm([-Math.sin(a), 0, Math.cos(a)]), scaleC(baseC, k), mix(scaleC(tipC, k), baseC, R() * 0.25), 0.3 + h * 4);
     }
   return B.done();
 }
@@ -605,8 +606,9 @@ export function gardenSprayGeo(variant: number): TreeGeo {
       const a = i * 2.4;
       const d: V = [Math.cos(a), 0, Math.sin(a)];
       const root = mul(d, R() * 0.1);
-      const dir = norm(add(d, [0, 0.26 + R() * 1.15, 0]));
-      card(B, root, dir, UP, 0.08 + R() * 0.1, 0.032 + R() * 0.04, shade, mix(LEAF, tip, R()), 0, 0.31, 0.44, 0.25);
+      const dir = norm(add(d, [0, 0.14 + R() * 0.86, 0]));
+      const normal = norm(add(UP, mul(d, 0.65)));
+      card(B, root, dir, UP, 0.09 + R() * 0.092, 0.034 + R() * 0.042, shade, mix(LEAF, tip, R()), 0, 0.31, 0.39, 0.14, normal);
       if (i >= 6) continue;
       const p = add(mul(d, 0.05 + R() * 0.11), [0, 0.12 + R() * 0.105, 0]);
       stem(B, root, p, 0.004, 0.4);
@@ -617,20 +619,87 @@ export function gardenSprayGeo(variant: number): TreeGeo {
   });
 }
 
-/** Climbing foliage with a shaded interior and loose sprays around its rim. */
+/** A folded blade with a broad shoulder, a fine tip and a raised central rib.
+ * Both faces use the same soft normals so a twisting leaf stays translucent in shade. */
+function climbingLeaf(B: Buf, root: V, dir: V, length: number, colour: C, flex: number, R: () => number) {
+  const side = norm(cross(dir, [R() * 0.6 - 0.3, 0.7, 1]));
+  const face = norm(cross(side, dir));
+  const normal = norm(add(face, [0, 0.46, 0]));
+  const tip = mix(colour, LEAF_LIGHT, 0.38);
+  const width = length * (0.26 + R() * 0.13);
+  const start = B.v(root, normal, scaleC(colour, 0.45), flex);
+  const mid = B.v(add(root, mul(dir, length * 0.41)), normal, mix(colour, tip, 0.72), flex + 0.04);
+  const end = B.v(add(add(root, mul(dir, length)), [0, -length * 0.14, 0]), normal, tip, flex + 0.1);
+  for (const sign of [-1, 1]) {
+    const wing = add(mul(side, sign * width), mul(face, -width * 0.32));
+    const n = norm(add(normal, mul(side, sign * 0.34)));
+    const a = B.v(add(add(root, mul(dir, length * 0.26)), wing), n, scaleC(colour, 0.72), flex + 0.026);
+    const b = B.v(add(add(root, mul(dir, length * 0.63)), mul(wing, 0.76)), n, colour, flex + 0.063);
+    B.tri(start, a, mid); B.tri(mid, a, b); B.tri(mid, b, end);
+    B.tri(mid, a, start); B.tri(b, a, mid); B.tri(end, b, mid);
+  }
+}
+
+/** Two runners spilling over a ledge toward local +Z. Leaf roots share the stem's wind weights. */
+export function trailingLeavesGeo(variant: number): TreeGeo {
+  const v = pmod(variant, 12);
+  return get(`trailingLeaves|${v}`, () => {
+    const B = new Buf();
+    const R = rng(4523 + v * 229);
+    const dark = hex(PALETTE.vine[0]);
+    const fresh = hex(PALETTE.vine[2]);
+    for (const sign of [-1, 1]) {
+      const drop = 0.25 + R() * 0.29;
+      const phase = R() * 6.28;
+      const points: V[] = [];
+      const weights: number[] = [];
+      for (let i = 0; i <= 5; ++i) {
+        const t = i / 5;
+        points.push([sign * (0.06 + 0.1 * t) + 0.042 * Math.sin(phase + t * 5), t * (0.1 - (drop + 0.1) * t), 0.18 * (1 - (1 - t) ** 3)]);
+        weights.push(t * 0.44);
+      }
+      tube(B, points, points.map((_, i) => 0.007 - i * 0.001), 3, points.map(() => dark), weights, false);
+      for (let i = 0; i <= 10; i++) {
+        const j = Math.min(4, Math.floor(i / 2));
+        const f = i * 0.5 - j;
+        const t = i / 10;
+        const d = norm([(i % 2 ? -1 : 1) * (0.55 + R() * 0.6), 0.6 - t * 1.54 + R() * 0.36, 0.1 + R() * 0.72]);
+        const colour = mix(dark, fresh, 0.11 + R() * 0.52 + 0.28 * t);
+        climbingLeaf(B, mix(points[j], points[j + 1], f), d, (0.12 + R() * 0.065) * (1 - t * 0.39), colour, t * 0.44, R);
+      }
+    }
+    return B.done();
+  });
+}
+
+/** Six sprays rooted in the hedge. The interior is a weave of darker leaves,
+ * so gaps between the outer tips reveal the woody stems beneath. */
 export function brambleGeo(variant: number): TreeGeo {
-  const v = pmod(variant, FLORA_VARIANTS);
+  const v = pmod(variant, 8);
   return get(`bramble|${v}`, () => {
     const B = new Buf();
     const R = rng(611 + v * 1709);
     const base = hex(PALETTE.vine[v % 2]);
     const light = hex(PALETTE.vine[2]);
     const dark = scaleC(base, 0.36);
-    for (const i of [-1, 0, 1]) {
-      const c: V = [i * 0.29, 0.16 + R() * 0.13, 0];
-      const r: V = [0.26, 0.17 + R() * 0.07, 0.21];
-      puff(B, { c, r, base: scaleC(base, 0.43), light: scaleC(base, 0.68), dark, flex: 0.06, seed: v * 3 + i + 1, detail: 0, lump: 0.18 });
-      leafShell(B, c, r, 27, base, light, dark, 0.21, 0.139, R, 0.7);
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1;
+      const root: V = [(i - 2.5) * 0.149, 0, 0];
+      const bend = add(root, [R() * 0.12 - 0.06, 0.13 + R() * 0.09, side * 0.045]);
+      const tip = add(bend, [R() * 0.16 - 0.08, R() * 0.14, side * (0.08 + R() * 0.08)]);
+      tube(B, [root, bend, tip], [0.012, 0.007, 0.002], 3, [STEM_DARK, dark, base], [0, 0.09, 0.2], false);
+      for (let j = 0; j < 13; j++) {
+        const t = j / 12;
+        const p = t < 0.5 ? mix(root, bend, 2 * t) : mix(bend, tip, 2 * t - 1);
+        const a = j * 2.4 + i * 1.72 + R() * 0.42;
+        const d = norm([Math.cos(a), R() * 0.95 - 0.28, Math.sin(a) + side * 0.27]);
+        const normal = norm([0.45 * d[0], 0.48 + t, d[2] * 0.72]);
+        const colour = mix(dark, base, 0.22 + t * 0.64);
+        const length = (0.16 + R() * 0.094) * (1 - t * 0.34);
+        const flex = t <= 0.5 ? 0.18 * t : 0.09 + (t - 0.5) * 0.22;
+        card(B, p, d, UP, length, length * 0.68, colour, mix(colour, light, 0.15 + t * R() * 0.67),
+          flex, flex + 0.14, 0.34 + R() * 0.15, 0.18, normal);
+      }
     }
     return B.done();
   });

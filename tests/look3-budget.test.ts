@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { treeGeo, SPECIES, type TreeGeo } from '../src/rendering/TreeGen';
-import { petalDriftGeo, brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
+import { trailingLeavesGeo, petalDriftGeo, brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
 import { shrubGeo } from '../src/rendering/TreeGen';
 import { clutterGeo, pavingGeo, railGeo, PAVING_LAYOUTS } from '../src/rendering/Props';
 import { areaEdges, flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
@@ -185,6 +185,46 @@ it('keeps fallen petals inside the walk and still in the wind', () => {
     for (let j = 0; j < pos.length; j += 4) {
       expect(Math.max(Math.abs(pos[j]), Math.abs(pos[j + 2]))).toBeLessThan(0.45);
       expect(pos[j + 3]).toBe(0);
+    }
+  }
+});
+
+it('keeps leafy runners attached, double sided and within the park foliage budget', () => {
+  for (let v = 0; v < 12; v++) {
+    const g = trailingLeavesGeo(v);
+    expect(trailingLeavesGeo(v - 12)).toBe(g);
+    expect(g.tris).toBeLessThanOrEqual(330);
+    expect(g.nrm.every(Number.isFinite)).toBe(true);
+    const ys = g.pos.filter((_, i) => i % 4 === 1);
+    const flex = g.pos.filter((_, i) => i % 4 === 3);
+    expect(Math.min(...ys)).toBeLessThan(-0.24);
+    expect(Math.min(...ys)).toBeGreaterThan(-0.7);
+    expect(Math.max(...ys)).toBeLessThan(0.2);
+    expect(Math.min(...flex)).toBe(0);
+    expect(Math.max(...flex)).toBeGreaterThan(0.4);
+    const faces = new Set<string>();
+    let pairs = 0;
+    for (let i = 0; i < g.idx.length; i += 3) {
+      const [a, b, c] = g.idx.subarray(i, i + 3);
+      if (faces.has([c, b, a].join())) pairs++;
+      faces.add([a, b, c].join());
+    }
+    expect(pairs).toBeGreaterThanOrEqual(22 * 6);
+  }
+});
+
+it('builds open brambles from leafy stems and varies blade height across the turf', () => {
+  for (let v = 0; v < 8; v++) {
+    const hedge = brambleGeo(v);
+    expect(hedge.nrm.every(Number.isFinite)).toBe(true);
+    expect(hedge.pos.filter((f, i) => i % 4 === 3 && f === 0).length).toBeGreaterThanOrEqual(6);
+    expect(hedge.height).toBeGreaterThan(0.24);
+    for (let stage = 1; stage <= 4; stage++) {
+      const turf = turfGeo(stage, v, 2);
+      const tips = turf.pos.filter((_, i) => i % 4 === 1 && turf.pos[i + 2] > 0);
+      expect(tips.length).toBe(100);
+      expect(Math.max(...tips)).toBeGreaterThan(2 * Math.min(...tips));
+      expect(Math.max(...tips)).toBeLessThan(0.2);
     }
   }
 });
