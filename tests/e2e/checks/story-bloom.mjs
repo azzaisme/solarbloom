@@ -109,6 +109,13 @@ export default {
       }, KEEPERS);
       t.log(`the ring: ${ring.map((d) => d.toFixed(1)).join(' ')}`);
       t.expect(ring.every((d) => d < 8), 'all ten Keepers stand round the fountain');
+      // the ring from above: the camera pulls right back over the fountain
+      await t.page.waitForFunction(() => {
+        const c = window.solarbloom.camera;
+        return Math.abs(c.zoom - c.minZoom) < 0.03 && Math.hypot(c.target.x - 8, c.target.z - 8) < 2.5;
+      }, null, { timeout: 15_000 }).catch(() => {});
+      const wide = await t.run(() => ({ zoom: window.solarbloom.camera.zoom, min: window.solarbloom.camera.minZoom, pitch: window.solarbloom.camera.pitch }));
+      t.expect(Math.abs(wide.zoom - wide.min) < 0.05, `the ring shot is the wide one over the fountain (${JSON.stringify(wide)})`);
       await t.shot('story-bloom-3-the-ring');
       await atStep(t, 'light');
       await t.settle(1500);
