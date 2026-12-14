@@ -60,7 +60,7 @@ holder.scale = (.95,)*3
 
 # Reuse one batched mesh per blockout for terrain, massing and scale markers.
 palette = ['167d94','40b8bc','ebc07c','88b94d','6ea346','548a43','54785b',
-           '8d8871','d8bd91','ffe7b6','a25927','ffac29','146266','194e3c','368643','92bb34','e96a66']
+           '8d8871','d8bd91','ffe7b6','a25927','ffac29','146266','194e3c','368643','92bb34','e96a66','765846','dc9951']
 materials = []
 for color in palette:
     m = bpy.data.materials.new(color)
@@ -92,25 +92,30 @@ def column(x,z,y,r,r2,height,color,n=10):
 
 def blockout(scale):
     rand = random.Random(85)
-    H,L,W = surfaces(scale)
+    road = set()
+    if scale == 'tiles':
+        from tiles import geometry
+        H,L,W,road = geometry(verts,face)
+    else:
+        H,L,W = surfaces(scale)
+        for j in range(208):
+            for i in range(208):
+                verts.append((i-96,96-j,H[j,i]))
+        for j in range(207):
+            for i in range(207):
+                a = j*208+i
+                if data['deck'][j,i]:
+                    col = 10
+                elif not L[j,i]:
+                    col = 0
+                elif W[j,i]:
+                    col = 1
+                else:
+                    band = data['h'][j,i] if scale else H[j,i]*2
+                    col = 2 if band<1 else min(8,3+int((band+rand.uniform(-.16,.16))/2.8))
+                face((a,a+208,a+209),col)
+                face((a,a+209,a+1),col)
     level = lambda x,z: H[z+96,x+96]
-    for j in range(208):
-        for i in range(208):
-            verts.append((i-96,96-j,H[j,i]))
-    for j in range(207):
-        for i in range(207):
-            a = j*208+i
-            if data['deck'][j,i]:
-                col = 10
-            elif not L[j,i]:
-                col = 0
-            elif W[j,i]:
-                col = 1
-            else:
-                band = data['h'][j,i] if scale else H[j,i]*2
-                col = 2 if band<1 else min(8,3+int((band+rand.uniform(-.16,.16))/2.8))
-            face((a,a+208,a+209),col)
-            face((a,a+209,a+1),col)
     a = len(verts)
     verts.extend([(-450,-450,-.02),(450,-450,-.02),(450,450,-.02),(-450,450,-.02)])
     face((a,a+1,a+2,a+3),0)
@@ -131,6 +136,8 @@ def blockout(scale):
     for _ in range(1350):
         x,z = rand.randrange(-92,105),rand.randrange(-90,105)
         t,c = rand.uniform(.7,2.3), rand.choice([13,14,14,15,16])
+        if (x,z) in road:
+            continue
         if not (data['land'][z+96,x+96] and not data['sea'][z+96,x+96]) or W[z+96,x+96]:
             continue
         if any((x-u)**2+(z-v)**2 < 64 for u,v,*_ in views.values()):
@@ -143,7 +150,8 @@ def blockout(scale):
 
 
 args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-for name,scale in scales.items():
+variants = {'tiles':'tiles'} if args and args[0]=='tiles' else scales
+for name,scale in variants.items():
     if args and name != args[0]:
         continue
     verts,faces,colors = [],[],[]
@@ -166,6 +174,19 @@ for name,scale in scales.items():
         cam.rotation_euler = (pi/2-radians(pitch),0,-yaw)
         scene.render.filepath = str(root/'frames'/f'{name}-{label}.png')
         bpy.ops.render.render(write_still=True)
+    if name=='tiles':
+        for title,x,z,yaw in [('ascent',56,-48,0),('court',10,11,28),('river',38,-48,45)]:
+            theta = radians(yaw)
+            holder.location = (x,-z,H[z+96,x+96]+.016)
+            holder.rotation_euler.z = pi-theta
+            cam.data.type = 'ORTHO'
+            cam.data.ortho_scale = 26
+            cam.location = holder.location+Vector((17,-26,24))
+            aim = holder.location+Vector((0,5,3) if title=='ascent' else (0,3,0))
+            cam.rotation_euler = (aim-cam.location).to_track_quat('-Z','Y').to_euler()
+            scene.render.filepath = str(root/'frames'/f'tiles-{title}.png')
+            bpy.ops.render.render(write_still=True)
+        cam.data.type = 'PERSP'
     if len(args) < 2:
         cam.data.type = "ORTHO"
         cam.data.ortho_scale = 245

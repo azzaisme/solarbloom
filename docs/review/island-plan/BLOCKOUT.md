@@ -1,5 +1,7 @@
 # Island height study · [#1016](https://github.com/azzaisme/solarbloom/issues/1016)
 
+[See the high island with flat tiles, stair flights and a two-tile path](TILES.md)
+
 **Try 0.60 tile per band in the valley prototype.** The new summit rises 9.6 tiles above sea level, twice today's maximum. The hill is visible from the Landing, yet a walk from the fountain to the summit can follow the saddle without exceeding the usual ramp grade in this sample. Reserve level building shelves before adding scenery. The raw slopes alone would leave very little usable ground.
 
 ![Four oblique views of the island](island.jpg)
