@@ -121,8 +121,8 @@ export default {
         const a = (h * Math.PI) / 180;
         const dir = [Math.sin(a), Math.cos(a)];
         return window.solarbloom.sim.parkLamps.standing().map((p) => {
-          const dx = p.x + 0.5 - 8.5;
-          const dz = p.z + 0.5 - 8.5;
+          const dx = p.x + 0.5 - 7.5;
+          const dz = p.z + 0.5 - 7.5;
           const along = dx * dir[0] + dz * dir[1];
           return along <= 0 || Math.abs(dx * dir[1] - dz * dir[0]) > 2;
         });
