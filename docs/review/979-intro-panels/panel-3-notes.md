@@ -1,4 +1,8 @@
-# #979 panel 3 (the workshop), new direction: for the owner to judge
+# #979 panel 3 (the workshop)
+
+**Status (paused 14 Dec):** the klad paint-over below was rejected (murky, reads as a filter). The owner's direction now is the plain render, then an AI image-to-image restyle, then klad touch-ups. The plain render is done (`panel-3-render-v2-1920x1200.jpg`, scene in `tools/intro-sets/workshop.ts`). The restyle is on hold until the owner is ready. The notes below describe the earlier paint-over attempt.
+
+## Earlier paint-over attempt
 
 Branch `story-panels-979`, commit 9e2f3b1c (not pushed yet; PR #997 still shows the old 2D panels).
 
