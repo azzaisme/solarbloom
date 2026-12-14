@@ -17,7 +17,7 @@ import { GROUND } from '../core/GameState';
 export interface StoryMoveBot {
   pose: { roofId: string; x: number; z: number };
   travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void, back?: boolean): void;
-  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void): boolean;
+  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void, scene?: boolean): boolean;
   faceToward(x: number, z: number): void;
   readonly riding: boolean;
   readonly walking: boolean;
@@ -95,7 +95,7 @@ export class StoryMoves {
         // the furthest standable cell on the way, up to a few steps
         for (let t = M.walkToward.tiles; t >= 1; t--) {
           const c = stepToward(p.x, p.z, at.x, at.z, t);
-          if ((c.x !== here.x || c.z !== here.z) && this.standable(c.x, c.z) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z))) {
+          if ((c.x !== here.x || c.z !== here.z) && this.standable(c.x, c.z) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z), true)) {
             return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;
           }
         }
