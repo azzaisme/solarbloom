@@ -141,6 +141,7 @@ export default {
       // watched again: the window beat
       const ok = await t.run(() => window.solarbloom.story.runner.replay('great-bloom', {}, { anywhere: true }));
       t.expect(ok, 'it plays again');
+      await playing(t, 'great-bloom', 30_000);
       let reached = null;
       for (let i = 0; i < 300; i++) {
         const st = await t.run(() => {
