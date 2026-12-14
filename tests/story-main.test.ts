@@ -580,7 +580,7 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
     // a machine the player put on (5,4) before the post stood there
     const m = { id: old.newId('m'), type: 'solar', roofId: GROUND, x: 5, z: 4, size: 1, boostUntil: 0, timer: 0, charge: 0 } as unknown as MachineData;
     old.state.machines.push(m);
-    const s = new Sim(saver.deserialize(saver.serialize(old.state)));
+    const s = new Sim(saver.deserialize(saver.serialize(old.state))!);
     const t = s.grid.get(GROUND, 5, 4)!;
     expect(t.occupantId).toBe(m.id);
     expect(t.prop).toBeUndefined();
@@ -589,7 +589,7 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
     expect(s.lights.all().filter((l) => l.key.startsWith('park-lamp:'))).toHaveLength(3);
     // and it stays open after the machine is gone and the garden is saved and loaded again
     s.state.machines = s.state.machines.filter((q) => q.id !== m.id);
-    const again = new Sim(saver.deserialize(saver.serialize(s.state)));
+    const again = new Sim(saver.deserialize(saver.serialize(s.state))!);
     expect(again.grid.get(GROUND, 5, 4)!.prop).toBeUndefined();
     expect(again.grid.get(GROUND, 5, 4)!.blocked).toBe(false);
     expect(again.parkLamps.standing()).toHaveLength(3);
