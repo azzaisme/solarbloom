@@ -296,7 +296,7 @@ function paintDeadPaving(px: Uint8ClampedArray, H: Float32Array) {
     tone[i] = R();
     gone[i] = R() < 0.035 ? 1 : 0;
   }
-  const stone: RGB = [212, 196, 176], pale: RGB = [232, 220, 202], worn: RGB = [184, 164, 146], shadow: RGB = [150, 126, 110];
+  const stone: RGB = [206, 174, 149], pale: RGB = [234, 209, 182], worn: RGB = [161, 125, 109], shadow: RGB = [118, 90, 74];
   const dust: RGB = [196, 132, 92], dustDark: RGB = [150, 94, 66], crackC: RGB = [96, 70, 58];
   for (let y = 0; y < SIZE; y++)
     for (let x = 0; x < SIZE; x++) {
@@ -339,7 +339,7 @@ function paintDeadPaving(px: Uint8ClampedArray, H: Float32Array) {
       hgt += inJoint * (grit - 0.5) * 0.3;
       if (gone[id]) hgt = 0.1 + n1(u, v, 24) * 0.15;
       H[y * SIZE + x] = hgt * (1 - driftK * 0.7) + driftK * 0.55;
-      const g = (n3(u, v, 150) - 0.5) * 9 + (n1(u, v, 60) - 0.5) * 6;
+      const g = (n3(u, v, 150) - 0.5) * 24 + (n1(u, v, 60) - 0.5) * 14;
       const i = (y * SIZE + x) * 4;
       px[i] = c[0] + g;
       px[i + 1] = c[1] + g * 0.9;

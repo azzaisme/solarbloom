@@ -35,7 +35,7 @@ import { FoliageBuilder, foliageBounds, foliageMaterial, updateWind } from './Fo
 import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lod } from './TreeGen';
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
-import { gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
+import { petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
@@ -3009,6 +3009,10 @@ export class ChunkRenderer {
     const fgrey = fb.grey;
     b.grey = fb.grey = 0;
     surf.cell(t.x, t.z, th + 0.08, 255, b, dress, dens);
+    if (dress && this.inPark && this.level >= 3 && t.ground === 'restored' && t.feature === 'paving' &&
+        !t.blocked && !t.laid && !t.occupantId && dhash(t.x, t.z, 908) < 0.55) {
+      fb.add(petalDriftGeo(t.variant), t.x + 0.5, th + 0.084 + RESTORED_PATH_LIFT, t.z + 0.5, t.variant * Math.PI / 2, 1);
+    }
     b.grey = grey;
     fb.grey = fgrey;
   }
@@ -3582,7 +3586,7 @@ export class ChunkRenderer {
     const land = this.landAround(t, reach);
     const dist = (px: number, pz: number) => Math.min(waterDistance(px, pz, land), reach);
     const covered = this.sim.water.covered(t);
-    this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
+    this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
     // an outlet: this channel ends against higher ground (the water carries on away from the wall)
     if (sea || t.level === undefined || !covered) return;
     const g = this.sim.grid;
@@ -4198,10 +4202,10 @@ export class ChunkRenderer {
         const side = v > 1 ? 1 : -1;
         if (this.ctx.lod && this.detail !== 'low') {
           const seed = i + side * 7;
-          const lip = v + side * 0.12;
-          fb.add(gardenSprayGeo(seed), ...at(u, lip, y + H + 0.16), i * 2.4, 1.26);
-          if (i % 3 !== 1)
-            fb.add(wisteriaGeo(seed), ...at(u, lip + side * 0.06, y + H + 0.13), alongX ? 0 : Math.PI / 2, 0.72 + dhash(i, side, 19) * 0.68);
+          const lip = v + side * 0.14;
+          fb.add(gardenSprayGeo(seed), ...at(u, lip, y + H + 0.16), i * 2.4, 1.58);
+          if (i % 3 !== 1 || L === 4)
+            fb.add(wisteriaGeo(seed), ...at(u, lip + side * 0.12, y + H + 0.13), alongX ? 0 : Math.PI / 2, 0.72 + dhash(i, side, 19) * 0.68);
         }
         const [fx, fy, fz] = at(u + 0.25, v + (v > 1 ? -0.1 : 0.1), y + H + 0.1);
         fb.add(flowerGeo('lavender', i % 2, true, i, 1), fx, fy, fz, i * 1.3, 0.95);
@@ -4284,24 +4288,14 @@ export class ChunkRenderer {
     if (planted) this.plantExtras(t, x, z, top); // E23.2.2: what a loaded pulse grew
     const tree = this.addTree(t, h, 1);
     zonedPlanting(c, t, stage, x, z, top, zone, tree || planted);
-    if (this.inPark && this.level >= 2 && c.lod && !t.laid && !t.occupantId && !this.sim.decay.wilting(t) && !planted && !tree) {
-      // Leave tile centres readable. Cluster blossoms on the grass side of walks.
-      for (const [dx, dz] of EDGE_DIRS) {
-        const n = c.peek(t.x + dx, t.z + dz);
-        if (n?.feature !== 'paving' || n.blocked || n.laid || dhash(t.x + dx, t.z + dz, 801) < 0.32) continue;
-        const offset = dhash(t.x, t.z, 802) * 0.48 - 0.24;
-        const px = x + dx * 0.34 + dz * offset;
-        const pz = z + dz * 0.34 + dx * offset;
-        c.fb.add(gardenSprayGeo(t.variant), px, top, pz, t.variant, 0.82 + stage * 0.065);
-        if (c.dens > 0.8) c.fb.add(grassGeo(3, t.variant, 1), px - dz * 0.18, top, pz - dx * 0.18, t.variant, 1.35);
+    if (this.inPark && c.lod && !t.laid && !t.occupantId && !this.sim.decay.wilting(t)) {
+      // Short blades under the taller clumps, with a second offset layer up close.
+      if (this.detail !== 'low') {
+        c.fb.add(turfGeo(stage, t.variant, c.lod), x, top, z, 0, 0.97);
+        if (this.detail === 'high' && c.lod === 2)
+          c.fb.add(turfGeo(stage, t.variant + 1, 2), x, top, z, Math.PI / 2, 0.96);
       }
-      if (this.detail === 'high') {
-        for (let i = 0; i < 7; i++) {
-          const px = x + dhash(t.x, t.z, 811 + i) * 0.94 - 0.47;
-          const pz = z + dhash(t.x, t.z, 821 + i) * 0.94 - 0.47;
-          c.fb.add(i === 0 ? flowerGeo('wild', t.variant, true, i, 0) : grassGeo(2, i, 1), px, top, pz, i * 2.4, i ? 0.54 : 0.98);
-        }
-      }
+      if (this.level >= 2 && !tree && !planted) this.parkFlowers(t, x, z, top, stage);
     }
     if (stage <= 2 && !tree && (zone === 'open_lawn' || zone === 'landmark_clearance') && dhash(t.x, t.z, 67) < 0.07) {
       // the odd pebble in young lawns (seeded), so open lawn doesn't repeat exactly
@@ -4666,6 +4660,38 @@ export class ChunkRenderer {
         const len = r.range(0.8, H * 0.8);
         b.add('box', F.vine[i % 2 ? 0 : 1], at(a, 0.07, top - len / 2), size(0.22, 0.04, len));
       }
+  }
+
+  /** Low lawn flowers, with deeper drifts of colour against the walks and hedge. */
+  private parkFlowers(t: TileData, x: number, z: number, top: number, stage: number) {
+    const c = this.ctx;
+    const rich = this.detail === 'high' && c.lod === 2;
+    for (const [dx, dz] of EDGE_DIRS) {
+      const n = c.peek(t.x + dx, t.z + dz);
+      const border = t.x + dx < 0 || t.z + dz < 0 || t.x + dx >= CHUNK || t.z + dz >= CHUNK;
+      if (!border && (n?.feature !== 'paving' || n.laid)) continue;
+      const k = dhash(t.x + dx, t.z + dz, 801);
+      const count = rich ? (border ? 4 : k < 0.42 ? 1 : 3) : 1;
+      for (let i = 0; i < count; i++) {
+        const offset = ((i + 0.5) / count - 0.5) * 0.92 + (dhash(t.x, t.z, 802 + i) - 0.5) * 0.15;
+        const inset = 0.27 + 0.13 * dhash(t.x, t.z, 812 + i);
+        const px = x + dx * inset + dz * offset;
+        const pz = z + dz * inset + dx * offset;
+        const size = (border ? 1.45 : 0.72) + 0.36 * k + stage * 0.05;
+        const seed = t.variant + i;
+        c.fb.add(gardenSprayGeo(seed), px, top, pz, seed * 2.4, size);
+        if (rich) c.fb.add(grassGeo(3, seed, 1), px - dz * 0.12, top, pz - dx * 0.12, seed, size);
+        if (rich && i === 1 && k > 0.55)
+          c.fb.add(flowerGeo('lavender', seed, true, seed, 1), px, top, pz, seed, size * 1.18);
+      }
+    }
+    if (rich) {
+      for (let i = 0; i < 9; i++) {
+        const px = x + dhash(t.x, t.z, 831 + i) * 0.94 - 0.47;
+        const pz = z + dhash(t.x, t.z, 841 + i) * 0.94 - 0.47;
+        c.fb.add(i % 3 === 0 ? flowerGeo('wild', i, true, t.variant, 0) : grassGeo(2, i, 1), px, top, pz, i * 2.4, i % 3 ? 0.55 : 0.94);
+      }
+    }
   }
 
   /** A tree in a stone planter: bare twigs until it leafs out. */

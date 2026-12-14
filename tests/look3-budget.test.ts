@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { treeGeo, SPECIES, type TreeGeo } from '../src/rendering/TreeGen';
-import { brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
+import { petalDriftGeo, brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
 import { shrubGeo } from '../src/rendering/TreeGen';
 import { clutterGeo, pavingGeo, railGeo, PAVING_LAYOUTS } from '../src/rendering/Props';
 import { areaEdges, flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
@@ -175,5 +175,16 @@ it('keeps the park sprays low and the hanging flowers anchored to the beams', ()
     expect(Math.min(...ys)).toBeLessThan(-0.4);
     expect(Math.min(...ys)).toBeGreaterThan(-0.6);
     expect(vine.pos[3]).toBe(0);
+  }
+});
+
+it('keeps fallen petals inside the walk and still in the wind', () => {
+  for (let i = 0; i < 8; i++) {
+    const { pos, tris } = petalDriftGeo(i);
+    expect(tris).toBeLessThanOrEqual(60);
+    for (let j = 0; j < pos.length; j += 4) {
+      expect(Math.max(Math.abs(pos[j]), Math.abs(pos[j + 2]))).toBeLessThan(0.45);
+      expect(pos[j + 3]).toBe(0);
+    }
   }
 });

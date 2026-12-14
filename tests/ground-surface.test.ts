@@ -708,7 +708,7 @@ describe('texture memory (#916 review)', () => {
 it('warms sandstone and deepens the joints consistently across reloads', () => {
   const paint = () => {
     const px = new Uint8Array([225, 212, 195, 255, 180, 160, 144, 170]);
-    finishSandstone(px);
+    finishSandstone(px, 2);
     return px;
   };
   const px = paint();

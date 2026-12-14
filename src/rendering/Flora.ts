@@ -449,10 +449,9 @@ export function buildTurf(stage: number, variant: number, lod: Lod): TreeGeo {
   const B = new Buf();
   const R = rng(variant * 7121 + stage * 59 + lod);
   const g = lod >= 2 ? 10 : 7;
-  // Phase 6: a short, soft lawn (the reference's grass is a smooth carpet, not a shag rug)
-  const tall = stage === 1 ? 0.03 : stage === 4 ? 0.042 : 0.036;
-  const baseC = hex(PALETTE.bladeBase[stage]);
-  const tipC = mix(hex(PALETTE.bladeTip[stage]), baseC, 0.55); // tips only a little lighter than the roots
+  const tall = stage === 1 ? 0.048 : stage === 4 ? 0.062 : 0.055;
+  const baseC = scaleC(hex(PALETTE.bladeBase[stage]), 0.55);
+  const tipC = mix(hex(PALETTE.bladeTip[stage]), baseC, 0.34);
   for (let j = 0; j < g; j++)
     for (let i = 0; i < g; i++) {
       const x = -0.5 + (i + 0.15 + R() * 0.7) / g * 1.06 - 0.03;
@@ -630,8 +629,26 @@ export function brambleGeo(variant: number): TreeGeo {
     for (const i of [-1, 0, 1]) {
       const c: V = [i * 0.29, 0.16 + R() * 0.13, 0];
       const r: V = [0.26, 0.17 + R() * 0.07, 0.21];
-      puff(B, { c, r, base: scaleC(base, 0.65), light: base, dark, flex: 0.06, seed: v * 3 + i + 1, detail: 0, lump: 0.18 });
-      leafShell(B, c, r, 27, base, light, dark, 0.21, 0.16, R, 0.76);
+      puff(B, { c, r, base: scaleC(base, 0.43), light: scaleC(base, 0.68), dark, flex: 0.06, seed: v * 3 + i + 1, detail: 0, lump: 0.18 });
+      leafShell(B, c, r, 27, base, light, dark, 0.21, 0.139, R, 0.7);
+    }
+    return B.done();
+  });
+}
+
+/** Petals caught in a breeze and settled on a flat walk, all inside its central square. */
+export function petalDriftGeo(variant: number): TreeGeo {
+  const v = pmod(variant, 8);
+  return get(`petalDrift|${v}`, () => {
+    const B = new Buf();
+    const R = rng(991 + v * 137);
+    for (let i = 0; i < 15; i++) {
+      const a = R() * Math.PI * 2;
+      const x = R() * 0.72 - 0.36;
+      const col = hex(i % 3 ? PALETTE.flowerCosmos[2] : PALETTE.flowerLavender[0]);
+      const p: V = [x, R() * 0.002, x * 0.3 + (R() - 0.5) * 0.42];
+      card(B, p, norm([Math.cos(a), 0.075, Math.sin(a)]), UP, 0.023 + R() * 0.034,
+        0.017 + R() * 0.016, col, mix(col, [1, 1, 1], 0.57), 0, 0, 0.66, 0.045);
     }
     return B.done();
   });

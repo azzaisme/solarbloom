@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { makeNoise } from './GroundTex';
 import { SURFACE_LIFT } from './PavingSurface';
 import { PALETTE } from './Palette';
 import type { WarmupSample } from './ShaderWarmup';
@@ -957,12 +958,18 @@ function flat(c: Rgb, size: number): Uint8Array {
 
 // Sandstone is pale in direct sun. Bring out its painted joints, iron
 // staining and mineral flecks once at upload, before mipmaps filter the grain.
-export function finishSandstone(px: Uint8Array) {
+const mineral = makeNoise(277);
+export function finishSandstone(px: Uint8Array, size: number) {
   let seed = 71237;
   for (let i = 0; i < px.length; i += 4) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     const grain = (seed / 4294967296 - 0.5) * 22;
-    const tone = (px[i + 1] - 212) * 0.65 + grain;
+    const u = ((i / 4) % size) / size;
+    const v = Math.floor(i / 4 / size) / size;
+    // Break up the flat faces without moving the painted mortar lines.
+    const wear = (mineral(u, v, 18) - 0.5) * 29 + (mineral(u + v, v - u, 57) - 0.5) * 19;
+    const fleck = mineral(u, v, 177);
+    const tone = (px[i + 1] - 212) * 1.02 + grain + wear + (fleck > 0.83 ? 25 : fleck < 0.13 ? -26 : -7);
     px[i] = Math.max(0, Math.min(255, px[i] + tone));
     px[i + 1] = Math.max(0, Math.min(255, px[i + 1] + tone - 12));
     px[i + 2] = Math.max(0, Math.min(255, px[i + 2] + tone - 15));
@@ -981,7 +988,7 @@ function decodeLayer(url: string, size: number, key: string): Promise<Uint8Array
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, size, size);
       const pixels = new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);
-      if (key.startsWith('garden-slabs#')) finishSandstone(pixels);
+      if (key.startsWith('garden-slabs#')) finishSandstone(pixels, size);
       res(pixels);
     };
     img.onerror = rej;

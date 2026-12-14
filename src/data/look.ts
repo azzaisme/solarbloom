@@ -13,9 +13,8 @@ export const LOOK = {
     // E27.1 (#679): was 3.4, which with the old ambient lit sunlit sand and grass three to four times past white
     // before tone mapping (most of a beach clipped). Now a sunlit pale surface lands just under white, and the
     // sun is about three times the shade's light, so shadows read
-    // P7-E27: a warm near-ivory key (#FFF0D6 family) rather than peach, so ivory stone and pale sand stay ivory
-    // P7-E27.2 (#720): the brief's sun, #FFF0D6 (was #ffe8c6, and #ffdcaa before that)
-    color: '#fff0d6',
+    // Warm ivory key, with a cooler fill so the shadow side keeps its colour.
+    color: '#ffebcd',
     intensity: 2.1,
     elevation: 34,
     /**
@@ -28,7 +27,7 @@ export const LOOK = {
     normalOffsetBias: 0.05,
   },
   /** Look 1.3: a cool, low fill from the side opposite the sun (no shadows). E27.1: a soft sky blue (was grey). */
-  fill: { color: '#c8ddf2', intensity: 0.45 },
+  fill: { color: '#d6e1fa', intensity: 0.50 },
   /**
    * Look 1.3: ambient light from the sky above and the ground below, baked into a tiny environment atlas.
    * Colours are linear-ish sRGB hex; `intensity` scales the whole environment (ambient and reflections).
@@ -38,8 +37,8 @@ export const LOOK = {
     // the ground's warm bounce keeps the shade side of ivory stone warm, not navy
     zenith: '#82aae0',
     horizon: '#dde3ea',
-    ground: '#a08a62',
-    intensity: 0.7,
+    ground: '#c3987b',
+    intensity: 0.81,
   },
   /**
    * Look 1.3: a warm rim on silhouettes (a view-dependent term added in the standard shader), stronger on the
@@ -147,7 +146,7 @@ export const LOOK = {
     // E27.1 (#679): saturation 1.32 and vibrance 0.42 pushed the greens fluorescent, and lifted shadows flattened them
     // P7-E27.1 (#719): saturation 1.1 + vibrance 0.15 roughly halved the blue of every warm or green surface (sunlit
     // grass 70 → 37, timber 74 → 40): lime grass, orange timber and sand. Now neutral saturation, a faint warm tint
-    warm: { brightness: 1.0, contrast: 1.06, saturation: 1.0, tint: '#fffaf2', shadows: 0.0, highlights: -0.15, vibrance: 0.0 },
+    warm: { brightness: 1.0, contrast: 1.025, saturation: 1.0, tint: '#fffaf2', shadows: 0.0, highlights: -0.22, vibrance: 0.0 },
     dead: { brightness: 0.97, contrast: 1.03, saturation: 0.82, tint: '#e9eef6', shadows: 0.0, highlights: -0.1, vibrance: 0.0 },
     /** High contrast (settings): a flatter grade with no vignette so outlines and text stay readable. */
     contrast: { brightness: 1.02, contrast: 1.0, saturation: 1.0, tint: '#ffffff', shadows: 0.2, highlights: -0.1, vibrance: 0.0 },
@@ -216,13 +215,13 @@ export const LOOK = {
     shafts: { high: 1, medium: 0, low: 0 },
     moteColor: '#ffe9a8',
     moteGlow: 1.4,
-    moteSize: 0.05,
+    moteSize: 0.031,
     shaftColor: '#ffd9a0',
-    shaftGlow: 0.1,
+    shaftGlow: 0.145,
     shaftWidth: 1.6,
     shaftLength: 7,
   },
-  vignette: { intensity: 0, inner: 0.55, outer: 1.35, curvature: 0.6, color: '#2a1d14' },
+  vignette: { intensity: 0.16, inner: 0.55, outer: 1.35, curvature: 0.6, color: '#2a1d14' },
   /**
    * Look 1.11: what each graphics tier turns on. High is for laptops and desktops (60 fps), Low for mid-range phones
    * (30 fps or better). Low has no post-processing: the camera tone-maps directly, so there is no grade, vignette,

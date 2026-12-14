@@ -400,3 +400,10 @@ describe('the chunks feed it from the real world', () => {
     for (const o of outlets) expect(o.z).toBeCloseTo(16 + FACADE_DEPTH + 0.012);
   });
 });
+
+it('flowers on newly restored garden ponds, keeping dry beds, sea and dead water clear', () => {
+  const lilies = (over: Partial<LifeTile>) => strip(12, { bloom: 1, garden: true, ...over }).filter(s => s.kind === 'flower');
+  expect(lilies({}).length).toBeGreaterThan(0);
+  for (const state of [{ garden: false }, { covered: false }, { fresh: false }, { living: false }])
+    expect(lilies(state)).toHaveLength(0);
+});

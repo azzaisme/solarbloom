@@ -293,6 +293,46 @@ function fxMesh(device: pc.GraphicsDevice, key: string, make: () => pc.Geometry)
   return m;
 }
 
+/** Eight folded brass sprigs around the outer drum of the dry fountain, in one mesh.
+ * The imported stone courses run from 0.095 to 0.337 at radius 0.91 in world units. */
+function fountainInlay(): pc.Geometry {
+  const g = new pc.Geometry();
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const at = (x: number, y: number, lift: number) => {
+      const a = i * Math.PI / 4 + x / 0.91;
+      positions.push(Math.sin(a) * (0.912 + lift), y, Math.cos(a) * (0.912 + lift));
+    };
+    for (const side of [-1, 0, 1]) {
+      const start = positions.length / 3;
+      const h = side ? 0.093 : 0.164;
+      const w = side ? 0.145 : 0;
+      // Two gently curved halves meeting in a raised central vein.
+      for (let j = 0; j <= 6; j++) {
+        const t = j / 6;
+        const arch = Math.sin(t * Math.PI);
+        const x = side * (0.012 + w * t);
+        const y = 0.132 + h * t;
+        const half = arch * 0.036;
+        at(x - half, y + side * half, 0);
+        at(x, y, arch * 0.024);
+        at(x + half, y - side * half, 0);
+        if (j === 0) continue;
+        for (let k = 0; k < 2; k++) {
+          const a = start + 3 * (j - 1) + k;
+          if (j > 1) indices.push(a, a + 1, a + 3);
+          if (j < 6) indices.push(a + 3, a + 1, a + 4);
+        }
+      }
+    }
+  }
+  g.positions = positions;
+  g.indices = indices;
+  g.calculateNormals();
+  return g;
+}
+
 /** `n` ribbons of water arcing from a rim (radius r0, at y = 0) out to radius r1 and down by `drop`. */
 function fallsGeometry(n: number, r0: number, r1: number, drop: number): pc.Geometry {
   const S = 5;
@@ -1323,6 +1363,11 @@ export class MachineVisuals {
       const p = sprout.getLocalPosition();
       sprout.setLocalPosition(p.x, this.modelTop(e) * pick[1] - 0.03, p.z);
       e.setLocalScale(pick[1], pick[1], pick[1]);
+      if (pick[0] === 'dry-fountain') {
+        meshShape(e, fxMesh(this.device(), 'fountain-inlay', fountainInlay),
+          mat(PALETTE.brass, { gloss: 0.68, emissive: PALETTE.trim.amber, emissiveIntensity: 0.52 }),
+          { name: 'sun-leaf-inlay', scale: 1 / pick[1] });
+      }
       v.body.addChild(e);
       v.model = e;
       return;

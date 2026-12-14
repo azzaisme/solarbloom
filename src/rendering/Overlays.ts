@@ -33,7 +33,7 @@ export class Overlays {
   private frameTone: FrameTone = 'hover';
   private frameAt?: { roofId: string; x: number; z: number };
   private frameMat = glowMaterial(PALETTE.pure.white, 1.25);
-  private shimmerMat = glowMaterial(PALETTE.pure.white, 1.35);
+  private shimmerMat = glowMaterial(PALETTE.pure.white, 2.6);
   private shimmer: pc.Entity;
   reducedMotion = false;
   private device: pc.GraphicsDevice;
@@ -116,6 +116,7 @@ export class Overlays {
     const [w, d] = footDims(size);
     if (this.frameTone !== tone || this.frameSize !== w || this.frameDepth !== d) {
       this.frameTone = tone;
+      this.frameMat.emissiveIntensity = tone === 'restore' ? 2.4 : 1.25;
       this.frameSize = w;
       this.frameDepth = d;
       this.frameMi.mesh = tileMarkerMesh(this.device, FRAME[tone], w, d);

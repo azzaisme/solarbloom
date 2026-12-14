@@ -116,15 +116,17 @@ export class Atmosphere {
 
   /** A unit card (x −0.5…0.5, y 0…1 toward the sun) whose vertex alpha fades to the edges and both ends. */
   private shaftMesh(): pc.Mesh {
-    const xs = [-0.5, 0, 0.5];
+    // A soft fan split by foliage. The strands converge toward the sun.
+    const xs = [-0.76, -0.61, -0.52, -0.36, -0.25, -0.16, 0.04, 0.21, 0.32, 0.41, 0.64];
+    const light = [0, 0.33, 0.04, 0.72, 0.12, 0.19, 0.93, 0.08, 0.5, 0.12, 0];
     const ys = [0, 0.18, 0.6, 1];
     const fadeY = [0, 1, 0.7, 0];
     const pos: number[] = [];
     const col: number[] = [];
     for (let j = 0; j < ys.length; j++)
       for (let i = 0; i < xs.length; i++) {
-        pos.push(xs[i], ys[j], 0);
-        col.push(255, 255, 255, Math.round((i === 1 ? 1 : 0) * fadeY[j] * 255));
+        pos.push(xs[i] * (1.3 - ys[j] * 0.7), ys[j], 0);
+        col.push(255, 255, 255, Math.round(light[i] * fadeY[j] * 255));
       }
     const idx: number[] = [];
     for (let j = 0; j < ys.length - 1; j++)

@@ -194,6 +194,10 @@ void getAlbedo() {
 		vec3 t = a * b * 1.28;
 		float k = dot(t, sbW);
 		dAlbedo *= mix(1.0, k, uDetailParams.x * sbK);
+		// Two scales of turf: broad, cool patches under fine golden blades.
+		float grass = sbK * sbW.y * max(vNormalW.y, 0.0);
+		dAlbedo *= mix(vec3(1.0), mix(vec3(0.54, 0.68, 0.61), vec3(1.12, 1.04, 0.93),
+			smoothstep(0.85, 1.14, t.g)), grass);
 		// Pick out the tips of sunlit grass using the two existing grain samples.
 		float tips = smoothstep(0.86, 1.23, t.g) * sbW.y * sbK * max(0.0, vNormalW.y);
 		dAlbedo *= vec3(1.0) + vec3(0.58, 0.24, 0.02) * tips;

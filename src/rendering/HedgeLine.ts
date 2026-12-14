@@ -184,12 +184,15 @@ export class HedgeLine {
             const turn = along === 'z';
             const px = x - anchor[0] + (turn ? -inward * 0.14 : 0.5);
             const pz = z - anchor[2] + (turn ? 0.5 : -inward * 0.14);
-            const py = y - anchor[1] + H.height * (0.42 + 0.58 * h);
+            const py = y - anchor[1] + H.height * (0.55 + 0.45 * h);
             const dx = turn ? -inward : 0;
             const dz = turn ? 0 : -inward;
-            b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.94);
-            b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.14);
-            if (h < 0.8) b.add(gardenSprayGeo(seed), px + dx * 0.23, py + 0.3, pz + dz * 0.23, seed, 1.94);
+            b.add(brambleGeo(seed), px, py, pz, turn ? Math.PI / 2 : 0, 0.83 + 0.38 * h);
+            b.add(brambleGeo(seed + 1), px + dx * 0.14, y - anchor[1], pz + dz * 0.14, turn ? Math.PI / 2 : 0, 1.25 - 0.32 * h);
+            if (h < 0.93) {
+              b.add(gardenSprayGeo(seed), px + dx * 0.24, py + 0.24 + h * 0.09, pz + dz * 0.24, seed, 2.2 - h * 0.46);
+              b.add(gardenSprayGeo(seed + 1), px + dx * 0.38, y - anchor[1] + 0.28, pz + dz * 0.38, seed + 1, 1.7);
+            }
           }
           this.solidHedge(along, off, a, y);
         }

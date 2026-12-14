@@ -55,6 +55,8 @@ export interface LifeTile {
   y: number;
   /** pools, ponds and canals (not the sea or its surf) */
   fresh: boolean;
+  /** The restored starting garden has ornamental water lilies. */
+  garden?: boolean;
   /** restored, clear water (a dead or murky tile, or the open sea, has none) */
   living: boolean;
   /** how far its shore has bloomed, 0 … 4 */
@@ -122,7 +124,7 @@ export function lifeForTile(t: LifeTile): LifeSpot[] {
     d: t.d,
   });
   // lily pads and their flowers: fresh water only, in patches along the banks (none out in open water)
-  if (t.fresh && lilyPatch(t.x + 0.5, t.z + 0.5) > 1 - L.pads.patches) {
+  if (t.fresh && lilyPatch(t.x + 0.5, t.z + 0.5) > 1 - L.pads.patches - (t.garden ? 0.13 : 0)) {
     const n = L.pads.perTile - (rnd() < 0.35 ? 1 : 0) + (bloom >= L.pads.crowdFrom ? 1 : 0);
     let first = true;
     for (let i = 0; i < n; i++) {
@@ -132,7 +134,7 @@ export function lifeForTile(t: LifeTile): LifeSpot[] {
       if (dp < size * 0.5 || dp > L.pads.reach) continue;
       const pad = spot(i % 2 ? 'pad1' : 'pad0', p.x, p.z, size, 0);
       out.push(pad);
-      if (first && bloom >= L.pads.flowerFrom) out.push({ ...pad, kind: 'flower', size: size * 0.55 });
+      if (first && (bloom >= L.pads.flowerFrom || (t.garden && bloom >= 1))) out.push({ ...pad, kind: 'flower', size: size * 0.55 });
       first = false;
     }
     // an arrowhead clump in the shallows by a bank
