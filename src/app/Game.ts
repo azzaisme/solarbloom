@@ -7667,7 +7667,8 @@ export class Game {
     const performer = (this.performer = new StoryPerformer(
       this.actors!,
       (n) => this.story?.spot(n),
-      (name, at) => moves.play(name as StoryMoveName, cellOf(at)),
+      // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
+      (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
     ));
     // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
