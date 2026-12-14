@@ -7874,8 +7874,10 @@ export class Game {
   private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;
-    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + (perch === 'passBy' ? VISIT.passSeconds : seconds) });
-    return VISIT.approach;
+    const stay = perch === 'passBy' ? VISIT.passSeconds : seconds;
+    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
+    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on)
+    return VISIT.approach + stay;
   }
 
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */

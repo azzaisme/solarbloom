@@ -53,7 +53,7 @@ export class StoryPerformer {
      * `at`, really moving it; returns its seconds. Without one, a move is skipped like any gesture nobody animates.
      */
     private moves?: (name: string, at?: PerformerLookAt) => number,
-    /** #982: an animal comes to Bloombot for a beat (SceneTypes Act.visitor); returns the seconds until it has settled */
+    /** #982: an animal comes to Bloombot for a beat (SceneTypes Act.visitor); returns the seconds it comes and stays */
     private visitor?: (v: NonNullable<PerformerAct['visitor']>) => number,
   ) {}
 
