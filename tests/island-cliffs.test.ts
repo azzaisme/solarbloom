@@ -88,3 +88,23 @@ describe('#1020 exposed terraces', () => {
     expect(boxes.every((b) => b.size.every((v) => v > 0))).toBe(true);
   });
 });
+
+it('joins the moss fringe across adjacent tiles at mixed detail in every orientation', () => {
+  for (const [dx, dz] of [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ]) {
+    const a = { ...edge, dx, dz, restored: true };
+    const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
+    const seam = (tile: CliffEdge) => {
+      const pts = draw(tile)
+        .triangles.slice(-24)
+        .flatMap((t) => [t.a, t.c, t.d]);
+      return new Set(pts.filter((p) => (dz ? p[0] === b.x : p[2] === b.z)).map((p) => p.join(',')));
+    };
+    expect(seam(a).size).toBe(5);
+    expect(seam(a)).toEqual(seam(b));
+  }
+});

@@ -1,3 +1,4 @@
+import { springWall, springBank, springFlow } from './IslandFalls';
 import { canal, riverFront, RIVER } from '../core/IslandRiver';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
@@ -729,6 +730,7 @@ const NB4: readonly [number, number][] = [
  */
 export class ChunkRenderer {
   private front = -1;
+  private riverStrength = 0;
   private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
   /** E21.22: how far a building in front of the view fades (the Old City's exploration camera: to 30%) */
@@ -965,8 +967,13 @@ export class ChunkRenderer {
     this.time += dt;
     if (this.sim.areas.map.gen === ISLAND_GEN) {
       const front = riverFront(this.sim, this.reducedMotion);
+      // Once the river reaches the sea its front stops moving, but a
+      // falling supply must still thin the sheets and turn off the spray.
+      const strength = Math.round(this.sim.water.levelOf('-3,16') * 32);
+      if (front >= RIVER.lip && this.riverStrength !== strength) this.markRect(-3, 13, -1, RIVER.mill);
+      this.riverStrength = strength;
       if (front !== this.front) {
-        this.markRect(-4, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
+        this.markRect(-5, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
         this.front = front;
       }
       const mill = this.views.get(chunkKey(GROUND, -1, 1));
@@ -1416,6 +1423,15 @@ export class ChunkRenderer {
       const H = top - bottom;
       const wx = x + dx * 0.5;
       const wz = z + dz * 0.5;
+      if (this.sim.areas.map.gen === ISLAND_GEN && t.z === 15 && t.x >= -7 && t.x < 3 && dz === 1) {
+        const sink: SolidCollector | undefined = SOLID_SINK.current;
+        sink?.prim([wx, bottom + H / 2, wz], [1, H, W.thick]);
+        try {
+          SOLID_SINK.current = undefined;
+          springWall(b, t.x, top, bottom, t.ground === 'restored', far);
+        } finally { SOLID_SINK.current = sink; }
+        continue;
+      }
       // a weir: where a canal drops a level, its water falls over the edge
       if (this.weir(t.x, t.z, dx, dz) && !this.river(t)) {
         b.add('box', PALETTE.aqua.foam, [wx + dx * 0.04, bottom + H / 2, wz + dz * 0.04], [dx ? 0.1 : 1, H, dz ? 0.1 : 1], 0.3);
@@ -2186,12 +2202,21 @@ export class ChunkRenderer {
       const th = t.level !== undefined ? h + levelY(t.level) : h;
       if (t.level !== undefined) this.terrace(b, t, h, th, !!v.far);
       // P7-E30 hook (#745): the showcase fall off the Falls overlook, drawn from its anchor cell (its water to WaterLife)
-      if (t.level !== undefined && !v.far && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
+      if (t.level !== undefined && (!v.far || (gen === ISLAND_GEN && fog !== 'hidden')) && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
         const fall = gen === ISLAND_GEN
-          ? showcaseFall(b, h, this.front >= RIVER.lip ? s.water.levelOf('-3,16') : 0, 3, 1, true)
+          ? springFlow(b, h, this.front >= RIVER.lip ? s.water.levelOf('-3,16') : 0,
+              (x, z) => s.grid.peek(GROUND, x, z)?.ground === 'restored', !!v.far)
           : showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
         this.life.push(...fall.life);
         this.rocks.push(...fall.rocks);
+      }
+      if (gen === ISLAND_GEN && fog !== 'hidden' && t.z < RIVER.mill && this.river(t)) {
+        const bank = s.grid.peek(GROUND, t.x + (t.x < -2 ? -1 : 1), t.z);
+        const sink: SolidCollector | undefined = SOLID_SINK.current;
+        try {
+          SOLID_SINK.current = undefined;
+          springBank(b, t.x, t.z, th, bank?.ground === 'restored', !!v.far);
+        } finally { SOLID_SINK.current = sink; }
       }
       if (gen === ISLAND_GEN && fog !== 'hidden') shoreRock(b, t, th, !!v.far);
       if (gen === ISLAND_GEN && underArch(t.x, t.z) && t.blocked) {
@@ -2210,14 +2235,14 @@ export class ChunkRenderer {
       }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
         const repaired = s.grid.peek(GROUND, -4, 22)?.ground === 'restored';
-        b.add('box', '#635041', [-3.1,h+.61,22.77],[.13,1.23,.15]);
-        b.add('box', '#ac7a41', [-2.88,h+.62,22.77],[.55,.09,.09]);
+        b.add('box', '#635041', [-3.1,th+.61,22.77],[.13,1.23,.15]);
+        b.add('box', '#ac7a41', [-2.88,th+.62,22.77],[.55,.09,.09]);
         for (const x of [-2.94,-2.36]) {
-          b.add('box', '#b99b79', [x,h+1.33,21.59],[.12,.28,repaired ? 1.26 : .72]);
+          b.add('box', '#b99b79', [x,th+1.33,21.59],[.12,.28,repaired ? 1.26 : .72]);
         }
-        if (repaired) b.add('box','#957858',[-2.65,h+1.24,21.62],[.6,.065,1.28]);
+        if (repaired) b.add('box','#957858',[-2.65,th+1.24,21.62],[.6,.065,1.28]);
         if (this.front >= RIVER.mill && s.water.levelOf('-3,16') > .05) {
-          const y = h + .083 - WATER.drop;
+          const y = th + .083 - WATER.drop;
           this.life.push({ kind: 'sheet', x: -2, z: 22.1, y, size: 1.62, range: 1.2, yaw: -Math.PI/2, phase: 0, edge: 0, reach: .42, ...NO_FADE });
           this.life.push({ kind: 'foam', x: -2, z: 22.6, y, size: .55, range: 0, yaw: 0, phase: 0, edge: 0, ...NO_FADE });
         }
@@ -2384,7 +2409,7 @@ export class ChunkRenderer {
     // E23.12.3: everything this build drew solid, the facades included, into the per-tile index
     this.solids.setChunk(v.key, solids.boxes);
     this.onChunkBuilt?.(v.cx, v.cz);
-    this.mill(v, h);
+    this.mill(v, h + levelY(0));
     v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), !v.far); // far chunks: no shadow pass (invisible at that distance, halves their draw calls)
     v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), !v.far);
     this.treeTris.set(v.key, fb.tris);

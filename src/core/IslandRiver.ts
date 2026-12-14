@@ -3,10 +3,18 @@ import type { Sim } from '../gameplay/Sim';
 import { WATER_NET } from '../data/water';
 
 // The Cistern opens the spring beneath the western ridge. The aquifer is
-// underground. The rill, mill race and estuary use the existing canal mask.
+// underground. The plunge pool narrows into the existing mill race and estuary.
 export const RIVER = { spring: 13, lip: 16, mill: 22, mouth: 48 };
 export function canal(x: number, z: number) {
-  return z >= RIVER.lip && z < RIVER.mouth && x >= -3 && x <= 1 && regionWater(x, z);
+  if (z < RIVER.lip || z >= RIVER.mouth || x < -5 || x > 1) return false;
+  if (z === 17 || z === 20) return x >= -4 && x <= -1;
+  if (z === 18 || z === 19) return x >= -5 && x <= 0;
+  return regionWater(x, z);
+}
+
+/** A pool drains sideways to the central run before the next vertical drop. */
+export function downstream(x: number, z: number) {
+  return canal(x, z + 1) || z < RIVER.lip || z === RIVER.mouth - 1 ? { x, z: z + 1 } : { x: x + (x < -3 ? 1 : -1), z };
 }
 export function bedLevel(z: number) {
   return z < RIVER.lip ? 3 : z < RIVER.mill ? 1 : 0;

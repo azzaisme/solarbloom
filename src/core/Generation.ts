@@ -1,3 +1,4 @@
+import { canal } from './IslandRiver';
 import { underArch } from './IslandShore';
 import { AREA_TYPES, CITY_GEN, PARK_LAYOUT, parkPath, type TileFeature } from '../data/city';
 import { ROOF_TEMPLATES } from '../data/templates';
@@ -357,7 +358,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     return stampOldCity(Object.assign(base, { feature: 'sand' as TileFeature, blocked: pier, pollution: pollutionMax }), layer);
   }
   // the sea all round the island, the bay and the coast band: open water nothing crosses; canals: deep water
-  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z, layer.gen) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
+  if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z, layer.gen) || regionWater(x, z) || (layer.gen === ISLAND_GEN && canal(x, z)) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
   // E23.5.4.6: a Keeper's garden pond: a silted bed (dead, walkable) until restored, then fresh water
   if (regionPond(x, z, layer.dryPonds)) {
     const lo = Math.max(pollutionMin, area.pollutionFloor);

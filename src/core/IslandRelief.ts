@@ -126,6 +126,11 @@ function buildRelief() {
     for (let j = 0; j < n; j++) patches.set(key(x, z + j), { level });
   }
   for (let i = -47; i <= -45; i++) patches.set(key(i, -66), { level: 13 });
+  // Walkable ledges beside the upper pool. Each bank has its own descent.
+  run(-7, 24, false, 4, 0, { 1: 3 });
+  run(1, 24, false, 4, 0, { 1: 3 });
+  pad(-7, 16, 10, 6, 1);
+  pad(-7, 12, 3, 4, 3);
   // Broad benches meet the route at its landings. Keep authored gates and
   // interaction footprints on flat ground, leaving the grade to the approaches.
   pad(53, -69, 11, 8, SUMMIT);

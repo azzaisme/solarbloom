@@ -81,7 +81,12 @@ export function cliffPoint(e: CliffEdge, column: number, layer: number, row: num
   return [u + ax * along + dx * out, top - (layer + depth + warp) * rise, v + az * along + dz * out];
 }
 
-function garden(b: StoneMesh, e: CliffEdge, root: V, seed: number) {
+export function garden(
+  b: StoneMesh,
+  e: Pick<CliffEdge, 'x' | 'z' | 'bottom' | 'dx' | 'dz' | 'far'>,
+  root: V,
+  seed: number,
+) {
   const { dx, dz } = e;
   const rand = (i: number) => tileRandom(157, seed, e.x, e.z, i);
   const at = (u: number, y: number, out: number): V => [
@@ -125,13 +130,13 @@ function garden(b: StoneMesh, e: CliffEdge, root: V, seed: number) {
     );
   }
   if (rand(41) < 0.6) {
-    const count = Math.min(3 + Math.floor(rand(42) * 6), Math.floor((root[1] - e.bottom - 0.38) / 0.068));
+    const count = Math.min(3 + Math.floor(rand(42) * 14), Math.floor((root[1] - e.bottom - 0.38) / 0.068));
     let stem = root;
     for (let i = 0; i < count; i++) {
       const a = Math.sin(i * 0.87) * 0.046;
       const tip = at(a, -0.068 * (i + 1), 0.055);
       leaf(stem, tip, 0.018, leaves[0]);
-      leaf(stem, at(a + (i % 2 ? 1 : -1) * (0.11 - 0.006 * i), -0.068 * i - 0.115, 0.09), 0.046, leaves[1 + (i % 3)]);
+      leaf(stem, at(a + (i % 2 ? 1 : -1) * (0.11 - 0.004 * i), -0.068 * i - 0.115, 0.09), 0.046, leaves[1 + (i % 3)]);
       stem = tip;
     }
   }
@@ -216,7 +221,7 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
           d = strips[i + 1][j + 1],
           f = strips[i + 1][j];
         const tint = Math.floor(rand(11 * i + j) * 2);
-        const moss = restored && (i === 0 || i === 3 || i === 7) && rand(201 + i + j) > 0.31;
+        const moss = restored && (i === 3 || i === 7) && rand(201 + i + j) > 0.31;
         const rock = rand(313 + (i < 4 ? 0 : i < 8 ? 1 : 2)) > 0.57 ? stone : shale;
         const color = moss ? leaves[tint + 2] : rock[profile[i][2] + tint];
         face(b, color, a, c, d, out);
@@ -243,6 +248,34 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
             [root[0] + side * dz + 0.025 * dx, root[1] + 0.07 + 0.11 * rand(i), root[2] - side * dx + 0.025 * dz],
             out,
           );
+        }
+    }
+    if (restored) {
+      // The same coordinates on adjacent tiles give the moss one unbroken
+      // fringe. Curl the bottom back into the cliff to hide the open edge.
+      const mat = strips[0].map(([u, y, v], i) => {
+        const lip = strips[1][i];
+        const t = 0.48 + 0.28 * Math.sin(4 * u + 3 * v) + 0.18 * Math.sin(7 * v - 9 * u);
+        const toe = mix(lip, strips[2][i], t);
+        const offset = (p: V, d: number, h: number): V => [p[0] + dx * d, p[1] + h, p[2] + dz * d];
+        return [
+          offset([u, y, v], -0.12, 0.003),
+          offset([u, y, v], 0.03, 0.038),
+          offset(lip, 0.064, 0.03),
+          offset(toe, 0.037, 0),
+          offset(toe, -0.05, -0.025),
+        ];
+      });
+      for (let i = 0; i < columns; i++)
+        for (let j = 0; j < 4; j++) {
+          const normal: V = [dx, j < 2 ? 1 : j === 3 ? -1 : 0, dz];
+          const color = leaves[[3, 4, 2, 0][j]];
+          const a = mat[i][j],
+            c = mat[i + 1][j],
+            d = mat[i + 1][j + 1],
+            f = mat[i][j + 1];
+          face(b, color, a, c, d, normal);
+          face(b, color, a, d, f, normal);
         }
     }
   }

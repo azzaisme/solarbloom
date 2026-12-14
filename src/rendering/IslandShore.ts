@@ -197,7 +197,7 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
       const a = j * 2.4 + i,
         dx = Math.cos(a),
         dz = Math.sin(a);
-      const length = (0.17 + 0.19 * Math.abs(Math.sin(a * 7))) * (live ? 1 : 0.67);
+      const length = (0.17 + 0.19 * Math.abs(Math.sin(a * 7))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
       const stem: Point = [u + 0.055 * dx, y - 0.025, w + 0.055 * dz];
       const ridge: Point = [u + 0.12 * dx, y + 0.69 * length, w + 0.12 * dz];
       const tip: Point = [u + 0.23 * dx, y + length * (j % 2 ? 1 : 0.74), w + 0.23 * dz];
@@ -280,7 +280,7 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
     for (let i = 0; i < 10; i++) {
       const u = x + side * (0.72 * Math.cos(i * 2.4) + 0.1);
       const w = z + end * (1.62 + 0.41 * Math.sin(i * 2.4));
-      const height = (0.37 + 0.38 * Math.abs(Math.sin(i * 8 + end))) * (live ? 1 : 0.67);
+      const height = (0.37 + 0.38 * Math.abs(Math.sin(i * 8 + end))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
       for (let j = 0; j < 13; j++) {
         const a = j * 2.4 + i;
         const dx = Math.cos(a),

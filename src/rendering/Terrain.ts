@@ -66,10 +66,10 @@ export interface FallParts {
  * water as WaterLife spots (the rill, the sheet, foam across the plunge and mist), all scaled by `flow`.
  * `h` is the chunk's base height (the overlook's top is level 2 over it, the canal's water level 0).
  */
-export function showcaseFall(b: Sink, h: number, flow: number, upper = Number(O.level), lower = 0, stopDry = false): FallParts {
+export function showcaseFall(b: Sink, h: number, flow: number): FallParts {
   const W = LOOK.wall;
-  const top = h + levelY(upper) + 0.08;
-  const water = h + levelY(lower) + 0.08 - WATER.drop + 0.003;
+  const top = h + levelY(O.level) + 0.08;
+  const water = h + levelY(0) + 0.08 - WATER.drop + 0.003;
   const x = F.x;
   const k = Math.max(0, Math.min(1, flow));
   const wet = k > 0;
@@ -147,9 +147,8 @@ export function showcaseFall(b: Sink, h: number, flow: number, upper = Number(O.
   // the moving water: the rill (while anything of the source lives), the sheet (a trickle at the least), foam, mist
   if (wet) life.push(spot('sheet', x, z0, top + 0.03, F.water * (0.4 + 0.6 * k), 0.012, south, len + 0.02));
   const reach = Math.max(0.12, drop * F.reach) * (0.55 + 0.45 * k);
-  if (!stopDry || wet) life.push(spot('sheet', x, face, water, width, drop, south, reach));
+  life.push(spot('sheet', x, face, water, width, drop, south, reach));
   const landZ = face + reach;
-  if (stopDry && !wet) return { life, rocks, width: 0, drop, foot: { x, y: water, z: landZ } };
   const nFoam = Math.max(1, Math.round(F.foam * (0.34 + 0.66 * k)));
   for (let i = 0; i < nFoam; i++) {
     const across = nFoam === 1 ? 0 : (i / (nFoam - 1) - 0.5) * width * 0.75;
