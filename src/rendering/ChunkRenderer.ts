@@ -19,10 +19,12 @@ import { PALETTE } from './Materials';
 import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
 import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
-import { inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
+import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
+import { islandCliff } from './IslandCliffs';
+import { islandBank, islandPatch } from '../core/IslandRelief';
 import { SLAB_TOP } from '../core/Picking';
 import { edgeHeight, levelAt, levelY, rampAt, rampHeight } from '../core/Height';
 import { fitOnGround, geoRadius, type GroundFit } from './GroundFit';
@@ -1320,7 +1322,7 @@ export class ChunkRenderer {
    * coping on top) drops to it, with ivy once the ground above is restored. A ramp or stair tile is drawn as
    * steps from its low end to its high end. `h` is the chunk's base height, `th` this tile's.
    */
-  private terrace(b: MeshBuilder, t: TileData, h: number, th: number) {
+  private terrace(b: MeshBuilder, t: TileData, h: number, th: number, far: boolean) {
     const R = PALETTE.retaining;
     const x = t.x + 0.5;
     const z = t.z + 0.5;
@@ -1388,6 +1390,33 @@ export class ChunkRenderer {
       const ax = dz ? 1 : 0;
       const az = dx ? 1 : 0;
       const [on0, on1] = wallRuns(t.x, t.z, dx, dz, this.weir, this.sim.areas.map.gen);
+      if (this.sim.areas.map.gen === ISLAND_GEN && !fallLip(t.x, t.z, dx, dz)) {
+        // The same classification at either end, independent of chunk load order or bloom state.
+        const style = (x: number, z: number) => {
+          const patch = islandPatch(x, z);
+          if ((!patch && !islandBank(x, z)) || moveLandAt(x, z)) return undefined;
+          const nextToStairs = islandPatch(x - 1, z)?.ramp?.kind === 'stair' || islandPatch(x + 1, z)?.ramp?.kind === 'stair';
+          return patch?.lane || nextToStairs || islandPatch(x + dx, z + dz)?.lane ? 'masonry' : 'rock';
+        };
+        const kind = style(t.x, t.z);
+        if (kind) {
+          const joins: [boolean, boolean] = [
+            on0 && style(t.x - ax, t.z - az) === kind,
+            on1 && style(t.x + ax, t.z + az) === kind,
+          ];
+          // One wall occluder for the camera and sight queries. Individual
+          // slivers of stone and leaves would otherwise add hundreds of boxes.
+          const solids = SOLID_SINK.current;
+          solids?.prim([wx, bottom + H / 2, wz], [dx ? W.thick : 1, H, dz ? W.thick : 1]);
+          SOLID_SINK.current = undefined;
+          try {
+            islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, far });
+          } finally {
+            SOLID_SINK.current = solids;
+          }
+          continue;
+        }
+      }
       const end0 = on0 ? 0 : 1;
       const end1 = on1 ? 0 : 1;
       // stone wall with brick courses, a coping stone on top
@@ -2083,7 +2112,7 @@ export class ChunkRenderer {
       fb.grey = b.grey;
       // E21.24: an Old City tile stands at its terrace's height; cliff faces drop to lower neighbours
       const th = t.level !== undefined ? h + levelY(t.level) : h;
-      if (t.level !== undefined) this.terrace(b, t, h, th);
+      if (t.level !== undefined) this.terrace(b, t, h, th, !!v.far);
       // P7-E30 hook (#745): the showcase fall off the Falls overlook, drawn from its anchor cell (its water to WaterLife)
       if (t.level !== undefined && !v.far && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
         const fall = showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
@@ -2095,13 +2124,18 @@ export class ChunkRenderer {
         yield;
         continue;
       }
+      // Keep the lip's paving and turf where adjacent chunks switch detail.
+      // Distant dressing still uses the cheap lod=0 foliage and prop variants.
+      const farTile = !!v.far && !(gen === ISLAND_GEN && fog !== 'hidden' && t.feature !== 'water' &&
+        (islandPatch(t.x, t.z) || islandBank(t.x, t.z)) &&
+        EDGE_DIRS.some(([dx, dz]) => wallDrop(t.x, t.z, dx, dz, gen) !== undefined));
       if (tr && tB) {
-        const end = tr.buildTile(this.host, t, th, !!v.far, { b, fb, sb: tB.sb, tb: tB.tb }, area);
+        const end = tr.buildTile(this.host, t, th, farTile, { b, fb, sb: tB.sb, tb: tB.tb }, area);
         if (end > 0) {
           trEnd = Math.max(trEnd, end);
           trLive++;
         }
-      } else if (v.far) this.farTile(b, t, th);
+      } else if (farTile) this.farTile(b, t, th);
       else this.tile(b, t, th);
       // Look 3.10: railings, vines, banners and clutter on area boundaries (near chunks; with transitions on too).
       // Look 3.8 (#135): while an area wave rolls over the edge, the new dressing grows in through the transition.
@@ -2116,7 +2150,7 @@ export class ChunkRenderer {
         }
       }
       if (!v.far && fog !== 'hidden') this.pathCorners(b, t, th, gtex);
-      if (!v.far && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
+      if (!farTile && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
       // E23.13: ground poking out into water is rounded off (its slab, in `slabInto`): the water fills the corner
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
@@ -2143,7 +2177,7 @@ export class ChunkRenderer {
       // painted ground over each dead Old City tile's slab (sand on the beach, dry earth elsewhere)
       // (not the jetty: its tiles are paving underneath, but its wooden deck is the model's)
       // (#916: not under laid ground, which draws its own base and surface)
-      const gt = !v.far && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) && !this.styleFor(t) ? this.paintedGround(t) : undefined;
+      const gt = !farTile && t.level !== undefined && !t.occupantId && t.ground === 'polluted' && !this.overWater(t) && !this.styleFor(t) ? this.paintedGround(t) : undefined;
       if (gt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
         const cut = this.landCuts(t);
@@ -2325,7 +2359,12 @@ export class ChunkRenderer {
       if (stage === 4) b.add('cylinder', PALETTE.flowers.radiantFar, [t.x + 0.5, h + 0.085, t.z + 0.5], [0.8, 0.02, 0.8]);
     }
     if (this.plotCells.has(`${t.x},${t.z}`)) return; // E19.1.5: the plot's own far look stands here
-    if (this.addTree(t, h, 0)) return;
+    if (this.addTree(t, h, 0)) {
+      // A street tree starts 0.16 above the slab even in the distant mesh.
+      if (this.sim.areas.map.gen === ISLAND_GEN && treeSpot(t, this.areaType, treeWorldOf(this.sim))?.planter)
+        b.add('box', PALETTE.stone.warm, [t.x + 0.5, h + SLAB_TOP + 0.08, t.z + 0.5], [0.62, 0.16, 0.62]);
+      return;
+    }
     if (t.ground === 'restored' && this.sim.water.bloomShown(t) >= 3 && f !== 'water') this.fb.add(shrubGeo(t.variant, 0), t.x + 0.5, h + 0.08, t.z + 0.5, t.variant, 1);
   }
 
