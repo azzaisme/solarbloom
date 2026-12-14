@@ -1,3 +1,4 @@
+import { brokenCells } from '../core/Mainland';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
 import { POWER } from '../data/power';
@@ -7220,7 +7221,10 @@ export class Game {
       if (tier === 1) return this.playCoreSequence();
       const t = TIERS[tier - 1];
       // #689: the Great Bloom: once its rings have gone up, a flock flies in from both sides and makes a heart
-      if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
+      // #982: unless its story scene plays it: then the heart, the light and the risen causeway wait for its beats
+      const scene = bloomGetsHeart(t.look) && !!this.story && !this.sim.storyLog.hasPlayed('great-bloom');
+      if (scene) this.holdCauseway(true);
+      else if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
       this.hud.toast(`⛲ ${t.name}!<small>${fountainStepNews(t)}</small>`, 'gold', 6);
       this.sfx.fanfare();
       this.save();
@@ -7471,6 +7475,67 @@ export class Game {
    * the screen wide, centred and as high as it goes clear of the HUD (its cards, the minimap, the prompt, the bloom
    * message and the other toasts) and of Bloombot.
    */
+  /** #982: the risen causeway drawn under the sea until the Great Bloom's scene raises it (or as it is) */
+  private holdCauseway(on: boolean) {
+    if (this.chunks.causewayHeld === on) return;
+    this.chunks.causewayHeld = on;
+    for (const [x, z] of brokenCells()) {
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (t) this.chunks.markTile(t);
+    }
+  }
+
+  /** the fountain's middle, a little over the water (where the Great Bloom's light starts) */
+  private fountainTop(): pc.Vec3 | undefined {
+    const park = this.sim.areas.landmark(PARK);
+    if (!park) return undefined;
+    const [x, y, z] = this.sim.grid.tileWorld(this.sim.grid.get(GROUND, park.x + 1, park.z + 1)!);
+    return new pc.Vec3(x - 0.5, y + 0.5, z - 0.5);
+  }
+
+  /** #982 scene 53: the first sun through the Star Lens, one bright point on the water */
+  private bloomLens() {
+    const at = this.fountainTop();
+    if (!at) return;
+    this.vfx.burst(new pc.Vec3(at.x, at.y + 0.8, at.z), 22, { up: 0.6, speed: 0.4, size: 0.08, life: 1.6, hex: PALETTE.gold, glow: 1 });
+    this.vfx.ring(at, PALETTE.gold, 0.9, 1.2);
+    this.vfx.sparkles(at, 16, this.vfx.reducedMotion);
+    this.sfx.at(at, (q) => q.powerUp());
+  }
+
+  /** #982 scene 53: light runs out from the fountain along the ground in every direction, flowers opening as it goes */
+  private bloomLight() {
+    const at = this.fountainTop();
+    if (!at) return;
+    const ground = new pc.Vec3(at.x, at.y - 0.4, at.z);
+    for (let i = 0; i < 7; i++)
+      this.tweens.add(0.01, () => {}, {
+        delay: i * 0.35,
+        done: () => {
+          this.vfx.ring(ground, i % 2 ? PALETTE.gold : PALETTE.coreGlow, 4 + i * 7, 1.6);
+          this.vfx.burst(new pc.Vec3(at.x, at.y + 0.6, at.z), 14, { up: 3, speed: 2.4, size: 0.07, life: 1.5 });
+        },
+      });
+    this.camera.shake(0.06);
+    this.sfx.fanfare();
+  }
+
+  /** #982 scene 53: the old causeway comes up out of the bay (drawn as the road it is, in a spray of water) */
+  private causewayRises() {
+    const cells = brokenCells();
+    cells.forEach(([x, z], i) => {
+      if (i % 3) return;
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (!t) return;
+      const [wx, wy, wz] = this.sim.grid.tileWorld(t);
+      this.tweens.add(0.01, () => {}, {
+        delay: (i / cells.length) * 1.4,
+        done: () => this.vfx.burst(new pc.Vec3(wx, wy + 0.1, wz), 10, { up: 2.2, speed: 1.2, size: 0.07, life: 1.2, hex: PALETTE.works.waterHi }),
+      });
+    });
+    this.sfx.fanfare();
+  }
+
   private playBirdHeart() {
     const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
     const cr = c.getBoundingClientRect();
@@ -7571,6 +7636,13 @@ export class Game {
       eye: () => this.camera.entity.getPosition(),
       played: (id) => this.sim.storyLog.hasPlayed(id),
       reducedMotion: () => !!this.settings.reducedMotion,
+      bloom: {
+        hold: (on) => this.holdCauseway(on),
+        lens: () => this.bloomLens(),
+        light: () => this.bloomLight(),
+        birds: () => this.playBirdHeart(),
+        causeway: () => this.causewayRises(),
+      },
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks

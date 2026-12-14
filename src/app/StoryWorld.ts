@@ -19,6 +19,22 @@ export interface StoryWorldHost {
   /** a main scene has played (or was skipped), in the save */
   played(id: string): boolean;
   reducedMotion(): boolean;
+  /** the Great Bloom's own show, played on scene 53's beats (Game draws it) */
+  bloom?: BloomShow;
+}
+
+/** #982: what the Great Bloom shows, beat by beat, in scene 53 (and again in its replay). */
+export interface BloomShow {
+  /** the risen causeway still drawn under the sea (true) until its beat, or as it is (false) */
+  hold(on: boolean): void;
+  /** the first sun through the Star Lens, one bright point on the water */
+  lens(): void;
+  /** light running out from the fountain in every direction */
+  light(): void;
+  /** the flock's heart over the island */
+  birds(): void;
+  /** the causeway comes up out of the bay */
+  causeway(): void;
 }
 
 /**
@@ -85,6 +101,14 @@ export class StoryWorld {
       if (replay) this.fog.set(true);
       else this.cued.add(cue);
       this.fog.clear();
+    } else if (cue === 'lens-light') {
+      this.host.bloom?.hold(true);
+      this.host.bloom?.lens();
+    } else if (cue === 'bloom-light') this.host.bloom?.light();
+    else if (cue === 'bird-heart') this.host.bloom?.birds();
+    else if (cue === 'causeway') {
+      this.host.bloom?.hold(false);
+      this.host.bloom?.causeway();
     } else if (cue === 'page-glow') {
       if (!replay) this.cued.add(cue);
       const page = replay ? BASIN_PAGE : this.glowWanted();
@@ -95,6 +119,7 @@ export class StoryWorld {
   /** A scene with cues ended: the save now says how the world looks. */
   settle(_scene: SceneDef) {
     this.cued.clear();
+    this.host.bloom?.hold(false);
     this.settleAll();
   }
 
