@@ -70,6 +70,7 @@ export function buildGrass(stage: number, variant: number, lod: Lod): TreeGeo {
     const tipP: V = [p[0] + Math.cos(a) * h * lean, h, p[2] + Math.sin(a) * h * lean];
     const base = scaleC(hex(PALETTE.bladeBase[stage]), (dead ? 0.88 : 0.55) + R() * 0.24);
     const tip = mix(scaleC(hex(PALETTE.bladeTip[stage]), 0.88 + R() * 0.24), base, R() * 0.2);
+    B.shoots.push({ first: B.n, root: p });
     if (i < arches) arch(B, p, tipP, 0.029 + R() * 0.012, base, tip, 0.35 + h * 3);
     else blade(B, p, tipP, 0.016 + R() * 0.01, norm([-Math.sin(a), 0, Math.cos(a)]), base, tip, 0.35 + h * 3);
   }
@@ -173,7 +174,9 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
       const a = (i / nl) * Math.PI * 2 + R() * 0.8;
       const d: V = norm([Math.cos(a), 0.3 + R() * 0.35, Math.sin(a)]);
       const Ll = mr * (0.9 + R() * 0.5);
-      card(B, [Math.cos(a) * 0.01, 0.004, Math.sin(a) * 0.01], d, UP, Ll, Ll * 0.5, scaleC(LEAF, 0.8 + R() * 0.3), LEAF_LIGHT, 0.1, 0.35);
+      const root: V = [Math.cos(a) * 0.01, 0.004, Math.sin(a) * 0.01];
+      B.shoots.push({ first: B.n, root });
+      card(B, root, d, UP, Ll, Ll * 0.5, scaleC(LEAF, 0.8 + R() * 0.3), LEAF_LIGHT, 0.1, 0.35);
     }
   }
   for (let i = 0; i < plants; i++) {
@@ -184,6 +187,7 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
     const H = grow * (sp === 'sunflower' ? 0.28 + R() * 0.07 : sp === 'lavender' ? 0.17 + R() * 0.13 : sp === 'cosmos' ? 0.12 + R() * 0.08 : sp === 'daisy' ? 0.07 + R() * 0.05 : 0.055 + R() * 0.035);
     const top: V = add(add(base, [0, H, 0]), lean);
     const fx = 0.5 + H * 2.2;
+    B.shoots.push({ first: B.n, root: base });
     stem(B, base, top, sp === 'sunflower' ? 0.008 : 0.0035, fx);
     // leaves low on the stem
     if (detail && sp !== 'wild') {
@@ -196,6 +200,7 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
         card(B, add(base, [lean[0] * (y / H), y, lean[2] * (y / H)]), dir, UP, Ls, Ls * (sp === 'lavender' ? 0.25 : 0.55), LEAF, LEAF_LIGHT, fx * y / H, fx * (y + Ls * dir[1]) / H);
       }
     }
+    if (sp !== 'lavender') B.shoots[B.shoots.length - 1].bud = { first: B.n, centre: top };
     if (!open) {
       // a closed bud, green with a hint of its colour
       const bc = mix(hex(PALETTE.bud), pc, 0.45);
@@ -462,6 +467,7 @@ export function buildTurf(stage: number, variant: number, lod: Lod): TreeGeo {
       const lean = 0.23 + R() * 0.58;
       const tipP: V = [x + Math.cos(a) * h * lean, h, z + Math.sin(a) * h * lean];
       const k = 0.86 + R() * 0.28;
+      B.shoots.push({ first: B.n, root: [x, 0, z] });
       blade(B, [x, 0, z], tipP, 0.012 + R() * 0.011, norm([-Math.sin(a), 0, Math.cos(a)]), scaleC(baseC, k), mix(scaleC(tipC, k), baseC, R() * 0.25), 0.3 + h * 4);
     }
   return B.done();
@@ -608,10 +614,13 @@ export function gardenSprayGeo(variant: number): TreeGeo {
       const root = mul(d, R() * 0.1);
       const dir = norm(add(d, [0, 0.14 + R() * 0.86, 0]));
       const normal = norm(add(UP, mul(d, 0.65)));
+      B.shoots.push({ first: B.n, root });
       card(B, root, dir, UP, 0.09 + R() * 0.092, 0.034 + R() * 0.042, shade, mix(LEAF, tip, R()), 0, 0.31, 0.39, 0.14, normal);
       if (i >= 6) continue;
       const p = add(mul(d, 0.05 + R() * 0.11), [0, 0.12 + R() * 0.105, 0]);
+      B.shoots.push({ first: B.n, root });
       stem(B, root, p, 0.004, 0.4);
+      B.shoots[B.shoots.length - 1].bud = { first: B.n, centre: p };
       head(B, p, norm(add(UP, mul(d, 0.4 + R()))), 7, 0.026 + R() * 0.016, 0.016,
         i === 5 ? hex(PALETTE.flowerDaisy[0]) : petal, GOLD, 0.012, 0.4, 0.32, R, false, true);
     }

@@ -24,6 +24,7 @@ import { LOOK } from '../../data/look';
  *   trA = (t0, duration, mode, stagger)    mode 0 still · 1 grow · 2 heave (slab piece) · 3 surface · 4 root
  *   trB = deco: (inA, inB, outA, outB) progress windows · surface: (from colour packed, from pollution, to pollution, kind*8 + state)
  *   trC = deco: (anchor x, y, z, seed)                 · surface: (dir, feature, lushAt, lushUntil)
+ *   Pulse shoots (mode 6) use trC.xyz for roots, trB for timing and flower flags, and trLeaf.xyz for petal offsets.
  *   Tree morph (mode 5) stores the starting vertex position in trB.xyz. Leaves follow the branch motion while
  *   their shape changes by trLeaf.xyz over their opening window (trA.w to trB.w). trC.w is the target tree stage.
  *   trLeaf.w carries wind flex for transitioning foliage, with TreeGen's LEAF_FLAG (2) and SEASON_FLAG (4) on top
@@ -65,6 +66,7 @@ uniform float projectionFlipY;
 ${WIND_GLSL}
 // #830: where a leaf rests (before the wind), its season flag and leaf-clump flag, for the fragment shader
 vec3 trRestW;
+float shootPhase = 0.0;
 float trSeasonF;
 float trClumpF;
 float trFlex() {
@@ -85,6 +87,27 @@ vec3 trDisplace(vec3 posW) {
 	if (mode < 0.5 || (mode > 2.5 && mode < 3.5)) return posW;
 	vec3 anc = vertex_trC.xyz;
 	float p = clamp(trProgressAt(vertex_trA, anc), 0.0, 1.0);
+	if (mode > 5.5) {
+		// Mode 6: root in trC, start/end and stem/petal flags in trB.
+		// A bud follows the stem tip before its own vertices fan out.
+		float t = clamp((p - vertex_trB.x) / (vertex_trB.y - vertex_trB.x), 0.0, 1.0);
+		shootPhase = t;
+		float stem = smoothstep(0.0, mix(0.78, 0.64, vertex_trB.z), t);
+		float fan = smoothstep(0.15, 0.87, t);
+		float spring = smoothstep(0.38, 0.68, t) * (1.0 - smoothstep(0.68, 1.0, t)) * uTrMotion;
+		vec3 offset = vertex_trLeaf.xyz * vertex_trB.w;
+		vec3 plant = posW - anc - offset;
+		vec3 grown = plant * vec3(fan, stem + spring * 0.14, fan);
+		float tilt = (vertex_trA.w - 0.5) * stem * (1.0 - fan) * uTrMotion;
+		grown.xz += vec2(0.82, -0.49) * plant.y * tilt;
+		if (vertex_trB.w > 0.5) {
+			float open = smoothstep(0.48, 0.85, t);
+			float pop = smoothstep(0.65, 0.83, t) * (1.0 - smoothstep(0.83, 1.0, t));
+			grown += offset * (open + pop * 0.16 * uTrMotion);
+			grown.y += length(offset.xz) * open * (1.0 - open) * 2.4;
+		}
+		return anc + grown;
+	}
 	if (mode > 4.5) {
 		float growth = smoothstep(0.0, 1.0, p);
 		vec3 moved = mix(vertex_trB.xyz, posW, growth);
@@ -163,7 +186,7 @@ const MAIN_END_VS = /* glsl */ `
 	vTrB = vertex_trB;
 	vTrC = vertex_trC;
 	vTrSeason = vec4(trRestW, trSeasonF + trClumpF * 2.0);
-	vTrCell = vertex_trLeaf.xyz;
+	vTrCell = vertex_trA.z > 5.5 ? vec3(shootPhase, 0.0, 0.0) : vertex_trLeaf.xyz;
 `;
 
 const DECL_PS = /* glsl */ `
@@ -287,6 +310,14 @@ void trAlbedo() {
 	#ifdef STD_DIFFUSE_VERTEX
 		dAlbedo *= saturate(vVertexColor.rgb);
 	#endif
+	if (vTrA.z > 5.5) {
+		float t = vTrCell.x;
+		float peak = mix(0.51, 0.78, vTrB.w);
+		float gleam = smoothstep(peak - 0.33, peak, t) * (1.0 - smoothstep(peak, 1.0, t));
+		vec3 tint = mix(vec3(0.23, 0.52, 0.055), vec3(1.0, 0.65, 0.14), vTrB.w);
+		trGlow = tint * gleam * (0.33 + 0.65 * vTrB.w) * uTrMotion;
+		return;
+	}
 	if (vTrA.z > 4.5 && vTrB.w > 0.0) {
 		float p = (uTrTime - vTrA.x) / max(vTrA.y * uTrDurScale, 0.001);
 		if (uTrScrub.w > 0.5 && all(equal(floor(vTrC.xz), uTrScrub.xy))) p = uTrScrub.z;
