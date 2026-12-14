@@ -83,16 +83,17 @@ export async function seeToast(t, re, timeout = 40_000) {
 /** Clears the toasts and anything left from another check. */
 /**
  * #982: catches one of Bloombot's scene moves in the air for its shot. Watches Bloombot's height from the start of the
- * scene's step `step` (any step when left out) and, once it is `rise` above where the step began, stops the game's
+ * scene's step `step` (any step when left out) and, once it is `rise` above where the step began (or each of a list of
+ * heights in turn, one shot each), stops the game's
  * clock (the engine's time scale, as the pause does), so the shot shows the move, not the landing (the headless page
  * runs at about a frame a second, too slow to time a shot of a one-second move). Call it before the scene starts;
  * `shotInAir` takes the shot and lets the clock go on.
  */
 export async function catchInAir(t, scene, rise, step) {
-  await t.run(({ scene, rise, step }) => {
+  await t.run(({ scene, rises, step }) => {
     const g = window.solarbloom;
     if (window.__air) window.__air.done = true;
-    const w = (window.__air = { y0: null, top: -Infinity, held: false, done: false, at: null });
+    const w = (window.__air = { y0: null, top: -Infinity, held: false, done: false, at: null, rises, stage: 0, lifts: [] });
     const tick = () => {
       if (w.done) return;
       const r = g.story.runner;
@@ -101,21 +102,29 @@ export async function catchInAir(t, scene, rise, step) {
         const y = g.bot.world()[1];
         if (w.y0 === null) w.y0 = y;
         if (y > w.top) Object.assign(w, { top: y, at: [g.bot.pose.x, g.bot.pose.z] });
-        if (!w.held && y - w.y0 >= rise) {
+        if (!w.held && w.stage < w.rises.length && y - w.y0 >= w.rises[w.stage]) {
           w.held = true;
+          w.lifts.push(y - w.y0);
           g.app.timeScale = 0;
         }
       }
       requestAnimationFrame(tick);
     };
     tick();
-  }, { scene, rise, step });
+  }, { scene, rises: Array.isArray(rise) ? rise : [rise], step });
 }
 
-/** The shot of a move `catchInAir` caught; the game's clock goes on after it. Returns how high it was caught. */
+/**
+ * The shot of a move `catchInAir` caught (the next of its heights); the game's clock goes on after it. Returns how
+ * high it was caught, and the camera then.
+ */
 export async function shotInAir(t, name, timeout = 30_000) {
   await t.page.waitForFunction(() => window.__air?.held, null, { timeout }).catch(() => {});
-  const air = await t.run(() => ({ held: window.__air.held, lift: window.__air.top - window.__air.y0, at: window.__air.at }));
+  const air = await t.run(() => {
+    const w = window.__air;
+    const c = window.solarbloom.camera;
+    return { held: w.held, lift: w.lifts[w.lifts.length - 1] ?? w.top - w.y0, at: w.at, pitch: c.pitchGoal, lens: c.fovOverride ?? null };
+  });
   t.expect(air.held, `Bloombot is caught in the air for ${name} (${JSON.stringify(air)})`);
   // the clock is stopped, so the camera stops where it was gliding to: put it there (where the beat's shot was going)
   await t.run(() => {
@@ -128,7 +137,9 @@ export async function shotInAir(t, name, timeout = 30_000) {
   await t.settle(1500); // (a frame or two at the held moment)
   await t.shot(name);
   await t.run(() => {
-    window.__air.done = true;
+    const w = window.__air;
+    w.held = false;
+    if (++w.stage >= w.rises.length) w.done = true;
     window.solarbloom.app.timeScale = 1;
   });
   return air;

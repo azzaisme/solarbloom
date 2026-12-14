@@ -237,8 +237,8 @@ export default {
         };
         tick();
       });
-      // the climb (arc 0.6 m), caught at the top, against the post, for its shot
-      await catchInAir(t, 'garden-climbs', 0.57, 'climb');
+      // the climb (arc 0.6 m), caught halfway up and at the top, against the post, for a shot each
+      await catchInAir(t, 'garden-climbs', [0.3, 0.57], 'climb');
       t.expect((await handIn(t, 3)) >= 3, 'step 3 should be reached (the garden climbs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'garden-climbs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
@@ -254,9 +254,11 @@ export default {
       t.expect(near.zoom > near.min * 3 && Math.hypot(near.x - 11.5, near.z - 5.5) < 1.5, `the camera comes in close on the post (${JSON.stringify(near)})`);
       await t.shot('story-ring2-13-ivy-climbs-the-lamp-posts');
       // the climb: up beside the lamp post north-east of the fountain, about halfway (the post is 1.14 m to its lamp)
+      const halfway = await shotInAir(t, 'story-ring2-14a-bloombot-starts-up-the-post');
       const air = await shotInAir(t, 'story-ring2-14-bloombot-climbs-a-lamp-post');
       const side = await t.run(() => window.solarbloom.camera.heading);
-      t.log(`caught on the post: ${JSON.stringify(air)}, the camera's heading ${side}`);
+      t.log(`caught on the post: ${JSON.stringify(halfway)} then ${JSON.stringify(air)}, the camera's heading ${side}`);
+      t.expect(air.pitch <= 8 && air.lens > 0 && air.lens < 50, `the climb has its own close camera at Bloombot's height (pitch ${air.pitch}, lens ${air.lens})`);
       await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
       const climb = await t.run(() => ({ lift: window.__climb.top - window.__climb.y0, at: window.__climb.at }));
       t.log(`the climb: ${JSON.stringify(climb)}`);
@@ -294,8 +296,8 @@ export default {
         };
         tick();
       });
-      // the glide (arc 0.7 m), caught in the air for its shot
-      await catchInAir(t, 'light-on-roofs', 0.66, 'glide');
+      // the glide (arc 0.7 m), caught on the way up and at the top, for a shot each
+      await catchInAir(t, 'light-on-roofs', [0.3, 0.66], 'glide');
       t.expect((await handIn(t, 4)) >= 4, 'step 4 should be reached (light on the roofs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'light-on-roofs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
@@ -304,7 +306,10 @@ export default {
       t.log(`Moss at the fountain: ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
       t.expect(Math.hypot(k.x - 8, k.z - 8) < 4, `Moss stands by the fountain (${k.x.toFixed(1)}, ${k.z.toFixed(1)})`);
       // the glide: Bloombot drifts a little way, arms out, and lands
-      await shotInAir(t, 'story-ring2-8-bloombot-glides');
+      const up = await shotInAir(t, 'story-ring2-8a-bloombot-hops-off');
+      const top = await shotInAir(t, 'story-ring2-8-bloombot-glides');
+      t.log(`the glide's shots: ${JSON.stringify(up)} then ${JSON.stringify(top)}`);
+      t.expect(top.pitch <= 6 && top.lens > 0 && top.lens < 50, `the glide has its own close, low camera (pitch ${top.pitch}, lens ${top.lens})`);
       await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind !== 'act', null, { timeout: 15_000 }).catch(() => {});
       const glide = await t.run(() => ({ y0: window.__glide.y0, top: window.__glide.top, moved: window.__glide.moved }));
       t.log(`the glide: ${JSON.stringify(glide)}`);

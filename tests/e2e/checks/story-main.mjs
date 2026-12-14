@@ -217,8 +217,8 @@ export default {
       await t.settle(800);
       // the setup's own news (the market and the mast waking) is not this check's
       await clean(t);
-      // the float (arc 0.55 m), caught at its top for the shot
-      await catchInAir(t, 'pump-turns', 0.5, 'float');
+      // the float (arc 0.55 m), caught on the way up and again at its top, for a shot each
+      await catchInAir(t, 'pump-turns', [0.2, 0.5], 'float');
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
       await t.settle(300);
       if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 2) await t.page.keyboard.press('KeyE');
@@ -242,13 +242,18 @@ export default {
       const k = await t.run(() => window.solarbloom.sim.keepers.pose('tally'));
       t.expect(Math.abs(k.x - 10.5) < 0.2 && Math.abs(k.z - 8.5) < 0.2, `Tally stands beside the fountain on the market side (${k.x.toFixed(2)}, ${k.z.toFixed(2)})`);
       // the float: Bloombot's feet lift off
+      const rising = await shotInAir(t, 'story-main-11a-bloombot-lifts-off');
       const lift = await shotInAir(t, 'story-main-11-bloombot-floats');
-      t.log(`the float: ${JSON.stringify(lift)}`);
+      t.log(`the float: ${JSON.stringify(rising)} then ${JSON.stringify(lift)}`);
+      // its own close camera: low, on a longer lens
+      t.expect(lift.pitch <= 6 && lift.lens > 0 && lift.lens < 50, `the float has its own close, low camera (pitch ${lift.pitch}, lens ${lift.lens})`);
       t.expect(v.kind === 'act' && lift.lift > 0.15, `Bloombot floats up off the ground (${JSON.stringify(lift)})`);
       const said = await readThrough(t, { shots: { 1: 'story-main-12-tally-on-the-float' } });
       t.log(`said: ${said.join(' | ')}`);
       t.expect(said[0] === "tally: Your feet are off the ground. That's new." && /^tally: Past the canal, the water channel south-east of the park/.test(said[1] ?? ''), `Tally's two lines, and only Tally's (${said.join(' | ')})`);
       t.expect(said.length === 2, `no other Keeper's lines (${said.length})`);
+      const lensAfter = await t.run(() => window.solarbloom.camera.fovOverride ?? null);
+      t.expect(lensAfter === null, `the usual lens is back after the float (${lensAfter})`);
       const ts = await seeToast(t, /hover over deep water now.*Cistern Basin/);
       t.expect(ts.some((x) => /hover over deep water now/.test(x) && /Cistern Basin/.test(x)), `the hint once, after the scene (${ts.join(' / ')})`);
       // and Tally walks back out through the hedge and home
