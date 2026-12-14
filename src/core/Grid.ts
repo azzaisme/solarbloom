@@ -56,6 +56,8 @@ export interface Chunk {
  * Lookups (get, neighbours, tilesNear, machinesNear) cost the same however big the world grows.
  */
 export class Grid {
+  /** Capture before any chunks load. LayerData itself is mutable. */
+  readonly groundGeneration: number | undefined;
   private layers = new Map<string, LayerData>();
   private chunks = new Map<string, Chunk>();
   private boundedTiles = new Map<string, TileData[]>();
@@ -73,6 +75,7 @@ export class Grid {
     readonly seed: number,
     layers: LayerData[],
   ) {
+    this.groundGeneration = layers.find((l) => l.kind === 'ground')?.gen;
     for (const l of layers) this.layers.set(l.id, l);
   }
 

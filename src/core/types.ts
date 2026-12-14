@@ -147,7 +147,7 @@ export interface LayerData {
   origin: [number, number, number];
   unlocked: boolean;
   preview: boolean; // visible but not yet playable
-  /** Ground generation version: 4 the city generator's ground, 5 the Old City (every game since E23.1.1). */
+  /** Ground generation version: 4 the city generator's ground, 5 the Old City, 6 the island study. */
   gen?: number;
   /**
    * E23.5.4.6: regions whose Keeper pond stays dry land in this save: something the player built already stood on
@@ -593,6 +593,8 @@ export interface PlanterState {
 
 export interface GameState {
   version: number;
+  /** Generation and seed used to pack this settlement. Absent on earlier v8 saves. */
+  layoutKey?: string;
   /** E21: the Old City's own state (E23.1.1: every game has it: one rule set). */
   salvage: SalvageState;
   seed: number;

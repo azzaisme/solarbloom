@@ -466,6 +466,7 @@ export class Game {
   private maxDpr = 2;
 
   constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
+    if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
     this.startDevice = opts.device ?? 'keys';

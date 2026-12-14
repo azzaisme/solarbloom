@@ -69,6 +69,7 @@ export function dayText(h: Pick<SlotHeader, 'day' | 'daypart'>): string | undefi
 
 /** The garden's facts on one line, for the are-you-sure dialog. */
 export function factsLine(h: SlotHeader): string {
+  if (h.layoutBlocked) return 'Needs a compatible map';
   if (h.old) return 'From an earlier version of Solarbloom';
   const f = fountainText(h);
   return [h.day !== undefined ? `Day ${h.day}` : '', `${playedText(h.played)} played`, /^Step /.test(f) ? `Fountain step ${f.slice(5)}` : `Fountain: ${f}`].filter(Boolean).join(' · ');
@@ -170,7 +171,7 @@ export class Title {
     let best: Slot | undefined;
     let at = -1;
     this.heads.forEach((h, i) => {
-      if (h && !h.old && h.savedAt > at) {
+      if (h && !h.old && !h.layoutBlocked && h.savedAt > at) {
         at = h.savedAt;
         best = (i + 1) as Slot;
       }
@@ -247,6 +248,14 @@ export class Title {
             `<h3>Start a new garden</h3><p class="t-soft">You'll pick how the days go before you begin.</p>` +
             `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
           );
+        if (h.layoutBlocked)
+          return (
+            `<article class="t-slot old" data-slot="${slot}" aria-label="Garden ${slot}, incompatible map">` +
+            `<div class="${picClass(h)}" aria-hidden="true"></div><div class="t-info"><h3>${esc(h.name)}</h3>` +
+            `<p class="t-soft">This garden needs a compatible map. Open it with the version that saved it.</p>` +
+            `<div class="t-btns"><button id="tKeep${slot}" class="t-btn" data-t="back">Keep garden and go back</button>` +
+            `<div class="t-row"><button id="tDelete${slot}" class="t-btn quiet clay" data-t="delete" data-slot="${slot}">Delete</button></div></div></div></article>`
+          );
         if (h.old)
           return (
             `<article class="t-slot old" data-slot="${slot}" aria-label="Garden ${slot}, ${esc(h.name)}, from an earlier version">` +
@@ -281,7 +290,7 @@ export class Title {
         );
       })
       .join('');
-    const canRename = this.heads.some((h) => h && !h.old);
+    const canRename = this.heads.some((h) => h && !h.old && !h.layoutBlocked);
     return (
       `<section class="t-gardens" aria-labelledby="tGardensTitle">` +
       `<div class="t-veil" aria-hidden="true"></div>` +
@@ -357,7 +366,7 @@ export class Title {
 
   private rename(slot: Slot) {
     const h = this.heads[slot - 1];
-    if (!h || h.old) return;
+    if (!h || h.old || h.layoutBlocked) return;
     this.renaming = slot;
     this.render(`tName${slot}`);
     this.el.querySelector<HTMLInputElement>(`#tName${slot}`)?.select();

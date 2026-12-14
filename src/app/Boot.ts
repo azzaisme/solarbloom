@@ -126,6 +126,16 @@ export async function boot(canvas: HTMLCanvasElement) {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
     const lr = await saver.loadResultAsync();
+    if (lr.layoutBlocked) {
+      document.getElementById('boot')?.classList.add('gone');
+      loading.el.hidden = true;
+      showCrashCard('start', { message: '', source: 'save layout', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+        title: 'This garden needs a compatible map',
+        body: 'Your save is unchanged. Open it with the version that saved it, or choose another garden.',
+        buttons: [{ label: 'Return to title', run: () => (location.href = `${location.pathname}?title=1`), primary: true }],
+      });
+      return;
+    }
     await saver.loadSketches(); // Tide's pages, from IndexedDB (moving any from localStorage first)
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
     await frame(); // the loading screen is on screen before the world is built
