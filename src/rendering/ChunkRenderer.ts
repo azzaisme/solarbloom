@@ -1,3 +1,5 @@
+import { shoreRock } from './IslandShore';
+import { skerry } from '../core/IslandShore';
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
@@ -2120,6 +2122,7 @@ export class ChunkRenderer {
         this.life.push(...fall.life);
         this.rocks.push(...fall.rocks);
       }
+      if (gen === ISLAND_GEN && fog !== 'hidden') shoreRock(b, t, th, !!v.far);
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
         yield;
@@ -3780,6 +3783,10 @@ export class ChunkRenderer {
     if (!living) return;
     const y = th + 0.08 - WATER.drop + 0.003;
     const sea = t.level !== undefined && (seaCell(t.x, t.z, this.sim.areas.map.gen) || surfCell(t.x, t.z, this.sim.areas.map.gen));
+    if (sea && this.sim.areas.map.gen === ISLAND_GEN) {
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++)
+        if (skerry(t.x + dx, t.z + dz)) return;
+    }
     const reach = waterReach();
     const land = pond ? [] : this.landAround(t, reach);
     const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);

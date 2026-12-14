@@ -140,7 +140,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
     await frame(); // the loading screen is on screen before the world is built
     await frame();
-    const game = new Game(canvas, lr, { slot, device, realClock: fresh && realClock });
+    const game = new Game(canvas, lr, { slot, device, island: testHooks && q.has('island'), realClock: fresh && realClock });
     if (testHooks) (window as unknown as { solarbloom: Game }).solarbloom = game;
     // Debug tools (Phase 4 E00.5) exist only on the dev server; production builds drop this branch.
     if (import.meta.env.DEV) void import('./DevTools').then((m) => m.installDevTools(game));

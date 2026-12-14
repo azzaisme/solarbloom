@@ -1,3 +1,4 @@
+import { underArch } from './IslandShore';
 import { AREA_TYPES, CITY_GEN, PARK_LAYOUT, parkPath, type TileFeature } from '../data/city';
 import { ROOF_TEMPLATES } from '../data/templates';
 import { TUNING } from '../data/tuning';
@@ -350,6 +351,10 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   if (onCauseway(x, z)) {
     const broken = causewayBroken(x, z);
     return stampOldCity(Object.assign(base, { feature: 'road' as TileFeature, blocked: broken, prop: broken ? 'causeway-broken' : undefined, pollution: pollutionMax }), layer);
+  }
+  if (layer.gen === ISLAND_GEN && underArch(x, z)) {
+    const pier = x === 3 || x === 6;
+    return stampOldCity(Object.assign(base, { feature: 'sand' as TileFeature, blocked: pier, pollution: pollutionMax }), layer);
   }
   // the sea all round the island, the bay and the coast band: open water nothing crosses; canals: deep water
   if (area.id === SEA || area.id.startsWith('out_') || seaCell(x, z, layer.gen) || regionWater(x, z) || mainlandWater(x, z)) return stampOldCity(Object.assign(base, { feature: 'water' as TileFeature, blocked: true }), layer);
