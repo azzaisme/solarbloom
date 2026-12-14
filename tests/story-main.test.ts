@@ -348,7 +348,8 @@ describe("#982 Bloombot's moves", () => {
     const m = new StoryMoves(b, (x, z) => !(x === 10 && z === 8));
     const secs = m.play('climbPost', { x: 10.5, z: 8.5 });
     expect(b.log[0]).toBe('walk 11,8');
-    expect(b.log.at(-1)).toBe(`travel 11,8 climb ${STORY_MOVES.climbPost.dur} ${STORY_MOVES.climbPost.arc}`);
+    // up against the post (0.4 from its middle on Bloombot's side) and back down onto its own square
+    expect(b.log.at(-1)).toBe(`travel ${10 + STORY_MOVES.climbPost.hug},8 climb ${STORY_MOVES.climbPost.dur} ${STORY_MOVES.climbPost.arc} back`);
     expect(secs).toBeCloseTo(1 / STORY_MOVES.walkSpeed + STORY_MOVES.climbPost.dur);
   });
 
