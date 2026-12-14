@@ -131,6 +131,14 @@ export default {
       await t.settle(1500);
       const left = await t.run(() => [...window.solarbloom.chunks.views.values()].filter((v) => v.cz === 0 && v.cx >= 6 && v.cx <= 9 && v.dirty).map((v) => v.key));
       t.expect(left.length === 0, `the causeway's chunks are drawn anew before the shot (${left.join(' ')})`);
+      const road = await t.run(() => {
+        const g = window.solarbloom;
+        const tl = g.sim.grid.get('g', 124, 7);
+        const vs = [...g.chunks.views.values()].filter((v) => v.cz === 0 && v.cx >= 6 && v.cx <= 9).map((v) => `${v.key}:${v.far ? 'far' : 'near'}:${v.band ?? ''}`);
+        return { blocked: tl.blocked, unblocked: !!tl.unblocked, prop: tl.prop, views: vs };
+      });
+      t.log(`the causeway's middle: ${JSON.stringify(road)}`);
+      t.expect(!road.blocked, `the causeway's middle is raised, not blocked (${JSON.stringify(road)})`);
       t.expect(!(await t.run(() => window.solarbloom.chunks.causewayHeld)), 'the causeway rises on its beat');
       const cw = await camera(t);
       t.expect(cw.x > 100, `the camera looks out at the causeway (${JSON.stringify(cw)})`);
