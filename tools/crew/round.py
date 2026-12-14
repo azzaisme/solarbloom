@@ -1,4 +1,4 @@
-"""Subdivide the original Keeper and drone surfaces. Run with Python and NumPy.
+"""Round Keeper and drone surfaces and bake rigid Keeper torsos. Run with Python and NumPy.
 Restore the original GLBs from the base revision to change the pass.
 """
 
@@ -11,6 +11,138 @@ def unit(x):
     return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
 
+def multiply(a, b):
+    """Compose glTF unit quaternions in xyzw order."""
+    a, b = np.broadcast_arrays(a, b)
+    av, bv = a[..., :3], b[..., :3]
+    xyz = a[..., 3:] * bv + b[..., 3:] * av + np.cross(av, bv)
+    w = a[..., 3:] * b[..., 3:] - np.sum(av * bv, axis=-1, keepdims=True)
+    return unit(np.concatenate((xyz, w), axis=-1))
+
+
+def inverse(q):
+    return q * [-1, -1, -1, 1]
+
+
+def bind_shell(g, stream, keeper):
+    """Stop automatic skinning pulling belts and chest props toward limbs.
+
+    The bind pose has arms extended. Locate the shell from the hip sockets
+    and shoulders, feathering only at the joints and along garment hems.
+    """
+    skin = g["skins"][0]
+    names = [g["nodes"][i]["name"] for i in skin["joints"]]
+    bind = np.linalg.inv(stream(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1))
+
+    def joint(name):
+        return bind[names.index(name), :3, 3]
+
+    sockets = [joint(side + "UpLeg") for side in ("Left", "Right")]
+    arms = [joint(side + "Arm") for side in ("Left", "Right")]
+    # Shell seams measured on the extended-arm models, in metres. Several
+    # costumes hang below the sockets or extend above the shoulder line.
+    hems = {
+        "atlas": 0.331,
+        "fern": 0.294,
+        "gable": 0.267,
+        "moss": 0.268,
+        "sluice": 0.299,
+        "tally": 0.268,
+        "tide": 0.279,
+        "tock": 0.291,
+        "vega": 0.265,
+    }
+    low = hems.get(keeper, np.mean(sockets, axis=0)[1])
+    arm_y = np.mean(arms, axis=0)[1]
+    high = arm_y
+    if keeper == "sluice":
+        # The valve sits above the arm pivots on a tall cylindrical tank.
+        high = 0.79
+    width = abs(arms[0][0] - arms[1][0]) / 2
+    if keeper == "sluice":
+        width = 0.213
+    attrs = g["meshes"][0]["primitives"][0]["attributes"]
+    x, y, z = stream(attrs["POSITION"]).T
+    # A 25 mm transition keeps the adjoining sleeve and leg loops connected.
+    # Allow room for belt pouches below the outstretched arms.
+    allowance = np.clip(arm_y - y - 0.045, 0, 0.055)
+    side = (width + allowance - abs(x) + 0.01) / 0.025
+    bottom = (y - low + 0.025) / 0.025
+    top = (high + 0.025 - y) / 0.025
+    amount = np.clip(np.minimum(np.minimum(side, bottom), top), 0, 1)
+    if keeper == "gable":
+        # The lower ladder rails sit behind the belt and extend past the elbows.
+        rail = np.minimum((-z - 0.124) / 0.025, (0.54 - y) / 0.065)
+        amount = np.maximum(amount, np.clip(rail, 0, 1))
+    ids = stream(attrs["JOINTS_0"]).copy()
+    weights = stream(attrs["WEIGHTS_0"]).copy()
+    rows = np.flatnonzero(amount > 0)
+    hip = names.index("Hips")
+    slot = np.argmin(np.where(ids[rows] == hip, -1.0, weights[rows]), axis=1)
+    weights[rows] *= 1 - amount[rows, None]
+    ids[rows, slot] = hip
+    weights[rows, slot] += amount[rows]
+    weights[rows] /= weights[rows].sum(axis=1, keepdims=True)
+    ids[weights == 0] = 0
+    stream(attrs["JOINTS_0"], ids)
+    stream(attrs["WEIGHTS_0"], weights)
+
+
+def rigid_torso(g, stream):
+    """Bake one rigid chassis into every clip, preserving leg and chest orientation."""
+    nodes = {n["name"]: i for i, n in enumerate(g["nodes"]) if "name" in n}
+    spine = ["Spine02", "Spine01", "Spine"]
+    legs = ["LeftUpLeg", "RightUpLeg"]
+    for parent, children in [("Hips", [spine[0], *legs]), (spine[0], [spine[1]]), (spine[1], [spine[2]])]:
+        assert all(nodes[c] in g["nodes"][nodes[parent]]["children"] for c in children)
+
+    for clip in g["animations"]:
+        tracks = {
+            (g["nodes"][c["target"]["node"]]["name"], c["target"]["path"]): clip["samplers"][c["sampler"]]
+            for c in clip["channels"]
+        }
+        time = tracks["Hips", "rotation"]["input"]
+        keys = stream(time)
+
+        def sample(name, path="rotation"):
+            track = tracks[name, path]
+            values = stream(track["output"]).astype(float)
+            if len(values) == 2:
+                assert np.allclose(values[0], values[1], atol=1e-5)
+                return values[:1]
+            assert np.array_equal(keys, stream(track["input"]))
+            return values
+
+        def write(name, path, values):
+            track = tracks[name, path]
+            track["input"] = time
+            stream(track["output"], values)
+
+        # Remove relative spine motion, accounting for each rig's bind axes.
+        posed = rest = np.array([0.0, 0.0, 0.0, 1.0])
+        for name in spine:
+            posed = multiply(posed, sample(name))
+            rest = multiply(rest, np.array(g["nodes"][nodes[name]].get("rotation", [0, 0, 0, 1])))
+        turn = multiply(posed, inverse(rest))
+        write("Hips", "rotation", multiply(sample("Hips"), turn))
+        # Undo the chassis rotation in both hip sockets. This preserves foot
+        # placement even when a seated Keeper leans a long way forward.
+        undo = inverse(turn)
+        for name in legs:
+            write(name, "rotation", multiply(undo, sample(name)))
+            pos = sample(name, "translation")
+            axis = undo[:, :3]
+            cross = 2 * np.cross(axis, pos)
+            write(name, "translation", pos + undo[:, 3:] * cross + np.cross(axis, cross))
+        # Keep all channels for clip blending, with constant bind transforms.
+        defaults = {"rotation": [0, 0, 0, 1], "translation": [0, 0, 0], "scale": [1, 1, 1]}
+        for name in spine:
+            for path, default in defaults.items():
+                track = tracks[name, path]
+                value = g["nodes"][nodes[name]].get(path, default)
+                stream(track["output"], [value] * len(stream(track["input"])))
+
+
 def rounded(file):
     raw = file.read_bytes()
     size = struct.unpack_from("<I", raw, 12)[0]
@@ -18,7 +150,8 @@ def rounded(file):
     blob = raw[28 + size :]
     views = g["bufferViews"]
     chunks = [blob[v["byteOffset"] : v["byteOffset"] + v["byteLength"]] for v in views]
-    if g["asset"].get("extras", {}).get("rounded"):
+    flags = g["asset"].setdefault("extras", {})
+    if flags.get("rounded") and ("skins" not in g or flags.get("rigidTorso")):
         return
 
     def stream(id, values=None):
@@ -96,7 +229,11 @@ def rounded(file):
         stream(a["NORMAL"], normals)
 
     if "skins" in g:
-        refine(g["meshes"][0]["primitives"][0])
+        if not flags.get("rounded"):
+            refine(g["meshes"][0]["primitives"][0])
+        bind_shell(g, stream, file.name.split(".")[0].removeprefix("keeper-"))
+        rigid_torso(g, stream)
+        flags["rigidTorso"] = True
     else:
         # Keep all role attachments and the visor UVs intact.
         for node in g["nodes"]:
