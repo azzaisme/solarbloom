@@ -217,8 +217,8 @@ export default {
       await t.settle(800);
       // the setup's own news (the market and the mast waking) is not this check's
       await clean(t);
-      // the float (arc 0.55 m), caught near its top for the shot
-      await catchInAir(t, 'pump-turns', 0.4, 'float');
+      // the float (arc 0.55 m), caught at its top for the shot
+      await catchInAir(t, 'pump-turns', 0.5, 'float');
       await t.run(() => window.solarbloom.sim.fountain.giveAll());
       await t.settle(300);
       if ((await t.run(() => window.solarbloom.sim.fountain.tier)) < 2) await t.page.keyboard.press('KeyE');

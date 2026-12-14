@@ -237,8 +237,8 @@ export default {
         };
         tick();
       });
-      // the climb (arc 0.6 m), caught most of the way up for its shot
-      await catchInAir(t, 'garden-climbs', 0.45, 'climb');
+      // the climb (arc 0.6 m), caught at the top, against the post, for its shot
+      await catchInAir(t, 'garden-climbs', 0.57, 'climb');
       t.expect((await handIn(t, 3)) >= 3, 'step 3 should be reached (the garden climbs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'garden-climbs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
@@ -295,7 +295,7 @@ export default {
         tick();
       });
       // the glide (arc 0.7 m), caught in the air for its shot
-      await catchInAir(t, 'light-on-roofs', 0.45, 'glide');
+      await catchInAir(t, 'light-on-roofs', 0.66, 'glide');
       t.expect((await handIn(t, 4)) >= 4, 'step 4 should be reached (light on the roofs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'light-on-roofs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
