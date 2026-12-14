@@ -27,6 +27,8 @@ import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
+/** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
+export const SCENE_KNEE = 0.35;
 
 export interface StoryHost {
   sim: Sim;
@@ -44,6 +46,8 @@ export interface StoryHost {
   aspect(): number;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
+  /** #981: is a world point inside something drawn solid there (props, decorations, machines, buildings)? */
+  solidAt?(x: number, y: number, z: number): boolean;
   /** #981: is a region's clearing still rolling across it on screen (its landmark just woke)? */
   clearing?(region: string): boolean;
   /** the scene ended: save, so a played scene stays played */
@@ -88,6 +92,8 @@ export class StoryScenes {
       performer,
       fill: (text, vars) => host.hud.keys(text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)),
       textSpeed: () => textCps(host.settings()),
+      // #981: a line longer than the box holds is read in pages
+      pages: (text) => this.box.pages(text),
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
       onStart: (s) => this.started(s),
@@ -277,7 +283,7 @@ export class StoryScenes {
   }
 
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
-  lastShot?: SceneShot & { world: { x: number; y: number; z: number } };
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
   private started(s: SceneDef) {
     const h = this.host;
@@ -306,6 +312,18 @@ export class StoryScenes {
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
+    // #981: and the props in front of them (a planter, a stall), not the low ones: a look below knee height is taken
+    // at knee height, so a kerb or a drain never turns the shot but anything taller does
+    const at = h.solidAt;
+    const blocked = at
+      ? (x: number, y: number, z: number) => {
+          const wx = x + ox;
+          const wz = z + oz;
+          return at(wx, Math.max(by + y, (cam.ground?.(wx, wz) ?? by) + SCENE_KNEE), wz);
+        }
+      : undefined;
+    // the room above the box at its tallest: a full page (#981: longer lines are read in pages), or its replies
+    const band = this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])));
     const shot = sceneShot(
       framed.map((q) => q.p),
       {
@@ -313,17 +331,18 @@ export class StoryScenes {
         heading: cam.heading,
         aspect: h.aspect(),
         heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
-        band: this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : []))),
+        band,
         minZoom: cam.minZoom,
         maxZoom: cam.maxZoom,
         solid,
+        blocked,
       },
     );
     // the shot's height is over their feet
     const x = shot.x + ox;
     const y = by + shot.y;
     const z = shot.z + oz;
-    this.lastShot = { ...shot, world: { x, y, z } };
+    this.lastShot = { ...shot, world: { x, y, z }, band };
     cam.glide(x, y, z, shot.zoom);
     cam.turnTo(shot.yaw, rm);
     cam.pitchGoal = shot.pitch;
