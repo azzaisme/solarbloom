@@ -120,7 +120,7 @@ export default {
       t.expect(await t.run(() => window.solarbloom.chunks.causewayHeld), 'the causeway still waits for its beat');
       await atStep(t, 'causeway');
       await t.page.waitForFunction(() => window.solarbloom.camera.target.x > 100, null, { timeout: 12_000 }).catch(() => {});
-      await t.settle(800);
+      await t.settle(2500); // (the risen road is drawn anew over a few frames)
       t.expect(!(await t.run(() => window.solarbloom.chunks.causewayHeld)), 'the causeway rises on its beat');
       const cw = await camera(t);
       t.expect(cw.x > 100, `the camera looks out at the causeway (${JSON.stringify(cw)})`);
