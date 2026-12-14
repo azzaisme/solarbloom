@@ -143,7 +143,7 @@ export class LookController {
     const pv = this.photoVignette !== undefined ? { ...PHOTO_LENS.vignette, intensity: this.photoVignette * PHOTO_LENS.vignette.intensity } : undefined;
     if (this.highContrast) this.post.grade(G.contrast, G.contrast, 0, pv?.intensity ?? 0, pv);
     else this.post.grade(G.dead, G.warm, this.mood, pv?.intensity ?? LOOK.vignette.intensity, pv);
-    this.atmosphere.update(dt, g, Math.max(6, cam.viewHeight * 1.2), this.toSun, fwd);
+    this.atmosphere.update(dt, g, Math.max(6, cam.viewHeight * 1.2), this.toSun, fwd, p);
     const R = LOOK.rim;
     this.rimNow.lerp(this.rimColour, this.rimTwilight, Math.min(1, Math.max(0, this.twilight)));
     setLookRim(this.app.graphicsDevice, this.rimNow, LOOK.tiers[this.tier].rim ? R.intensity * this.rimShare : 0, R.power, this.toSun, this.camera.entity.getPosition(), LOOK.emissive.vertexGlow);

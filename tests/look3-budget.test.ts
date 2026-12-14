@@ -50,6 +50,21 @@ describe('Look 3 detail budget', () => {
     }
   });
 
+  it('keeps wind weights separate from leaf flags at every flower and grass detail level', () => {
+    for (const lod of [0, 1, 2] as const) {
+      for (let variant = 0; variant < 4; variant++) {
+        const plants = FLOWER_SPECIES.map((sp) => flowerGeo(sp, variant, true, variant, lod));
+        const grass = grassGeo(3, variant, lod);
+        expect(grass.tris).toBe([10, 22, 32][lod]);
+        for (const g of [...plants, grass]) {
+          expect(g.nrm.every(Number.isFinite)).toBe(true);
+          expect(g.pos.every((v, i) => Number.isFinite(v) && (i % 4 !== 3 || (v >= 0 && v < 1.99)))).toBe(true);
+          expect(g.idx.every((i) => i < g.pos.length / 4)).toBe(true);
+        }
+      }
+    }
+  });
+
   it('small templates stay small', () => {
     for (const sp of FLOWER_SPECIES) expect(flowerGeo(sp, 0, true, 0, 1).tris, sp).toBeLessThanOrEqual(420);
     expect(grassGeo(3, 0, 2).tris).toBeLessThanOrEqual(40);

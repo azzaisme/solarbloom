@@ -19,13 +19,13 @@ import { PALETTE } from './Materials';
 export { card, leafShell };
 
 /** A thin tapered blade (one triangle each side). */
-function blade(B: Buf, p: V, tipP: V, w: number, face: V, col: C, tipC: C, flex: number) {
+function blade(B: Buf, p: V, tipP: V, w: number, face: V, col: C, tipC: C, flex: number, rootFlex = 0) {
   const dir = norm(add(tipP, mul(p, -1)));
   const side = norm(cross(dir, face));
   const n = norm(add(mul([0, 1, 0], 0.7), mul(face, 0.3)));
   const l = add(p, mul(side, w / 2));
   const r = add(p, mul(side, -w / 2));
-  const a = B.v(l, n, col, 0), b = B.v(r, n, col, 0), c = B.v(tipP, n, tipC, flex);
+  const a = B.v(l, n, col, rootFlex), b = B.v(r, n, col, rootFlex), c = B.v(tipP, n, tipC, flex);
   B.tri(a, b, c);
   B.tri(a, c, b);
 }
@@ -34,12 +34,31 @@ const UP: V = [0, 1, 0];
 
 // ───────────── grass (3.3) ─────────────
 
+/** Broad arching blades break up the straight tufts. Their tips turn out into the light. */
+function arch(B: Buf, p: V, end: V, width: number, base: C, tip: C, flex: number) {
+  const outward = norm([end[0] - p[0], 0, end[2] - p[2]]);
+  const side = mul(cross(outward, UP), width * 0.5);
+  const knee = mix(p, end, 0.3);
+  knee[1] = end[1] * 0.72;
+  const mid = mix(base, tip, 0.56);
+  const n = norm(add(UP, mul(outward, -0.8)));
+  const a = B.v(add(p, side), n, base, 0);
+  const b = B.v(add(p, mul(side, -1)), n, base, 0);
+  const c = B.v(add(knee, mul(side, 0.66)), n, mid, flex * 0.54);
+  const d = B.v(add(knee, mul(side, -0.66)), n, mid, flex * 0.54);
+  const e = B.v(end, UP, tip, flex);
+  B.tri(a, b, c); B.tri(c, b, d); B.tri(c, d, e);
+  B.tri(a, c, b); B.tri(c, d, b); B.tri(c, e, d);
+}
+
 /** Dry weeds poking out of dead ground (stage 0). */
 export function buildGrass(stage: number, variant: number, lod: Lod): TreeGeo {
   const B = new Buf();
   const R = rng(variant * 4099 + stage * 31 + 5);
-  const n = lod === 2 ? 16 : lod === 1 ? 11 : 5;
   const dead = stage === 0;
+  // Trade two straight blades for each extra bend, keeping the same triangle count.
+  const arches = dead || lod === 0 ? 0 : lod === 1 ? 2 : 4;
+  const n = (lod === 2 ? 16 : lod === 1 ? 11 : 5) - arches * 2;
   const tall = dead ? 0.1 : stage === 1 ? 0.08 : 0.13;
   for (let i = 0; i < n; i++) {
     const a = R() * Math.PI * 2;
@@ -49,9 +68,10 @@ export function buildGrass(stage: number, variant: number, lod: Lod): TreeGeo {
     // blades lean outward from the clump's heart, a few spilling well over (edges overhang neighbours)
     const lean = 0.25 + R() * 0.5;
     const tipP: V = [p[0] + Math.cos(a) * h * lean, h, p[2] + Math.sin(a) * h * lean];
-    const base = scaleC(hex(PALETTE.bladeBase[stage]), 0.88 + R() * 0.24);
+    const base = scaleC(hex(PALETTE.bladeBase[stage]), (dead ? 0.88 : 0.55) + R() * 0.24);
     const tip = mix(scaleC(hex(PALETTE.bladeTip[stage]), 0.88 + R() * 0.24), base, R() * 0.2);
-    blade(B, p, tipP, 0.016 + R() * 0.01, norm([-Math.sin(a), 0, Math.cos(a)]), base, tip, 0.35 + h * 3);
+    if (i < arches) arch(B, p, tipP, 0.029 + R() * 0.012, base, tip, 0.35 + h * 3);
+    else blade(B, p, tipP, 0.016 + R() * 0.01, norm([-Math.sin(a), 0, Math.cos(a)]), base, tip, 0.35 + h * 3);
   }
   return B.done();
 }
@@ -73,43 +93,55 @@ const STEM_DARK = hex(PALETTE.stemDark);
 const LEAF = hex(PALETTE.stemLeaf);
 const LEAF_LIGHT = hex(PALETTE.stemLeafLight);
 
-/**
- * A flower head: one star-shaped fan of petals round a centre disc, facing `face` (single-sided: the camera looks
- * down on it; `twoSided` for heads turned sideways, like sunflowers). ~2 triangles per petal.
- */
-function head(B: Buf, c: V, face: V, petals: number, L: number, w: number, col: C, centre: C, cr: number, flex: number, cup: number, R: () => number, twoSided = false) {
+/** A cupped corolla. Each pair of shoulders shares a valley with the next petal.
+ * Distant flowers keep a single tip per petal. The same seed drives both sides. */
+function head(B: Buf, c: V, face: V, petals: number, L: number, w: number, col: C, centre: C, cr: number, flex: number, cup: number, R: () => number, twoSided = false, detailed = false) {
   const ax = norm(Math.abs(face[1]) < 0.9 ? cross(face, UP) : cross(face, [1, 0, 0]));
   const ay = cross(face, ax);
   const off = R() * Math.PI;
-  const notch = cr + Math.min(L * 0.7, w * 0.55);
+  const step = 2 * Math.PI / petals;
+  const tips = detailed ? [0.18, 0.5, 0.82] : [0.5];
+  const radius = cr + L;
+  const throat = mix(scaleC(col, 0.45), hex(PALETTE.flowerCentre), 0.26);
+  const rim = mix(col, [1, 1, 1], twoSided ? 0.055 : 0.17);
+  const radial = (a: number) => add(mul(ax, Math.cos(a)), mul(ay, Math.sin(a)));
   for (const side of twoSided ? [1, -1] : [1]) {
     const n = mul(face, side);
-    const lift = mul(face, 0.002 * side);
-    const ctr = B.v(add(c, lift), n, scaleC(col, 0.9), flex);
+    const origin = add(c, mul(n, 0.0006));
+    const ctr = B.v(origin, n, throat, flex);
     const ring: number[] = [];
-    for (let i = 0; i < petals * 2; i++) {
-      const a = off + (i / (petals * 2)) * Math.PI * 2;
-      const tip = i % 2 === 0;
-      const r = tip ? cr + L : notch;
-      const d = add(mul(ax, Math.cos(a) * r), mul(ay, Math.sin(a) * r));
-      const p = add(add(c, d), mul(face, tip ? L * cup : 0));
-      ring.push(B.v(p, n, tip ? mix(col, [1, 1, 1], 0.12) : col, flex * (tip ? 1.1 : 1)));
+    for (let i = 0; i < petals; i++) {
+      const a = off + step * i;
+      const d = radial(a);
+      const curl = 0.5 + 0.5 * Math.sin(13 * off + i * 2.4);
+      const valley = add(origin, mul(d, cr + w * 0.58));
+      ring.push(B.v(valley, norm(add(n, mul(d, -cup))), scaleC(col, 0.78), flex));
+      const lift = L * cup * (0.54 + curl * 0.85) + L * 0.06;
+      for (const t of tips) {
+        const ray = radial(a + step * t);
+        const round = t === 0.5 ? 1 : 0.84;
+        const point = add(add(origin, mul(ray, radius * round * (0.97 + curl * 0.1))), mul(face, lift * round));
+        const normal = norm(add(add(n, mul(ray, -cup * 1.5)), mul(radial(a + Math.PI / 2), t - 0.5)));
+        ring.push(B.v(point, normal, t === 0.5 ? rim : col, flex * 1.035));
+      }
     }
-    for (let i = 0; i < ring.length; i++) {
-      if (side > 0) B.tri(ctr, ring[i], ring[(i + 1) % ring.length]);
-      else B.tri(ctr, ring[(i + 1) % ring.length], ring[i]);
+    const fan = (center: number, edge: number[]) => {
+      if (side < 0) edge.reverse();
+      for (let i = 0; i < edge.length; i++) B.tri(center, edge[i], edge[(i + 1) % edge.length]);
+    };
+    fan(ctr, ring);
+
+    // Rounded pollen cushion, with a honey-coloured edge around the seed head.
+    const count = detailed ? (twoSided && side > 0 ? 10 : 6) : 5;
+    const crown = B.v(add(origin, mul(n, cr * 0.52)), n, scaleC(centre, 1.25), flex);
+    const edge: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const ray = radial(off + i * Math.PI * 2 / count);
+      const p = add(add(origin, mul(n, cr * 0.16)), mul(ray, cr * 1.18));
+      const tint = twoSided ? mix(centre, col, i % 2 ? 0.16 : 0.05) : scaleC(centre, 0.72);
+      edge.push(B.v(p, norm(add(n, mul(ray, 0.85))), tint, flex));
     }
-    // the centre disc, a touch proud
-    const cc = B.v(add(c, mul(face, 0.004 * side)), n, centre, flex);
-    const cring: number[] = [];
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      cring.push(B.v(add(add(c, mul(face, 0.003 * side)), add(mul(ax, Math.cos(a) * cr), mul(ay, Math.sin(a) * cr))), n, scaleC(centre, 0.8), flex));
-    }
-    for (let i = 0; i < 5; i++) {
-      if (side > 0) B.tri(cc, cring[i], cring[(i + 1) % 5]);
-      else B.tri(cc, cring[(i + 1) % 5], cring[i]);
-    }
+    fan(crown, edge);
   }
 }
 
@@ -136,7 +168,7 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
   // flowers ('wild') have none.
   const mr = spread + 0.035;
   if (sp !== 'wild') {
-    const nl = detail ? 7 : 4;
+    const nl = detail ? 5 : 4;
     for (let i = 0; i < nl; i++) {
       const a = (i / nl) * Math.PI * 2 + R() * 0.8;
       const d: V = norm([Math.cos(a), 0.3 + R() * 0.35, Math.sin(a)]);
@@ -161,7 +193,7 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
         const y = H * (0.15 + 0.35 * R());
         const dir = norm([Math.cos(la), 0.5 + R() * 0.4, Math.sin(la)]);
         const Ls = sp === 'sunflower' ? 0.075 : sp === 'lavender' ? 0.045 : 0.035;
-        card(B, add(base, [lean[0] * (y / H), y, lean[2] * (y / H)]), dir, UP, Ls, Ls * (sp === 'lavender' ? 0.25 : 0.55), LEAF, LEAF_LIGHT, fx * 0.3, fx * 0.6);
+        card(B, add(base, [lean[0] * (y / H), y, lean[2] * (y / H)]), dir, UP, Ls, Ls * (sp === 'lavender' ? 0.25 : 0.55), LEAF, LEAF_LIGHT, fx * y / H, fx * (y + Ls * dir[1]) / H);
       }
     }
     if (!open) {
@@ -174,30 +206,35 @@ export function buildFlowers(sp: FlowerSpecies, colour: number, open: boolean, v
     switch (sp) {
       case 'daisy': {
         const face = norm([(R() - 0.5) * 0.6, 1, (R() - 0.5) * 0.6]);
-        head(B, top, face, detail ? 10 : 6, 0.034, 0.012, pc, hex(PALETTE.flowerCentre), 0.009, fx, 0.12, R);
+        head(B, top, face, detail ? 7 : 6, 0.034, 0.012, pc, hex(PALETTE.flowerCentre), 0.01, fx, 0.22, R, false, detail);
         break;
       }
       case 'cosmos': {
         const face = norm([(R() - 0.5) * 0.8, 1, (R() - 0.5) * 0.8]);
-        head(B, top, face, detail ? 7 : 5, 0.044, 0.03, pc, hex(PALETTE.flowerSunflower[0]), 0.008, fx, 0.2, R);
+        head(B, top, face, detail ? 6 : 5, 0.044, 0.03, pc, hex(PALETTE.flowerSunflower[0]), 0.01, fx, 0.34, R, false, detail);
         break;
       }
       case 'sunflower': {
         // a big head turned toward the sun / camera side
         const face = norm([0.45 + (R() - 0.5) * 0.3, 0.55, 0.7 + (R() - 0.5) * 0.3]);
-        head(B, top, face, detail ? 14 : 9, 0.036, 0.016, pc, hex(PALETTE.sunflowerDisc), 0.03, fx, 0.05, R, true);
+        head(B, top, face, 8, 0.036, 0.016, pc, hex(PALETTE.sunflowerDisc), 0.03, fx, 0.14, R, true, detail);
         break;
       }
       case 'lavender': {
         // a spike of small buds round the top third of the stem
-        const n = detail ? 12 : 6;
+        const n = 6;
         for (let k = 0; k < n; k++) {
           const y = H * (0.62 + 0.38 * (k / n));
           const ba = k * 2.4 + R();
           const p = add(base, [lean[0] * (y / H), y, lean[2] * (y / H)]);
           const dir = norm([Math.cos(ba), 0.9, Math.sin(ba)]);
           const s = 0.016 * (1 - 0.4 * (k / n));
-          blade(B, p, add(p, mul(dir, s * 1.6)), s, norm([-dir[2], 0, dir[0]]), scaleC(pc, 0.8 + 0.25 * R()), mix(pc, [1, 1, 1], 0.25), fx);
+          const shade = scaleC(pc, 0.62 + 0.34 * R());
+          const lilac = mix(pc, [1, 1, 1], 0.12 + 0.25 * k / n);
+          const root = fx * y / H;
+          const tip = root + fx * s / H;
+          if (detail) card(B, p, dir, UP, s * 1.75, s * 1.25, shade, lilac, root, tip, 0.6);
+          else blade(B, p, add(p, mul(dir, s * 1.6)), s, norm([-dir[2], 0, dir[0]]), shade, lilac, tip, root);
         }
         break;
       }
