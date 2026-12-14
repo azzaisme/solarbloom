@@ -7,7 +7,7 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
 import { SCENES } from '../src/data/scenes';
-import { MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS } from '../src/data/scenesMain';
+import { MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PUMP_TURNS, RING1_KEEPERS, THE_DRAWING } from '../src/data/scenesMain';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
@@ -21,7 +21,7 @@ import type { StoryActors } from '../src/app/StoryActors';
 const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
 
 /** A runner over some scenes with a memory, a quiet performer, and a log of what it asked the game for. */
-function rig(scenes: readonly SceneDef[], cast?: (s: SceneDef) => Record<string, string>) {
+function rig(scenes: readonly SceneDef[], cast?: (s: SceneDef) => Record<string, string>, more: Partial<SceneRunnerHost> = {}) {
   const memory = new MemorySceneMemory();
   const log: string[] = [];
   const shots: (BeatShot | undefined)[] = [];
@@ -43,6 +43,7 @@ function rig(scenes: readonly SceneDef[], cast?: (s: SceneDef) => Record<string,
     onEnd: (s, how, _v, replay) => log.push(`end ${s.id} ${how}${replay ? ' replay' : ''}`),
     onShot: (shot) => shots.push(shot),
     cast,
+    ...more,
   };
   return { runner: new SceneRunner(scenes, host), memory, log, shots, acted };
 }
@@ -59,6 +60,28 @@ function playThrough(r: SceneRunner): string[] {
   }
   return said;
 }
+
+describe('#982 his page and #981 paged lines', () => {
+  it('a long line is read in pages, but his page is never split: the whole of it shows at once', () => {
+    // a box that holds only a few words: every line splits into pages of three words
+    const pages = (t: string) => {
+      const w = t.split(' ');
+      const out: string[] = [];
+      for (let i = 0; i < w.length; i += 3) out.push(w.slice(i, i + 3).join(' '));
+      return out;
+    };
+    const { runner } = rig([THE_DRAWING], undefined, { pages });
+    runner.queue('the-drawing');
+    runner.update(SCENE_TIMING.startGuard + 0.01);
+    for (let i = 0; i < 20 && runner.view.kind !== 'line'; i++) runner.update(1);
+    const v = runner.view;
+    expect(v.kind).toBe('line');
+    if (v.kind !== 'line') return;
+    expect(v.speaker).toBe('maker');
+    expect(v.text).toBe("Bloombot, the last robot I'll ever build. Small enough to fit in the boat, and a very good listener.");
+    expect(v.more).toBeFalsy();
+  });
+});
 
 describe('#982 the guide: the first ring 1 Keeper Bloombot woke', () => {
   it('picks the awake Keeper whose meeting played first; one met before scenes comes after, in the list order', () => {

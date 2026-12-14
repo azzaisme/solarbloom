@@ -9,6 +9,7 @@ import type { SceneView } from '../story/SceneRunner';
 import type { Speaker } from '../story/SceneTypes';
 import { esc } from './HudPart';
 import { iconize } from './Icons';
+import { splitPages } from '../story/ScenePages';
 
 export interface SceneBoxHost {
   /** #982: the picture on a journal page (his drawing), as an image URL, if it has one */
@@ -128,9 +129,30 @@ export class SceneBox {
   }
 
   /**
+   * #981: a line split into the pages it is read in: as many words as the box holds (three lines at the text size in
+   * use), broken at the end of a sentence where it can be. Measured on the box itself, so it follows the UI scale.
+   */
+  pages(text: string): string[] {
+    const keep = { cls: this.box.className, text: this.textEl.innerHTML };
+    this.box.classList.remove('asking');
+    const el = this.textEl;
+    let laidOut = true;
+    const fits = (s: string) => {
+      el.textContent = s;
+      if (!el.clientHeight) laidOut = false; // not on screen: nothing to measure with
+      return !laidOut || el.scrollHeight <= el.clientHeight + 1;
+    };
+    const pages = splitPages(text, fits);
+    this.box.className = keep.cls;
+    this.textEl.innerHTML = keep.text;
+    this.key = '';
+    return laidOut ? pages : [text];
+  }
+
+  /**
    * The band of the screen the speakers can stand in, as fractions of its height from the top: under the top bar,
-   * over the box at its tallest (a two-line line with its name, or the scene's replies). Measured with the box laid
-   * out each way for a moment, so it follows the UI scale and the screen's shape.
+   * over the box at its tallest (a full page, or the scene's replies). Measured with the box laid out each way for a
+   * moment, so it follows the UI scale and the screen's shape.
    */
   band(replies: string[][] = []): { top: number; bottom: number } {
     // (screen pixels: the canvas fills the window)
@@ -138,9 +160,11 @@ export class SceneBox {
     const keep = { cls: this.box.className, name: this.nameEl.innerHTML, text: this.textEl.innerHTML, replies: this.repliesEl.innerHTML, hidden: this.repliesEl.hidden };
     this.box.classList.remove('asking', 'past');
     this.nameEl.textContent = 'Pylon';
-    this.textEl.textContent = 'M';
+    // a page as full as the box holds (#981: longer lines are read in pages, so the box never grows past this)
+    this.textEl.textContent = 'Mm '.repeat(200);
     this.repliesEl.hidden = true;
     let top = this.box.getBoundingClientRect().top;
+    this.textEl.textContent = 'M';
     this.box.classList.add('asking');
     this.repliesEl.hidden = false;
     for (const set of replies) {
@@ -153,6 +177,7 @@ export class SceneBox {
     this.repliesEl.innerHTML = keep.replies;
     this.repliesEl.hidden = keep.hidden;
     this.replyKey = '';
+    this.key = '';
     const bar = this.el.querySelector('.sc-bar.t')?.getBoundingClientRect().height ?? 0;
     return { top: Math.min(0.4, bar / H + 0.035), bottom: Math.max(0.35, top / H - 0.025) };
   }
@@ -178,7 +203,7 @@ export class SceneBox {
       this.box.classList.toggle('page', page);
       this.box.classList.toggle('over-page', page && !!v.page && !!this.host.pageOpen?.(v.page));
       this.box.setAttribute('aria-label', page ? 'A page from the journal' : 'Conversation');
-      const key = `${v.speaker}|${v.title ?? ''}|${v.text}|${v.shown}`;
+      const key = `${v.speaker}|${v.title ?? ''}|${v.text}|${v.shown}|${v.more}`;
       if (key !== this.key) {
         this.key = key;
         this.nameEl.innerHTML = page ? esc(v.title ?? this.host.name(v.speaker)) : `${esc(this.host.name(v.speaker))}${v.manner ? ` <i>(${esc(v.manner)})</i>` : ''}`;
@@ -190,7 +215,8 @@ export class SceneBox {
         this.textEl.innerHTML = `${esc(v.text.slice(0, v.shown))}<span class="sc-rest" aria-hidden="true">${esc(v.text.slice(v.shown))}</span>`;
         this.textEl.setAttribute('aria-label', v.text);
       }
-      this.nextEl.innerHTML = v.done ? iconize(`${this.host.glyph('interact')} Next`) : '';
+      // another page of this line follows: a small mark that there is more to read
+      this.nextEl.innerHTML = v.done ? iconize(`${this.host.glyph('interact')} Next`) + (v.more ? '<span class="sc-more" aria-label="more">▼</span>' : '') : '';
       this.repliesEl.hidden = true;
       return;
     }

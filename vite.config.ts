@@ -132,6 +132,8 @@ const QUICK = [
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
   'stability',
+  // #981: every Keeper's four scenes, word for word from the script, at their moments
+  'keeper-scenes',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

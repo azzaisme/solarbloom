@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { hedgeReady } from './helpers';
 import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
@@ -20,6 +21,11 @@ const roundTrip = (sim: Sim) => {
 };
 
 /** Every line a Keeper says, as a flat list (for wording checks). */
+/** #981: the sleepy stirred lines, word for word from the approved script (docs/story/script.md, "Stirred") */
+const SCRIPT_STIRRED = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8')
+  .split(/\r?\n/)
+  .flatMap((l) => /^\*\*Stirred\*\*.*?\*\*:\*\* (.+)$/.exec(l)?.[1] ?? []);
+
 function allLines(id: string): string[] {
   const k = KEEPERS.find((x) => x.id === id)!;
   const st = KEEPER_STORIES[id];
@@ -51,7 +57,10 @@ describe('E23.9.2: Keepers as friends', () => {
     for (const k of KEEPERS)
       for (const l of allLines(k.id)) {
         expect(l, k.id).not.toMatch(/\bpeople\b|\bcustomers?\b.*back|\bcat\b|lucky/i);
-        expect(l.length, `${k.id}: ${l}`).toBeLessThan(140);
+        // #981: the script's sleepy stirred lines (approved 7 Dec 2026, "long sentences are fine") run to 163
+        // characters; every other bubble line stays short
+        const max = k.say.stirred[0] === l && SCRIPT_STIRRED.includes(l) ? 170 : 140;
+        expect(l.length, `${k.id}: ${l}`).toBeLessThan(max);
       }
   });
 
