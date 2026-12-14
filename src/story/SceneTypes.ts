@@ -199,6 +199,20 @@ export interface BeatShot {
    * 180 north, 270 west); behind Bloombot when left out. The climb in scene 38 is seen from the side, so Bloombot
    * doesn't hide the post. */
   from?: number;
+  /**
+   * a close shot of a move (the climb in scene 38, the float in 23, the glide in 39): the camera comes down to the
+   * mover's height and close in, on a longer lens, so the move shows against what is behind it
+   */
+  close?: {
+    /** the camera's tilt over level, degrees (low: about the mover's height) */
+    pitch: number;
+    /** the lens, degrees from top to bottom of the view (narrower than the usual view: what is in frame fills more of it) */
+    lens: number;
+    /** how high over the ground the camera looks, at the spot (the middle of what it frames) */
+    height: number;
+    /** it stays on Bloombot through the move (left out: it holds on the spot) */
+    follow?: boolean;
+  };
 }
 
 /** One reply the player can pick (two or three per reply, plain short words). */
