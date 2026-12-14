@@ -18,12 +18,16 @@ const FIRST: readonly [number, number] = [4, 12];
 export class ParkLamps {
   constructor(private sim: Sim) {}
 
-  /** Lets each new post give way to whatever the save already has on its square. Safe to call again. */
+  /**
+   * Lets each new post give way to whatever the save already has on its square. Only squares already loaded (the
+   * Sim calls it once everything is in place, then for each ground chunk as it loads): it never loads a chunk itself.
+   * Safe to call again.
+   */
   settle(): void {
     const s = this.sim;
     for (const { x, z } of PARK_LAMP_CELLS) {
       if (x === FIRST[0] && z === FIRST[1]) continue;
-      const t = s.grid.get(GROUND, x, z);
+      const t = s.grid.peek(GROUND, x, z);
       if (!t || t.prop !== 'lamp') continue;
       const taken = t.unblocked || !!t.occupantId || !!t.plant || s.water.pipes.has(x, z);
       if (!taken) continue;

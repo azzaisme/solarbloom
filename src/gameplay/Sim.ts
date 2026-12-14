@@ -226,6 +226,7 @@ export class Sim {
       // #783: the workbench's square, then world giants: their trunk cells are solid, as a decoration's tile
       if (c.layer === GROUND) stampBench(this.state, c.tiles);
       if (c.layer === GROUND) stampGiants(this, c.tiles);
+      if (c.layer === GROUND) this.parkLamps?.settle(); // #982: a new post gives way to what an older save has there
       this.paths?.stampChunk(c); // laid footpaths and roads are the ground itself
     };
     // The world travels with the state (for saving) but is never part of its JSON.
