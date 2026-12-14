@@ -16,6 +16,7 @@ import type { CameraController } from '../rendering/CameraController';
 import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
 import { regionOfCell } from '../core/OldCityLayout';
+import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
 import { SCENES } from '../data/scenes';
@@ -37,12 +38,14 @@ export interface StoryHost {
   bubble: SpeechBubble;
   settings(): Settings;
   glyph(a: Action): string;
-  /** what the game is in the middle of (all but `far`, which this works out) */
-  gate(): Omit<SceneGateState, 'far'>;
+  /** what the game is in the middle of (all but `far` and `restoring`, which this works out) */
+  gate(): Omit<SceneGateState, 'far' | 'restoring'>;
   /** the screen's width over its height */
   aspect(): number;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
+  /** #981: is a region's clearing still rolling across it on screen (its landmark just woke)? */
+  clearing?(region: string): boolean;
   /** the scene ended: save, so a played scene stays played */
   ended?(scene: SceneDef, how: SceneEnd): void;
 }
@@ -51,6 +54,19 @@ export interface StoryHost {
 export function textCps(s: Settings): number {
   const v: TextSpeed | undefined = s.textSpeed;
   return TEXT_SPEEDS[v && v in TEXT_SPEEDS ? v : 'normal'];
+}
+
+/**
+ * #981: is what a scene talks about still changing on screen? Its Keeper's patch tiles still turning green (a patch
+ * scene), or its landmark's region still clearing (`clearing`, the renderer's wave; a landmark scene).
+ */
+export function stillChanging(sim: Sim, s: SceneDef, clearing?: (region: string) => boolean): boolean {
+  const t = s.trigger;
+  if (t.on !== 'keeper.patch' && t.on !== 'landmark.woke') return false;
+  const k = sim.keepers;
+  if (t.on === 'landmark.woke') return !!clearing?.(k.def(t.keeper).region);
+  for (const tile of k.patchTiles(t.keeper)) if (trActive(tile, sim.time)) return true;
+  return false;
 }
 
 export class StoryScenes {
@@ -145,7 +161,8 @@ export class StoryScenes {
     const k = this.host.sim.keepers;
     const want = new Set<string>();
     const w = this.runner.waitingOn;
-    const s = w?.blocker === 'far' ? this.runner.def(w.id) : undefined;
+    // waiting on the Keeper, or on the change still showing (it comes over meanwhile)
+    const s = w?.blocker === 'far' || w?.blocker === 'restoring' ? this.runner.def(w.id) : undefined;
     const b = this.host.bot.pose;
     if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke') && b.roofId === GROUND) {
       for (const id of sceneKeepers(s)) {
@@ -173,7 +190,16 @@ export class StoryScenes {
 
   /** What is keeping a scene from starting now (undefined: nothing). */
   blocker(s: SceneDef): SceneBlocker | undefined {
-    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) });
+    return sceneBlocker({ ...this.host.gate(), far: !this.near(s), restoring: this.restoring(s) });
+  }
+
+  /**
+   * #981: is what this scene talks about still changing on screen? A patch scene waits for every tile of its Keeper's
+   * patch to finish turning green, a landmark scene for its region's clearing to finish rolling out. The world runs
+   * meanwhile (the Keeper hurries over in that time); the scene starts once the change is whole.
+   */
+  restoring(s: SceneDef): boolean {
+    return stillChanging(this.host.sim, s, this.host.clearing);
   }
 
   /** Are all of a scene's Keepers close to Bloombot, out in the world with it? */

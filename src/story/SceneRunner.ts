@@ -52,11 +52,17 @@ export interface SceneGateState {
   indoors: boolean;
   /** the scene's speakers are not all close to Bloombot (or not in the world) */
   far: boolean;
+  /**
+   * #981: what the scene talks about is still changing on screen: its Keeper's patch still turning green, its
+   * landmark's region still clearing. A scene holds the world, and those changes run on the world's clock, so they
+   * would stop half done under the first line ("the tram stop's all green again!" over dead ground).
+   */
+  restoring: boolean;
 }
 
 export type SceneBlocker = keyof SceneGateState;
 
-export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far'];
+export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far', 'restoring'];
 
 /** The first thing keeping a scene from starting now, or undefined when it may start. */
 export function sceneBlocker(s: Partial<SceneGateState>): SceneBlocker | undefined {

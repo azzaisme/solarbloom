@@ -7561,6 +7561,7 @@ export class Game {
           return c.clientWidth / Math.max(1, c.clientHeight);
         },
         quietEffects: () => this.waymark.quiet(),
+        clearing: (region) => this.transitions.waving(region),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
       },

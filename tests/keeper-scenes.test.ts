@@ -11,6 +11,8 @@ import { regionOfCell } from '../src/core/OldCityLayout';
 import { SCENES } from '../src/data/scenes';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { trActive } from '../src/gameplay/Transitions';
+import { stillChanging } from '../src/app/StoryScenes';
 import { MemorySceneMemory, QuietPerformer, SCENE_NEAR_TILES, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import type { ReplyStep, SayStep, SceneDef, SceneTrigger } from '../src/story/SceneTypes';
 
@@ -305,5 +307,45 @@ describe('#981 a Keeper hurries over for its patch and landmark scenes', () => {
     sim.bot = { roofId: GROUND, x: 10.5, z: -2.5 };
     for (let i = 0; i < 1200 && Math.hypot(p.x - 10.5, p.z + 3.5) > 1.5; i++) k.tick(0.1);
     expect(Math.hypot(p.x - 10.5, p.z + 3.5)).toBeLessThanOrEqual(1.5);
+  });
+});
+
+describe('#981 a patch scene waits until the patch is green on screen', () => {
+  it('a Bloom Pulse on the last tile: the scene waits while it grows and turns green, then may start', () => {
+    const { sim, runner, memory } = mastRow();
+    sim.state.salvage!.keepers.pylon = { step: 'request2' };
+    const tiles = [...sim.keepers.patchTiles('pylon')];
+    const last = tiles[Math.floor(tiles.length / 2)];
+    for (const t of tiles) if (t !== last) sim.restoration.complete(t, 'pulse');
+    // the rest finish turning green
+    for (let i = 0; i < 600 && tiles.some((t) => t !== last && trActive(t, sim.time)); i++) sim.tick(0.1);
+    const scene = SCENES.find((s) => s.id === 'patch-pylon')!;
+    expect(stillChanging(sim, scene)).toBe(false);
+    // a real heal: the pulse, then the world's clock
+    sim.bot = { roofId: GROUND, x: last.x + 0.5, z: last.z + 1.5 };
+    expect(sim.restoration.pulse(last.id)).toBe(true);
+    expect(last.ground).not.toBe('restored');
+    let changing = 0;
+    for (let i = 0; i < 1200 && (sim.keepers.step('pylon') !== 'landmark' || stillChanging(sim, scene)); i++) {
+      sim.tick(0.1);
+      if (sim.keepers.step('pylon') === 'landmark' && stillChanging(sim, scene)) changing++;
+    }
+    expect(sim.keepers.step('pylon')).toBe('landmark');
+    expect(memory.pending().map((p) => p.id)).toEqual(['patch-pylon']);
+    // the patch was done (every tile restored) before it was done showing: the scene had something to wait for
+    expect(changing).toBeGreaterThan(0);
+    expect(stillChanging(sim, scene)).toBe(false);
+    expect(tiles.every((t) => t.ground === 'restored' && !trActive(t, sim.time))).toBe(true);
+    void runner;
+  });
+
+  it('a landmark scene waits for its region to finish clearing on screen; other scenes never wait on this', () => {
+    const { sim } = mastRow();
+    const landmark = SCENES.find((s) => s.id === 'landmark-pylon')!;
+    let waving = true;
+    expect(stillChanging(sim, landmark, (r) => r === 'mastRow' && waving)).toBe(true);
+    waving = false;
+    expect(stillChanging(sim, landmark, (r) => r === 'mastRow' && waving)).toBe(false);
+    for (const id of ['meet-pylon', 'friends-pylon']) expect(stillChanging(sim, SCENES.find((s) => s.id === id)!, () => true)).toBe(false);
   });
 });

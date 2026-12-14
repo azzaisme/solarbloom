@@ -75,13 +75,33 @@ const where = (t, K) =>
  * The owner's pick (A, 14 Dec 2026): for its patch and landmark scenes a Keeper hurries over from far off, about ten
  * seconds at most, and the scene starts with it beside Bloombot. `t0` is when the moment happened.
  */
-async function cameOver(t, K, before, t0, label) {
+async function cameOver(t, K, before, t0, label, sceneId) {
+  // records what the scene waits on, from the moment on (the Keeper on its way, the change still showing)
+  await t.run(() => {
+    const g = window.solarbloom;
+    window.__sceneWaits = [];
+    clearInterval(window.__sceneWaitsTimer);
+    window.__sceneWaitsTimer = setInterval(() => {
+      const w = g.story.runner.waitingOn;
+      if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
+      if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
+    }, 30);
+  });
+  await t.page.waitForFunction((K) => {
+    const g = window.solarbloom;
+    const k = g.sim.keepers.pose(K);
+    return Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5;
+  }, K, { timeout: 30_000 }).catch(() => {});
+  const there = (Date.now() - t0) / 1000;
+  await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, sceneId, { timeout: 60_000 }).catch(() => {});
   const secs = (Date.now() - t0) / 1000;
   const w = await where(t, K);
-  t.log(`${label}: ${K} came ${before.toFixed(1)} tiles and the scene started ${secs.toFixed(1)} s after the moment, ${w.apart.toFixed(1)} tiles from Bloombot`);
+  const waits = await t.run(() => window.__sceneWaits ?? []);
+  t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${there.toFixed(1)} s; the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
   t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
   t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
-  t.expect(secs <= 15, `${label}: ${K} should be there in about ten seconds (${secs.toFixed(1)} s)`);
+  t.expect(there <= 15, `${label}: ${K} should be there in about ten seconds (${there.toFixed(1)} s)`);
+  return waits;
 }
 
 /** After the scene the Keeper strolls home (a walk, so this waits for it). */
@@ -187,21 +207,41 @@ export function keeperRegion(o) {
           const tiles = [...s.keepers.patchTiles(K)];
           const last = tiles.find((tl) => tl.x === p.x + Math.floor(p.w / 2) && tl.z === p.z + Math.floor(p.d / 2)) ?? tiles.at(-1);
           for (const tl of tiles) if (tl !== last && tl.ground !== 'restored') s.restoration.complete(tl, 'pulse');
-          g.bot.teleport('g', last.x + 0.5, last.z + 0.5);
+          // Bloombot beside the last tile, full of charge, to heal it with a Bloom Pulse of its own
+          g.bot.teleport('g', last.x + 0.5, last.z + 1.5);
+          g.bot.faceToward(last.x + 0.5, last.z + 0.5);
+          s.state.charge = { ...(s.state.charge ?? {}), value: s.charge.max };
           const k = s.keepers.pose(K);
           return { x: last.x, z: last.z, apart: Math.hypot(k.x - last.x - 0.5, k.z - last.z - 0.5), step: s.keepers.step(K) };
         }, K);
         t.expect(at.step === 'request2', `the patch should still be waiting on its last tile (${JSON.stringify(at)})`);
         t.log(`${o.name} stands ${at.apart.toFixed(1)} tiles from the last tile of ${o.patchName}`);
-        await t.settle(500);
-        const t0 = Date.now();
-        await t.run(({ x, z }) => {
+        // the rest of the patch has finished turning green before the last tile is healed
+        await t.page.waitForFunction((K) => {
           const s = window.solarbloom.sim;
-          s.restoration.complete(s.grid.get('g', x, z), 'pulse');
+          return [...s.keepers.patchTiles(K)].every((tl) => !tl.tr || s.time >= tl.tr.t0 + tl.tr.d);
+        }, K, { timeout: 60_000 }).catch(() => {});
+        const t0 = Date.now();
+        // a real heal: a Bloom Pulse on the last tile, which grows and then turns green on the world's clock
+        const healed = await t.run(({ x, z }) => {
+          const s = window.solarbloom.sim;
+          const tl = s.grid.get('g', x, z);
+          const ok = s.restoration.pulse(tl.id);
+          return { ok, ground: tl.ground };
         }, at);
-        // waitFor waits out the camera's settle too: take the time and place as the first line shows
-        await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, scene('patch'), { timeout: 60_000 }).catch(() => {});
-        await cameOver(t, K, at.apart, t0, 'patch');
+        t.expect(healed.ok && healed.ground !== 'restored', `the pulse should start healing the last tile, not jump it to green (${JSON.stringify(healed)})`);
+        const waits = await cameOver(t, K, at.apart, t0, 'patch', scene('patch'));
+        // the heal usually finishes turning green while the Keeper walks over; if not, the scene waits on it ('restoring',
+        // tests/keeper-scenes.test.ts). Either way the rule is the one below: green on screen at the first line.
+        t.log(`patch: the scene waited on ${waits.join(', ') || 'nothing'}`);
+        // the conductor's rule (15 Dec): the first line plays over a patch that is green on screen, every tile done
+        const ground = await t.run((K) => {
+          const s = window.solarbloom.sim;
+          const tiles = [...s.keepers.patchTiles(K)];
+          return { n: tiles.length, restored: tiles.filter((tl) => tl.ground === 'restored').length, turning: tiles.filter((tl) => tl.tr && s.time < tl.tr.t0 + tl.tr.d).length, waited: window.__patchWaits ?? [] };
+        }, K);
+        t.log(`patch at the first line: ${ground.restored} of ${ground.n} tiles green, ${ground.turning} still turning`);
+        t.expect(ground.restored === ground.n && ground.turning === 0, `every tile of ${o.patchName} should be green and done turning when the scene starts (${JSON.stringify(ground)})`);
         await waitFor(t, scene('patch'), 'patch', 10_000);
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
@@ -235,8 +275,9 @@ export function keeperRegion(o) {
         const t0 = Date.now();
         const r = await t.run((region) => window.solarbloom.sim.landmarks.interact(region), o.region);
         t.expect(r === 'woke', `the landmark should wake (${r})`);
-        await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, scene('landmark'), { timeout: 60_000 }).catch(() => {});
-        await cameOver(t, K, before, t0, 'landmark');
+        const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'));
+        const still = await t.run((region) => window.solarbloom.transitions.waving(region), o.region);
+        t.expect(!still, `the region's clearing should have finished rolling out before the first line (waited on ${waits.join(', ')})`);
         await waitFor(t, scene('landmark'), 'landmark', 10_000);
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
