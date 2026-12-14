@@ -11,6 +11,9 @@ import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, M
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { SaveService } from '../src/app/SaveService';
+import { POWER } from '../src/data/power';
+import type { MachineData } from '../src/core/types';
 import { castScene, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import { FOUNTAIN, FOUNTAIN_MID, gatherSpots, nearBy, PARK_WAYS, pickGuide, RING_RADIUS } from '../src/story/SceneCast';
 import { fogPath } from '../src/rendering/BasinFog';
@@ -551,6 +554,54 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
       return t && !t.blocked && !t.occupantId;
     });
     expect(free.length).toBeGreaterThan(0);
+  });
+
+  it('the posts light at dusk by themselves, with no power line, and are dark by day', () => {
+    const s = new Sim(createInitialState(1));
+    const at = (f: number) => {
+      (s.state.clock ??= { offset: 0 }).offset = f * POWER.daySeconds - s.state.time;
+      for (let i = 0; i < 30; i++) s.lights.tick(1);
+      return s.lights.all().filter((l) => l.key.startsWith('park-lamp:'));
+    };
+    const day = at(0.3);
+    expect(day.map((l) => ({ x: l.x, z: l.z }))).toEqual(expect.arrayContaining([...PARK_LAMPS]));
+    expect(day).toHaveLength(4);
+    for (const l of day) expect(l.glow).toBe(0);
+    const night = at(0.85);
+    for (const l of night) {
+      expect(l.def.power).toBe('glow');
+      expect(l.glow).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('a garden saved before the new posts keeps what it has on their squares: that post gives way for good, the others stand', () => {
+    const saver = new SaveService(undefined);
+    const old = new Sim(createInitialState(1));
+    // a machine the player put on (5,4) before the post stood there
+    const m = { id: old.newId('m'), type: 'solar', roofId: GROUND, x: 5, z: 4, size: 1, boostUntil: 0, timer: 0, charge: 0 } as unknown as MachineData;
+    old.state.machines.push(m);
+    const s = new Sim(saver.deserialize(saver.serialize(old.state)));
+    const t = s.grid.get(GROUND, 5, 4)!;
+    expect(t.occupantId).toBe(m.id);
+    expect(t.prop).toBeUndefined();
+    expect(t.blocked).toBe(false);
+    expect(s.parkLamps.standing()).toHaveLength(3);
+    expect(s.lights.all().filter((l) => l.key.startsWith('park-lamp:'))).toHaveLength(3);
+    // and it stays open after the machine is gone and the garden is saved and loaded again
+    s.state.machines = s.state.machines.filter((q) => q.id !== m.id);
+    const again = new Sim(saver.deserialize(saver.serialize(s.state)));
+    expect(again.grid.get(GROUND, 5, 4)!.prop).toBeUndefined();
+    expect(again.grid.get(GROUND, 5, 4)!.blocked).toBe(false);
+    expect(again.parkLamps.standing()).toHaveLength(3);
+    // the climb goes to its own post, or the nearest one standing
+    expect(s.parkLamps.post({ x: 11.5, z: 5.5 })).toEqual({ x: 11.5, z: 5.5 });
+    expect(s.parkLamps.post({ x: 5.5, z: 4.5 })).not.toEqual({ x: 5.5, z: 4.5 });
+  });
+
+  it('a new garden has all four posts, and nothing can be built on their squares', () => {
+    const s = new Sim(createInitialState(1));
+    expect(s.parkLamps.standing()).toEqual(expect.arrayContaining([...PARK_LAMPS]));
+    for (const p of PARK_LAMPS) expect(s.water.pipes.layProblem(GROUND, p.x, p.z)).toBeTruthy();
   });
 
   it('climbs halfway up the post, not over it', () => {

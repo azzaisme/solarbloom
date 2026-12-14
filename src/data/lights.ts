@@ -81,6 +81,13 @@ export const ROOM_LIGHTS: LightDef[] = [
 
 export const LIGHT: Record<string, LightDef> = Object.fromEntries([...LIGHTS, ...ROOM_LIGHTS].map((l) => [l.id, l]));
 
+/**
+ * #982: the park's old lamp posts round the plaza (gameplay/ParkLamps). Part of the park, not something to build, so
+ * not in LIGHT: they glow at dusk by themselves like the street lamps, with no power line. The posts are drawn a
+ * little smaller than a built lamp post (scale 0.44 against 0.48), so the bulb sits a little lower.
+ */
+export const PARK_LAMP_LIGHT: LightDef = { ...LIGHT.lamppost, id: 'parklamp', name: 'Old lamp post', power: 'glow', bulbY: 0.94 };
+
 export const LIGHTING = {
   /**
    * E23.7.5: the light lamps really cast. Each lit lamp is a point light at its bulb with inverse-square falloff

@@ -1,6 +1,6 @@
 import type * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
-import { BASIN, PARK_LAMPS } from '../data/scenesMain';
+import { BASIN } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
 import { BasinFog } from '../rendering/BasinFog';
@@ -47,7 +47,7 @@ export class StoryWorld {
     this.fog.eye = () => host.eye();
     this.fog.groundAt = (x, z) => this.groundAt(x, z);
     this.water = new BasinWater(host.sim, host.parent, host.device, BASIN);
-    this.ivy = new IvyPosts(host.sim, host.parent, host.device, PARK_LAMPS);
+    this.ivy = new IvyPosts(host.sim, host.parent, host.device, host.sim.parkLamps.standing());
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();

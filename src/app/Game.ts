@@ -7586,7 +7586,8 @@ export class Game {
     const performer = (this.performer = new StoryPerformer(
       this.actors!,
       (n) => this.story?.spot(n),
-      (name, at) => moves.play(name as StoryMoveName, cellOf(at)),
+      // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
+      (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds),
     ));
     this.story = new StoryScenes(
