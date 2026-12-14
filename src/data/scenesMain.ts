@@ -425,8 +425,9 @@ export const GREAT_BLOOM: SceneDef = {
   gather: 'ring',
   frame: { actors: ['bloombot', ...ALL_KEEPERS], look: MAIN_SPOTS.fountain, note: 'All ten Keepers round the fountain at dawn. Bloombot on the rim.' },
   steps: [
-    // the whole ring from above, so the fountain and all ten Keepers read (and no lamp post stands in front of them)
-    { kind: 'act', id: 'rim', actor: 'bloombot', shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 4 }, act: { gestures: [{ name: 'look', at: MAIN_SPOTS.fountain }, { name: 'hop' }], note: 'The ten Keepers stand in a ring round the fountain. Bloombot climbs onto the rim with the tin and the lens.' } },
+    // the whole ring, pulled back from the south (no lamp post stands on that side of the fountain), so the fountain
+    // and all ten Keepers read
+    { kind: 'act', id: 'rim', actor: 'bloombot', shot: { look: MAIN_SPOTS.fountain, alone: true, seconds: 4, closer: 8, from: 20 }, act: { gestures: [{ name: 'look', at: MAIN_SPOTS.fountain }, { name: 'hop' }], note: 'The ten Keepers stand in a ring round the fountain. Bloombot climbs onto the rim with the tin and the lens.' } },
     { kind: 'act', id: 'seed', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'holdOut', item: 'heartSeed', at: MAIN_SPOTS.fountain }], note: "Bloombot opens Fern's tin and tips the Heart Seed into the water. Soft coo." } },
     { kind: 'act', id: 'lens', actor: 'bloombot', cue: 'lens-light', act: { gestures: [{ name: 'holdUp', item: 'starLens' }], note: 'Bloombot holds up the Star Lens. The first sun of the morning comes through it in one bright point onto the water.' } },
     {

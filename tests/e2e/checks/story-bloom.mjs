@@ -112,10 +112,22 @@ export default {
       // the ring from above: the camera pulls right back over the fountain
       await t.page.waitForFunction(() => {
         const c = window.solarbloom.camera;
-        return Math.abs(c.zoom - c.minZoom) < 0.03 && Math.hypot(c.target.x - 8, c.target.z - 8) < 2.5;
+        return Math.abs(c.zoom - c.zoomGoal) < 0.03 && Math.hypot(c.target.x - 8, c.target.z - 8) < 2.5;
       }, null, { timeout: 15_000 }).catch(() => {});
-      const wide = await t.run(() => ({ zoom: window.solarbloom.camera.zoom, min: window.solarbloom.camera.minZoom, pitch: window.solarbloom.camera.pitch }));
-      t.expect(Math.abs(wide.zoom - wide.min) < 0.05, `the ring shot is the wide one over the fountain (${JSON.stringify(wide)})`);
+      const wide = await t.run(() => ({ zoom: window.solarbloom.camera.zoom, min: window.solarbloom.camera.minZoom, heading: window.solarbloom.camera.heading, x: window.solarbloom.camera.target.x, z: window.solarbloom.camera.target.z }));
+      t.expect(Math.abs(wide.zoom - wide.min * 8) < 0.1 && Math.hypot(wide.x - 8, wide.z - 8) < 2.5, `the ring shot looks at the fountain from the south (${JSON.stringify(wide)})`);
+      // no lamp post between the camera and the fountain: each post is well off the line the camera looks along
+      const clear = await t.run((h) => {
+        const a = (h * Math.PI) / 180;
+        const dir = [Math.sin(a), Math.cos(a)];
+        return window.solarbloom.sim.parkLamps.standing().map((p) => {
+          const dx = p.x + 0.5 - 8.5;
+          const dz = p.z + 0.5 - 8.5;
+          const along = dx * dir[0] + dz * dir[1];
+          return along <= 0 || Math.abs(dx * dir[1] - dz * dir[0]) > 2;
+        });
+      }, wide.heading);
+      t.expect(clear.every(Boolean), `no lamp post stands in front of the ring (${JSON.stringify(clear)})`);
       await t.shot('story-bloom-3-the-ring');
       await atStep(t, 'light');
       await t.settle(1500);
