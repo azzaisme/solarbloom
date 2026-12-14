@@ -199,7 +199,7 @@ export interface BeatShot {
   alone?: boolean;
   /** how long the beat holds the shot at least, seconds (SCENE_TIMING.shotMin when left out) */
   seconds?: number;
-  /** a shot of a spot alone: this much closer than the camera's farthest view (the ivy on a lamp post in scene 38, the window across the bay in 53) */
+  /** a shot of a spot alone: this much closer than the camera's farthest view (the ivy on a lamp post in scene 38, the window across the bay in 53); outdoors the farthest view is a long way out, so a scene's usual two-shot is about 14 */
   closer?: number;
   /** a shot of a spot alone: the side the camera looks from, as a bearing from the spot (degrees: 0 south, 90 east,
    * 180 north, 270 west); behind Bloombot when left out. The climb in scene 38 is seen from the side, so Bloombot
