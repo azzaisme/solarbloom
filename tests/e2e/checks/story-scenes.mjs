@@ -148,9 +148,12 @@ async function checkFraming(t, label) {
   t.expect(framed.pitch <= 16.5, `${label}: the camera should look at them nearly level, the horizon in the picture, not down from above (${framed.pitch.toFixed(1)}°)`);
   const pylonTall = framed.pylon.feet && framed.pylon.head ? framed.pylon.feet.y - framed.pylon.head.y : 0;
   const botTall = framed.bot.feet && framed.bot.head ? framed.bot.feet.y - framed.bot.head.y : 0;
-  t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box (screen ${framed.h}px)`);
-  t.expect(pylonTall >= 0.4 * band, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(band)}px)`);
-  t.expect(botTall >= 0.28 * band, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(band)}px)`);
+  // #981: the shot is framed for the room left when the box is at its tallest (the scene's longest line), so both
+  // stay clear of it on every line; "fills the room" is measured against that room
+  const framedBand = framed.shot?.band ? (framed.shot.band.bottom - framed.shot.band.top) * framed.h : band;
+  t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box now, ${Math.round(framedBand)}px at its tallest (screen ${framed.h}px)`);
+  t.expect(pylonTall >= 0.4 * framedBand, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(framedBand)}px)`);
+  t.expect(botTall >= 0.28 * framedBand, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(framedBand)}px)`);
 }
 
 /**

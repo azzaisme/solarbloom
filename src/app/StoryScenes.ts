@@ -291,7 +291,7 @@ export class StoryScenes {
   }
 
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
-  lastShot?: SceneShot & { world: { x: number; y: number; z: number } };
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
   private started(s: SceneDef) {
     const h = this.host;
@@ -320,6 +320,11 @@ export class StoryScenes {
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
+    // the room above the box at its tallest: its replies, and every line the scene can show as the player reads it
+    const band = this.box.band(
+      s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])),
+      sceneTexts(s).map((t) => h.hud.keys(t.replace(/\{gift\}/g, this.runner.vars?.gift ?? 'pieces of Scrap'))),
+    );
     const shot = sceneShot(
       framed.map((q) => q.p),
       {
@@ -327,11 +332,7 @@ export class StoryScenes {
         heading: cam.heading,
         aspect: h.aspect(),
         heights: framed.map((q) => (q.a === 'bloombot' ? ACTOR_HEIGHT.bloombot : ACTOR_HEIGHT.keeper)),
-        band: this.box.band(
-          s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])),
-          // every line the scene can show, as the player will read it
-          sceneTexts(s).map((t) => h.hud.keys(t.replace(/\{gift\}/g, this.runner.vars?.gift ?? 'pieces of Scrap'))),
-        ),
+        band,
         minZoom: cam.minZoom,
         maxZoom: cam.maxZoom,
         solid,
@@ -341,7 +342,7 @@ export class StoryScenes {
     const x = shot.x + ox;
     const y = by + shot.y;
     const z = shot.z + oz;
-    this.lastShot = { ...shot, world: { x, y, z } };
+    this.lastShot = { ...shot, world: { x, y, z }, band };
     cam.glide(x, y, z, shot.zoom);
     cam.turnTo(shot.yaw, rm);
     cam.pitchGoal = shot.pitch;

@@ -117,14 +117,39 @@ async function wentHome(t, K, label) {
 }
 
 /** Plays the scene to its end with E, picking reply `pick` (0-based); returns the lines and whether a bubble showed. */
-async function playOut(t, pick, label, { knackAfter = false } = {}) {
+/** Where their feet are against the box's top edge now (px; positive: clear of it). */
+const clearOfBox = (t, K) =>
+  t.run((K) => {
+    const g = window.solarbloom;
+    const box = document.querySelector('#scene .sc-box')?.getBoundingClientRect();
+    if (!box) return null;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const [bx, by, bz] = g.bot.world();
+    const kp = g.keepers.headWorld(K);
+    const bot = g.camera.onScreen(new Vec3(bx, by, bz), 0);
+    const k = kp && g.camera.onScreen(new Vec3(kp.x, kp.y - 1.15, kp.z), 0);
+    return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
+  }, K);
+
+async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
   const seen = [];
   let bubble = false;
+  let worst = Infinity;
   for (let i = 0; i < 60; i++) {
     const n = await view(t);
     if (!n.playing) break;
     bubble ||= n.bubble;
-    if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
+    if (n.kind === 'line' && seen.at(-1) !== n.text) {
+      seen.push(n.text);
+      if (keeper) {
+        // the whole line shown (the box at its full height for it), then: both still clear of the box
+        await t.page.keyboard.press('KeyE');
+        await t.settle(150);
+        const c = await clearOfBox(t, keeper);
+        if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
+        t.expect(!c || ((c.bot ?? -1) >= 0 && (c.keeper ?? -1) >= 0), `${label}: both should stay clear of the box on every line (${JSON.stringify(c)} at "${n.text.slice(0, 40)}")`);
+      }
+    }
     if (n.kind === 'reply') {
       await t.settle(600); // read the replies first: a press as they appear picks nothing
       for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');
@@ -133,6 +158,7 @@ async function playOut(t, pick, label, { knackAfter = false } = {}) {
     await t.settle(250);
   }
   t.expect(!(await view(t)).playing, `${label}: the scene should end after its last line`);
+  if (keeper && worst < Infinity) t.log(`${label}: at the tallest the box came within ${worst}px of their feet`);
   t.expect(!bubble, `${label}: the Keeper's bubble should stay quiet while the scene says it`);
   await t.settle(600);
   // after the meeting the Keeper's knack comes in its own bubble (#976 keeps it out of the scene); nothing else
@@ -191,7 +217,7 @@ export function keeperRegion(o) {
         await framed(t, K, 'meeting');
         if (o.shot === 'meet') await t.shot(`${o.topic}-meet`);
         const knack = await t.run((K) => window.solarbloom.sim.knacks.of(K)?.taught ?? '', K);
-        const seen = await playOut(t, o.pick, 'meeting', { knackAfter: knack.slice(0, 30) || false });
+        const seen = await playOut(t, o.pick, 'meeting', { knackAfter: knack.slice(0, 30) || false, keeper: K });
         t.expect(seen.includes(o.answer), `${o.name} should answer the reply picked (${seen.join(' | ').slice(0, 400)})`);
         const kept = await t.run(([K, step]) => window.solarbloom.sim.storyLog.reply(`meet-${K}`, step), [K, o.replyStep]);
         t.expect(kept === o.replyId, `the reply should be kept (${kept})`);
@@ -247,7 +273,7 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'patch');
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch');
+        const seen = await playOut(t, 0, 'patch', { keeper: K });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
@@ -282,7 +308,7 @@ export function keeperRegion(o) {
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
-        const seen = await playOut(t, 0, 'landmark');
+        const seen = await playOut(t, 0, 'landmark', { keeper: K });
         t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
         t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         await wentHome(t, K, 'landmark');
@@ -314,7 +340,7 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'friends');
         if (o.shot === 'friends') await t.shot(`${o.topic}-friends`);
-        const seen = await playOut(t, 0, 'friends');
+        const seen = await playOut(t, 0, 'friends', { keeper: K });
         t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
         t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);
