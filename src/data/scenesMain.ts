@@ -281,7 +281,7 @@ export const GARDEN_CLIMBS: SceneDef = {
       id: 'ivy',
       actor: 'bloombot',
       // the lamp post north of the fountain, close enough to see the leaves climb, with the plaza round it
-      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 5, closer: 6 },
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 5, closer: 12 },
       cue: 'ivy',
       act: { gestures: [{ name: 'look', at: MAIN_SPOTS.lampPost }], note: 'Ivy climbs the lamp posts round the fountain.' },
     },
@@ -290,7 +290,7 @@ export const GARDEN_CLIMBS: SceneDef = {
       id: 'climb',
       actor: 'bloombot',
       // seen from the east, close: Bloombot climbs the post's south side, so the post and Bloombot on it both show
-      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 6, from: 100 },
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 14, from: 100 },
       act: { chirp: 'trill', eyes: 'happy', gestures: [{ name: 'climbPost', at: MAIN_SPOTS.lampPost }], note: 'Bloombot grabs a vine, climbs halfway up a lamp post, and looks out from it. Happy trill.' },
     },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'Up the lamp post, like the ivy! Can you see the mast from up there?' },
@@ -342,6 +342,8 @@ export const LIGHT_ON_ROOFS: SceneDef = {
       kind: 'act',
       id: 'glide',
       actor: 'bloombot',
+      // close on Bloombot with the fountain behind it, so it reads off the ground
+      shot: { look: 'bloombot', alone: true, seconds: 2, closer: 12, from: 45 },
       act: { chirp: 'hello', eyes: 'happy', gestures: [{ name: 'glideHop', at: 'guide' }], note: "Bloombot hops off the fountain's rim and, instead of dropping, drifts a little way, arms out. Lands. Hello chirp, very pleased with itself." },
     },
     {
