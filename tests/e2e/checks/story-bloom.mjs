@@ -123,7 +123,14 @@ export default {
       await t.run(() => (window.solarbloom.chunks.budgetMs = 200));
       await atStep(t, 'causeway');
       await t.page.waitForFunction(() => window.solarbloom.camera.target.x > 100, null, { timeout: 12_000 }).catch(() => {});
-      await t.settle(2500); // (the risen road is drawn anew over a few frames)
+      // the risen road is drawn anew over a few frames: wait until the chunks along the causeway (row 0 of chunks, out
+      // past x 96) have been rebuilt
+      await t.page
+        .waitForFunction(() => [...window.solarbloom.chunks.views.values()].filter((v) => v.cz === 0 && v.cx >= 6 && v.cx <= 9).every((v) => !v.dirty), null, { timeout: 30_000 })
+        .catch(() => {});
+      await t.settle(1500);
+      const left = await t.run(() => [...window.solarbloom.chunks.views.values()].filter((v) => v.cz === 0 && v.cx >= 6 && v.cx <= 9 && v.dirty).map((v) => v.key));
+      t.expect(left.length === 0, `the causeway's chunks are drawn anew before the shot (${left.join(' ')})`);
       t.expect(!(await t.run(() => window.solarbloom.chunks.causewayHeld)), 'the causeway rises on its beat');
       const cw = await camera(t);
       t.expect(cw.x > 100, `the camera looks out at the causeway (${JSON.stringify(cw)})`);
