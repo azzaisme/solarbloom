@@ -42,14 +42,14 @@ describe("#631: Bloombot light and restoration colours", () => {
     expect(luma(C.rim)).toBeGreaterThan(240);
   });
 
-  it('the visor sheet, the loading screen and the palette agree on cyan', () => {
-    // the visor sheet's eyes are white (klad, assets/raw/bloombot/faces); the game tints them, cyan when full
+  it('the visor sheet, the loading screen and the palette agree on green while the trim stays cyan', () => {
+    // the visor sheet's eyes are white (klad, assets/raw/bloombot/faces); the game tints them, green when full
     const [red, green, blue] = rgb(PALETTE.botLight);
     expect(Math.min(green, blue)).toBeGreaterThan(red + 100);
     expect(read('../assets/raw/bloombot/faces/paint.py')).toContain("EYE = '#ffffff'");
-    expect(read('../src/data/botMood.ts')).toContain(`hex: '${PALETTE.botLight}'`);
-    expect(read('../src/ui/styles.css')).toContain(`--bot-glow: ${PALETTE.botLight};`);
-    // the loading screen's Bloombot is rendered from the real model by the game's own visuals (its cyan included)
+    expect(read('../src/data/botMood.ts')).toContain(`hex: '${PALETTE.botGlow}'`);
+    expect(read('../src/ui/styles.css')).toContain(`--bot-glow: ${PALETTE.botGlow};`);
+    // the loading screen's Bloombot is rendered from the real model by the game's own visuals (its green visor included)
     expect(read('../tools/bot-sprite/render.ts')).toContain("import { BloombotVisuals } from '../../src/rendering/BloombotVisuals';");
     expect(read('../src/ui/Loading.ts')).toContain("new URL('./loading/bot-walk.webp', import.meta.url)");
   });

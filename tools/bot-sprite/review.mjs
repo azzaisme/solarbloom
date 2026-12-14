@@ -25,7 +25,19 @@ try {
       bot.update(1 / 30);
       app.update(1 / 30);
     }
-    const result = [];
+    // Capture the battery expressions at a fixed pose before the action shots.
+    const strip = document.createElement('canvas');
+    strip.width = 960;
+    strip.height = 250;
+    const ctx = strip.getContext('2d');
+    bot.clearFace();
+    for (const [i, charge] of [1, 0.35, 0].entries()) {
+      bot.setMood(charge);
+      app.render();
+      ctx.drawImage(canvas, 100, 115, 320, 250, i * 320, 0, 320, 250);
+    }
+    bot.setMood(1);
+    const result = [strip.toDataURL().split(',')[1]];
     for (const angle of [24, 94, 180, 0, -28]) {
       if (angle === 0) bot.setFace('surprised', 2);
       if (angle === -28) {
@@ -44,7 +56,7 @@ try {
   });
   images.forEach((data, i) =>
     writeFileSync(
-      out + '/after-' + ['front', 'side', 'back', 'surprised', 'pulse'][i] + '.png',
+      out + '/after-' + ['charge', 'front', 'side', 'back', 'surprised', 'pulse'][i] + '.png',
       Buffer.from(data, 'base64'),
     ),
   );

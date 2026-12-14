@@ -775,7 +775,7 @@ export const PALETTE = {
   water: aqua.water,
   darkFace: plastic.face,
   eyeCyan: glow.eye,
-  /** Restoration effects stay green against grass. The visor and echo rings use cyan. */
+  /** Restoration effects stay green against grass. The charged visor shares this green. Echo rings use cyan. */
   botGlow: '#94ff6e',
   botLight: '#2df5ff',
   botPulse: '#e2ffb4',

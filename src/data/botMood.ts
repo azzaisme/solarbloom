@@ -1,6 +1,6 @@
 // Bloombot's battery mood (1 Dec 2026, owner: "make bloombots mood and face colour decrease with battery percentage.
 // So 0% is a red sad face"). Its visor face follows its charge in four steps, and the eyes' colour blends smoothly
-// from its normal cyan through amber to red. Eyes only (no mouth), the owner's pick. All data and pure rules:
+// from its normal leaf green through amber to red. Eyes only (no mouth), the owner's pick. All data and pure rules:
 // BloombotVisuals draws it, BotController feeds it the charge share every frame.
 
 /** the battery moods, fullest first; each is a frame of the visor face sheet (BloombotVisuals FACES) */
@@ -16,13 +16,13 @@ export const BOT_MOOD = {
   /** how far past a step the charge must go before the face changes, so it never flickers at a step */
   hold: 0.03,
   /**
-   * the eyes' colour by charge share, emptiest first (blended between neighbours): normal cyan (PALETTE.botLight)
+   * the eyes' colour by charge share, emptiest first (blended between neighbours): normal leaf green (PALETTE.botGlow)
    * from 60% up, amber at 35%, red when empty
    */
   colours: [
     { at: 0, hex: '#ff3a2e' },
     { at: 0.35, hex: '#ffb43a' },
-    { at: 0.6, hex: '#2df5ff' },
+    { at: 0.6, hex: '#94ff6e' },
   ] as readonly { at: number; hex: string }[],
 };
 

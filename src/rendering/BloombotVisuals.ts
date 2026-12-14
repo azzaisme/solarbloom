@@ -571,7 +571,7 @@ export class BloombotVisuals {
 
   /**
    * Battery mood: the charge as a share of full (0..1). The mood face steps down with it (holding at each step, so it
-   * never flickers) and the eyes' colour blends from cyan through amber to red. Cheap to call every frame.
+   * never flickers) and the eyes' colour blends from leaf green through amber to red. Cheap to call every frame.
    */
   setMood(share: number) {
     this.mood = moodFor(share, this.mood);
