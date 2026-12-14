@@ -28,7 +28,8 @@ export const MAKER_WORKSHOP = {
     roof: '#3d3e44',
     slip: '#4a3d33',
     glass: '#1b2633',
-    frame: '#2c241f',
+    /** the window frame in faded sage green, as the painted workshop shows it from inside (#979's panel 3) */
+    frame: '#8a9a7e',
   },
 } as const;
 
