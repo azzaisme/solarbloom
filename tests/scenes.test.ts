@@ -424,6 +424,7 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
     ['talking', "a Keeper's bubble"],
     ['indoors', 'inside the house'],
     ['far', 'its speakers far away'],
+    ['restoring', 'the ground it talks about still turning green'],
   ];
   it('every gate case is covered here', () => {
     expect(CASES.map((c) => c[0]).sort()).toEqual([...GATE_ORDER].sort());

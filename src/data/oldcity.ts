@@ -1020,7 +1020,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { seeds: 8 }, landmark: { copper: 20, scrap: 10 }, reward: 'beacons', rewardText: 'Every landmark beacon shows on the minimap',
     say: {
       asleep: ['Slumped against a lamp post. Stand close and press {pulse} to stir them.'],
-      stirred: ['…bzzt. Signal? Is someone there?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 7); the how-to sentence after it stays
+      stirred: ["…bzzt… signal's low… bring me five of the same thing from your backpack… five Scrap, or five Seeds… any one kind will do… and I'm up, I'm up…",'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Pylon, signal keeper of Mast Row! You woke me!'],
       request1: ["Could you bring me 8 Seeds? The broken pots round the fountain have them. I'd like to plant the verges."],
       request2: ['The old tram stop just here was the busiest spot on the street.', 'Press {pulse} on the ground around it until every bit is green.'],
