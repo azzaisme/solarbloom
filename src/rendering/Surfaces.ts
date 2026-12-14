@@ -14,7 +14,7 @@ import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
 import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
-import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
+import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, railGarlandGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
 import { seaCell, surfCell } from '../core/OldCityLayout';
 import { pavingGeo, pavingGaps, PAVING_LAYOUTS, planterGeo, railGeo, clutterGeo, CLUTTER_ALIVE, CLUTTER_DEAD, type RailKind, type ClutterKind } from './Props';
@@ -147,6 +147,9 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
   return lin(lawnDrift(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], x, z));
 };
 
+/** The lawn overlay and the edge of its bank meet just above the slab. */
+export const TURF_LIFT = 0.002;
+
 /**
  * A restored lawn's top: one quad whose corner colours average the turf of the (up to) four tiles meeting there,
  * so neighbouring lawns blend instead of showing square seams; the grid only shows where a tool draws it.
@@ -154,7 +157,7 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
 export function turfTop(c: DressCtx, t: TileData, top: number) {
   const cols = turfCorners(c, t);
   const pos: number[] = [];
-  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + 0.002, t.z + cz);
+  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + TURF_LIFT, t.z + cz);
   c.b.quad(pos, cols);
 }
 
@@ -826,9 +829,15 @@ export function areaEdges(c: DressCtx, t: TileData, top: number) {
     if (c.lod === 0) continue;
     const railTop = top + (kind === 'parapet' ? 0.27 : kind === 'balustrade' ? 0.33 : 0.34);
     // ivy over the rail (sparse and dry on dead edges), hanging down the outside
-    if (h < (alive ? 0.75 : 0.35)) c.fb.add(vineGeo(stage, alive ? 0.5 : 0.3, t.x * 3 + t.z, 1), ox + dx * 0.02, railTop, oz + dz * 0.02, fr.rot, 1);
+    if (alive && kind === 'balustrade' && h < 0.75) {
+      c.fb.add(railGarlandGeo(stage, t.x * 3 + t.z), ox, railTop, oz, fr.rot, 1);
+    } else if (h < (alive ? 0.75 : 0.35)) c.fb.add(vineGeo(stage, alive ? 0.5 : 0.3, t.x * 3 + t.z, 1), ox + dx * 0.02, railTop, oz + dz * 0.02, fr.rot, 1);
     // sun banners hung from restored rails
-    else if (alive && h > 0.9) c.fb.add(bannerGeo('rail', true, t.x, 1), ox + fr.tx * 0.5 + dx * 0.05, railTop, oz + fr.tz * 0.5 + dz * 0.05, fr.rot, 1);
+    else if (alive && h > 0.9) {
+      const sunRail = kind === 'balustrade';
+      const out = sunRail ? 0.065 : 0.05;
+      c.fb.add(bannerGeo(sunRail ? 'pennant' : 'rail', true, t.x, 1), ox + fr.tx * 0.5 + dx * out, railTop, oz + fr.tz * 0.5 + dz * out, fr.rot, 1);
+    }
     // a clutter prop against the rail, inside the tile (debris when dead, tidy when restored)
     const h2 = hash01(t.x, t.z, 131 + dz);
     if (h2 < 0.3 * Math.max(0.5, c.dens)) {

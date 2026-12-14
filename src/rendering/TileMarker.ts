@@ -136,8 +136,11 @@ export function tileMarkerMesh(device: pc.GraphicsDevice, kind: TileMarkerKind, 
     const hz = depth / 2 - 0.085;
     const arm = 0.146;
     const chamfer = 0.025;
-    const edge = kind === 'hover' ? 0.012 : 0.013;
-    if (ink.fill) mesh.fill([[-h, -hz], [h, -hz], [h, hz], [-h, hz]], [ink.line, ink.fill], 0);
+    const edge = kind === 'hover' ? 0.012 : kind === 'restore' ? 0.018 : 0.013;
+    // Dark translucent backing keeps the sprout legible over sunlit stone.
+    if (kind === 'restore')
+      mesh.fill([[-h, -hz], [h, -hz], [h, hz], [-h, hz]], [ink.shadow, 0.85], 0);
+    else if (ink.fill) mesh.fill([[-h, -hz], [h, -hz], [h, hz], [-h, hz]], [ink.line, ink.fill], 0);
     for (const sign of [-1, 1]) {
       const sides: [(a: number, b: number) => Point[], number][] = [
         [(a: number, b: number): Point[] => [[a, sign * hz], [b, sign * hz]], h],

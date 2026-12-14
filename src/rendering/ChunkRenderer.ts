@@ -1,6 +1,8 @@
 import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSurface';
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
+import { POND_STEPS, pondAt, pondClearance, pondDistance, pondStrip, type Pond } from './PondBanks';
+import { courtyard, derelictCourt } from './Courtyards';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -35,8 +37,8 @@ import { FoliageBuilder, foliageBounds, foliageMaterial, updateWind } from './Fo
 import { shrubGeo, treeGeo, warmTemplates, type TreeGeo, type TreeStage, type Lod } from './TreeGen';
 import { TREE_GROWTH, treeSpot, treeWorldOf } from './TreePlacement';
 import { warmGiants } from './GiantTreeGen';
-import { warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
-import { DEAD_DARK, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
+import { snagGeo, trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wisteriaGeo, warmFlora, grassGeo, flowerGeo, leafyShrubGeo, reedGeo, tintGeo, vineGeo } from './Flora';
+import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
 import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
@@ -533,12 +535,13 @@ function deadShade(dead: readonly string[], t: TileData, x: number, z: number): 
 }
 function paintedDead(t: TileData): string[] | undefined {
   if (t.level === undefined) return undefined;
-  const g = groundTexFor(t.feature);
+  const g = derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
   if (g === 'sand' && moveLandAt(t.x, t.z)) return PALETTE.ground.wetSand; // #626: the sandbar's wet sand
   return g ? PAINTED_DEAD[g] : undefined;
 }
 /** #626: the vertex tint on a tile's painted ground: the sandbar's sand is wet and darker than the beach's. */
 function paintTint(t: TileData, k: number): [number, number, number] {
+  if (derelictCourt(t) === 'parking') return [Math.round(k * 0.42), Math.round(k * 0.61), Math.round(k * 0.79)];
   if (!moveLandAt(t.x, t.z)) return [k, k, k];
   const c = new pc.Color().fromString(PALETTE.ground.wetSandTint);
   return [Math.round(c.r * k), Math.round(c.g * k), Math.round(c.b * k)];
@@ -2081,8 +2084,10 @@ export class ChunkRenderer {
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
       // E28.W02: natural ground slopes down into the water, its waterline wandering, dressed with stones and plants
       this.shore(b, fb, t, th, !!v.far);
+      const pond = this.gardenPond(t);
+      if (pond) this.gardenBank(b, fb, t, th, pond, !!v.far, gtex);
       if (!v.far && this.isWater(t)) {
-        this.poolBanks(b, fb, t, th, gtex);
+        if (!pond) this.poolBanks(b, fb, t, th, gtex);
         // a dead pond's bed: dried, cracked silt painted across the whole pond (no tile grid)
         if (this.siltBed(t)) {
           const k = Math.round(255 * (1 - 0.3 * b.grey));
@@ -2095,8 +2100,8 @@ export class ChunkRenderer {
       const ws = fog === 'hidden' ? undefined : this.waterState(t);
       // the same grid near and far: a coarser far chunk would meet its near neighbour in T-junctions, its colours and
       // swell interpolated differently along the shared edge (a seam at every chunk border)
-      if (ws) this.waterSurface(pool, t, th, ws, WATER.grid);
-      if (ws && !v.far) this.waterLife(t, h, th, ws);
+      if (ws) this.waterSurface(pool, t, th, ws, pond && !v.far ? 10 : WATER.grid, pond);
+      if (ws && !v.far) this.waterLife(t, h, th, ws, pond);
       // painted ground over each dead Old City tile's slab (sand on the beach, dry earth elsewhere)
       // (not the jetty: its tiles are paving underneath, but its wooden deck is the model's)
       // (#916: not under laid ground, which draws its own base and surface)
@@ -2229,7 +2234,7 @@ export class ChunkRenderer {
    * it stands on the beach or the earth, not on a square of its own.
    */
   private paintedGround(t: TileData): GroundTexName | undefined {
-    if (!t.blocked) return groundTexFor(t.feature);
+    if (!t.blocked) return derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
     if (t.feature !== 'obstacle') return undefined;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
@@ -2249,7 +2254,7 @@ export class ChunkRenderer {
     if (!s) return;
     if (!grassPaintsNow(this.role, t.tr)) return;
     const peek = (x: number, z: number) => this.sim.grid.peek(t.roofId, x, z);
-    addGrassTop(this.grassTops, s, t, top + 0.002 + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
+    addGrassTop(this.grassTops, s, t, top + TURF_LIFT + GRASS_TOP_LIFT, grassCells(peek), (x, z) => turfAt(this.ctx, t, x, z));
   }
 
   /** #919: does `n` draw as plain dead ground like `t` (so their tops blend at a shared corner)? */
@@ -2780,6 +2785,40 @@ export class ChunkRenderer {
     }
   }
 
+  /** A dead court and its restored planting share the same footprint and transition sinks. */
+  private dressCourt(t: TileData, y: number, style: SurfaceStyle) {
+    const near = this.ctx.lod === 2;
+    const dx = (dhash(t.x, t.z, 901) - 0.5) * 0.58;
+    const dz = (dhash(t.x, t.z, 902) - 0.5) * 0.58;
+    const x = t.x + 0.5, z = t.z + 0.5;
+    const a = t.variant * 2.4;
+    const k = dhash(t.x, t.z, 903);
+    if (near) this.fb.add(turfGeo(2, t.variant, 1), x, y, z, 0, 0.95);
+    if (k < this.ctx.dens * 0.24) this.fb.add(leafyShrubGeo(t.variant, 1, true), x, y, z, a, 0.48);
+    else if (k < this.ctx.dens * 0.8) {
+      const sp = style.id === 'clover-lawn' ? 'daisy' : 'lavender';
+      this.fb.add(flowerGeo(sp, t.variant, true, t.variant, near ? 2 : 0), x + dx, y, z + dz, a, 1.15);
+      if (near) this.fb.add(gardenSprayGeo(t.variant), x - dx, y, z - dz, a, 0.85);
+    }
+  }
+
+  private derelictBed(b: Sink, t: TileData, y: number, parking: boolean) {
+    const x = t.x + 0.5, z = t.z + 0.5;
+    const k = dhash(t.x, t.z, 903);
+    if (parking) {
+      // Worn paint, two tiles per bay, with chipped wheel stops on the closed end.
+      const row = t.z & 3;
+      if (row !== 3 && !(t.x & 1)) b.add('box', PALETTE.paving.roadLine, [x - 0.43, y, z], [0.072, 0.009, 0.72 + k * 0.27]);
+      if (row === 0) {
+        b.add('box', PALETTE.paving.roadLine, [x, y, z - 0.42], [0.96, 0.009, 0.072]);
+        if ((t.x & 1) && k > 0.15) b.add('box', PALETTE.stone.grey, [x - 0.32, y + 0.05, z - 0.13], [0.89, 0.1, 0.16]);
+      }
+    } else if (k < 0.135) {
+      this.fb.add(snagGeo(t.variant), x, y, z, t.variant * 2.4, 0.75 + k * 3);
+    }
+    if (k < 0.52) this.fb.add(grassGeo(0, t.variant, 1), x + 0.23, y, z - 0.16, t.variant, 1.3);
+  }
+
   private dressTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     const cut = this.landCuts(t);
@@ -2875,6 +2914,8 @@ export class ChunkRenderer {
     // the surface itself is drawn over it by GroundSurface, the same on any ground
     const surface = this.styleFor(t);
     if (surface) {
+      if (surface.type === 'grass' && !this.plotCells.has(`${t.x},${t.z}`))
+        this.dressCourt(t, h + 0.08 + SURFACE_LIFT.grass, surface);
       if (b instanceof TrMeshBuilder && !t.laid) {
         // restored paving fading in through its transition: its colour, flat; the textured surface comes with the
         // rebuild when the transition ends
@@ -2900,6 +2941,12 @@ export class ChunkRenderer {
       case 'polluted': {
         // #919: dead ground's colour drifts over the ground in world space, not one shade per square
         const shade = deadShade(dead, t, x, z);
+        const bed = derelictCourt(t);
+        if (bed) {
+          this.slab(b, bed === 'parking' ? PALETTE.stone.dark : shade, [x, h, z], [1, 0.16, 1]);
+          this.derelictBed(b, t, top + 0.008, bed === 'parking');
+          break;
+        }
         if (f === 'paving' && !paintedDead(t)) {
           // Look 3.2: cracked slabs with weeds in the gaps (scrubbed lighter once the park is swept)
           paving(this.ctx, t, false, x, z, h, this.inPark && this.level >= 1);
@@ -3003,7 +3050,7 @@ export class ChunkRenderer {
     // the fog of the cell's own area (a neighbour may lie in another area's chunk)
     if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(t.x, t.z)) === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
     else if (t.laid) s = laidSurface(t);
-    else if (t.feature === 'paving' && t.ground === 'restored') s = restoredSurface(t);
+    else if (t.feature === 'paving' && t.ground === 'restored') s = courtyard(t) ?? restoredSurface(t);
     if (cached) this.surfMemo.set(t, s ?? null);
     return s;
   }
@@ -3018,6 +3065,10 @@ export class ChunkRenderer {
     const fgrey = fb.grey;
     b.grey = fb.grey = 0;
     surf.cell(t.x, t.z, th + 0.08, 255, b, dress, dens);
+    if (dress && this.inPark && this.level >= 3 && t.ground === 'restored' && t.feature === 'paving' &&
+        !t.blocked && !t.laid && !t.occupantId && dhash(t.x, t.z, 908) < 0.55) {
+      fb.add(petalDriftGeo(t.variant), t.x + 0.5, th + 0.084 + RESTORED_PATH_LIFT, t.z + 0.5, t.variant * Math.PI / 2, 1);
+    }
     b.grey = grey;
     fb.grey = fgrey;
   }
@@ -3115,14 +3166,14 @@ export class ChunkRenderer {
 
   /** Paving a path can curve through: open, or under a landmark or machine (the plaza runs on under the fountain). */
   private isPath(t: TileData | undefined): t is TileData {
-    return !!t && !t.blocked && t.feature === 'paving' && !this.styleFor(t);
+    return !!t && !t.blocked && t.feature === 'paving' && !derelictCourt(t) && !this.styleFor(t);
   }
 
   /** Soft ground a path curves against: open lawn, leaf litter or clay. */
   private isSoft(t: TileData | undefined): t is TileData {
     if (!t || t.blocked || t.occupantId) return false;
     const f = t.feature ?? 'lawn';
-    return f === 'lawn' || f === 'litter' || f === 'clay';
+    return f === 'lawn' || f === 'litter' || f === 'clay' || !!derelictCourt(t);
   }
 
   /** The painted texture a tile's top wears now (dead, unoccupied Old City ground), if any. */
@@ -3251,7 +3302,7 @@ export class ChunkRenderer {
       const gt = gtex ? this.paintedTop(from) : undefined;
       if (gt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
-        addGroundFan(gtex![GROUND_TEXTURES.indexOf(gt)], gt, [cx, cz], rim(R), y + 0.004, [k, k, k]);
+        addGroundFan(gtex![GROUND_TEXTURES.indexOf(gt)], gt, [cx, cz], rim(R), y + 0.004, paintTint(from, k));
       }
       // the lip's contact shadow on this tile's own earth, inside the curve
       const own = raised && gtex ? this.paintedTop(t) : undefined;
@@ -3282,6 +3333,69 @@ export class ChunkRenderer {
 
   /** Fog of the area being built (bank colours are greyed like the tile they copy). */
   private fog = 'cleared';
+
+  /** Edited or interrupted pools retain the per-tile banks, as do canals. */
+  private gardenPond(t: TileData) {
+    if (t.level === undefined || t.feature !== 'water' || t.blocked) return;
+    const p = pondAt(t.x, t.z);
+    if (!p) return;
+    for (let x = p.x; x < p.x + p.w; x++) for (let z = p.z; z < p.z + p.d; z++) {
+      const n = this.sim.grid.peek(t.roofId, x, z);
+      if (!this.isWater(n) || n.level !== t.level) return;
+    }
+    return p;
+  }
+
+  private gardenBank(b: MeshBuilder, fb: FoliageBuilder, t: TileData, h: number, p: Pond, far: boolean, gtex: GroundTexGeo[]) {
+    const geo: BankGeo = { pos: [], nrm: [], col: [], idx: [] };
+    const top = h + 0.08, water = top - WATER.drop + 0.003;
+    const alive = this.poolAlive(t);
+    const L = LOOK.shore;
+    const colours = {
+      top: lin(alive ? grassTone(2, t.x, t.z) : PAINTED_DEAD['dead-earth'][0]),
+      bank: lin(L.earth), wet: lin(alive ? L.wet : PALETTE.soilDark), under: lin(L.bed),
+    };
+    for (const [dx, dz] of EDGE_DIRS) {
+      if (pondAt(t.x + dx, t.z + dz) === p) continue;
+      const first = geo.idx.length;
+      const land = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+      const lawn = land && land.ground === 'restored' && (land.feature ?? 'lawn') === 'lawn';
+      const edge = lawn ? (x: number, z: number) => turfAt(this.ctx, land, x, z) : undefined;
+      const { outer, lip } = pondStrip(geo, p, t.x, t.z, dx, dz, top, water, colours, far ? 5 : POND_STEPS, edge);
+      // Continue dry earth over the shelf so the old square boundary disappears.
+      if (!far && land && this.paintedTop(land) === 'dead-earth') {
+        const k = Math.round(255 * (1 - 0.3 * this.greyOf(land)));
+        const shade = Math.round(k * 0.78);
+        addGroundStrip(gtex[GROUND_TEXTURES.indexOf('dead-earth')], 'dead-earth', outer, lip, top + 0.006, [k, k, k], [shade, shade, shade]);
+      }
+      if (far || this.fog === 'hidden') continue;
+      for (let i = 0; i < 5; i++) {
+        const seed = (dx + 2 * dz) * 73 + i;
+        const k = dhash(t.x, t.z, 519 + seed);
+        const along = (i + 0.2 + 0.6 * k) / 5 - 0.5;
+        const ax = t.x + 0.5 + dx * 0.5 - dz * along, az = t.z + 0.5 + dz * 0.5 + dx * along;
+        const vx = p.x + p.w / 2 - ax, vz = p.z + p.d / 2 - az;
+        const inset = -pondDistance(p, ax, az) * (i % 2 ? 0.35 : 0.88) / Math.hypot(vx, vz);
+        const x = ax + vx * inset, z = az + vz * inset;
+        const y = bankHeight(geo, [first, geo.idx.length], x, z);
+        if (y === undefined) continue;
+        // Break up the join to the lawn with bunches that straddle the lip.
+        if (alive && (lawn || k < 0.5)) {
+          const bx = ax + vx * inset * 0.14, bz = az + vz * inset * 0.14;
+          fb.add(grassGeo(2, t.variant + i, 1), bx, top - 0.005, bz, 6.28 * k, 1.4);
+          if (k < 0.38) fb.add(flowerGeo(i % 2 ? 'cosmos' : 'daisy', i, true, t.variant, 1), bx, top, bz, 5 * k, 1.1);
+        }
+        if (!(i % 2) && k < 0.58) {
+          const size = 0.08 + 0.24 * k;
+          b.add('sphere', i ? PALETTE.stone.pebble : PALETTE.stone.grey, [x, y, z], [size, size * 0.72, size * 0.89]);
+          this.rocks.push({ x, z, r: size / 2 });
+        } else if (alive && i === 2) fb.add(reedGeo(t.variant, 1), x, y, z, k * 6.28, 0.85 + k * 0.35);
+        else if (alive && i % 2 && k < 0.65) fb.add(gardenSprayGeo(t.variant + i), x, y, z, k * 6.28, 0.78);
+        else fb.add(grassGeo(alive ? 2 : 0, t.variant + i, 1), x, y, z, k * 6.28, 1.3);
+      }
+    }
+    b.patch(geo);
+  }
 
   /** A pool whose banks grow reeds and moss: restored, or a natural pond once its region is awake (cleared). */
   private poolAlive(t: TileData): boolean {
@@ -3575,7 +3689,7 @@ export class ChunkRenderer {
    * on restored clear water (`lifeForTile`), and an outlet where a restored channel of fresh water ends against
    * higher ground. Rocks for the rings go in `rocks`.
    */
-  private waterLife(t: TileData, h: number, th: number, ws: WaterState) {
+  private waterLife(t: TileData, h: number, th: number, ws: WaterState, pond?: Pond) {
     if (t.feature !== 'water' || t.occupantId) return;
     if (ws.to < WATER_CLARITY.clear - 1e-6) return;
     // living water: restored itself, a pond that has woken, or clear water beside a restored shore (a canal's or the
@@ -3588,10 +3702,10 @@ export class ChunkRenderer {
     const y = th + 0.08 - WATER.drop + 0.003;
     const sea = t.level !== undefined && (seaCell(t.x, t.z) || surfCell(t.x, t.z));
     const reach = waterReach();
-    const land = this.landAround(t, reach);
-    const dist = (px: number, pz: number) => Math.min(waterDistance(px, pz, land), reach);
+    const land = pond ? [] : this.landAround(t, reach);
+    const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);
     const covered = this.sim.water.covered(t);
-    this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
+    this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
     // an outlet: this channel ends against higher ground (the water carries on away from the wall)
     if (sea || t.level === undefined || !covered) return;
     const g = this.sim.grid;
@@ -3811,7 +3925,7 @@ export class ChunkRenderer {
     const g = this.sim.grid;
     return EDGE_DIRS.map(([dx, dz]) => {
       const n = g.peek(t.roofId, t.x + dx, t.z + dz);
-      return !!n && n.level === t.level && this.bankless(n);
+      return !!n && n.level === t.level && this.bankless(n) && !this.gardenPond(n);
     }) as [boolean, boolean, boolean, boolean];
   }
 
@@ -3847,7 +3961,7 @@ export class ChunkRenderer {
     // a restored lawn's bank starts in the lawn's own mottled colour at that very point, so the lip never shows
     const lawn = restored && (t.feature ?? 'lawn') !== 'paving' && (t.feature ?? 'lawn') !== 'road';
     const topAt = lawn ? (x: number, z: number) => turfAt(this.ctx, t, x, z) : undefined;
-    const ranges = runs.map((run) => bankStrip(geo, run, top, surface, beach, colours, topAt, this.shoreRoom, [this.builtPast(t, run, 0), this.builtPast(t, run, run.length - 1)]));
+    const ranges = runs.map((run) => bankStrip(geo, run, top, surface, beach, colours, topAt, this.shoreRoom, [this.builtPast(t, run, 0), this.builtPast(t, run, run.length - 1)], lawn ? TURF_LIFT : 0));
     // E28.W03 (#696): the bank under a deck (the jetty, a canal bridge) lies in its shade
     const decks = this.decksNear(t);
     if (decks.length)
@@ -3885,11 +3999,12 @@ export class ChunkRenderer {
           const r = 0.035 + 0.04 * h(i, 4);
           b.add('sphere', stones[Math.floor(h(i, 5) * stones.length)], [x, y + r * 0.25, z], [r * 1.3, r * 0.75, r]);
         }
+        const garden = this.inPark && restored && this.level >= 2 && !this.sim.decay.wilting(t) && this.detail !== 'low';
         // a bigger rock, half in the water
-        if (h(0, 6) < L.rock * len) {
+        if (h(0, 6) < (garden ? 0.78 : L.rock) * len) {
           const at = on(h(0, 7), wetU + 0.08);
           const [x, y, z] = at ?? [0, 0, 0];
-          const r = 0.09 + 0.07 * h(0, 8);
+          const r = (garden ? 0.23 : restored ? 0.15 : 0.09) + 0.07 * h(0, 8);
           const base = Math.max(y, surface - r * 0.4);
           if (at) b.add('sphere', stones[Math.floor(h(0, 9) * stones.length)], [x, base + r * 0.2, z], [r * 1.35, r, r * 1.1]);
           if (at) this.rocks.push({ x, z, r: r * 0.7 });
@@ -3899,15 +4014,8 @@ export class ChunkRenderer {
         // a stand of reeds in the shallows (their feet on the bank under the water)
         if (h(0, 10) < L.reeds * len) {
           const s0 = h(0, 11);
-          const reeds = [PALETTE.leaf.dark, PALETTE.leaf.mid, PALETTE.leaf.deep, PALETTE.leaf.stalk, PALETTE.leaf.mid];
-          for (let j = 0; j < 5; j++) {
-            const at = on(Math.min(1, Math.max(0, s0 + ((j - 2) * 0.05) / Math.max(0.2, len))), wetU + 0.06 + 0.12 * h(j, 12));
-            if (!at) continue;
-            const [x, y, z] = at;
-            const ht = 0.24 + 0.16 * h(j, 13) + 0.04 * stage;
-            b.add('cone', reeds[j], [x, y + ht / 2, z], [0.04, ht, 0.04]);
-            if (j === 3 && t.bloom >= 2) b.add('capsule', PALETTE.wood.bark, [x, y + ht, z], [0.04, 0.06, 0.04]);
-          }
+          const at = on(s0, wetU + 0.06 + 0.12 * h(0, 12));
+          if (at) fb.add(reedGeo(t.variant + ri, garden || stage >= 2 ? 1 : 0), ...at, h(0, 13) * 6.28, garden ? 1.48 : 0.9 + 0.1 * stage);
         }
         // a fringe of grass along the lip, so the lawn spills over the top of the bank
         const nFringe = Math.round(len * L.fringe);
@@ -3925,10 +4033,31 @@ export class ChunkRenderer {
           const [x, y, z] = at;
           fb.add(grassGeo(stage, t.variant + i, 1), x, y, z, h(i, 17) * 6.28, 0.6 + 0.35 * h(i, 18));
         }
-        if (h(2, 19) < L.flowers * len) {
-          const mix = ['daisy', 'cosmos', 'wild', 'lavender'] as const;
-          const at = on(h(2, 20), 0.05 + (wetU - 0.2) * h(2, 21));
-          if (at) fb.add(flowerGeo(mix[Math.floor(h(2, 22) * mix.length)], Math.floor(h(2, 23) * 4), true, t.variant, 1), at[0], at[1], at[2], h(2, 24) * 6.28, 0.7 + 0.3 * h(2, 25));
+        // Keep the park's waterline open between irregular pockets of colour.
+        if (garden && len > 0.35) {
+          const centre = 0.26 + h(0, 41) * 0.48;
+          const variant = Math.floor(h(1, 42) * 8);
+          for (let i = 0; i < (this.detail === 'high' ? 3 : 1); i++) {
+            const at = on(centre + [0, -0.22, 0.22][i], 0.04 + h(i, 43) * wetU * 0.38);
+            if (at) fb.add(gardenSprayGeo(variant + (i === 2 ? 1 : 0)), ...at, i * 2, (i ? 0.81 : 1.22) + h(i, 44) * 0.28);
+          }
+        }
+        // Mature banks carry mixed drifts: tall colour at the lip and little
+        // flowers part way down. Leave narrow corners and young banks sparse.
+        const full = stage >= 3 && this.detail !== 'low';
+        const density = full ? (this.detail === 'high' ? 6 : 3) : 1;
+        const count = Math.floor(len * density * L.flowers + h(2, 19));
+        const species = ['cosmos', 'lavender', 'daisy', 'cosmos'] as const;
+        const main = species[Math.floor(h(2, 22) * species.length)];
+        const colour = Math.floor(h(2, 23) * 4);
+        for (let i = 0; i < count; i++) {
+          const s = (i + 0.12 + 0.76 * h(i, 20)) / count;
+          const tall = i % 2 === 0;
+          const at = on(s, 0.04 + (wetU - 0.16) * (tall ? 0.22 : 0.8) * h(i, 21));
+          if (!at) continue;
+          const sp = tall ? main : h(i, 25) < 0.5 ? 'daisy' : 'wild';
+          const size = (tall ? 1.28 : 0.92) + h(i, 29) * 0.35;
+          fb.add(flowerGeo(sp, colour, true, t.variant + i, tall ? 1 : 0), ...at, h(i, 24) * 6.28, size);
         }
         // now and then a plant standing on the top of the bank, leaning out over the water
         if (stage >= 2 && h(3, 26) < L.overhang.chance * len) {
@@ -3965,14 +4094,14 @@ export class ChunkRenderer {
    * (encodeWater). The shader turns those into colour by depth, the sand bed in the shallows, foam on the shore and
    * waves that follow it. Replaces the old pool surface (which only covered restored pools).
    */
-  private waterSurface(out: PoolGeo, t: TileData, h: number, st: WaterState, N: number) {
+  private waterSurface(out: PoolGeo, t: TileData, h: number, st: WaterState, N: number, pond?: Pond) {
     const y = h + 0.08 - WATER.drop + 0.003;
     // the open sea's height: the plane the High-tier reflection mirrors in
     if (t.blocked && t.feature === 'water') this.seaY = y;
     const reach = waterReach();
-    const land = this.landAround(t, reach);
+    const land = pond ? [] : this.landAround(t, reach);
     const plain = bare(land);
-    const radius = this.isWater(t) ? this.poolCorners(t) : [0, 0, 0, 0];
+    const radius = this.isWater(t) && !pond ? this.poolCorners(t) : [0, 0, 0, 0];
     const base = out.pos.length / 3;
     // clarity (now and before a restore, and the restore's window) at the four corners, blended across the tile
     const k00 = this.cornerState(t, 0, 0, st);
@@ -3987,9 +4116,9 @@ export class ChunkRenderer {
         const pz = t.z + j / N;
         const u = i / N;
         const w = j / N;
-        let d = waterDistance(px, pz, land);
+        let d = pond ? pondClearance(pond, px, pz) : waterDistance(px, pz, land);
         // E28.W02: how far the banks pulled the water's edge out here
-        let d0 = waterDistance(px, pz, plain);
+        let d0 = pond ? d : waterDistance(px, pz, plain);
         // a pool's own rounded inside corners: the bank curves round them (as poolBanks builds it)
         for (let c = 0; c < 4; c++) {
           const R = radius[c];
@@ -4063,10 +4192,15 @@ export class ChunkRenderer {
       // the bank carries on the land's painted ground (and stands as high as raised paving does)
       const lgt = gtex ? this.paintedTop(land) : undefined;
       const bankTop = top + (this.raisedPaving(land) ? PAVING_RAISE.lift : 0);
-      b.prism(lgt === 'dead-paving' ? PALETTE.ground.pavingKerb : this.topColour(land), [cx, cz], this.arc(cx, cz, sx, sz, R), false, bankTop, foot);
+      // The corner sits over the two bank shelves. Sample the shared lawn
+      // corner just as the shelves do, including the turf's mottling.
+      const corner = land.ground === 'restored' && this.shoreKind(land)
+        ? srgbHex(turfAt(this.ctx, land, cx, cz))
+        : this.topColour(land);
+      b.prism(lgt === 'dead-paving' ? PALETTE.ground.pavingKerb : corner, [cx, cz], this.arc(cx, cz, sx, sz, R), false, bankTop, foot);
       if (lgt) {
         const k = Math.round(255 * (1 - 0.3 * b.grey));
-        addGroundFan(gtex![GROUND_TEXTURES.indexOf(lgt)], lgt, [cx, cz], this.arc(cx, cz, sx, sz, R), bankTop + 0.006, [k, k, k]);
+        addGroundFan(gtex![GROUND_TEXTURES.indexOf(lgt)], lgt, [cx, cz], this.arc(cx, cz, sx, sz, R), bankTop + 0.006, paintTint(land, k));
       }
       b.grey = keep;
       const k = hash01(t.x * 2 + sx, t.z * 2 + sz, 91);
@@ -4143,6 +4277,12 @@ export class ChunkRenderer {
         }
         b.add('box', L >= 2 ? PALETTE.stone.warm : PALETTE.stone.dark, at(uu, v, y + 0.06), [0.2, 0.12, 0.2]);
         b.add('cylinder', wood, at(uu, v, y + H / 2), [0.09, H, 0.09]);
+        if (L >= 2) {
+          box(wood, uu, v, y + 0.135, 0.165, 0.04, 0.165);
+          box(wood, uu, v, y + H - 0.03, 0.175, 0.06, 0.175);
+          for (const rise of [0.17, H - 0.075])
+            b.add('cylinder', PALETTE.brass, at(uu, v, y + rise), [0.12, 0.03, 0.12]);
+        }
       }
       if (L >= 2 || v < 1) box(wood, len / 2, v, y + H + 0.04, len + 0.3, 0.08, 0.09);
     }
@@ -4167,7 +4307,7 @@ export class ChunkRenderer {
         continue;
       }
       // a fringe along each beam, longer as the park wakes, and a climber down each post
-      for (let u = 0; u < len; u++) vine(u, outer, y + H + 0.02, 0.4 + 0.15 * (stage - 2) + r.range(0, 0.15), 1, p.x * 7 + u + (outer ? 11 : 0));
+      for (let u = 0; u < len; u++) vine(u, outer, y + H + 0.02, 0.22 + 0.08 * (stage - 2) + r.range(0, 0.15), 1, p.x * 7 + u + (outer ? 11 : 0));
       for (let u = 0; u <= len; u++) vine(Math.min(len - 0.17, Math.max(-0.17, u - 0.17)), outer, y + H, 3.2, 0.34, p.z * 5 + u + (outer ? 3 : 0));
     }
     if (L < 2) return;
@@ -4178,6 +4318,16 @@ export class ChunkRenderer {
         const [wx, wy, wz] = at(u + r.range(-0.08, 0.08), v, y + H + 0.08);
         fb.add(leafyShrubGeo(i + (v > 1 ? 3 : 0), 1, L >= 3 && i % 2 === 0), wx, wy, wz, r.range(0, 6.28), r.range(0.68, 0.86));
         if (L < 3) continue;
+        const side = v > 1 ? 1 : -1;
+        if (this.ctx.lod && this.detail !== 'low') {
+          const seed = i + side * 7;
+          const lip = v + side * 0.14;
+          const face = alongX ? (side > 0 ? 0 : Math.PI) : -side * Math.PI / 2;
+          fb.add(trailingLeavesGeo(seed), ...at(u, lip, y + H + 0.21), face, 0.73 + dhash(i, side, 28) * 0.52);
+          fb.add(gardenSprayGeo(seed), ...at(u, lip, y + H + 0.16), i * 2.4, 1.58);
+          if (i % 3 !== 1 || L === 4)
+            fb.add(wisteriaGeo(seed), ...at(u, lip + side * 0.12, y + H + 0.13), alongX ? 0 : Math.PI / 2, 0.72 + dhash(i, side, 19) * 0.68);
+        }
         const [fx, fy, fz] = at(u + 0.25, v + (v > 1 ? -0.1 : 0.1), y + H + 0.1);
         fb.add(flowerGeo('lavender', i % 2, true, i, 1), fx, fy, fz, i * 1.3, 0.95);
       }
@@ -4259,6 +4409,19 @@ export class ChunkRenderer {
     if (planted) this.plantExtras(t, x, z, top); // E23.2.2: what a loaded pulse grew
     const tree = this.addTree(t, h, 1);
     zonedPlanting(c, t, stage, x, z, top, zone, tree || planted);
+    if (this.inPark && c.lod && !t.laid && !t.occupantId && !this.sim.decay.wilting(t)) {
+      // Cross the jittered grids to fill the gaps between tufts. Keep the
+      // extra density close to the camera and leave laid paths unobstructed.
+      if (this.detail !== 'low') {
+        const layers = c.lod === 2 ? (this.detail === 'high' ? 5 : 2) : 1;
+        for (let i = 0; i < layers; i++) {
+          const yaw = i * Math.PI / 2;
+          const seed = i < 4 ? t.variant + i : t.variant + 2;
+          c.fb.add(turfGeo(stage, seed, c.lod), x, top, z, yaw, 0.99 - i * 0.018);
+        }
+      }
+      if (this.level >= 2 && !tree && !planted) this.parkFlowers(t, x, z, top, stage);
+    }
     if (stage <= 2 && !tree && (zone === 'open_lawn' || zone === 'landmark_clearance') && dhash(t.x, t.z, 67) < 0.07) {
       // the odd pebble in young lawns (seeded), so open lawn doesn't repeat exactly
       b.add('sphere', PALETTE.stone.pebble, this.at(x + (dhash(t.x, t.z, 68) - 0.5) * 0.6, top + 0.03, z + (dhash(t.x, t.z, 69) - 0.5) * 0.6, 0.08), [0.16, 0.08, 0.13]);
@@ -4624,11 +4787,48 @@ export class ChunkRenderer {
       }
   }
 
+  /** Low lawn flowers, with deeper drifts of colour against the walks and hedge. */
+  private parkFlowers(t: TileData, x: number, z: number, top: number, stage: number) {
+    const c = this.ctx;
+    const rich = this.detail === 'high' && c.lod === 2;
+    for (const [dx, dz] of EDGE_DIRS) {
+      const n = c.peek(t.x + dx, t.z + dz);
+      const border = t.x + dx < 0 || t.z + dz < 0 || t.x + dx >= CHUNK || t.z + dz >= CHUNK;
+      if (!border && (n?.feature !== 'paving' || n.laid)) continue;
+      const k = dhash(t.x + dx, t.z + dz, 801);
+      const count = rich ? (border ? 4 : k < 0.42 ? 1 : 3) : 1;
+      for (let i = 0; i < count; i++) {
+        const offset = ((i + 0.5) / count - 0.5) * 0.92 + (dhash(t.x, t.z, 802 + i) - 0.5) * 0.15;
+        const inset = 0.27 + 0.13 * dhash(t.x, t.z, 812 + i);
+        const px = x + dx * inset + dz * offset;
+        const pz = z + dz * inset + dx * offset;
+        const size = (border ? 1.45 : 0.72) + 0.36 * k + stage * 0.05;
+        const seed = t.variant + i;
+        c.fb.add(gardenSprayGeo(seed), px, top, pz, seed * 2.4, size);
+        if (rich) c.fb.add(grassGeo(3, seed, 1), px - dz * 0.12, top, pz - dx * 0.12, seed, size);
+        if (rich && i === 1 && k > 0.55)
+          c.fb.add(flowerGeo('lavender', seed, true, seed, 1), px, top, pz, seed, size * 1.18);
+      }
+    }
+    if (rich) {
+      for (let i = 0; i < 9; i++) {
+        const px = x + dhash(t.x, t.z, 831 + i) * 0.94 - 0.47;
+        const pz = z + dhash(t.x, t.z, 841 + i) * 0.94 - 0.47;
+        c.fb.add(i % 3 === 0 ? flowerGeo('wild', i, true, t.variant, 0) : grassGeo(2, i, 1), px, top, pz, i * 2.4, i % 3 ? 0.55 : 0.94);
+      }
+    }
+  }
+
   /** A tree in a stone planter: bare twigs until it leafs out. */
   private planterTree(b: Sink, x: number, y: number, z: number, leafy: boolean) {
     b.add('box', leafy ? PALETTE.stone.warm : PALETTE.props.planterDead, [x, y + 0.09, z], [0.26, 0.18, 0.26]);
-    if (leafy) this.fb.add(treeGeo('cherry', 2, 1, 1), x, y + 0.18, z, 0.7, 0.55); // Phase 5: a real little tree
-    else {
+    if (leafy) {
+      b.add('box', PALETTE.stone.cream, [x, y + 0.173, z], [0.29, 0.035, 0.29]);
+      b.add('box', PALETTE.brass, [x, y + 0.147, z], [0.268, 0.015, 0.268]);
+      b.add('box', PALETTE.soil, [x, y + 0.19, z], [0.225, 0.01, 0.225]);
+      this.fb.add(treeGeo('cherry', 2, 1, 1), x, y + 0.19, z, 0.7, 0.68);
+      if (this.ctx.lod) this.fb.add(gardenSprayGeo(0), x, y + 0.19, z, 0.4, 0.85);
+    } else {
       b.add('cylinder', PALETTE.trunk, [x, y + 0.36, z], [0.04, 0.4, 0.04]);
       b.add('box', PALETTE.wood.bark, [x + 0.05, y + 0.58, z], [0.14, 0.02, 0.02]);
       b.add('box', PALETTE.wood.bark, [x - 0.04, y + 0.52, z + 0.03], [0.02, 0.02, 0.12]);

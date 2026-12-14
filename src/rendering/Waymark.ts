@@ -10,6 +10,8 @@ import { PALETTE } from './Materials';
 import { SLAB_TOP } from './SceneBuilder';
 import { group } from './Shapes';
 
+export const sealScale = (distance: number) => Math.min(1, Math.max(0.28, distance / 7));
+
 /** sRGB hex to linear 0 … 255 (vertex colours feed the emissive in linear space). */
 function lin(hex: string): [number, number, number] {
   const c = new pc.Color().fromString(hex);
@@ -231,9 +233,9 @@ class EmblemView {
    * open (1 open, less as a bud, more for the pulse's pop). `yaw`: towards the camera (degrees). `sink`: 0 … 1 as a
    * glow sinks away into the ground.
    */
-  pose(settle: number, open: number, yaw: number, sink = 0) {
+  pose(settle: number, open: number, yaw: number, sink = 0, scale = 1) {
     const E = WAYMARK.emblem;
-    const s = E.size + (E.sealSize - E.size) * settle;
+    const s = (E.size + (E.sealSize - E.size) * settle) * scale;
     this.root.setLocalEulerAngles(0, yaw, 0);
     this.body.setLocalPosition(0, E.lift + (E.sealLift - E.lift) * settle - sink * s * 0.5, 0);
     this.body.setLocalScale(s, s, s);
@@ -481,7 +483,10 @@ export class Waymark {
     // the emblem: what the goal is for. Its petals open as it fades in; it breathes with the shaft
     this.emblem.setKind(at.kind);
     const open = E.closed + (1 - E.closed) * ease;
-    this.emblem.pose(1 - bs, open, yaw);
+    // Limit the seal's angular size when the follow camera backs over a goal.
+    // Keep its feet on the target and leave the long-range beacon unchanged.
+    const scale = sealScale(camera.distance(w));
+    this.emblem.pose(1 - bs, open, yaw, 0, scale);
     this.emblem.light(ease, glow * this.lotusLight * (0.9 + 0.2 * breath), this.backing);
   }
 
@@ -553,7 +558,7 @@ export class Waymark {
       const end = P.linger;
       const fade = t > end ? Math.max(0, 1 - (t - end) / P.fadeOut) : 1;
       const yaw = (Math.atan2(this.camera.x - g.at.x, this.camera.z - g.at.z) * 180) / Math.PI;
-      g.emblem.pose(1, scale, yaw, 1 - fade);
+      g.emblem.pose(1, scale, yaw, 1 - fade, sealScale(this.camera.distance(g.at)));
       g.emblem.light(fade, intensity, this.backing);
     }
     for (const g of this.glows.filter((x) => x.age > P.linger + P.fadeOut)) this.dropGlow(g);
