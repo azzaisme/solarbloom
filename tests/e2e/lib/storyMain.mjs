@@ -145,6 +145,14 @@ export async function shotInAir(t, name, timeout = 30_000) {
     if (c.explorePitch !== undefined) c.explorePitch = c.pitchGoal;
   });
   await t.settle(1500); // (a frame or two at the held moment)
+  air.camera = await t.run(() => {
+    const g = window.solarbloom;
+    const c = g.camera;
+    const p = c.entity.getPosition();
+    const r = (n) => Math.round(n * 100) / 100;
+    const [bx, by, bz] = g.bot.world();
+    return { at: [r(p.x), r(p.y), r(p.z)], looks: [r(c.target.x), r(c.target.y), r(c.target.z)], bot: [r(bx), r(by), r(bz)], off: r(Math.hypot(p.x - bx, p.z - bz)), fov: r(c.cam.fov) };
+  });
   await t.shot(name);
   await t.run(() => {
     const w = window.__air;
