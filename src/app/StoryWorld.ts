@@ -1,10 +1,12 @@
 import type * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
-import { BASIN } from '../data/scenesMain';
+import { BASIN, PARK_LAMPS } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
 import { MakerWorkshop } from '../rendering/MakerWorkshop';
 import { BasinFog } from '../rendering/BasinFog';
+import { BasinWater } from '../rendering/BasinWater';
+import { IvyPosts } from '../rendering/IvyPosts';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
 import type { SceneDef } from '../story/SceneTypes';
@@ -44,7 +46,9 @@ export interface BloomShow {
  * should be; a scene's world cue only shows the change happening (StoryScenes `cue`), and `settle` snaps it once the
  * scene is over, however it ended.
  *
- * - Cistern Basin's fog lies over the dry bowl until scene 37 (the basin fills) has played.
+ * - Cistern Basin's fog lies over the dry bowl until scene 37 (the basin fills) has played; then shallow water stands
+ *   over its floor (the owner's pick), rising on that scene's beat.
+ * - Ivy climbs the park's four old lamp posts in scene 38 (the garden climbs), and stays.
  * - Scene 24's page post glows from that scene until the page is read.
  */
 export class StoryWorld {
@@ -52,6 +56,8 @@ export class StoryWorld {
   readonly glow: PostGlow;
   /** scene 53's last look: the maker's workshop across the bay (always there; seen only from afar) */
   readonly workshop: MakerWorkshop;
+  readonly water: BasinWater;
+  readonly ivy: IvyPosts;
   /** a cue played this session ahead of the save catching up (the scene is still on screen) */
   private cued = new Set<string>();
 
@@ -60,6 +66,8 @@ export class StoryWorld {
     this.workshop = new MakerWorkshop(host.sim, host.parent, host.device);
     this.fog.eye = () => host.eye();
     this.fog.groundAt = (x, z) => this.groundAt(x, z);
+    this.water = new BasinWater(host.sim, host.parent, host.device, BASIN);
+    this.ivy = new IvyPosts(host.sim, host.parent, host.device, PARK_LAMPS);
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -79,6 +87,16 @@ export class StoryWorld {
     return this.host.sim.areas.fog('cistern') !== 'hidden';
   }
 
+  /** whether the basin's floor should stand in water now (once it has filled) */
+  waterWanted(): boolean {
+    return this.cued.has('basin-fills') || this.host.played('fog-basin-fills');
+  }
+
+  /** whether ivy should be up the lamp posts now (once the garden has climbed) */
+  ivyWanted(): boolean {
+    return this.cued.has('ivy') || this.host.played('garden-climbs');
+  }
+
   /** the page post that should glow now, if any */
   glowWanted(): string | undefined {
     const seen = this.cued.has('page-glow') || this.host.played('fog-dry-basin');
@@ -95,6 +113,8 @@ export class StoryWorld {
   /** Snaps everything to how it should be now (a load, a scene over). */
   settleAll() {
     this.fog.set(this.fogWanted());
+    this.water.set(this.waterWanted());
+    this.ivy.set(this.ivyWanted());
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
   }
@@ -102,9 +122,16 @@ export class StoryWorld {
   /** A scene's world cue: show the change happening. In a replay the old look comes back first, then it plays. */
   cue(cue: string, _scene: SceneDef, replay: boolean) {
     if (cue === 'basin-fills') {
-      if (replay) this.fog.set(true);
-      else this.cued.add(cue);
+      if (replay) {
+        this.fog.set(true);
+        this.water.set(false);
+      } else this.cued.add(cue);
       this.fog.clear();
+      this.water.rise();
+    } else if (cue === 'ivy') {
+      if (replay) this.ivy.set(false);
+      else this.cued.add(cue);
+      this.ivy.grow();
     } else if (cue === 'lens-light') {
       this.host.bloom?.hold(true);
       this.host.bloom?.lens();
@@ -131,10 +158,14 @@ export class StoryWorld {
     const rm = this.host.reducedMotion();
     this.fog.reducedMotion = rm;
     this.glow.reducedMotion = rm;
+    this.water.reducedMotion = rm;
+    this.ivy.reducedMotion = rm;
     // the fog arrives with the region coming into view, and the glow goes once the page is read
     if (this.fog.thickness === 0 && this.fogWanted()) this.fog.set(true);
     if (this.glow.page && this.host.sim.journal.found(this.glow.page)) this.glow.show(undefined);
     this.fog.update(dt);
+    this.water.update(dt);
+    this.ivy.update(dt);
     this.glow.update(dt);
   }
 }

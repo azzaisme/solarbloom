@@ -27,7 +27,8 @@ export interface StoryMoveBot {
 export const STORY_MOVES = {
   float: { dur: 1.8, arc: 0.55 },
   hoverOut: { dur: 1.3, arc: 0.3 },
-  climbPost: { dur: 2.6, arc: 1.5 },
+  /** halfway up one of the park's old lamp posts (1.14 m to the top of its lamp) */
+  climbPost: { dur: 2.6, arc: 0.6 },
   glideHop: { dur: 1.4, arc: 0.7, tiles: 2.5 },
   walkToward: { tiles: 3 },
   /** Bloombot strolls at about this many tiles a second (the time a walk is given) */
@@ -81,7 +82,7 @@ export class StoryMoves {
           b.travel(side.x, side.z, 'climb', M.climbPost.dur, M.climbPost.arc);
         };
         const walk = Math.abs(side.x - here.x) + Math.abs(side.z - here.z);
-        if (walk === 0 || !b.goToCell(GROUND, side.x, side.z, { x: post.x, z: post.z }, climb)) climb();
+        if (walk === 0 || !b.goToCell(GROUND, side.x, side.z, { x: post.x, z: post.z }, climb, true)) climb();
         return walk / M.walkSpeed + M.climbPost.dur;
       }
       case 'glideHop': {

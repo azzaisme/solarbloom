@@ -20,6 +20,8 @@ export const MAIN_SPOTS = {
   cistern: { x: 56, z: 48 },
   /** where Sluice sleeps, at the north-west corner of the bowl (data/oldcity KEEPER_SPOTS) */
   sluice: { x: 38, z: 37 },
+  /** the old lamp post north of the fountain Bloombot climbs in scene 38 (one of four round the plaza: PARK_LAMPS) */
+  lampPost: { x: 6, z: 4 },
   /** out over the island to the north-east, where the fog still lies over the far regions (Clock Plaza, the Terraces) */
   farFog: { x: 40, z: -24 },
   /** the middle of the broken bridge's gap */
@@ -37,6 +39,13 @@ export const ALL_KEEPERS = ['pylon', 'tally', 'tide', 'moss', 'sluice', 'tock', 
 export const BRIDGE = { x: -36, z: 0, w: 4, d: 2 };
 /** its gate: once mended, the hedgehog from scene 40 crosses first (app/Game) */
 export const BRIDGE_GATE = 'g-glasshouse';
+/** The four old lamp posts round the park's plaza (data/city PARK_LAYOUT's lamps), where the ivy climbs in scene 38. */
+export const PARK_LAMPS: readonly { x: number; z: number }[] = [
+  { x: 4, z: 12 },
+  { x: 6, z: 4 },
+  { x: 11, z: 4 },
+  { x: 11, z: 12 },
+];
 
 /** Cistern Basin's sunken bowl (the region's level 0 stamp): its rim is the edge of this box. */
 export const BASIN = { x: 36, z: 36, w: 40, d: 24 };
@@ -269,6 +278,65 @@ export const FOG_BASIN_FILLS: SceneDef = {
   ],
 };
 
+/** Script scene 38: the garden climbs (ring 3 opens). Ivy runs up the old lamp posts; the same Keeper as scene 23. */
+export const GARDEN_CLIMBS: SceneDef = {
+  id: 'garden-climbs',
+  num: '38',
+  title: 'The garden climbs',
+  trigger: { on: 'fountain.step', step: 3 },
+  guide: RING1_KEEPERS,
+  gather: 'walkUp',
+  frame: { actors: ['bloombot', 'guide'], look: MAIN_SPOTS.fountain, note: 'The fountain. Vines running up the old lamp posts round the park. The same Keeper as scene 23.' },
+  steps: [
+    {
+      kind: 'act',
+      id: 'ivy',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 5 },
+      cue: 'ivy',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.lampPost }], note: 'Ivy climbs the lamp posts round the fountain.' },
+    },
+    {
+      kind: 'act',
+      id: 'climb',
+      actor: 'bloombot',
+      act: { chirp: 'trill', eyes: 'happy', gestures: [{ name: 'climbPost', at: MAIN_SPOTS.lampPost }], note: 'Bloombot grabs a vine, climbs halfway up a lamp post, and looks out from it. Happy trill.' },
+    },
+    { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'Up the lamp post, like the ivy! Can you see the mast from up there?' },
+    { kind: 'say', id: 'see-tally', for: 'tally', speaker: 'tally', text: "Halfway up a lamp post. I've seen it all now." },
+    { kind: 'say', id: 'see-tide', for: 'tide', speaker: 'tide', text: "...You're climbing now." },
+    { kind: 'say', id: 'see-moss', for: 'moss', speaker: 'moss', text: "Look at you, up the post like ivy. I used to climb trees. ...No, I didn't." },
+    {
+      kind: 'say',
+      id: 'roofs-pylon',
+      for: 'pylon',
+      speaker: 'pylon',
+      text: "You can climb now, so you can get up onto the roofs! The Terraces, all those rooftops north of Mast Row! And the tall glass towers of Spire Heights, off to the north-west! A walkway between two towers fell across the road there, and you can climb over it now! Nobody's been up those towers since their lifts stopped working!",
+    },
+    {
+      kind: 'say',
+      id: 'roofs-tally',
+      for: 'tally',
+      speaker: 'tally',
+      text: "That's the roofs open to you. The Terraces, north of Mast Row. And the glass towers of Spire Heights to the north-west, if you're daft enough to climb over the walkway that fell across their road. Nobody's been up those towers since the lifts inside them stopped. I'd know. I'd have counted them.",
+    },
+    {
+      kind: 'say',
+      id: 'roofs-tide',
+      for: 'tide',
+      speaker: 'tide',
+      text: "The roofs are open to you. The Terraces... north, past Mast Row. Then the tall towers, Spire Heights, to the north-west... past the walkway that fell across the road. Nobody's been up there for years.",
+    },
+    {
+      kind: 'say',
+      id: 'roofs-moss',
+      for: 'moss',
+      speaker: 'moss',
+      text: "You'll get onto the roofs now. The Terraces, they're called, north of Mast Row. And onto the tall towers of Spire Heights, past the walkway that fell across the road out north-west. The lifts in those towers stopped years ago, so nobody's been up there since.",
+    },
+  ],
+};
+
 /** Script scene 39: light on the roofs (the cliff). The fountain lit gold; the same Keeper as scene 23. */
 export const LIGHT_ON_ROOFS: SceneDef = {
   id: 'light-on-roofs',
@@ -422,4 +490,4 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
 };
 
 /** The main story's scenes, in story order. */
-export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, LIGHT_ON_ROOFS, BROKEN_BRIDGE, GREAT_BLOOM];
+export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, GARDEN_CLIMBS, LIGHT_ON_ROOFS, BROKEN_BRIDGE, GREAT_BLOOM];
