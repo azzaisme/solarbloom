@@ -425,6 +425,8 @@ async function greatBloom(t) {
   await stand(t, 8.5, 12.5, Math.PI);
   await t.run(() => {
     const s = window.solarbloom.sim;
+    // (the Great Bloom's story scene, #982, has its own topic, story-bloom: here the causeway and the page are as after it)
+    window.solarbloom.story.memory.markPlayed('great-bloom');
     s.state.salvage.tier = 5;
     s.bus.emit('fountain.tier', { tier: 5 });
   });
