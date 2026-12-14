@@ -1,3 +1,4 @@
+import { bedLevel, canal } from './IslandRiver';
 import { OLD_CITY, PARK_SET, REGIONS, type RampDef } from '../data/oldcity';
 import { causewayBroken, causewayRamps, isMainlandCell, mainlandShore, mainlandWater, onCauseway } from './Mainland';
 import { islandPatch, islandBank } from './IslandRelief';
@@ -87,6 +88,7 @@ export function rampAt(x: number, z: number, gen = 5): RampHit | undefined {
 /** The terrace level of a ground cell (a ramp's cells report the level they are cut into). */
 export function levelAt(x: number, z: number, gen = 5): number {
   if (gen === ISLAND_GEN) {
+    if (canal(x,z)) return bedLevel(z);
     if (onJetty(x,z) || seaCell(x,z,gen) || regionWater(x,z)) return OLD_CITY.seaLevel;
     const patch = islandPatch(x, z);
     if (patch) return patch.level;

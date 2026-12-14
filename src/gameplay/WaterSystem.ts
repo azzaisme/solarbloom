@@ -1,5 +1,6 @@
+import { canal } from '../core/IslandRiver';
 import { GROUND } from '../core/GameState';
-import { regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
+import { ISLAND_GEN, regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
 import { isUsable } from './Unlocks';
 import type { BuildableType, MachineData, TileData } from '../core/types';
 import type { WeatherKind } from '../data/weather';
@@ -308,7 +309,8 @@ export class WaterSystem {
       }
     }
     const id = `${anchor.x},${anchor.z}`;
-    const region = regionOfCell(anchor.x, anchor.z, this.sim.areas.map.gen)?.id as RegionId | undefined;
+    // The western spring shares the Cistern's dormant and recharge rules.
+    const region = this.sim.areas.map.gen === ISLAND_GEN && canal(anchor.x, anchor.z) ? 'cistern' : regionOfCell(anchor.x, anchor.z, this.sim.areas.map.gen)?.id as RegionId | undefined;
     const body: WaterBody = { id, tiles, capacity: tiles.size * WATER_NET.perTile, region };
     for (const tid of tiles) this.byTile.set(tid, body);
     this.bodies.set(id, body);
@@ -920,6 +922,12 @@ export class WaterSystem {
 
   /** The share a body gains from its region's wake rush this step. */
   private rushOf(b: WaterBody, span: number): number {
+    // For the new watershed, derive only this tick's overlap with the
+    // persisted awakening interval. Reloading cannot grant another rush.
+    if (this.sim.areas.map.gen === ISLAND_GEN && b.region === 'cistern' && !b.reservoir) {
+      const age = this.sim.time - (this.sim.state.areas.cistern?.clearedAt ?? -Infinity);
+      return Math.max(0, Math.min(age, WATER_NET.wakeRush) - Math.max(0, age - span)) / WATER_NET.wakeRush;
+    }
     const end = b.region && !b.reservoir ? this.rushUntil.get(b.region) : undefined; // (the pond's, not a tank's)
     if (end === undefined) return 0;
     const from = this.clock - span;

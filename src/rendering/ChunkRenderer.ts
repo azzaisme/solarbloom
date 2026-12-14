@@ -1,3 +1,4 @@
+import { canal, riverFront, RIVER } from '../core/IslandRiver';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
 import { skerry, underArch } from '../core/IslandShore';
@@ -572,6 +573,8 @@ interface WaterState {
 const NO_FADE = { t0: -1e6, d: 1 };
 
 interface ChunkView {
+  wheel?: pc.Entity;
+  running?: boolean;
   key: string;
   cx: number;
   cz: number;
@@ -725,6 +728,8 @@ const NB4: readonly [number, number][] = [
  * fog mesh that hangs over fogged areas and recedes tile by tile as the player restores.
  */
 export class ChunkRenderer {
+  private front = -1;
+  private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
   /** E21.22: how far a building in front of the view fades (the Old City's exploration camera: to 30%) */
   fadeTo = TOWER_FADE.opacity;
@@ -958,6 +963,18 @@ export class ChunkRenderer {
 
   update(dt: number, rect: { x0: number; x1: number; z0: number; z1: number; poly?: [number, number][] }, focus: { x: number; z: number }, zoom = 1, wind = 0) {
     this.time += dt;
+    if (this.sim.areas.map.gen === ISLAND_GEN) {
+      const front = riverFront(this.sim, this.reducedMotion);
+      if (front !== this.front) {
+        this.markRect(-4, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
+        this.front = front;
+      }
+      const mill = this.views.get(chunkKey(GROUND, -1, 1));
+      if (mill?.wheel && mill.running && front >= RIVER.mill && !this.reducedMotion && !ChunkRenderer.still) {
+        this.wheelAngle = (this.wheelAngle - 65 * dt * this.sim.water.levelOf('-3,16')) % 360;
+        mill.wheel.setEulerAngles(this.wheelAngle, 0, 0);
+      }
+    }
     this.markPatches();
     this.retryFlatSurfaces(dt);
     this.warmTrees();
@@ -1071,6 +1088,7 @@ export class ChunkRenderer {
     this.transitions?.liveByChunk.delete(v.key);
     v.ground?.destroy();
     v.water?.destroy();
+    v.wheel?.destroy();
     clearWaterDisturbers(`rocks:${v.key}`);
     clearWaterLife(`life:${v.key}`);
     v.gtex?.forEach((e) => e?.destroy());
@@ -1102,7 +1120,8 @@ export class ChunkRenderer {
     const batch = this.batch;
     this.batch = undefined;
     if (!batch?.count) return;
-    const bounds = new pc.BoundingBox(new pc.Vec3(v.cx * CHUNK + CHUNK / 2, h + 3, v.cz * CHUNK + CHUNK / 2), new pc.Vec3(CHUNK / 2 + 2, 6, CHUNK / 2 + 2));
+    const extra = this.sim.areas.map.gen === ISLAND_GEN ? levelY(16) / 2 : 0;
+    const bounds = new pc.BoundingBox(new pc.Vec3(v.cx * CHUNK + CHUNK / 2, h + 3 + extra, v.cz * CHUNK + CHUNK / 2), new pc.Vec3(CHUNK / 2 + 2, 6 + extra, CHUNK / 2 + 2));
     const { entity, buffers, tris } = batch.build(this.device, bounds, !v.far);
     if (!entity) return;
     this.root.addChild(entity);
@@ -1978,6 +1997,40 @@ export class ChunkRenderer {
     }
   }
 
+  /** A single moving mesh owned by the mill chunk. Geometry is built about
+   * the axle so that streaming and rebuilding never move its pivot. */
+  private mill(v: ChunkView, h: number) {
+    if (v.cx !== -1 || v.cz !== 1 || this.sim.areas.map.gen !== ISLAND_GEN) return;
+    const tile = this.sim.grid.peek(GROUND, -3, 22);
+    if (v.sunk || !tile) return;
+    const repaired = this.sim.grid.peek(GROUND, -4, 22)?.ground === 'restored';
+    const wheel = new MeshBuilder();
+    const timber = repaired ? '#93502b' : '#645142';
+    const brass = repaired ? '#e9b557' : '#8a6751';
+    const solids = SOLID_SINK.current;
+    SOLID_SINK.current = undefined;
+    try {
+      for (let i = 0; i < 40; i++) {
+        const a = Math.PI * i / 20;
+        if (!repaired && i > 5 && i < 15) continue;
+        const y = Math.cos(a), z = Math.sin(a);
+        for (const side of [-.19,.19]) {
+          wheel.add('sphere', timber, [side, .58*y, .58*z], [.067,.13,.13]);
+          if (!(i%5)) {
+            const p: V3 = [side, .62*y, .62*z];
+            const q: V3 = [side, .57*y-.06*z, .57*z+.06*y];
+            for (const n of [-1,1]) wheel.tri(brass,[side,0,0],p,q,[n,0,0]);
+          }
+        }
+        if (!(i%4)) wheel.add('box', timber, [0, .62*y, .62*z], [.43,.105,.105]);
+      }
+      wheel.add('sphere', brass, [0,0,0], [.62,.26,.26]);
+      v.wheel = this.setMesh(v.wheel, 'Saltwind mill', wheel.build(this.device), vertexColourMaterial(), true);
+      v.wheel?.setPosition(-2.65,h+.62,22.77);
+      v.running = repaired;
+    } finally { SOLID_SINK.current = solids; }
+  }
+
   private *buildGround(v: ChunkView): Generator<void> {
     v.dirty = false;
     const s = this.sim;
@@ -2119,7 +2172,9 @@ export class ChunkRenderer {
       if (t.level !== undefined) this.terrace(b, t, h, th, !!v.far);
       // P7-E30 hook (#745): the showcase fall off the Falls overlook, drawn from its anchor cell (its water to WaterLife)
       if (t.level !== undefined && !v.far && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
-        const fall = showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
+        const fall = gen === ISLAND_GEN
+          ? showcaseFall(b, h, this.front >= RIVER.lip ? s.water.levelOf('-3,16') : 0, 3, 1, true)
+          : showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
         this.life.push(...fall.life);
         this.rocks.push(...fall.rocks);
       }
@@ -2130,6 +2185,20 @@ export class ChunkRenderer {
         continue;
       }
       if (gen === ISLAND_GEN && !v.far && fog !== 'hidden') islandGarden(b, t, th + 0.08, area);
+      if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
+        const repaired = s.grid.peek(GROUND, -4, 22)?.ground === 'restored';
+        b.add('box', '#635041', [-3.1,h+.61,22.77],[.13,1.23,.15]);
+        b.add('box', '#ac7a41', [-2.88,h+.62,22.77],[.55,.09,.09]);
+        for (const x of [-2.94,-2.36]) {
+          b.add('box', '#b99b79', [x,h+1.33,21.59],[.12,.28,repaired ? 1.26 : .72]);
+        }
+        if (repaired) b.add('box','#957858',[-2.65,h+1.24,21.62],[.6,.065,1.28]);
+        if (this.front >= RIVER.mill) {
+          const y = h + .083 - WATER.drop;
+          this.life.push({ kind: 'sheet', x: -2, z: 22.1, y, size: 1.62, range: 1.2, yaw: -Math.PI/2, phase: 0, edge: 0, reach: .42, ...NO_FADE });
+          this.life.push({ kind: 'foam', x: -2, z: 22.6, y, size: .55, range: 0, yaw: 0, phase: 0, edge: 0, ...NO_FADE });
+        }
+      }
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
         yield;
@@ -2292,6 +2361,7 @@ export class ChunkRenderer {
     // E23.12.3: everything this build drew solid, the facades included, into the per-tile index
     this.solids.setChunk(v.key, solids.boxes);
     this.onChunkBuilt?.(v.cx, v.cz);
+    this.mill(v, h);
     v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), !v.far); // far chunks: no shadow pass (invisible at that distance, halves their draw calls)
     v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), !v.far);
     this.treeTris.set(v.key, fb.tris);
@@ -2354,6 +2424,7 @@ export class ChunkRenderer {
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     // E21.4: the open sea stays sea zoomed out
+    if (this.river(t) && t.feature === 'water') return this.slab(b, this.front >= t.z ? ALIVE.water : PALETTE.aqua.bed, [t.x+.5,h+.04-WATER.drop,t.z+.5],[1,.08,1]);
     if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     const laid = this.styleFor(t);
@@ -2976,7 +3047,7 @@ export class ChunkRenderer {
       return;
     }
     // a natural pond in a region (the Cistern's): a pool, with banks, not open water
-    if (f === 'water' && t.blocked && pondCell(t.x, t.z)) return this.waterTile(b, t, h, x, z, r);
+    if (f === 'water' && t.blocked && (pondCell(t.x, t.z) || this.river(t))) return this.waterTile(b, t, h, x, z, r);
     // E21.4: the Old City's open sea: deep water, never restored
     if (t.blocked && f === 'water') {
       // E23.13: the bay's ragged shallow shelf, and a canal where it runs out through the surf, are the shallows' colour
@@ -3487,13 +3558,18 @@ export class ChunkRenderer {
   }
 
   /** A pool whose banks grow reeds and moss: restored, or a natural pond once its region is awake (cleared). */
+  private river(t: TileData) {
+    return this.sim.areas.map.gen === ISLAND_GEN && canal(t.x, t.z);
+  }
+
   private poolAlive(t: TileData): boolean {
+    if (this.river(t)) return this.front >= t.z;
     return t.ground === 'restored' || (pondCell(t.x, t.z) && this.fog === 'cleared');
   }
 
   /** A pool tile: shallow water, or a region's natural pond (deep, but drawn as a pool). */
   private isWater(t: TileData | undefined): t is TileData {
-    return !!t && !t.occupantId && t.feature === 'water' && (!t.blocked || pondCell(t.x, t.z));
+    return !!t && !t.occupantId && t.feature === 'water' && (!t.blocked || pondCell(t.x, t.z) || this.river(t));
   }
 
   /**
@@ -3726,6 +3802,7 @@ export class ChunkRenderer {
    */
   /** A dead shallow pond tile: its bed wears the painted silt (`silt-bed`). Not the surf, not deep water. */
   private siltBed(t: TileData): boolean {
+    if (this.river(t)) return this.front < t.z;
     if (this.livePond(t)) return false; // its water is back: the bed it bares as it drains is WaterLevels'
     return t.ground === 'polluted' && (!t.blocked || pondCell(t.x, t.z)) && !(t.level !== undefined && surfCell(t.x, t.z, this.sim.areas.map.gen));
   }
@@ -3735,7 +3812,7 @@ export class ChunkRenderer {
    * bed a clear pool's, not the dead silt, which would show through the surface's tile seams as dark dots).
    */
   private livePond(t: TileData): boolean {
-    return t.ground !== 'restored' && pondCell(t.x, t.z) && this.poolAlive(t);
+    return t.ground !== 'restored' && (pondCell(t.x, t.z) || this.river(t)) && this.poolAlive(t);
   }
 
   private waterTile(b: Sink, t: TileData, h: number, x: number, z: number, r: VRng) {
@@ -3840,6 +3917,7 @@ export class ChunkRenderer {
    * Dead canals and dried beds have none: their slabs and silt show as they are.
    */
   private liveWater(t: TileData): number | undefined {
+    if (this.river(t)) return this.front >= t.z ? WATER_CLARITY.clear : undefined;
     // under the jetty the water is as clear as the surf round it (restoring the jetty's paving doesn't clear it)
     if (t.level !== undefined && this.overWater(t)) return surfCell(t.x, t.z, this.sim.areas.map.gen) && !this.surfRestoredBy(t) ? WATER_CLARITY.murky : WATER_CLARITY.clear;
     if (t.feature !== 'water' || t.occupantId) return undefined;
@@ -4190,7 +4268,7 @@ export class ChunkRenderer {
   private waterSurface(out: PoolGeo, t: TileData, h: number, st: WaterState, N: number, pond?: Pond) {
     const y = h + 0.08 - WATER.drop + 0.003;
     // the open sea's height: the plane the High-tier reflection mirrors in
-    if (t.blocked && t.feature === 'water') this.seaY = y;
+    if (t.blocked && t.feature === 'water' && !this.river(t)) this.seaY = y;
     const reach = waterReach();
     const land = pond ? [] : this.landAround(t, reach);
     const plain = bare(land);
