@@ -134,22 +134,29 @@ export class Fauna {
     const root = group(this.root, 'robot');
     const body = group(root, 'body');
     body.setLocalScale(ROBOT_S, ROBOT_S, ROBOT_S);
-    vshape(body, 'capsule', PALETTE.plastic.cream, { pos: [0, 0.11, 0], scale: [0.13, 0.15, 0.11] });
-    vshape(body, 'box', PALETTE.trim.brass, { pos: [0, 0.1, 0], scale: [0.135, 0.02, 0.115] }); // brass belt
-    const head = group(body, 'head', [0, 0.215, 0]);
-    vshape(head, 'sphere', PALETTE.plastic.warm, { scale: [0.11, 0.08, 0.1] });
-    vshape(head, 'box', PALETTE.plastic.visor, { pos: [0, 0.005, 0.045], scale: [0.07, 0.03, 0.02] }); // visor
-    vshape(head, 'sphere', PALETTE.glow.eyeSoft, { pos: [-0.015, 0.006, 0.056], scale: 0.014 });
-    vshape(head, 'sphere', PALETTE.glow.eyeSoft, { pos: [0.015, 0.006, 0.056], scale: 0.014 });
+    const gold = PALETTE.trim.brass;
+    const shell = PALETTE.plastic.cream;
+    vshape(body, 'sphereHi', shell, { pos: [0, .11, 0], scale: [.143, .148, .132] });
+    vshape(body, 'disc', gold, { pos: [0, .087, 0], scale: [.14, .013, .131] });
+    vshape(body, 'disc', PALETTE.fauna.wheel, { pos: [0, .17, 0], scale: [.077,.045,.077] });
+    const head = group(body, 'head', [0, 0.209, 0]);
+    vshape(head, 'sphereHi', PALETTE.plastic.warm, { scale: [0.13, 0.086, 0.11] });
+    vshape(head, 'box', PALETTE.plastic.visor, { pos: [0, 0.005, 0.052], scale: [0.07, 0.03, 0.02] }); // visor
+    vshape(head, 'sphereHi', PALETTE.glow.eyeSoft, { pos: [-0.015, 0.006, 0.064], scale: 0.014 });
+    vshape(head, 'sphereHi', PALETTE.glow.eyeSoft, { pos: [0.015, 0.006, 0.064], scale: 0.014 });
     vshape(head, 'cylinder', PALETTE.trim.brass, { pos: [0, 0.06, 0], scale: [0.006, 0.05, 0.006] });
-    vshape(head, 'sphere', i % 2 ? PALETTE.leaf.lime : PALETTE.pink, { pos: [0, 0.09, 0], scale: 0.022 }); // a leaf bud or a flower
-    // a little watering can in one hand
-    const arm = group(body, 'arm', [0.075, 0.12, 0]);
-    vshape(arm, 'cylinder', PALETTE.fauna.helperArm, { pos: [0.02, -0.04, 0.02], scale: [0.04, 0.045, 0.04] });
-    vshape(arm, 'cylinder', PALETTE.fauna.helperArm, { pos: [0.02, -0.03, 0.06], scale: [0.008, 0.05, 0.008], rot: [60, 0, 0] });
-    const wheels = [-1, 1].map((s) => {
-      const w = group(body, 'wheel', [s * 0.06, 0.03, 0]);
-      vshape(w, 'cylinder', PALETTE.fauna.wheel, { scale: [0.05, 0.02, 0.05], rot: [0, 0, 90] });
+    vshape(head, 'sphereHi', i % 2 ? PALETTE.leaf.lime : PALETTE.pink, { pos: [0, 0.09, 0], scale: 0.022 }); // a leaf bud or a flower
+    // The can moves with the existing watering pivot.
+    const arm = group(body, 'arm', [.075,.12,0]);
+    vshape(arm,'sphereHi',gold,{pos:[0,0,0],scale:.042});
+    vshape(arm,'disc',PALETTE.fauna.helperArm,{pos:[.021,-.033,.022],scale:[.058,.058,.058]});
+    vshape(arm,'disc',gold,{pos:[.021,-.004,.022],scale:[.061,.006,.061]});
+    vshape(arm,'cylinder',PALETTE.fauna.helperArm,{pos:[.021,-.025,.067],scale:[.012,.065,.012],rot:[56,0,0]});
+    vshape(arm,'disc',gold,{pos:[.021,-.007,.094],scale:[.026,.01,.026],rot:[56,0,0]});
+    const wheels = [-1,1].map(s=>{
+      const w=group(body,'wheel',[s*.054,.036,0]);
+      vshape(w,'disc',PALETTE.fauna.wheel,{scale:[.072,.029,.072],rot:[0,0,90]});
+      vshape(w,'disc',gold,{pos:[s*.015,0,0],scale:[.046,.006,.046],rot:[0,0,90]});
       return w;
     });
     return this.actor(root, [head, arm, ...wheels], 'robots');
