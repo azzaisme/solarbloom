@@ -1,3 +1,4 @@
+import { MAKER_WORKSHOP } from '../data/makerWorkshop';
 import { brokenCells } from '../core/Mainland';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
@@ -4112,6 +4113,12 @@ export class Game {
         z0 = Math.min(z0, cz * 16);
         z1 = Math.max(z1, cz * 16 + 16);
       }
+    // #982: once the Great Bloom has raised the causeway, the view runs out along it to the maker's workshop at its end
+    if (this.sim.mainland.opened) {
+      const f = MAKER_WORKSHOP.footing;
+      x1 = Math.max(x1, f.x + f.w - 8);
+      z0 = Math.min(z0, f.z + 8);
+    }
     this.camera.bounds = { minX: x0 - 8, maxX: x1 + 8, minZ: z0 - 8, maxZ: z1 + 8 };
   }
 
@@ -7216,6 +7223,7 @@ export class Game {
       this.save();
     });
     b.on('fountain.tier', ({ tier }) => {
+      this.updateCityBounds(); // (the Great Bloom's causeway)
       this.applyFountainLook(false);
       this.celebrateTier(tier);
       if (tier === 1) return this.playCoreSequence();

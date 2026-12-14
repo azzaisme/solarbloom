@@ -3,6 +3,7 @@ import { GROUND } from '../core/GameState';
 import { BASIN } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
 import type { Sim } from '../gameplay/Sim';
+import { MakerWorkshop } from '../rendering/MakerWorkshop';
 import { BasinFog } from '../rendering/BasinFog';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
@@ -49,11 +50,14 @@ export interface BloomShow {
 export class StoryWorld {
   readonly fog: BasinFog;
   readonly glow: PostGlow;
+  /** scene 53's last look: the maker's workshop across the bay (always there; seen only from afar) */
+  readonly workshop: MakerWorkshop;
   /** a cue played this session ahead of the save catching up (the scene is still on screen) */
   private cued = new Set<string>();
 
   constructor(private host: StoryWorldHost) {
     this.fog = new BasinFog(host.parent, host.device, BASIN);
+    this.workshop = new MakerWorkshop(host.sim, host.parent, host.device);
     this.fog.eye = () => host.eye();
     this.fog.groundAt = (x, z) => this.groundAt(x, z);
     this.glow = new PostGlow(host.parent, host.device);

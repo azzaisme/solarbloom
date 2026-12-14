@@ -381,7 +381,7 @@ export class StoryScenes {
     const yaw = (Math.atan2(b.x - look.x, b.z - look.z) * 180) / Math.PI;
     const tx = shot.alone ? look.x : (look.x + b.x) / 2;
     const tz = shot.alone ? look.z : (look.z + b.z) / 2;
-    const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * 1.6);
+    const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
     cam.glide(tx + ox, by, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
     cam.pitchGoal = shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;

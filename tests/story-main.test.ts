@@ -18,6 +18,7 @@ import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type Sce
 import { STORY_MOVES, StoryMoves, stepToward, visitFrom, type StoryMoveBot } from '../src/app/StoryMoves';
 import { StoryPerformer } from '../src/app/StoryPerformer';
 import { pagePicture } from '../src/ui/pagePictures';
+import { MAKER_WORKSHOP, workshopWindow } from '../src/data/makerWorkshop';
 import type { StoryActors } from '../src/app/StoryActors';
 
 const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
@@ -520,5 +521,46 @@ describe('#982 the broken bridge (scene 40)', () => {
     expect(Math.abs(dir(visitFrom(0, 'side'))[0])).toBe(1);
     // facing +x (π/2): behind is -x
     expect(dir(visitFrom(Math.PI / 2, 'behind'))).toEqual([-1, 0]);
+  });
+});
+
+describe("#982 scene 53: the Great Bloom, and the maker's workshop across the bay", () => {
+  const scene = MAIN_SCENES.find((s) => s.id === 'great-bloom')!;
+
+  it('plays when step 5 is handed in, all ten Keepers in the ring, its last page the journal one', () => {
+    expect(scene.trigger).toEqual({ on: 'fountain.step', step: 5 });
+    expect(scene.gather).toBe('ring');
+    expect(scene.frame.actors.filter((a) => a !== 'bloombot').sort()).toEqual(KEEPERS.map((k) => k.id).sort());
+    const page = scene.steps.find((s) => s.kind === 'say' && s.speaker === 'maker');
+    expect(page && page.kind === 'say' && page.text).toBe(PAGES['p-bloom'].text);
+  });
+
+  it("the bloom's show plays on its beats, in the script's order: lens, light, birds, causeway", () => {
+    const cues = scene.steps.flatMap((s) => (s.kind === 'act' && s.cue ? [s.cue] : []));
+    expect(cues).toEqual(['lens-light', 'bloom-light', 'bird-heart', 'causeway']);
+  });
+
+  it('the workshop stands in the bay short of the mainland cloud, its window the last shot, close up', () => {
+    const f = MAKER_WORKSHOP.footing;
+    const s = new Sim(createInitialState(1));
+    expect(f.x + f.w).toBeLessThanOrEqual(144); // the mainland (and its cloud) start at cell 144
+    for (let z = f.z; z < f.z + f.d; z++) for (let x = Math.floor(MAKER_WORKSHOP.slip.to); x < f.x + f.w; x++) expect(s.grid.get(GROUND, x, z)?.feature).toBe('water');
+    // clear of the causeway (z 7 to 8)
+    expect(f.z + f.d).toBeLessThan(7);
+    const w = workshopWindow();
+    expect(MAIN_SPOTS.workshop).toEqual(w);
+    const win = scene.steps.find((st) => st.kind === 'act' && st.id === 'window');
+    expect(win?.kind === 'act' && win.shot).toMatchObject({ look: w, alone: true });
+    expect(win?.kind === 'act' && (win.shot?.closer ?? 0)).toBeGreaterThan(1.6);
+  });
+
+  it('the window sits in the gable over the doors, inside its slopes', () => {
+    const M = MAKER_WORKSHOP;
+    const into = M.window.sill + M.window.h - M.wall; // how far its top reaches into the gable
+    expect(into).toBeGreaterThan(0);
+    expect(into).toBeLessThan(M.ridge);
+    const halfWidthThere = (M.house.d / 2) * (1 - into / M.ridge);
+    expect(M.window.w / 2 + 0.1).toBeLessThan(halfWidthThere);
+    expect(M.window.sill).toBeGreaterThan(1.34); // over the doors' lintel
   });
 });

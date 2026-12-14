@@ -5,6 +5,7 @@
 // Scene ids are kept forever: saves remember scenes by them (data/storyScenes.ts lists them for the journal).
 
 import { FIRST_PAGE, LAST_PAGE } from './journal';
+import { workshopWindow } from './makerWorkshop';
 import type { SceneDef } from '../story/SceneTypes';
 
 /** Where the main scenes look: ground cells (data/oldcity). */
@@ -25,8 +26,8 @@ export const MAIN_SPOTS = {
   bridge: { x: -35, z: 0 },
   /** the Long Causeway's broken middle, out in the bay (data/mainland MAINLAND.broken, z 7 to 8) */
   causeway: { x: 124, z: 7 },
-  /** the maker's workshop on the mainland shore where the causeway lands: its window over the slipway (SET_WORKSHOP) */
-  workshop: { x: 150, z: 4 },
+  /** the maker's workshop where the causeway reaches the mainland: its window over the slipway (data/makerWorkshop) */
+  workshop: workshopWindow(),
 };
 
 /** Every Keeper, for the ring round the fountain at the Great Bloom. */
@@ -394,7 +395,7 @@ export const GREAT_BLOOM: SceneDef = {
       kind: 'act',
       id: 'window',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.workshop, alone: true, seconds: 6 },
+      shot: { look: MAIN_SPOTS.workshop, alone: true, seconds: 6, closer: 6 },
       act: { chirp: 'coo', gestures: [{ name: 'look', at: MAIN_SPOTS.workshop }], note: 'Camera: along the risen causeway, across the bay to the mainland shore. A slipway, and above it a workshop window, the one from the third panel of the intro, dark now. The callback is only the picture. Nobody names it. Bloombot: looks for a long moment. Soft coo.' },
     },
     { kind: 'say', id: 'walk', speaker: 'atlas', text: "I'll walk across that road with you. Slowly." },
