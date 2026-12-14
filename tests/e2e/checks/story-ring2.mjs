@@ -100,10 +100,22 @@ export default {
         g.story.memory.markPlayed('fog-dry-basin');
         g.story.memory.markPlayed('meet-sluice');
         s.state.salvage.keepers.sluice = { step: 'landmark', given: {} };
+        // what the landmark waits on first: enough of Cistern Basin green, and its spring pump running (#787)
+        const need = s.areas.need('cistern');
+        for (let z = 30; z < 64 && s.areas.counts('cistern').restored < need; z++)
+          for (let x = 30; x < 80 && s.areas.counts('cistern').restored < need; x++) {
+            const tl = s.grid.get('g', x, z);
+            if (!tl || tl.occupantId || tl.blocked || tl.feature === 'water' || s.areas.map.areaOfCell(x, z) !== 'cistern') continue;
+            tl.ground = 'restored';
+            tl.pollution = 0;
+            s.grid.touch(tl);
+          }
+        const sv = s.state.salvage;
+        sv.works = [...(sv.works ?? []), 'cistern'];
         for (const [m, n] of Object.entries(s.keepers.wants('sluice') ?? {})) s.inventory.add(m, n);
         g.bot.teleport('g', 56.5, 46.5);
         g.bot.faceToward(56.5, 48.5);
-        return { wants: s.keepers.wants('sluice'), fog: s.areas.fog('cistern') };
+        return { wants: s.keepers.wants('sluice'), fog: s.areas.fog('cistern'), problem: s.landmarks.problem('cistern') ?? null };
       });
       t.log(`setup: ${JSON.stringify(st)}`);
       t.expect((await fog(t)).thick === 1, 'fog over the bowl before the cistern wakes');
@@ -157,7 +169,8 @@ export default {
         g.story.memory.dequeue('garden-climbs');
         // six landmarks awake (step 4's condition): ring 1, then Cistern Basin and Clock Plaza
         for (const r of ['mastRow', 'oldMarket', 'saltwind', 'elderGrove', 'cistern', 'clockPlaza']) {
-          if (s.areas.fog(r) === 'hidden') s.areas.reveal(r);
+          s.areas.reveal(r);
+          if (s.state.areas[r]) s.state.areas[r].sealed = false; // past its gate
           s.areas.clear(r, true);
         }
         for (const id of ['pylon', 'tally', 'tide', 'moss']) sv.keepers[id] = { step: 'settled' };
