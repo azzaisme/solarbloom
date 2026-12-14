@@ -110,11 +110,20 @@ export class SceneBox {
       const done = () => {
         if (!this.on) this.el.hidden = true;
       };
-      // after the bars slide out: on the first frame past then (render), or by the timer when no frame comes (a
-      // paused game); a page in the background throttles its timers, so the frame is the sure one
+      // after the bars slide out: on the first frame past then (the browser's or the game's), or by the timer; a
+      // page in the background throttles its timers, so a frame is the sure one
       this.hideAt = performance.now() + 400;
       if (reducedMotion) done();
-      else setTimeout(done, 400);
+      else {
+        setTimeout(done, 400);
+        // the browser's own frames, which come while the game is paused too (render is the game's)
+        const frame = () => {
+          if (this.on || this.el.hidden) return;
+          if (performance.now() >= this.hideAt) this.el.hidden = true;
+          else requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }
     }
   }
 

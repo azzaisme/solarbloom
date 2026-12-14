@@ -90,6 +90,9 @@ export default {
       await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 90_000 }).catch(() => {});
       const over = await t.run(() => ({ playing: window.solarbloom.story.playing, played: window.solarbloom.story.memory.hasPlayed('the-drawing'), box: !document.querySelector('#scene')?.hidden }));
       t.expect(!over.playing && over.played, `the scene plays to its end (${JSON.stringify(over)})`);
+      await t.settle(1500);
+      const gone = await t.run(() => ({ box: !document.querySelector('#scene')?.hidden, on: window.solarbloom.story.box?.on, paused: window.solarbloom.pause?.paused, reasons: [...(window.solarbloom.pause?.reasons ?? [])] }));
+      t.expect(!gone.box, `and its box goes once it has ended (${JSON.stringify(gone)})`);
       const ts = await seeToast(t, /maker's pages are scattered.*journal/);
       t.expect(ts.some((x) => /maker's pages are scattered/.test(x) && /journal/.test(x)), `afterwards, once: the toast about his pages and the journal (${ts.join(' / ')})`);
       await t.shot('story-main-5-pages-toast');
