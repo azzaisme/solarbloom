@@ -33,10 +33,20 @@ export async function playing(t, id, timeout = 30_000) {
 /** Presses on through the scene, collecting every line said; returns them once it has ended. */
 export async function readThrough(t, { shots = {}, max = 40 } = {}) {
   const said = [];
+  let lastStep = -1;
   for (let i = 0; i < max; i++) {
     const v = await view(t);
     if (!v.scene) break;
-    if (v.kind === 'line' && said.at(-1) !== `${v.speaker}: ${v.text}`) said.push(`${v.speaker}: ${v.text}`);
+    if (v.kind === 'line') {
+      // a long line is read in pages (#981): it counts once, as the whole of it
+      const line = await t.run(() => {
+        const n = window.solarbloom.story.runner.now;
+        return { step: n?.next ?? -1, text: n?.pages?.length ? n.pages.join(' ') : null };
+      });
+      const said1 = `${v.speaker}: ${line.text ?? v.text}`;
+      if (lastStep !== line.step || said.at(-1) !== said1) said.push(said1);
+      lastStep = line.step;
+    }
     const at = await t.run(() => window.solarbloom.story.runner.scene && window.solarbloom.story.runner.scene.steps.length);
     void at;
     const step = await t.run(() => {
