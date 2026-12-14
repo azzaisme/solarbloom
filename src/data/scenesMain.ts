@@ -373,7 +373,8 @@ export const GREAT_BLOOM: SceneDef = {
       kind: 'act',
       id: 'causeway',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.causeway, alone: true, seconds: 5 },
+      // (the camera glides out along the bay, about five seconds, then holds on the road coming up)
+      shot: { look: MAIN_SPOTS.causeway, alone: true, seconds: 8 },
       cue: 'causeway',
       act: { gestures: [{ name: 'look', at: MAIN_SPOTS.causeway }], note: 'Out in the bay, the old causeway rises out of the water.' },
     },
@@ -395,7 +396,8 @@ export const GREAT_BLOOM: SceneDef = {
       kind: 'act',
       id: 'window',
       actor: 'bloombot',
-      shot: { look: MAIN_SPOTS.workshop, alone: true, seconds: 6, closer: 6 },
+      // (along the risen causeway, about five seconds, then the long look the script asks for)
+      shot: { look: MAIN_SPOTS.workshop, alone: true, seconds: 10, closer: 6 },
       act: { chirp: 'coo', gestures: [{ name: 'look', at: MAIN_SPOTS.workshop }], note: 'Camera: along the risen causeway, across the bay to the mainland shore. A slipway, and above it a workshop window, the one from the third panel of the intro, dark now. The callback is only the picture. Nobody names it. Bloombot: looks for a long moment. Soft coo.' },
     },
     { kind: 'say', id: 'walk', speaker: 'atlas', text: "I'll walk across that road with you. Slowly." },

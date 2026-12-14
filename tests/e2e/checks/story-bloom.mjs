@@ -119,7 +119,8 @@ export default {
       await t.shot('story-bloom-5-the-heart');
       t.expect(await t.run(() => window.solarbloom.chunks.causewayHeld), 'the causeway still waits for its beat');
       await atStep(t, 'causeway');
-      await t.settle(2000);
+      await t.page.waitForFunction(() => window.solarbloom.camera.target.x > 100, null, { timeout: 12_000 }).catch(() => {});
+      await t.settle(800);
       t.expect(!(await t.run(() => window.solarbloom.chunks.causewayHeld)), 'the causeway rises on its beat');
       const cw = await camera(t);
       t.expect(cw.x > 100, `the camera looks out at the causeway (${JSON.stringify(cw)})`);
@@ -149,7 +150,8 @@ export default {
         if (st.kind === 'line') await t.page.keyboard.press('Enter');
         await t.settle(400);
       }
-      await t.settle(3000);
+      await t.page.waitForFunction(() => Math.hypot(window.solarbloom.camera.target.x - 141, window.solarbloom.camera.target.z - 4) < 4, null, { timeout: 12_000 }).catch(() => {});
+      await t.settle(1500);
       const cam = await camera(t);
       t.log(`camera: ${JSON.stringify(cam)}`);
       t.expect(Math.hypot(cam.x - 141, cam.z - 4) < 4 && cam.zoom > 1, `close on the workshop window across the bay (${JSON.stringify(cam)})`);
