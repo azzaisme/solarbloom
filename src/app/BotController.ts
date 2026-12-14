@@ -42,6 +42,8 @@ interface Walk {
   facingFor?: number;
   arrive?: () => void;
   stuckFor: number;
+  /** #982: a story scene sent it (walkToward): it walks on while the scene holds everything else still */
+  scene?: boolean;
 }
 
 /** Where bloombot sits (its feet; E23.2.3), facing out along `facing`; `step`: see BotController.seat. */
@@ -308,11 +310,11 @@ export class BotController {
    * Walk to the cell (cx, cz), then face the cell `face` and run `arrive` (getting to the front of a bench to sit on
    * it). False when there is no way there.
    */
-  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void): boolean {
+  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void, scene = false): boolean {
     if (roofId !== this.pose.roofId) return false;
     const path = this.walker.path(roofId, this.pose.x, this.pose.z, (x, z) => x === cx && z === cz, { x: cx, z: cz });
     if (!path) return false;
-    this.walk = { path, face, arrive, stuckFor: 0 };
+    this.walk = { path, face, arrive, stuckFor: 0, scene };
     this.following = true;
     return true;
   }
@@ -498,7 +500,8 @@ export class BotController {
       dirX = (rx * ix + fx * iy) / l;
       dirZ = (rz * ix + fz * iy) / l;
       want = top * mag;
-    } else if (!frozen && this.walk) {
+    } else if (this.walk && (!frozen || this.walk.scene)) {
+      // (a scene holds Bloombot still, but not on the few steps the scene itself asked for)
       const next = this.walk.path[0];
       if (!next) {
         // #670: arrived: turn to face what it came for, then act (it doesn't act with its back to it)
