@@ -81,6 +81,59 @@ export async function seeToast(t, re, timeout = 40_000) {
 }
 
 /** Clears the toasts and anything left from another check. */
+/**
+ * #982: catches one of Bloombot's scene moves in the air for its shot. Watches Bloombot's height from the start of the
+ * scene's step `step` (any step when left out) and, once it is `rise` above where the step began, stops the game's
+ * clock (the engine's time scale, as the pause does), so the shot shows the move, not the landing (the headless page
+ * runs at about a frame a second, too slow to time a shot of a one-second move). Call it before the scene starts;
+ * `shotInAir` takes the shot and lets the clock go on.
+ */
+export async function catchInAir(t, scene, rise, step) {
+  await t.run(({ scene, rise, step }) => {
+    const g = window.solarbloom;
+    if (window.__air) window.__air.done = true;
+    const w = (window.__air = { y0: null, top: -Infinity, held: false, done: false, at: null });
+    const tick = () => {
+      if (w.done) return;
+      const r = g.story.runner;
+      const on = r.scene?.id === scene && (!step || r.scene.steps[(r.now?.next ?? 0) - 1]?.id === step);
+      if (on) {
+        const y = g.bot.world()[1];
+        if (w.y0 === null) w.y0 = y;
+        if (y > w.top) Object.assign(w, { top: y, at: [g.bot.pose.x, g.bot.pose.z] });
+        if (!w.held && y - w.y0 >= rise) {
+          w.held = true;
+          g.app.timeScale = 0;
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  }, { scene, rise, step });
+}
+
+/** The shot of a move `catchInAir` caught; the game's clock goes on after it. Returns how high it was caught. */
+export async function shotInAir(t, name, timeout = 30_000) {
+  await t.page.waitForFunction(() => window.__air?.held, null, { timeout }).catch(() => {});
+  const air = await t.run(() => ({ held: window.__air.held, lift: window.__air.top - window.__air.y0, at: window.__air.at }));
+  t.expect(air.held, `Bloombot is caught in the air for ${name} (${JSON.stringify(air)})`);
+  // the clock is stopped, so the camera stops where it was gliding to: put it there (where the beat's shot was going)
+  await t.run(() => {
+    const c = window.solarbloom.camera;
+    c.target.copy(c.goal);
+    c.zoom = c.zoomGoal;
+    c.yaw = c.yawGoal;
+    if (c.explorePitch !== undefined) c.explorePitch = c.pitchGoal;
+  });
+  await t.settle(1500); // (a frame or two at the held moment)
+  await t.shot(name);
+  await t.run(() => {
+    window.__air.done = true;
+    window.solarbloom.app.timeScale = 1;
+  });
+  return air;
+}
+
 export async function clean(t) {
   await t.run(() => {
     const g = window.solarbloom;

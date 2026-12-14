@@ -94,6 +94,7 @@ export class StoryScenes {
     this.box = new SceneBox(host.hud.root, {
       name: (sp) => this.name(sp),
       picture: (page) => (PAGES[page]?.picture ? pagePicture(PAGES[page].picture!) : undefined),
+      pageOpen: (page) => host.hud.backpack.pageShown === page,
       glyph: (a) => host.glyph(a),
       advance: () => this.runner.advance(),
       choose: (i) => this.runner.choose(i),
@@ -382,7 +383,7 @@ export class StoryScenes {
     const ox = bx - b.x;
     const oz = bz - b.z;
     // the camera stands behind Bloombot (or behind where it stands, for a look at the spot alone), looking out at it
-    const yaw = (Math.atan2(b.x - look.x, b.z - look.z) * 180) / Math.PI;
+    const yaw = shot.alone && shot.from !== undefined ? shot.from : (Math.atan2(b.x - look.x, b.z - look.z) * 180) / Math.PI;
     const tx = shot.alone ? look.x : (look.x + b.x) / 2;
     const tz = shot.alone ? look.z : (look.z + b.z) / 2;
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));

@@ -7,7 +7,7 @@
 //
 // Scenes are judged headless: the hidden browser pane runs at about 1 fps.
 
-import { clean, playing, readThrough, seeToast, watchAgain } from '../lib/storyMain.mjs';
+import { catchInAir, clean, playing, readThrough, seeToast, shotInAir, watchAgain } from '../lib/storyMain.mjs';
 
 /** Ring 2 open: the fountain at step 2 (hover), Cistern Basin in view, its deep water crossed. */
 async function ringTwo(t) {
@@ -237,16 +237,26 @@ export default {
         };
         tick();
       });
+      // the climb (arc 0.6 m), caught most of the way up for its shot
+      await catchInAir(t, 'garden-climbs', 0.45, 'climb');
       t.expect((await handIn(t, 3)) >= 3, 'step 3 should be reached (the garden climbs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'garden-climbs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
       await playing(t, 'garden-climbs', 60_000);
       await t.page.waitForFunction(() => window.solarbloom.storyWorld.ivy.level > 0.3, null, { timeout: 20_000 }).catch(() => {});
       t.expect((await fog(t)).ivy > 0, 'ivy climbs the lamp posts as the scene opens');
+      // the close shot of the post (the camera glides in over a few frames at the headless page's rate)
+      await t.page.waitForFunction(() => {
+        const c = window.solarbloom.camera;
+        return Math.abs(c.zoom - c.zoomGoal) < 0.03 && Math.hypot(c.target.x - 11.5, c.target.z - 5.5) < 1.5;
+      }, null, { timeout: 15_000 }).catch(() => {});
+      const near = await t.run(() => ({ zoom: window.solarbloom.camera.zoom, min: window.solarbloom.camera.minZoom, x: window.solarbloom.camera.target.x, z: window.solarbloom.camera.target.z }));
+      t.expect(near.zoom > near.min * 3 && Math.hypot(near.x - 11.5, near.z - 5.5) < 1.5, `the camera comes in close on the post (${JSON.stringify(near)})`);
       await t.shot('story-ring2-13-ivy-climbs-the-lamp-posts');
       // the climb: up beside the lamp post north-east of the fountain, about halfway (the post is 1.14 m to its lamp)
-      await t.page.waitForFunction(() => window.__climb.top - window.__climb.y0 > 0.4, null, { timeout: 30_000 }).catch(() => {});
-      await t.shot('story-ring2-14-bloombot-climbs-a-lamp-post');
+      const air = await shotInAir(t, 'story-ring2-14-bloombot-climbs-a-lamp-post');
+      const side = await t.run(() => window.solarbloom.camera.heading);
+      t.log(`caught on the post: ${JSON.stringify(air)}, the camera's heading ${side}`);
       await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
       const climb = await t.run(() => ({ lift: window.__climb.top - window.__climb.y0, at: window.__climb.at }));
       t.log(`the climb: ${JSON.stringify(climb)}`);
@@ -284,6 +294,8 @@ export default {
         };
         tick();
       });
+      // the glide (arc 0.7 m), caught in the air for its shot
+      await catchInAir(t, 'light-on-roofs', 0.45, 'glide');
       t.expect((await handIn(t, 4)) >= 4, 'step 4 should be reached (light on the roofs)');
       const queued = await t.run(() => window.solarbloom.story.memory.pending().find((p) => p.id === 'light-on-roofs') ?? null);
       t.expect(queued?.vars.guide === 'moss', `the guide is Moss, the first Keeper Bloombot woke (${JSON.stringify(queued)})`);
@@ -292,7 +304,7 @@ export default {
       t.log(`Moss at the fountain: ${k.x.toFixed(1)}, ${k.z.toFixed(1)}`);
       t.expect(Math.hypot(k.x - 8, k.z - 8) < 4, `Moss stands by the fountain (${k.x.toFixed(1)}, ${k.z.toFixed(1)})`);
       // the glide: Bloombot drifts a little way, arms out, and lands
-      await t.shot('story-ring2-8-bloombot-glides');
+      await shotInAir(t, 'story-ring2-8-bloombot-glides');
       await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind !== 'act', null, { timeout: 15_000 }).catch(() => {});
       const glide = await t.run(() => ({ y0: window.__glide.y0, top: window.__glide.top, moved: window.__glide.moved }));
       t.log(`the glide: ${JSON.stringify(glide)}`);

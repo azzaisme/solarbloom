@@ -175,6 +175,11 @@ export class Backpack {
     d.scrollTop -= Math.min(under, Math.max(0, room));
   }
 
+  /** #982: the journal page showing now (the backpack open at the Journal, on that page), if any */
+  get pageShown(): string | undefined {
+    return this.isOpen && this.current === 'journal' && this.journalOn === 'page' ? this.selPage : undefined;
+  }
+
   get isOpen(): boolean {
     return !this.el.hidden;
   }

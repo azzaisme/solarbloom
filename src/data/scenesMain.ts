@@ -302,6 +302,8 @@ export const GARDEN_CLIMBS: SceneDef = {
       kind: 'act',
       id: 'climb',
       actor: 'bloombot',
+      // seen from the east, close: Bloombot climbs the post's south side, so the post and Bloombot on it both show
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 6, from: 100 },
       act: { chirp: 'trill', eyes: 'happy', gestures: [{ name: 'climbPost', at: MAIN_SPOTS.lampPost }], note: 'Bloombot grabs a vine, climbs halfway up a lamp post, and looks out from it. Happy trill.' },
     },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'Up the lamp post, like the ivy! Can you see the mast from up there?' },
