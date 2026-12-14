@@ -371,7 +371,7 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   // the beach: shallow surf (wadable) in the rows before the sea
   if (area.type === 'beach' && inSurfBand(x, z)) feature = 'water'; // E23.13: a ragged band (surfDepth)
   if (coastSand(x, z, layer.gen) && !road) feature = 'sand';
-  const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && islandPatch(x, z)?.lane);
+  const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && (islandPatch(x, z)?.lane || (x >= 2 && x <= 7 && z >= 38 && z <= 42)));
   const building = !road && !clear && !!buildingAt(seed, x, z, layer.gen ?? 5);
   const blocked = building || (!road && !clear && feature !== 'water' && tileRandom(OC_SEED, lh, x, z, 5) < def.obstacles);
   if (building) feature = 'building';

@@ -22,6 +22,13 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
   if (t.blocked || t.ramp || t.occupantId || t.prop || t.feature === 'water' || !flowers[area]) return;
   const alive = t.ground === 'restored';
   const lane = islandPatch(x, z)?.lane;
+  if (area === 'saltwind' && lane && z >= 16 && z < 45 && (z < 36 || z > 37)) {
+    for (let j = 0; j < 5; j++) {
+      const plank = alive ? ['#b37b46', '#cc8b54', '#b37443'] : ['#8a7058', '#8a7867', '#816b58'];
+      b.add('box', plank[(v + j) % 3], [x + .5, y + .005, z + .1 + j * .2], [.99, .04, .193]);
+    }
+    return;
+  }
   const deck =
     (area === 'saltwind' && z >= 36 && z <= 37 && x >= -3 && x <= 9) ||
     (area === 'elderGrove' && x >= -21 && x <= -17 && z >= 7 && z <= 8);

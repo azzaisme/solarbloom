@@ -1,6 +1,6 @@
 import type { MeshBuilder } from './ChunkRenderer';
 import type { TileData } from '../core/types';
-import { skerry, underArch } from '../core/IslandShore';
+import { skerry } from '../core/IslandShore';
 
 export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) {
   const { x, z, variant } = t;
@@ -11,7 +11,11 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
     b.add('sphere', shade[variant % 3], [x + 0.5, h + 0.12, z + 0.5], [1.38, d, 1.32]);
     if (!far) b.add('sphere', shade[3], [x + 0.71, h + d * 0.42, z + 0.42], [0.68, d * 0.31, 0.83]);
   }
-  if (!underArch(x, z) || x !== 4 || z !== 39) return;
+  if (z !== 39 || (x !== 4 && x !== 5)) return;
+  const side = x === 4 ? -1 : 1;
+  const live = t.ground === 'restored';
+  apron(b, 5 + side * 1.51, h, 39.5, side, live, far);
+  if (x === 5) return;
   const rings = sections.map(([ox, oy, ix, iy, cz, d], i) =>
     profile.map(([f, l]) => {
       const r = 0.04 * Math.sin(i * 2.7 + f * 7 + l);
@@ -32,6 +36,40 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
       facet(b, col, a, d, e);
     }
   if (far) return;
+  if (live)
+    for (const i of [5, 6, 7, 9, 10, 11]) {
+      const [u, y, w] = rings[i][3];
+      for (let j = 0; j < 3; j++) {
+        const n = 4 + Math.round(3 * (1 + Math.sin(i * 7 + j * 4)));
+        for (let k = 0; k < n; k++) {
+          const a = u + j * 0.088 + 0.045 * Math.sin(k + i);
+          const z = w + 0.04 + 0.025 * Math.cos(k);
+          const sign = k % 2 ? 1 : -1;
+          const top: Point = [a, y - 0.085 * k + 0.12, z],
+            tip: Point = [a + sign * 0.1, top[1] - 0.15, z + 0.08];
+          for (const back of [-1, 1])
+            b.tri(
+              k % 3 ? '#587a35' : '#9bad3e',
+              top,
+              [a + sign * 0.06 + back * 0.057, top[1] - 0.06, z + 0.07],
+              tip,
+              [0, 0.4, 0.91],
+            );
+          if ((k + j * 3 + i) % 6 === 2) {
+            for (let l = 0; l < 5; l++) {
+              const angle = l * 1.257 + i;
+              b.add(
+                'sphere',
+                i % 2 ? '#fc897b' : '#fff1c3',
+                [a + 0.04 * Math.cos(angle), top[1] + 0.04 * Math.sin(angle), z + 0.09],
+                [0.064, 0.064, 0.033],
+              );
+            }
+            b.add('sphere', '#ffbb36', [a, top[1], z + 0.11], 0.041);
+          }
+        }
+      }
+    }
   for (const i of [2, 4, 6, 7, 10, 12, 14]) {
     const [px, py, pz] = rings[i][2];
     for (let j = 0; j < 13; j++) {
@@ -54,9 +92,9 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
 type Point = [number, number, number];
 // Outer silhouette, inner silhouette, centreline and depth along the passage.
 const sections = [
-  [2.96, -0.21, 4.07, -0.21, 39.5, 1.6],
-  [2.89, 0.38, 3.96, 0.29, 39.5, 1.57],
-  [2.98, 0.82, 3.87, 0.72, 39.42, 1.44],
+  [2.52, -0.21, 4.07, -0.21, 39.5, 1.6],
+  [2.64, 0.38, 3.96, 0.29, 39.5, 1.57],
+  [2.83, 0.82, 3.87, 0.72, 39.42, 1.44],
   [3.09, 1.57, 3.9, 1.37, 39.35, 1.32],
   [3.05, 2.29, 3.98, 1.86, 39.45, 1.37],
   [3.18, 2.91, 4.14, 2.23, 39.55, 1.43],
@@ -67,10 +105,10 @@ const sections = [
   [6.13, 3.43, 5.73, 2.46, 39.47, 1.23],
   [6.6, 3.16, 5.94, 2.13, 39.49, 1.26],
   [6.91, 2.42, 6.03, 1.79, 39.55, 1.28],
-  [6.79, 1.66, 6.12, 1.38, 39.62, 1.19],
-  [6.84, 0.99, 6.07, 0.86, 39.52, 1.31],
-  [7.06, 0.36, 5.98, 0.37, 39.54, 1.45],
-  [7.12, -0.22, 5.94, -0.22, 39.53, 1.56],
+  [7.08, 1.66, 6.12, 1.38, 39.62, 1.19],
+  [7.28, 0.99, 6.07, 0.86, 39.52, 1.31],
+  [7.46, 0.36, 5.98, 0.37, 39.54, 1.45],
+  [7.61, -0.22, 5.94, -0.22, 39.53, 1.56],
 ];
 const profile = [
   [0, -0.56],
@@ -110,4 +148,65 @@ function facet(b: MeshBuilder, col: string, a: Point, c: Point, d: Point) {
     nz = x * v - y * u;
   const len = Math.hypot(nx, ny, nz);
   b.tri(col, a, c, d, [nx / len, ny / len, nz / len]);
+}
+// A sloping tongue of windblown sand runs into the lower rock. Use the
+// same irregular outline for the scree, root line and darker contact band.
+function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, live: boolean, far: boolean) {
+  const point = (i: number, t: number): Point => {
+    const a = (i * Math.PI) / 12;
+    const nose = Math.cos(a);
+    const end = Math.sin(a);
+    const r = 0.05 * Math.sin(3 * a + side) + 0.08 * Math.sin(5 * a);
+    const width = nose > 0 ? 1.06 : 0.66;
+    return [
+      x + side * nose * (0.31 + t * (width - 0.31 + r)),
+      h + 0.083 + (1 - t) ** 2 * (0.32 + 0.1 * nose + 0.055 * Math.sin(a * 3)) + 0.009 * (1 - t),
+      z + end * (1.16 + t * (0.94 + r)),
+    ];
+  };
+  const bands = [0, 0.28, 0.52, 0.81, 1];
+  for (let i = 0; i < 24; i++) {
+    for (let j = 1; j < bands.length; j++) {
+      const a = point(i, bands[j - 1]),
+        c = point(i, bands[j]),
+        d = point(i + 1, bands[j]),
+        e = point(i + 1, bands[j - 1]);
+      const col = ['', '#a57655', '#c69665', '#e3b881', '#f3d198'][j];
+      b.tri(col, a, c, d, [0, 1, 0]);
+      b.tri(col, a, d, e, [0, 1, 0]);
+    }
+    if (far) continue;
+    const [u, y, w] = point(i, 0.56 + 0.18 * Math.cos(i * 2));
+    if (i % 3 !== 0) {
+      const size = 0.085 + 0.08 * (1 + Math.sin(i * 13));
+      b.add('sphere', i % 2 ? '#b18b6c' : '#d5ae86', [u, y + 0.019, w], [size * 1.4, size * 0.76, size]);
+      b.add('sphere', '#e9c9a2', [u + 0.135, y + 0.009, w + 0.068], [size * 0.59, size * 0.39, size * 0.61]);
+    }
+    if (i % 4 === 1) continue;
+    for (let j = 0; j < 12; j++) {
+      const a = j * 2.4 + i,
+        dx = Math.cos(a),
+        dz = Math.sin(a);
+      const length = (0.17 + 0.19 * Math.abs(Math.sin(a * 7))) * (live ? 1 : 0.67);
+      const stem: Point = [u + 0.055 * dx, y - 0.025, w + 0.055 * dz];
+      const ridge: Point = [u + 0.12 * dx, y + 0.69 * length, w + 0.12 * dz];
+      const tip: Point = [u + 0.23 * dx, y + length * (j % 2 ? 1 : 0.74), w + 0.23 * dz];
+      for (const sign of [-1, 1]) {
+        const edge: Point = [ridge[0] + 0.028 * dz * sign, ridge[1] - 0.026, ridge[2] - 0.028 * dx * sign];
+        const tone = live ? (sign > 0 ? '#678832' : '#a5b937') : sign > 0 ? '#a57b43' : '#d4ab61';
+        b.tri(tone, stem, edge, ridge, [dx * 0.55, 0.8, dz * 0.55]);
+        b.tri(tone, ridge, edge, tip, [dx * 0.3, 0.94, dz * 0.3]);
+      }
+      if (live && j % 6 === 0) {
+        for (let k = 0; k < 5; k++)
+          b.add(
+            'sphere',
+            i % 2 ? '#fff4d3' : '#ff9880',
+            [tip[0] + 0.039 * Math.sin(k * 1.257), tip[1], tip[2] + 0.039 * Math.cos(k * 1.257)],
+            [0.059, 0.035, 0.059],
+          );
+        b.add('sphere', '#ffbd37', [tip[0], tip[1] + 0.016, tip[2]], 0.045);
+      }
+    }
+  }
 }

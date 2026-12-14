@@ -12,7 +12,15 @@ interface Surface {
 const patches = new Map<string, Surface>();
 const key = (x: number, z: number) => x + ',' + z;
 
-function run(x: number, z: number, east: boolean, length: number, level: number, changes: Record<number, number>) {
+function run(
+  x: number,
+  z: number,
+  east: boolean,
+  length: number,
+  level: number,
+  changes: Record<number, number>,
+  width = 2,
+) {
   for (let k = 0; k <= length;) {
     const stride = changes[k];
     const n = Math.abs(stride || 1);
@@ -22,8 +30,8 @@ function run(x: number, z: number, east: boolean, length: number, level: number,
       ? {
           x: u,
           z: east ? v : v - n + 1,
-          w: east ? n : 2,
-          d: east ? 2 : n,
+          w: east ? n : width,
+          d: east ? width : n,
           dir: east ? 'e' : 'n',
           from: level,
           to: level + Math.sign(stride),
@@ -31,7 +39,7 @@ function run(x: number, z: number, east: boolean, length: number, level: number,
         }
       : undefined;
     for (let i = 0; i < n; i++)
-      for (let j = 0; j < 2; j++)
+      for (let j = 0; j < width; j++)
         patches.set(key(u + (east ? i : j), v + (east ? j : -i)), { level, ramp, lane: true });
     if (ramp) level = ramp.to;
     k += n;
@@ -69,7 +77,9 @@ function buildRelief() {
   run(60, 60, true, 12, 2, {});
   run(65, 0, false, 16, 6, {});
   run(58, -42, true, 16, 10, { 2: -3, 8: -3 });
-  run(1, 36, true, 6, 0, { 3: 2 });
+  run(1, 36, true, 6, 0, { 5: 2 });
+  run(4, 35, false, 7, 0, { 0: 3, 4: 3 });
+  run(7, 43, false, 3, 0, { 0: 3 }, 3);
   // Broad benches meet the route at its landings. Keep authored gates and
   // interaction footprints on flat ground, leaving the grade to the approaches.
   pad(53, -69, 11, 8, SUMMIT);

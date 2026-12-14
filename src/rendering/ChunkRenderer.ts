@@ -1365,8 +1365,23 @@ export class ChunkRenderer {
         const pitch = end - start;
         const len = Math.hypot(1, pitch);
         const normal: V3 = [-fx * pitch / len, 1 / len, -fz * pitch / len];
-        b.tri(col, a, c, e, normal);
-        b.tri(col, a, e, d, normal);
+        const timber = t.z >= 16 && t.z <= 45 && t.x >= 0 && t.x < 16;
+        const courses = timber ? 5 : 3;
+        const finish = timber
+          ? (alive ? ['#8a7058', '#8a7867', '#816b58'] : ['#b37b46', '#cc8b54', '#b37443'])
+          : (alive ? ['#927565', '#967e6d', '#947967'] : ['#cfac87', '#d5b694', '#dabd9c']);
+        b.tri(R.stone[1], a, c, e, normal);
+        b.tri(R.stone[1], a, e, d, normal);
+        for (let row = 0; row < courses; row++) {
+          const from = (row + .028) / courses;
+          const to = (row + .972) / courses;
+          const corner = (k: number, side: number) => point(2 * k - 1, side, start + pitch * k + .009);
+          const p = corner(from, -.983), q = corner(from, .983);
+          const r = corner(to, .983), s = corner(to, -.983);
+          const tone = finish[(row + t.variant) % finish.length];
+          b.tri(tone, p, q, r, normal);
+          b.tri(tone, p, r, s, normal);
+        }
         for (const side of [-1, 1]) {
           const u = point(-1, side, start), v = point(1, side, end);
           const bottom = h + levelY(0) - 0.4;
