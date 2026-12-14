@@ -86,7 +86,10 @@ export default {
       t.expect(bird.visit?.id === 'songbird' && bird.visit.perch === 'head', `a sparrow should come to sit on Bloombot's head (${JSON.stringify(bird)})`);
       if (bird.at) t.expect(Math.hypot(bird.at.dx, bird.at.dz) < 0.4 && bird.at.dy > 0.5, `the sparrow should sit on top of Bloombot's head (${JSON.stringify(bird.at)})`);
       await t.shot('story-main-4-sparrow-on-its-head');
-      await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 20_000 }).catch(() => {});
+      // the sparrow's beat and the rest play out (slowly: the headless page runs at about a frame a second)
+      await t.page.waitForFunction(() => !window.solarbloom.story.playing, null, { timeout: 90_000 }).catch(() => {});
+      const over = await t.run(() => ({ playing: window.solarbloom.story.playing, played: window.solarbloom.story.memory.hasPlayed('the-drawing'), box: !document.querySelector('#scene')?.hidden }));
+      t.expect(!over.playing && over.played, `the scene plays to its end (${JSON.stringify(over)})`);
       const ts = await seeToast(t, /maker's pages are scattered.*journal/);
       t.expect(ts.some((x) => /maker's pages are scattered/.test(x) && /journal/.test(x)), `afterwards, once: the toast about his pages and the journal (${ts.join(' / ')})`);
       await t.shot('story-main-5-pages-toast');
