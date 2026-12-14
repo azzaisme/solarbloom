@@ -1,3 +1,4 @@
+import { SOLID_SINK } from '../core/Solids';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { TileData } from '../core/types';
 import { skerry } from '../core/IslandShore';
@@ -14,7 +15,16 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
   if (z !== 39 || (x !== 4 && x !== 5)) return;
   const side = x === 4 ? -1 : 1;
   const live = t.ground === 'restored';
-  apron(b, 5 + side * 1.51, h, 39.5, side, live, far);
+  // The camera follows the continuous rock surface. A blade, pebble or
+  // flower at its foot should never push the camera through the arch.
+  const solids = SOLID_SINK.current;
+  try {
+    SOLID_SINK.current = undefined;
+    apron(b, 5 + side * 1.51, h, 39.5, side, live, far);
+    shoal(b, 5 + side * 1.51, h, 39.5, side, live, far);
+  } finally {
+    SOLID_SINK.current = solids;
+  }
   if (x === 5) return;
   const rings = sections.map(([ox, oy, ix, iy, cz, d], i) =>
     profile.map(([f, l]) => {
@@ -206,6 +216,100 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
             [0.059, 0.035, 0.059],
           );
         b.add('sphere', '#ffbd37', [tip[0], tip[1] + 0.016, tip[2]], 0.045);
+      }
+    }
+  }
+}
+
+// Eroded sandstone shelves follow the two feet, with a low, open centre.
+// Uneven shoulder and crown rings break the silhouette without horizontal joints.
+function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, live: boolean, far: boolean) {
+  const beds =
+    side < 0
+      ? [
+          [-0.34, 1.04, 0.7, 0.94, 0.79],
+          [0.04, 1.49, 0.58, 0.53, 0.46],
+          [-0.91, 1.33, 0.52, 0.41, 0.31],
+          [-0.17, -1.11, 0.63, 0.9, 0.57],
+          [0.2, -1.59, 0.38, 0.46, 0.29],
+        ]
+      : [
+          [0.16, 1.15, 0.54, 0.83, 0.58],
+          [-0.18, 1.43, 0.45, 0.57, 0.34],
+          [0.33, -0.98, 0.66, 0.93, 0.77],
+          [-0.12, -1.38, 0.54, 0.58, 0.38],
+        ];
+  for (const [sx, sz, rx, rz, rise] of beds) {
+    const phase = sx * 11 + sz;
+    const ring = (i: number, t: number): Point => {
+      const a = (i * Math.PI) / 4 + phase;
+      const k = (1 - 0.35 * t - 0.38 * t * t) * (1 + 0.14 * Math.sin(3 * a));
+      return [
+        x + sx + rx * (Math.cos(a) * k - 0.2 * t * side),
+        h + 0.025 + rise * t * (1 + 0.13 * Math.sin(a + 0.4)),
+        z + sz + rz * (Math.sin(a) * k - 0.29 * t * Math.sign(sz)),
+      ];
+    };
+    const peak: Point = [x + sx - 0.18 * side * rx, h + 0.025 + rise * 1.08, z + sz - 0.28 * rz * Math.sign(sz)];
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      for (const [low, high, col] of [
+        [0, 0.67, '#ab7356'],
+        [0.67, 1, '#d59969'],
+      ] as const) {
+        const a = ring(i, low),
+          c = ring(j, low),
+          d = ring(j, high),
+          e = ring(i, high);
+        facet(b, col, a, e, d);
+        facet(b, col, a, d, c);
+      }
+      facet(b, live && i < 3 ? '#91923e' : '#e0af7e', ring(i, 1), peak, ring(j, 1));
+    }
+  }
+  if (far) return;
+  for (const end of [-1, 1]) {
+    for (let i = 0; i < 27; i++) {
+      const v = i * 2.4 + side + end;
+      const distance = 0.35 + i / 42;
+      const u = x + side * (0.14 + 0.8 * Math.cos(v) * distance);
+      const w = z + end * (1.91 + 0.64 * Math.sin(v) * distance);
+      const r = (1.1 - distance) * (0.09 + 0.17 * Math.abs(Math.sin(v * 7)));
+      b.add('sphere', i % 3 ? '#ae8560' : '#e9c28f', [u, h + 0.091, w], [r * 1.53, r * 0.74, r]);
+    }
+    for (let i = 0; i < 10; i++) {
+      const u = x + side * (0.72 * Math.cos(i * 2.4) + 0.1);
+      const w = z + end * (1.62 + 0.41 * Math.sin(i * 2.4));
+      const height = (0.37 + 0.38 * Math.abs(Math.sin(i * 8 + end))) * (live ? 1 : 0.67);
+      for (let j = 0; j < 13; j++) {
+        const a = j * 2.4 + i;
+        const dx = Math.cos(a),
+          dz = Math.sin(a),
+          length = height * (0.52 + 0.5 * Math.abs(Math.sin(j * 4)));
+        const width = live ? 0.073 : 0.026;
+        const root: Point = [u, h + 0.075, w];
+        const rib: Point = [u + dx * 0.17, h + length * 0.71, w + dz * 0.17];
+        const tip: Point = [u + dx * length * 0.69, h + 0.08 + length * (j % 2 ? 1 : 0.52), w + dz * length * 0.69];
+        for (const f of [-1, 1]) {
+          const edge: Point = [rib[0] + f * width * dz, rib[1] - 0.057, rib[2] - f * width * dx];
+          const tone = live ? (f < 0 ? '#43753b' : '#83ac39') : f < 0 ? '#9e6d39' : '#cb9946';
+          b.tri(tone, root, rib, edge, [dx * 0.6, 0.8, dz * 0.6]);
+          b.tri(tone, edge, rib, tip, [dx * 0.3, 0.95, dz * 0.3]);
+        }
+      }
+      if (live && i % 3 !== 1) {
+        const y = h + 0.12 + height * 0.86;
+        b.add('cylinder', '#5c842e', [u, (y + h) / 2, w], [0.023, y - h, 0.023]);
+        for (let j = 0; j < 6; j++) {
+          const a = (j * Math.PI) / 3;
+          b.add(
+            'sphere',
+            i % 2 ? '#ff775d' : '#fff1ba',
+            [u + 0.068 * Math.cos(a), y + 0.026 * Math.sin(a), w + 0.06 * Math.sin(a)],
+            [0.1, 0.065, 0.1],
+          );
+        }
+        b.add('sphere', '#ffba38', [u, y + 0.035, w], 0.065);
       }
     }
   }
