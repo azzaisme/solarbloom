@@ -53,7 +53,7 @@
     z = Number(params.get('z'));
   const y = sim.grid.surfaceY(GROUND, x + 0.5, z + 0.5);
   const phase = params.get('phase');
-  if (phase === 'dead') sim.state.areas.cistern.fog = 'frontier';
+  if (phase === 'dead' || phase === 'repaired') sim.state.areas.cistern.fog = 'frontier';
   else {
     sim.state.time = phase === 'partial' ? 15 : 45;
     sim.water.tick(sim.state.time);
@@ -86,12 +86,14 @@
   if (params.has("landmarks")) {
     const models = createModels(app);
     if (!models.ready) await new Promise(resolve => { models.onReady = resolve; });
-    const machines = new MachineVisuals(sim, app.root, new Tweens());
+    const tweens = new Tweens();
+    const machines = new MachineVisuals(sim, app.root, tweens);
     machines.landmarkState = () => phase === "restored" ? "awake" : "dormant";
     for (const m of sim.state.machines) {
       if (m.type === "core" && Math.hypot(m.x - x, m.z - z) < 14) machines.streamIn(m);
     }
     machines.sunAt = sunlight.up;
+    tweens.update(1);
     machines.update(0);
   }
   window.buildMs = performance.now() - startBuild;
@@ -99,16 +101,32 @@
     if (view === 'above') cam.setPosition(x, y + 19, z + 0.01);
     else if (view === 'reverse') cam.setPosition(x, y + 2.3, z - 5);
     else if (view === 'water') cam.setPosition(x + 2, y + 1.3, z + 9);
+    else if (x === -50 && params.has("landmarks")) cam.setPosition(x+5, y+5.6,z+14);
     else if (x === 63) cam.setPosition(69, y + 2.8, z + 6);
     else if (params.has("landmarks")) cam.setPosition(x + 2.3, y + 3.65, z + 10);
     else cam.setPosition(x + 1.5, y + 3.2, z + 8.2);
-    cam.lookAt(x, y + (x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
+    cam.lookAt(x, y + (x === -50 && params.has("landmarks") ? 3.35 : x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
     app.root.syncHierarchy();
     const start = performance.now();
     const draws = app.graphicsDevice._drawCallsPerFrame;
     app.render();
     if (params.has('bench')) app.graphicsDevice.gl.finish();
     return [app.graphicsDevice._drawCallsPerFrame - draws, performance.now() - start];
+  };
+  // Follow the western market steps at eye height. The camera samples
+  // the same grade as the walker, easing the landings over half a cell.
+  window.crossMarket = (progress) => {
+    const pz = 7.6 + 9.9 * progress;
+    const height = (at) => {
+      let sum = 0;
+      for (let i = -5; i <= 5; i++) sum += sim.grid.surfaceY(GROUND, 25.38, at + i / 10);
+      return sum / 11;
+    };
+    cam.setPosition(25.38, height(pz) + 1.38, pz);
+    cam.lookAt(25.38 + 2.5 * progress ** 3, height(pz + 2.2) + 0.85, pz + 3);
+    app.root.syncHierarchy();
+    app.render();
+    return document.querySelector('canvas').toDataURL('image/jpeg', 0.93).split(',')[1];
   };
   window.ready = true;
 </script>
