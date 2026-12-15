@@ -5,9 +5,8 @@ import { Buf, hex, mix, scaleC, tube, rng, type C, type TreeGeo, type V } from '
  * #hedge-line (owner, 27 Nov 2026): one metre of a dead laid hedge, the wall round ground Bloombot can't enter yet.
  * Built like an English laid hedge gone wild: thick stems cut near the root and bent over at about 35°, all leaning
  * the same way in two close layers; upright stakes; a twisted binding woven along the top; then years of neglect on
- * top of that: dead whips shooting up out of it and thorny canes arching over its foot. No leaves: nothing round it
- * has been brought back yet. Built along +x from x 0 to 1 (its stems reach on into the next metre, so a row of them
- * reads as one wall), centred on z 0, standing on y 0. About 1.4 tall at the binding, 2.4 with the whips.
+ * top of that, thorny canes arching over its foot and crown. Built along +x from 0 to 1 (its stems reach
+ * into the next metre so a row reads as one wall), centred on z 0. About 1.3 tall at the binding, 1.9 with canes.
  */
 export function laidHedge(variant: number): TreeGeo {
   const k = ((variant % 12) + 12) % 12;
@@ -53,7 +52,7 @@ function build(variant: number): TreeGeo {
         const a = t * turns * Math.PI * 2 + ph;
         return [
           x0 + back * Math.cos(ang) * L * t,
-          y0 + Math.sin(ang) * L * t + Math.sin(Math.PI * t) * sag + Math.cos(a) * tw * 0.6 * t,
+          y0 + Math.sin(ang) * L * t * (1 - 0.32 * t) + 0.24 * Math.sin(Math.PI * t) + Math.sin(Math.PI * t) * sag + Math.cos(a) * tw * 0.6 * t,
           z0 + Math.sin(a) * tw * (0.3 + t) + (R() - 0.5) * 0.025,
         ];
       });
@@ -94,26 +93,22 @@ function build(variant: number): TreeGeo {
     tube(B, P, ramp(9, 0.022, 0.022), 4, P.map(() => c), ramp(9, 0.02, 0.02), false);
   }
 
-  // dead whips: years of unpruned growth spiking up out of the top
-  // (short, crooked and leaning every which way: long straight ones read as a fence of spears)
-  const whips = 4 + Math.floor(R() * 3);
-  for (let i = 0; i < whips; i++) {
-    const x = R();
-    const y0 = 0.95 + R() * 0.3;
-    const L = 0.3 + R() * 0.45;
-    const lean = (R() - 0.5) * 1.1;
-    const lz = (R() - 0.5) * 0.45;
-    const curl = (R() - 0.5) * 0.5;
-    const P = pts(5, (t) => [x + lean * L * t + curl * t * t + (t > 0 ? (R() - 0.5) * 0.08 : 0), y0 + L * t * (1 - 0.25 * t * Math.abs(lean)), (R() - 0.5) * 0.08 + lz * L * t + (t > 0 ? (R() - 0.5) * 0.06 : 0)]);
-    const c = jit(mix(W.whip, W.bark, R() * 0.4));
-    tube(B, P, ramp(5, 0.022, 0.004), 3, P.map(() => c), ramp(5, 0.04, 0.3), false);
-    // a twig or two off it
-    for (let f = 0; f < 2; f++) {
-      if (R() < 0.3) continue;
-      const at = P[2 + f];
-      const side = R() < 0.5 ? -1 : 1;
-      const Q = pts(3, (u) => [at[0] + side * (0.1 + R() * 0.1) * u, at[1] + (0.1 + R() * 0.1) * u, at[2] + (R() - 0.5) * 0.12 * u]);
-      tube(B, Q, [0.009, 0.006, 0.003], 3, Q.map(() => c), [0.15, 0.25, 0.35], false);
+  // Long bows crossing the binding. The points face out along the curve.
+  for (let i = 0; i < 3; i++) {
+    const x = R() * 0.92;
+    const rise = 0.51 + R() * 0.56;
+    const run = (i === 1 ? -1 : 1) * (0.86 + R() * 0.85);
+    const side = i % 2 ? -1 : 1;
+    const P = pts(12, (t) => [
+      x + run * t, 0.79 + rise * Math.sin(Math.PI * t),
+      side * (0.14 + 0.12 * Math.sin(t * 6.28 + x)),
+    ]);
+    const c = jit(mix(W.cane, W.whip, R() * 0.6));
+    tube(B, P, ramp(P.length, 0.035, 0.012), 4, P.map(() => c), P.map(() => 0.03), false);
+    for (let j = 2; j < 10; j += 2) {
+      const [px, py, pz] = P[j];
+      const dx = run * (j - 5.5) * 0.019;
+      tube(B, [P[j], [px + dx, py + 0.06 + R() * 0.07, pz + side * 0.04]], [0.015, 0.001], 3, [c, W.whip], [0.03, 0.05], false);
     }
   }
 

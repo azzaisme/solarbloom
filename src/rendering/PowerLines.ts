@@ -1,3 +1,5 @@
+import { GROUND } from '../core/GameState';
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import * as pc from 'playcanvas';
 import type { PowerNetwork, PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
@@ -10,6 +12,18 @@ import { glowMaterial } from './TileFx';
 const CABLE_Y: Record<string, number> = { windTurbine: 0.5, battery: 0.85, solar: 0.3, charger: 0.6 };
 
 type V3 = [number, number, number];
+/** Lift the cable on the approach to a cliff. Retain the exact machine
+ * sockets at either end and sample both sides of every interior segment. */
+export function clearCable(points: V3[], surface: (x:number,z:number)=>number){
+ const path = points.map(p=>[...p] as V3);
+ for(let i=1;i<points.length-1;i++){
+   const [x,y,z]=points[i];
+   const dx=points[i+1][0]-x,dz=points[i+1][2]-z;
+   path[i][1]=Math.max(y,.22+Math.max(surface(x,z),surface(x-dx,z-dz),surface(x+dx,z+dz)));
+ }
+ return path;
+}
+
 
 /**
  * E23.3.2.3: a Bloom Relay is a power pole: a crossarm under its crystal with an insulator at each end (along world x).
@@ -103,6 +117,24 @@ export class PowerLines {
     const sag = Math.min(1.2, len * sagPerTile);
     const mid: [number, number, number] = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - sag * 2, (A[2] + B[2]) / 2];
     const key = `power|${A.map((v) => v.toFixed(2)).join(',')}|${B.map((v) => v.toFixed(2)).join(',')}|${r}`;
-    part(this.root, tube(key, bezier(A, mid, B, Math.max(6, Math.ceil(len))), r, { sides: 5 }), m, {});
+    const island = this.sim.areas.map.gen === ISLAND_GEN && a.roofId === GROUND && b.roofId === GROUND;
+    const points = bezier(A, mid, B, Math.max(6, Math.ceil(len * (island ? 5 : 1))));
+    if (!island) {
+      part(this.root, tube(key, points, r, { sides: 5 }), m, {});
+      return;
+    }
+    const grid = this.sim.grid, origin = grid.layer(GROUND)!.origin;
+    const surface = (x: number, z: number) => grid.surfaceY(GROUND, x - origin[0], z - origin[2]);
+    const path = clearCable(points, surface);
+    part(this.root, tube(key + '|island', path, r, { sides: 5 }), m, {});
+    // Support the raised section at the lip, on the upper bench.
+    let last = -8;
+    for (let i = 1; i < path.length - 1; i++) {
+      const [x, y, z] = path[i];
+      const floor = surface(x, z);
+      if (i - last < 7 || y <= points[i][1] || y - floor > .45) continue;
+      shape(this.root, 'cylinder', m, { pos: [x, (floor + y) / 2, z], scale: [.064, y - floor, .064] });
+      last = i;
+    }
   }
 }

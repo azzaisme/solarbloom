@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND, isRestorable } from '../src/core/GameState';
+import { MAINLAND } from '../src/data/mainland';
 import { AREA_TYPES } from '../src/data/city';
 import { Sim } from '../src/gameplay/Sim';
 import { openNextGoal } from './helpers';
@@ -180,6 +181,10 @@ describe('Lucky Cat in the endless city (City 13)', () => {
   // ~50 s alone (500 restored areas, 300 claims, Mega Blooms among them); over 200 s while the full suite runs in
   // parallel on a shared machine, so the timeout stays generous
   it('the discovery log groups finds by area type and stays short in a huge city', { timeout: 400000 }, () => {
+    // Only the mainland build supports 500 areas. Restore the build flag after this test.
+    const previous = MAINLAND.open;
+    onTestFinished(() => { MAINLAND.open = previous; });
+    MAINLAND.open = true;
     const sim = grownCity(23, 500);
     // really 500 restored areas besides the park (through the gates and onto the mainland)
     const restored = sim.areas.revealed().filter((id) => id !== PARK && sim.areas.fog(id) === 'cleared' && sim.areas.counts(id).restored > 0);

@@ -1,5 +1,6 @@
 import { GROUND } from '../core/GameState';
-import { regionById, setPieceAt } from '../core/OldCityLayout';
+import { MAINLAND } from '../data/mainland';
+import { ISLAND_GEN, regionById, setPieceAt } from '../core/OldCityLayout';
 import type { GateDef, RegionDef } from '../data/oldcity';
 import { REGIONS, aliveText, gateText } from '../data/oldcity';
 import { PARK } from '../core/Areas';
@@ -139,21 +140,33 @@ export class GateSystem {
 
   /** A region opens: its seal lifts, and so does every backstreet beside it. */
   openRegion(id: string) {
+    this.unseal(id);
+    for (const nb of this.sim.areas.info(id).neighbours) if (nb.startsWith('bs_')) this.unseal(nb);
+    if (id === 'clockPlaza') this.syncCausewayApproach();
+  }
+
+  // The final strip is two backstreets from Clock Plaza. Also repair
+  // island saves where the lock bridge was raised before this connection.
+  syncCausewayApproach() {
+    const map = this.sim.areas.map;
+    if (map.gen !== ISLAND_GEN || !this.isOpen('g-clockPlaza')) return;
+    const { x0, z0 } = MAINLAND.causeway;
+    const id = map.areaOfCell(x0 - 1, z0);
+    if (id.startsWith('bs_')) this.unseal(id);
+  }
+
+  private unseal(aid: string) {
     const s = this.sim;
     const a = s.areas;
-    const unseal = (aid: string) => {
-      const st = s.state.areas[aid];
-      if (st && !st.sealed) return;
-      if (st) {
-        st.sealed = undefined;
-        st.unlockedAt = s.time;
-        st.revealedAt = s.time;
-      } else s.state.areas[aid] = { fog: 'frontier', revealedAt: s.time, unlockedAt: s.time };
-      a.afterUnseal(aid);
-      s.bus.emit('area.unlocked', { areaId: aid });
-    };
-    unseal(id);
-    for (const nb of a.info(id).neighbours) if (nb.startsWith('bs_')) unseal(nb);
+    const st = s.state.areas[aid];
+    if (st && !st.sealed) return;
+    if (st) {
+      st.sealed = undefined;
+      st.unlockedAt = s.time;
+      st.revealedAt = s.time;
+    } else s.state.areas[aid] = { fog: 'frontier', revealedAt: s.time, unlockedAt: s.time };
+    a.afterUnseal(aid);
+    s.bus.emit('area.unlocked', { areaId: aid });
   }
 
   regionById = regionById;

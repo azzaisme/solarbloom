@@ -171,7 +171,7 @@ export class CompostSystem {
    * machinery region (Clock Plaza) runs at that region's strength (1.5×).
    */
   output(m: MachineData): number {
-    return this.fuel(m) > 1e-9 ? DIGESTER.output * machineStrengthAt('bioDigester', m.x, m.z) : 0;
+    return this.fuel(m) > 1e-9 ? DIGESTER.output * machineStrengthAt('bioDigester', m.x, m.z, this.sim.areas.map.gen) : 0;
   }
 
   /** What it gave its grid at the last solve (W): only the shortfall nothing else covered. */

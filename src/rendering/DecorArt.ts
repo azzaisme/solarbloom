@@ -92,9 +92,7 @@ function flowersRing(a: At, r: number, n: number, dy = 0.12, size = 0.12) {
 const ART: Record<string, (a: At) => void> = {
   bench: (a) => {
     if (model(a, 'bench', 0, 0, 0.55)) return;
-    put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
-    put(a, 'box', P.props.benchWood, 0, 0.46, -0.12, [0.78, 0.2, 0.05]);
-    if (!a.far) for (const s of [-1, 1]) put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
+    benchFrame(a);
   },
   lantern: (a) => {
     if (model(a, 'lantern', 0, 0, 0.5)) return;
@@ -235,11 +233,9 @@ const ART: Record<string, (a: At) => void> = {
   },
   // E23.12.2 (#529): cat-only decorations, left by Lucky Cats
   catbench: (a) => {
-    put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
-    put(a, 'box', P.props.benchWood, 0, 0.46, -0.12, [0.78, 0.2, 0.05]);
+    benchFrame(a);
     if (a.far) return;
     for (const s of [-1, 1]) {
-      put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
       put(a, 'cone', P.props.benchWood, s * 0.26, 0.62, -0.12, [0.1, 0.12, 0.04]); // the ears on its back
     }
   },
@@ -449,4 +445,11 @@ export const DECOR_ART = Object.keys(ART);
  */
 export function drawDecor(h: PlotHost, kind: string, x: number, y: number, z: number, rot: number, far: boolean, seed = 0) {
   (ART[kind] ?? ART.pot)({ h, x, y, z, rot: rot & 3, far, seed });
+}
+
+// Preserve both supports in distant views and connect the backrest to the seat.
+function benchFrame(a: At) {
+  put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
+  put(a, 'box', P.props.benchWood, 0, 0.42, -0.12, [0.78, 0.28, 0.05]);
+  for (const s of [-1, 1]) put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
 }

@@ -22,6 +22,8 @@ export interface WaterDisturber {
   z: number;
   r: number;
   strength?: number;
+  /** Falling water stirs persistent foam in addition to travelling rings. */
+  impact?: boolean;
 }
 
 const sources = new Map<string, WaterDisturber[]>();
@@ -34,7 +36,7 @@ export function setWaterDisturbers(source: string, list: readonly WaterDisturber
   }
   sources.set(
     source,
-    list.map((d) => ({ x: d.x, z: d.z, r: Math.max(0, d.r), strength: Math.min(2, Math.max(0, d.strength ?? 1)) })),
+    list.map((d) => ({ x: d.x, z: d.z, impact: d.impact, r: Math.max(0, d.r), strength: Math.min(2, Math.max(0, d.strength ?? 1)) })),
   );
   version++;
 }
@@ -69,7 +71,8 @@ export function nearestWaterDisturbers(x: number, z: number, max: number, out: F
     out[i * 4] = w.x;
     out[i * 4 + 1] = w.z;
     out[i * 4 + 2] = w.r;
-    out[i * 4 + 3] = w.strength ?? 1;
+    // Pack the impact flag into the sign to keep the same uniform budget.
+    out[i * 4 + 3] = (w.impact ? -1 : 1) * (w.strength ?? 1);
   }
   return n;
 }

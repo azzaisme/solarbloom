@@ -1,3 +1,4 @@
+import { onIsland } from '../data/islandCoast';
 import { chunkPiles, chunkRuins, isMainlandCell, mainlandPileById, mainlandShore, onCauseway, type RuinDef } from './Mainland';
 import { ARRIVAL_PAGES, COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
 import { MOVE_LAND, STASHES, VAULTS, type MoveLandDef, type StashDef, type VaultDef } from '../data/moveSpots';
@@ -131,7 +132,8 @@ export function coastSea(x: number, z: number): boolean {
 }
 
 /** E21.26: the shore just inland of a beach coast (sand). */
-export function coastSand(_x: number, z: number): boolean {
+export function coastSand(_x: number, z: number, gen = 5): boolean {
+  if (gen === ISLAND_GEN) return z > 30 && !inSurfBand(_x, z) && !seaCell(_x,z,gen) && seaCell(_x,z+2,gen);
   return COAST.south.kind === 'beach' && z > HI - COAST.south.band - 3 && z <= HI - COAST.south.band;
 }
 
@@ -141,13 +143,17 @@ export function onJetty(x: number, z: number): boolean {
 }
 
 /** E21.26 / E21.4: is this cell sea (open sea, the bay, the coast band), not counting the jetty? */
-export function seaCell(x: number, z: number): boolean {
+export function seaCell(x: number, z: number, gen = 5): boolean {
   if (onJetty(x, z) || moveLandAt(x, z)) return false;
   // E23.8.3.1: the Long Causeway is never sea; the mainland is land past its rocky shore
   if (onCauseway(x, z)) return false;
   if (isMainlandCell(x)) return mainlandShore(x, z);
   const cx = Math.floor(x / 16);
   const cz = Math.floor(z / 16);
+  if (gen === ISLAND_GEN && inOldCity(cx, cz) && !isSeaChunk(cx, cz)) {
+    if (z >= 40 && regionOfCell(x, z)?.type === 'beach' && (inSurfBand(x, z) || onIsland(x, z + 1))) return false;
+    return !onIsland(x, z);
+  }
   return !inOldCity(cx, cz) || isSeaChunk(cx, cz) || coastSea(x, z);
 }
 
@@ -198,8 +204,64 @@ export function keeperById(id: string): KeeperDef | undefined {
   return KEEPERS.find((k) => k.id === id);
 }
 
-/** The region whose cell this is. */
-export function regionOfCell(x: number, z: number): RegionDef | undefined {
+/** Default layout for new gardens. Generation 5 keeps its original chunk boundaries. */
+export const ISLAND_GEN = 6;
+
+// A signed offset per row (x) or column (z) from an existing boundary.
+// Positive extends the west/north district, negative extends the east/south one.
+// Zero leaves the original edge intact, e.g. at a bridge or climb gate.
+interface Border {
+  axis: 'x' | 'z';
+  line: number;
+  start: number;
+  offsets: number[];
+}
+
+const borders: Border[] = [
+  // Glasshouse gorge and the Elder Grove bridge.
+  { axis: 'x', line: -32, start: -14, offsets: [1, 1, 2, 3, 2, 1, 0, -1, -2, -2, -1, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, -1, -2, -3, -2, -1] },
+  // Clock river bends around the lock on its way to the basin.
+  { axis: 'x', line: 48, start: 1, offsets: [1, 2, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4, 2, 1, 2, 1, -2, -3, -4, -4, -3, -2, -1, 0, 1, 2, 1] },
+  // Cistern ravine below Clock Plaza.
+  { axis: 'z', line: 32, start: 51, offsets: [-1, -2, -3, -3, -2, -1, 0, 1, 2, 1, 1, 0, -1, -2, -2, -1, 0, 1, 1] },
+  // Ridge above the mast, east of the climb.
+  { axis: 'z', line: -32, start: 12, offsets: [1, 2, 1, 2, 2, 1, 0, -1, -2, -2, -1, -2, -1, 0, 1, 2, 1] },
+  // Spire foothills above the glasshouses.
+  { axis: 'z', line: -32, start: -61, offsets: [1, 0, 1, 1, 0, -1, -2, -3, -2, -1, 0, 0, 1, 2, 2, 1, 0, -1, -2, -1] },
+];
+
+/** Sparse claims only. At a shared corner the lower stable ID wins, independent of load order. */
+function compileBorders() {
+  const cells = new Map<string, RegionDef>();
+  for (const { axis, line, start, offsets } of borders) {
+    offsets.forEach((offset, i) => {
+      const along = start + i;
+      const at = (p: number): [number, number] => axis === 'x' ? [p, along] : [along, p];
+      if (!offset) return;
+      const [u, v] = at(offset > 0 ? line - 1 : line);
+      const owner = regionOfChunk(Math.floor(u / 16), Math.floor(v / 16));
+      if (!owner) throw new Error(`No district at ${u},${v}`);
+      for (let j = Math.min(0, offset); j < Math.max(0, offset); j++) {
+        const [x, z] = at(line + j);
+        const k = key(x, z);
+        const prior = cells.get(k);
+        if (!prior || owner.id < prior.id) cells.set(k, owner);
+      }
+    });
+  }
+  return cells;
+}
+
+let claims: ReturnType<typeof compileBorders> | undefined;
+
+/** District at a tile. Fixed terrain features still use their original authored coordinates. */
+export function regionOfCell(x: number, z: number, gen = 5): RegionDef | undefined {
+  x = Math.floor(x);
+  z = Math.floor(z);
+  if (gen === ISLAND_GEN) {
+    const claim = (claims ??= compileBorders()).get(key(x, z));
+    if (claim) return claim;
+  }
   return regionOfChunk(Math.floor(x / 16), Math.floor(z / 16));
 }
 
@@ -239,16 +301,27 @@ export function inSurfBand(x: number, z: number): boolean {
   return isSeaChunk(cx, Math.floor((z + surfDepth(x)) / 16)) && regionOfCell(x, z)?.type === 'beach';
 }
 
+// A raised neck through the wading band keeps a return route at high water.
+export function tideShelf(x: number, z: number) {
+  return (z === 45 && (x === 11 || x === 12)) ||
+    (z === 46 && x >= 11 && x <= 13) || (z === 47 && (x === 12 || x === 13));
+}
+
 /** The beach's shallow surf: the wadable rows just before the bay (it reads as shallow sea, not a dried canal bed). */
-export function surfCell(x: number, z: number): boolean {
-  return !seaCell(x, z) && inSurfBand(x, z);
+export function surfCell(x: number, z: number, gen = 5): boolean {
+  return !(gen === ISLAND_GEN && tideShelf(x, z)) && !seaCell(x, z, gen) && inSurfBand(x, z);
 }
 
 /**
  * E23.13: the bay's first rows off a beach are a shallow shelf, ragged like the surf (0…2 rows), so the shallows
  * fade into deep water along a wavy line rather than at the bay's straight edge. Drawing only: still open sea.
  */
-export function shallowSea(x: number, z: number): boolean {
+export function shallowSea(x: number, z: number, gen = 5): boolean {
+  if (gen === ISLAND_GEN) {
+    if (!seaCell(x,z,gen)) return false;
+    const d = 1 + Math.round(shoreWobble(x+z,4.1));
+    return !seaCell(x-d,z,gen) || !seaCell(x+d,z,gen) || !seaCell(x,z-d,gen) || !seaCell(x,z+d,gen);
+  }
   const edge = OLD_CITY.seaMinZ * 16;
   if (z < edge || !seaCell(x, z) || regionOfCell(x, edge - 1)?.type !== 'beach') return false;
   return z < edge + Math.round(2 * shoreWobble(x, 4.1));

@@ -477,7 +477,20 @@ export class KeeperSystem {
     const bot = this.sim.bot;
     const near = !!bot && Math.hypot(bot.x - (d.x + 0.5), bot.z - (d.z + 0.5)) < KEEPER_HELP.comeHomeTiles;
     const goal = tend ?? (near ? { x: d.x, z: d.z } : undefined);
-    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) this.route(id, p, goal);
+    // A build or decay can close a route between steps. Never cut across
+    // the obstruction or finish a job remotely when its approach disappears.
+    if (p.to && !keeperCanStand(this.sim, id, Math.floor(p.to.x), Math.floor(p.to.z))) {
+      p.path = [];
+      p.to = undefined;
+    }
+    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) {
+      this.route(id, p, goal);
+      if (!p.to) {
+        if (tend) this.set(id, { ...st, tending: undefined });
+        p.doing = 'still';
+        return;
+      }
+    }
     if (p.to) {
       const dx = p.to.x - p.x;
       const dz = p.to.z - p.z;
@@ -525,17 +538,17 @@ export class KeeperSystem {
     for (const [dx, dz] of N4) {
       const x = cx + dx;
       const z = cz + dz;
-      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z)) continue;
+      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z, this.sim.areas.map.gen)) continue;
       opts.push({ x: x + 0.5, z: z + 0.5 });
     }
     if (!opts.length) return undefined;
     return opts[Math.floor((Math.sin(this.sim.time * 12.9898 + this.def(id).x * 78.233) * 0.5 + 0.5) * opts.length) % opts.length];
   }
 
-  /** Sets a Keeper walking to a cell along ground it can stand on (straight there if there is no such way). */
+  /** Sets a Keeper walking to a cell along ground it can stand on. */
   private route(id: string, p: KeeperPose, to: { x: number; z: number }) {
     const from = { x: Math.floor(p.x), z: Math.floor(p.z) };
-    const cells = keeperPath(this.sim, id, from, to) ?? [from, to];
+    const cells = keeperPath(this.sim, id, from, to) ?? [];
     p.path = cells.slice(1).map((c) => ({ x: c.x + 0.5, z: c.z + 0.5 }));
     p.to = p.path.shift();
   }
@@ -737,10 +750,7 @@ export function keeperCanStand(sim: Sim, id: string, x: number, z: number): bool
   const d = keeperById(id)!;
   if (x === d.x && z === d.z) return true;
   if (Math.abs(x - d.x) + Math.abs(z - d.z) > KEEPER_HELP.radius) return false;
-  const r = regionById(d.region)!;
-  const cx = Math.floor(x / 16);
-  const cz = Math.floor(z / 16);
-  if (cx < r.chunks.x0 || cx > r.chunks.x1 || cz < r.chunks.z0 || cz > r.chunks.z1) return false;
+  if (!sim.areas.map.contains(d.region, x, z)) return false;
   const t = sim.grid.peek(GROUND, x, z);
   return !!t && !t.blocked && !t.occupantId && t.ground === 'restored' && t.feature !== 'water';
 }
@@ -760,7 +770,7 @@ export function keeperReach(sim: Sim, id: string): { x: number; z: number; steps
         const x = c.x + dx;
         const z = c.z + dz;
         const k = `${x},${z}`;
-        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         seen.add(k);
         const n = { x, z, steps: c.steps + 1 };
         out.push(n);
@@ -782,7 +792,7 @@ export function keeperPath(sim: Sim, id: string, from: { x: number; z: number },
       for (const [dx, dz] of N4) {
         const x = c.x + dx;
         const z = c.z + dz;
-        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         prev.set(key(x, z), key(c.x, c.z));
         next.push({ x, z });
       }

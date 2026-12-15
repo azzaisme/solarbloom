@@ -223,6 +223,11 @@ export class Sim {
       // #783: the workbench's square, then world giants: their trunk cells are solid, as a decoration's tile
       if (c.layer === GROUND) stampBench(this.state, c.tiles);
       if (c.layer === GROUND) stampGiants(this, c.tiles);
+      // Late-loaded chunks bypass touch(). Register saved growth after stamping.
+      if (p) for (const t of c.tiles) if (t) {
+        this.decay?.track(t);
+        if (t.treeAt !== undefined) this.trees?.track(t);
+      }
       this.paths?.stampChunk(c); // laid footpaths and roads are the ground itself
     };
     // The world travels with the state (for saving) but is never part of its JSON.
@@ -299,12 +304,17 @@ export class Sim {
     this.metrics = new Metrics(this);
     this.log = new DebugLog(this);
     this.restoration.adoptGrowing();
-    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t?.tr) this.transitions.adopt(t);
+    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t) {
+      if (t.tr) this.transitions.adopt(t);
+      this.decay.track(t);
+      if (t.treeAt !== undefined) this.trees.track(t);
+    }
     this.mainland.wire(); // E23.8.3.2: after every system (the grid and water network) is built
     // #783: the workbench beside the house (a new game, or an older save's first load), once machines, decorations
     // and pipes are all in place so it only takes a free square
     this.bench = new CraftBench(this);
     this.bench.ensure();
+    this.gates.syncCausewayApproach();
   }
 
   get time() {

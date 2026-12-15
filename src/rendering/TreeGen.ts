@@ -41,7 +41,15 @@ export const SPECIES_NAMES: Record<Species, string> = {
   willow: 'Canal Willow',
 };
 
+/** Consecutive vertices that grow together. Petals unfold relative to the tip of their own stem. */
+export interface Shoot {
+  first: number;
+  root: V;
+  bud?: { first: number; centre: V };
+}
+
 export interface TreeGeo {
+  shoots?: readonly Shoot[];
   /** x, y, z, flex per vertex */
   pos: Float32Array;
   nrm: Float32Array;
@@ -112,6 +120,7 @@ class Buf {
   idx: number[] = [];
   n = 0;
   top = 0;
+  readonly shoots: Shoot[] = [];
   readonly attachments: { first: number; at: V }[] = [];
   readonly leafStarts?: number[];
   constructor(readonly age: TreeStage = 3, tree = false) {
@@ -135,6 +144,7 @@ class Buf {
       idx: new Uint32Array(this.idx),
       height: this.top,
       tris: this.idx.length / 3,
+      shoots: this.shoots.length ? this.shoots : undefined,
       attachments: this.attachments.length ? this.attachments : undefined,
       leafStarts: this.leafStarts && new Uint32Array(this.leafStarts),
     };

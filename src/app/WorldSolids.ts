@@ -1,3 +1,5 @@
+import { underArch } from '../core/IslandShore';
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import { GROUND } from '../core/GameState';
 import { buildingPlots } from '../core/Generation';
 import { CHUNK } from '../core/Hash';
@@ -41,6 +43,10 @@ export function solidTileTop(sim: Sim, cx: number, cz: number, ground: number): 
   }
   if (!t.blocked || !t.prop) return -Infinity;
   const prop = t.prop;
+  if (sim.areas.map.gen === ISLAND_GEN) {
+    if (prop === 'stall' && sim.areas.map.areaOfCell(cx, cz) === 'oldMarket') return ground + 1.4;
+    if (prop === 'bollard' && sim.areas.map.areaOfCell(cx, cz) === 'mastRow') return ground + 2.14;
+  }
   if (prop === 'shed') {
     const level = sim.state.salvage?.house ?? 0;
     return ground + S.house[Math.min(S.house.length - 1, Math.max(0, level))];
@@ -69,9 +75,18 @@ export class WorldSolids {
     private walls: (x: number, z: number) => number,
   ) {}
 
+  /** Conservative underside of the two sculpted sandstone spans. */
+  ceiling(x: number, z: number): number {
+    if (this.sim.areas.map.gen !== ISLAND_GEN || !underArch(Math.floor(x), Math.floor(z))) return Infinity;
+    const offset = Math.abs(x - (x < 8 ? 5 : 12));
+    return this.groundY(x,z) + (offset > .78 ? 1.85 : 2.32);
+  }
+
   top(x: number, z: number): number {
     const w = this.walls(x, z);
     const cx = Math.floor(x), cz = Math.floor(z);
+    if (this.sim.areas.map.gen === ISLAND_GEN && underArch(cx,cz) && (cx === 3 || cx === 6 || cx === 10 || cx === 13))
+      return Math.max(w, this.groundY(x,z) + 3.5);
     const t = this.sim.grid.peek(GROUND, cx, cz);
     // most squares hold nothing solid: skip the ground lookup for them
     if (!t || (t.feature !== 'building' && !(t.blocked && t.prop))) return w;

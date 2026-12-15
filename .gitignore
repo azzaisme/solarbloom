@@ -26,3 +26,4 @@ docs/review/e2e/
 .klad-review/
 # #922: the single review shots (the contact sheets are committed)
 docs/review/922/[0-9]*.jpg
+.opengame/

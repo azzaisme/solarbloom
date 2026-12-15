@@ -1,0 +1,136 @@
+<!doctype html><link rel="icon" href="data:," /><canvas width="1440" height="750"></canvas>
+<script type="module">
+  import * as pc from 'playcanvas';
+  import { finishKeeper } from '/src/rendering/KeeperFinish.ts';
+  const canvas = document.querySelector('canvas');
+  const app = new pc.Application(canvas, { graphicsDeviceOptions: { antialias: true, preserveDrawingBuffer: true } });
+  app.setCanvasResolution(pc.RESOLUTION_FIXED, 1440, 750);
+  app.scene.ambientLight = new pc.Color(0.59, 0.57, 0.56);
+  const params = new URLSearchParams(location.search);
+  const studio = params.has('north') || params.has('south');
+  if (studio) {
+    app.setCanvasResolution(pc.RESOLUTION_FIXED, 2400, 720);
+    app.scene.ambientLight = new pc.Color(0.52, 0.53, 0.58);
+  }
+  const fern = new URLSearchParams(location.search).has('fern');
+  const cam = new pc.Entity();
+  cam.addComponent('camera', {
+    projection: pc.PROJECTION_ORTHOGRAPHIC,
+    orthoHeight: studio ? 0.63 : fern ? 0.63 : 1.31,
+    nearClip: 0.1,
+    farClip: 20,
+    clearColor: new pc.Color(0.95, 0.91, 0.86),
+  });
+  cam.setPosition(0, studio ? 2.48 : 1.6, 8);
+  cam.lookAt(0, 1.14, 0);
+  app.root.addChild(cam);
+  if (studio) {
+    const floor = new pc.Entity();
+    floor.addComponent('render', { type: 'plane', castShadows: false, receiveShadows: true });
+    const mat = new pc.StandardMaterial();
+    mat.diffuse.set(0.48, 0.51, 0.51);
+    mat.gloss = 0.05;
+    mat.update();
+    floor.render.meshInstances[0].material = mat;
+    floor.setPosition(0, 0.64, 0);
+    floor.setLocalScale(30, 1, 30);
+    app.root.addChild(floor);
+  }
+  for (const [x, y, i] of studio
+    ? [
+        [51, -38, 0.92],
+        [30, 145, 1.04],
+        [20, 42, 0.24],
+      ]
+    : [
+        [40, -35, 1.32],
+        [20, 140, 0.68],
+      ]) {
+    const sun = new pc.Entity();
+    sun.addComponent('light', { type: 'directional', intensity: i });
+    if (studio && x === 51) {
+      Object.assign(sun.light, {
+        castShadows: true,
+        shadowDistance: 11,
+        shadowResolution: 2048,
+        shadowType: pc.SHADOW_PCF5_32F,
+        normalOffsetBias: 0.006,
+        shadowBias: 0.13,
+        shadowIntensity: 0.74,
+      });
+      sun.light.color = new pc.Color(1, 0.94, 0.84);
+    }
+    sun.setEulerAngles(x, y, 0);
+    app.root.addChild(sun);
+  }
+  const ids = fern ? ['fern', 'fern', 'fern'] : 'atlas fern gable moss pylon sluice tally tide tock vega'.split(' ');
+  const cast = studio ? (params.has('north') ? ids.slice(0, 5) : ids.slice(5)) : ids;
+  const load = (url) =>
+    new Promise((resolve, reject) =>
+      app.assets.loadFromUrl(url, 'container', (err, a) => (err ? reject(err) : resolve(a.resource))),
+    );
+  if (location.search.includes('helpers')) {
+    const { DroneVisuals } = await import('/src/rendering/DroneVisuals.ts');
+    const { Fauna } = await import('/src/rendering/Fauna.ts');
+    const { initLowPoly } = await import('/src/rendering/Shapes.ts');
+    initLowPoly(app.graphicsDevice);
+    const sim = {
+      bus: { on() {} },
+      state: { seed: 7, drones: [] },
+      machine() {},
+      upgrades: {
+        levelOf() {
+          return 0;
+        },
+      },
+    };
+    const crew = new DroneVisuals(sim, app.root, null, app);
+    const wait = async (fn) => {
+      for (let i = 0; i < 500; i++) {
+        if (fn()) return;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      throw Error('asset timeout');
+    };
+    await wait(() => crew.model);
+    const roles = ['restorer', 'gardener', 'scout', 'courier', 'spark', 'harvester', 'restorer'];
+    for (const role of roles) crew.loadRole(role);
+    await wait(() => [...crew.eyes.values(), ...crew.parts.values()].every(Boolean));
+    for (let i = 0; i < 8; i++) {
+      const body = new pc.Entity();
+      app.root.addChild(body);
+      body.setPosition(((i % 4) - 1.5) * 1.21, i < 4 ? 1.69 : 0.48, 0);
+      body.setLocalEulerAngles(0, 23, 0);
+      body.setLocalScale(1.48, 1.48, 1.48);
+      if (i === 7) {
+        const f = new Fauna(sim, body);
+        f.makeRobot(1).root.setLocalScale(1, 1, 1);
+        body.setPosition(1.82, 0.04, 0);
+        body.setLocalScale(2, 2, 2);
+      } else crew.buildModel({ role: roles[i], old: i === 6 }, body);
+    }
+  } else
+    await Promise.all(
+      cast.map(async (id, i) => {
+        const res = await load('/assets/raw/models/final/keeper-' + id + (params.has('far') ? '.lod1' : '') + '.glb');
+        const wrap = new pc.Entity();
+        app.root.addChild(wrap);
+        if (studio) {
+          wrap.setPosition((i - 2) * 0.816, 0.64, 0);
+          wrap.setLocalEulerAngles(0, params.has('back') ? 156 : [19, -12, -16, -19, -28][i], 0);
+        } else if (fern) {
+          wrap.setPosition((i - 1) * 0.78, 0.64, 0);
+          wrap.setLocalEulerAngles(0, i * 90, 0);
+        } else wrap.setPosition(((i % 5) - 2) * 1, i < 5 ? 1.26 : 0.03, 0);
+        const rig = res.instantiateRenderEntity();
+        wrap.addChild(rig);
+        finishKeeper(rig, app.graphicsDevice);
+        rig.addComponent('anim', { activate: true });
+        for (const { resource: t } of res.animations) rig.anim.assignAnimation(t.name, t, undefined, 1, true);
+        rig.anim.baseLayer.transition(params.get('clip') || 'idle', 0);
+      }),
+    );
+  for (let i = 0; i < 20; i++) app.update(1 / 30);
+  app.render();
+  window.done = true;
+</script>

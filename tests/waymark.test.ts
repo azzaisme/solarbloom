@@ -1,3 +1,4 @@
+import { sealScale } from '../src/rendering/Waymark';
 import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
@@ -251,4 +252,12 @@ describe('the Bloom Pulse: the game says the goal the waymark stands on is done'
     const wired = new Set([...src.matchAll(/waymark\.done\(\[([^\]]+)\]/g)].flatMap((m) => m[1].split(',').map((k) => k.trim().replace(/'/g, ''))));
     for (const k of GOAL_KINDS.filter((x) => x !== 'rest')) expect(wired, k).toContain(k);
   });
+});
+
+it('keeps close seals small and preserves the distant beacon', () => {
+  expect(sealScale(0)).toBeGreaterThan(0);
+  expect(sealScale(2)).toBeLessThan(0.4);
+  expect(sealScale(4)).toBeCloseTo(2 * sealScale(2));
+  expect(sealScale(7)).toBe(1);
+  expect(sealScale(32)).toBe(1);
 });

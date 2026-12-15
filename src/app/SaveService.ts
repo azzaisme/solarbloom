@@ -1,4 +1,5 @@
-import { createInitialState, SAVE_VERSION } from '../core/GameState';
+import { saveLayout } from '../core/SaveLayout';
+import { createInitialState, GROUND, SAVE_VERSION } from '../core/GameState';
 import type { Grid } from '../core/Grid';
 import { packChunk } from '../core/TilePack';
 import type { GameState } from '../core/types';
@@ -52,6 +53,8 @@ export interface SlotHeader {
   version?: number;
   /** E23.1.1: the save is from an earlier version and starts fresh (worked out when the slots are listed) */
   old?: boolean;
+  /** A headerless occupied slot that needs a different map. */
+  layoutBlocked?: boolean;
   savedAt: number;
 }
 /** E23.11: the time of day a garden was left at, as the title's slot card says it. */
@@ -72,8 +75,12 @@ export interface StorageLike {
   removeItem(k: string): void;
 }
 
+type ParsedSlot = GameState | 'scrapped' | 'layoutBlocked' | undefined;
+
 export interface LoadResult {
   state?: GameState;
+  /** Keep the original slot intact and stop before creating an autosaving game. */
+  layoutBlocked?: boolean;
   /** An unreadable or newer save was copied here instead of being overwritten. */
   backedUpAs?: string;
   /** A save from an earlier version was discarded: the game starts fresh (E23.1.1: with a calm note). */
@@ -328,6 +335,10 @@ export class SaveService {
         const svc = new SaveService(this.storage, slot);
         svc.now = this.now;
         const r = await svc.loadResultAsync();
+        // An occupied slot without a header must never offer an unconfirmed new game.
+        if (r.layoutBlocked) {
+          h = { name: `Garden ${slot}`, played: 0, step: '', region: '', savedAt: 0, version: SAVE_VERSION, layoutBlocked: true };
+        }
         if (r.state) {
           svc.writeHeader(r.state);
           h = svc.readHeader(slot);
@@ -367,8 +378,17 @@ export class SaveService {
    * characters JSON never escapes, so a big city's 2 MB of tiles costs a join, not a full re-stringify.
    */
   serialize(state: GameState): string {
+    const layoutKey = saveLayout(state);
+    const world = worldOf(state);
+    if (!layoutKey || (world && (
+      world.seed !== state.seed ||
+      world.groundGeneration !== world.layer(GROUND)?.gen ||
+      world.groundGeneration !== state.layers.find((l) => l.id === GROUND)?.gen
+    ))) {
+      throw new Error('Cannot save a settlement against a different ground layout');
+    }
     const tiles = this.packTiles(state);
-    const base = JSON.stringify({ ...state, savedAt: this.now(), tiles: undefined });
+    const base = JSON.stringify({ ...state, layoutKey, savedAt: this.now(), tiles: undefined });
     const frag = Object.keys(tiles)
       .map((k) => `"${k}":"${tiles[k]}"`)
       .join(',');
@@ -398,11 +418,19 @@ export class SaveService {
 
   /** Parses a plain-JSON save. Returns 'scrapped' for saves from an earlier version, undefined for unreadable/newer ones. */
   parse(json: string): GameState | 'scrapped' | undefined {
+    const result = this.parseSlot(json);
+    return result === 'layoutBlocked' ? undefined : result;
+  }
+
+  private parseSlot(json: string): ParsedSlot {
     try {
       const s = JSON.parse(json) as GameState;
       if (!s || typeof s.version !== 'number') return undefined;
       if (s.version < SAVE_VERSION) return 'scrapped';
-      if (s.version > SAVE_VERSION || !Array.isArray(s.layers)) return undefined;
+      if (s.version > SAVE_VERSION) return undefined;
+      const key = saveLayout(s);
+      if (!key) return 'layoutBlocked';
+      s.layoutKey = key;
       // Fill any fields added after this save was written.
       const base = createInitialState(s.seed);
       // E23.1.4: the energy, water and biomass counters are gone; a save written while they existed drops them
@@ -544,19 +572,19 @@ export class SaveService {
    * The slot's save could not be read: it is kept as a backup, and the save before it (`.prev`) opens instead, if
    * that one reads. `.prev` is copied back into the slot so the next save's `.prev` is a good one too.
    */
-  private handle(raw: string, json: string | undefined, prev: () => { raw: string; json: string | undefined } | undefined): LoadResult {
-    const parsed = json === undefined ? undefined : this.parse(json);
+  private handle(raw: string, parsed: ParsedSlot, previous?: { raw: string; parsed: ParsedSlot }): LoadResult {
+    if (parsed === 'layoutBlocked') return { layoutBlocked: true };
     if (parsed === 'scrapped') {
       this.clear();
       return { scrapped: true };
     }
     if (parsed) return { state: parsed };
+    const older = previous?.parsed;
+    if (older === 'layoutBlocked') return { layoutBlocked: true };
     const backedUpAs = this.backup(raw);
-    const p = prev();
-    const older = p?.json === undefined ? undefined : this.parse(p.json);
-    if (p && older && older !== 'scrapped') {
+    if (previous && older && older !== 'scrapped') {
       try {
-        this.storage?.setItem(this.key, p.raw);
+        this.storage?.setItem(this.key, previous.raw);
       } catch {
         /* it still opens; the next save writes the slot */
       }
@@ -579,10 +607,12 @@ export class SaveService {
     try {
       const raw = this.storage?.getItem(this.key);
       if (!raw) return {};
-      return this.handle(raw, raw.startsWith(Z) ? undefined : raw, () => {
-        const p = this.prevRaw();
-        return p ? { raw: p, json: p.startsWith(Z) ? undefined : p } : undefined;
-      });
+      // A synchronous reader cannot verify a compressed layout. Never restore
+      // an older plain snapshot over a perfectly good compressed settlement.
+      const read = (data: string): ParsedSlot => data.startsWith(Z) ? 'layoutBlocked' : this.parseSlot(data);
+      const first = read(raw);
+      const prev = first ? undefined : this.prevRaw();
+      return this.handle(raw, first, prev ? { raw: prev, parsed: read(prev) } : undefined);
     } catch {
       return {};
     }
@@ -597,20 +627,15 @@ export class SaveService {
       return {};
     }
     if (!raw) return {};
-    const json = await SaveService.tryDecode(raw);
-    const first = json === undefined ? undefined : this.parse(json);
-    // the previous save is only decoded when the newest can't be read
-    let prev: { raw: string; json: string | undefined } | undefined;
-    if (!first) {
-      const p = this.prevRaw();
-      if (p) prev = { raw: p, json: await SaveService.tryDecode(p) };
-    }
-    return this.handle(raw, json, () => prev);
+    const first = await this.readAsync(raw);
+    const prev = first ? undefined : this.prevRaw();
+    return this.handle(raw, first, prev ? { raw: prev, parsed: await this.readAsync(prev) } : undefined);
   }
 
-  private static async tryDecode(raw: string): Promise<string | undefined> {
+  private async readAsync(raw: string): Promise<ParsedSlot> {
+    if (raw.startsWith(Z) && typeof DecompressionStream === 'undefined') return 'layoutBlocked';
     try {
-      return await SaveService.decode(raw);
+      return this.parseSlot(await SaveService.decode(raw));
     } catch {
       return undefined;
     }
