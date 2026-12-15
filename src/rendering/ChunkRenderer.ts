@@ -2250,7 +2250,7 @@ export class ChunkRenderer {
         const solids: SolidCollector | undefined = SOLID_SINK.current;
         try {
           SOLID_SINK.current = undefined;
-          if (!this.plotCells.has(`${t.x},${t.z}`)) districtDetail(b, fb, t, th + 0.08, area, t.bloom);
+          if (!this.plotCells.has(`${t.x},${t.z}`)) districtDetail(b, fb, t, th + 0.08, area, s.water);
           if (area === 'oldMarket' && !this.plotCells.has(`${t.x},${t.z}`)) orchard(b, fb, t, th + 0.08);
           if (area === 'elderGrove') {
             if (!this.plotCells.has(`${t.x},${t.z}`)) {

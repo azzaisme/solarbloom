@@ -1,7 +1,8 @@
 import type { TileData } from '../core/types';
 import type { GeoSink, Sink } from './transitions/TransitionRenderer';
 import type { MeshBuilder } from './ChunkRenderer';
-import { grassGeo } from './Flora';
+import type { WaterSystem } from "../gameplay/WaterSystem";
+import { grassGeo, leafyShrubGeo } from './Flora';
 
 // Only replace existing solid obstacles. All terrain details below live in
 // the non-solid chunk batch, outside building plots and the walking lanes.
@@ -26,7 +27,7 @@ export function repeater(b: Sink, t: TileData, y: number, live: boolean) {
   if(live) b.add('sphere','#83ffff',[x,y+height+0.39,z],0.14,0.88);
 }
 
-export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: number, area: string, bloom: number) {
+export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: number, area: string, water: WaterSystem) {
   if(t.blocked || t.ramp || t.occupantId || t.prop || t.laid || t.feature==='water') return;
   const {x,z,variant:v}=t;
   const u=x+0.5,w=z+0.5,alive=t.ground==='restored';
@@ -38,7 +39,24 @@ export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: numb
       for(let i=0;i<4;i++) b.add('box',alive?'#ffc34a':'#ac7953',[x+0.125+i*0.25,y+0.092,edge],[0.12,0.021,0.16]);
       b.add('box',alive?'#85fcff':'#413b38',[u,y+0.099,edge],[0.83,0.025,0.031],alive?0.7:0);
       for(let i=0;i<3;i++)
-        fb.add(grassGeo(alive?bloom:0,v+i,2),x+0.19+i*0.31,y,w-side*0.05,v,1.65);
+        fb.add(grassGeo(alive?water.bloomShown(t):0,v+i,2),x+0.19+i*0.31,y,w-side*0.05,v,1.65);
+    }
+  }
+  // Leave the complete switchback and both landing strips clear.
+  if (area === 'terraces' && x >= 3 && x <= 22 && x !== 10 && x !== 11 &&
+      [-55,-53,-50,-46,-44,-41].includes(z)) {
+    const wet = alive && water.isWatered(t);
+    b.add('box', wet?'#563726':'#956047',[u,y+0.047,w],[0.985,0.075,0.54]);
+    for(const side of [-1,1]) b.add('box',alive?'#a56734':'#806b5b',[u,y+0.09,w+side*0.29],
+      [alive?0.996:0.72,0.115,0.068]);
+    b.add('box',wet?'#5bbec2':'#704b39',[u,y+0.047,w+0.39],[alive?1:0.75,0.042,0.114]);
+    for(let i=0;i<3;i++){
+      const px=x+0.17+i/3;
+      if(!alive) fb.add(grassGeo(0,v+i,1),px,y+0.08,w,v,0.58);
+      else {
+        fb.add(leafyShrubGeo(v+i,1,wet),px,y+0.07,w,i,wet?0.62:0.39);
+        if(wet) b.add('sphere', i===0?'#ffac2a':'#ef5332',[px,y+0.24,w+0.09],0.113);
+      }
     }
   }
 }
