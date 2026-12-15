@@ -29,8 +29,11 @@ async function ringTwo(t) {
 /** The fog over the bowl, the water on its floor and the ivy up the park's lamp posts, as the game holds them. */
 const fog = (t) =>
   t.run(() => {
-    const w = window.solarbloom.storyWorld;
-    return { thick: w.fog.thickness, glow: w.glow.page ?? null, water: w.water.level, ivy: w.ivy.level };
+    const g = window.solarbloom;
+    const w = g.storyWorld;
+    // on the island (generation 6) the basin's water is the Cistern's own pond, which main's watershed fills
+    const island = g.sim.areas.map.gen === 6;
+    return { thick: w.fog.thickness, glow: w.glow.page ?? null, water: w.water.level, sheet: w.water.shown, island, pond: island ? g.sim.water.levelOf('66,40') : null, ivy: w.ivy.level };
   });
 
 /** Ring 1's four Keepers settled, six landmarks awake (step 4 needs them), the next step's delivery in the backpack. */
@@ -183,7 +186,13 @@ export default {
       const cam = await t.run(() => ({ pitch: window.solarbloom.camera.pitchGoal, zoom: window.solarbloom.camera.zoomTarget, min: window.solarbloom.camera.minZoom }));
       t.log(`the fog as it clears: ${JSON.stringify(mid)}; camera ${JSON.stringify(cam)}`);
       t.expect(mid.thick < 1, `the fog thins as the beat plays (${mid.thick.toFixed(2)})`);
-      t.expect(mid.water > 0, `and water rises over the bowl's floor (${mid.water.toFixed(2)})`);
+      if (mid.island) {
+        // no sheet of ours: the springs fill the Cistern's own pond (main's watershed), and nothing doubles it
+        t.expect(!mid.sheet && mid.water === 0, `on the island the story adds no water of its own (${JSON.stringify(mid)})`);
+        const flow = await t.run(() => ({ flow: !!window.solarbloom.sim.water.flow, front: window.solarbloom.sim.water.flow?.eastFront ?? -1 }));
+        t.log(`main's watershed as the beat plays: ${JSON.stringify(flow)}`);
+        t.expect(flow.flow, `and the Cistern's springs run into its pond (${JSON.stringify(flow)})`);
+      } else t.expect(mid.water > 0, `and water rises over the bowl's floor (${mid.water.toFixed(2)})`);
       t.expect(cam.pitch > 30 && cam.zoom <= cam.min + 0.01, `the whole basin from above (${JSON.stringify(cam)})`);
       await t.shot('story-ring2-5-the-fog-thins');
       const said = await readThrough(t, { shots: { 1: 'story-ring2-6-sluice-watched-it-come' } });
@@ -192,19 +201,23 @@ export default {
       t.expect(said[1] === "sluice: Where's it going now? Out to sea, do you think? ...Fog doesn't like green ground. I've noticed that.", `and the second (${said[1]})`);
       const after = await fog(t);
       t.expect(after.thick === 0, `the fog is gone from the basin once it's over (${after.thick})`);
-      t.expect(after.water === 1, `and shallow water stands over its floor, full (${after.water})`);
+      if (after.island) t.expect(after.water === 0 && after.pond > 0, `the Cistern's pond has water in it, and no sheet of ours (${JSON.stringify(after)})`);
+      else t.expect(after.water === 1, `and shallow water stands over its floor, full (${after.water})`);
       // ankle deep: Bloombot walks out across the floor through it
       const wade = await t.run(() => {
         const g = window.solarbloom;
         return { floor: g.bot.walker.walkable('g', 44, 50), tile: g.sim.grid.get('g', 44, 50).level };
       });
-      t.expect(wade.floor && wade.tile === 0, `the floor under the water is still walkable ground (${JSON.stringify(wade)})`);
-      await t.run(() => {
+      if (!after.island) t.expect(wade.floor && wade.tile === 0, `the floor under the water is still walkable ground (${JSON.stringify(wade)})`);
+      else t.expect(wade.floor, `the basin's floor stays walkable ground (${JSON.stringify(wade)})`);
+      await t.run((island) => {
         const g = window.solarbloom;
-        g.bot.teleport('g', 44.5, 50.5);
-        g.camera.target.set(46, 0, 49);
+        // the island: by the Cistern's pond, filling; the older map: out on the flooded floor
+        const [bx, bz, cx, cz] = island ? [60.5, 50.5, 65, 46] : [44.5, 50.5, 46, 49];
+        g.bot.teleport('g', bx, bz);
+        g.camera.target.set(cx, g.bot.world()[1], cz);
         g.camera.pitchGoal = 38;
-      });
+      }, after.island);
       await t.settle(1500);
       await t.shot('story-ring2-12-wading-in-the-basin');
       await t.settle(800);
