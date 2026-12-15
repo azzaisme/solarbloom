@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import type { Sim } from '../gameplay/Sim';
 import { lin } from './ChunkRenderer';
 import { PALETTE } from './Palette';
@@ -22,6 +23,9 @@ export const BASIN_WATER = {
  */
 export function basinFloorCells(sim: Sim, box: { x: number; z: number; w: number; d: number }): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [];
+  // the island (generation 6) has no sunken floor: its basin's water is the Cistern's own pond, which the watershed
+  // fills when the Cistern wakes (its springs and the rush), so no sheet of ours goes over it
+  if (sim.areas?.map.gen === ISLAND_GEN) return out;
   for (let z = box.z; z < box.z + box.d; z++)
     for (let x = box.x; x < box.x + box.w; x++) {
       const t = sim.grid.get(GROUND, x, z);
@@ -85,15 +89,21 @@ export class BasinWater {
     this.apply();
   }
 
-  /** Straight to dry (false) or full (true). */
+  /** is there a sheet at all (not on the island, where the Cistern's own pond is the basin's water) */
+  get shown(): boolean {
+    return !!this.mesh;
+  }
+
+  /** Straight to dry (false) or full (true). Without a sheet it stays dry. */
   set(full: boolean) {
-    this.level = this.from = this.to = full ? 1 : 0;
+    this.level = this.from = this.to = full && this.mesh ? 1 : 0;
     this.t = 1;
     this.apply();
   }
 
   /** Rises to full over `seconds` (the basin filling), from where it is. */
   rise(seconds = BASIN_WATER.riseSeconds) {
+    if (!this.mesh) return;
     this.from = this.level;
     this.to = 1;
     this.t = 0;

@@ -11,6 +11,11 @@ import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, M
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { newGarden } from '../src/app/NewGarden';
+import { ISLAND_GEN } from '../src/core/OldCityLayout';
+import { rampAt } from '../src/core/Height';
+import { EAST } from '../src/core/IslandRiver';
+import { PARK_LAMP_CELLS } from '../src/gameplay/ParkLamps';
 import { SaveService } from '../src/app/SaveService';
 import { POWER } from '../src/data/power';
 import type { MachineData } from '../src/core/types';
@@ -632,5 +637,43 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
     // the lamp post model stands 2.6 tall at the chunk's scale of 0.44: 1.14 m to the top of its lamp
     expect(STORY_MOVES.climbPost.arc).toBeGreaterThan(0.4);
     expect(STORY_MOVES.climbPost.arc).toBeLessThan(0.8);
+  });
+});
+
+describe('#982 on the island (generation 6, new gardens since the island release)', () => {
+  const island = () => new Sim(newGarden(7));
+
+  it('the four old lamp posts stand on the plaza, level with it, each with open ground round it, none on a ramp', () => {
+    const sim = island();
+    expect(sim.parkLamps.standing()).toEqual(PARK_LAMP_CELLS.map(({ x, z }) => ({ x, z })));
+    const plaza = sim.grid.get(GROUND, MAIN_SPOTS.fountain.x, MAIN_SPOTS.fountain.z)!.level;
+    for (const { x, z } of PARK_LAMP_CELLS) {
+      const t = sim.grid.get(GROUND, x, z)!;
+      expect(t.prop, `${x},${z}`).toBe('lamp');
+      expect(t.blocked, `${x},${z}`).toBe(true);
+      expect(t.level, `${x},${z} on the plaza's level`).toBe(plaza);
+      expect(rampAt(x, z, ISLAND_GEN), `${x},${z} not on a ramp`).toBeUndefined();
+      // somewhere to stand beside it, on the same level (the climb starts there)
+      const open = [[0, 1], [1, 0], [0, -1], [-1, 0]].filter(([dx, dz]) => {
+        const n = sim.grid.get(GROUND, x + dx, z + dz)!;
+        return !n.blocked && n.feature !== 'water' && n.level === plaza;
+      });
+      expect(open.length, `${x},${z} has open ground beside it`).toBeGreaterThan(1);
+    }
+    // the climb's post: Bloombot climbs from the square south of it
+    const side = sim.grid.get(GROUND, MAIN_SPOTS.lampPost.x, MAIN_SPOTS.lampPost.z + 1)!;
+    expect(!side.blocked && side.level === plaza).toBe(true);
+  });
+
+  it("puts no shallow sheet of its own over Cistern Basin: the basin's water is the Cistern's pond, which main's watershed fills", () => {
+    const sim = island();
+    expect(basinFloorCells(sim, BASIN)).toEqual([]);
+    // the pond the springs fill lies in the scene's look over the basin
+    const [px, pz] = EAST.pond.split(',').map(Number);
+    expect(px >= BASIN.x && px < BASIN.x + BASIN.w && pz >= BASIN.z && pz < BASIN.z + BASIN.d).toBe(true);
+    // and the Old Cistern scene 37 looks at is beside it
+    expect(Math.hypot(MAIN_SPOTS.cistern.x - px, MAIN_SPOTS.cistern.z - pz)).toBeLessThan(14);
+    // the older city map keeps its sheet over the sunken floor
+    expect(basinFloorCells(new Sim(createInitialState(7)), BASIN).length).toBeGreaterThan(100);
   });
 });
