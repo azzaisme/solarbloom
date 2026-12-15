@@ -91,6 +91,7 @@
     for (const m of sim.state.machines) {
       if (m.type === "core" && Math.hypot(m.x - x, m.z - z) < 14) machines.streamIn(m);
     }
+    machines.sunAt = sunlight.up;
     machines.update(0);
   }
   window.buildMs = performance.now() - startBuild;

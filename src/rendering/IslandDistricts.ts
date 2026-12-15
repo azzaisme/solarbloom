@@ -101,4 +101,19 @@ export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: numb
       }
     }
   }
+  if(area==='spireHeights' && (x===-54 || x===-46) && z>=-72 && z<=-59 && t.feature==='paving'){
+    const copper=alive?'#c58242':'#814530';
+    b.add('box',copper,[u,y+0.069,w],[0.58,0.101,0.985]);
+    for(const side of [-1,1])
+      b.add('box',alive?'#396066':'#594236',[u+side*0.26,y+0.12,w],[0.06,0.18,0.995]);
+    if(alive){
+      fb.add(leafyShrubGeo(v,1,true),u,y+0.14,w,v,0.79);
+      if(z%3===0) {
+        b.add('cylinder',copper,[u,y+0.43,w],[0.08,0.66,0.08]);
+        b.add('cylinder','#ffe17c',[u,y+0.78,w],[0.16,0.27,0.16],0.8);
+        b.add('sphere',copper,[u,y+0.928,w],[0.209,0.092,0.209]);
+      }
+    } else for(let i=0;i<5;i++)
+      b.add('box','#453536',[u,y+0.125,z+0.1+i*0.193],[0.36,0.026,0.06]);
+  }
 }

@@ -81,6 +81,7 @@ interface MachineView {
   blooms?: pc.Entity;
   /** Look 3.19: the hand-built model standing in for the procedural body (when loaded) */
   model?: pc.Entity;
+  collectors?: pc.Entity[];
   dial?: { hand: pc.GraphNode; minute: boolean; nx: number; nz: number }[];
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
@@ -378,6 +379,15 @@ function meshShape(parent: pc.Entity, mesh: pc.Mesh, material: pc.Material, o: S
 
 /** Procedural low-poly machine models. Visual upgrades (bigger arrays, antennas, flowers) follow upgrade levels. */
 export class MachineVisuals {
+  sunAt?: pc.Vec3;
+  private readonly tracking = new pc.Quat();
+
+  private faceSun(head: pc.Entity) {
+    // Local +Y is the collector normal. Stow flat during the night.
+    const sun = this.sunAt;
+    if (sun) head.setRotation(this.tracking.setFromDirections(pc.Vec3.UP, sun.y > 0 ? sun : pc.Vec3.UP));
+  }
+
   private views = new Map<string, MachineView>();
   private time = 0;
   reducedMotion = false;
@@ -1356,6 +1366,16 @@ export class MachineVisuals {
     const name = oldCityModel(pick[0]) ?? pick[0];
     const e = name === 'clock-tower' ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
     if (!e) return;
+    if (name === 'solar-spire' || name === 'signal-mast') {
+      v.collectors = [];
+      for (const side of [-1,1]) {
+        const bracket = group(v.extras, 'outrigger', [side * 0.86, 0, 0.84]);
+        part(bracket, rcyl(0.048, 0, 0.69, 0.01, 0.01, 10), gold(), {});
+        const pivot = group(bracket, 'collector', [0, 0.7, 0]);
+        solarPanel(pivot, 0.64, 0.43, 3, 2);
+        v.collectors.push(pivot);
+      }
+    }
     if (name === 'clock-tower') {
       v.dial = [];
       for (const [side, nx, nz] of [['front',0,1],['right',1,0],['back',0,-1],['left',-1,0]] as const) {
@@ -2375,7 +2395,7 @@ export class MachineVisuals {
       if (v.super) {
         const sv = v.super;
         if (!rm) {
-          if (sv.head && v.m.type === 'solar') sv.head.setLocalEulerAngles(35 + Math.sin(t * 0.25 + v.m.x) * 6, 45 + Math.sin(t * 0.18 + v.m.z) * 18, 0);
+          if (sv.head && v.m.type === 'solar') this.faceSun(sv.head);
           if (sv.head && v.m.type === 'droneHub') sv.head.setLocalEulerAngles(-35, t * 25, 0);
           sv.spin.forEach((e, i) => e.setLocalEulerAngles(0, t * (30 + i * 15) * (i % 2 ? -1 : 1), 0));
           sv.bob.forEach((e, i) => {
@@ -2394,7 +2414,7 @@ export class MachineVisuals {
           const boosted = v.m.boostUntil > now || inSurge(this.sim, v.m);
           const m = boosted ? panelBoost() : panelMat();
           for (const p of v.panel!) if (p.render && p.render.material !== m) p.render.material = m;
-          if (!rm && v.spin[0]) v.spin[0].setLocalEulerAngles(28 + Math.sin(t * 0.25 + v.m.x) * 5, 45 + Math.sin(t * 0.18 + v.m.z) * 14, 0);
+          if (!rm && v.spin[0]) this.faceSun(v.spin[0]);
           const s = (v.running ? 0.05 : 0.04) + (boosted ? 0.025 * (1 + Math.sin(t * 10)) : v.running ? 0.01 * Math.sin(t * 2) : 0);
           v.light!.setLocalScale(s, s, s);
           break;
@@ -2560,6 +2580,10 @@ export class MachineVisuals {
           }
           const awake = v.root.tags.has('awake');
           const ready = v.root.tags.has('ready');
+          if (v.collectors) for (const panel of v.collectors) {
+            panel.enabled = awake;
+            if (awake) this.faceSun(panel);
+          }
           if (awake && v.dial) {
             // The GLB's hands are modelled at 10:10. Rotate relative to
             // those resting angles about each face's outward normal.

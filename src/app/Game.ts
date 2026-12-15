@@ -577,6 +577,7 @@ export class Game {
     this.grid.streaming = this.city; // City 07 (#8): the city's chunks stream with the view
     this.grid.build();
     this.machines = new MachineVisuals(this.sim, this.scene.world, this.tweens, this.app.batcher ?? undefined);
+    this.machines.sunAt = this.dayNight.sunAt;
     // City 07 (#8): in the city, machine models stream with the view; a landmark streaming in takes its area's state.
     this.machines.streaming = this.city;
     this.machines.landmarkState = (m) => {
