@@ -2,6 +2,7 @@ import type * as pc from 'playcanvas';
 import type { TileData, TileTransition } from '../../core/types';
 import { TUNING } from '../../data/tuning';
 import type { Sim } from '../../gameplay/Sim';
+import { courtyard } from '../Courtyards';
 import type { TreeGeo } from '../TreeGen';
 import { FEATURE, fromTile, KIND, surfaceState } from './EndStates';
 import { transitionMaterial } from './TransitionMaterial';
@@ -74,7 +75,7 @@ const WINDOWS: Record<TileTransition['k'] | 'wake' | 'edge' | 'wash', { in: Win;
   moss: { in: [0.3, 1], out: [0.1, 0.6] },
   restore: { in: [0.7, 1], out: [0, 0.12] },
   // VFX 1: a restore washed in by a pulse's wave: what was there goes as the wave passes, the new plants grow in after
-  wash: { in: [0.3, 0.9], out: [0, 0.2] },
+  wash: { in: [0.3, 0.73], out: [0, 0.2] },
   bloom: { in: [0, 0.75], out: [0.55, 0.95] },
   unblock: { in: [0.45, 1], out: [0, 0.6] },
   wake: { in: [0.3, 1], out: [0, 0.5] },
@@ -330,12 +331,21 @@ export class TransitionRenderer {
     } else if (decoLive && tr) {
       const w = tr.w ? WINDOWS.wash : WINDOWS[tr.k];
       host.setFoliage(gAdapter);
-      this.pen(tb, tr.t0, tr.d * this.durScale, 1, w.in, [2, 3], top);
+      this.pen(tb, tr.t0, tr.w ? tr.d : tr.d * this.durScale, 1, w.in, [2, 3], top);
+      if (tr.w && !this.reducedMotion) {
+        const [ox, oz, radius, seconds] = tr.w;
+        tb.pulseFront = { x: t.x + 0.5 + ox, z: t.z + 0.5 + oz, radius, seconds };
+      }
       // #919: the incoming look's turf top and fringe go into the living surface (below), not lost
       host.quadCap = capture;
       host.role = 'to';
-      if (far) host.far(tb, t, h);
-      else host.tile(tb, t, h);
+      // Grow the destination lawn or planted courtyard from the start of the pulse.
+      // Otherwise temporary tufts disappear when the simulation grow timer ends.
+      const incoming = tb.pulseFront && t.ground === 'growing' && ((t.feature ?? 'lawn') === 'lawn' || courtyard(t))
+        ? { ...t, ground: 'restored' as const, bloom: Math.max(1, t.bloom) } : t;
+      if (far) host.far(tb, incoming, h);
+      else host.tile(tb, incoming, h);
+      tb.pulseFront = undefined;
       host.quadCap = undefined;
       host.role = undefined;
     } else {

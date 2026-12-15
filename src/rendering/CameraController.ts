@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { SLAB_TOP } from '../core/Picking';
 import { color, PALETTE } from './Materials';
 import { ease, type Tweens } from './Tween';
 import { boomSolid, solidBoom, solidClip } from './CameraSolids';
@@ -276,6 +277,8 @@ export class CameraController {
   }
   /** E21.22: the ground's height under a point (world y), so the camera never ends below it */
   ground?: (x: number, z: number) => number;
+  /** On the island, a steep ramp can hide the selected ground even with a clear boom. */
+  clearFooting = false;
   /** Giant trees: trunks the boom pulls in short of, canopies it stays under */
   blockers?: CameraBlockers;
   /**
@@ -506,7 +509,11 @@ export class CameraController {
     this.follow = 12;
     this.tracking = false;
     this.anchor = undefined;
+    // Photo mode follows the island terraces without snapping vertically at each tread.
+    const terrain = this.held && this.explore && this.clearFooting && this.ground;
+    const yBefore = this.target.y;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
     const from = { x: this.goal.x, z: this.goal.z };
     const a = x !== undefined && y !== undefined ? this.groundAt(x - dxPx, y - dyPx) : undefined;
@@ -524,7 +531,9 @@ export class CameraController {
       this.goal.z += -right.z * dxPx * wpp + (fwd.z * dyPx * wpp) / Math.sin(pr);
     }
     this.clamp(from);
+    if (terrain) this.goal.y = terrain(this.goal.x, this.goal.z) - SLAB_TOP;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
   }
 
@@ -803,6 +812,17 @@ export class CameraController {
       // over it instead, as little as it takes (eased in `update`), and comes back down once Bloombot steps away
       if (B.solid && this.tracking) this.liftGoal = solidLift(this.pitch, EXPLORE.pitchMax, (deg) => {
         const q = at(deg);
+        // Check the sightline to the feet separately from the higher camera pivot.
+        // Use the unmodified target so shoulder offset and look-ahead don't move the test.
+        if (this.clearFooting && this.ground) {
+          const foot = this.target.y + SLAB_TOP;
+          const dx = q.x - this.target.x, dz = q.z - this.target.z;
+          const steps = Math.ceil(Math.hypot(dx, dz) / 0.08);
+          for (let i = 1; i < steps; i++) {
+            const f = i / steps;
+            if (this.ground(this.target.x + dx * f, this.target.z + dz * f) > foot + (q.y - foot) * f) return 0;
+          }
+        }
         return solidBoom(boomSolid(t, q, B.solid!), Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z), EXPLORE.solidGap, 0);
       });
       else this.liftGoal = 0;
@@ -821,6 +841,14 @@ export class CameraController {
       // lowered, not pulled in: the view keeps its distance and looks along under the leaves
       const top = ceilingFor(t, { x, z }, B.ceiling);
       if (y > top) y = Math.max(top, this.ground ? this.ground(x, z) + EXPLORE.clearance : top);
+      // A pier or a market stall can compress the boom against the player.
+      // Tilt toward the feet only as far as needed to keep the tile in shot.
+      if (this.clearFooting && k < 1) {
+        const run = Math.hypot(x - t.x, z - t.z);
+        const footAngle = Math.atan2(y - this.target.y - SLAB_TOP, run);
+        const lowerLimit = footAngle - .35 * c.fov * Math.PI / 180;
+        if (lowerLimit > 0) t.y = Math.min(t.y, y - run * Math.tan(lowerLimit));
+      }
     } else {
       this.boomFree = this.boomShown = 1;
       this.lift = this.liftGoal = 0;

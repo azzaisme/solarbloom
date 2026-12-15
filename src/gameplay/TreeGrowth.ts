@@ -39,7 +39,7 @@ export function stampGiants(sim: Pick<Sim, 'state' | 'grid'>, tiles: (TileData |
  * Trees grow over game days (owner, 26 Nov 2026). `sim.trees`:
  *  - planting: when a tile with a tree is restored, it remembers when (`treeAt`, game seconds); the tree shows a
  *    sapling and grows a stage at a time as it ages (TreePlacement TREE_GROWTH), as far as the tile's bloom allows;
- *  - every so often it looks over the loaded ground for trees that grew a stage since its last look, touches their
+ *  - every so often it checks planted trees that grew a stage since its last look, touches their
  *    tile (so counts and wildlife recount) and says so (`tree.grew`, the renderer grows it in on screen); a tree
  *    fully grown forgets its planting time (it shows its bloom from then on, as trees from older saves do);
  *  - world giants: their trunk cells are stamped occupied when their chunk loads (solid for every walker), and
@@ -52,7 +52,16 @@ export class TreeGrowth {
   /** seconds (sim) between looks: stages are days apart, so a look every half minute is plenty */
   static readonly LOOK = 30;
 
-  constructor(private sim: Sim) {}
+  private growing = new Set<TileData>();
+
+  constructor(private sim: Sim) {
+    sim.grid.touchListeners.push((t) => this.track(t));
+  }
+
+  track(t: TileData) {
+    if (t.treeAt === undefined) this.growing.delete(t);
+    else this.growing.add(t);
+  }
 
   private get now(): number {
     return gameSecondsOf(this.sim.state);
@@ -79,6 +88,7 @@ export class TreeGrowth {
 
   /** A tile's ground died: its tree is gone, and a new one grows from scratch when it is restored again. */
   lost(t: TileData) {
+    this.growing.delete(t);
     t.treeAt = undefined;
   }
 
@@ -101,23 +111,21 @@ export class TreeGrowth {
     this.last = now;
     if (then === now) return;
     const grown = grownAge(false), giantGrown = grownAge(true);
-    for (const l of s.grid.playableLayers())
-      for (const c of s.grid.loadedChunks(l.id))
-        for (const t of c.tiles) {
-          if (!t || t.treeAt === undefined) continue;
-          if (t.ground !== 'restored') {
-            t.treeAt = undefined;
-            continue;
-          }
-          const giant = isGiantOccupant(t.occupantId);
-          const bloom = giant ? t.bloom : s.water.bloomShown(t);
-          const from = treeStage(t, bloom, then, giant);
-          const to = treeStage(t, bloom, now, giant);
-          if (now - t.treeAt >= (giant ? giantGrown : grown)) t.treeAt = undefined;
-          if (from !== to) {
-            s.grid.touch(t);
-            s.bus.emit('tree.grew', { tile: t, from: from ?? 0, to: to ?? 0 });
-          } else if (t.treeAt === undefined) s.grid.touch(t);
-        }
+    for (const t of this.growing) {
+      if (t.treeAt === undefined || t.ground !== 'restored') {
+        this.lost(t);
+        continue;
+      }
+      if (!s.grid.isPlayable(t.roofId)) continue;
+      const giant = isGiantOccupant(t.occupantId);
+      const bloom = giant ? t.bloom : s.water.bloomShown(t);
+      const from = treeStage(t, bloom, then, giant);
+      const to = treeStage(t, bloom, now, giant);
+      if (now - t.treeAt >= (giant ? giantGrown : grown)) t.treeAt = undefined;
+      if (from !== to) {
+        s.grid.touch(t);
+        s.bus.emit('tree.grew', { tile: t, from: from ?? 0, to: to ?? 0 });
+      } else if (t.treeAt === undefined) s.grid.touch(t);
+    }
   }
 }

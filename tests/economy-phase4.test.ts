@@ -34,6 +34,8 @@ describe('Phase 4 E01: the old drone', () => {
     sim.advance(0.2);
     const old = sim.state.drones.filter((d) => d.old);
     expect(old).toHaveLength(1);
+    expect(sim.drones.oldAsleep).toBe(true);
+    expect(sim.drones.wakeOld()).toBe(true);
     const lamp = sim.machine(old[0].hubId)!;
     expect(lamp.starter && lamp.type === 'solar').toBe(true);
     const restored: { x: number; z: number }[] = [];

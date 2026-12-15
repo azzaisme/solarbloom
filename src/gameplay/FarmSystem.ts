@@ -393,7 +393,7 @@ export class FarmSystem {
       if (!def.likes.includes('fertiliser') && this.fertilised(m)) rate *= PLANTER.fertilisedBoost;
       if (this.pollinated(m)) rate *= PLANTER.pollinatorBoost;
       rate *= this.sim.farmExtras.cropBoost(m); // E23.5.4.1: settled beehives in reach
-      rate *= machineStrengthAt('planter', m.x, m.z); // E23.8.1: fertile soil (Elder Grove) grows faster
+      rate *= machineStrengthAt('planter', m.x, m.z, this.sim.areas.map.gen); // E23.8.1: fertile soil (Elder Grove) grows faster
       rate *= 1 + (this.sim.research?.effect('cropGrowth') ?? 0); // E23.6.2: Kind soil (research)
       rate *= this.sim.knacks?.crops ?? 1; // #625 Warm hands (Fern)
     }
@@ -560,7 +560,7 @@ export class FarmSystem {
 
   /** The region a cell belongs to ('park' for the park), if any. */
   regionAt(x: number, z: number): string | undefined {
-    const r = regionOfCell(x, z);
+    const r = regionOfCell(x, z, this.sim.areas.map.gen);
     if (r) return r.id;
     return this.sim.areas?.map?.areaOfCell(x, z) === PARK ? 'park' : undefined;
   }

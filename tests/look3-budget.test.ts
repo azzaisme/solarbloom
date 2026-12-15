@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { treeGeo, SPECIES, type TreeGeo } from '../src/rendering/TreeGen';
-import { bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
+import { trailingLeavesGeo, petalDriftGeo, brambleGeo, gardenSprayGeo, wisteriaGeo, railGarlandGeo, bannerGeo, flowerGeo, FLOWER_SPECIES, grassGeo, turfGeo, vineGeo } from '../src/rendering/Flora';
 import { shrubGeo } from '../src/rendering/TreeGen';
 import { clutterGeo, pavingGeo, railGeo, PAVING_LAYOUTS } from '../src/rendering/Props';
-import { flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
+import { areaEdges, flowerDrifts, grassTufts, paving, thrivingExtras, type DressCtx } from '../src/rendering/Surfaces';
+import { parkFenceGap } from '../src/core/ParkFence';
+import { CHUNK } from '../src/core/Hash';
 import type { TileData } from '../src/core/types';
 
 
@@ -48,6 +50,56 @@ describe('Look 3 detail budget', () => {
       expect(near, `${sp} near`).toBeLessThanOrEqual(8500);
       expect(close, `${sp} super close`).toBeLessThanOrEqual(11000);
     }
+  });
+
+  it('keeps wind weights separate from leaf flags at every flower and grass detail level', () => {
+    for (const lod of [0, 1, 2] as const) {
+      for (let variant = 0; variant < 4; variant++) {
+        const plants = FLOWER_SPECIES.map((sp) => flowerGeo(sp, variant, true, variant, lod));
+        const grass = grassGeo(3, variant, lod);
+        expect(grass.tris).toBe([10, 22, 32][lod]);
+        for (const g of [...plants, grass]) {
+          expect(g.nrm.every(Number.isFinite)).toBe(true);
+          expect(g.pos.every((v, i) => Number.isFinite(v) && (i % 4 !== 3 || (v >= 0 && v < 1.99)))).toBe(true);
+          expect(g.idx.every((i) => i < g.pos.length / 4)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('keeps the park sun rail inside its footprint at both distances, even when broken', () => {
+    for (const lod of [0, 1] as const) for (const variant of [-1, 0]) {
+      for (const [alive, broken] of [[true, false], [false, false], [false, true]]) {
+        const g = railGeo('balustrade', alive, variant, broken, lod);
+        expect(g.tris).toBeLessThanOrEqual(lod ? 600 : 240);
+        expect(g.nrm.every(Number.isFinite)).toBe(true);
+        expect(g.idx.every(i => i < g.pos.length / 4)).toBe(true);
+        expect(g.pos.every((v, i) => {
+          switch (i % 4) {
+            case 0: return v >= 0 && v <= 1;
+            case 1: return v >= 0 && v <= 0.335001;
+            case 2: return Math.abs(v) <= 0.060001;
+            default: return v === 0;
+          }
+        })).toBe(true);
+      }
+      expect(railGarlandGeo(4, variant).tris).toBeLessThanOrEqual(700);
+    }
+  });
+
+  it('leaves all park gates and the beach stairs free of railings and their dressing', () => {
+    let gaps = 0;
+    for (let i = 0; i < CHUNK; i++) {
+      for (const [x, z, nx, nz] of [[0, i, -1, i], [CHUNK - 1, i, CHUNK, i], [i, 0, i, -1], [i, CHUNK - 1, i, CHUNK]]) {
+        const { c, count } = dress(2, 1);
+        c.areaAt = (a, b) => a === nx && b === nz ? 'outside' : 'park';
+        areaEdges(c, tile(x, z, 3), 0);
+        const gap = parkFenceGap(nx, nz);
+        if (gap) gaps++;
+        expect(count() === 0).toBe(gap);
+      }
+    }
+    expect(gaps).toBeGreaterThan(0);
   });
 
   it('small templates stay small', () => {
@@ -106,4 +158,73 @@ describe('Look 3 detail budget', () => {
     expect(railGeo('pipe', false, -3, true, 1).tris).toBeGreaterThan(0);
     expect(vineGeo(0, 0.3, -7, 1).tris).toBeGreaterThan(0);
   });
+});
+
+it('keeps the park sprays low and the hanging flowers anchored to the beams', () => {
+  for (let v = 0; v < 8; v++) {
+    const spray = gardenSprayGeo(v);
+    const vine = wisteriaGeo(v);
+    expect(spray.tris).toBeLessThan(350);
+    expect(vine.tris).toBeLessThan(250);
+    expect(brambleGeo(v).tris).toBeLessThan(400);
+    expect(gardenSprayGeo(v - 8)).toBe(spray);
+    expect(wisteriaGeo(v - 4)).toBe(vine);
+    expect(spray.height).toBeLessThan(0.3);
+    const ys = vine.pos.filter((_, i) => i % 4 === 1);
+    expect(Math.max(...ys)).toBeLessThan(0.01);
+    expect(Math.min(...ys)).toBeLessThan(-0.4);
+    expect(Math.min(...ys)).toBeGreaterThan(-0.6);
+    expect(vine.pos[3]).toBe(0);
+  }
+});
+
+it('keeps fallen petals inside the walk and still in the wind', () => {
+  for (let i = 0; i < 8; i++) {
+    const { pos, tris } = petalDriftGeo(i);
+    expect(tris).toBeLessThanOrEqual(60);
+    for (let j = 0; j < pos.length; j += 4) {
+      expect(Math.max(Math.abs(pos[j]), Math.abs(pos[j + 2]))).toBeLessThan(0.45);
+      expect(pos[j + 3]).toBe(0);
+    }
+  }
+});
+
+it('keeps leafy runners attached, double sided and within the park foliage budget', () => {
+  for (let v = 0; v < 12; v++) {
+    const g = trailingLeavesGeo(v);
+    expect(trailingLeavesGeo(v - 12)).toBe(g);
+    expect(g.tris).toBeLessThanOrEqual(330);
+    expect(g.nrm.every(Number.isFinite)).toBe(true);
+    const ys = g.pos.filter((_, i) => i % 4 === 1);
+    const flex = g.pos.filter((_, i) => i % 4 === 3);
+    expect(Math.min(...ys)).toBeLessThan(-0.24);
+    expect(Math.min(...ys)).toBeGreaterThan(-0.7);
+    expect(Math.max(...ys)).toBeLessThan(0.2);
+    expect(Math.min(...flex)).toBe(0);
+    expect(Math.max(...flex)).toBeGreaterThan(0.4);
+    const faces = new Set<string>();
+    let pairs = 0;
+    for (let i = 0; i < g.idx.length; i += 3) {
+      const [a, b, c] = g.idx.subarray(i, i + 3);
+      if (faces.has([c, b, a].join())) pairs++;
+      faces.add([a, b, c].join());
+    }
+    expect(pairs).toBeGreaterThanOrEqual(22 * 6);
+  }
+});
+
+it('builds open brambles from leafy stems and varies blade height across the turf', () => {
+  for (let v = 0; v < 8; v++) {
+    const hedge = brambleGeo(v);
+    expect(hedge.nrm.every(Number.isFinite)).toBe(true);
+    expect(hedge.pos.filter((f, i) => i % 4 === 3 && f === 0).length).toBeGreaterThanOrEqual(6);
+    expect(hedge.height).toBeGreaterThan(0.24);
+    for (let stage = 1; stage <= 4; stage++) {
+      const turf = turfGeo(stage, v, 2);
+      const tips = turf.pos.filter((_, i) => i % 4 === 1 && turf.pos[i + 2] > 0);
+      expect(tips.length).toBe(100);
+      expect(Math.max(...tips)).toBeGreaterThan(2 * Math.min(...tips));
+      expect(Math.max(...tips)).toBeLessThan(0.2);
+    }
+  }
 });

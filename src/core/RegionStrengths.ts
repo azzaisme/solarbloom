@@ -5,8 +5,8 @@ import { REGION_STRENGTHS, STRENGTH_MACHINES, type RegionId, type StrengthKind }
 import { regionOfCell } from './OldCityLayout';
 
 /** The multiplier a strength gives at a cell: 1 outside its regions (the park, backstreets, the sea). */
-export function strengthAt(x: number, z: number, kind: StrengthKind): number {
-  const r = regionOfCell(Math.floor(x), Math.floor(z));
+export function strengthAt(x: number, z: number, kind: StrengthKind, gen = 5): number {
+  const r = regionOfCell(Math.floor(x), Math.floor(z), gen);
   return r ? strengthOf(r.id, kind) : 1;
 }
 
@@ -16,8 +16,8 @@ export function strengthOf(region: RegionId, kind: StrengthKind): number {
 }
 
 /** Does the cell have this strength at all? For the yes/no strengths: shelter (ignore weather), water (free refill). */
-export function hasStrength(x: number, z: number, kind: StrengthKind): boolean {
-  return strengthAt(x, z, kind) > 1;
+export function hasStrength(x: number, z: number, kind: StrengthKind, gen = 5): boolean {
+  return strengthAt(x, z, kind, gen) > 1;
 }
 
 /** The strengths a machine id matches (most have one; none for a machine no strength boosts). */
@@ -26,8 +26,8 @@ export function strengthsOfMachine(machine: string): StrengthKind[] {
 }
 
 /** Output multiplier for a machine at a cell: its best matching strength there, or 1. */
-export function machineStrengthAt(machine: string, x: number, z: number): number {
+export function machineStrengthAt(machine: string, x: number, z: number, gen = 5): number {
   let best = 1;
-  for (const k of strengthsOfMachine(machine)) best = Math.max(best, strengthAt(x, z, k));
+  for (const k of strengthsOfMachine(machine)) best = Math.max(best, strengthAt(x, z, k, gen));
   return best;
 }

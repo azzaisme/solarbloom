@@ -1,4 +1,5 @@
-import { createInitialState, GROUND } from '../core/GameState';
+import { newGarden } from './NewGarden';
+import { GROUND } from '../core/GameState';
 import { PARK } from '../core/Areas';
 import { Sim } from '../gameplay/Sim';
 import type { Game } from './Game';
@@ -43,7 +44,7 @@ export const PRESETS: Record<PresetName, string> = {
 
 /** Builds a preset's starting state headlessly (also used by tests). */
 export function presetSim(name: PresetName, seed: number): Sim {
-  const sim = new Sim(createInitialState(seed));
+  const sim = new Sim(newGarden(seed));
   const s = sim.state;
   if (name === 'screenshot') {
     const [fx, fz] = sim.areas.info(PARK).landmark;

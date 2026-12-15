@@ -28,7 +28,9 @@ void addLookRim() {
 	// own gold as well as the surface's colour, so leaves, stone and machines all get a warm yellow edge.
 	float edge = pow(smoothstep(0.5, 1.0, 1.0 - clamp(dot(dNormalW, v), 0.0, 1.0)), look_rim.a);
 	float sun = clamp(dot(dNormalW, look_rimDir) * 0.5 + 0.5, 0.0, 1.0);
-	float side = 0.12 + 0.88 * sun * sun;
+	// Thin, backlit silhouettes catch more warm light than faces looking into the camera.
+	float backlight = smoothstep(0.0, 0.85, dot(-v, look_rimDir));
+	float side = 0.12 + 0.88 * sun * sun + 0.46 * backlight * sun;
 	dEmission += look_rim.rgb * (dAlbedo * 0.55 + 0.16) * edge * side;
 #endif
 }

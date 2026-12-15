@@ -219,7 +219,7 @@ export class Cozy {
     const c = this.choices(p).find((q) => q.option.id === optionId);
     if (!c) return 'That doesn’t suit this plot';
     if (!c.unlocked) return `Unlocks when ${c.hint}`;
-    if (!this.ready(p) && !this.choice(id)) return 'Turn all the ground of this plot green first';
+    if (!this.ready(p) && !this.choice(id)) return 'Restore every square in this plot first';
     const s = this.write();
     // Sparse and in a stable order (sorted ids), so save → load → save is byte-identical.
     const plots = { ...(s.plots ?? {}), [id]: optionId };

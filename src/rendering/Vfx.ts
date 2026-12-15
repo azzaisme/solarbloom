@@ -1,3 +1,8 @@
+import { islandTones as tones } from './Palette';
+import type { Surface } from '../audio/AudioMath';
+import { PickupMotion } from './PickupMotion';
+import type { ItemId } from '../core/types';
+import { ITEM_DEFS } from '../data/items';
 import { MagicCloud } from './MagicCloud';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
@@ -98,6 +103,17 @@ interface Flash {
   active: boolean;
 }
 
+const scatterProfiles = {
+  snow: { colors: [tones.sky8, tones.slate26], up: 1.8, gravity: 4.5, rebound: 0, life: 0.89, size: 0.064 },
+  soil: { colors: [tones.cedar10, tones.cedar32, tones.oak54], up: 2.3, gravity: 9, rebound: 0.32, life: 1.06, size: 0.078 },
+  sand: { colors: [tones.sand40, tones.honey34], up: 1.6, gravity: 6, rebound: 0.14, life: 0.7, size: 0.054 },
+  leaf: { colors: [tones.moss21, tones.moss30, tones.fern5], up: 1.7, gravity: 3.5, rebound: 0, life: 1.45, size: 0.09 },
+  petal: { colors: [tones.rose3, tones.honey35, tones.honey25], up: 1.9, gravity: 3.5, rebound: 0, life: 1.65, size: 0.084 },
+  water: { colors: [tones.sky5, tones.lagoon14], up: 1.85, gravity: 8, rebound: 0, life: 0.58, size: 0.056 },
+  spark: { colors: [tones.honey22, tones.gold10], up: 2.6, gravity: 8, rebound: 0.4, life: 0.86, size: 0.05 },
+} as const;
+type ScatterKind = keyof typeof scatterProfiles;
+
 interface Particle {
   x: number;
   y: number;
@@ -122,6 +138,8 @@ interface Particle {
   /** Look 3.14: flickers in size (sparkles). */
   twinkle: boolean;
   leaf: boolean;
+  floor?: number;
+  rebound?: number;
   /** VFX 1: a wisp circling a centre (ox, oz) at radius `orad`, angle `ang`, turning `angV` a second, drifting out `radV` */
   swirl: boolean;
   ox: number;
@@ -219,6 +237,9 @@ export class Vfx {
   constructor(parent: pc.Entity, device: pc.GraphicsDevice) {
     this.root = new pc.Entity('vfx');
     parent.addChild(this.root);
+    this.pickups = new PickupMotion(this.root, device, (p, count) => {
+      this.burst(p, count, { speed: 0.24, up: 0.48, size: 0.054, life: 0.32, gravity: 1.5, hex: tones.gold7, glow: 1 });
+    });
     const colors = [...PALETTE.grassTuft, ...PALETTE.flower, PALETTE.gold].map((h) => {
       const c = new pc.Color();
       c.fromString(h);
@@ -1206,7 +1227,69 @@ export class Vfx {
     p.float = false;
     p.twinkle = false;
     p.leaf = false;
+    p.floor = undefined;
+    p.rebound = undefined;
     p.swirl = false;
+  }
+
+  private readonly pickups: PickupMotion;
+  pickupFloor?: (x: number, z: number) => number | undefined;
+  get pickupTarget() { return this.pickups.target; }
+
+  collect(origin: pc.Vec3, material: ItemId, amount: number) {
+    if (amount <= 0 || this.density <= 0 || origin.distance(this.pickupTarget) > 5) return;
+    if (this.reducedMotion) {
+      this.burst(origin, 3, { speed: 0.04, up: 0.24, size: 0.09, life: 0.42, gravity: 0, hex: ITEM_DEFS[material].colour, glow: 0.65 });
+      return;
+    }
+    const count = Math.max(1, Math.round(Math.min(4, amount) * Math.min(1, this.density)));
+    this.pickups.collect(origin, material, count, this.pickupFloor);
+  }
+
+  deliver(start: pc.Vec3, end: pc.Vec3, id: ItemId, amount: number, impact: ScatterKind) {
+    if (this.reducedMotion || this.density <= 0 || amount <= 0) return 0;
+    const count = Math.max(1, Math.round(Math.min(3, amount) * this.density));
+    return this.pickups.deliver(start, end, id, count, () => this.scatter(end, impact, 5, 0.75));
+  }
+
+  /** Loose fragments share the existing particle draw. Only the first impact rebounds. */
+  scatter(at: pc.Vec3, kind: ScatterKind, count: number, strength = 1, back = 0, facing = 0) {
+    if (this.reducedMotion || this.density <= 0) return;
+    const profile = scatterProfiles[kind];
+    const n = Math.round(count * this.density);
+    const phase = Math.random() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const p = this.free();
+      if (!p) break;
+      const angle = phase + i * 2.4;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const speed = (0.34 + Math.random() * 0.58) * strength;
+      this.spawn(p, at.x + dx * 0.06, at.y + 0.035, at.z + dz * 0.06);
+      p.vx = dx * speed - Math.sin(facing) * back;
+      p.vz = dz * speed - Math.cos(facing) * back;
+      p.vy = profile.up * (0.58 + Math.random() * 0.54) * strength;
+      p.gravity = profile.gravity;
+      p.floor = at.y + 0.008;
+      p.rebound = profile.rebound;
+      p.leaf = kind === 'leaf' || kind === 'petal';
+      p.max = profile.life * (0.9 + Math.random() * 0.28);
+      p.size = profile.size * (0.65 + Math.random() * 0.55);
+      p.spin = (Math.random() - 0.5) * 540;
+      p.glow = kind === 'spark' ? 1 : kind === 'water' ? 0.4 : 0.04;
+      p.color = this.rgb(profile.colors[i % profile.colors.length]);
+    }
+  }
+
+  step(at: pc.Vec3, surface: Surface | 'snow', facing: number, pace: number) {
+    if (this.reducedMotion || this.density <= 0 || surface === 'wood' || surface === 'stone') return;
+    const strength = pc.math.clamp(pace, 0.5, 1.15);
+    if (surface === 'water') {
+      this.ring(new pc.Vec3(at.x, at.y - 0.12, at.z), tones.lagoon13, 0.34 * strength, 0.6, 0.04);
+      this.scatter(at, 'water', 7, strength, 0.36, facing);
+    } else {
+      const grass = surface === 'grass';
+      this.scatter(at, grass ? 'leaf' : surface === 'sand' || surface === 'snow' ? surface : 'soil', grass ? 3 : 5, strength * 0.65, 0.42, facing);
+    }
   }
 
   /** A real canopy leaf, reusing the pooled particle mesh. */
@@ -1326,7 +1409,7 @@ export class Vfx {
       let s = 0;
       if (p.active) {
         p.life += dt;
-        if (p.life >= p.max || (p.leaf && this.reducedMotion)) p.active = false;
+        if (p.life >= p.max || ((p.leaf || p.floor !== undefined) && this.reducedMotion)) p.active = false;
         else {
           any = true;
           p.vy -= p.gravity * dt;
@@ -1352,7 +1435,15 @@ export class Vfx {
             p.y += p.vy * dt;
             p.z += p.vz * dt;
           }
-          if (p.leaf) {
+          if (p.floor !== undefined && p.y <= p.floor) {
+            p.y = p.floor;
+            p.vy = Math.abs(p.vy) * (p.rebound ?? 0);
+            p.rebound = 0;
+            p.vx *= 0.36;
+            p.vz *= 0.36;
+            p.spin *= 0.25;
+          }
+          if (p.leaf && p.floor === undefined) {
             const glide = (0.16 + wind * 0.50) * (0.85 + 0.15 * Math.sin(p.life * 3 + i)) * dt;
             p.x += WIND_X * glide;
             p.z += WIND_Z * glide;
@@ -1366,7 +1457,7 @@ export class Vfx {
       const c = Math.cos(p.rot);
       const sn = Math.sin(p.rot);
       const ga = Math.round(p.glow * 255);
-      const tilt = p.leaf ? p.life * 3.5 + i : 0;
+      const tilt = p.leaf && p.y !== p.floor ? p.life * 3.5 + i : 0;
       const tiltCos = p.leaf ? Math.cos(tilt) : 1, tiltSin = p.leaf ? Math.sin(tilt) : 0;
       for (let v = 0; v < 6; v++) {
         const [ox, oy, oz] = OCT[v];
@@ -1403,6 +1494,8 @@ export class Vfx {
 
   update(dt: number, wind = 0) {
     this.updateParticles(dt, wind);
+    // Impacts happen this frame. Newly emitted sparks must not age by the entire preceding step.
+    this.pickups.update(dt, this.reducedMotion || this.density <= 0);
     this.updateRibbons(dt);
     this.cloud.update(dt);
     this.clock += dt;

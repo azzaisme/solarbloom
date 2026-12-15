@@ -122,7 +122,7 @@ export class CraftBench {
     const t = this.sim.grid.get(GROUND, x, z);
     if (!t || t.blocked || t.prop || t.feature === 'water' || t.feature === 'building' || t.ramp) return false;
     if (t.occupantId && !isBenchOccupant(t.occupantId)) return false;
-    if (setPieceAt(x, z) || rampAt(x, z)) return false;
+    if (setPieceAt(x, z) || rampAt(x, z, this.sim.areas.map.gen)) return false;
     return (t.level ?? PARK_SET.level) === PARK_SET.level;
   }
 }

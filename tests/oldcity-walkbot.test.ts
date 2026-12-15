@@ -1,3 +1,5 @@
+import { OLD_CITY_GEN } from '../src/core/GameState';
+import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { describe, expect, it } from 'vitest';
 import { FIRST_STEPS } from '../src/ui/OldCityGuide';
 import { mmss, runOldCityBot } from './oldcity-bot';
@@ -10,11 +12,11 @@ import { mmss, runOldCityBot } from './oldcity-bot';
 const SEEDS = [7, 21];
 
 describe('E21.12: the walking bot\'s first fifteen minutes', () => {
-  for (const seed of SEEDS)
-    it(`seed ${seed}: reaches tier 1 (time reported), every hint in order`, { timeout: 600_000 }, () => {
-      const r = runOldCityBot(seed, 25);
+  for (const generation of [OLD_CITY_GEN, ISLAND_GEN]) for (const seed of SEEDS)
+    it(`layout ${generation}, seed ${seed}: reaches tier 1 (time reported), every hint in order`, { timeout: 600_000 }, () => {
+      const r = runOldCityBot(seed, 25, 'intro', { generation });
       console.log(
-        `\nE21.12 walking bot, seed ${seed}: first salvage ${mmss(r.firsts.salvage)} · first pulse ${mmss(r.firsts.pulse)} · Seeds ${mmss(r.firsts.seeds)} · tier 1 ${mmss(r.firsts.tier1)} · barricade ${mmss(r.firsts.gate)} · Keeper ${mmss(r.firsts.keeper)} · Solar Panel ${mmss(r.firsts.solar)} · Charger ${mmss(r.firsts.charger)} · walking ${mmss(r.walked)} · longest idle ${r.longestIdle} s\n  steps ${r.steps.join(' → ')}\n  ${r.hints.map((h, i) => `${r.steps[i]}: ${h}`).join('\n  ')}\n`,
+        `\nE21.12 walking bot, layout ${generation}, seed ${seed}: first salvage ${mmss(r.firsts.salvage)} · first pulse ${mmss(r.firsts.pulse)} · Seeds ${mmss(r.firsts.seeds)} · tier 1 ${mmss(r.firsts.tier1)} · barricade ${mmss(r.firsts.gate)} · Keeper ${mmss(r.firsts.keeper)} · Solar Panel ${mmss(r.firsts.solar)} · Charger ${mmss(r.firsts.charger)} · walking ${mmss(r.walked)} · longest idle ${r.longestIdle} s\n  steps ${r.steps.join(' → ')}\n  ${r.hints.map((h, i) => `${r.steps[i]}: ${h}`).join('\n  ')}\n`,
       );
       // E21.12's 8–12 minute target for tier 1 is superseded by E23 (#354, A living world), which reworks pulses,
       // charge and salvage: the bot reports the time (above) and only checks that tier 1 is reached.

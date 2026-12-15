@@ -1,9 +1,10 @@
+import { underArch } from '../core/IslandShore';
 import type { BuildableType, GroundState, MachineData } from '../core/types';
 import { MACHINES, machineName } from '../data/machines';
 import { AREA_TYPES, type AreaType } from '../data/city';
 import { GROUND, machinesRemoved } from '../core/GameState';
 import { MATERIALS, STORE, type MaterialCost } from '../data/salvage';
-import { regionById, regionOfCell, regionPond } from '../core/OldCityLayout';
+import { ISLAND_GEN, regionById, regionPond } from '../core/OldCityLayout';
 import { isMainlandCell } from '../core/Mainland';
 import type { ItemId, MaterialId } from '../core/types';
 import { isMaterial, itemDef } from '../data/items';
@@ -83,6 +84,7 @@ export class BuildSystem {
     const s = this.sim;
     const cells = s.grid.footprint(roofId, x, z, size);
     if (cells.some((c) => !c)) return 'Too close to the edge';
+    if (roofId === GROUND && s.areas.map.gen === ISLAND_GEN && cells.some(c => c && underArch(c.x, c.z))) return 'Keep the sea cave clear';
     // E21.24: every tile of a footprint on one terrace, none on a ramp or stair
     if (cells.some((c) => c!.ramp || c!.level !== cells[0]!.level)) return 'Needs level ground';
     for (const c of cells) {
@@ -181,7 +183,7 @@ export class BuildSystem {
       if (!def.areaTypes.includes(t.type)) return fail(`Only grows in a ${def.areaTypes.map((a) => AREA_TYPES[a as AreaType].name.toLowerCase()).join(' or ')} area`);
     }
     // giant trees grow only in their region (the woodland), every cell of them
-    if (def.regions && (roofId !== GROUND || ![0, def.size - 1].every((d) => def.regions!.includes(regionOfCell(x + d, z + d)?.id ?? '')))) {
+    if (def.regions && (roofId !== GROUND || !s.grid.footprint(roofId, x, z, def.size).every((t) => t && def.regions!.includes(s.areas.map.areaOfCell(t.x, t.z))))) {
       const names = def.regions.map((id) => regionById(id)?.name ?? id).join(' or ');
       return fail(`${def.name}: only grows in ${names}`);
     }

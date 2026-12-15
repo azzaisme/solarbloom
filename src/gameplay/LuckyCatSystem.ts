@@ -428,7 +428,7 @@ export class LuckyCatSystem {
    */
   giftAt(at: CatAt | undefined, mult: number): Partial<Record<MaterialId, number>> {
     const G = TUNING.cat.gift;
-    const r = at && at.roofId === GROUND ? regionOfCell(at.x, at.z) : undefined;
+    const r = at && at.roofId === GROUND ? regionOfCell(at.x, at.z, this.sim.areas.map.gen) : undefined;
     const local: MaterialId = r ? (Object.values(MATERIALS).find((m) => m.id !== 'scrap' && m.home.includes(r.id))?.id ?? 'scrap') : 'seeds';
     const soil = r ? strengthOf(r.id, 'soil') : 1;
     const out: Partial<Record<MaterialId, number>> = {};
