@@ -15,6 +15,8 @@ import { SLAB_TOP } from './SceneBuilder';
 import { ease, type Tweens } from './Tween';
 import { foliageMaterial, FoliageBuilder, treeMesh } from './Foliage';
 import { flowerGeo, leafyShrubGeo, type FlowerSpecies } from './Flora';
+import { ISLAND_GEN } from '../core/OldCityLayout';
+import { giantGeo, type GiantStage } from './GiantTreeGen';
 import { treeGeo } from './TreeGen';
 import { machineRunning } from './FaunaPlan';
 import { arcPath, ball, bezier, dome, latheAuto, matOf, part, rbox, rcyl, ring, setMat, tube } from './MachineParts';
@@ -81,6 +83,7 @@ interface MachineView {
   blooms?: pc.Entity;
   /** Look 3.19: the hand-built model standing in for the procedural body (when loaded) */
   model?: pc.Entity;
+  elderStage?: (stage: GiantStage) => void;
   collectors?: pc.Entity[];
   dial?: { hand: pc.GraphNode; minute: boolean; nx: number; nz: number }[];
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
@@ -525,6 +528,8 @@ export class MachineVisuals {
     if (id === undefined) return;
     v.batched = true;
     const skip = new Set<pc.Entity>([...(v.panel ?? []), ...(v.orbs ?? []), ...(v.light ? [v.light] : []), ...(v.arm ? [v.arm.head, v.arm.gear, v.arm.screen] : [])]);
+    if (v.elderStage && v.canopy) skip.add(v.canopy);
+    for (const collector of v.collectors ?? []) skip.add(collector);
     const walk = (e: pc.Entity) => {
       if (skip.has(e) || !e.enabled) return; // Look 3.19: procedural parts hidden under a model stay out
       if (e.render && e.render.batchGroupId !== id) e.render.batchGroupId = id;
@@ -1670,38 +1675,55 @@ export class MachineVisuals {
     v.coreBase = uniqueMat(PALETTE.elderBark, { gloss: 0.2 });
     v.coreMat = uniqueMat(PALETTE.elderCrystal, { gloss: 0.5, emissive: PALETTE.emissiveOff, emissiveIntensity: 1 });
     part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), mat(PALETTE.elderGround), { pos: [0, 0.08, 0], scale: [1.85, 0.16, 1.85], shadow: true });
-    for (let i = 0; i < 4; i++)
-      part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), v.coreBase, { pos: [Math.sin(i * 1.3) * 0.08, 0.45 + i * 0.5, Math.cos(i * 1.3) * 0.08], scale: [0.62 - i * 0.1, 0.56, 0.62 - i * 0.1], rot: [5 - i * 3, i * 25, 6 - i * 4], shadow: true });
-    for (let r = 0; r < 5; r++) {
-      const a = r * 1.25;
-      part(b, ball(5, 8), v.coreBase, { pos: [Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5], scale: [0.14, 0.5, 0.14], rot: [Math.sin(a) * 75, 0, Math.cos(a) * 75] });
+    if (this.sim.areas.map.gen === ISLAND_GEN) {
+      // Use the same branch skeleton throughout. The giant generator adds
+      // leaf sprays progressively, with lanterns on the final stage.
+      const tree = group(b, 'elder-crown', [0, 0.14, 0]);
+      tree.setLocalScale(0.76, 0.83, 0.76);
+      const mesh = (stage: GiantStage) => treeMesh(this.device(), giantGeo(stage, 2, 2));
+      const instance = new pc.MeshInstance(mesh(0), foliageMaterial());
+      tree.addComponent('render', { meshInstances: [instance], castShadows: true, receiveShadows: true });
+      let current: GiantStage = 0;
+      v.elderStage = (stage) => {
+        if (stage === current || !tree.render) return;
+        instance.mesh = mesh(stage);
+        current = stage;
+      };
+      v.canopy = tree;
+    } else {
+      for (let i = 0; i < 4; i++)
+        part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), v.coreBase, { pos: [Math.sin(i * 1.3) * 0.08, 0.45 + i * 0.5, Math.cos(i * 1.3) * 0.08], scale: [0.62 - i * 0.1, 0.56, 0.62 - i * 0.1], rot: [5 - i * 3, i * 25, 6 - i * 4], shadow: true });
+      for (let r = 0; r < 5; r++) {
+        const a = r * 1.25;
+        part(b, ball(5, 8), v.coreBase, { pos: [Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5], scale: [0.14, 0.5, 0.14], rot: [Math.sin(a) * 75, 0, Math.cos(a) * 75] });
+      }
+      const bare = group(b, 'bare', [0, 2.2, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * 360;
+        const br = group(bare, 'branch');
+        br.setLocalEulerAngles(0, a, 0);
+        part(br, rod(), v.coreBase, { pos: [0.35, 0.25, 0], scale: [0.08, 0.8, 0.08], rot: [0, 0, -50], shadow: true });
+        part(br, rod(), v.coreBase, { pos: [0.62, 0.62, 0], scale: [0.05, 0.4, 0.05], rot: [0, 0, -15] });
+      }
+      v.bare = bare;
+      const canopy = group(b, 'canopy', [0, 2.45, 0]);
+      const leaves: [number, number, number, number, string][] = [
+        [0, 0.4, 0, 2.3, PALETTE.shrub[0]],
+        [0.8, 0.0, 0.35, 1.5, PALETTE.shrub[1]],
+        [-0.75, 0.1, -0.3, 1.6, PALETTE.shrub[2]],
+        [0.2, 0.05, -0.85, 1.4, PALETTE.shrub[1]],
+        [-0.35, 0.0, 0.8, 1.4, PALETTE.shrub[0]],
+        [0, 1.1, 0, 1.3, PALETTE.canopyTop],
+      ];
+      for (const [x, y, z, sz, c] of leaves) part(canopy, ball(7, 10), mat(c), { pos: [x, y, z], scale: [sz, sz * 0.75, sz], shadow: true });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        part(canopy, ball(4, 6), mat(PALETTE.flower[i % 5]), { pos: [Math.cos(a) * 1.1, 0.2 + (i % 3) * 0.3, Math.sin(a) * 1.1], scale: 0.16 });
+      }
+      canopy.setLocalScale(0.0001, 0.0001, 0.0001);
+      canopy.enabled = false;
+      v.canopy = canopy;
     }
-    const bare = group(b, 'bare', [0, 2.2, 0]);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 360;
-      const br = group(bare, 'branch');
-      br.setLocalEulerAngles(0, a, 0);
-      part(br, rod(), v.coreBase, { pos: [0.35, 0.25, 0], scale: [0.08, 0.8, 0.08], rot: [0, 0, -50], shadow: true });
-      part(br, rod(), v.coreBase, { pos: [0.62, 0.62, 0], scale: [0.05, 0.4, 0.05], rot: [0, 0, -15] });
-    }
-    v.bare = bare;
-    const canopy = group(b, 'canopy', [0, 2.45, 0]);
-    const leaves: [number, number, number, number, string][] = [
-      [0, 0.4, 0, 2.3, PALETTE.shrub[0]],
-      [0.8, 0.0, 0.35, 1.5, PALETTE.shrub[1]],
-      [-0.75, 0.1, -0.3, 1.6, PALETTE.shrub[2]],
-      [0.2, 0.05, -0.85, 1.4, PALETTE.shrub[1]],
-      [-0.35, 0.0, 0.8, 1.4, PALETTE.shrub[0]],
-      [0, 1.1, 0, 1.3, PALETTE.canopyTop],
-    ];
-    for (const [x, y, z, sz, c] of leaves) part(canopy, ball(7, 10), mat(c), { pos: [x, y, z], scale: [sz, sz * 0.75, sz], shadow: true });
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      part(canopy, ball(4, 6), mat(PALETTE.flower[i % 5]), { pos: [Math.cos(a) * 1.1, 0.2 + (i % 3) * 0.3, Math.sin(a) * 1.1], scale: 0.16 });
-    }
-    canopy.setLocalScale(0.0001, 0.0001, 0.0001);
-    canopy.enabled = false;
-    v.canopy = canopy;
     // Charge ring: one seed-light per point of charge, around the roots (readable from any zoom).
     v.orbs = [];
     const n = TUNING.neighbourhood.canopy.threshold;
@@ -2303,6 +2325,12 @@ export class MachineVisuals {
       v.rings!.forEach((r) => (r.enabled = true));
       return;
     }
+    if (state === 'awake' && v.elderStage) {
+      const show = v.elderStage;
+      if (instant || this.reducedMotion) show(4);
+      else this.tweens.add(2.2, k => show(Math.min(4, 1 + Math.floor(k * 4)) as GiantStage), { owner: v.canopy });
+      return;
+    }
     if (state === 'awake' && v.coreKind === 'elder') {
       const from = v.coreBase.diffuse.clone();
       this.tweens.add(instant ? 0.01 : 1.6, (k) => {
@@ -2648,7 +2676,7 @@ export class MachineVisuals {
         const sc = on ? 0.13 + (rm ? 0 : Math.sin(t * 4 + i) * 0.02) : 0.1;
         o.setLocalScale(sc, sc, sc);
       });
-      if (!rm && v.canopy?.enabled && !this.tweens.has(v.canopy)) v.canopy.setLocalEulerAngles(Math.sin(t * 0.6) * 1.2, 0, Math.cos(t * 0.5) * 1.2);
+      if (!rm && !v.elderStage && v.canopy?.enabled && !this.tweens.has(v.canopy)) v.canopy.setLocalEulerAngles(Math.sin(t * 0.6) * 1.2, 0, Math.cos(t * 0.5) * 1.2);
     } else if (v.fountain) {
       // The flowing fountain moves (once it has finished waking); dry, it is still.
       if (awake && !rm && v.fountain.k >= 1) {
