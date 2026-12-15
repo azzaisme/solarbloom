@@ -92,6 +92,8 @@ function buildRelief() {
   run(-19, 6, false, 3, 5, { 1: -2 });
   run(-19, 12, false, 3, 4, { 1: 2 });
   shelf(-19, 7, 3, 6, 4);
+  // Continue the bridge landing into the Keeper’s ring of stumps.
+  pad(-17, 2, 3, 3, 4);
   // Delivery lanes run around a recessed trading floor. The road along
   // the northern rim continues through to Clock Plaza.
   run(24, 15, false, 7, 3, { 2: 2, 5: -2 });

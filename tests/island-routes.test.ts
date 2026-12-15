@@ -218,3 +218,14 @@ it('guides around a cliff even when the goal is one tile across the drop', async
   expect(route.reached).toBe(true);
   expect(route.points.length).toBeGreaterThan(10);
 });
+
+it('connects every Keeper request patch to the trails, including the ring of stumps', () => {
+  const s = openIsland(island());
+  const reachable = new Walker(s).costsFrom(GROUND, 9.5, 45.5, 40000, 500);
+  for (const region of REGIONS) {
+    const tiles = [...s.keepers.patchTiles(region.keeper)];
+    expect(tiles.length).toBeGreaterThan(0);
+    for (const tile of tiles)
+      expect(reachable.has(tile.x + ',' + tile.z), region.id + ' ' + tile.id).toBe(true);
+  }
+});

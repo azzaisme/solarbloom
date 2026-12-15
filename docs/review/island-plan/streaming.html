@@ -13,6 +13,8 @@
 <script type="module">
   import * as pc from 'playcanvas';
   import { initLowPoly } from '/src/rendering/Shapes.ts';
+  import { WaterLife } from '/src/rendering/WaterLife.ts';
+  import { setWaterFrame } from '/src/rendering/WaterSurface.ts';
   import { ChunkRenderer } from '/src/rendering/ChunkRenderer.ts';
   import { createInitialState, GROUND } from '/src/core/GameState.ts';
   import { Sim } from '/src/gameplay/Sim.ts';
@@ -41,11 +43,23 @@
   app.root.addChild(cam);
   const state = createInitialState(7);
   state.layers[0].gen = new URLSearchParams(location.search).has('legacy') ? 5 : ISLAND_GEN;
-  const sim = openIsland(new Sim(state));
+  const gate = new URLSearchParams(location.search).has('gate');
+  if (gate) app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  const sim = new Sim(state);
+  if (gate) {
+    const { HedgeLine } = await import('/src/rendering/HedgeLine.ts');
+    sim.areas.clear('park', true);
+    window.sealText = id => sim.areas.sealText(id).replace(/<[^>]*>/g, '');
+    const hedge = new HedgeLine(sim, app.root, app.graphicsDevice);
+    hedge.sync();
+    hedge.update(.1);
+  } else openIsland(sim);
   const chunks = new ChunkRenderer(sim, app.root, app.graphicsDevice);
   const params = new URLSearchParams(location.search);
   const tier = params.get('tier');
   chunks.setDetail(tier);
+  const water = new WaterLife(app.graphicsDevice, app.root);
+  water.particles = tier !== 'low';
   sim.state.time=45;
   sim.water.tick(45);
   sim.weather.forceForTest('sunny',1e9);
@@ -64,10 +78,14 @@
     app.root.syncHierarchy();
     const frames = [];
     for(let i=0;i<4;i++){
+      const time = 45 + i / 60;
+      water.update({ time, trTime: time, focus, night: 0 });
+      setWaterFrame({ time, cam: cam.getPosition(), focus, night: 0, skyLow: [.94,.91,.86], skyHigh: [.45,.71,.94], light: { toLight: sunlight.up, color: sunlight.light.color, share: .85 } });
       const draws = app.graphicsDevice._drawCallsPerFrame;
       const start = performance.now();
       app.render();
-      app.graphicsDevice.gl.finish();
+      const gl = app.graphicsDevice.gl;
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
       frames.push([app.graphicsDevice._drawCallsPerFrame-draws,performance.now()-start]);
     }
     return {tier,gen:sim.areas.map.gen,frames,slices,pending:chunks.pending,heap:performance.memory.usedJSHeapSize};

@@ -13,6 +13,7 @@ const dir = 'docs/review/island-plan/districts/';
 fs.mkdirSync(dir, { recursive: true });
 try {
   for (const [id, x, z] of [
+    ['island', 8, 8],
     ['grotto', 12, 39],
     ['shelf', 12, 46],
     ['landing', 5, 39],
@@ -31,6 +32,7 @@ try {
     ['mill-garden', -6, 24],
     ['mill', -2, 22],
   ]) {
+    if (id === 'island' && !process.env.ONLY) continue;
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) continue;
     for (const phase of (process.env.PHASE || 'dead,partial,restored').split(',')) {
       const p = await b.newPage({ viewport: { width: 720, height: 432 } });
@@ -45,12 +47,13 @@ try {
           z +
           '&phase=' +
           phase +
+          (id === 'island' ? '&overview' : '') +
           (process.env.PANORAMA ? '&panorama' : '') +
           (process.env.LANDMARKS ? '&landmarks' : '') +
           (process.env.FAR ? '&far' : ''),
       );
       await p.waitForFunction(() => window.ready, null, { timeout: 160000 });
-      for (const view of process.env.PANORAMA ? ['vista'] : id === 'landing' || id === 'grotto' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
+      for (const view of id === 'island' ? ['north','angled'] : process.env.PANORAMA ? ['vista'] : id === 'landing' || id === 'grotto' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
         console.log(id, phase, view, await p.evaluate((v) => window.shot(v), view));
         fs.writeFileSync(
           dir + id + (process.env.FAR ? '-far-' : '-') + phase + '-' + view + '.jpg',

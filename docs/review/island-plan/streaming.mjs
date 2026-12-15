@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 const server = await createServer({ server: { host:'127.0.0.1', hmr:false, watch:null }, logLevel:'silent' });
 await server.listen();
 const browser = await chromium.launch({executablePath:'/usr/bin/chromium',
-  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+  args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info','--disable-dev-shm-usage']});
 try {
   for (const tier of ['low','high']) for (const gen of [6,5]) {
     const p = await browser.newPage({viewport:{width:720,height:432}});
