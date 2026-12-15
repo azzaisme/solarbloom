@@ -1369,7 +1369,7 @@ export class MachineVisuals {
     if (name === 'solar-spire' || name === 'signal-mast') {
       v.collectors = [];
       for (const side of [-1,1]) {
-        const bracket = group(v.extras, 'outrigger', [side * 0.86, 0, 0.84]);
+        const bracket = group(v.root, 'outrigger', [side * 0.86, 0, 0.84]);
         part(bracket, rcyl(0.048, 0, 0.69, 0.01, 0.01, 10), gold(), {});
         const pivot = group(bracket, 'collector', [0, 0.7, 0]);
         solarPanel(pivot, 0.64, 0.43, 3, 2);
@@ -2094,6 +2094,7 @@ export class MachineVisuals {
       // Extra panels per Solar Array level: small framed panels on their own posts, fanning out either side of the
       // main panel and stepping back in rows (a wider array).
       const lvl = L('solarArray');
+      v.spin.length = 1; // drop the previous upgrade pivots
       const A: [number, number] = [0.707, -0.707]; // along the main panel's long edge
       const K: [number, number] = [-0.707, -0.707]; // away from the viewer
       for (let i = 0; i < lvl; i++) {
@@ -2104,6 +2105,7 @@ export class MachineVisuals {
         const y = 0.34 - row * 0.03;
         part(ex, rod(), metal(), { pos: [x, (y + 0.08) / 2, z], scale: [0.025, y - 0.08, 0.025] });
         const w = group(ex, 'wing', [x, y, z]);
+        v.spin.push(w);
         w.setLocalEulerAngles(28, 45, side * 8);
         v.panel!.push(solarPanel(w, 0.34, 0.42, 2, 3, false));
       }
@@ -2414,7 +2416,7 @@ export class MachineVisuals {
           const boosted = v.m.boostUntil > now || inSurge(this.sim, v.m);
           const m = boosted ? panelBoost() : panelMat();
           for (const p of v.panel!) if (p.render && p.render.material !== m) p.render.material = m;
-          if (!rm && v.spin[0]) this.faceSun(v.spin[0]);
+          if (!rm) for (const panel of v.spin) this.faceSun(panel);
           const s = (v.running ? 0.05 : 0.04) + (boosted ? 0.025 * (1 + Math.sin(t * 10)) : v.running ? 0.01 * Math.sin(t * 2) : 0);
           v.light!.setLocalScale(s, s, s);
           break;

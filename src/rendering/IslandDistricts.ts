@@ -116,4 +116,29 @@ export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: numb
     } else for(let i=0;i<5;i++)
       b.add('box','#453536',[u,y+0.125,z+0.1+i*0.193],[0.36,0.026,0.06]);
   }
+  if(area==='observatory' && t.feature==='paving'){
+    const radius=Math.hypot(u-61,w+65);
+    if(radius>4.9 && radius<6.2 && Math.abs(u-61)>1.5 && Math.abs(w+65)>1){
+      for(let j=0;j<4;j++){
+        const px=u+0.28*Math.cos(v+j*1.57),pz=w+0.28*Math.sin(v+j*1.57);
+        fb.add(grassGeo(alive?2:0,v+j,1),px,y,pz,v+j,0.82);
+        if(alive) fb.add(flowerGeo(j%3?'daisy':'lavender',v+j,true,v,1),px,y,pz,v,1.13);
+      }
+    }
+    if(radius>2 && radius<4.6){
+      // Inlaid star chart, sampled in world coordinates to continue across cells.
+      for(let j=0;j<72;j++){
+        const a=Math.PI*j/36;
+        const px=61+3.35*Math.cos(a),pz=-65+3.35*Math.sin(a);
+        if(Math.floor(px)!==x || Math.floor(pz)!==z) continue;
+        b.add('cylinder',alive?'#a46d31':'#736554',[px,y+0.055,pz],[0.17,0.037,0.17]);
+        if(j%6===0){
+          for(const d of [-1,1]){
+            b.add('box',alive?'#f9bd5c':'#8e7c65',[px,y+0.078,pz],d===1?[0.47,0.018,0.059]:[0.059,0.018,0.47]);
+          }
+          b.add('sphere',alive?'#a2ffff':'#63594e',[px,y+0.094,pz],[0.149,0.084,0.149],alive?0.88:0);
+        }
+      }
+    }
+  }
 }
