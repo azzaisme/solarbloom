@@ -835,6 +835,14 @@ export class CameraController {
       // lowered, not pulled in: the view keeps its distance and looks along under the leaves
       const top = ceilingFor(t, { x, z }, B.ceiling);
       if (y > top) y = Math.max(top, this.ground ? this.ground(x, z) + EXPLORE.clearance : top);
+      // A pier or a market stall can compress the boom against the player.
+      // Tilt toward the feet only as far as needed to keep the tile in shot.
+      if (this.clearFooting && k < 1) {
+        const run = Math.hypot(x - t.x, z - t.z);
+        const footAngle = Math.atan2(y - this.target.y - SLAB_TOP, run);
+        const lowerLimit = footAngle - .35 * c.fov * Math.PI / 180;
+        if (lowerLimit > 0) t.y = Math.min(t.y, y - run * Math.tan(lowerLimit));
+      }
     } else {
       this.boomFree = this.boomShown = 1;
       this.lift = this.liftGoal = 0;

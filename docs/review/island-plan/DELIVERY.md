@@ -52,3 +52,51 @@ ONLY=grotto,shelf PHASE=dead,restored node docs/review/island-plan/capture-distr
 PANORAMA=1 LANDMARKS=1 ONLY=summit PHASE=dead,restored node docs/review/island-plan/capture-districts.mjs
 ONLY=mill-garden PHASE=dead,repaired,restored node docs/review/island-plan/capture-districts.mjs
 ```
+
+## Island 7 · Release verification
+
+**Hold release.** Both layouts passed the assisted campaign checkpoints and compatibility fixtures in the [earlier audit](RELEASE.md). The expanded release selection passed 630 checks across 68 files. The previous plot failures are resolved. Medium detail now uses smaller plant meshes for repeated planting and fewer segments in small hoops. Close detail keeps the dense foliage. The restoration prompt explains that every tile must be restored. Neither test limit changed. Another 102 checks passed across the power, decay, Deck configuration, glyph, pulse and mesh budget suites.
+
+### Matched streaming comparison
+
+The normal game in Chromium with SwiftShader failed to leave the loading screen within the 240-second readiness timeout on the first island low-detail run. No hardware frame rate can be inferred from this environment. For a narrower comparison, [the streaming scene](streaming.html) runs the production chunk scheduler in a standalone PlayCanvas canvas at 720 × 432 with seed 7, sunny weather and assisted area unlocks. It visits the falls, market and summit in sequence at low and high terrain detail. Each stop requests the focus chunk and its neighbours, drains the queue, then renders four frames. Time values are milliseconds. The first visit includes cold initialization. The JavaScript heap sample includes retained objects from prior stops. Other checks ran concurrently.
+
+[Raw samples](streaming.jsonl) give each scheduler update duration and four pairs of draw count and elapsed render time per location. The browser's graphics finish call does not guarantee presentation timing. Treat these short samples as diagnostics for spikes and differences between layouts. They exclude input, HUD, actors and full-scene post-processing.
+
+| Layout | Detail | Stop | Updates | Slowest update | First render | Median next three | Draws | Heap MiB |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Island | low | falls | 108 | 912.2 | 357.4 | 1.4 | 45 | 229.0 |
+| Island | low | market | 26 | 69.9 | 3764.3 | 1.2 | 78 | 171.3 |
+| Island | low | summit | 27 | 35.3 | 3.0 | 1.3 | 48 | 244.7 |
+| Legacy | low | falls | 142 | 1971.6 | 1104.8 | 5.9 | 43 | 155.3 |
+| Legacy | low | market | 23 | 53.4 | 6056.9 | 1.6 | 80 | 199.7 |
+| Legacy | low | summit | 17 | 37.0 | 3.0 | 0.6 | 52 | 226.1 |
+| Island | high | falls | 102 | 944.5 | 404.1 | 1.3 | 45 | 244.3 |
+| Island | high | market | 20 | 30.4 | 3856.0 | 1.5 | 78 | 204.4 |
+| Island | high | summit | 20 | 40.0 | 3.2 | 0.7 | 48 | 267.5 |
+| Legacy | high | falls | 67 | 862.7 | 435.4 | 3.2 | 43 | 211.2 |
+| Legacy | high | market | 20 | 51.3 | 3819.0 | 1.5 | 80 | 241.9 |
+| Legacy | high | summit | 18 | 42.7 | 8.1 | 2.3 | 52 | 231.9 |
+
+The queue emptied at all twelve stops. First visits showed large stalls on both layouts. The island's longest cold update was 944 ms. After the first stop the longest island update was 70 ms. Recheck those spikes on hardware before setting a performance budget.
+
+### Camera and input
+
+The first camera run with the cave walls active put both passage targets below the screen looking west. The camera now respects the roof height and tilts toward the ground when a nearby obstruction shortens its reach. All [96 camera checks](camera-96.json) kept the target visible above the bottom tenth of the viewport and picked the same tile. Coverage includes both caves, the shelf, the mill bank, the market, a gate, the farm, the grove and the summit at 1280 × 800, four headings and two modes. These checks model terrain and static blockers. They omit character occlusion, foliage and physical inputs. All 88 island and camera tests passed again following the camera change.
+
+### Remaining release work
+
+- Run a continuous campaign with earned materials from the first landing to the summit, back down and up to the causeway. The mainland remains disabled by design. A mainland round trip in #1007 still conflicts with that policy.
+- Repeat on desktop and a physical Steam Deck. Check a real legacy save and rollback, locked-area fog and clouds, photo mode, controls, placement previews and controller visibility. Measure live frame times, streaming and battery use with the complete scene.
+- Keep generation 6 opt-in until those checks pass. Earlier experimental generation 6 slots can contain prior geometry. Use a disposable slot for review.
+
+### Reproduce the checks
+
+```bash
+node_modules/.bin/vitest run --mode full --testTimeout 90000 tests/{island-*,save*,oldcity-*,automation,drone*,build-*,keepers-*,house,crafting*,living-world,prop-detail,mega-pulse,stability,bindings,padFocus,camera-*,look4-camera,region-works,cozy,water-*,pipe-visuals*}.test.ts
+node_modules/.bin/vitest run --mode full tests/{deck,glyphs,pulse-*,decay,power-*,look3-budget}.test.ts
+node docs/review/island-plan/check-camera.mjs
+node docs/review/island-plan/streaming.mjs
+node_modules/.bin/tsc --noEmit
+node_modules/.bin/vite build
+```

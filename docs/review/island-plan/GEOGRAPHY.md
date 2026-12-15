@@ -1,5 +1,7 @@
 # Solarbloom · Island field review
 
+See the [subsequent implementation review](DELIVERY.md) for current coast, route, mill and release evidence.
+
 [Island epic #1007](https://github.com/azzaisme/solarbloom/issues/1007) · [Coast study](README.md) · [Save compatibility](SAVES.md)
 
 This is an opt-in development build. Use a disposable browser profile on the development server and open `/?slot=2&island=1` with an empty slot. An occupied slot loads its own settlement. Omit the island flag for the original generation. Avoid the `new` flag, which clears the selected slot. Keep earlier generation 6 experiments separate because the pilot terrain itself has changed.

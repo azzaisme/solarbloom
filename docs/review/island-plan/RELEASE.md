@@ -1,5 +1,7 @@
 # Island release audit
 
+See the [subsequent implementation review](DELIVERY.md) for updated issue status, regression fixes and measurements.
+
 **Hold release.** Six of 40 issues meet their checks on the review branch. The count includes the parent and seven sub-epics. Gameplay under test is `33e9d729`. Both main and testing pointed to `271330b3` during review. New games still use generation 5 by default. For an island trial use `?slot=2&island=1` only with an empty disposable slot.
 
 ## Release decisions

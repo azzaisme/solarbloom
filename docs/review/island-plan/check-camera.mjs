@@ -74,7 +74,7 @@ try {
     camera.maxZoom = EXPLORE.zoomSteps[0];
     camera.ground = (x, z) => g.groundY(x, z);
     const solids = new WorldSolids(sim, camera.ground, () => -Infinity);
-    camera.blockers = { trunks: () => [], ceiling: () => Infinity, solid: (x, z) => solids.top(x, z) };
+    camera.blockers = { trunks: () => [], ceiling: (x,z) => solids.ceiling(x,z), solid: (x, z) => solids.top(x, z) };
     const samples = [];
     for (const build of [0, 1])
       for (const yaw of [0, 90, 180, 270])
@@ -85,6 +85,12 @@ try {
           [25, 14],
           [-19, 7],
           [57, -63],
+          [4, 39],
+          [11, 39],
+          [12, 47],
+          [-4, 22],
+          [10, -48],
+          [16, 7],
         ]) {
           camera.buildGoal = build;
           camera.turnTo(yaw, true);
@@ -110,10 +116,10 @@ try {
   });
   console.log(JSON.stringify(report));
   assert.equal(report.gen, 6);
-  assert.equal(report.samples.length, 48);
+  assert.equal(report.samples.length, 96);
   for (const sample of report.samples) {
     assert.ok(sample.clearance > 0);
-    assert.ok(sample.screen[0] >= 0 && sample.screen[0] < 1280 && sample.screen[1] >= 0 && sample.screen[1] < 800);
+    assert.ok(sample.screen[0] >= 0 && sample.screen[0] < 1280 && sample.screen[1] >= 0 && sample.screen[1] < 720);
     assert.deepEqual(sample.hit, [sample.x, sample.z], JSON.stringify(sample));
   }
   assert.deepEqual(errors, []);

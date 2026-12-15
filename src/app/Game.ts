@@ -935,7 +935,7 @@ export class Game {
       this.camera.ground = (x, z) => this.groundY(x, z);
       // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble
       const solids = new WorldSolids(this.sim, (x, z) => this.groundY(x, z), (x, z) => this.hedgeLine.solids.top(x, z));
-      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => this.giants.blockers.ceiling(x, z), solid: (x, z) => solids.top(x, z) };
+      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => Math.min(solids.ceiling(x, z), this.giants.blockers.ceiling(x, z)), solid: (x, z) => solids.top(x, z) };
       this.glyphs.deckBuild = !!desktopApi()?.deck;
       bot.lastInput = this.startDevice; // E22.12: the title's first input picked the glyph set
       this.hud.setKeyMap('keys', this.bindings);
