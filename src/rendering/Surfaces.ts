@@ -630,6 +630,28 @@ export function zonedPlanting(c: DressCtx, t: TileData, stage: number, x: number
     }
   }
   if (tree) return;
+  // Keep pockets of taller foliage behind the flower border. Open lawns,
+  // sightlines to landmarks and the walkable path itself stay low.
+  if (st >= 2 && c.lod && !byBeach && !t.laid && !t.ramp && !t.occupantId && !t.prop &&
+      !c.wilting?.(t) && (zone === 'path_edge' || zone === 'woodland_understory' || zone === 'meadow')) {
+    const path = zone === 'path_edge';
+    const side = path && SIDES.find(([dx, dz]) => {
+      const n = c.peek(t.x + dx, t.z + dz);
+      return n && (n.feature === 'paving' || n.feature === 'road') && !n.blocked;
+    });
+    const pocket = hash01(Math.floor(t.x / 3), Math.floor(t.z / 3), 211);
+    if ((!path || side) && pocket < 0.58 && hash01(t.x, t.z, 215) < dens * (path ? 0.82 : 0.48)) {
+      const a = side ? Math.atan2(side[1], side[0]) : t.variant * 2.4;
+      const size = (st === 2 ? 0.84 : 1.12) + hash01(t.x, t.z, 218) * 0.32;
+      const sx = x - Math.cos(a) * 0.14, sz = z - Math.sin(a) * 0.14;
+      c.fb.add(leafyShrubGeo(t.variant + 3, lod, st >= 3 && pocket < 0.3), sx, top, sz, a, size);
+      if (lod && dens > 0.65) {
+        c.fb.add(leafyShrubGeo(t.variant + 1, 0, false), x - Math.sin(a) * 0.22, top, z + Math.cos(a) * 0.22, a + 2, size * 0.62);
+        c.fb.add(grassGeo(st, t.variant + 2, 1), x + Math.sin(a) * 0.21, top, z - Math.cos(a) * 0.21, a, 1.35);
+      }
+      return;
+    }
+  }
   // ── medium bushes (gardens, woodland floor, the odd one in a meadow or on a bank)
   if (hash01(t.x, t.z, 103) < plan.shrub[st]) {
     const flowering = zone === 'flower_garden' && hash01(t.x, t.z, 105) < 0.5;

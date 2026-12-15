@@ -85,7 +85,10 @@ export function orchard(b: Sink, fb: GeoSink, t: TileData, y: number) {
   b.add('cylinder', '#593725', [u, y + 0.237, w], [0.54, 0.022, 0.54]);
   if (!alive) fb.add(snagGeo(v), u, y + 0.24, w, v, 0.59);
   else {
-    fb.add(leafyShrubGeo(v, 1, true), u, y + 0.23, w, v, 0.88);
+    fb.add(leafyShrubGeo(v, 1, true), u, y + 0.23, w, v, 1.25 + 0.18 * Math.sin(v));
+    for (const s of [-1, 1]) {
+      fb.add(leafyShrubGeo(v + s + 2, 0, false), u + s * 0.16, y + 0.22, w + s * 0.08, v + s, 0.73);
+    }
     for (let j = 0; j < 3; j++)
       fb.add(
         flowerGeo(j ? 'daisy' : 'lavender', v, true, v, 1),

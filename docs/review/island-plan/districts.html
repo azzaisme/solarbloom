@@ -62,6 +62,10 @@
   chunks.farFrom = far ? 0 : Infinity;
   chunks.band = far ? 0 : 2;
   chunks.front = riverFront(sim);
+  if (params.has('landmarks') && !params.has('fallback')) {
+    const models = createModels(app);
+    if (!models.ready) await new Promise(resolve => { models.onReady = resolve; });
+  }
   const views = [];
   const startBuild = performance.now();
   for (let cx = Math.floor((x - 11) / 16); cx <= Math.floor((x + 11) / 16); cx++)
@@ -84,8 +88,6 @@
     life.update({ time: 4, trTime: 4, focus: { x, z }, night: 0 });
   }
   if (params.has("landmarks")) {
-    const models = createModels(app);
-    if (!models.ready) await new Promise(resolve => { models.onReady = resolve; });
     const tweens = new Tweens();
     const machines = new MachineVisuals(sim, app.root, tweens);
     machines.landmarkState = () => phase === "restored" ? "awake" : "dormant";
@@ -98,14 +100,19 @@
   }
   window.buildMs = performance.now() - startBuild;
   window.shot = (view) => {
-    if (view === 'above') cam.setPosition(x, y + 19, z + 0.01);
+    if (view === 'detail') {
+      const px = +params.get('px') + 0.5, pz = +params.get('pz') + 0.5;
+      const py = sim.grid.surfaceY(GROUND, px, pz);
+      cam.setPosition(px + 0.87, py + 0.93, pz + 1.53);
+      cam.lookAt(px, py + 0.23, pz);
+    } else if (view === 'above') cam.setPosition(x, y + 19, z + 0.01);
     else if (view === 'reverse') cam.setPosition(x, y + 2.3, z - 5);
     else if (view === 'water') cam.setPosition(x + 2, y + 1.3, z + 9);
     else if (x === -50 && params.has("landmarks")) cam.setPosition(x+5, y+5.6,z+14);
     else if (x === 63) cam.setPosition(69, y + 2.8, z + 6);
     else if (params.has("landmarks")) cam.setPosition(x + 2.3, y + 3.65, z + 10);
     else cam.setPosition(x + 1.5, y + 3.2, z + 8.2);
-    cam.lookAt(x, y + (x === -50 && params.has("landmarks") ? 3.35 : x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
+    if (view !== "detail") cam.lookAt(x, y + (x === -50 && params.has("landmarks") ? 3.35 : x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
     app.root.syncHierarchy();
     const start = performance.now();
     const draws = app.graphicsDevice._drawCallsPerFrame;
@@ -128,5 +135,33 @@
     app.render();
     return document.querySelector('canvas').toDataURL('image/jpeg', 0.93).split(',')[1];
   };
+  if (params.has('pickup')) {
+    const { BloombotVisuals } = await import('/src/rendering/BloombotVisuals.ts');
+    const { Vfx } = await import('/src/rendering/Vfx.ts');
+    const { MATERIALS } = await import('/src/data/salvage.ts');
+    sim.state.salvage.pack = {};
+    const bot = new BloombotVisuals(app, app.root);
+    const fx = new Vfx(app.root, app.graphicsDevice);
+    const by = sim.grid.surfaceY(GROUND, 32.5, 18.5);
+    bot.place(32.5, by, 18.5, 1.1);
+    fx.pickupTarget.set(32.5, by + 0.54, 18.5);
+    sim.bus.on('pile.salvaged', e => {
+      const p = new pc.Vec3(e.x+0.5,sim.grid.surfaceY(GROUND,e.x+0.5,e.z+0.5)+0.17,e.z+0.5);
+      fx.collect(p, MATERIALS[e.material].colour, e.got);
+    });
+    window.botLoaded = () => bot.loaded;
+    window.pickup = frame => {
+      cam.setPosition(33.45,by+1.11,20.78);
+      cam.lookAt(33,by+0.48,18.5);
+      if (frame===2 && !sim.salvage.salvage('om-s3')) throw Error('No scrap collected');
+      fx.update(1/24);
+      bot.setMotion(0,false);
+      bot.update(1/24);
+      app.update(1/24);
+      app.root.syncHierarchy();
+      app.render();
+      return document.querySelector('canvas').toDataURL('image/jpeg',0.94).split(',')[1];
+    };
+  }
   window.ready = true;
 </script>

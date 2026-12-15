@@ -840,17 +840,29 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
+      const pickup = (x: number, y: number, z: number, material: MaterialId, n: number) => {
+        const [bx, by, bz] = bot.world();
+        this.vfx.pickupTarget.set(bx, by + 0.54, bz);
+        this.vfx.collect(new pc.Vec3(x, y, z), MATERIALS[material].colour, n);
+      };
+      const collectTile = (x: number, z: number, material: MaterialId, n: number) => {
+        this.hud.pickup(MATERIALS[material].name, n);
+        pickup(x + 0.5, this.groundY(x + 0.5, z + 0.5) + 0.17, z + 0.5, material, n);
+      };
       this.sim.bus.on('pile.salvaged', (e) => {
-        this.hud.pickup(MATERIALS[e.material].name, e.got);
-        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay); // #925: Clay a dig turned up
+        collectTile(e.x, e.z, e.material, e.got);
+        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay);
       });
-      this.sim.bus.on('buried.dug', (e) => this.hud.pickup(MATERIALS[e.material].name, e.n)); // E23.2.2.3
-      this.sim.bus.on('biomass.gathered', (e) => e.by === 'bot' && this.hud.pickup(MATERIALS.biomass.name, e.got));
+      this.sim.bus.on('buried.dug', (e) => collectTile(e.x, e.z, e.material, e.n));
+      this.sim.bus.on('biomass.gathered', (e) => {
+        if (e.by === 'bot') collectTile(e.x, e.z, 'biomass', e.got);
+      });
       // #785: picking a fruit tree shakes it: a little burst in its fruit's colour, and a few leaves drift down
       this.sim.bus.on('farm.harvested', (e) => {
         const m = this.sim.machine(e.machineId);
-        if (m?.type !== 'orchard' || !isFruit(e.item)) return;
+        if (!m) return;
         const [x, y, z] = this.machines.worldOf(m);
+        if (m.type !== 'orchard' || !isFruit(e.item)) return pickup(x, y + 0.42, z, e.item, e.n);
         const variant = orchardVariant(m);
         this.vfx.burst(new pc.Vec3(x, y + 0.85, z), this.settings.reducedMotion ? 3 : 9, { up: 1.2, speed: 0.7, size: 0.05, life: 0.9, gravity: 2.4, hex: PALETTE.orchard.ripe[e.item] });
         const g = orchardGeo({ variant, kind: e.item, fruit: 0, overgrown: false, blossom: true, bareUntil: ORCHARD.bareUntil, blossomUntil: ORCHARD.blossomUntil });
@@ -862,7 +874,13 @@ export class Game {
       });
       // E27.2 (#680): a plot Bloombot just picked or pruned shows it at once
       this.sim.bus.on('plot.worked', ({ plotId }) => this.redrawPlot(plotId));
-      this.sim.bus.on('planter.harvested', (e) => e.food > 0 && this.hud.pickup(MATERIALS.food.name, e.food));
+      this.sim.bus.on('planter.harvested', (e) => {
+        if (e.food > 0) this.hud.pickup(MATERIALS.food.name, e.food);
+        const m = this.sim.machine(e.machineId);
+        if (!m) return;
+        const [x, y, z] = this.machines.worldOf(m);
+        pickup(x, y + 0.32, z, e.food ? 'food' : e.biomass ? 'biomass' : 'seeds', e.food + e.biomass + e.seeds);
+      });
       const focus = new PadFocus(this.hud.root);
       this.padFocus = focus;
       bot.padCapture = (i) => {
@@ -8018,6 +8036,7 @@ export class Game {
       this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
       this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
+      this.vfx.pickupTarget.set(cx, cy + 0.54, cz);
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }
   }

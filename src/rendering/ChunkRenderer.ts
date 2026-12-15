@@ -1,3 +1,4 @@
+import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { spillway, springWall, springBank, springFlow } from './IslandFalls';
@@ -39,7 +40,7 @@ import { fitOnGround, geoRadius, type GroundFit } from './GroundFit';
 import { LOOK } from '../data/look';
 import { GATE_MODELS, HOUSE_GARDEN, LANDING, PARK_SET } from '../data/oldcity';
 import { drawGardenFence, drawHouse, type HouseSink } from './HouseArt';
-import { MATERIALS, SALVAGE } from '../data/salvage';
+import { SALVAGE } from '../data/salvage';
 import { drawPlot } from './PlotArt';
 import { drawDecor } from './DecorArt';
 import { decorSize } from '../data/cozy';
@@ -1292,7 +1293,7 @@ export class ChunkRenderer {
         // a little tuft of dune grass
         const gx = x + (r(31) - 0.5) * 0.5;
         const gz = z + 0.25 * -flip;
-        for (let i = 0; i < 4; i++) b.add('cone', i % 2 ? P.tuftGreen : P.dryGrass, [gx + (i - 1.5) * 0.04, y + 0.07, gz + ((i * 5) % 3 - 1) * 0.035], [0.035, 0.14 + (i % 3) * 0.03, 0.035]);
+        this.scatter.add(grassGeo(0, t.variant, 1), gx, y, gz, r(34) * 6.28, 1.45);
       }
       return;
     }
@@ -1562,6 +1563,10 @@ export class ChunkRenderer {
       const base = own ? (pile.size === 'large' ? 1.05 : pile.size === 'medium' ? 0.85 : 0.65) : pile.size === 'large' ? 1.45 : pile.size === 'medium' ? 1.15 : 0.9;
       const sc = base * (0.45 + 0.55 * k);
       const rot = dhash(t.x, t.z, 213) * Math.PI * 2;
+      if (pile.model === 'rubble-pile') {
+        this.solidSink().addGeo(salvageGeo(pile.model), x, y, z, (rot - Math.PI) * 0.29, Math.min(sc, 1.21));
+        return true;
+      }
       const model = oldCityModel(pile.model); // the file once it lands, else its stand-in
       if (model && this.batch?.add(model, x, y, z, rot, sc, sc, sc, this.neglected)) return true;
       // E23.8.3.2: steel lies as a crossed stack of rusting I-beams (until E23.10.2's salvage-steel model)
@@ -1569,10 +1574,7 @@ export class ChunkRenderer {
         this.girders(b, t, x, y, z, pile.size === 'large' ? 5 : pile.size === 'medium' ? 4 : 3, 0.55 + 0.45 * k);
         return true;
       }
-      // no model (or not loaded yet): a heap in the material's colour
-      const hex = MATERIALS[pile.material].colour;
-      b.add('sphere', hex, [x, y + 0.12 * sc, z], [0.8 * sc, 0.35 * sc, 0.7 * sc]);
-      b.add('box', PALETTE.stone.light, [x + 0.15 * sc, y + 0.2 * sc, z - 0.1 * sc], [0.3 * sc, 0.2 * sc, 0.25 * sc]);
+      this.solidSink().addGeo(salvageGeo(pile.model), x, y, z, rot, sc);
       return true;
     }
     if (prop.startsWith('gate:')) {
@@ -3059,7 +3061,10 @@ export class ChunkRenderer {
     const a = t.variant * 2.4;
     const k = dhash(t.x, t.z, 903);
     if (near) this.fb.add(turfGeo(2, t.variant, 1), x, y, z, 0, 0.95);
-    if (k < this.ctx.dens * 0.24) this.fb.add(leafyShrubGeo(t.variant, 1, true), x, y, z, a, 0.48);
+    if (k < this.ctx.dens * 0.31 && !t.occupantId && !t.laid && !t.ramp && !this.sim.decay.wilting(t)) {
+      this.fb.add(leafyShrubGeo(t.variant, near ? 1 : 0, true), x + dx * 0.5, y, z + dz * 0.5, a, 0.88 + k);
+      if (near) this.fb.add(leafyShrubGeo(t.variant + 2, 0, false), x - dx, y, z - dz, a + 1.3, 0.6);
+    }
     else if (k < this.ctx.dens * 0.8) {
       const sp = style.id === 'clover-lawn' ? 'daisy' : 'lavender';
       this.fb.add(flowerGeo(sp, t.variant, true, t.variant, near ? 2 : 0), x + dx, y, z + dz, a, 1.15);
@@ -3163,7 +3168,10 @@ export class ChunkRenderer {
     }
     if (t.blocked) {
       // Look 2.5: once its area is alive, an obstacle stands on a clean stone plinth instead of dead ground.
-      if (t.feature !== 'building' && this.level >= 4) {
+      if (t.prop?.startsWith('pile:') && this.level >= 4) {
+        // Loose salvage sits flush on worn paving, never on a display pedestal.
+        this.slab(b, PALETTE.stone.warm, [x, h, z], [1, 0.16, 1]);
+      } else if (t.feature !== 'building' && this.level >= 4) {
         this.slabInto(b, PALETTE.paving.grout, [x, h - 0.004, z], [1, 0.152, 1]);
         this.slab(b, PALETTE.stone.light, [x, h + 0.02, z], [0.9, 0.2, 0.9]);
       } else this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, 0.16, 1]);
@@ -4646,11 +4654,15 @@ export class ChunkRenderer {
         const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
         if (!n || (n.feature ?? 'lawn') === 'road') continue;
         b.add('box', grass, [x + dx * 0.43, top + 0.004, z + dz * 0.43], [dx ? 0.14 : 1, 0.012, dz ? 0.14 : 1]);
-        for (let i = 0; i < 2; i++) {
-          const along = r.range(-0.42, 0.42);
-          b.tip = PALETTE.lawn.tuftTip[i];
-          b.add('cone', PALETTE.lawn.tuft[i], this.at(x + (dx ? dx * 0.42 : along), top + 0.05, z + (dz ? dz * 0.42 : along), 0.025), [0.05, 0.1, 0.05]);
-          b.tip = '';
+        // Stagger the roots along the kerb. Arching tips and leaves sway with the lawn.
+        const nTufts = this.ctx.dens < 0.6 ? 3 : 6;
+        for (let i = 0; i < nTufts; i++) {
+          const along = (i + r.range(0.2, 0.8)) / nTufts - 0.5;
+          const offset = r.range(0.39, 0.46);
+          const px = x + (dx ? dx * offset : along), pz = z + (dz ? dz * offset : along);
+          this.scatter.add(grassGeo(stage, t.variant + i, 1), px, top + 0.009, pz, r.next() * 6.28, r.range(0.84, 1.46));
+          if (i === 1 && dhash(t.x, t.z, 298 + dx + 2 * dz) < 0.33)
+            this.scatter.add(flowerGeo('wild', t.variant, true, i, 1), px, top + 0.009, pz, t.variant, 0.63);
         }
       }
       return;
