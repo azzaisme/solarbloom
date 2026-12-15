@@ -133,7 +133,7 @@ The first camera run with the cave walls active put both passage targets below t
 
 - [Island 7](ISLAND7.md) verifies a continuous earned campaign through tier 5 and the return to the closed causeway. Previous saves are out of scope by owner request.
 - Repeat on desktop and a physical Steam Deck. Check locked-area fog and clouds, photo mode, controls, placement previews and controller visibility. Measure live frame times, streaming and battery use with the complete scene.
-- Keep generation 6 opt-in until those checks pass. Earlier experimental generation 6 slots can contain prior geometry. Use a disposable slot for review.
+- Generation 6 is now the default for new gardens. Earlier experimental generation 6 slots can contain prior geometry. Use a disposable slot for review.
 
 ### Reproduce the checks
 

@@ -13,7 +13,7 @@ try {
   page.on('console', (m) => {
     if (m.type() === 'error') console.error(m.text().slice(0, 250));
   });
-  await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/?slot=2&island=1&gfx=low', {
+  await page.goto('http://127.0.0.1:' + server.httpServer.address().port + '/?slot=2&gfx=low', {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });

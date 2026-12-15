@@ -17,7 +17,8 @@ import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
-import { createInitialState, GROUND } from '../core/GameState';
+import { newGarden } from './NewGarden';
+import { GROUND } from '../core/GameState';
 import { AREA_TYPES } from '../data/city';
 import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/CatSight';
 import type { Box } from '../core/Solids';
@@ -470,7 +471,7 @@ export class Game {
   private fastFor = 0;
   private maxDpr = 2;
 
-  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean; island?: boolean } = {}) {
+  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
     if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
@@ -478,9 +479,7 @@ export class Game {
     this.settings = loadSettings();
     this.titleRealClock = this.settings.realClock;
     const loaded = lr.state;
-    // E23.1.1: one rule set. Every new game is the Old City.
-    const state = loaded ?? createInitialState(undefined);
-    if (!loaded && opts.island) state.layers[0].gen = ISLAND_GEN;
+    const state = loaded ?? newGarden();
     if (state.tidePhoto?.introPending && this.saver.sketches().some((page) => page.photo === 'first')) {
       state.tidePhoto.introPending = false;
     }

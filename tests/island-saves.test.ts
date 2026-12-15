@@ -1,3 +1,4 @@
+import { newGarden } from '../src/app/NewGarden';
 import { describe, expect, it } from 'vitest';
 import { SaveService, slotKey, prevKey, headerKey, type StorageLike } from '../src/app/SaveService';
 import { createInitialState, GROUND, OLD_CITY_GEN } from '../src/core/GameState';
@@ -200,4 +201,12 @@ describe('#1021 settlement compatibility', () => {
     expect(r.state?.layers[0].gen).toBe(OLD_CITY_GEN);
     expect(data.has(headerKey(2))).toBe(false);
   });
+});
+
+it('starts new gardens on the redesigned island without flags and keeps it after reload', () => {
+  const sim = new Sim(newGarden(7));
+  expect(sim.areas.map.gen).toBe(ISLAND_GEN);
+  const saves = new SaveService();
+  const resumed = new Sim(saves.deserialize(saves.serialize(sim.state))!);
+  expect(resumed.areas.map.gen).toBe(ISLAND_GEN);
 });

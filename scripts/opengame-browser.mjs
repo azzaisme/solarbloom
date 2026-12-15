@@ -56,7 +56,7 @@ try {
   await page.click('#tSettings');
   await page.keyboard.press('Escape');
   await page.locator('#tPlay').waitFor();
-  await page.goto(base + '?slot=2&island=1&gfx=low', { waitUntil: 'domcontentloaded' });
+  await page.goto(base + '?slot=2&gfx=low', { waitUntil: 'domcontentloaded' });
   const log = setInterval(() => report('Loading'), 30000);
   try {
     await page.waitForFunction(
@@ -91,6 +91,7 @@ try {
   console.log('Opening HUD', overlaps);
   if (overlaps.length) process.exitCode = 1;
   await page.screenshot({ path: process.env.OG_CAPTURE || '.opengame/island.png', timeout: 60000 });
+  if ((await page.evaluate(() => window.solarbloom.sim.areas.map.gen)) !== 6) throw Error('Expected the redesigned island');
   const position = () =>
     page.evaluate(() => {
       const p = window.solarbloom.bot.pose;

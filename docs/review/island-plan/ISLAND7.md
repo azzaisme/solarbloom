@@ -1,6 +1,6 @@
 # Island 7 · Fresh-game verification
 
-Review for #1046, #1014 and #1007. Start the dev server and open `/?slot=2&island=1` in a fresh browser profile. The new layout remains opt-in. The owner excluded previous saves from release criteria. No migration, deletion or rollback is required for this review.
+Review for #1046, #1014 and #1007. Choose an empty garden from Play. New gardens use generation 6 by default, including release builds. The owner excluded previous saves from release criteria. No migration, deletion or rollback is required for this review.
 
 ## From landing to Great Bloom
 

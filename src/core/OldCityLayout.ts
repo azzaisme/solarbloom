@@ -204,7 +204,7 @@ export function keeperById(id: string): KeeperDef | undefined {
   return KEEPERS.find((k) => k.id === id);
 }
 
-/** Opt-in layout for the island work. Generation 5 keeps its original chunk boundaries. */
+/** Default layout for new gardens. Generation 5 keeps its original chunk boundaries. */
 export const ISLAND_GEN = 6;
 
 // A signed offset per row (x) or column (z) from an existing boundary.
