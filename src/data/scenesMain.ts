@@ -169,7 +169,7 @@ export const PUMP_TURNS: SceneDef = {
   },
   steps: [
     // close on Bloombot, the fountain behind it, so its feet off the ground read
-    { kind: 'act', id: 'float', actor: 'bloombot', shot: { look: 'bloombot', alone: true, seconds: 2, closer: 20, from: 135, close: { pitch: 4, lens: 46, height: 0.9, follow: true } }, act: { gestures: [{ name: 'float' }], note: "Water leaps higher. Bloombot's feet lift off the ground. It bobs in the air above the basin for a second, wobbles, and drops back down." } },
+    { kind: 'act', id: 'float', actor: 'bloombot', shot: { look: 'bloombot', alone: true, seconds: 2, closer: 20, from: 0, close: { pitch: 4, lens: 46, height: 0.9, follow: true } }, act: { gestures: [{ name: 'float' }], note: "Water leaps higher. Bloombot's feet lift off the ground. It bobs in the air above the basin for a second, wobbles, and drops back down." } },
     { kind: 'act', id: 'warble', actor: 'bloombot', act: { chirp: 'warble', eyes: 'worried', note: 'Worried warble,' } },
     { kind: 'act', id: 'trill', actor: 'bloombot', act: { chirp: 'trill', eyes: 'happy', note: 'then a happy trill.' } },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'You\'re floating! Are you flying? Is that flying?' },
@@ -305,7 +305,7 @@ export const GARDEN_CLIMBS: SceneDef = {
       actor: 'bloombot',
       // seen from the east at Bloombot's height, close, on a longer lens: Bloombot climbs the post's south side, so the
       // post fills half the view from top to bottom with Bloombot holding on partway up, and nothing stands in front
-      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 20, from: 100, close: { pitch: 6, lens: 40, height: 0.75 } },
+      shot: { look: MAIN_SPOTS.lampPost, alone: true, seconds: 3, closer: 20, from: 100, close: { pitch: 3, lens: 40, height: 0.6 } },
       act: { chirp: 'trill', eyes: 'happy', gestures: [{ name: 'climbPost', at: MAIN_SPOTS.lampPost }], note: 'Bloombot grabs a vine, climbs halfway up a lamp post, and looks out from it. Happy trill.' },
     },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'Up the lamp post, like the ivy! Can you see the mast from up there?' },

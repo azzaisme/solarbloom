@@ -28,7 +28,7 @@ export const STORY_MOVES = {
   float: { dur: 1.8, arc: 0.55 },
   hoverOut: { dur: 1.3, arc: 0.3 },
   /** halfway up one of the park's old lamp posts (1.14 m to the top of its lamp) */
-  climbPost: { dur: 2.6, arc: 0.6, hug: 0.4 },
+  climbPost: { dur: 2.6, arc: 0.6, hug: 0.27 },
   glideHop: { dur: 1.4, arc: 0.7, tiles: 2.5 },
   walkToward: { tiles: 3 },
   /** Bloombot strolls at about this many tiles a second (the time a walk is given) */

@@ -461,17 +461,27 @@ export class StoryScenes {
     cam.fovOverride = fov ?? this.lensBefore;
   }
 
+  /** #982: the height Bloombot stood at when a close shot began (it follows it across, not up and down) */
+  private floorY = 0;
+
   /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
   private keepOnMover() {
+    // a walk or a move (a climb, a hop) sets the camera following Bloombot again (from the bot's own update, after
+    // this one): while a scene has the camera, it takes it back and puts its shot back
+    const s = this.runner.scene;
+    if (this.before && this.host.bot.following && s) {
+      this.host.bot.following = false;
+      if (this.beatShot) this.wideShot(this.beatShot, s, true);
+      else if (!this.shotOnly) this.frameShot(s);
+    }
     const c = this.beatShot?.close;
     if (!c?.follow || !this.before) return;
-    const [bx, by, bz] = this.host.bot.world();
-    const ground = this.host.camera.ground?.(bx, bz) ?? by;
-    this.host.camera.glide(bx, ground + c.height - EXPLORE.pivot, bz);
+    const [bx, , bz] = this.host.bot.world();
+    this.host.camera.glide(bx, this.floorY + c.height - EXPLORE.pivot, bz);
   }
 
   /** #982: a beat's shot: `look` behind the speakers, or pulled well back over it (`wide`), or it alone (`alone`) */
-  private wideShot(shot: BeatShot, s: SceneDef) {
+  private wideShot(shot: BeatShot, s: SceneDef, again = false) {
     const look = this.where(shot.look, s);
     if (!look) return;
     if (!shot.wide && !shot.alone) {
@@ -490,9 +500,11 @@ export class StoryScenes {
     const tx = shot.alone ? look.x : (look.x + b.x) / 2;
     const tz = shot.alone ? look.z : (look.z + b.z) / 2;
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
-    // a close shot looks at a height over the ground there (the boom's pivot already lifts the look point)
+    // a close shot looks at a height over where Bloombot stands (the boom's pivot already lifts the look point)
     const c = shot.alone ? shot.close : undefined;
-    const ty = c ? (cam.ground?.(tx + ox, tz + oz) ?? by) + c.height - EXPLORE.pivot : by;
+    // (put back mid-move, the shot keeps the height Bloombot stood at when it began)
+    if (!again) this.floorY = by;
+    const ty = c ? this.floorY + c.height - EXPLORE.pivot : by;
     cam.glide(tx + ox, ty, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
     cam.pitchGoal = c ? c.pitch : shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
