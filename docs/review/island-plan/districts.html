@@ -113,7 +113,7 @@
     else if (x === 63) cam.setPosition(69, y + 2.8, z + 6);
     else if (params.has("landmarks")) cam.setPosition(x + 2.3, y + 3.65, z + 10);
     else cam.setPosition(x + 1.5, y + 3.2, z + 8.2);
-    if (view !== "detail") cam.lookAt(x, y + (x === -50 && params.has("landmarks") ? 3.35 : x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
+    if (view !== "detail") cam.lookAt(x, y + (x === -50 && params.has("landmarks") ? 3.35 : x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 || (x === 12 && z === 39) ? 1.55 : 0.55), z);
     app.root.syncHierarchy();
     const start = performance.now();
     const draws = app.graphicsDevice._drawCallsPerFrame;

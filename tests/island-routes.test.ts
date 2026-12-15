@@ -109,6 +109,7 @@ it('recovers the same buddy at the market landing, gate, grove bridge and summit
     [-19, 8],
     [57, -63],
     [9, 45],
+    [11, 39], [12, 47],
   ]) {
     const bot = { roofId: GROUND, x: x + 0.5, z: z + 0.5, facing: 0 };
     sim.state.bot = sim.bot = bot;
@@ -129,5 +130,24 @@ it('recovers the same buddy at the market landing, gate, grove bridge and summit
         sim.tick();
       expect(distance()).toBeLessThanOrEqual(workNearBot);
     }
+  }
+});
+
+it('returns through both sandstone passages and off every shelf cell before and after the rush', () => {
+  const sim = island();
+  const walker = new Walker(sim);
+  for (const wet of [false, true]) {
+    if (wet) {
+      sim.areas.clear('cistern', true);
+      sim.advance(45);
+    }
+    for (const [x, z] of [[4, 39], [5, 40], [11, 38], [12, 40], [11, 45], [12, 45], [11, 46], [12, 46], [13, 46], [12, 47], [13, 47]]) {
+      const path = walker.pathOrNearest(GROUND, 8.5, 45.5, (u,v) => u === x && v === z, {x,z});
+      expect(path.reached, [x,z,wet].join()).toBe(true);
+      expect(walker.pathOrNearest(GROUND, x+.5, z+.5, (u,v) => u === 8 && v === 45, {x:8,z:45}).reached).toBe(true);
+    }
+    for (const x of [3,6,10,13]) for (let z = 38; z <= 40; z++) expect(walker.walkable(GROUND,x,z)).toBe(false);
+    expect(sim.build.footprintProblem(GROUND, 11, 39, 1, ['polluted'])).toContain('cave');
+    expect(walker.walkable(GROUND, 13, 48)).toBe(false);
   }
 });

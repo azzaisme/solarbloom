@@ -301,9 +301,15 @@ export function inSurfBand(x: number, z: number): boolean {
   return isSeaChunk(cx, Math.floor((z + surfDepth(x)) / 16)) && regionOfCell(x, z)?.type === 'beach';
 }
 
+// A raised neck through the wading band keeps a return route at high water.
+export function tideShelf(x: number, z: number) {
+  return (z === 45 && (x === 11 || x === 12)) ||
+    (z === 46 && x >= 11 && x <= 13) || (z === 47 && (x === 12 || x === 13));
+}
+
 /** The beach's shallow surf: the wadable rows just before the bay (it reads as shallow sea, not a dried canal bed). */
 export function surfCell(x: number, z: number, gen = 5): boolean {
-  return !seaCell(x, z, gen) && inSurfBand(x, z);
+  return !(gen === ISLAND_GEN && tideShelf(x, z)) && !seaCell(x, z, gen) && inSurfBand(x, z);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { tideShelf } from '../core/OldCityLayout';
 import { SOLID_SINK } from '../core/Solids';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { TileData } from '../core/types';
@@ -12,6 +13,8 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
     b.add('sphere', shade[variant % 3], [x + 0.5, h + 0.12, z + 0.5], [1.38, d, 1.32]);
     if (!far) b.add('sphere', shade[3], [x + 0.71, h + d * 0.42, z + 0.42], [0.68, d * 0.31, 0.83]);
   }
+  if (tideShelf(x, z)) tideGarden(b, t, h, far);
+  if (x === 11 && z === 39) grotto(b, h, t.ground === 'restored', far);
   if (z !== 39 || (x !== 4 && x !== 5)) return;
   const side = x === 4 ? -1 : 1;
   const live = t.ground === 'restored';
@@ -311,6 +314,70 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
         }
         b.add('sphere', '#ffba38', [u, y + 0.035, w], 0.065);
       }
+    }
+  }
+}
+
+// Sweep the entire ridge around a two-cell passage. Both mouths and the
+// undercut share vertices so the roof casts one continuous shadow.
+function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
+  const bands: [number, number, string][] = [
+    [0, -1.2, live ? '#809748' : '#b09267'], [0, 1.1, live ? '#a0ad51' : '#c7a374'],
+    [.12, 1.38, live ? '#637e39' : '#af845f'], [.29, 1.43, '#cc9c73'],
+    [.6, 1.38, '#ba8968'], [.75, 1.33, '#b68a6d'], [.92, 1.24, '#986e59'],
+    [1, .96, '#714f48'], [1, 0, '#593f40'], [1, -.94, '#73564e'],
+    [.88, -1.27, '#967260'], [.43, -1.43, '#c19672'], [.13, -1.35, '#b99b68'],
+  ];
+  let prev: Point[] = [];
+  for (let i = 0; i <= 48; i++) {
+    const a = Math.PI * i / 48;
+    const u = -Math.cos(a), v = Math.sin(a);
+    const scallop = .08 * Math.sin(7 * a) + .045 * Math.cos(11 * a);
+    const ring = bands.map(([f, depth]): Point => [
+      12 + Math.sign(u) * Math.pow(Math.abs(u), .62) * (2.05 - .98 * f + scallop * (1 - f)),
+      h - .12 + Math.pow(v, .74) * (4.04 - 1.21 * f + (.52 * u + scallop + .24 * Math.cos(a * 4)) * (1 - f)),
+      39.5 + depth + scallop + .05 * Math.cos(4 * f + a),
+    ]);
+    if (i) for (let j = 0; j < bands.length; j++) {
+      const k = (j + 1) % bands.length;
+      const tone = bands[j][2];
+      facet(b, tone, prev[j], prev[k], ring[k]);
+      facet(b, tone, prev[j], ring[k], ring[j]);
+    }
+    if (live && !far && i > 6 && i < 42 && i % 3 === 0) {
+      const [x, y, z] = ring[2];
+      for (let j = 0; j < 4 + Math.round(3 * Math.cos(i)); j++) {
+        const sign = j % 2 ? 1 : -1;
+        const top = y + .08 - j * .09;
+        const w = z + .04 + .04 * Math.min(j, 3);
+        b.tri(j % 3 ? '#80a241' : '#486f39', [x, top, w], [x + sign * .15, top - .15, w + .05],
+          [x - sign * .025, top - .12, w + .06], [0, .4, .92]);
+        if (j === 2) b.add('sphere', '#f5aa73', [x, top, w + .05], .085);
+      }
+    }
+    prev = ring;
+  }
+  for (const side of [-1, 1]) {
+    apron(b, 12 + side * 1.56, h, 39.5, side, live, far);
+    shoal(b, 12 + side * 1.6, h, 39.5, side, live, far);
+  }
+}
+
+function tideGarden(b: MeshBuilder, t: TileData, h: number, far: boolean) {
+  const live = t.ground === 'restored';
+  for (const [dx, dz] of [[1,0], [-1,0], [0,1]]) {
+    if (tideShelf(t.x + dx, t.z + dz)) continue;
+    const x = t.x + .5 + dx * .46, z = t.z + .5 + dz * .46;
+    b.add('sphere', '#92725d', [x, h + .02, z], [dx ? .46 : 1.13, .29, dz ? .46 : 1.13]);
+    if (far) continue;
+    for (let i = 0; i < 12; i++) {
+      const a = i * 2.4 + t.variant, s = Math.sin(a), c = Math.cos(a);
+      const u = x + .28 * s * dz, w = z + .28 * c * dx;
+      const tip: Point = [u + .14 * c, h + (live ? .5 : .21) + .12 * s, w + .14 * s];
+      const tone = live ? (i % 3 ? '#7caa45' : '#c7c94d') : '#ad8057';
+      for (const side of [-1, 1])
+        b.tri(tone, [u - .032, h + .12, w], [u + .032, h + .12, w], tip, [0, .6, side * .8]);
+      if (live && i % 5 === 1) b.add('sphere', '#974a29', tip, [.047, .17, .047]);
     }
   }
 }

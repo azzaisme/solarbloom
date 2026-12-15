@@ -7,7 +7,7 @@ import { areaMapFor, genKey, PARK, SEA, type AreaInfo, type AreaMap } from './Ar
 import { canalRow } from './Arterials';
 import { distToFootprintRaw } from './Footprint';
 import { roadPlanFor } from './RoadPlan';
-import { ISLAND_GEN, coastSand, inRect, inSurfBand, moveLandAt, onJetty, regionById, regionPond, regionWater, seaCell, setPieceAt } from './OldCityLayout';
+import { ISLAND_GEN, tideShelf, coastSand, inRect, inSurfBand, moveLandAt, onJetty, regionById, regionPond, regionWater, seaCell, setPieceAt } from './OldCityLayout';
 import { islandPatch } from './IslandRelief';
 import { islandPlotFits, rampAt, tileLevel } from './Height';
 import { causewayBroken, mainlandWater, onCauseway } from './Mainland';
@@ -353,8 +353,8 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
     const broken = causewayBroken(x, z);
     return stampOldCity(Object.assign(base, { feature: 'road' as TileFeature, blocked: broken, prop: broken ? 'causeway-broken' : undefined, pollution: pollutionMax }), layer);
   }
-  if (layer.gen === ISLAND_GEN && underArch(x, z)) {
-    const pier = x === 3 || x === 6;
+  if (layer.gen === ISLAND_GEN && (underArch(x, z) || tideShelf(x, z))) {
+    const pier = underArch(x, z) && (x === 3 || x === 6 || x === 10 || x === 13);
     return stampOldCity(Object.assign(base, { feature: 'sand' as TileFeature, blocked: pier, pollution: pollutionMax }), layer);
   }
   // the sea all round the island, the bay and the coast band: open water nothing crosses; canals: deep water

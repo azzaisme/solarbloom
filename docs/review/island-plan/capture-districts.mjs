@@ -13,6 +13,8 @@ const dir = 'docs/review/island-plan/districts/';
 fs.mkdirSync(dir, { recursive: true });
 try {
   for (const [id, x, z] of [
+    ['grotto', 12, 39],
+    ['shelf', 12, 46],
     ['landing', 5, 39],
     ['park', 8, 8],
     ['grove', -19, 7],
@@ -46,7 +48,7 @@ try {
           (process.env.FAR ? '&far' : ''),
       );
       await p.waitForFunction(() => window.ready, null, { timeout: 160000 });
-      for (const view of id === 'landing' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
+      for (const view of id === 'landing' || id === 'grotto' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
         console.log(id, phase, view, await p.evaluate((v) => window.shot(v), view));
         fs.writeFileSync(
           dir + id + (process.env.FAR ? '-far-' : '-') + phase + '-' + view + '.jpg',

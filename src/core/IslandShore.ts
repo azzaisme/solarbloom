@@ -13,5 +13,5 @@ export function skerry(x: number, z: number) {
 }
 
 export function underArch(x: number, z: number) {
-  return x >= 3 && x <= 6 && z >= 38 && z <= 40;
+  return ((x >= 3 && x <= 6) || (x >= 10 && x <= 13)) && z >= 38 && z <= 40;
 }

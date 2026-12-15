@@ -16,7 +16,7 @@ import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
 import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, railGarlandGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
-import { seaCell, surfCell } from '../core/OldCityLayout';
+import { ISLAND_GEN, seaCell, surfCell } from '../core/OldCityLayout';
 import { pavingGeo, pavingGaps, PAVING_LAYOUTS, planterGeo, railGeo, clutterGeo, CLUTTER_ALIVE, CLUTTER_DEAD, type RailKind, type ClutterKind } from './Props';
 
 export interface SolidSink {
@@ -827,6 +827,7 @@ export function areaEdges(c: DressCtx, t: TileData, top: number) {
     // one side draws a shared edge: the park always (its balustrade), otherwise the area whose id sorts first
     if (other === c.area || (c.area !== 'park' && (other === 'park' || other < c.area))) continue;
     const n = c.peek(nx, nz);
+    if (c.gen === ISLAND_GEN && (t.feature === 'water' || n?.feature === 'water' || other === 'sea')) continue;
     const fr = EDGE_FRAME[`${dx},${dz}`];
     const ox = t.x + fr.ox - dx * PARK_FENCE_INSET;
     const oz = t.z + fr.oz - dz * PARK_FENCE_INSET;
