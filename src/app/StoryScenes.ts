@@ -457,8 +457,14 @@ export class StoryScenes {
 
   /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
   private keepOnMover() {
-    // a move (a climb, a hop) sets Bloombot's camera following it again: while a scene has the camera, it keeps it
-    if (this.before) this.host.bot.following = false;
+    // a walk or a move (a climb, a hop) sets the camera following Bloombot again (from the bot's own update, after
+    // this one): while a scene has the camera, it takes it back and puts its shot back
+    const s = this.runner.scene;
+    if (this.before && this.host.bot.following && s) {
+      this.host.bot.following = false;
+      if (this.beatShot) this.wideShot(this.beatShot, s, true);
+      else if (!this.shotOnly) this.frameShot(s);
+    }
     const c = this.beatShot?.close;
     if (!c?.follow || !this.before) return;
     const [bx, , bz] = this.host.bot.world();
@@ -466,7 +472,7 @@ export class StoryScenes {
   }
 
   /** #982: a beat's shot: `look` behind the speakers, or pulled well back over it (`wide`), or it alone (`alone`) */
-  private wideShot(shot: BeatShot, s: SceneDef) {
+  private wideShot(shot: BeatShot, s: SceneDef, again = false) {
     const look = this.where(shot.look, s);
     if (!look) return;
     if (!shot.wide && !shot.alone) {
@@ -487,8 +493,9 @@ export class StoryScenes {
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
     // a close shot looks at a height over where Bloombot stands (the boom's pivot already lifts the look point)
     const c = shot.alone ? shot.close : undefined;
-    this.floorY = by;
-    const ty = c ? by + c.height - EXPLORE.pivot : by;
+    // (put back mid-move, the shot keeps the height Bloombot stood at when it began)
+    if (!again) this.floorY = by;
+    const ty = c ? this.floorY + c.height - EXPLORE.pivot : by;
     cam.glide(tx + ox, ty, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
     cam.pitchGoal = c ? c.pitch : shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
