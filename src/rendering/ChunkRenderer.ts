@@ -1,5 +1,6 @@
 import { springWall, springBank, springFlow } from './IslandFalls';
 import { canal, riverFront, RIVER } from '../core/IslandRiver';
+import { elderGrove } from './ElderGrove';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
 import { skerry, underArch } from '../core/IslandShore';
@@ -1361,7 +1362,10 @@ export class ChunkRenderer {
       if (!hit) return;
       const steps = hit.ramp.kind === 'stair' ? 2 : 3;
       const [fx, fz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[hit.ramp.dir];
-      const col = t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
+      const groveStair = this.sim.areas.map.gen === ISLAND_GEN && (t.x === -19 || t.x === -18) &&
+        (t.z === 4 || t.z === 5 || t.z === 10 || t.z === 11);
+      const col = groveStair ? (alive ? '#625147' : '#744026') :
+        t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
       if (hit.blended) {
         const start = h + levelY(rampHeight(hit, 0)) + SLAB_TOP;
         const end = h + levelY(rampHeight(hit, 1)) + SLAB_TOP;
@@ -1372,7 +1376,7 @@ export class ChunkRenderer {
         const pitch = end - start;
         const len = Math.hypot(1, pitch);
         const normal: V3 = [-fx * pitch / len, 1 / len, -fz * pitch / len];
-        const timber = t.z >= 16 && t.z <= 45 && t.x >= 0 && t.x < 16;
+        const timber = groveStair || (t.z >= 16 && t.z <= 45 && t.x >= 0 && t.x < 16);
         const courses = timber ? 5 : 3;
         const finish = timber
           ? (alive ? ['#8a7058', '#8a7867', '#816b58'] : ['#b37b46', '#cc8b54', '#b37443'])
@@ -1408,7 +1412,8 @@ export class ChunkRenderer {
         const cz = z + fz * off;
         const len = 1 / steps;
         b.add('box', col, [cx, (top + low) / 2 + 0.08, cz], [fx ? len : 1, top - low, fz ? len : 1]);
-        b.add('box', R.coping[alive], [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
+        const tread = groveStair ? (alive ? '#927c66' : '#bc7b46') : R.coping[alive];
+        b.add('box', tread, [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
       }
       return;
     }
@@ -2228,7 +2233,12 @@ export class ChunkRenderer {
         const solids: SolidCollector | undefined = SOLID_SINK.current;
         try {
           SOLID_SINK.current = undefined;
-          islandGarden(b, t, th + 0.08, area);
+          if (area === 'elderGrove') {
+            if (!this.plotCells.has(`${t.x},${t.z}`)) {
+              const spot = treeSpot(t, this.areaType, treeWorldOf(this.sim));
+              elderGrove(b, fb, t, th + 0.08, spot && !spot.planter ? spot.scale : 0);
+            }
+          } else islandGarden(b, t, th + 0.08, area);
         } finally {
           SOLID_SINK.current = solids;
         }

@@ -7,7 +7,6 @@ import type { MeshBuilder } from './ChunkRenderer';
 const flowers: Record<string, string> = {
   saltwind: '#fff1cc',
   park: '#ffa1be',
-  elderGrove: '#b299fa',
   oldMarket: '#ff8d70',
   mastRow: '#ffcd48',
   cistern: '#97dfff',
@@ -29,11 +28,8 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
     }
     return;
   }
-  const deck =
-    (area === 'saltwind' && z >= 36 && z <= 37 && x >= -3 && x <= 9) ||
-    (area === 'elderGrove' && x >= -21 && x <= -17 && z >= 7 && z <= 8);
-  if (deck) {
-    const along = area === 'saltwind' ? 36 : 7;
+  if (area === 'saltwind' && z >= 36 && z <= 37 && x >= -3 && x <= 9) {
+    const along = 36;
     for (let j = 0; j < 5; j++) {
       const u = x + 0.1 + j * 0.2;
       b.add(
