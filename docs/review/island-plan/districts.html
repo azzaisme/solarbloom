@@ -91,15 +91,17 @@
     for (const m of sim.state.machines) {
       if (m.type === "core" && Math.hypot(m.x - x, m.z - z) < 14) machines.streamIn(m);
     }
+    machines.update(0);
   }
   window.buildMs = performance.now() - startBuild;
   window.shot = (view) => {
     if (view === 'above') cam.setPosition(x, y + 19, z + 0.01);
     else if (view === 'reverse') cam.setPosition(x, y + 2.3, z - 5);
     else if (view === 'water') cam.setPosition(x + 2, y + 1.3, z + 9);
+    else if (x === 63) cam.setPosition(69, y + 2.8, z + 6);
     else if (params.has("landmarks")) cam.setPosition(x + 2.3, y + 3.65, z + 10);
     else cam.setPosition(x + 1.5, y + 3.2, z + 8.2);
-    cam.lookAt(x, y + (params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
+    cam.lookAt(x, y + (x === 63 ? -0.65 : params.has("landmarks") ? 1.45 : x === 5 ? 1.55 : 0.55), z);
     app.root.syncHierarchy();
     const start = performance.now();
     const draws = app.graphicsDevice._drawCallsPerFrame;

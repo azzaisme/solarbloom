@@ -1,7 +1,7 @@
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { spillway, springWall, springBank, springFlow } from './IslandFalls';
-import { EAST, eastFront, canal, riverFront, RIVER } from '../core/IslandRiver';
+import { EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
@@ -2262,7 +2262,7 @@ export class ChunkRenderer {
           SOLID_SINK.current = solids;
         }
       }
-      if (gen === ISLAND_GEN && fog !== 'hidden' && t.z === EAST.z && t.x >= EAST.first && t.x < EAST.lip) {
+      if (gen === ISLAND_GEN && fog !== 'hidden' && onSpillway(t.x, t.z)) {
         const end = eastFront(s, this.reducedMotion);
         this.life.push(...spillway(b, t.x, t.z, th + 0.08, h + 0.083 - WATER.drop,
           t.ground === 'restored', end >= t.x ? s.water.levelOf(EAST.pond) : 0,
@@ -4646,6 +4646,7 @@ export class ChunkRenderer {
       this.grassTop(t, top);
       lawnFringe(c, t, top); // P7-E28: a ragged grass edge over dead ground next door, not a grid of squares
       this.edges(b, t, x, z, top, false);
+      if (this.sim.areas.map.gen === ISLAND_GEN && onSpillway(t.x, t.z) && !planted) return;
       // Look 3.9: some reservoir clay becomes a raised bed
       if (f === 'clay' && stage >= 2 && dhash(t.x, t.z, 221) < 0.25 && !treeSpot(t, this.areaType, treeWorldOf(this.sim))) {
         planterBed(c, t, true, x, z, top, 0.9, 0.9);

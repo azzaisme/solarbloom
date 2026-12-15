@@ -35,6 +35,7 @@ export function riverFront(sim: Sim, still = false) {
 // The east spillway is a walkable stone flume feeding the existing deep pond.
 // It displays that body's supply, so it never creates a second pump source.
 export const EAST = { first: 57, lip: 64, z: 47, pond: '66,40' };
+export function onSpillway(x: number, z: number) { return z === EAST.z && x >= EAST.first && x < EAST.lip; }
 export function eastFront(sim: Sim, still = false) {
   if (sim.areas.map.gen !== ISLAND_GEN || sim.areas.fog('cistern') !== 'cleared' || sim.water.levelOf(EAST.pond) <= 0) return -1;
   const elapsed = Math.max(0, sim.time - (sim.state.areas.cistern.clearedAt ?? -Infinity));
