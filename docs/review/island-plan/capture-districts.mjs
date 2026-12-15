@@ -38,7 +38,7 @@ try {
           '&z=' +
           z +
           '&phase=' +
-          phase + (process.env.FAR ? '&far' : ''),
+          phase + (process.env.LANDMARKS ? '&landmarks' : '') + (process.env.FAR ? '&far' : ''),
       );
       await p.waitForFunction(() => window.ready, null, { timeout: 160000 });
       for (const view of id === 'landing' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {

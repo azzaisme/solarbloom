@@ -1,4 +1,5 @@
-import { marketOpen, orchard, tradingBooth } from './OldMarket';
+import { districtDetail, repeater } from './IslandDistricts';
+import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { springWall, springBank, springFlow } from './IslandFalls';
 import { canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
@@ -1514,8 +1515,12 @@ export class ChunkRenderer {
    * from its corner tile; a Keeper stands on bare ground (KeeperVisuals draws it). True when handled.
    */
   private oldCityProp(b: Sink, t: TileData, x: number, y: number, z: number): boolean {
+    if (t.prop === 'bollard' && this.sim.areas.map.gen === ISLAND_GEN && this.ctx.area === 'mastRow') {
+      repeater(b, t, y, activeApron(t, (u, v) => this.sim.grid.get(GROUND, u, v)));
+      return true;
+    }
     if (t.prop === 'stall' && this.sim.areas.map.gen === ISLAND_GEN && this.ctx.area === 'oldMarket') {
-      tradingBooth(b, t, y, marketOpen(t, (u, v) => this.sim.grid.get(GROUND, u, v)));
+      tradingBooth(b, t, y, activeApron(t, (u, v) => this.sim.grid.get(GROUND, u, v)));
       return true;
     }
     const prop = t.prop!;
@@ -2238,6 +2243,7 @@ export class ChunkRenderer {
         const solids: SolidCollector | undefined = SOLID_SINK.current;
         try {
           SOLID_SINK.current = undefined;
+          if (!this.plotCells.has(`${t.x},${t.z}`)) districtDetail(b, fb, t, th + 0.08, area, t.bloom);
           if (area === 'oldMarket' && !this.plotCells.has(`${t.x},${t.z}`)) orchard(b, fb, t, th + 0.08);
           if (area === 'elderGrove') {
             if (!this.plotCells.has(`${t.x},${t.z}`)) {

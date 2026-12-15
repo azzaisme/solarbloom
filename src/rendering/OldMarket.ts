@@ -5,7 +5,7 @@ import { islandPatch } from '../core/IslandRelief';
 
 // Obstacles cannot be pulsed. Repair the canopy from an adjacent apron on
 // the same shelf. A neighbour above a retaining wall belongs to another row.
-export function marketOpen(t: TileData, get: (x: number, z: number) => TileData | undefined) {
+export function activeApron(t: TileData, get: (x: number, z: number) => TileData | undefined) {
   return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dz]) => {
     const n = get(t.x + dx, t.z + dz);
     return n && !n.blocked && !n.ramp && n.level === t.level && n.ground === 'restored';
