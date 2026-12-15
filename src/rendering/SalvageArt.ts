@@ -1,5 +1,5 @@
 import { bevelBox } from './Props';
-import { plate, Buf, add, cross, hex, mul, norm, scaleC, sub, tube, type TreeGeo, type V } from './TreeGen';
+import { puff, plate, Buf, add, cross, hex, mul, norm, scaleC, sub, tube, type TreeGeo, type V } from './TreeGen';
 
 // Broken hardware in local tile space. Stamp the whole heap into the existing
 // solid batch, including during depletion. No loose entities or physics bodies.
@@ -278,4 +278,51 @@ export function salvageGeo(model: string): TreeGeo {
   const mesh = b.done();
   cache.set(model, mesh);
   return mesh;
+}
+
+// A single loose part, modelled around its tumbling pivot.
+export function loosePart(kind: string, colour: string): TreeGeo {
+  const b = new Buf();
+  const blob = (c: V, r: V, tint: string, lump = 0.04) => {
+    const base = hex(tint);
+    puff(b, { c, r, base, light: scaleC(base, 1.22), dark: scaleC(base, 0.62), seed: 42, detail: 2, lump, flex: 0 });
+  };
+  switch (kind) {
+    case 'gears':
+      gear(b, [0, -0.026, 0], 0.15, '#ffbb45');
+      break;
+    case 'copper':
+      sleeve(b, [-0.132, 0, 0], [0.132, 0, 0], 0.059, 0.043, '#ee723a');
+      for (const s of [-1, 1]) sleeve(b, [s * 0.106 - 0.018, 0, 0], [s * 0.106 + 0.018, 0, 0], 0.074, 0.058, '#ffce69');
+      break;
+    case 'steel':
+      sleeve(b, [0, -0.055, 0], [0, 0.055, 0], 0.132, 0.052, '#b8d6ea', 6);
+      sleeve(b, [0, 0.054, 0], [0, 0.066, 0], 0.084, 0.052, brass);
+      break;
+    case 'timber':
+      for (const z of [-0.049, 0.049]) bar(b, [-0.15, 0, z], [0.15, 0, z], 0.095, 0.092, colour);
+      for (const x of [-0.085, 0.085]) bevelBox(b, [x, 0, 0], [0.014, 0.054, 0.105], 0.006, hex(iron));
+      break;
+    case 'glass':
+    case 'sunstone':
+      bevelBox(b, [0, 0, 0], [0.114, 0.065, 0.083], 0.042, hex(colour));
+      break;
+    case 'biomass':
+    case 'seeds':
+      for (const s of [-1, 1]) blob([s * 0.05, 0.04, s * 0.027], [0.084, 0.027, 0.044], '#85bf34');
+      blob([0, 0, 0], [0.064, 0.061, 0.1], colour);
+      break;
+    case 'apple':
+    case 'peach':
+    case 'pear':
+    case 'food':
+    case 'lemon':
+      blob([0, 0, 0], [0.108, 0.1, 0.105], colour);
+      rod(b, [0, 0.07, 0], [0.018, 0.15, 0], 0.009, dark);
+      blob([0.055, 0.13, 0], [0.057, 0.016, 0.03], '#78ac29');
+      break;
+    default:
+      blob([0, 0, 0], [0.121, 0.086, 0.102], colour, 0.24);
+  }
+  return b.done();
 }

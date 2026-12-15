@@ -14,7 +14,13 @@ The review harness now loads prop models before building chunks when landmarks a
 
 ## Collection and planting
 
-![Bloombot collecting scrap](../island-plan/props/pickup.jpg)
+[Original particle arc](../island-plan/props/pickup-before.mp4) · [New pickup sequence](../island-plan/props/pickup.mp4)
+
+| Pop | Landing | Pull |
+|---|---|---|
+| ![Loose parts](../island-plan/props/pickup.jpg) | ![Settled on the paving](../island-plan/props/pickup-land.jpg) | ![Flying into Bloombot](../island-plan/props/pickup-suction.jpg) |
+
+Each piece tumbles, bounces and rests for at least 0.4 seconds before the pull begins. Collection still credits the inventory immediately. Up to four items per action and sixteen in flight share a bounded pool.
 
 The clip uses the game renderer, Bloombot model and particle pool in a fixed seed 7 market scene. One successful salvage triggers the effect. The camera stays fixed and the demo keeps the terrain mesh static. It isolates the pickup animation from the normal chunk rebuild. The pack position follows Bloombot in the game. Reduced motion keeps a quiet glint at the source.
 

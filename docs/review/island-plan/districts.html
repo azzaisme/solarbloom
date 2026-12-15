@@ -138,22 +138,23 @@
   if (params.has('pickup')) {
     const { BloombotVisuals } = await import('/src/rendering/BloombotVisuals.ts');
     const { Vfx } = await import('/src/rendering/Vfx.ts');
-    const { MATERIALS } = await import('/src/data/salvage.ts');
+    const { pickupFloor } = await import('/src/rendering/PickupMotion.ts');
     sim.state.salvage.pack = {};
     const bot = new BloombotVisuals(app, app.root);
     const fx = new Vfx(app.root, app.graphicsDevice);
     const by = sim.grid.surfaceY(GROUND, 32.5, 18.5);
+    fx.pickupFloor = (x,z) => pickupFloor(sim.grid, GROUND, x, z);
     bot.place(32.5, by, 18.5, 1.1);
     fx.pickupTarget.set(32.5, by + 0.54, 18.5);
     sim.bus.on('pile.salvaged', e => {
       const p = new pc.Vec3(e.x+0.5,sim.grid.surfaceY(GROUND,e.x+0.5,e.z+0.5)+0.17,e.z+0.5);
-      fx.collect(p, MATERIALS[e.material].colour, e.got);
+      fx.collect(p, e.material, e.got);
     });
     window.botLoaded = () => bot.loaded;
     window.pickup = frame => {
-      cam.setPosition(33.45,by+1.11,20.78);
+      cam.setPosition(33.45,by+1.59,21.36);
       cam.lookAt(33,by+0.48,18.5);
-      if (frame===2 && !sim.salvage.salvage('om-s3')) throw Error('No scrap collected');
+      if (frame===5 && !sim.salvage.salvage('om-s3')) throw Error('No scrap collected');
       fx.update(1/24);
       bot.setMotion(0,false);
       bot.update(1/24);

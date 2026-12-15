@@ -104,6 +104,7 @@ import { PowerOverlay } from '../rendering/PowerOverlay';
 import { LightVisuals } from '../rendering/LightVisuals';
 import { LIGHT, LIGHTING } from '../data/lights';
 import { SceneBuilder, SLAB_TOP } from '../rendering/SceneBuilder';
+import { pickupFloor } from '../rendering/PickupMotion';
 import { pavingOverlayLift } from '../rendering/PavingSurface';
 import { laidSurface, setRestoredPaving } from '../rendering/SurfaceStyles';
 import { pavingStyleAt } from '../core/WorldPaving';
@@ -607,6 +608,7 @@ export class Game {
       if (!t || t.blocked || t.feature === 'water') return undefined;
       return this.sim.grid.tileWorld(t)[1] + SLAB_TOP + pavingOverlayLift(this.sim.grid, t);
     };
+    this.vfx.pickupFloor = (x, z) => pickupFloor(this.sim.grid, this.bot?.pose.roofId ?? GROUND, x, z);
     this.tillers = new CultivatorVisuals(this.sim, this.scene.world, this.vfx);
     this.critters = new CritterModels(this.app);
     this.crops = new CropVisuals(this.sim, this.scene.world, this.app.graphicsDevice, this.critters);
@@ -843,7 +845,7 @@ export class Game {
       const pickup = (x: number, y: number, z: number, material: MaterialId, n: number) => {
         const [bx, by, bz] = bot.world();
         this.vfx.pickupTarget.set(bx, by + 0.54, bz);
-        this.vfx.collect(new pc.Vec3(x, y, z), MATERIALS[material].colour, n);
+        this.vfx.collect(new pc.Vec3(x, y, z), material, n);
       };
       const collectTile = (x: number, z: number, material: MaterialId, n: number) => {
         this.hud.pickup(MATERIALS[material].name, n);
@@ -851,7 +853,7 @@ export class Game {
       };
       this.sim.bus.on('pile.salvaged', (e) => {
         collectTile(e.x, e.z, e.material, e.got);
-        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay);
+        if (e.clay) collectTile(e.x, e.z, 'clay', e.clay);
       });
       this.sim.bus.on('buried.dug', (e) => collectTile(e.x, e.z, e.material, e.n));
       this.sim.bus.on('biomass.gathered', (e) => {
@@ -863,6 +865,7 @@ export class Game {
         if (!m) return;
         const [x, y, z] = this.machines.worldOf(m);
         if (m.type !== 'orchard' || !isFruit(e.item)) return pickup(x, y + 0.42, z, e.item, e.n);
+        pickup(x, y + 0.85, z, e.item, e.n);
         const variant = orchardVariant(m);
         this.vfx.burst(new pc.Vec3(x, y + 0.85, z), this.settings.reducedMotion ? 3 : 9, { up: 1.2, speed: 0.7, size: 0.05, life: 0.9, gravity: 2.4, hex: PALETTE.orchard.ripe[e.item] });
         const g = orchardGeo({ variant, kind: e.item, fruit: 0, overgrown: false, blossom: true, bareUntil: ORCHARD.bareUntil, blossomUntil: ORCHARD.blossomUntil });
@@ -7981,6 +7984,10 @@ export class Game {
     if (!this.cinematic) this.checkCozyUnlocks();
     this.updateHouse();
     if (rect) this.updateFallingLeaves(wdt, wind, rect);
+    if (this.bot) {
+      const [x, y, z] = this.bot.world();
+      this.vfx.pickupTarget.set(x, y + 0.54, z);
+    }
     this.vfx.update(wdt, wind);
     // E24 (#609): the old gold arrow is retired; the waymark (a soft light on the goal spot) took its place
     this.overlays.update(dt, camP);
@@ -8036,7 +8043,6 @@ export class Game {
       this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
       this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
-      this.vfx.pickupTarget.set(cx, cy + 0.54, cz);
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }
   }

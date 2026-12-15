@@ -24,10 +24,12 @@ try {
     if (variant === 'pickup') {
       await p.waitForFunction(() => window.botLoaded(), null, { timeout: 90000 });
       const frames = [];
-      for (let i = 0; i < 24; i++) {
+      for (let i = 0; i < 74; i++) {
         frames.push(Buffer.from(await p.evaluate((f) => window.pickup(f), i), 'base64'));
       }
-      fs.writeFileSync(dir + 'pickup.jpg', frames[9]);
+      fs.writeFileSync(dir + 'pickup.jpg', frames[15]);
+      fs.writeFileSync(dir + 'pickup-land.jpg', frames[35]);
+      fs.writeFileSync(dir + 'pickup-suction.jpg', frames[51]);
       execFileSync(
         'ffmpeg',
         [

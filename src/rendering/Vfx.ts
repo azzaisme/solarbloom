@@ -1,3 +1,6 @@
+import { PickupMotion } from './PickupMotion';
+import type { MaterialId } from '../core/types';
+import { MATERIALS } from '../data/salvage';
 import { MagicCloud } from './MagicCloud';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
@@ -122,8 +125,6 @@ interface Particle {
   /** Look 3.14: flickers in size (sparkles). */
   twinkle: boolean;
   leaf: boolean;
-  /** Origin of a pickup arc. Shared by the whole burst. */
-  pickup?: pc.Vec3;
   /** VFX 1: a wisp circling a centre (ox, oz) at radius `orad`, angle `ang`, turning `angV` a second, drifting out `radV` */
   swirl: boolean;
   ox: number;
@@ -221,6 +222,9 @@ export class Vfx {
   constructor(parent: pc.Entity, device: pc.GraphicsDevice) {
     this.root = new pc.Entity('vfx');
     parent.addChild(this.root);
+    this.pickups = new PickupMotion(this.root, device, (p, count) => {
+      this.burst(p, count, { speed: 0.24, up: 0.48, size: 0.054, life: 0.32, gravity: 1.5, hex: '#ffdf83', glow: 1 });
+    });
     const colors = [...PALETTE.grassTuft, ...PALETTE.flower, PALETTE.gold].map((h) => {
       const c = new pc.Color();
       c.fromString(h);
@@ -1208,36 +1212,21 @@ export class Vfx {
     p.float = false;
     p.twinkle = false;
     p.leaf = false;
-    p.pickup = undefined;
     p.swirl = false;
   }
 
-  readonly pickupTarget = new pc.Vec3();
+  private readonly pickups: PickupMotion;
+  pickupFloor?: (x: number, z: number) => number | undefined;
+  get pickupTarget() { return this.pickups.target; }
 
-  /** Material flecks rise off the find, spiral in and disappear at the pack. */
-  collect(origin: pc.Vec3, colour: string, amount: number) {
+  collect(origin: pc.Vec3, material: MaterialId, amount: number) {
     if (amount <= 0 || this.density <= 0 || origin.distance(this.pickupTarget) > 5) return;
     if (this.reducedMotion) {
-      this.burst(origin, 3, { speed: 0.04, up: 0.24, size: 0.09, life: 0.42, gravity: 0, hex: colour, glow: 0.65 });
+      this.burst(origin, 3, { speed: 0.04, up: 0.24, size: 0.09, life: 0.42, gravity: 0, hex: MATERIALS[material].colour, glow: 0.65 });
       return;
     }
-    const count = Math.round((10 + Math.min(6, amount)) * this.density);
-    const angle = Math.random() * Math.PI * 2;
-    for (let i = 0; i < count; i++) {
-      const p = this.free();
-      if (!p) break;
-      this.spawn(p, origin.x, origin.y, origin.z);
-      p.pickup = origin;
-      p.ang = angle + i * 2.4;
-      p.orad = 0.17 + Math.random() * 0.23;
-      p.max = 0.48 + Math.random() * 0.32;
-      p.size = 0.035 + Math.random() * 0.044;
-      p.spin = 280 + i * 31;
-      p.gravity = 0;
-      p.twinkle = i % 3 === 0;
-      p.glow = p.twinkle ? 1 : 0.32;
-      p.color = this.rgb(p.twinkle ? '#fff5b8' : i % 2 ? colour : '#ffbc4b');
-    }
+    const count = Math.max(1, Math.round(Math.min(4, amount) * Math.min(1, this.density)));
+    this.pickups.collect(origin, material, count, this.pickupFloor);
   }
 
   /** A real canopy leaf, reusing the pooled particle mesh. */
@@ -1357,7 +1346,7 @@ export class Vfx {
       let s = 0;
       if (p.active) {
         p.life += dt;
-        if (p.life >= p.max || ((p.leaf || p.pickup) && this.reducedMotion)) p.active = false;
+        if (p.life >= p.max || (p.leaf && this.reducedMotion)) p.active = false;
         else {
           any = true;
           p.vy -= p.gravity * dt;
@@ -1371,21 +1360,7 @@ export class Vfx {
             p.x += sway;
             p.z += sway * 0.6;
           }
-          if (p.pickup) {
-            const u = p.life / p.max;
-            const k = u * u * (3 - 2 * u);
-            const arc = Math.sin(Math.PI * u);
-            const a = p.ang + 3.6 * u;
-            const r = p.orad * (arc + 0.28 * (1 - u));
-            const target = this.pickupTarget;
-            if (p.pickup.distance(target) > 5) { // fast travel
-              p.active = false;
-              p.size = 0;
-            }
-            p.x = pc.math.lerp(p.pickup.x, target.x, k) + r * Math.cos(a);
-            p.y = pc.math.lerp(p.pickup.y, target.y, k) + arc * (0.23 + p.orad * 0.73);
-            p.z = pc.math.lerp(p.pickup.z, target.z, k) + r * Math.sin(a);
-          } else if (p.swirl) {
+          if (p.swirl) {
             // a wisp: round and round its centre, rising, its circle opening out
             p.ang += p.angV * dt;
             p.orad = Math.max(0.05, p.orad + p.radV * dt);
@@ -1405,7 +1380,6 @@ export class Vfx {
           p.rot += (p.spin * Math.PI * dt) / 180;
           const k = 1 - p.life / p.max;
           s = p.size * Math.min(1, k * 3) * 0.6;
-          if (p.pickup) s *= Math.min(1, p.life * 14);
           if (p.twinkle) s *= 0.65 + 0.35 * Math.sin(p.life * 38 + i);
         }
       }
@@ -1417,9 +1391,9 @@ export class Vfx {
       for (let v = 0; v < 6; v++) {
         const [ox, oy, oz] = OCT[v];
         // spin around Y, flatten a little so they read as leaves/petals
-        const x = p.leaf ? ox * 1.45 : p.pickup && p.twinkle ? ox * 0.35 : ox;
-        const y = oy * (p.leaf ? 0.14 : p.pickup ? (p.twinkle ? 1.7 : 0.85) : 0.5);
-        const z = p.leaf ? oz * 0.63 : p.pickup && p.twinkle ? oz * 0.35 : oz;
+        const x = p.leaf ? ox * 1.45 : ox;
+        const y = oy * (p.leaf ? 0.14 : 0.5);
+        const z = p.leaf ? oz * 0.63 : oz;
         const rolled = z * tiltCos + y * tiltSin;
         const rx = x * c - rolled * sn;
         const rz = x * sn + rolled * c;
@@ -1448,6 +1422,7 @@ export class Vfx {
   }
 
   update(dt: number, wind = 0) {
+    this.pickups.update(dt, this.reducedMotion || this.density <= 0);
     this.updateParticles(dt, wind);
     this.updateRibbons(dt);
     this.cloud.update(dt);
