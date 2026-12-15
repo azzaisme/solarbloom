@@ -87,7 +87,8 @@
     for (let cz = (panorama ? -5 : Math.floor((z - 12) / 16)); cz <= (panorama ? 2 : Math.floor((z + 10) / 16)); cz++) {
       if (panorama && cx + cz < -3) continue;
       if (params.has('flow') && cz !== 1) continue;
-      if (params.has('wheel') && (cx !== -1 || cz > 1)) continue;
+      if (params.has('crest') && cz !== 1) continue;
+      if (!params.has('crest') && params.has('wheel') && (cx !== -1 || cz > 1)) continue;
       if (params.has("climb") && (cx !== 3 || cz === -5)) continue;
       if (params.has("living") && (params.has("walk") ? cx !== 0 || cz !== 0 : cx < 1)) continue;
       views.push({ cx, cz, key: cx + ',' + cz });
@@ -147,6 +148,10 @@
         const orbit = measure ? 0 : .5 - .5 * Math.cos(Math.PI * time / 4);
         cam.setPosition(-.17 - 1.8 * orbit, y + 1.78 + .57 * orbit, 25.18 + .86 * orbit);
         cam.lookAt(-2.65, y + .54, 22.77);
+        if (params.has('crest')) {
+          cam.setPosition(-.35, y + 2.16, 24.48);
+          cam.lookAt(-2.03, y + .84, 22.35);
+        }
         setWaterFrame({ time: time + 4, cam: cam.getPosition(), focus: {x,z}, night: 0,
           skyLow: [.94,.91,.86], skyHigh: [.45,.71,.94],
           light: { toLight: sunlight.up, color: sunlight.light.color, share: .85 } });

@@ -166,6 +166,26 @@ function outcrop(
       return v < 0.5 ? 0.3 + 3.8 * v + 0.38 * variation : 3.3 + 8.2 * (v - 0.5) + variation;
     },
   );
+  // Small sprays of moss grow from the same curved surface as the
+  // bank. Keep them above the patchy lower edge of the living cap.
+  if (live && !far && z >= 21 && z < 23) {
+    for (let i = 0; i < 64; i++) {
+      const a = 2.4*i + seed;
+      const lat = .42 + .87 * tileRandom(31, i, seed, 4, 8);
+      const root = ring(a, lat, .022);
+      const n: V = [Math.cos(a)*Math.cos(lat), Math.sin(lat), Math.sin(a)*Math.cos(lat)];
+      for (let j = -1; j <= 1; j++) {
+        const lean = a + j * .95;
+        const length = .017 + .037 * tileRandom(61, i, seed, j, 3);
+        const dx = Math.cos(lean), dz = Math.sin(lean);
+        const left: V = [root[0] - .007*dz, root[1], root[2] + .007*dx];
+        const right: V = [root[0] + .007*dz, root[1], root[2] - .007*dx];
+        const tip: V = [root[0] + length*dx, root[1] + length, root[2] + length*dz];
+        b.tri(moss[2+(i+j+3)%4], left, right, tip, n);
+        b.tri(moss[1+(i+j+3)%3], right, left, tip, n);
+      }
+    }
+  }
   if (live && !far)
     garden(b, { x: Math.floor(x), z: Math.floor(z), dx: 0, dz: 1, bottom: y - 0.7, far }, ring(0.7, 1.21, 0.019), seed);
 }
@@ -174,8 +194,9 @@ export function springBank(b: MeshBuilder, x: number, z: number, h: number, live
   const bank = x < -2 ? -1 : 1;
   if (z === RIVER.mill - 1) {
     if (bank > 0) {
-      outcrop(b, -1.02, y - 0.28, 22.04, 0.32, 0.47, live, 27, far);
-      outcrop(b, -0.86, y - 0.81, 22.21, 0.47, 0.62, live, 18, far);
+      outcrop(b, -1.12, y - 0.28, 22.04, 0.43, 0.51, live, 27, far);
+      outcrop(b, -1.34, y - 0.08, 21.94, 0.23, 0.27, live, 11, far);
+      outcrop(b, -1.02, y - 0.81, 22.21, 0.56, 0.68, live, 18, far);
     }
     return;
   }

@@ -1017,7 +1017,7 @@ export class WaterLife {
           continue;
         } else if (k === 'spray') {
           const b = 0.85 + 0.15 * Math.sin(t * 5.1 + s.z * 2.3);
-          placeMatrix(m, n * 16, x, s.y, z, t * 0.4, s.size * grow, s.size * 0.8 * b * grow, s.size * grow);
+          placeMatrix(m, n * 16, x, s.y, z, t * 0.4, s.size * grow, s.size * 1.04 * b * grow, s.size * grow);
           n++;
           continue;
         }

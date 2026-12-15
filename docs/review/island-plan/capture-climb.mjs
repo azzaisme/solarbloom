@@ -17,12 +17,19 @@ try {
       if (m.type() === 'error' || m.text().startsWith('foot')) console.error(m.text().slice(0, 420));
     });
     const flow = process.argv.includes('--flow');
-    const wheel = flow || process.argv.includes('--wheel');
+    const crest = process.argv.includes('--crest');
+    const wheel = crest || flow || process.argv.includes('--wheel');
     await page.goto(
       'http://127.0.0.1:' +
         server.httpServer.address().port +
         '/docs/review/island-plan/districts.html?' +
-        (flow ? 'x=-2&z=22&phase=restored&flow' : wheel ? 'x=-2&z=22&phase=restored&wheel' : 'x=56&z=-55&phase=restored&climb'),
+        (crest
+          ? 'x=-2&z=22&phase=restored&wheel&crest'
+          : flow
+            ? 'x=-2&z=22&phase=restored&flow'
+            : wheel
+              ? 'x=-2&z=22&phase=restored&wheel'
+              : 'x=56&z=-55&phase=restored&climb'),
     );
     await page.waitForFunction(() => window.ready && (window.wheelFrame || window.botLoaded()), null, {
       timeout: 120000,
@@ -33,41 +40,49 @@ try {
       console.log(JSON.stringify(samples));
     } else {
       const frames = [];
-      for (let i = 0; i < (wheel ? 60 : 187); i++) {
+      for (let i = 0; i < (crest ? 36 : wheel ? 60 : 187); i++) {
         const frame = Buffer.from(
-          await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f) : window.climb(f)), wheel && !flow ? i / 15 : i),
+          await page.evaluate(
+            (f) => (window.wheelFrame ? window.wheelFrame(f) : window.climb(f)),
+            wheel && !flow ? i / 15 : i,
+          ),
           'base64',
         );
         frames.push(frame);
         if (flow && [0, 24, 42, 59].includes(i)) fs.writeFileSync(dir + 'river-' + i + '.jpg', frame);
-        if (!flow && wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
+        if (crest && !i) {
+          fs.writeFileSync(dir + 'crest.jpg', frame);
+          if (process.argv.includes('--still')) break;
+        }
+        if (!crest && !flow && wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
         if (!wheel && [0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
         if (i % 10 === 0) console.log(i);
       }
-      execFileSync(
-        'ffmpeg',
-        [
-          '-loglevel',
-          'error',
-          '-y',
-          '-f',
-          'image2pipe',
-          '-framerate',
-          flow ? '10' : '15',
-          '-i',
-          '-',
-          '-pix_fmt',
-          'yuv420p',
-          '-vcodec',
-          'libx264',
-          '-crf',
-          '17',
-          '-movflags',
-          '+faststart',
-          dir + (flow ? 'river.mp4' : wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
-        ],
-        { input: Buffer.concat(frames) },
-      );
+      if (frames.length > 1)
+        execFileSync(
+          'ffmpeg',
+          [
+            '-loglevel',
+            'error',
+            '-y',
+            '-f',
+            'image2pipe',
+            '-framerate',
+            flow ? '10' : '15',
+            '-i',
+            '-',
+            '-pix_fmt',
+            'yuv420p',
+            '-vcodec',
+            'libx264',
+            '-crf',
+            '17',
+            '-movflags',
+            '+faststart',
+            dir + (crest ? 'crest.mp4' : flow ? 'river.mp4' : wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
+          ],
+          { input: Buffer.concat(frames) },
+        );
     }
     await page.close();
   }

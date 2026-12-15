@@ -359,22 +359,31 @@ void sbWaterSetup() {
 	// Filter the warm bed through turquoise water. The light pattern vanishes
 	// under foam, in deep water, at night and once its cells are subpixel.
 	if (bedK > 0.001) {
-		vec2 bed = p + wNormal.xz * 0.24;
+		// Refract the sand and the focal lines together. Fine ripples
+		// shift the light more than the larger waves shift the bed.
+		vec2 bed = p + wNormal.xz * 0.31 + gr * 0.13;
 		float sand = sbWaterNoise(bed * 3.1);
+		float shoal = sbWaterNoise(bed * 1.46 + vec2(2.8,7.1));
+		sand = .74*sand + .26*shoal;
 		float caus = 0.0;
 		if (uWaterMisc.x > 0.0 && px < 0.09) {
 			caus = sbWaterCaustic(bed, t, px) * uWaterMisc.x * clarity * smoothstep(0.18, 0.71, sand);
 		}
-		vec3 floorLight = uWaterBed * uWaterShallow * 1.36;
+		vec3 floorLight = uWaterBed * uWaterShallow * 1.46;
+		floorLight *= mix(vec3(.55,.75,.89), vec3(1.28,1.27,.96), shoal);
 		float depth = smoothstep(0.0, uWaterDepth.z, dist);
 		vec3 transmission = mix(uWaterShallow, uWaterDeep, depth);
 		c *= mix(vec3(1.0), transmission, clarity * (0.45 + 0.42 * depth) * (1.0 - smoothstep(0.65, 1.0, depth)));
-		c = mix(c, floorLight * (0.32 + 0.62 * sand) + caus * mix(uWaterShallow, uWaterFoam, 0.55), bedK);
+		c = mix(c, floorLight * (0.32 + 0.62 * sand) + caus * mix(uWaterShallow, uWaterFoam, 0.71) * 1.55, bedK);
 	}
 	// Darken the sheltered perimeter and deepen the blue between ripples.
 	// Reuse the shore distance and filtered slopes so the tint follows the bank.
 	float shelter = 1.0 - smoothstep(0.0, 0.46, edgeDist);
 	float ripple = smoothstep(-0.15, 0.15, wNormal.x + wNormal.z);
+	// Blue-green light scattered through the crest of a clear wave.
+	float crest = smoothstep(.028,.17, dot(-wNormal.xz, uWaterLightDir.xz));
+	c *= mix(vec3(1.), vec3(.64,1.08,.94), clarity);
+	c += vec3(.003,.075,.057)*crest*clarity*(1.-shelter)*keep;
 	c = mix(c, uWaterDeep, (0.26 + 0.42 * ripple) * (1.0 - smoothstep(0.5, 2.2, dist)));
 	c *= 1.0 - 0.48 * shelter;
 	c = mix(uWaterMurky, c, clarity);
@@ -394,7 +403,10 @@ void sbWaterSetup() {
         vec2 advected = p - vec2(.03,t*.43);
         float cells = sbWaterNoise(advected*23. + g*1.8);
         float spray = sbWaterNoise(advected*9. + cells*.6);
-        wFoam = max(wFoam, smoothstep(.27,1.14, churn*.44 + cells*.45 + spray*.29) * min(.82,churn*3.));
+        float froth = smoothstep(.27,1.14, churn*.44 + cells*.45 + spray*.29);
+        float lace = 1. - smoothstep(.02,.12+px,abs(cells-.48));
+        wFoam = max(wFoam, min(.96, froth + lace*.32*keep) * smoothstep(.0,.32,churn));
+        c = mix(c,vec3(.035,.49,.42),.54*min(1.,churn));
     }
     // ── Fresnel: the sky (and, on High, the world) reflected, more toward the horizon ──
 	vec3 V = normalize(uWaterCam - vPositionW);

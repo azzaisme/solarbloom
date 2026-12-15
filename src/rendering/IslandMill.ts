@@ -102,7 +102,7 @@ export function millFall(h: number, flow: number, repaired: boolean) {
   // One unbroken nappe wraps the lip. Overlapping narrow faster
   // currents break into separate ribbons at the foot of the drop.
   const throwZ = 0.54 * (0.55 + 0.45 * width);
-  pour(-1.83, 21.98, 1.11 * width, throwZ, crest - y);
+  pour(-1.83, 21.98, 1.24 * width, throwZ, crest - y);
   for (const [offset, size, reach] of [
     [-0.38, 0.22, 0.86],
     [-0.13, 0.31, 1.23],

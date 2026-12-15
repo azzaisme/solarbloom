@@ -55,7 +55,11 @@ Read this table alongside the [terrain contours](terrain.png) and [original catc
 
 The four-second clip arcs around the mill at full supply. Both paths retain their walking grades. The paved shoulders taper into seeded grass and moss on restored tiles and weathered earth on dry tiles.
 
-The weir sits below the upper waterline. A curved mesh carries water over the lip with quadratic vertical displacement and a fixed inlet. On WebGL the shader animates ripples, reflects the sky colours and breaks up the flow toward the pool. Spray follows ballistic arcs. The impact stirs foam and rings in the receiving pool. This is a visual approximation driven by the existing water supply. WebGPU retains the original scrolling sheet material. Fewer particles disables the spray and reduced motion holds the water clock.
+[Crest before](districts/crest-before.jpg) · [Crest after](districts/crest.jpg) · [Watch the spill](districts/crest.mp4)
+
+Run `node docs/review/island-plan/capture-climb.mjs --crest` for the fixed-camera comparison view. Add `--still` for a single frame. The WebGL cascade extends into the upstream pool, fading in over the approach and accelerating down the curved face. Stream width controls the spacing of the whitewater. The landing breaks into spray, drifting mist and foam on the pool. The water surface refracts light across the shallow bed and catches light on wave crests.
+
+The weir sits below the upper waterline. A curved mesh carries water over the lip with quadratic vertical displacement and an overlapping inlet. On WebGL the shader animates ripples, reflects the sky colours and breaks up the flow toward the pool. Spray follows ballistic arcs. The impact stirs foam and rings in the receiving pool. This is a visual approximation driven by the existing water supply. WebGPU retains the original scrolling sheet material. Fewer particles disables the spray and reduced motion holds the water clock.
 
 The close-up recorded 22 draw calls on both revisions. Chromium with SwiftShader at 720 × 432 took a median 1,036 ms before and 1,087 ms after the pass across six frames after warm-up. Each sample includes a synchronous pixel readback. This short software-rendered comparison uses the same fixed camera and light, with the original rendering modules from `11cdf697` as baseline. Hardware performance remains unmeasured. Run `node docs/review/island-plan/capture-climb.mjs --wheel --measure` for the current sample.
 
