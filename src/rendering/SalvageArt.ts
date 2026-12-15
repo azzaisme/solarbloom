@@ -1,13 +1,14 @@
+import { islandTones as tones } from './Palette';
 import { bevelBox } from './Props';
 import { puff, plate, Buf, add, cross, hex, mul, norm, scaleC, sub, tube, type TreeGeo, type V } from './TreeGen';
 
 // Broken hardware in local tile space. Stamp the whole heap into the existing
 // solid batch, including during depletion. No loose entities or physics bodies.
-const iron = '#49545d',
-  edge = '#9aadb0',
-  copper = '#bc6037',
-  brass = '#d1974d',
-  dark = '#352e31';
+const iron = tones.slate8,
+  edge = tones.slate25,
+  copper = tones.clay33,
+  brass = tones.sand22,
+  dark = tones.slate1;
 const up: V = [0, 1, 0];
 const tau = 2 * Math.PI;
 const radial = (a: number): V => [Math.cos(a), 0, Math.sin(a)];
@@ -109,7 +110,7 @@ function scrap(b: Buf) {
   const axis = norm([0.34, 0.1, 1]),
     hub: V = [-0.054, 0.213, -0.065];
   const at = (t: number) => add(hub, mul(axis, t));
-  sleeve(b, at(-0.135), at(0.142), 0.154, 0.108, '#407875', 24);
+  sleeve(b, at(-0.135), at(0.142), 0.154, 0.108, tones.lagoon4, 24);
   for (let i = 0; i < 5; i++) {
     const t = -0.128 + 0.047 * i;
     sleeve(b, at(t), at(t + 0.021), 0.163, 0.149, i === 1 ? copper : iron, 20);
@@ -154,13 +155,13 @@ function scrap(b: Buf) {
   // A torn vent leans against the casing. Its bent louvres still hold a few rivets.
   for (let i = 0; i < 5; i++) {
     const x = -0.333 + i * 0.035;
-    bar(b, [x, 0.031, 0.166], [x + 0.014, 0.236 - i * 0.019, -0.088], 0.037, 0.018, i % 2 ? '#577572' : '#85968a');
+    bar(b, [x, 0.031, 0.166], [x + 0.014, 0.236 - i * 0.019, -0.088], 0.037, 0.018, i % 2 ? tones.slate12 : tones.slate24);
   }
   bar(b, [-0.347, 0.06, 0.15], [-0.18, 0.06, 0.15], 0.031, 0.021, copper);
-  bar(b, [0.203, 0.042, -0.214], [0.116, 0.255, -0.128], 0.138, 0.04, '#ac5031');
-  bar(b, [0.133, 0.232, -0.14], [0.06, 0.317, -0.103], 0.138, 0.023, '#bf744a');
+  bar(b, [0.203, 0.042, -0.214], [0.116, 0.255, -0.128], 0.138, 0.04, tones.clay28);
+  bar(b, [0.133, 0.232, -0.14], [0.06, 0.317, -0.103], 0.138, 0.023, tones.cedar47);
   gear(b, [0.059, 0.003, 0.249], 0.128, brass);
-  bar(b, [-0.28, 0.035, 0.205], [-0.13, 0.035, 0.298], 0.112, 0.067, '#a35432');
+  bar(b, [-0.28, 0.035, 0.205], [-0.13, 0.035, 0.298], 0.112, 0.067, tones.clay24);
   for (const [x, z] of [
     [0.257, 0.166],
     [-0.092, 0.268],
@@ -196,9 +197,9 @@ export function salvageGeo(model: string): TreeGeo {
       break;
     case 'salvage-glass':
       for (let i = 0; i < 4; i++) {
-        bevelBox(b, [0, 0.022 + 0.044 * i, 0], [0.263, 0.022, 0.19], 0.009, hex(i % 2 ? '#67bdc7' : '#a2dfdd'), {
+        bevelBox(b, [0, 0.022 + 0.044 * i, 0], [0.263, 0.022, 0.19], 0.009, hex(i % 2 ? tones.lagoon8 : tones.lagoon9), {
           rot: [0, i * 12, 0],
-          top: hex('#b9f6eb'),
+          top: hex(tones.jade3),
           chip: i,
           chipD: 0.056,
         });
@@ -213,14 +214,14 @@ export function salvageGeo(model: string): TreeGeo {
       ]) {
         const start: V = [x, y, -0.31],
           end: V = [x + 0.025, y, 0.28 + x * 0.53];
-        rod(b, start, end, 0.103, '#986043');
+        rod(b, start, end, 0.103, tones.clay26);
         for (const [p, dir] of [
           [start, -1],
           [end, 1],
         ] as const) {
           const n = mul(norm(sub(end, start)), dir);
-          plate(b, p, 0.101, n, hex('#d7985a'), 0, 12);
-          plate(b, add(p, mul(n, 0.002)), 0.056, n, hex('#b67741'), 0, 12);
+          plate(b, p, 0.101, n, hex(tones.oak56), 0, 12);
+          plate(b, add(p, mul(n, 0.002)), 0.056, n, hex(tones.oak29), 0, 12);
         }
       }
       break;
@@ -228,18 +229,18 @@ export function salvageGeo(model: string): TreeGeo {
     case 'broken-pot':
     case 'salvage-clay': {
       const timber = model === 'stump';
-      sleeve(b, [0, 0, 0], [0, 0.204, 0], 0.19, 0.15, timber ? '#755039' : '#ad5432');
-      sleeve(b, [0, 0.19, 0], [0, 0.24, 0], 0.213, 0.149, timber ? '#c08e52' : '#e2945a');
-      plate(b, [0, 0.178, 0], 0.155, up, hex(timber ? '#b07942' : '#5b4035'), 0, 16);
+      sleeve(b, [0, 0, 0], [0, 0.204, 0], 0.19, 0.15, timber ? tones.cedar7 : tones.clay29);
+      sleeve(b, [0, 0.19, 0], [0, 0.24, 0], 0.213, 0.149, timber ? tones.sand17 : tones.cedar55);
+      plate(b, [0, 0.178, 0], 0.155, up, hex(timber ? tones.oak27 : tones.clay3), 0, 16);
       if (model === 'salvage-clay') {
         for (let i = 0; i < 4; i++)
-          bevelBox(b, [i * 0.082 - 0.12, 0.205, 0.015], [0.042, 0.04, 0.08], 0.02, hex('#c66840'), { chip: i });
-        bar(b, [-0.19, 0.04, 0.19], [0.11, 0.04, 0.258], 0.093, 0.08, '#b65f39');
+          bevelBox(b, [i * 0.082 - 0.12, 0.205, 0.015], [0.042, 0.04, 0.08], 0.02, hex(tones.clay37), { chip: i });
+        bar(b, [-0.19, 0.04, 0.19], [0.11, 0.04, 0.258], 0.093, 0.08, tones.clay31);
       } else {
         for (let i = 0; i < 7; i++) {
           const end = add(mul(radial(i * 2.4), 0.09), [0, 0.24 + 0.06 * (i % 2), 0]);
-          rod(b, [0, 0.17, 0], end, 0.012, '#638245', 6);
-          plate(b, end, 0.045, up, hex('#afc54d'), 0, 8);
+          rod(b, [0, 0.17, 0], end, 0.012, tones.leaf12, 6);
+          plate(b, end, 0.045, up, hex(tones.moss26), 0, 8);
         }
       }
       break;
@@ -252,7 +253,7 @@ export function salvageGeo(model: string): TreeGeo {
           [[0.124 * i, 0, 0], end, add(end, [0.032 * i, 0.128, 0])],
           [0.107, 0.09, 0.002],
           6,
-          [hex('#ba5a28'), hex('#f6ad32'), hex('#fff998')],
+          [hex(tones.clay30), hex(tones.honey8), hex(tones.straw4)],
           [0, 0, 0],
         );
       }
@@ -260,7 +261,7 @@ export function salvageGeo(model: string): TreeGeo {
     case 'crate':
       for (let i = 0; i < 5; i++) {
         const x = (i - 2) * 0.089;
-        bar(b, [x, 0.15, -0.17], [x, 0.15, 0.17], 0.086, 0.3, i % 2 ? '#ba7442' : '#98502e');
+        bar(b, [x, 0.15, -0.17], [x, 0.15, 0.17], 0.086, 0.3, i % 2 ? tones.cedar41 : tones.clay22);
       }
       for (const x of [-0.15, 0.15]) {
         bar(b, [x, 0.302, -0.18], [x, 0.302, 0.18], 0.035, 0.023, iron);
@@ -268,7 +269,7 @@ export function salvageGeo(model: string): TreeGeo {
       }
       break;
     case 'stone-block':
-      bevelBox(b, [0, 0.118, 0], [0.25, 0.118, 0.182], 0.018, hex('#948278'), { chip: 2, chipD: 0.09 });
+      bevelBox(b, [0, 0.118, 0], [0.25, 0.118, 0.182], 0.018, hex(tones.slate23), { chip: 2, chipD: 0.09 });
       sleeve(b, [0.09, 0.1, 0], [0.14, 0.35, 0], 0.038, 0.02, copper);
       sleeve(b, [-0.08, 0.1, 0], [-0.16, 0.31, 0], 0.038, 0.02, iron);
       break;
@@ -289,12 +290,12 @@ export function loosePart(kind: string, colour: string): TreeGeo {
   };
   switch (kind) {
     case 'gears':
-      gear(b, [0, -0.026, 0], 0.15, '#ffbb45');
+      gear(b, [0, -0.026, 0], 0.15, tones.honey20);
       break;
     case 'wire':
       for (let i = -2; i <= 2; i++) {
         const y = i * 0.021;
-        sleeve(b, [0, y, 0], [0, y + 0.02, 0], 0.108, 0.074, i % 2 ? copper : '#ee9446', 24);
+        sleeve(b, [0, y, 0], [0, y + 0.02, 0], 0.108, 0.074, i % 2 ? copper : tones.oak59, 24);
       }
       for (const x of [-0.09, 0.09]) bevelBox(b, [x, 0.01, 0], [0.024, 0.061, 0.016], 0.005, hex(dark));
       break;
@@ -311,15 +312,15 @@ export function loosePart(kind: string, colour: string): TreeGeo {
     case 'sunCell':
       bevelBox(b, [0, 0, 0], [0.141, 0.025, 0.098], 0.01, hex(brass));
       for (const x of [-0.086, 0, 0.086])
-        for (const z of [-0.043, 0.043]) bevelBox(b, [x, 0.025, z], [0.04, 0.005, 0.04], 0.003, hex('#3655a2'));
+        for (const z of [-0.043, 0.043]) bevelBox(b, [x, 0.025, z], [0.04, 0.005, 0.04], 0.003, hex(tones.sky3));
       break;
     case 'pipe':
     case 'copper':
-      sleeve(b, [-0.132, 0, 0], [0.132, 0, 0], 0.059, 0.043, '#ee723a');
-      for (const s of [-1, 1]) sleeve(b, [s * 0.106 - 0.018, 0, 0], [s * 0.106 + 0.018, 0, 0], 0.074, 0.058, '#ffce69');
+      sleeve(b, [-0.132, 0, 0], [0.132, 0, 0], 0.059, 0.043, tones.clay38);
+      for (const s of [-1, 1]) sleeve(b, [s * 0.106 - 0.018, 0, 0], [s * 0.106 + 0.018, 0, 0], 0.074, 0.058, tones.honey30);
       break;
     case 'steel':
-      sleeve(b, [0, -0.055, 0], [0, 0.055, 0], 0.132, 0.052, '#b8d6ea', 6);
+      sleeve(b, [0, -0.055, 0], [0, 0.055, 0], 0.132, 0.052, tones.sky7, 6);
       sleeve(b, [0, 0.054, 0], [0, 0.066, 0], 0.084, 0.052, brass);
       break;
     case 'planks':
@@ -334,7 +335,7 @@ export function loosePart(kind: string, colour: string): TreeGeo {
       break;
     case 'biomass':
     case 'seeds':
-      for (const s of [-1, 1]) blob([s * 0.05, 0.04, s * 0.027], [0.084, 0.027, 0.044], '#85bf34');
+      for (const s of [-1, 1]) blob([s * 0.05, 0.04, s * 0.027], [0.084, 0.027, 0.044], tones.leaf17);
       blob([0, 0, 0], [0.064, 0.061, 0.1], colour);
       break;
     case 'apple':
@@ -344,7 +345,7 @@ export function loosePart(kind: string, colour: string): TreeGeo {
     case 'lemon':
       blob([0, 0, 0], [0.108, 0.1, 0.105], colour);
       rod(b, [0, 0.07, 0], [0.018, 0.15, 0], 0.009, dark);
-      blob([0.055, 0.13, 0], [0.057, 0.016, 0.03], '#78ac29');
+      blob([0.055, 0.13, 0], [0.057, 0.016, 0.03], tones.moss8);
       break;
     default:
       blob([0, 0, 0], [0.121, 0.086, 0.102], colour, 0.24);

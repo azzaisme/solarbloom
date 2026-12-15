@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import { tileRandom } from '../core/Hash';
 import { OLD_CITY } from '../data/oldcity';
 
@@ -41,10 +42,10 @@ const mix = (a: V, b: V, t: number): V => [
   a[1] + (b[1] - a[1]) * t,
   a[2] + (b[2] - a[2]) * t,
 ];
-const stone = ['#826454', '#976f56', '#a37e65', '#ae8767', '#c09a77', '#cca885'];
-const shale = ['#564642', '#76605b', '#897468', '#958173', '#ad9580', '#cab698'];
-const leaves = ['#365730', '#507639', '#73953d', '#90ad42', '#afc850'];
-const blooms = ['#ffebc3', '#ff956c', '#ffd253', '#ff86a1', '#db9bf3'];
+const stone = [tones.clay25, tones.cedar29, tones.cedar46, tones.oak48, tones.oak60, tones.oak71];
+const shale = [tones.slate6, tones.slate13, tones.slate19, tones.slate21, tones.oak55, tones.honey29];
+const leaves = [tones.fern2, tones.leaf7, tones.moss7, tones.moss17, tones.moss29];
+const blooms = [tones.honey37, tones.clay39, tones.gold4, tones.rose2, tones.orchid2];
 
 // Depth below the lip, projection, rock tone. The two narrow shelves
 // between harder beds are also the actual rooting surfaces.
@@ -154,7 +155,7 @@ export function garden(
       }
       face(
         b,
-        '#ffbf31',
+        tones.honey13,
         at(u - 0.02, h - 0.012, 0.109),
         at(u + 0.02, h - 0.012, 0.109),
         at(u, h + 0.023, 0.109),
@@ -178,7 +179,7 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
   };
   const height = top - bottom;
   if (masonry) {
-    box(0, top - height / 2, -0.012, 1, height, 0.08, '#674d42');
+    box(0, top - height / 2, -0.012, 1, height, 0.08, tones.clay12);
     for (let i = 0; i < Math.ceil((height - 0.1) / 0.28); i++) {
       const split = i % 2 ? 0.66 : 0.34;
       for (const [a, c] of [
@@ -189,13 +190,13 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
         box((a + c - 1) / 2, top - 0.225 - i * 0.28, 0.043, c - a - 0.012, 0.265, 0.065 + rand(140 + i) * 0.023, col);
       }
     }
-    box(0, top - 0.046, 0.016, 0.995, 0.105, 0.21, restored ? '#efd3a1' : '#c3a181');
-    box(0, top - 0.13, 0.088, 1, 0.036, 0.034, restored ? '#d39a43' : '#885939');
+    box(0, top - 0.046, 0.016, 0.995, 0.105, 0.21, restored ? tones.honey32 : tones.oak66);
+    box(0, top - 0.13, 0.088, 1, 0.036, 0.034, restored ? tones.honey4 : tones.cedar13);
     for (const side of [-1, 1]) {
       if (e.joins[side === -1 ? 0 : 1]) continue;
-      box(0.403 * side, top - height / 2, 0.06, 0.17, height - 0.04, 0.119, restored ? '#d2b78f' : '#ab937a');
-      box(0.403 * side, top - 0.22, 0.123, 0.104, 0.132, 0.023, restored ? '#b78235' : '#78594b');
-      box(0.403 * side, top - 0.22, 0.14, 0.046, 0.064, 0.022, restored ? '#ffe897' : '#ae8b65');
+      box(0.403 * side, top - height / 2, 0.06, 0.17, height - 0.04, 0.119, restored ? tones.sand34 : tones.oak51);
+      box(0.403 * side, top - 0.22, 0.123, 0.104, 0.132, 0.023, restored ? tones.sand7 : tones.clay19);
+      box(0.403 * side, top - 0.22, 0.14, 0.046, 0.064, 0.022, restored ? tones.gold9 : tones.sand18);
     }
     if (restored && rand(40) < 0.7) garden(b, e, [x + 0.5 + dx * 0.587, top + 0.0065, z + 0.5 + dz * 0.587], 43);
     return;
@@ -242,7 +243,7 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
           const side = (i - 2) * 0.05;
           face(
             b,
-            '#b58b51',
+            tones.sand13,
             root,
             [root[0] + dz * 0.022, root[1], root[2] - dx * 0.022],
             [root[0] + side * dz + 0.025 * dx, root[1] + 0.07 + 0.11 * rand(i), root[2] - side * dx + 0.025 * dz],

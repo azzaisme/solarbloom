@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import type { Surface } from '../audio/AudioMath';
 import { PickupMotion } from './PickupMotion';
 import type { ItemId } from '../core/types';
@@ -103,13 +104,13 @@ interface Flash {
 }
 
 const scatterProfiles = {
-  snow: { colors: ['#def1ff', '#ffffff'], up: 1.8, gravity: 4.5, rebound: 0, life: 0.89, size: 0.064 },
-  soil: { colors: ['#895331', '#ad7042', '#d49258'], up: 2.3, gravity: 9, rebound: 0.32, life: 1.06, size: 0.078 },
-  sand: { colors: ['#edc286', '#ffe4af'], up: 1.6, gravity: 6, rebound: 0.14, life: 0.7, size: 0.054 },
-  leaf: { colors: ['#89bf36', '#c0dd54', '#529843'], up: 1.7, gravity: 3.5, rebound: 0, life: 1.45, size: 0.09 },
-  petal: { colors: ['#ff91a7', '#ffe5bb', '#ffc655'], up: 1.9, gravity: 3.5, rebound: 0, life: 1.65, size: 0.084 },
-  water: { colors: ['#68cced', '#d4ffff'], up: 1.85, gravity: 8, rebound: 0, life: 0.58, size: 0.056 },
-  spark: { colors: ['#ffbe49', '#fff0a4'], up: 2.6, gravity: 8, rebound: 0.4, life: 0.86, size: 0.05 },
+  snow: { colors: [tones.sky8, tones.slate26], up: 1.8, gravity: 4.5, rebound: 0, life: 0.89, size: 0.064 },
+  soil: { colors: [tones.cedar10, tones.cedar32, tones.oak54], up: 2.3, gravity: 9, rebound: 0.32, life: 1.06, size: 0.078 },
+  sand: { colors: [tones.sand40, tones.honey34], up: 1.6, gravity: 6, rebound: 0.14, life: 0.7, size: 0.054 },
+  leaf: { colors: [tones.moss21, tones.moss30, tones.fern5], up: 1.7, gravity: 3.5, rebound: 0, life: 1.45, size: 0.09 },
+  petal: { colors: [tones.rose3, tones.honey35, tones.honey25], up: 1.9, gravity: 3.5, rebound: 0, life: 1.65, size: 0.084 },
+  water: { colors: [tones.sky5, tones.lagoon14], up: 1.85, gravity: 8, rebound: 0, life: 0.58, size: 0.056 },
+  spark: { colors: [tones.honey22, tones.gold10], up: 2.6, gravity: 8, rebound: 0.4, life: 0.86, size: 0.05 },
 } as const;
 type ScatterKind = keyof typeof scatterProfiles;
 
@@ -237,7 +238,7 @@ export class Vfx {
     this.root = new pc.Entity('vfx');
     parent.addChild(this.root);
     this.pickups = new PickupMotion(this.root, device, (p, count) => {
-      this.burst(p, count, { speed: 0.24, up: 0.48, size: 0.054, life: 0.32, gravity: 1.5, hex: '#ffdf83', glow: 1 });
+      this.burst(p, count, { speed: 0.24, up: 0.48, size: 0.054, life: 0.32, gravity: 1.5, hex: tones.gold7, glow: 1 });
     });
     const colors = [...PALETTE.grassTuft, ...PALETTE.flower, PALETTE.gold].map((h) => {
       const c = new pc.Color();
@@ -1283,7 +1284,7 @@ export class Vfx {
     if (this.reducedMotion || this.density <= 0 || surface === 'wood' || surface === 'stone') return;
     const strength = pc.math.clamp(pace, 0.5, 1.15);
     if (surface === 'water') {
-      this.ring(new pc.Vec3(at.x, at.y - 0.12, at.z), '#b3edee', 0.34 * strength, 0.6, 0.04);
+      this.ring(new pc.Vec3(at.x, at.y - 0.12, at.z), tones.lagoon13, 0.34 * strength, 0.6, 0.04);
       this.scatter(at, 'water', 7, strength, 0.36, facing);
     } else {
       const grass = surface === 'grass';

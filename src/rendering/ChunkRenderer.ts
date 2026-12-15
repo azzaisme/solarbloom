@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
@@ -1419,7 +1420,7 @@ export class ChunkRenderer {
       const [fx, fz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[hit.ramp.dir];
       const groveStair = this.sim.areas.map.gen === ISLAND_GEN && (t.x === -19 || t.x === -18) &&
         (t.z === 4 || t.z === 5 || t.z === 10 || t.z === 11);
-      const col = groveStair ? (alive ? '#625147' : '#744026') :
+      const col = groveStair ? (alive ? tones.cedar5 : tones.clay7) :
         t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
       if (hit.blended) {
         const start = h + levelY(rampHeight(hit, 0)) + SLAB_TOP;
@@ -1447,9 +1448,9 @@ export class ChunkRenderer {
         const timber = groveStair || (t.z >= 16 && t.z <= 45 && t.x >= 0 && t.x < 16);
         const courses = timber ? 5 : 3;
         const finish = timber
-          ? (alive ? ['#8a7058', '#8a7867', '#816b58'] : ['#b37b46', '#cc8b54', '#b37443'])
-          : (alive ? ['#927565', '#967e6d', '#947967'] : ['#cfac87', '#d5b694', '#dabd9c']);
-        const baseTone = millPath ? (alive ? '#906f51' : '#81903d') : R.stone[1];
+          ? (alive ? [tones.oak22, tones.slate20, tones.oak19] : [tones.oak31, tones.oak50, tones.oak28])
+          : (alive ? [tones.cedar37, tones.cedar45, tones.cedar40] : [tones.oak72, tones.sand38, tones.sand41]);
+        const baseTone = millPath ? (alive ? tones.oak21 : tones.moss5) : R.stone[1];
         b.tri(baseTone, a, c, e, normal);
         b.tri(baseTone, a, e, d, normal);
         for (let row = 0; row < courses; row++) {
@@ -1466,7 +1467,7 @@ export class ChunkRenderer {
             const ring = [corner(from,left+cut),corner(from,right-.12),corner(from+.042,right),
               corner(to-.05,right),corner(to,right-cut),corner(to,left+.14),corner(to-.035,left),corner(from+.048,left)];
             const centre = corner((from+to)/2, (left+right)/2);
-            const tint = (alive ? ['#947965','#a2876e','#b69c82'] : ['#b39776','#c7ab88','#d6b994'])[Math.floor(rand(5)*3)];
+            const tint = (alive ? [tones.cedar38,tones.oak45,tones.oak61] : [tones.sand25,tones.sand31,tones.sand39])[Math.floor(rand(5)*3)];
             for (let i=0;i<ring.length;i++) b.tri(tint,centre,ring[i],ring[(i+1)%ring.length],normal);
             continue;
           }
@@ -1519,13 +1520,13 @@ export class ChunkRenderer {
         const cx = x + fx * off;
         const cz = z + fz * off;
         const len = 1 / steps;
-        b.add('box', islandStair ? (alive ? '#816756' : '#a9815f') : col, [cx, (top + low) / 2 + 0.08, cz], [fx ? len : 1, top - low, fz ? len : 1]);
+        b.add('box', islandStair ? (alive ? tones.cedar20 : tones.oak40) : col, [cx, (top + low) / 2 + 0.08, cz], [fx ? len : 1, top - low, fz ? len : 1]);
         if (islandStair && !far) {
           const lip = (len / 2) * Math.sign(hit.ramp.from - hit.ramp.to);
-          b.add('box', alive ? '#72533b' : '#d9993e', [cx + fx * lip, top + 0.045, cz + fz * lip],
+          b.add('box', alive ? tones.oak11 : tones.sand20, [cx + fx * lip, top + 0.045, cz + fz * lip],
             [fx ? 0.025 : 0.98, 0.038, fz ? 0.025 : 0.98]);
         }
-        const tread = groveStair ? (alive ? '#927c66' : '#bc7b46') : R.coping[alive];
+        const tread = groveStair ? (alive ? tones.oak30 : tones.oak35) : R.coping[alive];
         b.add('box', tread, [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
       }
       return;
@@ -1554,7 +1555,7 @@ export class ChunkRenderer {
       // the pool, hiding the crest and cutting the stream off in mid-air.
       if (t.z === RIVER.mill - 1 && dz === 1 && this.river(t)) {
         const sill = th + .08 - WATER.drop - .024;
-        b.add('box', '#645649', [wx, (sill + bottom) / 2, wz - .09], [1, sill - bottom, .18]);
+        b.add('box', tones.oak10, [wx, (sill + bottom) / 2, wz - .09], [1, sill - bottom, .18]);
         continue;
       }
       // a weir: where a canal drops a level, its water falls over the edge
@@ -2374,10 +2375,10 @@ export class ChunkRenderer {
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
         const repaired = millRepaired(s);
         // Oak trestle, bronze bearing and stone-lined headrace.
-        const timber = repaired ? '#704029' : '#635041';
-        const band = repaired ? '#dfaa50' : '#80664a';
+        const timber = repaired ? tones.clay6 : tones.oak9;
+        const band = repaired ? tones.honey12 : tones.sand3;
         b.add('box', timber, [-3.1, th + .63, hub.z], [.14, 1.26, .16]);
-        b.add('box', '#53473c', [-2.89, th + hub.y, hub.z], [.55, .12, .12]);
+        b.add('box', tones.oak6, [-2.89, th + hub.y, hub.z], [.55, .12, .12]);
         for (const y of [.18, hub.y, 1.14])
           b.add('box', band, [-3.1, th + y, hub.z], [.158, .068, .177]);
         b.add('sphere', band, [-3.19, th + hub.y, hub.z], [.11, .23, .23]);
@@ -2385,12 +2386,12 @@ export class ChunkRenderer {
           const courses = repaired ? 5 : x < hub.x ? 3 : 2;
           for (let i = 0; i < courses; i++) {
             const z = 21.1 + .25 * i;
-            b.add('box', i % 2 ? '#b99b79' : '#c7a989', [x, th + 1.17, z], [.12, .28, .246]);
-            if (repaired) b.add('box', '#ead3aa', [x, th + 1.31, z], [.155, .05, .246]);
+            b.add('box', i % 2 ? tones.sand28 : tones.oak69, [x, th + 1.17, z], [.12, .28, .246]);
+            if (repaired) b.add('box', tones.honey33, [x, th + 1.31, z], [.155, .05, .246]);
           }
           if (repaired) b.add('box', band, [x, th + 1.18, 22.2], [.14, .3, .046]);
         }
-        if (repaired) b.add('box', '#957858', [hub.x, th + 1.08, 21.62], [.6, .065, 1.28]);
+        if (repaired) b.add('box', tones.sand8, [hub.x, th + 1.08, 21.62], [.6, .065, 1.28]);
         if (riverWet(s, -3, RIVER.mill)) {
           const flow = millCurrent(s);
           const fall = millFall(th, flow, repaired);

@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { LifeSpot } from './WaterLife';
 import { WATER } from './Water';
@@ -14,10 +15,10 @@ export function wheelTurn(angle: number, seconds: number, flow: number) {
 }
 
 export function millWheel(b: MeshBuilder, repaired: boolean) {
-  const wood = repaired ? '#884225' : '#665345';
-  const edge = repaired ? '#c5753c' : '#87725c';
-  const iron = repaired ? '#315153' : '#594739';
-  const brass = repaired ? '#ffc45c' : '#9d7553';
+  const wood = repaired ? tones.clay13 : tones.cedar6;
+  const edge = repaired ? tones.cedar44 : tones.oak23;
+  const iron = repaired ? tones.lagoon1 : tones.oak7;
+  const brass = repaired ? tones.honey28 : tones.oak25;
   const pitch = Math.PI / 6;
   // A panel between radial sections. Compute the normal from the local
   // axes so both the inner faces of the rims and blade edges catch light.
@@ -134,10 +135,10 @@ export function driftwood(b: MeshBuilder, x: number, y: number, z: number) {
       const u = ring(i), v = ring(i + 1);
       const p = point(a, u, radius), q = point(a, v, radius);
       const r = point(end, u, radius * .69), s = point(end, v, radius * .69);
-      const bark = ['#72422f', '#8c5636', '#653c2b'][i % 3];
+      const bark = [tones.clay8, tones.cedar14, tones.clay4][i % 3];
       b.tri(bark, p, q, s, ring(i + .5));
       b.tri(bark, p, s, r, ring(i + .5));
-      b.tri('#d59b5e', point(end, v, 0), r, s, [dx / len, 0, dz / len]);
+      b.tri(tones.oak58, point(end, v, 0), r, s, [dx / len, 0, dz / len]);
     }
   }
   limb([-.29,.12,.63],[.96,.03,1.02],.105);

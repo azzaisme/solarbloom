@@ -100,6 +100,18 @@ export async function boot(canvas: HTMLCanvasElement) {
   const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false) => {
     if (starting) return;
     starting = true;
+    // Check before opening or replacing a slot. Leave the title GPU-free until Play.
+    const probe = document.createElement('canvas').getContext('webgl2');
+    if (!probe) {
+      document.getElementById('boot')?.classList.add('gone');
+      showCrashCard('start', { message: 'WebGL 2 unavailable', source: 'graphics', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+        title: 'Solarbloom needs WebGL 2',
+        body: 'Turn on graphics acceleration in your browser and restart it, or try another browser. Your garden is untouched.',
+        buttons: [{ label: 'Try again', run: () => location.reload(), primary: true }],
+      });
+      return;
+    }
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
     // Stability: one tab per garden (two would each overwrite the other's saves)
     if (!(await holdSlot(slot))) {
       starting = false;

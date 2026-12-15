@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import { tideShelf } from '../core/OldCityLayout';
 import { SOLID_SINK } from '../core/Solids';
 import type { MeshBuilder } from './ChunkRenderer';
@@ -6,7 +7,7 @@ import { skerry } from '../core/IslandShore';
 
 export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) {
   const { x, z, variant } = t;
-  const shade = ['#75665e', '#96806c', '#b49778', '#c8ad88'];
+  const shade = [tones.slate14, tones.oak34, tones.oak53, tones.sand33];
   if (skerry(x, z)) {
     const high = skerry(x + 1, z) && skerry(x - 1, z) && skerry(x, z + 1) && skerry(x, z - 1);
     const d = (high ? 1.25 : 0.32) + 0.05 * (variant % 6);
@@ -44,7 +45,7 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
         c = rings[i - 1][k],
         d = rings[i][k],
         e = rings[i][j];
-      const col = tones[j];
+      const col = shoreTones[j];
       facet(b, col, a, c, d);
       facet(b, col, a, d, e);
     }
@@ -62,7 +63,7 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
             tip: Point = [a + sign * 0.1, top[1] - 0.15, z + 0.08];
           for (const back of [-1, 1])
             b.tri(
-              k % 3 ? '#587a35' : '#9bad3e',
+              k % 3 ? tones.leaf8 : tones.moss16,
               top,
               [a + sign * 0.06 + back * 0.057, top[1] - 0.06, z + 0.07],
               tip,
@@ -73,12 +74,12 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
               const angle = l * 1.257 + i;
               b.add(
                 'sphere',
-                i % 2 ? '#fc897b' : '#fff1c3',
+                i % 2 ? tones.coral8 : tones.gold12,
                 [a + 0.04 * Math.cos(angle), top[1] + 0.04 * Math.sin(angle), z + 0.09],
                 [0.064, 0.064, 0.033],
               );
             }
-            b.add('sphere', '#ffbb36', [a, top[1], z + 0.11], 0.041);
+            b.add('sphere', tones.honey15, [a, top[1], z + 0.11], 0.041);
           }
         }
       }
@@ -92,13 +93,13 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
         w = pz + 0.1 * Math.sin(a);
       const green = t.ground === 'restored';
       b.tri(
-        green ? (j % 2 ? '#89a338' : '#597838') : '#ba8a4c',
+        green ? (j % 2 ? tones.moss9 : tones.leaf9) : tones.sand14,
         [u - 0.03, py - 0.08, w],
         [u + 0.04, py - 0.08, w],
         [u + r * Math.cos(a), py + 0.08 + 0.13 * Math.abs(r * 5), w + r * Math.sin(a)],
         [0, 1, 0.2],
       );
-      if (green && j % 4 === 1) b.add('sphere', j % 3 ? '#ffca52' : '#ff947a', [u, py + 0.09, w], 0.082);
+      if (green && j % 4 === 1) b.add('sphere', j % 3 ? tones.honey24 : tones.coral9, [u, py + 0.09, w], 0.082);
     }
   }
 }
@@ -136,18 +137,18 @@ const profile = [
   [0.72, -1],
   [0.27, -0.96],
 ];
-const tones = [
-  '#c3926e',
-  '#d3a079',
-  '#dfb585',
-  '#d3a37b',
-  '#c59472',
-  '#b58464',
-  '#a4775c',
-  '#ad7c61',
-  '#bf8d6a',
-  '#d3a67e',
-  '#dcb088',
+const shoreTones = [
+  tones.cedar53,
+  tones.oak67,
+  tones.sand36,
+  tones.oak68,
+  tones.cedar54,
+  tones.cedar49,
+  tones.cedar43,
+  tones.cedar48,
+  tones.cedar52,
+  tones.oak70,
+  tones.oak75,
 ];
 function facet(b: MeshBuilder, col: string, a: Point, c: Point, d: Point) {
   const x = c[0] - a[0],
@@ -184,7 +185,7 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
         c = point(i, bands[j]),
         d = point(i + 1, bands[j]),
         e = point(i + 1, bands[j - 1]);
-      const col = ['', '#a57655', '#c69665', '#e3b881', '#f3d198'][j];
+      const col = ['', tones.cedar39, tones.oak52, tones.sand37, tones.honey31][j];
       b.tri(col, a, c, d, [0, 1, 0]);
       b.tri(col, a, d, e, [0, 1, 0]);
     }
@@ -192,8 +193,8 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
     const [u, y, w] = point(i, 0.56 + 0.18 * Math.cos(i * 2));
     if (i % 3 !== 0) {
       const size = 0.085 + 0.08 * (1 + Math.sin(i * 13));
-      b.add('sphere', i % 2 ? '#b18b6c' : '#d5ae86', [u, y + 0.019, w], [size * 1.4, size * 0.76, size]);
-      b.add('sphere', '#e9c9a2', [u + 0.135, y + 0.009, w + 0.068], [size * 0.59, size * 0.39, size * 0.61]);
+      b.add('sphere', i % 2 ? tones.oak49 : tones.oak73, [u, y + 0.019, w], [size * 1.4, size * 0.76, size]);
+      b.add('sphere', tones.sand43, [u + 0.135, y + 0.009, w + 0.068], [size * 0.59, size * 0.39, size * 0.61]);
     }
     if (i % 4 === 1) continue;
     for (let j = 0; j < 12; j++) {
@@ -206,7 +207,7 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
       const tip: Point = [u + 0.23 * dx, y + length * (j % 2 ? 1 : 0.74), w + 0.23 * dz];
       for (const sign of [-1, 1]) {
         const edge: Point = [ridge[0] + 0.028 * dz * sign, ridge[1] - 0.026, ridge[2] - 0.028 * dx * sign];
-        const tone = live ? (sign > 0 ? '#678832' : '#a5b937') : sign > 0 ? '#a57b43' : '#d4ab61';
+        const tone = live ? (sign > 0 ? tones.moss2 : tones.moss19) : sign > 0 ? tones.sand6 : tones.honey16;
         b.tri(tone, stem, edge, ridge, [dx * 0.55, 0.8, dz * 0.55]);
         b.tri(tone, ridge, edge, tip, [dx * 0.3, 0.94, dz * 0.3]);
       }
@@ -214,11 +215,11 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
         for (let k = 0; k < 5; k++)
           b.add(
             'sphere',
-            i % 2 ? '#fff4d3' : '#ff9880',
+            i % 2 ? tones.gold15 : tones.coral10,
             [tip[0] + 0.039 * Math.sin(k * 1.257), tip[1], tip[2] + 0.039 * Math.cos(k * 1.257)],
             [0.059, 0.035, 0.059],
           );
-        b.add('sphere', '#ffbd37', [tip[0], tip[1] + 0.016, tip[2]], 0.045);
+        b.add('sphere', tones.honey17, [tip[0], tip[1] + 0.016, tip[2]], 0.045);
       }
     }
   }
@@ -257,8 +258,8 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
     for (let i = 0; i < 8; i++) {
       const j = (i + 1) % 8;
       for (const [low, high, col] of [
-        [0, 0.67, '#ab7356'],
-        [0.67, 1, '#d59969'],
+        [0, 0.67, tones.clay36],
+        [0.67, 1, tones.oak64],
       ] as const) {
         const a = ring(i, low),
           c = ring(j, low),
@@ -267,7 +268,7 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
         facet(b, col, a, e, d);
         facet(b, col, a, d, c);
       }
-      facet(b, live && i < 3 ? '#91923e' : '#e0af7e', ring(i, 1), peak, ring(j, 1));
+      facet(b, live && i < 3 ? tones.straw1 : tones.oak74, ring(i, 1), peak, ring(j, 1));
     }
   }
   if (far) return;
@@ -278,7 +279,7 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
       const u = x + side * (0.14 + 0.8 * Math.cos(v) * distance);
       const w = z + end * (1.91 + 0.64 * Math.sin(v) * distance);
       const r = (1.1 - distance) * (0.09 + 0.17 * Math.abs(Math.sin(v * 7)));
-      b.add('sphere', i % 3 ? '#ae8560' : '#e9c28f', [u, h + 0.091, w], [r * 1.53, r * 0.74, r]);
+      b.add('sphere', i % 3 ? tones.oak42 : tones.sand42, [u, h + 0.091, w], [r * 1.53, r * 0.74, r]);
     }
     for (let i = 0; i < 10; i++) {
       const u = x + side * (0.72 * Math.cos(i * 2.4) + 0.1);
@@ -295,24 +296,24 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
         const tip: Point = [u + dx * length * 0.69, h + 0.08 + length * (j % 2 ? 1 : 0.52), w + dz * length * 0.69];
         for (const f of [-1, 1]) {
           const edge: Point = [rib[0] + f * width * dz, rib[1] - 0.057, rib[2] - f * width * dx];
-          const tone = live ? (f < 0 ? '#43753b' : '#83ac39') : f < 0 ? '#9e6d39' : '#cb9946';
+          const tone = live ? (f < 0 ? tones.fern3 : tones.moss14) : f < 0 ? tones.oak18 : tones.honey3;
           b.tri(tone, root, rib, edge, [dx * 0.6, 0.8, dz * 0.6]);
           b.tri(tone, edge, rib, tip, [dx * 0.3, 0.95, dz * 0.3]);
         }
       }
       if (live && i % 3 !== 1) {
         const y = h + 0.12 + height * 0.86;
-        b.add('cylinder', '#5c842e', [u, (y + h) / 2, w], [0.023, y - h, 0.023]);
+        b.add('cylinder', tones.leaf10, [u, (y + h) / 2, w], [0.023, y - h, 0.023]);
         for (let j = 0; j < 6; j++) {
           const a = (j * Math.PI) / 3;
           b.add(
             'sphere',
-            i % 2 ? '#ff775d' : '#fff1ba',
+            i % 2 ? tones.coral6 : tones.gold11,
             [u + 0.068 * Math.cos(a), y + 0.026 * Math.sin(a), w + 0.06 * Math.sin(a)],
             [0.1, 0.065, 0.1],
           );
         }
-        b.add('sphere', '#ffba38', [u, y + 0.035, w], 0.065);
+        b.add('sphere', tones.honey18, [u, y + 0.035, w], 0.065);
       }
     }
   }
@@ -322,11 +323,11 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
 // undercut share vertices so the roof casts one continuous shadow.
 function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
   const bands: [number, number, string][] = [
-    [0, -1.2, live ? '#809748' : '#b09267'], [0, 1.1, live ? '#a0ad51' : '#c7a374'],
-    [.12, 1.38, live ? '#637e39' : '#af845f'], [.29, 1.43, '#cc9c73'],
-    [.6, 1.38, '#ba8968'], [.75, 1.33, '#b68a6d'], [.92, 1.24, '#986e59'],
-    [1, .96, '#714f48'], [1, 0, '#593f40'], [1, -.94, '#73564e'],
-    [.88, -1.27, '#967260'], [.43, -1.43, '#c19672'], [.13, -1.35, '#b99b68'],
+    [0, -1.2, live ? tones.moss11 : tones.sand21], [0, 1.1, live ? tones.moss24 : tones.sand30],
+    [.12, 1.38, live ? tones.moss1 : tones.oak43], [.29, 1.43, tones.oak65],
+    [.6, 1.38, tones.cedar50], [.75, 1.33, tones.cedar51], [.92, 1.24, tones.clay32],
+    [1, .96, tones.coral2], [1, 0, tones.coral1], [1, -.94, tones.clay18],
+    [.88, -1.27, tones.clay35], [.43, -1.43, tones.oak57], [.13, -1.35, tones.honey6],
   ];
   let prev: Point[] = [];
   for (let i = 0; i <= 48; i++) {
@@ -350,9 +351,9 @@ function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
         const sign = j % 2 ? 1 : -1;
         const top = y + .08 - j * .09;
         const w = z + .04 + .04 * Math.min(j, 3);
-        b.tri(j % 3 ? '#80a241' : '#486f39', [x, top, w], [x + sign * .15, top - .15, w + .05],
+        b.tri(j % 3 ? tones.moss12 : tones.leaf5, [x, top, w], [x + sign * .15, top - .15, w + .05],
           [x - sign * .025, top - .12, w + .06], [0, .4, .92]);
-        if (j === 2) b.add('sphere', '#f5aa73', [x, top, w + .05], .085);
+        if (j === 2) b.add('sphere', tones.cedar57, [x, top, w + .05], .085);
       }
     }
     prev = ring;
@@ -368,16 +369,16 @@ function tideGarden(b: MeshBuilder, t: TileData, h: number, far: boolean) {
   for (const [dx, dz] of [[1,0], [-1,0], [0,1]]) {
     if (tideShelf(t.x + dx, t.z + dz)) continue;
     const x = t.x + .5 + dx * .46, z = t.z + .5 + dz * .46;
-    b.add('sphere', '#92725d', [x, h + .02, z], [dx ? .46 : 1.13, .29, dz ? .46 : 1.13]);
+    b.add('sphere', tones.cedar31, [x, h + .02, z], [dx ? .46 : 1.13, .29, dz ? .46 : 1.13]);
     if (far) continue;
     for (let i = 0; i < 12; i++) {
       const a = i * 2.4 + t.variant, s = Math.sin(a), c = Math.cos(a);
       const u = x + .28 * s * dz, w = z + .28 * c * dx;
       const tip: Point = [u + .14 * c, h + (live ? .5 : .21) + .12 * s, w + .14 * s];
-      const tone = live ? (i % 3 ? '#7caa45' : '#c7c94d') : '#ad8057';
+      const tone = live ? (i % 3 ? tones.leaf16 : tones.straw2) : tones.oak37;
       for (const side of [-1, 1])
         b.tri(tone, [u - .032, h + .12, w], [u + .032, h + .12, w], tip, [0, .6, side * .8]);
-      if (live && i % 5 === 1) b.add('sphere', '#974a29', tip, [.047, .17, .047]);
+      if (live && i % 5 === 1) b.add('sphere', tones.clay17, tip, [.047, .17, .047]);
     }
   }
 }

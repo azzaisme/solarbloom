@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import { RIVER, EAST } from '../core/IslandRiver';
 import { levelY } from '../core/Height';
 import { tileRandom } from '../core/Hash';
@@ -8,8 +9,8 @@ import { WATER } from './Water';
 import type { LifeSpot } from './WaterLife';
 
 type V = [number, number, number];
-const stone = ['#786058', '#856e64', '#907462', '#9c816b', '#a8896d'];
-const moss = ['#35552f', '#456c34', '#5c8435', '#74963a', '#91af42', '#b3c94d'];
+const stone = [tones.clay23, tones.slate17, tones.cedar34, tones.oak38, tones.oak47];
+const moss = [tones.fern1, tones.leaf3, tones.leaf11, tones.moss6, tones.moss20, tones.moss28];
 const wave = (x: number) => 0.51 * Math.sin(3.3 * x) + 0.27 * Math.sin(6.7 * x + 2) + 0.22 * Math.sin(11.1 * x);
 // Sample tangents in surface space, including across tile boundaries.
 // This keeps lighting and tint continuous even when chunks rebuild separately.
@@ -77,7 +78,7 @@ export function springWall(b: MeshBuilder, x: number, top: number, bottom: numbe
     12,
     10,
     (u, v) => point(x + u, v),
-    ['#524e48', ...stone],
+    [tones.slate7, ...stone],
     (u, v) => {
       const w = x + u;
       return (
@@ -313,7 +314,7 @@ export function spillway(
   drop: boolean,
 ) {
   const life: LifeSpot[] = [];
-  const trim = live ? '#cfac76' : '#896048';
+  const trim = live ? tones.honey21 : tones.cedar19;
   const bed = top + 0.035;
   // Carry the last tile clear of the overhanging bank at the chunk seam.
   const lip = x === EAST.lip - 1 ? 0.35 : 0;
@@ -322,15 +323,15 @@ export function spillway(
     for (const side of [-1, 1]) {
       b.add('box', trim, [x + 1.17, bed + 0.03, z + 0.5 + side * 0.31], [0.34, 0.12, 0.116]);
     }
-    b.add('box', live ? '#d69540' : '#635040', [x + 1.3, bed - 0.026, z + 0.5], [0.048, 0.064, 0.76]);
+    b.add('box', live ? tones.sand19 : tones.oak8, [x + 1.3, bed - 0.026, z + 0.5], [0.048, 0.064, 0.76]);
   }
-  b.add('box', '#53483e', [x + 0.5, bed, z + 0.5], [1, 0.048, 0.54]);
+  b.add('box', tones.slate5, [x + 0.5, bed, z + 0.5], [1, 0.048, 0.54]);
   for (const side of [-1, 1]) {
     const edge = z + 0.5 + side * 0.31;
     for (let i = 0; i < 3; i++) {
       const u = x + 0.17 + i / 3;
       b.add('box', trim, [u, top + 0.063, edge], [0.322, live ? 0.12 : 0.074 + 0.02 * Math.sin(x + i), 0.116]);
-      if (live) b.add('sphere', '#89a13d', [u, top + 0.116, edge + side * 0.049], [0.26, 0.082, 0.16]);
+      if (live) b.add('sphere', tones.moss10, [u, top + 0.116, edge + side * 0.049], [0.26, 0.082, 0.16]);
     }
   }
   if (supply > 0) {
@@ -397,8 +398,8 @@ export function millShoulder(
     outcrop(b, edge + side * .39, floor + 0.23, 22.17, 0.24, 0.31, live, 23, far);
   }
   const palette = live
-    ? ['#3c592a', '#547632', '#749333', '#99ad42', '#aab94e']
-    : ['#785745', '#947059', '#ad8663', '#c89f75', '#d5ad7a'];
+    ? [tones.leaf1, tones.leaf6, tones.moss4, tones.moss18, tones.moss25]
+    : [tones.cedar11, tones.cedar28, tones.oak46, tones.oak63, tones.sand32];
   surface(b, 12, 8, point, palette, (u, v) => 2.8 + wave((z + u) * 2 + v * 1.4) - v * 0.86, side > 0);
   for (let i = 0; i < 6; i++) {
     const rand = (k: number) => tileRandom(736, side, z, i, k);

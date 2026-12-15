@@ -123,7 +123,7 @@ import { FAUNA_INFO } from '../gameplay/Ecosystem';
 import { relayLinkId } from '../gameplay/RelaySystem';
 import { initLowPoly } from '../rendering/Shapes';
 import { LookController } from '../rendering/LookController';
-import { DECK, detectTier, lowerTier, onSteamDeck, urlDeck, urlTier, type GfxSetting } from '../rendering/Quality';
+import { DECK, detectTier, softwareRenderer, lowerTier, onSteamDeck, urlDeck, urlTier, type GfxSetting } from '../rendering/Quality';
 import type { GfxTier } from '../data/look';
 import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
@@ -1047,6 +1047,9 @@ export class Game {
 
     this.app.on('update', (dt: number) => this.update(dt));
     this.app.on('frameend', () => this.measureCatsAfterFrame()); // E23.12.3: what the player could see on that frame
+    // On software WebGL a single hidden draw can stall model loading for seconds.
+    // Keep ticking the camera and streaming until the shader warmup needs real draws.
+    if (softwareRenderer(this.app.graphicsDevice)) this.app.autoRender = false;
     this.app.start();
     // E23.1.1: a garden from an earlier version starts fresh, said calmly once, when the world is on screen. From the
     // title the new-garden question already said it (and cleared the slot); this is for a start with no title (?slot=)
@@ -1277,8 +1280,9 @@ export class Game {
     this.deck = this.resolveDeck();
     this.gfxTier = this.resolveTier();
     // Steam Deck preset: three-quarter resolution and 1024 shadows on top of its tier.
-    this.look.shadowCap = this.deck ? DECK.shadowRes : undefined;
-    const dpr = this.deck ? DECK.renderScale : Math.min(window.devicePixelRatio || 1, 2);
+    const software = this.gfxTier === 'low' && softwareRenderer(this.app.graphicsDevice);
+    this.look.shadowCap = this.deck ? DECK.shadowRes : software ? 512 : undefined;
+    const dpr = this.deck ? DECK.renderScale : software ? 0.75 : Math.min(window.devicePixelRatio || 1, 2);
     if (dpr !== this.maxDpr) {
       this.maxDpr = dpr;
       this.app.graphicsDevice.maxPixelRatio = dpr;
@@ -8136,6 +8140,7 @@ export class Game {
     if (this.readyFrames < 4 || this.warmup.state !== 'done') {
       const s = this.loadSteps();
       const ready = s.models === 1 && s.view === 1;
+      if (ready) this.app.autoRender = true;
       // #596: once the view is complete, every shader it could need is compiled behind the loading screen
       if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...surfaceWarmupSamples(this.app.graphicsDevice), ...edgingWarmupSamples(this.app.graphicsDevice), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
       // #922: then two with the water's reflection on, where it draws (its own variants)

@@ -1,3 +1,4 @@
+import { islandTones as tones } from './Palette';
 import type { TileData } from '../core/types';
 import { islandPatch } from '../core/IslandRelief';
 import type { MeshBuilder } from './ChunkRenderer';
@@ -11,7 +12,7 @@ type Batch = Pick<MeshBuilder, 'add' | 'tri'>;
 // tapering into the soil before it reaches the neighbouring tile.
 function root(b: Batch, x: number, y: number, z: number, angle: number, size: number, alive: boolean) {
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  const colours = alive ? ['#563821', '#85512e', '#937042', '#718338'] : ['#57463e', '#705d50', '#97806a', '#b1987b'];
+  const colours = alive ? [tones.oak3, tones.cedar9, tones.sand4, tones.moss3] : [tones.clay5, tones.cedar12, tones.oak32, tones.sand26];
   let previous: Point[] = [];
   for (let i = 0; i <= 5; i++) {
     const t = i / 5, d = t * size, w = 0.105 * (1 - t) + 0.012;
@@ -36,13 +37,13 @@ function root(b: Batch, x: number, y: number, z: number, angle: number, size: nu
 // A winding line of worn sleepers leads off the bridge up to the Elder Tree.
 // The two approach stairs stay open on both sides of the junction.
 function crossing(b: Batch, x: number, y: number, z: number, alive: boolean, v: number) {
-  const wood = alive ? ['#98512b', '#ae6332', '#c27c40', '#af5e29'] : ['#796759', '#685a50', '#8f7963', '#776050'];
+  const wood = alive ? [tones.clay20, tones.cedar26, tones.oak36, tones.cedar22] : [tones.oak16, tones.slate11, tones.oak26, tones.cedar16];
   const side = z === 7 ? -1 : 1;
   const edge = z + 0.5 + side * 0.45;
   for (let i = 0; i < 5; i++) {
     const u = x + 0.1 + i * 0.2;
     b.add('box', wood[(v + i + x * x) % 4], [u, y + 0.025, z + 0.5], [0.192, 0.062, 0.996]);
-    b.add('cylinder', '#47382c', [u, y + 0.058, edge - side * 0.08], [0.032, 0.013, 0.032]);
+    b.add('cylinder', tones.oak2, [u, y + 0.058, edge - side * 0.08], [0.032, 0.013, 0.032]);
     b.add('box', wood[(v + i + 1) % 4], [u + 0.038, y + 0.057, z + 0.36 + i * 0.07], [0.008, 0.003, 0.36]);
   }
   if (x === -19 || x === -18) return;
@@ -52,10 +53,10 @@ function crossing(b: Batch, x: number, y: number, z: number, alive: boolean, v: 
   const u = x + (x === -21 ? 0.14 : 0.86);
   b.add('cylinder', wood[0], [u, y + 0.22, edge], [0.142, 0.46, 0.142]);
   for (let j = 0; j < 3; j++)
-    b.add('cylinder', '#b5976a', [u, y + 0.27 + j * 0.027, edge], [0.16, 0.024, 0.16]);
+    b.add('cylinder', tones.sand23, [u, y + 0.27 + j * 0.027, edge], [0.16, 0.024, 0.16]);
   // Moss's acorn markers light one bank at a time.
-  b.add('sphere', alive ? '#ffcb59' : '#786049', [u, y + 0.53, edge], [0.16, 0.2, 0.16], alive ? 0.6 : 0);
-  b.add('sphere', alive ? '#506732' : '#473729', [u, y + 0.603, edge], [0.204, 0.098, 0.204]);
+  b.add('sphere', alive ? tones.honey27 : tones.oak14, [u, y + 0.53, edge], [0.16, 0.2, 0.16], alive ? 0.6 : 0);
+  b.add('sphere', alive ? tones.leaf2 : tones.oak1, [u, y + 0.603, edge], [0.204, 0.098, 0.204]);
   b.add('cylinder', wood[1], [u, y + 0.66, edge], [0.028, 0.062, 0.028]);
 }
 
@@ -70,7 +71,7 @@ export function elderGrove(b: Batch, fb: Pick<FoliageBuilder, 'add'>, t: TileDat
   }
   if ((x === -19 || x === -18) && (z === 3 || z === 6 || z === 9 || z === 12)) {
     for (let i = 0; i < 5; i++)
-      b.add('box', alive ? ['#a56235', '#c08049'][i % 2] : ['#736055', '#887666'][i % 2],
+      b.add('box', alive ? [tones.cedar23, tones.oak41][i % 2] : [tones.cedar17, tones.slate18][i % 2],
         [cx, y + 0.018, z + i * 0.2 + 0.1], [0.997, 0.052, 0.192]);
     return;
   }
@@ -79,7 +80,7 @@ export function elderGrove(b: Batch, fb: Pick<FoliageBuilder, 'add'>, t: TileDat
   if (!treeScale && z >= -2 && z <= 3 && Math.abs(cx - bend) <= 0.8) {
     for (let j = 0; j < 3; j++) {
       const u = cx + 0.1 * Math.sin(z + j);
-      b.add('sphere', alive ? '#a49273' : '#79695e', [u, y + 0.008, z + 0.17 + j / 3], [0.68 - j * 0.07, 0.077, 0.32]);
+      b.add('sphere', alive ? tones.honey5 : tones.slate15, [u, y + 0.008, z + 0.17 + j / 3], [0.68 - j * 0.07, 0.077, 0.32]);
     }
     return;
   }
@@ -94,10 +95,10 @@ export function elderGrove(b: Batch, fb: Pick<FoliageBuilder, 'add'>, t: TileDat
   const u = cx + 0.24 * Math.cos(angle), w = cz + 0.24 * Math.sin(angle);
   if (v % 3 !== 1) {
     const r = 0.24 + (v % 5) * 0.039;
-    b.add('sphere', alive ? '#656552' : '#806956', [u, y + 0.019, w], [r, r * 0.7, r * 0.83]);
+    b.add('sphere', alive ? tones.slate10 : tones.oak17, [u, y + 0.019, w], [r, r * 0.7, r * 0.83]);
     if (alive) {
-      b.add('sphere', '#6c9139', [u, y + r * 0.24, w], [r * 0.95, r * 0.43, r * 0.75]);
-      b.add('sphere', '#96b349', [u + r * 0.18, y + r * 0.35, w], [r * 0.54, r * 0.25, r * 0.42]);
+      b.add('sphere', tones.leaf14, [u, y + r * 0.24, w], [r * 0.95, r * 0.43, r * 0.75]);
+      b.add('sphere', tones.moss23, [u + r * 0.18, y + r * 0.35, w], [r * 0.54, r * 0.25, r * 0.42]);
     }
   }
   if (!alive) {

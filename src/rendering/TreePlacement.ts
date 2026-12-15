@@ -89,7 +89,7 @@ export const TREES = {
   /** grove centres: one candidate per `groveCell`² cells, jittered */
   groveCell: 9,
   /** a grove reaches this far from its centre */
-  groveRadius: 2.4,
+  groveRadius: 2.65,
   /** chance a cell in reach grows a tree, at the centre (falls off toward the edge) */
   groveDensity: 0.62,
   /** …on woodland floor, where groves run together into a wood */
