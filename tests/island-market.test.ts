@@ -1,3 +1,4 @@
+import { solidTileTop } from '../src/app/WorldSolids';
 import { expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
@@ -31,4 +32,15 @@ it('reaches the market stalls, salvage, hall and Tally from the gate on their ow
   expect(activeApron(stall, tile)).toBe(false);
   expect(s.build.footprintProblem(GROUND, 28, 16, 2, ['polluted'])).toBeUndefined();
   expect(s.build.footprintProblem(GROUND, 24, 12, 2, ['polluted'])).toBeTruthy();
+});
+
+it('keeps the camera out of restored stalls and repeaters', () => {
+  const state = createInitialState(7);
+  state.layers[0].gen = ISLAND_GEN;
+  const sim = openIsland(new Sim(state));
+  for (const [x,z,height] of [[28,15,1.4],[16,-29,2.14]]) {
+    const y = sim.grid.surfaceY(GROUND,x+0.5,z+0.5);
+    sim.grid.get(GROUND,x,z);
+    expect(solidTileTop(sim,x,z,y)).toBeCloseTo(y+height);
+  }
 });

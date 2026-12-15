@@ -1,3 +1,4 @@
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import { GROUND } from '../core/GameState';
 import { buildingPlots } from '../core/Generation';
 import { CHUNK } from '../core/Hash';
@@ -41,6 +42,10 @@ export function solidTileTop(sim: Sim, cx: number, cz: number, ground: number): 
   }
   if (!t.blocked || !t.prop) return -Infinity;
   const prop = t.prop;
+  if (sim.areas.map.gen === ISLAND_GEN) {
+    if (prop === 'stall' && sim.areas.map.areaOfCell(cx, cz) === 'oldMarket') return ground + 1.4;
+    if (prop === 'bollard' && sim.areas.map.areaOfCell(cx, cz) === 'mastRow') return ground + 2.14;
+  }
   if (prop === 'shed') {
     const level = sim.state.salvage?.house ?? 0;
     return ground + S.house[Math.min(S.house.length - 1, Math.max(0, level))];

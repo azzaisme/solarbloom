@@ -1,4 +1,4 @@
-import { canal, riverFront } from '../core/IslandRiver';
+import { canal, riverFront, eastFront, onSpillway } from '../core/IslandRiver';
 import { ISLAND_GEN } from "../core/OldCityLayout";
 import { rampAt } from "../core/Height";
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
@@ -247,6 +247,7 @@ export class Minimap {
     const areas = this.sim.areas;
     const ground = roofId === GROUND;
     const front = ground && areas.map.gen === ISLAND_GEN ? riverFront(this.sim) : undefined;
+    let eastern: number | undefined;
     const fogOf = new Map<string, string>();
     // E24 (#609): the regions still shut behind their gates show through the fog from the start
     const shut = new Set<string>(ground ? shutRegions(this.sim).filter((r) => r.gate.opensRegion !== false).map((r) => r.id) : []);
@@ -424,7 +425,14 @@ export class Minimap {
       }
     ctx.stroke();
 
-    // the paper grain
+    // Keep a walkable flume distinct from open water. Only read the
+    // Cistern once the actual channel has come into view.
+    if (front !== undefined) for (const t of tiles) {
+      if (!t || !onSpillway(t.x, t.z)) continue;
+      eastern ??= eastFront(this.sim);
+      ctx.fillStyle = t.x <= eastern ? p.water : p.cliff;
+      ctx.fillRect((t.x - x0) * RES, (t.z - z0 + 0.32) * RES, RES, RES * 0.36);
+    }
     // Place one uphill chevron per grade. Only use tiles visible on the map.
     if (ground && areas.map.gen === ISLAND_GEN) {
       ctx.strokeStyle = p['gate-ink'];
