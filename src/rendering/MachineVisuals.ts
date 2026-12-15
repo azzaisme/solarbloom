@@ -2424,8 +2424,9 @@ export class MachineVisuals {
       }
       if (v.super) {
         const sv = v.super;
+        // Daylight sets the collector's working angle even when idle animations are off.
+        if (sv.head && v.m.type === 'solar') this.faceSun(sv.head);
         if (!rm) {
-          if (sv.head && v.m.type === 'solar') this.faceSun(sv.head);
           if (sv.head && v.m.type === 'droneHub') sv.head.setLocalEulerAngles(-35, t * 25, 0);
           sv.spin.forEach((e, i) => e.setLocalEulerAngles(0, t * (30 + i * 15) * (i % 2 ? -1 : 1), 0));
           sv.bob.forEach((e, i) => {
@@ -2444,7 +2445,7 @@ export class MachineVisuals {
           const boosted = v.m.boostUntil > now || inSurge(this.sim, v.m);
           const m = boosted ? panelBoost() : panelMat();
           for (const p of v.panel!) if (p.render && p.render.material !== m) p.render.material = m;
-          if (!rm) for (const panel of v.spin) this.faceSun(panel);
+          for (const panel of v.spin) this.faceSun(panel);
           const s = (v.running ? 0.05 : 0.04) + (boosted ? 0.025 * (1 + Math.sin(t * 10)) : v.running ? 0.01 * Math.sin(t * 2) : 0);
           v.light!.setLocalScale(s, s, s);
           break;
