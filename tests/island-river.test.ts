@@ -116,14 +116,14 @@ it('runs the eastern flume downhill to the existing pond only while supplied', (
   expect(eastFront(s)).toBeGreaterThanOrEqual(EAST.first);
   expect(eastFront(s)).toBeLessThan(EAST.lip);
   expect(eastFront(s, true)).toBe(EAST.lip);
-  for(let x=EAST.first;x<EAST.lip;x++) {
-    expect(levelAt(x,EAST.z,ISLAND_GEN)).toBeGreaterThanOrEqual(levelAt(x+1,EAST.z,ISLAND_GEN));
+  for (let x = EAST.first; x < EAST.lip; x++) {
+    expect(levelAt(x, EAST.z, ISLAND_GEN)).toBeGreaterThanOrEqual(levelAt(x + 1, EAST.z, ISLAND_GEN));
   }
   const body = s.water.body(EAST.pond)!;
-  expect(body.tiles.has(s.grid.get(GROUND,EAST.lip,EAST.z)!.id)).toBe(true);
+  expect(body.tiles.has(s.grid.get(GROUND, EAST.lip, EAST.z)!.id)).toBe(true);
   s.state.time += 40;
   s.water.tick(40);
   expect(eastFront(s)).toBe(EAST.lip);
-  s.water.draw(body.id,body.capacity);
+  s.water.draw(body.id, body.capacity);
   expect(eastFront(s)).toBe(-1);
 });

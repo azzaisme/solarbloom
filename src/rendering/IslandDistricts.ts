@@ -1,142 +1,170 @@
 import type { TileData } from '../core/types';
 import type { GeoSink, Sink } from './transitions/TransitionRenderer';
 import type { MeshBuilder } from './ChunkRenderer';
-import type { WaterSystem } from "../gameplay/WaterSystem";
 import { grassGeo, leafyShrubGeo, vineGeo, flowerGeo } from './Flora';
 
 // Only replace existing solid obstacles. All terrain details below live in
 // the non-solid chunk batch, outside building plots and the walking lanes.
 export function repeater(b: Sink, t: TileData, y: number, live: boolean) {
-  const x = t.x + 0.5, z = t.z + 0.5;
-  const metal = live ? '#325763' : '#763e2b', trim = live ? '#f4b345' : '#ab6943';
-  b.add('cylinder', metal, [x, y+0.17, z], [0.58,0.34,0.58]);
-  b.add('cylinder', trim, [x, y+0.32, z], [0.61,0.07,0.61]);
+  const x = t.x + 0.5,
+    z = t.z + 0.5;
+  const metal = live ? '#325763' : '#763e2b',
+    trim = live ? '#f4b345' : '#ab6943';
+  b.add('cylinder', metal, [x, y + 0.17, z], [0.58, 0.34, 0.58]);
+  b.add('cylinder', trim, [x, y + 0.32, z], [0.61, 0.07, 0.61]);
   const height = live ? 1.65 : 0.65;
-  b.add('cylinder', metal, [x, y+height/2+0.32, z], [0.095,height,0.095]);
-  for (const side of [-1,1]) {
+  b.add('cylinder', metal, [x, y + height / 2 + 0.32, z], [0.095, height, 0.095]);
+  for (const side of [-1, 1]) {
     const h = y + height + (side === 1 || live ? 0.24 : 0.01);
-    b.add('box', trim, [x+side*0.18,h,z], [0.4,0.055,0.09]);
-    for (let i=0;i<3;i++)
-      b.add('cylinder', live ? '#dbf7ec' : '#8c7963', [x+side*0.31,h+0.06*i+0.05,z], [0.11,0.045,0.11]);
+    b.add('box', trim, [x + side * 0.18, h, z], [0.4, 0.055, 0.09]);
+    for (let i = 0; i < 3; i++)
+      b.add('cylinder', live ? '#dbf7ec' : '#8c7963', [x + side * 0.31, h + 0.06 * i + 0.05, z], [0.11, 0.045, 0.11]);
     // Loop of insulated cable hanging from the crossbar.
-    for(let i=0;i<=9;i++){
-      const k=i/9;
-      b.add('sphere', '#463a37',[x+side*(0.03+0.28*k),h-0.18*Math.sin(Math.PI*k),z],[0.05,0.078,0.046]);
+    for (let i = 0; i <= 9; i++) {
+      const k = i / 9;
+      b.add(
+        'sphere',
+        '#463a37',
+        [x + side * (0.03 + 0.28 * k), h - 0.18 * Math.sin(Math.PI * k), z],
+        [0.05, 0.078, 0.046],
+      );
     }
   }
-  if(live) b.add('sphere','#83ffff',[x,y+height+0.39,z],0.14,0.88);
+  if (live) b.add('sphere', '#83ffff', [x, y + height + 0.39, z], 0.14, 0.88);
 }
 
-export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: number, area: string, water: WaterSystem) {
-  if(t.blocked || t.ramp || t.occupantId || t.prop || t.laid || t.feature==='water') return;
-  const {x,z,variant:v}=t;
-  const u=x+0.5,w=z+0.5,alive=t.ground==='restored';
-  if(area==='mastRow' && x>=12 && x<=24) {
-    if(z===-27 || z===-24) {
-      const side = z===-27 ? 1 : -1;
-      const edge=w+side*0.34;
-      b.add('box',alive?'#34505b':'#734333',[u,y+0.044,edge],[0.995,0.08,0.19]);
-      for(let i=0;i<4;i++) b.add('box',alive?'#ffc34a':'#ac7953',[x+0.125+i*0.25,y+0.092,edge],[0.12,0.021,0.16]);
-      b.add('box',alive?'#85fcff':'#413b38',[u,y+0.099,edge],[0.83,0.025,0.031],alive?0.7:0);
-      for(let i=0;i<3;i++)
-        fb.add(grassGeo(alive?water.bloomShown(t):0,v+i,2),x+0.19+i*0.31,y,w-side*0.05,v,1.65);
+export function districtDetail(
+  b: MeshBuilder,
+  fb: GeoSink,
+  t: TileData,
+  y: number,
+  area: string,
+  bloom: number,
+  irrigated: (tile: TileData) => boolean,
+) {
+  if (t.blocked || t.ramp || t.occupantId || t.prop || t.laid || t.feature === 'water') return;
+  const { x, z, variant: v } = t;
+  const u = x + 0.5,
+    w = z + 0.5,
+    alive = t.ground === 'restored';
+  if (area === 'mastRow' && x >= 12 && x <= 24) {
+    if (z === -27 || z === -24) {
+      const side = z === -27 ? 1 : -1;
+      const edge = w + side * 0.34;
+      b.add('box', alive ? '#34505b' : '#734333', [u, y + 0.044, edge], [0.995, 0.08, 0.19]);
+      for (let i = 0; i < 4; i++)
+        b.add('box', alive ? '#ffc34a' : '#ac7953', [x + 0.125 + i * 0.25, y + 0.092, edge], [0.12, 0.021, 0.16]);
+      b.add('box', alive ? '#85fcff' : '#413b38', [u, y + 0.099, edge], [0.83, 0.025, 0.031], alive ? 0.7 : 0);
+      for (let i = 0; i < 3; i++)
+        fb.add(grassGeo(alive ? bloom : 0, v + i, 2), x + 0.19 + i * 0.31, y, w - side * 0.05, v, 1.65);
     }
   }
   // Leave the complete switchback and both landing strips clear.
-  if (area === 'terraces' && x >= 3 && x <= 22 && x !== 10 && x !== 11 &&
-      [-55,-53,-50,-46,-44,-41].includes(z)) {
-    const wet = alive && water.isWatered(t);
-    b.add('box', wet?'#563726':'#956047',[u,y+0.047,w],[0.985,0.075,0.54]);
-    for(const side of [-1,1]) b.add('box',alive?'#a56734':'#806b5b',[u,y+0.09,w+side*0.29],
-      [alive?0.996:0.72,0.115,0.068]);
-    b.add('box',wet?'#5bbec2':'#704b39',[u,y+0.047,w+0.39],[alive?1:0.75,0.042,0.114]);
-    for(let i=0;i<3;i++){
-      const px=x+0.17+i/3;
-      if(!alive) fb.add(grassGeo(0,v+i,1),px,y+0.08,w,v,0.58);
+  if (area === 'terraces' && x >= 3 && x <= 22 && x !== 10 && x !== 11 && [-55, -53, -50, -46, -44, -41].includes(z)) {
+    const wet = alive && irrigated(t);
+    b.add('box', wet ? '#563726' : '#956047', [u, y + 0.047, w], [0.985, 0.075, 0.54]);
+    for (const side of [-1, 1])
+      b.add('box', alive ? '#a56734' : '#806b5b', [u, y + 0.09, w + side * 0.29], [alive ? 0.996 : 0.72, 0.115, 0.068]);
+    b.add('box', wet ? '#5bbec2' : '#704b39', [u, y + 0.047, w + 0.39], [alive ? 1 : 0.75, 0.042, 0.114]);
+    for (let i = 0; i < 3; i++) {
+      const px = x + 0.17 + i / 3;
+      if (!alive) fb.add(grassGeo(0, v + i, 1), px, y + 0.08, w, v, 0.58);
       else {
-        fb.add(leafyShrubGeo(v+i,1,wet),px,y+0.07,w,i,wet?0.62:0.39);
-        if(wet) b.add('sphere', i===0?'#ffac2a':'#ef5332',[px,y+0.24,w+0.09],0.113);
+        fb.add(leafyShrubGeo(v + i, 1, wet), px, y + 0.07, w, i, wet ? 0.62 : 0.39);
+        if (wet) b.add('sphere', i === 0 ? '#ffac2a' : '#ef5332', [px, y + 0.24, w + 0.09], 0.113);
       }
     }
   }
-  if(area==='glasshouse' && (z===-2 || z===3 || z===-12 || z===-6) && x>=-55 && x<=-38 && x%5!==0) {
+  if (area === 'glasshouse' && (z === -2 || z === 3 || z === -12 || z === -6) && x >= -55 && x <= -38 && x % 5 !== 0) {
     // Nursery glass catches the light in narrow strips. Frames sit to the
     // back of each bed with a copper irrigation trough below the vines.
-    const rim=alive?'#26716b':'#775b45';
-    const h=alive?1.09:0.68+(v%4)*0.095;
-    for(const dx of [-0.46,0.46]) b.add('cylinder',rim,[u+dx,y+h/2,z+0.08],[0.046,h,0.046]);
-    b.add('box',rim,[u,y+h,z+0.08],[0.98,0.046,0.051]);
-    for(let i=0;i<4;i++){
-      if(!alive && (i+v)%3!==0)continue;
-      b.add('box',alive?'#8fd5c7':'#978f73',[x+0.14+i*0.24,y+h,z+0.21],[0.226,0.027,0.295]);
-      if(alive) fb.add(vineGeo(4,0.41+0.13*((v+i)%4),v+i,1),x+0.14+i*0.24,y+h,z+0.33,0,0.86);
+    const rim = alive ? '#26716b' : '#775b45';
+    const h = alive ? 1.09 : 0.68 + (v % 4) * 0.095;
+    for (const dx of [-0.46, 0.46]) b.add('cylinder', rim, [u + dx, y + h / 2, z + 0.08], [0.046, h, 0.046]);
+    b.add('box', rim, [u, y + h, z + 0.08], [0.98, 0.046, 0.051]);
+    for (let i = 0; i < 4; i++) {
+      if (!alive && (i + v) % 3 !== 0) continue;
+      b.add('box', alive ? '#8fd5c7' : '#978f73', [x + 0.14 + i * 0.24, y + h, z + 0.21], [0.226, 0.027, 0.295]);
+      if (alive)
+        fb.add(vineGeo(4, 0.41 + 0.13 * ((v + i) % 4), v + i, 1), x + 0.14 + i * 0.24, y + h, z + 0.33, 0, 0.86);
     }
-    b.add('box',rim,[u,y+0.12,z+0.19],[0.965,0.2,0.33]);
-    b.add('box',alive&&water.isWatered(t)?'#57ced5':'#704a33',[u,y+0.22,z+0.19],[0.87,0.035,0.255]);
-    if(alive) for(let i=0;i<3;i++)
-      fb.add(flowerGeo(i?'lavender':'daisy',v,true,v+i,1),x+0.2+i*0.29,y+0.19,z+0.25,i,1.2);
-    else fb.add(grassGeo(0,v,1),u,y+0.18,z+0.2,v,0.94);
+    b.add('box', rim, [u, y + 0.12, z + 0.19], [0.965, 0.2, 0.33]);
+    b.add('box', alive && irrigated(t) ? '#57ced5' : '#704a33', [u, y + 0.22, z + 0.19], [0.87, 0.035, 0.255]);
+    if (alive)
+      for (let i = 0; i < 3; i++)
+        fb.add(flowerGeo(i ? 'lavender' : 'daisy', v, true, v + i, 1), x + 0.2 + i * 0.29, y + 0.19, z + 0.25, i, 1.2);
+    else fb.add(grassGeo(0, v, 1), u, y + 0.18, z + 0.2, v, 0.94);
   }
-  if(area==='clockPlaza' && t.feature==='paving'){
+  if (area === 'clockPlaza' && t.feature === 'paving') {
     // Project the dial onto individual paving cells. A single pulse only
     // fills the strip inside its own cell, even across the chunk seam.
-    const r=Math.hypot(u-65,w-5);
-    if(r<3.8 || r>5.5) return;
-    for(let i=0;i<12;i++){
-      const a=Math.PI*2*i/12;
-      const px=65+4.68*Math.cos(a),pz=5+4.68*Math.sin(a);
-      if(Math.floor(px)===x && Math.floor(pz)===z){
-        b.add('cylinder',alive?'#d59535':'#746351',[px,y+0.069,pz],[0.32,0.031,0.32]);
-        b.add('cylinder',alive?'#ffdc69':'#483f35',[px,y+0.09,pz],[0.217,0.03,0.217],alive?0.58:0);
+    const r = Math.hypot(u - 65, w - 5);
+    if (r < 3.8 || r > 5.5) return;
+    for (let i = 0; i < 12; i++) {
+      const a = (Math.PI * 2 * i) / 12;
+      const px = 65 + 4.68 * Math.cos(a),
+        pz = 5 + 4.68 * Math.sin(a);
+      if (Math.floor(px) === x && Math.floor(pz) === z) {
+        b.add('cylinder', alive ? '#d59535' : '#746351', [px, y + 0.069, pz], [0.32, 0.031, 0.32]);
+        b.add('cylinder', alive ? '#ffdc69' : '#483f35', [px, y + 0.09, pz], [0.217, 0.03, 0.217], alive ? 0.58 : 0);
       }
     }
-    for(let i=0;i<6;i++) for(let j=0;j<6;j++){
-      const px=x+(i+0.5)/6,pz=z+(j+0.5)/6;
-      const d=Math.abs(Math.hypot(px-65,pz-5)-4.68);
-      if(d>0.28) continue;
-      if(d>0.16) b.add('box',alive?'#d3a558':'#75654d',[px,y+0.041,pz],[0.17,0.032,0.17]);
-      else if(alive){
-        b.add('sphere','#7caa3b',[px,y+0.055,pz],[0.24,0.09,0.24]);
-        if((i+j+v)%5===0) fb.add(flowerGeo('daisy',v,true,v,1),px,y+0.092,pz,v,0.78);
+    for (let i = 0; i < 6; i++)
+      for (let j = 0; j < 6; j++) {
+        const px = x + (i + 0.5) / 6,
+          pz = z + (j + 0.5) / 6;
+        const d = Math.abs(Math.hypot(px - 65, pz - 5) - 4.68);
+        if (d > 0.28) continue;
+        if (d > 0.16) b.add('box', alive ? '#d3a558' : '#75654d', [px, y + 0.041, pz], [0.17, 0.032, 0.17]);
+        else if (alive) {
+          b.add('sphere', '#7caa3b', [px, y + 0.055, pz], [0.24, 0.09, 0.24]);
+          if ((i + j + v) % 5 === 0) fb.add(flowerGeo('daisy', v, true, v, 1), px, y + 0.092, pz, v, 0.78);
+        }
       }
-    }
   }
-  if(area==='spireHeights' && (x===-54 || x===-46) && z>=-72 && z<=-59 && t.feature==='paving'){
-    const copper=alive?'#c58242':'#814530';
-    b.add('box',copper,[u,y+0.069,w],[0.58,0.101,0.985]);
-    for(const side of [-1,1])
-      b.add('box',alive?'#396066':'#594236',[u+side*0.26,y+0.12,w],[0.06,0.18,0.995]);
-    if(alive){
-      fb.add(leafyShrubGeo(v,1,true),u,y+0.14,w,v,0.79);
-      if(z%3===0) {
-        b.add('cylinder',copper,[u,y+0.43,w],[0.08,0.66,0.08]);
-        b.add('cylinder','#ffe17c',[u,y+0.78,w],[0.16,0.27,0.16],0.8);
-        b.add('sphere',copper,[u,y+0.928,w],[0.209,0.092,0.209]);
+  if (area === 'spireHeights' && (x === -54 || x === -46) && z >= -72 && z <= -59 && t.feature === 'paving') {
+    const copper = alive ? '#c58242' : '#814530';
+    b.add('box', copper, [u, y + 0.069, w], [0.58, 0.101, 0.985]);
+    for (const side of [-1, 1])
+      b.add('box', alive ? '#396066' : '#594236', [u + side * 0.26, y + 0.12, w], [0.06, 0.18, 0.995]);
+    if (alive) {
+      fb.add(leafyShrubGeo(v, 1, true), u, y + 0.14, w, v, 0.79);
+      if (z % 3 === 0) {
+        b.add('cylinder', copper, [u, y + 0.43, w], [0.08, 0.66, 0.08]);
+        b.add('cylinder', '#ffe17c', [u, y + 0.78, w], [0.16, 0.27, 0.16], 0.8);
+        b.add('sphere', copper, [u, y + 0.928, w], [0.209, 0.092, 0.209]);
       }
-    } else for(let i=0;i<5;i++)
-      b.add('box','#453536',[u,y+0.125,z+0.1+i*0.193],[0.36,0.026,0.06]);
+    } else
+      for (let i = 0; i < 5; i++) b.add('box', '#453536', [u, y + 0.125, z + 0.1 + i * 0.193], [0.36, 0.026, 0.06]);
   }
-  if(area==='observatory' && t.feature==='paving'){
-    const radius=Math.hypot(u-61,w+65);
-    if(radius>4.9 && radius<6.2 && Math.abs(u-61)>1.5 && Math.abs(w+65)>1){
-      for(let j=0;j<4;j++){
-        const px=u+0.28*Math.cos(v+j*1.57),pz=w+0.28*Math.sin(v+j*1.57);
-        fb.add(grassGeo(alive?2:0,v+j,1),px,y,pz,v+j,0.82);
-        if(alive) fb.add(flowerGeo(j%3?'daisy':'lavender',v+j,true,v,1),px,y,pz,v,1.13);
+  if (area === 'observatory' && t.feature === 'paving') {
+    const radius = Math.hypot(u - 61, w + 65);
+    if (radius > 4.9 && radius < 6.2 && Math.abs(u - 61) > 1.5 && Math.abs(w + 65) > 1) {
+      for (let j = 0; j < 4; j++) {
+        const px = u + 0.28 * Math.cos(v + j * 1.57),
+          pz = w + 0.28 * Math.sin(v + j * 1.57);
+        fb.add(grassGeo(alive ? 2 : 0, v + j, 1), px, y, pz, v + j, 0.82);
+        if (alive) fb.add(flowerGeo(j % 3 ? 'daisy' : 'lavender', v + j, true, v, 1), px, y, pz, v, 1.13);
       }
     }
-    if(radius>2 && radius<4.6){
+    if (radius > 2 && radius < 4.6) {
       // Inlaid star chart, sampled in world coordinates to continue across cells.
-      for(let j=0;j<72;j++){
-        const a=Math.PI*j/36;
-        const px=61+3.35*Math.cos(a),pz=-65+3.35*Math.sin(a);
-        if(Math.floor(px)!==x || Math.floor(pz)!==z) continue;
-        b.add('cylinder',alive?'#a46d31':'#736554',[px,y+0.055,pz],[0.17,0.037,0.17]);
-        if(j%6===0){
-          for(const d of [-1,1]){
-            b.add('box',alive?'#f9bd5c':'#8e7c65',[px,y+0.078,pz],d===1?[0.47,0.018,0.059]:[0.059,0.018,0.47]);
+      for (let j = 0; j < 72; j++) {
+        const a = (Math.PI * j) / 36;
+        const px = 61 + 3.35 * Math.cos(a),
+          pz = -65 + 3.35 * Math.sin(a);
+        if (Math.floor(px) !== x || Math.floor(pz) !== z) continue;
+        b.add('cylinder', alive ? '#a46d31' : '#736554', [px, y + 0.055, pz], [0.17, 0.037, 0.17]);
+        if (j % 6 === 0) {
+          for (const d of [-1, 1]) {
+            b.add(
+              'box',
+              alive ? '#f9bd5c' : '#8e7c65',
+              [px, y + 0.078, pz],
+              d === 1 ? [0.47, 0.018, 0.059] : [0.059, 0.018, 0.47],
+            );
           }
-          b.add('sphere',alive?'#a2ffff':'#63594e',[px,y+0.094,pz],[0.149,0.084,0.149],alive?0.88:0);
+          b.add('sphere', alive ? '#a2ffff' : '#63594e', [px, y + 0.094, pz], [0.149, 0.084, 0.149], alive ? 0.88 : 0);
         }
       }
     }

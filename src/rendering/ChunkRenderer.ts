@@ -577,6 +577,7 @@ interface WaterState {
 const NO_FADE = { t0: -1e6, d: 1 };
 
 interface ChunkView {
+  irrigatedBeds?: Map<TileData, boolean>;
   wheel?: pc.Entity;
   running?: boolean;
   key: string;
@@ -733,6 +734,7 @@ const NB4: readonly [number, number][] = [
  */
 export class ChunkRenderer {
   private front = -1;
+  private nextBedCheck = 0;
   private eastState = -1;
   private riverStrength = 0;
   private wheelAngle = 0;
@@ -971,6 +973,20 @@ export class ChunkRenderer {
     this.time += dt;
     if (this.sim.areas.map.gen === ISLAND_GEN) {
       const front = riverFront(this.sim, this.reducedMotion);
+      // Recheck just the beds drawn in loaded chunks. Pipe supply can
+      // change without any modification to the underlying ground tile.
+      if (this.time >= this.nextBedCheck) {
+        this.nextBedCheck = this.time + 1;
+        for (const v of this.views.values()) {
+          if (v.dirty || !v.irrigatedBeds?.size) continue;
+          for (const [tile, wet] of v.irrigatedBeds) {
+            if (this.sim.water.isWatered(tile) !== wet) {
+              v.dirty = true;
+              break;
+            }
+          }
+        }
+      }
       const east = eastFront(this.sim, this.reducedMotion);
       const state = east < 0 ? -1 : east * 64 + Math.round(this.sim.water.levelOf(EAST.pond) * 32);
       if (state !== this.eastState) {
@@ -2097,6 +2113,12 @@ export class ChunkRenderer {
     this.rocks = [];
     // E28.W04: the life in this chunk's water (WaterLife draws it)
     this.life = [];
+    v.irrigatedBeds?.clear();
+    const irrigated = (t: TileData) => {
+      const wet = s.water.isWatered(t);
+      (v.irrigatedBeds ??= new Map()).set(t, wet);
+      return wet;
+    };
     const b = new MeshBuilder();
     const fb = new FoliageBuilder();
     const towers: Tower[] = [];
@@ -2250,7 +2272,7 @@ export class ChunkRenderer {
         const solids: SolidCollector | undefined = SOLID_SINK.current;
         try {
           SOLID_SINK.current = undefined;
-          if (!this.plotCells.has(`${t.x},${t.z}`)) districtDetail(b, fb, t, th + 0.08, area, s.water);
+          if (!this.plotCells.has(`${t.x},${t.z}`)) districtDetail(b, fb, t, th + 0.08, area, t.bloom, irrigated);
           if (area === 'oldMarket' && !this.plotCells.has(`${t.x},${t.z}`)) orchard(b, fb, t, th + 0.08);
           if (area === 'elderGrove') {
             if (!this.plotCells.has(`${t.x},${t.z}`)) {

@@ -6,21 +6,28 @@ import { islandPatch } from '../core/IslandRelief';
 // Obstacles cannot be pulsed. Repair the canopy from an adjacent apron on
 // the same shelf. A neighbour above a retaining wall belongs to another row.
 export function activeApron(t: TileData, get: (x: number, z: number) => TileData | undefined) {
-  return [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dz]) => {
+  return [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ].some(([dx, dz]) => {
     const n = get(t.x + dx, t.z + dz);
     return n && !n.blocked && !n.ramp && n.level === t.level && n.ground === 'restored';
   });
 }
 
 export function tradingBooth(b: Sink, t: TileData, y: number, open: boolean) {
-  const x = t.x + 0.5, z = t.z + 0.5, v = t.variant;
-  const oak = open ? '#83432c' : '#614838', trim = open ? '#d79648' : '#907059';
+  const x = t.x + 0.5,
+    z = t.z + 0.5,
+    v = t.variant;
+  const oak = open ? '#83432c' : '#614838',
+    trim = open ? '#d79648' : '#907059';
   const stripe = open ? ['#c74636', '#178878', '#e38a23', '#4879a1'][v % 4] : '#856452';
   const back = t.z < 14 ? 1 : -1;
   // Recessed panels with a brass-edged serving counter.
   b.add('box', oak, [x, y + 0.26, z], [0.84, 0.46, 0.57]);
-  for (let j = -2; j <= 2; j++)
-    b.add('box', open ? stripe : trim, [x + j * 0.152, y + 0.27, z], [0.144, 0.32, 0.59]);
+  for (let j = -2; j <= 2; j++) b.add('box', open ? stripe : trim, [x + j * 0.152, y + 0.27, z], [0.144, 0.32, 0.59]);
   b.add('box', trim, [x, y + 0.5, z], [0.96, 0.065, 0.72]);
   for (const side of [-1, 1]) {
     const u = x + side * 0.409;
@@ -50,8 +57,12 @@ export function tradingBooth(b: Sink, t: TileData, y: number, open: boolean) {
     const u = x + j * 0.29;
     b.add('box', oak, [u, y + 0.567, z], [0.27, 0.076, 0.42]);
     for (let i = 0; i < 6; i++)
-      b.add('sphere', ['#eb5130', '#9ab536', '#ffb12a', '#733d83'][(v + j + 1) % 4],
-        [u + (i % 2 - 0.5) * 0.114, y + 0.63, z + (Math.floor(i / 2) - 1) * 0.123], 0.122);
+      b.add(
+        'sphere',
+        ['#eb5130', '#9ab536', '#ffb12a', '#733d83'][(v + j + 1) % 4],
+        [u + ((i % 2) - 0.5) * 0.114, y + 0.63, z + (Math.floor(i / 2) - 1) * 0.123],
+        0.122,
+      );
   }
 }
 
@@ -59,10 +70,16 @@ export function tradingBooth(b: Sink, t: TileData, y: number, open: boolean) {
 // central restoration patch, loading lanes and player structures clear.
 export function orchard(b: Sink, fb: GeoSink, t: TileData, y: number) {
   const { x, z, variant: v } = t;
-  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandPatch(x, z)?.lane) return;
-  if (!(((x === 27 || x === 34) && z >= 14 && z <= 17) ||
-    ((z === 22 || z === 13) && x >= 26 && x <= 35 && x !== 30 && x !== 31))) return;
-  const u = x + 0.5, w = z + 0.5, alive = t.ground === 'restored';
+  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandPatch(x, z)?.lane)
+    return;
+  if (!(
+    ((x === 27 || x === 34) && z >= 14 && z <= 17) ||
+    ((z === 22 || z === 13) && x >= 26 && x <= 35 && x !== 30 && x !== 31)
+  ))
+    return;
+  const u = x + 0.5,
+    w = z + 0.5,
+    alive = t.ground === 'restored';
   b.add('cylinder', alive ? '#be5a37' : '#835743', [u, y + 0.106, w], [0.55, 0.21, 0.55]);
   b.add('cylinder', alive ? '#ec9960' : '#96705b', [u, y + 0.2, w], [0.61, 0.065, 0.61]);
   b.add('cylinder', '#593725', [u, y + 0.237, w], [0.54, 0.022, 0.54]);
@@ -70,7 +87,13 @@ export function orchard(b: Sink, fb: GeoSink, t: TileData, y: number) {
   else {
     fb.add(leafyShrubGeo(v, 1, true), u, y + 0.23, w, v, 0.88);
     for (let j = 0; j < 3; j++)
-      fb.add(flowerGeo(j ? 'daisy' : 'lavender', v, true, v, 1),
-        u + 0.16 * Math.cos(j * 2.1), y + 0.24, w + 0.16 * Math.sin(j * 2.1), j, 1.26);
+      fb.add(
+        flowerGeo(j ? 'daisy' : 'lavender', v, true, v, 1),
+        u + 0.16 * Math.cos(j * 2.1),
+        y + 0.24,
+        w + 0.16 * Math.sin(j * 2.1),
+        j,
+        1.26,
+      );
   }
 }

@@ -269,28 +269,49 @@ export function springFlow(
   return { life, rocks, width, drop, foot: { x: -2, y, z: 16.91 } };
 }
 
-export function spillway(b: MeshBuilder, x: number, z: number, top: number, pool: number, live: boolean, supply: number, drop: boolean) {
+export function spillway(
+  b: MeshBuilder,
+  x: number,
+  z: number,
+  top: number,
+  pool: number,
+  live: boolean,
+  supply: number,
+  drop: boolean,
+) {
   const life: LifeSpot[] = [];
   const trim = live ? '#cfac76' : '#896048';
   const bed = top + 0.035;
-  b.add('box', '#53483e', [x+0.5,bed,z+0.5],[1,0.048,0.54]);
-  for(const side of [-1,1]) {
-    const edge=z+0.5+side*0.31;
-    for(let i=0;i<3;i++) {
-      const u=x+0.17+i/3;
-      b.add('box',trim,[u,top+0.063,edge],[0.322,live?0.12:0.074+0.02*Math.sin(x+i),0.116]);
-      if(live) b.add('sphere','#89a13d',[u,top+0.116,edge+side*0.049],[0.26,0.082,0.16]);
+  b.add('box', '#53483e', [x + 0.5, bed, z + 0.5], [1, 0.048, 0.54]);
+  for (const side of [-1, 1]) {
+    const edge = z + 0.5 + side * 0.31;
+    for (let i = 0; i < 3; i++) {
+      const u = x + 0.17 + i / 3;
+      b.add('box', trim, [u, top + 0.063, edge], [0.322, live ? 0.12 : 0.074 + 0.02 * Math.sin(x + i), 0.116]);
+      if (live) b.add('sphere', '#89a13d', [u, top + 0.116, edge + side * 0.049], [0.26, 0.082, 0.16]);
     }
   }
-  if(supply>0) {
-    const size=0.49*Math.sqrt(supply);
-    const p={x,y:bed+0.031,z:z+0.5,size,phase:0,range:0.013,reach:1.01,yaw:0,t0:-1e6,d:0,edge:0};
-    life.push({...p,kind:'sheet'});
-    if(drop) {
-      const end={...p,x:x+1,y:pool,range:0,reach:0};
-      life.push({...end,kind:'sheet',range:p.y+0.013-pool,reach:0.68});
-      life.push({...end,kind:'foam',x:x+1.68,size:size*1.65});
-      if(supply>0.2) life.push({...end,kind:'spray',x:x+1.65});
+  if (supply > 0) {
+    const size = 0.49 * Math.sqrt(supply);
+    const p = {
+      x,
+      y: bed + 0.031,
+      z: z + 0.5,
+      size,
+      phase: 0,
+      range: 0.013,
+      reach: 1.01,
+      yaw: 0,
+      t0: -1e6,
+      d: 0,
+      edge: 0,
+    };
+    life.push({ ...p, kind: 'sheet' });
+    if (drop) {
+      const end = { ...p, x: x + 1, y: pool, range: 0, reach: 0 };
+      life.push({ ...end, kind: 'sheet', range: p.y + 0.013 - pool, reach: 0.68 });
+      life.push({ ...end, kind: 'foam', x: x + 1.68, size: size * 1.65 });
+      if (supply > 0.2) life.push({ ...end, kind: 'spray', x: x + 1.65 });
     }
   }
   return life;

@@ -1,4 +1,4 @@
-import { TUNING } from "../src/data/tuning";
+import { TUNING } from '../src/data/tuning';
 import { SaveService } from '../src/app/SaveService';
 import { canStep, rampAt } from '../src/core/Height';
 import { it, expect } from 'vitest';
@@ -102,24 +102,31 @@ it('recovers the same buddy at the market landing, gate, grove bridge and summit
   let sim = openIsland(island());
   sim.advance(0.3);
   sim.drones.wakeOld();
-  const id = sim.state.drones.find(d => d.old)!.id;
-  for (const [x,z] of [[16,7],[24,11],[-19,8],[57,-63],[9,45]]) {
-    const bot = {roofId:GROUND,x:x+0.5,z:z+0.5,facing:0};
+  const id = sim.state.drones.find((d) => d.old)!.id;
+  for (const [x, z] of [
+    [16, 7],
+    [24, 11],
+    [-19, 8],
+    [57, -63],
+    [9, 45],
+  ]) {
+    const bot = { roofId: GROUND, x: x + 0.5, z: z + 0.5, facing: 0 };
     sim.state.bot = sim.bot = bot;
     sim.tick();
-    for (const pass of [0,1]) {
-      if(pass){
+    for (const pass of [0, 1]) {
+      if (pass) {
         sim = new Sim(save.deserialize(save.serialize(sim.state))!);
         sim.bot = sim.state.bot!;
         sim.tick();
       }
       expect(sim.state.bot).toEqual(bot);
-      expect(new Walker(sim).fits(GROUND,bot.x,bot.z),[x,z].join()).toBe(true);
-      const buddies=sim.state.drones.filter(d=>d.old);
-      expect(buddies.map(d=>d.id)).toEqual([id]);
-      const distance = () => Math.hypot(buddies[0].px-bot.x,buddies[0].pz-bot.z);
+      expect(new Walker(sim).fits(GROUND, bot.x, bot.z), [x, z].join()).toBe(true);
+      const buddies = sim.state.drones.filter((d) => d.old);
+      expect(buddies.map((d) => d.id)).toEqual([id]);
+      const distance = () => Math.hypot(buddies[0].px - bot.x, buddies[0].pz - bot.z);
       const { workNearBot, catchupDistance, followSpeed } = TUNING.drone.old;
-      for (let i=0; distance()>workNearBot && i<Math.ceil(catchupDistance/followSpeed/TUNING.simStep);i++) sim.tick();
+      for (let i = 0; distance() > workNearBot && i < Math.ceil(catchupDistance / followSpeed / TUNING.simStep); i++)
+        sim.tick();
       expect(distance()).toBeLessThanOrEqual(workNearBot);
     }
   }
