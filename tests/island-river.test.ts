@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { levelAt } from '../src/core/Height';
 import { ISLAND_GEN, seaCell } from '../src/core/OldCityLayout';
-import { canal, downstream, riverFront, RIVER } from '../src/core/IslandRiver';
+import { EAST, eastFront, canal, downstream, riverFront, RIVER } from '../src/core/IslandRiver';
 import { Sim } from '../src/gameplay/Sim';
 import { SaveService } from '../src/app/SaveService';
 import { openIsland } from './helpers';
@@ -105,4 +105,25 @@ it('joins the spring wall and moss with continuous shading across detail levels'
     });
   }
   expect(edge(-5, false)).toEqual(edge(-4, true));
+});
+
+it('runs the eastern flume downhill to the existing pond only while supplied', () => {
+  const s = island();
+  expect(eastFront(s)).toBe(-1);
+  openIsland(s);
+  s.state.time += 3;
+  s.water.tick(3);
+  expect(eastFront(s)).toBeGreaterThanOrEqual(EAST.first);
+  expect(eastFront(s)).toBeLessThan(EAST.lip);
+  expect(eastFront(s, true)).toBe(EAST.lip);
+  for(let x=EAST.first;x<EAST.lip;x++) {
+    expect(levelAt(x,EAST.z,ISLAND_GEN)).toBeGreaterThanOrEqual(levelAt(x+1,EAST.z,ISLAND_GEN));
+  }
+  const body = s.water.body(EAST.pond)!;
+  expect(body.tiles.has(s.grid.get(GROUND,EAST.lip,EAST.z)!.id)).toBe(true);
+  s.state.time += 40;
+  s.water.tick(40);
+  expect(eastFront(s)).toBe(EAST.lip);
+  s.water.draw(body.id,body.capacity);
+  expect(eastFront(s)).toBe(-1);
 });

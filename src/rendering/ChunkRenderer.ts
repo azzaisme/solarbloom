@@ -1,7 +1,7 @@
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
-import { springWall, springBank, springFlow } from './IslandFalls';
-import { canal, riverFront, RIVER } from '../core/IslandRiver';
+import { spillway, springWall, springBank, springFlow } from './IslandFalls';
+import { EAST, eastFront, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
@@ -733,6 +733,7 @@ const NB4: readonly [number, number][] = [
  */
 export class ChunkRenderer {
   private front = -1;
+  private eastState = -1;
   private riverStrength = 0;
   private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
@@ -970,6 +971,12 @@ export class ChunkRenderer {
     this.time += dt;
     if (this.sim.areas.map.gen === ISLAND_GEN) {
       const front = riverFront(this.sim, this.reducedMotion);
+      const east = eastFront(this.sim, this.reducedMotion);
+      const state = east < 0 ? -1 : east * 64 + Math.round(this.sim.water.levelOf(EAST.pond) * 32);
+      if (state !== this.eastState) {
+        this.markRect(EAST.first, EAST.z, EAST.lip - 1, EAST.z);
+        this.eastState = state;
+      }
       // Once the river reaches the sea its front stops moving, but a
       // falling supply must still thin the sheets and turn off the spray.
       const strength = Math.round(this.sim.water.levelOf('-3,16') * 32);
@@ -2254,6 +2261,12 @@ export class ChunkRenderer {
         } finally {
           SOLID_SINK.current = solids;
         }
+      }
+      if (gen === ISLAND_GEN && fog !== 'hidden' && t.z === EAST.z && t.x >= EAST.first && t.x < EAST.lip) {
+        const end = eastFront(s, this.reducedMotion);
+        this.life.push(...spillway(b, t.x, t.z, th + 0.08, h + 0.083 - WATER.drop,
+          t.ground === 'restored', end >= t.x ? s.water.levelOf(EAST.pond) : 0,
+          t.x === EAST.lip - 1 && end === EAST.lip));
       }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
         const repaired = s.grid.peek(GROUND, -4, 22)?.ground === 'restored';

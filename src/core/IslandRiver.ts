@@ -31,3 +31,12 @@ export function riverFront(sim: Sim, still = false) {
         RIVER.spring + Math.floor(((RIVER.mouth - RIVER.spring) * Math.max(0, elapsed)) / WATER_NET.wakeRush),
       );
 }
+
+// The east spillway is a walkable stone flume feeding the existing deep pond.
+// It displays that body's supply, so it never creates a second pump source.
+export const EAST = { first: 57, lip: 64, z: 47, pond: '66,40' };
+export function eastFront(sim: Sim, still = false) {
+  if (sim.areas.map.gen !== ISLAND_GEN || sim.areas.fog('cistern') !== 'cleared' || sim.water.levelOf(EAST.pond) <= 0) return -1;
+  const elapsed = Math.max(0, sim.time - (sim.state.areas.cistern.clearedAt ?? -Infinity));
+  return still ? EAST.lip : Math.min(EAST.lip, EAST.first + Math.floor(elapsed * (RIVER.mouth - RIVER.spring) / WATER_NET.wakeRush));
+}

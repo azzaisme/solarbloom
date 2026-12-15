@@ -79,7 +79,7 @@
   for (const v of views)
     for (const _ of chunks.buildGround(v)) {
     }
-  if (!params.has('bench') && x === -2) {
+  if (!params.has('bench') && (x === -2 || x === 57 || x === 63)) {
     const life = new WaterLife(app.graphicsDevice, app.root);
     life.update({ time: 4, trTime: 4, focus: { x, z }, night: 0 });
   }
