@@ -76,7 +76,7 @@ export const KEEPER_HELP = {
    */
   hurrySpeed: 4,
   hurryMax: 6.5,
-  visitSeconds: 7.5,
+  visitSeconds: 6.5,
   /** #981: hurrying over, it stops this close to Bloombot, in tiles */
   visitStopTiles: 2,
   /** #981: it comes over only while Bloombot is in its region and no further than this, in tiles */

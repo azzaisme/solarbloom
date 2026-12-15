@@ -1057,7 +1057,7 @@ export const KEEPERS: KeeperDef[] = [
       request2: ['Pulse the ground along the boardwalk green again, so the beach can be walked.'],
       landmark: ['The Sea Lock is ready to work again.', 'Bring 20 Timber and 10 Copper to the lock gates to wake it.'],
       // #981: the bridge, as the script's Sea Lock scene says it (scene 17)
-      settled: ["The bridge over the canal is up now. Cross it and you'll reach Clock Plaza, where Tock looks after the big clock.", '...Mind, Tock shouts when you wake them.'],
+      settled: ['The canals are full and the bridge is up. Cross it to reach the square with the big clock.'],
     },
   },
   {

@@ -344,6 +344,34 @@ describe('#981 a Keeper hurries over for its patch and landmark scenes', () => {
     expect(KEEPER_HELP.visitReach / KEEPER_HELP.hurryMax).toBeLessThanOrEqual(10);
   });
 
+  for (const keeper of WITH_SCENES)
+    it(`${keeper} comes from home to Bloombot at its patch and at its landmark in under ten seconds`, () => {
+      for (const where of ['patch', 'landmark'] as const) {
+        const { sim } = regionOf(keeper);
+        const k = sim.keepers;
+        const d = k.def(keeper);
+        sim.state.salvage!.keepers[keeper] = { step: 'settled' };
+        sim.areas.clear(d.region, true);
+        const r = k.region(keeper);
+        const at =
+          where === 'patch'
+            ? { x: r.patch.x + Math.floor(r.patch.w / 2) + 0.5, z: r.patch.z + Math.floor(r.patch.d / 2) + 1.5 }
+            : { x: r.landmark.x + 0.5, z: r.landmark.z + 3.5 };
+        sim.bot = { roofId: GROUND, x: at.x, z: at.z };
+        const p = k.pose(keeper);
+        p.x = d.x + 0.5;
+        p.z = d.z + 0.5;
+        const start = Math.hypot(p.x - at.x, p.z - at.z);
+        let t = 0;
+        for (; t < 30 && Math.hypot(p.x - at.x, p.z - at.z) > KEEPER_HELP.visitStopTiles; t += 0.1) {
+          k.comeTo(keeper, at);
+          k.tick(0.1);
+        }
+        expect(t, `${keeper} to its ${where}, ${start.toFixed(1)} tiles`).toBeLessThan(9);
+        k.comeTo(keeper, undefined);
+      }
+    });
+
   it('Pylon comes from the lamp post to Bloombot at the Signal Mast in under ten seconds, then strolls home', () => {
     const { sim } = mastRow();
     sim.state.salvage!.keepers.pylon = { step: 'settled' };
