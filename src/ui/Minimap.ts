@@ -1,3 +1,4 @@
+import { islandRoutes, uphill } from './IslandRoutes';
 import { canal, riverFront, eastFront, onSpillway } from '../core/IslandRiver';
 import { ISLAND_GEN } from "../core/OldCityLayout";
 import { rampAt } from "../core/Height";
@@ -443,7 +444,7 @@ export class Minimap {
         if (!r || r.x !== t.x || r.z !== t.z) continue;
         ctx.save();
         ctx.translate((t.x - x0 + r.w / 2) * RES, (t.z - z0 + r.d / 2) * RES);
-        ctx.rotate((r.dir === 'e' ? Math.PI / 2 : 0) + (r.to < r.from ? Math.PI : 0));
+        ctx.rotate(uphill(r) * Math.PI / 2);
         ctx.beginPath();
         ctx.moveTo(-RES * .55, RES * .3);
         ctx.lineTo(0, -RES * .35);
@@ -555,6 +556,16 @@ export class Minimap {
         if (!inside(gx0 + gw / 2, gz0 + gd / 2)) continue;
         this.barricade(ctx, (gx0 + gw / 2) * RES, (gz0 + gd / 2) * RES, gw >= gd);
       }
+    if (roofId === GROUND) for (const {x,z,bridge} of islandRoutes(this.sim)) {
+      if (!bridge || !inside(x-x0,z-z0)) continue;
+      ctx.save();
+      ctx.translate((x-x0)*RES,(z-z0)*RES);
+      ctx.fillStyle = p['gate-ink'];
+      ctx.fillRect(-7,-4,14,8);
+      ctx.fillStyle = p.gate;
+      for (let i=-6;i<=4;i+=3) ctx.fillRect(i,-3,2,6);
+      ctx.restore();
+    }
     // E21.9: Mast Row's reward shows every Old City landmark beacon (amber), Observatory Hill's every cache
     if (this.sim.landmarks.has('beacons') && roofId === GROUND)
       for (const r of REGIONS) {

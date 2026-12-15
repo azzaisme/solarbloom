@@ -44,11 +44,12 @@ try {
           z +
           '&phase=' +
           phase +
+          (process.env.PANORAMA ? '&panorama' : '') +
           (process.env.LANDMARKS ? '&landmarks' : '') +
           (process.env.FAR ? '&far' : ''),
       );
       await p.waitForFunction(() => window.ready, null, { timeout: 160000 });
-      for (const view of id === 'landing' || id === 'grotto' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
+      for (const view of process.env.PANORAMA ? ['vista'] : id === 'landing' || id === 'grotto' ? ['walk', 'above', 'reverse', 'water'] : ['walk', 'above']) {
         console.log(id, phase, view, await p.evaluate((v) => window.shot(v), view));
         fs.writeFileSync(
           dir + id + (process.env.FAR ? '-far-' : '-') + phase + '-' + view + '.jpg',

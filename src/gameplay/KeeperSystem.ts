@@ -320,7 +320,20 @@ export class KeeperSystem {
     const bot = this.sim.bot;
     const near = !!bot && Math.hypot(bot.x - (d.x + 0.5), bot.z - (d.z + 0.5)) < KEEPER_HELP.comeHomeTiles;
     const goal = tend ?? (near ? { x: d.x, z: d.z } : undefined);
-    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) this.route(id, p, goal);
+    // A build or decay can close a route between steps. Never cut across
+    // the obstruction or finish a job remotely when its approach disappears.
+    if (p.to && !keeperCanStand(this.sim, id, Math.floor(p.to.x), Math.floor(p.to.z))) {
+      p.path = [];
+      p.to = undefined;
+    }
+    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) {
+      this.route(id, p, goal);
+      if (!p.to) {
+        if (tend) this.set(id, { ...st, tending: undefined });
+        p.doing = 'still';
+        return;
+      }
+    }
     if (p.to) {
       const dx = p.to.x - p.x;
       const dz = p.to.z - p.z;
@@ -375,10 +388,10 @@ export class KeeperSystem {
     return opts[Math.floor((Math.sin(this.sim.time * 12.9898 + this.def(id).x * 78.233) * 0.5 + 0.5) * opts.length) % opts.length];
   }
 
-  /** Sets a Keeper walking to a cell along ground it can stand on (straight there if there is no such way). */
+  /** Sets a Keeper walking to a cell along ground it can stand on. */
   private route(id: string, p: KeeperPose, to: { x: number; z: number }) {
     const from = { x: Math.floor(p.x), z: Math.floor(p.z) };
-    const cells = keeperPath(this.sim, id, from, to) ?? [from, to];
+    const cells = keeperPath(this.sim, id, from, to) ?? [];
     p.path = cells.slice(1).map((c) => ({ x: c.x + 0.5, z: c.z + 0.5 }));
     p.to = p.path.shift();
   }

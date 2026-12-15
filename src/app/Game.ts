@@ -1,3 +1,4 @@
+import { islandRoutes } from '../ui/IslandRoutes';
 import { canal, riverFront } from '../core/IslandRiver';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
@@ -2974,7 +2975,7 @@ export class Game {
     const out = !this.overviewOn;
     this.overviewOn = out;
     const t = this.bot ? this.bot.world() : [c.target.x, 0, c.target.z];
-    c.glide(t[0], 0, t[2], out ? c.minZoom : EXPLORE.zoomSteps[this.zoomStep]);
+    c.glide(t[0], this.sim.areas.map.gen === ISLAND_GEN ? t[1] : 0, t[2], out ? c.minZoom : EXPLORE.zoomSteps[this.zoomStep]);
     if (!out && this.bot) this.bot.following = true;
   }
 
@@ -7526,7 +7527,7 @@ export class Game {
     const toward = Math.atan2(x - 8, -(z - 8)) * (180 / Math.PI);
     cam.turnTo(Math.hypot(x - 8, z - 8) > 12 ? toward + 180 : before.yaw, rm);
     if (rm) cam.jumpZoom(0.35);
-    cam.glide(x, 0, z, Math.max(cam.minZoom, 0.35));
+    cam.glide(x, this.sim.areas.map.gen === ISLAND_GEN ? this.sim.grid.surfaceY(GROUND,x,z) : 0, z, Math.max(cam.minZoom, 0.35));
     const seen = () => {
       const out: string[] = [];
       for (const r of REGIONS) {
@@ -7546,7 +7547,7 @@ export class Game {
       if (this.bot) {
         this.bot.following = true;
         const [bx, , bz] = this.bot.world();
-        cam.glide(bx, 0, bz, before.zoom);
+        cam.glide(bx, this.sim.areas.map.gen === ISLAND_GEN ? this.bot.world()[1] : 0, bz, before.zoom);
       }
       this.cinematicEnd = undefined;
     };
@@ -7737,6 +7738,8 @@ export class Game {
     const zoomedOut = this.camera.zoom < 0.6;
     const live = new Set<string>();
     if (show) {
+      const island = s.areas.map.gen === ISLAND_GEN;
+      const occupied: {x:number; y:number}[] = [];
       // Overview icons: a chain blooming there now, and where you've found the Lucky Cat.
       const chaining = zoomedOut ? s.chains.activeAreas() : new Set<string>();
       const catAreas = new Set<string>();
@@ -7755,8 +7758,10 @@ export class Game {
         const ready = id !== PARK && s.areas.ready(id);
         if (!ready && !zoomedOut) continue;
         // Look 4.6: never behind the camera or past the haze; sized by distance close up.
-        const sp = this.camera.onScreen(new pc.Vec3(a.landmark[0] + 1, 2.4, a.landmark[1] + 1), 50);
+        const lift = island ? heightAt(a.landmark[0]+.5,a.landmark[1]+.5, ISLAND_GEN) * OLD_CITY.levelHeight : 0;
+        const sp = this.camera.onScreen(new pc.Vec3(a.landmark[0] + 1, lift + 2.4, a.landmark[1] + 1), 50);
         if (!sp) continue;
+        if (island && this.overviewOn) occupied.push(sp);
         // E21: an Old City region is labelled with its own name
         const def = AREA_TYPES[a.type];
         const progress = regionProgress(s, id);
@@ -7768,6 +7773,15 @@ export class Game {
         const html = ready && lm ? `${title}<button data-wake="${esc(lm.id)}">Wake it</button>` : title;
         // Zoomed out, every label is a button to its area's panel.
         this.hud.worldLabel(key, html, sp.x, sp.y, ready || zoomedOut, zoomedOut ? 1 : sp.scale);
+      }
+      if (island && this.overviewOn) for (const {x,z,text} of islandRoutes(s)) {
+        const y = heightAt(x,z,ISLAND_GEN) * OLD_CITY.levelHeight;
+        const sp = this.camera.onScreen(new pc.Vec3(x,y+.65,z), 50);
+        if (!sp || occupied.some(p => Math.abs(p.x-sp.x)<148 && Math.abs(p.y-sp.y)<50)) continue;
+        occupied.push(sp);
+        const key = 'route-' + (x*2) + '-' + (z*2);
+        live.add(key);
+        this.hud.worldLabel(key, esc(text), sp.x, sp.y, false, .83);
       }
     }
     for (const key of this.areaLabels) if (!live.has(key)) this.hud.worldLabel(key, null);

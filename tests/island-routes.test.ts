@@ -151,3 +151,39 @@ it('returns through both sandstone passages and off every shelf cell before and 
     expect(walker.walkable(GROUND, 13, 48)).toBe(false);
   }
 });
+
+it('keeps gate markings, open bridges and uphill bearings consistent with the route', async () => {
+  const { islandRoutes, uphill } = await import('../src/ui/IslandRoutes');
+  const sim = island();
+  for (const {x,z} of islandRoutes(sim))
+    expect(sim.areas.fog(sim.areas.map.areaOfCell(Math.floor(x),Math.floor(z)))).not.toBe('hidden');
+  const marks = islandRoutes(openIsland(sim));
+  expect(marks.filter(m => m.bridge)).toHaveLength(4);
+  expect(marks.some(m => m.text.includes('closed'))).toBe(false);
+  for (const [x,z,bearing] of [[24,13,0],[-15,7,3],[37,7,1],[8,42,0]]) {
+    const r = rampAt(x,z,ISLAND_GEN)!.ramp;
+    expect(uphill(r)).toBe(bearing);
+    expect(marks.some(m => m.x === r.x+r.w/2 && m.z === r.z+r.d/2)).toBe(true);
+  }
+});
+
+it('lets visiting Keepers traverse both bridge approaches and stops when a tending tile is blocked', () => {
+  const sim = openIsland(island());
+  const w = new Walker(sim);
+  for (const [x,z,u,v] of [[-19,12,-19,3],[-19,3,-19,12],[11,41,11,37],[11,37,11,41]]) {
+    const path = sim.keepers.pathTo('pylon',{x:x+.5,z:z+.5},{x:u+.5,z:v+.5});
+    expect(path?.length, [x,z].join()).toBeGreaterThan(0);
+    let a = x, b = z;
+    for (const step of path!) {
+      const i = Math.floor(step.x), j = Math.floor(step.z);
+      expect(w.stepOk(GROUND,a,b,i,j)).toBe(true);
+      a=i; b=j;
+    }
+  }
+  const id = 'pylon', start = sim.keepers.pose(id);
+  const tile = sim.grid.get(GROUND,11,39)!;
+  sim.state.salvage!.keepers[id] = {step:'request1', tending:{x:tile.x,z:tile.z}};
+  sim.keepers.tick(.1);
+  expect(start.to).toBeUndefined();
+  expect(sim.keepers.tendingAt(id)).toBeUndefined();
+});
