@@ -1,4 +1,4 @@
-import { canal, MILL, millBed, millSupply } from '../core/IslandRiver';
+import { canal, MILL, RIVER, millBed, millSupply } from '../core/IslandRiver';
 import { GROUND } from '../core/GameState';
 import { ISLAND_GEN, regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
 import { isUsable } from './Unlocks';
@@ -742,6 +742,14 @@ export class WaterSystem {
   springBodies(region: RegionId): WaterBody[] {
     const def = REGION_WATER.get(region);
     const out: WaterBody[] = [];
+    // The lock deck cuts one authored water rectangle into two bodies.
+    // Both must join the wake rush even when the player is away.
+    if (region === 'cistern' && this.sim.areas.map.gen === ISLAND_GEN) {
+      for (const id of [MILL.intake, RIVER.outlet]) {
+        const body = this.body(id);
+        if (body && !out.includes(body)) out.push(body);
+      }
+    }
     for (const q of def ?? []) {
       const a = waterAnchor(q);
       const b = this.bodyAt(this.sim.grid.get(GROUND, a.x, a.z));

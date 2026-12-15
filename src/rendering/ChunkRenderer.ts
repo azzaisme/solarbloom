@@ -1,3 +1,4 @@
+import { hub, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
@@ -997,8 +998,8 @@ export class ChunkRenderer {
       }
       // Once the river reaches the sea its front stops moving, but a
       // falling supply must still thin the sheets and turn off the spray.
-      const strength = Math.round(this.sim.water.levelOf('-3,16') * 32);
-      if (front >= RIVER.lip && this.riverStrength !== strength) this.markRect(MILL.end, 13, -1, MILL.bend);
+      const strength = Math.round(this.sim.water.levelOf(MILL.intake) * 32) * 2 + Number(millSupply(this.sim) > 0);
+      if (front >= RIVER.spring && this.riverStrength !== strength) this.markRect(MILL.end, 13, -1, MILL.bend);
       this.riverStrength = strength;
       if (front !== this.front) {
         this.markRect(-5, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
@@ -1006,7 +1007,7 @@ export class ChunkRenderer {
       }
       const mill = this.views.get(chunkKey(GROUND, -1, 1));
       if (mill?.wheel && mill.running && front >= RIVER.mill && !this.reducedMotion && !ChunkRenderer.still) {
-        this.wheelAngle = (this.wheelAngle - 65 * dt * millSupply(this.sim)) % 360;
+        this.wheelAngle = wheelTurn(this.wheelAngle, dt, millSupply(this.sim));
         mill.wheel.setEulerAngles(this.wheelAngle, 0, 0);
       }
     }
@@ -2107,30 +2108,11 @@ export class ChunkRenderer {
     if (v.sunk || !tile) return;
     const repaired = millRepaired(this.sim);
     const wheel = new MeshBuilder();
-    const timber = repaired ? '#93502b' : '#645142';
-    const brass = repaired ? '#e9b557' : '#8a6751';
-    const solids = SOLID_SINK.current;
-    SOLID_SINK.current = undefined;
-    try {
-      for (let i = 0; i < 40; i++) {
-        const a = Math.PI * i / 20;
-        if (!repaired && i > 5 && i < 15) continue;
-        const y = Math.cos(a), z = Math.sin(a);
-        for (const side of [-.19,.19]) {
-          wheel.add('sphere', timber, [side, .58*y, .58*z], [.067,.13,.13]);
-          if (!(i%5)) {
-            const p: V3 = [side, .62*y, .62*z];
-            const q: V3 = [side, .57*y-.06*z, .57*z+.06*y];
-            for (const n of [-1,1]) wheel.tri(brass,[side,0,0],p,q,[n,0,0]);
-          }
-        }
-        if (!(i%4)) wheel.add('box', timber, [0, .62*y, .62*z], [.43,.105,.105]);
-      }
-      wheel.add('sphere', brass, [0,0,0], [.62,.26,.26]);
-      v.wheel = this.setMesh(v.wheel, 'Saltwind mill', wheel.build(this.device), vertexColourMaterial(), true);
-      v.wheel?.setPosition(-2.65,h+.62,22.77);
-      v.running = repaired;
-    } finally { SOLID_SINK.current = solids; }
+    this.unsolid(() => millWheel(wheel, repaired));
+    v.wheel = this.setMesh(v.wheel, 'Saltwind mill', wheel.build(this.device), vertexColourMaterial(), true);
+    v.wheel?.setPosition(hub.x, h + hub.y, hub.z);
+    v.wheel?.setEulerAngles(repaired ? this.wheelAngle : 0, 0, 0);
+    v.running = repaired;
   }
 
   private *buildGround(v: ChunkView): Generator<void> {
@@ -2281,8 +2263,8 @@ export class ChunkRenderer {
       // P7-E30 hook (#745): the showcase fall off the Falls overlook, drawn from its anchor cell (its water to WaterLife)
       if (t.level !== undefined && (!v.far || (gen === ISLAND_GEN && fog !== 'hidden')) && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
         const fall = gen === ISLAND_GEN
-          ? springFlow(b, h, this.front >= RIVER.lip ? s.water.levelOf('-3,16') : 0,
-              (x, z) => s.grid.peek(GROUND, x, z)?.ground === 'restored', !!v.far)
+          ? springFlow(b, h, s.water.levelOf(MILL.intake),
+              (x, z) => s.grid.peek(GROUND, x, z)?.ground === 'restored', !!v.far, this.front)
           : showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
         this.life.push(...fall.life);
         this.rocks.push(...fall.rocks);
@@ -2329,17 +2311,25 @@ export class ChunkRenderer {
       }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
         const repaired = millRepaired(s);
-        b.add('box', '#635041', [-3.1,th+.61,22.77],[.13,1.23,.15]);
-        b.add('box', '#ac7a41', [-2.88,th+.62,22.77],[.55,.09,.09]);
-        for (const x of [-2.94,-2.36]) {
-          b.add('box', '#b99b79', [x,th+1.33,21.59],[.12,.28,repaired ? 1.26 : .72]);
+        // Oak trestle, bronze bearing and stone-lined headrace.
+        const timber = repaired ? '#704029' : '#635041';
+        const band = repaired ? '#dfaa50' : '#80664a';
+        b.add('box', timber, [-3.1, th + .63, hub.z], [.14, 1.26, .16]);
+        b.add('box', '#53473c', [-2.89, th + hub.y, hub.z], [.55, .12, .12]);
+        for (const y of [.18, hub.y, 1.14])
+          b.add('box', band, [-3.1, th + y, hub.z], [.158, .068, .177]);
+        b.add('sphere', band, [-3.19, th + hub.y, hub.z], [.11, .23, .23]);
+        for (const x of [-2.94, -2.36]) {
+          const courses = repaired ? 5 : x < hub.x ? 3 : 2;
+          for (let i = 0; i < courses; i++) {
+            const z = 21.1 + .25 * i;
+            b.add('box', i % 2 ? '#b99b79' : '#c7a989', [x, th + 1.33, z], [.12, .28, .246]);
+            if (repaired) b.add('box', '#ead3aa', [x, th + 1.47, z], [.155, .05, .246]);
+          }
+          if (repaired) b.add('box', band, [x, th + 1.34, 22.2], [.14, .3, .046]);
         }
-        if (repaired) b.add('box','#957858',[-2.65,th+1.24,21.62],[.6,.065,1.28]);
-        if (this.front >= RIVER.mill && s.water.levelOf('-3,16') > .05) {
-          const y = th + .083 - WATER.drop;
-          this.life.push({ kind: 'sheet', x: -2, z: 22.1, y, size: 1.62, range: 1.2, yaw: -Math.PI/2, phase: 0, edge: 0, reach: .42, ...NO_FADE });
-          this.life.push({ kind: 'foam', x: -2, z: 22.6, y, size: .55, range: 0, yaw: 0, phase: 0, edge: 0, ...NO_FADE });
-        }
+        if (repaired) b.add('box', '#957858', [hub.x, th + 1.24, 21.62], [.6, .065, 1.28]);
+        if (this.front >= RIVER.mill) this.life.push(...millFall(th, s.water.levelOf(MILL.intake), repaired));
       }
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
@@ -4024,6 +4014,9 @@ export class ChunkRenderer {
     const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);
     const covered = this.sim.water.covered(t);
     this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
+    // The eastern spillway is the pond's visible inlet. Extra automatic
+    // culverts would pour out of the same cliff while the flume is dry.
+    if (this.sim.areas.map.gen === ISLAND_GEN && this.sim.water.bodyAt(t)?.id === EAST.pond) return;
     // an outlet: this channel ends against higher ground (the water carries on away from the wall)
     if (sea || this.river(t) || t.level === undefined || !covered) return;
     const g = this.sim.grid;

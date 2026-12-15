@@ -193,3 +193,82 @@ it('shelters the mill beds from decay only while the wheel has water or Cozy Mod
   check(245);
   expect(bed.ground).toBe('polluted');
 });
+
+it('keeps the estuary dry if the lower basin is emptied independently', () => {
+  const sim = openIsland(island());
+  sim.state.time += 45;
+  sim.water.tick(45);
+  const lower = sim.water.body('-3,38')!;
+  const upper = sim.water.amountOf('-3,16');
+  const taken = sim.water.draw(lower.id, lower.capacity);
+  expect(taken).toBeGreaterThan(0);
+  expect(riverFront(sim)).toBe(RIVER.lockExit - 1);
+  expect(riverFront(sim, true)).toBe(RIVER.lockExit - 1);
+  const save = new SaveService(undefined);
+  const reload = new Sim(save.deserialize(save.serialize(sim.state))!);
+  expect(riverFront(reload)).toBe(RIVER.lockExit - 1);
+  expect(reload.water.fill(lower.id, taken)).toBeCloseTo(taken);
+  expect(riverFront(reload)).toBe(RIVER.mouth);
+  expect(reload.water.amountOf('-3,16')).toBeCloseTo(upper);
+});
+
+it('fills the rill before the drop and retains both cascades in the same view', async () => {
+  const { springFlow } = await import('../src/rendering/IslandFalls');
+  const { millFall } = await import('../src/rendering/IslandMill');
+  const { nearestLife, setWaterLife } = await import('../src/rendering/WaterLife');
+  const { LOOK } = await import('../src/data/look');
+  const mesh = { tri() {}, patch() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
+  const spring = (z: number) => springFlow(mesh, 0, 1, () => true, false, z).life;
+  expect(spring(-1)).toHaveLength(0);
+  for (let z = RIVER.spring; z < RIVER.lip; z++) {
+    const life = spring(z);
+    expect(life).toHaveLength(1);
+    expect(life[0].z + life[0].reach!).toBeCloseTo(z + 1);
+  }
+  const all = [...spring(RIVER.mouth), ...millFall(levelAt(-3, 22, ISLAND_GEN), 1, true)];
+  setWaterLife('both-falls', all);
+  try {
+    const { radius, max } = LOOK.waterLife;
+    for (const z of [14, 22, 27]) {
+      const visible = nearestLife(-2, z, radius, max);
+      for (const kind of ['sheet', 'foam', 'spray'] as const)
+        expect(visible.get(kind)).toEqual(expect.arrayContaining(all.filter(s => s.kind === kind)));
+    }
+  } finally {
+    setWaterLife('both-falls', []);
+  }
+});
+
+it('drives the paddles downstream only under supply and shuts off spray at low flow', async () => {
+  const { millFall, hub, wheelTurn } = await import('../src/rendering/IslandMill');
+  expect(millFall(0, 0, true)).toEqual([]);
+  const low = millFall(0, .04, true);
+  const full = millFall(0, 1, true);
+  expect(low.some(s => s.kind === 'spray')).toBe(false);
+  expect(low[0].size).toBeLessThan(full[0].size);
+  expect(full.some(s => s.kind === 'spray')).toBe(true);
+  const feeds = (s: typeof low[number]) => s.kind === 'sheet' && s.x === hub.x && s.y > hub.y;
+  expect(full.some(feeds)).toBe(true);
+  expect(low.some(feeds)).toBe(false);
+  expect(millFall(0, 1, false).some(feeds)).toBe(false);
+  expect(wheelTurn(35, 10, 0)).toBe(35);
+  expect(wheelTurn(0, 1, 1)).toBeGreaterThan(0);
+  expect(wheelTurn(0, 1, .5)).toBeCloseTo(wheelTurn(0, .5, 1));
+});
+
+it('brings the eastern flume past the rim and lands its spray inside the deep pond', async () => {
+  const { spillway } = await import('../src/rendering/IslandFalls');
+  const mesh = { add() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
+  const sim = openIsland(island());
+  const x = EAST.lip - 1;
+  const emit = (flow: number) => spillway(mesh, x, EAST.z, 2.4, 0, true, flow, true);
+  expect(emit(0)).toHaveLength(0);
+  expect(emit(.1).some(s => s.kind === 'spray')).toBe(false);
+  const [race, drop, foam, spray] = emit(1);
+  expect(drop.x).toBeGreaterThan(EAST.lip);
+  expect(race.x + race.reach!).toBeCloseTo(drop.x, 1);
+  expect(drop.x + drop.reach!).toBeCloseTo(foam.x);
+  expect(spray.x).toBe(foam.x);
+  const tile = sim.grid.get(GROUND, Math.floor(foam.x), Math.floor(foam.z));
+  expect(sim.water.bodyAt(tile)?.id).toBe(EAST.pond);
+});

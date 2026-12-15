@@ -59,6 +59,11 @@
   else if (!locked) {
     sim.state.time = phase === 'partial' ? 15 : 45;
     sim.water.tick(sim.state.time);
+    if (phase === 'low') {
+      const { MILL } = await import('/src/core/IslandRiver.ts');
+      const intake = sim.water.body(MILL.intake);
+      sim.water.draw(intake.id, sim.water.amountOf(intake.id) - intake.capacity * .12);
+    }
   }
   const panorama = params.has('panorama');
   const far = params.has('far') || panorama;
@@ -81,6 +86,7 @@
   for (let cx = (panorama ? -2 : Math.floor((x - 11) / 16)); cx <= (panorama ? 4 : Math.floor((x + 11) / 16)); cx++)
     for (let cz = (panorama ? -5 : Math.floor((z - 12) / 16)); cz <= (panorama ? 2 : Math.floor((z + 10) / 16)); cz++) {
       if (panorama && cx + cz < -3) continue;
+      if (params.has('wheel') && (cx !== -1 || cz > 1)) continue;
       if (params.has("climb") && (cx !== 3 || cz === -5)) continue;
       if (params.has("living") && (params.has("walk") ? cx !== 0 || cz !== 0 : cx < 1)) continue;
       views.push({ cx, cz, key: cx + ',' + cz });
@@ -99,6 +105,22 @@
   if (!params.has('bench') && (x === -2 || x === -6 || x === 57 || x === 63)) {
     const life = new WaterLife(app.graphicsDevice, app.root);
     life.update({ time: 4, trTime: 4, focus: { x, z }, night: 0 });
+    if (params.has('wheel')) {
+      const { wheelTurn } = await import('/src/rendering/IslandMill.ts');
+      const { millSupply } = await import('/src/core/IslandRiver.ts');
+      const mill = views.find(v => v.wheel);
+      const supply = millSupply(sim);
+      if (!mill?.running || supply <= 0) throw Error('Expected a supplied wheel');
+      window.wheelFrame = time => {
+        mill.wheel.setEulerAngles(wheelTurn(0, time, supply), 0, 0);
+        life.update({ time: 4 + time, trTime: 4 + time, focus: { x, z }, night: 0 });
+        cam.setPosition(-.17, y + 1.78, 25.18);
+        cam.lookAt(-2.65, y + .54, 22.77);
+        app.root.syncHierarchy();
+        app.render();
+        return document.querySelector('canvas').toDataURL('image/jpeg', .94).split(',')[1];
+      };
+    }
   }
   if (params.has("landmarks")) {
     const tweens = new Tweens();

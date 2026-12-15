@@ -35,7 +35,7 @@ All three panoramas use the same review camera with distant meshes and atmospher
 
 ## Island 6 · Watershed
 
-Read this table alongside the [terrain contours](terrain.png) and [original catchment plan](README.md). Each level is 1.2 tiles. Waking the Old Cistern releases the two springs through the existing aquifer rule. The two freshwater bodies retain separate volume accounting. There is no surface stream running uphill from the deep pond to the ridge.
+Read this table alongside the [terrain contours](terrain.png) and [original catchment plan](README.md). Each level is 1.2 tiles. Waking the Old Cistern releases the two springs through the existing aquifer rule. The upper canal, lower canal and eastern pond each track their own water volume. There is no surface stream running uphill from the deep pond to the ridge.
 
 | Segment | Levels | Water destination |
 | --- | --- | --- |
@@ -44,6 +44,20 @@ Read this table alongside the [terrain contours](terrain.png) and [original catc
 | Repaired bank at (−4, 22) via (−4, 25) to (−9, 25) | 0 → 0 | The wheel diverts freshwater to beds at x −9 and −8, z 24 and 25. |
 | Eastern spillway at (57, 47) through (64, 47) | 2 → 0 | The deep pond stores water. The spillway adds no duplicate supply. |
 | Terrace pump at (8, −41) to planter at (10, −48) | 7 → 8 | **Powered lift** on the independent farm pond. Loss of electricity stops pumping. |
+
+### The wheel and the two cascades
+
+[Earlier wheel](districts/mill-before.jpg) · [New wheel](districts/wheel-detail.jpg) · [Running wheel video](districts/mill-flow.mp4) · [Eastern spillway](districts/spillway-restored-walk.jpg)
+
+| Broken and dry | Repaired and dry | 12% water | Full flow |
+| --- | --- | --- | --- |
+| ![Cracked channel](districts/mill-dead-walk.jpg) | ![Repaired race](districts/mill-repaired-walk.jpg) | ![Narrow streams](districts/mill-low-walk.jpg) | ![Both cascades](districts/mill-restored-walk.jpg) |
+
+The four-second clip uses a fixed review camera, restored terrain and the game's wheel rotation and water animation at full supply. The stills stage each condition separately. In play the Cistern sends water along the spring channel before it falls into the pool. The wheel turns downhill when the advancing front reaches a repaired bank. Reduced motion holds the wheel still. Both cascades fit within the water renderer's twelve-sheet limit.
+
+The Sea Lock deck separates two stretches of freshwater. Both take part in the awakening even if the player has never visited the bridge. Draining the lower stretch stops the visible river at the lock, including after reload. The eastern flume extends beyond the cliff and discharges into the existing pond.
+
+### Mill garden
 
 [Damaged](districts/mill-garden-dead-walk.jpg) · [Repaired but dry](districts/mill-garden-repaired-walk.jpg) · [Running](districts/mill-garden-restored-walk.jpg) · [Overhead](districts/mill-garden-restored-above.jpg)
 
@@ -56,6 +70,9 @@ Restore the mill bank separately. The garden is supplied once the water front re
 Run these commands from the repository root with Node, Playwright and Chromium installed. Before images were captured on the earlier terrain.
 
 ```sh
+ONLY=mill PHASE=dead,repaired,low,restored node docs/review/island-plan/capture-districts.mjs
+ONLY=spillway,mill-garden PHASE=restored node docs/review/island-plan/capture-districts.mjs
+node docs/review/island-plan/capture-climb.mjs --wheel
 ONLY=grotto,shelf PHASE=dead,restored node docs/review/island-plan/capture-districts.mjs
 PANORAMA=1 LANDMARKS=1 ONLY=summit PHASE=dead,restored node docs/review/island-plan/capture-districts.mjs
 ONLY=mill-garden PHASE=dead,repaired,restored node docs/review/island-plan/capture-districts.mjs

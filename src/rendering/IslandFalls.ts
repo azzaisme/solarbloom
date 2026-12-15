@@ -1,3 +1,4 @@
+import { RIVER, EAST } from '../core/IslandRiver';
 import { levelY } from '../core/Height';
 import { tileRandom } from '../core/Hash';
 import { lin, type MeshBuilder } from './ChunkRenderer';
@@ -202,6 +203,7 @@ export function springFlow(
   supply: number,
   restored: (x: number, z: number) => boolean,
   far = false,
+  front: number = RIVER.mouth,
 ): FallParts {
   const top = h + levelY(3) + 0.1,
     y = h + levelY(1) + 0.083 - WATER.drop,
@@ -221,8 +223,11 @@ export function springFlow(
   ) => {
     life.push({ kind, x, y: base, z, size, phase, range, reach, yaw: -Math.PI / 2, t0: -1e6, d: 0, edge: 0 });
   };
-  if (supply > 0) {
-    spot('sheet', -2, 13.1, width * 0.66, 0, 0.014, 3.13, top);
+  if (supply > 0 && front >= RIVER.spring) {
+    const length = front >= RIVER.lip ? 3.13 : front + 1 - 13.1;
+    spot('sheet', -2, 13.1, width * 0.66, 0, 0.014, length, top);
+  }
+  if (supply > 0 && front >= RIVER.lip) {
     // Independent streams overlap at the lip and separate before impact.
     for (const [offset, scale, reach] of [
       [-0.34, 0.29, 0.79],
@@ -282,6 +287,15 @@ export function spillway(
   const life: LifeSpot[] = [];
   const trim = live ? '#cfac76' : '#896048';
   const bed = top + 0.035;
+  // Carry the last tile clear of the overhanging bank at the chunk seam.
+  const lip = x === EAST.lip - 1 ? 0.35 : 0;
+  if (lip) {
+    b.add('box', trim, [x + 1.08, bed - .086, z + .5], [.54, .16, .78]);
+    for (const side of [-1, 1]) {
+      b.add('box', trim, [x + 1.17, bed + .03, z + .5 + side * .31], [.34, .12, .116]);
+    }
+    b.add('box', live ? '#d69540' : '#635040', [x + 1.3, bed - .026, z + .5], [.048, .064, .76]);
+  }
   b.add('box', '#53483e', [x + 0.5, bed, z + 0.5], [1, 0.048, 0.54]);
   for (const side of [-1, 1]) {
     const edge = z + 0.5 + side * 0.31;
@@ -300,7 +314,7 @@ export function spillway(
       size,
       phase: 0,
       range: 0.013,
-      reach: 1.01,
+      reach: 1.01 + lip,
       yaw: 0,
       t0: -1e6,
       d: 0,
@@ -308,10 +322,10 @@ export function spillway(
     };
     life.push({ ...p, kind: 'sheet' });
     if (drop) {
-      const end = { ...p, x: x + 1, y: pool, range: 0, reach: 0 };
-      life.push({ ...end, kind: 'sheet', range: p.y + 0.013 - pool, reach: 0.68 });
-      life.push({ ...end, kind: 'foam', x: x + 1.68, size: size * 1.65 });
-      if (supply > 0.2) life.push({ ...end, kind: 'spray', x: x + 1.65 });
+      const end = { ...p, x: x + 1 + lip, y: pool, range: 0, reach: 0 };
+      life.push({ ...end, kind: 'sheet', range: p.y + 0.013 - pool, reach: 0.56 });
+      life.push({ ...end, kind: 'foam', x: end.x + 0.56, size: size * 1.65 });
+      if (supply > 0.2) life.push({ ...end, kind: 'spray', x: end.x + 0.56 });
     }
   }
   return life;

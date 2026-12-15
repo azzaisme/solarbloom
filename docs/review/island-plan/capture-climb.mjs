@@ -16,18 +16,25 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error' || m.text().startsWith('foot')) console.error(m.text().slice(0, 420));
     });
+    const wheel = process.argv.includes('--wheel');
     await page.goto(
       'http://127.0.0.1:' +
         server.httpServer.address().port +
         '/docs/review/island-plan/districts.html?' +
-        'x=56&z=-55&phase=restored&climb',
+        (wheel ? 'x=-2&z=22&phase=restored&wheel' : 'x=56&z=-55&phase=restored&climb'),
     );
-    await page.waitForFunction(() => window.ready && window.botLoaded(), null, { timeout: 120000 });
+    await page.waitForFunction(() => window.ready && (window.wheelFrame || window.botLoaded()), null, {
+      timeout: 120000,
+    });
     const frames = [];
-    for (let i = 0; i < 187; i++) {
-      const frame = Buffer.from(await page.evaluate((f) => window.climb(f), i), 'base64');
+    for (let i = 0; i < (wheel ? 60 : 187); i++) {
+      const frame = Buffer.from(
+        await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f / 15) : window.climb(f)), i),
+        'base64',
+      );
       frames.push(frame);
-      if ([0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
+      if (wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
+      if (!wheel && [0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
       if (i % 10 === 0) console.log(i);
     }
     execFileSync(
@@ -50,7 +57,7 @@ try {
         '17',
         '-movflags',
         '+faststart',
-        dir + 'summit-return.mp4',
+        dir + (wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
       ],
       { input: Buffer.concat(frames) },
     );
