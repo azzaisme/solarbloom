@@ -301,6 +301,7 @@ export class Sim {
     // and pipes are all in place so it only takes a free square
     this.bench = new CraftBench(this);
     this.bench.ensure();
+    this.gates.syncCausewayApproach();
   }
 
   get time() {

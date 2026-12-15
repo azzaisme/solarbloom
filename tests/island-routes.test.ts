@@ -187,3 +187,34 @@ it('lets visiting Keepers traverse both bridge approaches and stops when a tendi
   expect(start.to).toBeUndefined();
   expect(sim.keepers.tendingAt(id)).toBeUndefined();
 });
+
+it('opens the island approach with Clock Plaza, repairs older saves and stops before the mainland', async () => {
+  const { islandRoutes } = await import('../src/ui/IslandRoutes');
+  const sim = island();
+  const strip = sim.areas.map.areaOfCell(103, 7);
+  expect(sim.areas.fog(strip)).toBe('hidden');
+  openIsland(sim);
+  expect(sim.areas.fog(strip)).not.toBe('hidden');
+  expect(islandRoutes(sim).some(m => m.text.includes('Long Causeway'))).toBe(true);
+  const w = new Walker(sim);
+  for (const z of [7, 8]) {
+    expect(w.pathOrNearest(GROUND, 57.5, -62.5, (x, v) => x === 103 && v === z, { x: 103, z }, 22000).reached).toBe(true);
+    expect(w.pathOrNearest(GROUND, 103.5, z + 0.5, (x, v) => x === 9 && v === 45, { x: 9, z: 45 }, 22000).reached).toBe(true);
+    expect(w.walkable(GROUND, 104, z)).toBe(false);
+  }
+  delete sim.state.areas[strip];
+  const save = new SaveService(undefined);
+  const loaded = new Sim(save.deserialize(save.serialize(sim.state))!);
+  expect(loaded.areas.fog(strip)).toBe('frontier');
+  expect(new Walker(loaded).walkable(GROUND, 103, 7)).toBe(true);
+});
+
+it('guides around a cliff even when the goal is one tile across the drop', async () => {
+  const { trailRoute } = await import('../src/gameplay/TrailRoute');
+  const sim = openIsland(island());
+  const walker = new Walker(sim);
+  const route = trailRoute(sim, walker, { roofId: GROUND, x: 57.5, z: -58.5, facing: 0 },
+    { roofId: GROUND, x: 58.5, z: -58.5, cell: { x: 58, z: -59 }, kind: 'spot', name: 'Lower terrace' });
+  expect(route.reached).toBe(true);
+  expect(route.points.length).toBeGreaterThan(10);
+});

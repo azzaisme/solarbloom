@@ -509,7 +509,11 @@ export class CameraController {
     this.follow = 12;
     this.tracking = false;
     this.anchor = undefined;
+    // Photo mode follows the island terraces without snapping vertically at each tread.
+    const terrain = this.held && this.explore && this.clearFooting && this.ground;
+    const yBefore = this.target.y;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
     const from = { x: this.goal.x, z: this.goal.z };
     const a = x !== undefined && y !== undefined ? this.groundAt(x - dxPx, y - dyPx) : undefined;
@@ -527,7 +531,9 @@ export class CameraController {
       this.goal.z += -right.z * dxPx * wpp + (fwd.z * dyPx * wpp) / Math.sin(pr);
     }
     this.clamp(from);
+    if (terrain) this.goal.y = terrain(this.goal.x, this.goal.z) - SLAB_TOP;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
   }
 

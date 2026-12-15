@@ -112,10 +112,26 @@ try {
             hit: hit && [hit.x, hit.z],
           });
         }
-    return { gen: sim.areas.map.gen, samples };
+    camera.buildGoal = 0;
+    camera.turnTo(0, true);
+    camera.track(57.5, g.groundY(57.5, -48.5) - SLAB_TOP, -48.5);
+    for (let i = 0; i < 80; i++) camera.update(0.05);
+    const before = camera.snapshot();
+    camera.held = true;
+    for (let i = 0; i < 400 && camera.target.z > -60; i++) {
+      camera.pan(0, 5);
+      camera.update(0.05);
+    }
+    for (let i = 0; i < 60; i++) camera.update(0.05);
+    const { x, y, z } = camera.target;
+    const photo = { z, rise: y - before.target[1], error: y - g.groundY(x, z) + SLAB_TOP };
+    camera.restore(before);
+    return { gen: sim.areas.map.gen, samples, photo, before, restored: camera.snapshot() };
   });
   console.log(JSON.stringify(report));
   assert.equal(report.gen, 6);
+  assert.ok(report.photo.z <= -60 && report.photo.rise > 1 && Math.abs(report.photo.error) < 0.001, JSON.stringify(report.photo));
+  assert.deepEqual(report.restored, report.before);
   assert.equal(report.samples.length, 96);
   for (const sample of report.samples) {
     assert.ok(sample.clearance > 0);

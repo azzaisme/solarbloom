@@ -19,9 +19,17 @@ The existing western arch has walking columns 4 and 5. The new eastern passage u
 
 ## Island 5 · Wayfinding
 
-[Early summit study](districts/summit-dead-vista.jpg) · [Restored summit study](districts/summit-restored-vista.jpg) · [Route diagram](route.png)
+[Summit stairs before](districts/climb-before.jpg) · [After](districts/climb-0.jpg) · [Ascent and return](districts/summit-return.mp4)
 
-The summit images use one review camera with distant meshes and atmospheric haze. They stage the districts in both conditions with the map open. They do not test locked-region fog. In play, hidden cells suppress new wayfinding labels. The overview anchors labels at the actual terrain height. The minimap points north and shares uphill bearings with the overview. Check the westward climb from Elder Grove and the northward market stairs against their physical slopes. Closed crossings use barricades and open bridges use a plank symbol.
+The high stone flights have continuous supports, planted ledges on restored ground and brass edges. The clip follows Bloombot up the final six rises and back, with a turn at the top. It uses a scripted review camera, a restored route and two terrain chunks. The blue beyond their edges is outside the capture. Reproduce it with `node docs/review/island-plan/capture-climb.mjs`.
+
+[Route tests](../../../tests/island-routes.test.ts) check both lanes from the summit to the last island tile and back to Saltwind with gate costs waived. Opening Clock Plaza reveals the remaining approach. Reloading a save with that gate already open repairs the missing strip. The mainland remains closed at x 104. On the summit's east flank, the guidance trail now takes the walkable detour to a goal just one tile across the drop.
+
+The [camera check](check-camera.mjs) tests 96 picks, then pans uphill in photo mode and checks the original framing after exit. This covers camera behaviour in Chromium. Physical Deck input and a full unassisted campaign remain release checks.
+
+[Fresh save from the summit](districts/summit-locked-vista.jpg) · [Open, unrestored summit study](districts/summit-dead-vista.jpg) · [Restored summit study](districts/summit-restored-vista.jpg) · [Route diagram](route.png)
+
+All three panoramas use the same review camera with distant meshes and atmospheric haze. The first places the camera above the locked summit with fresh-save fog. The other two stage the districts with all gates open. To capture the first view, run `ONLY=summit PHASE=locked PANORAMA=1 LANDMARKS=1 node docs/review/island-plan/capture-districts.mjs`. In play, hidden cells suppress new wayfinding labels. The overview anchors labels at the actual terrain height. The minimap points north and shares uphill bearings with the overview. Check the westward climb from Elder Grove and the northward market stairs against their physical slopes. Closed crossings use barricades and open bridges use a plank symbol.
 
 [Keeper movement](../../../src/gameplay/KeeperSystem.ts) rechecks the next tile and cancels unreachable tending jobs. Tests send a visiting Keeper through the timber crossing and eastern cave in both directions. The buddy drone is the travelling follower. Keepers retain their existing visiting and garden routines.
 

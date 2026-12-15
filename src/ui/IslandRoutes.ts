@@ -1,3 +1,4 @@
+import { MAINLAND } from '../data/mainland';
 import { rampAt } from '../core/Height';
 import { ISLAND_GEN } from '../core/OldCityLayout';
 import type { Sim } from '../gameplay/Sim';
@@ -11,7 +12,7 @@ export function uphill(r: RampDef) {
 
 // Keep the overview sparse. Use the same ramp definitions as walking and the
 // minimap so a descending run is labelled from its lower end.
-const approaches = [[8,42], [4,34], [-15,7], [24,13], [37,7], [10,-13], [56,-50]];
+const approaches = [[8,42], [4,34], [-15,7], [24,13], [37,7], [10,-13], [57,-50]];
 export function islandRoutes(sim: Sim) {
   const marks: {x:number; z:number; text:string; bridge:boolean}[] = [];
   if (sim.areas.map.gen !== ISLAND_GEN) return marks;
@@ -23,6 +24,8 @@ export function islandRoutes(sim: Sim) {
     const r = rampAt(x,z,ISLAND_GEN)?.ramp;
     if (r) mark(r.x + r.w / 2, r.z + r.d / 2, directions[uphill(r)] + ' uphill');
   }
+  const { x0, z0, z1 } = MAINLAND.causeway;
+  if (!MAINLAND.open) mark(x0 - 0.5, (z0 + z1 + 1) / 2, 'Long Causeway · Turn back');
   mark(-18, 8, 'Timber bridge', true);
   for (const {gate} of REGIONS) {
     const open = sim.gates.isOpen(gate.id);

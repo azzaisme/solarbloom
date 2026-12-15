@@ -1430,15 +1430,45 @@ export class ChunkRenderer {
         }
         return;
       }
+      const islandStair = this.sim.areas.map.gen === ISLAND_GEN && !groveStair;
+      // Support the entire flight down to the adjoining terrain. Each new
+      // flight used to restart its footing just below its own first tread.
+      const base = h + levelY(Math.min(hit.ramp.from, hit.ramp.to));
+      if (islandStair) {
+        const lowest = hit.ramp.from < hit.ramp.to ? 0.5 / steps : 1 - 0.5 / steps;
+        const edge = h + levelY(rampHeight(hit, lowest)) + SLAB_TOP;
+        // The solid tread boxes below already cover the flight. As on
+        // adjoining cliffs, decorative plants must not obstruct the camera.
+        const solids = SOLID_SINK.current;
+        SOLID_SINK.current = undefined;
+        try {
+          for (const side of [-1, 1]) {
+            const dx = -fz * side, dz = fx * side;
+            const nx = t.x + dx, nz = t.z + dz;
+            if (rampAt(nx, nz, ISLAND_GEN)?.key === hit.key) continue;
+            const bottom = h + levelY(levelAt(nx, nz, ISLAND_GEN)) - 0.18;
+            if (edge <= bottom + 0.3) continue;
+            islandCliff(b, { x: t.x, z: t.z, dx, dz, top: edge, bottom, restored: !alive,
+              masonry: true, joins: [true, true], far });
+          }
+        } finally {
+          SOLID_SINK.current = solids;
+        }
+      }
       for (let k = 0; k < steps; k++) {
         const lv = rampHeight(hit, (k + 0.5) / steps);
         const top = h + levelY(lv);
-        const low = Math.min(top, h + levelY(Math.min(hit.ramp.from, hit.ramp.to))) - 0.4;
+        const low = islandStair ? h + levelY(0) - .4 : Math.min(top, base) - .4;
         const off = (k + 0.5) / steps - 0.5;
         const cx = x + fx * off;
         const cz = z + fz * off;
         const len = 1 / steps;
-        b.add('box', col, [cx, (top + low) / 2 + 0.08, cz], [fx ? len : 1, top - low, fz ? len : 1]);
+        b.add('box', islandStair ? (alive ? '#816756' : '#a9815f') : col, [cx, (top + low) / 2 + 0.08, cz], [fx ? len : 1, top - low, fz ? len : 1]);
+        if (islandStair && !far) {
+          const lip = (len / 2) * Math.sign(hit.ramp.from - hit.ramp.to);
+          b.add('box', alive ? '#72533b' : '#d9993e', [cx + fx * lip, top + 0.045, cz + fz * lip],
+            [fx ? 0.025 : 0.98, 0.038, fz ? 0.025 : 0.98]);
+        }
         const tread = groveStair ? (alive ? '#927c66' : '#bc7b46') : R.coping[alive];
         b.add('box', tread, [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
       }

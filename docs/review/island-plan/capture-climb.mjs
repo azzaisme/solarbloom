@@ -1,0 +1,62 @@
+import { createServer } from 'vite';
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const server = await createServer({ server: { host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
+await server.listen();
+const b = await chromium.launch({
+  executablePath: '/usr/bin/chromium',
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+const dir = 'docs/review/island-plan/districts/';
+try {
+  {
+    const page = await b.newPage({ viewport: { width: 540, height: 324 } });
+    page.on('pageerror', (e) => console.error(e));
+    page.on('console', (m) => {
+      if (m.type() === 'error' || m.text().startsWith('foot')) console.error(m.text().slice(0, 420));
+    });
+    await page.goto(
+      'http://127.0.0.1:' +
+        server.httpServer.address().port +
+        '/docs/review/island-plan/districts.html?' +
+        'x=56&z=-55&phase=restored&climb',
+    );
+    await page.waitForFunction(() => window.ready && window.botLoaded(), null, { timeout: 120000 });
+    const frames = [];
+    for (let i = 0; i < 187; i++) {
+      const frame = Buffer.from(await page.evaluate((f) => window.climb(f), i), 'base64');
+      frames.push(frame);
+      if ([0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
+      if (i % 10 === 0) console.log(i);
+    }
+    execFileSync(
+      'ffmpeg',
+      [
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'image2pipe',
+        '-framerate',
+        '15',
+        '-i',
+        '-',
+        '-pix_fmt',
+        'yuv420p',
+        '-vcodec',
+        'libx264',
+        '-crf',
+        '17',
+        '-movflags',
+        '+faststart',
+        dir + 'summit-return.mp4',
+      ],
+      { input: Buffer.concat(frames) },
+    );
+    await page.close();
+  }
+} finally {
+  await b.close();
+  await server.close();
+}
