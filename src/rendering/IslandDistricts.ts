@@ -2,7 +2,7 @@ import type { TileData } from '../core/types';
 import type { GeoSink, Sink } from './transitions/TransitionRenderer';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { WaterSystem } from "../gameplay/WaterSystem";
-import { grassGeo, leafyShrubGeo } from './Flora';
+import { grassGeo, leafyShrubGeo, vineGeo, flowerGeo } from './Flora';
 
 // Only replace existing solid obstacles. All terrain details below live in
 // the non-solid chunk batch, outside building plots and the walking lanes.
@@ -58,5 +58,23 @@ export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: numb
         if(wet) b.add('sphere', i===0?'#ffac2a':'#ef5332',[px,y+0.24,w+0.09],0.113);
       }
     }
+  }
+  if(area==='glasshouse' && (z===-2 || z===3 || z===-12 || z===-6) && x>=-55 && x<=-38 && x%5!==0) {
+    // Nursery glass catches the light in narrow strips. Frames sit to the
+    // back of each bed with a copper irrigation trough below the vines.
+    const rim=alive?'#26716b':'#775b45';
+    const h=alive?1.09:0.68+(v%4)*0.095;
+    for(const dx of [-0.46,0.46]) b.add('cylinder',rim,[u+dx,y+h/2,z+0.08],[0.046,h,0.046]);
+    b.add('box',rim,[u,y+h,z+0.08],[0.98,0.046,0.051]);
+    for(let i=0;i<4;i++){
+      if(!alive && (i+v)%3!==0)continue;
+      b.add('box',alive?'#8fd5c7':'#978f73',[x+0.14+i*0.24,y+h,z+0.21],[0.226,0.027,0.295]);
+      if(alive) fb.add(vineGeo(4,0.41+0.13*((v+i)%4),v+i,1),x+0.14+i*0.24,y+h,z+0.33,0,0.86);
+    }
+    b.add('box',rim,[u,y+0.12,z+0.19],[0.965,0.2,0.33]);
+    b.add('box',alive&&water.isWatered(t)?'#57ced5':'#704a33',[u,y+0.22,z+0.19],[0.87,0.035,0.255]);
+    if(alive) for(let i=0;i<3;i++)
+      fb.add(flowerGeo(i?'lavender':'daisy',v,true,v+i,1),x+0.2+i*0.29,y+0.19,z+0.25,i,1.2);
+    else fb.add(grassGeo(0,v,1),u,y+0.18,z+0.2,v,0.94);
   }
 }
