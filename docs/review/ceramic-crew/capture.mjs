@@ -17,7 +17,7 @@ try {
     await p.goto('http://127.0.0.1:' + server.httpServer.address().port + '/docs/review/ceramic-crew/?' + view);
     await p.waitForFunction(() => window.done);
     writeFileSync(
-      'docs/review/ceramic-crew/' + view.replace('clip=', '') + '.png',
+      'docs/review/ceramic-crew/' + view.replace('clip=', '').replaceAll('&', '-') + '.png',
       Buffer.from(await p.evaluate(() => document.querySelector('canvas').toDataURL().split(',')[1]), 'base64'),
     );
     await p.close();
