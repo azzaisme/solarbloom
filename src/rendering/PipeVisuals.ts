@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { GROUND, machinesStamp } from '../core/GameState';
-import { levelY, rampAt } from '../core/Height';
+import { levelY, rampAt, rampHeight } from '../core/Height';
 import { SLAB_TOP } from '../core/Picking';
 import type { Sim } from '../gameplay/Sim';
 import { mat } from './Materials';
@@ -164,10 +164,10 @@ class Geo {
 }
 
 /** Where a point lies on a stair or ramp: its ramp, how many treads a tile of it has, and how far up it (0…1). */
-function onRamp(px: number, pz: number) {
+function onRamp(sim: Sim, px: number, pz: number) {
   const x = Math.floor(px);
   const z = Math.floor(pz);
-  const hit = rampAt(x, z);
+  const hit = rampAt(x, z, sim.areas.map.gen);
   if (!hit) return undefined;
   const steps = hit.ramp.kind === 'stair' ? 2 : 3;
   const fx = px - x;
@@ -180,12 +180,13 @@ function onRamp(px: number, pz: number) {
 export function pipeSurface(sim: Sim, px: number, pz: number): number {
   const base = sim.grid.layer(GROUND)!.height;
   const t = sim.grid.peek(GROUND, Math.floor(px), Math.floor(pz));
-  const on = t?.ramp ? onRamp(px, pz) : undefined;
+  const on = t?.ramp ? onRamp(sim, px, pz) : undefined;
   if (on) {
+    if (on.hit.blended) return sim.grid.surfaceY(GROUND, px, pz);
     // drawn as `steps` treads from its low end to its high end (ChunkRenderer.terrace), coping on top
     const { hit, steps, u } = on;
     const k = Math.min(steps - 1, Math.max(0, Math.floor(u * steps)));
-    const lv = hit.ramp.from + ((hit.ramp.to - hit.ramp.from) * (hit.i + (k + 0.5) / steps)) / hit.n;
+    const lv = rampHeight(hit, (k + 0.5) / steps);
     return base + levelY(lv) + PIPE.treadTop;
   }
   return base + levelY(t?.level ?? 1) + SLAB_TOP;
@@ -200,11 +201,12 @@ export function pipeSurface(sim: Sim, px: number, pz: number): number {
  */
 export function pipeHeight(sim: Sim, px: number, pz: number): number {
   const t = sim.grid.peek(GROUND, Math.floor(px), Math.floor(pz));
-  const on = t?.ramp ? onRamp(px, pz) : undefined;
+  const on = t?.ramp ? onRamp(sim, px, pz) : undefined;
   if (!on) {
     const flat = pipeSurface(sim, px, pz) + PIPE.clear + PIPE.r;
     return Math.max(flat, footSlope(sim, px, pz, flat));
   }
+  if (on.hit.blended) return sim.grid.surfaceY(GROUND, px, pz) + PIPE.clear + PIPE.r;
   const { hit, steps, f } = on;
   const { from, to } = hit.ramp;
   const base = sim.grid.layer(GROUND)!.height;
@@ -233,7 +235,7 @@ function footSlope(sim: Sim, px: number, pz: number, flat: number): number {
   let best = -Infinity;
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
     if (!sim.grid.peek(GROUND, x + dx, z + dz)?.ramp) continue;
-    const hit = rampAt(x + dx, z + dz);
+    const hit = rampAt(x + dx, z + dz, sim.areas.map.gen);
     if (!hit || hit.ramp.from === hit.ramp.to) continue;
     const [ux, uz] = RAMP_DIR[hit.ramp.dir];
     const lowFirst = hit.ramp.from < hit.ramp.to; // its low end is where its tiles start

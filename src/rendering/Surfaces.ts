@@ -14,9 +14,9 @@ import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
 import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
-import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
+import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, railGarlandGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
-import { seaCell, surfCell } from '../core/OldCityLayout';
+import { ISLAND_GEN, seaCell, surfCell } from '../core/OldCityLayout';
 import { pavingGeo, pavingGaps, PAVING_LAYOUTS, planterGeo, railGeo, clutterGeo, CLUTTER_ALIVE, CLUTTER_DEAD, type RailKind, type ClutterKind } from './Props';
 
 export interface SolidSink {
@@ -34,6 +34,7 @@ export interface FoliageSink {
   add(g: TreeGeo, x: number, y: number, z: number, rotY: number, scale: number): void;
 }
 export interface DressCtx {
+  gen?: number;
   b: SolidSink;
   fb: FoliageSink;
   /** 0…1: how much small detail to add (quality tier × zoom band) */
@@ -147,6 +148,9 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
   return lin(lawnDrift(c.wilting?.(t) ? PALETTE.lawn.wilted : STAGE_GRASS[stage], x, z));
 };
 
+/** The lawn overlay and the edge of its bank meet just above the slab. */
+export const TURF_LIFT = 0.002;
+
 /**
  * A restored lawn's top: one quad whose corner colours average the turf of the (up to) four tiles meeting there,
  * so neighbouring lawns blend instead of showing square seams; the grid only shows where a tool draws it.
@@ -154,7 +158,7 @@ const turfColour = (c: DressCtx, t: TileData, x: number, z: number) => {
 export function turfTop(c: DressCtx, t: TileData, top: number) {
   const cols = turfCorners(c, t);
   const pos: number[] = [];
-  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + 0.002, t.z + cz);
+  for (const [cx, cz] of TURF_CORNERS) pos.push(t.x + cx, top + TURF_LIFT, t.z + cz);
   c.b.quad(pos, cols);
 }
 
@@ -626,6 +630,28 @@ export function zonedPlanting(c: DressCtx, t: TileData, stage: number, x: number
     }
   }
   if (tree) return;
+  // Keep pockets of taller foliage behind the flower border. Open lawns,
+  // sightlines to landmarks and the walkable path itself stay low.
+  if (st >= 2 && c.lod && !byBeach && !t.laid && !t.ramp && !t.occupantId && !t.prop &&
+      !c.wilting?.(t) && (zone === 'path_edge' || zone === 'woodland_understory' || zone === 'meadow')) {
+    const path = zone === 'path_edge';
+    const side = path && SIDES.find(([dx, dz]) => {
+      const n = c.peek(t.x + dx, t.z + dz);
+      return n && (n.feature === 'paving' || n.feature === 'road') && !n.blocked;
+    });
+    const pocket = hash01(Math.floor(t.x / 3), Math.floor(t.z / 3), 211);
+    if ((!path || side) && pocket < 0.58 && hash01(t.x, t.z, 215) < dens * (path ? 0.82 : 0.48)) {
+      const a = side ? Math.atan2(side[1], side[0]) : t.variant * 2.4;
+      const size = (st === 2 ? 0.84 : 1.12) + hash01(t.x, t.z, 218) * 0.32;
+      const sx = x - Math.cos(a) * 0.14, sz = z - Math.sin(a) * 0.14;
+      c.fb.add(leafyShrubGeo(t.variant + 3, lod, st >= 3 && pocket < 0.3), sx, top, sz, a, size);
+      if (lod && dens > 0.65) {
+        c.fb.add(leafyShrubGeo(t.variant + 1, 0, false), x - Math.sin(a) * 0.22, top, z + Math.cos(a) * 0.22, a + 2, size * 0.62);
+        c.fb.add(grassGeo(st, t.variant + 2, 1), x + Math.sin(a) * 0.21, top, z - Math.cos(a) * 0.21, a, 1.35);
+      }
+      return;
+    }
+  }
   // ── medium bushes (gardens, woodland floor, the odd one in a meadow or on a bank)
   if (hash01(t.x, t.z, 103) < plan.shrub[st]) {
     const flowering = zone === 'flower_garden' && hash01(t.x, t.z, 105) < 0.5;
@@ -665,7 +691,7 @@ export function beachDressing(c: DressCtx, t: TileData, x: number, z: number, to
   const dry = lin(pick(PALETTE.beachSand, t.variant));
   for (const [dx, dz] of SIDES) {
     const nb = c.peek(t.x + dx, t.z + dz);
-    if (!nb || (nb.feature ?? 'lawn') !== 'water' || !(seaCell(t.x + dx, t.z + dz) || surfCell(t.x + dx, t.z + dz))) continue;
+    if (!nb || (nb.feature ?? 'lawn') !== 'water' || !(seaCell(t.x + dx, t.z + dz, c.gen) || surfCell(t.x + dx, t.z + dz, c.gen))) continue;
     const w = 0.42 + (r(dx * 3 + dz) - 0.5) * 0.12;
     // edge corners (on the water side) and inner corners, counter-clockwise from above
     const ex = dx > 0 ? t.x + 1 : dx < 0 ? t.x : undefined;
@@ -801,6 +827,7 @@ export function areaEdges(c: DressCtx, t: TileData, top: number) {
     // one side draws a shared edge: the park always (its balustrade), otherwise the area whose id sorts first
     if (other === c.area || (c.area !== 'park' && (other === 'park' || other < c.area))) continue;
     const n = c.peek(nx, nz);
+    if (c.gen === ISLAND_GEN && (t.feature === 'water' || n?.feature === 'water' || other === 'sea')) continue;
     const fr = EDGE_FRAME[`${dx},${dz}`];
     const ox = t.x + fr.ox - dx * PARK_FENCE_INSET;
     const oz = t.z + fr.oz - dz * PARK_FENCE_INSET;
@@ -826,9 +853,15 @@ export function areaEdges(c: DressCtx, t: TileData, top: number) {
     if (c.lod === 0) continue;
     const railTop = top + (kind === 'parapet' ? 0.27 : kind === 'balustrade' ? 0.33 : 0.34);
     // ivy over the rail (sparse and dry on dead edges), hanging down the outside
-    if (h < (alive ? 0.75 : 0.35)) c.fb.add(vineGeo(stage, alive ? 0.5 : 0.3, t.x * 3 + t.z, 1), ox + dx * 0.02, railTop, oz + dz * 0.02, fr.rot, 1);
+    if (alive && kind === 'balustrade' && h < 0.75) {
+      c.fb.add(railGarlandGeo(stage, t.x * 3 + t.z), ox, railTop, oz, fr.rot, 1);
+    } else if (h < (alive ? 0.75 : 0.35)) c.fb.add(vineGeo(stage, alive ? 0.5 : 0.3, t.x * 3 + t.z, 1), ox + dx * 0.02, railTop, oz + dz * 0.02, fr.rot, 1);
     // sun banners hung from restored rails
-    else if (alive && h > 0.9) c.fb.add(bannerGeo('rail', true, t.x, 1), ox + fr.tx * 0.5 + dx * 0.05, railTop, oz + fr.tz * 0.5 + dz * 0.05, fr.rot, 1);
+    else if (alive && h > 0.9) {
+      const sunRail = kind === 'balustrade';
+      const out = sunRail ? 0.065 : 0.05;
+      c.fb.add(bannerGeo(sunRail ? 'pennant' : 'rail', true, t.x, 1), ox + fr.tx * 0.5 + dx * out, railTop, oz + fr.tz * 0.5 + dz * out, fr.rot, 1);
+    }
     // a clutter prop against the rail, inside the tile (debris when dead, tidy when restored)
     const h2 = hash01(t.x, t.z, 131 + dz);
     if (h2 < 0.3 * Math.max(0.5, c.dens)) {

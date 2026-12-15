@@ -26,7 +26,7 @@ export function pavingPlace(seed: number, gen: number, x: number, z: number): Pa
     const [cx, cz] = PARK_LAYOUT.plaza.centre;
     return Math.hypot(x + 0.5 - cx, z + 0.5 - cz) < PARK_LAYOUT.plaza.radius ? { kind: 'parkPlaza' } : { kind: 'parkWalks' };
   }
-  if (genKey(gen) === 5) {
+  if (genKey(gen) >= 5) {
     if (area.region) return { kind: 'region', region: area.region as RegionId };
     if (isMainlandArea(area.id)) return { kind: 'type', type: area.type };
     return { kind: 'backstreets' };
@@ -62,6 +62,6 @@ export function restoredPavingStyle(seed: number, gen: number, x: number, z: num
 export function pavingStyleAt(t: TileData, seed: number, gen: number): string | undefined {
   if (t.feature !== 'paving' || t.blocked || t.laid) return undefined;
   if (t.ground !== 'restored') return undefined;
-  if (genKey(gen) === 5 && onJetty(t.x, t.z)) return undefined;
+  if (genKey(gen) >= 5 && onJetty(t.x, t.z)) return undefined;
   return restoredPavingStyle(seed, gen, t.x, t.z);
 }

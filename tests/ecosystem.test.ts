@@ -68,7 +68,7 @@ describe('E16 biodiversity score', () => {
     expect(one(3)).toBeLessThan(one(4));
     // …and diversity, landmarks, superstructures and fauna each add their own weight.
     const b = biodiversity(counts({ species: 3, features: 2, landmarks: 1, supers: 1 }), 2);
-    expect(b.parts).toEqual({ stages: 0, species: 3 * W.species, features: 2 * W.feature, landmarks: W.landmark, supers: W.superstructure, fauna: 2 * W.fauna });
+    expect(b.parts).toEqual({ stages: 0, species: 3 * W.species, features: 2 * W.feature, landmarks: W.landmark, supers: W.superstructure, fauna: 2 * W.fauna, farm: 0 });
     expect(b.score).toBe(3 * W.species + 2 * W.feature + W.landmark + W.superstructure + 2 * W.fauna);
     expect(b.next).toBeDefined();
     const top = TUNING.ecosystem.ranks[TUNING.ecosystem.ranks.length - 1];

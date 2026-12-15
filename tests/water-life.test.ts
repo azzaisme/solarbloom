@@ -17,6 +17,8 @@ import {
   fallTop,
   fishAt,
   foamGeo,
+  flowerGeo,
+  padGeo,
   outletGeo,
   fishRise,
   fleckAt,
@@ -83,6 +85,22 @@ describe('LOOK.waterLife', () => {
     expect(L.fish.minDepth).toBeGreaterThan(0.2 + 0.12);
     for (const hex of [...L.pads.colours, L.pads.vein, L.pads.flower, L.pads.flowerCore, L.fish.colour, ...L.leaves.colours, L.flecks.colour, L.plants.stalk, L.plants.leaf, L.falls.colour, L.falls.tint, L.falls.stone, L.falls.mouth, L.falls.nightColour])
       expect(hex).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});
+
+describe('floating lily meshes', () => {
+  it('keeps the rim inside the pad footprint and the cupped petals facing up', () => {
+    const pad = padGeo(L.pads.colours[0], L.pads.vein);
+    const flower = flowerGeo(L.pads.flower, L.pads.flowerCore);
+    for (const g of [pad, flower]) {
+      expect(g.idx.every((v) => v >= 0 && v < g.pos.length / 3)).toBe(true);
+      for (let i = 0; i < g.pos.length; i += 3) {
+        expect(Math.hypot(g.pos[i], g.pos[i + 2])).toBeLessThanOrEqual(0.500001);
+      }
+    }
+    expect(flower.nrm?.length).toBe(flower.pos.length);
+    expect(flower.nrm?.every((v, i) => Number.isFinite(v) && (i % 3 !== 1 || v > 0))).toBe(true);
+    expect(flower.nrm?.some((v, i) => i % 3 === 1 && v < 0.9)).toBe(true);
   });
 });
 
@@ -381,4 +399,11 @@ describe('the chunks feed it from the real world', () => {
     expect(outlets.length).toBeGreaterThan(0);
     for (const o of outlets) expect(o.z).toBeCloseTo(16 + FACADE_DEPTH + 0.012);
   });
+});
+
+it('flowers on newly restored garden ponds, keeping dry beds, sea and dead water clear', () => {
+  const lilies = (over: Partial<LifeTile>) => strip(12, { bloom: 1, garden: true, ...over }).filter(s => s.kind === 'flower');
+  expect(lilies({}).length).toBeGreaterThan(0);
+  for (const state of [{ garden: false }, { covered: false }, { fresh: false }, { living: false }])
+    expect(lilies(state)).toHaveLength(0);
 });

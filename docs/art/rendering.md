@@ -327,3 +327,11 @@ existing adaptive pixel ratio drops resolution first when frames run slower than
 are still slow for 3 s, Auto steps down one tier. Choosing Auto again re-detects.
 
 Foliage density per tier (Look 3) is not wired yet: there is no density knob to switch until Look 3 adds one.
+
+## Island silhouettes
+
+Start natural features with one continuous silhouette or a few distinct masses. For example, Saltwind’s arch follows a single eroded opening through the sandstone. Vary its depth, taper and undercuts before adding stone colour or plants. A line of repeated round primitives reads as stacked objects even when the colours match.
+
+Apply the same check to riverbanks, cliff faces, tree crowns and architectural spans. Follow the shape with seams, ledges and rooted foliage. Reserve visible repetition for deliberate construction details such as planks, teeth on a gear and courses of laid masonry. Check the bare form from both approaches at walking height, then from above and at distant detail. Restoration should bring the same form to life.
+
+Use smooth shading for weathered stone, soft moss and other rounded natural surfaces. Keep sharp transitions where a ledge breaks or a material changes. At the spring, sample tangents from the underlying shape on both sides of a tile edge and interpolate colour across shared vertices. Check that the same edge catches the same light when adjoining chunks use different detail levels.

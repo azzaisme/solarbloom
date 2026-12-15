@@ -270,7 +270,7 @@ export class SalvageSystem {
 
   /** The material a tile's region gives (Lucky Cat rewards, prompts). */
   regionMaterial(t: Pick<TileData, 'x' | 'z'>): MaterialId {
-    return regionOfCell(t.x, t.z)?.material ?? 'scrap';
+    return regionOfCell(t.x, t.z, this.sim.areas.map.gen)?.material ?? 'scrap';
   }
 
   regionById = regionById;

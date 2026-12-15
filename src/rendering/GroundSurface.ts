@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { makeNoise } from './GroundTex';
 import { SURFACE_LIFT } from './PavingSurface';
 import { PALETTE } from './Palette';
 import type { WarmupSample } from './ShaderWarmup';
@@ -955,8 +956,52 @@ function flat(c: Rgb, size: number): Uint8Array {
   return a;
 }
 
+// Sandstone is pale in direct sun. Bring out its painted joints, iron
+// staining and mineral flecks once at upload, before mipmaps filter the grain.
+const mineral = makeNoise(277);
+export function finishSandstone(px: Uint8Array, size: number) {
+  let seed = 71237;
+  for (let i = 0; i < px.length; i += 4) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const grain = (seed / 4294967296 - 0.5) * 22;
+    const u = ((i / 4) % size) / size;
+    const v = Math.floor(i / 4 / size) / size;
+    // Break up the flat faces without moving the painted mortar lines.
+    const wear = (mineral(u, v, 18) - 0.5) * 29 + (mineral(u + v, v - u, 57) - 0.5) * 19;
+    const fleck = mineral(u, v, 177);
+    const tone = (px[i + 1] - 212) * 1.02 + grain + wear + (fleck > 0.83 ? 25 : fleck < 0.13 ? -26 : -7);
+    px[i] = Math.max(0, Math.min(255, px[i] + tone));
+    px[i + 1] = Math.max(0, Math.min(255, px[i + 1] + tone - 12));
+    px[i + 2] = Math.max(0, Math.min(255, px[i + 2] + tone - 15));
+  }
+}
+
+/** Bevel the painted joints. Sample across repeat boundaries so light follows the same seam as the colour. */
+export function sandstoneNormal(px: Uint8Array, size: number) {
+  const height = new Float32Array(size * size);
+  for (let i = 0; i < height.length; ++i) {
+    const green = px[i * 4 + 1];
+    height[i] = Math.min(1, Math.max(0, (green - 155) / 53)) * 0.56 + green * 0.003;
+  }
+  for (let y = 0; y < size; ++y) {
+    const row = y * size;
+    const prev = ((y + size - 1) % size) * size;
+    const next = ((y + 1) % size) * size;
+    for (let x = 0; x < size; ++x) {
+      const dx = height[row + (x + size - 1) % size] - height[row + (x + 1) % size];
+      const dy = height[prev + x] - height[next + x];
+      const scale = 127 / Math.sqrt(1 + dx * dx + dy * dy);
+      const i = (row + x) * 4;
+      px[i] = Math.round(128 + dx * scale);
+      px[i + 1] = Math.round(128 + dy * scale);
+      px[i + 2] = Math.round(128 + scale);
+      px[i + 3] = 255;
+    }
+  }
+}
+
 /** A painted file's pixels at the array's size. */
-function decodeLayer(url: string, size: number): Promise<Uint8Array> {
+function decodeLayer(url: string, size: number, key: string): Promise<Uint8Array> {
   return new Promise((res, rej) => {
     const img = new Image();
     img.onload = () => {
@@ -966,7 +1011,10 @@ function decodeLayer(url: string, size: number): Promise<Uint8Array> {
       const ctx = cv.getContext('2d', { willReadFrequently: true })!;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, size, size);
-      res(new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer));
+      const pixels = new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer);
+      if (key.startsWith('sandstone-normal:')) sandstoneNormal(pixels, size);
+      else if (key.startsWith('garden-slabs#')) finishSandstone(pixels, size);
+      res(pixels);
     };
     img.onerror = rej;
     img.src = url;
@@ -1097,7 +1145,7 @@ class TexArray {
     this.dirty.add(i);
     if (slot.url && !slot.px && !slot.decoding && typeof document !== 'undefined') {
       slot.decoding = true;
-      decodeLayer(slot.url, this.size).then(
+      decodeLayer(slot.url, this.size, slot.key).then(
         (px) => {
           slot.decoding = false;
           if (this.slots[i] !== slot) return;
@@ -1337,7 +1385,8 @@ class SurfaceArrays {
     const i = this.colour.layer(key(variant), urls[variant], styleColour(s));
     if (i < 0) return this.flatLayer(s);
     this.waiting.delete(s.id);
-    this.relief(s, i, styleNormalUrl(s, variant));
+    const sandstone = s.id === 'garden-slabs';
+    this.relief(s, i, sandstone ? urls[variant] : styleNormalUrl(s, variant), sandstone);
     if (s.rings && this.rings[i] < 0) {
       // #923: a ring look points the shader at its medallion (and says its rows), and keeps the medallion's layer
       const c = this.colour.peek(`${s.id}#centre`);
@@ -1362,9 +1411,9 @@ class SurfaceArrays {
   }
 
   /** Points a colour layer at its normal layer, the first time (a style with relief). */
-  private relief(s: SurfaceStyle, i: number, nUrl: string | undefined) {
+  private relief(s: SurfaceStyle, i: number, nUrl: string | undefined, sandstone = false) {
     if (!nUrl || this.table[i] >= 0) return;
-    const n = this.normal.layer(nUrl, nUrl, FLAT_NORMAL);
+    const n = this.normal.layer(sandstone ? `sandstone-normal:${nUrl}` : nUrl, nUrl, FLAT_NORMAL);
     if (n < 0) return;
     this.normal.use(n, 1);
     this.table[i] = n + Math.min(0.99, Math.max(0.01, s.bump ?? DEFAULT_BUMP));

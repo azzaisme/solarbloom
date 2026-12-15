@@ -73,7 +73,7 @@ describe("Bloombot's battery mood", () => {
     expect(order(up)).toEqual([...MOODS].reverse());
   });
 
-  it('colours the eyes normal leaf green when full, amber in between and red when empty', () => {
+  it('colours the eyes leaf green when full, amber in between and red when empty', () => {
     expect(hex(moodColour(1))).toBe(PALETTE.botGlow);
     expect(hex(moodColour(0.75))).toBe(PALETTE.botGlow);
     expect(hex(moodColour(0.6))).toBe(PALETTE.botGlow);

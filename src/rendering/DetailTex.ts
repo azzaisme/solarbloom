@@ -112,7 +112,7 @@ export function* buildDetailMaps(): Generator<void, DetailMaps> {
       // their bump read as combed playdough at play zoom). Almost flat, so the normal map barely tilts the light.
       const clump = n1(x, y, 8) * 0.6 + n2(x, y, 16) * 0.4;
       const speck = n3(x, y, 64) * 0.5 + n2(x, y, 128) * 0.5;
-      const grass = 0.8 + 0.2 * clump + 0.08 * (speck - 0.5);
+      const grass = 0.71 + 0.36 * clump + 0.18 * (speck - 0.5);
       grassH[i] = clump * 0.12 + speck * 0.06;
       // generic: fine grain for plaster, bark and metal
       const gen = 0.86 + 0.14 * (n3(x, y, 16) * 0.5 + n2(x, y, 64) * 0.5);
@@ -194,6 +194,13 @@ void getAlbedo() {
 		vec3 t = a * b * 1.28;
 		float k = dot(t, sbW);
 		dAlbedo *= mix(1.0, k, uDetailParams.x * sbK);
+		// Two scales of turf: broad, cool patches under fine golden blades.
+		float grass = sbK * sbW.y * max(vNormalW.y, 0.0);
+		dAlbedo *= mix(vec3(1.0), mix(vec3(0.54, 0.68, 0.61), vec3(1.12, 1.04, 0.93),
+			smoothstep(0.85, 1.14, t.g)), grass);
+		// Pick out the tips of sunlit grass using the two existing grain samples.
+		float tips = smoothstep(0.86, 1.23, t.g) * sbW.y * sbK * max(0.0, vNormalW.y);
+		dAlbedo *= vec3(1.0) + vec3(0.58, 0.24, 0.02) * tips;
 	}
 	// #830: lawns and green ground follow the seasons, and winter frosts the tops of things (the shared vertex-colour
 	// material, and anything drawn as grass; machines and materials forced to another layer keep their paint)

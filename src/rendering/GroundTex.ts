@@ -10,7 +10,7 @@ import * as pc from 'playcanvas';
  *  - `silt-bed`: a dried-out pond's bed (dark silt cracked into curled plates, damp patches, a few pebbles); the
  *    dead ponds wear it, and so does the bed a draining pond bares (E23.4.1), so the two match
  *
- * Each is painted procedurally at startup (512², seamless, no download), in the hand-painted look of the owner's
+ * Each is painted procedurally at startup (512² or 1024², seamless, no download), in the hand-painted look of the owner's
  * reference images. A file in `assets/raw/textures/` named `<name>.png`, `.webp` or `.jpg` replaces the painted
  * one. A chunk draws one extra mesh per texture over the slabs of the tiles that use it; the vertex colour tints it.
  */
@@ -23,6 +23,9 @@ export const GROUND_TEXTURES: GroundTexName[] = ['sand', 'dead-earth', 'dead-pav
 /** World metres one copy of each texture covers. */
 export const GROUND_TEX_METRES: Record<GroundTexName, number> = { sand: 5, 'dead-earth': 5, 'dead-paving': 4, 'silt-bed': 4 };
 const SIZE = 512;
+// 128 × 64 texels per brick let small chips survive a close follow camera.
+export const PAVING_SIZE = 1024;
+const ROWS = 16, COLS = 8;
 
 function urlOf(name: GroundTexName): string | undefined {
   for (const [path, url] of Object.entries(FILES)) if (path.split('/').pop()!.replace(/\.(png|webp|jpg)$/, '') === name) return url;
@@ -253,16 +256,19 @@ function paintSand(px: Uint8ClampedArray, H: Float32Array) {
  * most of them starting at a joint or a corner. Stamped into a wrapped buffer (1 = the crack's dark core).
  */
 function crackField(seed: number): Float32Array {
-  const F = new Float32Array(SIZE * SIZE);
+  const F = new Float32Array(PAVING_SIZE * PAVING_SIZE);
   const R = rng(seed);
   const stamp = (x: number, y: number, w: number) => {
     const r = Math.ceil(w + 1.5);
+    const cx = Math.round(x), cy = Math.round(y);
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
-        const d = Math.hypot(dx, dy);
-        const k = clamp01(1 - (d - w * 0.5) / 1.2);
+        const d = Math.hypot(cx + dx - x, cy + dy - y);
+        const k = clamp01(1 - (d - w * 0.42) / 1.15);
         if (k <= 0) continue;
-        const i = (((Math.round(y) + dy) % SIZE) + SIZE) % SIZE * SIZE + ((((Math.round(x) + dx) % SIZE) + SIZE) % SIZE);
+        const ix = (cx + dx + PAVING_SIZE) % PAVING_SIZE;
+        const iy = (cy + dy + PAVING_SIZE) % PAVING_SIZE;
+        const i = iy * PAVING_SIZE + ix;
         if (k > F[i]) F[i] = k;
       }
   };
@@ -278,89 +284,86 @@ function crackField(seed: number): Float32Array {
       if (depth < 1 && R() < 0.02) walk(x, y, ang + (R() < 0.5 ? 1 : -1) * (0.5 + R() * 0.6), len * (0.25 + R() * 0.3), w * 0.6, depth + 1);
     }
   };
-  // a handful of cracks across the whole texture (16 m²): most slabs stay whole
-  for (let i = 0; i < 9; i++) {
-    const onJoint = R() < 0.7;
-    const jx = Math.round(R() * 2) * (SIZE / 2), jy = Math.round(R() * 2) * (SIZE / 2);
-    walk(onJoint ? jx : R() * SIZE, onJoint ? R() * SIZE : jy + R() * 40, R() * 6.283, 30 + R() * 60, 0.9 + R() * 0.6, 0);
+  // Start on an actual bed joint. Most splits stop within one brick.
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      if (R() > 0.4) continue;
+      const x = (col + 0.14 + R() * 0.72 - (row % 2) * 0.5) * PAVING_SIZE / COLS;
+      const y = row * PAVING_SIZE / ROWS;
+      walk(x, y, 0.68 + R() * 1.78, 24 + R() * 65, 1.2 + R() * 2.3, 0);
+    }
   }
   return F;
 }
 
-/**
- * Old stone paving, as in the owner's pre-restored reference: cream pavers laid in running bond, edges worn round,
- * each its own tone, orange dust packed in the joints and drifted across in places, a few cracked or missing.
- */
-function paintDeadPaving(px: Uint8ClampedArray, H: Float32Array) {
-  const n1 = makeNoise(71), n2 = makeNoise(83), n3 = makeNoise(97);
+/** Running bond with spalled corners, exposed aggregate and washed-out joints.
+ * The same damage masks cut both the colour and the relief. */
+export function paintDeadPaving(px: Uint8ClampedArray, H: Float32Array) {
+  const noise = makeNoise(71);
   const cracks = crackField(21);
   const R = rng(31);
-  const ROWS = 16, COLS = 8; // pavers of 0.5 × 0.25 m on a 4 m texture
-  const tone = new Float32Array(ROWS * COLS), gone = new Uint8Array(ROWS * COLS);
-  for (let i = 0; i < tone.length; i++) {
-    tone[i] = R();
-    gone[i] = R() < 0.035 ? 1 : 0;
-  }
-  const stone: RGB = [212, 196, 176], pale: RGB = [232, 220, 202], worn: RGB = [184, 164, 146], shadow: RGB = [150, 126, 110];
-  const dust: RGB = [196, 132, 92], dustDark: RGB = [150, 94, 66], crackC: RGB = [96, 70, 58];
-  for (let y = 0; y < SIZE; y++)
-    for (let x = 0; x < SIZE; x++) {
-      const u = x / SIZE, v = y / SIZE;
-      const row = Math.floor(v * ROWS);
-      const cu = u * COLS + (row % 2) * 0.5; // running bond: every other row shifted half a paver
-      const col = ((Math.floor(cu) % COLS) + COLS) % COLS;
-      const id = row * COLS + col;
-      const fx = cu - Math.floor(cu), fy = v * ROWS - row;
-      // distance to the paver's edge in metres-ish units (x is twice as long as y), with a wobble so edges are worn
-      const wob = (n3(u, v, 40) - 0.5) * 0.05 + (n2(u, v, 90) - 0.5) * 0.03; // chipped, uneven edges
-      const edge = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy)) + wob;
-      // the stone: its own tone, a paler worn middle, weather stains
-      let c = mix(mix(worn, stone, 0.3 + tone[id] * 0.7), pale, smooth(0.5, 0.9, n1(u, v, 14)) * 0.5);
-      c = mix(c, worn, smooth(0.55, 0.85, n2(u, v, 9)) * 0.45);
-      c = mix(c, pale, smooth(0.16, 0.3, edge) * 0.12); // a slightly domed top
-      // fine cracks across a few pavers, and pitting
-      const k = cracks[y * SIZE + x];
-      c = mix(c, crackC, smooth(0.55, 0.95, k) * 0.75);
-      if (n3(u, v, 200) > 0.88) c = mix(c, worn, 0.5);
-      // joints: a soft shadowed lip, then dust packed between the stones
-      c = mix(c, shadow, smooth(0.11, 0.05, edge) * 0.55);
-      const inJoint = smooth(0.055, 0.03, edge);
-      const dustC = mix(dustDark, dust, n2(u, v, 30));
-      // the grout: gritty and uneven, darker where it has washed out, dustier where it has silted up
-      const grit = n3(u, v, 110) * 0.6 + n1(u, v, 45) * 0.4;
-      c = mix(c, mix(mix(shadow, dustC, 0.55), mix(dustDark, shadow, 0.5), smooth(0.4, 0.75, grit)), inJoint);
-      // a missing paver: bare dusty earth, darker at its rim
-      if (gone[id]) c = mix(mix(dustDark, dust, n1(u, v, 24) * 0.7), shadow, smooth(0.2, 0.03, edge) * 0.5);
-      // dust drifted over the paving on the wind: thick in places, a thin wash elsewhere
-      // (whole-number shears only, so it tiles without a seam)
-      const drift = n1(u + v, v - u, 3) * 0.65 + n2(u, v, 7) * 0.35;
-      c = mix(c, dustC, smooth(0.62, 0.8, drift) * 0.7 + 0.02);
-      // height: a rounded top standing above the joint, each paver sunk or tilted a little, pitted and cracked;
-      // drifted dust levels it out
-      const driftK = smooth(0.62, 0.8, drift);
-      let hgt = smooth(0.02, 0.14, edge) * (0.8 + tone[id] * 0.2) + (fx - 0.5) * (tone[(id * 7) % tone.length] - 0.5) * 0.25;
-      hgt += (n3(u, v, 60) - 0.5) * 0.1 + (n1(u, v, 24) - 0.5) * 0.08; // worn, uneven stone
-      hgt -= smooth(0.5, 0.95, k) * 0.5 + (n3(u, v, 200) > 0.88 ? 0.12 : 0);
-      hgt += inJoint * (grit - 0.5) * 0.3;
-      if (gone[id]) hgt = 0.1 + n1(u, v, 24) * 0.15;
-      H[y * SIZE + x] = hgt * (1 - driftK * 0.7) + driftK * 0.55;
-      const g = (n3(u, v, 150) - 0.5) * 9 + (n1(u, v, 60) - 0.5) * 6;
-      const i = (y * SIZE + x) * 4;
-      px[i] = c[0] + g;
-      px[i + 1] = c[1] + g * 0.9;
-      px[i + 2] = c[2] + g * 0.8;
-      px[i + 3] = 255;
+  const bricks = Array.from({ length: ROWS * COLS }, () => ({
+    tone: R(), wear: 0.22 + R() * 0.78, gone: R() < 0.045,
+    corners: Array.from({ length: 4 }, () => 0.04 + R() ** 4 * 0.32),
+  }));
+  const clay: RGB = [194, 139, 105], chalk: RGB = [228, 193, 157], umber: RGB = [123, 84, 70];
+  const soil: RGB = [79, 54, 43], sand: RGB = [174, 124, 82], moss: RGB = [100, 102, 51];
+  for (let y = 0; y < PAVING_SIZE; y++) {
+    const v = y / PAVING_SIZE;
+    const row = Math.floor(v * ROWS);
+    const fy = v * ROWS - row;
+    const dy = Math.min(fy, 1 - fy);
+    for (let x = 0; x < PAVING_SIZE; x++) {
+      const u = x / PAVING_SIZE;
+      const i = y * PAVING_SIZE + x;
+      const cu = u * COLS + (row % 2) * 0.5;
+      const fx = cu - Math.floor(cu);
+      const brick = bricks[row * COLS + Math.floor(cu) % COLS];
+      const dx = Math.min(fx, 1 - fx) * 2;
+      const corner = brick.corners[(fx < 0.5 ? 0 : 1) + (fy < 0.5 ? 0 : 2)];
+      const stain = noise(u, v, 11);
+      const wash = noise(u + v, v - u, 32);
+      const rough = noise(u, v, 93);
+      const pore = noise(u, v, 253);
+      const grain = R() - 0.5;
+      const chip = smooth(0.54, 0.9, rough * 0.72 + pore * 0.28) * brick.wear;
+      const rim = Math.min(dx, dy, (dx + dy - corner) * 0.71);
+      const edge = rim - chip * 0.17 + (pore - 0.5) * 0.042 + grain * 0.014;
+      const face = brick.gone ? 0 : smooth(0.024, 0.065, edge);
+      const bevel = smooth(0.026, 0.115, edge);
+      const pit = smooth(0.71, 0.94, pore + grain * 0.22) * brick.wear;
+      const split = cracks[i];
+      const scour = smooth(0.43, 0.84, wash * 0.55 + rough * 0.31 + pore * 0.14);
+      const salt = smooth(0.54, 0.88, stain * 0.56 + wash * 0.26 + pore * 0.18);
+      let c = mix(umber, clay, 0.33 + brick.tone * 0.67);
+      c = mix(c, chalk, 0.12 + 0.54 * salt + 0.22 * (1 - brick.wear));
+      c = mix(c, umber, scour * brick.wear * 0.72);
+      c = mix(c, chalk, (1 - bevel) * 0.53);
+      c = mix(c, soil, Math.max(split * 0.93, pit * 0.74));
+      // Dark earth in deep recesses, dusty grit and little patches of moss at the lip.
+      let joint = mix(soil, sand, 0.12 + 0.53 * rough + 0.28 * pore);
+      joint = mix(joint, moss, smooth(0.52, 0.78, stain * 0.66 + pore * 0.34));
+      c = mix(joint, c, face);
+      const grit = grain * 31 + (pore - 0.5) * 29 + (rough - 0.5) * 19;
+      px[i * 4] = c[0] + grit;
+      px[i * 4 + 1] = c[1] + grit * 0.94;
+      px[i * 4 + 2] = c[2] + grit * 0.83;
+      px[i * 4 + 3] = 255;
+      const top = 0.51 + bevel * 0.38 + brick.tone * 0.12 - scour * 0.12 - pit * 0.26 - split * 0.54;
+      const bed = 0.06 + rough * 0.15 + pore * 0.08;
+      H[i] = bed + face * (top - bed) + grit * 0.0014;
     }
+  }
 }
 
 /** How strongly each height field tilts its normals (kept gentle: weathering, not relief). */
 const NORMAL_STRENGTH = 2.2;
 
-function canvasOf(fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
+function canvasOf(fill: (px: Uint8ClampedArray) => void, size = SIZE): HTMLCanvasElement {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = SIZE;
+  cv.width = cv.height = size;
   const ctx = cv.getContext('2d')!;
-  const img = ctx.createImageData(SIZE, SIZE);
+  const img = ctx.createImageData(size, size);
   fill(img.data);
   ctx.putImageData(img, 0, 0);
   return cv;
@@ -368,24 +371,25 @@ function canvasOf(fill: (px: Uint8ClampedArray) => void): HTMLCanvasElement {
 
 function painted(name: GroundTexName): { colour: HTMLCanvasElement; normal?: HTMLCanvasElement } {
   if (name === 'dead-earth') return { colour: canvasOf(paintDeadEarth) };
-  const H = new Float32Array(SIZE * SIZE);
-  const colour = canvasOf((px) => (name === 'sand' ? paintSand(px, H) : name === 'silt-bed' ? paintSiltBed(px, H) : paintDeadPaving(px, H)));
+  const size = name === 'dead-paving' ? PAVING_SIZE : SIZE;
+  const H = new Float32Array(size * size);
+  const colour = canvasOf((px) => (name === 'sand' ? paintSand(px, H) : name === 'silt-bed' ? paintSiltBed(px, H) : paintDeadPaving(px, H)), size);
   // a tangent-space normal map from the heights (wrapped, so it tiles like the colour)
-  const at = (x: number, y: number) => H[((y + SIZE) % SIZE) * SIZE + ((x + SIZE) % SIZE)];
+  const at = (x: number, y: number) => H[((y + size) % size) * size + ((x + size) % size)];
   const normal = canvasOf((px) => {
-    for (let y = 0; y < SIZE; y++)
-      for (let x = 0; x < SIZE; x++) {
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
         // signs as the engine reads them (checked in the game: the other way round the pavers looked sunk below the grout)
         const dx = (at(x + 1, y) - at(x - 1, y)) * NORMAL_STRENGTH;
         const dy = (at(x, y + 1) - at(x, y - 1)) * NORMAL_STRENGTH;
         const l = 1 / Math.hypot(dx, dy, 1);
-        const i = (y * SIZE + x) * 4;
+        const i = (y * size + x) * 4;
         px[i] = (dx * l * 0.5 + 0.5) * 255;
         px[i + 1] = (dy * l * 0.5 + 0.5) * 255;
         px[i + 2] = (l * 0.5 + 0.5) * 255;
         px[i + 3] = 255;
       }
-  });
+  }, size);
   return { colour, normal };
 }
 

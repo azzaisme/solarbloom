@@ -1,3 +1,4 @@
+import { finishKeeper } from './KeeperFinish';
 import * as pc from 'playcanvas';
 import { benchClip, benchMode, benchOffset, SEAT_CLIPS } from './KeeperSeat';
 import { foldLegs, hipsAbove, hipsAt, SEAT_HIPS } from './SeatPose';
@@ -288,6 +289,7 @@ export class KeeperVisuals {
       holder.addChild(e);
       body.addChild(holder);
       if (!own) this.tint(e, def.tint);
+      else finishKeeper(e, this.app.graphicsDevice);
       e.addComponent('anim', { activate: true });
       for (const a of res.animations) {
         const track = a.resource as pc.AnimTrack;

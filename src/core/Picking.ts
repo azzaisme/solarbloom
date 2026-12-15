@@ -19,11 +19,17 @@ type V3 = { x: number; y: number; z: number };
  * nearest hit. Bounded (raised) layers only count inside their footprint; the ground is unbounded. Locked
  * layers are skipped unless shown as a preview. Pure, so tests can cover overlapping layers.
  */
-export function pickLayers(layers: readonly LayerData[], o: V3, d: V3): LayerHit | undefined {
+export function pickLayers(layers: readonly LayerData[], o: V3, d: V3, terrain?: { top: number; heightOf: (x: number, z: number) => number; levelHeight: number }): LayerHit | undefined {
   if (Math.abs(d.y) < 1e-6) return undefined;
   let best: LayerHit | undefined;
   for (const l of layers) {
     if (!l.unlocked && !l.preview) continue;
+    if (terrain && l.kind === 'ground') {
+      const local = { x: o.x - l.origin[0], y: o.y, z: o.z - l.origin[2] };
+      const hit = pickTerraced(local, d, l.origin[1] + l.height + SLAB_TOP, terrain.heightOf, terrain.top, terrain.levelHeight);
+      if (hit && (!best || hit.t < best.t)) best = { layerId: l.id, ...hit };
+      continue;
+    }
     const t = (l.origin[1] + l.height + SLAB_TOP - o.y) / d.y;
     if (t < 0 || (best && t >= best.t)) continue;
     const fx = o.x + d.x * t - l.origin[0];
@@ -92,7 +98,7 @@ export function polyDist(poly: [number, number][], x: number, z: number): number
  * on their slope); the crossing is refined by bisection. `baseY` is the world y of level 1's walkable top;
  * `heightOf` reads the ground's height in levels under a point (undefined: level 1). Pure, for tests.
  */
-export function pickTerraced(o: V3, d: V3, baseY: number, heightOf: (px: number, pz: number) => number | undefined, top = 4, levelHeight = 1.2): { fx: number; fz: number } | undefined {
+export function pickTerraced(o: V3, d: V3, baseY: number, heightOf: (px: number, pz: number) => number | undefined, top = 4, levelHeight = 1.2): { fx: number; fz: number; t: number } | undefined {
   if (d.y > -1e-6) return undefined;
   const ground = (t: number) => baseY + ((heightOf(o.x + d.x * t, o.z + d.z * t) ?? 1) - 1) * levelHeight;
   const yTop = baseY + (top - 1) * levelHeight;
@@ -113,7 +119,7 @@ export function pickTerraced(o: V3, d: V3, baseY: number, heightOf: (px: number,
       if (o.y + d.y * m > ground(m)) a = m;
       else b = m;
     }
-    return { fx: o.x + d.x * b, fz: o.z + d.z * b };
+    return { t: b, fx: o.x + d.x * b, fz: o.z + d.z * b };
   }
   return undefined;
 }
