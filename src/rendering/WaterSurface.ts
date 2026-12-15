@@ -267,6 +267,15 @@ void sbWaterSetup() {
 		shorePull = (1.0 - vVertexColor.a) * ${WATER_SHORE_ENC.toFixed(1)};
 		clarity = vVertexColor.g;
 		#ifdef STD_AO
+			// The last wet row laps over its cracked bed. Its local Z
+			// coordinate is encoded as -(1 + z) in the unused fade duration.
+			if (vUv0.y < -0.5) {
+				float surge = clamp((t - vUv0.x) * 1.18, 0.0, 1.0);
+				float fringe = 0.062 * sin(p.x * 5.0 + t * 2.6) + 0.024 * sin(p.x * 13.0 - t * 3.0);
+				float remaining = 1.0 + vUv0.y + 0.07 + 0.84 * surge + fringe;
+				if (remaining < 0.0) discard;
+				edgeDist = min(edgeDist, remaining);
+			}
 			// a restore still playing: the clarity before it (blue) fades to now (green) over its window (uv0)
 			clarity = mix(vVertexColor.b, clarity, smoothstep(0.0, 1.0, (uWaterTrTime - vUv0.x) / max(vUv0.y, 1e-3)));
 		#endif

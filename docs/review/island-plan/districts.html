@@ -57,7 +57,7 @@
   const phase = params.get('phase');
   if (phase === 'dead' || phase === 'repaired') sim.state.areas.cistern.fog = 'frontier';
   else if (!locked) {
-    sim.state.time = phase === 'partial' ? 15 : 45;
+    sim.state.time = params.has('flow') ? 5 : phase === 'partial' ? 15 : 45;
     sim.water.tick(sim.state.time);
     if (phase === 'low') {
       const { MILL } = await import('/src/core/IslandRiver.ts');
@@ -86,6 +86,7 @@
   for (let cx = (panorama ? -2 : Math.floor((x - 11) / 16)); cx <= (panorama ? 4 : Math.floor((x + 11) / 16)); cx++)
     for (let cz = (panorama ? -5 : Math.floor((z - 12) / 16)); cz <= (panorama ? 2 : Math.floor((z + 10) / 16)); cz++) {
       if (panorama && cx + cz < -3) continue;
+      if (params.has('flow') && cz !== 1) continue;
       if (params.has('wheel') && (cx !== -1 || cz > 1)) continue;
       if (params.has("climb") && (cx !== 3 || cz === -5)) continue;
       if (params.has("living") && (params.has("walk") ? cx !== 0 || cz !== 0 : cx < 1)) continue;
@@ -93,6 +94,7 @@
       for (const t of sim.grid.chunkAt(GROUND, cx, cz).tiles) {
         if (locked || !t || t.blocked || t.occupantId || phase === 'dead' || (phase === 'partial' && t.x + 0.4 * (t.z - z) > x))
           continue;
+        if (params.has('flow') && t.x === -4 && t.z === 26) continue;
         t.ground = 'restored';
         t.bloom = 2;
         t.pollution = 0;
@@ -105,6 +107,33 @@
   if (!params.has('bench') && (x === -2 || x === -6 || x === 57 || x === 63)) {
     const life = new WaterLife(app.graphicsDevice, app.root);
     life.update({ time: 4, trTime: 4, focus: { x, z }, night: 0 });
+    if (params.has('flow')) {
+      const { setWaterFrame } = await import('/src/rendering/WaterSurface.ts');
+      const { wheelTurn } = await import('/src/rendering/IslandMill.ts');
+      const { millCurrent } = await import('/src/core/IslandRiver.ts');
+      cam.setPosition(2.15, 4.95, 28.4);
+      cam.lookAt(-2.5, .44, 24.15);
+      window.wheelFrame = frame => {
+        chunks.waterTime = 6 + frame / 3;
+        if (frame % 3 === 0) {
+          sim.state.time++;
+          if (frame === 45) sim.restoration.complete(sim.grid.get(GROUND, -4, 26), 'pulse', undefined, true);
+          sim.water.tick(1);
+          chunks.front = riverFront(sim);
+          for (const v of views) for (const _ of chunks.buildGround(v)) {}
+        }
+        const time = 6 + frame / 3;
+        chunks.wheelAngle = wheelTurn(chunks.wheelAngle, 1/3, millCurrent(sim));
+        views.find(v => v.wheel).wheel.setEulerAngles(chunks.wheelAngle, 0, 0);
+        life.update({ time, trTime: time, focus: { x, z }, night: 0 });
+        setWaterFrame({ time, cam: cam.getPosition(), focus: {x,z}, night: 0,
+          skyLow: [.94,.91,.86], skyHigh: [.45,.71,.94],
+          light: { toLight: sunlight.up, color: sunlight.light.color, share: .85 } });
+        app.root.syncHierarchy();
+        app.render();
+        return document.querySelector('canvas').toDataURL('image/jpeg', .94).split(',')[1];
+      };
+    }
     if (params.has('wheel')) {
       const { setWaterFrame } = await import('/src/rendering/WaterSurface.ts');
       const { wheelTurn } = await import('/src/rendering/IslandMill.ts');

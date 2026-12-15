@@ -1,4 +1,5 @@
-import { canal, MILL, RIVER, millBed, millSupply } from '../core/IslandRiver';
+import { IslandFlow, jammed } from './IslandFlow';
+import { canal, WET, EAST, MILL, RIVER, millBed, millSupply } from '../core/IslandRiver';
 import { GROUND } from '../core/GameState';
 import { ISLAND_GEN, regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
 import { isUsable } from './Unlocks';
@@ -30,6 +31,7 @@ export type WaterUnlock = 'reservoir' | 'pump' | 'pipe' | 'gravityFeed' | 'desal
 
 /** E23.4.1: what a save keeps. Levels are shares of capacity (0…1), only for bodies that have changed. */
 export interface WaterSave {
+  watershed?: number[];
   levels: Record<string, number>;
 }
 
@@ -70,6 +72,41 @@ const SIDES = [
 export class WaterSystem {
   private byTile = new Map<string, WaterBody>();
   private bodies = new Map<string, WaterBody>();
+  private watershed?: IslandFlow;
+  get flow() {
+    if (this.sim.areas?.map.gen !== ISLAND_GEN || this.sim.areas.fog('cistern') !== 'cleared') return;
+    if (!this.watershed) {
+      const bodies = [MILL.intake, RIVER.outlet, EAST.pond].map(id => this.body(id));
+      if (!bodies.every((b): b is WaterBody => !!b)) return;
+      this.watershed = new IslandFlow(bodies, bodies.map(b => this.levelOf(b.id)), this.save.watershed);
+    }
+    return this.watershed;
+  }
+
+  private routeWater(flow: IslandFlow, span: number, rain: number, evap: number) {
+    // A catch-up update can straddle the end of the initial surge.
+    // Route that volume first, then let the stored pools settle.
+    const rush = this.rushOf(flow.bodies[0], span) * WATER_NET.wakeRush;
+    if (rush > 1e-8 && rush < span - 1e-8) {
+      this.routeInterval(flow, rush, rain, evap, rush / WATER_NET.wakeRush);
+      this.routeInterval(flow, span - rush, rain, evap, 0);
+    } else this.routeInterval(flow, span, rain, evap, rush / WATER_NET.wakeRush);
+    this.save.watershed = flow.snapshot();
+  }
+
+  private routeInterval(flow: IslandFlow, span: number, rain: number, evap: number, rush: number) {
+    const days = span / WATER_NET.daySeconds;
+    const input = flow.bodies.map(b => {
+      const level = this.levelOf(b.id);
+      if (evap && level > WATER_NET.evaporationFloor)
+        this.set(b.id, Math.max(WATER_NET.evaporationFloor, level - evap * days));
+      return ((rain + this.springOf(b)) * days + rush) * b.capacity;
+    });
+    const locked = !this.sim.gates.isOpen('g-saltwind') || this.sim.areas.fog('saltwind') !== 'cleared';
+    const levels = flow.advance(span, input[0] + input[1], input[2], locked, jammed(this.sim));
+    for (const [i, b] of flow.bodies.entries()) this.set(b.id, levels[i], false);
+  }
+
   private acc = 0;
   /** bumped whenever any level changes (renderers redraw on change) */
   version = 0;
@@ -119,6 +156,7 @@ export class WaterSystem {
       pieces.push({ tiles: [...b.tiles], level: lv });
       delete levels[b.id];
     }
+    this.watershed = undefined;
     this.byTile.clear();
     this.bodies.clear();
     this.shapeRev++;
@@ -369,10 +407,17 @@ export class WaterSystem {
     return b ? this.levelOf(id) * b.capacity : 0;
   }
 
-  private set(id: string, level: number) {
+  private set(id: string, level: number, sync = true) {
     const v = Math.max(0, Math.min(1, level));
     if (this.save.levels[id] === v) return;
     this.save.levels[id] = v;
+    if (sync && this.watershed) {
+      const group = this.watershed.bodies.findIndex(b => b.id === id);
+      if (group >= 0) {
+        this.watershed.sync(group, v);
+        this.save.watershed = this.watershed.snapshot();
+      }
+    }
     this.version++;
   }
 
@@ -393,7 +438,7 @@ export class WaterSystem {
    */
   drawNear(t: TileData, units: number): number {
     const b = this.bodyNear(t);
-    let got = b ? this.draw(b.id, units) : 0;
+    let got = b && this.available(t, b, WATER_NET.reach) ? this.draw(b.id, units) : 0;
     if (got < units && t.roofId === GROUND && millBed(t.x,t.z) && millSupply(this.sim))
       got += this.draw(MILL.intake, units - got);
     return got < units ? got + this.pipes.drawAt(t, units - got) : got;
@@ -424,9 +469,37 @@ export class WaterSystem {
     if (t.roofId !== GROUND) return false;
     for (const [dx, dz] of SIDES) {
       if (this.pipes.carries(t.x + dx, t.z + dz)) return true;
-      if (this.sim.grid.peek(GROUND, t.x + dx, t.z + dz)?.feature === 'water') return true;
+      const n = this.sim.grid.peek(GROUND, t.x + dx, t.z + dz);
+      if (n?.feature === 'water') {
+        const b = this.bodyAt(n);
+        if (!this.flow || !b || this.available(n, b, 0)) return true;
+      }
     }
     return false;
+  }
+
+  // Keep siting independent of the weather. An installed intake must
+  // wait for the current to reach its bank before it can take a draw.
+  available(t: TileData, b: WaterBody, reach: number) {
+    return !this.flow?.bodies.includes(b) || this.localLevel(t, b, reach) > 0;
+  }
+
+  private localLevel(t: TileData, b: WaterBody, reach: number) {
+    if (b.id !== MILL.intake && b.id !== RIVER.outlet && b.id !== EAST.pond) return this.levelOf(b.id);
+    const flow = this.flow;
+    if (!flow) return this.levelOf(b.id);
+    if (b.id === EAST.pond) {
+      const pond = flow.depth(EAST.lip, EAST.z);
+      return pond > WET ? pond : 0;
+    }
+    let depth = 0;
+    for (let z = t.z - reach; z <= t.z + reach; z++) {
+      for (let x = t.x - reach; x <= t.x + reach; x++) {
+        const c = flow.at(x, z);
+        if (c && flow.bodies[c.group] === b) depth = Math.max(depth, c.volume / c.capacity);
+      }
+    }
+    return depth > WET ? depth : 0;
   }
 
   /** 0…1: the fullest body within reach (0 if there is none). */
@@ -440,7 +513,7 @@ export class WaterSystem {
     let best: number | undefined;
     const cached = this.nearbyWater.get(t);
     const bodies = reach === WATER_NET.reach && cached?.shape === this.shapeRev ? cached.bodies : this.findNearbyWater(t, reach);
-    for (const body of bodies) best = Math.max(best ?? 0, this.levelOf(body.id));
+    for (const body of bodies) best = Math.max(best ?? 0, this.localLevel(t, body, reach));
     return best;
   }
 
@@ -837,6 +910,7 @@ export class WaterSystem {
   bared(t: TileData | undefined): number {
     const b = this.bodyAt(t);
     if (!b) return 0;
+    if (t && this.flow?.at(t.x, t.z) && canal(t.x, t.z)) return this.flow.depth(t.x, t.z) > WET ? 0 : 1;
     // in the renderer's steps, so the pads and koi agree with the bed drawn
     const empty = Math.round((1 - this.levelOf(b.id)) * WATER_NET.lookSteps) / WATER_NET.lookSteps;
     if (empty <= 0) return 0;
@@ -866,7 +940,10 @@ export class WaterSystem {
     this.wakes();
     const days = span / WATER_NET.daySeconds;
     const { fill, evap } = this.sky();
+    const flow = this.flow;
+    if (flow) this.routeWater(flow, span, fill, evap);
     for (const b of this.known()) {
+      if (flow?.bodies.includes(b)) continue;
       if (this.dormant(b)) continue;
       if (b.reservoir?.type === 'desalination') continue; // a closed tank: no rain, no sun
       let lv = this.levelOf(b.id);
@@ -879,7 +956,7 @@ export class WaterSystem {
     for (const r of this.reservoirs()) {
       const room = (1 - this.levelOf(r.id)) * r.capacity;
       if (room <= 0) continue;
-      const src = this.bankOf(r.reservoir!);
+      const src = this.bankOf(r.reservoir!, true);
       if (!src) continue;
       this.fill(r.id, this.draw(src.id, Math.min(room, WATER_NET.reservoir.bankFillPerDay * r.capacity * days)));
     }
@@ -915,10 +992,10 @@ export class WaterSystem {
   }
 
   /** The pond or canal on a reservoir's bank (touching its footprint), if any. */
-  bankOf(m: MachineData): WaterBody | undefined {
+  bankOf(m: MachineData, drawing = false): WaterBody | undefined {
     for (const t of this.sim.grid.footprint(m.roofId, m.x, m.z, m.size)) {
       const b = t && this.bodyNear(t, 1);
-      if (b) return b;
+      if (b && (!drawing || this.available(t, b, 1))) return b;
     }
     return undefined;
   }

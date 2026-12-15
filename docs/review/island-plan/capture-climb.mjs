@@ -16,12 +16,13 @@ try {
     page.on('console', (m) => {
       if (m.type() === 'error' || m.text().startsWith('foot')) console.error(m.text().slice(0, 420));
     });
-    const wheel = process.argv.includes('--wheel');
+    const flow = process.argv.includes('--flow');
+    const wheel = flow || process.argv.includes('--wheel');
     await page.goto(
       'http://127.0.0.1:' +
         server.httpServer.address().port +
         '/docs/review/island-plan/districts.html?' +
-        (wheel ? 'x=-2&z=22&phase=restored&wheel' : 'x=56&z=-55&phase=restored&climb'),
+        (flow ? 'x=-2&z=22&phase=restored&flow' : wheel ? 'x=-2&z=22&phase=restored&wheel' : 'x=56&z=-55&phase=restored&climb'),
     );
     await page.waitForFunction(() => window.ready && (window.wheelFrame || window.botLoaded()), null, {
       timeout: 120000,
@@ -34,11 +35,12 @@ try {
       const frames = [];
       for (let i = 0; i < (wheel ? 60 : 187); i++) {
         const frame = Buffer.from(
-          await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f / 15) : window.climb(f)), i),
+          await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f) : window.climb(f)), wheel && !flow ? i / 15 : i),
           'base64',
         );
         frames.push(frame);
-        if (wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
+        if (flow && [0, 24, 42, 59].includes(i)) fs.writeFileSync(dir + 'river-' + i + '.jpg', frame);
+        if (!flow && wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
         if (!wheel && [0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
         if (i % 10 === 0) console.log(i);
       }
@@ -51,7 +53,7 @@ try {
           '-f',
           'image2pipe',
           '-framerate',
-          '15',
+          flow ? '10' : '15',
           '-i',
           '-',
           '-pix_fmt',
@@ -62,7 +64,7 @@ try {
           '17',
           '-movflags',
           '+faststart',
-          dir + (wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
+          dir + (flow ? 'river.mp4' : wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
         ],
         { input: Buffer.concat(frames) },
       );

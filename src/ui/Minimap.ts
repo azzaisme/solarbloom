@@ -1,5 +1,5 @@
 import { islandRoutes, uphill } from './IslandRoutes';
-import { canal, riverFront, eastFront, onSpillway } from '../core/IslandRiver';
+import { canal, riverFront, riverWet, eastFront, onSpillway } from '../core/IslandRiver';
 import { ISLAND_GEN } from "../core/OldCityLayout";
 import { rampAt } from "../core/Height";
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
@@ -274,7 +274,7 @@ export class Minimap {
         } else if (!g.inBounds(roofId, cx, cz)) hidden = true;
         // peek, not get: the map must never generate chunks.
         const t = hidden ? undefined : g.peek(roofId, cx, cz);
-        const dry = front !== undefined && t?.feature === 'water' && cz > front && canal(cx, cz);
+        const dry = front !== undefined && t?.feature === 'water' && canal(cx, cz) && !riverWet(this.sim, cx, cz);
         const k = dry ? K.Dead : this.kind(t, hidden, frontier, sealed);
         if (k === K.Sealed) anySealed = true;
         const n = j * M + i;

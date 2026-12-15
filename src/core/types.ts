@@ -641,6 +641,8 @@ export interface GameState {
   cozy?: CozyState;
   /** E23.4.1: water levels (share of capacity) of bodies that have changed, by body id `x,z`. Optional. */
   water?: {
+    /** Volumes along the island canal, Sea Lock and eastern flume. */
+    watershed?: number[];
     levels: Record<string, number>;
     /** E23.4.2.2: pipe tiles on the ground, `x,z`, sorted */
     pipes?: string[];

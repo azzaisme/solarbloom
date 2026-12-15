@@ -43,7 +43,7 @@ it('holds both sides of the bridge dry then resumes the one-time rush after a re
   advance(8);
   expect(riverFront(sim)).toBeGreaterThanOrEqual(RIVER.lip);
   expect(riverFront(sim)).toBeLessThan(RIVER.mill);
-  expect(riverFront(sim, true)).toBe(RIVER.mouth);
+  expect(sim.water.flow!.depth(-3, RIVER.mill)).toBe(0);
   const shore = sim.grid.get(GROUND, -4, 22)!;
   expect(shore.ground).toBe('polluted');
   advance(9);
@@ -57,8 +57,10 @@ it('holds both sides of the bridge dry then resumes the one-time rush after a re
   expect(riverFront(again)).toBe(RIVER.mouth);
   expect(again.water.levelOf('-3,16')).toBeCloseTo(sim.water.levelOf('-3,16'));
   const body = sim.water.body('-3,16')!;
+  const estuary = sim.water.flow!.depth(-3, 39);
   sim.water.draw(body.id, body.capacity);
-  expect(riverFront(sim)).toBe(-1);
+  expect(sim.water.flow!.depth(-3, 22)).toBe(0);
+  expect(sim.water.flow!.depth(-3, 39)).toBe(estuary);
   expect(sim.water.fill(body.id, body.capacity * 2)).toBeCloseTo(body.capacity);
   expect(riverFront(sim)).toBe(RIVER.mouth);
   expect(shore.ground).toBe('polluted');
@@ -115,7 +117,7 @@ it('runs the eastern flume downhill to the existing pond only while supplied', (
   s.water.tick(3);
   expect(eastFront(s)).toBeGreaterThanOrEqual(EAST.first);
   expect(eastFront(s)).toBeLessThan(EAST.lip);
-  expect(eastFront(s, true)).toBe(EAST.lip);
+  expect(s.water.flow!.depth(EAST.lip, EAST.z)).toBe(0);
   for (let x = EAST.first; x < EAST.lip; x++) {
     expect(levelAt(x, EAST.z, ISLAND_GEN)).toBeGreaterThanOrEqual(levelAt(x + 1, EAST.z, ISLAND_GEN));
   }
@@ -156,7 +158,7 @@ it('diverts a finite canal supply to the repaired mill beds through interruption
   expect(sim.water.drawNear(garden(),full*2)).toBeCloseTo(full-2);
   expect(sim.water.isWatered(garden())).toBe(false);
   expect(sim.water.drawNear(garden(),1)).toBe(0);
-  expect(sim.water.fill(MILL.intake,2*full)).toBeCloseTo(full);
+  expect(sim.water.fill(MILL.intake,2*full)).toBeCloseTo(sim.water.body(MILL.intake)!.capacity);
   expect(sim.water.isWatered(garden())).toBe(true);
   for (let x=MILL.end;x<=MILL.repairX;x++) {
     expect(levelAt(x,MILL.bend,ISLAND_GEN)).toBe(0);
@@ -203,7 +205,6 @@ it('keeps the estuary dry if the lower basin is emptied independently', () => {
   const taken = sim.water.draw(lower.id, lower.capacity);
   expect(taken).toBeGreaterThan(0);
   expect(riverFront(sim)).toBe(RIVER.lockExit - 1);
-  expect(riverFront(sim, true)).toBe(RIVER.lockExit - 1);
   const save = new SaveService(undefined);
   const reload = new Sim(save.deserialize(save.serialize(sim.state))!);
   expect(riverFront(reload)).toBe(RIVER.lockExit - 1);
@@ -320,4 +321,67 @@ it('joins both mill verges across tile seams and leaves adjacent tile centres cl
         expect(Math.abs(slope[i] - centre)).toBeLessThan(1.5);
     }
   }
+});
+
+it('holds a pool above the sleeping Sea Lock, then releases it into the estuary', () => {
+  const sim = openIsland(island());
+  sim.state.areas.saltwind.fog = 'frontier';
+  sim.state.time += 45;
+  sim.water.tick(45);
+  const flow = sim.water.flow!;
+  expect(flow.front).toBe(RIVER.lock - 1);
+  expect(flow.depth(-3, RIVER.lock - 1)).toBeGreaterThan(.9);
+  expect(flow.total(1)).toBe(0);
+  sim.areas.clear('saltwind', true);
+  sim.state.time += 6;
+  sim.water.tick(6);
+  expect(flow.total(1)).toBeGreaterThan(0);
+  expect(flow.depth(-3, RIVER.lock - 1)).toBeLessThan(.95);
+});
+
+it('diverts around a snag until Bloombot restores the bank and respects local pump reach', () => {
+  const sim = openIsland(island());
+  const bank = sim.grid.get(GROUND, -4, 26)!;
+  const source = sim.water.body('-3,16')!;
+  sim.state.time += 8;
+  sim.water.tick(8);
+  expect(sim.water.amountOf(source.id)).toBeGreaterThan(0);
+  expect(sim.water.available(bank, source, 1)).toBe(false);
+  expect(sim.water.drawNear(bank, 1)).toBe(0);
+  sim.state.time += 15;
+  sim.water.tick(15);
+  const flow = sim.water.flow!;
+  expect(sim.water.available(bank, source, 1)).toBe(true);
+  expect(flow.at(-3, 26)!.discharge).toBe(0);
+  expect(flow.at(-2, 26)!.discharge).toBeGreaterThan(0);
+  sim.restoration.complete(bank, 'pulse', undefined, true);
+  sim.state.time++;
+  sim.water.tick(1);
+  expect(flow.at(-3, 26)!.discharge).toBeGreaterThan(0);
+  expect(sim.water.drawNear(bank, 1)).toBe(1);
+});
+
+it('accounts for every unit entering, leaving and backing up across both channels', () => {
+  const flow = openIsland(island()).water.flow!;
+  const stored = () => flow.snapshot().reduce((sum, v) => sum + v, 0);
+  for (let i = 0; i < 100; i++) {
+    const before = stored();
+    const west = i < 65 ? 42 : 0;
+    flow.advance(1, west, 50, i < 38, i % 3 === 0);
+    expect(stored() + flow.sea + flow.overflow).toBeCloseTo(before + west + 50, 7);
+    for (const [g, b] of flow.bodies.entries()) {
+      expect(flow.total(g)).toBeLessThanOrEqual(b.capacity + 1e-8);
+      expect(flow.total(g)).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
+it('preserves the uneven water surface through save and reload', () => {
+  const save = new SaveService(undefined);
+  const sim = openIsland(island());
+  sim.state.time += 18;
+  sim.water.tick(18);
+  const reload = new Sim(save.deserialize(save.serialize(sim.state))!);
+  expect(reload.water.flow!.snapshot()).toEqual(sim.water.flow!.snapshot());
+  expect(openIsland(new Sim(createInitialState(7))).water.flow).toBeUndefined();
 });

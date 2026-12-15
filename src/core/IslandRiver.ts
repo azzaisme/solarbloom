@@ -5,7 +5,7 @@ import { WATER_NET } from '../data/water';
 
 // The Cistern opens the spring beneath the western ridge. The aquifer is
 // underground. The plunge pool narrows into the existing mill race and estuary.
-export const RIVER = { spring: 13, lip: 16, mill: 22, lockExit: 38, outlet: '-3,38', mouth: 48 };
+export const RIVER = { spring: 13, lip: 16, mill: 22, lock: 36, lockExit: 38, outlet: '-3,38', mouth: 48 };
 export function canal(x: number, z: number) {
   if (z < RIVER.lip || z >= RIVER.mouth || x < -5 || x > 1) return false;
   if (z === 17 || z === 20) return x >= -4 && x <= -1;
@@ -20,16 +20,13 @@ export function downstream(x: number, z: number) {
 export function bedLevel(z: number) {
   return z < RIVER.lip ? 3 : z < RIVER.mill ? 1 : 0;
 }
-export function riverFront(sim: Sim, still = false) {
-  if (sim.areas.map.gen !== ISLAND_GEN || sim.areas.fog('cistern') !== 'cleared') return -1;
-  const elapsed = sim.time - (sim.state.areas.cistern.clearedAt ?? -Infinity);
-  const supply = sim.water.levelOf(MILL.intake);
-  if (supply <= 0) return -1;
-  // The Sea Lock splits the canal into two independently drained bodies.
-  // Do not paint fresh water through an empty lower reach to the sea.
-  const limit = sim.water.levelOf(RIVER.outlet) > 0 ? RIVER.mouth : RIVER.lockExit - 1;
-  const distance = (RIVER.mouth - RIVER.spring) * Math.max(0, elapsed) / WATER_NET.wakeRush;
-  return still ? limit : Math.min(limit, RIVER.spring + Math.floor(distance));
+export function riverFront(sim: Sim) {
+  return sim.water.flow?.front ?? -1;
+}
+
+export const WET = 0.025;
+export function riverWet(sim: Sim, x: number, z: number) {
+  return (sim.water.flow?.depth(x, z) ?? 0) > WET;
 }
 
 // The east spillway is a walkable stone flume feeding the existing deep pond.
@@ -38,13 +35,8 @@ export const EAST = { first: 57, lip: 64, z: 47, pond: '66,40' };
 export function onSpillway(x: number, z: number) {
   return z === EAST.z && x >= EAST.first && x < EAST.lip;
 }
-export function eastFront(sim: Sim, still = false) {
-  if (sim.areas.map.gen !== ISLAND_GEN || sim.areas.fog('cistern') !== 'cleared' || sim.water.levelOf(EAST.pond) <= 0)
-    return -1;
-  const elapsed = Math.max(0, sim.time - (sim.state.areas.cistern.clearedAt ?? -Infinity));
-  return still
-    ? EAST.lip
-    : Math.min(EAST.lip, EAST.first + Math.floor((elapsed * (RIVER.mouth - RIVER.spring)) / WATER_NET.wakeRush));
+export function eastFront(sim: Sim) {
+  return sim.water.flow?.eastFront ?? -1;
 }
 
 // The restored wheel diverts existing canal water to four beds outside the
@@ -58,7 +50,16 @@ export function millRepaired(sim: Sim) {
     sim.grid.peek(GROUND, MILL.repairX, RIVER.mill)?.ground === 'restored';
 }
 export function millSupply(sim: Sim) {
-  if (!millRepaired(sim) || riverFront(sim) < RIVER.mill) return 0;
-  const level = sim.water.levelOf(MILL.intake);
+  if (!millRepaired(sim)) return 0;
+  const level = sim.water.flow?.depth(-3, RIVER.mill) ?? 0;
   return level > WATER_NET.dryBelow ? level : 0;
+}
+
+// Rate across the lip, normalised to the steady spring. Stored water can
+// irrigate a bed even when the wheel has stopped turning.
+export function millCurrent(sim: Sim) {
+  const flow = sim.water.flow;
+  if (!flow) return 0;
+  const rate = flow.at(-3, RIVER.mill - 1)?.discharge ?? 0;
+  return Math.min(1, rate / 0.35) * flow.depth(-3, RIVER.mill);
 }

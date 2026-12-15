@@ -1,5 +1,5 @@
 import { islandRoutes } from '../ui/IslandRoutes';
-import { canal, riverFront, RIVER, EAST, eastFront, onSpillway, MILL } from '../core/IslandRiver';
+import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
 import { POWER } from '../data/power';
@@ -1098,8 +1098,6 @@ export class Game {
     const f = this.camera.target;
     const R = 14;
     const island = this.sim.areas.map.gen === ISLAND_GEN;
-    const front = island ? riverFront(this.sim, this.settings.reducedMotion) : -1;
-    const east = island ? eastFront(this.sim, this.settings.reducedMotion) : -1;
     let w = 0, x = 0, y = 0, z = 0;
     for (let tz = Math.floor(f.z - R); tz <= f.z + R; tz++) {
       for (let tx = Math.floor(f.x - R); tx <= f.x + R; tx++) {
@@ -1108,15 +1106,12 @@ export class Game {
         const spill = island && onSpillway(tx, tz);
         const spring = island && tx === -3 && tz >= RIVER.spring && tz < RIVER.lip;
         const channel = island && t.feature === 'water' && canal(tx, tz);
-        if (spill) {
-          if (tx > east) continue;
-        } else if (spring || channel) {
-          if (tz > front) continue;
+        if (spill || spring || channel) {
+          if (!riverWet(this.sim, tx, tz)) continue;
         } else if (t.feature !== 'water' || t.blocked || t.ground !== 'restored') continue;
         const d = Math.hypot(tx + 0.5 - f.x, tz + 0.5 - f.z);
         if (d >= R) continue;
-        const flow = spill ? this.sim.water.levelOf(EAST.pond)
-          : spring || channel ? this.sim.water.levelOf(tz < RIVER.lockExit ? MILL.intake : RIVER.outlet) : 1;
+        const flow = spill || spring || channel ? this.sim.water.flow!.depth(tx, tz) : 1;
         const k = (1 - d / R) ** 2 * flow;
         if (island) y += k * this.sim.grid.surfaceY(GROUND, tx + .5, tz + .5);
         w += k;
@@ -1234,7 +1229,7 @@ export class Game {
       const under = grid.peek(p.roofId, cell.x, cell.z) ?? t;
       const wetFoot = under?.feature === 'water' && !bridge;
       const dry = wetFoot && (this.sim.water.bared(under) >= 0.5 ||
-        (this.sim.areas.map.gen === ISLAND_GEN && canal(cell.x, cell.z) && riverFront(this.sim) < cell.z));
+        (this.sim.areas.map.gen === ISLAND_GEN && canal(cell.x, cell.z) && !riverWet(this.sim, cell.x, cell.z)));
       const texture = dry ? 'dirt' : surfaceOf(under?.feature, under?.ground, { bridge });
       const height = y + 0.012 + (wading ? 0.07 : 0) - (wetFoot ? WATER.drop : 0);
       const snow = !wetFoot && this.seasonNow.snow > 0.35 && !this.sim.house.isInside(p.roofId);

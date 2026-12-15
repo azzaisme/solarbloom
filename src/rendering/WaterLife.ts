@@ -19,6 +19,8 @@ export type LifeKind = 'pad0' | 'pad1' | 'flower' | 'leaf0' | 'leaf1' | 'fish' |
 export const LIFE_KINDS: readonly LifeKind[] = ['pad0', 'pad1', 'flower', 'leaf0', 'leaf1', 'fish', 'fleck', 'plant', 'fall', 'foam', 'spray', 'outlet', 'sheet'];
 
 export interface LifeSpot {
+  /** Live downstream flux for foam carried by the island river. */
+  current?: { discharge: number };
   kind: LifeKind;
   /** where it rests (fish: the middle of its loop; leaves: of their orbit; flecks: where they set off) */
   x: number;
@@ -245,6 +247,11 @@ export function leafAt(s: LifeSpot, t: number): { x: number; z: number; yaw: num
 /** A fleck drifting off from its spot for its life, fading in and out (scale 0 … 1), then setting off again. */
 export function fleckAt(s: LifeSpot, t: number): { x: number; z: number; k: number } {
   const L = LOOK.waterLife.flecks;
+  if (s.current) {
+    const progress = (t / 2.2 + s.phase / TAU) % 1;
+    return { x: s.x + .045 * Math.sin(progress * TAU), z: s.z + progress * s.range,
+      k: Math.sin(progress * Math.PI) * Math.min(1, s.current.discharge * 4) };
+  }
   const cyc = (t / L.life + s.phase / TAU) % 1;
   const n = Math.floor(t / L.life + s.phase / TAU);
   // each life sets off a new way (a fixed turn per life, so it wanders round its spot over time)

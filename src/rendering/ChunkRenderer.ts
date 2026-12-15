@@ -1,10 +1,11 @@
-import { hub, millWheel, millFall, wheelTurn } from './IslandMill';
+import { JAM, jammed } from '../gameplay/IslandFlow';
+import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { millInset, millShoulder, spillway, springWall, springBank, springFlow } from './IslandFalls';
 import { millGarden } from './MillGarden';
-import { MILL, millRepaired, millSupply, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
+import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
@@ -740,6 +741,19 @@ export class ChunkRenderer {
   private nextBedCheck = 0;
   private eastState = -1;
   private riverStrength = 0;
+  private waveRow = -1;
+  private waveStart = 0;
+  private advancing(t: TileData) {
+    if (!this.river(t) || this.front !== t.z || t.z === RIVER.mill - 1 || this.reducedMotion || ChunkRenderer.still)
+      return false;
+    if (this.waveRow !== t.z) {
+      this.waveRow = t.z;
+      this.waveStart = this.waterTime;
+    }
+    return true;
+  }
+  private flowRevision = -1;
+  private wetRows = new Map<number, number>();
   private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
   /** E21.22: how far a building in front of the view fades (the Old City's exploration camera: to 30%) */
@@ -975,7 +989,18 @@ export class ChunkRenderer {
   update(dt: number, rect: { x0: number; x1: number; z0: number; z1: number; poly?: [number, number][] }, focus: { x: number; z: number }, zoom = 1, wind = 0) {
     this.time += dt;
     if (this.sim.areas.map.gen === ISLAND_GEN) {
-      const front = riverFront(this.sim, this.reducedMotion);
+      const front = riverFront(this.sim);
+      if (front !== this.front) this.waveRow = -1;
+      const flow = this.sim.water.flow;
+      if (flow && this.flowRevision !== flow.revision) {
+        this.flowRevision = flow.revision;
+        for (let z = RIVER.lip; z < RIVER.mouth; z++) {
+          let mask = 0;
+          for (let x = -5; x <= 1; x++) if (riverWet(this.sim, x, z)) mask |= 1 << (x + 5);
+          if (mask !== (this.wetRows.get(z) ?? 0)) this.markRect(-5, z - 1, 1, z + 1);
+          this.wetRows.set(z, mask);
+        }
+      }
       // Recheck just the beds drawn in loaded chunks. Pipe supply can
       // change without any modification to the underlying ground tile.
       if (this.time >= this.nextBedCheck) {
@@ -990,7 +1015,7 @@ export class ChunkRenderer {
           }
         }
       }
-      const east = eastFront(this.sim, this.reducedMotion);
+      const east = eastFront(this.sim);
       const state = east < 0 ? -1 : east * 64 + Math.round(this.sim.water.levelOf(EAST.pond) * 32);
       if (state !== this.eastState) {
         this.markRect(EAST.first, EAST.z, EAST.lip - 1, EAST.z);
@@ -998,8 +1023,10 @@ export class ChunkRenderer {
       }
       // Once the river reaches the sea its front stops moving, but a
       // falling supply must still thin the sheets and turn off the spray.
-      const strength = Math.round(this.sim.water.levelOf(MILL.intake) * 32) * 2 + Number(millSupply(this.sim) > 0);
-      if (front >= RIVER.spring && this.riverStrength !== strength) this.markRect(MILL.end, 13, -1, MILL.bend);
+      const strength = Math.round(millCurrent(this.sim) * 16) * 1024 +
+        (flow?.springFront ?? 0) * 64 + Math.round((flow?.depth(-3, RIVER.spring) ?? 0) * 16) * 2 +
+        Number(millSupply(this.sim) > 0);
+      if (this.riverStrength !== strength) this.markRect(MILL.end, 13, -1, MILL.bend);
       this.riverStrength = strength;
       if (front !== this.front) {
         this.markRect(-5, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
@@ -1007,7 +1034,7 @@ export class ChunkRenderer {
       }
       const mill = this.views.get(chunkKey(GROUND, -1, 1));
       if (mill?.wheel && mill.running && front >= RIVER.mill && !this.reducedMotion && !ChunkRenderer.still) {
-        this.wheelAngle = wheelTurn(this.wheelAngle, dt, millSupply(this.sim));
+        this.wheelAngle = wheelTurn(this.wheelAngle, dt, millCurrent(this.sim));
         mill.wheel.setEulerAngles(this.wheelAngle, 0, 0);
       }
     }
@@ -2298,8 +2325,8 @@ export class ChunkRenderer {
       // P7-E30 hook (#745): the showcase fall off the Falls overlook, drawn from its anchor cell (its water to WaterLife)
       if (t.level !== undefined && (!v.far || (gen === ISLAND_GEN && fog !== 'hidden')) && !v.sunk && t.x === FALL_ANCHOR.x && t.z === FALL_ANCHOR.z) {
         const fall = gen === ISLAND_GEN
-          ? springFlow(b, h, s.water.levelOf(MILL.intake),
-              (x, z) => s.grid.peek(GROUND, x, z)?.ground === 'restored', !!v.far, this.front)
+          ? springFlow(b, h, s.water.flow?.depth(-3, RIVER.spring) ?? 0,
+              (x, z) => s.grid.peek(GROUND, x, z)?.ground === 'restored', !!v.far, s.water.flow?.springFront ?? -1)
           : showcaseFall(b, h, fallFlow((x, z) => s.grid.peek(GROUND, x, z)));
         this.life.push(...fall.life);
         this.rocks.push(...fall.rocks);
@@ -2335,9 +2362,9 @@ export class ChunkRenderer {
         }
       }
       if (gen === ISLAND_GEN && fog !== 'hidden' && onSpillway(t.x, t.z)) {
-        const end = eastFront(s, this.reducedMotion);
+        const end = eastFront(s);
         this.life.push(...spillway(b, t.x, t.z, th + 0.08, h + 0.083 - WATER.drop,
-          t.ground === 'restored', end >= t.x ? s.water.levelOf(EAST.pond) : 0,
+          t.ground === 'restored', end >= t.x ? (s.water.flow?.depth(t.x, t.z) ?? 0) : 0,
           t.x === EAST.lip - 1 && end === EAST.lip));
       }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x >= MILL.end && t.x <= MILL.repairX &&
@@ -2364,14 +2391,16 @@ export class ChunkRenderer {
           if (repaired) b.add('box', band, [x, th + 1.18, 22.2], [.14, .3, .046]);
         }
         if (repaired) b.add('box', '#957858', [hub.x, th + 1.08, 21.62], [.6, .065, 1.28]);
-        if (this.front >= RIVER.mill) {
-          const flow = s.water.levelOf(MILL.intake);
+        if (riverWet(s, -3, RIVER.mill)) {
+          const flow = millCurrent(s);
           const fall = millFall(th, flow, repaired);
           this.life.push(...fall);
           for (const spot of fall) if (spot.kind === 'foam')
             this.rocks.push({ x: spot.x, z: spot.z, r: spot.size * .22, strength: 1.6 * flow, impact: true });
         }
       }
+      if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === JAM.x && t.z === JAM.z && jammed(s))
+        this.unsolid(() => driftwood(b, t.x, th + .083 - WATER.drop, t.z));
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
         yield;
@@ -2597,7 +2626,7 @@ export class ChunkRenderer {
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     // E21.4: the open sea stays sea zoomed out
-    if (this.river(t) && t.feature === 'water') return this.slab(b, this.front >= t.z ? ALIVE.water : PALETTE.aqua.bed, [t.x+.5,h+.04-WATER.drop,t.z+.5],[1,.08,1]);
+    if (this.river(t) && t.feature === 'water') return this.slab(b, riverWet(this.sim, t.x, t.z) ? ALIVE.water : PALETTE.aqua.bed, [t.x+.5,h+.04-WATER.drop,t.z+.5],[1,.08,1]);
     if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     const laid = this.styleFor(t);
@@ -3204,7 +3233,7 @@ export class ChunkRenderer {
     // E23.13: a gate or bridge standing on a canal keeps the canal under it: the water, then the barricade on it while
     // it's shut, or a plank boardwalk across once it's open (planks run along the canal, so you walk across them)
     if (t.feature === 'obstacle' && this.overWater(t)) {
-      const sea = this.river(t) && this.front < t.z ? [PALETTE.aqua.bed] : PALETTE.ground.sea;
+      const sea = this.river(t) && !riverWet(this.sim, t.x, t.z) ? [PALETTE.aqua.bed] : PALETTE.ground.sea;
       this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
       this.feedPlankBridge(t);
       if (t.blocked && t.prop && this.oldCityProp(b, t, x, h + 0.08, z)) return;
@@ -3742,7 +3771,7 @@ export class ChunkRenderer {
   }
 
   private poolAlive(t: TileData): boolean {
-    if (this.river(t)) return this.front >= t.z;
+    if (this.river(t)) return riverWet(this.sim, t.x, t.z);
     return t.ground === 'restored' || (pondCell(t.x, t.z) && this.fog === 'cleared');
   }
 
@@ -3981,7 +4010,7 @@ export class ChunkRenderer {
    */
   /** A dead shallow pond tile: its bed wears the painted silt (`silt-bed`). Not the surf, not deep water. */
   private siltBed(t: TileData): boolean {
-    if (this.river(t)) return this.front < t.z;
+    if (this.river(t)) return !riverWet(this.sim, t.x, t.z) || this.advancing(t);
     if (this.livePond(t)) return false; // its water is back: the bed it bares as it drains is WaterLevels'
     return t.ground === 'polluted' && (!t.blocked || pondCell(t.x, t.z)) && !(t.level !== undefined && surfCell(t.x, t.z, this.sim.areas.map.gen));
   }
@@ -4037,6 +4066,13 @@ export class ChunkRenderer {
   private waterLife(t: TileData, h: number, th: number, ws: WaterState, pond?: Pond) {
     if (t.feature !== 'water' || t.occupantId) return;
     if (ws.to < WATER_CLARITY.clear - 1e-6) return;
+    if (this.advancing(t)) return;
+    if (this.river(t) && t.z !== RIVER.mill - 1 && riverWet(this.sim, t.x, t.z + 1)) {
+      const current = this.sim.water.flow!.at(t.x, t.z);
+      const phase = (t.x * 37 + t.z * 11) % 6;
+      this.life.push({ kind: 'fleck', x: t.x + .5 + .22 * Math.cos(phase), y: th + .083 - WATER.drop,
+        z: t.z + .08, phase, size: .055, edge: .45, range: 1.26, yaw: Math.PI / 2, t0: ws.t0, d: ws.d, current });
+    }
     // living water: restored itself, a pond that has woken, or clear water beside a restored shore (a canal's or the
     // sea's own tiles never restore; their banks do). It blooms with the shore beside it.
     const shore = this.restoredShore(t);
@@ -4101,7 +4137,7 @@ export class ChunkRenderer {
    * Dead canals and dried beds have none: their slabs and silt show as they are.
    */
   private liveWater(t: TileData): number | undefined {
-    if (this.river(t)) return this.front >= t.z ? WATER_CLARITY.clear : undefined;
+    if (this.river(t)) return riverWet(this.sim, t.x, t.z) ? WATER_CLARITY.clear : undefined;
     // under the jetty the water is as clear as the surf round it (restoring the jetty's paving doesn't clear it)
     if (t.level !== undefined && this.overWater(t)) return surfCell(t.x, t.z, this.sim.areas.map.gen) && !this.surfRestoredBy(t) ? WATER_CLARITY.murky : WATER_CLARITY.clear;
     if (t.feature !== 'water' || t.occupantId) return undefined;
@@ -4461,6 +4497,7 @@ export class ChunkRenderer {
     const radius = this.isWater(t) && !pond ? this.poolCorners(t) : [0, 0, 0, 0];
     const base = out.pos.length / 3;
     // clarity (now and before a restore, and the restore's window) at the four corners, blended across the tile
+    const leading = this.advancing(t);
     const k00 = this.cornerState(t, 0, 0, st);
     const k10 = this.cornerState(t, 1, 0, st);
     const k01 = this.cornerState(t, 0, 1, st);
@@ -4494,7 +4531,9 @@ export class ChunkRenderer {
         d0 = Math.min(d0, reach);
         out.pos.push(px, y, pz);
         out.col.push(...encodeWater(d, mix('to', u, w), mix('from', u, w), d0 - d));
-        out.tr.push(mix('t0', u, w), mix('d', u, w));
+        // Negative duration reserves UV0 for the advancing river edge.
+        if (leading) out.tr.push(this.waveStart, -1 - w);
+        else out.tr.push(mix('t0', u, w), mix('d', u, w));
       }
     for (let j = 0; j < N; j++)
       for (let i = 0; i < N; i++) {

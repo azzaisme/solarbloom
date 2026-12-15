@@ -61,7 +61,17 @@ The close-up recorded 22 draw calls on both revisions. Chromium with SwiftShader
 
 The stills stage each condition separately. In play the Cistern sends water along the spring channel before it falls into the pool. The wheel turns downhill when the advancing front reaches a repaired bank. Reduced motion holds the wheel still. Both cascades fit within the water renderer's twelve-sheet limit.
 
-The Sea Lock deck separates two stretches of freshwater. Both take part in the awakening even if the player has never visited the bridge. Draining the lower stretch stops the visible river at the lock, including after reload. The eastern flume extends beyond the cliff and discharges into the existing pond.
+### Island water simulation
+
+[Watch the mill start up](districts/river.mp4) · [Dry race](districts/river-0.jpg) · [First spill](districts/river-24.jpg) · [Obstructed](districts/river-42.jpg) · [Cleared](districts/river-59.jpg)
+
+The six-second clip compresses 20 simulation seconds in the Chromium district harness. It starts with the mill repaired, the other districts open and one polluted bank tile. The harness restores that tile at frame 45. Run `node docs/review/island-plan/capture-climb.mjs --flow` to reproduce it.
+
+Generation 6 stores water per channel cell. The Cistern feeds the western spring and eastern flume. Each quarter-second step lets water pool above a sill, spill downhill and spread sideways. The clock controls the initial spring supply. The stored water determines which cells are wet. The western river holds above the Sea Lock until the boardwalk is open and Saltwind wakes. The eastern flume shares its storage budget with the existing pond.
+
+Pulse the bank at (-4, 26) to clear the snag. Until then, current goes around the driftwood through the other half of the channel. The wheel turns according to the rate over the mill lip. Beds can still draw from standing water. The map, brook audio and pump intakes check local wetness. Save files retain the uneven water surface. Older island saves distribute each existing basin level evenly on first load.
+
+Water stays within the authored channels. Excess leaves through the estuary or spills out of the simulation when storage is full. Pump withdrawals reduce the supplying basin proportionally. The cascades, surface ripples and spray are visual effects. Long catch-up updates use at most 240 substeps per interval.
 
 ### Mill garden
 

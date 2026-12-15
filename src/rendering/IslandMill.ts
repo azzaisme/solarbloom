@@ -117,3 +117,32 @@ export function millFall(h: number, flow: number, repaired: boolean) {
   }
   return life;
 }
+
+// Fallen, split branches wedged against the west bank. Tapered bark
+// facets surround the lighter exposed wood of each snapped end.
+export function driftwood(b: MeshBuilder, x: number, y: number, z: number) {
+  function limb(a: V, end: V, radius: number) {
+    const dz = end[2] - a[2], dx = end[0] - a[0];
+    const len = Math.hypot(dx, dz);
+    const ring = (i: number): V => {
+      const angle = i * Math.PI / 5;
+      return [-dz / len * Math.sin(angle), Math.cos(angle), dx / len * Math.sin(angle)];
+    };
+    const point = (v: V, n: V, r: number): V =>
+      [x + v[0] + n[0] * r, y + v[1] + n[1] * r, z + v[2] + n[2] * r];
+    for (let i = 0; i < 10; i++) {
+      const u = ring(i), v = ring(i + 1);
+      const p = point(a, u, radius), q = point(a, v, radius);
+      const r = point(end, u, radius * .69), s = point(end, v, radius * .69);
+      const bark = ['#72422f', '#8c5636', '#653c2b'][i % 3];
+      b.tri(bark, p, q, s, ring(i + .5));
+      b.tri(bark, p, s, r, ring(i + .5));
+      b.tri('#d59b5e', point(end, v, 0), r, s, [dx / len, 0, dz / len]);
+    }
+  }
+  limb([-.29,.12,.63],[.96,.03,1.02],.105);
+  limb([-.18,.16,1.08],[.84,.12,.53],.078);
+  limb([.31,.09,.8],[.6,.34,.92],.055);
+  limb([.27,.15,.84],[.42,.21,.49],.036);
+  limb([-.15,.18,.76],[.7,.17,1.11],.043);
+}
