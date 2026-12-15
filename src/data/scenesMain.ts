@@ -137,7 +137,7 @@ export const PUMP_TURNS: SceneDef = {
   },
   steps: [
     // close on Bloombot, the fountain behind it, so its feet off the ground read
-    { kind: 'act', id: 'float', actor: 'bloombot', shot: { look: 'bloombot', alone: true, seconds: 2, closer: 20, from: 0, close: { pitch: 4, lens: 46, height: 0.9, follow: true } }, act: { gestures: [{ name: 'float' }], note: "Water leaps higher. Bloombot's feet lift off the ground. It bobs in the air above the basin for a second, wobbles, and drops back down." } },
+    { kind: 'act', id: 'float', actor: 'bloombot', shot: { look: 'bloombot', alone: true, seconds: 2, closer: 20, from: 0, close: { pitch: 1, lens: 46, height: 0.55, follow: true } }, act: { gestures: [{ name: 'float' }], note: "Water leaps higher. Bloombot's feet lift off the ground. It bobs in the air above the basin for a second, wobbles, and drops back down." } },
     { kind: 'act', id: 'warble', actor: 'bloombot', act: { chirp: 'warble', eyes: 'worried', note: 'Worried warble,' } },
     { kind: 'act', id: 'trill', actor: 'bloombot', act: { chirp: 'trill', eyes: 'happy', note: 'then a happy trill.' } },
     { kind: 'say', id: 'see-pylon', for: 'pylon', speaker: 'pylon', text: 'You\'re floating! Are you flying? Is that flying?' },
