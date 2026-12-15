@@ -127,3 +127,40 @@ it('runs the eastern flume downhill to the existing pond only while supplied', (
   s.water.draw(body.id, body.capacity);
   expect(eastFront(s)).toBe(-1);
 });
+
+it('diverts a finite canal supply to the repaired mill beds through interruption and reload', async () => {
+  const { MILL, millSupply, millBed } = await import('../src/core/IslandRiver');
+  const save = new SaveService(undefined);
+  let sim = openIsland(island());
+  const garden = () => sim.grid.get(GROUND, MILL.end, MILL.bend)!;
+  const bank = () => sim.grid.get(GROUND, MILL.repairX, RIVER.mill)!;
+  const amount = () => sim.water.amountOf(MILL.intake);
+  const restore = (tile: ReturnType<typeof garden>) => {
+    sim.restoration.complete(tile,'pulse',undefined,true);
+  };
+  restore(garden());
+  sim.state.time += 45;
+  sim.water.tick(45);
+  expect(sim.water.isWatered(garden())).toBe(false);
+  expect(sim.water.drawNear(garden(),1)).toBe(0);
+  restore(bank());
+  expect(millSupply(sim)).toBeGreaterThan(0);
+  expect(sim.water.isWatered(garden())).toBe(true);
+  expect(sim.water.wetness(garden())).toBe(0);
+  const full = amount();
+  expect(sim.water.drawNear(garden(),2)).toBe(2);
+  expect(amount()).toBeCloseTo(full-2);
+  sim = new Sim(save.deserialize(save.serialize(sim.state))!);
+  expect(sim.water.isWatered(garden())).toBe(true);
+  expect(amount()).toBeCloseTo(full-2);
+  expect(sim.water.drawNear(garden(),full*2)).toBeCloseTo(full-2);
+  expect(sim.water.isWatered(garden())).toBe(false);
+  expect(sim.water.drawNear(garden(),1)).toBe(0);
+  expect(sim.water.fill(MILL.intake,2*full)).toBeCloseTo(full);
+  expect(sim.water.isWatered(garden())).toBe(true);
+  for (let x=MILL.end;x<=MILL.repairX;x++) {
+    expect(levelAt(x,MILL.bend,ISLAND_GEN)).toBe(0);
+    expect(millBed(x,MILL.bend)).toBe(x <= MILL.end+1);
+  }
+  for (let z=RIVER.mill;z<=MILL.bend;z++) expect(levelAt(MILL.repairX,z,ISLAND_GEN)).toBe(0);
+});

@@ -28,6 +28,7 @@ try {
     ['spire', -50, -65],
     ['summit', 59, -65],
     ['falls', -2, 16],
+    ['mill-garden', -6, 24],
     ['mill', -2, 22],
   ]) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) continue;

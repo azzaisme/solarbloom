@@ -2,7 +2,8 @@ import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { spillway, springWall, springBank, springFlow } from './IslandFalls';
-import { EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
+import { millGarden } from './MillGarden';
+import { MILL, millRepaired, millSupply, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
@@ -997,7 +998,7 @@ export class ChunkRenderer {
       // Once the river reaches the sea its front stops moving, but a
       // falling supply must still thin the sheets and turn off the spray.
       const strength = Math.round(this.sim.water.levelOf('-3,16') * 32);
-      if (front >= RIVER.lip && this.riverStrength !== strength) this.markRect(-3, 13, -1, RIVER.mill);
+      if (front >= RIVER.lip && this.riverStrength !== strength) this.markRect(MILL.end, 13, -1, MILL.bend);
       this.riverStrength = strength;
       if (front !== this.front) {
         this.markRect(-5, Math.max(12, Math.min(front, this.front) - 1), 1, Math.max(front, this.front));
@@ -1005,7 +1006,7 @@ export class ChunkRenderer {
       }
       const mill = this.views.get(chunkKey(GROUND, -1, 1));
       if (mill?.wheel && mill.running && front >= RIVER.mill && !this.reducedMotion && !ChunkRenderer.still) {
-        this.wheelAngle = (this.wheelAngle - 65 * dt * this.sim.water.levelOf('-3,16')) % 360;
+        this.wheelAngle = (this.wheelAngle - 65 * dt * millSupply(this.sim)) % 360;
         mill.wheel.setEulerAngles(this.wheelAngle, 0, 0);
       }
     }
@@ -2074,7 +2075,7 @@ export class ChunkRenderer {
     if (v.cx !== -1 || v.cz !== 1 || this.sim.areas.map.gen !== ISLAND_GEN) return;
     const tile = this.sim.grid.peek(GROUND, -3, 22);
     if (v.sunk || !tile) return;
-    const repaired = this.sim.grid.peek(GROUND, -4, 22)?.ground === 'restored';
+    const repaired = millRepaired(this.sim);
     const wheel = new MeshBuilder();
     const timber = repaired ? '#93502b' : '#645142';
     const brass = repaired ? '#e9b557' : '#8a6751';
@@ -2292,8 +2293,12 @@ export class ChunkRenderer {
           t.ground === 'restored', end >= t.x ? s.water.levelOf(EAST.pond) : 0,
           t.x === EAST.lip - 1 && end === EAST.lip));
       }
+      if (gen === ISLAND_GEN && fog !== 'hidden' && t.x >= MILL.end && t.x <= MILL.repairX &&
+          t.z >= RIVER.mill && t.z <= MILL.bend) {
+        millGarden(b, t, th, millRepaired(s), millSupply(s), !!v.far);
+      }
       if (gen === ISLAND_GEN && fog !== 'hidden' && t.x === -3 && t.z === RIVER.mill) {
-        const repaired = s.grid.peek(GROUND, -4, 22)?.ground === 'restored';
+        const repaired = millRepaired(s);
         b.add('box', '#635041', [-3.1,th+.61,22.77],[.13,1.23,.15]);
         b.add('box', '#ac7a41', [-2.88,th+.62,22.77],[.55,.09,.09]);
         for (const x of [-2.94,-2.36]) {

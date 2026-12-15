@@ -1,4 +1,4 @@
-import { canal } from '../core/IslandRiver';
+import { canal, MILL, millBed, millSupply } from '../core/IslandRiver';
 import { GROUND } from '../core/GameState';
 import { ISLAND_GEN, regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
 import { isUsable } from './Unlocks';
@@ -393,7 +393,9 @@ export class WaterSystem {
    */
   drawNear(t: TileData, units: number): number {
     const b = this.bodyNear(t);
-    const got = b ? this.draw(b.id, units) : 0;
+    let got = b ? this.draw(b.id, units) : 0;
+    if (got < units && t.roofId === GROUND && millBed(t.x,t.z) && millSupply(this.sim))
+      got += this.draw(MILL.intake, units - got);
     return got < units ? got + this.pipes.drawAt(t, units - got) : got;
   }
 
@@ -410,7 +412,8 @@ export class WaterSystem {
 
   /** Does a body within reach still hold water, or does a pipe beside the tile carry some? (planters) */
   isWatered(t: TileData): boolean {
-    return this.wetness(t) > WATER_NET.dryBelow || this.pipes.feeds(t);
+    return this.wetness(t) > WATER_NET.dryBelow || this.pipes.feeds(t) ||
+      (t.roofId === GROUND && millBed(t.x,t.z) && millSupply(this.sim) > 0);
   }
 
   /**
