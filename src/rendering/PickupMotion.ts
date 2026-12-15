@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
-import type { MaterialId } from '../core/types';
-import { MATERIALS } from '../data/salvage';
+import type { ItemId } from '../core/types';
+import { ITEM_DEFS } from '../data/items';
 import type { Grid } from '../core/Grid';
 import { pavingOverlayLift } from './PavingSurface';
 import { loosePart } from './SalvageArt';
@@ -32,6 +32,17 @@ interface Flight {
   yaw: number;
   spin: number;
 }
+interface Toss {
+  part: Part;
+  start: pc.Vec3;
+  end: pc.Vec3;
+  duration: number;
+  age: number;
+  side: number;
+  height: number;
+  impact: () => void;
+}
+
 const capacity = 16,
   gravity = 10.8,
   bounce = 0.21,
@@ -42,6 +53,7 @@ const scrap = ['gears', 'copper', 'steel'] as const;
 export class PickupMotion {
   readonly target = new pc.Vec3();
   readonly active: Flight[] = [];
+  private outbound: Toss[] = [];
   private idle: Part[] = [];
   private material = new pc.StandardMaterial();
   constructor(
@@ -57,11 +69,11 @@ export class PickupMotion {
     m.update();
     root.once('destroy', () => m.destroy());
   }
-  private take(kind: MaterialId): Part {
+  private take(kind: ItemId): Part {
     const slot = this.idle.findIndex((p) => p.kind === kind);
     if (slot >= 0) return this.idle.splice(slot, 1)[0];
-    if (this.idle.length + this.active.length >= capacity) this.idle.shift()!.entity.destroy();
-    const g = loosePart(kind, MATERIALS[kind].colour);
+    if (this.idle.length + this.active.length + this.outbound.length >= capacity) this.idle.shift()!.entity.destroy();
+    const g = loosePart(kind, ITEM_DEFS[kind].colour);
     const mesh = new pc.Mesh(this.device);
     mesh.setPositions(g.pos.filter((_, i) => i % 4 !== 3));
     mesh.setNormals(g.nrm);
@@ -78,9 +90,9 @@ export class PickupMotion {
     this.root.addChild(entity);
     return { entity, kind, height: mesh.aabb.halfExtents.y - mesh.aabb.center.y };
   }
-  collect(source: pc.Vec3, id: MaterialId, count: number, floor?: Floor) {
+  collect(source: pc.Vec3, id: ItemId, count: number, floor?: Floor) {
     const dir = Math.atan2(this.target.z - source.z, this.target.x - source.x);
-    for (let i = 0; i < count && this.active.length < capacity; i++) {
+    for (let i = 0; i < count && this.active.length + this.outbound.length < capacity; i++) {
       // Spread the landing sites around the find, keeping the player's feet clear.
       let end: pc.Vec3 | undefined;
       for (let j = 0; j < 12; j++) {
@@ -118,7 +130,65 @@ export class PickupMotion {
       });
     }
   }
+  /** Handoffs travel in a fan. Reserve half the pool for player pickups. */
+  deliver(start: pc.Vec3, end: pc.Vec3, id: ItemId, count: number, impact: () => void) {
+    const distance = start.distance(end);
+    if (distance > 8) return 0;
+    let arrival = 0;
+    const duration = 0.52 + 0.075 * distance;
+    for (
+      let i = 0;
+      i < count && this.outbound.length < capacity / 2 && this.active.length + this.outbound.length < capacity;
+      i++
+    ) {
+      const part = this.take(id === 'scrap' ? scrap[i % scrap.length] : id);
+      arrival = duration + 0.14 * i;
+      this.outbound.push({
+        part,
+        start: start.clone(),
+        end: end.clone(),
+        duration,
+        age: -0.14 * i,
+        side: (i % 2 ? -1 : 1) * (0.12 + i * 0.065),
+        height: 0.36 + 0.09 * distance + i * 0.09,
+        impact,
+      });
+    }
+    return arrival;
+  }
+
+  private updateDeliveries(dt: number, cancel: boolean) {
+    for (let i = this.outbound.length - 1; i >= 0; i--) {
+      const f = this.outbound[i],
+        e = f.part.entity;
+      f.age += dt;
+      if (cancel || f.age >= f.duration) {
+        e.enabled = false;
+        this.idle.push(f.part);
+        this.outbound.splice(i, 1);
+        if (!cancel) f.impact();
+        continue;
+      }
+      if (f.age < 0) continue;
+      const t = f.age / f.duration,
+        arc = 4 * t * (1 - t);
+      const dx = f.end.x - f.start.x,
+        dz = f.end.z - f.start.z;
+      const curl = (f.side * arc) / Math.max(0.1, Math.hypot(dx, dz));
+      e.enabled = true;
+      e.setPosition(
+        f.start.x + dx * t - dz * curl,
+        pc.math.lerp(f.start.y, f.end.y, t) + arc * f.height,
+        f.start.z + dz * t + dx * curl,
+      );
+      e.setEulerAngles(360 * t, 90 + 180 * t, f.side * 200 * arc);
+      const scale = Math.min(1, t * 6, (1 - t) * 6);
+      e.setLocalScale(scale, scale, scale);
+    }
+  }
+
   update(dt: number, cancel: boolean) {
+    this.updateDeliveries(dt, cancel);
     for (let i = this.active.length - 1; i >= 0; i--) {
       const f = this.active[i],
         e = f.part.entity;

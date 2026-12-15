@@ -310,10 +310,39 @@ export function foliageMaterial(): pc.StandardMaterial {
   m.setParameter('uDappleSun', dappleSun());
   m.setParameter('uWindTime', 0);
   m.setParameter('uWindStrength', windStrength);
+  m.setParameter('uBrush', [0, 0, 0, 0]);
+  m.setParameter('uWake', [0, 0, 0, 0]);
   m.setParameter('uBloomWave', [0, 0, 0, 0]);
   seasonShading.register(m); // #830
   m.update();
   return (material = m);
+}
+
+/** A trailing contact point releases stems gradually as the walker passes. */
+export class GrassContact {
+  private feet = new Float32Array(4);
+  private wake = new Float32Array(4);
+
+  update(dt: number, x: number, y: number, z: number, enabled: boolean) {
+    const f = this.feet, w = this.wake;
+    if (!enabled && !f[3]) return;
+    if (!f[3] || Math.hypot(x - w[0], y - w[1], z - w[2]) > 1) {
+      w[0] = x;
+      w[1] = y;
+      w[2] = z;
+    }
+    const follow = 1 - Math.exp(-8 * dt);
+    f[0] = x;
+    f[1] = y;
+    f[2] = z;
+    f[3] = enabled ? 1 : 0;
+    for (let i = 0; i < 3; i++) w[i] += (f[i] - w[i]) * follow;
+    w[3] = 0.62;
+    for (const m of [foliageMaterial(), transitionMaterial()]) {
+      m.setParameter('uBrush', f);
+      m.setParameter('uWake', w);
+    }
+  }
 }
 
 /** Advances the wind (once per frame). `strength` 0 = still (reduced motion). */

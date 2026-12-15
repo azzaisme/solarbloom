@@ -535,6 +535,8 @@ export function transitionMaterial(): pc.StandardMaterial {
   m.setParameter('uTrMotion', 1);
   m.setParameter('uWindTime', 0);
   m.setParameter('uWindStrength', 0);
+  m.setParameter('uBrush', [0, 0, 0, 0]);
+  m.setParameter('uWake', [0, 0, 0, 0]);
   m.setParameter('uBloomWave', [0, 0, 0, 0]);
   m.setParameter('uTrDetail', 1);
   m.setParameter('uTrWave', [LOOK.pulseFx.front.r0, LOOK.pulseFx.front.ease]);

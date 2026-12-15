@@ -22,7 +22,7 @@ import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/Cat
 import type { Box } from '../core/Solids';
 import { SightPicker } from '../rendering/SightPicker';
 import { distToFootprint } from '../core/Grid';
-import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
+import type { DroneRole, ItemId, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { actForVerb } from '../data/botActs';
@@ -65,11 +65,12 @@ import { Fauna } from '../rendering/Fauna';
 import { CritterModels } from '../rendering/CritterModels';
 import { createModels } from '../rendering/Models';
 import { CameraController } from '../rendering/CameraController';
-import { setLeafTier, setTreeCursor } from '../rendering/Foliage';
+import { GrassContact, setLeafTier, setTreeCursor } from '../rendering/Foliage';
 import { detailTextures } from '../rendering/DetailTex';
 import { Pollinators } from '../rendering/Pollinators';
 import { CatVisuals } from '../rendering/CatVisuals';
 import { DroneVisuals } from '../rendering/DroneVisuals';
+import { WATER } from '../rendering/Water';
 import { WaterLevels } from '../rendering/WaterLevels';
 import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
@@ -193,7 +194,8 @@ import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
 import { AUTOMATION } from '../data/automation';
-import { itemDef } from '../data/items';
+import { itemDef, isComponent, isMaterial } from '../data/items';
+import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
 import { LOOK } from '../data/look';
 import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSurface';
@@ -639,6 +641,13 @@ export class Game {
     this.fauna = new Fauna(this.sim, this.scene.world, this.app.batcher ?? undefined, this.critters);
     this.nightFindVisuals = new NightFindVisuals(this.sim, this.scene.world, (x, z) => this.groundY(x, z));
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
+    this.weatherVisuals.onRainHit = (x, z) => {
+      const grid = this.sim.grid;
+      const tile = grid.peek(GROUND, Math.floor(x), Math.floor(z));
+      if (!tile || tile.blocked || tile.occupantId || tile.feature === 'water') return;
+      const y = grid.surfaceY(GROUND, x, z) + pavingOverlayLift(grid, tile);
+      this.vfx.scatter(new pc.Vec3(x, y, z), 'water', 3, 0.47);
+    };
     this.outsideRadio = buildRadio(this.scene.world, (x, z) => this.groundY(x, z));
     // #782: the house's inside (drawn high over the park, shown while Bloombot is in it)
     this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length, () => this.cozy.wallPieces(), (id) => this.cozy.photo(id));
@@ -765,7 +774,7 @@ export class Game {
       const firstFrame = !this.sim.state.bot; // a new game: Bloombot starts at the Landing
       const bot = new BotController(this.sim, this.camera, visuals, this.bindings);
       if (firstFrame) this.camera.turnTo(LANDING.cameraYaw, true);
-      visuals.onFootfall = () => this.footfall(); // Phase 8 A05: footsteps on the foot plants of the walk
+      visuals.onFootfall = (foot) => this.footfall(foot); // Phase 8 A05: footsteps on the foot plants of the walk
       this.bot = bot;
       // #629: the Bloombot page's live look at Bloombot
       this.turntable = new Turntable(this.app, () => this.bot?.visuals);
@@ -842,7 +851,7 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
-      const pickup = (x: number, y: number, z: number, material: MaterialId, n: number) => {
+      const pickup = (x: number, y: number, z: number, material: ItemId, n: number) => {
         const [bx, by, bz] = bot.world();
         this.vfx.pickupTarget.set(bx, by + 0.54, bz);
         this.vfx.collect(new pc.Vec3(x, y, z), material, n);
@@ -851,6 +860,28 @@ export class Game {
         this.hud.pickup(MATERIALS[material].name, n);
         pickup(x + 0.5, this.groundY(x + 0.5, z + 0.5) + 0.17, z + 0.5, material, n);
       };
+      this.sim.bus.on('craft.done', ({ id, made }) => {
+        const bench = this.sim.state.salvage?.bench;
+        if (!bench || (!isComponent(id) && !isMaterial(id))) return;
+        const x = bench.x + 0.5, z = bench.z + 0.5;
+        pickup(x, this.groundY(x, z) + 0.65, z, id, made);
+      });
+      this.sim.bus.on('cache.opened', ({ cacheId, x, z }) => {
+        const cache = VAULTS.find(v => v.id === cacheId) ?? STASHES.find(v => v.id === cacheId);
+        if (!cache) return;
+        const y = this.groundY(x + 0.5, z + 0.5) + 0.28;
+        for (const [item, n] of Object.entries(cache.gives)) {
+          if (n && (isMaterial(item) || isComponent(item))) pickup(x + 0.5, y, z + 0.5, item, Math.min(n, 2));
+        }
+      });
+      this.sim.bus.on('machine.removed', ({ machine }) => {
+        if (machine.type === 'core') return;
+        const cost = machine.buildCost ?? this.sim.build.recipe(machine.type);
+        const [x, y, z] = this.machines.worldOf(machine);
+        for (const [item, n] of Object.entries(cost ?? {}).slice(0, 3)) {
+          if (n && (isMaterial(item) || isComponent(item))) pickup(x, y + 0.28, z, item, Math.min(n, 3));
+        }
+      });
       this.sim.bus.on('pile.salvaged', (e) => {
         collectTile(e.x, e.z, e.material, e.got);
         if (e.clay) collectTile(e.x, e.z, 'clay', e.clay);
@@ -882,7 +913,9 @@ export class Game {
         const m = this.sim.machine(e.machineId);
         if (!m) return;
         const [x, y, z] = this.machines.worldOf(m);
-        pickup(x, y + 0.32, z, e.food ? 'food' : e.biomass ? 'biomass' : 'seeds', e.food + e.biomass + e.seeds);
+        for (const item of ['food', 'biomass', 'seeds'] as const) {
+          if (e[item]) pickup(x, y + 0.32, z, item, e[item]);
+        }
       });
       const focus = new PadFocus(this.hud.root);
       this.padFocus = focus;
@@ -1175,7 +1208,7 @@ export class Game {
   }
 
   /** Phase 8 A05: one of bloombot's footfalls, on the surface under it. */
-  private footfall() {
+  private footfall(foot: pc.Vec3) {
     const bot = this.bot;
     if (!bot || this.cinematic) return;
     const p = bot.pose;
@@ -1186,6 +1219,18 @@ export class Game {
     const bridge = !!t && t.feature !== 'water' && ((wet(1, 0) && wet(-1, 0)) || (wet(0, 1) && wet(0, -1)));
     const surface = surfaceOf(t?.feature, t?.ground, { wading, bridge });
     const [x, y, z] = bot.world();
+    if (!this.vfx.reducedMotion) {
+      const grid = this.sim.grid;
+      const cell = grid.worldToCell(p.roofId, foot.x, foot.z);
+      const under = grid.peek(p.roofId, cell.x, cell.z) ?? t;
+      const wetFoot = under?.feature === 'water' && !bridge;
+      const dry = wetFoot && (this.sim.water.bared(under) >= 0.5 ||
+        (this.sim.areas.map.gen === ISLAND_GEN && canal(cell.x, cell.z) && riverFront(this.sim) < cell.z));
+      const texture = dry ? 'dirt' : surfaceOf(under?.feature, under?.ground, { bridge });
+      const height = y + 0.012 + (wading ? 0.07 : 0) - (wetFoot ? WATER.drop : 0);
+      const snow = !wetFoot && this.seasonNow.snow > 0.35 && !this.sim.house.isInside(p.roofId);
+      this.vfx.step(new pc.Vec3(foot.x, height, foot.z), snow ? 'snow' : texture, p.facing, bot.speed / 2.6);
+    }
     this.sfx.footstep(surface, { x, y, z }, bot.speed / 2.6);
   }
 
@@ -6708,7 +6753,102 @@ export class Game {
     return new pc.Vec3(x, y + up, z);
   }
 
+  private readonly walkerAt = new pc.Vec3();
+  private readonly grassContact = new GrassContact();
+
+  /** Physical responses only. Events have already committed their simulation changes. */
+  private wireWorldMotion() {
+    const s = this.sim, b = this.bus, fx = this.vfx;
+    const nearby = (at: pc.Vec3) => !fx.reducedMotion && fx.density > 0 && at.distance(this.camera.entity.getPosition()) < 24;
+    const hand = () => {
+      if (!this.bot) return undefined;
+      const [x, y, z] = this.bot.world();
+      const angle = this.bot.pose.facing;
+      return new pc.Vec3(x + Math.sin(angle) * 0.2, y + 0.49, z + Math.cos(angle) * 0.2);
+    };
+    const give = (end: pc.Vec3, material: MaterialId, n: number, impact: Parameters<Vfx['scatter']>[1]) => {
+      const start = hand();
+      if (start && nearby(end)) fx.deliver(start, end, material, n, impact);
+    };
+    const ground = (x: number, z: number) => new pc.Vec3(x + 0.5, this.groundY(x + 0.5, z + 0.5), z + 0.5);
+
+    b.on('tile.planted', ({ tile }) => give(this.tileVec(tile), 'seeds', 1, 'soil'));
+    for (const event of ['ground.soilLaid', 'ground.soilGone', 'buried.dug'] as const) {
+      b.on(event, ({ x, z }) => {
+        const p = ground(x, z);
+        if (nearby(p)) fx.scatter(p, 'soil', 10);
+      });
+    }
+    b.on('tree.grew', ({ tile, from, to }) => {
+      const p = this.tileVec(tile);
+      if (!nearby(p) || from >= to) return;
+      // Shake a few leaves free while the new branches unfurl.
+      for (let i = 0; i < Math.round(5 * fx.density); i++) {
+        const a = i * 2.4, r = 0.22 + 0.23 * Math.random();
+        fx.fallingLeaf(p.x + Math.cos(a) * r, p.y + 0.55 + Math.random() * 0.55, p.z + Math.sin(a) * r, p.y, [129, 179, 43]);
+      }
+    });
+    b.on('tile.lush', ({ tile }) => {
+      const p = this.tileVec(tile);
+      if (nearby(p)) fx.scatter(p, 'petal', 6);
+    });
+    b.on('planter.ripe', ({ machineId }) => {
+      const p = this.posOf(machineId);
+      if (p && nearby(p)) fx.scatter(p, 'petal', 6, 0.8);
+    });
+    b.on('bench.mended', ({ x, z }) => give(ground(x, z), 'timber', 2, 'spark'));
+    b.on('machine.removed', ({ machine }) => {
+      const p = new pc.Vec3(...this.machines.worldOf(machine));
+      if (nearby(p)) fx.scatter(p, 'spark', 12);
+    });
+    b.on('fountain.delivered', ({ material, n }) => {
+      const m = s.fountain.near()?.machine;
+      if (!m) return;
+      const p = new pc.Vec3(...this.machines.worldOf(m));
+      p.y += 0.72;
+      give(p, material, n, 'spark');
+    });
+    b.on('house.delivered', ({ material, n }) => {
+      const p = ground(...PARK_SET.shed.door);
+      p.y += 0.38;
+      give(p, material, n, 'spark');
+    });
+    b.on('keeper.gift', ({ keeperId, item }) => {
+      const p = this.keepers?.headWorld(keeperId);
+      if (!p || item === 'garden') return;
+      p.y -= 0.45;
+      give(p, isMaterial(item) ? item : 'food', 1, 'petal');
+    });
+    b.on('route.delivered', ({ id }) => {
+      // Cargo is still present during the delivery event, before the courier returns.
+      const d = s.state.drones.find(drone => drone.route === id);
+      const route = s.automation.routes().find(r => r.id === id);
+      const p = this.posOf(route?.to);
+      if (!d?.cargo || !p || !nearby(p)) return;
+      const start = this.drones.worldPos(d.id);
+      if (!start) return;
+      for (const { item, n } of d.cargo.slice(0, 2)) fx.deliver(start, p, item, n, 'spark');
+    });
+    b.on('drone.roleWork', ({ role, tileIds, machineIds }) => {
+      for (const id of [...tileIds, ...machineIds].slice(0, 4)) {
+        const p = this.posOf(id);
+        if (p && nearby(p)) fx.scatter(p, role === 'spark' ? 'spark' : role === 'gardener' ? 'petal' : 'leaf', 5, 0.78);
+      }
+    });
+    b.on('wildlife.moved', ({ machineId }) => {
+      const p = this.posOf(machineId);
+      if (p && nearby(p)) fx.scatter(p, 'leaf', 7);
+    });
+    b.on('reservoir.overflow', ({ tiles }) => {
+      for (const id of tiles.slice(0, 6)) {
+        const p = this.posOf(id);
+        if (p && nearby(p)) fx.scatter(p, 'water', 6);
+      }
+    });
+  }
+
   private wireEvents() {
+    this.wireWorldMotion();
     const b = this.bus;
     const s = this.sim;
     // #915: a ground style that opens through play (a Keeper's step, a place restored, the house grown, a gift) is
@@ -6871,7 +7011,7 @@ export class Game {
       const p = this.tileVec(tile);
       // Player actions get the full burst; automation (drones, machines, chains) is quieter.
       const manual = source === 'pulse' || source === 'broad';
-      this.vfx.burst(p, manual ? 14 : source === 'drone' ? 9 : source === 'condenser' ? 6 : 9, { up: manual ? 2.6 : source === 'drone' ? 2.2 : 1.8, size: manual ? 0.07 : 0.055 });
+      this.vfx.scatter(p, source === 'condenser' ? 'water' : 'leaf', manual ? 12 : 6, manual ? 1.15 : 0.8);
       // Look 3.14: sparkles, a shockwave and drifting petals (VFX 1: a pulse's ground had its fire: no shockwave)
       this.vfx.restoreBloom(p, manual ? 1 : 0.6, !manual && source !== 'mega');
       const mw = this.megaWave;
@@ -6896,7 +7036,7 @@ export class Game {
     // Look 6.10: a tap on a tile mid-process: a satisfying knock (crack burst, a tiny shake, a crack sound).
     b.on('tile.knocked', ({ tile }) => {
       const p = this.tileVec(tile);
-      this.vfx.burst(p, 7, { up: 1.2, speed: 1.2, size: 0.04, life: 0.5, hex: PALETTE.debris });
+      this.vfx.scatter(p, 'soil', 7, 0.8);
       this.vfx.ring(p, '#c8ffa8', 0.6, 0.25);
       if (!this.settings.reducedMotion) this.camera.shake(0.02);
       this.sfx.at(p, (q) => q.stage('crack'));
@@ -6929,22 +7069,33 @@ export class Game {
     b.on('tile.prepared', ({ tile }) => {
       this.grid.refresh(tile, true);
       this.tileFx.flash(tile, '#6cc24a', 0.35, 0.7, 0.1);
-      this.vfx.burst(this.tileVec(tile), 3, { up: 1, size: 0.04, speed: 0.6 });
+      this.vfx.scatter(this.tileVec(tile), 'soil', 5, 0.7);
     });
     b.on('tile.nurtured', ({ tile, level }) => {
       this.grid.refresh(tile, true);
       const p = this.tileVec(tile, 0.3);
-      this.vfx.burst(p, 12 + level * 4, { up: 2.4, size: 0.07 });
+      this.vfx.scatter(this.tileVec(tile), level > 1 ? 'petal' : 'leaf', 8 + level * 3);
       this.vfx.ring(this.tileVec(tile), PALETTE.pink, 0.9, 0.5);
       this.sfx.at(p, (q) => q.nurture(level));
     });
     b.on('machine.built', ({ machine }) => {
-      this.machines.add(machine, true);
+      const p = new pc.Vec3(...this.machines.worldOf(machine));
+      const cost = machine.buildCost ?? (machine.type === 'core' ? undefined : s.build.recipe(machine.type));
+      let arrival = 0;
+      if (this.bot && cost && !this.vfx.reducedMotion) {
+        const [x, y, z] = this.bot.world();
+        const start = new pc.Vec3(x, y + 0.49, z);
+        const end = p.clone();
+        end.y += 0.09;
+        const [item, n] = Object.entries(cost)[0] ?? [];
+        if (item && n && (isMaterial(item) || isComponent(item))) {
+          arrival = this.vfx.deliver(start, end, item, n, 'spark');
+        }
+      }
+      this.machines.add(machine, true, arrival);
       for (const t of s.grid.footprint(machine.roofId, machine.x, machine.z, machine.size)) if (t) this.grid.refresh(t, false);
-      const w = this.machines.worldOf(machine);
-      const p = new pc.Vec3(w[0], w[1], w[2]);
       this.vfx.ring(p, PALETTE.white, machine.size * 1.1, 0.6);
-      this.vfx.burst(p, 16, { up: 3, size: 0.06 });
+      this.vfx.scatter(p, 'soil', 10);
       this.camera.shake(0.05);
       this.sfx.at(p, (q) => q.build());
       if ((machine.tier ?? 1) >= 3) return; // a superstructure's foundation: its own messages (super.stage)
@@ -7117,7 +7268,7 @@ export class Game {
       const t = this.sim.grid.get(GROUND, x, z);
       if (!t) return;
       const [wx, wy, wz] = this.sim.grid.tileWorld(t);
-      this.vfx.burst(new pc.Vec3(wx, wy + 0.3, wz), 10, { up: 1.6, speed: 0.9, size: 0.05, life: 1.1 });
+      this.vfx.scatter(new pc.Vec3(wx, wy + SLAB_TOP, wz), 'leaf', 9);
     });
     // #620: Bloombot grows: a move from the fountain, a level from the workshop
     b.on('fountain.tier', ({ tier }) => {
@@ -7206,14 +7357,14 @@ export class Game {
       const a = this.posOf(from);
       const b2 = this.posOf(machineId);
       if (a && b2) this.vfx.arc(a, b2, PALETTE.water, 0.6);
-      if (b2) this.vfx.burst(b2, 4, { up: 1, size: 0.04, speed: 0.4 });
+      if (b2) this.vfx.scatter(b2, 'water', 6);
     });
     b.on('reservoir.overflow', ({ machineId }) => {
       const p = this.posOf(machineId);
       this.machines.splash(machineId);
       if (p) {
         for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.15, done: () => this.vfx.ring(p, i % 2 ? '#a8ecff' : PALETTE.water, 1.4 + i * 0.9, 0.7) });
-        this.vfx.burst(new pc.Vec3(p.x, p.y + 0.3, p.z), 24, { up: 3.2, speed: 1.6, size: 0.07 });
+        this.vfx.scatter(p, 'water', 24, 1.5);
       }
       this.sfx.at(p, (q) => q.pulse());
       this.camera.shake(0.04);
@@ -7943,7 +8094,14 @@ export class Game {
     // Fauna live around where the camera looks (the ground rect of a low perspective view reaches far beyond it).
     const ct = this.camera.target;
     const near = rect ? { x0: ct.x - 12, x1: ct.x + 12, z0: ct.z - 12, z1: ct.z + 12 } : undefined;
-    this.butterflies.update(wdt, near);
+    const walker = this.bot && !this.cinematic && !this.vfx.reducedMotion ? this.walkerAt : undefined;
+    if (this.bot) {
+      const [x, y, z] = this.bot.world();
+      this.grassContact.update(wdt, x, y, z, !!walker);
+      this.vfx.pickupTarget.set(x, y + 0.54, z);
+      walker?.set(x, y, z);
+    }
+    this.butterflies.update(wdt, near, walker);
     this.pollinators.enabled = !this.settings.reducedMotion && !ChunkRenderer.still;
     this.pollinators.quality = quality;
     this.pollinators.update(wdt, near);
@@ -7951,7 +8109,7 @@ export class Game {
     // #856: never while the room's inside view shows (a flock passes just over the camera there, huge in front of the room)
     this.birds.update(wdt, this.camera.goalPoint, (this.sim.progression.parkStage() >= 2 || this.birds.resident) && !this.camera.isIndoors);
     this.birdHeart.update(wdt, this.camera.cam);
-    this.fauna.update(wdt, near, { quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
+    this.fauna.update(wdt, near, { walker, quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
     this.nightFindVisuals.update(wdt);
     this.tileFx.update(wdt);
@@ -7984,10 +8142,6 @@ export class Game {
     if (!this.cinematic) this.checkCozyUnlocks();
     this.updateHouse();
     if (rect) this.updateFallingLeaves(wdt, wind, rect);
-    if (this.bot) {
-      const [x, y, z] = this.bot.world();
-      this.vfx.pickupTarget.set(x, y + 0.54, z);
-    }
     this.vfx.update(wdt, wind);
     // E24 (#609): the old gold arrow is retired; the waymark (a soft light on the goal spot) took its place
     this.overlays.update(dt, camP);

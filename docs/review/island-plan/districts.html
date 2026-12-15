@@ -70,6 +70,7 @@
   const startBuild = performance.now();
   for (let cx = Math.floor((x - 11) / 16); cx <= Math.floor((x + 11) / 16); cx++)
     for (let cz = Math.floor((z - 12) / 16); cz <= Math.floor((z + 10) / 16); cz++) {
+      if (params.has("living") && (params.has("walk") ? cx !== 0 || cz !== 0 : cx < 1)) continue;
       views.push({ cx, cz, key: cx + ',' + cz });
       for (const t of sim.grid.chunkAt(GROUND, cx, cz).tiles) {
         if (!t || t.blocked || t.occupantId || phase === 'dead' || (phase === 'partial' && t.x + 0.4 * (t.z - z) > x))
@@ -164,5 +165,6 @@
       return document.querySelector('canvas').toDataURL('image/jpeg',0.94).split(',')[1];
     };
   }
+  if (params.has("living")) (await import("./living.mjs")).living(app, cam, sim, sunlight, params.has("before"));
   window.ready = true;
 </script>

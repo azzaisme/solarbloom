@@ -4,7 +4,7 @@ import type { TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
 import { WATER } from './Water';
-import { catSpots, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, pickTile, supersIn, tilesIn, visitorSlots, wanderStop, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
+import { catSpots, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, pickTile, supersIn, tilesIn, visitorSlots, wanderStop, sidestep, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
 import { mat, PALETTE } from './Materials';
 import { assignBatch, group, shape, vshape } from './Shapes';
 import { playClip, type Critter, type CritterKind, type CritterModels } from './CritterModels';
@@ -43,6 +43,7 @@ interface Actor {
   t: number;
   dur: number;
   rest: number;
+  waryUntil?: number;
   key: string;
   phase: number;
   y: number;
@@ -74,6 +75,7 @@ export interface FaunaOptions {
   fireflies: boolean;
   /** E23.7.2: fog is down: pale mist moths drift over open ground (fog-only fauna) */
   fog?: boolean;
+  walker?: pc.Vec3;
 }
 
 /** Placeholder scales: songbirds read at gameplay zoom; a sleeping cat stays well under a Lucky Cat's height. */
@@ -94,6 +96,7 @@ export class Fauna {
   private time = 0;
   private replanIn = 0;
   private seed: number;
+  private walker?: pc.Vec3;
   /** actors in use, per kind (perf readout) */
   readonly active: Record<Kind, number> = perKind(() => 0);
 
@@ -373,6 +376,7 @@ export class Fauna {
       keep.add(a);
       a.used = true;
       a.key = s.key;
+      a.waryUntil = 0;
       a.home = s.home;
       a.y = s.y;
       a.leg = idHash(s.key) % 1000;
@@ -478,6 +482,7 @@ export class Fauna {
   // ─────────────── per frame ───────────────
 
   update(dt: number, rect: Rect | undefined, opts: FaunaOptions) {
+    this.walker = opts.walker;
     this.time += dt;
     if (!rect) return;
     this.replanIn -= dt;
@@ -493,7 +498,10 @@ export class Fauna {
           a.grow = rm ? 1 : Math.min(1, a.grow + dt / GROW_IN);
           if (k !== 'fireflies') a.root.setLocalScale(a.grow, a.grow, a.grow); // (a firefly's glow scales it below)
         }
-    const okWater = (x: number, z: number) => this.tile(x, z)?.ground === 'restored' && this.tile(x, z)?.feature === 'water';
+    const okWater = (x: number, z: number) => {
+      const tile = this.tile(x, z);
+      return tile?.ground === 'restored' && tile.feature === 'water' && this.sim.water.covered(tile);
+    };
     const okWalk = (x: number, z: number) => {
       const tl = this.tile(x, z);
       return !!tl && tl.ground === 'restored' && !tl.blocked && !tl.occupantId && tl.feature !== 'water';
@@ -612,6 +620,22 @@ export class Fauna {
    * moving. `speed` tiles/s, `radius` tiles around home, `restMax` seconds.
    */
   private walk(a: Actor, dt: number, speed: number, radius: number, ok: (x: number, z: number) => boolean, restMax: number): boolean {
+    const visitor = this.walker;
+    if (visitor && dt > 0 && a.grow >= 1 && this.time >= (a.waryUntil ?? 0) && !a.key.startsWith('r:')) {
+      const p = a.root.getPosition();
+      if (Math.abs(p.y - visitor.y) < 0.55 && Math.hypot(p.x - visitor.x, p.z - visitor.z) < 0.93) {
+        const level = this.tile(Math.floor(p.x), Math.floor(p.z))?.level;
+        const stop = sidestep(p, visitor, a.home, radius, (x, z) => ok(x, z) && this.tile(x, z)?.level === level);
+        a.waryUntil = this.time + 1.8 + hash01(this.seed, a.leg, 11);
+        if (stop) {
+          a.from.set(p.x, a.y, p.z);
+          a.to.set(stop.x, a.y, stop.z);
+          a.dur = Math.max(0.36, a.from.distance(a.to) / (speed * 1.6 + 0.45));
+          a.t = a.rest = 0;
+          a.root.setEulerAngles(0, (Math.atan2(stop.x - p.x, stop.z - p.z) * 180) / Math.PI, 0);
+        }
+      }
+    }
     if (a.rest > 0) {
       a.rest -= dt;
       if (a.rest > 0) return false;

@@ -700,14 +700,15 @@ export class MachineVisuals {
     for (const [id, state] of states) this.setLandmarkState(id, state, true);
   }
 
-  add(m: MachineData, animate: boolean) {
+  add(m: MachineData, animate: boolean, arrival = 0) {
+    const delay = Math.max(0, arrival - 0.22);
     const root = group(this.parent, `machine-${m.id}`, this.worldOf(m));
     const body = group(root, 'body');
     const v: MachineView = { m, root, body, spin: [], bob: [], level: -1, extras: group(body, 'extras') };
     if ((m.tier ?? 1) >= 3) {
       this.superModel(v);
       this.views.set(m.id, v);
-      if (animate) this.playBuild(v);
+      if (animate) this.playBuild(v, delay);
       return;
     }
     switch (m.type) {
@@ -809,8 +810,8 @@ export class MachineVisuals {
     this.views.set(m.id, v);
     this.applyUpgrades(v);
     if (animate) {
-      this.playBuild(v);
-      this.tweens.add(1.4, () => {}, { done: () => this.views.get(m.id) === v && this.batch(v) });
+      this.playBuild(v, delay);
+      this.tweens.add(1.4 + delay, () => {}, { done: () => this.views.get(m.id) === v && this.batch(v) });
     } else if (!this.deferBatch) this.batch(v);
   }
 
@@ -1048,7 +1049,7 @@ export class MachineVisuals {
   }
 
   /** Three beats: foundation pops up, the white shell unfolds, the light switches on. */
-  private playBuild(v: MachineView) {
+  private playBuild(v: MachineView, delay: number) {
     const { root, body, m } = v;
     const s = m.size;
     const pad = shape(root, 'box', mat(PALETTE.shell), { pos: [0, 0.02, 0], scale: [0.01, 0.04, 0.01] });
@@ -1061,8 +1062,8 @@ export class MachineVisuals {
       const xz = Math.min(1, k * 1.6);
       body.setLocalScale(xz, Math.max(0.01, k), xz);
       body.setLocalEulerAngles(0, (1 - k) * -90, 0);
-    }, { delay: 0.22, ease: ease.outBack });
-    tw.add(0.35, (k) => body.setLocalPosition(0, Math.sin(k * Math.PI) * 0.25, 0), { delay: 0.25 });
+    }, { delay: delay + 0.22, ease: ease.outBack });
+    tw.add(0.35, (k) => body.setLocalPosition(0, Math.sin(k * Math.PI) * 0.25, 0), { delay: delay + 0.25 });
     // 3. Light activates
     const lamp = v.light;
     const orig = lamp ? lamp.getLocalScale().clone() : undefined;
@@ -1074,7 +1075,7 @@ export class MachineVisuals {
         lamp.setLocalScale(orig.x * f, orig.y * f, orig.z * f);
       }
     }, {
-      delay: 0.75,
+      delay: delay + 0.75,
       done: () => {
         if (lamp && orig) lamp.setLocalScale(orig);
         tw.add(0.3, (k) => pad.setLocalScale(s * 0.94 * (1 - k), 0.04, s * 0.94 * (1 - k)), { done: () => pad.destroy() });

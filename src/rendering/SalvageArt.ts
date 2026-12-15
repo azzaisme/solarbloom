@@ -291,6 +291,29 @@ export function loosePart(kind: string, colour: string): TreeGeo {
     case 'gears':
       gear(b, [0, -0.026, 0], 0.15, '#ffbb45');
       break;
+    case 'wire':
+      for (let i = -2; i <= 2; i++) {
+        const y = i * 0.021;
+        sleeve(b, [0, y, 0], [0, y + 0.02, 0], 0.108, 0.074, i % 2 ? copper : '#ee9446', 24);
+      }
+      for (const x of [-0.09, 0.09]) bevelBox(b, [x, 0.01, 0], [0.024, 0.061, 0.016], 0.005, hex(dark));
+      break;
+    case 'batteryCell':
+      sleeve(b, [0, -0.119, 0], [0, 0.119, 0], 0.074, 0.03, colour);
+      for (const y of [-0.127, 0.113]) sleeve(b, [0, y, 0], [0, y + 0.015, 0], 0.079, 0.023, brass);
+      rod(b, [0, -0.127, 0], [0, 0.14, 0], 0.024, iron);
+      break;
+    case 'motor':
+      sleeve(b, [-0.098, 0, 0], [0.098, 0, 0], 0.095, 0.033, iron);
+      rod(b, [-0.116, 0, 0], [0.145, 0, 0], 0.033, edge);
+      for (const x of [-0.088, 0.061]) sleeve(b, [x, 0, 0], [x + 0.027, 0, 0], 0.102, 0.094, copper);
+      break;
+    case 'sunCell':
+      bevelBox(b, [0, 0, 0], [0.141, 0.025, 0.098], 0.01, hex(brass));
+      for (const x of [-0.086, 0, 0.086])
+        for (const z of [-0.043, 0.043]) bevelBox(b, [x, 0.025, z], [0.04, 0.005, 0.04], 0.003, hex('#3655a2'));
+      break;
+    case 'pipe':
     case 'copper':
       sleeve(b, [-0.132, 0, 0], [0.132, 0, 0], 0.059, 0.043, '#ee723a');
       for (const s of [-1, 1]) sleeve(b, [s * 0.106 - 0.018, 0, 0], [s * 0.106 + 0.018, 0, 0], 0.074, 0.058, '#ffce69');
@@ -299,10 +322,12 @@ export function loosePart(kind: string, colour: string): TreeGeo {
       sleeve(b, [0, -0.055, 0], [0, 0.055, 0], 0.132, 0.052, '#b8d6ea', 6);
       sleeve(b, [0, 0.054, 0], [0, 0.066, 0], 0.084, 0.052, brass);
       break;
+    case 'planks':
     case 'timber':
       for (const z of [-0.049, 0.049]) bar(b, [-0.15, 0, z], [0.15, 0, z], 0.095, 0.092, colour);
       for (const x of [-0.085, 0.085]) bevelBox(b, [x, 0, 0], [0.014, 0.054, 0.105], 0.006, hex(iron));
       break;
+    case 'glassPane':
     case 'glass':
     case 'sunstone':
       bevelBox(b, [0, 0, 0], [0.114, 0.065, 0.083], 0.042, hex(colour));

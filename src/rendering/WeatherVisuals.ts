@@ -30,6 +30,8 @@ export class WeatherVisuals {
   private pos: Float32Array;
   private drops: { x: number; y: number; z: number; s: number }[] = [];
   private rainA = 0;
+  /** Sample the actual streaks crossing the ground, not a separate particle clock. */
+  onRainHit?: (x: number, z: number) => void;
   private overcastNow = 0;
   private viewNow = 1;
   private windNow = 0;
@@ -183,6 +185,9 @@ export class WeatherVisuals {
       d.y -= fall * d.s;
       d.x += fall * d.s * slant;
       if (d.y < 0) {
+        if (i % 64 === 0 && dt > 0 && !this.lowTier && !this.lowVfx) {
+          this.onRainHit?.(around.x + d.x + d.y * slant, around.z + d.z);
+        }
         d.y += TOP;
         d.x = ((d.x + BOX / 2) % BOX) - BOX / 2;
       }

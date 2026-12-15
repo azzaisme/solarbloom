@@ -174,7 +174,7 @@ export class BloombotVisuals {
   /** #671: the movement drawn with more life (BotMoves), what the controller tells it each frame, the run clip's layer */
   readonly moves = new BotMoves();
   /** Phase 8 A05: called on each foot plant of the walk (Game plays a footstep for the ground under it) */
-  onFootfall?: () => void;
+  onFootfall?: (foot: pc.Vec3) => void;
   private swingSign = 0;
   private moveIn: MoveIn = { pace: 0, accel: 0, walk: 2.6, run: 4.6, climb: 0, wading: false, still: 0, reduced: false };
   private runLayer?: pc.AnimComponentLayer;
@@ -683,7 +683,7 @@ export class BloombotVisuals {
         // Phase 8 A05: a foot plants when the feet stop swinging apart (the swing changes sign), walking only
         const sign = d > 0.25 ? 1 : d < -0.25 ? -1 : 0;
         if (sign && sign !== this.swingSign) {
-          if (this.swingSign && this.loop === 'walk' && !this.act && this.moveIn.pace > 0.3) this.onFootfall?.();
+          if (this.swingSign && this.loop === 'walk' && !this.act && this.moveIn.pace > 0.3) this.onFootfall?.((sign < 0 ? lf : rf).getPosition());
           this.swingSign = sign;
         }
       }
