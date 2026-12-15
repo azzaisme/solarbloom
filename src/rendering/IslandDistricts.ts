@@ -77,4 +77,28 @@ export function districtDetail(b: MeshBuilder, fb: GeoSink, t: TileData, y: numb
       fb.add(flowerGeo(i?'lavender':'daisy',v,true,v+i,1),x+0.2+i*0.29,y+0.19,z+0.25,i,1.2);
     else fb.add(grassGeo(0,v,1),u,y+0.18,z+0.2,v,0.94);
   }
+  if(area==='clockPlaza' && t.feature==='paving'){
+    // Project the dial onto individual paving cells. A single pulse only
+    // fills the strip inside its own cell, even across the chunk seam.
+    const r=Math.hypot(u-65,w-5);
+    if(r<3.8 || r>5.5) return;
+    for(let i=0;i<12;i++){
+      const a=Math.PI*2*i/12;
+      const px=65+4.68*Math.cos(a),pz=5+4.68*Math.sin(a);
+      if(Math.floor(px)===x && Math.floor(pz)===z){
+        b.add('cylinder',alive?'#d59535':'#746351',[px,y+0.069,pz],[0.32,0.031,0.32]);
+        b.add('cylinder',alive?'#ffdc69':'#483f35',[px,y+0.09,pz],[0.217,0.03,0.217],alive?0.58:0);
+      }
+    }
+    for(let i=0;i<6;i++) for(let j=0;j<6;j++){
+      const px=x+(i+0.5)/6,pz=z+(j+0.5)/6;
+      const d=Math.abs(Math.hypot(px-65,pz-5)-4.68);
+      if(d>0.28) continue;
+      if(d>0.16) b.add('box',alive?'#d3a558':'#75654d',[px,y+0.041,pz],[0.17,0.032,0.17]);
+      else if(alive){
+        b.add('sphere','#7caa3b',[px,y+0.055,pz],[0.24,0.09,0.24]);
+        if((i+j+v)%5===0) fb.add(flowerGeo('daisy',v,true,v,1),px,y+0.092,pz,v,0.78);
+      }
+    }
+  }
 }

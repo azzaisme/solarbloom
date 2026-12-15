@@ -81,6 +81,7 @@ interface MachineView {
   blooms?: pc.Entity;
   /** Look 3.19: the hand-built model standing in for the procedural body (when loaded) */
   model?: pc.Entity;
+  dial?: { hand: pc.GraphNode; minute: boolean; nx: number; nz: number }[];
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
   treeLift?: number;
@@ -1352,8 +1353,18 @@ export class MachineVisuals {
     if (v.m.type === 'motherTree') return this.motherCollar(v);
     const pick = v.m.type === 'core' ? LANDMARK_MODELS[this.landmarkKind(v.m)] : MACHINE_MODELS[v.m.type];
     if (!pick) return;
-    const e = MODELS.instantiateMerged(oldCityModel(pick[0]) ?? pick[0]); // E21: a new model, or its stand-in
+    const name = oldCityModel(pick[0]) ?? pick[0];
+    const e = name === 'clock-tower' ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
     if (!e) return;
+    if (name === 'clock-tower') {
+      v.dial = [];
+      for (const [side, nx, nz] of [['front',0,1],['right',1,0],['back',0,-1],['left',-1,0]] as const) {
+        for (const kind of ['hour', 'minute']) {
+          const hand = e.findByName(kind + '_' + side);
+          if (hand) v.dial.push({ hand, minute: kind === 'minute', nx, nz });
+        }
+      }
+    }
     if (v.fountain) {
       // The park fountain: the hand-built model is its dry look; the flowing three-tier fountain replaces it on waking.
       // The withered sprout stays, on top of the model: it pulses gold when the fountain is ready.
@@ -2549,6 +2560,16 @@ export class MachineVisuals {
           }
           const awake = v.root.tags.has('awake');
           const ready = v.root.tags.has('ready');
+          if (awake && v.dial) {
+            // The GLB's hands are modelled at 10:10. Rotate relative to
+            // those resting angles about each face's outward normal.
+            const minutes = this.sim.clock.minute();
+            const hours = this.sim.clock.hour() % 12 + minutes / 60;
+            for (const {hand, minute, nx, nz} of v.dial) {
+              const turn = minute ? 60 - minutes * 6 : -55 - hours * 30;
+              hand.setLocalEulerAngles(turn * nx, 0, turn * nz);
+            }
+          }
           // the leaf emblem sways and floats once it stirs (it faces the viewer, so it never spins round)
           if (!rm) v.spin[0].setLocalEulerAngles(0, awake ? Math.sin(t * 0.7) * 22 : ready ? Math.sin(t * 1.5) * 6 : 0, 0);
           v.spin[0].setLocalPosition(0, 0.8 + (!rm && (awake || ready) ? Math.sin(t * 2) * 0.05 : 0), 0);
