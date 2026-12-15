@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createInitialState, GROUND } from '../src/core/GameState';
+import { ISLAND_GEN } from '../src/core/OldCityLayout';
+import { createInitialState, GROUND, OLD_CITY_GEN } from '../src/core/GameState';
 import { landingArea, mainlandClosedAt } from '../src/core/Mainland';
 import type { ItemId, MaterialId } from '../src/core/types';
 import { COMPONENT_RECIPES, DECOR_RECIPES, MACHINE_RECIPES, type ItemCost } from '../src/data/crafting';
@@ -37,14 +38,20 @@ afterEach(() => {
   MAINLAND.open = false;
 });
 
-describe('island release: the gate at the causeway', () => {
+describe.each([OLD_CITY_GEN, ISLAND_GEN])('island release: the gate at the causeway on generation %i', (generation) => {
+  function fresh() {
+    const state = createInitialState(7);
+    state.layers[0].gen = generation;
+    return new Sim(state);
+  }
+
   it('ships closed', () => {
     expect(MAINLAND.open).toBe(false);
     expect(`${MAINLAND_CLOSED.title} ${MAINLAND_CLOSED.detail}`).toBe('The mainland is still waking up. More coming soon.');
   });
 
   it('bloombot can never stand on the causeway or the mainland, even with the fog cleared, and walks the island up to it', () => {
-    const sim = new Sim(createInitialState(7));
+    const sim = fresh();
     const areaOf = (x: number, z: number) => sim.areas.map.areaOfCell(x, z);
     for (const [x, z] of [[C.x0, C.z0], [C.x0 + 1, C.z1], [C.x1, C.z0], [160, 0], [200, -40]]) {
       sim.state.areas[areaOf(x, z)] = { fog: 'cleared', revealedAt: 0 };
@@ -62,11 +69,11 @@ describe('island release: the gate at the causeway', () => {
   });
 
   it('the Great Bloom raises the causeway but reveals nothing past it while the mainland is closed', () => {
-    const sim = new Sim(createInitialState(7));
+    const sim = fresh();
     sim.bus.emit('fountain.tier', { tier: MAINLAND.opensAtTier });
     expect(sim.state.areas[landingArea()]?.fog ?? 'hidden').toBe('hidden');
     MAINLAND.open = true;
-    const open = new Sim(createInitialState(7));
+    const open = fresh();
     open.bus.emit('fountain.tier', { tier: MAINLAND.opensAtTier });
     expect(open.state.areas[landingArea()]?.fog).not.toBe('hidden');
   });
