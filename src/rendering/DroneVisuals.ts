@@ -1,3 +1,5 @@
+import { GROUND } from '../core/GameState';
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import * as pc from 'playcanvas';
 import type { DroneData, DroneRole, MachineData } from '../core/types';
 import { itemDef } from '../data/items';
@@ -758,6 +760,17 @@ export class DroneVisuals {
       v.z += dz * k;
       const baseY = c && caughtUp ? c.y + 1.15 : w[1] + (docked ? 1.05 : d.mode === 'working' ? 0.55 : idle ? 1.05 : 0.9);
       v.y += (baseY - v.y) * (warp ? 1 : 1 - Math.exp(-dt * 5));
+      // Ease toward the destination, but never interpolate through a higher
+      // terrace. Sample the drone's radius and lead its motion over the lip.
+      if (this.sim.areas.map.gen === ISLAND_GEN && this.sim.drones.roofOf(d) === GROUND) {
+        const g = this.sim.grid;
+        const origin = g.layer(GROUND)!.origin;
+        const x = v.x - origin[0], z = v.z - origin[2];
+        const lead = Math.min(1, .65 / Math.max(.01, Math.hypot(dx, dz)));
+        for (const [u, w] of [[0, 0], [.19, 0], [-.19, 0], [0, .19], [0, -.19], [dx * lead, dz * lead]]) {
+          v.y = Math.max(v.y, g.surfaceY(GROUND, x + u, z + w) + .38);
+        }
+      }
       // Hover bob: softer and slower asleep, livelier in a Frenzy; a short hop on a finished restore.
       const bobAmp = BOB.amp * (docked ? 0 : napping ? 0.45 : 1) * motion;
       const bobRate = ((2 * Math.PI) / BOB.period) * (napping ? 0.7 : 1);

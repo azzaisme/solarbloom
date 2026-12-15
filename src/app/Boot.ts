@@ -100,6 +100,18 @@ export async function boot(canvas: HTMLCanvasElement) {
   const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false) => {
     if (starting) return;
     starting = true;
+    // Check before opening or replacing a slot. Leave the title GPU-free until Play.
+    const probe = document.createElement('canvas').getContext('webgl2');
+    if (!probe) {
+      document.getElementById('boot')?.classList.add('gone');
+      showCrashCard('start', { message: 'WebGL 2 unavailable', source: 'graphics', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+        title: 'Solarbloom needs WebGL 2',
+        body: 'Turn on graphics acceleration in your browser and restart it, or try another browser. Your garden is untouched.',
+        buttons: [{ label: 'Try again', run: () => location.reload(), primary: true }],
+      });
+      return;
+    }
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
     // Stability: one tab per garden (two would each overwrite the other's saves)
     if (!(await holdSlot(slot))) {
       starting = false;
@@ -126,6 +138,16 @@ export async function boot(canvas: HTMLCanvasElement) {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
     const lr = await saver.loadResultAsync();
+    if (lr.layoutBlocked) {
+      document.getElementById('boot')?.classList.add('gone');
+      loading.el.hidden = true;
+      showCrashCard('start', { message: '', source: 'save layout', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+        title: 'This garden needs a compatible map',
+        body: 'Your save is unchanged. Open it with the version that saved it, or choose another garden.',
+        buttons: [{ label: 'Return to title', run: () => (location.href = `${location.pathname}?title=1`), primary: true }],
+      });
+      return;
+    }
     await saver.loadSketches(); // Tide's pages, from IndexedDB (moving any from localStorage first)
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
     await frame(); // the loading screen is on screen before the world is built

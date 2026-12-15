@@ -237,6 +237,97 @@ export type RailKind = 'pipe' | 'balustrade' | 'parapet';
 const RUST: C = hex(PALETTE.railRust);
 const COPPER: C = hex(PALETTE.railCopper);
 
+/** The park's openwork sun rail. All relief fits inside the original stone
+ * plinth and handrail, including at the ends of runs beside gates. */
+function sunRail(B: Buf, alive: boolean, variant: number, broken: boolean, lod: Lod) {
+  const stone = alive ? CREAM : STONE_DEAD;
+  const light = alive ? CREAM_TOP : scaleC(stone, 1.05);
+  const enamel = hex(alive ? PALETTE.railJade : PALETTE.railPatina);
+  const gold = hex(alive ? PALETTE.railGold : PALETTE.goldDull);
+  const glint = alive ? hex(PALETTE.lampGlow) : COPPER;
+  const bronze = alive ? COPPER : RUST;
+  const detail = lod > 0;
+  const end = broken ? 0.6 : 1;
+
+  // A stepped limestone sill and a rounded enamel grip with a brass reveal.
+  bevelBox(B, [0.5, 0.021, 0], [0.5, 0.021, 0.06], 0.01, stone, { top: light, noBottom: true });
+  plainBox(B, [0.5, 0.048, 0], [0.5, 0.006, 0.05], bronze, gold);
+  plainBox(B, [end / 2, 0.291, 0], [end / 2, 0.007, 0.044], gold, bronze);
+  // A continuous grip. Round only the long edges, so successive
+  // sections join without seams, and close the ends exposed by a gate.
+  if (detail) {
+    const profile = [[-0.044, 0.297], [0.044, 0.297], [0.054, 0.307], [0.054, 0.325],
+      [0.044, 0.335], [-0.044, 0.335], [-0.054, 0.325], [-0.054, 0.307]];
+    const base = B.n;
+    for (const [z, y] of profile) {
+      const n = norm([0, (y - 0.316) / 0.019, z / 0.054]);
+      const tint = scaleC(enamel, 1.05 + n[1] * 0.65);
+      B.v([0, y, z], n, tint, 0);
+      B.v([end, y, z], n, tint, 0);
+    }
+    for (let i = 0; i < profile.length; i++) {
+      const j = base + 2 * i, k = base + 2 * ((i + 1) % profile.length);
+      B.tri(j, j + 1, k);
+      B.tri(k, j + 1, k + 1);
+      if (i > 0 && i < profile.length - 1) {
+        B.tri(base, j, k);
+        B.tri(base + 1, k + 1, j + 1);
+      }
+    }
+  } else plainBox(B, [end / 2, 0.316, 0], [end / 2, 0.019, 0.054], enamel);
+
+  // Turned piers with brass collars. Keep the fractured end standing on its own.
+  for (const x of [0.079, 0.921]) {
+    const heights = detail ? [0.054, 0.075, 0.086, 0.115, 0.237, 0.263, 0.284] : [0.054, 0.16, 0.284];
+    const radii = detail ? [0.048, 0.048, 0.038, 0.027, 0.024, 0.042, 0.042] : [0.044, 0.024, 0.042];
+    tube(B, heights.map(y => [x, y, 0]), radii, detail ? 6 : 4,
+      detail ? [stone, light, gold, stone, light, gold, bronze] : [stone, light, gold],
+      heights.map(() => 0), broken && x > end);
+  }
+
+  // Two mirrored leaves spring from the base of the sun. Curved outer ribs
+  // meet the tips of the inner ones, leaving a window through each leaf.
+  for (const sign of [-1, 1]) {
+    const rib = (profile: [number, number, number][], colour: C) => {
+      const path: V[] = profile.map(([x, y]) => [0.5 + sign * x, y, 0]);
+      tube(B, path, profile.map(p => p[2]), 4, path.map(() => colour), path.map(() => 0), false);
+    };
+    const tip: [number, number, number] = [0.35, broken && sign > 0 ? 0.19 : 0.286, 0.012];
+    rib([[0.015, 0.05, 0.016], [0.18, 0.08, 0.016], [0.28, 0.15, 0.012], tip], enamel);
+    if (!detail) continue;
+    rib([[0.045, 0.06, 0.012], [0.105, 0.164, 0.012], [0.18, 0.217, 0.01], [0.26, 0.247, 0.009], tip], gold);
+    rib([[0.075, 0.064, 0.009], [0.2, 0.15, 0.008], [0.26, 0.247, 0.004]], bronze);
+    rib([[0.417, 0.12, 0.012], [0.35, 0.122, 0.01], [0.28, 0.15, 0.01]], enamel);
+  }
+
+  // Two-sided sun brooch. The coloured glass goes dull on unrestored spans.
+  const y = 0.118;
+  const core = alive ? hex(variant ? PALETTE.railAmber : PALETTE.railGold) : enamel;
+  if (broken) return;
+  if (!detail) {
+    plate(B, [0.5, y, 0], 0.067, [0, 0, 1], gold, 0, 8);
+    return;
+  }
+  tube(B, [[0.5, y, -0.021], [0.5, y, -0.012], [0.5, y, 0.012], [0.5, y, 0.021]],
+    [0.042, 0.064, 0.064, 0.042], 12, [enamel, gold, gold, enamel], [0, 0, 0, 0], false);
+  for (const s of [-1, 1]) {
+    const centre = B.v([0.5, y, s * 0.035], [0, 0, s], glint, 0);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      const x = Math.cos(a), dy = Math.sin(a);
+      B.v([0.5 + 0.042 * x, y + 0.042 * dy, s * 0.021], norm([x, dy, s]), core, 0);
+      const j = centre + i + 1, k = centre + (i + 1) % 12 + 1;
+      B.tri(centre, s > 0 ? j : k, s > 0 ? k : j);
+    }
+  }
+  for (let i = -2; i <= 2; i++) {
+    const a = i * 0.37;
+    const dir: V = [Math.sin(a), Math.cos(a), 0];
+    card(B, [0.5 + dir[0] * 0.061, y + dir[1] * 0.061, 0], dir, [0, 0, 1],
+      i === 0 ? 0.108 : Math.abs(i) === 1 ? 0.065 : 0.04, 0.024, gold, glint, 0, 0, 0.45, 0.35);
+  }
+}
+
 /** One tile of edge treatment along +x (0…1) at z = 0, standing on y = 0. `broken` drops a section (dead edges). */
 export function buildRail(kind: RailKind, alive: boolean, variant: number, broken: boolean, lod: Lod): TreeGeo {
   const B = new Buf();
@@ -254,18 +345,7 @@ export function buildRail(kind: RailKind, alive: boolean, variant: number, broke
     if (broken) tube(B, [[end, H - 0.02, 0], [end + 0.12, H - 0.16, 0.06]], [0.012, 0.011], sides, [col, scaleC(col, 0.8)], [0, 0], false);
     else tube(B, [[0, H * 0.5, 0], [1, H * 0.5, 0]], [0.009, 0.009], sides, [scaleC(col, 0.9), scaleC(col, 0.9)], [0, 0], false);
   } else if (kind === 'balustrade') {
-    const col = alive ? CREAM : STONE_DEAD;
-    const top = alive ? CREAM_TOP : scaleC(STONE_DEAD, 1.05);
-    bevelBox(B, [0.5, 0.025, 0], [0.5, 0.025, 0.06], 0.01, col, { top, noBottom: true });
-    const n = lod > 0 ? 5 : 3;
-    for (let i = 0; i < n; i++) {
-      if (broken && i === 2) continue;
-      const x = (i + 0.5) / n;
-      // a turned baluster: bulb low, slim neck
-      tube(B, [[x, 0.05, 0], [x, 0.12, 0], [x, 0.2, 0], [x, 0.29, 0]], [0.026, 0.034, 0.016, 0.022], lod > 0 ? 8 : 4, [col, col, col, top], [0, 0, 0, 0], false);
-    }
-    if (!broken) bevelBox(B, [0.5, 0.31, 0], [0.5, 0.025, 0.055], lod > 0 ? 0.016 : 0.006, col, { top });
-    else bevelBox(B, [0.3, 0.31, 0], [0.3, 0.025, 0.055], 0.016, col, { top, chip: 1, chipD: 0.04 });
+    sunRail(B, alive, variant, broken, lod);
   } else {
     const col = hex(PALETTE.parapetWall[alive ? 0 : 1]);
     const top = alive ? CREAM_TOP : hex(PALETTE.parapetWall[2]);

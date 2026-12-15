@@ -40,10 +40,10 @@ function rig() {
   const scene = { sun: light(), fill: light(), setEnvNight: () => {} };
   const app = { scene: { exposure: 0, skyboxIntensity: 0 } };
   const dn = new DayNight(app as never, scene as never, { night: 0, dusk: 0, overcast: 0 } as never);
-  const of = (n: pc.GraphNode) => (n as unknown as { light: { color: pc.Color; intensity: number } }).light;
-  return (f: number) => {
-    dn.apply({ f });
-    return { sun: of(scene.sun).intensity, fill: of(scene.fill).intensity, env: app.scene.skyboxIntensity, rim: dn.rim * LOOK.rim.intensity };
+  const of = (n: pc.GraphNode) => (n as unknown as { light: { color: pc.Color; intensity: number; shadowIntensity: number } }).light;
+  return (f: number, overcast = 0) => {
+    dn.apply({ f, overcast });
+    return { shadow: of(scene.sun).shadowIntensity, sun: of(scene.sun).intensity, fill: of(scene.fill).intensity, env: app.scene.skyboxIntensity, rim: dn.rim * LOOK.rim.intensity };
   };
 }
 
@@ -99,6 +99,16 @@ describe('E27.1 sunlit, not washed out', () => {
     const R = LOOK.rim;
     expect(R.intensity * lum(lin(R.color)) * (0.5 * 0.55 + 0.16)).toBeLessThan(0.45);
     expect(R.power).toBeGreaterThanOrEqual(2);
+  });
+
+  it('softens shadow contrast under cloud and restores moonlit shadows at night', () => {
+    const at = rig();
+    const noon = DAY.dayShare / 2;
+    const clear = at(noon).shadow;
+    expect(clear).toBeGreaterThan(0.8);
+    expect(clear).toBeLessThan(1);
+    expect(at(noon, 1).shadow).toBeLessThan(clear);
+    expect(at(MIDNIGHT).shadow).toBe(1);
   });
 
   it('night keeps its own light when the day is retuned', () => {

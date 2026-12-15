@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8" /><link rel="icon" href="data:," /><title>Solarbloom · Streaming comparison</title>
+<style>
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+<canvas width="720" height="432"></canvas>
+<script type="module">
+  import * as pc from 'playcanvas';
+  import { initLowPoly } from '/src/rendering/Shapes.ts';
+  import { WaterLife } from '/src/rendering/WaterLife.ts';
+  import { setWaterFrame } from '/src/rendering/WaterSurface.ts';
+  import { ChunkRenderer } from '/src/rendering/ChunkRenderer.ts';
+  import { createInitialState, GROUND } from '/src/core/GameState.ts';
+  import { Sim } from '/src/gameplay/Sim.ts';
+  import { openIsland } from '/tests/helpers.ts';
+  import { ISLAND_GEN } from '/src/core/OldCityLayout.ts';
+  const app = new pc.Application(document.querySelector('canvas'), {
+    graphicsDeviceOptions: { preserveDrawingBuffer: true },
+  });
+  initLowPoly(app.graphicsDevice);
+  app.scene.ambientLight = new pc.Color(0.54, 0.57, 0.67);
+  const sunlight = new pc.Entity();
+  sunlight.addComponent('light', {
+    type: 'directional',
+    castShadows: true,
+    shadowResolution: 1024,
+    shadowDistance: 55,
+    normalOffsetBias: 0.025,
+    shadowBias: 0.15,
+    intensity: 1.5,
+    color: new pc.Color(1, 0.88, 0.7),
+  });
+  app.root.addChild(sunlight);
+  sunlight.setEulerAngles(-46, 148, 0);
+  const cam = new pc.Entity();
+  cam.addComponent('camera', { clearColor: new pc.Color(0.68, 0.81, 0.9), fov: 38, farClip: 90, nearClip: 0.1 });
+  app.root.addChild(cam);
+  const state = createInitialState(7);
+  state.layers[0].gen = new URLSearchParams(location.search).has('legacy') ? 5 : ISLAND_GEN;
+  const gate = new URLSearchParams(location.search).has('gate');
+  if (gate) app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  const sim = new Sim(state);
+  if (gate) {
+    const { HedgeLine } = await import('/src/rendering/HedgeLine.ts');
+    sim.areas.clear('park', true);
+    window.sealText = id => sim.areas.sealText(id).replace(/<[^>]*>/g, '');
+    const hedge = new HedgeLine(sim, app.root, app.graphicsDevice);
+    hedge.sync();
+    hedge.update(.1);
+  } else openIsland(sim);
+  const chunks = new ChunkRenderer(sim, app.root, app.graphicsDevice);
+  const params = new URLSearchParams(location.search);
+  const tier = params.get('tier');
+  chunks.setDetail(tier);
+  const water = new WaterLife(app.graphicsDevice, app.root);
+  water.particles = tier !== 'low';
+  sim.state.time=45;
+  sim.water.tick(45);
+  sim.weather.forceForTest('sunny',1e9);
+  window.visit = (x,z) => {
+    const slices = [];
+    const focus = {x,z};
+    const view = {x0:x,x1:x,z0:z,z1:z};
+    do {
+      const start = performance.now();
+      chunks.update(1/60,view,focus,3.2);
+      slices.push(performance.now()-start);
+    } while (chunks.pending && slices.length < 3000);
+    const h = sim.grid.surfaceY(GROUND,x+.5,z+.5);
+    cam.setPosition(x+1.5,h+3.2,z+8.2);
+    cam.lookAt(x,h+.6,z);
+    app.root.syncHierarchy();
+    const frames = [];
+    for(let i=0;i<4;i++){
+      const time = 45 + i / 60;
+      water.update({ time, trTime: time, focus, night: 0 });
+      setWaterFrame({ time, cam: cam.getPosition(), focus, night: 0, skyLow: [.94,.91,.86], skyHigh: [.45,.71,.94], light: { toLight: sunlight.up, color: sunlight.light.color, share: .85 } });
+      const draws = app.graphicsDevice._drawCallsPerFrame;
+      const start = performance.now();
+      app.render();
+      const gl = app.graphicsDevice.gl;
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      frames.push([app.graphicsDevice._drawCallsPerFrame-draws,performance.now()-start]);
+    }
+    return {tier,gen:sim.areas.map.gen,frames,slices,pending:chunks.pending,heap:performance.memory.usedJSHeapSize};
+  };
+</script>

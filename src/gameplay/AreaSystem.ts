@@ -100,7 +100,8 @@ export class AreaSystem {
     const out: TileData[] = [];
     for (const [cx, cz] of this.info(id).chunks) {
       const c = this.sim.grid.chunkAt(GROUND, cx, cz);
-      if (c) for (const t of c.tiles) if (t) out.push(t);
+      const mixed = this.map.areasInChunk(cx, cz).length > 1;
+      if (c) for (const t of c.tiles) if (t && (!mixed || this.map.contains(id, t.x, t.z))) out.push(t);
     }
     return out;
   }

@@ -96,7 +96,7 @@ export class Walker {
     for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++)
       for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) {
         if (!this.walkable(roofId, cx, cz)) return false;
-        if (terraced && !connected(ox, oz, cx, cz)) return false;
+        if (terraced && !connected(ox, oz, cx, cz, this.sim.areas.map.gen)) return false;
         if (house && !this.sim.house.connected(ox, oz, cx, cz)) return false;
         // #920: edging two courses high is a wall Bloombot can't reach across (one course it steps over)
         if (edged && !this.sim.edging.connected(ox, oz, cx, cz)) return false;
@@ -121,7 +121,7 @@ export class Walker {
   stepOk(roofId: string, ax: number, az: number, bx: number, bz: number): boolean {
     if (this.walled(roofId) && !this.sim.house.connected(ax, az, bx, bz)) return false;
     if (this.edged(roofId) && !this.sim.edging.connected(ax, az, bx, bz)) return false;
-    return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz);
+    return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz, this.sim.areas.map.gen);
   }
 
   /**
@@ -132,7 +132,7 @@ export class Walker {
     const nx = x + dx;
     const nz = z + dz;
     const open = (ax: number, az: number, bx: number, bz: number) =>
-      (!terraced || canStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
+      (!terraced || canStep(ax, az, bx, bz, this.sim.areas.map.gen)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
     if (!terraced && !house && !edged) return true;
     return dx && dz ? open(x, z, x + dx, z) && open(x + dx, z, nx, nz) && open(x, z, x, z + dz) && open(x, z + dz, nx, nz) : open(x, z, nx, nz);
   }

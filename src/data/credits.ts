@@ -20,6 +20,6 @@ export const CREDITS: readonly Credit[] = [
     author: 'radicalindigo',
     source: 'https://skfb.ly/6S6uZ',
     licence: 'CC BY 4.0',
-    licenceUrl: 'http://creativecommons.org/licenses/by/4.0/',
+    licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
   },
 ];

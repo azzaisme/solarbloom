@@ -72,7 +72,7 @@ export class Trail {
     const surface = (x: number, z: number) => {
       const tile = this.sim.grid.peek(route.roofId, Math.floor(x), Math.floor(z));
       return layer.origin[1] + layer.height + SLAB_TOP + pavingOverlayLift(this.sim.grid, tile) +
-        (terraced ? levelY(heightAt(x, z)) : 0);
+        (terraced ? levelY(heightAt(x, z, layer.gen)) : 0);
     };
     this.route = route;
     this.leaves = dots.map((dot, index) => ({

@@ -1,3 +1,4 @@
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import { GROUND } from '../core/GameState';
 import { mainlandClosedAt } from '../core/Mainland';
 import { MAINLAND_CLOSED } from '../data/mainland';
@@ -40,13 +41,18 @@ export function trailRoute(sim: Sim, walker: Walker, from: BotPose, goal: GoalSp
   // beside the goal counts as there. A solid goal (a pile, a lamp, a hall) is reached at its nearest open cell that
   // bloombot can stand on, so the trail ends right beside it, where Interact picks it; open ground within `reach`.
   const beside = besideGoal(sim, walker, from.roofId, goal);
-  const reach = walker.walkable(from.roofId, goal.cell.x, goal.cell.z) || beside === 0 ? T.reach : beside + 0.01;
+  const walkable = walker.walkable(from.roofId, goal.cell.x, goal.cell.z);
+  const reach = walkable || beside === 0 ? T.reach : beside + 0.01;
   const open = (x: number, z: number) => walker.fits(from.roofId, x, z);
   const targets = goal.patchKeeperId ? [...sim.keepers.patchTiles(goal.patchKeeperId)].filter(tile => tile.ground !== 'restored') : undefined;
   const area = goal.roofId === GROUND ? sim.areas.map.areaOfCell(goal.cell.x, goal.cell.z) : undefined;
+  // A cliff can put two nearby tiles a long walk apart.
+  const approaches = walkable && !targets?.length && goal.roofId === GROUND && sim.areas.map.gen === ISLAND_GEN
+    ? walker.costsFrom(GROUND, goal.cell.x + 0.5, goal.cell.z + 0.5, 64, reach)
+    : undefined;
   const near = (x: number, z: number) => targets?.length
     ? sim.areas.map.areaOfCell(x, z) === area && targets.some(tile => Math.abs(tile.x - x) + Math.abs(tile.z - z) <= 1)
-    : Math.hypot(x + 0.5 - goal.x, z + 0.5 - goal.z) <= reach;
+    : Math.hypot(x + 0.5 - goal.x, z + 0.5 - goal.z) <= reach && (!approaches || approaches.has(x + ',' + z));
   const r = walker.pathOrNearest(from.roofId, from.x, from.z, near, goal.cell, T.budget);
   const points = [start, ...r.path];
   if (r.reached) return { roofId: from.roofId, points, reached: true, open };

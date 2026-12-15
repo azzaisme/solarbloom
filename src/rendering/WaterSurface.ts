@@ -230,18 +230,31 @@ vec3 sbRipple(sampler2D tex, vec2 uv) {
 	float e2 = v.b * 2.0 * uWaterRipC.w * uWaterRipC.w;
 	return vec3(s, max(0.0, e2 - dot(s, s)));
 }
-// light nets on the bed (as the old pool's caustics)
-float sbWaterCaustic(vec2 p, float t) {
-	// continuous (no wrap): a wrapped pattern leaves a seam at every period
-	vec2 cp = p * 1.9 * 6.2831853 - 250.0;
-	vec2 ci = cp;
-	float cs = 1.0;
-	for (int n = 0; n < 3; n++) {
-		float ct = t * 0.5 * (1.0 - 3.5 / float(n + 1));
-		ci = cp + vec2(cos(ct - ci.x) + sin(ct + ci.y), sin(ct - ci.y) + cos(ct + ci.x));
-		cs += 1.0 / length(vec2(cp.x / (sin(ci.x + ct) / 0.005), cp.y / (cos(ci.y + ct) / 0.005)));
+// Warped cell boundaries focus light into thin ribbons on the bed. Work in local
+// cell coordinates so width and brightness don't depend on the world origin.
+float sbWaterCaustic(vec2 p, float t, float px) {
+	vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p * 3.7;
+	q += 0.17 * sin(q.yx * 1.37 + t * vec2(0.67, -0.48))
+	   + 0.08 * sin(q * 2.3 + q.yx + t * 0.42);
+	vec2 cell = floor(q);
+	vec2 f = fract(q);
+	float first = 8.0;
+	float second = 8.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 o = vec2(float(i), float(j));
+			vec2 seed = cell + o;
+			vec2 d = o + 0.5 - f + 0.32 * sin(mat2(37.1, 53.7, 91.3, -17.5) * seed + t * 0.49);
+			float r = dot(d, d);
+			second = min(second, max(first, r));
+			first = min(first, r);
+		}
 	}
-	return clamp(pow(abs(1.17 - pow(cs / 3.0, 1.4)), 8.0), 0.0, 1.0);
+	float gap = sqrt(second) - sqrt(first);
+	float width = 0.044 + px * 2.2;
+	float line = 1.0 - smoothstep(0.0, width, gap);
+	float halo = 1.0 - smoothstep(0.0, 0.19, gap);
+	return (line * 0.044 / width + halo * 0.17) * (1.0 - smoothstep(0.025, 0.09, px));
 }
 void sbWaterSetup() {
 	vec2 p = vPositionW.xz;
@@ -254,6 +267,15 @@ void sbWaterSetup() {
 		shorePull = (1.0 - vVertexColor.a) * ${WATER_SHORE_ENC.toFixed(1)};
 		clarity = vVertexColor.g;
 		#ifdef STD_AO
+			// The last wet row laps over its cracked bed. Its local Z
+			// coordinate is encoded as -(1 + z) in the unused fade duration.
+			if (vUv0.y < -0.5) {
+				float surge = clamp((t - vUv0.x) * 1.18, 0.0, 1.0);
+				float fringe = 0.062 * sin(p.x * 5.0 + t * 2.6) + 0.024 * sin(p.x * 13.0 - t * 3.0);
+				float remaining = 1.0 + vUv0.y + 0.07 + 0.84 * surge + fringe;
+				if (remaining < 0.0) discard;
+				edgeDist = min(edgeDist, remaining);
+			}
 			// a restore still playing: the clarity before it (blue) fades to now (green) over its window (uv0)
 			clarity = mix(vVertexColor.b, clarity, smoothstep(0.0, 1.0, (uWaterTrTime - vUv0.x) / max(vUv0.y, 1e-3)));
 		#endif
@@ -293,12 +315,18 @@ void sbWaterSetup() {
 	float lapFade = 1.0 - smoothstep(0.05, 0.14, px * lapK / 6.2831853);
 	gr += gd * (cos(dist * lapK + t * uWaterLap.z * lapK) * lapK * 0.02 * uWaterLap.w * near * lapFade * mix(0.6, 1.0, clarity));
 	// ── rings now and then round things standing in the water (rocks, posts, supports) ──
+	float churn = 0.0;
 	for (int i = 0; i < ${DISTURB_MAX}; i++) {
 		if (float(i) >= uWaterObsK.x) break;
 		vec4 o = uWaterObs[i];
 		vec2 dv = p - o.xy;
 		float rr = length(dv);
-		float d = rr - o.z;
+		if (o.w < 0.0) {
+            float reach = max(.12,o.z*2.15);
+            churn = max(churn, -o.w * (1.0-smoothstep(0.,reach,rr)));
+            o.w = -o.w;
+        }
+        float d = rr - o.z;
 		if (d < 0.0 || d > uWaterObsK.z || rr < 1e-4) continue;
 		// each one starts a ring at its own time; it runs out to the reach, fading as it goes
 		float cyc = fract(t * uWaterObsK.y + sbWaterHash(o.xy));
@@ -328,17 +356,36 @@ void sbWaterSetup() {
 	vec3 c = mix(uWaterShallow, uWaterDeep, smoothstep(0.0, uWaterDepth.y, dist));
 	// the sand bed, and light nets on it, through the clear shallows (shifted by the ripples)
 	float bedK = (1.0 - smoothstep(0.0, uWaterDepth.z, dist)) * uWaterDepth.w * clarity;
-	// two layers at different scales and angles, so the nets never line up into a grid; only where the bed shows
-	// (most of the screen is open water, which skips them)
+	// Filter the warm bed through turquoise water. The light pattern vanishes
+	// under foam, in deep water, at night and once its cells are subpixel.
 	if (bedK > 0.001) {
+		// Refract the sand and the focal lines together. Fine ripples
+		// shift the light more than the larger waves shift the bed.
+		vec2 bed = p + wNormal.xz * 0.31 + gr * 0.13;
+		float sand = sbWaterNoise(bed * 3.1);
+		float shoal = sbWaterNoise(bed * 1.46 + vec2(2.8,7.1));
+		sand = .74*sand + .26*shoal;
 		float caus = 0.0;
-		if (uWaterMisc.x > 0.0) {
-			vec2 pc1 = p * 2.6 + wNormal.xz * 0.6;
-			vec2 pc2 = mat2(0.8, -0.6, 0.6, 0.8) * p * 1.9 + vec2(3.7, 1.9) + wNormal.xz * 0.6;
-			caus = 0.6 * (sbWaterCaustic(pc1, t) + sbWaterCaustic(pc2, t * 0.83)) * uWaterMisc.x;
+		if (uWaterMisc.x > 0.0 && px < 0.09) {
+			caus = sbWaterCaustic(bed, t, px) * uWaterMisc.x * clarity * smoothstep(0.18, 0.71, sand);
 		}
-		c = mix(c, uWaterBed * (1.0 + caus * 1.5), bedK);
+		vec3 floorLight = uWaterBed * uWaterShallow * 1.46;
+		floorLight *= mix(vec3(.55,.75,.89), vec3(1.28,1.27,.96), shoal);
+		float depth = smoothstep(0.0, uWaterDepth.z, dist);
+		vec3 transmission = mix(uWaterShallow, uWaterDeep, depth);
+		c *= mix(vec3(1.0), transmission, clarity * (0.45 + 0.42 * depth) * (1.0 - smoothstep(0.65, 1.0, depth)));
+		c = mix(c, floorLight * (0.32 + 0.62 * sand) + caus * mix(uWaterShallow, uWaterFoam, 0.71) * 1.55, bedK);
 	}
+	// Darken the sheltered perimeter and deepen the blue between ripples.
+	// Reuse the shore distance and filtered slopes so the tint follows the bank.
+	float shelter = 1.0 - smoothstep(0.0, 0.46, edgeDist);
+	float ripple = smoothstep(-0.15, 0.15, wNormal.x + wNormal.z);
+	// Blue-green light scattered through the crest of a clear wave.
+	float crest = smoothstep(.028,.17, dot(-wNormal.xz, uWaterLightDir.xz));
+	c *= mix(vec3(1.), vec3(.64,1.08,.94), clarity);
+	c += vec3(.003,.075,.057)*crest*clarity*(1.-shelter)*keep;
+	c = mix(c, uWaterDeep, (0.26 + 0.42 * ripple) * (1.0 - smoothstep(0.5, 2.2, dist)));
+	c *= 1.0 - 0.48 * shelter;
 	c = mix(uWaterMurky, c, clarity);
 	// ── foam: an edge on the shore and lines lapping in, broken up so it never rings in perfect contours ──
 	// (only near the shore: further out there is none, and the noise is skipped)
@@ -347,12 +394,21 @@ void sbWaterSetup() {
 	if (edgeDist < fr * 2.0) {
 		float n1 = sbWaterNoise(p * 2.3 + vec2(t * 0.11, -t * 0.07));
 		float n2 = sbWaterNoise(p * 5.1 - vec2(t * 0.05, t * 0.09));
-		float edge = 1.0 - smoothstep(0.02, 0.09 + 0.05 * n1, edgeDist);
+		float edge = 1.0 - smoothstep(0.008, 0.044 + 0.048 * n1, edgeDist);
 		float band = fract(dist / fr * uWaterFoamL.y + t * uWaterFoamL.z + n1 * 0.35);
 		float lines = smoothstep(0.72, 0.9, band) * (1.0 - smoothstep(0.9, 1.0, band)) * (1.0 - smoothstep(0.0, fr * 2.0, dist));
 		wFoam = clamp((edge + lines * 0.7) * smoothstep(0.25, 0.65, n2 + 0.25 * edge) * uWaterFoamL.w, 0.0, 1.0) * mix(0.5, 1.0, clarity);
 	}
-	// ── Fresnel: the sky (and, on High, the world) reflected, more toward the horizon ──
+    if (churn > 0.) {
+        vec2 advected = p - vec2(.03,t*.43);
+        float cells = sbWaterNoise(advected*23. + g*1.8);
+        float spray = sbWaterNoise(advected*9. + cells*.6);
+        float froth = smoothstep(.27,1.14, churn*.44 + cells*.45 + spray*.29);
+        float lace = 1. - smoothstep(.02,.12+px,abs(cells-.48));
+        wFoam = max(wFoam, min(.96, froth + lace*.32*keep) * smoothstep(.0,.32,churn));
+        c = mix(c,vec3(.035,.49,.42),.54*min(1.,churn));
+    }
+    // ── Fresnel: the sky (and, on High, the world) reflected, more toward the horizon ──
 	vec3 V = normalize(uWaterCam - vPositionW);
 	float ndv = clamp(dot(wNormal, V), 0.0, 1.0);
 	float F = min(uWaterFres.z, uWaterFres.x + (1.0 - uWaterFres.x) * pow(1.0 - ndv, uWaterFres.y)) * (1.0 - wFoam);
@@ -764,6 +820,8 @@ const lcol3 = new Float32Array(3);
 const pathCol3: number[] = [0, 0, 0];
 const low3 = new Float32Array(3);
 const high3 = new Float32Array(3);
+// Shared linear sky colours for the instanced cascades, including dusk.
+export const waterSky = { horizon: low3, zenith: high3 };
 const obs = new Float32Array(DISTURB_MAX * 4);
 const cov = new Float32Array(COVER_MAX * 4);
 let covN = 0;

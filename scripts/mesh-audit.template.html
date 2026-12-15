@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solarbloom · Mesh inventory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf8ee;color:#203931;font:15px/1.5 system-ui}main{max-width:1480px;margin:auto;padding:3vw}h1{font:normal 2.5em Georgia;margin:4px 0}header{background:#153e38;color:#fff6da;padding:28px;border-radius:20px}header b{color:#f9cd71;letter-spacing:.14em;font-size:.8em}p{max-width:84ch;margin:.6em 0}nav,section{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:18px 0}input,select,button{border-radius:12px;padding:10px 14px;font:inherit;border:1px solid #b8c6bb;color:inherit;background:#fff}input{flex:1;min-width:180px}button{cursor:pointer}button:hover{background:#e1edcd}button:disabled{opacity:.45}section b{margin-right:auto}article{overflow:auto;border:1px solid #ced6c6;border-radius:12px}table{background:white;width:100%;border-spacing:0;text-align:left;font-size:14px}th,td{padding:12px;vertical-align:top;border-bottom:1px solid #e1e7dc}th{background:#e7edda}td:first-child{font-weight:600}small{display:block;color:#62766e;font-weight:400}code{overflow-wrap:anywhere;white-space:normal;font-size:12px}tr:hover{background:#fff7df}td:last-child{max-width:480px;min-width:210px}a{color:#07665d}input:focus,select:focus,button:focus{outline:2px solid #de961e}
+</style>
+<main>
+<header><b>SOLARBLOOM &nbsp; / &nbsp; ART REVIEW</b>
+<h1>Mesh inventory</h1>
+<strong>/*TOTALS*/</strong>
+<p>Search by object, file, material or shape. Each source row marks one place in code. Loops may create many copies. GLB rows represent individual meshes and include distant and retired assets.</p>
+</header>
+<nav><input type="search" id="query" placeholder="Try cone, planter, rubble or OldMarket" aria-label="Search inventory"><select id="kind" aria-label="Kind"><option value="">All kinds</option></select><select id="group" aria-label="Group"><option value="">All groups</option></select><select id="shape" aria-label="Shape"><option value="">All shapes</option></select><button id="reset">Reset</button></nav>
+<p>Start with Primitive for direct shape references. Helper and Template include composite geometry. Selector and Variable shape identify routing code. Low count flags meshes with at most 120 triangles for inspection. A flag alone does not establish that an object needs replacing.</p>
+<section><b id="count" aria-live="polite"></b><button id="prev">Previous</button><button id="next">Next</button></section>
+<article><table><thead><tr><th>Object or function</th><th>Form</th><th>Source</th><th>Code or mesh details</th></tr></thead><tbody></tbody></table></article></main>
+<script>
+const rows=/*ROWS*/;
+const el=id=>document.getElementById(id),body=document.querySelector('tbody');
+let offset=0;
+const fields={kind:0,group:1,shape:3};
+for(const [id,i] of Object.entries(fields)){
+  for(const name of [...new Set(rows.map(r=>r[i]))].sort()) if(name) el(id).add(new Option(name,name));
+}
+function show(){
+ const q=el('query').value.trim().toLowerCase().split(/\s+/);
+ const results=rows.filter(row=>Object.entries(fields).every(([id,i])=>!el(id).value||row[i]===el(id).value)&&q.every(w=>row.join(' ').toLowerCase().includes(w)));
+ el('count').textContent=results.length?(offset+1)+'–'+Math.min(offset+60,results.length)+' of '+results.length+' entries':'No results';
+ el('prev').disabled=offset===0; el('next').disabled=offset+60>=results.length;
+ body.replaceChildren();
+ for(const [kind,group,name,shape,file,line,col,tris,detail] of results.slice(offset,offset+60)){
+  const tr=body.insertRow();
+  const cell=(tag,value,td=tr.insertCell())=>{const node=document.createElement(tag);node.textContent=value;td.append(node);return node};
+  cell('span',name);cell('small',group,tr.cells[0]);
+  cell('span',shape);cell('small',kind,tr.cells[1]);
+  const link=cell('a',file.split('/').pop()+(line?' #'+line+':'+col:' · mesh '+col));
+  link.href='https://github.com/azzaisme/solarbloom/blob/codex/prop-detail/'+file+(line?'#L'+line:'');
+  if(tris!=='')cell('small',tris.toLocaleString()+' triangles',tr.cells[2]);
+  cell('code',detail);
+ }
+}
+document.querySelector('nav').oninput=()=>{offset=0;show()};
+el('reset').onclick=()=>{for(const id of ['query',...Object.keys(fields)])el(id).value='';offset=0;show()};
+el('prev').onclick=()=>{offset-=60;show()};el('next').onclick=()=>{offset+=60;show()};show();
+</script></html>

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Solarbloom • District edges</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #fcf8eb;
+      color: #173945;
+      font: 16px system-ui;
+    }
+    main {
+      width: min(92vw, 1060px);
+      margin: 30px auto;
+    }
+    header,
+    section,
+    footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      margin: 6px 0;
+      font: bold 35px Georgia;
+    }
+    small {
+      color: #a6502b;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+    }
+    figure {
+      margin: 12px 0;
+      width: 48%;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 12px;
+      cursor: crosshair;
+    }
+    figcaption {
+      margin-bottom: 10px;
+      font-weight: bold;
+    }
+    select,
+    button {
+      font: inherit;
+      border-radius: 9px;
+      background: #173945;
+      color: white;
+      border: none;
+      padding: 9px 12px;
+    }
+    button {
+      cursor: pointer;
+    }
+    aside {
+      background: #ede9d8;
+      padding: 12px;
+      border-radius: 10px;
+      margin: 8px 0 14px;
+    }
+    footer {
+      flex-wrap: wrap;
+    }
+    @media (max-width: 720px) {
+      header,
+      section {
+        display: block;
+      }
+      figure {
+        width: 100%;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>SOLARBLOOM / ISLAND 2.1</small>
+        <h1>Where districts meet</h1>
+      </div>
+      <select aria-label="District boundary"></select>
+    </header>
+    <p>White lines follow district edges. Dashed lines mark 16-tile chunks. Gold dots mark gate cells.</p>
+    <section>
+      <figure>
+        <figcaption>Before · whole chunks</figcaption>
+        <canvas width="640" height="640"></canvas>
+      </figure>
+      <figure>
+        <figcaption>After · individual tiles</figcaption>
+        <canvas width="640" height="640"></canvas>
+      </figure>
+    </section>
+    <aside aria-live="polite"></aside>
+    <footer>
+      <span>Point to compare ownership. Click a tile to test restoration.</span>
+      <button id="seal">Toggle fog</button><button id="reload">Reload in memory</button>
+    </footer>
+  </main>
+  <script type="module">
+    import { createInitialState, GROUND, isRestorable } from '../../../src/core/GameState';
+    import { regionById, ISLAND_GEN, setPieceAt } from '../../../src/core/OldCityLayout';
+    import { SaveService } from '../../../src/app/SaveService';
+    import { Sim } from '../../../src/gameplay/Sim';
+
+    const previews = [
+      [32, 0, 'oldMarket', 'clockPlaza'],
+      [-48, -16, 'glasshouse', 'elderGrove'],
+      [0, -48, 'terraces', 'mastRow'],
+      [48, 16, 'clockPlaza', 'cistern'],
+      [-64, -48, 'spireHeights', 'glasshouse'],
+    ];
+    const select = document.querySelector('select');
+    const panels = [...document.querySelectorAll('canvas')];
+    const label = (id) => regionById(id)?.name ?? id;
+    for (const [, , a, b] of previews) select.add(new Option(label(a) + ' / ' + label(b)));
+    const saver = new SaveService(undefined);
+    let sims, selection;
+    function reset() {
+      selection = previews[select.selectedIndex];
+      sims = panels.map((_, index) => {
+        const state = createInitialState(7);
+        if (index) state.layers[0].gen = ISLAND_GEN;
+        for (const id of selection.slice(2)) state.areas[id] = { fog: 'frontier', revealedAt: 0 };
+        return new Sim(state);
+      });
+      render();
+    }
+    function render() {
+      const [x0, z0, left, right] = selection;
+      panels.forEach((canvas, index) => {
+        const ctx = canvas.getContext('2d');
+        const { areas, grid } = sims[index];
+        const owner = (x, z) => areas.map.areaOfCell(x0 + x, z0 + z);
+        const line = (x, z, u, v) => {
+          ctx.beginPath();
+          ctx.moveTo(x * 20, z * 20);
+          ctx.lineTo(u * 20, v * 20);
+          ctx.stroke();
+        };
+        for (let z = 0; z < 32; z++)
+          for (let x = 0; x < 32; x++) {
+            const id = owner(x, z);
+            const tile = grid.get(GROUND, x + x0, z + z0);
+            ctx.fillStyle =
+              areas.fog(id) === 'hidden'
+                ? '#566372'
+                : tile.ground === 'restored'
+                  ? '#caff68'
+                  : id === left
+                    ? '#59b8a9'
+                    : '#eda367';
+            ctx.fillRect(x * 20, z * 20, 20, 20);
+            ctx.fillStyle = '#17394520';
+            ctx.fillRect(x * 20, z * 20, 20, 1);
+            ctx.fillRect(x * 20, z * 20, 1, 20);
+            if (setPieceAt(x + x0, z + z0)?.kind === 'gate') {
+              ctx.fillStyle = '#ffe272';
+              ctx.beginPath();
+              ctx.arc(x * 20 + 10, z * 20 + 10, 7, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#17394598';
+        ctx.setLineDash([8, 6]);
+        line(16, 0, 16, 32);
+        line(0, 16, 32, 16);
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#fffbea';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'square';
+        for (let z = 0; z < 32; z++)
+          for (let x = 0; x < 32; x++) {
+            if (x && owner(x, z) !== owner(x - 1, z)) line(x, z, x, z + 1);
+            if (z && owner(x, z) !== owner(x, z - 1)) line(x, z, x + 1, z);
+          }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#163745';
+        for (const [id, p] of [
+          [left, 0],
+          [right, 1],
+        ]) {
+          const horizontal = select.selectedIndex >= 2;
+          const x = horizontal ? 320 : 150 + p * 340,
+            z = horizontal ? 146 + p * 340 : 276;
+          ctx.font = 'bold 24px system-ui';
+          ctx.fillText(label(id), x, z);
+          const count = areas.counts(id);
+          ctx.font = '19px system-ui';
+          ctx.fillText(count.restored + ' / ' + count.restorable + ' restored', x, z + 31);
+        }
+      });
+      describe(x0 + 16, z0 + 13);
+    }
+    function describe(x, z) {
+      const [a, b] = sims.map((s) => label(s.areas.map.areaOfCell(x, z)));
+      document.querySelector('aside').textContent = 'Tile (' + x + ', ' + z + ')     •     ' + a + '  →  ' + b;
+    }
+    for (const canvas of panels)
+      for (const event of ['pointermove', 'click'])
+        canvas.addEventListener(event, (e) => {
+          const x = selection[0] + Math.floor((32 * e.offsetX) / canvas.clientWidth);
+          const z = selection[1] + Math.floor((32 * e.offsetY) / canvas.clientHeight);
+          if (event === 'click') {
+            for (const sim of sims) {
+              const t = sim.grid.get(GROUND, x, z);
+              if (sim.areas.canTouch(t) && t.ground !== 'restored' && isRestorable(t, sim.state.machines))
+                sim.restoration.complete(t, 'pulse', undefined, true);
+            }
+            render();
+          }
+          describe(x, z);
+        });
+    select.onchange = reset;
+    document.querySelector('#seal').onclick = () => {
+      for (const sim of sims) {
+        const area = sim.state.areas[selection[3]];
+        area.sealed = !area.sealed;
+      }
+      render();
+    };
+    document.querySelector('#reload').onclick = () => {
+      sims = sims.map((s) => new Sim(saver.deserialize(saver.serialize(s.state))));
+      render();
+    };
+    reset();
+  </script>
+</html>

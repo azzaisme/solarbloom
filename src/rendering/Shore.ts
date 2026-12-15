@@ -354,6 +354,7 @@ export function bankStrip(
   topAt?: (x: number, z: number) => readonly number[],
   room?: ShoreRoom,
   taper: readonly [boolean, boolean] = [false, false],
+  lipLift = 0,
 ): [number, number] {
   if (run.length < 2) return [out.idx.length, out.idx.length];
   const fade = taperScales(run, taper);
@@ -367,6 +368,9 @@ export function bankStrip(
     const share = grassLine(p.x, p.z);
     const topCol = topAt ? topAt(p.x, p.z) : c.top;
     const sec = crossSection(p.x, p.z, top, surface, beach, us, (room ? roomScale(p.x, p.z, beach, room(p.x, p.z, p.nx, p.nz)) : 1) * fade[i]);
+    // Join the raised turf overlay at the shared edge. Leave the outer
+    // shelf, slope and waterline at their original heights.
+    sec[0].y += lipLift;
     sections.push(sec);
     W = sec.length;
     for (const r of sec) {

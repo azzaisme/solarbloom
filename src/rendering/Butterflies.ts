@@ -13,6 +13,7 @@ interface Fly {
   pos: pc.Vec3;
   target: pc.Vec3;
   rest: number;
+  lifting?: boolean;
   phase: number;
   speed: number;
   /** route leg (seeded stops) */
@@ -100,7 +101,7 @@ export class Butterflies {
     return this.flies.filter((f) => f.used).length;
   }
 
-  update(dt: number, rect?: Rect) {
+  update(dt: number, rect?: Rect, walker?: pc.Vec3) {
     this.time += dt;
     this.recount -= dt;
     if (this.recount <= 0) {
@@ -112,6 +113,7 @@ export class Butterflies {
         const use = i < want;
         if (use && !f.used) {
           // fly in from above the garden
+          f.lifting = false;
           this.pickTarget(f, i);
           f.pos.copy(f.target).add(new pc.Vec3((hash01(i, f.leg, 5) - 0.5) * 3, 1.5, (hash01(i, f.leg, 6) - 0.5) * 3));
           f.root.setLocalScale(0.01, 0.01, 0.01);
@@ -126,6 +128,13 @@ export class Butterflies {
       if (!f.used) return;
       const s = Math.min(1, f.root.getLocalScale().x + dt * 2);
       f.root.setLocalScale(s, s, s);
+      // Take off above the flowers before choosing another perch.
+      if (dt > 0 && !this.reducedMotion && walker && f.rest > 0 && f.pos.distance(walker) < 1.18) {
+        const angle = Math.atan2(f.pos.z - walker.z, f.pos.x - walker.x) + Math.sin(f.phase) * 0.48;
+        f.target.set(f.pos.x + Math.cos(angle) * 0.64, f.pos.y + 0.78, f.pos.z + Math.sin(angle) * 0.64);
+        f.lifting = true;
+        f.rest = 0;
+      }
       const dx = f.target.x - f.pos.x;
       const dy = f.target.y - f.pos.y;
       const dz = f.target.z - f.pos.z;
@@ -136,14 +145,17 @@ export class Butterflies {
         flap = Math.sin(this.time * 3 + f.phase) * 25 + 30; // slow, open wings while resting
         if (f.rest <= 0) this.pickTarget(f, i);
       } else if (dist < 0.05) {
-        f.rest = 1.5 + hash01(i, f.leg, 4) * 3;
+        if (f.lifting) {
+          f.lifting = false;
+          this.pickTarget(f, i);
+        } else f.rest = 1.5 + hash01(i, f.leg, 4) * 3;
       } else {
-        const step = Math.min(dist, f.speed * dt) / dist;
+        const step = Math.min(dist, (f.lifting ? 1.65 : f.speed) * dt) / dist;
         f.pos.x += dx * step;
         f.pos.y += dy * step;
         f.pos.z += dz * step;
         const bob = this.reducedMotion ? 0 : Math.sin(this.time * 7 + f.phase) * 0.004;
-        f.pos.y += bob + (dist > 0.6 ? Math.min(0.01, (f.target.y + 0.4 - f.pos.y) * dt) : 0);
+        f.pos.y += bob * Math.min(1, dt * 60) + (dist > 0.6 ? Math.min(0.01, (f.target.y + 0.4 - f.pos.y) * dt) : 0);
         flap = this.reducedMotion ? 30 : Math.sin(this.time * 26 + f.phase) * 60;
         f.root.setEulerAngles(0, (Math.atan2(dx, dz) * 180) / Math.PI, 0);
       }

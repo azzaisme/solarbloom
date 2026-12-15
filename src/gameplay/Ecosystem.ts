@@ -263,15 +263,14 @@ export class EcosystemSystem {
     }
   }
 
-  private areaTypeOfChunk(layer: string, cx: number, cz: number): string | undefined {
+  private areaTypeAt(layer: string, x: number, z: number): string | undefined {
     if (layer !== GROUND) return undefined; // trees grow on the city ground (rooftops have planters, no trees)
-    return this.sim.areas.info(this.sim.areas.map.areaOfChunk(cx, cz)).type;
+    return this.sim.areas.info(this.sim.areas.map.areaOfCell(x, z)).type;
   }
 
   private tallyChunk(ch: Chunk): ChunkTally {
     const out: ChunkTally = { stages: [0, 0, 0, 0, 0], thrivingTrees: 0, water: 0, species: 0, features: 0, pollinators: 0, rarePollinators: 0 };
-    const type = this.areaTypeOfChunk(ch.layer, ch.cx, ch.cz);
-    for (const t of ch.tiles) if (t) this.tallyTile(out, t, type);
+    for (const t of ch.tiles) if (t) this.tallyTile(out, t, this.areaTypeAt(ch.layer, t.x, t.z));
     return out;
   }
 
@@ -312,7 +311,6 @@ export class EcosystemSystem {
     if (!layer) return out;
     const cx = Number(cxs);
     const cz = Number(czs);
-    const type = this.areaTypeOfChunk(layerId, cx, cz);
     const N = CHUNK * CHUNK;
     out.stages = [0, 0, 0, 0, 0];
     for (let i = 0; i < N; i++) {
@@ -324,7 +322,7 @@ export class EcosystemSystem {
       const occupied =
         this.sim.grid.machinesInChunk(key).some((m) => x >= m.x && x < m.x + m.size && z >= m.z && z < m.z + m.size) ||
         this.sim.grid.decorInChunk(key).includes(decorKey(layerId, x, z)); // E19.2: decorations occupy like machines
-      this.tallyTile(out, { ground: 'restored', bloom: Number(packed[N + i]) || 1, feature: g.feature, x, z, blocked: g.blocked, occupantId: occupied ? 'm' : giantNear(treeWorldOf(this.sim), x, z) ? 'giant:' : undefined, plant: plants.get(i), treeAt: treeAts.get(i) }, type);
+      this.tallyTile(out, { ground: 'restored', bloom: Number(packed[N + i]) || 1, feature: g.feature, x, z, blocked: g.blocked, occupantId: occupied ? 'm' : giantNear(treeWorldOf(this.sim), x, z) ? 'giant:' : undefined, plant: plants.get(i), treeAt: treeAts.get(i) }, this.areaTypeAt(layerId, x, z));
     }
     return out;
   }
