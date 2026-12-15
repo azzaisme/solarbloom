@@ -15,6 +15,8 @@ import { SLAB_TOP } from './SceneBuilder';
 import { ease, type Tweens } from './Tween';
 import { foliageMaterial, FoliageBuilder, treeMesh } from './Foliage';
 import { flowerGeo, leafyShrubGeo, type FlowerSpecies } from './Flora';
+import { ISLAND_GEN } from '../core/OldCityLayout';
+import { giantGeo, type GiantStage } from './GiantTreeGen';
 import { treeGeo } from './TreeGen';
 import { machineRunning } from './FaunaPlan';
 import { arcPath, ball, bezier, dome, latheAuto, matOf, part, rbox, rcyl, ring, setMat, tube } from './MachineParts';
@@ -81,6 +83,9 @@ interface MachineView {
   blooms?: pc.Entity;
   /** Look 3.19: the hand-built model standing in for the procedural body (when loaded) */
   model?: pc.Entity;
+  elderStage?: (stage: GiantStage) => void;
+  collectors?: pc.Entity[];
+  dial?: { hand: pc.GraphNode; minute: boolean; nx: number; nz: number }[];
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
   treeLift?: number;
@@ -293,6 +298,46 @@ function fxMesh(device: pc.GraphicsDevice, key: string, make: () => pc.Geometry)
   return m;
 }
 
+/** Eight folded brass sprigs around the outer drum of the dry fountain, in one mesh.
+ * The imported stone courses run from 0.095 to 0.337 at radius 0.91 in world units. */
+function fountainInlay(): pc.Geometry {
+  const g = new pc.Geometry();
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const at = (x: number, y: number, lift: number) => {
+      const a = i * Math.PI / 4 + x / 0.91;
+      positions.push(Math.sin(a) * (0.912 + lift), y, Math.cos(a) * (0.912 + lift));
+    };
+    for (const side of [-1, 0, 1]) {
+      const start = positions.length / 3;
+      const h = side ? 0.093 : 0.164;
+      const w = side ? 0.145 : 0;
+      // Two gently curved halves meeting in a raised central vein.
+      for (let j = 0; j <= 6; j++) {
+        const t = j / 6;
+        const arch = Math.sin(t * Math.PI);
+        const x = side * (0.012 + w * t);
+        const y = 0.132 + h * t;
+        const half = arch * 0.036;
+        at(x - half, y + side * half, 0);
+        at(x, y, arch * 0.024);
+        at(x + half, y - side * half, 0);
+        if (j === 0) continue;
+        for (let k = 0; k < 2; k++) {
+          const a = start + 3 * (j - 1) + k;
+          if (j > 1) indices.push(a, a + 1, a + 3);
+          if (j < 6) indices.push(a + 3, a + 1, a + 4);
+        }
+      }
+    }
+  }
+  g.positions = positions;
+  g.indices = indices;
+  g.calculateNormals();
+  return g;
+}
+
 /** `n` ribbons of water arcing from a rim (radius r0, at y = 0) out to radius r1 and down by `drop`. */
 function fallsGeometry(n: number, r0: number, r1: number, drop: number): pc.Geometry {
   const S = 5;
@@ -337,6 +382,15 @@ function meshShape(parent: pc.Entity, mesh: pc.Mesh, material: pc.Material, o: S
 
 /** Procedural low-poly machine models. Visual upgrades (bigger arrays, antennas, flowers) follow upgrade levels. */
 export class MachineVisuals {
+  sunAt?: pc.Vec3;
+  private readonly tracking = new pc.Quat();
+
+  private faceSun(head: pc.Entity) {
+    // Local +Y is the collector normal. Stow flat during the night.
+    const sun = this.sunAt;
+    if (sun) head.setRotation(this.tracking.setFromDirections(pc.Vec3.UP, sun.y > 0 ? sun : pc.Vec3.UP));
+  }
+
   private views = new Map<string, MachineView>();
   private time = 0;
   reducedMotion = false;
@@ -474,6 +528,8 @@ export class MachineVisuals {
     if (id === undefined) return;
     v.batched = true;
     const skip = new Set<pc.Entity>([...(v.panel ?? []), ...(v.orbs ?? []), ...(v.light ? [v.light] : []), ...(v.arm ? [v.arm.head, v.arm.gear, v.arm.screen] : [])]);
+    if (v.elderStage && v.canopy) skip.add(v.canopy);
+    for (const collector of v.collectors ?? []) skip.add(collector);
     const walk = (e: pc.Entity) => {
       if (skip.has(e) || !e.enabled) return; // Look 3.19: procedural parts hidden under a model stay out
       if (e.render && e.render.batchGroupId !== id) e.render.batchGroupId = id;
@@ -644,14 +700,15 @@ export class MachineVisuals {
     for (const [id, state] of states) this.setLandmarkState(id, state, true);
   }
 
-  add(m: MachineData, animate: boolean) {
+  add(m: MachineData, animate: boolean, arrival = 0) {
+    const delay = Math.max(0, arrival - 0.22);
     const root = group(this.parent, `machine-${m.id}`, this.worldOf(m));
     const body = group(root, 'body');
     const v: MachineView = { m, root, body, spin: [], bob: [], level: -1, extras: group(body, 'extras') };
     if ((m.tier ?? 1) >= 3) {
       this.superModel(v);
       this.views.set(m.id, v);
-      if (animate) this.playBuild(v);
+      if (animate) this.playBuild(v, delay);
       return;
     }
     switch (m.type) {
@@ -753,8 +810,8 @@ export class MachineVisuals {
     this.views.set(m.id, v);
     this.applyUpgrades(v);
     if (animate) {
-      this.playBuild(v);
-      this.tweens.add(1.4, () => {}, { done: () => this.views.get(m.id) === v && this.batch(v) });
+      this.playBuild(v, delay);
+      this.tweens.add(1.4 + delay, () => {}, { done: () => this.views.get(m.id) === v && this.batch(v) });
     } else if (!this.deferBatch) this.batch(v);
   }
 
@@ -992,7 +1049,7 @@ export class MachineVisuals {
   }
 
   /** Three beats: foundation pops up, the white shell unfolds, the light switches on. */
-  private playBuild(v: MachineView) {
+  private playBuild(v: MachineView, delay: number) {
     const { root, body, m } = v;
     const s = m.size;
     const pad = shape(root, 'box', mat(PALETTE.shell), { pos: [0, 0.02, 0], scale: [0.01, 0.04, 0.01] });
@@ -1005,8 +1062,8 @@ export class MachineVisuals {
       const xz = Math.min(1, k * 1.6);
       body.setLocalScale(xz, Math.max(0.01, k), xz);
       body.setLocalEulerAngles(0, (1 - k) * -90, 0);
-    }, { delay: 0.22, ease: ease.outBack });
-    tw.add(0.35, (k) => body.setLocalPosition(0, Math.sin(k * Math.PI) * 0.25, 0), { delay: 0.25 });
+    }, { delay: delay + 0.22, ease: ease.outBack });
+    tw.add(0.35, (k) => body.setLocalPosition(0, Math.sin(k * Math.PI) * 0.25, 0), { delay: delay + 0.25 });
     // 3. Light activates
     const lamp = v.light;
     const orig = lamp ? lamp.getLocalScale().clone() : undefined;
@@ -1018,7 +1075,7 @@ export class MachineVisuals {
         lamp.setLocalScale(orig.x * f, orig.y * f, orig.z * f);
       }
     }, {
-      delay: 0.75,
+      delay: delay + 0.75,
       done: () => {
         if (lamp && orig) lamp.setLocalScale(orig);
         tw.add(0.3, (k) => pad.setLocalScale(s * 0.94 * (1 - k), 0.04, s * 0.94 * (1 - k)), { done: () => pad.destroy() });
@@ -1312,8 +1369,28 @@ export class MachineVisuals {
     if (v.m.type === 'motherTree') return this.motherCollar(v);
     const pick = v.m.type === 'core' ? LANDMARK_MODELS[this.landmarkKind(v.m)] : MACHINE_MODELS[v.m.type];
     if (!pick) return;
-    const e = MODELS.instantiateMerged(oldCityModel(pick[0]) ?? pick[0]); // E21: a new model, or its stand-in
+    const name = oldCityModel(pick[0]) ?? pick[0];
+    const e = name === 'clock-tower' ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
     if (!e) return;
+    if (name === 'solar-spire' || name === 'signal-mast') {
+      v.collectors = [];
+      for (const side of [-1,1]) {
+        const bracket = group(v.root, 'outrigger', [side * 0.86, 0, 0.84]);
+        part(bracket, rcyl(0.048, 0, 0.69, 0.01, 0.01, 10), gold(), {});
+        const pivot = group(bracket, 'collector', [0, 0.7, 0]);
+        solarPanel(pivot, 0.64, 0.43, 3, 2);
+        v.collectors.push(pivot);
+      }
+    }
+    if (name === 'clock-tower') {
+      v.dial = [];
+      for (const [side, nx, nz] of [['front',0,1],['right',1,0],['back',0,-1],['left',-1,0]] as const) {
+        for (const kind of ['hour', 'minute']) {
+          const hand = e.findByName(kind + '_' + side);
+          if (hand) v.dial.push({ hand, minute: kind === 'minute', nx, nz });
+        }
+      }
+    }
     if (v.fountain) {
       // The park fountain: the hand-built model is its dry look; the flowing three-tier fountain replaces it on waking.
       // The withered sprout stays, on top of the model: it pulses gold when the fountain is ready.
@@ -1323,6 +1400,11 @@ export class MachineVisuals {
       const p = sprout.getLocalPosition();
       sprout.setLocalPosition(p.x, this.modelTop(e) * pick[1] - 0.03, p.z);
       e.setLocalScale(pick[1], pick[1], pick[1]);
+      if (pick[0] === 'dry-fountain') {
+        meshShape(e, fxMesh(this.device(), 'fountain-inlay', fountainInlay),
+          mat(PALETTE.brass, { gloss: 0.68, emissive: PALETTE.trim.amber, emissiveIntensity: 0.52 }),
+          { name: 'sun-leaf-inlay', scale: 1 / pick[1] });
+      }
       v.body.addChild(e);
       v.model = e;
       return;
@@ -1594,38 +1676,55 @@ export class MachineVisuals {
     v.coreBase = uniqueMat(PALETTE.elderBark, { gloss: 0.2 });
     v.coreMat = uniqueMat(PALETTE.elderCrystal, { gloss: 0.5, emissive: PALETTE.emissiveOff, emissiveIntensity: 1 });
     part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), mat(PALETTE.elderGround), { pos: [0, 0.08, 0], scale: [1.85, 0.16, 1.85], shadow: true });
-    for (let i = 0; i < 4; i++)
-      part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), v.coreBase, { pos: [Math.sin(i * 1.3) * 0.08, 0.45 + i * 0.5, Math.cos(i * 1.3) * 0.08], scale: [0.62 - i * 0.1, 0.56, 0.62 - i * 0.1], rot: [5 - i * 3, i * 25, 6 - i * 4], shadow: true });
-    for (let r = 0; r < 5; r++) {
-      const a = r * 1.25;
-      part(b, ball(5, 8), v.coreBase, { pos: [Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5], scale: [0.14, 0.5, 0.14], rot: [Math.sin(a) * 75, 0, Math.cos(a) * 75] });
+    if (this.sim.areas.map.gen === ISLAND_GEN) {
+      // Use the same branch skeleton throughout. The giant generator adds
+      // leaf sprays progressively, with lanterns on the final stage.
+      const tree = group(b, 'elder-crown', [0, 0.14, 0]);
+      tree.setLocalScale(0.76, 0.83, 0.76);
+      const mesh = (stage: GiantStage) => treeMesh(this.device(), giantGeo(stage, 2, 2));
+      const instance = new pc.MeshInstance(mesh(0), foliageMaterial());
+      tree.addComponent('render', { meshInstances: [instance], castShadows: true, receiveShadows: true });
+      let current: GiantStage = 0;
+      v.elderStage = (stage) => {
+        if (stage === current || !tree.render) return;
+        instance.mesh = mesh(stage);
+        current = stage;
+      };
+      v.canopy = tree;
+    } else {
+      for (let i = 0; i < 4; i++)
+        part(b, rcyl(0.5, -0.5, 0.5, 0.04, 0.02, 14), v.coreBase, { pos: [Math.sin(i * 1.3) * 0.08, 0.45 + i * 0.5, Math.cos(i * 1.3) * 0.08], scale: [0.62 - i * 0.1, 0.56, 0.62 - i * 0.1], rot: [5 - i * 3, i * 25, 6 - i * 4], shadow: true });
+      for (let r = 0; r < 5; r++) {
+        const a = r * 1.25;
+        part(b, ball(5, 8), v.coreBase, { pos: [Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5], scale: [0.14, 0.5, 0.14], rot: [Math.sin(a) * 75, 0, Math.cos(a) * 75] });
+      }
+      const bare = group(b, 'bare', [0, 2.2, 0]);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * 360;
+        const br = group(bare, 'branch');
+        br.setLocalEulerAngles(0, a, 0);
+        part(br, rod(), v.coreBase, { pos: [0.35, 0.25, 0], scale: [0.08, 0.8, 0.08], rot: [0, 0, -50], shadow: true });
+        part(br, rod(), v.coreBase, { pos: [0.62, 0.62, 0], scale: [0.05, 0.4, 0.05], rot: [0, 0, -15] });
+      }
+      v.bare = bare;
+      const canopy = group(b, 'canopy', [0, 2.45, 0]);
+      const leaves: [number, number, number, number, string][] = [
+        [0, 0.4, 0, 2.3, PALETTE.shrub[0]],
+        [0.8, 0.0, 0.35, 1.5, PALETTE.shrub[1]],
+        [-0.75, 0.1, -0.3, 1.6, PALETTE.shrub[2]],
+        [0.2, 0.05, -0.85, 1.4, PALETTE.shrub[1]],
+        [-0.35, 0.0, 0.8, 1.4, PALETTE.shrub[0]],
+        [0, 1.1, 0, 1.3, PALETTE.canopyTop],
+      ];
+      for (const [x, y, z, sz, c] of leaves) part(canopy, ball(7, 10), mat(c), { pos: [x, y, z], scale: [sz, sz * 0.75, sz], shadow: true });
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        part(canopy, ball(4, 6), mat(PALETTE.flower[i % 5]), { pos: [Math.cos(a) * 1.1, 0.2 + (i % 3) * 0.3, Math.sin(a) * 1.1], scale: 0.16 });
+      }
+      canopy.setLocalScale(0.0001, 0.0001, 0.0001);
+      canopy.enabled = false;
+      v.canopy = canopy;
     }
-    const bare = group(b, 'bare', [0, 2.2, 0]);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * 360;
-      const br = group(bare, 'branch');
-      br.setLocalEulerAngles(0, a, 0);
-      part(br, rod(), v.coreBase, { pos: [0.35, 0.25, 0], scale: [0.08, 0.8, 0.08], rot: [0, 0, -50], shadow: true });
-      part(br, rod(), v.coreBase, { pos: [0.62, 0.62, 0], scale: [0.05, 0.4, 0.05], rot: [0, 0, -15] });
-    }
-    v.bare = bare;
-    const canopy = group(b, 'canopy', [0, 2.45, 0]);
-    const leaves: [number, number, number, number, string][] = [
-      [0, 0.4, 0, 2.3, PALETTE.shrub[0]],
-      [0.8, 0.0, 0.35, 1.5, PALETTE.shrub[1]],
-      [-0.75, 0.1, -0.3, 1.6, PALETTE.shrub[2]],
-      [0.2, 0.05, -0.85, 1.4, PALETTE.shrub[1]],
-      [-0.35, 0.0, 0.8, 1.4, PALETTE.shrub[0]],
-      [0, 1.1, 0, 1.3, PALETTE.canopyTop],
-    ];
-    for (const [x, y, z, sz, c] of leaves) part(canopy, ball(7, 10), mat(c), { pos: [x, y, z], scale: [sz, sz * 0.75, sz], shadow: true });
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      part(canopy, ball(4, 6), mat(PALETTE.flower[i % 5]), { pos: [Math.cos(a) * 1.1, 0.2 + (i % 3) * 0.3, Math.sin(a) * 1.1], scale: 0.16 });
-    }
-    canopy.setLocalScale(0.0001, 0.0001, 0.0001);
-    canopy.enabled = false;
-    v.canopy = canopy;
     // Charge ring: one seed-light per point of charge, around the roots (readable from any zoom).
     v.orbs = [];
     const n = TUNING.neighbourhood.canopy.threshold;
@@ -2018,6 +2117,7 @@ export class MachineVisuals {
       // Extra panels per Solar Array level: small framed panels on their own posts, fanning out either side of the
       // main panel and stepping back in rows (a wider array).
       const lvl = L('solarArray');
+      v.spin.length = 1; // drop the previous upgrade pivots
       const A: [number, number] = [0.707, -0.707]; // along the main panel's long edge
       const K: [number, number] = [-0.707, -0.707]; // away from the viewer
       for (let i = 0; i < lvl; i++) {
@@ -2028,6 +2128,7 @@ export class MachineVisuals {
         const y = 0.34 - row * 0.03;
         part(ex, rod(), metal(), { pos: [x, (y + 0.08) / 2, z], scale: [0.025, y - 0.08, 0.025] });
         const w = group(ex, 'wing', [x, y, z]);
+        v.spin.push(w);
         w.setLocalEulerAngles(28, 45, side * 8);
         v.panel!.push(solarPanel(w, 0.34, 0.42, 2, 3, false));
       }
@@ -2225,6 +2326,12 @@ export class MachineVisuals {
       v.rings!.forEach((r) => (r.enabled = true));
       return;
     }
+    if (state === 'awake' && v.elderStage) {
+      const show = v.elderStage;
+      if (instant || this.reducedMotion) show(4);
+      else this.tweens.add(2.2, k => show(Math.min(4, 1 + Math.floor(k * 4)) as GiantStage), { owner: v.canopy });
+      return;
+    }
     if (state === 'awake' && v.coreKind === 'elder') {
       const from = v.coreBase.diffuse.clone();
       this.tweens.add(instant ? 0.01 : 1.6, (k) => {
@@ -2318,8 +2425,9 @@ export class MachineVisuals {
       }
       if (v.super) {
         const sv = v.super;
+        // Daylight sets the collector's working angle even when idle animations are off.
+        if (sv.head && v.m.type === 'solar') this.faceSun(sv.head);
         if (!rm) {
-          if (sv.head && v.m.type === 'solar') sv.head.setLocalEulerAngles(35 + Math.sin(t * 0.25 + v.m.x) * 6, 45 + Math.sin(t * 0.18 + v.m.z) * 18, 0);
           if (sv.head && v.m.type === 'droneHub') sv.head.setLocalEulerAngles(-35, t * 25, 0);
           sv.spin.forEach((e, i) => e.setLocalEulerAngles(0, t * (30 + i * 15) * (i % 2 ? -1 : 1), 0));
           sv.bob.forEach((e, i) => {
@@ -2338,7 +2446,7 @@ export class MachineVisuals {
           const boosted = v.m.boostUntil > now || inSurge(this.sim, v.m);
           const m = boosted ? panelBoost() : panelMat();
           for (const p of v.panel!) if (p.render && p.render.material !== m) p.render.material = m;
-          if (!rm && v.spin[0]) v.spin[0].setLocalEulerAngles(28 + Math.sin(t * 0.25 + v.m.x) * 5, 45 + Math.sin(t * 0.18 + v.m.z) * 14, 0);
+          for (const panel of v.spin) this.faceSun(panel);
           const s = (v.running ? 0.05 : 0.04) + (boosted ? 0.025 * (1 + Math.sin(t * 10)) : v.running ? 0.01 * Math.sin(t * 2) : 0);
           v.light!.setLocalScale(s, s, s);
           break;
@@ -2504,6 +2612,20 @@ export class MachineVisuals {
           }
           const awake = v.root.tags.has('awake');
           const ready = v.root.tags.has('ready');
+          if (v.collectors) for (const panel of v.collectors) {
+            panel.enabled = awake;
+            if (awake) this.faceSun(panel);
+          }
+          if (awake && v.dial) {
+            // The GLB's hands are modelled at 10:10. Rotate relative to
+            // those resting angles about each face's outward normal.
+            const minutes = this.sim.clock.minute();
+            const hours = this.sim.clock.hour() % 12 + minutes / 60;
+            for (const {hand, minute, nx, nz} of v.dial) {
+              const turn = minute ? 60 - minutes * 6 : -55 - hours * 30;
+              hand.setLocalEulerAngles(turn * nx, 0, turn * nz);
+            }
+          }
           // the leaf emblem sways and floats once it stirs (it faces the viewer, so it never spins round)
           if (!rm) v.spin[0].setLocalEulerAngles(0, awake ? Math.sin(t * 0.7) * 22 : ready ? Math.sin(t * 1.5) * 6 : 0, 0);
           v.spin[0].setLocalPosition(0, 0.8 + (!rm && (awake || ready) ? Math.sin(t * 2) * 0.05 : 0), 0);
@@ -2556,7 +2678,7 @@ export class MachineVisuals {
         const sc = on ? 0.13 + (rm ? 0 : Math.sin(t * 4 + i) * 0.02) : 0.1;
         o.setLocalScale(sc, sc, sc);
       });
-      if (!rm && v.canopy?.enabled && !this.tweens.has(v.canopy)) v.canopy.setLocalEulerAngles(Math.sin(t * 0.6) * 1.2, 0, Math.cos(t * 0.5) * 1.2);
+      if (!rm && !v.elderStage && v.canopy?.enabled && !this.tweens.has(v.canopy)) v.canopy.setLocalEulerAngles(Math.sin(t * 0.6) * 1.2, 0, Math.cos(t * 0.5) * 1.2);
     } else if (v.fountain) {
       // The flowing fountain moves (once it has finished waking); dry, it is still.
       if (awake && !rm && v.fountain.k >= 1) {

@@ -14,6 +14,7 @@ import { FoliageBuilder } from '../src/rendering/Foliage';
 import { bankDrop, bankStrip, bankU, grassLine, leanGeo, roomScale, shelfAt, shoreNoise, shoreRuns, taperScales, waterlineAt, waterlineReach, type BankColours, type BankGeo } from '../src/rendering/Shore';
 import { encodeWater, WATER_SHORE_ENC, waterMaterial } from '../src/rendering/WaterSurface';
 import type { TreeGeo } from '../src/rendering/TreeGen';
+import { TURF_LIFT } from '../src/rendering/Surfaces';
 import { WATER } from '../src/rendering/Water';
 
 const S = LOOK.shore;
@@ -410,7 +411,8 @@ describe('#695: the shore in the real chunk builder', () => {
 
   it('no bank rises above its tile or reaches past the water tile it opens onto', () => {
     for (const { t, th, geo } of banks) {
-      const top = th + 0.08;
+      const top = th + 0.08 + (t.ground === 'restored' ? TURF_LIFT : 0);
+      expect(geo.pos[1]).toBeCloseTo(top, 8);
       for (let i = 0; i < geo.pos.length; i += 3) {
         expect(geo.pos[i + 1]).toBeLessThanOrEqual(top + 1e-6);
         expect(geo.pos[i + 1]).toBeGreaterThan(top - WATER.drop - S.under - 0.01);

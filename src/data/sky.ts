@@ -49,12 +49,12 @@ export const SKY_BANDS_NIGHT = { glow: 4, upper: 25, zenith: 90 };
  */
 export const CLOUDS = {
   /** where the cloud starts in the field (higher: less cloud) and how soft its edges are */
-  cover: 0.56,
+  cover: 0.485,
   softness: 0.15,
   /** how much more of the sky heavy cloud covers (overcast 1) */
   overcastCover: 0.32,
   /** the field's scale on the sky's ceiling (higher: smaller formations) and how far they are drawn out along the wind */
-  scale: 0.42,
+  scale: 0.82,
   stretch: 2.1,
   /** how far the ceiling bends down to the horizon: higher keeps far formations broad instead of crowding into
    * slivers (the follow camera sees mostly the lowest 25° of sky) */

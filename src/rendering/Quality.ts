@@ -60,14 +60,17 @@ function rendererName(device: pc.GraphicsDevice): string {
   }
 }
 
+export function softwareRenderer(device: pc.GraphicsDevice): boolean {
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(rendererName(device));
+}
+
 /**
  * Look 1.11: a starting tier for Auto. Software renderers and phones start Low (big phones with plenty of cores and
  * memory start Medium), tablets Medium, and computers High unless they report very few cores or little memory.
  * Auto then steps down at run time if frames stay slow (Game.adaptQuality).
  */
 export function detectTier(device: pc.GraphicsDevice): GfxTier {
-  const gpu = rendererName(device);
-  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu)) return 'low';
+  if (softwareRenderer(device)) return 'low';
   const nav = navigator as Navigator & { deviceMemory?: number };
   const mem = nav.deviceMemory ?? 4;
   const cores = nav.hardwareConcurrency ?? 4;

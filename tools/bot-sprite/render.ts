@@ -1,11 +1,12 @@
 // The loading screen's Bloombot, rendered from the real model (rendering/BloombotVisuals: the GLB, its face sheet,
-// the green glow and the walk and idle clips, exactly as the game draws it) into transparent frames. The page only
+// the cyan glow and the walk and idle clips, exactly as the game draws it) into transparent frames. The page only
 // renders; tools/bot-sprite/make.mjs opens it, stitches the frames into strips and saves them to src/ui/loading/.
 import * as pc from 'playcanvas';
 import { BloombotVisuals } from '../../src/rendering/BloombotVisuals';
 
 /** One frame's size in pixels (twice the loading screen's 120 × 150, for sharp 2× screens). */
-export const FRAME = { w: 240, h: 300 } as const;
+const review = new URLSearchParams(location.search).has('review');
+export const FRAME = review ? { w: 520, h: 620 } : { w: 240, h: 300 };
 /** Half the view's height in world units (the camera is orthographic, so a unit is the same size everywhere). */
 const ORTHO = 0.6;
 /** Bloombot's facing while walking: towards screen right, turned a little towards the camera (radians, 0 = facing it). */
@@ -94,3 +95,5 @@ async function renderSprites() {
 }
 
 (window as unknown as { renderSprites: typeof renderSprites }).renderSprites = renderSprites;
+
+if (review) Object.assign(window, { scene: { app, bot, camera, canvas, pc, holder } });

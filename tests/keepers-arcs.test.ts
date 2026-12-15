@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
-import { createInitialState, GROUND } from '../src/core/GameState';
+import { ISLAND_GEN } from '../src/core/OldCityLayout';
+import { createInitialState, GROUND, OLD_CITY_GEN } from '../src/core/GameState';
 import type { MaterialId } from '../src/core/types';
 import { FRIENDSHIP, KEEPER_STORIES } from '../src/data/keepers';
 import { KEEPERS, KEEPSAKES, REGIONS } from '../src/data/oldcity';
@@ -24,12 +25,14 @@ function roundTrip(sim: Sim): Sim {
  * wake it with 5 of anything, bring what it asks for, restore its patch, wake its landmark, then three gifts it
  * loves on three days. Each beat speaks its lines; the story survives a save at every step.
  */
-describe('E23.9.2: every Keeper, from waking to friendship', () => {
+describe.each([OLD_CITY_GEN, ISLAND_GEN])('E23.9.2: every Keeper, from waking to friendship on generation %i', (generation) => {
   for (const k of KEEPERS) {
     it(`${k.name} (${k.region})`, () => {
       const r = REGIONS.find((q) => q.id === k.region)!;
       const story = KEEPER_STORIES[k.id];
-      let sim = new Sim(createInitialState(7));
+      const initial = createInitialState(7);
+      initial.layers[0].gen = generation;
+      let sim = new Sim(initial);
       const sv = sim.state.salvage!;
       sv.tier = 4;
       sv.abilities.push('prune', 'hover', 'climb', 'glide');

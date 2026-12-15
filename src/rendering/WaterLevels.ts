@@ -46,7 +46,10 @@ export class WaterLevels {
     if (w.version === this.seen && this.views.size) return;
     this.seen = w.version;
     const live = new Set<string>();
+    const river = w.flow?.bodies;
     for (const b of w.live()) {
+      // The river mesh exposes the bed cell by cell as the current advances.
+      if (river && (b === river[0] || b === river[1])) continue;
       if (b.reservoir) continue; // a reservoir shows its level in its own model
       live.add(b.id);
       const step = Math.round((1 - w.levelOf(b.id)) * WATER_NET.lookSteps);

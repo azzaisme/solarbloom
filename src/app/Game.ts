@@ -1,3 +1,5 @@
+import { islandRoutes } from '../ui/IslandRoutes';
+import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
 import { CHUNK } from '../core/Hash';
 import { POWER } from '../data/power';
@@ -15,13 +17,14 @@ import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
-import { createInitialState, GROUND } from '../core/GameState';
+import { newGarden } from './NewGarden';
+import { GROUND } from '../core/GameState';
 import { AREA_TYPES } from '../data/city';
 import { CAT_SIGHT, SightSchedule, catSamples, cpuSeenPixels } from '../core/CatSight';
 import type { Box } from '../core/Solids';
 import { SightPicker } from '../rendering/SightPicker';
 import { distToFootprint } from '../core/Grid';
-import type { DroneRole, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
+import type { DroneRole, ItemId, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { FIRST_PAGE } from '../data/journal';
@@ -43,7 +46,7 @@ import { HouseInterior } from '../rendering/HouseInterior';
 const HOUSE_HINT = 'house:canMend';
 /** #782: seconds the house's hint waits after the gift's toast, so the two never crowd the toast queue together */
 const HOUSE_HINT_WAIT = 20;
-import { allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { ISLAND_GEN, allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
 import { TUNING } from '../data/tuning';
 import { LOAD_WHEEL, RIPPLE } from '../data/pulse';
 import { REST } from '../data/rest';
@@ -66,11 +69,12 @@ import { Fauna } from '../rendering/Fauna';
 import { CritterModels } from '../rendering/CritterModels';
 import { createModels } from '../rendering/Models';
 import { CameraController } from '../rendering/CameraController';
-import { setLeafTier, setTreeCursor } from '../rendering/Foliage';
+import { GrassContact, setLeafTier, setTreeCursor } from '../rendering/Foliage';
 import { detailTextures } from '../rendering/DetailTex';
 import { Pollinators } from '../rendering/Pollinators';
 import { CatVisuals } from '../rendering/CatVisuals';
 import { DroneVisuals } from '../rendering/DroneVisuals';
+import { WATER } from '../rendering/Water';
 import { WaterLevels } from '../rendering/WaterLevels';
 import { FarmlandView } from '../rendering/FarmlandArt';
 import { PipeVisuals } from '../rendering/PipeVisuals';
@@ -105,6 +109,7 @@ import { PowerOverlay } from '../rendering/PowerOverlay';
 import { LightVisuals } from '../rendering/LightVisuals';
 import { LIGHT, LIGHTING } from '../data/lights';
 import { SceneBuilder, SLAB_TOP } from '../rendering/SceneBuilder';
+import { pickupFloor } from '../rendering/PickupMotion';
 import { pavingOverlayLift } from '../rendering/PavingSurface';
 import { laidSurface, setRestoredPaving } from '../rendering/SurfaceStyles';
 import { pavingStyleAt } from '../core/WorldPaving';
@@ -113,14 +118,15 @@ import { surfaceFlatStyles, surfaceLayersUsed, surfaceWarmupSamples } from '../r
 import { Sky } from '../rendering/Sky';
 import { fogMatchingSky } from '../rendering/LookShaders';
 import { CLOSE_VIEW_REACH, DAY_LIGHT, HAZE } from '../data/sky';
-import { droneTapRadius, pickDrone, pickLayers, pickTerraced } from '../core/Picking';
-import { heightAt, levelY } from '../core/Height';
+import { droneTapRadius, pickDrone, pickLayers } from '../core/Picking';
+import { SUMMIT } from '../core/IslandRelief';
+import { heightAt } from '../core/Height';
 import { ChainSummary, VfxBudget } from '../ui/ChainSummary';
 import { FAUNA_INFO } from '../gameplay/Ecosystem';
 import { relayLinkId } from '../gameplay/RelaySystem';
 import { initLowPoly } from '../rendering/Shapes';
 import { LookController } from '../rendering/LookController';
-import { DECK, detectTier, lowerTier, onSteamDeck, urlDeck, urlTier, type GfxSetting } from '../rendering/Quality';
+import { DECK, detectTier, softwareRenderer, lowerTier, onSteamDeck, urlDeck, urlTier, type GfxSetting } from '../rendering/Quality';
 import type { GfxTier } from '../data/look';
 import { TileFx } from '../rendering/TileFx';
 import { Tweens } from '../rendering/Tween';
@@ -197,7 +203,8 @@ import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
 import { AUTOMATION } from '../data/automation';
-import { itemDef } from '../data/items';
+import { itemDef, isComponent, isMaterial } from '../data/items';
+import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
 import { LOOK } from '../data/look';
 import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSurface';
@@ -496,14 +503,14 @@ export class Game {
   private maxDpr = 2;
 
   constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
+    if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
     this.startDevice = opts.device ?? 'keys';
     this.settings = loadSettings();
     this.titleRealClock = this.settings.realClock;
     const loaded = lr.state;
-    // E23.1.1: one rule set. Every new game is the Old City.
-    const state = loaded ?? createInitialState(undefined);
+    const state = loaded ?? newGarden();
     if (state.tidePhoto?.introPending && this.saver.sketches().some((page) => page.photo === 'first')) {
       state.tidePhoto.introPending = false;
     }
@@ -604,6 +611,7 @@ export class Game {
     this.grid.streaming = this.city; // City 07 (#8): the city's chunks stream with the view
     this.grid.build();
     this.machines = new MachineVisuals(this.sim, this.scene.world, this.tweens, this.app.batcher ?? undefined);
+    this.machines.sunAt = this.dayNight.sunAt;
     // City 07 (#8): in the city, machine models stream with the view; a landmark streaming in takes its area's state.
     this.machines.streaming = this.city;
     this.machines.landmarkState = (m) => {
@@ -633,6 +641,7 @@ export class Game {
       if (!t || t.blocked || t.feature === 'water') return undefined;
       return this.sim.grid.tileWorld(t)[1] + SLAB_TOP + pavingOverlayLift(this.sim.grid, t);
     };
+    this.vfx.pickupFloor = (x, z) => pickupFloor(this.sim.grid, this.bot?.pose.roofId ?? GROUND, x, z);
     this.tillers = new CultivatorVisuals(this.sim, this.scene.world, this.vfx);
     this.critters = new CritterModels(this.app);
     this.crops = new CropVisuals(this.sim, this.scene.world, this.app.graphicsDevice, this.critters);
@@ -663,6 +672,13 @@ export class Game {
     this.fauna = new Fauna(this.sim, this.scene.world, this.app.batcher ?? undefined, this.critters);
     this.nightFindVisuals = new NightFindVisuals(this.sim, this.scene.world, (x, z) => this.groundY(x, z));
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
+    this.weatherVisuals.onRainHit = (x, z) => {
+      const grid = this.sim.grid;
+      const tile = grid.peek(GROUND, Math.floor(x), Math.floor(z));
+      if (!tile || tile.blocked || tile.occupantId || tile.feature === 'water') return;
+      const y = grid.surfaceY(GROUND, x, z) + pavingOverlayLift(grid, tile);
+      this.vfx.scatter(new pc.Vec3(x, y, z), 'water', 3, 0.47);
+    };
     this.outsideRadio = buildRadio(this.scene.world, (x, z) => this.groundY(x, z));
     // #782: the house's inside (drawn high over the park, shown while Bloombot is in it)
     this.houseInside = new HouseInterior(this.sim, this.scene.world, this.app.graphicsDevice, () => this.cozy.decorations().filter((d) => this.sim.house.isInside(d.roofId)), () => this.keepsakesFound().length, () => this.cozy.wallPieces(), (id) => this.cozy.photo(id));
@@ -790,7 +806,7 @@ export class Game {
       const firstFrame = !this.sim.state.bot; // a new game: Bloombot starts at the Landing
       const bot = new BotController(this.sim, this.camera, visuals, this.bindings);
       if (firstFrame) this.camera.turnTo(LANDING.cameraYaw, true);
-      visuals.onFootfall = () => this.footfall(); // Phase 8 A05: footsteps on the foot plants of the walk
+      visuals.onFootfall = (foot) => this.footfall(foot); // Phase 8 A05: footsteps on the foot plants of the walk
       this.bot = bot;
       // #629: the Bloombot page's live look at Bloombot
       this.turntable = new Turntable(this.app, () => this.bot?.visuals);
@@ -871,17 +887,52 @@ export class Game {
       });
       this.oc.holdToAct = this.settings.holdToAct !== false; // E22.2: holds can be a single press
       // E22.5: material pick-ups stack in one toast at the bottom right ("+3 Copper", then "+6 Copper")
-      this.sim.bus.on('pile.salvaged', (e) => {
-        this.hud.pickup(MATERIALS[e.material].name, e.got);
-        if (e.clay) this.hud.pickup(MATERIALS.clay.name, e.clay); // #925: Clay a dig turned up
+      const pickup = (x: number, y: number, z: number, material: ItemId, n: number) => {
+        const [bx, by, bz] = bot.world();
+        this.vfx.pickupTarget.set(bx, by + 0.54, bz);
+        this.vfx.collect(new pc.Vec3(x, y, z), material, n);
+      };
+      const collectTile = (x: number, z: number, material: MaterialId, n: number) => {
+        this.hud.pickup(MATERIALS[material].name, n);
+        pickup(x + 0.5, this.groundY(x + 0.5, z + 0.5) + 0.17, z + 0.5, material, n);
+      };
+      this.sim.bus.on('craft.done', ({ id, made }) => {
+        const bench = this.sim.state.salvage?.bench;
+        if (!bench || (!isComponent(id) && !isMaterial(id))) return;
+        const x = bench.x + 0.5, z = bench.z + 0.5;
+        pickup(x, this.groundY(x, z) + 0.65, z, id, made);
       });
-      this.sim.bus.on('buried.dug', (e) => this.hud.pickup(MATERIALS[e.material].name, e.n)); // E23.2.2.3
-      this.sim.bus.on('biomass.gathered', (e) => e.by === 'bot' && this.hud.pickup(MATERIALS.biomass.name, e.got));
+      this.sim.bus.on('cache.opened', ({ cacheId, x, z }) => {
+        const cache = VAULTS.find(v => v.id === cacheId) ?? STASHES.find(v => v.id === cacheId);
+        if (!cache) return;
+        const y = this.groundY(x + 0.5, z + 0.5) + 0.28;
+        for (const [item, n] of Object.entries(cache.gives)) {
+          if (n && (isMaterial(item) || isComponent(item))) pickup(x + 0.5, y, z + 0.5, item, Math.min(n, 2));
+        }
+      });
+      this.sim.bus.on('machine.removed', ({ machine }) => {
+        if (machine.type === 'core') return;
+        const cost = machine.buildCost ?? this.sim.build.recipe(machine.type);
+        const [x, y, z] = this.machines.worldOf(machine);
+        for (const [item, n] of Object.entries(cost ?? {}).slice(0, 3)) {
+          if (n && (isMaterial(item) || isComponent(item))) pickup(x, y + 0.28, z, item, Math.min(n, 3));
+        }
+      });
+      this.sim.bus.on('pile.salvaged', (e) => {
+        collectTile(e.x, e.z, e.material, e.got);
+        if (e.clay) collectTile(e.x, e.z, 'clay', e.clay);
+      });
+      this.sim.bus.on('buried.dug', (e) => collectTile(e.x, e.z, e.material, e.n));
+      this.sim.bus.on('biomass.gathered', (e) => {
+        if (e.by === 'bot') collectTile(e.x, e.z, 'biomass', e.got);
+      });
       // #785: picking a fruit tree shakes it: a little burst in its fruit's colour, and a few leaves drift down
       this.sim.bus.on('farm.harvested', (e) => {
         const m = this.sim.machine(e.machineId);
-        if (m?.type !== 'orchard' || !isFruit(e.item)) return;
+        if (!m) return;
         const [x, y, z] = this.machines.worldOf(m);
+        if (m.type !== 'orchard' || !isFruit(e.item)) return pickup(x, y + 0.42, z, e.item, e.n);
+        pickup(x, y + 0.85, z, e.item, e.n);
         const variant = orchardVariant(m);
         this.vfx.burst(new pc.Vec3(x, y + 0.85, z), this.settings.reducedMotion ? 3 : 9, { up: 1.2, speed: 0.7, size: 0.05, life: 0.9, gravity: 2.4, hex: PALETTE.orchard.ripe[e.item] });
         const g = orchardGeo({ variant, kind: e.item, fruit: 0, overgrown: false, blossom: true, bareUntil: ORCHARD.bareUntil, blossomUntil: ORCHARD.blossomUntil });
@@ -893,7 +944,15 @@ export class Game {
       });
       // E27.2 (#680): a plot Bloombot just picked or pruned shows it at once
       this.sim.bus.on('plot.worked', ({ plotId }) => this.redrawPlot(plotId));
-      this.sim.bus.on('planter.harvested', (e) => e.food > 0 && this.hud.pickup(MATERIALS.food.name, e.food));
+      this.sim.bus.on('planter.harvested', (e) => {
+        if (e.food > 0) this.hud.pickup(MATERIALS.food.name, e.food);
+        const m = this.sim.machine(e.machineId);
+        if (!m) return;
+        const [x, y, z] = this.machines.worldOf(m);
+        for (const item of ['food', 'biomass', 'seeds'] as const) {
+          if (e[item]) pickup(x, y + 0.32, z, item, e[item]);
+        }
+      });
       const focus = new PadFocus(this.hud.root);
       this.padFocus = focus;
       bot.padCapture = (i) => {
@@ -906,11 +965,12 @@ export class Game {
       bot.onTurn = (deg) => this.camTurn(deg, 0);
       // E21.22: the exploration camera (pitch the player's, 0.15 s smoothing, never below the ground)
       this.camera.explore = true;
+      this.camera.clearFooting = this.sim.areas.map.gen === ISLAND_GEN;
       this.chunks.fadeTo = 0.3; // E21.22: buildings between the camera and bloombot fade to 30%
       this.camera.ground = (x, z) => this.groundY(x, z);
       // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble
       const solids = new WorldSolids(this.sim, (x, z) => this.groundY(x, z), (x, z) => this.hedgeLine.solids.top(x, z));
-      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => this.giants.blockers.ceiling(x, z), solid: (x, z) => solids.top(x, z) };
+      this.camera.blockers = { trunks: (x, z, r) => this.giants.blockers.trunks(x, z, r), ceiling: (x, z) => Math.min(solids.ceiling(x, z), this.giants.blockers.ceiling(x, z)), solid: (x, z) => solids.top(x, z) };
       this.glyphs.deckBuild = !!desktopApi()?.deck;
       bot.lastInput = this.startDevice; // E22.12: the title's first input picked the glyph set
       this.hud.setKeyMap('keys', this.bindings);
@@ -1022,6 +1082,9 @@ export class Game {
 
     this.app.on('update', (dt: number) => this.update(dt));
     this.app.on('frameend', () => this.measureCatsAfterFrame()); // E23.12.3: what the player could see on that frame
+    // On software WebGL a single hidden draw can stall model loading for seconds.
+    // Keep ticking the camera and streaming until the shader warmup needs real draws.
+    if (softwareRenderer(this.app.graphicsDevice)) this.app.autoRender = false;
     this.app.start();
     // E23.1.1: a garden from an earlier version starts fresh, said calmly once, when the world is on screen. From the
     // title the new-garden question already said it (and cleared the slot); this is for a start with no title (?slot=)
@@ -1072,20 +1135,29 @@ export class Game {
   private placeBrook() {
     const f = this.camera.target;
     const R = 14;
-    let w = 0, x = 0, z = 0;
+    const island = this.sim.areas.map.gen === ISLAND_GEN;
+    let w = 0, x = 0, y = 0, z = 0;
     for (let tz = Math.floor(f.z - R); tz <= f.z + R; tz++) {
       for (let tx = Math.floor(f.x - R); tx <= f.x + R; tx++) {
         const t = this.sim.grid.get(GROUND, tx, tz);
-        if (!t || t.blocked || t.occupantId || t.feature !== 'water' || t.ground !== 'restored') continue;
+        if (!t || t.occupantId) continue;
+        const spill = island && onSpillway(tx, tz);
+        const spring = island && tx === -3 && tz >= RIVER.spring && tz < RIVER.lip;
+        const channel = island && t.feature === 'water' && canal(tx, tz);
+        if (spill || spring || channel) {
+          if (!riverWet(this.sim, tx, tz)) continue;
+        } else if (t.feature !== 'water' || t.blocked || t.ground !== 'restored') continue;
         const d = Math.hypot(tx + 0.5 - f.x, tz + 0.5 - f.z);
         if (d >= R) continue;
-        const k = (1 - d / R) ** 2;
+        const flow = spill || spring || channel ? this.sim.water.flow!.depth(tx, tz) : 1;
+        const k = (1 - d / R) ** 2 * flow;
+        if (island) y += k * this.sim.grid.surfaceY(GROUND, tx + .5, tz + .5);
         w += k;
         x += k * (tx + 0.5);
         z += k * (tz + 0.5);
       }
     }
-    if (w > 0) this.sfx.setBrook(Math.min(1, w / 3), x / w, 0, z / w);
+    if (w > 0) this.sfx.setBrook(Math.min(1, w / 3), x / w, y / w, z / w);
     else this.sfx.setBrook(0, 0, 0, 0);
     this.placeSea();
   }
@@ -1105,7 +1177,7 @@ export class Game {
       for (let r = 2; r < 60; r += 2) {
         const x = Math.floor(f.x + dx * r);
         const z = Math.floor(f.z + dz * r);
-        if (!seaCell(x, z)) continue;
+        if (!seaCell(x, z, this.sim.areas.map.gen)) continue;
         if (r < best) [best, bx, bz] = [r, x + 0.5, z + 0.5];
         break;
       }
@@ -1178,7 +1250,7 @@ export class Game {
   }
 
   /** Phase 8 A05: one of bloombot's footfalls, on the surface under it. */
-  private footfall() {
+  private footfall(foot: pc.Vec3) {
     const bot = this.bot;
     if (!bot || this.cinematic) return;
     const p = bot.pose;
@@ -1189,6 +1261,18 @@ export class Game {
     const bridge = !!t && t.feature !== 'water' && ((wet(1, 0) && wet(-1, 0)) || (wet(0, 1) && wet(0, -1)));
     const surface = surfaceOf(t?.feature, t?.ground, { wading, bridge });
     const [x, y, z] = bot.world();
+    if (!this.vfx.reducedMotion) {
+      const grid = this.sim.grid;
+      const cell = grid.worldToCell(p.roofId, foot.x, foot.z);
+      const under = grid.peek(p.roofId, cell.x, cell.z) ?? t;
+      const wetFoot = under?.feature === 'water' && !bridge;
+      const dry = wetFoot && (this.sim.water.bared(under) >= 0.5 ||
+        (this.sim.areas.map.gen === ISLAND_GEN && canal(cell.x, cell.z) && !riverWet(this.sim, cell.x, cell.z)));
+      const texture = dry ? 'dirt' : surfaceOf(under?.feature, under?.ground, { bridge });
+      const height = y + 0.012 + (wading ? 0.07 : 0) - (wetFoot ? WATER.drop : 0);
+      const snow = !wetFoot && this.seasonNow.snow > 0.35 && !this.sim.house.isInside(p.roofId);
+      this.vfx.step(new pc.Vec3(foot.x, height, foot.z), snow ? 'snow' : texture, p.facing, bot.speed / 2.6);
+    }
     this.sfx.footstep(surface, { x, y, z }, bot.speed / 2.6);
   }
 
@@ -1231,8 +1315,9 @@ export class Game {
     this.deck = this.resolveDeck();
     this.gfxTier = this.resolveTier();
     // Steam Deck preset: three-quarter resolution and 1024 shadows on top of its tier.
-    this.look.shadowCap = this.deck ? DECK.shadowRes : undefined;
-    const dpr = this.deck ? DECK.renderScale : Math.min(window.devicePixelRatio || 1, 2);
+    const software = this.gfxTier === 'low' && softwareRenderer(this.app.graphicsDevice);
+    this.look.shadowCap = this.deck ? DECK.shadowRes : software ? 512 : undefined;
+    const dpr = this.deck ? DECK.renderScale : software ? 0.75 : Math.min(window.devicePixelRatio || 1, 2);
     if (dpr !== this.maxDpr) {
       this.maxDpr = dpr;
       this.app.graphicsDevice.maxPixelRatio = dpr;
@@ -2974,7 +3059,7 @@ export class Game {
     const out = !this.overviewOn;
     this.overviewOn = out;
     const t = this.bot ? this.bot.world() : [c.target.x, 0, c.target.z];
-    c.glide(t[0], 0, t[2], out ? c.minZoom : EXPLORE.zoomSteps[this.zoomStep]);
+    c.glide(t[0], this.sim.areas.map.gen === ISLAND_GEN ? t[1] : 0, t[2], out ? c.minZoom : EXPLORE.zoomSteps[this.zoomStep]);
     if (!out && this.bot) this.bot.following = true;
   }
 
@@ -3913,17 +3998,17 @@ export class Game {
     // #782: inside the house only its floor; outside never the house's inside (it hangs high over the park)
     const inside = this.sim.house.isInside(this.bot?.pose.roofId);
     const layers = this.sim.grid.allLayers.filter((l) => (inside ? !!l.interior : !l.interior && (l.kind === 'raised' || l.unlocked)));
-    const hit = pickLayers(layers, o, d);
+    const gen = this.sim.grid.layer(GROUND)?.gen;
+    const terraced = this.sim.grid.terraced(GROUND);
+    const hit = pickLayers(layers, o, d, terraced ? {
+      top: gen === ISLAND_GEN ? SUMMIT : 4,
+      levelHeight: OLD_CITY.levelHeight,
+      heightOf: (x, z) => heightAt(x, z, gen) - (this.sunkAt(x, z) ? SINK / OLD_CITY.levelHeight : 0),
+    } : undefined);
     if (!hit) return undefined;
-    // E21.24: the Old City's terraces: the first ground the ray meets as drawn (terraces, slopes, sunk fog)
-    if (hit.layerId === GROUND && this.sim.grid.terraced(GROUND)) {
-      const l = this.sim.grid.layer(GROUND)!;
-      const tp = pickTerraced(o, d, l.origin[1] + l.height + SLAB_TOP, (x, z) => heightAt(x, z) - (this.sunkAt(x, z) ? SINK / OLD_CITY.levelHeight : 0));
-      return tp ? { roofId: GROUND, fx: tp.fx, fz: tp.fz, tile: this.sim.grid.get(GROUND, Math.floor(tp.fx), Math.floor(tp.fz)) } : undefined;
-    }
     // Look 4.9: unrevealed areas are drawn SINK lower. A ray that lands on one at the city level carries on
     // down to the sunk ground; if it ends under the revealed terrace instead, it hit the facade (nothing).
-    if (hit.layerId === GROUND && this.city && this.sunkAt(hit.fx, hit.fz)) {
+    if (!terraced && hit.layerId === GROUND && this.city && this.sunkAt(hit.fx, hit.fz)) {
       const y = this.sim.grid.layer(GROUND)!.height + SLAB_TOP - SINK;
       const t = (y - o.y) / d.y;
       const fx = o.x + d.x * t;
@@ -3936,8 +4021,7 @@ export class Game {
 
   /** E21.24: world y of the ground's top under a point as drawn (terraces, slopes, fog sunk; the picking e2e reads it). */
   groundY(px: number, pz: number): number {
-    const l = this.sim.grid.layer(GROUND)!;
-    return l.origin[1] + l.height + SLAB_TOP + (this.sim.grid.terraced(GROUND) ? levelY(heightAt(px, pz)) : 0) - (this.city && this.sunkAt(px, pz) ? SINK : 0);
+    return this.sim.grid.surfaceY(GROUND, px, pz) - (this.city && this.sunkAt(px, pz) ? SINK : 0);
   }
 
   /** Look 4.9: how far unrevealed ground is drawn below the city (tests read it). */
@@ -3945,7 +4029,7 @@ export class Game {
 
   /** Look 4.9: a city cell drawn sunk (its area not revealed yet). */
   sunkAt(x: number, z: number): boolean {
-    return this.sim.areas.fog(this.sim.areas.map.areaOfCell(Math.floor(x), Math.floor(z))) === 'hidden';
+    return this.sim.areas.map.areasInChunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)).every((id) => this.sim.areas.fog(id) === 'hidden');
   }
 
   /** See-through trees: 0..1, eases in while the cursor rests on the world and out when it leaves or pans. */
@@ -6756,7 +6840,102 @@ export class Game {
     return new pc.Vec3(x, y + up, z);
   }
 
+  private readonly walkerAt = new pc.Vec3();
+  private readonly grassContact = new GrassContact();
+
+  /** Physical responses only. Events have already committed their simulation changes. */
+  private wireWorldMotion() {
+    const s = this.sim, b = this.bus, fx = this.vfx;
+    const nearby = (at: pc.Vec3) => !fx.reducedMotion && fx.density > 0 && at.distance(this.camera.entity.getPosition()) < 24;
+    const hand = () => {
+      if (!this.bot) return undefined;
+      const [x, y, z] = this.bot.world();
+      const angle = this.bot.pose.facing;
+      return new pc.Vec3(x + Math.sin(angle) * 0.2, y + 0.49, z + Math.cos(angle) * 0.2);
+    };
+    const give = (end: pc.Vec3, material: MaterialId, n: number, impact: Parameters<Vfx['scatter']>[1]) => {
+      const start = hand();
+      if (start && nearby(end)) fx.deliver(start, end, material, n, impact);
+    };
+    const ground = (x: number, z: number) => new pc.Vec3(x + 0.5, this.groundY(x + 0.5, z + 0.5), z + 0.5);
+
+    b.on('tile.planted', ({ tile }) => give(this.tileVec(tile), 'seeds', 1, 'soil'));
+    for (const event of ['ground.soilLaid', 'ground.soilGone', 'buried.dug'] as const) {
+      b.on(event, ({ x, z }) => {
+        const p = ground(x, z);
+        if (nearby(p)) fx.scatter(p, 'soil', 10);
+      });
+    }
+    b.on('tree.grew', ({ tile, from, to }) => {
+      const p = this.tileVec(tile);
+      if (!nearby(p) || from >= to) return;
+      // Shake a few leaves free while the new branches unfurl.
+      for (let i = 0; i < Math.round(5 * fx.density); i++) {
+        const a = i * 2.4, r = 0.22 + 0.23 * Math.random();
+        fx.fallingLeaf(p.x + Math.cos(a) * r, p.y + 0.55 + Math.random() * 0.55, p.z + Math.sin(a) * r, p.y, [129, 179, 43]);
+      }
+    });
+    b.on('tile.lush', ({ tile }) => {
+      const p = this.tileVec(tile);
+      if (nearby(p)) fx.scatter(p, 'petal', 6);
+    });
+    b.on('planter.ripe', ({ machineId }) => {
+      const p = this.posOf(machineId);
+      if (p && nearby(p)) fx.scatter(p, 'petal', 6, 0.8);
+    });
+    b.on('bench.mended', ({ x, z }) => give(ground(x, z), 'timber', 2, 'spark'));
+    b.on('machine.removed', ({ machine }) => {
+      const p = new pc.Vec3(...this.machines.worldOf(machine));
+      if (nearby(p)) fx.scatter(p, 'spark', 12);
+    });
+    b.on('fountain.delivered', ({ material, n }) => {
+      const m = s.fountain.near()?.machine;
+      if (!m) return;
+      const p = new pc.Vec3(...this.machines.worldOf(m));
+      p.y += 0.72;
+      give(p, material, n, 'spark');
+    });
+    b.on('house.delivered', ({ material, n }) => {
+      const p = ground(...PARK_SET.shed.door);
+      p.y += 0.38;
+      give(p, material, n, 'spark');
+    });
+    b.on('keeper.gift', ({ keeperId, item }) => {
+      const p = this.keepers?.headWorld(keeperId);
+      if (!p || item === 'garden') return;
+      p.y -= 0.45;
+      give(p, isMaterial(item) ? item : 'food', 1, 'petal');
+    });
+    b.on('route.delivered', ({ id }) => {
+      // Cargo is still present during the delivery event, before the courier returns.
+      const d = s.state.drones.find(drone => drone.route === id);
+      const route = s.automation.routes().find(r => r.id === id);
+      const p = this.posOf(route?.to);
+      if (!d?.cargo || !p || !nearby(p)) return;
+      const start = this.drones.worldPos(d.id);
+      if (!start) return;
+      for (const { item, n } of d.cargo.slice(0, 2)) fx.deliver(start, p, item, n, 'spark');
+    });
+    b.on('drone.roleWork', ({ role, tileIds, machineIds }) => {
+      for (const id of [...tileIds, ...machineIds].slice(0, 4)) {
+        const p = this.posOf(id);
+        if (p && nearby(p)) fx.scatter(p, role === 'spark' ? 'spark' : role === 'gardener' ? 'petal' : 'leaf', 5, 0.78);
+      }
+    });
+    b.on('wildlife.moved', ({ machineId }) => {
+      const p = this.posOf(machineId);
+      if (p && nearby(p)) fx.scatter(p, 'leaf', 7);
+    });
+    b.on('reservoir.overflow', ({ tiles }) => {
+      for (const id of tiles.slice(0, 6)) {
+        const p = this.posOf(id);
+        if (p && nearby(p)) fx.scatter(p, 'water', 6);
+      }
+    });
+  }
+
   private wireEvents() {
+    this.wireWorldMotion();
     const b = this.bus;
     const s = this.sim;
     // #915: a ground style that opens through play (a Keeper's step, a place restored, the house grown, a gift) is
@@ -6919,7 +7098,7 @@ export class Game {
       const p = this.tileVec(tile);
       // Player actions get the full burst; automation (drones, machines, chains) is quieter.
       const manual = source === 'pulse' || source === 'broad';
-      this.vfx.burst(p, manual ? 14 : source === 'drone' ? 9 : source === 'condenser' ? 6 : 9, { up: manual ? 2.6 : source === 'drone' ? 2.2 : 1.8, size: manual ? 0.07 : 0.055 });
+      this.vfx.scatter(p, source === 'condenser' ? 'water' : 'leaf', manual ? 12 : 6, manual ? 1.15 : 0.8);
       // Look 3.14: sparkles, a shockwave and drifting petals (VFX 1: a pulse's ground had its fire: no shockwave)
       this.vfx.restoreBloom(p, manual ? 1 : 0.6, !manual && source !== 'mega');
       const mw = this.megaWave;
@@ -6944,7 +7123,7 @@ export class Game {
     // Look 6.10: a tap on a tile mid-process: a satisfying knock (crack burst, a tiny shake, a crack sound).
     b.on('tile.knocked', ({ tile }) => {
       const p = this.tileVec(tile);
-      this.vfx.burst(p, 7, { up: 1.2, speed: 1.2, size: 0.04, life: 0.5, hex: PALETTE.debris });
+      this.vfx.scatter(p, 'soil', 7, 0.8);
       this.vfx.ring(p, '#c8ffa8', 0.6, 0.25);
       if (!this.settings.reducedMotion) this.camera.shake(0.02);
       this.sfx.at(p, (q) => q.stage('crack'));
@@ -6977,22 +7156,33 @@ export class Game {
     b.on('tile.prepared', ({ tile }) => {
       this.grid.refresh(tile, true);
       this.tileFx.flash(tile, '#6cc24a', 0.35, 0.7, 0.1);
-      this.vfx.burst(this.tileVec(tile), 3, { up: 1, size: 0.04, speed: 0.6 });
+      this.vfx.scatter(this.tileVec(tile), 'soil', 5, 0.7);
     });
     b.on('tile.nurtured', ({ tile, level }) => {
       this.grid.refresh(tile, true);
       const p = this.tileVec(tile, 0.3);
-      this.vfx.burst(p, 12 + level * 4, { up: 2.4, size: 0.07 });
+      this.vfx.scatter(this.tileVec(tile), level > 1 ? 'petal' : 'leaf', 8 + level * 3);
       this.vfx.ring(this.tileVec(tile), PALETTE.pink, 0.9, 0.5);
       this.sfx.at(p, (q) => q.nurture(level));
     });
     b.on('machine.built', ({ machine }) => {
-      this.machines.add(machine, true);
+      const p = new pc.Vec3(...this.machines.worldOf(machine));
+      const cost = machine.buildCost ?? (machine.type === 'core' ? undefined : s.build.recipe(machine.type));
+      let arrival = 0;
+      if (this.bot && cost && !this.vfx.reducedMotion) {
+        const [x, y, z] = this.bot.world();
+        const start = new pc.Vec3(x, y + 0.49, z);
+        const end = p.clone();
+        end.y += 0.09;
+        const [item, n] = Object.entries(cost)[0] ?? [];
+        if (item && n && (isMaterial(item) || isComponent(item))) {
+          arrival = this.vfx.deliver(start, end, item, n, 'spark');
+        }
+      }
+      this.machines.add(machine, true, arrival);
       for (const t of s.grid.footprint(machine.roofId, machine.x, machine.z, machine.size)) if (t) this.grid.refresh(t, false);
-      const w = this.machines.worldOf(machine);
-      const p = new pc.Vec3(w[0], w[1], w[2]);
       this.vfx.ring(p, PALETTE.white, machine.size * 1.1, 0.6);
-      this.vfx.burst(p, 16, { up: 3, size: 0.06 });
+      this.vfx.scatter(p, 'soil', 10);
       this.camera.shake(0.05);
       this.sfx.at(p, (q) => q.build());
       if ((machine.tier ?? 1) >= 3) return; // a superstructure's foundation: its own messages (super.stage)
@@ -7165,7 +7355,7 @@ export class Game {
       const t = this.sim.grid.get(GROUND, x, z);
       if (!t) return;
       const [wx, wy, wz] = this.sim.grid.tileWorld(t);
-      this.vfx.burst(new pc.Vec3(wx, wy + 0.3, wz), 10, { up: 1.6, speed: 0.9, size: 0.05, life: 1.1 });
+      this.vfx.scatter(new pc.Vec3(wx, wy + SLAB_TOP, wz), 'leaf', 9);
     });
     // #620: Bloombot grows: a move from the fountain, a level from the workshop
     b.on('fountain.tier', ({ tier }) => {
@@ -7254,14 +7444,14 @@ export class Game {
       const a = this.posOf(from);
       const b2 = this.posOf(machineId);
       if (a && b2) this.vfx.arc(a, b2, PALETTE.water, 0.6);
-      if (b2) this.vfx.burst(b2, 4, { up: 1, size: 0.04, speed: 0.4 });
+      if (b2) this.vfx.scatter(b2, 'water', 6);
     });
     b.on('reservoir.overflow', ({ machineId }) => {
       const p = this.posOf(machineId);
       this.machines.splash(machineId);
       if (p) {
         for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.15, done: () => this.vfx.ring(p, i % 2 ? '#a8ecff' : PALETTE.water, 1.4 + i * 0.9, 0.7) });
-        this.vfx.burst(new pc.Vec3(p.x, p.y + 0.3, p.z), 24, { up: 3.2, speed: 1.6, size: 0.07 });
+        this.vfx.scatter(p, 'water', 24, 1.5);
       }
       this.sfx.at(p, (q) => q.pulse());
       this.camera.shake(0.04);
@@ -7423,7 +7613,7 @@ export class Game {
     const toward = Math.atan2(x - 8, -(z - 8)) * (180 / Math.PI);
     cam.turnTo(Math.hypot(x - 8, z - 8) > 12 ? toward + 180 : before.yaw, rm);
     if (rm) cam.jumpZoom(0.35);
-    cam.glide(x, 0, z, Math.max(cam.minZoom, 0.35));
+    cam.glide(x, this.sim.areas.map.gen === ISLAND_GEN ? this.sim.grid.surfaceY(GROUND,x,z) : 0, z, Math.max(cam.minZoom, 0.35));
     const seen = () => {
       const out: string[] = [];
       for (const r of REGIONS) {
@@ -7443,7 +7633,7 @@ export class Game {
       if (this.bot) {
         this.bot.following = true;
         const [bx, , bz] = this.bot.world();
-        cam.glide(bx, 0, bz, before.zoom);
+        cam.glide(bx, this.sim.areas.map.gen === ISLAND_GEN ? this.bot.world()[1] : 0, bz, before.zoom);
       }
       this.cinematicEnd = undefined;
     };
@@ -7737,6 +7927,8 @@ export class Game {
     const zoomedOut = this.camera.zoom < 0.6;
     const live = new Set<string>();
     if (show) {
+      const island = s.areas.map.gen === ISLAND_GEN;
+      const occupied: {x:number; y:number}[] = [];
       // Overview icons: a chain blooming there now, and where you've found the Lucky Cat.
       const chaining = zoomedOut ? s.chains.activeAreas() : new Set<string>();
       const catAreas = new Set<string>();
@@ -7755,8 +7947,10 @@ export class Game {
         const ready = id !== PARK && s.areas.ready(id);
         if (!ready && !zoomedOut) continue;
         // Look 4.6: never behind the camera or past the haze; sized by distance close up.
-        const sp = this.camera.onScreen(new pc.Vec3(a.landmark[0] + 1, 2.4, a.landmark[1] + 1), 50);
+        const lift = island ? heightAt(a.landmark[0]+.5,a.landmark[1]+.5, ISLAND_GEN) * OLD_CITY.levelHeight : 0;
+        const sp = this.camera.onScreen(new pc.Vec3(a.landmark[0] + 1, lift + 2.4, a.landmark[1] + 1), 50);
         if (!sp) continue;
+        if (island && this.overviewOn) occupied.push(sp);
         // E21: an Old City region is labelled with its own name
         const def = AREA_TYPES[a.type];
         const progress = regionProgress(s, id);
@@ -7768,6 +7962,15 @@ export class Game {
         const html = ready && lm ? `${title}<button data-wake="${esc(lm.id)}">Wake it</button>` : title;
         // Zoomed out, every label is a button to its area's panel.
         this.hud.worldLabel(key, html, sp.x, sp.y, ready || zoomedOut, zoomedOut ? 1 : sp.scale);
+      }
+      if (island && this.overviewOn) for (const {x,z,text} of islandRoutes(s)) {
+        const y = heightAt(x,z,ISLAND_GEN) * OLD_CITY.levelHeight;
+        const sp = this.camera.onScreen(new pc.Vec3(x,y+.65,z), 50);
+        if (!sp || occupied.some(p => Math.abs(p.x-sp.x)<148 && Math.abs(p.y-sp.y)<50)) continue;
+        occupied.push(sp);
+        const key = 'route-' + (x*2) + '-' + (z*2);
+        live.add(key);
+        this.hud.worldLabel(key, esc(text), sp.x, sp.y, false, .83);
       }
     }
     for (const key of this.areaLabels) if (!live.has(key)) this.hud.worldLabel(key, null);
@@ -8119,7 +8322,14 @@ export class Game {
     // Fauna live around where the camera looks (the ground rect of a low perspective view reaches far beyond it).
     const ct = this.camera.target;
     const near = rect ? { x0: ct.x - 12, x1: ct.x + 12, z0: ct.z - 12, z1: ct.z + 12 } : undefined;
-    this.butterflies.update(wdt, near);
+    const walker = this.bot && !this.cinematic && !this.vfx.reducedMotion ? this.walkerAt : undefined;
+    if (this.bot) {
+      const [x, y, z] = this.bot.world();
+      this.grassContact.update(wdt, x, y, z, !!walker);
+      this.vfx.pickupTarget.set(x, y + 0.54, z);
+      walker?.set(x, y, z);
+    }
+    this.butterflies.update(wdt, near, walker);
     this.pollinators.enabled = !this.settings.reducedMotion && !ChunkRenderer.still;
     this.pollinators.quality = quality;
     this.pollinators.update(wdt, near);
@@ -8127,7 +8337,7 @@ export class Game {
     // #856: never while the room's inside view shows (a flock passes just over the camera there, huge in front of the room)
     this.birds.update(wdt, this.camera.goalPoint, (this.sim.progression.parkStage() >= 2 || this.birds.resident) && !this.camera.isIndoors);
     this.birdHeart.update(wdt, this.camera.cam);
-    this.fauna.update(wdt, near, { quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
+    this.fauna.update(wdt, near, { walker, quality, reducedMotion: this.settings.reducedMotion, fireflies: this.settings.fireflies !== false && !this.settings.highContrast && this.dayNight.light < 0.5, fog: WEATHER[this.weatherLook().kind].fogFinds });
     this.nightFindVisuals.reducedMotion = this.settings.reducedMotion;
     this.nightFindVisuals.update(wdt);
     this.tileFx.update(wdt);
@@ -8137,6 +8347,7 @@ export class Game {
     if (this.readyFrames < 4 || this.warmup.state !== 'done') {
       const s = this.loadSteps();
       const ready = s.models === 1 && s.view === 1;
+      if (ready) this.app.autoRender = true;
       // #596: once the view is complete, every shader it could need is compiled behind the loading screen
       if (ready && this.warmup.state === 'idle') this.warmup.start(this.app.root, [...this.chunks.warmupSamples(), ...surfaceWarmupSamples(this.app.graphicsDevice), ...edgingWarmupSamples(this.app.graphicsDevice), ...(this.models?.warmupSamples() ?? [])], [pc.LAYERID_WORLD]);
       // #922: then two with the water's reflection on, where it draws (its own variants)

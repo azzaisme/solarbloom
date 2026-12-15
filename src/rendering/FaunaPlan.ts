@@ -352,3 +352,26 @@ function waterBeside(sim: Sim, x: number, z: number, size: number, pick: number)
     }
   return cells.length ? cells[pick % cells.length] : undefined;
 }
+
+/** A short step away from a visitor. Probe the whole leg so a narrow bank, wall
+ * or terrace edge cannot be crossed just because the endpoint is clear. */
+export function sidestep(
+  at: { x: number; z: number },
+  walker: { x: number; z: number },
+  home: { x: number; z: number },
+  radius: number,
+  clear: (x: number, z: number) => boolean,
+) {
+  const away = Math.atan2(at.z - walker.z, at.x - walker.x);
+  for (const turn of [0, 0.68, -0.68, 1.18, -1.18]) {
+    const dx = Math.cos(away + turn), dz = Math.sin(away + turn);
+    let last;
+    for (let i = 1; i <= 10; i++) {
+      const x = at.x + dx * i * 0.1, z = at.z + dz * i * 0.1;
+      if (Math.hypot(x - home.x, z - home.z) > radius + 0.45 || !clear(Math.floor(x), Math.floor(z))) break;
+      if (i >= 5) last = { x, z };
+    }
+    if (last) return last;
+  }
+  return undefined;
+}

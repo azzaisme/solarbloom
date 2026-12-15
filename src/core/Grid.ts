@@ -1,7 +1,8 @@
 import { decorChunkKey, decorChunkKeys } from './Decor';
 import { CHUNK, generateTile, tileId } from './Generation';
 import type { LayerData, MachineData, TileData } from './types';
-import { levelY } from './Height';
+import { SLAB_TOP } from './Picking';
+import { heightAt, levelY } from './Height';
 
 export { tileId };
 
@@ -55,6 +56,8 @@ export interface Chunk {
  * Lookups (get, neighbours, tilesNear, machinesNear) cost the same however big the world grows.
  */
 export class Grid {
+  /** Capture before any chunks load. LayerData itself is mutable. */
+  readonly groundGeneration: number | undefined;
   private layers = new Map<string, LayerData>();
   private chunks = new Map<string, Chunk>();
   private boundedTiles = new Map<string, TileData[]>();
@@ -72,6 +75,7 @@ export class Grid {
     readonly seed: number,
     layers: LayerData[],
   ) {
+    this.groundGeneration = layers.find((l) => l.kind === 'ground')?.gen;
     for (const l of layers) this.layers.set(l.id, l);
   }
 
@@ -349,6 +353,12 @@ export class Grid {
   groundOffset(layerId: string, x: number, z: number): number {
     const t = this.get(layerId, x, z);
     return t?.level !== undefined ? levelY(t.level) : 0;
+  }
+
+  /** Continuous foot contact in world units, independent of chunk residency. */
+  surfaceY(layerId: string, x: number, z: number): number {
+    const l = this.layers.get(layerId)!;
+    return l.origin[1] + l.height + SLAB_TOP + (this.terraced(layerId) ? levelY(heightAt(x, z, l.gen)) : 0);
   }
 
   /** E21.24: is this layer terraced (the Old City's ground)? */

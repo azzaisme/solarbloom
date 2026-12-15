@@ -227,6 +227,11 @@ export class Sim {
       if (c.layer === GROUND) stampBench(this.state, c.tiles);
       if (c.layer === GROUND) stampGiants(this, c.tiles);
       if (c.layer === GROUND) this.parkLamps?.settle(); // #982: a new post gives way to what an older save has there
+      // Late-loaded chunks bypass touch(). Register saved growth after stamping.
+      if (p) for (const t of c.tiles) if (t) {
+        this.decay?.track(t);
+        if (t.treeAt !== undefined) this.trees?.track(t);
+      }
       this.paths?.stampChunk(c); // laid footpaths and roads are the ground itself
     };
     // The world travels with the state (for saving) but is never part of its JSON.
@@ -303,7 +308,11 @@ export class Sim {
     this.metrics = new Metrics(this);
     this.log = new DebugLog(this);
     this.restoration.adoptGrowing();
-    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t?.tr) this.transitions.adopt(t);
+    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t) {
+      if (t.tr) this.transitions.adopt(t);
+      this.decay.track(t);
+      if (t.treeAt !== undefined) this.trees.track(t);
+    }
     this.mainland.wire(); // E23.8.3.2: after every system (the grid and water network) is built
     // #982: the park's new lamp posts give way to whatever an older save already has on their squares
     this.parkLamps = new ParkLamps(this);
@@ -312,6 +321,7 @@ export class Sim {
     // and pipes are all in place so it only takes a free square
     this.bench = new CraftBench(this);
     this.bench.ensure();
+    this.gates.syncCausewayApproach();
   }
 
   get time() {

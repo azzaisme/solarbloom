@@ -17,7 +17,7 @@ export class DecaySystem {
     sim.grid.touchListeners.push((t) => this.track(t));
   }
 
-  private track(t: TileData) {
+  track(t: TileData) {
     if (t.ground === 'restored' && t.feature !== 'water' && !t.blocked) this.restored.set(t.id, t);
     else this.restored.delete(t.id);
   }
@@ -30,7 +30,6 @@ export class DecaySystem {
       const [layer, cx, cz] = key.split('|');
       grid.chunkAt(layer, Number(cx), Number(cz));
     }
-    for (const chunk of grid.loadedChunks()) for (const t of chunk.tiles) if (t) this.track(t);
     this.initialized = true;
   }
 

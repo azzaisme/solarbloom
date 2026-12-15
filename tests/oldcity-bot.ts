@@ -46,6 +46,7 @@ export interface OldCityBotReport {
 }
 
 export interface OldCityBotOptions {
+  generation?: number;
   /** called once on the new game before the bot plays (e.g. to switch a sim mode on) */
   setup?: (sim: Sim) => void;
   /** called once per simulated second, after that second's ticks (measurements, or what the HUD does each second) */
@@ -58,7 +59,9 @@ const ACT = { salvage: SALVAGE.holdSeconds + 0.5, pulse: 0.7, interact: 0.6, bui
  * `until`: stop at fountain tier 1, at the first Keeper awake, or (the default) run the opening with early power.
  */
 export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'keeper' | 'intro' = 'intro', opts: OldCityBotOptions = {}): OldCityBotReport {
-  const sim = new Sim(createInitialState(seed));
+  const initial = createInitialState(seed);
+  if (opts.generation !== undefined) initial.layers[0].gen = opts.generation;
+  const sim = new Sim(initial);
   opts.setup?.(sim);
   const w = new Walker(sim);
   const pose: BotPose = spawnPose(sim, w);
@@ -179,7 +182,16 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
     if (!did && tier >= 1) {
       if (firsts.gate === undefined) {
         const gates = REGIONS.filter((r) => r.ring === 1 && r.gate.kind === 'hedge' && r.gate.opensRegion !== false).sort((a, b) => dist(a.gate.cells[0][0], a.gate.cells[0][1]) - dist(b.gate.cells[0][0], b.gate.cells[0][1]));
-        for (const r of gates) if ((did = pry(r))) break;
+        // Tier one unlocks Prune, but the park must also have enough living ground.
+        if (gates.length && gates.every(r => sim.gates.aliveShare(r.gate) < (r.gate.needs.alive ?? 0))) {
+          const tile = nearestPulse();
+          if (tile && walkTo(tile.x, tile.z)) {
+            pass(ACT.pulse);
+            did = !!sim.restoration.pulse(tile.id);
+          }
+        } else {
+          for (const r of gates) if (!sim.gates.problem(r.gate) && (did = pry(r))) break;
+        }
       } else if (firsts.keeper === undefined) {
         did = wake(REGIONS.find((q) => sim.gates.isOpen(q.gate.id) && q.gate.opensRegion !== false)!);
       }

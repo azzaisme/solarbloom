@@ -233,7 +233,7 @@ export class WaterPipes {
     const foot = this.sim.grid.footprint(m.roofId, m.x, m.z, m.size);
     for (const t of foot) {
       const b = t && this.water.bodyNear(t, 1);
-      if (b) return b;
+      if (b && this.water.available(t, b, 1)) return b;
     }
     if (this.pumpTypes.get(m.type)?.sea && foot.some((t) => t && this.water.onShore(t))) return this.water.body(SEA_ID);
     return undefined;
@@ -394,8 +394,10 @@ export class WaterPipes {
       };
       // a running pump carries its water to every tile of its line (and pressure carries the tanks' water too)
       for (const p of pumped) {
+        const source = this.pumpSource(p);
+        if (!source) continue; // the last unit may have gone into storage
         const reach = this.reachOf(p, net);
-        for (const k of reach) add(k, { kind: 'pump', body: this.pumpSource(p)!.id, machine: p.id });
+        for (const k of reach) add(k, { kind: 'pump', body: source.id, machine: p.id });
         for (const t of net.tanks)
           if (w.amountOf(tankId(t)) > 0 && this.touches(t, reach)) for (const k of reach) add(k, { kind: 'tank', body: tankId(t), machine: t.id });
       }
