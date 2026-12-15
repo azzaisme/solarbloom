@@ -7844,7 +7844,7 @@ export class Game {
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
-    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z));
+    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
     const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
       if (at === undefined) return undefined;
       if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
