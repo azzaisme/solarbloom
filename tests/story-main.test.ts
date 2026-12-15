@@ -11,6 +11,9 @@ import { BASIN, BRIDGE, BRIDGE_GATE, BROKEN_BRIDGE, FOG_BASIN_FILLS, FOG_DRY_BAS
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { Walker } from '../src/gameplay/Walker';
+import { MAINLAND } from '../src/data/mainland';
+import { brokenCells } from '../src/core/Mainland';
 import { newGarden } from '../src/app/NewGarden';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { rampAt } from '../src/core/Height';
@@ -586,6 +589,26 @@ describe("#982 scene 53: the Great Bloom, and the maker's workshop across the ba
     const win = scene.steps.find((st) => st.kind === 'act' && st.id === 'window');
     expect(win?.kind === 'act' && win.shot).toMatchObject({ look: w, alone: true });
     expect(win?.kind === 'act' && (win.shot?.closer ?? 0)).toBeGreaterThan(1.6);
+  });
+
+  it('on the island: the workshop, its slipway and the causeway past the island end are none of them ground Bloombot can walk, even after the Great Bloom raises the middle', () => {
+    const sim = new Sim(newGarden(1));
+    const w = new Walker(sim);
+    const f = MAKER_WORKSHOP.footing;
+    for (let z = f.z; z < f.z + f.d; z++)
+      for (let x = Math.floor(MAKER_WORKSHOP.slip.to); x < f.x + f.w; x++) {
+        expect(sim.grid.get(GROUND, x, z)?.feature, `${x},${z}`).toBe('water');
+        expect(w.walkable(GROUND, x, z), `${x},${z}`).toBe(false);
+      }
+    // the causeway stays closed with the mainland (a future update), the raised middle too
+    const C = MAINLAND.causeway;
+    for (const x of [C.x0, MAINLAND.broken.x0, MAINLAND.broken.x1, C.x1]) expect(w.walkable(GROUND, x, C.z0), `causeway ${x}`).toBe(false);
+    for (const [x, z] of brokenCells()) {
+      const t = sim.grid.get(GROUND, x, z)!;
+      t.feature = 'road';
+      t.blocked = false;
+    }
+    expect(w.walkable(GROUND, MAINLAND.broken.x0, C.z0)).toBe(false);
   });
 
   it('the window sits in the gable over the doors, inside its slopes', () => {
