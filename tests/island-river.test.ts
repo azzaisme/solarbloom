@@ -164,3 +164,32 @@ it('diverts a finite canal supply to the repaired mill beds through interruption
   }
   for (let z=RIVER.mill;z<=MILL.bend;z++) expect(levelAt(MILL.repairX,z,ISLAND_GEN)).toBe(0);
 });
+
+it('shelters the mill beds from decay only while the wheel has water or Cozy Mode is on', async () => {
+  const {MILL} = await import('../src/core/IslandRiver');
+  const sim = openIsland(island());
+  sim.state.salvage!.tier = 1;
+  sim.weather.forceForTest('sunny', Infinity);
+  const bed = sim.grid.get(GROUND, MILL.end, MILL.bend)!;
+  const bank = sim.grid.get(GROUND, MILL.repairX, RIVER.mill)!;
+  for (const t of [bed,bank]) sim.restoration.complete(t,'pulse',undefined,true);
+  sim.state.time += 45;
+  sim.water.tick(45);
+  const check = (seconds:number) => {
+    sim.state.time += seconds;
+    sim.decay.tick();
+  };
+  check(300);
+  expect(bed.drySince).toBeUndefined();
+  sim.water.draw(MILL.intake,sim.water.amountOf(MILL.intake));
+  check(5);
+  check(125);
+  expect(sim.decay.wilting(bed)).toBe(true);
+  sim.decay.setCozyMode(true);
+  check(300);
+  expect(bed.ground).toBe('restored');
+  sim.decay.setCozyMode(false);
+  check(5);
+  check(245);
+  expect(bed.ground).toBe('polluted');
+});
