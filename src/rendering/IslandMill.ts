@@ -90,6 +90,7 @@ export function millFall(h: number, flow: number, repaired: boolean) {
   if (flow <= 0) return life;
   const y = h + 0.083 - WATER.drop;
   const width = Math.sqrt(flow);
+  const crest = y + levelY(1) - levelY(0);
   function pour(x: number, z: number, size: number, reach: number, range: number, base = y) {
     const spot = { x, z, y: base, size, reach, range, yaw: -Math.PI / 2, phase: x * 17, t0: -1e6, d: 0, edge: 0 };
     life.push({ ...spot, kind: 'sheet' });
@@ -98,17 +99,20 @@ export function millFall(h: number, flow: number, repaired: boolean) {
     life.push({ ...hit, kind: 'foam' });
     if (flow > 0.22) life.push({ ...hit, kind: 'spray', size: size * 0.85 });
   }
+  // One unbroken nappe wraps the lip. Overlapping narrow faster
+  // currents break into separate ribbons at the foot of the drop.
+  const throwZ = 0.54 * (0.55 + 0.45 * width);
+  pour(-1.83, 21.98, 1.11 * width, throwZ, crest - y);
   for (const [offset, size, reach] of [
-    [-0.39, 0.31, 0.45],
-    [-0.08, 0.39, 0.58],
-    [0.22, 0.25, 0.38],
-    [0.41, 0.14, 0.5],
+    [-0.38, 0.22, 0.86],
+    [-0.13, 0.31, 1.23],
+    [0.31, 0.24, 1.09],
   ])
-    pour(-1.86 + offset * width, 22, size * width, reach * (0.5 + 0.5 * width), levelY(1) - levelY(0));
+    pour(-1.83 + offset * width, 21.98, size * width, reach * throwZ, crest - y);
   if (repaired && flow > WATER_NET.dryBelow) {
-    const surface = h + 1.31;
-    pour(hub.x, 21.02, 0.32 * width, 1.24, 0.018, surface);
-    pour(hub.x, 22.26, 0.31 * width, 0.13, surface - (h + 1.08), h + 1.08);
+    const surface = crest - 0.014;
+    pour(hub.x, 20.96, 0.42 * width, 1.3, crest - surface, surface);
+    pour(hub.x, 22.26, 0.39 * width, 0.15, surface - (h + 1.08), h + 1.08);
     pour(hub.x, 22.2, 0.29 * width, 0.39, h + 0.48 - y);
   }
   return life;

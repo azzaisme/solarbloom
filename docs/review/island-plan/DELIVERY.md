@@ -47,13 +47,19 @@ Read this table alongside the [terrain contours](terrain.png) and [original catc
 
 ### The wheel and the two cascades
 
-[Earlier wheel](districts/mill-before.jpg) · [New wheel](districts/wheel-detail.jpg) · [Running wheel video](districts/mill-flow.mp4) · [Eastern spillway](districts/spillway-restored-walk.jpg)
+[Original wheel](districts/mill-before.jpg) · [Before the hillside and water pass](districts/wheel-before.jpg) · [New mill close-up](districts/wheel-detail.jpg) · [Running wheel video](districts/mill-flow.mp4) · [Intake from downstream](districts/wheel-end.jpg) · [Eastern spillway](districts/spillway-restored-walk.jpg)
 
 | Broken and dry | Repaired and dry | 12% water | Full flow |
 | --- | --- | --- | --- |
 | ![Cracked channel](districts/mill-dead-walk.jpg) | ![Repaired race](districts/mill-repaired-walk.jpg) | ![Narrow streams](districts/mill-low-walk.jpg) | ![Both cascades](districts/mill-restored-walk.jpg) |
 
-The four-second clip uses a fixed review camera, restored terrain and the game's wheel rotation and water animation at full supply. The stills stage each condition separately. In play the Cistern sends water along the spring channel before it falls into the pool. The wheel turns downhill when the advancing front reaches a repaired bank. Reduced motion holds the wheel still. Both cascades fit within the water renderer's twelve-sheet limit.
+The four-second clip arcs around the mill at full supply. Both paths retain their walking grades. The paved shoulders taper into seeded grass and moss on restored tiles and weathered earth on dry tiles.
+
+The weir sits below the upper waterline. A curved mesh carries water over the lip with quadratic vertical displacement and a fixed inlet. On WebGL the shader animates ripples, reflects the sky colours and breaks up the flow toward the pool. Spray follows ballistic arcs. The impact stirs foam and rings in the receiving pool. This is a visual approximation driven by the existing water supply. WebGPU retains the original scrolling sheet material. Fewer particles disables the spray and reduced motion holds the water clock.
+
+The close-up recorded 22 draw calls on both revisions. Chromium with SwiftShader at 720 × 432 took a median 1,036 ms before and 1,087 ms after the pass across six frames after warm-up. Each sample includes a synchronous pixel readback. This short software-rendered comparison uses the same fixed camera and light, with the original rendering modules from `11cdf697` as baseline. Hardware performance remains unmeasured. Run `node docs/review/island-plan/capture-climb.mjs --wheel --measure` for the current sample.
+
+The stills stage each condition separately. In play the Cistern sends water along the spring channel before it falls into the pool. The wheel turns downhill when the advancing front reaches a repaired bank. Reduced motion holds the wheel still. Both cascades fit within the water renderer's twelve-sheet limit.
 
 The Sea Lock deck separates two stretches of freshwater. Both take part in the awakening even if the player has never visited the bridge. Draining the lower stretch stops the visible river at the lock, including after reload. The eastern flume extends beyond the cliff and discharges into the existing pond.
 

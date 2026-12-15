@@ -172,6 +172,13 @@ function outcrop(
 export function springBank(b: MeshBuilder, x: number, z: number, h: number, live: boolean, far: boolean) {
   const y = h + 0.08 - WATER.drop;
   const bank = x < -2 ? -1 : 1;
+  if (z === RIVER.mill - 1) {
+    if (bank > 0) {
+      outcrop(b, -1.02, y - 0.28, 22.04, 0.32, 0.47, live, 27, far);
+      outcrop(b, -0.86, y - 0.81, 22.21, 0.47, 0.62, live, 18, far);
+    }
+    return;
+  }
   const width = z === 16 || z === 21 ? 1 : z === 17 || z === 20 ? 2 : 3;
   if (x !== (bank < 0 ? -2 - width : -3 + width)) return;
   const s = bank < 0 ? 1 : 7;
@@ -290,11 +297,11 @@ export function spillway(
   // Carry the last tile clear of the overhanging bank at the chunk seam.
   const lip = x === EAST.lip - 1 ? 0.35 : 0;
   if (lip) {
-    b.add('box', trim, [x + 1.08, bed - .086, z + .5], [.54, .16, .78]);
+    b.add('box', trim, [x + 1.08, bed - 0.086, z + 0.5], [0.54, 0.16, 0.78]);
     for (const side of [-1, 1]) {
-      b.add('box', trim, [x + 1.17, bed + .03, z + .5 + side * .31], [.34, .12, .116]);
+      b.add('box', trim, [x + 1.17, bed + 0.03, z + 0.5 + side * 0.31], [0.34, 0.12, 0.116]);
     }
-    b.add('box', live ? '#d69540' : '#635040', [x + 1.3, bed - .026, z + .5], [.048, .064, .76]);
+    b.add('box', live ? '#d69540' : '#635040', [x + 1.3, bed - 0.026, z + 0.5], [0.048, 0.064, 0.76]);
   }
   b.add('box', '#53483e', [x + 0.5, bed, z + 0.5], [1, 0.048, 0.54]);
   for (const side of [-1, 1]) {
@@ -329,4 +336,64 @@ export function spillway(
     }
   }
   return life;
+}
+
+// The mill trail has two lanes. Its paved edges pull in along the slope,
+// leaving room for a bank without covering the adjoining tile centres.
+export function millInset(z: number, side: number) {
+  const t = Math.max(0, Math.min(1, (z - 21) / 3));
+  return Math.sin(t * Math.PI) * (0.245 + 0.036 * Math.sin(z * 6 + side));
+}
+
+export function millShoulder(
+  b: MeshBuilder,
+  z: number,
+  side: number,
+  a: number,
+  c: number,
+  floor: number,
+  live: boolean,
+  far: boolean,
+  centre: number,
+) {
+  const edge = centre + side;
+  const point = (u: number, v: number): V => {
+    const along = z + u;
+    const y = a + (c - a) * u;
+    const inset = millInset(z, side) * (1 - u) + millInset(z + 1, side) * u;
+    const spread = 0.45 + 0.032 * Math.sin(along * 5 + side);
+    const lift = Math.min(1, Math.max(0, (y - floor) * 4));
+    const s = v * v * (3 - 2 * v);
+    const rough = 0.042 * wave(along * 2 + v) * Math.sin(v * Math.PI);
+    return [
+      edge + side * (-inset + (inset + spread) * v),
+      y + (floor - 0.026 - y) * s + lift * (0.014 * (1 - v) + rough),
+      along,
+    ];
+  };
+  if (z === 22 && side === -Math.sign(centre)) {
+    outcrop(b, edge + side * .25, floor + 0.62, 22.06, 0.32, 0.5, live, 17, far);
+    outcrop(b, edge + side * .39, floor + 0.23, 22.17, 0.24, 0.31, live, 23, far);
+  }
+  const palette = live
+    ? ['#3c592a', '#547632', '#749333', '#99ad42', '#aab94e']
+    : ['#785745', '#947059', '#ad8663', '#c89f75', '#d5ad7a'];
+  surface(b, 12, 8, point, palette, (u, v) => 2.8 + wave((z + u) * 2 + v * 1.4) - v * 0.86, side > 0);
+  for (let i = 0; i < 6; i++) {
+    const rand = (k: number) => tileRandom(736, side, z, i, k);
+    const u = (i + 0.25 + rand(1) * 0.5) / 6;
+    const v = 0.18 + 0.68 * rand(2);
+    const root = point(u, v);
+    if (live && !far && rand(3) > 0.26)
+      garden(
+        b,
+        { x: side > 0 ? centre : centre - 1, z, dx: side, dz: 0, bottom: Math.max(floor, root[1] - 0.12), far },
+        root,
+        12 + i,
+      );
+    if (i === 1 || i === 4) {
+      const r = 0.083 + rand(5) * 0.095;
+      outcrop(b, root[0], root[1] - 0.04, root[2], r, r * 0.95, live, 12 + z + i, far);
+    }
+  }
 }

@@ -26,41 +26,47 @@ try {
     await page.waitForFunction(() => window.ready && (window.wheelFrame || window.botLoaded()), null, {
       timeout: 120000,
     });
-    const frames = [];
-    for (let i = 0; i < (wheel ? 60 : 187); i++) {
-      const frame = Buffer.from(
-        await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f / 15) : window.climb(f)), i),
-        'base64',
+    if (wheel && process.argv.includes('--measure')) {
+      const samples = [];
+      for (let i = 0; i < 7; i++) samples.push(await page.evaluate((t) => window.wheelFrame(t, true), i * 0.1));
+      console.log(JSON.stringify(samples));
+    } else {
+      const frames = [];
+      for (let i = 0; i < (wheel ? 60 : 187); i++) {
+        const frame = Buffer.from(
+          await page.evaluate((f) => (window.wheelFrame ? window.wheelFrame(f / 15) : window.climb(f)), i),
+          'base64',
+        );
+        frames.push(frame);
+        if (wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
+        if (!wheel && [0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
+        if (i % 10 === 0) console.log(i);
+      }
+      execFileSync(
+        'ffmpeg',
+        [
+          '-loglevel',
+          'error',
+          '-y',
+          '-f',
+          'image2pipe',
+          '-framerate',
+          '15',
+          '-i',
+          '-',
+          '-pix_fmt',
+          'yuv420p',
+          '-vcodec',
+          'libx264',
+          '-crf',
+          '17',
+          '-movflags',
+          '+faststart',
+          dir + (wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
+        ],
+        { input: Buffer.concat(frames) },
       );
-      frames.push(frame);
-      if (wheel && i === 0) fs.writeFileSync(dir + 'wheel-detail.jpg', frame);
-      if (!wheel && [0, 42, 94, 148].includes(i)) fs.writeFileSync(dir + 'climb-' + i + '.jpg', frame);
-      if (i % 10 === 0) console.log(i);
     }
-    execFileSync(
-      'ffmpeg',
-      [
-        '-loglevel',
-        'error',
-        '-y',
-        '-f',
-        'image2pipe',
-        '-framerate',
-        '15',
-        '-i',
-        '-',
-        '-pix_fmt',
-        'yuv420p',
-        '-vcodec',
-        'libx264',
-        '-crf',
-        '17',
-        '-movflags',
-        '+faststart',
-        dir + (wheel ? 'mill-flow.mp4' : 'summit-return.mp4'),
-      ],
-      { input: Buffer.concat(frames) },
-    );
     await page.close();
   }
 } finally {

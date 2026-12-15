@@ -306,12 +306,18 @@ void sbWaterSetup() {
 	float lapFade = 1.0 - smoothstep(0.05, 0.14, px * lapK / 6.2831853);
 	gr += gd * (cos(dist * lapK + t * uWaterLap.z * lapK) * lapK * 0.02 * uWaterLap.w * near * lapFade * mix(0.6, 1.0, clarity));
 	// ── rings now and then round things standing in the water (rocks, posts, supports) ──
+	float churn = 0.0;
 	for (int i = 0; i < ${DISTURB_MAX}; i++) {
 		if (float(i) >= uWaterObsK.x) break;
 		vec4 o = uWaterObs[i];
 		vec2 dv = p - o.xy;
 		float rr = length(dv);
-		float d = rr - o.z;
+		if (o.w < 0.0) {
+            float reach = max(.12,o.z*2.15);
+            churn = max(churn, -o.w * (1.0-smoothstep(0.,reach,rr)));
+            o.w = -o.w;
+        }
+        float d = rr - o.z;
 		if (d < 0.0 || d > uWaterObsK.z || rr < 1e-4) continue;
 		// each one starts a ring at its own time; it runs out to the reach, fading as it goes
 		float cyc = fract(t * uWaterObsK.y + sbWaterHash(o.xy));
@@ -375,7 +381,13 @@ void sbWaterSetup() {
 		float lines = smoothstep(0.72, 0.9, band) * (1.0 - smoothstep(0.9, 1.0, band)) * (1.0 - smoothstep(0.0, fr * 2.0, dist));
 		wFoam = clamp((edge + lines * 0.7) * smoothstep(0.25, 0.65, n2 + 0.25 * edge) * uWaterFoamL.w, 0.0, 1.0) * mix(0.5, 1.0, clarity);
 	}
-	// ── Fresnel: the sky (and, on High, the world) reflected, more toward the horizon ──
+    if (churn > 0.) {
+        vec2 advected = p - vec2(.03,t*.43);
+        float cells = sbWaterNoise(advected*23. + g*1.8);
+        float spray = sbWaterNoise(advected*9. + cells*.6);
+        wFoam = max(wFoam, smoothstep(.27,1.14, churn*.44 + cells*.45 + spray*.29) * min(.82,churn*3.));
+    }
+    // ── Fresnel: the sky (and, on High, the world) reflected, more toward the horizon ──
 	vec3 V = normalize(uWaterCam - vPositionW);
 	float ndv = clamp(dot(wNormal, V), 0.0, 1.0);
 	float F = min(uWaterFres.z, uWaterFres.x + (1.0 - uWaterFres.x) * pow(1.0 - ndv, uWaterFres.y)) * (1.0 - wFoam);
@@ -787,6 +799,8 @@ const lcol3 = new Float32Array(3);
 const pathCol3: number[] = [0, 0, 0];
 const low3 = new Float32Array(3);
 const high3 = new Float32Array(3);
+// Shared linear sky colours for the instanced cascades, including dusk.
+export const waterSky = { horizon: low3, zenith: high3 };
 const obs = new Float32Array(DISTURB_MAX * 4);
 const cov = new Float32Array(COVER_MAX * 4);
 let covN = 0;

@@ -106,18 +106,30 @@
     const life = new WaterLife(app.graphicsDevice, app.root);
     life.update({ time: 4, trTime: 4, focus: { x, z }, night: 0 });
     if (params.has('wheel')) {
+      const { setWaterFrame } = await import('/src/rendering/WaterSurface.ts');
       const { wheelTurn } = await import('/src/rendering/IslandMill.ts');
       const { millSupply } = await import('/src/core/IslandRiver.ts');
       const mill = views.find(v => v.wheel);
       const supply = millSupply(sim);
       if (!mill?.running || supply <= 0) throw Error('Expected a supplied wheel');
-      window.wheelFrame = time => {
+      window.wheelFrame = (time, measure = false) => {
         mill.wheel.setEulerAngles(wheelTurn(0, time, supply), 0, 0);
         life.update({ time: 4 + time, trTime: 4 + time, focus: { x, z }, night: 0 });
-        cam.setPosition(-.17, y + 1.78, 25.18);
+        const orbit = measure ? 0 : .5 - .5 * Math.cos(Math.PI * time / 4);
+        cam.setPosition(-.17 - 1.8 * orbit, y + 1.78 + .57 * orbit, 25.18 + .86 * orbit);
         cam.lookAt(-2.65, y + .54, 22.77);
+        setWaterFrame({ time: time + 4, cam: cam.getPosition(), focus: {x,z}, night: 0,
+          skyLow: [.94,.91,.86], skyHigh: [.45,.71,.94],
+          light: { toLight: sunlight.up, color: sunlight.light.color, share: .85 } });
         app.root.syncHierarchy();
+        const start = performance.now();
+        const draws = app.graphicsDevice._drawCallsPerFrame;
         app.render();
+        if (measure) {
+          const gl = app.graphicsDevice.gl;
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+          return { draws: app.graphicsDevice._drawCallsPerFrame - draws, ms: performance.now() - start };
+        }
         return document.querySelector('canvas').toDataURL('image/jpeg', .94).split(',')[1];
       };
     }

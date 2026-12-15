@@ -1,3 +1,4 @@
+import { cascadeGeo, shadeCascade, shadeSpray } from './Cascade';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import { setWaterDisturbers, type WaterDisturber } from './WaterDisturbance';
@@ -593,7 +594,7 @@ export function foamGeo(): Geo {
 }
 
 /** Spray at a stream's foot: three soft upright puffs crossed round the middle, a unit across and a unit tall. */
-export function sprayGeo(): Geo {
+export function sprayGeo(droplets = true): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
   const c: [number, number, number] = [255, 255, 255];
   const n = 10;
@@ -611,6 +612,17 @@ export function sprayGeo(): Geo {
       ring.push(vert(g, ax * s, h, az * s, c, 0));
     }
     for (let i = 0; i < n; i++) g.idx.push(mid, ring[(i + 1) % n], ring[i]);
+  }
+  if (!droplets) return g;
+  for (let i = 0; i < 42; i++) {
+    const seed: [number,number,number] = [(i*83)%254, (i*157)%255, (i*103)%255];
+    const r = .005 + .007 * (1-seed[2]/255);
+    const a = vert(g,0,1.6*r,0,seed), b = vert(g,0,-r,0,seed);
+    for (let j=0;j<4;j++) vert(g, Math.sin(j*Math.PI/2)*r,0,Math.cos(j*Math.PI/2)*r,seed);
+    for (let j=0;j<4;j++) {
+      const u=b+1+j, v=b+1+(j+1)%4;
+      g.idx.push(a,u,v,b,v,u);
+    }
   }
   return g;
 }
@@ -828,10 +840,13 @@ export class WaterLife {
     fm.opacityMapChannel = 'a';
     fm.update();
     this.fallMat = fm;
+    const cascade = device.isWebGPU ? fm : fm.clone();
+    shadeCascade(device, cascade);
     const foamMat = water(L.falls.opacity * 0.85);
     foamMat.update();
     const sprayMat = water(L.falls.opacity * 0.6);
     sprayMat.update();
+    shadeSpray(device, sprayMat);
     this.splash = [fm, foamMat, sprayMat];
     // the culvert: stone, solid, but the wet stain round it fades into the wall (its vertex alpha)
     const culvertMat = lit(pc.CULLFACE_NONE);
@@ -851,10 +866,10 @@ export class WaterLife {
       plant: [plantGeo(L.plants.stalk, L.plants.leaf), lit(pc.CULLFACE_NONE)],
       fall: [fallGeo(), this.fallMat],
       foam: [foamGeo(), foamMat],
-      spray: [sprayGeo(), sprayMat],
+      spray: [sprayGeo(!device.isWebGPU), sprayMat],
       outlet: [outletGeo(L.falls.stone, L.falls.mouth), culvertMat],
       // P7-E30: the showcase fall and its rill: the streams' own sheets and streaks, at any size
-      sheet: [fallGeo(), this.fallMat],
+      sheet: [device.isWebGPU ? fallGeo() : cascadeGeo(), cascade],
     };
     const fmt = pc.VertexFormat.getDefaultInstancingFormat(device);
     for (const k of LIFE_KINDS) {
@@ -909,6 +924,10 @@ export class WaterLife {
       }
     }
     const t = f.time;
+    const cascade = this.slots.get('sheet')!.mat;
+    cascade.setParameter('uCascadeTime', t);
+    this.slots.get('spray')!.mat.setParameter('uSprayTime', t);
+    cascade.setParameter('uCascadeNight', night);
     // the streams' streaks run down
     if (this.slots.get('fall')!.spots.length || this.slots.get('sheet')!.spots.length) {
       // the streaks run down the sheet (its v grows downward): the engine flips a map's v offset (it stores
@@ -922,7 +941,7 @@ export class WaterLife {
     const rises: WaterDisturber[] = [];
     let key = '';
     for (const [k, slot] of this.slots) {
-      if (k === 'fleck' && !this.particles) {
+      if ((k === 'fleck' || k === 'spray') && !this.particles) {
         slot.mi.instancingCount = 0;
         slot.mi.visible = false;
         continue;
@@ -985,7 +1004,7 @@ export class WaterLife {
           ] as const) {
             if (n >= slot.cap) break;
             const b = 0.92 + 0.08 * Math.sin(t * 2.3 * k3 + s.x * 3.1);
-            placeMatrix(m, n * 16, x, s.y + 0.006 + (k3 < 1 ? 0.002 : 0), z, s.yaw + t * turn, s.size * k3 * b * grow, 1, s.size * k3 * b * grow);
+            placeMatrix(m, n * 16, x, s.y + .012 + waterWaves(x, z, t, .55) + (k3 < 1 ? .004 : 0), z, s.yaw + t * turn, s.size * k3 * b * grow, 1, s.size * k3 * b * grow);
             n++;
           }
           continue;
@@ -1015,6 +1034,8 @@ export class WaterLife {
   }
 
   destroy() {
+    const cascade = this.slots.get('sheet')!.mat;
+    if (cascade !== this.fallMat) cascade.destroy();
     for (const s of this.slots.values()) {
       s.vb?.destroy();
       s.mi.mesh?.destroy();

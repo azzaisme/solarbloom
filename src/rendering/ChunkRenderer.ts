@@ -2,7 +2,7 @@ import { hub, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
-import { spillway, springWall, springBank, springFlow } from './IslandFalls';
+import { millInset, millShoulder, spillway, springWall, springBank, springFlow } from './IslandFalls';
 import { millGarden } from './MillGarden';
 import { MILL, millRepaired, millSupply, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
@@ -17,7 +17,7 @@ import { courtyard, derelictCourt } from './Courtyards';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
-import { CHUNK } from '../core/Hash';
+import { CHUNK, tileRandom } from '../core/Hash';
 import { GROUND } from '../core/GameState';
 import { chunkKey } from '../core/Grid';
 import { polyDist } from '../core/Picking';
@@ -1397,8 +1397,21 @@ export class ChunkRenderer {
       if (hit.blended) {
         const start = h + levelY(rampHeight(hit, 0)) + SLAB_TOP;
         const end = h + levelY(rampHeight(hit, 1)) + SLAB_TOP;
-        const point = (along: number, side: number, y: number): V3 =>
-          [x + (along * fx - side * fz) / 2, y, z + (along * fz + side * fx) / 2];
+        const centre = t.x < 0 ? -6 : 2;
+        const millPath = this.sim.areas.map.gen === ISLAND_GEN && (t.x === centre - 1 || t.x === centre) &&
+          t.z >= 21 && t.z < 24 && fx === 0;
+        const outer = t.x === centre ? 1 : -1;
+        const point = (along: number, side: number, y: number): V3 => {
+          const zz = z + (along * fz + side * fx) / 2;
+          let xx = x + (along * fx - side * fz) / 2;
+          if (millPath && -side * fz * outer > 0) {
+            const k = zz - t.z;
+            xx -= outer * ((1 - k) * millInset(t.z, outer) + k * millInset(t.z + 1, outer));
+          }
+          return [xx, y, zz];
+        };
+        if (millPath) this.unsolid(() => millShoulder(b, t.z, outer, fz > 0 ? start : end,
+          fz > 0 ? end : start, h + levelY(0) + SLAB_TOP, !alive, far, centre));
         const a = point(-1, -1, start), c = point(-1, 1, start);
         const d = point(1, -1, end), e = point(1, 1, end);
         const pitch = end - start;
@@ -1409,12 +1422,27 @@ export class ChunkRenderer {
         const finish = timber
           ? (alive ? ['#8a7058', '#8a7867', '#816b58'] : ['#b37b46', '#cc8b54', '#b37443'])
           : (alive ? ['#927565', '#967e6d', '#947967'] : ['#cfac87', '#d5b694', '#dabd9c']);
-        b.tri(R.stone[1], a, c, e, normal);
-        b.tri(R.stone[1], a, e, d, normal);
+        const baseTone = millPath ? (alive ? '#906f51' : '#81903d') : R.stone[1];
+        b.tri(baseTone, a, c, e, normal);
+        b.tri(baseTone, a, e, d, normal);
         for (let row = 0; row < courses; row++) {
           const from = (row + .028) / courses;
           const to = (row + .972) / courses;
           const corner = (k: number, side: number) => point(2 * k - 1, side, start + pitch * k + .009);
+          if (millPath) {
+            // Weathered flagstones leave an irregular strip of turf at each verge.
+            const rand = (n: number) => tileRandom(237, t.x, t.z, row, n);
+            const edge = -fz * outer;
+            const left = edge < 0 ? -.67 - .26 * rand(1) : -.98;
+            const right = edge > 0 ? .67 + .26 * rand(2) : .98;
+            const cut = .08 + .17 * rand(3);
+            const ring = [corner(from,left+cut),corner(from,right-.12),corner(from+.042,right),
+              corner(to-.05,right),corner(to,right-cut),corner(to,left+.14),corner(to-.035,left),corner(from+.048,left)];
+            const centre = corner((from+to)/2, (left+right)/2);
+            const tint = (alive ? ['#947965','#a2876e','#b69c82'] : ['#b39776','#c7ab88','#d6b994'])[Math.floor(rand(5)*3)];
+            for (let i=0;i<ring.length;i++) b.tri(tint,centre,ring[i],ring[(i+1)%ring.length],normal);
+            continue;
+          }
           const p = corner(from, -.983), q = corner(from, .983);
           const r = corner(to, .983), s = corner(to, -.983);
           const tone = finish[(row + t.variant) % finish.length];
@@ -1493,6 +1521,13 @@ export class ChunkRenderer {
           SOLID_SINK.current = undefined;
           springWall(b, t.x, top, bottom, t.ground === 'restored', far);
         } finally { SOLID_SINK.current = sink; }
+        continue;
+      }
+      // The canal surface is below the terrace. A full cliff here dams
+      // the pool, hiding the crest and cutting the stream off in mid-air.
+      if (t.z === RIVER.mill - 1 && dz === 1 && this.river(t)) {
+        const sill = th + .08 - WATER.drop - .024;
+        b.add('box', '#645649', [wx, (sill + bottom) / 2, wz - .09], [1, sill - bottom, .18]);
         continue;
       }
       // a weir: where a canal drops a level, its water falls over the edge
@@ -2323,13 +2358,19 @@ export class ChunkRenderer {
           const courses = repaired ? 5 : x < hub.x ? 3 : 2;
           for (let i = 0; i < courses; i++) {
             const z = 21.1 + .25 * i;
-            b.add('box', i % 2 ? '#b99b79' : '#c7a989', [x, th + 1.33, z], [.12, .28, .246]);
-            if (repaired) b.add('box', '#ead3aa', [x, th + 1.47, z], [.155, .05, .246]);
+            b.add('box', i % 2 ? '#b99b79' : '#c7a989', [x, th + 1.17, z], [.12, .28, .246]);
+            if (repaired) b.add('box', '#ead3aa', [x, th + 1.31, z], [.155, .05, .246]);
           }
-          if (repaired) b.add('box', band, [x, th + 1.34, 22.2], [.14, .3, .046]);
+          if (repaired) b.add('box', band, [x, th + 1.18, 22.2], [.14, .3, .046]);
         }
-        if (repaired) b.add('box', '#957858', [hub.x, th + 1.24, 21.62], [.6, .065, 1.28]);
-        if (this.front >= RIVER.mill) this.life.push(...millFall(th, s.water.levelOf(MILL.intake), repaired));
+        if (repaired) b.add('box', '#957858', [hub.x, th + 1.08, 21.62], [.6, .065, 1.28]);
+        if (this.front >= RIVER.mill) {
+          const flow = s.water.levelOf(MILL.intake);
+          const fall = millFall(th, flow, repaired);
+          this.life.push(...fall);
+          for (const spot of fall) if (spot.kind === 'foam')
+            this.rocks.push({ x: spot.x, z: spot.z, r: spot.size * .22, strength: 1.6 * flow, impact: true });
+        }
       }
       if (!v.far) this.moveLand(b, t, h, th);
       if (t.ramp) {
@@ -4013,6 +4054,8 @@ export class ChunkRenderer {
     const land = pond ? [] : this.landAround(t, reach);
     const dist = (px: number, pz: number) => pond ? pondClearance(pond, px, pz) : Math.min(waterDistance(px, pz, land), reach);
     const covered = this.sim.water.covered(t);
+    // Keep lily pads, plants and fish out of the fast water at the sill.
+    if (this.river(t) && (t.z === RIVER.mill - 1 || t.z === RIVER.mill)) return;
     this.life.push(...lifeForTile({ x: t.x, z: t.z, y, fresh: !sea, garden: this.inPark && this.level >= 2, living, bloom, covered, dist, t0: ws.t0, d: ws.d }));
     // The eastern spillway is the pond's visible inlet. Extra automatic
     // culverts would pour out of the same cliff while the flume is dry.
@@ -4183,6 +4226,8 @@ export class ChunkRenderer {
    * beach (dead painted sand) reaches further out, more gently.
    */
   private shoreKind(t: TileData): 'bank' | 'beach' | undefined {
+    // A flush retaining edge prevents the planted bank growing through the mill intake.
+    if (t.x === MILL.repairX && t.z === RIVER.mill - 1 && this.sim.areas.map.gen === ISLAND_GEN) return undefined;
     if (t.feature === 'water' || t.ramp || this.overWater(t) || this.raisedPaving(t)) return undefined;
     const f = t.feature ?? 'lawn';
     if (f === 'paving' || f === 'road' || f === 'building' || f === 'obstacle') return undefined;

@@ -272,3 +272,52 @@ it('brings the eastern flume past the rim and lands its spray inside the deep po
   const tile = sim.grid.get(GROUND, Math.floor(foam.x), Math.floor(foam.z));
   expect(sim.water.bodyAt(tile)?.id).toBe(EAST.pond);
 });
+
+it('connects the moving water to both pool elevations and the wheel chute', async () => {
+  const { millFall, hub } = await import('../src/rendering/IslandMill');
+  const { WATER } = await import('../src/rendering/Water');
+  const { levelY } = await import('../src/core/Height');
+  const { cascadeGeo } = await import('../src/rendering/Cascade');
+  const geo = cascadeGeo();
+  expect(Math.max(...geo.idx)).toBeLessThan(geo.pos.length / 3);
+  for (let i = 0; i < geo.pos.length; i += 3) {
+    const t = geo.pos[i];
+    expect(geo.pos[i + 1]).toBeCloseTo(1 - t * t);
+    expect(Math.hypot(...geo.nrm.slice(i, i + 3))).toBeCloseTo(1);
+  }
+  const pool = levelY(1) + .083 - WATER.drop;
+  for (const flow of [.1, .4, 1]) {
+    const sheets = millFall(levelY(0), flow, true).filter(s => s.kind === 'sheet');
+    const main = sheets.filter(s => s.x !== hub.x);
+    expect(main).toHaveLength(4);
+    for (const s of main) {
+      expect(s.y + s.range).toBeCloseTo(pool);
+      expect(s.y).toBeCloseTo(levelY(0) + .083 - WATER.drop);
+      expect(s.z).toBeLessThanOrEqual(RIVER.mill);
+      expect(s.z + s.reach!).toBeGreaterThan(RIVER.mill);
+    }
+    const [race, feed] = sheets.filter(s => s.x === hub.x);
+    expect(race.y + race.range).toBeCloseTo(pool);
+    expect(race.z + race.reach!).toBeCloseTo(feed.z);
+    expect(race.y).toBeCloseTo(feed.y + feed.range);
+  }
+});
+
+it('joins both mill verges across tile seams and leaves adjacent tile centres clear', async () => {
+  const { millShoulder } = await import('../src/rendering/IslandFalls');
+  for (const centre of [-6, 2]) for (const side of [-1, 1]) {
+    let previous: number[] = [];
+    for (let z = 21; z < 24; z++) {
+      const patches: number[][] = [];
+      const mesh = { tri() {}, patch: (g: {pos:number[]}) => patches.push(g.pos) };
+      millShoulder(mesh as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder,
+        z, side, 24-z, 23-z, 0, true, false, centre);
+      const slope = patches.find(points => points.includes(z) && points.includes(z + 1))!;
+      const edge = (at:number) => slope.filter((_, i, all) => all[i-i%3+2] === at);
+      if (previous.length) expect(edge(z)).toEqual(previous);
+      previous = edge(z+1);
+      for (let i = 0; i < slope.length; i += 3)
+        expect(Math.abs(slope[i] - centre)).toBeLessThan(1.5);
+    }
+  }
+});
