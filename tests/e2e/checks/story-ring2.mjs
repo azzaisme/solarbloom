@@ -353,7 +353,9 @@ export default {
       const after = await t.run(() => JSON.stringify(window.solarbloom.sim.storyLog.snapshot()));
       t.expect(before === after, 'watching again changes nothing the story remembers');
       const w = await fog(t);
-      t.expect(w.thick === 0 && w.water === 1, `and the basin is clear and full again after its replay (${JSON.stringify(w)})`);
+      // (on the island the basin's water is the Cistern's own pond: the replay adds and takes away none of it)
+      const full = w.island ? w.water === 0 && w.pond > 0 : w.water === 1;
+      t.expect(w.thick === 0 && full, `and the basin is clear and full again after its replay (${JSON.stringify(w)})`);
       t.expect(w.ivy === 1, `and the ivy back up the lamp posts after its replay (${w.ivy})`);
     },
   },
