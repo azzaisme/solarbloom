@@ -875,6 +875,7 @@ export class Game {
       bot.onTurn = (deg) => this.camTurn(deg, 0);
       // E21.22: the exploration camera (pitch the player's, 0.15 s smoothing, never below the ground)
       this.camera.explore = true;
+      this.camera.clearFooting = this.sim.areas.map.gen === ISLAND_GEN;
       this.chunks.fadeTo = 0.3; // E21.22: buildings between the camera and bloombot fade to 30%
       this.camera.ground = (x, z) => this.groundY(x, z);
       // giant trees: round their trunks, under their leaves; #957: and short of walls, hedges, forcefields, buildings and rubble

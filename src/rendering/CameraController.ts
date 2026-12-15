@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { SLAB_TOP } from '../core/Picking';
 import { color, PALETTE } from './Materials';
 import { ease, type Tweens } from './Tween';
 import { boomSolid, solidBoom, solidClip } from './CameraSolids';
@@ -276,6 +277,8 @@ export class CameraController {
   }
   /** E21.22: the ground's height under a point (world y), so the camera never ends below it */
   ground?: (x: number, z: number) => number;
+  /** On the island, a steep ramp can hide the selected ground even with a clear boom. */
+  clearFooting = false;
   /** Giant trees: trunks the boom pulls in short of, canopies it stays under */
   blockers?: CameraBlockers;
   /**
@@ -803,6 +806,17 @@ export class CameraController {
       // over it instead, as little as it takes (eased in `update`), and comes back down once Bloombot steps away
       if (B.solid && this.tracking) this.liftGoal = solidLift(this.pitch, EXPLORE.pitchMax, (deg) => {
         const q = at(deg);
+        // Check the sightline to the feet separately from the higher camera pivot.
+        // Use the unmodified target so shoulder offset and look-ahead don't move the test.
+        if (this.clearFooting && this.ground) {
+          const foot = this.target.y + SLAB_TOP;
+          const dx = q.x - this.target.x, dz = q.z - this.target.z;
+          const steps = Math.ceil(Math.hypot(dx, dz) / 0.08);
+          for (let i = 1; i < steps; i++) {
+            const f = i / steps;
+            if (this.ground(this.target.x + dx * f, this.target.z + dz * f) > foot + (q.y - foot) * f) return 0;
+          }
+        }
         return solidBoom(boomSolid(t, q, B.solid!), Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z), EXPLORE.solidGap, 0);
       });
       else this.liftGoal = 0;
