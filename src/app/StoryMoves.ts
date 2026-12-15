@@ -52,7 +52,21 @@ export class StoryMoves {
     private bot: StoryMoveBot,
     /** can Bloombot stand on this ground cell (a glide's landing, a walk's end)? */
     private standable: (x: number, z: number) => boolean,
+    /** the ground's level at a cell (the island's terraces): a walk keeps to Bloombot's own (left out: all level) */
+    private level: (x: number, z: number) => number | undefined = () => 0,
   ) {}
+
+  /** a few steps' straight walk from `a` to `b` without going up or down a level (no long way round by a ramp) */
+  private flat(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const lv = this.level(a.x, a.z);
+    const n = Math.max(Math.abs(b.x - a.x), Math.abs(b.z - a.z));
+    for (let i = 1; i <= n; i++) {
+      const x = Math.round(a.x + ((b.x - a.x) * i) / n);
+      const z = Math.round(a.z + ((b.z - a.z) * i) / n);
+      if (this.level(x, z) !== lv || !this.standable(x, z)) return false;
+    }
+    return true;
+  }
 
   /** Plays a move toward `at` (a ground cell's middle, for the moves that go somewhere). Returns its seconds. */
   play(name: StoryMoveName, at?: { x: number; z: number }): number {
@@ -98,11 +112,17 @@ export class StoryMoves {
       }
       case 'walkToward': {
         if (!at) return 0;
-        // the furthest standable cell on the way, up to a few steps
+        // the furthest cell on the way, up to a few steps, in a straight walk on its own level: straight at it, or
+        // along whichever way gets closer where the straight line would step up or down a terrace
         for (let t = M.walkToward.tiles; t >= 1; t--) {
-          const c = stepToward(p.x, p.z, at.x, at.z, t);
-          if ((c.x !== here.x || c.z !== here.z) && this.standable(c.x, c.z) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z), true)) {
-            return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;
+          const ways = [stepToward(p.x, p.z, at.x, at.z, t), stepToward(p.x, p.z, at.x, p.z, t), stepToward(p.x, p.z, p.x, at.z, t)];
+          ways.sort((a, c) => Math.hypot(a.x + 0.5 - at.x, a.z + 0.5 - at.z) - Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z));
+          for (const c of ways) {
+            if (c.x === here.x && c.z === here.z) continue;
+            if (Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z) >= Math.hypot(here.x + 0.5 - at.x, here.z + 0.5 - at.z)) continue;
+            if (this.flat(here, c) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z), true)) {
+              return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;
+            }
           }
         }
         return 0;

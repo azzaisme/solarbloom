@@ -391,6 +391,15 @@ describe("#982 Bloombot's moves", () => {
     b = fakeBot();
     new StoryMoves(b, (x) => x <= 11).play('walkToward', { x: 20.5, z: 8.5 });
     expect(b.log[0]).toBe('walk 11,8');
+    // on the island's terraces it keeps to its own level: where the straight way steps down, it walks along instead
+    b = fakeBot();
+    const level = (_x: number, z: number) => (z > 8 ? 2 : 3);
+    new StoryMoves(b, () => true, level).play('walkToward', { x: 20.5, z: 12.5 });
+    expect(b.log[0]).toBe('walk 12,8');
+    // and with nowhere on its level that gets closer, it stays put
+    b = fakeBot();
+    new StoryMoves(b, () => true, (x, z) => (x === 9 && z === 8 ? 3 : 2)).play('walkToward', { x: 20.5, z: 12.5 });
+    expect(b.log).toEqual([]);
     expect(stepToward(0, 0, 10, 0, 3)).toEqual({ x: 3, z: 0 });
     expect(stepToward(0, 0, 1, 0, 3)).toEqual({ x: 1, z: 0 });
   });
