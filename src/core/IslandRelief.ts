@@ -94,10 +94,14 @@ function buildRelief() {
   shelf(-19, 7, 3, 6, 4);
   // Delivery lanes run around a recessed trading floor. The road along
   // the northern rim continues through to Clock Plaza.
-  run(24, 15, false, 6, 3, { 2: 2, 4: -2 });
+  run(24, 15, false, 7, 3, { 2: 2, 5: -2 });
   run(31, 14, false, 5, 3, { 1: 2, 3: -2 });
   run(25, 21, false, 4, 3, {});
   pad(24, 14, 12, 9, 3);
+  // Low western arcade joins Tally. Keep a flat landing between the
+  // flights for the glass stall and grade the southern orchard to the square.
+  pad(18, 12, 6, 5, 3);
+  pad(16, 16, 16, 16, 3);
   shelf(29, 16, 10, 7, 4);
   // The tower stands on an oval plinth with four approaches.
   run(58, 7, true, 16, 6, { 0: 3, 12: -3 });
