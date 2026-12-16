@@ -266,7 +266,7 @@ The page shows his pencil drawing of a small round robot holding a watering can,
 
 *The page closes. Bloombot looks down at its own hands, then up at the top of its own head. Head tilt. A sparrow flutters down and lands on Bloombot's head. Bloombot freezes, eyes curving up, and lets out a tiny happy trill. The sparrow stays a few seconds and flies off.*
 
-One toast, once: "The maker's pages are scattered through the old city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
+One toast, once: "The maker's pages are scattered through the city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
 
 ## 6. Water returns (ring 1 opens)
 
@@ -645,7 +645,7 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 *Camera: a slow turn south-east toward Cistern Basin, a grey wall of fog over it.*
 
-Hint, once: "Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
+Hint, once: "Bloombot can hover over deep water now. Walk up to the water's edge and press {interact} to hover across. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
 
 The card's why line for this step (from the audit): "The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water."
 

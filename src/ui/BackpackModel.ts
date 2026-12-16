@@ -170,12 +170,14 @@ export interface PageRow {
   found: boolean;
   title: string;
   text: string;
+  /** #982: the page's picture (his drawing), once found */
+  picture?: string;
 }
 
 /** The journal: every page in book order, the ones not found yet as gaps. */
 export function journalPages(sim: Sim): PageRow[] {
   const found = new Set(sim.state.salvage?.pages ?? []);
-  return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.' }));
+  return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.', ...(found.has(id) && p.picture ? { picture: p.picture } : {}) }));
 }
 
 export interface MomentRow {

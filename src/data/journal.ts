@@ -18,6 +18,11 @@ export interface JournalPage {
   stage: JournalStage;
   title: string;
   text: string;
+  /**
+   * #982: a picture on the page (his pencil drawing), shown above the words in the journal and in the scene that reads
+   * it: the name of an image in assets/raw/story/pages (`<name>.png`, painted with klad)
+   */
+  picture?: string;
 }
 
 /** The page bloombot is given when the Great Bloom happens (E23.9.3). */
@@ -37,14 +42,20 @@ export const JOURNAL: JournalPage[] = [
     id: FIRST_PAGE,
     stage: 'arrival',
     title: 'Start with the park',
-    // the wording agreed with the story script (docs/story/script.md, "The first page, at the jetty", #973)
-    text: 'Good morning, little one. If you are reading this, you woke up, and the boat found the jetty. The park is at the top of the beach, up the stone steps. Start there. The ground still remembers how to grow, and the old fountain in the middle will show you what it needs. Its pipes are broken, so bring anything you can dig out of the rubble. Wake one patch and the next will follow.',
+    // #982: the approved script's words, word for word (docs/story/script.md, scene 3 and V07); the scene `first-page`
+    // shows this page and tests/story-main.test.ts keeps the two the same
+    text:
+      "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good.\n\n" +
+      "Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each.\n\n" +
+      "The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.",
   },
   {
     id: 'p-park-2',
     stage: 'arrival',
     title: 'A drawing of you',
-    text: 'A pencil drawing of a small round robot holding a watering can, with a sparrow sitting on its head. Underneath, in his hand: "Bloombot. The last one. This one listens."',
+    // #982: the words he wrote under his drawing (script scene 5, V08); the drawing itself is the page's picture
+    text: "Bloombot, the last robot I'll ever build. Small enough to fit in the boat, and a very good listener.",
+    picture: 'drawing-of-you',
   },
 
   // ── Ring 1: how the old city ran, and what it took ──
@@ -183,7 +194,7 @@ export const JOURNAL: JournalPage[] = [
 ];
 
 /** The pages by id (title and text), in book order. */
-export const PAGES: Record<string, { title: string; text: string }> = Object.fromEntries(JOURNAL.map((p) => [p.id, { title: p.title, text: p.text }]));
+export const PAGES: Record<string, { title: string; text: string; picture?: string }> = Object.fromEntries(JOURNAL.map((p) => [p.id, { title: p.title, text: p.text, ...(p.picture ? { picture: p.picture } : {}) }]));
 
 /** A page's stage. */
 export function pageStage(id: string): JournalStage | undefined {

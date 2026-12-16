@@ -17,8 +17,15 @@
  * - the gate (`SceneGate` in SceneRunner): never in the middle of something.
  */
 
-/** Who can be in a scene: Bloombot, or a Keeper by its id (`pylon`, `tally`, … as in data/oldcity KEEPERS). */
+/**
+ * Who can be in a scene: Bloombot, or a Keeper by its id (`pylon`, `tally`, … as in data/oldcity KEEPERS), or
+ * `guide` (#982): in a scene with a `guide` list, the first of those Keepers Bloombot woke (`vars.guide`, picked when
+ * the scene triggers). `castScene` puts the real id in its place before the scene plays.
+ */
 export type ActorId = 'bloombot' | KeeperActor;
+
+/** #982: the stand-in for a scene's guide Keeper (see `SceneDef.guide`). */
+export const GUIDE = 'guide';
 /** A Keeper's id (kept a string so a content ticket never has to touch this file to add one). */
 export type KeeperActor = string;
 
@@ -88,9 +95,23 @@ export type GestureName =
   | 'freeze'
   /** looks down at itself (its own hands, the top of its head) */
   | 'lookSelf'
-  | 'droop';
+  | 'droop'
+  // #982: Bloombot showing off a move the fountain just taught it (it really moves, and ends standing)
+  /** lifts off, bobs in the air a moment, wobbles and drops back down (the pump turns) */
+  | 'float'
+  /** hovers out over the water at `at` and back, hopping on landing */
+  | 'hoverOut'
+  /** climbs halfway up the lamp post at `at`, looks out, and climbs down */
+  | 'climbPost'
+  /** hops off where it stands toward `at` and drifts a little way, arms out, before landing */
+  | 'glideHop'
+  /** walks a few steps toward `at` */
+  | 'walkToward';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
+
+/** #982: the gestures that move Bloombot from where it stands (the scene's moves, never a Keeper's) */
+export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
 
 /** Bloombot's eyes: curved up when happy, drooping when sleepy (the battery mood still wins when low). */
 export type Eyes = 'happy' | 'sleepy' | 'worried';
@@ -116,6 +137,12 @@ export interface Act {
   gestures?: Gesture[];
   eyes?: Eyes;
   note?: string;
+  /**
+   * #982: an animal comes to Bloombot for the beat (the sparrow that lands on its head in scene 5, the hedgehog at the
+   * broken bridge), the resting visitors' own animals: `kind` a visitor id (data/wildlife), `perch` where it settles,
+   * `seconds` how long it stays before it goes again
+   */
+  visitor?: { kind: string; perch: string; seconds: number };
 }
 
 interface StepBase {
@@ -123,13 +150,22 @@ interface StepBase {
   id: string;
   /** ° in the script: the line is already in the game word for word */
   existing?: boolean;
+  /** #982: plays only when this Keeper is the scene's guide (the script's one-row-per-Keeper tables) */
+  for?: KeeperActor;
 }
 
-/** A line of words, shown with the speaker's name. */
+/**
+ * A line of words, shown with the speaker's name. #982: the maker's words (`speaker: 'maker'`) show as a page in his
+ * hand, never with a name: he is never seen, only his writing.
+ */
 export interface SayStep extends StepBase {
   kind: 'say';
   speaker: Speaker;
   text: string;
+  /** #982: the heading on the maker's page or note ("Start with the park") */
+  title?: string;
+  /** #982: the journal page this line is (data/journal): its text there is this text, word for word (a test checks) */
+  page?: string;
   /** the script's (sleepy), (shouting down the empty street): how it is said, shown small beside the name */
   manner?: string;
   /** what the speaker does as they say it (a Keeper's pose or facing, #978) */
@@ -143,6 +179,40 @@ export interface ActStep extends StepBase {
   kind: 'act';
   actor: ActorId;
   act: Act;
+  /** #982: the camera eases to show this for the beat, then goes back to the scene's frame on the next one */
+  shot?: BeatShot;
+}
+
+/**
+ * #982: a camera beat. `look` is kept in view beside Bloombot (or, `wide`, the camera pulls well back over it: the
+ * whole basin, the island's far side). `alone`: frame only the spot, not the speakers (a look along the causeway).
+ */
+export interface BeatShot {
+  look: LookAt;
+  wide?: boolean;
+  alone?: boolean;
+  /** how long the beat holds the shot at least, seconds (SCENE_TIMING.shotMin when left out) */
+  seconds?: number;
+  /** a shot of a spot alone: this much closer than the camera's farthest view (the ivy on a lamp post in scene 38, the window across the bay in 53); outdoors the farthest view is a long way out, so a scene's usual two-shot is about 14 */
+  closer?: number;
+  /** a shot of a spot alone: the side the camera looks from, as a bearing from the spot (degrees: 0 south, 90 east,
+   * 180 north, 270 west); behind Bloombot when left out. The climb in scene 38 is seen from the side, so Bloombot
+   * doesn't hide the post. */
+  from?: number;
+  /**
+   * a close shot of a move (the climb in scene 38, the float in 23, the glide in 39): the camera comes down to the
+   * mover's height and close in, on a longer lens, so the move shows against what is behind it
+   */
+  close?: {
+    /** the camera's tilt over level, degrees (low: about the mover's height) */
+    pitch: number;
+    /** the lens, degrees from top to bottom of the view (narrower than the usual view: what is in frame fills more of it) */
+    lens: number;
+    /** how high over the ground the camera looks, at the spot (the middle of what it frames) */
+    height: number;
+    /** it stays on Bloombot through the move (left out: it holds on the spot) */
+    follow?: boolean;
+  };
 }
 
 /** One reply the player can pick (two or three per reply, plain short words). */
@@ -199,6 +269,8 @@ export type SceneTrigger =
    * sleeps (scene 4a, Tide talking in their sleep).
    */
   | { on: 'near'; keeper?: KeeperActor; x?: number; z?: number; tiles: number; asleep?: boolean }
+  /** #982: another scene ended (played to its end or skipped): "straight after scene 27" */
+  | { on: 'scene.ended'; scene: string }
   /** started by code (the intro, tests) */
   | { on: 'manual' };
 
@@ -221,6 +293,17 @@ export interface SceneDef {
   trigger: SceneTrigger;
   frame: SceneFrame;
   steps: SceneStep[];
+  /**
+   * #982: the scene's guide is the first of these Keepers Bloombot woke (`vars.guide`, picked when it triggers). The
+   * frame, acts and looks say `guide`; a line with `for` plays only for its Keeper.
+   */
+  guide?: KeeperActor[];
+  /**
+   * #982: the scene's Keepers come to the fountain for it. `walkUp`: the guide walks up from the edge of the park on
+   * its own side and stands beside the fountain; `ring`: every Keeper in the frame stands in a ring round it. They
+   * walk home after.
+   */
+  gather?: 'walkUp' | 'ring';
 }
 
 /** Words the game fills in at play time (`{gift}`), besides the player's keys. */
