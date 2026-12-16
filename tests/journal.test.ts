@@ -34,10 +34,10 @@ describe('E23.9.1: the maker\'s journal', () => {
   it('the book runs in story order: arrival, ring 1, ring 2, ring 3, the Great Bloom', () => {
     const order = JOURNAL.map((p) => JOURNAL_STAGES.indexOf(p.stage));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    // #975: the book opens with his first note (its words now say "Start there"; the title keeps the name)
+    // #975: the book opens with his first note (#982: in the approved script's words; the title keeps the name)
     expect(JOURNAL[0].id).toBe(FIRST_PAGE);
     expect(JOURNAL[0].title).toBe('Start with the park');
-    expect(JOURNAL[0].text).toContain('Start there');
+    expect(JOURNAL[0].text).toContain('Climb the stone steps at the top of the beach');
     expect(JOURNAL[JOURNAL.length - 1].id).toBe(LAST_PAGE);
     for (const st of JOURNAL_STAGES) expect(JOURNAL.some((p) => p.stage === st), st).toBe(true);
   });
@@ -133,7 +133,7 @@ describe('#975: his first page at the jetty, not by the fountain', () => {
   it('its words match where bloombot stands and where it goes next, and say why', () => {
     const text = PAGES[FIRST_PAGE].text;
     expect(text).toMatch(/jetty/);
-    expect(text).toMatch(/top of the beach, up the stone steps/);
+    expect(text).toMatch(/stone steps at the top of the beach/);
     expect(text).toMatch(/park/);
     // and why: the fountain's pipes are broken, so dig what it needs out of the rubble (right in front of the jetty)
     expect(text).toMatch(/pipes are broken/);

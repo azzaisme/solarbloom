@@ -37,6 +37,11 @@ export default {
         const g = window.solarbloom;
         g.sim.journal.read('p-park-1');
         g.sim.journal.read('p-park-2');
+        // #982: their scenes over (topic story-main), so the pages open in the Journal
+        for (const id of ['first-page', 'the-drawing']) {
+          g.story.memory.markPlayed(id);
+          g.story.memory.dequeue(id);
+        }
         g.hud.backpack.openPage('p-park-2');
       });
       await t.page.waitForFunction(() => /A drawing of you/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 5_000 }).catch(() => {});
@@ -238,7 +243,14 @@ async function stand(t, x, z, facing) {
 
 /** Bloombot on the sand just north of his first page's post (6, 44), facing it, the page already read. */
 async function standAtFirstPage(t) {
-  await t.run(() => window.solarbloom.sim.journal.read('p-park-1'));
+  // read at the jetty already, and its scene (#982, topic story-main) over: a page read again opens the Journal
+  await t.run(() => {
+    const g = window.solarbloom;
+    g.sim.journal.read('p-park-1');
+    g.story.runner.skip();
+    g.story.memory.markPlayed('first-page');
+    g.story.memory.dequeue('first-page');
+  });
   await closeBackpack(t);
   await stand(t, 6.5, 43.4, 0);
 }
@@ -430,6 +442,8 @@ async function greatBloom(t) {
   await stand(t, 8.5, 12.5, Math.PI);
   await t.run(() => {
     const s = window.solarbloom.sim;
+    // (the Great Bloom's story scene, #982, has its own topic, story-bloom: here the causeway and the page are as after it)
+    window.solarbloom.story.memory.markPlayed('great-bloom');
     s.state.salvage.tier = 5;
     s.bus.emit('fountain.tier', { tier: 5 });
   });

@@ -166,7 +166,7 @@ describe('E21.5: gates', () => {
   it('the broken bridge is a repair delivery; climb and cliff gates need their abilities', () => {
     const sim = tier1();
     const bridge = region('glasshouse').gate;
-    expect(sim.gates.problem(bridge)).toMatch(/mend it/);
+    expect(sim.gates.problem(bridge)).toMatch(/mend the bridge/);
     sim.bot = { roofId: GROUND, x: -30, z: 0 };
     sim.inventory.add('timber', 30);
     sim.inventory.add('copper', 20);

@@ -2,6 +2,7 @@ import type { ItemId } from '../core/types';
 import type { SavedSketch } from '../app/SaveService';
 import { sketchPage } from './TideSketchbook';
 import type { Sim } from '../gameplay/Sim';
+import { pagePicture } from './pagePictures';
 import { blueprintRows, collection, itemCells, journalPages, momentRows, oneOffItems, pinRequest, requestRows, TABS, type TabId } from './BackpackModel';
 import { materialIcon } from './MaterialIcons';
 import { CHARGE } from '../data/charge';
@@ -39,6 +40,8 @@ export interface BackpackHost {
   showWhere?(at: { roofId: string; x: number; z: number; name: string }): void;
   /** #977: Watch again from the journal: the backpack closes and the scene plays (the scene runner's replay) */
   replayScene?(id: string): void;
+  /** #982: the player's own keys in a page's words ({interact}: the maker's pages say which button to press) */
+  keys?(text: string): string;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -170,6 +173,11 @@ export class Backpack {
     const f = document.activeElement instanceof HTMLElement && d.contains(document.activeElement) ? document.activeElement.getBoundingClientRect() : undefined;
     const room = f ? d.getBoundingClientRect().bottom - f.bottom : under;
     d.scrollTop -= Math.min(under, Math.max(0, room));
+  }
+
+  /** #982: the journal page showing now (the backpack open at the Journal, on that page), if any */
+  get pageShown(): string | undefined {
+    return this.isOpen && this.current === 'journal' && this.journalOn === 'page' ? this.selPage : undefined;
   }
 
   get isOpen(): boolean {
@@ -487,7 +495,7 @@ export class Backpack {
   private pageText(): string {
     if (this.journalOn === 'moment') return this.momentText();
     const p = journalPages(this.host.sim).find((x) => x.id === this.selPage);
-    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3><p class="bp-prose">${esc(p.text)}</p>` : '';
+    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture && pagePicture(p.picture) ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>` : '';
   }
 
   /** #977: a moment's detail: its name, the part of the story it's from, and Watch again. */

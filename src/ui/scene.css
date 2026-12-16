@@ -18,6 +18,10 @@
   color: var(--ink); font: 700 20px/1.42 var(--font-ui); transition: opacity .25s;
 }
 #scene .sc-box.empty { opacity: 0; pointer-events: none; }
+/* #982: Bloombot acting with nothing said yet, or a shot of a place: no card and no words, only Skip where it always is */
+#scene .sc-box.bare { background: transparent; box-shadow: none; pointer-events: none; }
+#scene .sc-box.bare .sc-name, #scene .sc-box.bare .sc-text, #scene .sc-box.bare .sc-pic { visibility: hidden; }
+#scene .sc-box.bare .sc-skip { pointer-events: auto; }
 #scene .sc-name { font: 900 18px var(--font-ui); color: var(--leaf-ink, #2c6e2a); letter-spacing: .01em; }
 #scene .sc-name i { font-weight: 700; font-style: italic; color: var(--ink-2); }
 /* #981: three lines at most (1.42 × 3); a longer line is read in pages (SceneBox.pages), so the box never grows past it */
@@ -49,6 +53,30 @@
 }
 #scene .sc-next svg.glyph, #scene .sc-skip svg.glyph { width: 30px; height: 22px; }
 #scene .icon { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
+
+/* #982: the maker's words: a page from his journal, held up in the middle of the screen over a soft view of the world.
+   The journal's own paper and type; the heading is the page's title. Never a name tag: he is never seen. */
+#scene .sc-box.page {
+  bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(680px, calc(100vw / var(--ui-zoom, 1) - 40px));
+  max-height: calc(82vh / var(--ui-zoom, 1)); overflow: auto; padding: 26px 34px 14px; border-radius: 6px;
+  background: var(--paper); border: 1px solid var(--line-2, #d8cfb8); box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  font: 700 19px/1.62 var(--font-ui); transform-origin: 50% 60%;
+}
+#scene .sc-box.page .sc-name { font: 600 25px var(--font-title, 'Fredoka', var(--font-ui)); color: var(--ink); margin-bottom: 6px; }
+#scene .sc-box.page .sc-text { min-height: 0; max-height: none; overflow: visible; white-space: pre-line; } /* his whole page, never in pages (the box scrolls if it must) */
+#scene .sc-pic { display: block; width: min(300px, 60%); margin: 4px auto 10px; mix-blend-mode: multiply; }
+#scene .sc-pic[hidden] { display: none; }
+#scene:has(.sc-box.page) .sc-bar { background: rgba(20, 18, 14, .55); }
+#scene:has(.sc-box.page)::before { content: ''; position: absolute; inset: 0; background: rgba(28, 24, 18, .32); backdrop-filter: blur(2px); pointer-events: none; }
+
+/* the same page open in the journal (read from its post): the page there is the line, so the box keeps only its keys,
+   low and out of the way, and the world isn't dimmed over the journal */
+#scene .sc-box.page.over-page {
+  top: auto; bottom: 24px; transform: translateX(-50%); width: auto; padding: 8px 12px; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+}
+#scene .sc-box.over-page .sc-name, #scene .sc-box.over-page .sc-text, #scene .sc-box.over-page .sc-pic { display: none; }
+#scene .sc-box.over-page .sc-foot { gap: 16px; }
+#scene:has(.sc-box.over-page)::before { content: none; }
 
 /* reduced motion: no sliding or fading, everything cuts */
 #scene.calm .sc-bar, #scene.calm .sc-box, #hud.scene-calm > * { transition: none !important; }

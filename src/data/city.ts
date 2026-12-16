@@ -70,7 +70,12 @@ export const PARK_LAYOUT = {
     { at: [12, 2], prop: 'bandstand' },
     { at: [11, 3], prop: 'bandstand' },
     { at: [12, 3], prop: 'bandstand' },
+    // #982 (scene 38, the owner's pick): four old lamp posts round the plaza, the first one the park always had; ivy
+    // climbs them when the garden climbs (app/StoryWorld), and Bloombot climbs one (data/scenesMain GARDEN_CLIMBS)
     { at: [4, 12], prop: 'lamp' },
+    { at: [5, 4], prop: 'lamp' },
+    { at: [11, 5], prop: 'lamp' },
+    { at: [13, 11], prop: 'lamp' },
     { at: [1, 1], prop: 'barrel' },
   ] as { at: [number, number]; prop: string }[],
   /** The pond: restorable water tiles (a silted bed until restored), sunk below the lawn with rounded banks. */

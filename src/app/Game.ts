@@ -1,3 +1,5 @@
+import { MAKER_WORKSHOP } from '../data/makerWorkshop';
+import { brokenCells } from '../core/Mainland';
 import { islandRoutes } from '../ui/IslandRoutes';
 import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
@@ -159,9 +161,13 @@ import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
-import { StoryPerformer } from './StoryPerformer';
+import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
+import { StoryWorld } from './StoryWorld';
+import { BRIDGE_GATE } from '../data/scenesMain';
+import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
-import { VISITORS } from '../data/wildlife';
+import { VISIT, VISITORS, type Perch } from '../data/wildlife';
+import type { Visit } from '../gameplay/Wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
 import { chunkKey } from '../core/Grid';
@@ -472,6 +478,8 @@ export class Game {
   private inspectTimer = 0;
   /** a cinematic of the old kind (the fountain waking, a vista) */
   private cineOn = false;
+  /** #982: a vista is about to start (a story scene waits for it) */
+  private vistaSoon = false;
   /**
    * In a cinematic: one of the old kind, or a conversation scene (#976). Everything that waits for a cinematic
    * (Bloombot's controls, the guide's lines, the waymark, holds, the camera's own moves) waits for a scene too.
@@ -484,6 +492,8 @@ export class Game {
   }
   /** #976: conversation scenes (triggers, the gate, the scene camera and box) */
   private story?: StoryScenes;
+  /** #982: the bits of the world the main scenes change (Cistern Basin's fog, a glowing page post) */
+  private storyWorld?: StoryWorld;
   private specialtyToasted = new Set<string>();
   private cinematicEnd?: () => void;
   private meowTimer = 35;
@@ -2558,6 +2568,8 @@ export class Game {
     if (this.firstPageOpenAt && performance.now() >= this.firstPageOpenAt) {
       if (away) return; // the menu opened while bloombot read: the Journal waits until it closes
       this.firstPageOpenAt = 0;
+      // #982: the first page's scene shows the page and he reads it (it starts now the read is over)
+      if (this.story?.pageScene(FIRST_PAGE)) return;
       this.oc?.panel.close();
       this.hud.backpack.openPage(FIRST_PAGE);
       this.syncPanelPause();
@@ -3725,6 +3737,8 @@ export class Game {
       },
       // E23.9.1: a page read from its post opens the journal at it
       openPage: (id: string) => {
+        // #982: the first read of a page with a scene (the drawing): the scene shows it; read again, the journal opens
+        if (this.story?.pageScene(id)) return;
         this.oc?.panel.close();
         this.hud.backpack.openPage(id);
         this.syncPanelPause();
@@ -4183,6 +4197,12 @@ export class Game {
         z0 = Math.min(z0, cz * 16);
         z1 = Math.max(z1, cz * 16 + 16);
       }
+    // #982: once the Great Bloom has raised the causeway, the view runs out along it to the maker's workshop at its end
+    if (this.sim.mainland.opened) {
+      const f = MAKER_WORKSHOP.footing;
+      x1 = Math.max(x1, f.x + f.w - 8);
+      z0 = Math.min(z0, f.z + 8);
+    }
     this.camera.bounds = { minX: x0 - 8, maxX: x1 + 8, minZ: z0 - 8, maxZ: z1 + 8 };
   }
 
@@ -7393,12 +7413,16 @@ export class Game {
       this.save();
     });
     b.on('fountain.tier', ({ tier }) => {
+      this.updateCityBounds(); // (the Great Bloom's causeway)
       this.applyFountainLook(false);
       this.celebrateTier(tier);
       if (tier === 1) return this.playCoreSequence();
       const t = TIERS[tier - 1];
       // #689: the Great Bloom: once its rings have gone up, a flock flies in from both sides and makes a heart
-      if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
+      // #982: unless its story scene plays it: then the heart, the light and the risen causeway wait for its beats
+      const scene = bloomGetsHeart(t.look) && !!this.story && !this.sim.storyLog.hasPlayed('great-bloom');
+      if (scene) this.holdCauseway(true);
+      else if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
       this.hud.toast(`⛲ ${t.name}!<small>${fountainStepNews(t)}</small>`, 'gold', 6);
       this.sfx.fanfare();
       this.save();
@@ -7649,6 +7673,67 @@ export class Game {
    * the screen wide, centred and as high as it goes clear of the HUD (its cards, the minimap, the prompt, the bloom
    * message and the other toasts) and of Bloombot.
    */
+  /** #982: the risen causeway drawn under the sea until the Great Bloom's scene raises it (or as it is) */
+  private holdCauseway(on: boolean) {
+    if (this.chunks.causewayHeld === on) return;
+    this.chunks.causewayHeld = on;
+    for (const [x, z] of brokenCells()) {
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (t) this.chunks.markTile(t);
+    }
+  }
+
+  /** the fountain's middle, a little over the water (where the Great Bloom's light starts) */
+  private fountainTop(): pc.Vec3 | undefined {
+    const park = this.sim.areas.landmark(PARK);
+    if (!park) return undefined;
+    const [x, y, z] = this.sim.grid.tileWorld(this.sim.grid.get(GROUND, park.x + 1, park.z + 1)!);
+    return new pc.Vec3(x - 0.5, y + 0.5, z - 0.5);
+  }
+
+  /** #982 scene 53: the first sun through the Star Lens, one bright point on the water */
+  private bloomLens() {
+    const at = this.fountainTop();
+    if (!at) return;
+    this.vfx.burst(new pc.Vec3(at.x, at.y + 0.8, at.z), 22, { up: 0.6, speed: 0.4, size: 0.08, life: 1.6, hex: PALETTE.gold, glow: 1 });
+    this.vfx.ring(at, PALETTE.gold, 0.9, 1.2);
+    this.vfx.sparkles(at, 16, this.vfx.reducedMotion);
+    this.sfx.at(at, (q) => q.powerUp());
+  }
+
+  /** #982 scene 53: light runs out from the fountain along the ground in every direction, flowers opening as it goes */
+  private bloomLight() {
+    const at = this.fountainTop();
+    if (!at) return;
+    const ground = new pc.Vec3(at.x, at.y - 0.4, at.z);
+    for (let i = 0; i < 7; i++)
+      this.tweens.add(0.01, () => {}, {
+        delay: i * 0.35,
+        done: () => {
+          this.vfx.ring(ground, i % 2 ? PALETTE.gold : PALETTE.coreGlow, 4 + i * 7, 1.6);
+          this.vfx.burst(new pc.Vec3(at.x, at.y + 0.6, at.z), 14, { up: 3, speed: 2.4, size: 0.07, life: 1.5 });
+        },
+      });
+    this.camera.shake(0.06);
+    this.sfx.fanfare();
+  }
+
+  /** #982 scene 53: the old causeway comes up out of the bay (drawn as the road it is, in a spray of water) */
+  private causewayRises() {
+    const cells = brokenCells();
+    cells.forEach(([x, z], i) => {
+      if (i % 3) return;
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (!t) return;
+      const [wx, wy, wz] = this.sim.grid.tileWorld(t);
+      this.tweens.add(0.01, () => {}, {
+        delay: (i / cells.length) * 1.4,
+        done: () => this.vfx.burst(new pc.Vec3(wx, wy + 0.1, wz), 10, { up: 2.2, speed: 1.2, size: 0.07, life: 1.2, hex: PALETTE.works.waterHi }),
+      });
+    });
+    this.sfx.fanfare();
+  }
+
   private playBirdHeart() {
     const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
     const cr = c.getBoundingClientRect();
@@ -7719,9 +7804,17 @@ export class Game {
       if (!this.cinematic) return;
       this.cinematic = false;
       this.hud.cinematic(false);
-      this.hud.toast('⛲ Water returns!<small>Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.</small>', 'gold', 7);
+      // #982: with the scene still to come (shot D and his tag turned over), its end brings this news instead
+      if (!this.story?.due('water-returns')) this.hud.toast('⛲ Water returns!<small>Dead hedges still wall in the park. Walk up to the green glow in one and hold {interact} to prune a way through.</small>', 'gold', 7);
       // E21.12: a 4 s vista turning past the beacons around the park (skippable; a still with reduced motion)
-      if (!this.settings.noVistas) setTimeout(() => this.vista(8, 8, 4, (seen) => seen.forEach((r) => this.sim.salvage.see(`beacon:${r}`)), 300), 200);
+      if (!this.settings.noVistas) {
+        // #982: the scene after it (shot D) waits for this look round the park, not just for the fountain
+        this.vistaSoon = true;
+        setTimeout(() => {
+          this.vistaSoon = false;
+          this.vista(8, 8, 4, (seen) => seen.forEach((r) => this.sim.salvage.see(`beacon:${r}`)), 300);
+        }, 200);
+      }
       this.save();
     };
     this.tweens.add(0.01, () => {}, { delay: TUNING.core.sequenceSeconds, done: () => this.cinematicEnd?.() });
@@ -7734,8 +7827,46 @@ export class Game {
    */
   private createStory(bot: BotController) {
     const oc = this.oc!;
+    this.storyWorld = new StoryWorld({
+      sim: this.sim,
+      parent: this.scene.world,
+      device: this.app.graphicsDevice,
+      eye: () => this.camera.entity.getPosition(),
+      played: (id) => this.sim.storyLog.hasPlayed(id),
+      reducedMotion: () => !!this.settings.reducedMotion,
+      bloom: {
+        hold: (on) => this.holdCauseway(on),
+        lens: () => this.bloomLens(),
+        light: () => this.bloomLight(),
+        birds: () => this.playBirdHeart(),
+        causeway: () => this.causewayRises(),
+      },
+    });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
-    const performer = (this.performer = new StoryPerformer(this.actors!, (n) => this.story?.spot(n)));
+    // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
+    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
+    const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
+      if (at === undefined) return undefined;
+      if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
+      if ('spot' in at) {
+        const c = this.story?.spot(at.spot);
+        return c && { x: c.x + 0.5, z: c.z + 0.5 };
+      }
+      return { x: at.x + 0.5, z: at.z + 0.5 };
+    };
+    const performer = (this.performer = new StoryPerformer(
+      this.actors!,
+      (n) => this.story?.spot(n),
+      // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
+      (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
+    ));
+    // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
+    // first, on ahead of Bloombot, and Bloombot trills
+    this.sim.bus.on('gate.opened', ({ gateId }) => {
+      if (gateId !== BRIDGE_GATE || !this.bot) return;
+      performer.perform('bloombot', { chirp: 'trill', eyes: 'happy', visitor: { kind: 'hedgehog', perch: 'passBy', seconds: 0, from: 'behind' } });
+    });
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -7755,6 +7886,8 @@ export class Game {
         solidAt: (x, y, z) => this.solidAt(x, y, z),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
+        cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),
+        settle: (s) => this.storyWorld?.settle(s),
       },
       this.sim.storyLog, // #977: the memory kept in the save
       performer,
@@ -7786,7 +7919,7 @@ export class Game {
       building: this.building(),
       photo: !!this.photo?.active,
       resting: !!this.resting?.active,
-      cinematic: this.cineOn,
+      cinematic: this.cineOn || this.vistaSoon,
       holding: !!this.oc?.busy || !!this.megaHold || !!this.drag || b?.visuals.busy === 'assemble',
       map: this.overviewOn,
       page: this.firstPageOpenAt > 0,
@@ -8018,10 +8151,34 @@ export class Game {
     }
   }
 
+  /**
+   * #982: animals that come to Bloombot in a story scene (the sparrow on its head in scene 5), with their own clock:
+   * the world's clock stands still while a scene plays.
+   */
+  private sceneVisits: Visit[] = [];
+  private sceneVisitNow = 0;
+  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
+    if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
+    const now = this.sceneVisitNow;
+    const stay = perch === 'passBy' ? VISIT.passSeconds : seconds;
+    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
+    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on)
+    return VISIT.approach + stay;
+  }
+
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */
   private updateVisitors(dt: number) {
     const b = this.bot;
     if (!this.visitors || !b) return;
+    // #982: a scene's visitor keeps its own time, and is gone once it has flown off
+    let now = drawTime(this.sim.time, this, TUNING.simStep);
+    let visits: readonly Visit[] = this.sim.wildlife.visits;
+    if (this.sceneVisits.length) {
+      this.sceneVisitNow += dt;
+      now = this.sceneVisitNow;
+      this.sceneVisits = this.sceneVisits.filter((v) => now < (v.leave ?? 0) + VISIT.leave + 0.5);
+      visits = this.sceneVisits;
+    }
     const [, by] = b.world();
     const r = this.sim.rest.sitting;
     const pad = r?.kind === 'charger' ? this.sim.machine(r.machineId) : undefined;
@@ -8035,8 +8192,9 @@ export class Game {
     const solids: WorldBox[] = bb ? bb.solids : pad ? [{ x0: pad.x, x1: pad.x + pad.size, y0: by, y1: by + 0.1, z0: pad.z, z1: pad.z + pad.size }] : [];
     b.visuals.restingOn = bb ? bb.seat : pad ? { cx: pad.x, cz: pad.z, facing: 0, x: [0, pad.size], z: [0, pad.size], y: [by, by + 0.1] } : undefined;
     b.visuals.keepOutOf = bb?.back;
-    // between ticks too (drawTime), so they move every frame rather than ten times a second
-    this.visitors.update(dt, drawTime(this.sim.time, this, TUNING.simStep), this.sim.wildlife.visits, {
+    // between ticks too (drawTime), so they move every frame rather than ten times a second (a scene's visitor
+    // keeps the scene's own clock, set above)
+    this.visitors.update(dt, now, visits, {
       point: (p, out) => b.visuals.visitPoint(p, out),
       facing: b.pose.facing,
       groundY: () => by,
@@ -8354,6 +8512,7 @@ export class Game {
         && this.sim.keepers.step(patchId) === 'request2'
         && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9
         && !this.cinematic && !this.photo.active && !this.building();
+      this.storyWorld?.update(dt);
       this.waymark.update(dt, this.goal, shown && !canSeePatch, this.bot.pose, this.camera.entity.getPosition(), 1 - this.dayNight.light);
       this.tileFx.showObjectiveTiles(canSeePatch && patchId
         ? [...this.sim.keepers.patchTiles(patchId)].filter(tile => tile.ground !== 'restored')

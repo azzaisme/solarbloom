@@ -126,6 +126,8 @@ const QUICK = [
   'story-saves',
   // #978: Bloombot's chirps and gestures in story scenes, and the Keepers facing it
   'story-gestures',
+  // #982: the main story's scenes, and the guide, beat shots, moves and gathering they need
+  'story-main',
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save

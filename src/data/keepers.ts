@@ -69,6 +69,8 @@ export const KEEPER_HELP = {
   talkTiles: 1.6,
   /** how fast a Keeper walks, in tiles a second (bloombot strolls at about 2) */
   walkSpeed: 0.7,
+  /** #982: a Keeper walking up to the fountain for a story scene goes this many times faster (eager to see) */
+  visitHurry: 2,
   /**
    * #981: how fast a Keeper hurries over to Bloombot for a scene at its patch or landmark, in tiles a second (about
    * twice Bloombot's stroll) when it is near; from further off it hurries faster, to be there in about `visitSeconds`

@@ -1241,6 +1241,10 @@ export const PALETTE = {
   poleWood: ['#5d4a3a', '#6e5a48'],
   goldDull: '#8f8160',
   lampGlow: '#fff1b8',
+  /** #982: Cistern Basin's fog until the basin fills (rendering/BasinFog): its lit top and its shaded foot */
+  basinFog: { lit: '#d9d6cf', shade: '#9a9a98' },
+  /** #982: the warm halo over a page post the story points at (rendering/PostGlow) */
+  postGlow: '#ffd27a',
   brass: trim.brass,
   paveAlive: paving.slabs,
   paveDead: ground.dead.paving,
