@@ -175,7 +175,7 @@ export class LightVisuals {
       const base = this.tileTop(l.roofId, l.x, l.z);
       const [ox, oz] = def.bulbAt ? turn(l.rot, def.bulbAt[0], def.bulbAt[1]) : turn(l.rot, def.id === 'porchlight' ? 0 : def.id === 'tablelight' ? 0.08 : 0, def.id === 'porchlight' ? -0.1 : def.id === 'tablelight' ? 0.04 : 0);
       at = [base[0] + ox, base[1] + def.bulbY, base[2] + oz];
-      const size = (def.id === 'lamppost' || def.id === 'solarlamppost' ? 0.2 : def.id === 'uplight' ? 0.14 : def.id === 'glowpod' ? 0.09 : 0.13) * LIGHTING.bulb.cover;
+      const size = (def.id === 'lamppost' || def.id === 'solarlamppost' ? 0.2 : def.id === 'parklamp' ? 0.18 : def.id === 'uplight' ? 0.14 : def.id === 'glowpod' ? 0.09 : 0.13) * LIGHTING.bulb.cover;
       if (def.id === 'glowpod') {
         // five little glowing pods on the plant's stems
         for (let i = 0; i < 5; i++) {

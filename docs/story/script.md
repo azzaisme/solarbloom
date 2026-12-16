@@ -938,12 +938,12 @@ Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and
 
 | Keeper | Line |
 |---|---|
-| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs and walk off the east edge, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
-| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, walk off the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
-| Tide | ...You can glide now. Climb up on the Terraces' roofs... and walk off the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
-| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Walk off the edge of those roofs and you'll float across. Nobody's been up there in years. Go on, then. |
+| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs, go to the east edge and give it a go, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
+| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, stand at the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
+| Tide | ...You can glide now. Climb up on the Terraces' roofs... stand at the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
+| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Stand at the edge of those roofs, have a go, and you'll float across. Nobody's been up there in years. Go on, then. |
 
-Hint, once: "Bloombot can glide now. Walk off a high edge and Bloombot glides down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
+Hint, once: "Bloombot can glide now. Walk up to a high edge and press {interact} to glide down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
 
 ## 40. The broken bridge
 

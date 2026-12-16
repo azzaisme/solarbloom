@@ -39,6 +39,7 @@ import { JournalSystem } from './JournalSystem';
 import { KeeperSystem } from './KeeperSystem';
 import { Cooking } from './Cooking';
 import { MainlandSystem } from './MainlandSystem';
+import { ParkLamps } from './ParkLamps';
 import { RegionWorks } from './RegionWorks';
 import { LandmarkSystem } from './LandmarkSystem';
 import { WaterSystem } from './WaterSystem';
@@ -125,6 +126,8 @@ export class Sim {
   readonly cooking: Cooking;
   /** E23.8.3: the causeway and the endless mainland. */
   readonly mainland: MainlandSystem;
+  /** #982: the park's old lamp posts round the plaza */
+  readonly parkLamps: ParkLamps;
   /** E23.9.1: the maker's journal (pages on posts, his last page at the Great Bloom). */
   readonly journal: JournalSystem;
   /** #977: the story's memory: scenes played, replies picked. */
@@ -223,6 +226,7 @@ export class Sim {
       // #783: the workbench's square, then world giants: their trunk cells are solid, as a decoration's tile
       if (c.layer === GROUND) stampBench(this.state, c.tiles);
       if (c.layer === GROUND) stampGiants(this, c.tiles);
+      if (c.layer === GROUND) this.parkLamps?.settle(); // #982: a new post gives way to what an older save has there
       // Late-loaded chunks bypass touch(). Register saved growth after stamping.
       if (p) for (const t of c.tiles) if (t) {
         this.decay?.track(t);
@@ -310,6 +314,9 @@ export class Sim {
       if (t.treeAt !== undefined) this.trees.track(t);
     }
     this.mainland.wire(); // E23.8.3.2: after every system (the grid and water network) is built
+    // #982: the park's new lamp posts give way to whatever an older save already has on their squares
+    this.parkLamps = new ParkLamps(this);
+    this.parkLamps.settle();
     // #783: the workbench beside the house (a new game, or an older save's first load), once machines, decorations
     // and pipes are all in place so it only takes a free square
     this.bench = new CraftBench(this);
