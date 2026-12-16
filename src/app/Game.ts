@@ -6691,7 +6691,7 @@ export class Game {
     if (status === 'asleep') return `fast asleep on the old lamp: press ${this.hudKey('interact')} at the lamp to wake it`;
     if (status === 'following') return 'flying along beside Bloombot, helping with the ground nearby';
     const work: Record<DroneRole, string> = {
-      restorer: 'turning grey ground green',
+      restorer: 'turning dead ground green',
       gardener: 'watering the ground',
       scout: 'pushing back the fog',
       courier: 'carrying power to a machine',
@@ -6769,7 +6769,7 @@ export class Game {
         const near = s.grid.tilesNear(m, TUNING.condenser.radius);
         const mossy = near.filter((t) => t.ground === 'prepared').length;
         const pct = Math.round(((m.charge ?? 0) / TUNING.condenser.threshold) * 100);
-        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>Once full, the condenser waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the grey ground beside it and moss appears.'}</p>`;
+        extra = `<p class="stat">🌧️ ${pct}% full · ${mossy} mossy patch${mossy === 1 ? '' : 'es'} beside it</p><p>Once full, the condenser waters the mossy ground next to it and flowers spread from there.${mossy ? '' : ' Press {pulse} on the dead ground beside it and moss appears.'}</p>`;
         break;
       }
       case 'pollinator': {
@@ -6987,7 +6987,7 @@ export class Game {
       const info = s.areas.info(areaId);
       // E21.5: an Old City region names itself; its backstreets open quietly
       if (info.region) this.hud.toast(`🔓 ${s.gates.regionById(info.region)!.name} is open!<small>The clouds lift. Find the Keeper there and bring the place back to life.</small>`, 'gold', 4);
-      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on the grey ground there to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
+      else if (!info.noLandmark) this.hud.toast(`🔓 ${AREA_TYPES[info.type].name} unlocked!<small>Press {pulse} on the dead ground there to turn it green, and the ${info.landmarkName} will wake.</small>`, 'gold', 4);
       if (!info.noLandmark) this.sfx.areaOpen();
       this.save();
     });
@@ -7014,7 +7014,7 @@ export class Game {
     b.on('area.specialty', ({ areaId, met }) => {
       if (!met || s.areas.ready(areaId) || this.specialtyToasted.has(areaId)) return;
       this.specialtyToasted.add(areaId);
-      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the last grey ground nearby and it wakes.</small>`, 'gold', 3.5);
+      this.hud.toast(`✓ ${s.areas.info(areaId).landmarkName}: that's the hard part done<small>Press {pulse} on the last dead ground nearby and it wakes.</small>`, 'gold', 3.5);
     });
     b.on('tile.restoring', ({ tile, source }) => {
       this.grid.refresh(tile, true);

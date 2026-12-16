@@ -176,12 +176,12 @@ export const WORDS = {
     why: {
       prune: 'The fountain waters the whole park. Mend the fountain and the park can grow again.',
       hover: 'The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.',
-      climb: "The fountain's water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
+      climb: "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
       glide: 'The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk.',
       bloom: 'The maker planned this before he left: the whole city comes back into flower at once.',
     },
     /** #983 (audit 6): the card's step while the park greens towards the fountain's first step */
-    greenPark: (have: number, need: number) => `Press {pulse} to wake the grey ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,
+    greenPark: (have: number, need: number) => `Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,
     /** #983 (audit 14): a Keeper's patch, restored by hand */
     patchLeft: (patch: string, left: number) => `Press {pulse} to bring ${patch} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`,
     /** #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past the hedge */
@@ -284,7 +284,7 @@ export const WORDS = {
 export const TIPS: readonly string[] = [
   'Walk up to something and press {interact}: use a machine, open a chest or say hello.',
   'The words at the bottom of the screen show what {interact} will do right now.',
-  'Press {pulse} on grey ground to bring it back to life.',
+  'Press {pulse} on dead ground to bring it back to life.',
   'Press {pulse} on green ground again and it bursts into flower.',
   'Press {backpack} to open your backpack: what you carry, your requests and your journal.',
   'Press {map} to see every place you have woken.',

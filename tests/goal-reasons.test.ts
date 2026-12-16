@@ -46,7 +46,7 @@ describe('#983: every fountain step says why it matters', () => {
   it('the park step counts patches against the new first step (30, not 60)', () => {
     expect(TUNING.park.fountainTiles).toBe(30);
     expect(TIERS[0].delivery).toEqual({ scrap: 12, seeds: 4 });
-    expect(W.greenPark(12, 30)).toBe('Press {pulse} to wake the grey ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green).');
+    expect(W.greenPark(12, 30)).toBe('Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green).');
   });
 
   it('a Keeper\'s patch counts patches, never tiles', () => {

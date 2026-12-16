@@ -55,7 +55,7 @@ try {
   await page.waitForTimeout(1500);
   await clearToasts();
   const mouse = await card();
-  check(/Press the left mouse button to wake the grey ground around the fountain/.test(mouse) && !/Left mouse/.test(mouse), `the card on the mouse: "${mouse}"`);
+  check(/Press the left mouse button to wake the dead ground around the fountain/.test(mouse) && !/Left mouse/.test(mouse), `the card on the mouse: "${mouse}"`);
   await page.screenshot({ path: `${dir}/991-card-mouse.png` });
   await page.evaluate(() => {
     // a pad in hand (as the game reads it each frame from Bloombot's last input)
@@ -64,7 +64,7 @@ try {
   });
   await page.waitForTimeout(1500);
   const pad = await card();
-  check(/Press X to wake the grey ground around the fountain/.test(pad), `the card on a pad: "${pad}"`);
+  check(/Press X to wake the dead ground around the fountain/.test(pad), `the card on a pad: "${pad}"`);
   await page.screenshot({ path: `${dir}/991-card-pad.png` });
   await page.evaluate(() => {
     window.solarbloom.bot.lastInput = 'keys';

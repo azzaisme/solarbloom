@@ -154,7 +154,7 @@ The panels dissolve into the real game, in the same dawn colours. Bloombot's mod
 | Shot | Camera | What happens | Length |
 |---|---|---|---|
 | A | Low over the sea, fog on the water, following the boat's lantern | The fog thins ahead. The island's outline comes out of it: the Signal Mast, the Clock Tower, the Solar Spire, all dark. | 7 s |
-| B | Rising over Saltwind Beach and up the stone steps into the park | Grey ground, dead hedges all round, the dry fountain in the middle. A sparrow lands on the fountain's rim, finds no water, and flies off. | 7 s |
+| B | Rising over Saltwind Beach and up the stone steps into the park | Dead orange-red ground, dead hedges all round, the dry fountain in the middle. A sparrow lands on the fountain's rim, finds no water, and flies off. | 7 s |
 | C | Back down the beach to the jetty | The boat bumps against the jetty and stops. The lantern goes out. | 4 s |
 | D | Close on Bloombot in the boat | Eyes flicker on. *Sleepy beep.* Bloombot sits up, looks round at the sea, the beach and the fog, then climbs onto the jetty. | 5 s |
 | E | Close, over Bloombot's shoulder | Bloombot notices the folded page under its arm. *Question chirp, head tilt.* Unfolds it. The page opens on screen and he reads it (scene 3). | 60 s |
@@ -182,13 +182,13 @@ This is `p-park-1`, reworded for where Bloombot stands, for what comes next, and
 >
 > Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each.
 >
-> The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.
+> The fountain also needs the dead ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.
 
 *Bloombot closes the page and holds it to its chest for a moment. Soft coo. Looks up the beach to the steps.*
 
 First hint after control (today's line, unchanged): "You've landed! Hold {interact} beside the pile in front of you to dig through it 🧱" °
 
-A first-time player learns where to go (up the steps to the park), what is there (the fountain), what is wrong with it (broken pipes), what to do first (dig the rubble in front of them and keep what comes out), how to find out the rest (walk up to the fountain and look at it, and it shows a list), and that the grey ground around it matters too.
+A first-time player learns where to go (up the steps to the park), what is there (the fountain), what is wrong with it (broken pipes), what to do first (dig the rubble in front of them and keep what comes out), how to find out the rest (walk up to the fountain and look at it, and it shows a list), and that the dead ground around it matters too.
 
 ---
 
@@ -207,10 +207,10 @@ The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026)
 | The goal card, fountain step 1 (audit 1) | Why line: "Bloombot learns to prune through the dead hedges" ° | "The fountain waters the whole park. Mend the fountain and the park can grow again." The hedge waits for its own moment (scene 6). |
 | Digging the first rubble pile (audit 1) | "Hold {interact} beside a glinting pile to dig out what the fountain needs." ° | No new line. The first page (V07) has just said the fountain's pipes are broken and to bring what Bloombot digs out of the rubble. |
 | The first pulse (audit 3) | "Press {pulse} to turn the bare ground around Bloombot green." °, shown on the beach, where a pulse doesn't count | Hold the line until Bloombot is on park ground at the top of the steps, and give it the why: "Press {pulse} to wake the bare ground around Bloombot. Birds and bees only stop where the ground is green." A sparrow or a bee lands on the first green patch for a moment. The pulse-choice toast waits until after the fountain wakes, and says what the choice is: "Bloombot can choose what its pulse grows / Press {loadNext} or {loadPrev} to pick a card from the ring on screen: grass, flowers, crops and more. Each pulse uses one card." |
-| The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim. You'll dig both out of the glinting piles of rubble and broken flower pots around the park. Press {interact} beside the fountain to see how many it needs and to hand them in. Then wake up the grey ground all around it until it's green, and the water will run again." |
+| The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim. You'll dig both out of the glinting piles of rubble and broken flower pots around the park. Press {interact} beside the fountain to see how many it needs and to hand them in. Then wake up the dead ground all around it until it's green, and the water will run again." |
 | Seeds from the broken pots (audit 4) | "Dig Seeds out of a glinting pile: hold E beside one." ° and three seed-packet toasts ("Lettuce seeds / Plant them in a planter or in farm soil.") | The tag (V30) gives the reason. The fountain panel's Seeds row adds: "The fountain carries the seeds out to the park with its water." Seed packets go quietly into the backpack, with no toasts, until the farm opens. |
 | Handing things in: the fountain's panel (audit 5) | "The fountain / Step 1: Water returns / BRING … / THIS BRINGS / Prune / Water Condenser / The house plot" ° | One line at the top of the panel, before Bring: "The fountain's pipes are cracked and its bowl is dry. Once the fountain is mended, water reaches every patch you've woken." "This brings" says what each thing is: "Water for the park", "Prune: Bloombot can cut a way through the dead hedges", "Water Condenser: a machine you can build that pulls water out of the air for your plants", "The house plot: a patch of ground by the park where you can build a home". The fountain coughs a little water with each hand-in. |
-| Greening the park round the fountain, 30 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Press {pulse} to wake the grey ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green)." Each milestone names something that came back. A quarter: "A sparrow has landed on the fountain's rim to wait for water." Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the moths have found them. A little more green and the fountain can wake." The upgrade and new-crop toasts wait until after the fountain wakes, and say what they give: "New plot option: {crop} / You can grow it now in an empty plot on green ground." and "The park helped Bloombot grow: {upgrade}" with the upgrade's own line (for Nimble hands: "Digging a glinting pile takes a quarter less time."). |
+| Greening the park round the fountain, 30 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green)." Each milestone names something that came back. A quarter: "A sparrow has landed on the fountain's rim to wait for water." Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the moths have found them. A little more green and the fountain can wake." The upgrade and new-crop toasts wait until after the fountain wakes, and say what they give: "New plot option: {crop} / You can grow it now in an empty plot on green ground." and "The park helped Bloombot grow: {upgrade}" with the upgrade's own line (for Nimble hands: "Digging a glinting pile takes a quarter less time."). |
 | The old drone on the lamp (audit 7) | "The old drone wakes up! / You have a little buddy! The drone follows Bloombot…" ° | "The old drone wakes up / The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby." |
 | Charge drops below half, the first time | (only the meter) | Once: "Pulsing uses Bloombot's Charge, the meter that's running down on screen now. To top it up, press {eat} to eat Greens from your backpack, or press {interact} beside a mended bench to sit for a while." |
 | Out of charge (audit 18) | "Bloombot is out of Charge / Bloombot walks slowly and can't pulse. Press F for a snack of Greens or Food, or sit on a bench to rest." ° | "Bloombot is out of Charge / Bloombot runs on sunlight and a little green. Press {eat} to eat Greens or food from your backpack, or walk slowly to a bench and press {interact} to sit and rest." ({eat} stands for the snack key, F today.) |
@@ -327,7 +327,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Card:** "Pylon wants 8 Seeds, from the broken pots round the fountain."
 
-**PYLON:** And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the grey ground round it till every bit of it's green, would you?
+**PYLON:** And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the dead ground round it till every bit of it's green, would you?
 
 *Bloombot: nods, then looks up at the wires, following one from pole to pole.*
 
@@ -416,7 +416,7 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 *When the Timber is handed in:*
 
-**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the bare grey ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
+**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the bare dead ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
 
 ### 12. The market square comes back
 
@@ -693,7 +693,7 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 **Card:** "Sluice wants 12 Gears. Dig them from the glinting piles in Clock Plaza, east past the Old Market."
 
-**SLUICE:** Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its grey ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?
+**SLUICE:** Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its dead ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?
 
 *Bloombot: holds the pipe plans up and turns them the right way round.*
 
@@ -772,7 +772,7 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 **Card:** "Tock wants 12 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench."
 
-**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the bare grey ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
+**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the bare dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
 
 ### 30. The plaza comes back
 
@@ -847,7 +847,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Card:** "Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin."
 
-**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its bare grey ground till it's green, and mind the edge while you do!
+**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its bare dead ground till it's green, and mind the edge while you do!
 
 ### 34. The roof garden comes back
 
@@ -926,7 +926,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 | Tide | ...You're climbing now. | The roofs are open to you. The Terraces... north, past Mast Row. Then the tall towers, Spire Heights, to the north-west... past the walkway that fell across the road. Nobody's been up there for years. |
 | Moss | Look at you, up the post like ivy. I used to climb trees. ...No, I didn't. | You'll get onto the roofs now. The Terraces, they're called, north of Mast Row. And onto the tall towers of Spire Heights, past the walkway that fell across the road out north-west. The lifts in those towers stopped years ago, so nobody's been up there since. |
 
-The card's why line for this step (#983): "The fountain's water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs."
+The card's why line for this step (#983): "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs."
 
 Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces' roofs are up the ladder north of Mast Row."
 
@@ -1259,7 +1259,7 @@ In the second pass every page was rewritten as a man talking: contractions, the 
 
 ## Arrival: the park
 
-**Voice: the maker** · V07 · `p-park-1` "Start with the park" · read at the jetty (scene 3) · "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good. Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each. The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there."
+**Voice: the maker** · V07 · `p-park-1` "Start with the park" · read at the jetty (scene 3) · "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good. Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each. The fountain also needs the dead ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there."
 
 Changed: reworded for the jetty (scene 3). "The ground still remembers how to grow" moved into the intro (V05) so it isn't said twice.
 
@@ -1568,7 +1568,7 @@ That's 129 fewer short sentences. The number of sentences of 10 to 19 words went
 
 **The intro.** Each line now says plainly where we are and what's happening. Before (V01): "See that island? There used to be a city there. The city ran all night, every night, and drank the ground dry." After: "See that island? There used to be a city there, and it ran all night, every night, pumping water up out of the ground until the ground had none left." Before (V06): "Little one? Wake up. You're there." After: "Little one? Wake up. You've reached the island."
 
-**The first page** (V07) was the owner's own example. Before: "There's an old fountain in the middle with broken pipes, so bring whatever you can dig out of the rubble... the fountain will show you what else it needs." How? After: "Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and look at it closely, and it will show you a list of everything it needs. The fountain also needs the grey ground around it brought back to life. You'll learn how to do that once you're up there." The page is now about 140 words, about a minute read aloud, and shot E of the intro is 60 seconds to match.
+**The first page** (V07) was the owner's own example. Before: "There's an old fountain in the middle with broken pipes, so bring whatever you can dig out of the rubble... the fountain will show you what else it needs." How? After: "Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and look at it closely, and it will show you a list of everything it needs. The fountain also needs the dead ground around it brought back to life. You'll learn how to do that once you're up there." The page is now about 140 words, about a minute read aloud, and shot E of the intro is 60 seconds to match.
 
 **His notes in the park** (V30–V33) each say what the thing is before what it needs. Before (V30): "Fountain. She wants scrap for her pipes and seeds for the beds round the rim." After: "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim." V31 now says who the Keepers are: "robots who used to look after this city, one for each part of it".
 
