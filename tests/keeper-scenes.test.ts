@@ -14,7 +14,7 @@ import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
 import { hurryFor } from '../src/gameplay/KeeperSystem';
-import { stillChanging } from '../src/app/StoryScenes';
+import { clearSpotNear, stillChanging } from '../src/app/StoryScenes';
 import { splitPages } from '../src/story/ScenePages';
 import { MemorySceneMemory, QuietPerformer, SCENE_NEAR_TILES, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 import type { ReplyStep, SayStep, SceneDef, SceneTrigger } from '../src/story/SceneTypes';
@@ -517,5 +517,35 @@ describe('#981 a line too long for the box is read in pages', () => {
     const pages = seen.slice(at, at + n);
     expect(pages.map((p) => p.text).join(' ')).toBe(plans);
     expect(pages.map((p) => p.more)).toEqual([...Array(n - 1).fill(true), false]);
+  });
+});
+
+describe('#981 Bloombot never stands in a prop for a scene', () => {
+  it('the open, level square beside the Keeper nearest Bloombot: walkable, nothing built on it, nothing in the way', () => {
+    for (const keeper of WITH_SCENES) {
+      const { sim } = regionOf(keeper);
+      const d = sim.keepers.def(keeper);
+      sim.areas.clear(d.region, true);
+      const kp = { x: d.x + 0.5, z: d.z + 0.5 };
+      const walk = (cx: number, cz: number) => {
+        const t = sim.grid.peek(GROUND, cx, cz);
+        return !!t && !t.blocked;
+      };
+      const from = { x: kp.x + 2.5, z: kp.z + 1.5 };
+      const spot = clearSpotNear(sim, walk, from, kp)!;
+      expect(spot, keeper).toBeTruthy();
+      const fromKeeper = Math.hypot(spot.x - kp.x, spot.z - kp.z);
+      expect(fromKeeper, keeper).toBeGreaterThanOrEqual(1);
+      expect(fromKeeper, keeper).toBeLessThanOrEqual(2.6);
+      const t = sim.grid.peek(GROUND, Math.floor(spot.x), Math.floor(spot.z))!;
+      expect(walk(t.x, t.z) && !t.occupantId, keeper).toBe(true);
+      expect(t.level ?? 0, keeper).toBe(sim.grid.peek(GROUND, d.x, d.z)?.level ?? 0);
+      // something drawn there (a planter) rules that square out: the next nearest instead
+      const taken = (cx: number, cz: number) => cx === Math.floor(spot.x) && cz === Math.floor(spot.z);
+      const next = clearSpotNear(sim, walk, from, kp, taken)!;
+      expect(next, keeper).toBeTruthy();
+      expect(taken(Math.floor(next.x), Math.floor(next.z)), keeper).toBe(false);
+      expect(Math.hypot(next.x - from.x, next.z - from.z), keeper).toBeGreaterThanOrEqual(Math.hypot(spot.x - from.x, spot.z - from.z));
+    }
   });
 });

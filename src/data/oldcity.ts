@@ -1065,7 +1065,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 10 }, landmark: { seeds: 20, biomass: 40 }, reward: 'seedsDouble', rewardText: 'Loose Seeds piles give double',
     say: {
       asleep: ['Curled up in the dead leaves. Stand close and press {pulse} to stir them.'],
-      stirred: ['Mm. Five more minutes…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…five of the same thing, for breakfast… from your backpack… five Seeds would be nice… or five Scrap… any one kind, really… is it breakfast…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Moss, keeper of Elder Grove. Mm. Good morning.'],
       request1: ['The seedlings need cloches. 10 Glass, if you would. The old market stalls have some.'],
       request2: ['Pulse the ring of stumps green again. That\'s where the grove began.'],
