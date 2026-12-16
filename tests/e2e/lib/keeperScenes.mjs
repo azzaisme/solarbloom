@@ -227,6 +227,14 @@ export function keeperRegion(o) {
         for (const gate of o.gates ?? []) s.gates.open(gate, true);
         if (s.areas.fog(o.region) === 'hidden') s.areas.reveal(o.region);
         g.story.memory.restore?.(undefined);
+        // the main story's scenes (the maker's first page, ...: #982, topics story-main and story-ring2) count as played,
+        // so the Keeper's own scene is the one that plays here
+        for (const sc of g.story.runner.all())
+          if (!/^(meet|patch|landmark|friends)-/.test(sc.id)) {
+            g.story.memory.markPlayed(sc.id);
+            g.story.memory.dequeue(sc.id);
+          }
+        if (g.story.runner.playing && !/^(meet|patch|landmark|friends)-/.test(g.story.runner.scene.id)) g.story.runner.skip();
         // the first page is handed over as bloombot steps onto the sand: a player this far on has read it
         s.journal.read('p-park-1');
       }, { region: o.region, gates: o.gates, tier: o.tier });
