@@ -5,7 +5,7 @@
 // those words alone:
 //   - "Bring 6 Scrap and 2 Seeds to the fountain": salvage piles of what is missing, then take it all to the fountain;
 //   - "Salvage …" on the prompt: hold Interact;
-//   - a count on the card ("Restore the park … 12 of 60" and the like): pulse dead ground near the fountain;
+//   - a count on the card ("Restore the park … 12 of 30" and the like): pulse dead ground near the fountain;
 //   - "Pry" or "barricade" on the card, the prompt or a toast it read: hold Interact at a barricade.
 // Where to go comes from what a player can see: a thing on screen, or close by. With nothing in sight it looks
 // round (turns the camera), then strolls. Walking is the game's own path to a spot, as a click on it would be.
@@ -86,7 +86,7 @@ const read = (since) =>
     const card = vis(obj)
       ? [txt("#objTitle"), txt("#objNext")].filter(Boolean).join(" · ")
       : "";
-    // #605: every part of the goal as a chip ("Scrap 4 of 20", "Park 12 of 60")
+    // #605: every part of the goal as a chip ("Scrap 4 of 20", "Park 12 of 30")
     const parts = vis(obj?.querySelector("#objParts"))
       ? [...obj.querySelectorAll("#objParts li")].map((l) => {
           // the chip: its icon, its name (the bare text), and "a of b" in bold

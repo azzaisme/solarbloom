@@ -169,13 +169,27 @@ export const WORDS = {
     fountainReady: (step: number) => (step === 1 ? 'The fountain has everything now. Walk up and press {interact} to wake it.' : 'The fountain has everything now. Walk up and press {interact}.'),
     /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
+    /**
+     * #983 (script section 4): why each fountain step matters, then the move it teaches. Step 1's is about the park
+     * (the hedge waits for its own moment, scene 6); steps 3 to 5 were approved with #983.
+     */
     why: {
-      prune: 'Then Bloombot can prune through the dead hedges',
-      hover: 'Then Bloombot can hover over deep water',
-      climb: 'Then Bloombot can climb onto the roofs',
-      glide: 'Then Bloombot can glide off the roofs',
-      bloom: 'Then the whole city comes back into flower',
+      prune: 'The fountain waters the whole park. Mend the fountain and the park can grow again.',
+      hover: 'The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.',
+      climb: "The fountain's water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
+      glide: 'The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk.',
+      bloom: 'The maker planned this before he left: the whole city comes back into flower at once.',
     },
+    /** #983 (audit 6): the card's step while the park greens towards the fountain's first step */
+    greenPark: (have: number, need: number) => `Press {pulse} to wake the grey ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,
+    /** #983 (audit 14): a Keeper's patch, restored by hand */
+    patchLeft: (patch: string, left: number) => `Press {pulse} to bring ${patch} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`,
+    /** #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past the hedge */
+    wakeRobot: 'Wake the robot past the hedge',
+    wakeRobotWhy: (where: string, side: string) => `Another robot like Bloombot is asleep in ${where}, past the hedge on the ${side} side of the park`,
+    wakeRobotNext: 'Stand close to the sleeping robot and press {pulse} to stir them.',
+    /** #983 (audit 8): the early Solar Panel, under the fountain's step, never in place of it */
+    earlySolar: 'You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot recharge anywhere in the sun. Open Build with {buildMenu} and look under Power.',
     /** #605: after the fountain wakes, until the first prune: the goal is the hedge nearest bloombot */
     /** the region's name isn't known yet: the hedge is what the player can see */
     prune: 'Prune through the hedge',

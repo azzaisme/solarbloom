@@ -59,10 +59,10 @@ describe('#991: the mouse button is named the same way on the card and in the gu
     expect(withKeys('Press {pulse} here.', padKey)).toBe(`Press ${padName('xbox', b.pad.pulse)} here.`);
   });
 
-  it('the card while the park greens says "the left mouse button", as the guide does (the audit\'s 12 of 60)', () => {
+  it('the card while the park greens says "the left mouse button", as the guide does (the audit\'s 12 of 30)', () => {
     const sim = greening(12);
     const lines = cardLines(sim, mouseKey);
-    expect(lines.join('\n')).toContain('Press the left mouse button on the bare ground around the fountain to bring it back to life (12 of 30).');
+    expect(lines.join('\n')).toContain('Press the left mouse button to wake the grey ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green).');
     const park = IDEAS.find((i) => i.id === 'park')!;
     expect(park.text(() => CLICK, sim)).toContain('Keep pressing the left mouse button around the fountain.');
     for (const l of lines) expect(l, l).not.toMatch(/Left mouse|Right mouse|\{\w+\}/);
@@ -72,7 +72,7 @@ describe('#991: the mouse button is named the same way on the card and in the gu
     const sim = greening(12);
     const pad = padName('xbox', b.pad.pulse);
     expect(pad).not.toBe('');
-    expect(cardLines(sim, padKey).join('\n')).toContain(`Press ${pad} on the bare ground around the fountain`);
+    expect(cardLines(sim, padKey).join('\n')).toContain(`Press ${pad} to wake the grey ground around the fountain`);
   });
 
   it('no goal card or guide line says "Left mouse", at any step of the first hour, with any key on the mouse', () => {

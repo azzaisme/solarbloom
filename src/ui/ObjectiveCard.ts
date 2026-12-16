@@ -10,6 +10,7 @@ import { itemDef } from '../data/items';
 import type { ItemId, MaterialId } from '../core/types';
 import { earlyPowerHint, oldCityHint } from './OldCityGuide';
 import { ITEMS, REGIONS, shareWords, type RegionDef } from '../data/oldcity';
+import { FOUNTAIN_MID } from '../story/SceneCast';
 
 /**
  * E22.10 (#348) / E22.5 (#342): the objective card (top left). #605 (E24): the goal stays on top for as long as the
@@ -24,7 +25,7 @@ export interface Objective {
   why?: string;
   /** #620: a few words before `why` that the card drops first when room is short ("The fountain's next step.") */
   lead?: string;
-  /** #605: every part of the goal, each counted ("Scrap 4 of 20", "Park 12 of 60") */
+  /** #605: every part of the goal, each counted ("Scrap 4 of 20", "Park 12 of 30") */
   parts?: ObjectivePart[];
   /** "12 of 20", only for things done by hand (a goal with no parts) */
   count?: string;
@@ -106,6 +107,22 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
       place: urgent ? urgent.place : { kind: 'gate', name: `the hedge into ${hedge.name}` },
     };
   }
+  // #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past that hedge
+  const robot = robotPastHedge(sim);
+  if (robot) {
+    const k = sim.keepers.def(robot.keeper);
+    const urgent = advice && URGENT.has(advice.topic) ? next : undefined;
+    const stirred = !!sim.keepers.state(k.id).pulsed;
+    return {
+      text: W.wakeRobot,
+      why: W.wakeRobotWhy(regionIn(robot), hedgeSide(robot)),
+      // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it
+      next: urgent?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
+      topic: urgent?.topic ?? 'keeper',
+      where: urgent?.where ?? { kind: 'focus', x: k.x, z: k.z },
+      place: urgent ? urgent.place : { kind: 'keeper', name: 'the sleeping robot' },
+    };
+  }
   const parts = fountainParts(sim);
   const progress = parts.reduce((a, p) => a + (p.need > 0 ? p.have / p.need : 1), 0) / Math.max(1, parts.length);
   return {
@@ -118,6 +135,37 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
     // everything is in: say so under the goal (unless something urgent is there)
     ...(f.canAdvance() && !(advice && URGENT.has(advice.topic)) ? { next: W.fountainReady(t.tier) } : {}),
   };
+}
+
+/** #983: the region a robot sleeps in, as the card says it ("the Old Market", "Mast Row") */
+const WITH_THE = new Set(['oldMarket']);
+function regionIn(r: RegionDef): string {
+  return WITH_THE.has(r.id) ? `the ${r.name}` : r.name;
+}
+
+/** #983: which side of the park a hedge stands on, seen from the fountain (north is -z) */
+export function hedgeSide(r: RegionDef): 'north' | 'east' | 'south' | 'west' {
+  const cells = r.gate.cells;
+  const x = cells.reduce((a, c) => a + c[0], 0) / cells.length - FOUNTAIN_MID.x;
+  const z = cells.reduce((a, c) => a + c[1], 0) / cells.length - FOUNTAIN_MID.z;
+  if (Math.abs(x) > Math.abs(z)) return x > 0 ? 'east' : 'west';
+  return z > 0 ? 'south' : 'north';
+}
+
+/**
+ * #983 (audit 13): a hedge into a Keeper's region is pruned through and no Keeper is awake yet: the region past the
+ * pruned hedge nearest Bloombot (the robot the card leads to). Undefined once any Keeper wakes, or before any prune.
+ */
+export function robotPastHedge(sim: Sim): RegionDef | undefined {
+  const sv = sim.state.salvage;
+  if (!sv?.abilities.includes('prune')) return undefined;
+  if (REGIONS.some((r) => sim.keepers.step(r.keeper) !== 'asleep')) return undefined;
+  const open = REGIONS.filter((r) => r.gate.needs.ability === 'prune' && r.gate.opensRegion !== false && sim.gates.isOpen(r.gate.id));
+  if (!open.length) return undefined;
+  return nearestByFoot(sim, open, (r) => {
+    const k = sim.keepers.def(r.keeper);
+    return { x: k.x, z: k.z };
+  });
 }
 
 /**
@@ -158,7 +206,7 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
       const patch = sim.keepers.region(pinned.id).patch;
       const left = total - restored;
       return {
-        next: `Restore ${patch.name.toLowerCase()} · ${left} ${left === 1 ? 'tile' : 'tiles'} left`,
+        next: WORDS.objective.patchLeft(patch.name.toLowerCase(), left),
         topic: 'keeper',
         where: { kind: 'focus', x: patch.x + Math.floor(patch.w / 2), z: patch.z + Math.floor(patch.d / 2) },
         place: { kind: 'spot', name: patch.name },
