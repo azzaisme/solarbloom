@@ -169,6 +169,11 @@ export class StoryScenes {
     return this.runner.scene?.id === id || this.memory.pending().some((p) => p.id === id && !this.memory.hasPlayed(id));
   }
 
+  /** #981: is this scene playing now, or waiting to play? (What comes after it waits: Tide's photo after her meeting.) */
+  busyWith(id: string): boolean {
+    return this.runner.scene?.id === id || this.memory.pending().some((p) => p.id === id);
+  }
+
   /** While a scene plays the world waits: no clock, weather or charge (the game skips its simulation ticks). */
   /** a scene is about to start, waiting only for a Bloom Pulse to finish (the waymark stays away meanwhile) */
   get waitingOnPulse(): boolean {
@@ -205,8 +210,9 @@ export class StoryScenes {
     const k = this.host.sim.keepers;
     const want = new Set<string>();
     const w = this.runner.waitingOn;
-    // waiting on the Keeper, or on the change still showing (it comes over meanwhile)
-    const s = w?.blocker === 'far' || w?.blocker === 'restoring' ? this.runner.def(w.id) : undefined;
+    // waiting on the Keeper, or on the change still showing, or on the landmark's waking cinematic (it comes over
+    // meanwhile, so the scene can start soon after)
+    const s = w?.blocker === 'far' || w?.blocker === 'restoring' || w?.blocker === 'cinematic' ? this.runner.def(w.id) : undefined;
     const b = this.host.bot.pose;
     if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke') && b.roofId === GROUND) {
       for (const id of sceneKeepers(s)) {
