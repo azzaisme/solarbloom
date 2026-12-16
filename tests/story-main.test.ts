@@ -612,7 +612,7 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
     }
   });
 
-  it('a garden saved before the new posts keeps what it has on their squares: that post gives way for good, the others stand', () => {
+  it('a garden saved before the new posts keeps what it has on their squares: that post gives way while the square is taken, the others stand, and the save packs back as it was', () => {
     const saver = new SaveService(undefined);
     const old = new Sim(createInitialState(1));
     // a machine the player put on (5,4) before the post stood there
@@ -625,12 +625,17 @@ describe('#982 scene 38: the garden climbs (ivy up the four old lamp posts round
     expect(t.blocked).toBe(false);
     expect(s.parkLamps.standing()).toHaveLength(3);
     expect(s.lights.all().filter((l) => l.key.startsWith('park-lamp:'))).toHaveLength(3);
-    // and it stays open after the machine is gone and the garden is saved and loaded again
+    // nothing of the give-way goes into the save (#1021: an older save packs back exactly as it was)
+    expect(saver.packTiles(s.state)).toEqual(saver.packTiles(old.state));
+    // the square is still taken after another save and load: the post gives way again
+    const kept = new Sim(saver.deserialize(saver.serialize(s.state))!);
+    expect(kept.grid.get(GROUND, 5, 4)!.prop).toBeUndefined();
+    expect(kept.parkLamps.standing()).toHaveLength(3);
+    // once the machine is gone, the next load finds the square clear and the post stands there again
     s.state.machines = s.state.machines.filter((q) => q.id !== m.id);
     const again = new Sim(saver.deserialize(saver.serialize(s.state))!);
-    expect(again.grid.get(GROUND, 5, 4)!.prop).toBeUndefined();
-    expect(again.grid.get(GROUND, 5, 4)!.blocked).toBe(false);
-    expect(again.parkLamps.standing()).toHaveLength(3);
+    expect(again.grid.get(GROUND, 5, 4)!.prop).toBe('lamp');
+    expect(again.parkLamps.standing()).toHaveLength(4);
     // the climb goes to its own post, or the nearest one standing
     expect(s.parkLamps.post({ x: 11.5, z: 5.5 })).toEqual({ x: 11.5, z: 5.5 });
     expect(s.parkLamps.post({ x: 5.5, z: 4.5 })).not.toEqual({ x: 5.5, z: 4.5 });

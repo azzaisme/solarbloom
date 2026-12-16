@@ -21,7 +21,8 @@ export class ParkLamps {
   /**
    * Lets each new post give way to whatever the save already has on its square. Only squares already loaded (the
    * Sim calls it once everything is in place, then for each ground chunk as it loads): it never loads a chunk itself.
-   * Safe to call again.
+   * Safe to call again. It writes nothing to the save (an older save packs back exactly as it was, #1021): the post
+   * gives way again on every load while the square is taken, and stands again once it is clear.
    */
   settle(): void {
     const s = this.sim;
@@ -29,14 +30,11 @@ export class ParkLamps {
       if (x === FIRST[0] && z === FIRST[1]) continue;
       const t = s.grid.peek(GROUND, x, z);
       if (!t || t.prop !== 'lamp') continue;
-      const taken = t.unblocked || !!t.occupantId || !!t.plant || s.water.pipes.has(x, z);
+      const taken = t.unblocked || !!t.occupantId || !!t.plant || s.water.pipes.has(x, z) || !!s.paths?.kindAt(x, z);
       if (!taken) continue;
       t.prop = undefined;
       t.blocked = false;
-      if (!t.unblocked) {
-        t.unblocked = true;
-        s.grid.touch(t);
-      }
+      s.grid.touch(t);
     }
   }
 
