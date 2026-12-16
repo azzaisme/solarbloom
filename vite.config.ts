@@ -134,6 +134,8 @@ const QUICK = [
   'stability',
   // #981: every Keeper's four scenes, word for word from the script, at their moments
   'keeper-scenes',
+  // #983: the goal card says why each task matters
+  'goal-reasons',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

@@ -21,7 +21,7 @@ import type { Sim } from './Sim';
 export const ROLES: DroneRole[] = ['restorer', 'gardener', 'scout', 'courier', 'spark', 'harvester'];
 
 export const ROLE_INFO: Record<DroneRole, { name: string; icon: string; job: string; upgrades: string }> = {
-  restorer: { name: 'Restorer', icon: '🛸', job: 'Turns grey ground green, then helps the green ground grow', upgrades: 'Every drone upgrade helps it' },
+  restorer: { name: 'Restorer', icon: '🛸', job: 'Turns dead ground green, then helps the green ground grow', upgrades: 'Every drone upgrade helps it' },
   gardener: { name: 'Gardener', icon: '🌱', job: 'Waters the green ground, a few patches at once; it runs on water alone', upgrades: 'Drone Sweep: it grows a little more ground each time' },
   scout: { name: 'Scout', icon: '🔭', job: 'Pushes the fog back from further away, using more energy the further it flies', upgrades: 'Smarter Drones makes no difference to it' },
   courier: { name: 'Courier', icon: '📦', job: 'Carries charge to Mother Trees, Solar Panels, Bloom Relays and Water Condensers', upgrades: 'Drone Sweep: it reaches one more machine every second upgrade' },
