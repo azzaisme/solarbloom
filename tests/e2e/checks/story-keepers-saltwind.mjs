@@ -20,6 +20,7 @@ export default keeperRegion({
   laterIn: 'landmark',
   likes: 'timber',
   keepsake: 'ks-beach',
+  propSquare: true,
   shot: 'meet',
   photoAfterMeet: true,
   firstLine: {
