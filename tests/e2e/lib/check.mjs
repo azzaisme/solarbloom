@@ -11,6 +11,9 @@
 //     query: 'cursor=1',                         // added to the game's URL
 //     settings: { showNumbers: true },           // solarbloom.settings before the game reads them
 //     quiet: true,                               // hide toasts (clean shots)
+//     storyPlayed: true,                         // the main story's scenes (#982: the first page, the fountain's
+//                                                //   steps, the basin...) count as played, for a topic that stages the
+//                                                //   park and isn't about the story
 //     viewport: { width: 1280, height: 800 },    // the default
 //     mode: 'mainland',                          // a `vite build --mode`; default production
 //     setup: async (t) => { ... },               // once per game, before its checks
@@ -75,5 +78,28 @@ export async function startTopic(page, base, topic, t) {
   if (start === 'game') await startGame(page, base, { query: topic.query ?? '', settings: topic.settings, fresh: topic.fresh ?? true, slot: topic.slot ?? 1 });
   else if (start === 'title') await startGameFromTitle(page, base, { query: topic.query ?? '', slot: topic.slot ?? 1, clock: topic.clock ?? 'game' });
   if (topic.quiet && start !== 'none') await page.addStyleTag({ content: QUIET_CSS });
+  if (topic.storyPlayed) await mainStoryPlayed(page);
   await topic.setup?.(t);
+}
+
+/**
+ * The story so far has happened: the maker's first page is read and the main story's scenes (#982,
+ * src/data/scenesMain.ts) count as played. A player reads the page stepping off the jetty and meets the scenes in
+ * order as the story goes; a topic that teleports Bloombot round a fresh game (onto the sand, beside the basin, into
+ * a woken fountain) would otherwise be handed the page or have a scene start mid-check, and the Journal or the
+ * scene holds the game. The Keepers' own scenes (meet-, patch-, landmark-, friends-) are left to play.
+ */
+export async function mainStoryPlayed(page) {
+  await page.evaluate(() => {
+    const g = window.solarbloom;
+    g.sim.journal.read('p-park-1'); // data/journal FIRST_PAGE
+    const st = g.story;
+    if (!st) return;
+    for (const sc of st.runner.all())
+      if (!/^(meet|patch|landmark|friends)-/.test(sc.id)) {
+        st.memory.markPlayed(sc.id);
+        st.memory.dequeue(sc.id);
+      }
+    if (st.runner.playing && !/^(meet|patch|landmark|friends)-/.test(st.runner.scene.id)) st.runner.skip();
+  });
 }

@@ -19,6 +19,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
     viewport,
     query,
     settings: { uiScale: pct },
+    storyPlayed: true,
     setup: async (t) => {
       await t.run((pct) => window.solarbloom.hud.setUiScale(pct), pct);
       await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 30_000 }).catch(() => {});
