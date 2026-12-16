@@ -226,5 +226,119 @@ export const FRIENDS_TALLY: SceneDef = {
   ],
 };
 
+// ───────── Tide, Saltwind Beach (#981) ─────────
+
+/** Out to sea from Tide's spot on the beach (a ground cell, for looks and points). */
+const TIDE_SEA = { x: 10, z: 50 };
+
+/** Script scene 15, "Meeting Tide". Tide's first photo (Game's sketch intro) waits until this has played. */
+export const MEET_TIDE: SceneDef = {
+  id: 'meet-tide',
+  num: '15',
+  title: 'Meeting Tide',
+  trigger: { on: 'keeper.woke', keeper: 'tide' },
+  frame: {
+    actors: ['bloombot', 'tide'],
+    look: TIDE_SEA,
+    note: "Tide half buried in the sand, facing the sea, a barrel beside them. Waves. The Sea Lock's gates in the distance.",
+  },
+  steps: [
+    { kind: 'say', id: 'thanks', speaker: 'tide', text: "...Five {gift}. Thank you. ...I'm Tide. I look after Saltwind Beach, and the Sea Lock, the big gates at the end of the boardwalk. ...Looked after them." },
+    { kind: 'say', id: 'maker', speaker: 'tide', text: "You're the maker's robot. You stand just like he did... head on one side." },
+    {
+      kind: 'say',
+      id: 'lock',
+      speaker: 'tide',
+      text: 'The lock kept the sea out of the canals, the water channels that run through the city behind it, and we sent the fresh water inland, every drop we could get, and the beach got wider every year till you could walk out to the lock at high tide and never wet your feet.',
+      act: { gestures: [{ name: 'look', at: TIDE_SEA }] },
+    },
+    {
+      kind: 'reply',
+      id: 'sea',
+      choices: [
+        {
+          id: 'sit',
+          label: 'Sit beside Tide',
+          act: { gestures: [{ name: 'sit', at: 'tide' }], note: 'Sits down in the sand next to Tide. Says nothing.' },
+          answer: [{ kind: 'say', id: 'sea-sit', speaker: 'tide', text: '...Yes. Like that.' }],
+          later: { scene: 'friends-tide', speaker: 'tide', text: "The first day, you sat down here beside me. Same spot. You didn't make a sound." },
+        },
+        {
+          id: 'point',
+          label: 'Point at the sea',
+          act: { chirp: 'question', gestures: [{ name: 'point', at: TIDE_SEA }], note: 'Points out to sea. Question chirp.' },
+          answer: [{ kind: 'say', id: 'sea-point', speaker: 'tide', text: "The sea's still there. ...Waiting to come back in." }],
+          later: { scene: 'landmark-tide', speaker: 'tide', text: "You pointed at the sea the day you woke me. Look at it now. The water's coming back in." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'hinges',
+      speaker: 'tide',
+      text: "The crabs can't get past the lock any more, because its gate hinges have rusted away. New hinges need 10 Copper... there's copper in the glinting piles on Mast Row, the street with the tall mast, north of the park. ...Bring it here to me.",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'tide',
+      text: "These are for you. Plans for wind turbines, which make power from the wind, and there's always wind here. And chests, to keep your things in. ...And the boardwalk out to the lock. It's all grey. Pulse it green for me, would you. So the beach can be walked again.",
+      act: { gestures: [{ name: 'holdOut' }] },
+    },
+    { kind: 'say', id: 'picture', speaker: 'tide', text: "Will you stay a while? Stand by the water with me and I'll draw a picture of us." },
+  ],
+};
+
+/** Script scene 16, "The boardwalk comes back". */
+export const PATCH_TIDE: SceneDef = {
+  id: 'patch-tide',
+  num: '16',
+  title: 'The boardwalk comes back',
+  trigger: { on: 'keeper.patch', keeper: 'tide' },
+  frame: { actors: ['bloombot', 'tide'], look: { spot: 'patch' }, note: "the boardwalk. A crab sidling across Tide's foot." },
+  steps: [
+    { kind: 'say', id: 'crab', speaker: 'tide', text: "A crab walked over my foot this morning. I'd forgotten they did that." },
+    { kind: 'act', id: 'crouch', actor: 'bloombot', act: { chirp: 'hello', gestures: [{ name: 'crouch' }], note: 'Bloombot: crouches to look at the crab. Hello chirp. The crab waves a claw.' } },
+    {
+      kind: 'say',
+      id: 'winch',
+      speaker: 'tide',
+      text: 'Now the Sea Lock itself. Bring 20 Timber and 10 Copper to the lock gates to wake it. ...But the winch, the big wheel beside the gates that opens them, is too heavy for me to turn now. Give it power first... a Solar Panel or a wind turbine next to it, or a power pole from one.',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 17, "The Sea Lock wakes". */
+export const LANDMARK_TIDE: SceneDef = {
+  id: 'landmark-tide',
+  num: '17',
+  title: 'The Sea Lock wakes',
+  trigger: { on: 'landmark.woke', keeper: 'tide' },
+  frame: { actors: ['bloombot', 'tide'], look: { spot: 'landmark' }, note: 'the lock gates easing open. Seawater running into the canals. The lock bridge to Clock Plaza rising.' },
+  steps: [
+    { kind: 'say', id: 'open', speaker: 'tide', text: 'The lock gates are open. The water can do what it likes now.', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] } },
+    { kind: 'callback', id: 'point', from: { scene: 'meet-tide', reply: 'sea' } },
+    { kind: 'act', id: 'watch', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'look', at: { spot: 'landmark' } }], note: 'Bloombot: watches the water run in. Soft coo.' } },
+    { kind: 'say', id: 'bridge', speaker: 'tide', text: "The bridge over the canal is up now. Cross it and you'll reach Clock Plaza, where Tock looks after the big clock. ...Mind, Tock shouts when you wake them." },
+  ],
+};
+
+/** Script scene 18, "Friends with Tide". */
+export const FRIENDS_TIDE: SceneDef = {
+  id: 'friends-tide',
+  num: '18',
+  title: 'Friends with Tide',
+  trigger: { on: 'keeper.friend', keeper: 'tide' },
+  frame: { actors: ['bloombot', 'tide'], look: TIDE_SEA, note: 'Tide and Bloombot on the sand at low tide.' },
+  steps: [
+    { kind: 'say', id: 'sit', speaker: 'tide', text: '...Sit with me a while.' },
+    { kind: 'callback', id: 'sat', from: { scene: 'meet-tide', reply: 'sea' } },
+    { kind: 'act', id: 'quiet', actor: 'bloombot', act: { gestures: [{ name: 'sit', at: 'tide' }, { name: 'still' }], note: 'Bloombot: sits. A long quiet beat. Waves.' } },
+    { kind: 'say', id: 'bell', speaker: 'tide', text: "This ship's bell is yours now. Ring it if you ever want me. ...Not too loud.", act: { gestures: [{ name: 'holdOut', item: 'ks-beach' }] } },
+    { kind: 'act', id: 'ring', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'holdUp', item: 'ks-beach' }], eyes: 'happy', note: "Bloombot: rings the ship's bell once, very gently. Happy trill." } },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, ...MAIN_SCENES];

@@ -73,9 +73,12 @@ export const KEEPER_HELP = {
   visitHurry: 2,
   /**
    * #981: how fast a Keeper hurries over to Bloombot for a scene at its patch or landmark, in tiles a second (about
-   * twice Bloombot's stroll: from the far end of its region in ten seconds or so)
+   * twice Bloombot's stroll) when it is near; from further off it hurries faster, to be there in about `visitSeconds`
+   * (never faster than `hurryMax`), so the player never stands waiting long
    */
   hurrySpeed: 4,
+  hurryMax: 6.5,
+  visitSeconds: 6.5,
   /** #981: hurrying over, it stops this close to Bloombot, in tiles */
   visitStopTiles: 2,
   /** #981: it comes over only while Bloombot is in its region and no further than this, in tiles */
