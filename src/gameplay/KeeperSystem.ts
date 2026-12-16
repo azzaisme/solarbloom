@@ -48,6 +48,23 @@ export interface KeeperPose {
   doing: 'still' | 'walk' | 'tend' | 'home';
 }
 
+/** #981: the length of the way a Keeper has left to walk (to its next cell, then along its path), in tiles */
+function pathLength(p: KeeperPose): number {
+  let len = 0;
+  let at = { x: p.x, z: p.z };
+  for (const c of [...(p.to ? [p.to] : []), ...p.path]) {
+    len += Math.hypot(c.x - at.x, c.z - at.z);
+    at = c;
+  }
+  return len;
+}
+
+/** #981: how fast a Keeper hurries over a way this long: its hurry when near, faster from far off (up to hurryMax) */
+export function hurryFor(tiles: number): number {
+  const H = KEEPER_HELP;
+  return Math.min(H.hurryMax, Math.max(H.hurrySpeed, tiles / H.visitSeconds));
+}
+
 export class KeeperSystem {
   private poses = new Map<string, KeeperPose>();
   /** settled Keepers whose time to tend has come (waiting while bloombot talks to them) */
@@ -215,7 +232,7 @@ export class KeeperSystem {
    * they wander), where they are headed, and Keepers walking home again after. Not saved: after a load a Keeper
    * starts at home, and a scene still waiting calls it over again.
    */
-  private visits = new Map<string, { x: number; z: number }>();
+  private visits = new Map<string, { x: number; z: number; speed: number }>();
   private returning = new Set<string>();
 
   /**
@@ -234,14 +251,18 @@ export class KeeperSystem {
       return;
     }
     const was = this.visits.get(id);
-    this.visits.set(id, { x: to.x, z: to.z });
+    const visit = { x: to.x, z: to.z, speed: was?.speed ?? KEEPER_HELP.hurrySpeed };
+    this.visits.set(id, visit);
     this.returning.delete(id);
     if (this.near(p, to)) return;
     // set off (again when Bloombot has moved a good way off where it was headed)
     if (!was || Math.hypot(was.x - to.x, was.z - to.z) > 2 || !p.to) {
       const path = this.pathTo(id, p, to);
-      if (path) this.walkPath(p, path);
-      else this.stepIn(p, to);
+      if (path) {
+        this.walkPath(p, path);
+        // from far off it hurries faster: there in about visitSeconds, up to hurryMax
+        visit.speed = hurryFor(pathLength(p));
+      } else this.stepIn(p, to);
     }
   }
 
@@ -308,7 +329,7 @@ export class KeeperSystem {
       else this.stepIn(p, visit);
       return !!visit;
     }
-    const sp = (visit ? KEEPER_HELP.hurrySpeed : KEEPER_HELP.walkSpeed) * dt;
+    const sp = (visit ? visit.speed : KEEPER_HELP.walkSpeed) * dt;
     const dx = p.to.x - p.x;
     const dz = p.to.z - p.z;
     const dist = Math.hypot(dx, dz);

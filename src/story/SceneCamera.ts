@@ -47,6 +47,8 @@ export const SHOT = {
   pitches: [4, 16] as [number, number],
   /** the camera is never closer than this to the speakers' middle, nor lower than this over their feet */
   minDist: 1.6,
+  /** #981: a prop this near a speaker (world units, along the ground) is where they stand (a Keeper's own home prop): it never turns the shot */
+  own: 0.6,
   minHeight: 0.45,
   /** nor further than this */
   maxDist: 9,
@@ -262,7 +264,8 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
           const x = cam.x + (to.x - cam.x) * t;
           const y = cam.y + (to.y - cam.y) * t;
           const z = cam.z + (to.z - cam.z) * t;
-          if (solid(x, z) > y - 0.05 || o.blocked?.(x, y, z)) return false;
+          if (solid(x, z) > y - 0.05) return false;
+          if (o.blocked && !pts.some((s) => Math.hypot(x - s.x, z - s.z) < SHOT.own) && o.blocked(x, y, z)) return false;
         }
         return true;
       });

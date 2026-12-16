@@ -279,8 +279,24 @@ async function getUp(t) {
 
 const closeBackpack = (t) => t.run(() => window.solarbloom.hud.backpack?.isOpen && window.solarbloom.hud.backpack.close());
 
+/**
+ * #981: the Keepers' own scenes (meeting, patch, landmark, friends) counted as played. These checks set a Keeper's
+ * step straight to settled or a friend, which would start that scene, and a scene holds the HUD back and catches every
+ * click until it is read (a player reads it first: the topics story-keepers-* play them). Safe to call again.
+ */
+const keeperScenesPlayed = (t) =>
+  t.run(() => {
+    const st = window.solarbloom.story;
+    for (const sc of st.runner.all())
+      if (/^(meet|patch|landmark|friends)-/.test(sc.id)) {
+        st.memory.markPlayed(sc.id);
+        st.memory.dequeue(sc.id);
+      }
+  });
+
 /** Mast Row open, its patch round Pylon restored (Pylon's step is left to the check). Safe to call again. */
 async function mastRow(t) {
+  await keeperScenesPlayed(t);
   await t.run(() => {
     const s = window.solarbloom.sim;
     const sv = s.state.salvage;
@@ -400,6 +416,7 @@ const tally = (t) =>
  */
 async function greatBloom(t) {
   if (await t.run(() => window.solarbloom.sim.state.salvage.tier >= 5)) return;
+  await keeperScenesPlayed(t);
   await t.run(() => {
     const g = window.solarbloom;
     const s = g.sim;

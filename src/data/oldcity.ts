@@ -1050,11 +1050,13 @@ export const KEEPERS: KeeperDef[] = [
     request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
     say: {
       asleep: ['Half buried in the sand, facing the sea. Stand close and press {pulse} to stir them.'],
-      stirred: ['…the tide? Is it in?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 15); the how-to sentence after it stays
+      stirred: ['…stiff… so stiff… five of the same thing, from your backpack… five Scrap… or five Seeds… any one kind… would loosen my joints…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Tide, keeper of Saltwind Beach. I kept the Sea Lock.'],
       request1: ["The lock's hinges are gone. 10 Copper, please. Try the street with the tall mast."],
       request2: ['Pulse the ground along the boardwalk green again, so the beach can be walked.'],
       landmark: ['The Sea Lock is ready to work again.', 'Bring 20 Timber and 10 Copper to the lock gates to wake it.'],
+      // #981: the bridge, as the script's Sea Lock scene says it (scene 17)
       settled: ['The canals are full and the bridge is up. Cross it to reach the square with the big clock.'],
     },
   },
