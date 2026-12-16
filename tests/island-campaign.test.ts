@@ -8,6 +8,7 @@ import { Sim } from '../src/gameplay/Sim';
 import { SaveService } from '../src/app/SaveService';
 import type { BuildableType, ItemId, TileData } from '../src/core/types';
 import { strict as assert } from 'node:assert';
+import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 
 // One economy, one save. After the opening, resolve movement by following
@@ -226,6 +227,11 @@ it('earns the Great Bloom from the landing and returns from the summit to the cl
   assert(go(MAINLAND.causeway.x0 - 1, MAINLAND.causeway.z0, 0));
   assert(!w.walkable(GROUND, MAINLAND.causeway.x0, MAINLAND.causeway.z0));
   console.log('causeway', s.bot);
+  // ITCH_SAVE=<file>: keep this earned late-game island for the store page captures (docs/itch/capture-itch.mjs)
+  if (process.env.ITCH_SAVE) {
+    s.state.bot = { ...s.bot!, facing: 0 };
+    writeFileSync(process.env.ITCH_SAVE, save.serialize(s.state));
+  }
   function irrigate(x: number, z: number) {
     const pond = REGIONS.find((r) => r.id === 'glasshouse')!.ponds![0];
     for (let a = pond.x; a < pond.x + pond.w; a++)
