@@ -189,7 +189,7 @@ export const WORDS = {
     wakeRobotWhy: (where: string, side: string) => `Another robot like Bloombot is asleep in ${where}, past the hedge on the ${side} side of the park`,
     wakeRobotNext: 'Stand close to the sleeping robot and press {pulse} to stir them.',
     /** #983 (audit 8): the early Solar Panel, under the fountain's step, never in place of it */
-    earlySolar: 'You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot charge up anywhere in the sun. Open Build with {buildMenu} and look under Power.',
+    earlySolar: 'You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot recharge anywhere in the sun. Open Build with {buildMenu} and look under Power.',
     /** #605: after the fountain wakes, until the first prune: the goal is the hedge nearest bloombot */
     /** the region's name isn't known yet: the hedge is what the player can see */
     prune: 'Prune through the hedge',
