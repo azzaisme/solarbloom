@@ -89,16 +89,22 @@ const where = (t, K) =>
  */
 async function cameOver(t, K, before, t0, label, sceneId) {
   // records what the scene waits on, from the moment on (the Keeper on its way, the change still showing)
-  await t.run(() => {
+  // and when the Keeper arrives, on the game's own clock (the seconds the game played: a player's seconds; the
+  // headless browser draws fewer frames than real time, so the wall clock reads longer than play does)
+  await t.run((K) => {
     const g = window.solarbloom;
     window.__sceneWaits = [];
+    window.__simT0 = g.sim.time;
+    window.__simThere = undefined;
     clearInterval(window.__sceneWaitsTimer);
     window.__sceneWaitsTimer = setInterval(() => {
       const w = g.story.runner.waitingOn;
       if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
+      const k = g.sim.keepers.pose(K);
+      if (window.__simThere === undefined && Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5) window.__simThere = g.sim.time - window.__simT0;
       if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
     }, 30);
-  });
+  }, K);
   await t.page.waitForFunction((K) => {
     const g = window.solarbloom;
     const k = g.sim.keepers.pose(K);
@@ -109,10 +115,11 @@ async function cameOver(t, K, before, t0, label, sceneId) {
   const secs = (Date.now() - t0) / 1000;
   const w = await where(t, K);
   const waits = await t.run(() => window.__sceneWaits ?? []);
-  t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${there.toFixed(1)} s; the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
+  const played = await t.run(() => window.__simThere ?? Infinity);
+  t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${played.toFixed(1)} s of play (${there.toFixed(1)} s on the wall clock); the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
   t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
   t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
-  t.expect(there <= 10.5, `${label}: ${K} should be there in about ten seconds (${there.toFixed(1)} s)`);
+  t.expect(played <= 10, `${label}: ${K} should be there in about ten seconds of play (${played.toFixed(1)} s; ${there.toFixed(1)} s on the wall clock)`);
   return waits;
 }
 
@@ -297,8 +304,26 @@ export function keeperRegion(o) {
           const tiles = [...s.keepers.patchTiles(K)];
           const last = tiles.find((tl) => tl.x === p.x + Math.floor(p.w / 2) && tl.z === p.z + Math.floor(p.d / 2)) ?? tiles.at(-1);
           for (const tl of tiles) if (tl !== last && tl.ground !== 'restored') s.restoration.complete(tl, 'pulse');
-          // Bloombot beside the last tile, full of charge, to heal it with a Bloom Pulse of its own
-          g.bot.teleport('g', last.x + 0.5, last.z + 1.5);
+          // Bloombot beside the last tile, full of charge, to heal it with a Bloom Pulse of its own: on open ground
+          // just outside the patch (nothing built or growing there, on the patch's level), so the patch is in the shot
+          const inPatch = (x, z) => x >= p.x && x < p.x + p.w && z >= p.z && z < p.z + p.d;
+          const level = last.level ?? 0;
+          let stand;
+          let best = Infinity;
+          for (let dz = -3; dz <= 3; dz++)
+            for (let dx = -3; dx <= 3; dx++) {
+              const cx = last.x + dx;
+              const cz = last.z + dz;
+              const tl = s.grid.peek('g', cx, cz);
+              if (!tl || inPatch(cx, cz) || tl.occupantId || tl.prop || (tl.level ?? 0) !== level || !g.bot.walker.walkable('g', cx, cz)) continue;
+              const d = Math.hypot(dx, dz);
+              if (d < best) {
+                best = d;
+                stand = { x: cx + 0.5, z: cz + 0.5 };
+              }
+            }
+          stand ??= { x: last.x + 0.5, z: last.z + 1.5 };
+          g.bot.teleport('g', stand.x, stand.z);
           g.bot.faceToward(last.x + 0.5, last.z + 0.5);
           s.state.charge = { ...(s.state.charge ?? {}), value: s.charge.max };
           const k = s.keepers.pose(K);
@@ -393,6 +418,42 @@ export function keeperRegion(o) {
           const k = s.keepers.pose(K);
           return Math.hypot(k.x - window.solarbloom.bot.pose.x, k.z - window.solarbloom.bot.pose.z) < 3;
         }, K, { timeout: 90_000 }).catch(() => {});
+        // the conductor's case (16 Dec): Bloombot stands in something drawn on a square it can walk onto (a street
+        // tree's stone planter, grown on a tile it pulsed green). As the scene starts it steps out to open, level ground
+        // beside the Keeper. The nearest such square to the Keeper, Bloombot put straight into it.
+        const stuck = await t.run((K) => {
+          const g = window.solarbloom;
+          const s = g.sim;
+          const k = s.keepers.pose(K);
+          const [bx, , bz] = g.bot.world();
+          const ox = bx - g.bot.pose.x;
+          const oz = bz - g.bot.pose.z;
+          const inside = (cx, cz) => {
+            const wx = cx + 0.5 + ox;
+            const wz = cz + 0.5 + oz;
+            return g.solidAt(wx, g.camera.ground(wx, wz) + 0.35, wz);
+          };
+          let best;
+          let bestD = Infinity;
+          for (let dz = -5; dz <= 5; dz++)
+            for (let dx = -5; dx <= 5; dx++) {
+              const cx = Math.floor(k.x) + dx;
+              const cz = Math.floor(k.z) + dz;
+              const d = Math.hypot(cx + 0.5 - k.x, cz + 0.5 - k.z);
+              if (d < 1 || d > 5 || !g.bot.walker.walkable('g', cx, cz) || !inside(cx, cz)) continue;
+              if (d < bestD) {
+                bestD = d;
+                best = { cx, cz };
+              }
+            }
+          if (!best) return null;
+          g.story.steppedClear = undefined;
+          g.bot.pose.x = best.cx + 0.5;
+          g.bot.pose.z = best.cz + 0.5;
+          return best;
+        }, K);
+        t.log(`friends: a walkable square with something drawn in it near ${o.name}: ${JSON.stringify(stuck)}`);
+        if (o.propSquare) t.expect(!!stuck, `friends: there should be a square like that near ${o.name} to stand in`);
         const r = await t.run(([K, gift]) => {
           const s = window.solarbloom.sim;
           s.inventory.add(gift, 1);
@@ -400,6 +461,19 @@ export function keeperRegion(o) {
         }, [K, o.likes]);
         t.expect(r === 'gave', `the gift should be handed over (${r})`);
         await waitFor(t, scene('friends'), 'friends', 60_000);
+        if (stuck) {
+          const out = await t.run(([K, st]) => {
+            const g = window.solarbloom;
+            const b = g.bot.pose;
+            const k = g.sim.keepers.pose(K);
+            const cx = Math.floor(b.x);
+            const cz = Math.floor(b.z);
+            return { stepped: g.story.steppedClear ?? null, cell: [cx, cz], walkable: g.bot.walker.walkable('g', cx, cz), still: cx === st.cx && cz === st.cz, fromKeeper: Math.hypot(b.x - k.x, b.z - k.z) };
+          }, [K, stuck]);
+          t.log(`friends: at the first line Bloombot stands at ${JSON.stringify(out)}`);
+          t.expect(!out.still && out.walkable && !!out.stepped, `friends: Bloombot should step out onto open ground (${JSON.stringify(out)})`);
+          t.expect(out.fromKeeper <= 3, `friends: and stand beside the Keeper (${out.fromKeeper.toFixed(1)} tiles)`);
+        }
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'friends');

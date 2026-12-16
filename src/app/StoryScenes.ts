@@ -73,6 +73,41 @@ export function stillChanging(sim: Sim, s: SceneDef, clearing?: (region: string)
   return false;
 }
 
+/**
+ * #981: the open, level ground square nearest `at` beside a Keeper (1 to 2.6 tiles from it, on its level), where
+ * Bloombot can stand for a scene: walkable, nothing built on it, nothing drawn there taller than a knee (`inside`).
+ */
+export function clearSpotNear(
+  sim: Sim,
+  walkable: (cx: number, cz: number) => boolean,
+  at: { x: number; z: number },
+  keeper: { x: number; z: number },
+  inside: (cx: number, cz: number) => boolean = () => false,
+): { x: number; z: number } | undefined {
+  const kx = Math.floor(keeper.x);
+  const kz = Math.floor(keeper.z);
+  const level = sim.grid.peek(GROUND, kx, kz)?.level ?? 0;
+  let best: { x: number; z: number } | undefined;
+  let bestD = Infinity;
+  for (let dz = -3; dz <= 3; dz++)
+    for (let dx = -3; dx <= 3; dx++) {
+      const cx = kx + dx;
+      const cz = kz + dz;
+      const x = cx + 0.5;
+      const z = cz + 0.5;
+      const fromKeeper = Math.hypot(x - keeper.x, z - keeper.z);
+      if (fromKeeper < 1 || fromKeeper > 2.6) continue;
+      const t = sim.grid.peek(GROUND, cx, cz);
+      if (!t || t.occupantId || (t.level ?? 0) !== level || !walkable(cx, cz) || inside(cx, cz)) continue;
+      const d = Math.hypot(x - at.x, z - at.z);
+      if (d < bestD) {
+        bestD = d;
+        best = { x, z };
+      }
+    }
+  return best;
+}
+
 export class StoryScenes {
   readonly runner: SceneRunner;
   readonly box: SceneBox;
@@ -288,6 +323,41 @@ export class StoryScenes {
     return { x: a.x + 0.5, z: a.z + 0.5 };
   }
 
+  /** #981: where Bloombot last stepped out to for a scene (it stood on or inside a prop); for tests */
+  steppedClear?: { x: number; z: number };
+
+  /** #981: Bloombot on or inside a prop as the scene starts: it steps to the nearest open, level square beside the Keeper. */
+  private stepClear(s: SceneDef) {
+    const h = this.host;
+    const b = h.bot.pose;
+    const id = sceneKeepers(s)[0];
+    if (b.roofId !== GROUND || !id) return;
+    const kp = h.sim.keepers.pose(id);
+    // cells → world (the ground layer's own offset, read off Bloombot)
+    const [bx, , bz] = h.bot.world();
+    const ox = bx - b.x;
+    const oz = bz - b.z;
+    const at = h.solidAt;
+    const inside = (cx: number, cz: number) => {
+      if (!at) return false;
+      const wx = cx + 0.5 + ox;
+      const wz = cz + 0.5 + oz;
+      const g = h.camera.ground?.(wx, wz);
+      return g !== undefined && at(wx, g + SCENE_KNEE, wz);
+    };
+    const w = h.bot.walker;
+    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz);
+    const cx = Math.floor(b.x);
+    const cz = Math.floor(b.z);
+    // (a flat decoration, a flower patch, is walked over: only something it stands in or on counts)
+    if (walkable(cx, cz) && !inside(cx, cz)) return;
+    const to = clearSpotNear(h.sim, walkable, b, kp, inside);
+    if (!to) return;
+    h.bot.teleport(GROUND, to.x, to.z);
+    h.bot.faceToward(kp.x, kp.z);
+    this.steppedClear = to;
+  }
+
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
   lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
@@ -306,6 +376,8 @@ export class StoryScenes {
       return;
     }
     this.before = { yaw: cam.heading, zoom: cam.zoomTarget, pitch: cam.pitchGoal };
+    // standing on or inside something (a planter that grew on the tile it pulsed): it steps out beside the Keeper first
+    this.stepClear(s);
     h.bot.following = false;
     // the box first: the shot is sized to the room above it
     this.box.show(true, rm);

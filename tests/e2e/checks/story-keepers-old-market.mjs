@@ -19,6 +19,7 @@ export default keeperRegion({
   laterIn: 'landmark',
   likes: 'glass',
   keepsake: 'ks-market',
+  propSquare: true,
   shot: 'landmark',
   firstLine: {
     meet: 'Five {gift}, handed over just like that?',

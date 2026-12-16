@@ -339,5 +339,129 @@ export const FRIENDS_TIDE: SceneDef = {
   ],
 };
 
+/** Script scene 19, "Meeting Moss". */
+export const MEET_MOSS: SceneDef = {
+  id: 'meet-moss',
+  num: '19',
+  title: 'Meeting Moss',
+  trigger: { on: 'keeper.woke', keeper: 'moss' },
+  frame: {
+    actors: ['bloombot', 'moss'],
+    look: { spot: 'landmark' },
+    note: 'Moss curled in dead leaves at the edge of the grove, a planter pot in their lap. The Elder Tree, bare, behind.',
+  },
+  steps: [
+    { kind: 'say', id: 'breakfast', speaker: 'moss', text: 'Five {gift}... mm, breakfast. Thank you. I\'m Moss... I look after Elder Grove, this old wood. Is it morning? It feels like a morning.' },
+    { kind: 'say', id: 'maker', speaker: 'moss', text: "You're the robot the maker built, aren't you? He always said you'd take your time. From him, that was a compliment." },
+    {
+      kind: 'say',
+      id: 'grove',
+      speaker: 'moss',
+      text: "I cut the grove back every spring, to make room for the city, and every spring the city wanted a bit more room, so I cut a bit more, and... well. There's the Elder Tree, the big one in the middle. That's all that's left of the grove.",
+      act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
+    },
+    {
+      kind: 'reply',
+      id: 'morning',
+      choices: [
+        {
+          id: 'yawn',
+          label: 'Yawn with Moss',
+          act: { chirp: 'sleepy', eyes: 'sleepy', note: 'Eyes droop. Sleepy beep.' },
+          answer: [{ kind: 'say', id: 'morning-yawn', speaker: 'moss', text: "Ha. You're sleepy too? We'll get on." }],
+          later: { scene: 'patch-moss', speaker: 'moss', text: "You yawned at me, that first morning. I've been yawning at the old tree stumps ever since. It seems to work." },
+        },
+        {
+          id: 'green',
+          label: 'Show Moss the green',
+          act: { gestures: [{ name: 'hop' }, { name: 'turn' }, { name: 'point' }], note: 'Hops, turns and points back at the green ground on the way in.' },
+          answer: [{ kind: 'say', id: 'morning-green', speaker: 'moss', text: "You've woken the ground already? You've been busy. I've been... not busy." }],
+          later: { scene: 'landmark-moss', speaker: 'moss', text: "You showed me the green ground that first morning. I've watched it creep up the path ever since. Slowly. My kind of speed." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'glass',
+      speaker: 'moss',
+      text: "My seedlings get cold at night, and little glass covers would keep them warm. I'd need 10 Glass for those. You can dig Sand on the beach and make it into Glass at the maker's workbench in the park... or there's glass in the glinting piles at the Old Market, east of the park.",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'moss',
+      text: "And these are for you: plans for new crops, fruit trees for an orchard, and beehives. Put the hives out and the bees will find them on their own. They always do. ...Oh, and the old stumps, in a ring round the tree. That's where the grove began. They're grey. If you pulse the ground there green... mm, they might remember.",
+      act: { gestures: [{ name: 'holdOut' }] },
+    },
+    { kind: 'act', id: 'tree', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }, { name: 'tilt' }], note: 'Bloombot: looks up into the bare tree. Head tilt.' } },
+  ],
+};
+
+/** Script scene 20, "The ring of stumps comes back". */
+export const PATCH_MOSS: SceneDef = {
+  id: 'patch-moss',
+  num: '20',
+  title: 'The ring of stumps comes back',
+  trigger: { on: 'keeper.patch', keeper: 'moss' },
+  frame: { actors: ['bloombot', 'moss'], look: { spot: 'patch' }, note: 'the stumps, each with a green shoot. Moss kneeling.' },
+  steps: [
+    { kind: 'say', id: 'sprouting', speaker: 'moss', text: "The old stumps are sprouting! I didn't do anything, honestly. I just sat here.", act: { gestures: [{ name: 'crouch' }, { name: 'look', at: { spot: 'patch' } }] } },
+    { kind: 'callback', id: 'yawn', from: { scene: 'meet-moss', reply: 'morning' } },
+    { kind: 'act', id: 'nod', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'nod' }], note: 'Bloombot: nod. Soft coo.' } },
+    {
+      kind: 'say',
+      id: 'hungry',
+      speaker: 'moss',
+      text: "And the Elder Tree, the big old one in the middle, looks hungry. Has it had breakfast, do you think? If you bring it 20 Seeds and 40 Greens, it'll wake up. Greens are the leafy bits you gather from ground you've woken, or grow in a planter.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 21, "The Elder Tree wakes". */
+export const LANDMARK_MOSS: SceneDef = {
+  id: 'landmark-moss',
+  num: '21',
+  title: 'The Elder Tree wakes',
+  trigger: { on: 'landmark.woke', keeper: 'moss' },
+  frame: { actors: ['bloombot', 'moss'], look: { spot: 'landmark' }, note: 'the Elder Tree leafing out branch by branch. A hedgehog under the roots. Fog drifting off the grove.' },
+  steps: [
+    { kind: 'say', id: 'shears', speaker: 'moss', text: "I've thrown my old cutting shears in the little pond over there, so I can't cut anything ever again. Don't let me fish them out." },
+    { kind: 'callback', id: 'green', from: { scene: 'meet-moss', reply: 'morning' } },
+    {
+      kind: 'act',
+      id: 'pat',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'pat', at: { spot: 'landmark' } }, { name: 'look', at: 'moss' }, { name: 'tilt' }], note: "Bloombot: pats the tree's trunk, then looks at Moss. Head tilt." },
+    },
+    {
+      kind: 'say',
+      id: 'seed',
+      speaker: 'moss',
+      text: "Mm. The tree's dropping seed everywhere, look. The glinting piles of broken flower pots will have twice as many Seeds in them from now on, so take what you like.",
+      act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 22, "Friends with Moss". */
+export const FRIENDS_MOSS: SceneDef = {
+  id: 'friends-moss',
+  num: '22',
+  title: 'Friends with Moss',
+  trigger: { on: 'keeper.friend', keeper: 'moss' },
+  frame: { actors: ['bloombot', 'moss'], look: { spot: 'landmark' }, note: 'shade under the Elder Tree.' },
+  steps: [
+    { kind: 'say', id: 'cool', speaker: 'moss', text: "You shouldn't have. Well... you should. Sit down a minute, it's cool under here." },
+    { kind: 'say', id: 'lamp', speaker: 'moss', text: "Have this lamp. It's shaped like an acorn, see? I made it myself. Took me a whole winter.", act: { gestures: [{ name: 'holdOut', item: 'ks-grove' }] } },
+    {
+      kind: 'act',
+      id: 'trill',
+      actor: 'bloombot',
+      act: { chirp: 'trill', gestures: [{ name: 'holdUp', item: 'ks-grove' }], eyes: 'happy', note: 'Bloombot: holds up the acorn lamp. Eyes curve. Happy trill, quietly, so as not to wake the hedgehog.' },
+    },
+  ],
+};
+
 /** Every scene in the game, each Keeper's four together (meet, patch, landmark, friends). */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE];
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS];
