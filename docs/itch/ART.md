@@ -23,7 +23,7 @@ To make them again, see the top of [capture-itch.mjs](capture-itch.mjs). It runs
 | `01-spring.jpg` | 635 | The spring: the waterfall off the western ridge into its plunge pool, the willow, mossy banks |
 | `02-saltwind-mill.jpg` | 714 | The Saltwind mill at golden hour: its wheel turning under the falls and the mill race running past Bloombot |
 | `03-sea-cave-and-shelf.jpg` | 602 | The sea cave's arch and the tidal shelf, reeds and flowers on the sand, the jetty on the left |
-| `04-causeway-at-dusk.jpg` | 352 | Dusk: Bloombot at the end of the Long Causeway, the ruined mainland skyline against a pink and violet sky |
+| `04-causeway-at-dusk.jpg` | 411 | Early dusk at the Long Causeway: Bloombot on the approach under a pink sky, lamps lit along the causeway and the path, flowers, blossom and birds, the ruined mainland skyline across the water |
 | `05-elder-tree.jpg` | 847 | Elder Grove awake: the Elder Tree and the grove in blossom, the Great Greenhouse dome behind |
 | `06-summit-garden.jpg` | 520 | The summit garden: the Sky Observatory and the star chart inlaid in the brick, solar panels on the hilltop |
 | `07-solar-spire.jpg` | 503 | The Solar Spire over Spire Square, the terraces in flower |
@@ -50,7 +50,7 @@ sharper copy at 1280 wide, and the JPEG a still from the clip.
 | --- | --- | ---: | --- | --- |
 | Salvage scrap | `salvage.gif` 480 × 270, 2901 KB | `salvage.webm` 596 KB | `salvage.jpg` 1280 × 720 | Bloombot on the landing jetty rummaging through a crate three times until it is gone, parts flying out |
 | Pulse dead ground to grass | `pulse.gif` 480 × 270, 2340 KB | `pulse.webm` 1432 KB | `pulse.jpg` 1280 × 720 | Two wide pulses in the dead park: the wave, petals, and the ground turning to grass with flowers |
-| Wake a Keeper | `keeper.gif` 560 × 315, 2832 KB | `keeper.webm` 344 KB | `keeper.jpg` 1280 × 720 | Tide asleep on the beach path; Bloombot pulses it, it stirs, and with scrap in hand Bloombot wakes it |
+| Wake a Keeper | `keeper.gif` 480 × 270, 2262 KB | `keeper.webm` 2319 KB | `keeper.jpg` 1280 × 720 | Moss dozing on its seat in Elder Grove; Bloombot pulses it, it stirs, and with scrap in hand Bloombot wakes it: it gets up, eyes lit, and faces Bloombot (the camera held close from the side) |
 | Grow crops with water and power | `crops.gif` 480 × 270, 2426 KB | `crops.webm` 2386 KB | `crops.jpg` 1280 × 720 | Planters beside the mill race with solar panels and a wind turbine; sunflowers, corn, tomatoes and pumpkins grow from seed to ripe (a time-lapse) |
 
 ## Files that make them

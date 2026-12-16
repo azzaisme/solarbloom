@@ -131,32 +131,54 @@ export const CLIPS = [
     },
   },
   {
-    // a new garden: Tide asleep on the beach path; bloombot pulses it (it stirs), then E with scrap in hand wakes it
+    // the earned island, in Elder Grove's green: Moss dozing on its seat (put back to sleep for the clip); bloombot,
+    // facing it, pulses it (it stirs), then E with scrap in hand wakes it: it gets up and waves
     name: 'keeper',
-    world: 'fresh',
+    world: 'late',
     fps: FPS,
-    still: 70,
+    still: 62,
     async run(page, dir) {
-      const spot = await page.evaluate(() => {
-        const s = window.solarbloom.sim;
-        if (s.areas.fog('saltwind') === 'hidden') s.areas.reveal('saltwind');
+      const ID = 'moss';
+      const spot = await page.evaluate((id) => {
+        const g = window.solarbloom;
+        const s = g.sim;
+        const d = s.keepers.def(id);
+        window.itch.heal(d.x, d.z, 12);
+        // asleep again, at home, its view drawn afresh (an awake Keeper's view keeps where it last wandered)
+        s.state.salvage.keepers[id] = { step: 'asleep' };
+        s.keepers.poses.delete(id);
+        const v = g.keepers.views.get(id);
+        if (v) {
+          v.root.destroy();
+          g.keepers.views.delete(id);
+        }
         s.inventory.add('scrap', 12);
-        const k = s.keepers.pose('tide');
-        // a free tile beside the Keeper (Interact reaches the tile in front of bloombot)
-        for (const [dx, dz] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+        const k = s.keepers.pose(id);
+        // the free tile in front of it (it faces north): bloombot there faces it, its face toward the camera
+        for (const [dx, dz] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) {
           const t = s.grid.get('g', Math.floor(k.x) + dx, Math.floor(k.z) + dz);
           if (t && !t.blocked && !t.occupantId && t.feature !== 'water') return { x: t.x + 0.5, z: t.z + 0.5, kx: k.x, kz: k.z };
         }
-      });
-      if (!spot) throw new Error('nowhere to stand by Tide');
+      }, ID);
+      if (!spot) throw new Error(`nowhere to stand by ${ID}`);
       const face = heading(spot.x, spot.z, spot.kx, spot.kz);
-      await setUp(page, { x: spot.x, z: spot.z, face, yaw: (face + 40) % 360, pitch: 16, zoom: 1.5, time: 'morning' });
-      const stir = () => page.evaluate(() => window.solarbloom.sim.keepers.pulse('tide'));
+      await setUp(page, { x: spot.x, z: spot.z, face, yaw: (face + 70) % 360, pitch: 14, zoom: 1.7, time: 'morning' });
+      // close on the two of them from the side, the camera held there (as photo mode holds it): the follow camera's
+      // boom is kept back by the grove's walls and trees, so it can't come this close by itself
+      await page.evaluate(([spot, yaw]) => {
+        const g = window.solarbloom;
+        const [, y] = g.sim.grid.tileWorld(g.sim.grid.get('g', Math.floor(spot.kx), Math.floor(spot.kz)));
+        const c = g.camera;
+        const t = [(spot.x + spot.kx) / 2, y - 0.55, (spot.z + spot.kz) / 2];
+        c.restore({ ...c.snapshot(), target: t, goal: t, yaw, yawGoal: yaw, zoom: 4.6, zoomGoal: 4.6, maxZoom: 4.6, pitchOffset: 12, held: true });
+      }, [spot, (face + 70) % 360]);
+      await page.waitForTimeout(1500);
+      const stir = () => page.evaluate((id) => window.solarbloom.sim.keepers.pulse(id), ID);
       const wake = () => page.keyboard.press('KeyE');
-      await record(page, dir, 4.5, { 6: stir, 26: wake });
-      const step = await page.evaluate(() => window.solarbloom.sim.keepers.step('tide'));
-      console.log(`  Tide is ${step}`);
-      if (step === 'asleep') throw new Error('Tide did not wake');
+      await record(page, dir, 4.5, { 4: stir, 18: wake });
+      const step = await page.evaluate((id) => window.solarbloom.sim.keepers.step(id), ID);
+      console.log(`  ${ID} is ${step}`);
+      if (step === 'asleep') throw new Error(`${ID} did not wake`);
     },
   },
   {

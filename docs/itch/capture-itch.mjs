@@ -31,7 +31,7 @@ const PY = process.env.PYTHON ?? 'python';
 const pyFrames = (...args) => execFileSync(PY, ['docs/itch/itch-frames.py', ...args], { stdio: 'inherit' });
 
 /** The time of day as the game's clock fraction (0 = dawn): the sim's own clock, so lamps light as in play. */
-const TIME = { day: 0.3, morning: 0.16, golden: 0.6, dusk: 0.648, night: 0.83 };
+const TIME = { day: 0.3, morning: 0.16, golden: 0.6, sunset: 0.615, dusk: 0.648, night: 0.83 };
 
 /**
  * Every still. The bot stands at (x, z) facing `face` (degrees, the camera's heading convention), the follow camera
@@ -43,7 +43,7 @@ const STILLS = [
   { name: 'spring', file: '01-spring.jpg', world: 'late', x: -3.5, z: 20.5, yaw: 0, pitch: 18, zoom: 0.55, face: 200, time: 'day' },
   { name: 'saltwind-mill', file: '02-saltwind-mill.jpg', world: 'late', x: -3.5, z: 28.5, yaw: 30, pitch: 20, zoom: 0.6, face: 210, time: 'golden' },
   { name: 'sea-cave', file: '03-sea-cave-and-shelf.jpg', world: 'late', x: 12.5, z: 46.5, yaw: 0, pitch: 14, zoom: 0.55, face: 180, time: 'day' },
-  { name: 'causeway', file: '04-causeway-at-dusk.jpg', world: 'late', x: 103.5, z: 7.5, yaw: 270, pitch: 16, zoom: 0.7, face: 90, time: 'dusk' },
+  { name: 'causeway', file: '04-causeway-at-dusk.jpg', world: 'late', x: 99.5, z: 8.5, yaw: 265, pitch: 14, zoom: 0.55, face: 100, time: 'sunset', lamps: true },
   { name: 'elder-tree', file: '05-elder-tree.jpg', world: 'late', x: -17.5, z: 1.5, yaw: 35, pitch: 4, zoom: 0.45, face: 215, time: 'morning' },
   { name: 'summit-garden', file: '06-summit-garden.jpg', world: 'late', x: 56.5, z: -61.5, yaw: 0, pitch: 28, zoom: 0.5, face: 180, time: 'day' },
   { name: 'solar-spire', file: '07-solar-spire.jpg', world: 'late', x: -46.5, z: -50.5, yaw: 0, pitch: 2, zoom: 0.5, face: 180, time: 'day' },
