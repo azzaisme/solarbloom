@@ -9,6 +9,7 @@ export default {
   topic: 'drone-lamp',
   about: 'Show me where leads to the old drone on its lamp; at the end of the trail E (or A on a pad) wakes it, and the fountain still opens from round its basin.',
   areas: ['bot', 'drones', 'ui', 'story'],
+  storyPlayed: true,
   setup: async (t) => {
     t.state.start = await t.run(() => {
       const g = window.solarbloom;
