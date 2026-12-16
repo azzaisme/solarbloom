@@ -162,7 +162,7 @@ The panels dissolve into the real game, in the same dawn colours. Bloombot's mod
 
 Over shots A and B, as the island comes out of the fog and the sparrow leaves the dry fountain:
 
-**Voice: the maker** · V05 · "There's the island. It's all grey now, and very quiet, but the ground there still remembers how to grow. You'll see."
+**Voice: the maker** · V05 · "There's the island. It's all dry and dead now, and very quiet, but the ground there still remembers how to grow. You'll see."
 
 Over shots C and D, as the boat bumps the jetty and Bloombot's eyes come on:
 
@@ -416,7 +416,7 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 *When the Timber is handed in:*
 
-**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the bare dead ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
+**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the dead ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
 
 ### 12. The market square comes back
 
@@ -772,7 +772,7 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 **Card:** "Tock wants 12 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench."
 
-**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the bare dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
+**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
 
 ### 30. The plaza comes back
 
@@ -847,7 +847,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Card:** "Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin."
 
-**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its bare dead ground till it's green, and mind the edge while you do!
+**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its dead ground till it's green, and mind the edge while you do!
 
 ### 34. The roof garden comes back
 
