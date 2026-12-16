@@ -4,7 +4,8 @@
 // same. Kept apart from the Keepers' own scenes (#981, data/scenes.ts) so the two never get in each other's way.
 // Scene ids are kept forever: saves remember scenes by them (data/storyScenes.ts lists them for the journal).
 
-import { FIRST_PAGE } from './journal';
+import { FIRST_PAGE, LAST_PAGE } from './journal';
+import { workshopWindow } from './makerWorkshop';
 import type { SceneDef } from '../story/SceneTypes';
 
 /** Where the main scenes look: ground cells (data/oldcity). */
@@ -24,8 +25,21 @@ export const MAIN_SPOTS = {
   lampPost: { x: 11, z: 5 },
   /** out over the island to the north-east, where the fog still lies over the far regions (Clock Plaza, the Terraces) */
   farFog: { x: 40, z: -24 },
+  /** the middle of the broken bridge's gap */
+  bridge: { x: -35, z: 0 },
+  /** the Long Causeway's broken middle, out in the bay (data/mainland MAINLAND.broken, z 7 to 8) */
+  causeway: { x: 124, z: 7 },
+  /** the maker's workshop where the causeway reaches the mainland: its window over the slipway (data/makerWorkshop) */
+  workshop: workshopWindow(),
 };
 
+/** Every Keeper, for the ring round the fountain at the Great Bloom. */
+export const ALL_KEEPERS = ['pylon', 'tally', 'tide', 'moss', 'sluice', 'tock', 'gable', 'fern', 'vega', 'atlas'];
+
+/** The broken bridge to the Glasshouse Gardens (its gate's cells, data/oldcity g-glasshouse): from (-36, 0), 4 × 2. */
+export const BRIDGE = { x: -36, z: 0, w: 4, d: 2 };
+/** its gate: once mended, the hedgehog from scene 40 crosses first (app/Game) */
+export const BRIDGE_GATE = 'g-glasshouse';
 /** The four old lamp posts round the park's plaza (data/city PARK_LAYOUT's lamps), where the ivy climbs in scene 38. */
 export const PARK_LAMPS: readonly { x: number; z: number }[] = [
   { x: 4, z: 12 },
@@ -378,6 +392,98 @@ export const LIGHT_ON_ROOFS: SceneDef = {
   ],
 };
 
+/** Script scene 40: the broken bridge. A hedgehog tries to find a way across and turns back. */
+export const BROKEN_BRIDGE: SceneDef = {
+  id: 'broken-bridge',
+  num: '40',
+  title: 'The broken bridge',
+  trigger: { on: 'near', x: BRIDGE.x, z: BRIDGE.z, w: BRIDGE.w, d: BRIDGE.d, tiles: 3 },
+  frame: {
+    actors: ['bloombot'],
+    look: MAIN_SPOTS.bridge,
+    note: 'The bridge with its middle gone. The timber stacked on the bank, grey with age. A hedgehog trying to find a way across and turning back.',
+  },
+  steps: [
+    {
+      kind: 'act',
+      id: 'hedgehog',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.bridge }], visitor: { kind: 'hedgehog', perch: 'sniff', seconds: 3, from: 'side' }, note: 'A hedgehog trying to find a way across and turning back. Bloombot watches the hedgehog.' },
+    },
+    { kind: 'act', id: 'coo', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'tilt' }], note: 'Head tilt. Soft coo.' } },
+  ],
+};
+
+/**
+ * Script scene 53: the Great Bloom, and his last page. All ten Keepers stand round the fountain. The bloom's own show
+ * (the light running out, the birds' heart, the causeway rising) plays on its beats here, not before (app/StoryWorld).
+ */
+export const GREAT_BLOOM: SceneDef = {
+  id: 'great-bloom',
+  num: '53',
+  title: 'The Great Bloom, and his last page',
+  trigger: { on: 'fountain.step', step: 5 },
+  gather: 'ring',
+  frame: { actors: ['bloombot', ...ALL_KEEPERS], look: MAIN_SPOTS.fountain, note: 'All ten Keepers round the fountain at dawn. Bloombot on the rim.' },
+  steps: [
+    // the whole ring, pulled back from the south (no lamp post stands on that side of the fountain), so the fountain
+    // and all ten Keepers read
+    { kind: 'act', id: 'rim', actor: 'bloombot', shot: { look: MAIN_SPOTS.fountain, alone: true, seconds: 4, closer: 8, from: 20 }, act: { gestures: [{ name: 'look', at: MAIN_SPOTS.fountain }, { name: 'hop' }], note: 'The ten Keepers stand in a ring round the fountain. Bloombot climbs onto the rim with the tin and the lens.' } },
+    { kind: 'act', id: 'seed', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'holdOut', item: 'heartSeed', at: MAIN_SPOTS.fountain }], note: "Bloombot opens Fern's tin and tips the Heart Seed into the water. Soft coo." } },
+    { kind: 'act', id: 'lens', actor: 'bloombot', cue: 'lens-light', act: { gestures: [{ name: 'holdUp', item: 'starLens' }], note: 'Bloombot holds up the Star Lens. The first sun of the morning comes through it in one bright point onto the water.' } },
+    {
+      kind: 'act',
+      id: 'light',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 5 },
+      cue: 'bloom-light',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.fountain }], note: 'Light runs out from the fountain along the ground in every direction, through the park, past the hedges, up the towers. Flowers open as it passes.' },
+    },
+    {
+      kind: 'act',
+      id: 'birds',
+      actor: 'bloombot',
+      shot: { look: MAIN_SPOTS.fountain, wide: true, seconds: 6 },
+      cue: 'bird-heart',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.fountain }], note: 'Birds fly in from both sides of the sky and make a heart over the island (the flock the game already has).' },
+    },
+    {
+      kind: 'act',
+      id: 'causeway',
+      actor: 'bloombot',
+      // (the camera glides out along the bay, about five seconds, then holds on the road coming up)
+      shot: { look: MAIN_SPOTS.causeway, alone: true, seconds: 8 },
+      cue: 'causeway',
+      act: { gestures: [{ name: 'look', at: MAIN_SPOTS.causeway }], note: 'Out in the bay, the old causeway rises out of the water.' },
+    },
+    { kind: 'say', id: 'tin', speaker: 'fern', text: "There's... there's something tucked in the lid of the tin. I never opened the lid, because the maker told me not to until the seeds were in the fountain." },
+    { kind: 'act', id: 'lid', actor: 'bloombot', act: { gestures: [{ name: 'turn' }, { name: 'tilt' }], note: 'Bloombot: turns the lid over. A folded page is tucked inside. Head tilt. Unfolds it.' } },
+    {
+      kind: 'say',
+      id: 'page',
+      speaker: 'maker',
+      title: 'His last page',
+      page: LAST_PAGE,
+      voice: 'V29',
+      text: "If this has found you, the island's blooming. The bees are back, and the frogs in the ponds, and the swallows up on the Spire. I built you to help the place grow back gently, at its own pace, and you did. Did the sparrow ever come back to drink at the fountain? I hope so. There's more fog out there, and more ground that remembers how to grow. Go and see, little one. Take your friends.",
+    },
+    { kind: 'act', id: 'holds', actor: 'bloombot', act: { gestures: [{ name: 'hug', item: 'page' }, { name: 'look', at: 'pylon' }, { name: 'look', at: 'fern' }, { name: 'look', at: 'atlas' }], note: 'Bloombot holds the page to its chest, the way it did at the jetty. Looks round at the Keepers one by one.' } },
+    { kind: 'say', id: 'friends', speaker: 'pylon', text: 'Did you hear that? "Take your friends." That\'s us! That\'s us, isn\'t it?' },
+    { kind: 'say', id: 'road', speaker: 'tide', text: 'The old road across the bay is up out of the water. ...Look where it goes.' },
+    {
+      kind: 'act',
+      id: 'window',
+      actor: 'bloombot',
+      // (along the risen causeway, about five seconds, then the long look the script asks for)
+      shot: { look: MAIN_SPOTS.workshop, alone: true, seconds: 10, closer: 6 },
+      act: { chirp: 'coo', gestures: [{ name: 'look', at: MAIN_SPOTS.workshop }], note: 'Camera: along the risen causeway, across the bay to the mainland shore. A slipway, and above it a workshop window, the one from the third panel of the intro, dark now. The callback is only the picture. Nobody names it. Bloombot: looks for a long moment. Soft coo.' },
+    },
+    { kind: 'say', id: 'walk', speaker: 'atlas', text: "I'll walk across that road with you. Slowly." },
+    { kind: 'say', id: 'hurry', speaker: 'moss', text: "Mm. There's no hurry." },
+    { kind: 'act', id: 'trill', actor: 'bloombot', act: { chirp: 'trill', times: 3, eyes: 'happy', gestures: [{ name: 'turn', at: MAIN_SPOTS.causeway }], note: 'Bloombot: happy trill, the longest one in the game. Turns toward the causeway.' } },
+  ],
+};
+
 /**
  * What the game says once, as a toast, when a main scene has played to its end or been skipped (never when it's
  * watched again): the script's "Hint, once" and "One toast, once" lines, word for word. Keys fill in as the player's
@@ -394,4 +500,4 @@ export const MAIN_SCENE_HINTS: Record<string, { title: string; body?: string; go
 };
 
 /** The main story's scenes, in story order. */
-export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, GARDEN_CLIMBS, LIGHT_ON_ROOFS];
+export const MAIN_SCENES: readonly SceneDef[] = [FIRST_PAGE_SCENE, TIDE_ASLEEP, THE_DRAWING, WATER_RETURNS, PUMP_TURNS, FOG_DRY_BASIN, FOG_BASIN_FILLS, GARDEN_CLIMBS, LIGHT_ON_ROOFS, BROKEN_BRIDGE, GREAT_BLOOM];

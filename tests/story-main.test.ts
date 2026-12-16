@@ -7,10 +7,13 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
 import { SCENES } from '../src/data/scenes';
-import { BASIN, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PARK_LAMPS, PUMP_TURNS, RING1_KEEPERS, THE_DRAWING } from '../src/data/scenesMain';
+import { BASIN, BRIDGE, BRIDGE_GATE, BROKEN_BRIDGE, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PARK_LAMPS, PUMP_TURNS, RING1_KEEPERS, THE_DRAWING } from '../src/data/scenesMain';
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
+import { Walker } from '../src/gameplay/Walker';
+import { MAINLAND } from '../src/data/mainland';
+import { brokenCells } from '../src/core/Mainland';
 import { newGarden } from '../src/app/NewGarden';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { rampAt } from '../src/core/Height';
@@ -25,9 +28,10 @@ import { fogPath } from '../src/rendering/BasinFog';
 import { BASIN_WATER, basinFloorCells } from '../src/rendering/BasinWater';
 import { REGIONS } from '../src/data/oldcity';
 import { GESTURES, GUIDE, MOVES, type Act, type ActorId, type BeatShot, type SceneDef } from '../src/story/SceneTypes';
-import { STORY_MOVES, StoryMoves, stepToward, type StoryMoveBot } from '../src/app/StoryMoves';
+import { STORY_MOVES, StoryMoves, stepToward, visitFrom, type StoryMoveBot } from '../src/app/StoryMoves';
 import { StoryPerformer } from '../src/app/StoryPerformer';
 import { pagePicture } from '../src/ui/pagePictures';
+import { MAKER_WORKSHOP, workshopWindow } from '../src/data/makerWorkshop';
 import type { StoryActors } from '../src/app/StoryActors';
 
 const SCRIPT = readFileSync(new URL('../docs/story/script.md', import.meta.url), 'utf8');
@@ -531,6 +535,99 @@ describe("#982 the fog's story (scenes 24 and 37)", () => {
     expect(p.x).toBeLessThan(BASIN.x + BASIN.w);
     expect(p.z).toBeGreaterThan(BASIN.z);
     expect(p.z).toBeLessThan(BASIN.z + BASIN.d);
+  });
+});
+
+describe('#982 the broken bridge (scene 40)', () => {
+  const gate = REGIONS.find((r) => r.gate.id === BRIDGE_GATE)!.gate;
+
+  it('plays as Bloombot first comes up to the bridge: the box is the gate\'s own cells', () => {
+    const xs = gate.cells.map(([x]) => x);
+    const zs = gate.cells.map(([, z]) => z);
+    expect(BRIDGE).toEqual({ x: Math.min(...xs), z: Math.min(...zs), w: Math.max(...xs) - Math.min(...xs) + 1, d: Math.max(...zs) - Math.min(...zs) + 1 });
+    const t = BROKEN_BRIDGE.trigger;
+    expect(t).toMatchObject({ on: 'near', x: BRIDGE.x, z: BRIDGE.z, w: BRIDGE.w, d: BRIDGE.d });
+    if (t.on !== 'near') return;
+    expect(nearBy(t, { x: t.x! + 0.5, z: t.z! + 0.5 }, { x: -30.5, z: 0.5 })).toBe(true); // on the Elder Grove bank
+    expect(nearBy(t, { x: t.x! + 0.5, z: t.z! + 0.5 }, { x: -25.5, z: 0.5 })).toBe(false);
+  });
+
+  it("its prompt is the script's, worded so it says why, and the price is the bridge's own", () => {
+    expect(`${gate.blocked} ${gate.how}`).toBe('The maker started this bridge for the hedgehogs and never finished it. Bring 30 Timber, 20 Copper and 10 Gears to mend the bridge.');
+    expect(SCRIPT).toContain(`The prompt, reworded so it says why: "${gate.blocked} ${gate.how}"`);
+    expect(gate.needs.repair).toEqual({ timber: 30, copper: 20, gears: 10 });
+  });
+
+  it('a hedgehog comes for the scene; the way a scene animal comes is behind or beside Bloombot', () => {
+    const act = BROKEN_BRIDGE.steps.find((st) => st.kind === 'act' && st.act.visitor);
+    expect(act?.kind === 'act' && act.act.visitor?.kind).toBe('hedgehog');
+    const dir = (a: number) => [Math.round(Math.cos(a) * 100) / 100 + 0, Math.round(Math.sin(a) * 100) / 100 + 0];
+    // facing +z (0): behind is -z, beside is +x or -x
+    expect(dir(visitFrom(0, 'behind'))).toEqual([0, -1]);
+    expect(Math.abs(dir(visitFrom(0, 'side'))[0])).toBe(1);
+    // facing +x (π/2): behind is -x
+    expect(dir(visitFrom(Math.PI / 2, 'behind'))).toEqual([-1, 0]);
+  });
+});
+
+describe("#982 scene 53: the Great Bloom, and the maker's workshop across the bay", () => {
+  const scene = MAIN_SCENES.find((s) => s.id === 'great-bloom')!;
+
+  it('plays when step 5 is handed in, all ten Keepers in the ring, its last page the journal one', () => {
+    expect(scene.trigger).toEqual({ on: 'fountain.step', step: 5 });
+    expect(scene.gather).toBe('ring');
+    expect(scene.frame.actors.filter((a) => a !== 'bloombot').sort()).toEqual(KEEPERS.map((k) => k.id).sort());
+    const page = scene.steps.find((s) => s.kind === 'say' && s.speaker === 'maker');
+    expect(page && page.kind === 'say' && page.text).toBe(PAGES['p-bloom'].text);
+  });
+
+  it("the bloom's show plays on its beats, in the script's order: lens, light, birds, causeway", () => {
+    const cues = scene.steps.flatMap((s) => (s.kind === 'act' && s.cue ? [s.cue] : []));
+    expect(cues).toEqual(['lens-light', 'bloom-light', 'bird-heart', 'causeway']);
+  });
+
+  it('the workshop stands in the bay short of the mainland cloud, its window the last shot, close up', () => {
+    const f = MAKER_WORKSHOP.footing;
+    const s = new Sim(createInitialState(1));
+    expect(f.x + f.w).toBeLessThanOrEqual(144); // the mainland (and its cloud) start at cell 144
+    for (let z = f.z; z < f.z + f.d; z++) for (let x = Math.floor(MAKER_WORKSHOP.slip.to); x < f.x + f.w; x++) expect(s.grid.get(GROUND, x, z)?.feature).toBe('water');
+    // clear of the causeway (z 7 to 8)
+    expect(f.z + f.d).toBeLessThan(7);
+    const w = workshopWindow();
+    expect(MAIN_SPOTS.workshop).toEqual(w);
+    const win = scene.steps.find((st) => st.kind === 'act' && st.id === 'window');
+    expect(win?.kind === 'act' && win.shot).toMatchObject({ look: w, alone: true });
+    expect(win?.kind === 'act' && (win.shot?.closer ?? 0)).toBeGreaterThan(1.6);
+  });
+
+  it('on the island: the workshop, its slipway and the causeway past the island end are none of them ground Bloombot can walk, even after the Great Bloom raises the middle', () => {
+    const sim = new Sim(newGarden(1));
+    const w = new Walker(sim);
+    const f = MAKER_WORKSHOP.footing;
+    for (let z = f.z; z < f.z + f.d; z++)
+      for (let x = Math.floor(MAKER_WORKSHOP.slip.to); x < f.x + f.w; x++) {
+        expect(sim.grid.get(GROUND, x, z)?.feature, `${x},${z}`).toBe('water');
+        expect(w.walkable(GROUND, x, z), `${x},${z}`).toBe(false);
+      }
+    // the causeway stays closed with the mainland (a future update), the raised middle too
+    const C = MAINLAND.causeway;
+    for (const x of [C.x0, MAINLAND.broken.x0, MAINLAND.broken.x1, C.x1]) expect(w.walkable(GROUND, x, C.z0), `causeway ${x}`).toBe(false);
+    for (const [x, z] of brokenCells()) {
+      const t = sim.grid.get(GROUND, x, z)!;
+      t.feature = 'road';
+      t.blocked = false;
+    }
+    expect(w.walkable(GROUND, MAINLAND.broken.x0, C.z0)).toBe(false);
+  });
+
+  it('the window sits in the gable over the doors, inside its slopes', () => {
+    const M = MAKER_WORKSHOP;
+    const into = M.window.sill + M.window.h - M.wall; // how far its top reaches into the gable
+    expect(into).toBeGreaterThan(0);
+    expect(into).toBeLessThan(M.ridge);
+    const halfWidthThere = (M.house.d / 2) * (1 - into / M.ridge);
+    expect(M.window.w / 2 + 0.1).toBeLessThan(halfWidthThere);
+    expect(M.window.sill).toBeGreaterThan(1.34); // over the doors' lintel
   });
 });
 

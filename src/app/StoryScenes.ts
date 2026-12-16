@@ -26,7 +26,7 @@ import { pagePicture } from '../ui/pagePictures';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
 import { castScene } from '../story/SceneRunner';
 import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
-import { gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
+import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
@@ -265,12 +265,16 @@ export class StoryScenes {
     const ks = sceneKeepers(s);
     if (!ks.length) return true;
     if (b.roofId !== GROUND) return false;
+    // #982: a ring round the fountain is near when Bloombot is at the fountain (its far side is wider than near)
+    const ring = s.gather === 'ring';
+    if (ring && Math.hypot(FOUNTAIN_MID.x - b.x, FOUNTAIN_MID.z - b.z) > SCENE_NEAR_TILES) return false;
     return ks.every((id) => {
       if (!this.host.sim.keepers.visible(id)) return false;
       // #981: hurrying over: the scene starts once it is beside Bloombot, not as it comes into reach
       if (this.host.sim.keepers.onTheWay(id)) return false;
       const p = this.host.sim.keepers.pose(id);
-      return Math.hypot(p.x - b.x, p.z - b.z) <= SCENE_NEAR_TILES;
+      const from = ring ? FOUNTAIN_MID : b;
+      return Math.hypot(p.x - from.x, p.z - from.z) <= SCENE_NEAR_TILES;
     });
   }
 

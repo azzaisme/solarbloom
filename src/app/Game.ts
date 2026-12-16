@@ -1,3 +1,5 @@
+import { MAKER_WORKSHOP } from '../data/makerWorkshop';
+import { brokenCells } from '../core/Mainland';
 import { islandRoutes } from '../ui/IslandRoutes';
 import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
@@ -161,7 +163,8 @@ import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StoryWorld } from './StoryWorld';
-import { StoryMoves, type StoryMoveName } from './StoryMoves';
+import { BRIDGE_GATE } from '../data/scenesMain';
+import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
 import { VISIT, VISITORS, type Perch } from '../data/wildlife';
 import type { Visit } from '../gameplay/Wildlife';
@@ -4194,6 +4197,12 @@ export class Game {
         z0 = Math.min(z0, cz * 16);
         z1 = Math.max(z1, cz * 16 + 16);
       }
+    // #982: once the Great Bloom has raised the causeway, the view runs out along it to the maker's workshop at its end
+    if (this.sim.mainland.opened) {
+      const f = MAKER_WORKSHOP.footing;
+      x1 = Math.max(x1, f.x + f.w - 8);
+      z0 = Math.min(z0, f.z + 8);
+    }
     this.camera.bounds = { minX: x0 - 8, maxX: x1 + 8, minZ: z0 - 8, maxZ: z1 + 8 };
   }
 
@@ -7404,12 +7413,16 @@ export class Game {
       this.save();
     });
     b.on('fountain.tier', ({ tier }) => {
+      this.updateCityBounds(); // (the Great Bloom's causeway)
       this.applyFountainLook(false);
       this.celebrateTier(tier);
       if (tier === 1) return this.playCoreSequence();
       const t = TIERS[tier - 1];
       // #689: the Great Bloom: once its rings have gone up, a flock flies in from both sides and makes a heart
-      if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
+      // #982: unless its story scene plays it: then the heart, the light and the risen causeway wait for its beats
+      const scene = bloomGetsHeart(t.look) && !!this.story && !this.sim.storyLog.hasPlayed('great-bloom');
+      if (scene) this.holdCauseway(true);
+      else if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
       this.hud.toast(`⛲ ${t.name}!<small>${fountainStepNews(t)}</small>`, 'gold', 6);
       this.sfx.fanfare();
       this.save();
@@ -7660,6 +7673,67 @@ export class Game {
    * the screen wide, centred and as high as it goes clear of the HUD (its cards, the minimap, the prompt, the bloom
    * message and the other toasts) and of Bloombot.
    */
+  /** #982: the risen causeway drawn under the sea until the Great Bloom's scene raises it (or as it is) */
+  private holdCauseway(on: boolean) {
+    if (this.chunks.causewayHeld === on) return;
+    this.chunks.causewayHeld = on;
+    for (const [x, z] of brokenCells()) {
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (t) this.chunks.markTile(t);
+    }
+  }
+
+  /** the fountain's middle, a little over the water (where the Great Bloom's light starts) */
+  private fountainTop(): pc.Vec3 | undefined {
+    const park = this.sim.areas.landmark(PARK);
+    if (!park) return undefined;
+    const [x, y, z] = this.sim.grid.tileWorld(this.sim.grid.get(GROUND, park.x + 1, park.z + 1)!);
+    return new pc.Vec3(x - 0.5, y + 0.5, z - 0.5);
+  }
+
+  /** #982 scene 53: the first sun through the Star Lens, one bright point on the water */
+  private bloomLens() {
+    const at = this.fountainTop();
+    if (!at) return;
+    this.vfx.burst(new pc.Vec3(at.x, at.y + 0.8, at.z), 22, { up: 0.6, speed: 0.4, size: 0.08, life: 1.6, hex: PALETTE.gold, glow: 1 });
+    this.vfx.ring(at, PALETTE.gold, 0.9, 1.2);
+    this.vfx.sparkles(at, 16, this.vfx.reducedMotion);
+    this.sfx.at(at, (q) => q.powerUp());
+  }
+
+  /** #982 scene 53: light runs out from the fountain along the ground in every direction, flowers opening as it goes */
+  private bloomLight() {
+    const at = this.fountainTop();
+    if (!at) return;
+    const ground = new pc.Vec3(at.x, at.y - 0.4, at.z);
+    for (let i = 0; i < 7; i++)
+      this.tweens.add(0.01, () => {}, {
+        delay: i * 0.35,
+        done: () => {
+          this.vfx.ring(ground, i % 2 ? PALETTE.gold : PALETTE.coreGlow, 4 + i * 7, 1.6);
+          this.vfx.burst(new pc.Vec3(at.x, at.y + 0.6, at.z), 14, { up: 3, speed: 2.4, size: 0.07, life: 1.5 });
+        },
+      });
+    this.camera.shake(0.06);
+    this.sfx.fanfare();
+  }
+
+  /** #982 scene 53: the old causeway comes up out of the bay (drawn as the road it is, in a spray of water) */
+  private causewayRises() {
+    const cells = brokenCells();
+    cells.forEach(([x, z], i) => {
+      if (i % 3) return;
+      const t = this.sim.grid.get(GROUND, x, z);
+      if (!t) return;
+      const [wx, wy, wz] = this.sim.grid.tileWorld(t);
+      this.tweens.add(0.01, () => {}, {
+        delay: (i / cells.length) * 1.4,
+        done: () => this.vfx.burst(new pc.Vec3(wx, wy + 0.1, wz), 10, { up: 2.2, speed: 1.2, size: 0.07, life: 1.2, hex: PALETTE.works.waterHi }),
+      });
+    });
+    this.sfx.fanfare();
+  }
+
   private playBirdHeart() {
     const c = this.app.graphicsDevice.canvas as HTMLCanvasElement;
     const cr = c.getBoundingClientRect();
@@ -7760,6 +7834,13 @@ export class Game {
       eye: () => this.camera.entity.getPosition(),
       played: (id) => this.sim.storyLog.hasPlayed(id),
       reducedMotion: () => !!this.settings.reducedMotion,
+      bloom: {
+        hold: (on) => this.holdCauseway(on),
+        lens: () => this.bloomLens(),
+        light: () => this.bloomLight(),
+        birds: () => this.playBirdHeart(),
+        causeway: () => this.causewayRises(),
+      },
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
@@ -7778,8 +7859,14 @@ export class Game {
       (n) => this.story?.spot(n),
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
       (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
-      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
     ));
+    // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
+    // first, on ahead of Bloombot, and Bloombot trills
+    this.sim.bus.on('gate.opened', ({ gateId }) => {
+      if (gateId !== BRIDGE_GATE || !this.bot) return;
+      performer.perform('bloombot', { chirp: 'trill', eyes: 'happy', visitor: { kind: 'hedgehog', perch: 'passBy', seconds: 0, from: 'behind' } });
+    });
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -8070,12 +8157,13 @@ export class Game {
    */
   private sceneVisits: Visit[] = [];
   private sceneVisitNow = 0;
-  private sceneVisitor(kind: string, perch: Perch, seconds: number): number {
+  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;
-    this.sceneVisits.push({ id: kind, perch, slot: 0, from: this.bot ? this.bot.pose.facing + Math.PI * 0.75 : 0, start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + seconds });
+    const stay = perch === 'passBy' ? VISIT.passSeconds : seconds;
+    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
     // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on)
-    return VISIT.approach + seconds;
+    return VISIT.approach + stay;
   }
 
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */

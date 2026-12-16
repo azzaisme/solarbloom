@@ -656,7 +656,7 @@ export const REGIONS: RegionDef[] = [
     // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
     ponds: [{ x: -41, z: 2, w: 2, d: 3 }],
     seam: { name: 'the Potting Sheds', x: -60, z: -28 },
-    gate: { id: 'g-glasshouse', kind: 'bridge', cells: [[-36, 0], [-35, 0], [-34, 0], [-33, 0], [-36, 1], [-35, 1], [-34, 1], [-33, 1]], needs: { repair: { timber: 30, copper: 20, gears: 10 } }, blocked: 'The bridge is broken.', how: 'Bring 30 Timber, 20 Copper and 10 Gears here to mend it.' },
+    gate: { id: 'g-glasshouse', kind: 'bridge', cells: [[-36, 0], [-35, 0], [-34, 0], [-33, 0], [-36, 1], [-35, 1], [-34, 1], [-33, 1]], needs: { repair: { timber: 30, copper: 20, gears: 10 } }, blocked: 'The maker started this bridge for the hedgehogs and never finished it.', how: 'Bring 30 Timber, 20 Copper and 10 Gears to mend the bridge.' }, // #982: scene 40's prompt, worded so it says why
     patch: { name: 'The nursery beds', x: -46, z: 6, w: 4, d: 4 },
     caches: [
       { id: 'c-glasshouse-1', x: -63, z: 14 },

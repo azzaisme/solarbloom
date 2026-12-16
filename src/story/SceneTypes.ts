@@ -140,9 +140,10 @@ export interface Act {
   /**
    * #982: an animal comes to Bloombot for the beat (the sparrow that lands on its head in scene 5, the hedgehog at the
    * broken bridge), the resting visitors' own animals: `kind` a visitor id (data/wildlife), `perch` where it settles,
-   * `seconds` how long it stays before it goes again
+   * `seconds` how long it stays before it goes again; `from` the way it comes (`side`: along beside Bloombot, as on a
+   * river bank; `behind`: from behind it, so a passer-by goes on ahead of it, across the mended bridge)
    */
-  visitor?: { kind: string; perch: string; seconds: number };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
 }
 
 interface StepBase {
