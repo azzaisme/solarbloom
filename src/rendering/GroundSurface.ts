@@ -697,6 +697,13 @@ export class SurfaceBuild {
     if (h < 0.11 * p) {
       const o = 0.03 + hash01(mx, mz, 9162) * 0.05;
       dress.tuft(mx + nx * o, base, mz + nz * o, 0.45 + hash01(mx, mz, 9163) * 0.35, Math.floor(hash01(mx, mz, 9164) * 97) + cx + cz);
+      // restored world paving (dens above 1, RESTORED_DRESS): its edges are planted, a flower among the grass
+      if (dens > 1 && hash01(mx, mz, 9168) < 0.45) {
+        const o2 = 0.06 + hash01(mx, mz, 9169) * 0.06;
+        const along = (hash01(mx, mz, 9170) - 0.5) * len * 0.6;
+        const dx = (bx - ax) / Math.max(len, 1e-6), dz = (bz - az) / Math.max(len, 1e-6);
+        dress.flower(mx + nx * o2 + dx * along, base, mz + nz * o2 + dz * along, Math.floor(hash01(mx, mz, 9177) * 97));
+      }
     } else if (h > 1 - 0.06 * p) {
       const o = 0.04 + hash01(mx, mz, 9165) * 0.04;
       dress.pebble(mx + nx * o, base, mz + nz * o, 0.05 + hash01(mx, mz, 9166) * 0.05, Math.floor(hash01(mx, mz, 9167) * 97));
@@ -755,7 +762,10 @@ export class SurfaceBuild {
       const [px, pz] = pts[Math.floor(hash01(x, z, 9172 + i) * pts.length)];
       // keep clear of the rounded corners and the edge (dressing there is the edge's)
       if (Math.abs(px - x - 0.5) > 0.36 || Math.abs(pz - z - 0.5) > 0.36) continue;
-      if (hash01(px, pz, 9174) < 0.4) dress.flower(px, y + 0.004, pz, Math.floor(hash01(px, pz, 9175) * 97));
+      const k = hash01(px, pz, 9174);
+      // restored world paving (dens above 1, RESTORED_DRESS): grass comes up in its joints too, short and sparse
+      if (dens > 1 && k > 0.78) dress.tuft(px, y + 0.002, pz, 0.32 + hash01(px, pz, 9178) * 0.2, Math.floor(hash01(px, pz, 9179) * 97));
+      else if (k < (dens > 1 ? 0.18 : 0.4)) dress.flower(px, y + 0.004, pz, Math.floor(hash01(px, pz, 9175) * 97));
       else dress.moss(px, y + 0.003, pz, Math.floor(hash01(px, pz, 9176) * 97));
     }
   }
