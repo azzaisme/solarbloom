@@ -12,6 +12,8 @@ export function surface(
   palette: string[],
   tone: (u: number, v: number) => number,
   reverse = false,
+  // Wider tangent samples filter ridges finer than the rendered grid.
+  [du, dv]: [number, number] = [0.001, 0.001],
 ) {
   const pos: number[] = [],
     nrm: number[] = [],
@@ -23,10 +25,10 @@ export function surface(
       const u = i / cols,
         v = j / rows;
       pos.push(...point(u, v));
-      const l = point(u - 0.001, v),
-        r = point(u + 0.001, v);
-      const a = point(u, Math.max(0, v - 0.001)),
-        d = point(u, Math.min(1, v + 0.001));
+      const l = point(u - du, v),
+        r = point(u + du, v);
+      const a = point(u, Math.max(0, v - dv)),
+        d = point(u, Math.min(1, v + dv));
       const x = d[0] - a[0],
         y = d[1] - a[1],
         z = d[2] - a[2];

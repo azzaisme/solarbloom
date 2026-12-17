@@ -1418,11 +1418,16 @@ export class ChunkRenderer {
     };
     const here = section(0);
     if (!here) return false;
-    const joins = (side: number) => {
+    const slope = (side: number) => {
       const next = section(side);
-      return !!next && next.bottom === here.bottom && next.grade[side < 0 ? 1 : 0] === here.grade[side < 0 ? 0 : 1];
+      if (!next || next.bottom !== here.bottom || next.grade[side < 0 ? 1 : 0] !== here.grade[side < 0 ? 0 : 1]) return;
+      return next.grade[1] - next.grade[0];
     };
-    stairBank(b, { x: t.x, z: t.z, dx, dz, ...here, restored: t.ground === 'restored', far, joins: [joins(-1), joins(1)] });
+    const previous = slope(-1), following = slope(1);
+    stairBank(b, {
+      x: t.x, z: t.z, dx, dz, ...here, restored: t.ground === 'restored', far,
+      joins: [previous !== undefined, following !== undefined], slopes: [previous, following],
+    });
     return true;
   }
 

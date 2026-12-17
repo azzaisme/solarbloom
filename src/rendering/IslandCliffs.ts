@@ -143,9 +143,9 @@ const sandstone = (s: number, d: number, v: number) => {
     0.14 +
     0.055 * sin(2 * a) +
     0.065 * joint -
-    0.085 * (1 - joint) ** 6 +
-    0.028 * sin(13 * a + 1.6 * d) +
-    0.023 * sin(8 * d + 2 * sin(s * 2.1)) +
+    0.046 * (1 - joint) ** 3 +
+    0.014 * sin(10 * a + 1.3 * d) +
+    0.017 * sin(6 * d + 2 * sin(s * 2.1)) +
     0.095 * v ** 4
   );
 };
@@ -259,9 +259,9 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
           (2.8 +
             7 * (relief(s, d) - 0.17) +
             0.54 * sin(3 * drift(s, d)) +
-            0.54 * sin(grain) -
+            0.36 * sin(grain) -
             0.72 * Math.max(0, cos(grain + 0.38 * sin(4 * s))) ** 5 +
-            0.27 * cos(21 * s + grain) -
+            0.13 * cos(15 * s + grain) -
             2.1 * v ** 4 -
             0.68 * Math.exp(-12 * d))
       );
@@ -284,37 +284,6 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
       vertices[q + 3 + k] * Math.min(a, t) +
       vertices[(a > t ? q : p + 3) + k] * Math.abs(a - t);
     return [reach(0) + dx * offset, top - d, reach(2) + dz * offset];
-  }
-  // Short branching fractures catch a sliver of light on their lower edge.
-  if (!e.far) {
-    for (let i = 0; i < Math.min(5, Math.ceil(height)); i++) {
-      const h = (0.21 + 0.42 * rand(401 + i)) * height;
-      const start = 0.06 + 0.34 * rand(411 + i);
-      const length = 0.24 + 0.32 * rand(421 + i);
-      const tilt = rand(431 + i) - 0.5;
-      const phase = rand(438 + i) * Math.PI * 2;
-      const path = (t: number) => h + length * (tilt * t + 0.12 * sin(5 * t + phase) + 0.023 * sin(17 * t + phase));
-      function fissure(n: number, branch: boolean) {
-        let last: V[] = [];
-        for (let k = 0; k <= n; k++) {
-          const f = k / n,
-            t = branch ? 0.5 - 0.19 * f : f;
-          const u = start + length * t;
-          const d = branch ? path(0.5) + f * 0.21 + 0.013 * sin(9 * f) : path(t);
-          const w = (branch ? 0.007 : 0.012) * sin(Math.PI * (branch ? 0.5 + 0.5 * f : f));
-          const next = [skin(u, d - w, 0.006), skin(u, d, 0.006), skin(u, d + w * 0.55, 0.006)];
-          if (k)
-            for (let j = 0; j < 2; j++) {
-              const col = j ? tones.oak71 : tones.slate6;
-              face(b, col, last[j], last[j + 1], next[j], out);
-              face(b, col, next[j], last[j + 1], next[j + 1], out);
-            }
-          last = next;
-        }
-      }
-      fissure(14, false);
-      if (rand(444 + i) > 0.45) fissure(7, true);
-    }
   }
   // The hidden edge sinks just inside the slab. Vary its setback so the
   // transition from lawn or dry soil doesn't trace the underlying grid.
@@ -430,13 +399,24 @@ const moss = [tones.fern1, tones.leaf3, tones.leaf11, tones.moss6, tones.moss20,
 
 // Follow the grade through flights and intermediate landings. The tread
 // boxes remain the collision surface. Only their exposed flank is dressed.
-export function stairBank(b: StoneMesh, e: Omit<CliffEdge, 'masonry' | 'turns' | 'top'> & { grade: [number, number] }) {
+export function stairBank(
+  b: StoneMesh,
+  e: Omit<CliffEdge, 'masonry' | 'turns' | 'top'> & {
+    grade: [number, number];
+    slopes?: [number | undefined, number | undefined];
+  },
+) {
   const { x, z, dx, dz, bottom, grade, restored, far } = e;
 
   const reverse = dx > 0 || dz < 0;
-  const cols = far ? 6 : 12;
+  const cols = far ? 12 : 18;
   const s = (u: number) => (dx ? z : x) + u;
-  const top = (u: number) => grade[0] + u * (grade[1] - grade[0]);
+  // Extrapolate tangent samples onto the adjoining flight at landings.
+  const top = (u: number) => {
+    if (u < 0 && e.slopes?.[0] !== undefined) return grade[0] + u * e.slopes[0];
+    if (u > 1 && e.slopes?.[1] !== undefined) return grade[1] + (u - 1) * e.slopes[1];
+    return grade[0] + u * (grade[1] - grade[0]);
+  };
   const fade = (u: number) => {
     const t = Math.max(0, Math.min(1, e.joins[0] ? 1 : u * 3, e.joins[1] ? 1 : (1 - u) * 3));
     return t * t * (3 - 2 * t);
@@ -448,31 +428,43 @@ export function stairBank(b: StoneMesh, e: Omit<CliffEdge, 'masonry' | 'turns' |
   ];
   // Skew the flutes through the drop and flare gently into the soil.
   const width = (w: number, y: number, v: number) => 0.123 + 0.048 * sin(2.31 * w) + sandstone(w, -y, v);
+  const wallHeight = (u: number, v: number) => top(u) - 0.13 - (top(u) - 0.13 - bottom) * v;
   const wall = (u: number, v: number): V => {
-    const y = top(u) - 0.13 - (top(u) - 0.13 - bottom) * v;
+    const y = wallHeight(u, v);
     return point(u, y, width(s(u), y, v));
   };
+  // Both patches have duplicate vertices on the rim. Weld their lighting
+  // before the chunk builder copies either patch into its upload buffer.
+  const patches: BankGeo[] = [];
+  const stoneSink = {
+    patch(g: BankGeo) {
+      patches.push(g);
+    },
+  };
+  const wallRows = 48,
+    shoulderRows = 8;
   surface(
-    b,
+    stoneSink,
     cols,
-    32,
+    wallRows,
     wall,
     stone,
     (u, v) => {
       const w = s(u),
-        y = wall(u, v)[1];
+        y = wallHeight(u, v);
       const grain = -9 * y + 1.3 * sin(2 * w) + 0.5 * sin(5 * w - y);
       return (
         2.8 +
         6 * (sandstone(w, -y, v) - 0.17) +
         0.48 * sin(3 * drift(w, -y)) +
-        0.54 * sin(grain) +
-        0.26 * cos(21 * w + grain) -
+        0.36 * sin(grain) +
+        0.12 * cos(15 * w + grain) -
         2.1 * v ** 4 -
         0.63 * Math.exp(-24 * v)
       );
     },
     reverse,
+    [0.13, 0.022],
   );
   // A rolled shoulder hides the sawtooth joint under the stone steps.
   const shoulder = (u: number, v: number): V => {
@@ -482,7 +474,29 @@ export function stairBank(b: StoneMesh, e: Omit<CliffEdge, 'masonry' | 'turns' |
     const h = (0.105 + 0.033 * sin(6 * w)) * sin(Math.PI * v);
     return point(u, y - 0.04 * (1 - v) + h * fade(u), r * sin(v * Math.PI * 0.5));
   };
-  surface(b, cols, 5, shoulder, stone, (u, v) => 3.2 + 0.7 * sin(v * Math.PI) + 0.4 * sin(5 * s(u)), reverse);
+  surface(
+    stoneSink,
+    cols,
+    shoulderRows,
+    shoulder,
+    stone,
+    (u, v) => 3.2 + 0.7 * sin(v * Math.PI) + 0.4 * sin(5 * s(u)),
+    reverse,
+    [0.13, 0.08],
+  );
+  const [face, lip] = patches;
+  for (let i = 0; i <= cols; i++) {
+    const a = 3 * i * (wallRows + 1),
+      c = 3 * (i * (shoulderRows + 1) + shoulderRows);
+    const n = face.nrm.slice(a, a + 3).map((v, j) => v + lip.nrm[c + j]);
+    const len = Math.hypot(...n);
+    for (let j = 0; j < 3; j++) {
+      face.nrm[a + j] = lip.nrm[c + j] = len > 1e-8 ? n[j] / len : face.nrm[a + j];
+      face.col[a + j] = lip.col[c + j] = (face.col[a + j] + lip.col[c + j]) * 0.5;
+    }
+  }
+  b.patch(face);
+  b.patch(lip);
   if (!restored) return;
   // Moss wraps over the shoulder and follows the same stone underneath.
   const mat = (u: number, v: number): V => {
@@ -494,29 +508,30 @@ export function stairBank(b: StoneMesh, e: Omit<CliffEdge, 'masonry' | 'turns' |
       return [p[0] + dx * r, p[1], p[2] + dz * r];
     }
     const t = 2 * v - 1;
-    const depth = (0.28 + 0.13 * cos(4 * w) + 0.083 * sin(11 * w)) * t;
+    const depth = (0.28 + 0.112 * cos(4 * w) + 0.047 * sin(9 * w)) * t;
     const f = Math.min(0.93, depth / (top(u) - 0.13 - bottom));
-    const y = wall(u, f)[1];
+    const y = wallHeight(u, f);
     return point(u, y, width(w, y, f) + 0.057 - 0.12 * t ** 6);
   };
   surface(
     b,
     cols,
-    10,
+    16,
     mat,
     moss,
     (u, v) => 4.1 + 0.55 * sin(8 * s(u) + v) + 0.34 * cos(16 * s(u)) - 3.8 * v ** 3,
     reverse,
+    [0.09, 0.066],
   );
   const rand = (n: number) => tileRandom(239, dx + dz * 2, x, z, n);
   garden(b, e, mat(rand(3) < 0.5 ? 1 / 3 : 2 / 3, 0.5), 72);
-  if (!far) garden(b, e, mat(rand(4) < 0.5 ? 1 / 6 : 5 / 6, 0.3), 73);
+  if (!far) garden(b, e, mat(rand(4) < 0.5 ? 1 / 6 : 5 / 6, 5 / 16), 73);
   if (Math.min(...grade) - bottom > 1.5 && rand(6) < 0.82) {
     // A shallow pocket grows out of the rock. Tuck both ends and the
     // lower hem inside the face so it reads as a rooted patch of moss.
     const center = 0.4 + 0.2 * rand(8);
     const radius = 0.24 + 0.14 * rand(9);
-    const base = wall(center, (7 + Math.floor(rand(5) * 15)) / 32)[1];
+    const base = wallHeight(center, (7 + Math.floor(rand(5) * 15)) / 32);
     const shelf = (a: number, v: number): V => {
       const u = center + (2 * a - 1) * radius;
       const f = sin(Math.PI * a);

@@ -153,7 +153,7 @@ describe('#1020 exposed terraces', () => {
 });
 
 describe('island stair flanks', () => {
-  function bank(e: CliffEdge, grade: [number, number]) {
+  function bank(e: CliffEdge, grade: [number, number], slopes?: [number, number]) {
     const patches: BankGeo[] = [];
     stairBank(
       {
@@ -165,7 +165,7 @@ describe('island stair flanks', () => {
           throw Error('Unexpected masonry on a stair flank');
         },
       },
-      { ...e, grade },
+      { ...e, grade, slopes },
     );
     return patches;
   }
@@ -178,15 +178,31 @@ describe('island stair flanks', () => {
     ]) {
       const a = { ...edge, dx, dz, bottom: 12, restored: true };
       const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
-      const left = bank(a, [18.6, 18]),
-        right = bank(b, [18, 18]);
-      for (const [i, rows] of [33, 6, 11].entries()) {
-        const end = left[i].pos.slice(-3 * rows);
-        const start = right[i].pos.slice(0, 3 * rows);
-        end.forEach((v, k) => expect(v).toBeCloseTo(start[k], 7));
+      const left = bank(a, [18.6, 18], [-0.6, 0]),
+        right = bank(b, [18, 18], [-0.6, 0]);
+      for (const i of [0, 1, 2]) {
+        const stride = left[i].pos.length / 19;
+        for (const key of ['pos', 'col', 'nrm'] as const) {
+          const end = left[i][key].slice(-stride);
+          const start = right[i][key].slice(0, stride);
+          end.forEach((v, k) => expect(v).toBeCloseTo(start[k], 6));
+        }
       }
       for (const patch of [...left, ...right])
         expect([...patch.pos, ...patch.nrm, ...patch.col].every(Number.isFinite)).toBe(true);
+    }
+  });
+  it('shares unit normals and colour where the shoulder rolls into the face', () => {
+    for (const far of [true, false]) {
+      const [wall, rim] = bank({ ...edge, far, bottom: 12 }, [18.6, 18]);
+      const columns = far ? 13 : 19;
+      for (let i = 0; i < columns; i++) {
+        const a = (i * wall.pos.length) / columns,
+          c = ((i + 1) * rim.pos.length) / columns - 3;
+        for (const key of ['pos', 'col', 'nrm'] as const)
+          for (let k = 0; k < 3; k++) expect(wall[key][a + k]).toBeCloseTo(rim[key][c + k], 6);
+        expect(Math.hypot(...wall.nrm.slice(a, a + 3))).toBeCloseTo(1, 6);
+      }
     }
   });
   it('keeps the bare support unchanged when the moss returns and closes the free ends', () => {
@@ -199,7 +215,7 @@ describe('island stair flanks', () => {
     const wall = dead[0].pos;
     for (let i = 0; i < wall.length; i += 3) {
       if (wall[i] === e.x || wall[i] === e.x + 1) expect(wall[i + 2]).toBe(e.z + 1);
-      if (i % 99 === 96) expect(wall[i + 1]).toBeCloseTo(e.bottom);
+      if ((i + 3) % (wall.length / 19) === 0) expect(wall[i + 1]).toBeCloseTo(e.bottom);
     }
   });
 });
