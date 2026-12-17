@@ -232,7 +232,8 @@ describe('Text pass: plain words everywhere a player reads', () => {
     const { bannedIn } = await import('../src/ui/words');
     // the old rule banned every tap; the new one lets through only Bloombot (or a Keeper) tapping a thing in the
     // world. Each string it lets through is listed here, so a new one has to be looked at before it ships.
-    const REVIEWED = ['fern:Tap the broken glass'];
+    // (#984: Gable's voice sound is a hammer's tap, as the script names it)
+    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass'];
     const through: string[] = [];
     for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
       // (words.ts holds the rule's own pattern pieces)

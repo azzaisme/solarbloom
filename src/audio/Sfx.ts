@@ -568,13 +568,17 @@ export class Sfx {
 
   /** the last sting played (tests read it) */
   lastSting?: StingId;
+  private stingAt: Partial<Record<StingId, number>> = {};
 
   /**
    * #984: a story scene's sting (data/sceneSound): a few soft mallet notes and a pad as the scene opens, in the same
    * palette as every designed sound. They sit under the score, which dips a little for them, never over it.
    */
   sting(id: StingId) {
-    if (!this.admit('event', `sting:${id}`, 1.5)) return;
+    // a sting is its scene's opening: another event's cooldown never drops it, only its own (no doubles)
+    const now = this.director.now();
+    if (!this.director.ctx || now - (this.stingAt[id] ?? -9) < 1.5) return;
+    this.stingAt[id] = now;
     this.lastSting = id;
     switch (id) {
       case 'page':

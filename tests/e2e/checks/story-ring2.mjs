@@ -125,7 +125,7 @@ export default {
       await t.page.keyboard.press('KeyE');
       await t.page.waitForFunction(() => /The dry basin/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
       const page = await t.run(() => document.querySelector('#bpDetail')?.textContent ?? '');
-      t.expect(page.includes("This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"), `the page reads V17 word for word (${page.slice(0, 100)})`);
+      t.expect(page.includes("This basin held the last of the city's water. The week it ran dry, fog came up off the empty basin and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"), `the page reads V17 word for word (${page.slice(0, 100)})`);
       await t.shot('story-ring2-4-the-dry-basin-page');
       await clean(t);
       await t.settle(500);

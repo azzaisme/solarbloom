@@ -410,9 +410,9 @@
  "voice/maker/v15": {
   "file": "assets/audio/voice/maker/v15.ogg",
   "src": "voice/maker-take1/V15.mp3",
-  "seconds": 22.663,
-  "peak_dbfs": -3.1,
-  "bytes": 169302,
+  "seconds": 22.753,
+  "peak_dbfs": -2.22,
+  "bytes": 168352,
   "lufs": -19.0
  },
  "voice/maker/v16": {
@@ -426,9 +426,9 @@
  "voice/maker/v17": {
   "file": "assets/audio/voice/maker/v17.ogg",
   "src": "voice/maker-take1/V17.mp3",
-  "seconds": 15.961,
-  "peak_dbfs": -3.66,
-  "bytes": 124971,
+  "seconds": 15.89,
+  "peak_dbfs": -2.96,
+  "bytes": 121637,
   "lufs": -19.0
  },
  "voice/maker/v18": {

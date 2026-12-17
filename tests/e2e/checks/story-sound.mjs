@@ -53,6 +53,21 @@ async function capture(t, file, play) {
   return (b64.length * 0.75) / 1024;
 }
 
+/** Each of these Keepers' four sounds, one after another, to keeper-<name>.webm. */
+async function recordKeepers(t, keepers) {
+  for (const k of keepers) {
+    const kb = await capture(t, `keeper-${k}`, async () => {
+      await t.settle(300);
+      for (const m of MOODS) {
+        const ok = await t.run(([k, m]) => window.solarbloom.sfx.keeperVoice(k, m), [k, m]);
+        t.expect(ok, `${k} ${m} should play`);
+        await t.settle(2500);
+      }
+    });
+    t.log(`${CAPTURES}/keeper-${k}.webm (${kb.toFixed(0)} KB): hello, pleased, thinking, sleepy`);
+  }
+}
+
 export default {
   topic: 'story-sound',
   about: "The story's sound: the maker reads a found page aloud, each Keeper has its own voice sound, scenes take a piece of the score, and a skip stops the voice.",
@@ -66,6 +81,7 @@ export default {
       if (!s.state.salvage.abilities.includes('prune')) s.state.salvage.abilities.push('prune');
       s.areas.clear('park', true);
       s.gates.open('g-mastRow', true);
+      s.areas.clear('mastRow', true); // Mast Row in view: its page posts can be read
     });
     // sound starts with the first press, as it does for a player
     await t.page.mouse.click(640, 400);
@@ -82,7 +98,10 @@ export default {
         g.bot.faceToward(p.x + 0.5, p.z + 0.5);
       }, POST);
       await t.settle(700);
-      await t.page.keyboard.press('KeyE');
+      const at = await t.run((p) => window.solarbloom.sim.journal.pageAt(p.x, p.z) ?? null, POST);
+      t.expect(at === POST.id, `the post should hold the page (${at})`);
+      // Interact on the post in front of Bloombot (what the key runs once the post is the thing faced)
+      await t.run((p) => window.solarbloom.oc.interact({ x: p.x, z: p.z }, undefined), POST);
       await t.page.waitForFunction((id) => window.solarbloom.hud.backpack.pageShown === id, POST.id, { timeout: 10_000 }).catch(() => {});
       const j = await journal(t);
       t.expect(j.page === POST.id, `reading the post should open the Journal at the page (${JSON.stringify(j)})`);
@@ -99,7 +118,7 @@ export default {
         peak = Math.max(peak, (await sound(t)).out.peak);
         await t.settle(150);
       }
-      t.expect(peak > -30, `his voice should be heard in the output (peak ${peak.toFixed(1)} dBFS)`);
+      t.expect(peak > -25, `his voice should be heard in the output (peak ${peak.toFixed(1)} dBFS)`);
       t.log(`reading ${POST.voice}: output peak ${peak.toFixed(1)} dBFS`);
       t.expect((await journal(t)).button === 'Stop', `the page's button should say Stop while he reads (${(await journal(t)).button})`);
       await t.shot('story-sound-1-page-read-aloud');
@@ -177,9 +196,12 @@ export default {
       t.expect(!(await scene(t)).playing, 'Skip should end the scene');
     },
     "a big scene takes its piece of the score and gives it back; a skip stops the maker's voice mid-line": async (t) => {
-      await t.settle(500);
+      // Pylon's parting words in their bubble give way first (a scene waits for a Keeper to finish talking)
+      await t.run(() => window.solarbloom.oc.bubble.hush());
+      const gate = () => t.run(() => window.solarbloom.story.blocker(window.solarbloom.story.runner.def('water-returns')) ?? null);
+      for (let i = 0; i < 40 && (await gate()); i++) await t.settle(500);
       const ok = await t.run(() => window.solarbloom.story.runner.replay('water-returns', {}, { anywhere: true }));
-      t.expect(ok, 'the scene "Water returns" should replay');
+      t.expect(ok, `the scene "Water returns" should replay (held back by: ${await gate()})`);
       await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.sfx.debug().scenePiece, null, { polling: 100, timeout: 15_000 }).catch(() => {});
       let s = await sound(t);
       t.expect(/Tournier/.test(s.scenePiece ?? ''), `the scene should ask the score for its harp piece (${s.scenePiece}; music: ${s.music})`);
@@ -205,18 +227,9 @@ export default {
       t.expect(!s.maker.reading && !s.maker.under, `a skip should stop his voice at once (${JSON.stringify(s.maker)})`);
       t.expect(!s.scenePiece, `the score should be the world's again after the scene (${s.scenePiece})`);
     },
-    'for listening: each Keeper\'s four sounds and the five stings are recorded': async (t) => {
-      for (const k of KEEPERS) {
-        const kb = await capture(t, `keeper-${k}`, async () => {
-          await t.settle(300);
-          for (const m of MOODS) {
-            const ok = await t.run(([k, m]) => window.solarbloom.sfx.keeperVoice(k, m), [k, m]);
-            t.expect(ok, `${k} ${m} should play`);
-            await t.settle(2600);
-          }
-        });
-        t.log(`${CAPTURES}/keeper-${k}.webm (${kb.toFixed(0)} KB): hello, pleased, thinking, sleepy`);
-      }
+    'for listening: the first five Keepers\' four sounds are recorded': (t) => recordKeepers(t, KEEPERS.slice(0, 5)),
+    'for listening: the other five Keepers\' four sounds are recorded': (t) => recordKeepers(t, KEEPERS.slice(5)),
+    'for listening: the five stings are recorded': async (t) => {
       const kb = await capture(t, 'stings', async () => {
         await t.settle(300);
         for (const s of STINGS) {
