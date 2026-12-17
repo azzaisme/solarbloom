@@ -1,3 +1,6 @@
+import { OLD_CITY } from '../data/oldcity';
+import { LOOK } from '../data/look';
+import { SLAB_TOP } from '../core/Picking';
 import { islandTones as tones } from './Palette';
 import { tileRandom } from '../core/Hash';
 import { surface } from './TerrainSurface';
@@ -22,6 +25,8 @@ export interface CliffEdge {
   // A free end folds back into the tile. Interior samples agree even when
   // the adjoining tile is emitted later by a different chunk.
   joins: [boolean, boolean];
+  adjacent?: [Pick<CliffEdge, 'top' | 'bottom'> | undefined, Pick<CliffEdge, 'top' | 'bottom'> | undefined];
+  returnDepth?: [number?, number?];
   /** +1 for an exposed nose, -1 for a sheltered inlet. */
   turns?: [-1 | 0 | 1, -1 | 0 | 1];
 }
@@ -196,10 +201,33 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     top - depth,
     z + (dz > 0 ? 1 : 0) + Math.abs(dx) * u + dz * reach,
   ];
+  const skirt = LOOK.wall.footSink + SLAB_TOP;
+  // Fade into a common surface in the last half tile. At a change of
+  // elevation the exposed end still closes against its perpendicular wall.
+  const gate = (v: number) => {
+    const a = Math.max(0, Math.min(1, v / 0.55));
+    return a * a * (3 - 2 * a);
+  };
+  const overlap = (u: number, d: number) => {
+    const other = e.adjacent?.[u < 0.5 ? 0 : 1];
+    if (!other) return;
+    const t = Math.min(1, Math.abs(2 * u - 1));
+    const w = t * t * (3 - 2 * t);
+    const ceiling = Math.min(top, other.top);
+    const floor = Math.max(bottom, other.bottom);
+    const depth = ceiling - (top - d);
+    const upper = other.top === top ? 1 : gate(depth);
+    const lower = other.bottom === bottom ? 1 : gate(ceiling - floor - depth - skirt);
+    return { w, depth: Math.max(0, Math.min(ceiling - floor, depth)), span: ceiling - floor, open: upper * lower };
+  };
   const fade = (u: number) => {
     const f = Math.max(
       0,
-      Math.min(1, e.joins[0] || e.turns?.[0] ? 1 : 3 * u, e.joins[1] || e.turns?.[1] ? 1 : 3 * (1 - u)),
+      Math.min(
+        1,
+        e.joins[0] || e.adjacent?.[0]?.top === top || e.turns?.[0] ? 1 : 3 * u,
+        e.joins[1] || e.adjacent?.[1]?.top === top || e.turns?.[1] ? 1 : 3 * (1 - u),
+      ),
     );
     return f * f * (3 - 2 * f);
   };
@@ -226,7 +254,17 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     const r = (1 - Math.exp(-22 * d)) * relief(s, d);
     const rim = 0.125 + 0.056 * sin(2.31 * s) + 0.034 * sin(4.5 * s);
     const straight = fade(u) * (rim + r + extra);
-    if (!turn) return at(u, d, straight);
+    const limit = e.returnDepth?.[side < 0 ? 0 : 1];
+    const arc = limit === undefined ? 1 : gate(limit - d);
+    const shared = overlap(u, d);
+    let base = straight;
+    if (shared) {
+      const { depth, span, w, open } = shared;
+      const common = rim + (1 - Math.exp(-22 * depth)) * sandstone(s, depth, depth / span);
+      const local = rim + r + extra;
+      base = (1 - w) * local + w * open * (common + extra);
+    } else if (limit !== undefined) base = straight * (1 - w);
+    if (!turn || arc === 0) return at(u, d, base);
     const k =
       turn > 0
         ? 0.065 + 0.022 * sin(seed) + 0.078 * (1 - Math.exp(-15 * d)) + 0.028 * sin(seed + 3 * d)
@@ -237,11 +275,18 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     const end = t * t * (t - 1);
     const shift = turn * k * w + (tangent - 0.5) * end;
     const reach = straight * (1 - w) + k * w - turn * tangent * end;
-    return at(u + side * (shift + turn * extra * w * Math.SQRT1_2), d, reach + extra * w * Math.SQRT1_2);
+    const curved = at(u + side * (shift + turn * extra * w * Math.SQRT1_2), d, reach + extra * w * Math.SQRT1_2);
+    return arc === 1 ? curved : mix(at(u, d, base), curved, arc);
   };
-  const rock = (u: number, v: number) => contour(u, v * height);
+  // Align samples by elevation, including across independently built chunks.
   const cols = e.far ? 5 : 10;
-  const rows = Math.min(28, Math.max(12, Math.ceil(height * 7)));
+  const rise = height - skirt;
+  const levels = Math.max(1, Math.round(rise / OLD_CITY.levelHeight));
+  const mainRows = levels * 6,
+    rows = mainRows + 2;
+  const depthAt = (v: number) =>
+    v * rows <= mainRows ? (rise * v * rows) / mainRows : rise + (skirt * (v * rows - mainRows)) / 2;
+  const rock = (u: number, v: number) => contour(u, depthAt(v));
   const vertices = surface(
     b,
     cols,
@@ -250,33 +295,45 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     stone,
     (u, v) => {
       const s = across(u),
-        d = v * height;
-      const { w, seed } = bend(u);
-      const grain = 9 * d + 1.3 * sin(2 * s) + 0.5 * sin(5 * s + d);
-      return (
-        w * (2.6 + 0.6 * sin(seed + 3 * d) - 1.5 * v ** 4) +
-        (1 - w) *
-          (2.8 +
-            7 * (relief(s, d) - 0.17) +
-            0.54 * sin(3 * drift(s, d)) +
-            0.36 * sin(grain) -
-            0.72 * Math.max(0, cos(grain + 0.38 * sin(4 * s))) ** 5 +
-            0.13 * cos(15 * s + grain) -
-            2.1 * v ** 4 -
-            0.68 * Math.exp(-12 * d))
-      );
+        d = depthAt(v);
+      const { w: bendWeight, seed, side } = bend(u);
+      const limit = e.returnDepth?.[side < 0 ? 0 : 1];
+      const arc = limit === undefined ? 1 : gate(limit - d);
+      const w = bendWeight * arc;
+      const shared = overlap(u, d);
+      const tint = (d: number, v: number) => {
+        const grain = 9 * d + 1.3 * sin(2 * s) + 0.5 * sin(5 * s + d);
+        return (
+          w * (2.6 + 0.6 * sin(seed + 3 * d) - 1.5 * (limit === undefined ? v : d / (limit + skirt)) ** 4) +
+          (1 - w) *
+            (2.8 +
+              7 * (sandstone(s, d, v) - 0.17) +
+              0.54 * sin(3 * drift(s, d)) +
+              0.36 * sin(grain) -
+              0.72 * Math.max(0, cos(grain + 0.38 * sin(4 * s))) ** 5 +
+              0.13 * cos(15 * s + grain) -
+              2.1 * v ** 4 -
+              0.68 * Math.exp(-12 * d))
+        );
+      };
+      const color = tint(d, d / height);
+      const blend = shared ? shared.w * (1 - w) : 0;
+      return shared ? color * (1 - blend) + blend * tint(shared.depth, shared.depth / shared.span) : color;
     },
     reverse,
+    // Sample the same fraction of a row on both sides of a height change.
+    [0.0001, 0.001 / rows],
   );
 
   // Follow the actual indexed triangles, including their diagonal. Fine
   // details on the analytic surface alone can disappear into the rock.
   function skin(u: number, d: number, offset: number): V {
     d = Math.max(0, Math.min(height - 0.0001, d));
+    const row = d <= rise ? (d / rise) * mainRows : mainRows + ((d - rise) / skirt) * 2;
     const i = Math.floor(u * cols),
-      j = Math.floor((d / height) * rows);
+      j = Math.floor(row);
     const a = u * cols - i,
-      t = (d / height) * rows - j;
+      t = row - j;
     const p = 3 * (i * (rows + 1) + j),
       q = p + 3 * (rows + 1);
     const reach = (k: number) =>

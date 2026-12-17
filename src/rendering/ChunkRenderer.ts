@@ -1611,17 +1611,35 @@ export class ChunkRenderer {
             on0 && style(t.x - ax, t.z - az) === kind && wallDrop(t.x - ax, t.z - az, dx, dz, ISLAND_GEN) === lowLv,
             on1 && style(t.x + ax, t.z + az) === kind && wallDrop(t.x + ax, t.z + az, dx, dz, ISLAND_GEN) === lowLv,
           ];
+          // Parallel faces can share only part of their height at a terrace step.
+          const adjacent = (side: number) => {
+            const x = t.x + ax * side, z = t.z + az * side;
+            if (kind !== 'rock' || joins[side < 0 ? 0 : 1] || style(x, z) !== 'rock' ||
+                rampAt(x, z, ISLAND_GEN) || fallLip(x, z, dx, dz) || this.weir(x, z, dx, dz)) return;
+            const low = wallDrop(x, z, dx, dz, ISLAND_GEN);
+            if (low === undefined) return;
+            const otherTop = h + levelY(levelAt(x, z, ISLAND_GEN)) + SLAB_TOP;
+            const otherBottom = h + levelY(low) - W.footSink;
+            if (Math.min(top, otherTop) <= Math.max(bottom, otherBottom) + W.footSink + SLAB_TOP) return;
+            return { top: otherTop, bottom: otherBottom };
+          };
           // An outside corner shares its tile with the returning face.
           // At an inside corner that face belongs to the diagonal tile.
+          const returnDepth: [number?,number?]=[];
           const turn = (side: number): -1 | 0 | 1 => {
             if (kind !== 'rock' || joins[side < 0 ? 0 : 1]) return 0;
             const sx = ax * side, sz = az * side;
             const matches = (x: number, z: number, nx: number, nz: number) =>
               style(x, z, nx, nz) === 'rock' && !fallLip(x, z, nx, nz) && !this.weir(x, z, nx, nz) &&
               !rampAt(x, z, ISLAND_GEN) && levelAt(x, z, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN) &&
-              wallDrop(x, z, nx, nz, ISLAND_GEN) === lowLv;
-            if (matches(t.x, t.z, sx, sz)) return 1;
+              wallDrop(x, z, nx, nz, ISLAND_GEN) !== undefined;
+            if (matches(t.x, t.z, sx, sz)) {
+              const sideLow=wallDrop(t.x,t.z,sx,sz,ISLAND_GEN)!;
+              if(sideLow!==lowLv) returnDepth[side<0?0:1]=th-h-levelY(Math.max(sideLow,lowLv));
+              return 1;
+            }
             if (matches(t.x + dx + sx, t.z + dz + sz, -sx, -sz) &&
+                wallDrop(t.x + dx + sx, t.z + dz + sz, -sx, -sz, ISLAND_GEN) === lowLv &&
                 levelAt(t.x + sx, t.z + sz, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN)) return -1;
             return 0;
           };
@@ -1632,7 +1650,10 @@ export class ChunkRenderer {
           SOLID_SINK.current = undefined;
           try {
             if (this.stairSide(b, t, h, dx, dz, far)) continue;
-            islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, turns: [turn(-1), turn(1)], far });
+            islandCliff(b, {
+              x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry',
+              joins, turns: [turn(-1), turn(1)], returnDepth, adjacent: [adjacent(-1), adjacent(1)], far,
+            });
           } finally {
             SOLID_SINK.current = solids;
           }
