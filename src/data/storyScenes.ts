@@ -59,7 +59,7 @@ const KEEPER_PLACES: Record<string, { at: string; patch: string; patchWhere: str
   pylon: {
     at: 'On Mast Row',
     patch: 'The tram stop comes back',
-    patchWhere: 'At the tram stop on Mast Row, when the last of the grey ground there turned green.',
+    patchWhere: 'At the tram stop on Mast Row, when the last of the dead ground there turned green.',
     landmark: 'The Signal Mast wakes',
     landmarkWhere: 'On Mast Row, the day the Signal Mast at the top of the street woke up.',
   },

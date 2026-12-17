@@ -76,7 +76,7 @@ export const FIRST_PAGE_SCENE: SceneDef = {
       text:
         "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good.\n\n" +
         "Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each.\n\n" +
-        "The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.",
+        "The fountain also needs the dead ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.",
     },
     {
       kind: 'act',

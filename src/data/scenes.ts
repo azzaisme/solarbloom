@@ -62,7 +62,7 @@ export const MEET_PYLON: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'pylon',
-      text: "And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the grey ground round it till every bit of it's green, would you?",
+      text: "And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the dead ground round it till every bit of it's green, would you?",
     },
     { kind: 'act', id: 'wires', actor: 'bloombot', act: { gestures: [{ name: 'nod' }, { name: 'look', at: { spot: 'wires' } }], note: 'Bloombot: nods, then looks up at the wires, following one from pole to pole.' } },
   ],

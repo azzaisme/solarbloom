@@ -1039,7 +1039,7 @@ export const KEEPERS: KeeperDef[] = [
       woke: ['Tally, keeper of the Old Market. Everything here had a price.'],
       request1: ["The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."],
       // #981: the script's line when the Timber is handed in (scene 11), in two bubbles' worth of lines
-      request2: ["Thank you. Now, could you bring the market square back to life? Pulse the bare grey ground until it's green.", "I'd like to count bees there. I counted customers for forty years, so bees should be easy."],
+      request2: ["Thank you. Now, could you bring the market square back to life? Pulse the dead ground until it's green.", "I'd like to count bees there. I counted customers for forty years, so bees should be easy."],
       landmark: ['The Market Hall can open its doors.', 'Bring 20 Glass and 10 Timber to the hall to wake it.'],
       // #981: the trade, as the script's Market Hall scene says it (scene 13)
       settled: ["And if you're ever short of something, come and see me.", "Bring me three of anything, and I'll swap them for one of whatever you need. I still like a trade."],

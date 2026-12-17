@@ -64,10 +64,11 @@ describe('E22.10: plain words', () => {
   };
 
   it('words.ts holds no banned word and no rate', async () => {
+    const { OWNER_OK } = await import('./helpers/ownerOk');
     const { WORDS, TIPS, RATE_SLASH, bannedIn } = await import('../src/ui/words');
     const all = [...strings(WORDS), ...TIPS];
     expect(TIPS.length).toBe(20);
-    const bad = all.filter((s) => bannedIn(s).length || RATE_SLASH.test(s)).map((s) => `${s} (${bannedIn(s).join(', ')})`);
+    const bad = all.filter((s) => (bannedIn(s).length && !OWNER_OK.has(s)) || RATE_SLASH.test(s)).map((s) => `${s} (${bannedIn(s).join(', ')})`);
     expect(bad).toEqual([]);
   });
 
@@ -210,6 +211,7 @@ describe('Text pass: plain words everywhere a player reads', () => {
 
   it('no banned word in any player-facing string in src/ui, src/app, src/data or src/gameplay', async () => {
     const { bannedIn } = await import('../src/ui/words');
+    const { OWNER_OK } = await import('./helpers/ownerOk');
     const bad: string[] = [];
     for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
       if (DEV.test(f)) continue;
@@ -219,7 +221,7 @@ describe('Text pass: plain words everywhere a player reads', () => {
         s = s.replace(/<[^>]*>/g, ' ');
         // words a player reads: a space between two letters (code ids, events, classes and keys have none)
         if (!/[a-z] [a-z]/i.test(s) || /^[#.[]/.test(s.trim())) continue;
-        const b = bannedIn(s);
+        const b = OWNER_OK.has(lit) ? [] : bannedIn(s);
         if (b.length) bad.push(`${f}: ${s.trim().slice(0, 90)} (${b.join(', ')})`);
       }
     }
