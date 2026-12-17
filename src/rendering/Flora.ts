@@ -488,46 +488,124 @@ function ivyBlade(B: Buf, root: V, dir: V, size: number, base: C, tip: C, twist:
   const normal = norm(cross(dir, across));
   const at = (x: number, y: number, lift: number) =>
     add(root, mul(add(add(mul(dir, x), mul(across, y)), mul(normal, lift)), size));
-  const vein = mix(base, tip, .72);
-  const centre = B.v(at(.37, 0, .11), normal, vein, flex + .06);
+  // A heart-shaped base, curled shoulders and a long tapered tip. Vary the
+  // width and the curl together so adjacent leaves catch different highlights.
+  const width = .96 + twist * .32;
+  const vein = mix(tip, [1, 1, .62], .22);
+  const centre = B.v(at(.34, 0, .1), normal, mix(base, tip, .58), flex + .06);
   for (const s of [-1, 1]) {
+    const w = width * s;
+    const edgeNormal = norm(add(normal, mul(across, s * .64)));
     const edge = [
-      B.v(root, normal, base, flex),
-      B.v(at(.05, .32 * s, .05), normal, base, flex + .04),
-      B.v(at(.28, .24 * s, .02), normal, base, flex + .07),
-      B.v(at(.42, .49 * s, -.035), norm(add(normal, mul(across, s * .52))), mix(base, tip, .43), flex + .12),
-      B.v(at(.58, .2 * s, .015), normal, base, flex + .13),
-      B.v(at(1, 0, -.045), normal, tip, flex + .2),
+      B.v(root, normal, scaleC(base, .61), flex),
+      B.v(at(-.055, .22 * w, .08), edgeNormal, base, flex + .035),
+      B.v(at(.075, .42 * w, .025), edgeNormal, mix(base, tip, .27), flex + .06),
+      B.v(at(.23, .34 * w, -.02), normal, base, flex + .07),
+      B.v(at(.36, .49 * w, -.047 + twist * s * .09), edgeNormal, mix(base, tip, .55), flex + .1),
+      B.v(at(.53, .27 * w, -.02), normal, base, flex + .12),
+      B.v(at(1, 0, -.085), norm(add(normal, mul(dir, .45))), tip, flex + .2),
     ];
     for (let j = 1; j < edge.length; j++) {
       B.tri(centre, edge[j - 1], edge[j]);
       B.tri(centre, edge[j], edge[j - 1]);
     }
   }
-  const a = B.v(at(.34, -.024, .116), normal, tip, flex + .06);
-  const b = B.v(at(.34, .024, .116), normal, tip, flex + .06);
-  const c = B.v(at(.96, 0, -.028), normal, tip, flex + .19);
+  const a = B.v(at(.34, -.028, .105), normal, vein, flex + .06);
+  const b = B.v(at(.34, .028, .105), normal, vein, flex + .06);
+  const c = B.v(at(.93, 0, -.061), normal, tip, flex + .185);
   B.tri(a, b, c);
   B.tri(c, b, a);
 }
 
-/** Short cuttings tucked into the brass hangers. Local X follows the cable. */
-export function fairyIvyGeo(variant: number): TreeGeo {
-  const v = pmod(variant, 4);
-  return get(`fairy-ivy|${v}`, () => {
-    const B = new Buf(), R = rng(1567 + v * 73);
-    const [stem, base, fresh] = PALETTE.vine.map(hex);
-    for (const side of [-1, 1]) {
-      const points: V[] = [[0, 0, 0], [side * .04, .018, .01], [side * .083, .008, -.006],
-        [side * .12, .02 - .053 * R(), .012]];
-      tube(B, points, [.005, .004, .003, .002], 3, points.map(() => stem), points.map(() => 0), false);
-      for (let i = 1; i < points.length; i++) {
-        const dir = norm([side * (.4 + R()), i === 2 ? -.83 : .68, R() - .42]);
-        ivyBlade(B, points[i], dir, .062 + .042 * R(), mix(stem, base, R()), fresh, .6 - R());
+/** Dress the near half of a relay cable. X follows its horizontal run, Y samples
+ * the actual cable (including cliff lifts). Both halves finish atop the wire.
+ * Built with the network, never cached by world coordinates. */
+export function fairyIvyGeo(path: V[], bulbs: number, seed: number, surface?: (x: number, z: number) => number): TreeGeo {
+  const B = new Buf(), R = rng(seed * 7919 + 1259);
+  const first = path[0], last = path[path.length - 1];
+  const length = Math.hypot(last[0] - first[0], last[2] - first[2]) / 2;
+  const pitch = length / bulbs;
+  const [stem, base, fresh] = PALETTE.vine.map(hex);
+  const deep = scaleC(hex(PALETTE.leaf.forest), .45);
+  const cream = mix(hex(PALETTE.vineFlower[1]), GOLD, .16);
+  const onWire = (t: number): V => {
+    const u = t * (path.length - 1) / 2, i = Math.floor(u);
+    const y = path[i][1] + (path[i + 1][1] - path[i][1]) * (u - i);
+    return [t * length, y - first[1], 0];
+  };
+  // One turn between each pair of pendants. The runner crosses above the
+  // socket and loops below the cable in the open space between the lights.
+  const runner: V[] = [];
+  const steps = bulbs * 10;
+  for (let j = 0; j <= steps; j++) {
+    const t = j / steps;
+    const phase = Math.PI * 2 * (j / 10 - .5);
+    const p = onWire(t);
+    const radius = Math.min(.027, pitch * .15);
+    const end = Math.min(1, j / 4, (steps - j) / 4);
+    runner.push(add(p, [0, radius * (1 + end * (Math.cos(phase) - 1)), radius * Math.sin(phase)]));
+  }
+  tube(B, runner, runner.map(() => .008), 4, runner.map(() => stem), runner.map(() => 0), false);
+  const scale = Math.min(1, pitch / .31);
+  for (let i = 0; i < bulbs; i++) {
+    // Young, upright leaves cradle the cap. Older pairs turn out to either side.
+    for (let k = 2; k <= 8; k++) {
+      const p = runner[i * 10 + k];
+      const side = k < 5 ? -1 : 1;
+      const out = k % 2 ? 1 : -1;
+      const dir = norm([side * (.36 + .54 * R()), .16 + .75 * R(), out * (.52 + R() * .46)]);
+      ivyBlade(B, p, dir, scale * (.071 + R() * .065), mix(deep, base, R()), fresh, R() - .5);
+    }
+    if (i === 0 || pitch < .23) continue;
+    // A lighter secondary stem bows between two turns. Each leaf and flower
+    // shares its attachment's wind weight, even on the long hanging shoots.
+    // Shorten the hanging growth where the wire skims a raised terrace.
+    const t = i / (2 * bulbs);
+    const floor = surface?.(first[0] + t * (last[0] - first[0]), first[2] + t * (last[2] - first[2]));
+    const room = floor === undefined ? Infinity : first[1] + runner[i * 10][1] - floor;
+    if (room < .145) continue;
+    const sag = Math.min(scale * (.022 + R() ** 2 * .07), room - .14);
+    const front = R() < .5 ? -1 : 1;
+    const arc: V[] = [], flex: number[] = [];
+    for (let k = 0; k <= 6; k++) {
+      const bow = Math.sin(Math.PI * k / 6);
+      arc.push(add(runner[10 * i - 3 + k], [0, -sag * bow, front * .046 * bow]));
+      flex.push(.13 * bow);
+    }
+    tube(B, arc, arc.map(() => .0045), 3, arc.map(() => base), flex, false);
+    // Pairs of small leaves drape over the exposed shoulders of the loop.
+    for (const k of [1, 2, 4, 5]) {
+      const side = k < 3 ? 1 : -1;
+      const dir = norm([side * .68, -.35 - R(), k % 2 ? front : -front]);
+      ivyBlade(B, arc[k], dir, (.071 + R() * .034) * scale, mix(base, fresh, R() * .43),
+        mix(fresh, GOLD, .25), R() - .5, flex[k]);
+    }
+    const trailing = (i + seed) % 3 === 0;
+    const shoot = [arc[3]], weights = [flex[3]];
+    const count = Math.min(trailing ? 6 : R() < .5 ? 1 : 3, Math.floor((room - sag - .10) / .035));
+    const curl = (.018 + R() * .026) * front;
+    for (let k = 1; k <= count; k++) {
+      const t = k / count;
+      shoot.push(add(arc[3], [Math.sin(5 * t) * curl, -.035 * k * scale, front * .034 * t]));
+      weights.push(.13 + .38 * t);
+    }
+    tube(B, shoot, shoot.map((_, k) => .004 - .003 * k / count), 3, shoot.map(() => stem), weights, false);
+    for (let k = 0; k <= count; k++) {
+      const side = k % 2 ? -1 : 1;
+      const t = k / count;
+      ivyBlade(B, shoot[k], norm([side * .82, -.36 - R(), front * .34]), scale * (.111 - .068 * t),
+        mix(base, fresh, .21 + .6 * t), mix(fresh, GOLD, .28), R() - .5, weights[k]);
+    }
+    if ((i + seed) % 2 === 0) {
+      for (const k of [2, 4]) {
+        const face = norm([k === 2 ? -.26 : .26, .35, front]);
+        const bud = add(arc[k], mul(face, .085));
+        tube(B, [arc[k], bud], [.003, .001], 3, [stem, fresh], [flex[k], flex[k]], false);
+        head(B, bud, face, 5, k === 2 ? .031 : .021, .017, cream, GOLD, .008, flex[k], .25, R, true, k === 2);
       }
     }
-    return B.done();
-  });
+  }
+  return B.done();
 }
 
 /** Wall-local climbing ivy. X runs along the wall, +Z faces out. The main runner and
@@ -541,31 +619,53 @@ export function cottageIvyGeo(span: number, height: number, gable: boolean, righ
     const R = rng(3271 + v * 191);
     const pal = alive ? PALETTE.vine : PALETTE.vineDry;
     const stem = hex(pal[0]), fresh = hex(pal[2]);
-    const shade = scaleC(hex(PALETTE.leaf.forest), .58);
+    const shade = scaleC(hex(PALETTE.leaf.forest), .35);
     const bloom = hex(PALETTE.vineFlower[v % PALETTE.vineFlower.length]);
     const corner = (x: number, y: number): V => [right ? span - x : x, y, .026 + path() * .013];
+    // Use a separate seed so petals never change the shape of the climber.
+    const flowers = rng(619 + v * 29);
+    const cluster = (p: V, side: number) => {
+      const face = norm([side * .24, .37, 1]);
+      const centre = add(p, mul(face, .117));
+      tube(B, [p, centre], [.004, .0025], 3, [stem, stem], [0, .07], false);
+      const phase = flowers() * Math.PI;
+      for (let j = 0; j < 4; j++) {
+        const angle = phase + j * 2.4;
+        const spread: V = [Math.cos(angle), Math.sin(angle), 0];
+        const radius = j === 0 ? .036 : .016 + flowers() * .01;
+        const end = add(centre, add(mul(spread, j === 0 ? 0 : .054), mul(face, j === 0 ? .032 : .014)));
+        tube(B, [centre, end], [.0025, .001], 3, [stem, fresh], [.07, .1], false);
+        const petals = mix(bloom, [1, .98, .79], j === 0 ? .77 : flowers() * .45);
+        head(B, end, norm(add(face, mul(spread, .38))), 5, radius, radius * .64, petals,
+          GOLD, radius * .28, .1, .28, flowers, false, j === 0);
+      }
+    };
     const run = (points: V[], width: number) => {
+      let untilBloom = .09 + flowers() * .36;
       tube(B, points, points.map((_, i) => width * (1 - .72 * i / (points.length - 1))),
         3, points.map(() => stem), points.map(() => 0), false);
       for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i];
         const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const count = Math.ceil(length / (alive ? detail ? .033 : .078 : .14));
+        const spacing = width < .006 ? .052 : .037;
+        const count = Math.ceil(length / (alive ? detail ? spacing : .078 : .14));
         for (let j = 0; j < count; j++) {
           const p = mix(a, b, (j + .18 + .57 * R()) / count);
           const side = (i + j) % 2 ? 1 : -1;
-          const young = ((i - 1 + j / count) / (points.length - 1)) ** 3;
-          const dir = norm([side * (.22 + R() * .74), .19 - R() * .97, .3 + R() * .49]);
-          const size = alive ? (.08 + R() * .076) * (1 - .44 * young) : .047;
-          const colour = alive ? mix(shade, fresh, .045 + .27 * R() + .24 * young) : stem;
-          if (alive && detail) ivyBlade(B, p, dir, size, colour, fresh, R() - .5);
-          else card(B, p, dir, [0, .28, 1], size, size * .84, colour, fresh, 0, .18, .34, .16);
-          if (alive && detail && j === 1 && R() < .52) {
-            const face = norm([side * .3, .43, 1]);
-            const stalk = add(p, mul(face, .089));
-            tube(B, [p, stalk], [.004, .002], 3, [stem, stem], [0, .08], false);
-            head(B, stalk, face, 5, .035, .021, bloom, GOLD, .009, .08, .23, R, false, true);
-          }
+          const along = (i - 1 + (j + .5) / count) / (points.length - 1);
+          const young = along ** (width < .007 ? 1.6 : 2.5);
+          const dir = norm([side * (.36 + R() * .72), .12 - R() * .96, .19 + R() * .44]);
+          const size = alive ? (.098 + R() * .067) * (1 - .59 * young) * Math.min(1, width * 145) : .047;
+          const colour = alive ? mix(shade, fresh, .015 + .55 * R() ** 3 + .42 * young) : stem;
+          if (alive && detail) {
+            ivyBlade(B, p, dir, size, colour, mix(colour, [1, 1, .22], .09 + .44 * young), R() - .5);
+            untilBloom -= length / count;
+            const room = height + (gable ? .8 * Math.min(p[0], span - p[0]) : -.08) - p[1];
+            if (untilBloom <= 0 && room > (gable ? .18 : .14) && width >= .007 && young < .55) {
+              cluster(p, side);
+              untilBloom = .39 + flowers() * .32;
+            }
+          } else card(B, p, dir, [0, .28, 1], size, size * .84, colour, fresh, 0, .18, .34, .16);
         }
       }
     };
@@ -613,6 +713,30 @@ export function cottageIvyGeo(span: number, height: number, gable: boolean, righ
     if (gable && v % 3 !== 0)
       run([sprout, corner(span - reach, eave), corner(span - reach * 1.26, height + .044),
         corner(span - reach * 1.85, height + .12), corner(span - reach * 2.22, height + .08)], .007);
+    if (alive && gable && span > 2) {
+      // Trace the timber above the windows. The rising shoot stops below the
+      // vent, leaving a patch of exposed plaster between the two climbers.
+      const beam = corner(span * .51, height + .048);
+      run([main[11], corner(span * .37, height + .118), beam,
+        corner(span * .59, height + .094), corner(span * .69, height + .062)], .009);
+      // A few thin offshoots hang away from the wall and loop back at the tips.
+      const trail = (from: V, drop: number, drift: number) => {
+        const points = [from];
+        for (let k = 1; k <= 6; k++) {
+          const t = k / 6;
+          points.push(add(from, [drift * Math.sin(4 * t), -drop * t, .074 * Math.sin(t * 2)]));
+        }
+        run(points, .0045);
+      };
+      trail(beam, Math.min(height - .04, .37 + .16 * path()), .035);
+      trail(main[10], .16 + path() * .1, -.045);
+      if (height > .6) trail(main[4], .265, .053);
+      const branch = corner(span - .21, eave + .055);
+      run([sprout, corner(span - .109, eave * .87), branch,
+        corner(span - .37, height + .035), corner(span - .48, height + .13)], .008);
+      run([branch, corner(span - .1, eave), corner(span - .062, eave - .13)], .004);
+      trail(branch, Math.min(.28, eave), -.07);
+    }
     if (!gable && span > 2 && height > .6) {
       // A low runner crosses the plinth and takes hold between door and window.
       const mid = span * .49;
