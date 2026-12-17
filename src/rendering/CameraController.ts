@@ -338,8 +338,8 @@ export class CameraController {
   hazeEnd = 44;
 
   /** Shadow reach from the camera: the whole view around the target, not the far city. */
-  shadowDistance(): number {
-    return this.dist + Math.max(5, this.viewHeight * 0.9);
+  shadowDistance(reach: number): number {
+    return this.dist + Math.max(reach, this.viewHeight * 0.9);
   }
 
   /** World units per CSS pixel at the target. */

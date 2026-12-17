@@ -38,7 +38,7 @@ describe('#605: the goal card says why and where', () => {
     const sim = new Sim(createInitialState(7));
     const o = objectiveSentence(sim);
     expect(o.text).toBe('Wake the fountain');
-    expect(o.why).toBe('Then Bloombot can prune through the dead hedges');
+    expect(o.why).toBe('Then Bloombot can prune dead hedges and sprint');
     expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 12', 'Seeds 0 of 4', 'Park 0 of 30']);
     expect(o.progress).toBe(0);
     // the next step under it points somewhere (Show me where)

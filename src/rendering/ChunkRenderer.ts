@@ -2647,8 +2647,10 @@ export class ChunkRenderer {
     this.solids.setChunk(v.key, solids.boxes);
     this.onChunkBuilt?.(v.cx, v.cz);
     this.mill(v, h + levelY(0));
-    v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), !v.far); // far chunks: no shadow pass (invisible at that distance, halves their draw calls)
-    v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), !v.far);
+    // The outer cascade can still see the coarse terrain and trees after a chunk switches detail.
+    const casts = !v.far || this.detail === 'high';
+    v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), casts);
+    v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), casts);
     this.treeTris.set(v.key, fb.tris);
     this.groundTris.set(v.key, b.tris);
     this.setModels(v, h);

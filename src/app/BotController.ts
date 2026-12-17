@@ -17,8 +17,8 @@ import { REST, seatFeet } from '../data/rest';
  * Bloombot (#234): input, movement and the camera follow (G.2, G.3, G.11, G.12). The game owns what an action
  * does; this owns where bloombot is and when it gets there. Docs: docs/BLOOMBOT_EPIC.md.
  *
- * Moving: WASD / arrows or the left stick, relative to where the camera is looking; once the Hover upgrade is
- * bought, Shift or the right trigger hovers (bloombot's sprint: faster, a little off the ground). The game can
+ * Moving: WASD / arrows or the left stick, relative to the camera. After waking the fountain,
+ * hold the sprint input to skim faster over land. The game can
  * still set a walk target (`goTo`: a wake button, the map's travel): bloombot paths there and runs `arrive`.
  * The camera follows bloombot unless something else moved it (a drag, a fly-to, Home, the overview's travel);
  * it picks bloombot up again as soon as bloombot moves.
@@ -461,11 +461,9 @@ export class BotController {
     }
     const frozen = this.frozen();
     if (mag < 0.01 && !this.walk) this.sprintLatched = false; // a toggled sprint ends when bloombot stops
-    // Sprinting is the Hover upgrade: until it is bought the sprint inputs do nothing.
-    const canHover = (this.sim.state.upgrades.hover ?? 0) > 0 || !!this.sim.state.salvage?.abilities.includes('hover'); // E23.1.5: the fountain's tier-2 ability
     // E23.2.1: sprinting costs charge; at zero, a low-power walk (slower, never stranded)
     const flat = this.sim.charge.empty;
-    this.sprinting = !frozen && canHover && !flat && (this.bindings.isDown('sprint', this.held) || !!pad?.sprint || this.sprintLatched);
+    this.sprinting = !frozen && this.sim.upgrades.canSprint && !flat && (this.bindings.isDown('sprint', this.held) || !!pad?.sprint || this.sprintLatched);
     const p = this.pose;
     const w = this.walker;
     const wade = w.wading(p) ? BOT.wade : 1;

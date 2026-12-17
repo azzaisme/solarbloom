@@ -2995,7 +2995,7 @@ export class Game {
   private hudKeys(a: Action): string {
     const st = this.glyphs.style;
     if (st !== 'keys') return padName(st, this.bindings.pad[a]) || '—';
-    const ks = this.bindings.keys[a].map(keyLabel);
+    const ks = [...new Set(this.bindings.keys[a].map(keyLabel))];
     return ks.length ? ks.slice(0, 2).join(' or ') : '—';
   }
 
@@ -4050,7 +4050,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
+    if (sun) sun.shadowDistance = c.shadowDistance(this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
@@ -7281,6 +7281,11 @@ export class Game {
     b.on('fountain.tier', ({ tier }) => {
       const a = TIERS[tier - 1]?.ability;
       if (a) this.grown.push(WORDS.bloombot.learned[a] ?? `Bloombot can ${a} now`);
+      if (tier === 1) {
+        const key = this.hudKeys('sprint');
+        const hint = key === '—' ? 'Set a sprint button in Controls.' : `Hold ${esc(key)} while moving.`;
+        this.grown.push(`Sprint unlocked<small>${hint} Sprinting uses Charge.</small>`);
+      }
     });
     // #622: the park grew Bloombot
     b.on('bloombot.parkGrew', ({ id }) => {
