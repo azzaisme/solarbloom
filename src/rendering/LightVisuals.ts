@@ -116,8 +116,8 @@ export class LightVisuals {
     let m = this.mats.get(key);
     if (m) return m;
     m = new pc.StandardMaterial();
-    const hex = tone === 'firefly' ? L.firefly : tone === 'moth' ? L.moth : L.lamps[tone as keyof typeof L.lamps];
-    m.useLighting = tone === 'moth';
+    const hex = tone === 'festoon' ? L.lamps.warm : tone === 'firefly' ? L.firefly : tone === 'moth' ? L.moth : L.lamps[tone as keyof typeof L.lamps];
+    m.useLighting = tone === 'moth' || tone === 'festoon';
     m.diffuse = tone === 'moth' ? color(hex) : new pc.Color(0, 0, 0);
     m.useFog = tone === 'moth';
     if (tone !== 'moth') {
@@ -125,6 +125,10 @@ export class LightVisuals {
       // bulbs are glows (into the bloom range); insects stay soft
       const [lo, hi] = LIGHTING.bulb.glow;
       m.emissiveIntensity = tone === 'firefly' ? 0.35 + step / STEPS : glow(lo + (hi - lo) * (step / STEPS));
+    }
+    if (tone === 'festoon') {
+      m.setDefine('FESTOON_GLASS', true);
+      m.emissiveIntensity = 2.4 * step / STEPS;
     }
     m.update();
     this.mats.set(key, m);
@@ -165,6 +169,19 @@ export class LightVisuals {
     return this.part(parent, shade, top, 1);
   }
 
+  /** Ribbed brass ferrule and a round opal globe. Its origin is the light centre. */
+  private festoon(parent: pc.Entity, pos: V3) {
+    const socket = latheAuto('festoon-cap', [
+      [0, 0], [.045, 0], [.05, .005], [.05, .012], [.04, .016],
+      [.036, .03], [.039, .032], [.039, .037], [.032, .04],
+      [.032, .046], [.019, .054], [.009, .055], [.009, .078], [0, .078],
+    ], 20);
+    const cap = part(parent, socket, mat(PALETTE.brass, { metal: .52, gloss: .46 }),
+      { pos: [pos[0], pos[1] - .078, pos[2]] });
+    if (this.group >= 0) cap.render!.batchGroupId = this.group;
+    return this.part(parent, ball(18, 28), [pos[0], pos[1] - .148, pos[2]], .161);
+  }
+
   /** Builds the glowing parts of one light (hidden until it is on). */
   private build(l: LitLight, leaves: FoliageBuilder): View {
     const g = group(this.root, `light-${l.key}`);
@@ -180,18 +197,23 @@ export class LightVisuals {
       at = A;
       for (const o of this.sim.relays.linked(l.pole)) {
         const q = this.machineAt(o);
-        const { path } = cablePath(this.sim, l.pole, o, p, q);
+        const { path, surface } = cablePath(this.sim, l.pole, o, p, q);
         const len = Math.hypot(q[0] - p[0], q[2] - p[2]);
         const n = Math.max(1, Math.round(len / (def.spacing ?? 1) / 2));
         const size = def.id === 'fairylights' ? .06 : def.id === 'paperlanterns' ? .22 : def.id === 'glasslanterns' ? .16 : .11;
+        const fairy = def.id === 'fairylights';
+        const festoon = def.id === 'festoon';
+        if (fairy || festoon) {
+          const start = path[0], end = path[path.length - 1];
+          const yaw = Math.atan2(end[2] - start[2], end[0] - start[0]);
+          const seed = l.x * 31 + l.z * 17 + o.x * 7 + o.z;
+          // Three turns per wider festoon interval keep the globe under an upward loop.
+          const turns = festoon ? n * 3 : n;
+          leaves.add(fairyIvyGeo(path, turns, seed, surface), start[0], start[1], start[2], yaw, 1, false);
+        }
         for (let i = 1; i <= n; i++) {
-          const fairy = def.id === 'fairylights';
-          const pos = bulbPosition(path, i - 1, n, fairy ? 0 : size);
-          if (fairy && i % 3 !== 0) {
-            const yaw = Math.atan2(q[2] - p[2], q[0] - p[0]);
-            leaves.add(fairyIvyGeo(l.x + l.z + i), ...pos, yaw, Math.min(1, len / n), false);
-          }
-          parts.push(fairy ? this.pendant(g, pos, i % 3 === 1) : this.part(g, this.bulbMesh, pos, size));
+          const pos = bulbPosition(path, i - 1, n, fairy || festoon ? 0 : size);
+          parts.push(festoon ? this.festoon(g, pos) : fairy ? this.pendant(g, pos, i % 3 === 1) : this.part(g, this.bulbMesh, pos, size));
           // one real light for every `lineEvery` tiles of bulbs, standing in for the bulbs around it
           const every = Math.max(1, Math.round(C.lineEvery / (def.spacing ?? 1)));
           if ((i - 1) % every === Math.floor((Math.min(n, every) - 1) / 2)) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
@@ -248,9 +270,11 @@ export class LightVisuals {
       v.step = step;
       const on = step > 0;
       const fairy = l.def.id === 'fairylights';
-      const bulb = on ? this.mat(fairy ? 'warm' : l.def.tone, step) : mat(PALETTE.house.glass, { gloss: .62 });
+      const festoon = l.def.id === 'festoon';
+      const tone = festoon ? 'festoon' : fairy ? 'warm' : l.def.tone;
+      const bulb = on ? this.mat(tone, step) : mat(PALETTE.house.glass, { gloss: .62 });
       for (const e of v.parts) {
-        e.enabled = on || fairy;
+        e.enabled = on || fairy || festoon;
         e.render!.meshInstances[0].material = bulb;
       }
       this.dirty = true;
@@ -264,7 +288,7 @@ export class LightVisuals {
         for (const e of v.parts) {
           const centre = e.getPosition().clone();
           if (fairy) centre.y -= .055;
-          this.halos.add(centre, fairy ? .29 : def.line ? .36 : .46, tint, v.step / STEPS);
+          this.halos.add(centre, fairy ? .29 : def.id === 'festoon' ? .55 : def.line ? .36 : .46, tint, v.step / STEPS);
         }
       }
       this.halos.commit();

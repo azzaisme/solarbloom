@@ -31,6 +31,11 @@ void addLookRim() {
 	dEmission += dAlbedo * (1.0 - vVertexColor.a) * look_vcGlow;
 #endif
 #if defined(LIT_NEEDS_NORMAL) && defined(FORWARD_PASS)
+	#ifdef FESTOON_GLASS
+	// Opal glass scatters a cream centre into a honey-coloured rim.
+	float facing = max(0.0, dot(dNormalW, dViewDirW));
+	dEmission *= mix(vec3(.54, .38, .26), vec3(1.42, 1.58, 2.12), facing * facing);
+	#endif
 	vec3 v = normalize(look_camPos - vPositionW);
 	// Phase 6: a golden edge light, like the reference. Only surfaces that really turn edge-on to the camera catch
 	// it (flat ground seen from above stays clear), it is strongest on the side facing the sun, and it carries its
