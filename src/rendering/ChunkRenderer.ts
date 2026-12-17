@@ -812,7 +812,11 @@ export class ChunkRenderer {
     if (lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1)
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
-        if (n) n.fogDirty = true;
+        if (n) {
+          n.fogDirty = true;
+          // A prop across the chunk boundary borrows this tile's visible ground.
+          if (n !== v && this.sim.grid.peek(GROUND, t.x + dx, t.z + dz)?.prop) n.dirty = true;
+        }
       }
     // #916: laid ground and city paving join across chunk edges (fills, rims, lips, the blend into a neighbour's
     // look): a square on an edge rebuilds the chunks round it
@@ -2339,10 +2343,19 @@ export class ChunkRenderer {
       // P7-E28: planting zones, memoised for this build (a pure function of the cell, so a rebuild matches)
       landmark: s.areas.info(area).noLandmark ? undefined : s.areas.info(area).landmark,
       turfMemo: new Map(),
+      propFloor: (t) => this.propFloor(t),
       zone: (x, z) => {
         const k = `${x},${z}`;
         let zn = zones.get(k);
-        if (!zn) zones.set(k, (zn = zoneAt(x, z, self.ctx)));
+        if (!zn) {
+          // A blocked tile normally has no planting zone. Sample its underlying sand for turf blending.
+          const tile = grid.peek(GROUND, x, z);
+          const floor = tile?.blocked && self.propFloor(tile);
+          const ctx = floor && floor.feature === 'sand'
+            ? { ...self.ctx, peek: (u: number, v: number) => u === x && v === z ? floor : grid.peek(GROUND, u, v) }
+            : self.ctx;
+          zones.set(k, (zn = zoneAt(x, z, ctx)));
+        }
         return zn;
       },
     };
@@ -2362,6 +2375,7 @@ export class ChunkRenderer {
     this.grassTops = emptyGrassTopGeo();
     this.gtexNow = gtex;
     this.surfMemo = new WeakMap();
+    this.floorMemo = new WeakMap();
     // #916: laid and restored ground, one continuous surface per style (GroundSurface)
     const surf = new SurfaceBuild(this.surfaceCells());
     const dress = this.surfaceDress(b, fb);
@@ -2382,9 +2396,10 @@ export class ChunkRenderer {
       // Hidden ground is grey; fogged ground is greyed unless restored.
       // Look 6.18: while an area-clear wave rolls, ground it hasn't reached yet keeps its fogged look.
       const ahead = fog === 'cleared' && tr?.waveAhead(area, t.x, t.z);
-      b.grey = fog === 'hidden' ? 0.75 : (fog === 'cleared' && !ahead) || t.ground === 'restored' ? 0 : 0.35;
+      const visibleTile = this.propFloor(t) ?? t;
+      b.grey = fog === 'hidden' ? 0.75 : (fog === 'cleared' && !ahead) || visibleTile.ground === 'restored' ? 0 : 0.35;
       // #626: the sea counts as cleared, but the sandbar out in it is dead ground like the beach it lies off
-      if (fog === 'cleared' && t.ground !== 'restored' && moveLandAt(t.x, t.z)?.ground === 'sand') b.grey = 0.35;
+      if (fog === 'cleared' && visibleTile.ground !== 'restored' && moveLandAt(t.x, t.z)?.ground === 'sand') b.grey = 0.35;
       fb.grey = b.grey;
       // E21.24: an Old City tile stands at its terrace's height; cliff faces drop to lower neighbours
       const th = t.level !== undefined ? h + levelY(t.level) : h;
@@ -2504,7 +2519,7 @@ export class ChunkRenderer {
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
       // E28.W02: natural ground slopes down into the water, its waterline wandering, dressed with stones and plants
-      this.shore(b, fb, t, th, !!v.far);
+      this.shore(b, fb, visibleTile, th, !!v.far);
       const pond = this.gardenPond(t);
       if (pond) this.gardenBank(b, fb, t, th, pond, !!v.far, gtex);
       if (!v.far && this.isWater(t)) {
@@ -2652,13 +2667,67 @@ export class ChunkRenderer {
     return s[Math.floor(hash01(t.x, t.z, 41) * s.length) % s.length];
   }
 
+  private floorMemo = new WeakMap<TileData, TileData | null>();
+
+  /** Props cannot be pulsed. Borrow the local surface for drawing only, keeping the real tile blocked. */
+  private propFloor(t: TileData): TileData | undefined {
+    if (!t.blocked || !t.prop || t.feature === 'building' || t.feature === 'water' ||
+        t.prop === 'causeway-broken' || t.ramp || this.overWater(t)) return;
+    const cached = this.floorMemo.get(t);
+    if (cached !== undefined) return cached ?? undefined;
+    const votes = new Map<TileData['feature'], number>();
+    let best = 0, bloom = 1;
+    let feature = t.feature ?? 'lawn';
+    for (const [dx, dz] of EDGE_DIRS) {
+      const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+      if (!n || n.blocked || n.level !== t.level || n.ramp || n.ground !== 'restored' ||
+          n.feature === 'water' || n.feature === 'building' || n.feature === 'obstacle' || this.overWater(n)) continue;
+      const f = n.feature ?? 'lawn';
+      const count = (votes.get(f) ?? 0) + 1;
+      votes.set(f, count);
+      if (count > best) {
+        best = count;
+        feature = f;
+        bloom = n.bloom;
+      }
+    }
+    // A returning pile keeps the actual restored ground even when its neighbours have withered.
+    if (t.ground === 'restored' && t.feature !== 'obstacle') feature = t.feature ?? 'lawn';
+    const floor: TileData | undefined = best || t.ground === 'restored'
+      ? { ...t, blocked: false, prop: undefined, ground: 'restored', bloom: t.bloom || bloom,
+          feature: feature === 'obstacle' ? 'lawn' : feature }
+      : undefined;
+    this.floorMemo.set(t, floor ?? null);
+    return floor;
+  }
+
+  private drawPropFloor(b: Sink, floor: TileData, h: number): number {
+    const x = floor.x + .5, z = floor.z + .5;
+    const style = this.styleFor(floor);
+    if (style && !this.ctx.lod) {
+      this.slab(b, styleColour(style), [x, h, z], [1, .16, 1]);
+    } else if (style) {
+      this.surfaceBase(b, floor, h, x, z);
+      return SURFACE_LIFT[style.type];
+    } else if (floor.feature === 'road') {
+      this.slab(b, PALETTE.paving.roadAlive, [x, h, z], [1, .16, 1]);
+    } else {
+      const sand = floor.feature === 'sand' && zoneOf(this.ctx, floor.x, floor.z) === 'beach';
+      const tone = sand ? PALETTE.beachSand[floor.variant % 3] : grassTone(floor.bloom, floor.x, floor.z);
+      this.slab(b, tone, [x, h, z], [1, .16, 1]);
+      turfTop(this.ctx, floor, h + SLAB_TOP);
+    }
+    return 0;
+  }
+
   /**
    * The painted texture a dead Old City tile wears. An obstacle or a salvage pile takes its neighbours' ground, so
    * it stands on the beach or the earth, not on a square of its own.
    */
   private paintedGround(t: TileData): GroundTexName | undefined {
     if (!t.blocked) return derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
-    if (t.feature !== 'obstacle') return undefined;
+    if (this.propFloor(t)) return undefined;
+    if (t.feature !== 'obstacle') return t.prop ? groundTexFor(t.feature) : undefined;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
       const g = n && !n.blocked && n.level === t.level ? groundTexFor(n.feature) : undefined;
@@ -2689,6 +2758,11 @@ export class ChunkRenderer {
   private farTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     this.cutNow = undefined; // far off, ground stays square
+    const floor = this.propFloor(t);
+    if (floor) {
+      this.drawPropFloor(b, floor, h);
+      return;
+    }
     const f = t.feature ?? 'lawn';
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
@@ -3257,18 +3331,6 @@ export class ChunkRenderer {
     this.cutNow = cut && { x: t.x, z: t.z, r: cut };
     const x = t.x + 0.5;
     const z = t.z + 0.5;
-    // E23.7.4: a salvage pile blown back onto ground bloombot restored sits on that ground (never on a dead slab)
-    if (t.blocked && t.ground === 'restored' && t.prop?.startsWith('pile:')) {
-      t.blocked = false;
-      try {
-        this.tile(b, t, h);
-      } finally {
-        t.blocked = true;
-      }
-      this.sink = b;
-      this.oldCityProp(b, t, x, h + 0.08, z);
-      return;
-    }
     const f = t.feature ?? 'lawn';
     const r = new VRng(t.variant * 7919 + 13);
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
@@ -3329,20 +3391,16 @@ export class ChunkRenderer {
       return;
     }
     if (t.blocked) {
-      // Look 2.5: once its area is alive, an obstacle stands on a clean stone plinth instead of dead ground.
-      if (t.prop?.startsWith('pile:') && this.level >= 4) {
-        // Loose salvage sits flush on worn paving, never on a display pedestal.
-        this.slab(b, PALETTE.stone.warm, [x, h, z], [1, 0.16, 1]);
-      } else if (t.feature !== 'building' && this.level >= 4) {
-        this.slabInto(b, PALETTE.paving.grout, [x, h - 0.004, z], [1, 0.152, 1]);
-        this.slab(b, PALETTE.stone.light, [x, h + 0.02, z], [0.9, 0.2, 0.9]);
-      } else this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, 0.16, 1]);
+      const floor = this.propFloor(t);
+      const lift = floor ? this.drawPropFloor(b, floor, h) : 0;
+      if (!floor) this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, .16, 1]);
+      const base = h + SLAB_TOP + lift;
       if (t.feature === 'building') return;
-      if (t.prop && this.oldCityProp(b, t, x, h + 0.08, z)) return; // E21: piles, barricades, the shed, Keepers
-      if (t.id === this.localMark) this.landmark(b, x, h + 0.08, z, t.variant);
-      else if ((t.prop ?? 'stump') === 'stump' && dhash(t.x, t.z, 211) < 0.45) planterBed(this.ctx, t, this.level >= 3, x, z, h + 0.08, 0.82, 0.82); // Look 3.9
-      else this.prop(b, t.prop ?? 'stump', x, h + 0.08, z, r);
-      obstacleClutter(this.ctx, t, x, z, h + 0.08); // Look 3.11
+      if (t.prop && this.oldCityProp(b, t, x, base, z)) return; // E21: piles, barricades, the shed, Keepers
+      if (t.id === this.localMark) this.landmark(b, x, base, z, t.variant);
+      else if ((t.prop ?? 'stump') === 'stump' && dhash(t.x, t.z, 211) < 0.45) planterBed(this.ctx, t, this.level >= 3, x, z, base, 0.82, 0.82); // Look 3.9
+      else this.prop(b, t.prop ?? 'stump', x, base, z, r);
+      obstacleClutter(this.ctx, t, x, z, base); // Look 3.11
       return;
     }
     // #916: laid ground and restored city paving: the ground under it here (it shows where a corner is rounded off);
@@ -3540,7 +3598,7 @@ export class ChunkRenderer {
       patches: this.patchMemo,
       style: (x, z) => {
         const n = at(x, z);
-        return n && this.surfaceFading(n) ? undefined : this.styleFor(n);
+        return n && this.surfaceFading(n) ? undefined : this.styleFor(n && (this.propFloor(n) ?? n));
       },
       open: (x, z) => {
         const n = at(x, z);
@@ -4044,7 +4102,13 @@ export class ChunkRenderer {
   private topColour(t: TileData): string {
     const f = t.feature ?? 'lawn';
     const dead = DEAD[f] ?? DEAD.lawn;
-    if (t.blocked) return f !== 'building' && this.level >= 4 ? PALETTE.paving.grout : dead[t.variant % dead.length];
+    if (t.blocked) {
+      const floor = this.propFloor(t);
+      if (floor) return this.topColour(floor);
+      const texture = t.prop && t.ground === 'polluted' && this.paintedGround(t);
+      const colours = texture ? PAINTED_DEAD[texture] ?? dead : dead;
+      return colours[t.variant % colours.length];
+    }
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     if (t.occupantId) return t.ground === 'restored' ? grassTone(stage, t.x, t.z) : PALETTE.soil;
     if (t.ground === 'restored') return f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z);
@@ -4329,6 +4393,11 @@ export class ChunkRenderer {
    * beach (dead painted sand) reaches further out, more gently.
    */
   private shoreKind(t: TileData): 'bank' | 'beach' | undefined {
+    if (t.blocked && t.prop) {
+      const floor = this.propFloor(t);
+      if (floor) return this.shoreKind(floor);
+      if (t.feature === 'obstacle' && !this.overWater(t) && !t.ramp && this.paintedGround(t) === 'sand') return 'beach';
+    }
     // A flush retaining edge prevents the planted bank growing through the mill intake.
     if (t.x === MILL.repairX && t.z === RIVER.mill - 1 && this.sim.areas.map.gen === ISLAND_GEN) return undefined;
     if (t.feature === 'water' || t.ramp || this.overWater(t) || this.raisedPaving(t)) return undefined;

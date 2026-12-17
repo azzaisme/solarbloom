@@ -69,6 +69,7 @@ export interface DressCtx {
   landmark?: readonly [number, number];
   /** P7-E28: a cell's planting zone (the renderer memoises it per build). Defaults to `zoneAt(x, z, ctx)`. */
   zone?(x: number, z: number): PlantingZone;
+  propFloor?: (t: TileData) => TileData | undefined;
   /** #919: turf corner colours worked out this build, per tile object (a build's tiles don't change while it runs) */
   turfMemo?: Map<TileData, number[]>;
 }
@@ -222,7 +223,8 @@ function cornerColours(c: DressCtx, t: TileData): number[] {
     // P7-E28: restored beach tiles meeting here bring sand, so beach and lawn blend over a corner, not at a hard line
     let sr = 0, sg = 0, sb = 0, ns = 0;
     for (const [ox, oz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
-      const n2 = ox === 0 && oz === 0 && cx === 0 && cz === 0 ? t : c.peek(t.x + cx + ox, t.z + cz + oz);
+      const cell = ox === 0 && oz === 0 && cx === 0 && cz === 0 ? t : c.peek(t.x + cx + ox, t.z + cz + oz);
+      const n2 = cell?.blocked ? c.propFloor?.(cell) : cell;
       if (!n2 || !isTurf(n2) || c.areaAt(n2.x, n2.z) !== c.area) continue;
       if ((n2.feature ?? 'lawn') === 'sand' && zoneOf(c, n2.x, n2.z) === 'beach') {
         const k = lin(pick(PALETTE.beachSand, n2.variant));
