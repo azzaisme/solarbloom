@@ -915,7 +915,7 @@ export function buildingDressing(c: DressCtx, p: BuildingPlot, h: number, H: num
       if (k < (alive ? 0.55 : 0.25)) c.fb.add(vineGeo(stage, hang * (0.6 + k * 0.6), p.z + i + p.style * 3, 1), east + 0.01, top + 0.06, p.z + 0.125 + i + 1, -Math.PI / 2, 1);
     }
   }
-  if (c.lod === 0) return;
+  if (p.storeys <= 2 || c.lod === 0) return;
   // wall clutter on the south face, one storey up
   const storey = H / Math.max(1, p.storeys);
   const kinds: ClutterKind[] = alive ? ['ac', 'niche', 'mural', 'pipes'] : ['ac', 'pipes', 'ac', 'vent'];

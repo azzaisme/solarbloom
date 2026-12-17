@@ -1,4 +1,7 @@
-import { islandTones as tones } from './Palette';
+import { cottageWalls } from './CottageWalls';
+import { lin } from './LinearColor';
+export { lin } from './LinearColor';
+import { mixHex, islandTones as tones } from './Palette';
 import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
@@ -196,19 +199,6 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array> {
   view(): T {
     return this.a.subarray(0, this.n) as T;
   }
-}
-
-const linCache = new Map<string, [number, number, number]>();
-/** sRGB hex → linear 0–1 (matches the vertex-colour material). */
-export function lin(hex: string): [number, number, number] {
-  let c = linCache.get(hex);
-  if (!c) {
-    const col = new pc.Color();
-    col.fromString(hex);
-    c = [Math.pow(col.r, 2.2), Math.pow(col.g, 2.2), Math.pow(col.b, 2.2)];
-    linCache.set(hex, c);
-  }
-  return c;
 }
 
 /** linear 0–1 → sRGB hex (the inverse of `lin`) */
@@ -4968,9 +4958,13 @@ export class ChunkRenderer {
     if (p.storeys >= 6) return this.skyscraper(b, p, base, wall, glass, alive, far);
     const H = p.storeys * S;
     const top = base + H;
-    b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
     const house = p.storeys <= 2;
-    if (house) this.gable(b, p, top, wall, alive);
+    if (house && !far) {
+      SOLID_SINK.current?.prim([cx, base + H / 2, cz], [bw, H, bd]);
+      this.fb.grey = b.grey;
+      this.unsolid(() => cottageWalls(b, this.fb, p, base, S, wall, alive));
+    } else b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
+    if (house) this.gable(b, p, top, wall, alive, far);
     if (far) {
       if (!house) b.add('box', alive ? PALETTE.building.roofGarden : PALETTE.building.roofDead, [cx, top + 0.03, cz], [bw * 0.9, 0.06, bd * 0.9]);
       return;
@@ -4978,25 +4972,6 @@ export class ChunkRenderer {
     const south = p.z + p.d - 0.12 + 0.005;
     const east = p.x + p.w - 0.12 + 0.005;
     if (house) {
-      // A door and a window or two per storey on the two faces the camera sees.
-      const door = alive ? PALETTE.woodPlank : PALETTE.woodDead;
-      b.add('box', door, [cx - bw * 0.22, base + 0.15, south], [0.2, 0.3, 0.03]);
-      b.add('box', alive ? PALETTE.building.parapetAlive : PALETTE.building.parapetDead, [cx - bw * 0.22, base + 0.015, south + 0.07], [0.34, 0.03, 0.14]); // doorstep
-      const eastN = Math.max(1, Math.floor(bd));
-      for (let i = 0; i < p.storeys; i++) {
-        const y = base + S * (i + 0.58);
-        b.add('box', glass, [cx + bw * 0.2, y, south], [0.24, S * 0.42, 0.02]);
-        if (i > 0) b.add('box', glass, [cx - bw * 0.22, y, south], [0.24, S * 0.42, 0.02]);
-        for (let k = 0; k < eastN; k++) b.add('box', glass, [east, y, p.z + 0.125 + (k + 0.5) * (bd / eastN)], [0.02, S * 0.42, 0.24]);
-      }
-      if (alive) {
-        // a window box in flower, and a shrub by the door
-        const wy = base + S * 0.34;
-        b.add('box', PALETTE.terracotta, [cx + bw * 0.2, wy, south + 0.04], [0.3, 0.05, 0.08]);
-        this.fb.grey = b.grey;
-        this.fb.add(flowerGeo(p.style % 2 ? 'cosmos' : 'daisy', p.style, true, p.x + p.z, 1), cx + bw * 0.2, wy + 0.02, south + 0.04, p.style, 0.55);
-        this.fb.add(leafyShrubGeo(p.style, 1, p.style % 2 === 0), cx - bw * 0.22 - 0.3, base, south + 0.14, p.style * 1.3, 0.5);
-      }
       buildingDressing(this.ctx, p, h, H, alive);
       return;
     }
@@ -5024,7 +4999,7 @@ export class ChunkRenderer {
   }
 
   /** A house's pitched roof: two tiled slopes off a ridge along the longer side, gable ends in the wall colour, a chimney. */
-  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean) {
+  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean, far: boolean) {
     const cx = p.x + p.w / 2;
     const cz = p.z + p.d / 2;
     const bw = p.w - 0.25;
@@ -5049,7 +5024,60 @@ export class ChunkRenderer {
       b.tri(tiles, a, P(len, y1, 0), P(-len, y1, 0), n);
       b.tri(wall, P(side * len, y0, -half), P(side * len, y0, half), P(side * len, y1, 0), N(side, 0, 0));
     }
-    b.add('box', alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank, P(len * 0.45, y0 + rise * 0.75, half * 0.4), [0.16, rise * 0.9, 0.16]);
+    const brick = alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank;
+    const stack = (y: number) => P(len * .45, y, half * .4);
+    const cap = y0 + rise * 1.2;
+    b.add('box', brick, stack(y0 + rise * .75), [.24, rise * .9, .24]);
+    const beam = alive ? PALETTE.wood.deep : PALETTE.woodDead;
+    b.add('box', beam, P(0, y1 + .03, 0), N(2 * len + .22, .12, .18));
+    b.add('box', PALETTE.stone.warm, stack(cap), [.34, .075, .34]);
+    if (far) return;
+    this.unsolid(() => {
+      const width = len + .09;
+      const rows = Math.ceil(nl / .27);
+      const pitch = (half + eave) / rows;
+      const spacing = width * 2 / Math.ceil(width * 2 / .32);
+      const shades = !alive ? [tiles, tones.slate14, tones.slate16] : p.style % 3 === 1
+        ? [tiles, mixHex(tiles, tones.slate12, .43), mixHex(tiles, tones.slate8, .51), mixHex(tiles, tones.slate24, .44)] : [tiles, tones.clay24, tones.clay27, tones.clay32];
+      for (const side of [-1, 1]) {
+        const normal = N(0, half / nl, side * rise / nl);
+        b.add('box', beam, P(0, ye - .035, side * (half + eave)), N(width * 2, .092, .08));
+        // Overlap staggered shingles. The downturned lip catches a line of shade under each course.
+        for (let row = 0; row < rows; row++) {
+          const z = row * pitch;
+          for (let col = 0; col < Math.ceil(width * 2 / spacing) + 1; col++) {
+            const start = -width + (col - .5 * (row % 2)) * spacing;
+            const l = Math.max(-width, start) + .004, r = Math.min(width, start + spacing) - .004;
+            if (r <= l) continue;
+            const tone = shades[Math.floor(dhash(p.x + col, p.z + row, 42 + side) * shades.length)];
+            const top = y1 - z * .8 + .012, bottom = top - pitch * .8 + .035;
+            const a = P(l, top, side * z), c = P(r, top, side * z);
+            const d = P(l, bottom, side * (z + pitch)), e = P(r, bottom, side * (z + pitch));
+            b.tri(tone, a, c, d, normal);
+            b.tri(tone, d, c, e, normal);
+            const lip = N(0, 0, side);
+            const f = P(l, bottom - .05, side * (z + pitch)), g = P(r, bottom - .05, side * (z + pitch));
+            b.tri(beam, d, e, f, lip);
+            b.tri(beam, f, g, e, lip);
+          }
+        }
+        // Timber fascia and louvred loft vents on the gable ends.
+        for (const slope of [-1, 1]) {
+          const edge = (z: number, h: number) => P(side * width, y1 - z * .8 + h, slope * z);
+          const n = N(side, 0, 0);
+          const a = edge(0, .04), c = edge(half + eave, .04), d = edge(half + eave, -.08);
+          b.tri(beam, a, c, d, n);
+          b.tri(beam, a, d, edge(0, -.08), n);
+        }
+        b.add('box', beam, P(side * len, y0 + rise * .36, 0), N(.045, .32, .39));
+        for (let j = -2; j <= 2; j++)
+          b.add('box', PALETTE.wood.mid, P(side * (len + .035), y0 + rise * .36 + j * .056, 0), N(.04, .026, .34));
+      }
+      for (let y = cap - .1; y > y0 + rise * .55; y -= .1)
+        b.add('box', PALETTE.stone.shadow, stack(y), [.245, .013, .245]);
+      b.add('cylinder', brick, stack(cap + .12), [.19, .18, .19]);
+      b.add('cylinder', beam, stack(cap + .22), [.23, .05, .23]);
+    });
   }
 
   /**
