@@ -32,6 +32,8 @@ import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
 export const SCENE_ALONE_PITCH = 14;
+/** #981: how near its landmark a Keeper's pond is to be the one a line means ("the little pond over there"), in tiles */
+export const POND_NEAR = 14;
 import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
@@ -410,6 +412,15 @@ export class StoryScenes {
       if (a.spot === 'patch' && keeper) {
         const p = this.host.sim.keepers.region(keeper).patch;
         return { x: p.x + p.w / 2, z: p.z + p.d / 2 };
+      }
+      // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
+      // shears went): its middle; none that near, no spot (the look stays on the speaker)
+      if (a.spot === 'pond' && keeper) {
+        const r = this.host.sim.keepers.region(keeper);
+        const l = r.landmark;
+        const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
+        const near = (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - l.x, p.z - l.z) - Math.hypot(q.x - l.x, q.z - l.z))[0];
+        return near && Math.hypot(near.x - l.x, near.z - l.z) <= POND_NEAR ? near : undefined;
       }
       return undefined;
     }

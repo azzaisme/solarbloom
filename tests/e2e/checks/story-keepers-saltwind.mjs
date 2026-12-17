@@ -16,7 +16,7 @@ export default keeperRegion({
   replyStep: 'sea',
   replyId: 'point',
   answer: "The sea's still there. ...Waiting to come back in.",
-  later: "You pointed at the sea the day you woke me. Look at it now. The water's coming back in.",
+  later: "You pointed at the sea the day you woke me. Look. The gates are open to it now.",
   laterIn: 'landmark',
   likes: 'timber',
   keepsake: 'ks-beach',

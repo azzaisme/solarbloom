@@ -89,6 +89,20 @@ describe('#981 the shower\'s stream down the spillway', () => {
     }
     // within WaterLife's sheet budget in one view
     expect(s.filter((x) => x.kind === 'sheet').length).toBeLessThanOrEqual(12);
+    // (conductor, 17 Dec) white water along it, so it reads against the grass: on the course, about every
+    // STREAM.foamEvery tiles, and within the foam budget with room left for the pond's own
+    const foam = s.filter((x) => x.kind === 'foam');
+    const length = course.slice(1).reduce((n, [x, z], i) => n + Math.hypot(x - course[i][0], z - course[i][1]), 0);
+    expect(foam.length).toBeGreaterThanOrEqual(Math.floor(length / STREAM.foamEvery));
+    expect(foam.length).toBeLessThanOrEqual(16);
+    for (const f of foam) {
+      const near = course.slice(1).some(([x, z], i) => {
+        const [ax, az] = course[i];
+        const t = Math.max(0, Math.min(1, ((f.x - 0.5 - ax) * (x - ax) + (f.z - 0.5 - az) * (z - az)) / ((x - ax) ** 2 + (z - az) ** 2)));
+        return Math.hypot(f.x - 0.5 - (ax + (x - ax) * t), f.z - 0.5 - (az + (z - az) * t)) < 0.01;
+      });
+      expect(near, `foam at ${f.x.toFixed(2)}, ${f.z.toFixed(2)} on the course`).toBe(true);
+    }
   });
 
   it('runs down the middle of the green spillway (the patch it greens)', () => {

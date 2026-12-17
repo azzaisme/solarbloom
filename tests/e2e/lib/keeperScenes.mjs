@@ -186,6 +186,27 @@ async function showerPassed(t) {
   t.expect(!after.done?.now && after.done?.done?.length === 1, `the shower is kept as fallen, once (${JSON.stringify(after.done)})`);
 }
 
+/**
+ * #981: at a line that names a place ("the little pond over there"), the scene's spot for it (`game.story.spot`) is on
+ * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
+ * logged as waiting on it, not failed; once the spot exists it must be in the shot.
+ */
+async function thingThere(t, label, { spot, pending }, text) {
+  const r = await t.run((spot) => {
+    const g = window.solarbloom;
+    const c = g.story.spot(spot);
+    if (!c) return { spot: null };
+    const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const p = g.camera.onScreen(new Vec3(c.x, g.camera.ground(c.x, c.z) ?? 0, c.z), 0);
+    return { spot: c, x: p ? Math.round(p.x) : null, y: p ? Math.round(p.y) : null, seen: !!p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top };
+  }, spot);
+  if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
+  t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
+  await t.shot(`${label}-${spot}`);
+  t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+}
+
 /** How far the Keeper stands from Bloombot, and from its home. */
 const where = (t, K) =>
   t.run((K) => {
@@ -262,7 +283,7 @@ const clearOfBox = (t, K) =>
     return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
   }, K);
 
-async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [] } = {}) {
+async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [] } = {}) {
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
   const pages = [];
@@ -285,6 +306,8 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
       }
       // #981: a line that names animals is said with them there: landed by Bloombot, and on screen
       for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
+      // and a place it names (Moss's pond) is in the shot
+      for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text);
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
@@ -495,7 +518,7 @@ export function keeperRegion(o) {
         // and the stream is running down the green spillway, on screen above the box
         if (o.shower) await showerShown(t, o.shower);
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch });
+        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch, things: o.things?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
@@ -532,7 +555,7 @@ export function keeperRegion(o) {
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
-        const seen = await playOut(t, 0, 'landmark', { keeper: K });
+        const seen = await playOut(t, 0, 'landmark', { keeper: K, animals: o.animals?.landmark, things: o.things?.landmark });
         t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
         t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         await wentHome(t, K, 'landmark');
