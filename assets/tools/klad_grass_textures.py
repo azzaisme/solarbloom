@@ -365,7 +365,64 @@ def thyme(R):
             fill(R.choice(['#b77fc0', '#c896cf', '#a36bb0', '#d6a8dc']), blob(px, py, R.uniform(1.3, 1.9), R, 0.9, 6, 0.1))
 
 
+def marram(R, x, y, r):
+    """A tuft of marram grass from above and a little to the side: stiff grey-green blades fanning up and out from
+    one root, darkest in the middle where they crowd, straw at the tips, a cool shadow on the sand below right."""
+    fill(hexa('#6e5a3a', 0.22), [(px + r * 0.12 + 0.6, py + r * 0.15 + 0.8) for px, py in blob(x, y, r * 0.42, R, 0.7, 9, 0.2)])
+    n = int(14 + r * 2.2)
+    for k in range(n):
+        # fanning upward (the camera looks north and down): most blades lean up the picture
+        a = -1.571 + R.uniform(-1.25, 1.25)
+        l = r * R.uniform(0.7, 1.25)
+        c = R.uniform(-0.25, 0.25)
+        pts = [(x + math.cos(a + c * t) * l * t, y + math.sin(a + c * t) * l * t * 0.9) for t in (0, 0.4, 0.75, 1.0)]
+        col = R.choice(['#7f9a6a', '#8ca576', '#73905f', '#97ad7e', '#a0b283'])
+        stroke('pencil', 3.0, shade(col, -0.4), pts[:2], 1.0)
+        stroke('pencil', 2.5, col, pts[1:3], 0.95)
+        stroke('pencil', 1.9, R.choice(['#d8cf9c', '#cfc28a', '#e4dcb0', '#b9c08c']), pts[2:], 1.0)
+
+
+def thrift(R, x, y, r):
+    """A sea pink (thrift) cushion: a low dome of fine dark leaves with pink pompoms on short stalks."""
+    pts = blob(x, y, r, R, 0.8, 10, 0.18)
+    fill(hexa('#4a3a24', 0.3), [(px + r * 0.2 + 0.6, py + r * 0.25 + 0.8) for px, py in pts])
+    fill('#5f7d4a', pts)
+    for _ in range(int(r * r * 0.8)):
+        a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.9)
+        px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8
+        lit = (px - x) + (py - y) < 0
+        stroke('pencil', 1.4, shade('#6f8f55', 0.3 if lit else -0.25), [(px, py), (px + 0.8, py - 0.5)], 1.0)
+    for _ in range(max(2, int(r * 0.6))):
+        a, d = R.uniform(0, 6.283), R.uniform(0, r * 0.6)
+        px, py = x + math.cos(a) * d, y + math.sin(a) * d * 0.8 - 1.2
+        fill(R.choice(['#e79bb4', '#f0b3c6', '#d9809f', '#f5c8d4']), blob(px, py, R.uniform(1.6, 2.4), R, 0.9, 7, 0.12))
+        stroke('pencil', 0.9, '#fbe3ea', _dot(px - 0.5, py - 0.6), 0.9)
+
+
+def dune(R):
+    """Dune grass (Saltwind's ground along the boardwalk, restored): pale shell sand held by marram tufts, with sea
+    pink cushions between them. Sand shows between the tufts, so it sits in the beach beside it, but most of the
+    square is green, so the restored ground reads as grown over."""
+    drifts(R, ['#d8c59a', '#e3d3ac', '#cdb98c', '#e8dcbc'], 26, 44, 0.45)
+    grit(R, ['#b9a37a', '#f1e7cf', '#a8946c', '#e9dcc0'], 900, (0.8, 1.5), (0.5, 0.9))
+    for _ in range(14):  # wind ripples in the sand
+        x, y = R.uniform(0, S), R.uniform(0, S)
+        l = R.uniform(14, 30)
+        stroke('soft', 2.2, '#c3ae84', [(x, y), (x + l * 0.5, y - 1.5), (x + l, y)], 0.35)
+    for _ in range(22):  # where the grass has taken, the sand greys and greens between the tufts
+        x, y = R.uniform(0, S), R.uniform(0, S)
+        stroke('soft', R.uniform(30, 52), R.choice(['#9aa36e', '#8b9a64', '#a7ab78']), _dot(x, y), 0.45)
+    things = [(R.uniform(0, S), R.uniform(0, S), R.random() < 0.85) for _ in range(120)]
+    things.sort(key=lambda p: p[1])
+    for x, y, tuft in things:
+        if tuft:
+            marram(R, x, y, R.uniform(13, 22))
+        else:
+            thrift(R, x, y, R.uniform(6, 9))
+
+
 STYLES = {
+    'dune-grass': ('#d8c59a', dune),
     'park-lawn': ('#6a9e52', short_lawn),
     'long-lawn': ('#5a8e45', long_lawn),
     'clover-lawn': ('#6a9e52', clover),

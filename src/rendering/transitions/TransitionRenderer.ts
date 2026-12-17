@@ -64,6 +64,8 @@ export interface ChunkHost {
   slab?(sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]): void;
   /** A tree that grew a stage as it aged (TreeGrowth) and is growing into it on screen: a bloom transition for its tree only. */
   treeGrow?(t: TileData): TileTransition | undefined;
+  /** Will this tile come back green once restored (a lawn, or a green place in restored paving: RestoredGround)? */
+  green?(t: TileData): boolean;
 }
 
 const NULL_SINK: Sink & GeoSink = { add() {}, grey: 0 };
@@ -341,7 +343,7 @@ export class TransitionRenderer {
       host.role = 'to';
       // Grow the destination lawn or planted courtyard from the start of the pulse.
       // Otherwise temporary tufts disappear when the simulation grow timer ends.
-      const incoming = tb.pulseFront && t.ground === 'growing' && ((t.feature ?? 'lawn') === 'lawn' || courtyard(t))
+      const incoming = tb.pulseFront && t.ground === 'growing' && (host.green ? host.green(t) : (t.feature ?? 'lawn') === 'lawn' || !!courtyard(t))
         ? { ...t, ground: 'restored' as const, bloom: Math.max(1, t.bloom) } : t;
       if (far) host.far(tb, incoming, h);
       else host.tile(tb, incoming, h);

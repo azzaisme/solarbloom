@@ -278,8 +278,10 @@ describe('paving styles (#916)', () => {
       expect(s.type).toBe('paving');
       expect(s.textures, id).toHaveLength(3);
       expect(styleTextureUrls(s), id).toHaveLength(3);
-      // the start style, or restoring its Old City region
+      // the start style, or restoring its Old City region (but terracotta and basketweave brick, which a Keeper step
+      // gives since the Terraces and the Observatory came back in softer stone, owner 16 Dec)
       if (id === DEFAULT_STYLE.paving) expect(s.unlock).toEqual({ start: true });
+      else if (id === 'terracotta-tiles' || id === 'basketweave-brick') expect(Object.keys(s.unlock)).toEqual(['keeper', 'step']);
       else expect(Object.keys(s.unlock)).toEqual(['restore']);
     }
     expect(PAVING_916).toHaveLength(10);

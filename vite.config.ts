@@ -39,6 +39,7 @@ const QUICK = [
   'lawn-grid', 'grass-styles',
   // #921: restored areas' paving styles
   'restored-paving',
+  'restored-ground',
   // #923: 32 more paving styles: textures and normal maps on disk, every Keeper step given once
   'ground-paving',
   // #923: rings round a patch, a stripe down a wide path, a painted brick kerb
