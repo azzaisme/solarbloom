@@ -222,8 +222,11 @@ function cornerColours(c: DressCtx, t: TileData): number[] {
     let r = 0, g = 0, b = 0, n = 0;
     // P7-E28: restored beach tiles meeting here bring sand, so beach and lawn blend over a corner, not at a hard line
     let sr = 0, sg = 0, sb = 0, ns = 0;
+    let tidal = false;
     for (const [ox, oz] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
       const cell = ox === 0 && oz === 0 && cx === 0 && cz === 0 ? t : c.peek(t.x + cx + ox, t.z + cz + oz);
+      if (cell?.feature === 'water' && cell.level === t.level &&
+          (seaCell(cell.x, cell.z, c.gen) || surfCell(cell.x, cell.z, c.gen))) tidal = true;
       const n2 = cell?.blocked ? c.propFloor?.(cell) : cell;
       if (!n2 || !isTurf(n2) || c.areaAt(n2.x, n2.z) !== c.area) continue;
       if ((n2.feature ?? 'lawn') === 'sand' && zoneOf(c, n2.x, n2.z) === 'beach') {
@@ -248,6 +251,14 @@ function cornerColours(c: DressCtx, t: TileData): number[] {
     if (ns) {
       // sand keeps its light (a gentle mottle only); a corner shared with lawn sits between the two
       const ms = 0.9 + 0.1 * noise2((t.x + cx) * 0.7, (t.z + cz) * 0.7, 9);
+      // Tint the shared vertices so the bank, prop floors and open sand all meet at one height.
+      if (tidal) {
+        const wet = lin(PALETTE.beachWet);
+        const weight = 0.48 + 0.22 * noise2((t.x + cx) * 0.6, (t.z + cz) * 0.6, 409);
+        sr += (wet[0] * ns - sr) * weight;
+        sg += (wet[1] * ns - sg) * weight;
+        sb += (wet[2] * ns - sb) * weight;
+      }
       const w = n / (n + ns);
       cols.push(k[0] * m * w + (sr / ns) * ms * (1 - w), k[1] * m * w + (sg / ns) * ms * (1 - w), k[2] * m * w + (sb / ns) * ms * (1 - w));
       continue;
@@ -688,30 +699,6 @@ export function zonedPlanting(c: DressCtx, t: TileData, stage: number, x: number
 export function beachDressing(c: DressCtx, t: TileData, x: number, z: number, top: number) {
   const depth = beachDepth(t.x, t.z, c as ZoneCtx) ?? 1;
   const r = (k: number) => hash01(t.x, t.z, 401 + k);
-  // ── the wet band: a gradient quad from the waterline in, on each side facing open sea or surf
-  const wet = lin(PALETTE.beachWet);
-  const dry = lin(pick(PALETTE.beachSand, t.variant));
-  for (const [dx, dz] of SIDES) {
-    const nb = c.peek(t.x + dx, t.z + dz);
-    if (!nb || (nb.feature ?? 'lawn') !== 'water' || !(seaCell(t.x + dx, t.z + dz, c.gen) || surfCell(t.x + dx, t.z + dz, c.gen))) continue;
-    const w = 0.42 + (r(dx * 3 + dz) - 0.5) * 0.12;
-    // edge corners (on the water side) and inner corners, counter-clockwise from above
-    const ex = dx > 0 ? t.x + 1 : dx < 0 ? t.x : undefined;
-    const ez = dz > 0 ? t.z + 1 : dz < 0 ? t.z : undefined;
-    const y = top + 0.004;
-    let p: number[];
-    if (ex !== undefined) {
-      const ix = ex - dx * w;
-      p = dx > 0 ? [ix, y, t.z, ix, y, t.z + 1, ex, y, t.z + 1, ex, y, t.z] : [ex, y, t.z, ex, y, t.z + 1, ix, y, t.z + 1, ix, y, t.z];
-      const cw = dx > 0 ? [dry, dry, wet, wet] : [wet, wet, dry, dry];
-      c.b.quad(p, cw.flat());
-    } else if (ez !== undefined) {
-      const iz = ez - dz * w;
-      p = dz > 0 ? [t.x, y, iz, t.x, y, ez, t.x + 1, y, ez, t.x + 1, y, iz] : [t.x, y, ez, t.x, y, iz, t.x + 1, y, iz, t.x + 1, y, ez];
-      const cw = dz > 0 ? [dry, wet, wet, dry] : [wet, dry, dry, wet];
-      c.b.quad(p, cw.flat());
-    }
-  }
   if (c.lod === 0) return;
   // ── shells and pebbles: one or two small pieces on about a third of the tiles
   if (r(10) < 0.34) {

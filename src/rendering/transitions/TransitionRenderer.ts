@@ -16,7 +16,7 @@ const SEA_HEXES = new Set([...PALETTE.ground.sea, ...PALETTE.ground.shallows]);
 /** Something primitives can be added to (the chunk renderer's static builder, or a transition builder). */
 export interface Sink {
   /** `glow` (0–1, Look 1.9): emissive via vertex alpha in the static chunk mesh; transition meshes ignore it. */
-  add(type: 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' | 'sphereHi' | 'disc', hex: string, p: [number, number, number], s: [number, number, number] | number, glow?: number): void;
+  add(type: 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' | 'sphereHi' | 'disc', hex: string, p: [number, number, number], s: [number, number, number] | number, glow?: number, hiddenSides?: number): void;
   grey: number;
   /** a tip colour for the next primitives' upper vertices (grass tufts); '' = none */
   tip?: string;

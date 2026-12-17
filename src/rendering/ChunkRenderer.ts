@@ -33,7 +33,7 @@ import { RARE_PLANT_DEFAULT, RARE_PLANTS } from '../data/pulse';
 import { buildingPlots, generateTile, type BuildingPlot } from '../core/Generation';
 import { PALETTE } from './Materials';
 import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
-import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
+import { exposedSlab, lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
@@ -221,9 +221,10 @@ export class MeshBuilder {
   tip = '';
 
   /** `glow` (0-1, Look 1.9) makes the primitive emissive: stored in the vertex alpha, read by the vertex-colour material. */
-  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow = 0) {
+  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow = 0, hiddenSides = 0) {
     SOLID_SINK.current?.prim(p, s); // E23.12.3: what's drawn solid, for the CPU line of sight
     const t = template(type);
+    const indices = hiddenSides ? exposedSlab(t, hiddenSides) : t.idx;
     let sx: number, sy: number, sz: number;
     if (typeof s === 'number') sx = sy = sz = s;
     else [sx, sy, sz] = s;
@@ -235,7 +236,7 @@ export class MeshBuilder {
     this.pos.reserve(nv);
     this.nrm.reserve(nv);
     this.col.reserve((nv / 3) * 4);
-    this.idx.reserve(t.idx.length);
+    this.idx.reserve(indices.length);
     const P = this.pos.a;
     const N = this.nrm.a;
     const C = this.col.a;
@@ -277,9 +278,9 @@ export class MeshBuilder {
     this.pos.n = this.nrm.n = o;
     this.col.n = c;
     let k = this.idx.n;
-    for (let i = 0; i < t.idx.length; i++) I[k++] = base + t.idx[i];
+    for (let i = 0; i < indices.length; i++) I[k++] = base + indices[i];
     this.idx.n = k;
-    this.tris += t.idx.length / 3;
+    this.tris += indices.length / 3;
   }
 
   private shade(r: number, g: number, b: number): [number, number, number] {
@@ -3108,15 +3109,27 @@ export class ChunkRenderer {
    */
   private slabInto(sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]) {
     const c = this.cutNow;
-    if (!c || s[0] !== 1 || s[2] !== 1 || p[0] !== c.x + 0.5 || p[2] !== c.z + 0.5) return sink.add('box', hex, p, s);
+    // A fillet requires water on both sides, so an adjacent level land
+    // tile always covers the full shared edge, even if its far corner curves.
+    let mask = 0;
+    if (s[0] === 1 && s[2] === 1 && s[1] === 0.16 && PALETTE.beachSand.includes(hex)) {
+      const x = p[0] - 0.5, z = p[2] - 0.5;
+      const tile = this.sim.grid.peek(GROUND, x, z);
+      if (tile) EDGE_DIRS.forEach(([dx, dz], i) => {
+        const n = this.sim.grid.peek(GROUND, x + dx, z + dz);
+        if (n && n.level === tile.level && !n.ramp && !this.bankless(n))
+          mask |= 1 << i;
+      });
+    }
+    if (!c || s[0] !== 1 || s[2] !== 1 || p[0] !== c.x + 0.5 || p[2] !== c.z + 0.5) return sink.add('box', hex, p, s, 0, mask);
     const R = WATER.fillet;
     const [x, y, z] = p;
-    sink.add('box', hex, p, [1, s[1], 1 - 2 * R]);
-    sink.add('box', hex, [x, y, z - 0.5 + R / 2], [1 - 2 * R, s[1], R]);
-    sink.add('box', hex, [x, y, z + 0.5 - R / 2], [1 - 2 * R, s[1], R]);
+    sink.add('box', hex, p, [1, s[1], 1 - 2 * R], 0, mask & 3);
+    sink.add('box', hex, [x, y, z - 0.5 + R / 2], [1 - 2 * R, s[1], R], 0, mask & 8);
+    sink.add('box', hex, [x, y, z + 0.5 - R / 2], [1 - 2 * R, s[1], R], 0, mask & 4);
     CORNERS.forEach(([sx, sz], i) => {
       if (c.r[i]) sink.add('disc', hex, [x + sx * (0.5 - R), y - 0.001, z + sz * (0.5 - R)], [2 * R, s[1], 2 * R]);
-      else sink.add('box', hex, [x + sx * (0.5 - R / 2), y, z + sz * (0.5 - R / 2)], [R, s[1], R]);
+      else sink.add('box', hex, [x + sx * (0.5 - R / 2), y, z + sz * (0.5 - R / 2)], [R, s[1], R], 0, mask & ((sx > 0 ? 1 : 2) | (sz > 0 ? 4 : 8)));
     });
   }
 
@@ -4481,7 +4494,10 @@ export class ChunkRenderer {
     const restored = t.ground === 'restored';
     const topRgb = lin(this.topColour(t));
     const scale = (c: readonly number[], k: number) => [c[0] * k, c[1] * k, c[2] * k] as [number, number, number];
-    const colours: BankColours = restored
+    const sandy = restored && t.feature === 'sand' && zoneOf(this.ctx, t.x, t.z) === 'beach';
+    const colours: BankColours = sandy
+      ? { top: topRgb, bank: lin(PALETTE.beachWet), wet: lin(L.wetSand), under: scale(lin(L.wetSand), 0.85) }
+      : restored
       ? { top: topRgb, bank: lin(L.earth), wet: lin(L.wet), under: lin(L.bed) }
       : beach
         ? { top: topRgb, bank: topRgb, wet: lin(L.wetSand), under: scale(lin(L.wetSand), 0.85) }
