@@ -1,6 +1,6 @@
 import type { BankGeo } from '../src/rendering/Shore';
 import { describe, expect, it } from 'vitest';
-import { islandCliff, type CliffEdge } from '../src/rendering/IslandCliffs';
+import { islandCliff, stairBank, type CliffEdge } from '../src/rendering/IslandCliffs';
 import { OLD_CITY } from '../src/data/oldcity';
 import { LOOK } from '../src/data/look';
 import { SLAB_TOP } from '../src/core/Picking';
@@ -149,5 +149,57 @@ describe('#1020 exposed terraces', () => {
     expect(boxes).toEqual(draw({ ...e, restored: true }).boxes);
     expect(boxes[0].size[1]).toBeCloseTo(e.top - e.bottom);
     expect(boxes.every((b) => b.size.every((v) => v > 0))).toBe(true);
+  });
+});
+
+describe('island stair flanks', () => {
+  function bank(e: CliffEdge, grade: [number, number]) {
+    const patches: BankGeo[] = [];
+    stairBank(
+      {
+        patch(g) {
+          patches.push(g);
+        },
+        tri() {},
+        add() {
+          throw Error('Unexpected masonry on a stair flank');
+        },
+      },
+      { ...e, grade },
+    );
+    return patches;
+  }
+  it('continues through flat landings and detail changes in every direction', () => {
+    for (const [dx, dz] of [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ]) {
+      const a = { ...edge, dx, dz, bottom: 12, restored: true };
+      const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
+      const left = bank(a, [18.6, 18]),
+        right = bank(b, [18, 18]);
+      for (const [i, rows] of [33, 6, 11].entries()) {
+        const end = left[i].pos.slice(-3 * rows);
+        const start = right[i].pos.slice(0, 3 * rows);
+        end.forEach((v, k) => expect(v).toBeCloseTo(start[k], 7));
+      }
+      for (const patch of [...left, ...right])
+        expect([...patch.pos, ...patch.nrm, ...patch.col].every(Number.isFinite)).toBe(true);
+    }
+  });
+  it('keeps the bare support unchanged when the moss returns and closes the free ends', () => {
+    const e: CliffEdge = { ...edge, joins: [false, false], bottom: 12 };
+    const dead = bank(e, [18.6, 18]);
+    const live = bank({ ...e, restored: true }, [18.6, 18]);
+    expect(dead).toHaveLength(2);
+    expect(live.slice(0, 2)).toEqual(dead);
+    expect(live.length).toBeGreaterThan(2);
+    const wall = dead[0].pos;
+    for (let i = 0; i < wall.length; i += 3) {
+      if (wall[i] === e.x || wall[i] === e.x + 1) expect(wall[i + 2]).toBe(e.z + 1);
+      if (i % 99 === 96) expect(wall[i + 1]).toBeCloseTo(e.bottom);
+    }
   });
 });

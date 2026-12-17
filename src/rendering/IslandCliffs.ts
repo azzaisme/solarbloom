@@ -133,6 +133,23 @@ export function garden(
   }
 }
 
+const { sin, cos } = Math;
+const drift = (s: number, d: number) => s + 0.13 * sin(2.4 * d + s) + 0.11 * d;
+// Rounded buttresses with recessed joints and a splayed foot.
+const sandstone = (s: number, d: number, v: number) => {
+  const a = drift(s, d);
+  const joint = 0.5 + 0.5 * cos(5 * a + 0.8 * sin(3 * a));
+  return (
+    0.14 +
+    0.055 * sin(2 * a) +
+    0.065 * joint -
+    0.085 * (1 - joint) ** 6 +
+    0.028 * sin(13 * a + 1.6 * d) +
+    0.023 * sin(8 * d + 2 * sin(s * 2.1)) +
+    0.095 * v ** 4
+  );
+};
+
 export function islandCliff(b: StoneMesh, e: CliffEdge) {
   const { x, z, dx, dz, top, bottom, masonry, restored } = e;
   const rand = (salt: number) => tileRandom(66, dx + 2 * dz, x, z, salt);
@@ -186,22 +203,8 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     );
     return f * f * (3 - 2 * f);
   };
-  const { sin, cos } = Math;
-  const drift = (s: number, d: number) => s + 0.13 * sin(2.4 * d + s) + 0.11 * d;
-  // Rounded buttresses with recessed joints and a splayed foot.
-  const relief = (s: number, d: number) => {
-    const a = drift(s, d);
-    const joint = 0.5 + 0.5 * cos(5 * a + 0.8 * sin(3 * a));
-    return (
-      0.14 +
-      0.055 * sin(2 * a) +
-      0.065 * joint -
-      0.085 * (1 - joint) ** 6 +
-      0.028 * sin(13 * a + 1.6 * d) +
-      0.023 * sin(8 * d + 2 * sin(s * 2.1)) +
-      0.095 * (d / height) ** 4
-    );
-  };
+
+  const relief = (s: number, d: number) => sandstone(s, d, d / height);
   // Split each bend at its diagonal. Both tiles derive the same endpoint
   // and tangent from the world corner, even across chunk and LOD boundaries.
   const cornerSeed = (u: number) => {
@@ -424,3 +427,105 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
 }
 const stone = [tones.slate6, tones.slate13, tones.slate17, tones.oak38, tones.oak55, tones.oak71];
 const moss = [tones.fern1, tones.leaf3, tones.leaf11, tones.moss6, tones.moss20, tones.moss28];
+
+// Follow the grade through flights and intermediate landings. The tread
+// boxes remain the collision surface. Only their exposed flank is dressed.
+export function stairBank(b: StoneMesh, e: Omit<CliffEdge, 'masonry' | 'turns' | 'top'> & { grade: [number, number] }) {
+  const { x, z, dx, dz, bottom, grade, restored, far } = e;
+
+  const reverse = dx > 0 || dz < 0;
+  const cols = far ? 6 : 12;
+  const s = (u: number) => (dx ? z : x) + u;
+  const top = (u: number) => grade[0] + u * (grade[1] - grade[0]);
+  const fade = (u: number) => {
+    const t = Math.max(0, Math.min(1, e.joins[0] ? 1 : u * 3, e.joins[1] ? 1 : (1 - u) * 3));
+    return t * t * (3 - 2 * t);
+  };
+  const point = (u: number, y: number, r: number): V => [
+    x + (dx > 0 ? 1 : 0) + Math.abs(dz) * u + dx * r * fade(u),
+    y,
+    z + (dz > 0 ? 1 : 0) + Math.abs(dx) * u + dz * r * fade(u),
+  ];
+  // Skew the flutes through the drop and flare gently into the soil.
+  const width = (w: number, y: number, v: number) => 0.123 + 0.048 * sin(2.31 * w) + sandstone(w, -y, v);
+  const wall = (u: number, v: number): V => {
+    const y = top(u) - 0.13 - (top(u) - 0.13 - bottom) * v;
+    return point(u, y, width(s(u), y, v));
+  };
+  surface(
+    b,
+    cols,
+    32,
+    wall,
+    stone,
+    (u, v) => {
+      const w = s(u),
+        y = wall(u, v)[1];
+      const grain = -9 * y + 1.3 * sin(2 * w) + 0.5 * sin(5 * w - y);
+      return (
+        2.8 +
+        6 * (sandstone(w, -y, v) - 0.17) +
+        0.48 * sin(3 * drift(w, -y)) +
+        0.54 * sin(grain) +
+        0.26 * cos(21 * w + grain) -
+        2.1 * v ** 4 -
+        0.63 * Math.exp(-24 * v)
+      );
+    },
+    reverse,
+  );
+  // A rolled shoulder hides the sawtooth joint under the stone steps.
+  const shoulder = (u: number, v: number): V => {
+    const w = s(u),
+      y = top(u) - 0.13;
+    const r = width(w, y, 0);
+    const h = (0.105 + 0.033 * sin(6 * w)) * sin(Math.PI * v);
+    return point(u, y - 0.04 * (1 - v) + h * fade(u), r * sin(v * Math.PI * 0.5));
+  };
+  surface(b, cols, 5, shoulder, stone, (u, v) => 3.2 + 0.7 * sin(v * Math.PI) + 0.4 * sin(5 * s(u)), reverse);
+  if (!restored) return;
+  // Moss wraps over the shoulder and follows the same stone underneath.
+  const mat = (u: number, v: number): V => {
+    const w = s(u);
+    if (v <= 0.5) {
+      const p = shoulder(u, 2 * v);
+      p[1] += fade(u) * (0.085 * sin(v * Math.PI * 2) - 0.008 * (1 - 2 * v));
+      const r = 0.057 * fade(u) * 2 * v;
+      return [p[0] + dx * r, p[1], p[2] + dz * r];
+    }
+    const t = 2 * v - 1;
+    const depth = (0.28 + 0.13 * cos(4 * w) + 0.083 * sin(11 * w)) * t;
+    const f = Math.min(0.93, depth / (top(u) - 0.13 - bottom));
+    const y = wall(u, f)[1];
+    return point(u, y, width(w, y, f) + 0.057 - 0.12 * t ** 6);
+  };
+  surface(
+    b,
+    cols,
+    10,
+    mat,
+    moss,
+    (u, v) => 4.1 + 0.55 * sin(8 * s(u) + v) + 0.34 * cos(16 * s(u)) - 3.8 * v ** 3,
+    reverse,
+  );
+  const rand = (n: number) => tileRandom(239, dx + dz * 2, x, z, n);
+  garden(b, e, mat(rand(3) < 0.5 ? 1 / 3 : 2 / 3, 0.5), 72);
+  if (!far) garden(b, e, mat(rand(4) < 0.5 ? 1 / 6 : 5 / 6, 0.3), 73);
+  if (Math.min(...grade) - bottom > 1.5 && rand(6) < 0.82) {
+    // A shallow pocket grows out of the rock. Tuck both ends and the
+    // lower hem inside the face so it reads as a rooted patch of moss.
+    const center = 0.4 + 0.2 * rand(8);
+    const radius = 0.24 + 0.14 * rand(9);
+    const base = wall(center, (7 + Math.floor(rand(5) * 15)) / 32)[1];
+    const shelf = (a: number, v: number): V => {
+      const u = center + (2 * a - 1) * radius;
+      const f = sin(Math.PI * a);
+      const y = base + 0.055 * sin(5 * a + z) + f * (0.075 * sin(2 * Math.PI * v) - 0.29 * v * v);
+      const depth = (top(u) - 0.13 - y) / (top(u) - 0.13 - bottom);
+      return point(u, y, width(s(u), y, depth) - 0.085 + f * 0.26 * sin(Math.PI * v));
+    };
+    surface(b, far ? 6 : 12, 8, shelf, moss, (u, v) => 4.36 - 4 * v + 0.52 * cos(10 * u), reverse);
+    garden(b, e, shelf(0.5, 0.375), 74);
+    if (!far) garden(b, e, shelf(0.25, 0.375), 75);
+  }
+}

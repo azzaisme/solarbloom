@@ -38,7 +38,7 @@ import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, region
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
-import { islandCliff } from './IslandCliffs';
+import { islandCliff, stairBank } from './IslandCliffs';
 import { islandBank, islandPatch } from '../core/IslandRelief';
 import { SLAB_TOP } from '../core/Picking';
 import { edgeHeight, levelAt, levelY, rampAt, rampHeight } from '../core/Height';
@@ -721,6 +721,10 @@ const NB4: readonly [number, number][] = [
   [0, -1],
 ];
 
+function isGroveStair(x: number, z: number) {
+  return (x === -19 || x === -18) && (z === 4 || z === 5 || z === 10 || z === 11);
+}
+
 /**
  * Renders the endless city ground: one merged, vertex-coloured mesh per 16×16 chunk (slabs + decoration),
  * streamed in around the camera and rebuilt within a per-frame budget when its tiles change, plus a per-tile
@@ -1392,6 +1396,36 @@ export class ChunkRenderer {
     return cells.some(([cx, cz]) => this.sim.grid.peek(GROUND, cx, cz)?.feature === 'water');
   }
 
+  // The same lookup is used from both ends of each seam. Include the
+  // short flat landing between successive flights in the rock cutting.
+  private stairSide(b: MeshBuilder, t: TileData, h: number, dx: number, dz: number, far: boolean) {
+    const ax = Math.abs(dz), az = Math.abs(dx);
+    const section = (i: number) => {
+      const x = t.x + i * ax, z = t.z + i * az;
+      const flight = (a: number, c: number) => {
+        const hit = rampAt(a, c, ISLAND_GEN);
+        if (!hit || hit.blended || hit.ramp.kind !== 'stair') return false;
+        if (isGroveStair(a, c)) return false;
+        return (hit.ramp.dir === 'n' || hit.ramp.dir === 's') === !!dx;
+      };
+      if (!flight(x, z) && (!flight(x - ax, z - az) || !flight(x + ax, z + az) || rampAt(x, z, ISLAND_GEN))) return;
+      const a = edgeHeight(x, z, -ax, -az, ISLAND_GEN), c = edgeHeight(x, z, ax, az, ISLAND_GEN);
+      if (typeof a !== 'number' || typeof c !== 'number') return;
+      const bottom = h + levelY(levelAt(x + dx, z + dz, ISLAND_GEN)) - .18;
+      const grade: [number, number] = [h + levelY(a) + SLAB_TOP, h + levelY(c) + SLAB_TOP];
+      if (Math.min(...grade) <= bottom + .2) return;
+      return { bottom, grade };
+    };
+    const here = section(0);
+    if (!here) return false;
+    const joins = (side: number) => {
+      const next = section(side);
+      return !!next && next.bottom === here.bottom && next.grade[side < 0 ? 1 : 0] === here.grade[side < 0 ? 0 : 1];
+    };
+    stairBank(b, { x: t.x, z: t.z, dx, dz, ...here, restored: t.ground === 'restored', far, joins: [joins(-1), joins(1)] });
+    return true;
+  }
+
   /**
    * E21.24: the Old City's terraces. Where a neighbour's edge is lower, an old retaining wall (brick and stone,
    * coping on top) drops to it, with ivy once the ground above is restored. A ramp or stair tile is drawn as
@@ -1407,8 +1441,7 @@ export class ChunkRenderer {
       if (!hit) return;
       const steps = hit.ramp.kind === 'stair' ? 2 : 3;
       const [fx, fz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[hit.ramp.dir];
-      const groveStair = this.sim.areas.map.gen === ISLAND_GEN && (t.x === -19 || t.x === -18) &&
-        (t.z === 4 || t.z === 5 || t.z === 10 || t.z === 11);
+      const groveStair = this.sim.areas.map.gen === ISLAND_GEN && isGroveStair(t.x, t.z);
       const col = groveStair ? (alive ? tones.cedar5 : tones.clay7) :
         t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
       if (hit.blended) {
@@ -1492,6 +1525,7 @@ export class ChunkRenderer {
             const dx = -fz * side, dz = fx * side;
             const nx = t.x + dx, nz = t.z + dz;
             if (rampAt(nx, nz, ISLAND_GEN)?.key === hit.key) continue;
+            if (this.stairSide(b, t, h, dx, dz, far)) continue;
             const bottom = h + levelY(levelAt(nx, nz, ISLAND_GEN)) - 0.18;
             if (edge <= bottom + 0.3) continue;
             islandCliff(b, { x: t.x, z: t.z, dx, dz, top: edge, bottom, restored: !alive,
@@ -1592,6 +1626,7 @@ export class ChunkRenderer {
           solids?.prim([wx, bottom + H / 2, wz], [dx ? W.thick : 1, H, dz ? W.thick : 1]);
           SOLID_SINK.current = undefined;
           try {
+            if (this.stairSide(b, t, h, dx, dz, far)) continue;
             islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, turns: [turn(-1), turn(1)], far });
           } finally {
             SOLID_SINK.current = solids;
