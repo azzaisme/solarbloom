@@ -238,6 +238,7 @@ export class Hologram {
       const root = new pc.Entity('holo-decor');
       const b = this.sink();
       const host = {
+        addGeo: b.addGeo.bind(b),
         add: b.add.bind(b),
         foliage: (g: TreeGeo, x: number, y: number, z: number, rot: number, sc: number) => b.addGeo(g, x, y, z, rot, sc),
         model: (name: string, x: number, y: number, z: number, rot: number, sc: number) => {
