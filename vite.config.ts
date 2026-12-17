@@ -137,6 +137,8 @@ const QUICK = [
   'keeper-scenes',
   // #983: the goal card says why each task matters
   'goal-reasons',
+  // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
+  'story-intro',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

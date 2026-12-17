@@ -7,6 +7,7 @@
 
 import type { SceneDef } from '../story/SceneTypes';
 import { MAIN_SCENES } from './scenesMain';
+import { INTRO_SCENES } from './scenesIntro';
 
 /** Script scene 7, "Meeting Pylon" (#976's sample scene: it proves the scene system end to end). */
 export const MEET_PYLON: SceneDef = {
@@ -465,4 +466,4 @@ export const FRIENDS_MOSS: SceneDef = {
 };
 
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, ...MAIN_SCENES];

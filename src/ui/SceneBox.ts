@@ -188,7 +188,8 @@ export class SceneBox {
       if (!this.el.hidden && performance.now() >= this.hideAt) this.el.hidden = true;
       return;
     }
-    if (v.kind === 'none' || v.kind === 'framing') {
+    // (#980: narration has its own subtitles, ui/IntroScreen: no box)
+    if (v.kind === 'none' || v.kind === 'framing' || v.kind === 'narration') {
       this.box.classList.add('empty');
       return;
     }

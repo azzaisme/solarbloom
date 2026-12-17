@@ -8,6 +8,7 @@ For each entry in SPEC it decodes the master with ffmpeg (applying its EQ), then
   - oneshot:  trims, fades in/out;
   - calls:    finds the `n` clearest events (bird calls) in a band and cuts each as a one-shot variation;
   - split:    cuts several one-shots at given times (footstep takes).
+  - voice:    a spoken line, kept whole at the take's own pace (nothing trimmed, so its length is the performance's).
 It normalises loudness (integrated LUFS for beds and music, peak for one-shots), keeps peaks under -1 dBFS,
 encodes Ogg Vorbis, re-decodes the result and checks the loop seam, and writes docs/audio/bake-report.json
 (durations, loudness, peaks, seam jumps) for the manifest.
@@ -77,6 +78,12 @@ SPEC = [
     dict(id='music/dvorak-romanza-quartet', src='music/dvorak-op51-romanza-quartet.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=45'),
     dict(id='music/schubert-andante-piano', src='music/schubert-d664-andante-piano.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=35'),
 ]
+
+# ── the maker's voice (story #980): the owner-approved take, one file a line. V01–V07 are the intro and the first
+# page; the journal pages and park notes (V08–V33, #984) join by widening this range. Mono, rumble off, -18 LUFS so he
+# sits over the music at its usual level.
+MAKER_LINES = [f'V{n:02d}' for n in range(1, 8)]
+SPEC += [dict(id=f'voice/maker/{v}', src=f'voice/maker/{v}.mp3', kind='voice', ch=1, sr=44100, q=5, lufs=-18, af='highpass=f=70') for v in MAKER_LINES]
 
 # footsteps and music are added from tools/audio/sources.json (written once the sources were chosen)
 EXTRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sources.json')
@@ -243,6 +250,9 @@ def bake(e, report):
         b = int(e['end'] * sr) if 'end' in e else len(x)
         y = normalise(fades(x[a:b].copy(), sr, e.get('fin', 0.5), e.get('fout', 3)), sr, e)
         outs.append((e['id'], y))
+    elif e['kind'] == 'voice':
+        y = normalise(fades(x.copy(), sr, 0.005, 0.05), sr, e)
+        outs.append((e['id'], y))
     elif e['kind'] in ('calls', 'split'):
         if e['kind'] == 'calls':
             spans = find_calls(x, sr, e['n'], e['band'], e['min_len'], e['max_len'])
@@ -278,8 +288,8 @@ def write_outs(e, outs, sr, ch, report, src_of=None):
         path = os.path.join(OUT, oid + '.ogg')
         encode(y, sr, path, e.get('q', 5))
         back = decode(path, sr, ch, None)  # what the browser will decode
-        rec = dict(file=os.path.relpath(path, ROOT), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
-        if e['kind'] in ('loop', 'music'):
+        rec = dict(file=os.path.relpath(path, ROOT).replace(os.sep, '/'), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
+        if e['kind'] in ('loop', 'music', 'voice'):
             rec['lufs'] = lufs(back, sr)
         if e['kind'] == 'loop':
             rec['seam'] = round(seam_jump(back), 2)

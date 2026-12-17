@@ -350,5 +350,61 @@
   "seconds": 0.796,
   "peak_dbfs": -7.51,
   "bytes": 10836
+ },
+ "voice/maker/V01": {
+  "file": "assets/audio/voice/maker/V01.ogg",
+  "src": "voice/maker/V01.mp3",
+  "seconds": 11.656,
+  "peak_dbfs": -2.88,
+  "bytes": 102571,
+  "lufs": -18.0
+ },
+ "voice/maker/V02": {
+  "file": "assets/audio/voice/maker/V02.ogg",
+  "src": "voice/maker/V02.mp3",
+  "seconds": 17.183,
+  "peak_dbfs": -1.37,
+  "bytes": 160817,
+  "lufs": -18.0
+ },
+ "voice/maker/V03": {
+  "file": "assets/audio/voice/maker/V03.ogg",
+  "src": "voice/maker/V03.mp3",
+  "seconds": 19.737,
+  "peak_dbfs": -1.94,
+  "bytes": 173271,
+  "lufs": -18.0
+ },
+ "voice/maker/V04": {
+  "file": "assets/audio/voice/maker/V04.ogg",
+  "src": "voice/maker/V04.mp3",
+  "seconds": 10.356,
+  "peak_dbfs": -2.39,
+  "bytes": 92190,
+  "lufs": -17.9
+ },
+ "voice/maker/V05": {
+  "file": "assets/audio/voice/maker/V05.ogg",
+  "src": "voice/maker/V05.mp3",
+  "seconds": 9.009,
+  "peak_dbfs": -2.51,
+  "bytes": 85451,
+  "lufs": -18.0
+ },
+ "voice/maker/V06": {
+  "file": "assets/audio/voice/maker/V06.ogg",
+  "src": "voice/maker/V06.mp3",
+  "seconds": 4.319,
+  "peak_dbfs": -3.27,
+  "bytes": 37172,
+  "lufs": -18.0
+ },
+ "voice/maker/V07": {
+  "file": "assets/audio/voice/maker/V07.ogg",
+  "src": "voice/maker/V07.mp3",
+  "seconds": 51.966,
+  "peak_dbfs": -2.17,
+  "bytes": 459085,
+  "lufs": -18.0
  }
 }
