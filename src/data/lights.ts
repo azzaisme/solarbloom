@@ -44,20 +44,20 @@ export interface LightDef {
   /** grid draw (W) at full brightness; line lights: per bulb */
   draw?: number;
   cost: LightCost;
-  /** starting set, a cache find, or Decor research (E23.6.2) */
+  /** starting set, a cache find, a Keeper's waking (#981: Tally's street lamps), or Decor research (E23.6.2) */
   unlock: CozyUnlock;
 }
 
 export const LIGHTS: LightDef[] = [
   // On the poles and lines
-  { id: 'festoon', name: 'Festoon bulbs', icon: '💡', blurb: 'Round warm bulbs strung between the power poles.', power: 'grid', line: true, brightness: 0.9, bulbY: 0, spacing: 1.1, tone: 'warm', solid: false, draw: 0.04, cost: { wire: 2, glassPane: 1 }, unlock: { start: true } },
+  { id: 'festoon', name: 'Festoon bulbs', icon: '💡', blurb: 'Round warm bulbs strung between the power poles.', power: 'grid', line: true, brightness: 0.9, bulbY: 0, spacing: 1.1, tone: 'warm', solid: false, draw: 0.04, cost: { wire: 2, glassPane: 1 }, unlock: { find: 'c-mastRow-1' } },
   { id: 'fairylights', name: 'Fairy lights', icon: '✨', blurb: 'Tiny lights along the lines, like dew.', power: 'grid', line: true, brightness: 0.75, bulbY: 0, spacing: 0.35, tone: 'cream', solid: false, draw: 0.01, cost: { wire: 3 }, unlock: { research: 'dc-lights' } },
   { id: 'paperlanterns', name: 'Paper lanterns', icon: '🏮', blurb: 'Soft paper lanterns hung along the lines.', power: 'grid', line: true, brightness: 0.8, bulbY: 0, spacing: 1.8, tone: 'rose', solid: false, draw: 0.05, cost: { wire: 1, planks: 1, seeds: 1 }, unlock: { find: 'c-oldMarket-2' } },
   { id: 'glasslanterns', name: 'Glass lanterns', icon: '🏮', blurb: 'Old glass lanterns hanging from the lines.', power: 'grid', line: true, brightness: 0.85, bulbY: 0, spacing: 3, tone: 'amber', solid: false, draw: 0.08, cost: { wire: 1, glassPane: 2 }, unlock: { find: 'c-mastRow-2' } },
   // Free-standing
-  { id: 'lamppost', name: 'Lamp post', icon: '💡', blurb: 'An old iron street lamp. Needs a power line.', power: 'grid', brightness: 1, bulbY: 1.02, tone: 'warm', solid: true, draw: 0.5, cost: { scrap: 3, wire: 1, glassPane: 1 }, unlock: { find: 'c-mastRow-1' } },
+  { id: 'lamppost', name: 'Lamp post', icon: '💡', blurb: 'An old iron street lamp. Needs a power line.', power: 'grid', brightness: 1, bulbY: 1.02, tone: 'warm', solid: true, draw: 0.5, cost: { scrap: 3, wire: 1, glassPane: 1 }, unlock: { keeper: 'oldMarket' } },
   // Old saves' lamp posts become this (they were placed before lamp posts needed a pole), so nothing goes dark.
-  { id: 'solarlamppost', name: 'Solar lamp post', icon: '🔆', blurb: 'An old iron street lamp with a little sun panel on top. No power line needed.', power: 'solar', brightness: 0.8, bulbY: 1.02, tone: 'warm', solid: true, cost: { scrap: 3, glassPane: 1, sunCell: 1 }, unlock: { find: 'c-mastRow-1' } },
+  { id: 'solarlamppost', name: 'Solar lamp post', icon: '🔆', blurb: 'An old iron street lamp with a little sun panel on top. No power line needed.', power: 'solar', brightness: 0.8, bulbY: 1.02, tone: 'warm', solid: true, cost: { scrap: 3, glassPane: 1, sunCell: 1 }, unlock: { keeper: 'oldMarket' } },
   { id: 'pathlight', name: 'Path light', icon: '💡', blurb: 'A low bollard light for the edge of a path. Needs a power line.', power: 'grid', brightness: 0.8, bulbY: 0.36, tone: 'warm', solid: true, draw: 0.2, cost: { scrap: 2, wire: 1, glassPane: 1 }, unlock: { start: true } },
   { id: 'lantern', name: 'Garden lantern', icon: '🏮', blurb: 'A little lantern with its own sun cell. No power line needed.', power: 'solar', brightness: 0.6, bulbY: 0.22, tone: 'amber', solid: false, cost: { glassPane: 1, scrap: 1, sunCell: 1 }, unlock: { start: true } },
   { id: 'solarstake', name: 'Solar garden light', icon: '🔆', blurb: 'A stake light with a tiny panel on top. No power line needed.', power: 'solar', brightness: 0.5, bulbY: 0.3, tone: 'cream', solid: false, cost: { sunCell: 1, scrap: 1 }, unlock: { start: true } },

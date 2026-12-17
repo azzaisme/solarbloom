@@ -74,6 +74,43 @@ async function framed(t, keeper, label) {
   t.log(`${label}: ${keeper} ${tall}px tall in a ${Math.round(band)}px band, ${f.apart.toFixed(1)} tiles from Bloombot`);
 }
 
+/**
+ * #981: at a line that names animals ("two butterflies", "swallows", "bees!"), at least `n` of `kind` have come to
+ * Bloombot in the scene and landed, and each is on screen, clear of the line's box, and big enough there to make
+ * out (ANIMAL_PX across at the least). They take a moment to fly in
+ * (a line can bring its own), so this waits a little for them.
+ */
+/** #981: how many screen pixels across a named animal must be, at the least, to count as seen (a speck is not) */
+const ANIMAL_PX = 10;
+
+async function animalsThere(t, label, { kind, n }, text) {
+  let r;
+  for (let i = 0; i < 24; i++) {
+    r = await t.run(({ kind, minPx }) => {
+      const g = window.solarbloom;
+      const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+      const Vec3 = g.camera.entity.getPosition().constructor;
+      const all = g.sceneVisitorsNow().filter((v) => v.kind === kind);
+      const landed = all.filter((v) => v.landed);
+      const right = g.camera.entity.right;
+      const px = [];
+      const seen = landed.filter((v) => {
+        const p = g.camera.onScreen(new Vec3(v.x, v.y, v.z), 0);
+        const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, v.y + right.y * v.length, v.z + right.z * v.length), 0);
+        const across = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+        px.push(Math.round(across));
+        return p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top && across >= minPx;
+      });
+      return { coming: all.length, landed: landed.length, seen: seen.length, px };
+    }, { kind, minPx: ANIMAL_PX });
+    if (r.landed >= n && r.seen >= n) break;
+    await t.settle(250);
+  }
+  t.log(`${label}: at "${text.slice(0, 36)}": ${r.landed} ${kind} landed, ${r.seen} on screen (${r.px.join(', ')} px across)`);
+  await t.shot(`${label}-${kind}-${n}`); // for review: the animals the line names, in the shot
+  t.expect(r.landed >= n && r.seen >= n, `${label}: ${n} ${kind} should be there, on screen, as the line says them (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+}
+
 /** How far the Keeper stands from Bloombot, and from its home. */
 const where = (t, K) =>
   t.run((K) => {
@@ -150,7 +187,7 @@ const clearOfBox = (t, K) =>
     return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
   }, K);
 
-async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
+async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [] } = {}) {
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
   const pages = [];
@@ -170,6 +207,8 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
         await t.page.keyboard.press('KeyE'); // typed out whole (a press on a shown page would turn it)
         await t.settle(150);
       }
+      // #981: a line that names animals is said with them there: landed by Bloombot, and on screen
+      for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
@@ -370,7 +409,7 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'patch');
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch', { keeper: K });
+        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);

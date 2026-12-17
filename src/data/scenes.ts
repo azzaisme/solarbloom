@@ -53,7 +53,13 @@ export const MEET_PYLON: SceneDef = {
           label: 'Listen to the street',
           act: { gestures: [{ name: 'turn', at: { spot: 'street' } }, { name: 'still' }], note: 'Turns and looks down the empty street. Stands very still.' },
           answer: [{ kind: 'say', id: 'why-listen', speaker: 'pylon', text: "...It's quiet, isn't it? This street used to be so noisy. It never used to be this quiet." }],
-          later: { scene: 'patch-pylon', speaker: 'pylon', text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!' },
+          later: {
+            scene: 'patch-pylon',
+            speaker: 'pylon',
+            text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!',
+            // #981: and a bumblebee comes to Bloombot as he says it
+            act: { gestures: [{ name: 'look', at: { spot: 'visitors' } }], visitor: { kind: 'bumblebee', perch: 'landOn', seconds: 14, beat: 'arrive' } },
+          },
         },
       ],
     },
@@ -77,12 +83,15 @@ export const PATCH_PYLON: SceneDef = {
   frame: {
     actors: ['bloombot', 'pylon'],
     look: { spot: 'patch' },
-    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.',
+    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on Bloombot.',
   },
   steps: [
     { kind: 'say', id: 'green', speaker: 'pylon', text: "Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!", act: { gestures: [{ name: 'turn', at: { spot: 'patch' } }] } },
     { kind: 'callback', id: 'listen', from: { scene: 'meet-pylon', reply: 'why' } },
-    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
+    // #981: the swallows are really there: a pair flutters down beside Bloombot, and it points at them
+    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'head', seconds: 30, beat: 'arrive' }, note: 'A swallow flutters down onto Bloombot\'s head.' } },
+    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'shoulderR', seconds: 28, beat: 'arrive' }, note: 'And a second onto its shoulder.' } },
+    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
     {
       kind: 'say',
       id: 'mast',
@@ -182,15 +191,23 @@ export const PATCH_TALLY: SceneDef = {
   num: '12',
   title: 'The market square comes back',
   trigger: { on: 'keeper.patch', keeper: 'tally' },
-  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies over it. Tally counting them with one finger.' },
+  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies landing, one by one. Tally counting them with one finger.' },
   steps: [
-    { kind: 'say', id: 'count', speaker: 'tally', text: 'Thirty-one butterflies. Thirty-two. Hold still, you... thirty-two butterflies.', act: { gestures: [{ name: 'point', at: { spot: 'patch' } }], note: 'Tally counting them with one finger.' } },
-    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: 'tally' }], eyes: 'happy', note: "Bloombot: happy trill. A butterfly lands on Tally's finger." } },
+    // #981: the butterflies Tally counts are really there: one lands, a second as Tally counts, a third before "Three!"
+    { kind: 'act', id: 'flutter', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'butterfly', perch: 'head', seconds: 40, beat: 'arrive' }, note: 'A butterfly flutters down and lands on top of Bloombot\'s head. Bloombot holds still.' } },
+    {
+      kind: 'say',
+      id: 'count',
+      speaker: 'tally',
+      text: 'One butterfly. Two. Hold still, you... two butterflies.',
+      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }], visitor: { kind: 'butterfly', perch: 'shoulderL', seconds: 36, beat: 'arrive' }, note: 'A second butterfly lands on Bloombot\'s shoulder. Tally counting them with one finger.' },
+    },
+    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: { spot: 'visitors' } }], eyes: 'happy', visitor: { kind: 'butterfly', perch: 'shoulderR', seconds: 30, beat: 'arrive' }, note: 'Bloombot: happy trill, looks at the butterflies on it as a third lands on its other shoulder.' } },
     {
       kind: 'say',
       id: 'hall',
       speaker: 'tally',
-      text: "Thirty-three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.",
+      text: "Three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],

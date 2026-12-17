@@ -531,6 +531,13 @@ export interface SalvageState {
   gardens?: Record<string, number>;
   /** E23.5.4.6: machine recipes handed over by Keeper gardens */
   recipes?: string[];
+  /**
+   * #981: recipes this save knew before their unlock moved (the street lamps went from Mast Row's buried box to
+   * waking Tally, the festoon bulbs from the start to that box), so it keeps them. Set once (SaveMigrations).
+   */
+  kept?: string[];
+  /** #981: the move above is done for this save (a new game starts with it done) */
+  lampsMoved?: true;
 }
 
 /** E23.5.4: the state of one tended thing (each kind uses the fields it needs; progress in game days). */

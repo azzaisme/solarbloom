@@ -166,7 +166,7 @@ import { StoryWorld } from './StoryWorld';
 import { BRIDGE_GATE } from '../data/scenesMain';
 import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
-import { VISIT, VISITORS, type Perch } from '../data/wildlife';
+import { VISIT, VISITOR_LOOK, VISITORS, type Perch } from '../data/wildlife';
 import type { Visit } from '../gameplay/Wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
@@ -7856,10 +7856,11 @@ export class Game {
     };
     const performer = (this.performer = new StoryPerformer(
       this.actors!,
-      (n) => this.story?.spot(n),
+      // #981: { spot: 'visitors' } is where the scene's animals are now (the middle of them; a cell, as a spot is)
+      (n) => (n === 'visitors' ? this.sceneVisitorsAt() : this.story?.spot(n)),
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
       (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
-      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
     ));
     // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
     // first, on ahead of Bloombot, and Bloombot trills
@@ -8157,13 +8158,37 @@ export class Game {
    */
   private sceneVisits: Visit[] = [];
   private sceneVisitNow = 0;
-  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
+  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind', count = 1, beat?: 'arrive'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;
     const stay = perch === 'passBy' ? VISIT.passSeconds : seconds;
-    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
-    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on)
-    return VISIT.approach + stay;
+    // #981: several on one perch sit side by side (a slot each, past those still there)
+    const taken = this.sceneVisits.filter((v) => v.perch === perch && now < (v.leave ?? 0)).length;
+    for (let i = 0; i < count; i++)
+      this.sceneVisits.push({ id: kind, perch, slot: taken + i, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
+    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on);
+    // #981: or only while it comes, when it stays on through the lines after (beat: 'arrive')
+    return beat === 'arrive' ? VISIT.approach : VISIT.approach + stay;
+  }
+
+  /** #981: the scene's animals now, where they are drawn and whether they have landed (the e2e reads it). */
+  sceneVisitorsNow(): { kind: string; perch: string; landed: boolean; x: number; y: number; z: number; length: number }[] {
+    const now = this.sceneVisitNow;
+    return this.sceneVisits
+      .filter((v) => now < (v.leave ?? 0))
+      .map((v) => {
+        const p = this.visitors?.where(v);
+        return { kind: v.id, perch: v.perch, landed: now >= v.arrive, x: p?.x ?? NaN, y: p?.y ?? NaN, z: p?.z ?? NaN, length: VISITOR_LOOK[v.id]?.length ?? 0.2 };
+      })
+      .filter((v) => Number.isFinite(v.x));
+  }
+
+  /** #981: the middle of the scene's animals (as a ground cell with a height, like a spot), or none. */
+  private sceneVisitorsAt(): { x: number; z: number; y: number } | undefined {
+    const vs = this.sceneVisitorsNow();
+    if (!vs.length) return undefined;
+    const m = (k: 'x' | 'y' | 'z') => vs.reduce((s, v) => s + v[k], 0) / vs.length;
+    return { x: m('x') - 0.5, z: m('z') - 0.5, y: m('y') };
   }
 
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */

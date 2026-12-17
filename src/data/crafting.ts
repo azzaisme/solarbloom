@@ -24,6 +24,8 @@ export type ItemCost = Partial<Record<ItemId, number>>;
  * - `hand`: a job done by hand enough times (E23.6.4's automation; data/automation HAND_JOBS)
  * - `all`: every one of several (the Assembler: its Keeper, and crafting by hand)
  * - `house`: #852, Bloombot's house grown to that level (1 Shed, 2 Cottage, 3 House, 4 Home)
+ * - `any`: #981, one of several (a recipe whose unlock moved: its new unlock, or an older save that knew it)
+ * - `kept`: #981, a recipe an older save already knew before its unlock moved (`salvage.kept`)
  */
 export type Unlock =
   | { home: true }
@@ -36,6 +38,8 @@ export type Unlock =
   | { gift: string }
   | { all: Unlock[] }
   | { house: number }
+  | { any: Unlock[] }
+  | { kept: string }
 
 export interface ComponentDef {
   id: ComponentId;
@@ -206,13 +210,17 @@ export const DECOR_RECIPES: DecorRecipe[] = [
   ...WALL_PIECES.map((p) => ({ id: p.id, cost: p.cost, unlock: p.unlock })),
 ];
 
-/** Where a light's recipe is known: the starting set from home, a cache find, or Decor research. */
+/**
+ * Where a light's recipe is known: the starting set from home, a cache find, a Keeper waking, or Decor research.
+ * #981: a find or a Keeper also counts for a save that knew the light before its unlock moved (`salvage.kept`).
+ */
 function lightUnlock(l: LightDef): Unlock {
   const u = l.unlock;
   if ('start' in u) return { home: true };
-  if ('find' in u) return { find: u.find };
+  if ('find' in u) return { any: [{ find: u.find }, { kept: l.id }] };
+  if ('keeper' in u) return { any: [{ keeper: u.keeper }, { kept: l.id }] };
   if ('research' in u) return { research: u.research };
-  throw new Error(`light ${l.id}: a light is known from the start, a find or research`);
+  throw new Error(`light ${l.id}: a light is known from the start, a find, a Keeper or research`);
 }
 
 export const CRAFT = {

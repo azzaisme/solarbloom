@@ -66,6 +66,8 @@ export class Crafting {
     if ('cat' in u) return !!sv.decorMade?.includes(u.cat); // E23.12.2: a Lucky Cat left it
     if ('hand' in u) return !!this.sim.automation?.handDone(u.hand);
     if ('all' in u) return u.all.every((x) => this.unlocked(x));
+    if ('any' in u) return u.any.some((x) => this.unlocked(x));
+    if ('kept' in u) return !!sv.kept?.includes(u.kept);
     if ('house' in u) return (sv.house ?? 0) >= u.house; // #852: Bloombot's house grown that far
     return sv.caches.includes(u.find);
   }
@@ -86,6 +88,7 @@ export class Crafting {
       return `🔒 ${job.name} (${this.sim.automation?.handCount(u.hand) ?? 0} of ${job.times})`;
     }
     if ('all' in u) return this.unlockLabel(u.all.find((x) => !this.unlocked(x)) ?? u.all[0]);
+    if ('any' in u) return this.unlockLabel(u.any[0]); // (the way a new game gets it)
     if ('house' in u) return `🔒 ${cap(houseStep(u.house))}`;
     return '🔒 Still to be found';
   }

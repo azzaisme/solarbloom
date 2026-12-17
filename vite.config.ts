@@ -137,6 +137,8 @@ const QUICK = [
   'keeper-scenes',
   // #983: the goal card says why each task matters
   'goal-reasons',
+  // #981: the animals the Keepers' lines name are staged in their scenes
+  'scene-animals',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

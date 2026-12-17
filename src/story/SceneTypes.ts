@@ -141,9 +141,12 @@ export interface Act {
    * #982: an animal comes to Bloombot for the beat (the sparrow that lands on its head in scene 5, the hedgehog at the
    * broken bridge), the resting visitors' own animals: `kind` a visitor id (data/wildlife), `perch` where it settles,
    * `seconds` how long it stays before it goes again; `from` the way it comes (`side`: along beside Bloombot, as on a
-   * river bank; `behind`: from behind it, so a passer-by goes on ahead of it, across the mended bridge)
+   * river bank; `behind`: from behind it, so a passer-by goes on ahead of it, across the mended bridge).
+   * #981: `count` animals come at once (side by side); `beat: 'arrive'` ends the beat as they land, so they stay on
+   * while the scene goes on (the butterflies Tally counts, the swallows at the tram stop). Any actor's act may bring
+   * one: the animal always comes to Bloombot. Look or point at them with { spot: 'visitors' }.
    */
-  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
 }
 
 interface StepBase {
@@ -233,7 +236,7 @@ export interface ReplyChoice {
   /** the Keeper's answer, straight away */
   answer: SayStep[];
   /** the matching line a later scene plays (that scene has a `callback` step pointing back here) */
-  later?: { scene: string; speaker: Speaker; text: string };
+  later?: { scene: string; speaker: Speaker; text: string; /** #981: how the speaker says it (an animal it brings) */ act?: Act };
 }
 
 /** The player picks one of two or three replies. */

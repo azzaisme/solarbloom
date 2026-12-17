@@ -335,13 +335,13 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Trigger:** the last patch of the tram stop turns green (Pylon's second request done).
 
-**In frame:** the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.
+**In frame:** the tram stop, green. Pylon turning on the spot. A pair of swallows landing on Bloombot.
 
 **PYLON:** Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!
 
-*(Reply line here if the player chose "Listen to the street".)*
+*(Reply line here if the player chose "Listen to the street". A bumblebee comes to Bloombot as Pylon says it.)*
 
-*Bloombot: happy trill, points at the swallows.*
+*A swallow flutters down onto Bloombot's head, and a second onto its shoulder. Bloombot: happy trill, points at the swallows.*
 
 **PYLON:** And swallows on the wire, ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.
 
@@ -422,13 +422,15 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **Trigger:** the last patch of the market square turns green.
 
-**In frame:** the square, green. Butterflies over it. Tally counting them with one finger.
+**In frame:** the square, green. Butterflies landing, one by one. Tally counting them with one finger.
 
-**TALLY:** Thirty-one butterflies. Thirty-two. Hold still, you... thirty-two butterflies.
+*A butterfly flutters down and lands on top of Bloombot's head. Bloombot holds still.*
 
-*Bloombot: happy trill. A butterfly lands on Tally's finger.*
+**TALLY:** One butterfly. Two. Hold still, you... two butterflies.
 
-**TALLY:** Thirty-three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.
+*A second lands on its shoulder as Tally counts. Bloombot: happy trill, looks at the butterflies on it as a third lands on its other shoulder.*
+
+**TALLY:** Three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.
 
 **Card:** "Market Hall: build a Water Condenser beside the drinking fountain, then bring 20 Glass and 10 Timber to the hall."
 
