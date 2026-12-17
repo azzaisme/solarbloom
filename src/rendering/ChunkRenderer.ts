@@ -15,7 +15,9 @@ import { RAISED_PAVING_LIFT, RESTORED_PATH_LIFT, SURFACE_LIFT } from './PavingSu
 import { registerSoilRows } from './SoilRows';
 import { holdSurfaceLayers, isSurfaceFlat, patchWide, SurfaceBuild, surfacePatchInfo, surfaceRoomForFlat, styleColour, surfaceEdgeMaterial, surfaceMaterial, type SurfaceCells, type SurfaceDress, type SurfacePatchMemo, type SurfaceStyle } from './GroundSurface';
 import { POND_STEPS, pondAt, pondClearance, pondDistance, pondStrip, type Pond } from './PondBanks';
-import { courtyard, derelictCourt } from './Courtyards';
+import { derelictCourt } from './Courtyards';
+import { RESTORED_DRESS, restoredGreen } from './RestoredGround';
+import { patchDressing } from './PatchDressing';
 import { laidSurface, restoredSurface } from './SurfaceStyles';
 import * as pc from 'playcanvas';
 import { roadPlanFor, type RoadPiece, type RoadPlan } from '../core/RoadPlan';
@@ -2358,6 +2360,8 @@ export class ChunkRenderer {
               elderGrove(b, fb, t, th + 0.08, spot && !spot.planter ? spot.scale : 0);
             }
           } else islandGarden(b, t, th + 0.08, area);
+          // restored ground by place: the tram's rails, the ring of stumps, nursery rows, spillway reeds, market beds
+          patchDressing(b, fb, t, th + 0.08, this.peekGround);
         } finally {
           SOLID_SINK.current = solids;
         }
@@ -2433,7 +2437,7 @@ export class ChunkRenderer {
         }
       }
       if (!v.far && fog !== 'hidden') this.pathCorners(b, t, th, gtex);
-      if (!farTile && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens);
+      if (!farTile && fog !== 'hidden' && surf.touches(t.x, t.z)) this.surfaceCell(surf, t, th, b, fb, this.ctx.lod > 0 ? dress : undefined, this.ctx.dens * this.dressBoost(t));
       // E23.13: ground poking out into water is rounded off (its slab, in `slabInto`): the water fills the corner
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
@@ -2607,6 +2611,7 @@ export class ChunkRenderer {
 
   /** #919: a green square of laid grass in a painted style: the painting over its turf, in the turf's colours. */
   private grassTop(t: TileData, top: number) {
+    // a laid grass style, or the grass a Keeper's patch on natural ground comes back as (RestoredGround)
     const s = laidGrassStyle(t);
     if (!s) return;
     if (!grassPaintsNow(this.role, t.tr)) return;
@@ -3119,6 +3124,7 @@ export class ChunkRenderer {
       },
       slab: (sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]) => self.slabInto(sink, hex, p, s),
       treeGrow: (t: TileData) => self.treeGrowOf(t),
+      green: (t: TileData) => self.green(t),
       set slabCap(v) {
         self.slabCap = v;
       },
@@ -3406,6 +3412,20 @@ export class ChunkRenderer {
    * tile object, so a transition's old tile (a copy) is judged by its own state, not the live one's.
    */
   private surfMemo = new WeakMap<TileData, SurfaceStyle | null>();
+  /** A ground cell by position (RestoredGround's verges look at the cells beside one). */
+  private readonly peekGround = (x: number, z: number) => this.sim.grid.peek(GROUND, x, z);
+  /**
+   * Restored world paving (a street, a square's walks: not laid by the player, not a green place) comes back with moss,
+   * grass and small flowers in its joints and along its edges: its dressing at RESTORED_DRESS times the usual.
+   */
+  private dressBoost(t: TileData): number {
+    if (t.ground !== 'restored' || t.laid || t.feature !== 'paving') return 1;
+    return this.styleFor(t)?.type === 'paving' ? RESTORED_DRESS : 1;
+  }
+  /** ChunkHost: will this tile come back green (a lawn, or a green place in restored paving)? */
+  green(t: TileData): boolean {
+    return (t.feature ?? 'lawn') === 'lawn' || !!restoredGreen({ ...t, ground: 'restored' }, this.peekGround);
+  }
 
   /**
    * #916: the surface a tile wears (GroundSurface): a laid footpath's style on any ground, or restored city paving's.
@@ -3419,7 +3439,10 @@ export class ChunkRenderer {
     // the fog of the cell's own area (a neighbour may lie in another area's chunk)
     if (this.sim.areas.fog(this.sim.areas.map.areaOfCell(t.x, t.z)) === 'hidden' || this.overWater(t) || t.ramp) s = undefined;
     else if (t.laid) s = laidSurface(t);
-    else if (t.feature === 'paving' && t.ground === 'restored') s = courtyard(t) ?? restoredSurface(t);
+    // restored ground by place (RestoredGround): Keeper patches, courtyards and verges turn green; the rest of the
+    // world's paving keeps its region's stone (roads and sand only ever take a patch's green)
+    else if (t.ground === 'restored' && (t.feature === 'paving' || t.feature === 'road' || t.feature === 'sand'))
+      s = restoredGreen(t, this.peekGround) ?? (t.feature === 'paving' ? restoredSurface(t) : undefined);
     if (cached) this.surfMemo.set(t, s ?? null);
     return s;
   }
@@ -3513,7 +3536,7 @@ export class ChunkRenderer {
    * City) on dead ground. It shows only where the surface's corner is rounded off.
    */
   private surfaceBase(b: Sink, t: TileData, h: number, x: number, z: number) {
-    const nat = t.laid ? (generateTile(this.sim.grid.seed, this.sim.grid.layer(GROUND)!, t.x, t.z)?.feature ?? 'lawn') : 'lawn';
+    const nat = t.laid ? (generateTile(this.sim.grid.seed, this.sim.grid.layer(GROUND)!, t.x, t.z)?.feature ?? 'lawn') : t.feature === 'sand' ? 'sand' : 'lawn';
     if (t.ground === 'restored') {
       // restored ground beside it is lawn (a beach's sand only by the sea): the same blended turf top as the lawn
       const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1));

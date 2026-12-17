@@ -59,9 +59,12 @@ export const RESTORED_PAVING: RestoredPaving = {
     elderGrove: 'stepping-stones',
     cistern: 'cobbles',
     clockPlaza: 'granite-setts',
-    terraces: 'terracotta-tiles',
+    // owner, 16 Dec: the loudest restored stones softened to older ones (terracotta and red basketweave brick read as
+    // new tiles laid over the old). Each region's restored stone is still the style restoring it unlocks: the two
+    // swapped unlocks with the styles they replaced (data/ground, data/groundPaving).
+    terraces: 'rose-flagstones',
     glasshouse: 'crazy-paving',
-    observatory: 'basketweave-brick',
+    observatory: 'blue-flagstones',
     spireHeights: 'slate',
   },
   // the mainland's districts (closed for now) and the old generator's areas, by type: the start style for now, as no
