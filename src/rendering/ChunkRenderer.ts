@@ -1,3 +1,4 @@
+import { parkGeo } from './ParkArt';
 import { lin } from './LinearColor';
 export { lin } from './LinearColor';
 import { islandTones as tones } from './Palette';
@@ -1812,15 +1813,13 @@ export class ChunkRenderer {
         if (house >= HOUSE_GARDEN.level) drawGardenFence(b as HouseSink, HOUSE_GARDEN, y); // the garden is on the house's own terrace
         return true;
       }
-      const W = sh.size - 0.3;
-      const wall = house >= 1 ? PALETTE.wood.mid : PALETTE.wood.deep;
-      // four walls (the front one broken until the shed is patched), a sagging roof
-      b.add('box', wall, [cx, y + 0.5, cz - W / 2], [W, 1, 0.12]);
-      b.add('box', wall, [cx - W / 2, y + 0.5, cz], [0.12, 1, W]);
-      b.add('box', wall, [cx + W / 2, y + (house >= 1 ? 0.5 : 0.3), cz], [0.12, house >= 1 ? 1 : 0.6, W]);
-      b.add('box', wall, [cx - 0.5, y + 0.5, cz + W / 2], [W - 1.1, 1, 0.12]);
-      b.add('box', house >= 1 ? PALETTE.wood.dark : PALETTE.metal.iron, [cx, y + 1.08, cz], [W + 0.2, 0.08, W + 0.2]);
-      if (house < 1) b.add('box', PALETTE.wood.dark, [cx + 0.6, y + 0.12, cz + 0.4], [0.9, 0.06, 0.2]);
+      // Keep the camera envelope inside the plot, clear of the doorway and adjoining paths.
+      SOLID_SINK.current?.prim([cx, y + .84, cz], [2.78, 1.68, 2.78]);
+      this.unsolid(() => this.solidSink().addGeo(parkGeo('shed'), cx, y, cz, 0, 1));
+      if (this.ctx.lod) {
+        for (const [i, u] of [-1.45, -.98, .93].entries())
+          this.fb.add(vineGeo(this.level >= 3 ? 3 : 0, i === 1 ? .43 : .87, i, 1), cx + u, y + 1.15, cz + 1.46, 0, .52);
+      }
       return true;
     }
     return false;
@@ -3409,6 +3408,21 @@ export class ChunkRenderer {
       const floor = this.propFloor(t);
       const lift = floor ? this.drawPropFloor(b, floor, h) : 0;
       if (!floor) this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, .16, 1]);
+      if (floor && t.prop === 'bench' && this.ctx.lod && !floor.laid && !this.styleFor(floor) &&
+          floor.feature !== 'road' && floor.feature !== 'sand') {
+        // Smaller overlapping patches under the rails, shorter still at the front edge of the seat.
+        const stage = Math.max(1, Math.min(4, floor.bloom));
+        const layers = this.detail === 'high' ? 3 : this.detail === 'medium' ? 2 : 1;
+        for (let k = 0; k < layers; k++)
+          for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+            const feet = dz > 0;
+            this.fb.add(turfGeo(feet ? 1 : stage, t.variant + k + dx + 2 * dz, this.ctx.lod),
+              x + dx * .25, h + SLAB_TOP, z + dz * .25, k * Math.PI / 2, .51);
+          }
+        for (const dx of [-1, 1]) for (let i = 0; i < 6; i++)
+          this.fb.add(grassGeo(stage, t.variant + i, 1), x + dx * (.38 + .07 * dhash(t.x, t.z, i)),
+            h + SLAB_TOP, z - .42 + .16 * i, i * 2.4, 1.05);
+      }
       const base = h + SLAB_TOP + lift;
       if (t.feature === 'building') return;
       if (t.prop && this.oldCityProp(b, t, x, base, z)) return; // E21: piles, barricades, the shed, Keepers
@@ -5397,75 +5411,26 @@ export class ChunkRenderer {
     return !this.sim.rest.usable({ id: `bench:${bx}:${bz}`, x: bx, z: bz, kind: 'old', facing: 0 });
   }
 
-  /**
-   * E23.2.3: what makes an old bench read as broken, over its sunken model: a seat slat fallen out onto the ground
-   * in front, a snapped-off foot lying by one end, moss on the seat and the back rail, and rust on the iron ends.
-   * Mending it (Rest.mend touches the tile) redraws it whole.
-   */
-  private benchDamage(b: Sink, x: number, y: number, z: number) {
-    const wood = PALETTE.wood.deep;
-    const moss = PALETTE.lawn.moss;
-    const rust = PALETTE.metal.rust;
-    b.add('box', wood, [x + 0.08, y + 0.02, z + 0.3], [0.6, 0.03, 0.07]); // the missing slat, on the ground
-    b.add('box', rust, [x + 0.4, y + 0.025, z + 0.2], [0.05, 0.05, 0.14]); // a snapped foot
-    b.add('box', moss, [x - 0.18, y + 0.19, z + 0.02], [0.26, 0.012, 0.18]); // moss on the seat
-    b.add('box', moss, [x + 0.12, y + 0.42, z - 0.14], [0.2, 0.02, 0.05]); // and along the back rail
-    b.add('box', rust, [x - 0.33, y + 0.1, z + 0.06], [0.055, 0.12, 0.12]); // rust on the iron ends
-    b.add('box', rust, [x + 0.33, y + 0.07, z - 0.04], [0.055, 0.08, 0.1]);
-  }
-
   private prop(b: Sink, prop: string, x: number, y: number, z: number, r: VRng) {
-    if (this.propModel(prop, x, y, z)) {
-      // the park bench keeps its little planter tree beside it
-      // (beside the bench's right end, clear of the seat: it used to stand in the seat's front corner)
-      if (prop === 'bench' && this.inPark) this.planterTree(b, x + ChunkRenderer.PLANTER_BESIDE, y, z - 0.04, this.level >= 3);
-      if (prop === 'bench' && this.brokenBench(x, z)) this.benchDamage(b, x, y, z);
+    const loaded = this.propModel(prop, x, y, z);
+    if (prop === 'bench') {
+      const broken = this.brokenBench(x, z);
+      if (!loaded) this.solidSink().addGeo(parkGeo('bench', broken), x, y, z, 0, 1);
+      if (this.inPark) this.planterTree(b, x + ChunkRenderer.PLANTER_BESIDE, y, z - .04, this.level >= 3);
+      if (broken) {
+        b.add('box', PALETTE.wood.deep, [x + .08, y + .02, z + .3], [.6, .03, .07]);
+        b.add('box', PALETTE.metal.rust, [x + .4, y + .025, z + .2], [.05, .05, .14]);
+      }
       return;
     }
+    if (prop === 'bandstand') {
+      const first = PARK_LAYOUT.props.find(p => p.prop === 'bandstand')!.at;
+      if (Math.floor(x) !== first[0] || Math.floor(z) !== first[1]) return;
+      if (!loaded) this.solidSink().addGeo(parkGeo('bandstand', this.level < 2), x + .5, y, z + .5, 0, 1);
+      return;
+    }
+    if (loaded) return;
     switch (prop) {
-      case 'bench': {
-        const L = this.level;
-        if (L >= 2) {
-          // Repaired: fresh slats, green iron legs, and a planter tree beside it that leafs out at 75%.
-          b.add('box', PALETTE.wood.mid, [x, y + 0.18, z], [0.8, 0.05, 0.3]);
-          b.add('box', PALETTE.wood.mid, [x, y + 0.32, z - 0.13], [0.8, 0.2, 0.04]);
-          b.add('box', PALETTE.leaf.forest, [x - 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-          b.add('box', PALETTE.leaf.forest, [x + 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-        } else {
-          // Broken: a weathered seat sagging onto one leg, the backrest fallen behind it.
-          b.add('box', PALETTE.wood.dark, [x + 0.05, y + 0.14, z], [0.8, 0.05, 0.3]);
-          b.add('box', PALETTE.wood.deep, [x - 0.05, y + 0.03, z - 0.3], [0.7, 0.04, 0.18]);
-          b.add('box', PALETTE.metal.iron, [x + 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-        }
-        if (this.inPark) this.planterTree(b, x + 0.38, y, z + 0.32, L >= 3);
-        break;
-      }
-      case 'bandstand': {
-        // One structure over its 2×2 footprint: drawn from its first (min x, min z) tile only.
-        const first = PARK_LAYOUT.props.find((p) => p.prop === 'bandstand')!.at;
-        if (Math.floor(x) !== first[0] || Math.floor(z) !== first[1]) break;
-        const L = this.level;
-        const cx = x + 0.5;
-        const cz = z + 0.5;
-        b.add('cylinder', PALETTE.props.gazeboBase[L >= 2 ? 1 : 0], [cx, y + 0.1, cz], [1.9, 0.2, 1.9]);
-        for (let i = 0; i < 6; i++) {
-          if (L < 2 && i === 4) continue; // a missing column until it's repaired
-          const a = (i / 6) * Math.PI * 2;
-          b.add('cylinder', PALETTE.props.gazeboPost[L >= 2 ? 1 : 0], [cx + Math.cos(a) * 0.78, y + 0.65, cz + Math.sin(a) * 0.78], [0.07, 0.9, 0.07]);
-        }
-        b.add('cone', PALETTE.props.gazeboRoof[L >= 4 ? 2 : L >= 2 ? 1 : 0], [cx, y + 1.3, cz], [2.1, 0.55, 2.1]);
-        b.add('sphere', PALETTE.props.gazeboFinial[L >= 2 ? 1 : 0], [cx, y + 1.62, cz], 0.12);
-        if (L >= 3) {
-          // Bunting: little flags strung between the columns.
-          const flags = PALETTE.props.bunting;
-          for (let i = 0; i < 18; i++) {
-            const a = (i / 18) * Math.PI * 2;
-            const sag = Math.abs(Math.sin((i / 3) * Math.PI)) * 0.08;
-            b.add('box', flags[i % flags.length], [cx + Math.cos(a) * 0.95, y + 1.0 - sag, cz + Math.sin(a) * 0.95], [0.1, 0.12, 0.02]);
-          }
-        }
-        break;
-      }
       case 'lamp':
         if (this.level >= 3) {
           // Relit: standing again, with a warm glowing lantern.
