@@ -1,3 +1,5 @@
+import { lin } from './LinearColor';
+export { lin } from './LinearColor';
 import { islandTones as tones } from './Palette';
 import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
@@ -196,19 +198,6 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array> {
   view(): T {
     return this.a.subarray(0, this.n) as T;
   }
-}
-
-const linCache = new Map<string, [number, number, number]>();
-/** sRGB hex → linear 0–1 (matches the vertex-colour material). */
-export function lin(hex: string): [number, number, number] {
-  let c = linCache.get(hex);
-  if (!c) {
-    const col = new pc.Color();
-    col.fromString(hex);
-    c = [Math.pow(col.r, 2.2), Math.pow(col.g, 2.2), Math.pow(col.b, 2.2)];
-    linCache.set(hex, c);
-  }
-  return c;
 }
 
 /** linear 0–1 → sRGB hex (the inverse of `lin`) */

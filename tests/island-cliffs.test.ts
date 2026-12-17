@@ -1,5 +1,6 @@
+import type { BankGeo } from '../src/rendering/Shore';
 import { describe, expect, it } from 'vitest';
-import { cliffPoint, islandCliff, type CliffEdge } from '../src/rendering/IslandCliffs';
+import { islandCliff, type CliffEdge } from '../src/rendering/IslandCliffs';
 import { OLD_CITY } from '../src/data/oldcity';
 import { LOOK } from '../src/data/look';
 import { SLAB_TOP } from '../src/core/Picking';
@@ -19,9 +20,13 @@ const edge: CliffEdge = {
 type Point = [number, number, number];
 function draw(e: CliffEdge) {
   const triangles: { color: string; a: Point; c: Point; d: Point; n: Point }[] = [];
+  const patches: BankGeo[] = [];
   const boxes: { center: Point; size: Point }[] = [];
   islandCliff(
     {
+      patch(g) {
+        patches.push(g);
+      },
       tri(color, a, c, d, n) {
         triangles.push({ color, a, c, d, n });
       },
@@ -31,54 +36,71 @@ function draw(e: CliffEdge) {
     },
     e,
   );
-  return { triangles, boxes };
+  return { triangles, boxes, patches };
 }
 describe('#1020 exposed terraces', () => {
-  it('joins along both axes through negative and positive chunk edges, across detail and restoration changes', () => {
+  it('matches positions, lighting and colour across chunk and detail boundaries', () => {
     for (const [dx, dz] of [
       [0, 1],
       [0, -1],
       [1, 0],
       [-1, 0],
     ]) {
-      const a = { ...edge, dx, dz };
-      const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), restored: true, far: true };
-      for (let layer = 0; layer < 3; layer++)
-        for (let row = 0; row <= 10; row++) expect(cliffPoint(a, 3, layer, row)).toEqual(cliffPoint(b, 0, layer, row));
+      const a = { ...edge, dx, dz, restored: true };
+      const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
+      const near = draw(a),
+        far = draw(b);
+      for (const [index, rows] of [13, 9].entries()) {
+        for (const key of ['pos', 'nrm', 'col'] as const) {
+          const left = near.patches[index][key].slice(-3 * rows);
+          const right = far.patches[index][key].slice(0, 3 * rows);
+          left.forEach((value, i) => expect(value).toBeCloseTo(right[i], 6));
+        }
+      }
+      expect(draw({ ...a, restored: false }).patches[0]).toEqual(near.patches[0]);
     }
   });
-  it('keeps the upper plot flush, closes free corners, and seals beds down below the foot', () => {
-    const e: CliffEdge = { ...edge, joins: [false, false], bottom: edge.bottom - 2 * OLD_CITY.levelHeight };
-    for (let col = 0; col <= 3; col++) {
-      expect(cliffPoint(e, col, 0, 0)).toEqual([e.x + col / 3, e.top, e.z + 1]);
-      for (let i = 0; i < 2; i++) expect(cliffPoint(e, col, i, 10)).toEqual(cliffPoint(e, col, i + 1, 0));
+  it('seals free ends and reaches the exact foot on tall drops', () => {
+    const e: CliffEdge = {
+      ...edge,
+      bottom: edge.bottom - 2 * OLD_CITY.levelHeight,
+      joins: [false, false],
+      restored: true,
+    };
+    const {
+      patches: [rock, mat],
+    } = draw(e);
+    for (const patch of [rock, mat]) {
+      const rows = patch.pos.length / 33;
+      for (let i = 0; i < patch.pos.length; i += 3) {
+        const [x, y, z] = patch.pos.slice(i, i + 3);
+        if (x === e.x || x === e.x + 1) expect(z).toBe(e.z + 1);
+        if (patch === rock && (i / 3) % rows === 0) expect([y, z]).toEqual([e.top, e.z + 1]);
+        if (patch === rock && (i / 3) % rows === rows - 1) expect(y).toBeCloseTo(e.bottom, 8);
+        expect(Math.hypot(...patch.nrm.slice(i, i + 3))).toBeCloseTo(1, 6);
+      }
+      expect(patch.idx.every((i) => i >= 0 && i < patch.pos.length / 3)).toBe(true);
     }
-    for (let row = 0; row <= 10; row++) for (const col of [0, 3]) expect(cliffPoint(e, col, 0, row)[2]).toBe(e.z + 1);
-    const { triangles } = draw(e);
-    expect(Math.min(...triangles.flatMap((t) => [t.a[1], t.c[1], t.d[1]]))).toBe(e.bottom);
-    for (const t of triangles) expect(Math.hypot(...t.n)).toBeCloseTo(1, 6);
   });
-  it('anchors growth on an actual shelf, keeping the same roots when distant and after rebuilding', () => {
+  it('keeps roots on rock vertices at both detail levels and leaves dead stone bare', () => {
     const live = { ...edge, restored: true };
     const near = draw(live),
-      far = draw({ ...live, far: true }),
-      dead = draw(edge);
+      far = draw({ ...live, far: true });
     expect(draw(live)).toEqual(near);
     expect(near.triangles.length).toBeGreaterThan(far.triangles.length);
-    expect(far.triangles.length).toBeGreaterThan(dead.triangles.length);
-    // Each bed has ten intervals plus its submerged skirt, three quads across.
-    const base = 11 * 3 * 2;
-    const root = near.triangles[base].a;
-    expect(far.triangles[base].a).toEqual(root);
-    expect(
-      [4, 8].some((row) => {
-        const a = cliffPoint(edge, 1, 0, row),
-          b = cliffPoint(edge, 2, 0, row);
-        const t = (root[0] - a[0]) / (b[0] - a[0]);
-        return t >= 0 && t <= 1 && a.every((v, i) => Math.abs(v + t * (b[i] - v) - root[i]) < 1e-8);
-      }),
-    ).toBe(true);
-    for (let i = 0; i < base; i++) expect(near.triangles[i].a).toEqual(dead.triangles[i].a);
+    expect(draw(edge).patches).toHaveLength(1);
+    const root = far.triangles[0].a;
+    expect(near.triangles.some((t) => t.a.every((v, i) => v === root[i]))).toBe(true);
+    for (const mesh of [near, far]) {
+      const p = mesh.patches[0].pos;
+      expect(p.some((_, i) => i % 3 === 0 && root.every((v, j) => p[i + j] === v))).toBe(true);
+    }
+  });
+  it('emits finite detail geometry across orientations and seeds', () => {
+    for (let x = -32; x < 32; x++) {
+      const { triangles } = draw({ ...edge, x, dx: x % 2 ? 1 : 0, dz: x % 2 ? 0 : -1, restored: x % 3 !== 0 });
+      expect(triangles.every((t) => [...t.a, ...t.c, ...t.d, ...t.n].every(Number.isFinite))).toBe(true);
+    }
   });
   it('keeps the retaining wall footing and coping in place when it blooms', () => {
     const e = { ...edge, masonry: true };
@@ -87,24 +109,4 @@ describe('#1020 exposed terraces', () => {
     expect(boxes[0].size[1]).toBeCloseTo(e.top - e.bottom);
     expect(boxes.every((b) => b.size.every((v) => v > 0))).toBe(true);
   });
-});
-
-it('joins the moss fringe across adjacent tiles at mixed detail in every orientation', () => {
-  for (const [dx, dz] of [
-    [0, 1],
-    [0, -1],
-    [1, 0],
-    [-1, 0],
-  ]) {
-    const a = { ...edge, dx, dz, restored: true };
-    const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
-    const seam = (tile: CliffEdge) => {
-      const pts = draw(tile)
-        .triangles.slice(-24)
-        .flatMap((t) => [t.a, t.c, t.d]);
-      return new Set(pts.filter((p) => (dz ? p[0] === b.x : p[2] === b.z)).map((p) => p.join(',')));
-    };
-    expect(seam(a).size).toBe(5);
-    expect(seam(a)).toEqual(seam(b));
-  }
 });

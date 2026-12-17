@@ -20,6 +20,7 @@ try {
     ['park', 8, 8],
     ['grove', -19, 7],
     ['market', 31, 16],
+    ['cliff', 29, 15],
     ['mast', 18, -26],
     ['basin', 57, 48],
     ['spillway', 63, 47],
