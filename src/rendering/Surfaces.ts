@@ -14,7 +14,7 @@ import type { TreeGeo, Lod } from './TreeGen';
 import { PALETTE } from './Materials';
 import { lawnDrift, lawnDriftLinear } from './Palette';
 import type { VPrim } from './Shapes';
-import { grassGeo, flowerGeo, leafyShrubGeo, vineGeo, railGarlandGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
+import { grassGeo, flowerGeo, leafyShrubGeo, cottageIvyGeo, vineGeo, railGarlandGeo, bannerGeo, reedGeo, tintGeo, FLOWER_COLOURS, type FlowerSpecies } from './Flora';
 import { beachDepth, zoneAt, type PlantingZone, type ZoneCtx } from './PlantingZones';
 import { ISLAND_GEN, seaCell, surfCell } from '../core/OldCityLayout';
 import { pavingGeo, pavingGaps, PAVING_LAYOUTS, planterGeo, railGeo, clutterGeo, CLUTTER_ALIVE, CLUTTER_DEAD, type RailKind, type ClutterKind } from './Props';
@@ -898,17 +898,24 @@ export function buildingDressing(c: DressCtx, p: BuildingPlot, h: number, H: num
   const bw = p.w - 0.25, bd = p.d - 0.25;
   const south = p.z + p.d - 0.125; // wall face, +z
   const east = p.x + p.w - 0.125; // wall face, +x
-  const stage = alive ? 4 : 0;
-  const hang = Math.min(1.5, H * (alive ? 0.75 : 0.35));
-  for (let i = 0; i < Math.floor(bw); i++) {
-    const k = hash01(p.x + i, p.z, 181);
-    if (k < (alive ? 0.7 : 0.3)) c.fb.add(vineGeo(stage, hang * (0.6 + k * 0.6), p.x + i + p.style, 1), p.x + 0.125 + i, top + 0.06, south + 0.01, 0, 1);
+  if (p.storeys <= 2) {
+    // Both runs start close to the south-east corner. Match the ridge axis in ChunkRenderer.gable.
+    const seed = Math.floor(hash01(p.x, p.z, 181) * 6);
+    c.fb.add(cottageIvyGeo(bw, H, bw < bd, true, alive, seed, !!c.lod), p.x + .125, h + .08, south, 0, 1);
+    c.fb.add(cottageIvyGeo(bd, H, bw >= bd, false, alive, seed + 3, !!c.lod), east, h + .08, south, -Math.PI / 2, 1);
+  } else {
+    const stage = alive ? 4 : 0;
+    const hang = Math.min(1.5, H * (alive ? 0.75 : 0.35));
+    for (let i = 0; i < Math.floor(bw); i++) {
+      const k = hash01(p.x + i, p.z, 181);
+      if (k < (alive ? 0.7 : 0.3)) c.fb.add(vineGeo(stage, hang * (0.6 + k * 0.6), p.x + i + p.style, 1), p.x + 0.125 + i, top + 0.06, south + 0.01, 0, 1);
+    }
+    for (let i = 0; i < Math.floor(bd); i++) {
+      const k = hash01(p.x, p.z + i, 191);
+      if (k < (alive ? 0.55 : 0.25)) c.fb.add(vineGeo(stage, hang * (0.6 + k * 0.6), p.z + i + p.style * 3, 1), east + 0.01, top + 0.06, p.z + 0.125 + i + 1, -Math.PI / 2, 1);
+    }
   }
-  for (let i = 0; i < Math.floor(bd); i++) {
-    const k = hash01(p.x, p.z + i, 191);
-    if (k < (alive ? 0.55 : 0.25)) c.fb.add(vineGeo(stage, hang * (0.6 + k * 0.6), p.z + i + p.style * 3, 1), east + 0.01, top + 0.06, p.z + 0.125 + i + 1, -Math.PI / 2, 1);
-  }
-  if (c.lod === 0) return;
+  if (p.storeys <= 2 || c.lod === 0) return;
   // wall clutter on the south face, one storey up
   const storey = H / Math.max(1, p.storeys);
   const kinds: ClutterKind[] = alive ? ['ac', 'niche', 'mural', 'pipes'] : ['ac', 'pipes', 'ac', 'vent'];

@@ -24,6 +24,8 @@ type V3 = [number, number, number];
 export interface PlotHost {
   /** a vertex-coloured primitive into the chunk's ground mesh */
   add(type: VPrim, hex: string, p: V3, s: V3 | number, glow?: number): void;
+  /** Rigid procedural details baked into the same mesh as the primitives. */
+  addGeo?: PlotHost['foliage'];
   /** foliage into the chunk's foliage batch */
   foliage(g: ReturnType<typeof treeGeo>, x: number, y: number, z: number, rotY: number, scale: number): void;
   /** a hand-built model copy (false when it isn't available: draw the fallback) */

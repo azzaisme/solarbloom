@@ -156,6 +156,7 @@ export class DayNight {
     const day = daylightAt(f);
     this.light = day * (1 - oc * 0.35);
     this.daylight = day;
+    this.app.graphicsDevice?.scope.resolve('cottageDusk').setValue((1 - day) ** 2 * this.lightKeep);
     const h = sunHeightAt(f);
     // The sun's path (low in the east, up to noon, low in the west; under the ground back east by night) and the
     // moon's (across the other side by night, back under by day). The key light blends from one to the other by
