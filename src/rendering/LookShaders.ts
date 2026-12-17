@@ -31,6 +31,11 @@ void addLookRim() {
 	dEmission += dAlbedo * (1.0 - vVertexColor.a) * look_vcGlow;
 #endif
 #if defined(LIT_NEEDS_NORMAL) && defined(FORWARD_PASS)
+	#ifdef LAMP_SHADE
+	// Keep a warm edge on the diffuser so the brass ribs and folds stay visible.
+	float facing = max(0.0, dot(dNormalW, dViewDirW));
+	dEmission *= mix(vec3(.54,.46,.38), vec3(1.32,1.39,1.54), facing * facing);
+	#endif
 	#ifdef FESTOON_GLASS
 	// Opal glass scatters a cream centre into a honey-coloured rim.
 	float facing = max(0.0, dot(dNormalW, dViewDirW));

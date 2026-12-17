@@ -6,6 +6,7 @@ import { LIGHTING } from '../data/lights';
 import { color, glow, mat, PALETTE } from './Materials';
 import { fairyIvyGeo } from './Flora';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
+import { lampBody, lampOffset, lampShade, podSockets } from './LampArt';
 import { LampGlow } from './LampGlow';
 import { ball, latheAuto, part } from './MachineParts';
 import { bulbPosition, cablePath, cableY } from './PowerLines';
@@ -68,7 +69,7 @@ export class LightVisuals {
   private glowOf(l: LitLight): number {
     return this.dark === undefined ? l.glow : this.sim.lights.glowAt(l.key, l.def, this.dark);
   }
-  private ivy?: pc.Entity;
+  private fittings?: pc.Entity;
   private halos?: LampGlow;
   private bulbMesh = ball(8, 12);
   private group = -1;
@@ -111,8 +112,8 @@ export class LightVisuals {
   }
 
   /** One shared material per tone and brightness step. `firefly` / `moth` are the insects'. */
-  private mat(tone: string, step: number): pc.StandardMaterial {
-    const key = `${tone}|${step}`;
+  private mat(tone: string, step: number, shade = false): pc.StandardMaterial {
+    const key = `${tone}|${step}|${shade}`;
     let m = this.mats.get(key);
     if (m) return m;
     m = new pc.StandardMaterial();
@@ -126,6 +127,12 @@ export class LightVisuals {
       const [lo, hi] = LIGHTING.bulb.glow;
       m.emissiveIntensity = tone === 'firefly' ? 0.35 + step / STEPS : glow(lo + (hi - lo) * (step / STEPS));
     }
+    if (shade) {
+      m.useLighting = true;
+      m.emissiveVertexColor = true;
+      m.emissiveIntensity = (tone === 'cream' ? 1.25 : 2.1) * step / STEPS;
+      m.setDefine('LAMP_SHADE', true);
+    }
     if (tone === 'festoon') {
       m.setDefine('FESTOON_GLASS', true);
       m.emissiveIntensity = 2.4 * step / STEPS;
@@ -138,6 +145,27 @@ export class LightVisuals {
   private tileTop(roofId: string, x: number, z: number): V3 {
     const r = this.sim.grid.roof(roofId)!;
     return [r.origin[0] + x + 0.5, r.origin[1] + r.height + SLAB_TOP + this.sim.grid.groundOffset(roofId, x, z), r.origin[2] + z + 0.5];
+  }
+
+  private shades = new Map<string, pc.Mesh>();
+
+  /** Shared across every placement and brightness. Keep the same profile as
+   * the unlit diffuser, just outside it to avoid overlapping surfaces. */
+  private shade(parent: pc.Entity, id: string, at: V3) {
+    let mesh = this.shades.get(id);
+    if (!mesh) {
+      const g = lampShade(id);
+      const vertices = g.pos.filter((_, i) => i % 4 !== 3);
+      mesh = new pc.Mesh(pc.AppBase.getApplication()!.graphicsDevice);
+      mesh.setPositions(vertices);
+      mesh.setNormals(g.nrm);
+      mesh.setColors32(g.col);
+      mesh.setIndices(g.idx);
+      mesh.update();
+      mesh.incRefCount();
+      this.shades.set(id, mesh);
+    }
+    return this.part(parent, mesh, at, 1.018);
   }
 
   private part(parent: pc.Entity, mesh: pc.Mesh, pos: V3, scale: V3 | number): pc.Entity {
@@ -183,7 +211,7 @@ export class LightVisuals {
   }
 
   /** Builds the glowing parts of one light (hidden until it is on). */
-  private build(l: LitLight, leaves: FoliageBuilder): View {
+  private build(l: LitLight, fittings: FoliageBuilder): View {
     const g = group(this.root, `light-${l.key}`);
     const def = l.def;
     const parts: pc.Entity[] = [];
@@ -200,7 +228,6 @@ export class LightVisuals {
         const { path, surface } = cablePath(this.sim, l.pole, o, p, q);
         const len = Math.hypot(q[0] - p[0], q[2] - p[2]);
         const n = Math.max(1, Math.round(len / (def.spacing ?? 1) / 2));
-        const size = def.id === 'fairylights' ? .06 : def.id === 'paperlanterns' ? .22 : def.id === 'glasslanterns' ? .16 : .11;
         const fairy = def.id === 'fairylights';
         const festoon = def.id === 'festoon';
         if (fairy || festoon) {
@@ -209,11 +236,17 @@ export class LightVisuals {
           const seed = l.x * 31 + l.z * 17 + o.x * 7 + o.z;
           // Three turns per wider festoon interval keep the globe under an upward loop.
           const turns = festoon ? n * 3 : n;
-          leaves.add(fairyIvyGeo(path, turns, seed, surface), start[0], start[1], start[2], yaw, 1, false);
+          fittings.add(fairyIvyGeo(path, turns, seed, surface), start[0], start[1], start[2], yaw, 1, false);
         }
         for (let i = 1; i <= n; i++) {
-          const pos = bulbPosition(path, i - 1, n, fairy || festoon ? 0 : size);
-          parts.push(festoon ? this.festoon(g, pos) : fairy ? this.pendant(g, pos, i % 3 === 1) : this.part(g, this.bulbMesh, pos, size));
+          const pos = bulbPosition(path, i - 1, n, 0);
+          if (festoon) parts.push(this.festoon(g, pos));
+          else if (fairy) parts.push(this.pendant(g, pos, i % 3 === 1));
+          else {
+            const centre: V3 = [pos[0], pos[1] - .165, pos[2]];
+            fittings.add(lampBody(def.id), ...centre, 0, 1, false);
+            parts.push(this.shade(g, def.id, centre));
+          }
           // one real light for every `lineEvery` tiles of bulbs, standing in for the bulbs around it
           const every = Math.max(1, Math.round(C.lineEvery / (def.spacing ?? 1)));
           if ((i - 1) % every === Math.floor((Math.min(n, every) - 1) / 2)) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
@@ -221,20 +254,15 @@ export class LightVisuals {
       }
     } else {
       const base = this.tileTop(l.roofId, l.x, l.z);
-      const [ox, oz] = def.bulbAt ? turn(l.rot, def.bulbAt[0], def.bulbAt[1]) : turn(l.rot, def.id === 'porchlight' ? 0 : def.id === 'tablelight' ? 0.08 : 0, def.id === 'porchlight' ? -0.1 : def.id === 'tablelight' ? 0.04 : 0);
-      at = [base[0] + ox, base[1] + def.bulbY, base[2] + oz];
-      const size = (def.id === 'lamppost' || def.id === 'solarlamppost' ? 0.2 : def.id === 'uplight' ? 0.14 : def.id === 'glowpod' ? 0.09 : 0.13) * LIGHTING.bulb.cover;
+      const [x,y,z] = lampOffset(def.id);
+      const [ox, oz] = turn(l.rot, x,z);
+      at = [base[0]+ox, base[1]+y, base[2]+oz];
       if (def.id === 'glowpod') {
-        // five little glowing pods on the plant's stems
-        for (let i = 0; i < 5; i++) {
-          const ang = (i / 5) * Math.PI * 2;
-          parts.push(this.part(g, this.bulbMesh, [base[0] + Math.cos(ang) * 0.12, base[1] + 0.25, base[2] + Math.sin(ang) * 0.12], size));
+        for (const [u,h,v] of podSockets) {
+          const [dx,dz] = turn(l.rot,u,v);
+          parts.push(this.shade(g,def.id,[at[0]+dx,at[1]+h,at[2]+dz]));
         }
-      } else if (def.bulbSize) {
-        // #851: a lamp's glowing shade, a little bigger than the cloth shade drawn under it (DecorArt)
-        const c = LIGHTING.bulb.cover;
-        parts.push(this.part(g, this.bulbMesh, at, [def.bulbSize[0] * c, def.bulbSize[1] * c, def.bulbSize[2] * c]));
-      } else parts.push(this.part(g, this.bulbMesh, at, def.id === 'uplight' ? [size, 0.03, size] : size));
+      } else parts.push(this.shade(g,def.id,at));
       // the light shines from the bulb; a very low one from a little above it, so its pool isn't a pinprick
       const h = Math.max(def.bulbY, C.minHeight);
       casts.push({ pos: [at[0], base[1] + h, at[2]], h, power: def.id === 'glowpod' ? C.glowPower : 1 });
@@ -252,12 +280,12 @@ export class LightVisuals {
       this.sig = sig;
       for (const v of this.views.values()) v.root.destroy();
       this.views.clear();
-      this.ivy?.destroy();
-      const leaves = new FoliageBuilder();
-      for (const l of lights) this.views.set(l.key, this.build(l, leaves));
+      this.fittings?.destroy();
+      const fittings = new FoliageBuilder();
+      for (const l of lights) this.views.set(l.key, this.build(l, fittings));
       const device = pc.AppBase.getApplication()?.graphicsDevice;
-      const mesh = device && leaves.build(device);
-      this.ivy = mesh ? part(this.root, mesh, foliageMaterial(), { name: 'fairy-ivy' }) : undefined;
+      const mesh = device && fittings.build(device);
+      this.fittings = mesh ? part(this.root, mesh, foliageMaterial(), { name: 'line-fittings' }) : undefined;
       this.dirty = true;
     }
     for (const l of lights) {
@@ -272,9 +300,11 @@ export class LightVisuals {
       const fairy = l.def.id === 'fairylights';
       const festoon = l.def.id === 'festoon';
       const tone = festoon ? 'festoon' : fairy ? 'warm' : l.def.tone;
-      const bulb = on ? this.mat(tone, step) : mat(PALETTE.house.glass, { gloss: .62 });
+      const paper = l.def.id === 'paperlanterns';
+      const bulb = on ? this.mat(tone, step, !fairy && !festoon)
+        : paper ? mat(PALETTE.furnish.fabric) : mat(PALETTE.house.glass, { gloss: .62 });
       for (const e of v.parts) {
-        e.enabled = on || fairy || festoon;
+        e.enabled = on || !!l.def.line;
         e.render!.meshInstances[0].material = bulb;
       }
       this.dirty = true;
@@ -288,7 +318,9 @@ export class LightVisuals {
         for (const e of v.parts) {
           const centre = e.getPosition().clone();
           if (fairy) centre.y -= .055;
-          this.halos.add(centre, fairy ? .29 : def.id === 'festoon' ? .55 : def.line ? .36 : .46, tint, v.step / STEPS);
+          const radius = fairy ? .29 : def.id === 'festoon' ? .55 : def.id === 'glowpod' ? .19
+            : def.id === 'solarstake' || def.id === 'uplight' ? .28 : def.id === 'floorlamp' ? .64 : .46;
+          this.halos.add(centre, radius, tint, v.step / STEPS);
         }
       }
       this.halos.commit();

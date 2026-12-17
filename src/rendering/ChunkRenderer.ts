@@ -2524,6 +2524,7 @@ export class ChunkRenderer {
     if (decor.length) {
       b.grey = fb.grey = 0;
       const host = {
+        addGeo: b.addGeo.bind(b),
         add: (type: VPrim, hex: string, p: [number, number, number], sc: [number, number, number] | number, glow?: number) => b.add(type, hex, p, sc, glow),
         foliage: (g: TreeGeo, x: number, y: number, z: number, rot: number, scale: number) => fb.add(g, x, y, z, rot, scale),
         model: (name: string, x: number, y: number, z: number, rot: number, sc: number) => !!this.batch?.add(name, x, y, z, rot, sc),
