@@ -160,6 +160,7 @@ import { PadFocus } from '../ui/PadFocus';
 import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
+import { ShowerStream } from '../rendering/ShowerStream';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StoryWorld } from './StoryWorld';
@@ -331,7 +332,10 @@ export class Game {
   /** E23.7.1.3: glowing plants and night salvage */
   private nightFindVisuals!: NightFindVisuals;
   /** E23.7.2: rain, storms, fog and wind on screen */
-  private weatherVisuals!: WeatherVisuals;
+  /** public for the e2e (#981: the rain a story shower brings) */
+  weatherVisuals!: WeatherVisuals;
+  /** #981: the thin stream a story's shower runs down Sluice's spillway (public for the e2e) */
+  showerStream!: ShowerStream;
   readonly grid: GridRenderer;
   /** The city ground (streamed chunk meshes + fog). */
   readonly chunks: ChunkRenderer;
@@ -675,6 +679,7 @@ export class Game {
     this.fauna = new Fauna(this.sim, this.scene.world, this.app.batcher ?? undefined, this.critters);
     this.nightFindVisuals = new NightFindVisuals(this.sim, this.scene.world, (x, z) => this.groundY(x, z));
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
+    this.showerStream = new ShowerStream({ shower: () => this.sim.weather.shower() }, (x, z) => this.groundY(x, z), () => this.sim.areas.map.gen === ISLAND_GEN);
     this.weatherVisuals.onRainHit = (x, z) => {
       const grid = this.sim.grid;
       const tile = grid.peek(GROUND, Math.floor(x), Math.floor(z));
@@ -8536,6 +8541,7 @@ export class Game {
       wv.lowVfx = !!this.settings.lowVfx;
       wv.lowTier = this.gfxTier === 'low'; // #830: fewer snowflakes on Low
       wv.update(wdt, this.weatherLook(), this.camera.target);
+      this.showerStream.update();
       this.updateSeasonLook();
       this.sky.wind = wv.wind;
       this.clouds.gust = wv.wind;
