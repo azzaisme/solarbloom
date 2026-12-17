@@ -343,8 +343,16 @@ export interface SceneMemory {
 export interface ScenePerformer {
   begin?(scene: SceneDef): void;
   perform(actor: ActorId, act: Act): number;
-  /** a line is said (a Keeper's voice sound plays once, never under Bloombot's) */
-  said?(speaker: Speaker): void;
+  /**
+   * a line is said (a Keeper's voice sound plays once, never under Bloombot's). #984: `line` is the line itself
+   * (its words with the game's fill-ins, how it is said, the maker's recording), for the sound that goes with it
+   */
+  said?(speaker: Speaker, line?: SayStep): void;
+  /**
+   * #984: the line being said is over (the player moved on to the next beat, or the scene ended or was skipped):
+   * whatever was still sounding for it stops, so nothing plays over the next line
+   */
+  hush?(): void;
   stop?(): void;
   end?(scene: SceneDef): void;
 }

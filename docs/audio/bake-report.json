@@ -350,5 +350,221 @@
   "seconds": 0.796,
   "peak_dbfs": -7.51,
   "bytes": 10836
+ },
+ "voice/maker/v08": {
+  "file": "assets/audio/voice/maker/v08.ogg",
+  "src": "voice/maker-take1/V08.mp3",
+  "seconds": 7.908,
+  "peak_dbfs": -3.87,
+  "bytes": 63629,
+  "lufs": -19.0
+ },
+ "voice/maker/v09": {
+  "file": "assets/audio/voice/maker/v09.ogg",
+  "src": "voice/maker-take1/V09.mp3",
+  "seconds": 19.201,
+  "peak_dbfs": -2.85,
+  "bytes": 139659,
+  "lufs": -19.0
+ },
+ "voice/maker/v10": {
+  "file": "assets/audio/voice/maker/v10.ogg",
+  "src": "voice/maker-take1/V10.mp3",
+  "seconds": 18.029,
+  "peak_dbfs": -3.8,
+  "bytes": 131340,
+  "lufs": -19.0
+ },
+ "voice/maker/v11": {
+  "file": "assets/audio/voice/maker/v11.ogg",
+  "src": "voice/maker-take1/V11.mp3",
+  "seconds": 18.068,
+  "peak_dbfs": -3.93,
+  "bytes": 143715,
+  "lufs": -19.1
+ },
+ "voice/maker/v12": {
+  "file": "assets/audio/voice/maker/v12.ogg",
+  "src": "voice/maker-take1/V12.mp3",
+  "seconds": 19.398,
+  "peak_dbfs": -3.48,
+  "bytes": 140728,
+  "lufs": -19.0
+ },
+ "voice/maker/v13": {
+  "file": "assets/audio/voice/maker/v13.ogg",
+  "src": "voice/maker-take1/V13.mp3",
+  "seconds": 17.462,
+  "peak_dbfs": -3.42,
+  "bytes": 132641,
+  "lufs": -19.1
+ },
+ "voice/maker/v14": {
+  "file": "assets/audio/voice/maker/v14.ogg",
+  "src": "voice/maker-take1/V14.mp3",
+  "seconds": 9.73,
+  "peak_dbfs": -3.82,
+  "bytes": 78000,
+  "lufs": -19.1
+ },
+ "voice/maker/v15": {
+  "file": "assets/audio/voice/maker/v15.ogg",
+  "src": "voice/maker-take1/V15.mp3",
+  "seconds": 22.663,
+  "peak_dbfs": -3.1,
+  "bytes": 169302,
+  "lufs": -19.0
+ },
+ "voice/maker/v16": {
+  "file": "assets/audio/voice/maker/v16.ogg",
+  "src": "voice/maker-take1/V16.mp3",
+  "seconds": 16.738,
+  "peak_dbfs": -2.83,
+  "bytes": 129807,
+  "lufs": -19.1
+ },
+ "voice/maker/v17": {
+  "file": "assets/audio/voice/maker/v17.ogg",
+  "src": "voice/maker-take1/V17.mp3",
+  "seconds": 15.961,
+  "peak_dbfs": -3.66,
+  "bytes": 124971,
+  "lufs": -19.0
+ },
+ "voice/maker/v18": {
+  "file": "assets/audio/voice/maker/v18.ogg",
+  "src": "voice/maker-take1/V18.mp3",
+  "seconds": 22.985,
+  "peak_dbfs": -3.62,
+  "bytes": 162638,
+  "lufs": -19.0
+ },
+ "voice/maker/v19": {
+  "file": "assets/audio/voice/maker/v19.ogg",
+  "src": "voice/maker-take1/V19.mp3",
+  "seconds": 17.078,
+  "peak_dbfs": -2.73,
+  "bytes": 130359,
+  "lufs": -19.0
+ },
+ "voice/maker/v20": {
+  "file": "assets/audio/voice/maker/v20.ogg",
+  "src": "voice/maker-take1/V20.mp3",
+  "seconds": 17.19,
+  "peak_dbfs": -2.6,
+  "bytes": 121923,
+  "lufs": -19.1
+ },
+ "voice/maker/v21": {
+  "file": "assets/audio/voice/maker/v21.ogg",
+  "src": "voice/maker-take1/V21.mp3",
+  "seconds": 18.268,
+  "peak_dbfs": -3.17,
+  "bytes": 138412,
+  "lufs": -19.0
+ },
+ "voice/maker/v22": {
+  "file": "assets/audio/voice/maker/v22.ogg",
+  "src": "voice/maker-take1/V22.mp3",
+  "seconds": 14.624,
+  "peak_dbfs": -3.79,
+  "bytes": 112068,
+  "lufs": -19.0
+ },
+ "voice/maker/v23": {
+  "file": "assets/audio/voice/maker/v23.ogg",
+  "src": "voice/maker-take1/V23.mp3",
+  "seconds": 26.473,
+  "peak_dbfs": -3.34,
+  "bytes": 198282,
+  "lufs": -19.0
+ },
+ "voice/maker/v24a": {
+  "file": "assets/audio/voice/maker/v24a.ogg",
+  "src": "voice/maker-take1/V24a.mp3",
+  "seconds": 5.525,
+  "peak_dbfs": -2.82,
+  "bytes": 49201,
+  "lufs": -19.0
+ },
+ "voice/maker/v24b": {
+  "file": "assets/audio/voice/maker/v24b.ogg",
+  "src": "voice/maker-take1/V24b.mp3",
+  "seconds": 1.306,
+  "peak_dbfs": -5.72,
+  "bytes": 13094,
+  "lufs": -19.1
+ },
+ "voice/maker/v25": {
+  "file": "assets/audio/voice/maker/v25.ogg",
+  "src": "voice/maker-take1/V25.mp3",
+  "seconds": 28.97,
+  "peak_dbfs": -3.28,
+  "bytes": 210288,
+  "lufs": -19.1
+ },
+ "voice/maker/v26": {
+  "file": "assets/audio/voice/maker/v26.ogg",
+  "src": "voice/maker-take1/V26.mp3",
+  "seconds": 11.738,
+  "peak_dbfs": -3.65,
+  "bytes": 93073,
+  "lufs": -19.0
+ },
+ "voice/maker/v27": {
+  "file": "assets/audio/voice/maker/v27.ogg",
+  "src": "voice/maker-take1/V27.mp3",
+  "seconds": 23.547,
+  "peak_dbfs": -3.07,
+  "bytes": 173052,
+  "lufs": -19.0
+ },
+ "voice/maker/v28": {
+  "file": "assets/audio/voice/maker/v28.ogg",
+  "src": "voice/maker-take1/V28.mp3",
+  "seconds": 27.615,
+  "peak_dbfs": -3.35,
+  "bytes": 216617,
+  "lufs": -19.1
+ },
+ "voice/maker/v29": {
+  "file": "assets/audio/voice/maker/v29.ogg",
+  "src": "voice/maker-take1/V29.mp3",
+  "seconds": 28.593,
+  "peak_dbfs": -3.15,
+  "bytes": 207280,
+  "lufs": -19.1
+ },
+ "voice/maker/v30": {
+  "file": "assets/audio/voice/maker/v30.ogg",
+  "src": "voice/maker-take1/V30.mp3",
+  "seconds": 32.403,
+  "peak_dbfs": -3.04,
+  "bytes": 243270,
+  "lufs": -19.1
+ },
+ "voice/maker/v31": {
+  "file": "assets/audio/voice/maker/v31.ogg",
+  "src": "voice/maker-take1/V31.mp3",
+  "seconds": 30.855,
+  "peak_dbfs": -3.19,
+  "bytes": 233035,
+  "lufs": -19.1
+ },
+ "voice/maker/v32": {
+  "file": "assets/audio/voice/maker/v32.ogg",
+  "src": "voice/maker-take1/V32.mp3",
+  "seconds": 20.101,
+  "peak_dbfs": -3.19,
+  "bytes": 140751,
+  "lufs": -19.0
+ },
+ "voice/maker/v33": {
+  "file": "assets/audio/voice/maker/v33.ogg",
+  "src": "voice/maker-take1/V33.mp3",
+  "seconds": 18.987,
+  "peak_dbfs": -2.97,
+  "bytes": 147064,
+  "lufs": -19.0
  }
 }

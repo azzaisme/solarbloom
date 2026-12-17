@@ -85,6 +85,8 @@ export function settingsRows(tab: SettingsTab, c: RowContext): Row[] {
         { kind: 'range', key: 'musicVolume', label: 'Music volume', min: 0, max: 100, step: 5, fallback: 100, unit: ' percent' },
         // Phase 8: the world's own sound (wind, leaves, water, birds) has its own level, apart from the effects
         { kind: 'range', key: 'ambienceVolume', label: 'World sounds volume', min: 0, max: 100, step: 5, fallback: 100, unit: ' percent' },
+        // #984: the maker reading his pages, and the Keepers' own sounds as they talk
+        { kind: 'range', key: 'voiceVolume', label: 'Voices volume', min: 0, max: 100, step: 5, fallback: 100, unit: ' percent' },
         { kind: 'check', key: 'sound', label: 'Sound effects' },
         { kind: 'range', key: 'sfxVolume', label: 'Effects volume', min: 0, max: 100, step: 5, fallback: 100, unit: ' percent' },
         { kind: 'range', key: 'uiVolume', label: 'Menu sounds volume', min: 0, max: 100, step: 5, fallback: 100, unit: ' percent' },
