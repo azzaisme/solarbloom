@@ -200,7 +200,7 @@ import { itemDef, isComponent, isMaterial } from '../data/items';
 import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
 import { LOOK } from '../data/look';
-import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSurface';
+import { setWaterFrame, waterLayer, waterMaterial, waterReflectOn } from '../rendering/WaterSurface';
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, setCrashHooks } from './Crash';
@@ -308,6 +308,7 @@ export class Game {
   readonly camera: CameraController;
   private sky!: Sky;
   /** E28.W01: the water's planar reflection (High) */
+  private refracting = false;
   private waterReflection?: WaterReflection;
   /** E28.W04 (#697): life in the water (lily pads, fish, leaves, flecks, plants, outlets), drawn round the camera */
   private waterLife?: WaterLife;
@@ -1288,6 +1289,14 @@ export class Game {
       this.app.resizeCanvas();
     }
     this.look.setTier(this.gfxTier);
+    const refract = waterReflectOn(this.gfxTier, this.deck) && !this.app.graphicsDevice.isWebGPU;
+    if (refract !== this.refracting) {
+      this.refracting = refract;
+      if (this.look.post.frame) this.look.post.frame.rendering.sceneColorMap = refract;
+      const water = waterMaterial(this.app.graphicsDevice);
+      water.setDefine('SB_REFRACTION', refract ? '1' : undefined);
+      water.update();
+    }
     this.look.post.setGlow(s.glow ?? 1); // #633
     // E22.11: the paused world dims; it blurs too except on the Low and Deck presets (dim only).
     document.body.classList.toggle('no-blur', this.deck || this.gfxTier === 'low');
@@ -2995,7 +3004,7 @@ export class Game {
   private hudKeys(a: Action): string {
     const st = this.glyphs.style;
     if (st !== 'keys') return padName(st, this.bindings.pad[a]) || '—';
-    const ks = this.bindings.keys[a].map(keyLabel);
+    const ks = [...new Set(this.bindings.keys[a].map(keyLabel))];
     return ks.length ? ks.slice(0, 2).join(' or ') : '—';
   }
 
@@ -4050,7 +4059,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
+    if (sun) sun.shadowDistance = c.shadowDistance(this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
@@ -7281,6 +7290,11 @@ export class Game {
     b.on('fountain.tier', ({ tier }) => {
       const a = TIERS[tier - 1]?.ability;
       if (a) this.grown.push(WORDS.bloombot.learned[a] ?? `Bloombot can ${a} now`);
+      if (tier === 1) {
+        const key = this.hudKeys('sprint');
+        const hint = key === '—' ? 'Set a sprint button in Controls.' : `Hold ${esc(key)} while moving.`;
+        this.grown.push(`Sprint unlocked<small>${hint} Sprinting uses Charge.</small>`);
+      }
     });
     // #622: the park grew Bloombot
     b.on('bloombot.parkGrew', ({ id }) => {

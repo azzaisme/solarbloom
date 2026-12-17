@@ -417,14 +417,14 @@ export class Fauna {
     // Koi: a few circle the flowing fountain; the rest swim the restored water tiles in view.
     const koi: { key: string; home: { x: number; z: number }; y: number }[] = [];
     const pond = eco.has('koi') ? fountainPond(s) : undefined;
-    this.showPond(pond, y);
+    this.showPond(pond, pond ? s.grid.surfaceY(GROUND, pond.x, pond.z) : y);
     if (eco.has('koi')) {
       if (pond && pond.x > rect.x0 - 2 && pond.x < rect.x1 + 2 && pond.z > rect.z0 - 2 && pond.z < rect.z1 + 2)
-        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y + 0.012 });
+        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y - .11 });
       // only where the water still is: as a pond drains, its koi gather in the deeper middle (E23.4.1)
       // one koi per about three water tiles, chosen by the tile (pickTile), so moving the camera never moves a fish
       const water = tilesIn(s, rect, (t) => t.ground === 'restored' && t.feature === 'water' && s.water.covered(t) && pickTile(t.x, t.z, 11, 3), 200).sort(near);
-      for (const w of water) koi.push({ key: `w:${w.x}:${w.z}`, home: { x: w.x + 0.5, z: w.z + 0.5 }, y: y - WATER.drop + 0.012 });
+      for (const w of water) koi.push({ key: `w:${w.x}:${w.z}`, home: { x: w.x + 0.5, z: w.z + 0.5 }, y: y - WATER.drop - .135 });
     }
     this.assign('koi', koi, opts);
 
@@ -516,7 +516,12 @@ export class Fauna {
         a.root.setPosition(a.home.x + Math.cos(ang) * r, a.y, a.home.z + Math.sin(ang) * r);
         a.root.setEulerAngles(0, (-ang * 180) / Math.PI + (i % 2 ? 180 : 0), 0);
       } else if (!rm) this.walk(a, dt, 0.35, 2, okWater, 0.6);
-      if (a.model) this.clip(a, true, rm); // always swimming
+      if (a.model) {
+        // The fountain's shallow ring fits smaller fish. A pooled fish may switch habitats.
+        const size = a.key.startsWith('pond:') ? .86 : 1.28;
+        a.model.holder.setLocalScale(size, size, size);
+        this.clip(a, true, rm);
+      }
       else if (!rm) a.parts[0].setLocalEulerAngles(0, Math.sin(t * 7 + a.phase) * 25, 0);
     }
     for (const a of this.pools.robots) {

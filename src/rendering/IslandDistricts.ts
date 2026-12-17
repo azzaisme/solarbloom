@@ -1,3 +1,4 @@
+import { surface } from './TerrainSurface';
 import { islandTones as tones } from './Palette';
 import type { TileData } from '../core/types';
 import type { GeoSink, Sink } from './transitions/TransitionRenderer';
@@ -19,7 +20,12 @@ export function repeater(b: Sink, t: TileData, y: number, live: boolean) {
     const h = y + height + (side === 1 || live ? 0.24 : 0.01);
     b.add('box', trim, [x + side * 0.18, h, z], [0.4, 0.055, 0.09]);
     for (let i = 0; i < 3; i++)
-      b.add('cylinder', live ? tones.jade5 : tones.sand9, [x + side * 0.31, h + 0.06 * i + 0.05, z], [0.11, 0.045, 0.11]);
+      b.add(
+        'cylinder',
+        live ? tones.jade5 : tones.sand9,
+        [x + side * 0.31, h + 0.06 * i + 0.05, z],
+        [0.11, 0.045, 0.11],
+      );
     // Loop of insulated cable hanging from the crossbar.
     for (let i = 0; i <= 9; i++) {
       const k = i / 9;
@@ -54,7 +60,12 @@ export function districtDetail(
       const edge = w + side * 0.34;
       b.add('box', alive ? tones.sky1 : tones.clay10, [u, y + 0.044, edge], [0.995, 0.08, 0.19]);
       for (let i = 0; i < 4; i++)
-        b.add('box', alive ? tones.honey23 : tones.cedar42, [x + 0.125 + i * 0.25, y + 0.092, edge], [0.12, 0.021, 0.16]);
+        b.add(
+          'box',
+          alive ? tones.honey23 : tones.cedar42,
+          [x + 0.125 + i * 0.25, y + 0.092, edge],
+          [0.12, 0.021, 0.16],
+        );
       b.add('box', alive ? tones.lagoon11 : tones.slate2, [u, y + 0.099, edge], [0.83, 0.025, 0.031], alive ? 0.7 : 0);
       for (let i = 0; i < 3; i++)
         fb.add(grassGeo(alive ? bloom : 0, v + i, 2), x + 0.19 + i * 0.31, y, w - side * 0.05, v, 1.65);
@@ -63,16 +74,33 @@ export function districtDetail(
   // Leave the complete switchback and both landing strips clear.
   if (area === 'terraces' && x >= 3 && x <= 22 && x !== 10 && x !== 11 && [-55, -53, -50, -46, -44, -41].includes(z)) {
     const wet = alive && irrigated(t);
-    b.add('box', wet ? tones.cedar1 : tones.clay27, [u, y + 0.047, w], [0.985, 0.075, 0.54]);
-    for (const side of [-1, 1])
-      b.add('box', alive ? tones.oak20 : tones.cedar24, [u, y + 0.09, w + side * 0.29], [alive ? 0.996 : 0.72, 0.115, 0.068]);
+    // The furrow is continuous across cells. Let the soil roll down
+    // into the turf beside the irrigation channel.
+    surface(
+      b,
+      6,
+      6,
+      (a, c) => {
+        const s = x + a;
+        const edge = Math.max(0, Math.min(1, 5 * (s - (x < 10 ? 3 : 12)), 5 * ((x < 10 ? 10 : 23) - s)));
+        const ridge = Math.sin(Math.PI * c) * edge;
+        const breadth = 0.316 + 0.023 * Math.sin(s * 5 + z);
+        return [
+          s,
+          y - 0.006 + ridge * (0.158 + 0.012 * Math.sin(8 * s + z)),
+          w + (2 * c - 1) * breadth + 0.019 * Math.sin(s * 4),
+        ];
+      },
+      wet ? [tones.clay12, tones.cedar1, tones.cedar12] : [tones.cedar15, tones.clay25, tones.cedar34],
+      (a, c) => 1 + 0.62 * Math.sin(3 * Math.PI * c) + 0.32 * Math.sin(11 * (a + x) + z),
+    );
     b.add('box', wet ? tones.lagoon6 : tones.clay11, [u, y + 0.047, w + 0.39], [alive ? 1 : 0.75, 0.042, 0.114]);
     for (let i = 0; i < 3; i++) {
       const px = x + 0.17 + i / 3;
       if (!alive) fb.add(grassGeo(0, v + i, 1), px, y + 0.08, w, v, 0.58);
       else {
-        fb.add(leafyShrubGeo(v + i, 1, wet), px, y + 0.07, w, i, wet ? 0.62 : 0.39);
-        if (wet) b.add('sphere', i === 0 ? tones.honey9 : tones.coral5, [px, y + 0.24, w + 0.09], 0.113);
+        fb.add(leafyShrubGeo(v + i, 1, wet), px, y + 0.137, w + 0.048 * Math.sin(px * 5), i, wet ? 0.72 : 0.54);
+        if (wet) b.add('sphere', i === 0 ? tones.honey9 : tones.coral5, [px, y + 0.29, w + 0.09], 0.113);
       }
     }
   }
@@ -107,7 +135,13 @@ export function districtDetail(
         pz = 5 + 4.68 * Math.sin(a);
       if (Math.floor(px) === x && Math.floor(pz) === z) {
         b.add('cylinder', alive ? tones.honey2 : tones.oak15, [px, y + 0.069, pz], [0.32, 0.031, 0.32]);
-        b.add('cylinder', alive ? tones.gold5 : tones.sand1, [px, y + 0.09, pz], [0.217, 0.03, 0.217], alive ? 0.58 : 0);
+        b.add(
+          'cylinder',
+          alive ? tones.gold5 : tones.sand1,
+          [px, y + 0.09, pz],
+          [0.217, 0.03, 0.217],
+          alive ? 0.58 : 0,
+        );
       }
     }
     for (let i = 0; i < 6; i++)
@@ -165,7 +199,13 @@ export function districtDetail(
               d === 1 ? [0.47, 0.018, 0.059] : [0.059, 0.018, 0.47],
             );
           }
-          b.add('sphere', alive ? tones.lagoon12 : tones.slate9, [px, y + 0.094, pz], [0.149, 0.084, 0.149], alive ? 0.88 : 0);
+          b.add(
+            'sphere',
+            alive ? tones.lagoon12 : tones.slate9,
+            [px, y + 0.094, pz],
+            [0.149, 0.084, 0.149],
+            alive ? 0.88 : 0,
+          );
         }
       }
     }

@@ -147,7 +147,7 @@ export const WORDS = {
     /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
     why: {
-      prune: 'Then Bloombot can prune through the dead hedges',
+      prune: 'Then Bloombot can prune dead hedges and sprint',
       hover: 'Then Bloombot can hover over deep water',
       climb: 'Then Bloombot can climb onto the roofs',
       glide: 'Then Bloombot can glide off the roofs',
