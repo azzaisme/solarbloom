@@ -1,3 +1,4 @@
+import { cottageWalls } from './CottageWalls';
 import { parkGeo } from './ParkArt';
 import { lin } from './LinearColor';
 export { lin } from './LinearColor';
@@ -5186,8 +5187,12 @@ export class ChunkRenderer {
     if (p.storeys >= 6) return this.skyscraper(b, p, base, wall, glass, alive, far);
     const H = p.storeys * S;
     const top = base + H;
-    b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
     const house = p.storeys <= 2;
+    if (house && !far) {
+      SOLID_SINK.current?.prim([cx, base + H / 2, cz], [bw, H, bd]);
+      this.fb.grey = b.grey;
+      this.unsolid(() => cottageWalls(b, this.fb, p, base, S, wall, alive));
+    } else b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
     if (house) this.gable(b, p, top, wall, alive, far);
     if (far) {
       if (!house) b.add('box', alive ? PALETTE.building.roofGarden : PALETTE.building.roofDead, [cx, top + 0.03, cz], [bw * 0.9, 0.06, bd * 0.9]);
@@ -5196,25 +5201,6 @@ export class ChunkRenderer {
     const south = p.z + p.d - 0.12 + 0.005;
     const east = p.x + p.w - 0.12 + 0.005;
     if (house) {
-      // A door and a window or two per storey on the two faces the camera sees.
-      const door = alive ? PALETTE.woodPlank : PALETTE.woodDead;
-      b.add('box', door, [cx - bw * 0.22, base + 0.15, south], [0.2, 0.3, 0.03]);
-      b.add('box', alive ? PALETTE.building.parapetAlive : PALETTE.building.parapetDead, [cx - bw * 0.22, base + 0.015, south + 0.07], [0.34, 0.03, 0.14]); // doorstep
-      const eastN = Math.max(1, Math.floor(bd));
-      for (let i = 0; i < p.storeys; i++) {
-        const y = base + S * (i + 0.58);
-        b.add('box', glass, [cx + bw * 0.2, y, south], [0.24, S * 0.42, 0.02]);
-        if (i > 0) b.add('box', glass, [cx - bw * 0.22, y, south], [0.24, S * 0.42, 0.02]);
-        for (let k = 0; k < eastN; k++) b.add('box', glass, [east, y, p.z + 0.125 + (k + 0.5) * (bd / eastN)], [0.02, S * 0.42, 0.24]);
-      }
-      if (alive) {
-        // a window box in flower, and a shrub by the door
-        const wy = base + S * 0.34;
-        b.add('box', PALETTE.terracotta, [cx + bw * 0.2, wy, south + 0.04], [0.3, 0.05, 0.08]);
-        this.fb.grey = b.grey;
-        this.fb.add(flowerGeo(p.style % 2 ? 'cosmos' : 'daisy', p.style, true, p.x + p.z, 1), cx + bw * 0.2, wy + 0.02, south + 0.04, p.style, 0.55);
-        this.fb.add(leafyShrubGeo(p.style, 1, p.style % 2 === 0), cx - bw * 0.22 - 0.3, base, south + 0.14, p.style * 1.3, 0.5);
-      }
       buildingDressing(this.ctx, p, h, H, alive);
       return;
     }

@@ -5,7 +5,7 @@ import type { Sim } from '../gameplay/Sim';
 import { LIGHTING } from '../data/lights';
 import { color, glow, PALETTE } from './Materials';
 import { ball } from './MachineParts';
-import { cableY } from './PowerLines';
+import { bulbPosition, cablePath, cableY } from './PowerLines';
 import { SLAB_TOP } from './SceneBuilder';
 import { group } from './Shapes';
 import { worldLightLayers } from './WaterSurface';
@@ -154,18 +154,13 @@ export class LightVisuals {
       at = A;
       for (const o of this.sim.relays.linked(l.pole)) {
         const q = this.machineAt(o);
-        const B: V3 = [q[0], q[1] + cableY(o), q[2]];
-        const len = Math.hypot(B[0] - A[0], B[2] - A[2]);
-        const sag = Math.min(1.2, len * 0.08);
-        const mid: V3 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - sag * 2, (A[2] + B[2]) / 2];
+        const { path } = cablePath(this.sim, l.pole, o, p, q);
+        const len = Math.hypot(q[0] - p[0], q[2] - p[2]);
         const n = Math.max(1, Math.round(len / (def.spacing ?? 1) / 2));
+        const size = def.id === 'fairylights' ? .06 : def.id === 'paperlanterns' ? .22 : def.id === 'glasslanterns' ? .16 : .11;
         for (let i = 1; i <= n; i++) {
-          const t = (i / n) * 0.5;
-          const u = 1 - t;
-          // on the drop cable's curve (PowerLines), hanging a little below it
-          const pos: V3 = [u * u * A[0] + 2 * u * t * mid[0] + t * t * B[0], u * u * A[1] + 2 * u * t * mid[1] + t * t * B[1] - 0.08, u * u * A[2] + 2 * u * t * mid[2] + t * t * B[2]];
-          const size = def.id === 'fairylights' ? 0.06 : def.id === 'paperlanterns' ? 0.22 : def.id === 'glasslanterns' ? 0.16 : 0.11;
-          parts.push(this.part(g, this.bulbMesh, [pos[0], pos[1] - (def.id === 'glasslanterns' ? 0.18 : 0), pos[2]], size));
+          const pos = bulbPosition(path, i - 1, n, size);
+          parts.push(this.part(g, this.bulbMesh, pos, size));
           // one real light for every `lineEvery` tiles of bulbs, standing in for the bulbs around it
           const every = Math.max(1, Math.round(C.lineEvery / (def.spacing ?? 1)));
           if (i % every === Math.ceil(every / 2) % every) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
