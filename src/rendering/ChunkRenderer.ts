@@ -10,6 +10,7 @@ import { millInset, millShoulder, spillway, springWall, springBank, springFlow }
 import { millGarden } from './MillGarden';
 import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
+import { pathCourse } from './IslandPaths';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
 import { skerry, underArch } from '../core/IslandShore';
@@ -59,7 +60,7 @@ import { snagGeo, trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wis
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
-import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
+import { pointsBox, SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
 import { WATER } from './Water';
 import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
@@ -209,18 +210,6 @@ type V3 = [number, number, number];
 const UP: V3 = [0, 1, 0];
 
 /** Accumulates transformed primitives into one vertex-coloured mesh. */
-/** E23.12.3: the box around some points (a quad, a triangle, a prism's ring), for the CPU line of sight. */
-function pointsBox(...pts: readonly (readonly number[])[]) {
-  return {
-    x0: Math.min(...pts.map((q) => q[0])),
-    y0: Math.min(...pts.map((q) => q[1])),
-    z0: Math.min(...pts.map((q) => q[2])),
-    x1: Math.max(...pts.map((q) => q[0])),
-    y1: Math.max(...pts.map((q) => q[1])),
-    z1: Math.max(...pts.map((q) => q[2])),
-  };
-}
-
 export class MeshBuilder {
   private pos = new Grow(new Float32Array(1 << 15));
   private nrm = new Grow(new Float32Array(1 << 15));
@@ -1398,21 +1387,22 @@ export class ChunkRenderer {
 
   // The same lookup is used from both ends of each seam. Include the
   // short flat landing between successive flights in the rock cutting.
-  private stairSide(b: MeshBuilder, t: TileData, h: number, dx: number, dz: number, far: boolean) {
+  private stairSide(b: MeshBuilder, t: TileData, h: number, dx: number, dz: number, far: boolean, slopePath = false) {
     const ax = Math.abs(dz), az = Math.abs(dx);
     const section = (i: number) => {
       const x = t.x + i * ax, z = t.z + i * az;
       const flight = (a: number, c: number) => {
         const hit = rampAt(a, c, ISLAND_GEN);
-        if (!hit || hit.blended || hit.ramp.kind !== 'stair') return false;
+        if (!hit || (slopePath ? !hit.blended : hit.blended || hit.ramp.kind !== 'stair')) return false;
         if (isGroveStair(a, c)) return false;
         return (hit.ramp.dir === 'n' || hit.ramp.dir === 's') === !!dx;
       };
-      if (!flight(x, z) && (!flight(x - ax, z - az) || !flight(x + ax, z + az) || rampAt(x, z, ISLAND_GEN))) return;
+      if (!flight(x, z) && (slopePath || !flight(x - ax, z - az) || !flight(x + ax, z + az) || rampAt(x, z, ISLAND_GEN))) return;
       const a = edgeHeight(x, z, -ax, -az, ISLAND_GEN), c = edgeHeight(x, z, ax, az, ISLAND_GEN);
       if (typeof a !== 'number' || typeof c !== 'number') return;
       const bottom = h + levelY(levelAt(x + dx, z + dz, ISLAND_GEN)) - .18;
-      const grade: [number, number] = [h + levelY(a) + SLAB_TOP, h + levelY(c) + SLAB_TOP];
+      const offset = h + SLAB_TOP + (slopePath ? .1 : 0);
+      const grade: [number, number] = [offset + levelY(a), offset + levelY(c)];
       if (Math.min(...grade) <= bottom + .2) return;
       return { bottom, grade };
     };
@@ -1477,7 +1467,7 @@ export class ChunkRenderer {
         const finish = timber
           ? (alive ? [tones.oak22, tones.slate20, tones.oak19] : [tones.oak31, tones.oak50, tones.oak28])
           : (alive ? [tones.cedar37, tones.cedar45, tones.cedar40] : [tones.oak72, tones.sand38, tones.sand41]);
-        const baseTone = millPath ? (alive ? tones.oak21 : tones.moss5) : R.stone[1];
+        const baseTone = millPath ? (alive ? tones.oak21 : tones.moss5) : timber ? tones.cedar12 : tones.slate15;
         b.tri(baseTone, a, c, e, normal);
         b.tri(baseTone, a, e, d, normal);
         for (let row = 0; row < courses; row++) {
@@ -1498,11 +1488,8 @@ export class ChunkRenderer {
             for (let i=0;i<ring.length;i++) b.tri(tint,centre,ring[i],ring[(i+1)%ring.length],normal);
             continue;
           }
-          const p = corner(from, -.983), q = corner(from, .983);
-          const r = corner(to, .983), s = corner(to, -.983);
           const tone = finish[(row + t.variant) % finish.length];
-          b.tri(tone, p, q, r, normal);
-          b.tri(tone, p, r, s, normal);
+          this.unsolid(() => pathCourse(b, t.x, t.z, row, timber, !alive, far, tone, normal, corner));
         }
         for (const side of [-1, 1]) {
           const u = point(-1, side, start), v = point(1, side, end);
@@ -1511,6 +1498,9 @@ export class ChunkRenderer {
           const n: V3 = [-fz * side, 0, fx * side];
           b.tri(R.stone[1], u, v, hi, n);
           b.tri(R.stone[1], u, hi, lo, n);
+          if (!millPath && !rampAt(t.x + n[0], t.z + n[2], ISLAND_GEN)) {
+            this.unsolid(() => { this.stairSide(b, t, h, n[0], n[2], far, true); });
+          }
         }
         return;
       }
@@ -1556,6 +1546,18 @@ export class ChunkRenderer {
         }
         const tread = groveStair ? (alive ? tones.oak30 : tones.oak35) : R.coping[alive];
         b.add('box', tread, [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
+        if (groveStair || islandStair) {
+          const timber = groveStair;
+          const courses = timber ? 2 : 1;
+          this.unsolid(() => {
+            for (let row = 0; row < courses; row++) {
+              const tone = timber ? (row === 0 ? tones.oak31 : tones.oak35) : tread;
+              pathCourse(b, t.x, t.z * steps + k, row, timber, !alive, far, alive ? tread : tone, UP,
+                (along, side) => [cx + (along - .5) * len * fx - side * fz * .5,
+                  top + .102, cz + (along - .5) * len * fz + side * fx * .5], courses);
+            }
+          });
+        }
       }
       return;
     }
