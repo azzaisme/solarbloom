@@ -1,7 +1,7 @@
 import { parkGeo } from './ParkArt';
 import { lin } from './LinearColor';
 export { lin } from './LinearColor';
-import { islandTones as tones } from './Palette';
+import { mixHex, islandTones as tones } from './Palette';
 import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
@@ -2770,7 +2770,11 @@ export class ChunkRenderer {
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     // E21.4: the open sea stays sea zoomed out
     if (this.river(t) && t.feature === 'water') return this.slab(b, riverWet(this.sim, t.x, t.z) ? ALIVE.water : PALETTE.aqua.bed, [t.x+.5,h+.04-WATER.drop,t.z+.5],[1,.08,1]);
-    if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
+    if (f === 'water' && ((t.blocked && t.level !== undefined) || t.ground === 'restored')) {
+      const coast = t.blocked ? !pondCell(t.x, t.z) : surfCell(t.x, t.z, this.sim.areas.map.gen);
+      const bed = h + SLAB_TOP - WATER.drop - (coast ? WATER.seaDepth : WATER.pondDepth);
+      return this.slab(b, coast ? tones.lagoon4 : tones.lagoon3, [t.x + .5, bed - .04, t.z + .5], [1, .08, 1]);
+    }
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     const laid = this.styleFor(t);
     const col = laid ? styleColour(laid) : t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : deadShade(dead, t, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
@@ -3399,9 +3403,11 @@ export class ChunkRenderer {
     // E21.4: the Old City's open sea: deep water, never restored
     if (t.blocked && f === 'water') {
       // E23.13: the bay's ragged shallow shelf, and a canal where it runs out through the surf, are the shallows' colour
-      const sea = shallowSea(t.x, t.z, this.sim.areas.map.gen) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
+      const shelf = shallowSea(t.x, t.z, this.sim.areas.map.gen) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z));
       // (E28.W01: no foam dashes on it any more: the water's surface draws its own glints, following the ripples)
-      this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
+      if (shelf)
+        this.waterBed(b, t, h + SLAB_TOP - WATER.drop, true);
+      else this.slab(b, tones.lagoon4, [x, h + .04 - WATER.drop - WATER.seaDepth, z], [1, .08, 1]);
       return;
     }
     if (t.blocked) {
@@ -4183,8 +4189,53 @@ export class ChunkRenderer {
     return t.ground !== 'restored' && (pondCell(t.x, t.z) || this.river(t)) && this.poolAlive(t);
   }
 
+  /** The swim volume is visual only. Keep the dry silt, navigation and water simulation at their original heights. */
+  private waterBed(b: Sink, t: TileData, surf: number, coast: boolean) {
+    const x = t.x + .5, z = t.z + .5;
+    const bed = surf - (coast ? WATER.seaDepth : WATER.pondDepth);
+    this.slab(b, coast ? tones.lagoon4 : tones.lagoon3, [x, bed - .04, z], [1, .08, 1]);
+    if (!this.ctx.lod) return;
+    this.unsolid(() => {
+      // Continue the bank underwater so oblique views never see under the lawn.
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+        if (!n || this.liveWater(n) !== undefined) continue;
+        b.add('box', tones.lagoon1, [x + dx * .49, (surf + bed) / 2, z + dz * .49],
+          [dx ? .02 : 1, surf - bed, dz ? .02 : 1]);
+      }
+      const seed = (i: number) => dhash(t.x, t.z, i);
+      const px = x + .54 * (seed(12) - .5), pz = z + .54 * (seed(13) - .5);
+      const stones = [tones.lagoon1, PALETTE.stone.grey, tones.lagoon4, PALETTE.stone.warm];
+      for (let i = 0; i < 7; i++) {
+        const r = (.21 - .025 * i) * (.55 + .55 * seed(20 + i));
+        b.add('sphere', stones[i % 4], [px + .33 * (seed(30 + i) - .5), bed, pz + .38 * (seed(40 + i) - .5)],
+          [r, r * .66, r * .83]);
+      }
+      if (seed(3) < .72)
+        for (let j = 0; j < 3; j++)
+          this.fb.add(grassGeo(3, t.variant + j, 1), px + .08 * j, bed, pz - .1, j * 2.3, .83 + seed(50 + j) * .45);
+      // One relic at most per patch of coast, even on adjacent chunks.
+      if (coast && seed(4) < .034) {
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++)
+          if (dx * dx + dz * dz <= 4 && dhash(t.x + dx, t.z + dz, 4) < seed(4)) return;
+        // A drowned sun gate, broken off and half buried in the shelf.
+        for (let j = 0; j < 18; j++) {
+          const a = j * Math.PI / 10 + .37;
+          const h = .095 + seed(j + 70) * .07;
+          b.add('cylinder', j % 3 ? PALETTE.stone.mid : PALETTE.stone.warm,
+            [x + .34 * Math.cos(a), bed, z + .34 * Math.sin(a)], [.108, h, .108]);
+        }
+        b.add('cylinder', tones.lagoon1, [x, bed, z], [.57, .09, .57]);
+        b.add('cylinder', PALETTE.brass, [x, bed + .046, z], [.24, .014, .24]);
+        b.add('cylinder', tones.lagoon2, [x, bed + .054, z], [.18, .012, .18]);
+      }
+    });
+  }
+
   private waterTile(b: Sink, t: TileData, h: number, x: number, z: number, r: VRng) {
     const surf = h + 0.08 - WATER.drop;
+    if (!this.river(t) && !t.occupantId && (t.ground === 'restored' || this.livePond(t)))
+      return this.waterBed(b, t, surf, surfCell(t.x, t.z, this.sim.areas.map.gen));
     // the beach's surf is shallow sea, murky while dead: never the dried-out canal bed
     const shallows = t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen);
     // a dead pond's slab is one colour, the painted silt's own (its top wears the silt texture: see `siltBed`)
@@ -5137,7 +5188,7 @@ export class ChunkRenderer {
     const top = base + H;
     b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
     const house = p.storeys <= 2;
-    if (house) this.gable(b, p, top, wall, alive);
+    if (house) this.gable(b, p, top, wall, alive, far);
     if (far) {
       if (!house) b.add('box', alive ? PALETTE.building.roofGarden : PALETTE.building.roofDead, [cx, top + 0.03, cz], [bw * 0.9, 0.06, bd * 0.9]);
       return;
@@ -5191,7 +5242,7 @@ export class ChunkRenderer {
   }
 
   /** A house's pitched roof: two tiled slopes off a ridge along the longer side, gable ends in the wall colour, a chimney. */
-  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean) {
+  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean, far: boolean) {
     const cx = p.x + p.w / 2;
     const cz = p.z + p.d / 2;
     const bw = p.w - 0.25;
@@ -5216,7 +5267,60 @@ export class ChunkRenderer {
       b.tri(tiles, a, P(len, y1, 0), P(-len, y1, 0), n);
       b.tri(wall, P(side * len, y0, -half), P(side * len, y0, half), P(side * len, y1, 0), N(side, 0, 0));
     }
-    b.add('box', alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank, P(len * 0.45, y0 + rise * 0.75, half * 0.4), [0.16, rise * 0.9, 0.16]);
+    const brick = alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank;
+    const stack = (y: number) => P(len * .45, y, half * .4);
+    const cap = y0 + rise * 1.2;
+    b.add('box', brick, stack(y0 + rise * .75), [.24, rise * .9, .24]);
+    const beam = alive ? PALETTE.wood.deep : PALETTE.woodDead;
+    b.add('box', beam, P(0, y1 + .03, 0), N(2 * len + .22, .12, .18));
+    b.add('box', PALETTE.stone.warm, stack(cap), [.34, .075, .34]);
+    if (far) return;
+    this.unsolid(() => {
+      const width = len + .09;
+      const rows = Math.ceil(nl / .27);
+      const pitch = (half + eave) / rows;
+      const spacing = width * 2 / Math.ceil(width * 2 / .32);
+      const shades = !alive ? [tiles, tones.slate14, tones.slate16] : p.style % 3 === 1
+        ? [tiles, mixHex(tiles, tones.slate12, .43), mixHex(tiles, tones.slate8, .51), mixHex(tiles, tones.slate24, .44)] : [tiles, tones.clay24, tones.clay27, tones.clay32];
+      for (const side of [-1, 1]) {
+        const normal = N(0, half / nl, side * rise / nl);
+        b.add('box', beam, P(0, ye - .035, side * (half + eave)), N(width * 2, .092, .08));
+        // Overlap staggered shingles. The downturned lip catches a line of shade under each course.
+        for (let row = 0; row < rows; row++) {
+          const z = row * pitch;
+          for (let col = 0; col < Math.ceil(width * 2 / spacing) + 1; col++) {
+            const start = -width + (col - .5 * (row % 2)) * spacing;
+            const l = Math.max(-width, start) + .004, r = Math.min(width, start + spacing) - .004;
+            if (r <= l) continue;
+            const tone = shades[Math.floor(dhash(p.x + col, p.z + row, 42 + side) * shades.length)];
+            const top = y1 - z * .8 + .012, bottom = top - pitch * .8 + .035;
+            const a = P(l, top, side * z), c = P(r, top, side * z);
+            const d = P(l, bottom, side * (z + pitch)), e = P(r, bottom, side * (z + pitch));
+            b.tri(tone, a, c, d, normal);
+            b.tri(tone, d, c, e, normal);
+            const lip = N(0, 0, side);
+            const f = P(l, bottom - .05, side * (z + pitch)), g = P(r, bottom - .05, side * (z + pitch));
+            b.tri(beam, d, e, f, lip);
+            b.tri(beam, f, g, e, lip);
+          }
+        }
+        // Timber fascia and louvred loft vents on the gable ends.
+        for (const slope of [-1, 1]) {
+          const edge = (z: number, h: number) => P(side * width, y1 - z * .8 + h, slope * z);
+          const n = N(side, 0, 0);
+          const a = edge(0, .04), c = edge(half + eave, .04), d = edge(half + eave, -.08);
+          b.tri(beam, a, c, d, n);
+          b.tri(beam, a, d, edge(0, -.08), n);
+        }
+        b.add('box', beam, P(side * len, y0 + rise * .36, 0), N(.045, .32, .39));
+        for (let j = -2; j <= 2; j++)
+          b.add('box', PALETTE.wood.mid, P(side * (len + .035), y0 + rise * .36 + j * .056, 0), N(.04, .026, .34));
+      }
+      for (let y = cap - .1; y > y0 + rise * .55; y -= .1)
+        b.add('box', PALETTE.stone.shadow, stack(y), [.245, .013, .245]);
+      b.add('cylinder', brick, stack(cap + .12), [.19, .18, .19]);
+      b.add('cylinder', beam, stack(cap + .22), [.23, .05, .23]);
+    });
   }
 
   /**
