@@ -371,6 +371,9 @@ export class KeeperSystem {
 
   private go(id: string, step: KeeperStep) {
     this.set(id, { step });
+    // #981: its patch has just turned green: a Keeper with a shower (Sluice's spillway) has it start now, before
+    // anything hears of the step, so its scene opens in the rain
+    if (step === 'landmark') this.sim.weather.showerFor(id);
     this.sim.bus.emit('keeper.step', { keeperId: id, step });
   }
 

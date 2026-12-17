@@ -57,6 +57,42 @@ export const WEATHER_ODDS: Record<WeatherKind, number> = { sunny: 34, cloudy: 22
 /** A storm never follows a storm (and never comes in the first days, before bloombot has a home). */
 export const WEATHER_RULES = { firstDay: 'sunny' as WeatherKind, noStormBeforeDay: 4 };
 
+/**
+ * #981 (owner's pick A, 17 Dec 2026): a light shower the story calls up, once in a save. As the last of Sluice's
+ * spillway turns green (the script's scene 26: "the spillway in light rain, a thin stream running back into the basin")
+ * the weather turns to rain for `seconds` of game time, the real rain, so it waters and fills as rain does; then the
+ * day's own weather carries on. While it rains a thin stream runs down the spillway into the basin (ShowerStream):
+ * `stream` is its course, cell coordinates, on the island (its pond fed by the stone flume) and elsewhere (along the
+ * spillway itself).
+ */
+export interface ShowerDef {
+  /** the Keeper whose patch, turning green, calls it */
+  keeper: string;
+  seconds: number;
+  stream: { island: readonly (readonly [number, number])[]; standard: readonly (readonly [number, number])[] };
+}
+export const SHOWERS: Record<string, ShowerDef> = {
+  spillway: {
+    keeper: 'sluice',
+    seconds: 300,
+    stream: {
+      // down the middle of the green spillway, across to the stone flume's head and along it into the deep pond
+      island: [
+        [46, 58],
+        [46, 53.5],
+        [49, 51],
+        [53, 48.5],
+        [57, 47.5],
+        [64.2, 47.5],
+      ],
+      standard: [
+        [46, 58],
+        [46, 52],
+      ],
+    },
+  },
+};
+
 /** Words for the forecast and the minimap rim. */
 export const WEATHER_WORDS: Record<WeatherKind, { name: string; forecast: string }> = {
   sunny: { name: 'Sunny', forecast: 'Tomorrow: sunshine. Full sun for the panels; crops will be thirsty.' },

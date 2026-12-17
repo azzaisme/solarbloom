@@ -23,6 +23,8 @@ export default keeperRegion({
   keepsake: 'ks-cistern',
   propSquare: true,
   shot: 'patch',
+  // #981 (owner's pick A): the spillway turning green brings a light shower, and a stream down it into the basin
+  shower: 'spillway',
   firstLine: {
     meet: 'Was that rain? Did you hear rain?',
     patch: "The water's running back in!",

@@ -277,6 +277,9 @@ describe('#981 each Keeper\'s four scenes play at their moments, and a reply is 
           k.onRestored(t.x, t.z);
         }
         expect(k.step(keeper)).toBe('landmark');
+        // #981 (owner's pick A): Sluice's spillway, turning green, brings its shower (the scene opens in the rain)
+        expect(sim.weather.shower()?.id).toBe(keeper === 'sluice' ? 'spillway' : undefined);
+        if (keeper === 'sluice') expect(sim.weather.kind()).toBe('rain');
         expect(memory.pending().map((p) => p.id)).toEqual([`patch-${keeper}`]);
         const lines: Record<string, string[]> = {};
         lines.patch = playOut(runner);
