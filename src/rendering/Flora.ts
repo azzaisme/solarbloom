@@ -479,6 +479,89 @@ export const flowerGeo = (sp: FlowerSpecies, colour: number, open: boolean, vari
   get(`f|${sp}|${pmod(colour, FLOWER_COLOURS[sp].length)}|${open}|${pmod(variant, 3)}|${lod}`, () => buildFlowers(sp, pmod(colour, FLOWER_COLOURS[sp].length), open, pmod(variant, 3), lod));
 export const reedGeo = (variant: number, lod: Lod) => get(`r|${pmod(variant, FLORA_VARIANTS)}|${lod}`, () => buildReeds(pmod(variant, FLORA_VARIANTS), lod));
 export const leafyShrubGeo = (variant: number, lod: Lod, flowering = false) => get(`s|${pmod(variant, 6)}|${lod}|${flowering}`, () => buildLeafyShrub(pmod(variant, 6), lod, flowering));
+/** Wall-local climbing ivy. X runs along the wall, +Z faces out. The main runner and
+ * all side shoots share fixed joints. Only leaf tips and flowers flutter. */
+export function cottageIvyGeo(span: number, height: number, gable: boolean, right: boolean,
+  alive: boolean, variant: number, detail: boolean): TreeGeo {
+  const v = pmod(variant, 6);
+  return get(`ivy|${span}|${height}|${gable}|${right}|${alive}|${v}|${detail}`, () => {
+    const B = new Buf();
+    const path = rng(7351 + v * 173);
+    const R = rng(3271 + v * 191);
+    const pal = alive ? PALETTE.vine : PALETTE.vineDry;
+    const stem = hex(pal[0]), fresh = hex(pal[2]);
+    const bloom = hex(PALETTE.vineFlower[v % PALETTE.vineFlower.length]);
+    const corner = (x: number, y: number): V => [right ? span - x : x, y, .026 + path() * .013];
+    const run = (points: V[], width: number) => {
+      tube(B, points, points.map((_, i) => width * (1 - .72 * i / (points.length - 1))),
+        3, points.map(() => stem), points.map(() => 0), false);
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const count = Math.ceil(length / (alive ? detail ? .033 : .078 : .14));
+        for (let j = 0; j < count; j++) {
+          const p = mix(a, b, (j + .18 + .57 * R()) / count);
+          const side = (i + j) % 2 ? 1 : -1;
+          const dir = norm([side * (.32 + R() * .56), .26 - R(), .28 + R() * .45]);
+          const size = alive ? .065 + R() * .064 : .047;
+          const colour = scaleC(mix(stem, hex(pal[1]), R()), .74 + .52 * R());
+          card(B, p, dir, [0, .28, 1], size, size * .84, colour, fresh, 0, .18, .34, .16);
+          if (alive && detail && j === 1 && R() < .46) {
+            const face = norm([side * .3, .43, 1]);
+            head(B, add(p, mul(face, .046)), face, 5, .033, .021, bloom, GOLD, .008, .08, .28, R, false, true);
+          }
+        }
+      }
+    };
+
+    // Keep the lower shoots in the solid strip between the corner and the first window.
+    const reach = Math.min(.35, span * .14);
+    const eave = height - .19;
+    const main: V[] = [];
+    for (let j = 0; j <= 6; j++)
+      main.push(corner(reach * (.37 + .16 * Math.sin(j * 1.5 + v) + path() * .28), eave * j / 6));
+    if (gable) {
+      // Follow the rake, stopping short of the attic louvres.
+      const end = Math.min(1.32, span * .41) * (.71 + .16 * path());
+      for (let j = 1; j <= 7; j++) {
+        const x = reach * .55 + (end - reach * .55) * j / 7;
+        main.push(corner(x, eave + .8 * x - path() * .14 - .12 * Math.sin(j * .81) ** 2));
+      }
+    } else {
+      main.push(corner(reach * .94, eave - .04), corner(reach * 1.21, eave - .01));
+    }
+    run(main, .014);
+    run([main[1], corner(.068, eave * .41), corner(.055, eave * (.58 + .28 * path()))], .008);
+    run([main[2], corner(reach * .91, eave * .48), corner(reach, eave * (.66 + .22 * path()))], .008);
+    if (gable) {
+      run([main[9], corner(reach * .75, eave + .19), corner(.135, eave + .085)], .007);
+      // A lateral shoot arches over the first window and trails back down the wall.
+      const bay = span / Math.floor(span);
+      const x = Math.min(span * .46, bay * (.76 + .16 * path()));
+      const fork = corner(x, height + .045);
+      run([main[11], corner(x * .72, height + .135), fork,
+        corner(x - .065, height - .085), corner(x + .02, height - .21 - path() * .12)], .008);
+      run([fork, corner(x + .125, height + .11), corner(x + .24, height + .064)], .005);
+    }
+    // A second, younger plant across the wall, with a different silhouette.
+    const y = eave * (.35 + path() * .56);
+    const sprout = corner(span - reach * .8, y * .71);
+    run([corner(span - .12, 0), corner(span - .075, y * .39), sprout,
+      corner(span - reach * .64, y)], .009);
+    if (gable && v % 3 !== 0)
+      run([sprout, corner(span - reach, eave), corner(span - reach * 1.26, height + .044),
+        corner(span - reach * 1.85, height + .12), corner(span - reach * 2.22, height + .08)], .007);
+    if (!gable && span > 2 && height > .6) {
+      // A low runner crosses the plinth and takes hold between door and window.
+      const mid = span * .49;
+      run([main[0], corner(mid * .5, .068), corner(mid * .83, .037), corner(mid, .17),
+        corner(mid - .08, .32), corner(mid + .04, .47), corner(mid, eave)], .009);
+    }
+
+    return B.done();
+  });
+}
+
 export const vineGeo = (stage: number, hang: number, variant: number, lod: Lod) => {
   const hq = Math.max(1, Math.min(6, Math.round(hang * 4))) / 4; // hang in quarter tiles
   return get(`v|${stage}|${hq}|${pmod(variant, FLORA_VARIANTS)}|${lod}`, () => buildVine(stage, hq, pmod(variant, FLORA_VARIANTS), lod));
