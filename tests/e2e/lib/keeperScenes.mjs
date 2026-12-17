@@ -111,6 +111,81 @@ async function animalsThere(t, label, { kind, n }, text) {
   t.expect(r.landed >= n && r.seen >= n, `${label}: ${n} ${kind} should be there, on screen, as the line says them (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
 
+/**
+ * #981 (conductor, 17 Dec): how far the Keeper's face points from Bloombot (degrees): its body's facing plus its
+ * head's turn (KeeperVisuals.faceOf), against the bearing from the Keeper to Bloombot. Waits a moment for it to turn
+ * (it turns to Bloombot as the scene starts, a little each frame).
+ */
+async function faceOff(t, K) {
+  const off = () =>
+    t.run((K) => {
+      const g = window.solarbloom;
+      const f = g.keepers.faceOf(K);
+      const kh = g.keepers.headWorld(K);
+      const [bx, , bz] = g.bot.world();
+      if (f === undefined || !kh) return null;
+      const want = Math.atan2(bx - kh.x, bz - kh.z);
+      return Math.abs((Math.atan2(Math.sin(f - want), Math.cos(f - want)) * 180) / Math.PI);
+    }, K);
+  for (let i = 0; i < 12; i++) {
+    const d = await off();
+    if (d === null || d <= 45) return d;
+    await t.settle(150);
+  }
+  return off();
+}
+
+/**
+ * #981 (owner's pick A): at the patch scene's first line, the story's shower is falling: the weather is rain, its drops
+ * are drawn, and the stream runs its course (its sheets in WaterLife), most of it on screen above the line's box.
+ */
+async function showerShown(t, id) {
+  const r = await t.run((id) => {
+    const g = window.solarbloom;
+    const s = g.sim;
+    const sh = s.weather.shower();
+    const st = g.showerStream.shown;
+    const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
+    const bar = document.querySelector('#scene .sc-bar.t').getBoundingClientRect().bottom;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    // the stream's course, sampled along it, on screen and clear of the box and the bars
+    const course = st?.course ?? [];
+    let seen = 0;
+    let n = 0;
+    for (let i = 0; i + 1 < course.length; i++)
+      for (let f = 0; f < 1; f += 0.25) {
+        const x = course[i][0] + (course[i + 1][0] - course[i][0]) * f + 0.5;
+        const z = course[i][1] + (course[i + 1][1] - course[i][1]) * f + 0.5;
+        const p = g.camera.onScreen(new Vec3(x, g.camera.ground(x, z) ?? 0, z), 0);
+        n++;
+        if (p && p.x > 0 && p.x < innerWidth && p.y > bar && p.y < top) seen++;
+      }
+    return { kind: s.weather.kind(), shower: sh ?? null, rain: g.weatherVisuals.rain, drawn: g.weatherVisuals.rainDrawn, stream: st ? { id: st.id, k: st.k, sheets: st.sheets } : null, seen, n };
+  }, id);
+  t.log(`patch: the shower at the first line: ${JSON.stringify(r)}`);
+  t.expect(r.shower?.id === id && r.kind === 'rain', `the ${id} shower should be falling as the scene starts (${JSON.stringify(r)})`);
+  t.expect(r.drawn && r.rain > 0.5, `rain should be falling in the shot (${JSON.stringify(r)})`);
+  t.expect(r.stream?.id === id && r.stream.k > 0.9 && r.stream.sheets >= 1, `the stream should be running, full (${JSON.stringify(r.stream)})`);
+  t.expect(r.seen >= 4, `the stream should be on screen, above the box (${r.seen} of ${r.n} points along it)`);
+}
+
+/** #981: after the scene, the shower passes (run on to its end): the stream dries away, the rain stops, the day's weather is back. */
+async function showerPassed(t) {
+  const before = await t.run(() => {
+    const s = window.solarbloom.sim;
+    const sh = s.weather.shower();
+    if (sh) s.advance(sh.left + 1);
+    return { day: s.weather.kindOn(s.clock.gameDay()), now: s.weather.kind(), shower: s.weather.shower() ?? null };
+  });
+  await t.page.waitForFunction(() => !window.solarbloom.showerStream.shown && !window.solarbloom.weatherVisuals.rainDrawn, null, { timeout: 40_000 }).catch(() => {});
+  const after = await t.run(() => ({ stream: window.solarbloom.showerStream.shown ?? null, rain: window.solarbloom.weatherVisuals.rain, drawn: window.solarbloom.weatherVisuals.rainDrawn, done: window.solarbloom.sim.state.showers }));
+  t.log(`patch: after the shower: ${JSON.stringify({ ...before, ...after })}`);
+  t.expect(!before.shower && before.now === before.day, `once over, the day's own weather should carry on (${JSON.stringify(before)})`);
+  t.expect(!after.stream, `the stream should dry away (${JSON.stringify(after)})`);
+  t.expect(before.day === 'rain' || before.day === 'storm' || (!after.drawn && after.rain < 0.1), `and the rain should stop (${JSON.stringify(after)})`);
+  t.expect(!after.done?.now && after.done?.done?.length === 1, `the shower is kept as fallen, once (${JSON.stringify(after.done)})`);
+}
+
 /** How far the Keeper stands from Bloombot, and from its home. */
 const where = (t, K) =>
   t.run((K) => {
@@ -194,6 +269,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
   let bubble = false;
   let worst = Infinity;
   let more = false;
+  let faceWorst = 0;
   for (let i = 0; i < 90; i++) {
     const n = await view(t);
     if (!n.playing) break;
@@ -217,6 +293,12 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
         t.expect(!c || ((c.bot ?? -1) >= 0 && (c.keeper ?? -1) >= 0), `${label}: both should stay clear of the box on every line (${JSON.stringify(c)} at "${n.text.slice(0, 40)}")`);
+        // the Keeper speaking faces Bloombot (and so the shot): within about 45°, on every line it says
+        if (n.name && n.name !== 'Bloombot') {
+          const d = await faceOff(t, keeper);
+          t.expect(d !== null && d <= 45, `${label}: ${n.name} should face Bloombot as it talks (${d === null ? 'not in the scene' : d.toFixed(0) + '°'} off at "${n.text.slice(0, 40)}")`);
+          if (d !== null) faceWorst = Math.max(faceWorst, d);
+        }
       }
     }
     if (n.kind === 'reply') {
@@ -227,6 +309,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
     await t.settle(250);
   }
   t.expect(!(await view(t)).playing, `${label}: the scene should end after its last line`);
+  if (keeper) t.log(`${label}: the speaking Keeper's face came at most ${faceWorst.toFixed(0)}° off Bloombot`);
   if (keeper && worst < Infinity) t.log(`${label}: at the tallest the box came within ${worst}px of their feet`);
   t.expect(!bubble, `${label}: the Keeper's bubble should stay quiet while the scene says it`);
   const long = pages.length - seen.length;
@@ -408,6 +491,9 @@ export function keeperRegion(o) {
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'patch');
+        // #981 (owner's pick A): a patch with a shower (Sluice's spillway): at the first line rain is falling in the shot
+        // and the stream is running down the green spillway, on screen above the box
+        if (o.shower) await showerShown(t, o.shower);
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
         const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
@@ -416,6 +502,8 @@ export function keeperRegion(o) {
         t.expect(!seen.some((l) => /\{\w+\}/.test(l)), `no {placeholders} left in the words (${JSON.stringify(keys)})`);
         // and it strolls home again after
         await wentHome(t, K, 'patch');
+        // and the shower passes: the stream dries away and the day's own weather carries on
+        if (o.shower) await showerPassed(t);
       },
 
       [`${o.name}: ${o.landmarkName} wakes and the landmark scene plays at its foot`]: async (t) => {

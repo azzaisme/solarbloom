@@ -112,6 +112,14 @@ export class WeatherVisuals {
   /** flakes drawn last frame (the rest are parked below the world and need no update) */
   private lastShown = FLAKES;
 
+  /** #981: how much rain is falling now, 0 … 2 (a storm), eased; and whether its drops are drawn (the e2e reads them). */
+  get rain(): number {
+    return this.rainA;
+  }
+  get rainDrawn(): boolean {
+    return this.entity.enabled;
+  }
+
   /** #830: how much snow is falling now, 0 … 1, eased (the e2e reads it). */
   get snow(): number {
     return this.snowA;

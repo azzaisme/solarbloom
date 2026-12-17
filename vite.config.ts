@@ -139,6 +139,8 @@ const QUICK = [
   'goal-reasons',
   // #981: the animals the Keepers' lines name are staged in their scenes
   'scene-animals',
+  // #981: Sluice's spillway shower and its stream
+  'shower',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
