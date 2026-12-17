@@ -534,7 +534,7 @@ export const MEET_SLUICE: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'sluice',
-      text: "Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its grey ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?",
+      text: "Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its dead ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?",
       act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
     },
     { kind: 'act', id: 'turn-plans', actor: 'bloombot', act: { gestures: [{ name: 'holdUp' }, { name: 'tilt' }], note: 'Bloombot: holds the pipe plans up and turns them the right way round.' } },
