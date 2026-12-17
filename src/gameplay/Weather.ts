@@ -1,5 +1,5 @@
 import { DAY_SECONDS } from '../data/time';
-import { WEATHER, WEATHER_KINDS, WEATHER_RULES, WEATHER_WORDS, type WeatherEffects, type WeatherKind } from '../data/weather';
+import { SHOWERS, WEATHER, WEATHER_KINDS, WEATHER_RULES, WEATHER_WORDS, type WeatherEffects, type WeatherKind } from '../data/weather';
 import { SEASON_WEATHER_ODDS, WINTER_COZY, type Season } from '../data/seasons';
 import type { Rng } from '../core/Rng';
 import type { Sim } from './Sim';
@@ -44,7 +44,36 @@ export class Weather {
   /** The weather now. */
   kind(): WeatherKind {
     if (this.forced && this.sim.state.time < this.forced.until) return this.forced.kind;
-    return this.kindOn(this.sim.clock.gameDay());
+    const day = this.kindOn(this.sim.clock.gameDay());
+    // #981: a story's shower is rain, unless the day is already wetter (a storm stays a storm)
+    if (this.shower() && WEATHER[day].rain < WEATHER.rain.rain) return 'rain';
+    return day;
+  }
+
+  /**
+   * #981: the story's shower falling now (data/weather SHOWERS), and the seconds of it left. Undefined once it is
+   * over, so nothing that shows it (the rain, its stream) can be left on.
+   */
+  shower(): { id: string; left: number } | undefined {
+    const now = this.sim.state.showers?.now;
+    if (!now) return undefined;
+    const left = now.until - this.sim.state.time;
+    return left > 0 ? { id: now.id, left } : undefined;
+  }
+
+  /**
+   * #981: a Keeper's patch has just turned green: its shower (if it has one, and it hasn't fallen in this save yet)
+   * starts now. True if it did.
+   */
+  showerFor(keeper: string): boolean {
+    const id = Object.keys(SHOWERS).find((k) => SHOWERS[k].keeper === keeper);
+    if (!id) return false;
+    const st = (this.sim.state.showers ??= { done: [] });
+    if (st.done.includes(id)) return false;
+    st.done.push(id);
+    st.now = { id, until: this.sim.state.time + SHOWERS[id].seconds };
+    this.tick(); // the rain starts at once (and says so: weather.changed)
+    return true;
   }
 
   /** Tomorrow's weather: what the forecast at the house says. */
@@ -108,6 +137,8 @@ export class Weather {
   /** Per sim step: a new day's weather (and a storm blowing in), lightning at its times. */
   tick() {
     const s = this.sim;
+    // #981: a shower that is over is forgotten (it has fallen: `done` keeps that)
+    if (s.state.showers?.now && !this.shower()) s.state.showers.now = undefined;
     const day = s.clock.gameDay();
     const kind = this.kind();
     if (day !== this.lastDay || kind !== this.lastKind) {

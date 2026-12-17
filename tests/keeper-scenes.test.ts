@@ -277,6 +277,9 @@ describe('#981 each Keeper\'s four scenes play at their moments, and a reply is 
           k.onRestored(t.x, t.z);
         }
         expect(k.step(keeper)).toBe('landmark');
+        // #981 (owner's pick A): Sluice's spillway, turning green, brings its shower (the scene opens in the rain)
+        expect(sim.weather.shower()?.id).toBe(keeper === 'sluice' ? 'spillway' : undefined);
+        if (keeper === 'sluice') expect(sim.weather.kind()).toBe('rain');
         expect(memory.pending().map((p) => p.id)).toEqual([`patch-${keeper}`]);
         const lines: Record<string, string[]> = {};
         lines.patch = playOut(runner);
@@ -284,9 +287,15 @@ describe('#981 each Keeper\'s four scenes play at their moments, and a reply is 
         // the landmark wakes
         sim.landmarks.reward(d.reward);
         k.settle(keeper);
-        expect(memory.pending().map((p) => p.id)).toEqual([`landmark-${keeper}`]);
+        // the Keeper's own scene first; a main-story scene waiting on the same moment follows it (Sluice's Old Cistern:
+        // the fog's story, part two, data/scenesMain)
+        const after = memory.pending().map((p) => p.id);
+        expect(after[0]).toBe(`landmark-${keeper}`);
+        expect(after.slice(1).every((id) => !KEEPERS.some((q) => id.endsWith(`-${q.id}`) && /^(meet|patch|landmark|friends)-/.test(id)))).toBe(true);
         lines.landmark = playOut(runner);
         expect(lines.landmark[0]).toBe(firstLine(`landmark-${keeper}`));
+        for (let i = 0; i < 5 && memory.pending().length; i++) playOut(runner);
+        expect(memory.pending()).toEqual([]);
         // three gifts it likes: friends
         const gift = KEEPER_STORIES[keeper].likes.find((m) => m in MATERIALS)!;
         for (let day = 0; day < 3; day++) {

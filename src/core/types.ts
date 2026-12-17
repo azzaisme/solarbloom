@@ -641,6 +641,11 @@ export interface GameState {
   story?: StoryState;
   /** Tide's Photo Mode introduction and the number of eligible shots since the last sketch. */
   tidePhoto?: { introPending: boolean; misses: number };
+  /**
+   * #981: a story's shower (data/weather SHOWERS): the ones that have fallen (each falls once in a save), and the one
+   * falling now, till when (sim time). Weather reads it; once it is over the day's own weather carries on.
+   */
+  showers?: { done: string[]; now?: { id: string; until: number } };
   upgrades: Record<string, number>;
   buffs: Buff[];
   /** City areas that have been revealed (frontier or further). Static area data comes from the seed. */

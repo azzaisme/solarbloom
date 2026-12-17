@@ -139,6 +139,8 @@ const QUICK = [
   'keeper-scenes',
   // #983: the goal card says why each task matters
   'goal-reasons',
+  // #981: Sluice's spillway shower and its stream
+  'shower',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
