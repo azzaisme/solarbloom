@@ -74,6 +74,30 @@ async function framed(t, keeper, label) {
   t.log(`${label}: ${keeper} ${tall}px tall in a ${Math.round(band)}px band, ${f.apart.toFixed(1)} tiles from Bloombot`);
 }
 
+/**
+ * #981 (conductor, 17 Dec): how far the Keeper's face points from Bloombot (degrees): its body's facing plus its
+ * head's turn (KeeperVisuals.faceOf), against the bearing from the Keeper to Bloombot. Waits a moment for it to turn
+ * (it turns to Bloombot as the scene starts, a little each frame).
+ */
+async function faceOff(t, K) {
+  const off = () =>
+    t.run((K) => {
+      const g = window.solarbloom;
+      const f = g.keepers.faceOf(K);
+      const kh = g.keepers.headWorld(K);
+      const [bx, , bz] = g.bot.world();
+      if (f === undefined || !kh) return null;
+      const want = Math.atan2(bx - kh.x, bz - kh.z);
+      return Math.abs((Math.atan2(Math.sin(f - want), Math.cos(f - want)) * 180) / Math.PI);
+    }, K);
+  for (let i = 0; i < 12; i++) {
+    const d = await off();
+    if (d === null || d <= 45) return d;
+    await t.settle(150);
+  }
+  return off();
+}
+
 /** How far the Keeper stands from Bloombot, and from its home. */
 const where = (t, K) =>
   t.run((K) => {
@@ -157,6 +181,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
   let bubble = false;
   let worst = Infinity;
   let more = false;
+  let faceWorst = 0;
   for (let i = 0; i < 90; i++) {
     const n = await view(t);
     if (!n.playing) break;
@@ -178,6 +203,12 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
         t.expect(!c || ((c.bot ?? -1) >= 0 && (c.keeper ?? -1) >= 0), `${label}: both should stay clear of the box on every line (${JSON.stringify(c)} at "${n.text.slice(0, 40)}")`);
+        // the Keeper speaking faces Bloombot (and so the shot): within about 45°, on every line it says
+        if (n.name && n.name !== 'Bloombot') {
+          const d = await faceOff(t, keeper);
+          t.expect(d !== null && d <= 45, `${label}: ${n.name} should face Bloombot as it talks (${d === null ? 'not in the scene' : d.toFixed(0) + '°'} off at "${n.text.slice(0, 40)}")`);
+          if (d !== null) faceWorst = Math.max(faceWorst, d);
+        }
       }
     }
     if (n.kind === 'reply') {
@@ -188,6 +219,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
     await t.settle(250);
   }
   t.expect(!(await view(t)).playing, `${label}: the scene should end after its last line`);
+  if (keeper) t.log(`${label}: the speaking Keeper's face came at most ${faceWorst.toFixed(0)}° off Bloombot`);
   if (keeper && worst < Infinity) t.log(`${label}: at the tallest the box came within ${worst}px of their feet`);
   t.expect(!bubble, `${label}: the Keeper's bubble should stay quiet while the scene says it`);
   const long = pages.length - seen.length;
