@@ -50,7 +50,7 @@ describe('#1020 exposed terraces', () => {
       const b = { ...a, x: a.x + Math.abs(dz), z: a.z + Math.abs(dx), far: true };
       const near = draw(a),
         far = draw(b);
-      for (const [index, rows] of [13, 9].entries()) {
+      for (const [index, rows] of [13, 5, 9].entries()) {
         for (const key of ['pos', 'nrm', 'col'] as const) {
           const left = near.patches[index][key].slice(-3 * rows);
           const right = far.patches[index][key].slice(0, 3 * rows);
@@ -60,6 +60,43 @@ describe('#1020 exposed terraces', () => {
       expect(draw({ ...a, restored: false }).patches[0]).toEqual(near.patches[0]);
     }
   });
+  it('joins the rock, shoulder and moss on both halves of each bend', () => {
+    for (const sx of [-1, 1])
+      for (const sz of [-1, 1])
+        for (const turn of [-1, 1] as const) {
+          const outside = turn === 1;
+          const a: CliffEdge = {
+            ...edge,
+            dz: sz,
+            restored: true,
+            joins: [false, false],
+            turns: sx > 0 ? [0, turn] : [turn, 0],
+          };
+          const b: CliffEdge = {
+            ...edge,
+            x: edge.x + (outside ? 0 : sx),
+            z: edge.z + (outside ? 0 : sz),
+            dx: sx * turn,
+            dz: 0,
+            restored: true,
+            far: true,
+            joins: [false, false],
+            turns: sz * turn > 0 ? [0, turn] : [turn, 0],
+          };
+          const left = draw(a),
+            right = draw(b);
+          for (const [index, rows] of [13, 5, 9].entries()) {
+            const end = (p: number[], side: number) => (side > 0 ? p.slice(-3 * rows) : p.slice(0, 3 * rows));
+            for (const key of ['pos', 'col', 'nrm'] as const) {
+              const first = end(left.patches[index][key], sx);
+              const second = end(right.patches[index][key], sz * turn);
+              first.forEach((v, i) => expect(v).toBeCloseTo(second[i], key === 'nrm' ? 3 : 6));
+            }
+          }
+          const x = left.patches[0].pos.at(sx > 0 ? -39 : 0)!;
+          expect((x - edge.x - (sx > 0 ? 1 : 0)) * sx * turn).toBeGreaterThan(0);
+        }
+  });
   it('seals free ends and reaches the exact foot on tall drops', () => {
     const e: CliffEdge = {
       ...edge,
@@ -68,14 +105,18 @@ describe('#1020 exposed terraces', () => {
       restored: true,
     };
     const {
-      patches: [rock, mat],
+      patches: [rock, apron, mat],
     } = draw(e);
-    for (const patch of [rock, mat]) {
+    for (const patch of [rock, apron, mat]) {
       const rows = patch.pos.length / 33;
       for (let i = 0; i < patch.pos.length; i += 3) {
         const [x, y, z] = patch.pos.slice(i, i + 3);
         if (x === e.x || x === e.x + 1) expect(z).toBe(e.z + 1);
-        if (patch === rock && (i / 3) % rows === 0) expect([y, z]).toEqual([e.top, e.z + 1]);
+        if (patch === rock && (i / 3) % rows === 0) {
+          expect(y).toBe(e.top);
+          const lip = ((i / 3 / rows) * 5 + 4) * 3;
+          expect(apron.pos.slice(lip, lip + 3)).toEqual([x, y, z]);
+        }
         if (patch === rock && (i / 3) % rows === rows - 1) expect(y).toBeCloseTo(e.bottom, 8);
         expect(Math.hypot(...patch.nrm.slice(i, i + 3))).toBeCloseTo(1, 6);
       }
@@ -88,7 +129,7 @@ describe('#1020 exposed terraces', () => {
       far = draw({ ...live, far: true });
     expect(draw(live)).toEqual(near);
     expect(near.triangles.length).toBeGreaterThan(far.triangles.length);
-    expect(draw(edge).patches).toHaveLength(1);
+    expect(draw(edge).patches).toHaveLength(2);
     const root = far.triangles[0].a;
     expect(near.triangles.some((t) => t.a.every((v, i) => v === root[i]))).toBe(true);
     for (const mesh of [near, far]) {

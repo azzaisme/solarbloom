@@ -1560,11 +1560,11 @@ export class ChunkRenderer {
       const [on0, on1] = wallRuns(t.x, t.z, dx, dz, this.weir, this.sim.areas.map.gen);
       if (this.sim.areas.map.gen === ISLAND_GEN && !fallLip(t.x, t.z, dx, dz)) {
         // The same classification at either end, independent of chunk load order or bloom state.
-        const style = (x: number, z: number) => {
+        const style = (x: number, z: number, nx = dx, nz = dz) => {
           const patch = islandPatch(x, z);
           if ((!patch && !islandBank(x, z)) || moveLandAt(x, z)) return undefined;
           const nextToStairs = islandPatch(x - 1, z)?.ramp?.kind === 'stair' || islandPatch(x + 1, z)?.ramp?.kind === 'stair';
-          return patch?.lane || nextToStairs || islandPatch(x + dx, z + dz)?.lane ? 'masonry' : 'rock';
+          return patch?.lane || nextToStairs || islandPatch(x + nx, z + nz)?.lane ? 'masonry' : 'rock';
         };
         const kind = style(t.x, t.z);
         if (kind) {
@@ -1572,13 +1572,27 @@ export class ChunkRenderer {
             on0 && style(t.x - ax, t.z - az) === kind && wallDrop(t.x - ax, t.z - az, dx, dz, ISLAND_GEN) === lowLv,
             on1 && style(t.x + ax, t.z + az) === kind && wallDrop(t.x + ax, t.z + az, dx, dz, ISLAND_GEN) === lowLv,
           ];
+          // An outside corner shares its tile with the returning face.
+          // At an inside corner that face belongs to the diagonal tile.
+          const turn = (side: number): -1 | 0 | 1 => {
+            if (kind !== 'rock' || joins[side < 0 ? 0 : 1]) return 0;
+            const sx = ax * side, sz = az * side;
+            const matches = (x: number, z: number, nx: number, nz: number) =>
+              style(x, z, nx, nz) === 'rock' && !fallLip(x, z, nx, nz) && !this.weir(x, z, nx, nz) &&
+              !rampAt(x, z, ISLAND_GEN) && levelAt(x, z, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN) &&
+              wallDrop(x, z, nx, nz, ISLAND_GEN) === lowLv;
+            if (matches(t.x, t.z, sx, sz)) return 1;
+            if (matches(t.x + dx + sx, t.z + dz + sz, -sx, -sz) &&
+                levelAt(t.x + sx, t.z + sz, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN)) return -1;
+            return 0;
+          };
           // One wall occluder for the camera and sight queries. Individual
           // slivers of stone and leaves would otherwise add hundreds of boxes.
           const solids = SOLID_SINK.current;
           solids?.prim([wx, bottom + H / 2, wz], [dx ? W.thick : 1, H, dz ? W.thick : 1]);
           SOLID_SINK.current = undefined;
           try {
-            islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, far });
+            islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, turns: [turn(-1), turn(1)], far });
           } finally {
             SOLID_SINK.current = solids;
           }

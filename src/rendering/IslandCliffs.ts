@@ -22,6 +22,8 @@ export interface CliffEdge {
   // A free end folds back into the tile. Interior samples agree even when
   // the adjoining tile is emitted later by a different chunk.
   joins: [boolean, boolean];
+  /** +1 for an exposed nose, -1 for a sheltered inlet. */
+  turns?: [-1 | 0 | 1, -1 | 0 | 1];
 }
 
 function face(b: StoneMesh, col: string, a: V, c: V, d: V, out: V) {
@@ -178,7 +180,10 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     z + (dz > 0 ? 1 : 0) + Math.abs(dx) * u + dz * reach,
   ];
   const fade = (u: number) => {
-    const f = Math.max(0, Math.min(1, e.joins[0] ? 1 : 3 * u, e.joins[1] ? 1 : 3 * (1 - u)));
+    const f = Math.max(
+      0,
+      Math.min(1, e.joins[0] || e.turns?.[0] ? 1 : 3 * u, e.joins[1] || e.turns?.[1] ? 1 : 3 * (1 - u)),
+    );
     return f * f * (3 - 2 * f);
   };
   const { sin, cos } = Math;
@@ -197,10 +202,41 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
       0.095 * (d / height) ** 4
     );
   };
-  const rock = (u: number, v: number) => {
-    const d = v * height;
-    return at(u, d, fade(u) * (1 - Math.exp(-22 * d)) * relief(across(u), d));
+  // Split each bend at its diagonal. Both tiles derive the same endpoint
+  // and tangent from the world corner, even across chunk and LOD boundaries.
+  const cornerSeed = (u: number) => {
+    const corner = at(u, 0, 0);
+    return corner[0] * 1.73 + corner[2] * 2.41;
   };
+  const seeds = [cornerSeed(0), cornerSeed(1)];
+  const bend = (u: number) => {
+    const side = u < 0.5 ? -1 : 1;
+    const turn = e.turns?.[side < 0 ? 0 : 1] ?? 0;
+    const t = turn ? Math.abs(2 * u - 1) : 0;
+    const w = t * t * (3 - 2 * t);
+    const seed = seeds[side < 0 ? 0 : 1];
+    return { side, turn, t, w, seed };
+  };
+  const contour = (u: number, d: number, extra = 0): V => {
+    const { side, turn, t, w, seed } = bend(u);
+    const s = across(u);
+    const r = (1 - Math.exp(-22 * d)) * relief(s, d);
+    const rim = 0.125 + 0.056 * sin(2.31 * s) + 0.034 * sin(4.5 * s);
+    const straight = fade(u) * (rim + r + extra);
+    if (!turn) return at(u, d, straight);
+    const k =
+      turn > 0
+        ? 0.065 + 0.022 * sin(seed) + 0.078 * (1 - Math.exp(-15 * d)) + 0.028 * sin(seed + 3 * d)
+        : 0.295 + 0.032 * sin(seed + d * 2);
+    // Cubic Hermite interpolation. The last tangent points along the
+    // 45-degree bisector of the two face tangents.
+    const tangent = turn > 0 ? 0.44 : 0.15;
+    const end = t * t * (t - 1);
+    const shift = turn * k * w + (tangent - 0.5) * end;
+    const reach = straight * (1 - w) + k * w - turn * tangent * end;
+    return at(u + side * (shift + turn * extra * w * Math.SQRT1_2), d, reach + extra * w * Math.SQRT1_2);
+  };
+  const rock = (u: number, v: number) => contour(u, v * height);
   const cols = e.far ? 5 : 10;
   const rows = Math.min(28, Math.max(12, Math.ceil(height * 7)));
   const vertices = surface(
@@ -212,16 +248,19 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     (u, v) => {
       const s = across(u),
         d = v * height;
+      const { w, seed } = bend(u);
       const grain = 9 * d + 1.3 * sin(2 * s) + 0.5 * sin(5 * s + d);
       return (
-        2.8 +
-        7 * (relief(s, d) - 0.17) +
-        0.54 * sin(3 * drift(s, d)) +
-        0.54 * sin(grain) -
-        0.72 * Math.max(0, cos(grain + 0.38 * sin(4 * s))) ** 5 +
-        0.27 * cos(21 * s + grain) -
-        2.1 * v ** 4 -
-        0.68 * Math.exp(-12 * d)
+        w * (2.6 + 0.6 * sin(seed + 3 * d) - 1.5 * v ** 4) +
+        (1 - w) *
+          (2.8 +
+            7 * (relief(s, d) - 0.17) +
+            0.54 * sin(3 * drift(s, d)) +
+            0.54 * sin(grain) -
+            0.72 * Math.max(0, cos(grain + 0.38 * sin(4 * s))) ** 5 +
+            0.27 * cos(21 * s + grain) -
+            2.1 * v ** 4 -
+            0.68 * Math.exp(-12 * d))
       );
     },
     reverse,
@@ -274,6 +313,31 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
       if (rand(444 + i) > 0.45) fissure(7, true);
     }
   }
+  // The hidden edge sinks just inside the slab. Vary its setback so the
+  // transition from lawn or dry soil doesn't trace the underlying grid.
+  const apron = (u: number, v: number): V => {
+    const { side, turn, w, seed, t } = bend(u);
+    const s = across(u);
+    const inset =
+      fade(u) *
+      (restored ? 1 : 0.58) *
+      (0.215 + 0.09 * ((1 - w) * sin(5 * s) + w * sin(seed)) + 0.061 * (1 - w) * cos(11 * s));
+    const p = mix(at(u - side * turn * inset * w, 0, -inset - 0.5 * turn * t * t * (t - 1)), rock(u, 0), v);
+    p[1] += fade(u) * ((restored ? 0.056 : 0.032) * sin(Math.PI * v) - 0.015 * (1 - v));
+    return p;
+  };
+  surface(
+    b,
+    cols,
+    4,
+    apron,
+    restored ? moss : stone,
+    (u, v) => {
+      const { w, seed } = bend(u);
+      return 2.4 + 1.53 * v + 0.37 * ((1 - w) * sin(across(u) * 5) + w * cos(seed));
+    },
+    reverse,
+  );
   if (!restored) {
     if (rand(72) < 0.2) {
       const root = rock(0.4, Math.round(rows * 0.45) / rows);
@@ -295,14 +359,17 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
   // Roll a cushion of moss over the rim, then tuck its irregular hem
   // into the stone. Free ends taper beside stair piers and at corners.
   const mat = (u: number, v: number): V => {
+    const { w, seed } = bend(u);
     const s = across(u);
-    const fringe = 0.31 + 0.123 * sin(3.4 * s) + 0.078 * cos(7 * s) + 0.05 * sin(16 * s);
+    const fringe =
+      (1 - w) * (0.31 + 0.123 * sin(3.4 * s) + 0.078 * cos(7 * s) + 0.05 * sin(16 * s)) + w * (0.28 + 0.11 * sin(seed));
     const f = fade(u);
     const d = Math.min(0.53 * height, fringe) * v * v;
-    const p = rock(u, d / height);
-    const thick = 0.072 + 0.018 * cos(12 * s + v * 4);
-    const r = f * (v < 0.25 ? -0.115 + v * 4 * (0.115 + thick) : thick - 0.126 * v ** 9);
-    return [p[0] + dx * r, p[1] + f * thick * sin(Math.PI * Math.min(1, v * 1.55)), p[2] + dz * r];
+    const thick = 0.072 + 0.018 * ((1 - w) * cos(12 * s + v * 4) + w * cos(seed + v * 4));
+    const r = v < 0.25 ? -0.115 + v * 4 * (0.115 + thick) : thick - 0.126 * v ** 9;
+    const p = contour(u, d, r);
+    p[1] += f * thick * sin(Math.PI * Math.min(1, v * 1.55));
+    return p;
   };
   surface(
     b,
@@ -310,7 +377,15 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
     8,
     mat,
     moss,
-    (u, v) => 4.25 - 4.1 * v ** 2 + 0.58 * sin(8 * across(u) + 3 * v) + 0.34 * cos(18 * across(u) - v * 4),
+    (u, v) => {
+      const { w, seed } = bend(u);
+      return (
+        4.25 -
+        4.1 * v ** 2 +
+        (1 - w) * (0.58 * sin(8 * across(u) + 3 * v) + 0.34 * cos(18 * across(u) - v * 4)) +
+        w * 0.42 * sin(seed + 3 * v)
+      );
+    },
     reverse,
   );
   if (!e.far && rand(502) > 0.32) {
@@ -341,6 +416,10 @@ export function islandCliff(b: StoneMesh, e: CliffEdge) {
   }
   const root = rock(rand(74) < 0.5 ? 0.4 : 0.6, Math.round(rows * (0.32 + rand(73) * 0.35)) / rows);
   garden(b, e, root, dx + dz * 5);
+  if (!e.far && rand(559) < 0.52) {
+    const tuft = apron(rand(560) < 0.5 ? 0.3 : 0.7, 0.5);
+    garden(b, { ...e, bottom: tuft[1] }, tuft, 89);
+  }
   if (rand(99) < 0.78) garden(b, e, mat(rand(100) < 0.5 ? 0.2 : 0.8, 0.625), 55);
 }
 const stone = [tones.slate6, tones.slate13, tones.slate17, tones.oak38, tones.oak55, tones.oak71];
