@@ -638,6 +638,7 @@ let towerMat: pc.StandardMaterial | undefined;
 function towerMaterial(): pc.StandardMaterial {
   if (towerMat) return towerMat;
   const m = vertexColourMaterial().clone();
+  m.setDefine('COTTAGE_WINDOWS', true);
   m.opacityDither = pc.DITHER_BAYER8;
   m.opacityShadowDither = pc.DITHER_NONE;
   m.update();

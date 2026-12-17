@@ -16,9 +16,18 @@ uniform vec4 look_rim;
 uniform vec3 look_rimDir;
 uniform vec3 look_camPos;
 uniform float look_vcGlow;
+#ifdef COTTAGE_WINDOWS
+uniform float cottageDusk;
+#endif
 void addLookRim() {
 #if defined(LOOK_VC_GLOW) && defined(STD_DIFFUSE_VERTEX)
 	// Look 1.9: the shared vertex-colour material glows where the vertex alpha is below 1.
+	#ifdef COTTAGE_WINDOWS
+	if (abs(vVertexColor.a - .2) < .002) {
+		float light = cottageDusk * (.88 + .12 * sin(floor(vPositionW.x + vPositionW.z) * 3.1));
+		dEmission += vec3(2.25, .93, .21) * light;
+	} else
+	#endif
 	dEmission += dAlbedo * (1.0 - vVertexColor.a) * look_vcGlow;
 #endif
 #if defined(LIT_NEEDS_NORMAL) && defined(FORWARD_PASS)
