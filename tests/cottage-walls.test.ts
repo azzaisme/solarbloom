@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { cottageWalls } from '../src/rendering/CottageWalls';
 import { MeshBuilder } from '../src/rendering/ChunkRenderer';
 import { FoliageBuilder } from '../src/rendering/Foliage';
@@ -9,6 +9,7 @@ import type { BankGeo } from '../src/rendering/Shore';
 it('cuts real openings through the plaster on all four walls and plants the restored boxes', () => {
   for (const alive of [true, false]) {
     const b = new MeshBuilder();
+    const parts = vi.spyOn(b, 'add');
     const fb = new FoliageBuilder();
     let plants = 0;
     fb.add = () => { plants++; };
@@ -24,6 +25,9 @@ it('cuts real openings through the plaster on all four walls and plants the rest
     cottageWalls(b, fb, {x: 0, z: -3, w: 3, d: 3, storeys: 2, style: 7}, 0, .42, PALETTE.house.plaster, alive);
     expect(surface).toBeCloseTo(4 * 2.75 * .84 - .24 * (15 * .195 + .301), 5);
     expect(plants > 0).toBe(alive);
+    const lit = parts.mock.calls.filter(call => call[4] === .8);
+    expect(lit.length > 0).toBe(alive);
+    expect(lit.length).toBeLessThan(15);
   }
 });
 

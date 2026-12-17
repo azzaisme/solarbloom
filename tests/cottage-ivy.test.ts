@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cottageIvyGeo } from '../src/rendering/Flora';
+import { cottageIvyGeo, fairyIvyGeo } from '../src/rendering/Flora';
 
 it('roots ivy at the wall and keeps leaves below both roof profiles', () => {
   for (const span of [1.75, 2.75, 3.75]) for (const h of [.42, .84])
@@ -16,4 +16,20 @@ it('roots ivy at the wall and keeps leaves below both roof profiles', () => {
         expect(clearance, [span, h, gable, alive, detail, right, v].join('/')).toBeGreaterThan(0);
         expect(root).toBeLessThan(.01);
       }
+});
+
+it('keeps the four reusable fairy sprigs anchored and clear of the glass', () => {
+  for (let v = 0; v < 4; v++) {
+    const g = fairyIvyGeo(v);
+    expect(fairyIvyGeo(v - 4)).toBe(g);
+    expect(g.tris).toBeLessThan(200);
+    expect(g.nrm.every(Number.isFinite)).toBe(true);
+    let root = Infinity;
+    for (let i = 0; i < g.pos.length; i += 4) {
+      const [x, y, z] = g.pos.subarray(i, i + 3);
+      root = Math.min(root, Math.hypot(x, y, z));
+      if (y < -.043) expect(Math.hypot(x, z)).toBeGreaterThan(.04);
+    }
+    expect(root).toBeLessThan(.006);
+  }
 });

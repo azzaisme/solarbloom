@@ -26,8 +26,8 @@ export function cottageWalls(b: MeshBuilder, fb: FoliageBuilder, p: BuildingPlot
     const span = nx ? d : w, depth = nx ? w : d;
     const at = (u: number, y: number, out: number): Point =>
       [cx + nx * (depth / 2 + out) + nz * u, base + y, cz + nz * (depth / 2 + out) - nx * u];
-    const box = (tone: string, u: number, y: number, out: number, width: number, h: number, thick: number) =>
-      b.add('box', tone, at(u, y, out), nx ? [thick, h, width] : [width, h, thick]);
+    const box = (tone: string, u: number, y: number, out: number, width: number, h: number, thick: number, glow = 0) =>
+      b.add('box', tone, at(u, y, out), nx ? [thick, h, width] : [width, h, thick], glow);
     const bays = Math.max(1, Math.floor(span));
     const windows = nz === 1 ? [-.22 * span, .2 * span] :
       Array.from({length: bays}, (_, j) => ((j + .5) / bays - .5) * span);
@@ -97,7 +97,9 @@ export function cottageWalls(b: MeshBuilder, fb: FoliageBuilder, p: BuildingPlot
           continue;
         }
         const glass = alive ? mixHex(m.doorHome, m.glass, .46) : PALETTE.building.glassDead;
-        box(glass, u, mid, -.034, .226, high - low, .02);
+        // Stagger the lit rooms by storey and facade. Dormant cottages stay dark.
+        const lit = alive && (p.style + i + j + nx + nz) % 3 !== 0;
+        box(glass, u, mid, -.034, .226, high - low, .02, lit ? .8 : 0);
         box(trim, u, mid, -.014, .013, high - low, .023);
         box(trim, u, mid + .02, -.014, .23, .012, .023);
         box(m.step, u, low - .008, .009, .314, .025, .1);

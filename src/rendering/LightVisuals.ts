@@ -3,8 +3,11 @@ import type { LitLight } from '../gameplay/Lights';
 import type { PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
 import { LIGHTING } from '../data/lights';
-import { color, glow, PALETTE } from './Materials';
-import { ball } from './MachineParts';
+import { color, glow, mat, PALETTE } from './Materials';
+import { fairyIvyGeo } from './Flora';
+import { FoliageBuilder, foliageMaterial } from './Foliage';
+import { LampGlow } from './LampGlow';
+import { ball, latheAuto, part } from './MachineParts';
 import { bulbPosition, cablePath, cableY } from './PowerLines';
 import { SLAB_TOP } from './SceneBuilder';
 import { group } from './Shapes';
@@ -16,6 +19,7 @@ const L = PALETTE.light;
 const STEPS = 8;
 
 interface View {
+  root: pc.Entity;
   light: LitLight;
   parts: pc.Entity[];
   /** where the glow sits (for insects) */
@@ -64,6 +68,8 @@ export class LightVisuals {
   private glowOf(l: LitLight): number {
     return this.dark === undefined ? l.glow : this.sim.lights.glowAt(l.key, l.def, this.dark);
   }
+  private ivy?: pc.Entity;
+  private halos?: LampGlow;
   private bulbMesh = ball(8, 12);
   private group = -1;
   private insectGroup = -1;
@@ -79,6 +85,8 @@ export class LightVisuals {
     private batcher?: pc.BatchManager,
   ) {
     this.root = group(parent, 'lights');
+    const device = pc.AppBase.getApplication()?.graphicsDevice;
+    if (device && !device.isWebGPU) this.halos = new LampGlow(this.root, device);
     if (batcher) {
       this.group = batcher.addGroup('lights', true, 400).id;
       this.insectGroup = batcher.addGroup('lightInsects', true, 400).id;
@@ -139,8 +147,26 @@ export class LightVisuals {
     return e;
   }
 
+  /** A turned brass socket and a pear-shaped glass shade. The stem reaches the
+   * cable even on the longer pendants. Keep the hardware visible in daylight. */
+  private pendant(parent: pc.Entity, pos: V3, long: boolean) {
+    const drop = long ? .088 : .043;
+    const socket = latheAuto(long ? 'fairy-long' : 'fairy-short', [
+      [0, 0], [.043, 0], [.043, .007], [.026, .016], [.018, .026],
+      [.007, .026], [.006, drop], [0, drop],
+    ], 12);
+    const shade = latheAuto('fairy-dew', [
+      [0, -.102], [.016, -.094], [.034, -.075], [.04, -.055],
+      [.037, -.036], [.024, -.013], [.023, 0], [0, 0],
+    ], 14);
+    const top: V3 = [pos[0], pos[1] - drop, pos[2]];
+    const cap = part(parent, socket, mat(PALETTE.brass, { metal: .45, gloss: .5 }), { pos: top });
+    if (this.group >= 0) cap.render!.batchGroupId = this.group;
+    return this.part(parent, shade, top, 1);
+  }
+
   /** Builds the glowing parts of one light (hidden until it is on). */
-  private build(l: LitLight): View {
+  private build(l: LitLight, leaves: FoliageBuilder): View {
     const g = group(this.root, `light-${l.key}`);
     const def = l.def;
     const parts: pc.Entity[] = [];
@@ -159,11 +185,16 @@ export class LightVisuals {
         const n = Math.max(1, Math.round(len / (def.spacing ?? 1) / 2));
         const size = def.id === 'fairylights' ? .06 : def.id === 'paperlanterns' ? .22 : def.id === 'glasslanterns' ? .16 : .11;
         for (let i = 1; i <= n; i++) {
-          const pos = bulbPosition(path, i - 1, n, size);
-          parts.push(this.part(g, this.bulbMesh, pos, size));
+          const fairy = def.id === 'fairylights';
+          const pos = bulbPosition(path, i - 1, n, fairy ? 0 : size);
+          if (fairy && i % 3 !== 0) {
+            const yaw = Math.atan2(q[2] - p[2], q[0] - p[0]);
+            leaves.add(fairyIvyGeo(l.x + l.z + i), ...pos, yaw, Math.min(1, len / n), false);
+          }
+          parts.push(fairy ? this.pendant(g, pos, i % 3 === 1) : this.part(g, this.bulbMesh, pos, size));
           // one real light for every `lineEvery` tiles of bulbs, standing in for the bulbs around it
           const every = Math.max(1, Math.round(C.lineEvery / (def.spacing ?? 1)));
-          if (i % every === Math.ceil(every / 2) % every) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
+          if ((i - 1) % every === Math.floor((Math.min(n, every) - 1) / 2)) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
         }
       }
     } else {
@@ -187,7 +218,7 @@ export class LightVisuals {
       casts.push({ pos: [at[0], base[1] + h, at[2]], h, power: def.id === 'glowpod' ? C.glowPower : 1 });
     }
     for (const e of parts) e.enabled = false;
-    return { light: l, parts, at, step: 0, casts };
+    return { root: g, light: l, parts, at, step: -1, casts };
   }
 
   update(dt: number, cam?: pc.Vec3): void {
@@ -197,9 +228,14 @@ export class LightVisuals {
     const sig = lights.map((l) => (l.pole ? `${l.key}:${l.def.id}:${this.sim.relays.linked(l.pole).map((o) => o.id).join('+')}` : `${l.key}:${l.def.id}@${l.rot}`)).join(';');
     if (sig !== this.sig) {
       this.sig = sig;
-      for (const v of this.views.values()) v.parts[0]?.parent?.destroy();
+      for (const v of this.views.values()) v.root.destroy();
       this.views.clear();
-      for (const l of lights) this.views.set(l.key, this.build(l));
+      this.ivy?.destroy();
+      const leaves = new FoliageBuilder();
+      for (const l of lights) this.views.set(l.key, this.build(l, leaves));
+      const device = pc.AppBase.getApplication()?.graphicsDevice;
+      const mesh = device && leaves.build(device);
+      this.ivy = mesh ? part(this.root, mesh, foliageMaterial(), { name: 'fairy-ivy' }) : undefined;
       this.dirty = true;
     }
     for (const l of lights) {
@@ -211,12 +247,27 @@ export class LightVisuals {
       if (step === v.step) continue;
       v.step = step;
       const on = step > 0;
-      const bulb = on ? this.mat(l.def.tone, step) : undefined;
+      const fairy = l.def.id === 'fairylights';
+      const bulb = on ? this.mat(fairy ? 'warm' : l.def.tone, step) : mat(PALETTE.house.glass, { gloss: .62 });
       for (const e of v.parts) {
-        e.enabled = on;
-        if (bulb) e.render!.meshInstances[0].material = bulb;
+        e.enabled = on || fairy;
+        e.render!.meshInstances[0].material = bulb;
       }
       this.dirty = true;
+    }
+    if (this.dirty && this.halos) {
+      for (const v of this.views.values()) {
+        if (!v.step) continue;
+        const def = v.light.def;
+        const fairy = def.id === 'fairylights';
+        const tint = color(fairy ? L.lamps.amber : L.lamps[def.tone as keyof typeof L.lamps]);
+        for (const e of v.parts) {
+          const centre = e.getPosition().clone();
+          if (fairy) centre.y -= .055;
+          this.halos.add(centre, fairy ? .29 : def.line ? .36 : .46, tint, v.step / STEPS);
+        }
+      }
+      this.halos.commit();
     }
     if (this.dirty && this.batcher && this.group >= 0) this.batcher.markGroupDirty(this.group);
     this.dirty = false;
@@ -231,11 +282,12 @@ export class LightVisuals {
    */
   private updateCast(cam?: pc.Vec3) {
     const C = LIGHTING.cast;
-    const want: { pos: V3; h: number; power: number; tone: string; d: number }[] = [];
+    const want: { pos: V3; h: number; power: number; tone: string; range: number; d: number }[] = [];
     for (const v of this.views.values()) {
       const glow = this.glowOf(v.light);
       if (glow < 0.02) continue;
-      for (const c of v.casts) want.push({ pos: c.pos, h: c.h, power: c.power * glow, tone: v.light.def.tone, d: cam ? dist2(c.pos, cam) : 0 });
+      const fairy = v.light.def.id === 'fairylights';
+      for (const c of v.casts) want.push({ pos: c.pos, h: c.h, power: c.power * glow, tone: fairy ? 'amber' : v.light.def.tone, range: fairy ? 2.35 : C.range, d: cam ? dist2(c.pos, cam) : 0 });
     }
     if (want.length > this.maxCast) want.sort((a, b) => a.d - b.d);
     const n = Math.min(want.length, this.maxCast);
@@ -260,7 +312,7 @@ export class LightVisuals {
       let col = this.toneCol.get(w.tone);
       if (!col) this.toneCol.set(w.tone, (col = color(L.lamps[w.tone as keyof typeof L.lamps])));
       light.color = col;
-      light.range = C.range * (0.6 + 0.4 * Math.min(1, w.power)) + w.h;
+      light.range = w.range * (0.6 + 0.4 * Math.min(1, w.power)) + w.h;
       light.intensity = C.intensity * w.power * this.share;
     });
   }
