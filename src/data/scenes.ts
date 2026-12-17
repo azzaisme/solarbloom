@@ -464,5 +464,148 @@ export const FRIENDS_MOSS: SceneDef = {
   ],
 };
 
+/** Script scene 25, "Meeting Sluice". */
+export const MEET_SLUICE: SceneDef = {
+  id: 'meet-sluice',
+  num: '25',
+  title: 'Meeting Sluice',
+  trigger: { on: 'keeper.woke', keeper: 'sluice' },
+  frame: {
+    actors: ['bloombot', 'sluice'],
+    look: { spot: 'landmark' },
+    note: 'Sluice on the rim of the dry basin, holding a dry drain cover.',
+  },
+  steps: [
+    {
+      kind: 'say',
+      id: 'rain',
+      speaker: 'sluice',
+      text: "Was that rain? Did you hear rain? No. There's never any rain. ...Oh, five {gift}, for me? Thank you. I'm Sluice. I look after Cistern Basin, this big empty bowl that used to hold the city's water.",
+    },
+    { kind: 'say', id: 'maker', speaker: 'sluice', text: "Oh! I know you. The maker drew you on the back of my map of the city's pipes. I didn't... I didn't know you were real." },
+    {
+      kind: 'say',
+      id: 'pipes',
+      speaker: 'sluice',
+      text: 'All my pipes ran one way, up and out of the ground and off to the city\'s machines, and I emptied the basin, because the Signal Mast up on Mast Row told me to, and I did, and I was very good at the job.',
+      act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
+    },
+    {
+      kind: 'reply',
+      id: 'told',
+      choices: [
+        {
+          id: 'nod',
+          label: 'Nod: you were told to',
+          act: { chirp: 'coo', gestures: [{ name: 'nod' }], note: 'Slow nod. Soft coo.' },
+          answer: [{ kind: 'say', id: 'told-nod', speaker: 'sluice', text: "Yes. I was. ...The basin's still empty, though, isn't it." }],
+          later: { scene: 'landmark-sluice', speaker: 'sluice', text: 'You said I only did what I was told. Nobody tells me anything now. I just keep the drains clear. Is that all right?' },
+        },
+        {
+          id: 'rain',
+          label: 'Look up for rain',
+          act: { chirp: 'question', gestures: [{ name: 'look' }, { name: 'tilt' }], note: 'Looks up at the sky. Question chirp.' },
+          answer: [{ kind: 'say', id: 'told-rain', speaker: 'sluice', text: "You think it'll rain? It won't. ...Will it?" }],
+          later: { scene: 'patch-sluice', speaker: 'sluice', text: 'You looked up for rain that first day! And it rained! It really rained.' },
+        },
+        {
+          id: 'hand',
+          label: "Hold Sluice's hand",
+          act: { gestures: [{ name: 'takeHands', at: 'sluice' }], note: "Takes one of Sluice's hands in both of its own." },
+          answer: [
+            {
+              kind: 'say',
+              id: 'told-hand',
+              speaker: 'sluice',
+              text: "Oh. Oh, thank you. Sorry, my hand shakes. That's from years of turning the basin's rusty old valves, not me. Mostly.",
+            },
+          ],
+          later: { scene: 'friends-sluice', speaker: 'sluice', text: "Look at my hand. It hardly shakes now. You held it once, and I've... anyway. Look." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'gears',
+      speaker: 'sluice',
+      text: "Um. The valves are the big taps at the bottom of the basin that let the water in, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry.",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'sluice',
+      text: "Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its grey ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+    { kind: 'act', id: 'turn-plans', actor: 'bloombot', act: { gestures: [{ name: 'holdUp' }, { name: 'tilt' }], note: 'Bloombot: holds the pipe plans up and turns them the right way round.' } },
+  ],
+};
+
+/** Script scene 26, "The spillway comes back". */
+export const PATCH_SLUICE: SceneDef = {
+  id: 'patch-sluice',
+  num: '26',
+  title: 'The spillway comes back',
+  trigger: { on: 'keeper.patch', keeper: 'sluice' },
+  frame: { actors: ['bloombot', 'sluice'], look: { spot: 'patch' }, note: 'the spillway in light rain. A thin stream running back into the basin. Frogs.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'running',
+      speaker: 'sluice',
+      text: "The water's running back in! The rain's going back into the basin. Is that meant to happen? Is that allowed?",
+      act: { gestures: [{ name: 'look', at: { spot: 'patch' } }] },
+    },
+    { kind: 'callback', id: 'rain', from: { scene: 'meet-sluice', reply: 'told' } },
+    { kind: 'act', id: 'catch', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'offerHand' }], eyes: 'happy', note: 'Bloombot: holds out a hand to catch raindrops. Happy trill.' } },
+    {
+      kind: 'say',
+      id: 'cistern',
+      speaker: 'sluice',
+      text: "Now the Old Cistern itself could wake. That's the big stone tank at the bottom of this basin. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs at the bottom are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it. I checked. I checked twice.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 27, "The Old Cistern wakes" (scene 37, the fog's story part two, follows it: data/scenesMain). */
+export const LANDMARK_SLUICE: SceneDef = {
+  id: 'landmark-sluice',
+  num: '27',
+  title: 'The Old Cistern wakes',
+  trigger: { on: 'landmark.woke', keeper: 'sluice' },
+  frame: { actors: ['bloombot', 'sluice'], look: { spot: 'landmark' }, note: 'the springs opening at the bottom of the bowl.' },
+  steps: [
+    { kind: 'say', id: 'filling', speaker: 'sluice', text: "Listen. The basin's filling. You can hear the water right from the bottom.", act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] } },
+    { kind: 'callback', id: 'nod', from: { scene: 'meet-sluice', reply: 'told' } },
+  ],
+};
+
+/** Script scene 28, "Friends with Sluice". */
+export const FRIENDS_SLUICE: SceneDef = {
+  id: 'friends-sluice',
+  num: '28',
+  title: 'Friends with Sluice',
+  trigger: { on: 'keeper.friend', keeper: 'sluice' },
+  frame: { actors: ['bloombot', 'sluice'], look: { spot: 'landmark' }, note: 'Sluice by the full basin, frogs on the edge.' },
+  steps: [
+    { kind: 'say', id: 'for-me', speaker: 'sluice', text: 'Oh! Is that for me? You could give it to somebody who... no. Thank you.' },
+    { kind: 'callback', id: 'hand', from: { scene: 'meet-sluice', reply: 'told' } },
+    {
+      kind: 'say',
+      id: 'jug',
+      speaker: 'sluice',
+      text: "Here, take my old tin jug. It's the first thing I ever filled from this basin, and now there's water in it again, so you can fill it too.",
+      act: { gestures: [{ name: 'holdOut', item: 'ks-cistern' }], note: 'Sluice holds out an old tin jug.' },
+    },
+    {
+      kind: 'act',
+      id: 'dip',
+      actor: 'bloombot',
+      act: { chirp: 'trill', gestures: [{ name: 'crouch' }, { name: 'holdUp', item: 'ks-cistern' }], eyes: 'happy', note: 'Bloombot: dips the jug in the basin and holds it up, full. Happy trill.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, ...MAIN_SCENES];
