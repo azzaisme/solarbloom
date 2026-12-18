@@ -545,12 +545,16 @@ export interface Cue {
   hold?: boolean;
   /** sit on a seat this high (world units) rather than the ground */
   seat?: number;
+  /** #971: the model of what it takes into its hands for this gesture (a keepsake: data/sceneItems), put away after */
+  item?: string;
 }
 
 /** A Keeper's beat: a pose (or just turning to face something) while its line shows. */
 export interface KeeperCue {
   pose?: KeeperPoseId;
   at?: LookTarget;
+  /** #971: the model of what it holds in its hands (a keepsake it gives), the pose kept until Bloombot takes it */
+  item?: string;
 }
 
 /**

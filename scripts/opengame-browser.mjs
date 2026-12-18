@@ -49,7 +49,7 @@ try {
       errors,
     );
   }
-  await page.goto(base + '?title=1');
+  await page.goto(base + '?title=1&intro=0');
   await page.locator('#tPress,#tPlay').first().waitFor();
   report('Title');
   if (await page.locator('#tPress').isVisible()) await page.click('#tPress');

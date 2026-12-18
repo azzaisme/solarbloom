@@ -54,6 +54,11 @@ SOURCES = {
                                                   human='Musopen commissioned studio recording (2012 Kickstarter)'),
     'music/schubert-d664-andante-piano.mp3': dict(title='Franz Schubert: Piano Sonata in A D. 664, II. Andante', creator='Franz Schubert (composer); Paul Pitman (piano); Musopen', url='https://archive.org/details/MusopenKickstarterRecordings', lic=CC0,
                                                   human='Musopen commissioned studio recording (performer in the file tag)'),
+    # story #980: the maker's narration. Not a recording of a person: a generated voice, so it carries its own notes
+    # (`made`). Its commercial terms are the owner's ElevenLabs plan: the owner confirmed on 18 Dec 2026 that the plan
+    # covers commercial use (docs/audio/LICENCE_EVIDENCE.md).
+    'voice/maker': dict(title="The maker's voice (take 1; approved by the owner 17 Dec 2026)", creator='Solarbloom (voiced with ElevenLabs)', url='https://elevenlabs.io', lic='Made for Solarbloom (generated voice)',
+                        made="generated voice (ElevenLabs): the approved script's lines word for word (assets/raw/audio/voice/maker/lines.txt)"),
 }
 
 
@@ -88,7 +93,7 @@ def main():
             creator=s['creator'],
             source_url=s['url'],
             license=s['lic'],
-            commercial_use_verified='yes',
+            commercial_use_verified=s.get('verified', 'yes'),
             attribution_required='no',
             attribution_text=f"{s['title']} by {s['creator']}",
             proof_location=PROOF,
@@ -96,7 +101,7 @@ def main():
             loopable='yes' if loop else 'no',
             loop_start_seconds=0 if loop else '',
             loop_end_seconds=r['seconds'] if loop else '',
-            notes=f"master assets/raw/audio/{r['src']}; human-made: {s['human']}; peak {r['peak_dbfs']} dBFS" + (f"; {r['lufs']} LUFS" if r.get('lufs') is not None else '') + (f"; seam step {r['seam']}x" if loop else ''),
+            notes=f"master assets/raw/audio/{r['src']}; " + (s['made'] if 'made' in s else f"human-made: {s['human']}") + f"; peak {r['peak_dbfs']} dBFS" + (f"; {r['lufs']} LUFS" if r.get('lufs') is not None else '') + (f"; seam step {r['seam']}x" if loop else ''),
         ))
     if missing:
         print('No provenance for:\n  ' + '\n  '.join(missing))
@@ -122,6 +127,7 @@ def main():
         for (who, url, lic), ids in sorted(used.items(), key=lambda x: (not x[1][0].startswith('music'), x[0][0])):
             short = sorted({i.rsplit('-', 1)[0] if i[-3] == '-' and i[-2:].isdigit() else i for i in ids})
             f.write(f"| {who} | {url} | {lic.split(' (')[0]} | {', '.join(f'`{s}`' for s in short)} |\n")
+        f.write("\nThe maker's voice is a generated voice (ElevenLabs), made for Solarbloom from the game's own script.\n")
         f.write('\nMusic: performances by Ina Zdorovetchi (harp), Paul Pitman (piano) and the Musopen String Quartet, released to the public domain.\n')
     print(f'{len(rows)} rows → {os.path.relpath(CSV, ROOT)}, {os.path.relpath(CREDITS, ROOT)}')
 

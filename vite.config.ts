@@ -49,6 +49,8 @@ const QUICK = [
   'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'island-ownership', 'island-height', 'island-cliffs', 'island-saves', 'island-routes', 'island-river', 'island-farm', 'island-shore', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
+  // #971: the world shows what the story says
+  'landmark-pose', 'elder-pond', 'park-green', 'laid-paths-restored-green', 'tram-sign-face', 'scene-items',
   // E23: a living world
   'crafting', 'crafting-bench', 'research', 'drone-fuel', 'automation',
   // E23.7: time, weather and salvage
@@ -141,6 +143,8 @@ const QUICK = [
   'scene-animals',
   // #981: Sluice's spillway shower and its stream
   'shower',
+  // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
+  'story-intro',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows
   'hedge-growth',
 ].map((name) => `tests/${name}.test.ts`);

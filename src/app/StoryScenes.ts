@@ -25,9 +25,13 @@ import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
 import { castScene } from '../story/SceneRunner';
-import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
+import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type SceneVoice, type Speaker } from '../story/SceneTypes';
+import { INTRO_PANELS_ID, INTRO_WORLD_ID } from '../data/scenesIntro';
+import { FIRST_PAGE } from '../data/journal';
+import { IntroScreen } from '../ui/IntroScreen';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+import { ITEM_SHOT } from '../data/sceneItems';
 
 /** #981: how near a Keeper comes to the square it waits on beside a scene's meeting spot (the plaza's flower) */
 export const MEET_STOP_TILES = 0.4;
@@ -43,6 +47,13 @@ import { SceneBox } from '../ui/SceneBox';
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
 /** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
 export const SCENE_KNEE = 0.35;
+/**
+ * #980: the intro's hold to skip: a key, a button or the mouse held this long (seconds) skips the whole intro; the
+ * pill starts to fill after `after`, so a tap never flashes it.
+ */
+export const INTRO_HOLD = { seconds: 1.1, after: 0.2 };
+/** #980: after the intro, how long the HUD stays away for the first page's scene to start (seconds) */
+export const INTRO_HUD_WAIT = 4;
 
 export interface StoryHost {
   sim: Sim;
@@ -75,6 +86,15 @@ export interface StoryHost {
   cue?(cue: string, scene: SceneDef, replay: boolean): void;
   /** #982: a scene with world cues ended (however it ended): the game snaps the world to how it should be now */
   settle?(scene: SceneDef): void;
+  /**
+   * #971: a keepsake in someone's hands as it is handed over (StoryActors.heldItem): where it is (world), who holds it
+   * and the way they face. The camera comes in close on it.
+   */
+  heldItem?(): { holder: string; at: { x: number; y: number; z: number }; rest: { x: number; y: number; z: number }; front: { x: number; z: number } } | undefined;
+  /** #980: the maker's recorded lines */
+  voice?: SceneVoice;
+  /** #980: the intro is over (played to its end or skipped, not a replay): Bloombot reads the first page */
+  introOver?(): void;
 }
 
 /** Text speed setting → characters a second. */
@@ -134,6 +154,8 @@ export function clearSpotNear(
 export class StoryScenes {
   readonly runner: SceneRunner;
   readonly box: SceneBox;
+  /** #980: the intro's panels, subtitles and hold to skip */
+  readonly intro: IntroScreen;
   /** the view the player had before the scene, put back after it */
   private before?: { yaw: number; zoom: number; pitch: number };
   private nearT = 0;
@@ -154,11 +176,22 @@ export class StoryScenes {
       pages: (text) => this.box.pages(text),
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
-      onStart: (s) => this.started(s),
+      onStart: (s, replay) => this.started(s, !!replay),
       onEnd: (s, how, vars, replay) => this.ended(s, how, vars, !!replay),
       onShot: (shot, s) => this.shotFor(shot, s),
       onCue: (cue, s, replay) => this.host.cue?.(cue, s, replay),
       cast: (s) => this.cast(s),
+      voice: host.voice,
+      subtitles: (text) => this.intro.subtitles(text),
+    });
+    this.intro = new IntroScreen(host.hud.root, {
+      advance: () => this.runner.scene?.intro && this.runner.advance(),
+      press: (down) => (this.mouseHeld = down && !!this.runner.scene?.intro),
+    });
+    window.addEventListener('keyup', (e) => this.held.delete(e.code));
+    window.addEventListener('blur', () => {
+      this.held.clear();
+      this.mouseHeld = false;
     });
     this.box = new SceneBox(host.hud.root, {
       name: (sp) => this.name(sp),
@@ -238,9 +271,12 @@ export class StoryScenes {
       this.gather();
     }
     this.runner.update(dt);
+    this.updateIntro(dt);
     this.keepOnMover();
+    this.frameItem(dt);
     this.callOver();
     this.box.render(this.runner.view);
+    this.intro.render(this.runner.view);
   }
 
   /** #981: Keepers hurrying over to Bloombot for a scene waiting on them */
@@ -504,10 +540,23 @@ export class StoryScenes {
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
   lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
-  private started(s: SceneDef) {
+  private started(s: SceneDef, replay = false) {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
+    this.replaying = replay;
+    this.holdT = 0;
+    if (s.intro) {
+      // #980: the intro: its own screen and its shots' own camera; the HUD stays away
+      h.bot.cancelWalk();
+      h.hud.toasts.hold(true);
+      h.quietEffects?.();
+      this.introHud(true);
+      this.intro.show(true, rm);
+      return;
+    }
+    // (the first page's scene takes over from the intro: the HUD is the scene's now)
+    this.introHud(false);
     h.bot.cancelWalk();
     // toasts wait for the scene to end, then show in the order they came
     h.hud.toasts.hold(true);
@@ -642,6 +691,138 @@ export class StoryScenes {
     }
   }
 
+  /** #971: who holds the keepsake the camera came in on (undefined: no close look at one) */
+  private itemOn?: string;
+
+  /** #971: is the camera in close on a keepsake being handed over (tests and review shots)? */
+  get itemShotOn(): boolean {
+    return this.itemOn !== undefined;
+  }
+
+  /**
+   * #971: a keepsake handed over (the tram sign Pylon gives): while it is in someone's hands the camera comes in close
+   * on it from in front of them, and swings round to the new holder as it is passed over; once it is put away the
+   * camera goes back to the beat's shot. The lens narrows as the camera gets there (reduced motion: at once) until the
+   * frame is ITEM_SHOT.view tall at the keepsake, however far the boom ended up (walls pull it in), so its face reads
+   * the same either way.
+   */
+  private frameItem(dt: number) {
+    const s = this.runner.scene;
+    const it = s && this.framing && !this.shotOnly ? this.host.heldItem?.() : undefined;
+    if (!it) {
+      if (this.itemOn === undefined) return;
+      this.itemOn = undefined;
+      this.zoomCap(undefined);
+      this.lens(this.beatShot?.close?.lens);
+      if (s && this.framing) {
+        if (this.beatShot) this.wideShot(this.beatShot, s, true);
+        else this.frameShot(s);
+      }
+      return;
+    }
+    const cam = this.host.camera;
+    const rm = !!this.host.settings().reducedMotion;
+    if (it.holder !== this.itemOn) {
+      this.itemOn = it.holder;
+      this.itemShot(it, rm);
+    }
+    // the camera keeps the keepsake a little over the frame's middle (above the conversation box) as the hands move
+    // and as it is passed across (it looks at its target raised by the pivot)
+    const x = it.at.x;
+    const y = it.at.y - ITEM_SHOT.view * ITEM_SHOT.above - EXPLORE.pivot;
+    const z = it.at.z;
+    cam.glide(x, y, z, this.itemZoom);
+    if (rm) cam.target.set(x, y, z);
+    const c = cam.entity.getPosition();
+    const d = Math.max(0.3, Math.hypot(c.x - it.at.x, c.y - it.at.y, c.z - it.at.z));
+    const want = (2 * Math.atan(ITEM_SHOT.view / 2 / d) * 180) / Math.PI;
+    const now = this.lensOn ?? cam.fovOverride ?? EXPLORE.fov;
+    const k = rm ? 1 : 1 - Math.exp(-dt * ITEM_SHOT.lensRate);
+    this.lens(now + (want - now) * k);
+  }
+
+  /** #971: the chase camera's zoom for a close look at a keepsake (a boom ITEM_SHOT.boom long) */
+  private get itemZoom(): number {
+    return ((3.2 * 3.2) / ITEM_SHOT.boom) * EXPLORE.boom;
+  }
+
+  /** #971: the camera's closest zoom before a close look at a keepsake raised it (put back after) */
+  private zoomCapBefore?: number;
+
+  /**
+   * #971: lets the chase camera's boom come in to `zoom` for a close look at a keepsake (its usual closest is a long
+   * way out for a scene), or (undefined) puts its closest zoom back.
+   */
+  private zoomCap(zoom: number | undefined) {
+    const cam = this.host.camera;
+    if (zoom === undefined) {
+      if (this.zoomCapBefore !== undefined) cam.maxZoom = this.zoomCapBefore;
+      if (this.footingBefore !== undefined) cam.clearFooting = this.footingBefore;
+      this.zoomCapBefore = this.footingBefore = undefined;
+      return;
+    }
+    this.zoomCapBefore ??= cam.maxZoom;
+    cam.maxZoom = Math.max(this.zoomCapBefore, zoom);
+    // the camera looks at the keepsake, not at Bloombot's feet: it doesn't tilt down to keep them in view
+    this.footingBefore ??= cam.clearFooting;
+    cam.clearFooting = false;
+  }
+  private footingBefore?: boolean;
+
+  /**
+   * #971: the close look at a keepsake in someone's hands (see frameItem): the side the camera looks from, worked out
+   * from where the keepsake ends up in the holder's hands (`rest`: it may still be on its way across from the giver's).
+   */
+  private itemShot(it: { holder: string; rest: { x: number; y: number; z: number }; front: { x: number; z: number } }, rm: boolean) {
+    const h = this.host;
+    const cam = h.camera;
+    const face = (Math.atan2(it.front.x, it.front.z) * 180) / Math.PI;
+    // a short boom (the other speaker, standing in front of the holder, is then off to the side of the view)
+    const boom = ITEM_SHOT.boom;
+    const zoom = this.itemZoom;
+    this.zoomCap(zoom);
+    const pitch = it.holder === 'bloombot' ? ITEM_SHOT.botPitch : ITEM_SHOT.pitch;
+    const p = (pitch * Math.PI) / 180;
+    // nothing between the camera and the keepsake: no wall, rise or building, and no prop taller than a knee
+    const at = h.solidAt;
+    const o = it.rest;
+    const clear = (yaw: number) => {
+      const y = (yaw * Math.PI) / 180;
+      for (let k = 0.2; k <= 1.001; k += 0.05) {
+        const x = o.x + Math.sin(y) * Math.cos(p) * boom * k;
+        const z = o.z + Math.cos(y) * Math.cos(p) * boom * k;
+        const cy = o.y + Math.sin(p) * boom * k;
+        const top = Math.max(cam.blockers?.solid?.(x, z) ?? -Infinity, cam.ground?.(x, z) ?? -Infinity);
+        if (top > cy - 0.2) return false;
+        if (at && at(x, Math.max(cy, (cam.ground?.(x, z) ?? cy) + SCENE_KNEE), z)) return false;
+      }
+      return true;
+    };
+    // from in front of the holder, round to one side: the side nearer the view now first (the shorter swing); then the
+    // other side, then further round, if something stands in the way
+    const tries: number[] = [];
+    for (const off of [ITEM_SHOT.off, ITEM_SHOT.off + 15, ITEM_SHOT.off - 15, ITEM_SHOT.off + 30]) {
+      const pair = [face + off, face - off].sort((a, b) => Math.abs(nearestTurn(cam.heading, a) - cam.heading) - Math.abs(nearestTurn(cam.heading, b) - cam.heading));
+      tries.push(...pair);
+    }
+    const yaw = tries.find(clear) ?? tries[0];
+    // and never so low the camera would be in the ground (it would pull its boom right in): a keepsake held low, in
+    // Bloombot's arms, is looked at from a little higher
+    const yr = (yaw * Math.PI) / 180;
+    const lookY = o.y - ITEM_SHOT.view * ITEM_SHOT.above;
+    let deg = pitch;
+    for (; deg < 30; deg++) {
+      const pr = (deg * Math.PI) / 180;
+      const gx = o.x + Math.sin(yr) * Math.cos(pr) * boom;
+      const gz = o.z + Math.cos(yr) * Math.cos(pr) * boom;
+      if (lookY + Math.sin(pr) * boom >= (cam.ground?.(gx, gz) ?? -Infinity) + ITEM_SHOT.clearance) break;
+    }
+    // (frameItem moves the camera's target onto the keepsake, every frame)
+    cam.turnTo(nearestTurn(cam.heading, yaw), rm);
+    cam.pitchGoal = deg;
+    if (rm) cam.jumpZoom(zoom);
+  }
+
   /** The scene's two-shot of its speakers (`lookOverride`: a beat's spot kept behind them instead of the scene's). */
   private frameShot(s: SceneDef, lookOverride?: ShotPoint) {
     const h = this.host;
@@ -703,7 +884,11 @@ export class StoryScenes {
   private ended(s: SceneDef, how: SceneEnd, vars: SceneVars, replay = false) {
     const h = this.host;
     const rm = !!h.settings().reducedMotion;
+    if (s.intro) return this.introEnded(s, how, replay);
     this.beatShot = undefined;
+    // #971: out of any close look at a keepsake (the camera's closest zoom back first: the view put back is in range)
+    this.itemOn = undefined;
+    this.zoomCap(undefined);
     this.lens(undefined);
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
@@ -722,6 +907,7 @@ export class StoryScenes {
   /** A key went down during a scene: true when the scene used it (every key but the debug one is the scene's). */
   key(code: string, repeat: boolean): boolean {
     if (!this.runner.playing) return false;
+    if (this.runner.scene?.intro) return this.introKey(code, repeat);
     if (repeat) return true;
     const r = this.runner;
     if (code === 'Escape') return r.skip();
@@ -743,11 +929,124 @@ export class StoryScenes {
     if (!this.runner.playing) return false;
     const r = this.runner;
     if (i === 9) return false;
+    // #980: in the intro A moves on; any button held skips it (updateIntro reads the pad)
+    if (r.scene?.intro) return (i === 0 && r.advance()) || true;
     if (i === 1) return r.skip();
     if (i === 12 || i === 14) return r.focus(-1) || true;
     if (i === 13 || i === 15) return r.focus(1) || true;
     const a = this.host.bindings.actionForButton(i, ['world', 'any']);
     if (i === 0 || a === 'interact' || a === 'pulse') return r.advance();
+    return true;
+  }
+
+  // ───────── #980: the intro ─────────
+
+  /** whether the scene playing is a replay from the journal */
+  private replaying = false;
+  /** the keys held down in the intro, and the mouse */
+  private held = new Set<string>();
+  private mouseHeld = false;
+  /** how long a press has been held, seconds */
+  private holdT = 0;
+  /** the HUD is away for the intro; `hudWait`: seconds it stays away after it, for the first page's scene */
+  private hudAway = false;
+  private hudWait = 0;
+
+  private introHud(away: boolean) {
+    this.hudWait = 0;
+    if (away === this.hudAway) return;
+    this.hudAway = away;
+    this.host.hud.root.classList.toggle('intro-on', away);
+  }
+
+  /**
+   * A new garden's intro is about to play: the first panel covers the screen from now (under the loading screen),
+   * so the world never shows before it.
+   */
+  coverIntro() {
+    this.introHud(true);
+    this.intro.show(true, !!this.host.settings().reducedMotion, true);
+  }
+
+  /** Is the intro on, or about to be (its scenes playing or waiting)? */
+  get introOn(): boolean {
+    const s = this.runner.scene;
+    return !!s?.intro || this.due(INTRO_PANELS_ID) || this.due(INTRO_WORLD_ID);
+  }
+
+  private introEnded(s: SceneDef, how: SceneEnd, replay: boolean) {
+    const h = this.host;
+    const rm = !!h.settings().reducedMotion;
+    this.held.clear();
+    this.mouseHeld = false;
+    this.holdT = 0;
+    this.intro.hold(0);
+    h.hud.toasts.hold(false);
+    // the panels played out: the world's shots follow at once, and the screen stays the intro's
+    const more = !replay && how === 'done' && s.id === INTRO_PANELS_ID && !this.memory.hasPlayed(INTRO_WORLD_ID);
+    if (more) return void h.ended?.(s, how);
+    this.intro.show(false, rm);
+    h.settle?.(s);
+    h.ended?.(s, how);
+    if (replay || how === 'aborted') return this.introHud(false);
+    // Bloombot reads the page it carried; the HUD stays away until that scene starts
+    h.introOver?.();
+    this.hudWait = INTRO_HUD_WAIT;
+  }
+
+  /** Skips the whole intro from wherever it is (a held press): both scenes count as played. */
+  skipIntro(): boolean {
+    const s = this.runner.scene;
+    if (!s?.intro) return false;
+    if (!this.replaying && s.id === INTRO_PANELS_ID) {
+      this.memory.markPlayed(INTRO_WORLD_ID);
+      this.memory.dequeue(INTRO_WORLD_ID);
+    }
+    return this.runner.skip();
+  }
+
+  /** how far the hold to skip has got (0 to 1), for tests */
+  get holdShare(): number {
+    return Math.max(0, Math.min(1, (this.holdT - INTRO_HOLD.after) / (INTRO_HOLD.seconds - INTRO_HOLD.after)));
+  }
+
+  /** when the hold was last counted (real time: a slow frame must not make the hold longer) */
+  private holdSeen = 0;
+
+  private updateIntro(dt: number) {
+    // the hold runs on the wall clock, a frame's worth at most half a second (the menu was open, the tab was away)
+    const clock = performance.now();
+    const real = Math.min(0.5, Math.max(dt, (clock - this.holdSeen) / 1000));
+    this.holdSeen = clock;
+    if (this.hudAway && !this.runner.playing && this.hudWait > 0) {
+      // after the intro: the HUD comes back if the first page's scene isn't coming (it was read before)
+      this.hudWait -= dt;
+      if (this.hudWait <= 0 || !(this.pageScene(FIRST_PAGE) || this.introOn)) this.introHud(false);
+    }
+    if (!this.runner.scene?.intro) {
+      this.holdT = 0;
+      return;
+    }
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    let pad = false;
+    for (const p of pads) if (p?.connected && p.buttons.some((b, i) => i !== 9 && b.pressed)) pad = true;
+    if (pad) this.intro.words('pad');
+    else if (this.held.size || this.mouseHeld) this.intro.words('keys');
+    this.holdT = pad || this.held.size || this.mouseHeld ? this.holdT + real : 0;
+    this.intro.hold(this.holdShare);
+    if (this.holdT >= INTRO_HOLD.seconds) this.skipIntro();
+  }
+
+  /**
+   * A key in the intro: Enter, Space or the use key moves on a line; any key held skips. Esc is the game's, as
+   * everywhere (it opens the menu, which holds the intro and his voice), and so is the debug key.
+   */
+  private introKey(code: string, repeat: boolean): boolean {
+    const a = this.host.bindings.actionForCode(code, ['world', 'any']);
+    if (a === 'debug' || code === 'Escape') return false;
+    if (repeat) return true;
+    this.held.add(code);
+    if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || a === 'interact' || a === 'pulse') this.runner.advance();
     return true;
   }
 }

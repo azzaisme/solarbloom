@@ -17,6 +17,7 @@ Checked 2026-11-23, on the source pages themselves (OpenGameArt licence box; arc
 | archive.org `aporee_58287_66859` (dlee, aspen leaves) | `licenseurl` = https://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
 | archive.org `aporee_50824_57983` (G. C. Voisin, Cévennes night) | `licenseurl` = http://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
 | archive.org `aporee_51993_59367` (P. Desperes, Simpson Lake Shore) | `licenseurl` = http://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
+| ElevenLabs, the maker's voice (`voice/maker/V01`–`V07`, story #980) | the owner's ElevenLabs plan; confirmed by the owner 2026-12-18 | **Commercial use covered by the owner's plan** |
 
 ## Notes and residual risks
 

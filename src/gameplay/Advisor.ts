@@ -345,7 +345,7 @@ export class Advisor {
     const edge = (goal ? s.areas.entryTiles(goal).find((t) => s.restoration.checkPulse(t).ok) : undefined) ?? this.parkTile();
     if (!edge) return undefined;
     const where = goal && s.areas.areaOf(edge) === goal ? `the ${AREA_TYPES[s.areas.info(goal).type].name.toLowerCase()}` : 'the park';
-    return { topic: 'restore', text: `Press {pulse} on the bare ground in ${where}: each green patch pushes the fog back.`, label: '🌱 Show me where', action: { kind: 'focus', x: edge.x, z: edge.z }, place: { kind: where === 'the park' ? 'park' : 'spot', name: where } };
+    return { topic: 'restore', text: `Press {pulse} on the bare ground in ${where}: each patch you wake pushes the fog back.`, label: '🌱 Show me where', action: { kind: 'focus', x: edge.x, z: edge.z }, place: { kind: where === 'the park' ? 'park' : 'spot', name: where } };
   }
 
   private explore(): Suggestion {
