@@ -69,7 +69,7 @@ import { pointsBox, SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solid
 import { WATER } from './Water';
 import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
-import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
+import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, jettySolids, JETTY_DECK_MODEL, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
 import { alongRun, bankHeight, bankPoint, bankSize, bankStrip, leanGeo, runLength, shoreHash, shoreRuns, waterlineAt, type BankColours, type BankGeo, type ShoreRoom } from './Shore';
 import { encodeWater, WATER_CLARITY, WATER_ENC, waterMaterial } from './WaterSurface';
 import { TrMeshBuilder } from './transitions/TrMeshBuilder';
@@ -634,7 +634,7 @@ interface Tower {
 /** How see-through a skyscraper gets when it stands between the camera and the cursor or the view's focus. */
 const TOWER_FADE = { opacity: 0.1, speed: 9 };
 /** Height of the jetty model's deck above its base, in model metres (measured from its upward faces) */
-const JETTY_DECK = 1.7;
+const JETTY_DECK = JETTY_DECK_MODEL;
 
 let towerMat: pc.StandardMaterial | undefined;
 /** The chunk material with dithered opacity (no sorting, still writes depth): each tower sets its own opacity. */
@@ -3376,7 +3376,17 @@ export class ChunkRenderer {
         const under = surfCell(t.x, t.z, this.sim.areas.map.gen) || !seaCell(t.x, t.z + 1, this.sim.areas.map.gen) ? PALETTE.ground.shallows : PALETTE.ground.sea;
         this.slab(b, under[t.variant % under.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
         // its deck is 1.7 m up the model (the rope posts rise above it), so that height goes at the beach, not the top
-        if (t.x === J.x && t.z === J.z) this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+        if (t.x === J.x && t.z === J.z) {
+          // (its solids are its rope posts and ropes, not its whole bounds: a look over the planks is clear)
+          const sink = SOLID_SINK.current;
+          try {
+            SOLID_SINK.current = undefined;
+            this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+          } finally {
+            SOLID_SINK.current = sink;
+          }
+          for (const box of jettySolids(h + 0.08)) sink?.box(box);
+        }
         this.deckMeetsWater(b, t, h, jettyPosts(true), jettyLandEnd(true), h + 0.08);
         this.feedJetty(t, true);
         return;
