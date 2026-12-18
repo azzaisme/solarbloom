@@ -284,9 +284,13 @@ export class KeeperSystem {
   private near(p: KeeperPose, to: { x: number; z: number }): boolean {
     if (Math.hypot(p.x - to.x, p.z - to.z) > KEEPER_HELP.visitStopTiles) return false;
     // #981: and on its ground level (half a level either way: a ramp between): close by on a terrace above, over a wall,
-    // it is not beside Bloombot yet (Tock, coming to the plaza along the Clock Tower's terrace)
-    const level = (x: number, z: number) => this.sim.grid.peek(GROUND, Math.floor(x), Math.floor(z))?.level ?? 0;
-    return Math.abs(level(p.x, p.z) - level(to.x, to.z)) <= 0.5;
+    // it is not beside Bloombot yet while it still has a way to walk (Tock, coming to the plaza along the Clock Tower's
+    // terrace); at the end of its way it is as near as it gets (a bridge's deck, over water, has the water's level)
+    if (p.to || p.path.length) {
+      const level = (x: number, z: number) => this.sim.grid.peek(GROUND, Math.floor(x), Math.floor(z))?.level ?? 0;
+      return Math.abs(level(p.x, p.z) - level(to.x, to.z)) <= 0.5;
+    }
+    return true;
   }
 
   private walkPath(p: KeeperPose, cells: { x: number; z: number }[]) {
@@ -680,10 +684,13 @@ export class KeeperSystem {
     if (!keeperById(id)) return undefined;
     const tx = Math.floor(to.x);
     const tz = Math.floor(to.z);
-    // (#981: a square beside it on its own level, not one on a terrace above it, over a wall)
+    const beside = (x: number, z: number) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz);
+    // (#981: a square beside it on its own level first, not one on a terrace above it, over a wall; failing that, any
+    // square beside it: on a bridge's deck the ground's level is the water's under it)
     const level = (x: number, z: number) => this.sim.grid.peek(GROUND, x, z)?.level ?? 0;
     const at = level(tx, tz);
-    return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz) && Math.abs(level(x, z) - at) <= 0.5, { x: tx, z: tz });
+    const w = new Walker(this.sim);
+    return w.path(GROUND, from.x, from.z, (x, z) => beside(x, z) && Math.abs(level(x, z) - at) <= 0.5, { x: tx, z: tz }) ?? w.path(GROUND, from.x, from.z, beside, { x: tx, z: tz });
   }
 
   /** Where a Keeper is off to tend, or tending now (undefined: nowhere). */
