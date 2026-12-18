@@ -7926,6 +7926,7 @@ export class Game {
     this.introWorld = new IntroWorld({
       sim: this.sim,
       parent: this.scene.world,
+      device: this.app.graphicsDevice,
       bot,
       camera: this.camera,
       critters: this.critters,

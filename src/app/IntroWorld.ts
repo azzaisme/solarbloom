@@ -25,6 +25,8 @@ import type { BotController, Seat } from './BotController';
 export interface IntroWorldHost {
   sim: Sim;
   parent: pc.Entity;
+  /** for the lantern glow's texture */
+  device: pc.GraphicsDevice;
   bot: BotController;
   camera: CameraController;
   critters: CritterModels;
@@ -64,8 +66,13 @@ export const INTRO_BOAT = {
   /** the hull's floor against the waterline, where Bloombot sits (metres), and how far astern of the middle */
   deck: -0.04,
   astern: 0.3,
-  /** the lantern hanging at the bow: forward of the middle, up from the keel and to the side (metres) */
-  lantern: { ahead: 0.56, up: 0.82, side: 0.1 },
+  /**
+   * the lantern hanging from the canopy's bow post: the middle of its glass in the model's own metres (bow at −x),
+   * measured from boat.glb's vertices (its cage runs y 1.45–2.0 round x −0.82, z −0.47), and the glass's half-width
+   */
+  lantern: { x: -0.815, y: 1.57, z: -0.465, glass: 0.11 },
+  /** its bulb inside the glass and the soft glow round it: radii as shares of the glass, and the glow's flicker */
+  bulb: { r: 0.6, halo: 5, toward: 1.1 },
   /** how it rides the swell: metres up and down, degrees of roll */
   bob: 0.035,
   roll: 1.6,
@@ -97,9 +104,35 @@ export function boatPath(u: number): { x: number; z: number; hx: number; hz: num
   return { x, z, hx: tx / l, hz: tz / l };
 }
 
+/**
+ * A soft round falloff for the lantern's glow, made once: bright in the middle, easing to black (nothing, added) well
+ * before the edge, so the card never shows its square and has no flat disc in it.
+ */
+let glowTex: pc.Texture | undefined;
+function glowTexture(device: pc.GraphicsDevice): pc.Texture {
+  if (glowTex) return glowTex;
+  const n = 64;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  for (const [at, v] of [[0, 1], [0.15, 0.7], [0.35, 0.3], [0.6, 0.08], [0.85, 0.01], [1, 0]]) r.addColorStop(at, `rgb(${Math.round(255 * v)},${Math.round(255 * v)},${Math.round(255 * v)})`);
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, n, n);
+  g.fillStyle = r;
+  g.fillRect(0, 0, n, n);
+  glowTex = new pc.Texture(device, { width: n, height: n, format: pc.PIXELFORMAT_RGBA8, mipmaps: true, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE });
+  glowTex.setSource(c);
+  return glowTex;
+}
+
 export class IntroWorld {
   private boat?: pc.Entity;
+  /** the lantern's bulb, and its glow (a camera-facing card, in the world, not on the boat) */
+  private bulb?: pc.Entity;
+  private bulbMat?: pc.StandardMaterial;
   private glow?: pc.Entity;
+  private glowMat?: pc.StandardMaterial;
   private light?: pc.Entity;
   private bird?: Critter;
   private birdRoot = new pc.Entity('intro-sparrow');
@@ -185,29 +218,56 @@ export class IntroWorld {
     const root = new pc.Entity('intro-boat');
     e.setLocalScale(INTRO_BOAT.scale, INTRO_BOAT.scale, INTRO_BOAT.scale);
     root.addChild(e);
-    // the lantern's flame: a small warm bulb and the light it throws on the deck and the water
-    const glow = new pc.Entity('intro-lantern-glow');
-    const m = new pc.StandardMaterial();
-    m.diffuse = new pc.Color(0, 0, 0);
-    m.emissive = new pc.Color(1, 0.74, 0.36);
-    m.emissiveIntensity = 1.6;
-    m.useLighting = false;
-    // a soft warm halo round the lantern's glass, added over what is behind it
-    m.blendType = pc.BLEND_ADDITIVE;
-    m.opacity = 0.55;
-    m.depthWrite = false;
-    m.update();
-    glow.addComponent('render', { type: 'sphere', material: m, castShadows: false, receiveShadows: false });
-    // (the model's bow is its −x)
-    glow.setLocalPosition(-INTRO_BOAT.lantern.ahead, INTRO_BOAT.lantern.up, INTRO_BOAT.lantern.side);
-    root.addChild(glow);
+    const L = INTRO_BOAT.lantern;
+    const sc = INTRO_BOAT.scale;
+    const at = new pc.Vec3(L.x * sc, L.y * sc, L.z * sc);
+    const glass = L.glass * sc;
+    // the lantern's bulb: a small warm sphere in the middle of the glass, lit and shaded like the rest of the boat but
+    // glowing from inside
+    const bulb = new pc.Entity('intro-lantern-bulb');
+    const bm = new pc.StandardMaterial();
+    bm.diffuse = new pc.Color(1, 0.88, 0.66);
+    bm.emissive = new pc.Color(1, 0.66, 0.3);
+    bm.emissiveIntensity = 0;
+    bm.update();
+    bulb.addComponent('render', { type: 'sphere', material: bm, castShadows: false, receiveShadows: false });
+    const d = 2 * glass * INTRO_BOAT.bulb.r;
+    bulb.setLocalScale(d, d, d);
+    bulb.setLocalPosition(at);
+    root.addChild(bulb);
+    // a soft glow round it: a small round light-falloff, always turned to the camera and added over what's behind,
+    // drawn a little on the camera's side of the glass so the glass reads as lit from inside
+    const halo = new pc.Entity('intro-lantern-glow');
+    const hm = new pc.StandardMaterial();
+    hm.diffuse = new pc.Color(0, 0, 0);
+    hm.emissive = new pc.Color(1, 0.7, 0.36);
+    hm.emissiveMap = glowTexture(this.host.device);
+    hm.useLighting = false;
+    // nothing but its own glow: no sky reflection or shine on the card (they would show its square)
+    hm.useSkybox = false;
+    hm.specular = new pc.Color(0, 0, 0);
+    hm.blendType = pc.BLEND_ADDITIVE;
+    hm.depthWrite = false;
+    hm.cull = pc.CULLFACE_NONE;
+    // fog would add its own colour over the whole card, black corners too, and show its square
+    hm.useFog = false;
+    hm.update();
+    const face = new pc.Entity('face');
+    // (a plane lies flat facing +y; stood up it faces +z, which lookAt turns from the camera: both sides draw)
+    face.setLocalEulerAngles(90, 0, 0);
+    face.addComponent('render', { type: 'plane', material: hm, castShadows: false, receiveShadows: false });
+    halo.addChild(face);
+    this.host.parent.addChild(halo);
     const light = new pc.Entity('intro-lantern-light');
     light.addComponent('light', { type: 'omni', color: new pc.Color(1, 0.72, 0.38), intensity: 0, range: 5.5, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED });
-    light.setLocalPosition(-INTRO_BOAT.lantern.ahead, INTRO_BOAT.lantern.up - 0.12, INTRO_BOAT.lantern.side);
+    light.setLocalPosition(at.x, at.y - glass, at.z);
     root.addChild(light);
     this.host.parent.addChild(root);
     this.boat = root;
-    this.glow = glow;
+    this.bulb = bulb;
+    this.bulbMat = bm;
+    this.glow = halo;
+    this.glowMat = hm;
     this.light = light;
   }
 
@@ -237,14 +297,34 @@ export class IntroWorld {
       this.boat.setEulerAngles(roll, (Math.atan2(hz, -hx) * 180) / Math.PI, 0);
     }
     const lit = this.lit;
-    if (this.glow) {
-      const s = 0.17 * lit;
-      this.glow.enabled = lit > 0.02;
-      this.glow.setLocalScale(s, s * 1.2, s);
+    const flick = this.host.reducedMotion() ? 1 : 0.92 + 0.08 * Math.sin(this.clock * 9.3) * Math.sin(this.clock * 4.1);
+    if (this.bulbMat) {
+      // out, the bulb is just dull glass-warm; lit, it glows
+      this.bulbMat.emissiveIntensity = 3.2 * lit * flick;
+      this.bulbMat.update();
+    }
+    if (this.glow && this.bulb) {
+      const on = lit > 0.02 && !!this.boat?.enabled;
+      this.glow.enabled = on;
+      if (on) {
+        const cam = this.host.camera.entity.getPosition();
+        const b = this.bulb.getPosition();
+        const tx = cam.x - b.x, ty = cam.y - b.y, tz = cam.z - b.z;
+        const l = Math.hypot(tx, ty, tz) || 1;
+        const g = INTRO_BOAT.lantern.glass * INTRO_BOAT.scale;
+        const k = (g * INTRO_BOAT.bulb.toward) / l;
+        this.glow.setPosition(b.x + tx * k, b.y + ty * k, b.z + tz * k);
+        this.glow.lookAt(cam);
+        const size = 2 * g * INTRO_BOAT.bulb.halo * (0.75 + 0.25 * lit) * flick;
+        this.glow.setLocalScale(size, size, size);
+        if (this.glowMat) {
+          this.glowMat.emissiveIntensity = 2.4 * lit;
+          this.glowMat.update();
+        }
+      }
     }
     if (this.light?.light) {
       this.light.enabled = lit > 0.02;
-      const flick = this.host.reducedMotion() ? 1 : 0.92 + 0.08 * Math.sin(this.clock * 9.3) * Math.sin(this.clock * 4.1);
       this.light.light.intensity = 2.4 * lit * flick;
     }
     // Bloombot rides in it, a little astern of the middle, facing the way it goes

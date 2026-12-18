@@ -3,9 +3,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { boatPath, INTRO_BOAT } from '../src/app/IntroWorld';
+import { createInitialState, GROUND } from '../src/core/GameState';
 import { LANDING } from '../src/data/oldcity';
+import { Sim } from '../src/gameplay/Sim';
+import { Walker } from '../src/gameplay/Walker';
 import { SCENES } from '../src/data/scenes';
-import { INTRO_CUES, INTRO_PANELS, INTRO_PANELS_ID, INTRO_SCENES, INTRO_VOICE, INTRO_WORLD, INTRO_WORLD_ID, isIntroScene } from '../src/data/scenesIntro';
+import { INTRO_CUES, INTRO_PANELS, INTRO_PANELS_ID, INTRO_SCENES, INTRO_SPOTS, INTRO_VOICE, INTRO_WORLD, INTRO_WORLD_ID, isIntroScene } from '../src/data/scenesIntro';
 import { FIRST_PAGE_SCENE } from '../src/data/scenesMain';
 import { STORY_SCENES } from '../src/data/storyScenes';
 import { PANEL_LAYERS, pickPanelArt } from '../src/story/IntroArt';
@@ -424,5 +427,26 @@ describe('#980 the boat\'s way in', () => {
     expect(INTRO_BOAT.at.sea).toBeLessThan(INTRO_BOAT.at.park);
     expect(INTRO_BOAT.at.park).toBeLessThan(INTRO_BOAT.at.jetty);
     expect(INTRO_BOAT.at.jetty).toBeLessThan(1);
+  });
+});
+
+describe('#980 where the intro leaves Bloombot', () => {
+  it('on the jetty\'s middle tile, between its rope rails, with the first pile straight ahead and the way up to the fountain open', () => {
+    const sim = new Sim(createInitialState(7));
+    const w = new Walker(sim);
+    const a = INTRO_SPOTS.ashore;
+    const J = LANDING.jetty;
+    expect(a.x).toBe(J.x + 1); // the middle of three tiles across
+    expect(a.z).toBeGreaterThanOrEqual(J.z);
+    expect(a.z).toBeLessThan(J.z + J.d);
+    expect(w.walkable(GROUND, a.x, a.z)).toBe(true);
+    // straight up the jetty from there: its planks, then the first pile (his page: "there's one right in front of you")
+    expect(sim.salvage.pileAt(a.x, a.z - 2)?.id).toBe('sw-s1');
+    // the pile stands in the middle of the way off the jetty, with a tile free either side of it to walk past
+    expect(w.walkable(GROUND, a.x - 1, a.z - 2)).toBe(true);
+    expect(w.walkable(GROUND, a.x + 1, a.z - 2)).toBe(true);
+    // and the whole way up the beach and the park's steps to the fountain is there on foot
+    const path = w.path(GROUND, a.x + 0.5, a.z + 0.5, (x, z) => x === 8 && z === 10, { x: 8, z: 10 });
+    expect(path).toBeDefined();
   });
 });
