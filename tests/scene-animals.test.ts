@@ -37,12 +37,12 @@ describe('#981 the animals in the Keepers\' lines are staged', () => {
     }
   });
 
-  it('a pair of swallows lands before Pylon says "swallows", and Bloombot points at them', () => {
+  it('a pair of robins lands, apart, before Pylon says "robins", and Bloombot points at them', () => {
     const s = scene('patch-pylon');
     expect(animals(s)).toEqual(['landing: songbird x1', 'landing-2: songbird x1']);
     const order = s.steps.map((st) => st.id);
-    expect(order.indexOf('landing')).toBeLessThan(order.indexOf('swallows'));
-    const point = s.steps.find((st) => st.id === 'swallows');
+    expect(order.indexOf('landing')).toBeLessThan(order.indexOf('robins'));
+    const point = s.steps.find((st) => st.id === 'robins');
     expect(point?.kind === 'act' && point.act.gestures?.[0]).toEqual({ name: 'point', at: { spot: 'visitors' } });
   });
 

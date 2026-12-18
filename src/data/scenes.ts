@@ -39,7 +39,7 @@ export const MEET_PYLON: SceneDef = {
           label: 'Ask why',
           act: { chirp: 'question', gestures: [{ name: 'tilt' }, { name: 'look', at: { spot: 'landmark' } }], note: 'Head tilt, question chirp, looks up at the mast.' },
           answer: [{ kind: 'say', id: 'why-ask', speaker: 'pylon', text: "Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it." }],
-          later: { scene: 'landmark-pylon', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer." },
+          later: { scene: 'landmark-pylon', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the robins happy, so they've got somewhere to sit! That's my answer." },
         },
         {
           id: 'pat',
@@ -83,20 +83,20 @@ export const PATCH_PYLON: SceneDef = {
   frame: {
     actors: ['bloombot', 'pylon'],
     look: { spot: 'patch' },
-    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on Bloombot.',
+    note: 'the tram stop, green. Pylon turning on the spot. A pair of robins landing on Bloombot.',
   },
   steps: [
     { kind: 'say', id: 'green', speaker: 'pylon', text: "Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!", act: { gestures: [{ name: 'turn', at: { spot: 'patch' } }] } },
     { kind: 'callback', id: 'listen', from: { scene: 'meet-pylon', reply: 'why' } },
-    // #981: the swallows are really there: a pair flutters down beside Bloombot, and it points at them
-    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'head', seconds: 30, beat: 'arrive' }, note: 'A swallow flutters down onto Bloombot\'s head.' } },
-    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'shoulderR', seconds: 28, beat: 'arrive' }, note: 'And a second onto its shoulder.' } },
-    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
+    // #981: the robins are really there: one on Bloombot's shoulder, one on its arm, apart (it points at them)
+    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'shoulderL', seconds: 30, beat: 'arrive' }, note: 'A robin flutters down onto Bloombot\'s shoulder.' } },
+    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'landOn', seconds: 28, beat: 'arrive' }, note: 'And a second onto its arm.' } },
+    { kind: 'act', id: 'robins', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the robins.' } },
     {
       kind: 'say',
       id: 'mast',
       speaker: 'pylon',
-      text: "And look, swallows! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
+      text: "And look, robins! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -128,7 +128,7 @@ export const FRIENDS_PYLON: SceneDef = {
   num: '10',
   title: 'Friends with Pylon',
   trigger: { on: 'keeper.friend', keeper: 'pylon' },
-  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post. Swallows on the wires.' },
+  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post.' },
   steps: [
     { kind: 'say', id: 'present', speaker: 'pylon', text: "Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on." },
     { kind: 'callback', id: 'pat', from: { scene: 'meet-pylon', reply: 'why' } },
@@ -191,7 +191,7 @@ export const PATCH_TALLY: SceneDef = {
   num: '12',
   title: 'The market square comes back',
   trigger: { on: 'keeper.patch', keeper: 'tally' },
-  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies landing, one by one. Tally counting them with one finger.' },
+  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies coming, one by one. Tally counting them with one finger.' },
   steps: [
     // #981: the butterflies Tally counts are really there: one lands, a second as Tally counts, a third before "Three!"
     { kind: 'act', id: 'flutter', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'butterfly', perch: 'head', seconds: 40, beat: 'arrive' }, note: 'A butterfly flutters down and lands on top of Bloombot\'s head. Bloombot holds still.' } },
@@ -200,9 +200,9 @@ export const PATCH_TALLY: SceneDef = {
       id: 'count',
       speaker: 'tally',
       text: 'One butterfly. Two. Hold still, you... two butterflies.',
-      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }], visitor: { kind: 'butterfly', perch: 'shoulderL', seconds: 36, beat: 'arrive' }, note: 'A second butterfly lands on Bloombot\'s shoulder. Tally counting them with one finger.' },
+      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }], visitor: { kind: 'butterfly', perch: 'airNear', seconds: 36, beat: 'arrive' }, note: 'A second butterfly hovers in the air in front of Bloombot. Tally counting them with one finger.' },
     },
-    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: { spot: 'visitors' } }], eyes: 'happy', visitor: { kind: 'butterfly', perch: 'shoulderR', seconds: 30, beat: 'arrive' }, note: 'Bloombot: happy trill, looks at the butterflies on it as a third lands on its other shoulder.' } },
+    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: { spot: 'visitors' } }], eyes: 'happy', visitor: { kind: 'butterfly', perch: 'airFar', seconds: 30, beat: 'arrive' }, note: 'Bloombot: happy trill, looks at the butterflies as a third hovers a little further out, toward Tally.' } },
     {
       kind: 'say',
       id: 'hall',

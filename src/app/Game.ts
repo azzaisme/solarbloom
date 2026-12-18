@@ -17,6 +17,7 @@ import { BIRD_VOICES, Sfx } from '../audio/Sfx';
 import { AudioDebugHUD } from '../audio/AudioDebugHUD';
 import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
+import { orchardBox } from '../rendering/OldMarket';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
 import { newGarden } from './NewGarden';
@@ -7890,6 +7891,13 @@ export class Game {
         quietEffects: () => this.waymark.quiet(),
         clearing: (region) => this.transitions.waving(region),
         solidAt: (x, y, z) => this.solidAt(x, y, z),
+        boxedAt: (cx, cz) => {
+          const t = this.sim.grid.peek(GROUND, cx, cz);
+          if (!t) return false;
+          const area = this.sim.areas.map.areaOfCell(cx, cz);
+          if (area === 'oldMarket' && orchardBox(t)) return true;
+          return !!treeSpot(t, this.sim.areas.info(area).type, treeWorldOf(this.sim))?.planter;
+        },
         gate: () => this.sceneGate(),
         ended: () => this.save(),
         cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),

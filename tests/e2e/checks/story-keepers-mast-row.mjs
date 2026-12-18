@@ -20,8 +20,8 @@ export default keeperRegion({
   likes: 'copper',
   keepsake: 'ks-mast',
   shot: 'patch',
-  // #981: the swallows Pylon names land before he says it, and the bees callback brings a bumblebee
-  animals: { patch: [{ at: /swallows/i, kind: 'songbird', n: 2 }, { at: /bees!/, kind: 'bumblebee', n: 1 }] },
+  // #981: the robins Pylon names land before he says it, and the bees callback brings a bumblebee
+  animals: { patch: [{ at: /robins/i, kind: 'songbird', n: 2 }, { at: /bees!/, kind: 'bumblebee', n: 1 }] },
   firstLine: {
     meet: 'Signal! Signal! Five {gift}, for me?',
     patch: "Look, the tram stop's all green again!",

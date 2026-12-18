@@ -77,16 +77,18 @@ async function framed(t, keeper, label) {
 /**
  * #981: at a line that names animals ("two butterflies", "swallows", "bees!"), at least `n` of `kind` have come to
  * Bloombot in the scene and landed, and each is on screen, clear of the line's box, and big enough there to make
- * out (ANIMAL_PX across at the least). They take a moment to fly in
+ * out (ANIMAL_PX across at the least), with nothing solid between it and the camera. They take a moment to fly in
  * (a line can bring its own), so this waits a little for them.
  */
 /** #981: how many screen pixels across a named animal must be, at the least, to count as seen (a speck is not) */
 const ANIMAL_PX = 10;
 
+/** #1058: Bloombot's head as the check sees it: a ball this far under its top (head_end), this big (world units) */
+const BOT_HEAD = { below: 0.24, r: 0.22 };
 async function animalsThere(t, label, { kind, n }, text) {
   let r;
   for (let i = 0; i < 24; i++) {
-    r = await t.run(({ kind, minPx }) => {
+    r = await t.run(({ kind, minPx, BOT_HEAD }) => {
       const g = window.solarbloom;
       const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
       const Vec3 = g.camera.entity.getPosition().constructor;
@@ -94,20 +96,52 @@ async function animalsThere(t, label, { kind, n }, text) {
       const landed = all.filter((v) => v.landed);
       const right = g.camera.entity.right;
       const px = [];
+      const at = [];
+      let hidden = 0;
+      // Bloombot's own round head hides what sits behind it (BOT_HEAD: its middle under the top, and its radius)
+      const [bx0, , bz0] = g.bot.world();
+      const tops = g.app.root.find((n) => n.name === 'head_end').map((n) => n.getPosition()).filter((p) => Math.hypot(p.x - bx0, p.z - bz0) < 0.6);
+      const head = tops.length ? { x: tops[0].x, y: tops[0].y - BOT_HEAD.below, z: tops[0].z } : undefined;
       const seen = landed.filter((v) => {
         const p = g.camera.onScreen(new Vec3(v.x, v.y, v.z), 0);
         const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, v.y + right.y * v.length, v.z + right.z * v.length), 0);
         const across = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
         px.push(Math.round(across));
-        return p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top && across >= minPx;
+        // and nothing solid between the camera and it (a tree's trunk, a planter's rim): sampled along the sight line
+        const c = g.camera.entity.getPosition();
+        let hid = false;
+        // (to its middle, half its length up, and stopping two body lengths short of it: not the ground it stands on)
+        const my = v.y + v.length * 0.5;
+        const d = Math.hypot(v.x - c.x, my - c.y, v.z - c.z);
+        const end = Math.max(0, 1 - (2 * v.length) / d);
+        for (let k = 1; k <= 24 && !hid; k++) {
+          const f = (k / 24) * end;
+          hid = g.solidAt(c.x + (v.x - c.x) * f, c.y + (my - c.y) * f, c.z + (v.z - c.z) * f);
+        }
+        // (and behind Bloombot's head: the sight line passes through it before it reaches the animal)
+        if (!hid && head) {
+          const ux = v.x - c.x, uy = my - c.y, uz = v.z - c.z;
+          const L2 = ux * ux + uy * uy + uz * uz;
+          const k = Math.max(0, Math.min(1, ((head.x - c.x) * ux + (head.y - c.y) * uy + (head.z - c.z) * uz) / L2));
+          const near = Math.hypot(c.x + ux * k - head.x, c.y + uy * k - head.y, c.z + uz * k - head.z);
+          hid = near < BOT_HEAD.r && k < 1 - v.length / Math.sqrt(L2);
+        }
+        if (hid) hidden++;
+        if (p) at.push({ x: p.x, y: p.y, w: across });
+        return !hid && p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top && across >= minPx;
       });
-      return { coming: all.length, landed: landed.length, seen: seen.length, px };
-    }, { kind, minPx: ANIMAL_PX });
-    if (r.landed >= n && r.seen >= n) break;
+      // apart: no two closer on screen than the smaller of them is across (so each can be told from the others)
+      let gap = Infinity;
+      for (let i = 0; i < at.length; i++)
+        for (let j = i + 1; j < at.length; j++) gap = Math.min(gap, Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) / Math.min(at[i].w, at[j].w));
+      return { coming: all.length, landed: landed.length, seen: seen.length, px, hidden, apart: Number.isFinite(gap) ? Math.round(gap * 100) / 100 : null };
+    }, { kind, minPx: ANIMAL_PX, BOT_HEAD });
+    if (r.landed >= n && r.seen >= n && (r.apart === null || r.apart >= 1)) break;
     await t.settle(250);
   }
-  t.log(`${label}: at "${text.slice(0, 36)}": ${r.landed} ${kind} landed, ${r.seen} on screen (${r.px.join(', ')} px across)`);
+  t.log(`${label}: at "${text.slice(0, 36)}": ${r.landed} ${kind} landed, ${r.seen} on screen (${r.px.join(', ')} px across, apart ${r.apart ?? '-'}× the smaller)`);
   await t.shot(`${label}-${kind}-${n}`); // for review: the animals the line names, in the shot
+  t.expect(r.apart === null || r.apart >= 1, `${label}: the ${kind} should sit apart, each clear of the others (${JSON.stringify(r)})`);
   t.expect(r.landed >= n && r.seen >= n, `${label}: ${n} ${kind} should be there, on screen, as the line says them (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
 

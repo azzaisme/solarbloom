@@ -23,8 +23,11 @@ export const PHASE_CLIPS: Record<VisitorPhase, readonly string[]> = {
   idle: ['idle', 'breathe', 'stand', 'look'],
 };
 
-/** The perches where a visitor sits rather than stands about: all of those on bloombot, and beside it. */
-export const SITTING: readonly Perch[] = [...ON_BOT, 'beside'];
+/**
+ * The perches where a visitor sits rather than stands about: all of those on bloombot, and beside it. #1058: and a
+ * scene's butterflies held in the air before it, wings up (their side-on shape; flat wings read as a line from a low shot).
+ */
+export const SITTING: readonly Perch[] = [...ON_BOT, 'beside', 'airNear', 'airFar'];
 
 /** The first of `want` among `names` (exact, then a `...|name` track path, then any name containing it). */
 export function pickClip(names: readonly string[], want: readonly string[]): string | undefined {

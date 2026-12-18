@@ -127,7 +127,7 @@ export interface VisitHost {
   reducedMotion: boolean;
 }
 
-const ON_BOT: readonly Perch[] = ['landOn', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
+const ON_BOT: readonly Perch[] = ['landOn', 'landOnR', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
 const ON_GROUND: readonly Perch[] = ['beside', 'sniff', 'perchNear'];
 /**
  * Settling an animal on bloombot onto its real shape (`points` of its vertices): its place looked for all round when

@@ -319,7 +319,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 | Choice | Bloombot | Pylon, now | Pylon, later |
 |---|---|---|---|
-| Ask why | *Head tilt, question chirp, looks up at the mast.* | Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it. | **Landmark scene:** Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer. |
+| Ask why | *Head tilt, question chirp, looks up at the mast.* | Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it. | **Landmark scene:** Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the robins happy, so they've got somewhere to sit! That's my answer. |
 | Pat Pylon's arm | *Reaches up and pats Pylon's arm. Soft coo.* | Ha, thanks! I'm fine, just a bit rusty in the elbow after all that standing. | **Friends scene:** You patted my arm the day you woke me up, and I've been patting everybody since. Tally, the Keeper down at the market, hates it. |
 | Listen to the street | *Turns and looks down the empty street. Stands very still.* | ...It's quiet, isn't it? This street used to be so noisy. It never used to be this quiet. | **Patch scene:** Remember how quiet the street was when you woke me? Listen now. No, really listen... bees! |
 
@@ -335,15 +335,15 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Trigger:** the last patch of the tram stop turns green (Pylon's second request done).
 
-**In frame:** the tram stop, green. Pylon turning on the spot. A pair of swallows landing on Bloombot.
+**In frame:** the tram stop, green. Pylon turning on the spot. A pair of robins landing on Bloombot.
 
 **PYLON:** Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!
 
 *(Reply line here if the player chose "Listen to the street". A bumblebee comes to Bloombot as Pylon says it.)*
 
-*A swallow flutters down onto Bloombot's head, and a second onto its shoulder. Bloombot: happy trill, points at the swallows.*
+*A robin flutters down onto Bloombot's shoulder, and a second onto its arm. Bloombot: happy trill, points at the robins.*
 
-**PYLON:** And look, swallows! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.
+**PYLON:** And look, robins! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.
 
 **Card:** "Signal Mast: bring 20 Copper and 10 Scrap. Power its junction box first, with a Solar Panel touching it or a pole carrying power from one."
 
@@ -369,7 +369,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Trigger:** the third gift Pylon likes (sunflowers, copper, or a tomato).
 
-**In frame:** Pylon and Bloombot under the lamp post. Swallows on the wires.
+**In frame:** Pylon and Bloombot under the lamp post.
 
 **PYLON:** Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on.
 
@@ -422,13 +422,13 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **Trigger:** the last patch of the market square turns green.
 
-**In frame:** the square, green. Butterflies landing, one by one. Tally counting them with one finger.
+**In frame:** the square, green. Butterflies coming, one by one. Tally counting them with one finger.
 
 *A butterfly flutters down and lands on top of Bloombot's head. Bloombot holds still.*
 
 **TALLY:** One butterfly. Two. Hold still, you... two butterflies.
 
-*A second lands on its shoulder as Tally counts. Bloombot: happy trill, looks at the butterflies on it as a third lands on its other shoulder.*
+*A second hovers in the air in front of Bloombot as Tally counts. Bloombot: happy trill, looks at the butterflies as a third hovers a little further out, toward Tally.*
 
 **TALLY:** Three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.
 

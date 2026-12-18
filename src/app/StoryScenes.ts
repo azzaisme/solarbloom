@@ -40,6 +40,11 @@ import { SceneBox } from '../ui/SceneBox';
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
 /** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
 export const SCENE_KNEE = 0.35;
+/**
+ * #1058 review: and how high something solid under Bloombot must reach to be a box it stands in (an orchard box
+ * round a dead snag on the market square, 0.24 tall, under the knee): over a kerb, under any box (world units)
+ */
+export const SCENE_ANKLE = 0.12;
 
 export interface StoryHost {
   sim: Sim;
@@ -55,6 +60,11 @@ export interface StoryHost {
   gate(): Omit<SceneGateState, 'far' | 'restoring'>;
   /** the screen's width over its height */
   aspect(): number;
+  /**
+   * #1058 review: a box is drawn round this ground square (a street tree's raised planter, an orchard box on the
+   * market square): walkable, but not a place to stand for a scene
+   */
+  boxedAt?(cx: number, cz: number): boolean;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
   /** #981: is a world point inside something drawn solid there (props, decorations, machines, buildings)? */
@@ -447,10 +457,12 @@ export class StoryScenes {
       const wx = cx + 0.5 + ox;
       const wz = cz + 0.5 + oz;
       const g = h.camera.ground?.(wx, wz);
-      return g !== undefined && at(wx, g + SCENE_KNEE, wz);
+      // something knee-high there, or a low box it would stand in (solid at its ankle, in the square's middle)
+      return g !== undefined && (at(wx, g + SCENE_KNEE, wz) || at(wx, g + SCENE_ANKLE, wz));
     };
     const w = h.bot.walker;
-    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz);
+    // (#1058 review: a street tree's or an orchard box's square is walkable, but a box is drawn round it: never a scene spot)
+    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz) && !h.boxedAt?.(cx, cz);
     const cx = Math.floor(b.x);
     const cz = Math.floor(b.z);
     // (a flat decoration, a flower patch, is walked over: only something it stands in or on counts)
