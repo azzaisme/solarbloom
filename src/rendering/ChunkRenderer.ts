@@ -1,3 +1,4 @@
+import { pileTransform } from './SalvageLight';
 import { cottageWalls } from './CottageWalls';
 import { parkGeo } from './ParkArt';
 import { lin } from './LinearColor';
@@ -1727,13 +1728,9 @@ export class ChunkRenderer {
         drawDigSpot(b, pile.dig, t.x, t.z, x, y, z, Math.max(0, this.sim.salvage.left(pile.id)) / this.sim.salvage.size(pile));
         return true;
       }
-      const size = SALVAGE.units[pile.size];
-      const k = Math.max(0, this.sim.salvage.left(pile.id)) / size;
-      // the salvage-* models (#379) are made one tile across; the older scrap and seed props are smaller
-      const own = pile.model.startsWith('salvage-');
-      const base = own ? (pile.size === 'large' ? 1.05 : pile.size === 'medium' ? 0.85 : 0.65) : pile.size === 'large' ? 1.45 : pile.size === 'medium' ? 1.15 : 0.9;
-      const sc = base * (0.45 + 0.55 * k);
-      const rot = dhash(t.x, t.z, 213) * Math.PI * 2;
+      const left = this.sim.salvage.left(pile.id);
+      const k = Math.max(0, left) / SALVAGE.units[pile.size];
+      const { scale: sc, yaw: rot } = pileTransform(pile, left);
       if (pile.model === 'rubble-pile') {
         this.solidSink().addGeo(salvageGeo(pile.model), x, y, z, (rot - Math.PI) * 0.29, Math.min(sc, 1.21));
         return true;

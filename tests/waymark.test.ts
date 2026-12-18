@@ -1,4 +1,4 @@
-import { sealScale } from '../src/rendering/Waymark';
+import { discoveries, MAX_LIGHTS } from '../src/rendering/Discoveries';
 import { describe, expect, it } from 'vitest';
 import { PARK } from '../src/core/Areas';
 import { createInitialState, GROUND } from '../src/core/GameState';
@@ -254,10 +254,26 @@ describe('the Bloom Pulse: the game says the goal the waymark stands on is done'
   });
 });
 
-it('keeps close seals small and preserves the distant beacon', () => {
-  expect(sealScale(0)).toBeGreaterThan(0);
-  expect(sealScale(2)).toBeLessThan(0.4);
-  expect(sealScale(4)).toBeCloseTo(2 * sealScale(2));
-  expect(sealScale(7)).toBe(1);
-  expect(sealScale(32)).toBe(1);
+describe('local discovery lights', () => {
+  const bot = { roofId: GROUND, x: 10.5, z: 11.5 };
+
+  it('shows multiple park piles together and counts the fountain once across its footprint', () => {
+    const s = fresh();
+    const nearby = discoveries(s, bot);
+    expect(nearby.length).toBeLessThanOrEqual(MAX_LIGHTS);
+    expect(nearby.filter(p => p.kind === 'fountain')).toHaveLength(1);
+    expect(nearby.map(p => p.pile?.id)).toEqual(expect.arrayContaining(['pk-s3', 'pk-e1']));
+  });
+
+  it('drops an emptied pile while keeping the other discoveries', () => {
+    const s = fresh();
+    s.state.salvage!.piles['pk-s3'] = 0;
+    const ids = discoveries(s, bot).map(p => p.pile?.id);
+    expect(ids).not.toContain('pk-s3');
+    expect(ids).toContain('pk-e1');
+  });
+
+  it('does not mark ground objects through a rooftop', () => {
+    expect(discoveries(fresh(), { ...bot, roofId: 'roof-1' }).some(p => p.pile)).toBe(false);
+  });
 });
