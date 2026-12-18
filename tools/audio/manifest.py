@@ -55,9 +55,10 @@ SOURCES = {
     'music/schubert-d664-andante-piano.mp3': dict(title='Franz Schubert: Piano Sonata in A D. 664, II. Andante', creator='Franz Schubert (composer); Paul Pitman (piano); Musopen', url='https://archive.org/details/MusopenKickstarterRecordings', lic=CC0,
                                                   human='Musopen commissioned studio recording (performer in the file tag)'),
     # story #980: the maker's narration. Not a recording of a person: a generated voice, so it carries its own notes
-    # (`made`) and its commercial terms are the owner's to confirm (`verified`), never assumed here.
+    # (`made`). Its commercial terms are the owner's ElevenLabs plan: the owner confirmed on 18 Dec 2026 that the plan
+    # covers commercial use (docs/audio/LICENCE_EVIDENCE.md).
     'voice/maker': dict(title="The maker's voice (take 1; approved by the owner 17 Dec 2026)", creator='Solarbloom (voiced with ElevenLabs)', url='https://elevenlabs.io', lic='Made for Solarbloom (generated voice)',
-                        made="generated voice (ElevenLabs): the approved script's lines word for word (assets/raw/audio/voice/maker/lines.txt)", verified='owner to confirm (ElevenLabs plan terms)'),
+                        made="generated voice (ElevenLabs): the approved script's lines word for word (assets/raw/audio/voice/maker/lines.txt)"),
 }
 
 
