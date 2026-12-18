@@ -13,7 +13,8 @@
  * - Skip ends it at once: marked as played, nothing more said. A scene cut off any other way (`abort`: the game
  *   leaving, a reload) stays queued and plays again from its start.
  */
-import { GUIDE, type Act, type ActorId, type BeatShot, type Gesture, type LookAt, type ReplyChoice, type ReplyStep, type SayStep, type SceneDef, type SceneMemory, type ScenePerformer, type SceneStep, type SceneTrigger, type SceneVars, type Speaker } from './SceneTypes';
+import { GUIDE, type Act, type ActorId, type BeatShot, type Gesture, type LookAt, type ReplyChoice, type ReplyStep, type SayStep, type SceneDef, type SceneMemory, type ScenePerformer, type SceneStep, type SceneTrigger, type SceneVars, type SceneVoice, type Speaker } from './SceneTypes';
+import { lettersAtShare, shareOfWords, speechSeconds, subtitleAt } from './SpeechTiming';
 
 // ───────────────────────── the gate ─────────────────────────
 
@@ -150,6 +151,12 @@ export const SCENE_TIMING = {
   shotMin: 3,
   /** the longest the camera takes to frame the speakers before the first line (a cut with reduced motion) */
   frameSeconds: 0.8,
+  /** #980: the breath after a narrated line's recording ends before the next line starts */
+  narrationTail: 0.45,
+  /** #980: how long a narrated line waits for its recording to say how long it is before it goes on without it */
+  voiceWait: 3,
+  /** #980: how far ahead of his voice the words of a page he reads aloud show, seconds */
+  voiceLead: 0.7,
 };
 
 // ───────────────────────── the runner ─────────────────────────
@@ -164,6 +171,11 @@ export type SceneView =
    * the maker's page (his lines show as his page, never with a name)
    */
   | { kind: 'line'; speaker: Speaker; text: string; manner?: string; title?: string; page?: string; shown: number; done: boolean; more?: boolean }
+  /**
+   * #980: narration over the picture: the subtitle on screen now (`index` of `count`), the painted panel behind it if
+   * any, and how far through the line he is (0 to 1; the panel's slow drift follows it)
+   */
+  | { kind: 'narration'; text: string; index: number; count: number; panel?: number; voice?: string; progress: number }
   /** Bloombot (or a Keeper) acting: no words */
   /** `place`: the beat's camera shows a place (a wide or lone shot): the box steps out of the way */
   | { kind: 'act'; actor: ActorId; place?: boolean }
@@ -185,7 +197,7 @@ export interface SceneRunnerHost {
   /** the first thing keeping this scene from starting now (undefined: it may start) */
   blocker(scene: SceneDef): SceneBlocker | undefined;
   /** the scene starts: frame the camera, step the HUD back, hold the world */
-  onStart?(scene: SceneDef): void;
+  onStart?(scene: SceneDef, replay?: boolean): void;
   /** it ends, however it ends: the camera, the HUD and the world go back */
   onEnd?(scene: SceneDef, how: SceneEnd, vars: SceneVars, replay?: boolean): void;
   /** #982: each beat starts: the beat's camera shot, or undefined (back to the scene's frame) */
@@ -194,9 +206,13 @@ export interface SceneRunnerHost {
   onCue?(cue: string, scene: SceneDef, replay: boolean): void;
   /** #982: words a scene fills in when it triggers (its guide), added to the trigger's own */
   cast?(scene: SceneDef): SceneVars;
+  /** #980: the maker's recorded lines (left out: every line is silent, and a narrated one keeps a reading pace) */
+  voice?: SceneVoice;
+  /** #980: a narrated line as the subtitles it is read in (left out: the whole line is one) */
+  subtitles?(text: string): string[];
 }
 
-type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act; shot?: BeatShot; cue?: string } | { kind: 'reply'; step: ReplyStep };
+type Beat = { kind: 'say'; step: SayStep } | { kind: 'act'; actor: ActorId; act: Act; shot?: BeatShot; cue?: string; seconds?: number } | { kind: 'reply'; step: ReplyStep };
 
 interface Playing {
   scene: SceneDef;
@@ -223,6 +239,9 @@ interface Playing {
   focus: number;
   /** the current line was asked for whole (a press while it was still appearing) */
   revealed?: boolean;
+  /** #980: a narrated line: how many of its cues have played, and how long since its recording ended */
+  cued: number;
+  tail: number;
 }
 
 export class SceneRunner {
@@ -312,6 +331,42 @@ export class SceneRunner {
     p.t += dt;
     const b = p.beat;
     if (b?.kind === 'act' && p.t >= p.dur) this.nextBeat();
+    else if (b?.kind === 'say' && b.step.narrated) this.narrate(p, b.step, dt);
+  }
+
+  /**
+   * #980: where a narrated line is: seconds in and how long it is. The recording's own clock and length while it
+   * plays; a reading pace for a line with no recording (or one that never loaded).
+   */
+  private lineClock(p: Playing, step: SayStep): { at: number; length: number } {
+    const full = p.pages.join(' ');
+    const v = step.voice ? this.host.voice?.state() : undefined;
+    if (v && v.id === step.voice) {
+      if (v.length !== undefined) return { at: v.ended ? v.length : Math.min(v.at, v.length), length: v.length };
+      // still loading: the first subtitle waits for it a little while
+      if (p.t < SCENE_TIMING.voiceWait) return { at: 0, length: speechSeconds(full) };
+    }
+    return { at: p.t, length: speechSeconds(full) };
+  }
+
+  /** #980: a narrated line plays: its cues as he reaches their words, then on to the next line when he has finished. */
+  private narrate(p: Playing, step: SayStep, dt: number) {
+    const { at, length } = this.lineClock(p, step);
+    const share = length > 0 ? at / length : 1;
+    const full = p.pages.join(' ');
+    const cues = step.cues ?? [];
+    while (p.cued < cues.length && shareOfWords(full, cues[p.cued].at) <= share + 1e-6) this.host.onCue?.(cues[p.cued++].cue, p.scene, p.replay);
+    if (at < length) return;
+    p.tail += dt;
+    if (p.tail >= SCENE_TIMING.narrationTail) this.nextBeat();
+  }
+
+  /** #980: the cues a narrated line has not reached yet all play now (the line is moved on from, or skipped) */
+  private flushCues(p: Playing) {
+    const b = p.beat;
+    if (b?.kind !== 'say' || !b.step.narrated) return;
+    const cues = b.step.cues ?? [];
+    while (p.cued < cues.length) this.host.onCue?.(cues[p.cued++].cue, p.scene, p.replay);
   }
 
   private tryStart() {
@@ -336,9 +391,10 @@ export class SceneRunner {
 
   private start(scene: SceneDef, vars: SceneVars, replay: boolean) {
     const rm = this.host.reducedMotion();
-    this.now = { scene, vars, replay, next: 0, queue: [], text: '', pages: [], page: 0, t: 0, dur: 0, age: 0, framing: rm ? 0 : SCENE_TIMING.frameSeconds, focus: 0 };
+    // (the intro's camera is its shots' own: nothing to frame first)
+    this.now = { scene, vars, replay, next: 0, queue: [], text: '', pages: [], page: 0, t: 0, dur: 0, age: 0, framing: rm || scene.intro ? 0 : SCENE_TIMING.frameSeconds, focus: 0, cued: 0, tail: 0 };
     this.host.performer.begin?.(scene);
-    this.host.onStart?.(scene);
+    this.host.onStart?.(scene, replay);
     if (this.now && this.now.framing === 0) this.nextBeat();
   }
 
@@ -349,24 +405,33 @@ export class SceneRunner {
     let b = p.queue.shift();
     while (!b && p.next < p.scene.steps.length) b = this.beatOf(p.scene.steps[p.next++], p);
     if (!b) return this.finish('done');
+    // the line before is over: his voice stops with it
+    this.host.voice?.stop();
     p.beat = b;
     p.t = 0;
     p.dur = 0;
     p.revealed = false;
+    p.cued = 0;
+    p.tail = 0;
     this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
     if (b.kind === 'act' && b.cue) this.host.onCue?.(b.cue, p.scene, p.replay);
     if (b.kind === 'say') {
       const full = this.host.fill(b.step.text, p.vars);
-      // #982: the maker's words are his whole page, never split (the page box holds them all)
-      const pages = b.step.speaker === 'maker' ? undefined : this.host.pages?.(full);
+      // #982: the maker's words are his whole page, never split (the page box holds them all); #980: narration is
+      // read as subtitles
+      const pages = b.step.narrated ? this.host.subtitles?.(full) : b.step.speaker === 'maker' ? undefined : this.host.pages?.(full);
       p.pages = pages?.length ? pages : [full];
       p.page = 0;
       p.text = p.pages[0];
+      // #980: his recording plays as the line shows; a narrated line's first cues play with its first word
+      if (b.step.voice) this.host.voice?.play(b.step.voice);
+      if (b.step.narrated) this.narrate(p, b.step, 0);
       this.host.performer.said?.(b.step.speaker);
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
       p.dur = Math.max(SCENE_TIMING.actMin, this.host.performer.perform(b.actor, b.act));
       if (b.shot) p.dur = Math.max(p.dur, b.shot.seconds ?? SCENE_TIMING.shotMin);
+      if (b.seconds) p.dur = Math.max(p.dur, b.seconds);
     } else {
       p.focus = 0;
       // a replay plays the reply picked the first time by itself: no choices, Bloombot acts out the old pick
@@ -381,7 +446,7 @@ export class SceneRunner {
       case 'say':
         return { kind: 'say', step };
       case 'act':
-        return { kind: 'act', actor: step.actor, act: step.act, shot: step.shot, cue: step.cue };
+        return { kind: 'act', actor: step.actor, act: step.act, shot: step.shot, cue: step.cue, seconds: step.seconds };
       case 'reply':
         return { kind: 'reply', step };
       case 'callback': {
@@ -409,6 +474,12 @@ export class SceneRunner {
     const b = p.beat;
     if (b.kind === 'act') return b.shot && (b.shot.wide || b.shot.alone) ? { kind: 'act', actor: b.actor, place: true } : { kind: 'act', actor: b.actor };
     if (b.kind === 'reply') return { kind: 'reply', choices: b.step.choices.map((c) => ({ id: c.id, label: this.host.fill(c.label, p.vars) })), focus: p.focus };
+    if (b.step.narrated) {
+      const { at, length } = this.lineClock(p, b.step);
+      const progress = length > 0 ? Math.min(1, at / length) : 1;
+      const index = subtitleAt(p.pages, progress);
+      return { kind: 'narration', text: p.pages[index], index, count: p.pages.length, panel: b.step.panel, voice: b.step.voice, progress };
+    }
     const shown = this.shownChars(p);
     return { kind: 'line', speaker: b.step.speaker, text: p.text, manner: b.step.manner, title: b.step.title, page: b.step.page, shown, done: shown >= p.text.length, more: p.page < p.pages.length - 1 };
   }
@@ -416,6 +487,13 @@ export class SceneRunner {
   private shownChars(p: Playing): number {
     const cps = this.host.textSpeed();
     if (!(cps > 0) || p.revealed) return p.text.length;
+    // #980: a line he reads aloud (his page) shows as he reads it, a few words ahead of his voice
+    const b = p.beat;
+    const v = b?.kind === 'say' && b.step.voice && p.pages.length <= 1 ? this.host.voice?.state() : undefined;
+    if (v && b?.kind === 'say' && v.id === b.step.voice) {
+      if (v.length) return v.ended ? p.text.length : lettersAtShare(p.text, (v.at + SCENE_TIMING.voiceLead) / v.length);
+      if (p.t < SCENE_TIMING.voiceWait) return 0;
+    }
     return Math.min(p.text.length, Math.floor(p.t * cps));
   }
 
@@ -434,6 +512,12 @@ export class SceneRunner {
     }
     const b = p.beat;
     if (b?.kind === 'reply') return this.replyGuarded(p) || this.choose(p.focus);
+    if (b?.kind === 'say' && b.step.narrated) {
+      // #980: on to the next narrated line at once; what this one had still to show in the world shows now
+      this.flushCues(p);
+      this.nextBeat();
+      return true;
+    }
     if (b?.kind === 'say' && this.shownChars(p) < p.text.length) {
       p.revealed = true;
       return true;
@@ -507,6 +591,7 @@ export class SceneRunner {
   private finish(how: SceneEnd) {
     const p = this.now;
     if (!p) return;
+    this.host.voice?.stop();
     this.now = undefined;
     const mem = this.host.memory;
     if (how !== 'aborted' && !p.replay) {

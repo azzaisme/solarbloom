@@ -314,7 +314,7 @@ export function titleTopic(dev) {
     // leaving a game saves it (beforeunload); a saved game is kept
     if (await t.run(() => !!window.solarbloom?.saveNow)) await t.run(() => window.solarbloom.saveNow());
     if (!(await saved(t))) t.fail('no garden in slot 1 to work with');
-    await page.goto(`${base}/?title=1`);
+    await page.goto(`${base}/?title=1&intro=0`);
     await page.waitForSelector('#tPress');
     await slowDown(page);
     await anyButton(page);

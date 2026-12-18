@@ -42,7 +42,7 @@ async function open(size, { pad = false, contrast = false, deck = false } = {}) 
     localStorage.setItem('solarbloom.settings', JSON.stringify(contrast ? { highContrast: true } : {}));
   }, [SEED, contrast]);
   if (pad) await page.addInitScript(PAD);
-  await page.goto(`http://localhost:${PORT}/?title=1${deck ? '&gfx=deck' : ''}`);
+  await page.goto(`http://localhost:${PORT}/?title=1&intro=0${deck ? '&gfx=deck' : ''}`);
   await page.waitForSelector('#tPress');
   await page.evaluate(() => document.fonts.ready);
   return page;
