@@ -147,6 +147,8 @@ const QUICK = [
   'story-intro',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows
   'hedge-growth',
+  // #980 follow-up: the jetty's posts and ropes, not its whole bounds, stand in the way of a scene camera
+  'jetty-camera',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
