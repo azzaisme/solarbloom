@@ -64,8 +64,9 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
   const p = setPieceAt(t.x, t.z);
   if (!p) return t;
   // #925: a dig spot this save left out (something the player made stands there) is the ground it would be, and so
-  // is one still to come (digLater: none stand until the fountain wakes)
-  if (p.kind === 'pile' && p.pile.dig && (dig?.digSkip?.includes(p.pile.id) || dig?.digLater?.includes(p.pile.id))) return t;
+  // is one still to come (digLater: none stand until the fountain wakes). A salvage pile that moved onto something the
+  // player made is left out the same way (Sim.settleMovedPiles).
+  if (p.kind === 'pile' && (dig?.digSkip?.includes(p.pile.id) || (p.pile.dig && dig?.digLater?.includes(p.pile.id)))) return t;
   if (p.kind === 'pile') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `pile:${p.pile.id}` });
   if (p.kind === 'keeper') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `keeper:${p.keeper.id}` });
   // E23.8.3.2: the industrial ruins round a steel field: frames and gantry legs block, stains are on the ground

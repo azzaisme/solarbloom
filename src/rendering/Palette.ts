@@ -1077,6 +1077,8 @@ export const PALETTE = {
     rugGold: '#d9a648', rugTeal: '#3f8a86', shade: '#efe2c2', pot: '#c06b45', potRim: '#d98a5c', potWhite: '#e9e3d6', soil: '#5f4733',
     cushions: ['#c86f5a', '#7fa7c9', '#e1b54a', '#8fae7a'] as string[], clockWood: '#7d5a3e', clockFace: '#f6f0e2',
   },
+  /** The Clock Tower's broken glass (MachineVisuals clockGlass): pale pieces in the rim, dark cracks, bits on the steps. */
+  clockGlass: { pieces: '#bfe0e8', cracks: '#2f2926', fallen: '#cfe8ee' },
   /**
    * #843: the pieces hung on the house's walls (rendering/WallArt): wooden and brass frames, a cream mount, curtains and
    * pennant felt (their painted textures are tinted these), a trailing plant, warm bulbs.

@@ -159,6 +159,7 @@ export interface LayerData {
   /**
    * #925: dig spots (data/oldcity DIG_SPOTS) left out of this save: something the player built or laid already stood
    * on the spot's cell when the dig spots came (`Sim.skipOccupiedDigSpots`), so nothing they made is buried under one.
+   * Also salvage piles that moved onto something the player made (`Sim.settleMovedPiles`), left out the same way.
    */
   digSkip?: string[];
   /** #925: the check above has run for this save (once, on the first load after the dig spots came; never again) */
