@@ -2,7 +2,7 @@
 /* Inside #hud, so it grows with the UI scale. Viewport units are divided by --ui-zoom (the HUD is CSS-zoomed). */
 
 /* the rest of the HUD steps back while a scene plays; toasts are held until it ends (Toasts.hold) */
-#hud.scene-on > *:not(#scene):not(#cine) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
+#hud.scene-on > *:not(#scene):not(#cine):not(#intro) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
 
 #scene { position: absolute; inset: 0; z-index: 30; pointer-events: auto; cursor: pointer; }
 #scene[hidden] { display: none; }

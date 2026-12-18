@@ -25,7 +25,10 @@ import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
 import { MemorySceneMemory, SCENE_NEAR_TILES, SceneRunner, sceneBlocker, sceneKeepers, TEXT_SPEEDS, type SceneBlocker, type SceneEnd, type SceneGateState, type TextSpeed } from '../story/SceneRunner';
 import { castScene } from '../story/SceneRunner';
-import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
+import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type SceneVoice, type Speaker } from '../story/SceneTypes';
+import { INTRO_PANELS_ID, INTRO_WORLD_ID } from '../data/scenesIntro';
+import { FIRST_PAGE } from '../data/journal';
+import { IntroScreen } from '../ui/IntroScreen';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 
@@ -38,6 +41,13 @@ import { SceneBox } from '../ui/SceneBox';
 export const ACTOR_HEIGHT = { bloombot: 0.9, keeper: 1.3 };
 /** #981: how high over the ground a prop must stand to turn the scene camera aside (about a Keeper's knee) */
 export const SCENE_KNEE = 0.35;
+/**
+ * #980: the intro's hold to skip: a key, a button or the mouse held this long (seconds) skips the whole intro; the
+ * pill starts to fill after `after`, so a tap never flashes it.
+ */
+export const INTRO_HOLD = { seconds: 1.1, after: 0.2 };
+/** #980: after the intro, how long the HUD stays away for the first page's scene to start (seconds) */
+export const INTRO_HUD_WAIT = 4;
 
 export interface StoryHost {
   sim: Sim;
@@ -65,6 +75,10 @@ export interface StoryHost {
   cue?(cue: string, scene: SceneDef, replay: boolean): void;
   /** #982: a scene with world cues ended (however it ended): the game snaps the world to how it should be now */
   settle?(scene: SceneDef): void;
+  /** #980: the maker's recorded lines */
+  voice?: SceneVoice;
+  /** #980: the intro is over (played to its end or skipped, not a replay): Bloombot reads the first page */
+  introOver?(): void;
 }
 
 /** Text speed setting → characters a second. */
@@ -124,6 +138,8 @@ export function clearSpotNear(
 export class StoryScenes {
   readonly runner: SceneRunner;
   readonly box: SceneBox;
+  /** #980: the intro's panels, subtitles and hold to skip */
+  readonly intro: IntroScreen;
   /** the view the player had before the scene, put back after it */
   private before?: { yaw: number; zoom: number; pitch: number };
   private nearT = 0;
@@ -144,11 +160,22 @@ export class StoryScenes {
       pages: (text) => this.box.pages(text),
       reducedMotion: rm,
       blocker: (s) => this.blocker(s),
-      onStart: (s) => this.started(s),
+      onStart: (s, replay) => this.started(s, !!replay),
       onEnd: (s, how, vars, replay) => this.ended(s, how, vars, !!replay),
       onShot: (shot, s) => this.shotFor(shot, s),
       onCue: (cue, s, replay) => this.host.cue?.(cue, s, replay),
       cast: (s) => this.cast(s),
+      voice: host.voice,
+      subtitles: (text) => this.intro.subtitles(text),
+    });
+    this.intro = new IntroScreen(host.hud.root, {
+      advance: () => this.runner.scene?.intro && this.runner.advance(),
+      press: (down) => (this.mouseHeld = down && !!this.runner.scene?.intro),
+    });
+    window.addEventListener('keyup', (e) => this.held.delete(e.code));
+    window.addEventListener('blur', () => {
+      this.held.clear();
+      this.mouseHeld = false;
     });
     this.box = new SceneBox(host.hud.root, {
       name: (sp) => this.name(sp),
@@ -228,9 +255,11 @@ export class StoryScenes {
       this.gather();
     }
     this.runner.update(dt);
+    this.updateIntro(dt);
     this.keepOnMover();
     this.callOver();
     this.box.render(this.runner.view);
+    this.intro.render(this.runner.view);
   }
 
   /** #981: Keepers hurrying over to Bloombot for a scene waiting on them */
@@ -454,10 +483,23 @@ export class StoryScenes {
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
   lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
 
-  private started(s: SceneDef) {
+  private started(s: SceneDef, replay = false) {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
+    this.replaying = replay;
+    this.holdT = 0;
+    if (s.intro) {
+      // #980: the intro: its own screen and its shots' own camera; the HUD stays away
+      h.bot.cancelWalk();
+      h.hud.toasts.hold(true);
+      h.quietEffects?.();
+      this.introHud(true);
+      this.intro.show(true, rm);
+      return;
+    }
+    // (the first page's scene takes over from the intro: the HUD is the scene's now)
+    this.introHud(false);
     h.bot.cancelWalk();
     // toasts wait for the scene to end, then show in the order they came
     h.hud.toasts.hold(true);
@@ -650,6 +692,7 @@ export class StoryScenes {
   private ended(s: SceneDef, how: SceneEnd, vars: SceneVars, replay = false) {
     const h = this.host;
     const rm = !!h.settings().reducedMotion;
+    if (s.intro) return this.introEnded(s, how, replay);
     this.beatShot = undefined;
     this.lens(undefined);
     this.box.show(false, rm);
@@ -669,6 +712,7 @@ export class StoryScenes {
   /** A key went down during a scene: true when the scene used it (every key but the debug one is the scene's). */
   key(code: string, repeat: boolean): boolean {
     if (!this.runner.playing) return false;
+    if (this.runner.scene?.intro) return this.introKey(code, repeat);
     if (repeat) return true;
     const r = this.runner;
     if (code === 'Escape') return r.skip();
@@ -690,11 +734,124 @@ export class StoryScenes {
     if (!this.runner.playing) return false;
     const r = this.runner;
     if (i === 9) return false;
+    // #980: in the intro A moves on; any button held skips it (updateIntro reads the pad)
+    if (r.scene?.intro) return (i === 0 && r.advance()) || true;
     if (i === 1) return r.skip();
     if (i === 12 || i === 14) return r.focus(-1) || true;
     if (i === 13 || i === 15) return r.focus(1) || true;
     const a = this.host.bindings.actionForButton(i, ['world', 'any']);
     if (i === 0 || a === 'interact' || a === 'pulse') return r.advance();
+    return true;
+  }
+
+  // ───────── #980: the intro ─────────
+
+  /** whether the scene playing is a replay from the journal */
+  private replaying = false;
+  /** the keys held down in the intro, and the mouse */
+  private held = new Set<string>();
+  private mouseHeld = false;
+  /** how long a press has been held, seconds */
+  private holdT = 0;
+  /** the HUD is away for the intro; `hudWait`: seconds it stays away after it, for the first page's scene */
+  private hudAway = false;
+  private hudWait = 0;
+
+  private introHud(away: boolean) {
+    this.hudWait = 0;
+    if (away === this.hudAway) return;
+    this.hudAway = away;
+    this.host.hud.root.classList.toggle('intro-on', away);
+  }
+
+  /**
+   * A new garden's intro is about to play: the first panel covers the screen from now (under the loading screen),
+   * so the world never shows before it.
+   */
+  coverIntro() {
+    this.introHud(true);
+    this.intro.show(true, !!this.host.settings().reducedMotion, true);
+  }
+
+  /** Is the intro on, or about to be (its scenes playing or waiting)? */
+  get introOn(): boolean {
+    const s = this.runner.scene;
+    return !!s?.intro || this.due(INTRO_PANELS_ID) || this.due(INTRO_WORLD_ID);
+  }
+
+  private introEnded(s: SceneDef, how: SceneEnd, replay: boolean) {
+    const h = this.host;
+    const rm = !!h.settings().reducedMotion;
+    this.held.clear();
+    this.mouseHeld = false;
+    this.holdT = 0;
+    this.intro.hold(0);
+    h.hud.toasts.hold(false);
+    // the panels played out: the world's shots follow at once, and the screen stays the intro's
+    const more = !replay && how === 'done' && s.id === INTRO_PANELS_ID && !this.memory.hasPlayed(INTRO_WORLD_ID);
+    if (more) return void h.ended?.(s, how);
+    this.intro.show(false, rm);
+    h.settle?.(s);
+    h.ended?.(s, how);
+    if (replay || how === 'aborted') return this.introHud(false);
+    // Bloombot reads the page it carried; the HUD stays away until that scene starts
+    h.introOver?.();
+    this.hudWait = INTRO_HUD_WAIT;
+  }
+
+  /** Skips the whole intro from wherever it is (a held press): both scenes count as played. */
+  skipIntro(): boolean {
+    const s = this.runner.scene;
+    if (!s?.intro) return false;
+    if (!this.replaying && s.id === INTRO_PANELS_ID) {
+      this.memory.markPlayed(INTRO_WORLD_ID);
+      this.memory.dequeue(INTRO_WORLD_ID);
+    }
+    return this.runner.skip();
+  }
+
+  /** how far the hold to skip has got (0 to 1), for tests */
+  get holdShare(): number {
+    return Math.max(0, Math.min(1, (this.holdT - INTRO_HOLD.after) / (INTRO_HOLD.seconds - INTRO_HOLD.after)));
+  }
+
+  /** when the hold was last counted (real time: a slow frame must not make the hold longer) */
+  private holdSeen = 0;
+
+  private updateIntro(dt: number) {
+    // the hold runs on the wall clock, a frame's worth at most half a second (the menu was open, the tab was away)
+    const clock = performance.now();
+    const real = Math.min(0.5, Math.max(dt, (clock - this.holdSeen) / 1000));
+    this.holdSeen = clock;
+    if (this.hudAway && !this.runner.playing && this.hudWait > 0) {
+      // after the intro: the HUD comes back if the first page's scene isn't coming (it was read before)
+      this.hudWait -= dt;
+      if (this.hudWait <= 0 || !(this.pageScene(FIRST_PAGE) || this.introOn)) this.introHud(false);
+    }
+    if (!this.runner.scene?.intro) {
+      this.holdT = 0;
+      return;
+    }
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    let pad = false;
+    for (const p of pads) if (p?.connected && p.buttons.some((b, i) => i !== 9 && b.pressed)) pad = true;
+    if (pad) this.intro.words('pad');
+    else if (this.held.size || this.mouseHeld) this.intro.words('keys');
+    this.holdT = pad || this.held.size || this.mouseHeld ? this.holdT + real : 0;
+    this.intro.hold(this.holdShare);
+    if (this.holdT >= INTRO_HOLD.seconds) this.skipIntro();
+  }
+
+  /**
+   * A key in the intro: Enter, Space or the use key moves on a line; any key held skips. Esc is the game's, as
+   * everywhere (it opens the menu, which holds the intro and his voice), and so is the debug key.
+   */
+  private introKey(code: string, repeat: boolean): boolean {
+    const a = this.host.bindings.actionForCode(code, ['world', 'any']);
+    if (a === 'debug' || code === 'Escape') return false;
+    if (repeat) return true;
+    this.held.add(code);
+    if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || a === 'interact' || a === 'pulse') this.runner.advance();
     return true;
   }
 }

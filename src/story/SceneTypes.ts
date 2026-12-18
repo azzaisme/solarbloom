@@ -171,8 +171,43 @@ export interface SayStep extends StepBase {
   manner?: string;
   /** what the speaker does as they say it (a Keeper's pose or facing, #978) */
   act?: Act;
-  /** the maker's recording number (V01–V33), for #984's voice lines */
+  /** the maker's recording number (V01–V33): the line is said aloud as it shows (`SceneVoice` plays it) */
   voice?: string;
+  /**
+   * #980: narration, said over the picture (the intro). It shows as subtitles at the bottom of the screen, a couple of
+   * lines at a time, each on screen for its share of the recording's real length, and the scene moves on by itself
+   * when the recording ends. A press moves on to the next line at once.
+   */
+  narrated?: boolean;
+  /** #980: the painted panel on screen while this is said (the script's panel number, 1–4) */
+  panel?: number;
+  /** #980: things that happen in the world while this is said (a narrated line only), in order */
+  cues?: LineCue[];
+}
+
+/**
+ * #980: a world cue inside a narrated line. `at` is the words it happens on, copied from the line ("It's all dry"):
+ * it plays as he reaches them, placed by where they come in the line and the recording's real length. Left out: as
+ * the line starts.
+ */
+export interface LineCue {
+  cue: string;
+  at?: string;
+}
+
+/**
+ * #980: the maker's recorded lines (audio/Narration plays them). The runner starts a line's recording and reads how
+ * far through it is, so subtitles keep the recording's own time and never a table's.
+ */
+export interface SceneVoice {
+  /** starts a recording (and stops any other) */
+  play(id: string): void;
+  stop(): void;
+  /**
+   * the recording asked for last: `at` seconds in, and its real `length` once the file has said how long it is
+   * (undefined while it loads). `ended`: it has played out. Undefined: nothing was asked for, or it has no recording
+   */
+  state(): { id: string; at: number; length?: number; ended: boolean } | undefined;
 }
 
 /** A beat with no words: Bloombot (or a Keeper) acts something out. */
@@ -188,6 +223,8 @@ export interface ActStep extends StepBase {
    * world as it should be; the cue only shows it happening (again, in a replay).
    */
   cue?: string;
+  /** #980: the beat lasts at least this long, seconds (a shot with no words: the boat coming in over the sea) */
+  seconds?: number;
 }
 
 /**
@@ -312,6 +349,11 @@ export interface SceneDef {
    * walk home after.
    */
   gather?: 'walkUp' | 'ring';
+  /**
+   * #980: part of the intro (the painted panels, the boat's arrival). A press moves on to the next line; a held press
+   * skips the whole intro and goes straight to the first page (app/StoryScenes). The camera is the shots' own.
+   */
+  intro?: boolean;
 }
 
 /** Words the game fills in at play time (`{gift}`), besides the player's keys. */

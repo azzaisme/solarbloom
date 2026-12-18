@@ -139,6 +139,8 @@ const QUICK = [
   'goal-reasons',
   // #981: Sluice's spillway shower and its stream
   'shower',
+  // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
+  'story-intro',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows
   'hedge-growth',
 ].map((name) => `tests/${name}.test.ts`);

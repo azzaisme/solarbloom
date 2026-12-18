@@ -106,7 +106,7 @@ async function seed(t, { slot2 }) {
 
 /** The title, as a player meets it: press a key, Play, the slot cards. */
 async function toSlots(t) {
-  await t.page.goto(`${t.base}/?title=1`);
+  await t.page.goto(`${t.base}/?title=1&intro=0`);
   await t.page.waitForSelector('#tPress', { timeout: 60_000 });
   await t.page.keyboard.press('Space');
   await t.page.waitForSelector('#tPlay');

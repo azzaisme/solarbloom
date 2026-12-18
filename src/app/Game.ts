@@ -164,6 +164,9 @@ import { ShowerStream } from '../rendering/ShowerStream';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StoryWorld } from './StoryWorld';
+import { IntroWorld } from './IntroWorld';
+import { Narration } from '../audio/Narration';
+import { INTRO_PANELS_ID, INTRO_SEEN_KEY, INTRO_VOICE, INTRO_WORLD_ID, isIntroScene } from '../data/scenesIntro';
 import { BRIDGE_GATE } from '../data/scenesMain';
 import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
@@ -499,6 +502,15 @@ export class Game {
   private story?: StoryScenes;
   /** #982: the bits of the world the main scenes change (Cistern Basin's fog, a glowing page post) */
   private storyWorld?: StoryWorld;
+  /** #980: the intro's shots in the world, and the boat at the jetty */
+  introWorld?: IntroWorld;
+  /** #980: the maker's recorded lines */
+  readonly narration = new Narration(this.sfx.director);
+  /**
+   * #980: a new garden's intro: true plays it, false skips it (it counts as played, so the journal can show it);
+   * undefined for a garden that was loaded, or started by a tool or a test (no intro).
+   */
+  private introAsked?: boolean;
   private specialtyToasted = new Set<string>();
   private cinematicEnd?: () => void;
   private meowTimer = 35;
@@ -510,7 +522,7 @@ export class Game {
   private fastFor = 0;
   private maxDpr = 2;
 
-  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
+  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean; intro?: boolean } = {}) {
     if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
@@ -518,6 +530,7 @@ export class Game {
     this.settings = loadSettings();
     this.titleRealClock = this.settings.realClock;
     const loaded = lr.state;
+    this.introAsked = !loaded ? opts.intro : undefined;
     const state = loaded ?? newGarden();
     if (state.tidePhoto?.introPending && this.saver.sketches().some((page) => page.photo === 'first')) {
       state.tidePhoto.introPending = false;
@@ -1035,7 +1048,10 @@ export class Game {
       },
     });
     this.wireKeys();
-    const unlock = () => this.sfx.unlock();
+    const unlock = () => {
+      this.sfx.unlock();
+      this.narration.gesture(); // #980: a line the browser held back joins in
+    };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     // The Steam Deck build may start its sound straight away (no key or mouse press there: the controller is the only
@@ -1070,6 +1086,7 @@ export class Game {
       document.body.classList.toggle('paused', p);
       // model animations (bloombot, the Keepers) run on the engine's own clock: it stops too
       this.app.timeScale = p ? 0 : 1;
+      this.narration.pause(p); // #980: his voice waits with the game
     };
     // #673: the sound only changes when the player is away (page hidden, device asleep), not for a pause or a menu
     this.pause.onReasons = () => this.applyVolumes();
@@ -2592,9 +2609,14 @@ export class Game {
     if (this.firstPageOpenAt || away) return;
     if (document.body.classList.contains('loading-on')) return;
     if (!this.sim.journal.firstPageDue(b.pose.roofId, b.pose.x, b.pose.z)) return;
+    this.readFirstPage();
+  }
+
+  /** Bloombot holds his first page up and reads it; the page's scene (or the Journal) opens once it has. */
+  private readFirstPage() {
     this.sim.journal.read(FIRST_PAGE);
     this.sfx.click();
-    b.visuals.startAct('read');
+    this.bot?.visuals.startAct('read');
     this.firstPageOpenAt = performance.now() + FIRST_PAGE_READ_MS;
     this.save();
   }
@@ -3961,6 +3983,8 @@ export class Game {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
+      // #980: the outline on the square in front of Bloombot is for playing, not for a scene's close shots
+      if (this.cinematic) this.overlays.hideFrame();
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
@@ -7908,12 +7932,55 @@ export class Game {
         solidAt: (x, y, z) => this.solidAt(x, y, z),
         gate: () => this.sceneGate(),
         ended: () => this.save(),
-        cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),
-        settle: (s) => this.storyWorld?.settle(s),
+        cue: (c, s, replay) => (isIntroScene(s.id) ? this.introWorld?.cue(c, replay) : this.storyWorld?.cue(c, s, replay)),
+        settle: (s) => (isIntroScene(s.id) ? this.introWorld?.settle() : this.storyWorld?.settle(s)),
+        voice: this.narration,
+        introOver: () => this.introOver(),
       },
       this.sim.storyLog, // #977: the memory kept in the save
       performer,
     );
+    this.introWorld = new IntroWorld({
+      sim: this.sim,
+      parent: this.scene.world,
+      device: this.app.graphicsDevice,
+      bot,
+      camera: this.camera,
+      critters: this.critters,
+      model: (name) => this.models?.instantiate(name),
+      seaY: () => this.chunks?.seaY,
+      reducedMotion: () => !!this.settings.reducedMotion,
+      knock: () => this.sfx.at(this.introWorld?.boatWorld, (s) => s.stage('thud')),
+    });
+    this.startIntro();
+  }
+
+  /**
+   * #980: a new garden opens on the intro (the panels, the boat's arrival, the first page) when the title asked for
+   * it; one that skips it counts it as played, so the journal can still show it. A garden left in the middle of the
+   * intro plays it again from the start. The first panel covers the screen from now, under the loading screen.
+   */
+  private startIntro() {
+    const st = this.story;
+    const log = this.sim.storyLog;
+    if (!st) return;
+    if (this.introAsked === true) st.runner.queue(INTRO_PANELS_ID);
+    else if (this.introAsked === false) for (const id of [INTRO_PANELS_ID, INTRO_WORLD_ID]) log.markPlayed(id);
+    const due = (id: string) => st.due(id);
+    if (!due(INTRO_PANELS_ID) && !due(INTRO_WORLD_ID)) return;
+    this.narration.preload(INTRO_VOICE);
+    st.coverIntro();
+    this.introWorld?.prepare();
+  }
+
+  /** #980: the intro is over (played or skipped): this device has seen it, and Bloombot reads the page it carried. */
+  private introOver() {
+    try {
+      localStorage.setItem(INTRO_SEEN_KEY, '1');
+    } catch {
+      /* no storage: the title asks nothing next time */
+    }
+    if (!this.sim.journal.found(FIRST_PAGE)) this.readFirstPage();
   }
 
   /**
@@ -8501,6 +8568,8 @@ export class Game {
       this.updateMouseCapture();
       this.oc?.update(wdt);
       if (!this.pause.paused) this.story?.update(dt);
+      if (!this.pause.paused) this.narration.update(dt);
+      this.introWorld?.update(wdt);
       this.keepers?.update(wdt);
       this.actors?.update(wdt);
       // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
