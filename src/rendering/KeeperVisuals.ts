@@ -9,8 +9,9 @@ import type { Sim } from '../gameplay/Sim';
 import { MODELS, oldCityModel } from './Models';
 import { SLAB_TOP } from './SceneBuilder';
 import { color } from './Materials';
-import { applyActPose, emptyPose } from './BotActs';
+import { applyActPose, boneOf, emptyPose } from './BotActs';
 import { GesturePlayer, gestureActPose } from './Gestures';
+import type { Hands } from './HeldItem';
 import { bearingTo, KEEPER_TURN, lookAngles, type KeeperPoseId } from '../data/storyGestures';
 
 /** The Keepers' own rigged models (assets/raw/models/final/keeper-<id>.glb: clips idle, wave, sleep, and B5's
@@ -214,6 +215,18 @@ export class KeeperVisuals {
     if (!v) return undefined;
     const p = v.root.getPosition();
     return new pc.Vec3(p.x, p.y + 1.15, p.z);
+  }
+
+  /** #971: where a Keeper's hands are (world) and the way it faces, for what it holds in a scene (undefined: no rig yet). */
+  handsWorld(id: string): Hands | undefined {
+    const v = this.views.get(id);
+    if (!v?.rig) return undefined;
+    const l = boneOf(v.rig, 'LeftHand');
+    const r = boneOf(v.rig, 'RightHand');
+    if (!l || !r) return undefined;
+    // its front is local +z (the root's forward is -z)
+    const f = v.root.forward;
+    return { l: l.getPosition().clone(), r: r.getPosition().clone(), front: new pc.Vec3(-f.x, 0, -f.z) };
   }
 
   private y(x: number, z: number): number {

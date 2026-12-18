@@ -1,5 +1,6 @@
 import type { StoryActors } from './StoryActors';
 import { keeperById, regionById } from '../core/OldCityLayout';
+import { heldItemModel } from '../data/sceneItems';
 import { CHIRPS, GESTURES, KEEPER_POSES, type ChirpId, type Cue, type GestureFace, type GestureId, type KeeperPoseId, type LookTarget } from '../data/storyGestures';
 
 /**
@@ -91,7 +92,9 @@ export class StoryPerformer {
         continue;
       }
       const pose = (g.name in KEEPER_POSES ? g.name : KEEPER_ALIASES[g.name]) as KeeperPoseId | undefined;
-      if (pose) longest = Math.max(longest, this.actors.perform(actor, { pose, at }));
+      // #971: a keepsake it gives is in its hands (one with no model of its own: empty hands, as before)
+      const item = heldItemModel(g.item);
+      if (pose) longest = Math.max(longest, this.actors.perform(actor, { pose, at, ...(item ? { item } : {}) }));
     }
     return longest;
   }
@@ -120,6 +123,9 @@ export class StoryPerformer {
       // turning on the spot with nowhere given: all the way round to what is behind it
       if (g.name === 'turn' && g.at === undefined) cue.at = 'away';
       if (face) cue.face = face;
+      // #971: a keepsake taken into its hands for this gesture (the one the Keeper held out)
+      const item = heldItemModel(g.item);
+      if (item) cue.item = item;
       out.push(cue);
     }
     if (!out.length && (chirp || face)) out.push({ face });

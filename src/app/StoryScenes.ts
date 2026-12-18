@@ -28,6 +28,7 @@ import { castScene } from '../story/SceneRunner';
 import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+import { ITEM_SHOT } from '../data/sceneItems';
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
@@ -65,6 +66,11 @@ export interface StoryHost {
   cue?(cue: string, scene: SceneDef, replay: boolean): void;
   /** #982: a scene with world cues ended (however it ended): the game snaps the world to how it should be now */
   settle?(scene: SceneDef): void;
+  /**
+   * #971: a keepsake in someone's hands as it is handed over (StoryActors.heldItem): where it is (world), who holds it
+   * and the way they face. The camera comes in close on it.
+   */
+  heldItem?(): { holder: string; at: { x: number; y: number; z: number }; rest: { x: number; y: number; z: number }; front: { x: number; z: number } } | undefined;
 }
 
 /** Text speed setting → characters a second. */
@@ -229,6 +235,7 @@ export class StoryScenes {
     }
     this.runner.update(dt);
     this.keepOnMover();
+    this.frameItem(dt);
     this.callOver();
     this.box.render(this.runner.view);
   }
@@ -592,6 +599,138 @@ export class StoryScenes {
     }
   }
 
+  /** #971: who holds the keepsake the camera came in on (undefined: no close look at one) */
+  private itemOn?: string;
+
+  /** #971: is the camera in close on a keepsake being handed over (tests and review shots)? */
+  get itemShotOn(): boolean {
+    return this.itemOn !== undefined;
+  }
+
+  /**
+   * #971: a keepsake handed over (the tram sign Pylon gives): while it is in someone's hands the camera comes in close
+   * on it from in front of them, and swings round to the new holder as it is passed over; once it is put away the
+   * camera goes back to the beat's shot. The lens narrows as the camera gets there (reduced motion: at once) until the
+   * frame is ITEM_SHOT.view tall at the keepsake, however far the boom ended up (walls pull it in), so its face reads
+   * the same either way.
+   */
+  private frameItem(dt: number) {
+    const s = this.runner.scene;
+    const it = s && this.framing && !this.shotOnly ? this.host.heldItem?.() : undefined;
+    if (!it) {
+      if (this.itemOn === undefined) return;
+      this.itemOn = undefined;
+      this.zoomCap(undefined);
+      this.lens(this.beatShot?.close?.lens);
+      if (s && this.framing) {
+        if (this.beatShot) this.wideShot(this.beatShot, s, true);
+        else this.frameShot(s);
+      }
+      return;
+    }
+    const cam = this.host.camera;
+    const rm = !!this.host.settings().reducedMotion;
+    if (it.holder !== this.itemOn) {
+      this.itemOn = it.holder;
+      this.itemShot(it, rm);
+    }
+    // the camera keeps the keepsake a little over the frame's middle (above the conversation box) as the hands move
+    // and as it is passed across (it looks at its target raised by the pivot)
+    const x = it.at.x;
+    const y = it.at.y - ITEM_SHOT.view * ITEM_SHOT.above - EXPLORE.pivot;
+    const z = it.at.z;
+    cam.glide(x, y, z, this.itemZoom);
+    if (rm) cam.target.set(x, y, z);
+    const c = cam.entity.getPosition();
+    const d = Math.max(0.3, Math.hypot(c.x - it.at.x, c.y - it.at.y, c.z - it.at.z));
+    const want = (2 * Math.atan(ITEM_SHOT.view / 2 / d) * 180) / Math.PI;
+    const now = this.lensOn ?? cam.fovOverride ?? EXPLORE.fov;
+    const k = rm ? 1 : 1 - Math.exp(-dt * ITEM_SHOT.lensRate);
+    this.lens(now + (want - now) * k);
+  }
+
+  /** #971: the chase camera's zoom for a close look at a keepsake (a boom ITEM_SHOT.boom long) */
+  private get itemZoom(): number {
+    return ((3.2 * 3.2) / ITEM_SHOT.boom) * EXPLORE.boom;
+  }
+
+  /** #971: the camera's closest zoom before a close look at a keepsake raised it (put back after) */
+  private zoomCapBefore?: number;
+
+  /**
+   * #971: lets the chase camera's boom come in to `zoom` for a close look at a keepsake (its usual closest is a long
+   * way out for a scene), or (undefined) puts its closest zoom back.
+   */
+  private zoomCap(zoom: number | undefined) {
+    const cam = this.host.camera;
+    if (zoom === undefined) {
+      if (this.zoomCapBefore !== undefined) cam.maxZoom = this.zoomCapBefore;
+      if (this.footingBefore !== undefined) cam.clearFooting = this.footingBefore;
+      this.zoomCapBefore = this.footingBefore = undefined;
+      return;
+    }
+    this.zoomCapBefore ??= cam.maxZoom;
+    cam.maxZoom = Math.max(this.zoomCapBefore, zoom);
+    // the camera looks at the keepsake, not at Bloombot's feet: it doesn't tilt down to keep them in view
+    this.footingBefore ??= cam.clearFooting;
+    cam.clearFooting = false;
+  }
+  private footingBefore?: boolean;
+
+  /**
+   * #971: the close look at a keepsake in someone's hands (see frameItem): the side the camera looks from, worked out
+   * from where the keepsake ends up in the holder's hands (`rest`: it may still be on its way across from the giver's).
+   */
+  private itemShot(it: { holder: string; rest: { x: number; y: number; z: number }; front: { x: number; z: number } }, rm: boolean) {
+    const h = this.host;
+    const cam = h.camera;
+    const face = (Math.atan2(it.front.x, it.front.z) * 180) / Math.PI;
+    // a short boom (the other speaker, standing in front of the holder, is then off to the side of the view)
+    const boom = ITEM_SHOT.boom;
+    const zoom = this.itemZoom;
+    this.zoomCap(zoom);
+    const pitch = it.holder === 'bloombot' ? ITEM_SHOT.botPitch : ITEM_SHOT.pitch;
+    const p = (pitch * Math.PI) / 180;
+    // nothing between the camera and the keepsake: no wall, rise or building, and no prop taller than a knee
+    const at = h.solidAt;
+    const o = it.rest;
+    const clear = (yaw: number) => {
+      const y = (yaw * Math.PI) / 180;
+      for (let k = 0.2; k <= 1.001; k += 0.05) {
+        const x = o.x + Math.sin(y) * Math.cos(p) * boom * k;
+        const z = o.z + Math.cos(y) * Math.cos(p) * boom * k;
+        const cy = o.y + Math.sin(p) * boom * k;
+        const top = Math.max(cam.blockers?.solid?.(x, z) ?? -Infinity, cam.ground?.(x, z) ?? -Infinity);
+        if (top > cy - 0.2) return false;
+        if (at && at(x, Math.max(cy, (cam.ground?.(x, z) ?? cy) + SCENE_KNEE), z)) return false;
+      }
+      return true;
+    };
+    // from in front of the holder, round to one side: the side nearer the view now first (the shorter swing); then the
+    // other side, then further round, if something stands in the way
+    const tries: number[] = [];
+    for (const off of [ITEM_SHOT.off, ITEM_SHOT.off + 15, ITEM_SHOT.off - 15, ITEM_SHOT.off + 30]) {
+      const pair = [face + off, face - off].sort((a, b) => Math.abs(nearestTurn(cam.heading, a) - cam.heading) - Math.abs(nearestTurn(cam.heading, b) - cam.heading));
+      tries.push(...pair);
+    }
+    const yaw = tries.find(clear) ?? tries[0];
+    // and never so low the camera would be in the ground (it would pull its boom right in): a keepsake held low, in
+    // Bloombot's arms, is looked at from a little higher
+    const yr = (yaw * Math.PI) / 180;
+    const lookY = o.y - ITEM_SHOT.view * ITEM_SHOT.above;
+    let deg = pitch;
+    for (; deg < 30; deg++) {
+      const pr = (deg * Math.PI) / 180;
+      const gx = o.x + Math.sin(yr) * Math.cos(pr) * boom;
+      const gz = o.z + Math.cos(yr) * Math.cos(pr) * boom;
+      if (lookY + Math.sin(pr) * boom >= (cam.ground?.(gx, gz) ?? -Infinity) + ITEM_SHOT.clearance) break;
+    }
+    // (frameItem moves the camera's target onto the keepsake, every frame)
+    cam.turnTo(nearestTurn(cam.heading, yaw), rm);
+    cam.pitchGoal = deg;
+    if (rm) cam.jumpZoom(zoom);
+  }
+
   /** The scene's two-shot of its speakers (`lookOverride`: a beat's spot kept behind them instead of the scene's). */
   private frameShot(s: SceneDef, lookOverride?: ShotPoint) {
     const h = this.host;
@@ -651,6 +790,9 @@ export class StoryScenes {
     const h = this.host;
     const rm = !!h.settings().reducedMotion;
     this.beatShot = undefined;
+    // #971: out of any close look at a keepsake (the camera's closest zoom back first: the view put back is in range)
+    this.itemOn = undefined;
+    this.zoomCap(undefined);
     this.lens(undefined);
     this.box.show(false, rm);
     h.hud.toasts.hold(false);

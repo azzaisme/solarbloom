@@ -14,6 +14,7 @@ import { inBox, type SeatBox } from './SeatBox';
 import { ACT_EASE, ACTS, type ActEffect, type ActId } from '../data/botActs';
 import { actPose, applyActPose, boneOf, emptyPose, turnBone } from './BotActs';
 import { BotProp } from './BotProps';
+import type { Hands } from './HeldItem';
 import { moodColour, moodFor, type BotMood } from '../data/botMood';
 import { GESTURES, type GestureFace, type GestureId } from '../data/storyGestures';
 import type { PropId } from '../data/botProps';
@@ -600,6 +601,16 @@ export class BloombotVisuals {
   /** E19: where bloombot's eyes are (world): the build hologram is projected from here. */
   eyeWorld(out: pc.Vec3): pc.Vec3 {
     return this.root.getWorldTransform().transformPoint(EYE, out);
+  }
+
+  /** #971: where its hands are (world) and the way it faces, for what it holds in a scene (undefined: no model yet). */
+  handsWorld(): Hands | undefined {
+    const l = this.model && boneOf(this.model, 'LeftHand');
+    const r = this.model && boneOf(this.model, 'RightHand');
+    if (!l || !r) return undefined;
+    // its front is the root's local +z (the root's forward is -z)
+    const f = this.root.forward;
+    return { l: l.getPosition().clone(), r: r.getPosition().clone(), front: new pc.Vec3(-f.x, 0, -f.z) };
   }
 
   /** Where bloombot's palms are mid-pulse (world): the pulse rings leave from here. */

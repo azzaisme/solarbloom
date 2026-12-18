@@ -7888,6 +7888,7 @@ export class Game {
         ended: () => this.save(),
         cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),
         settle: (s) => this.storyWorld?.settle(s),
+        heldItem: () => this.actors?.heldItem,
       },
       this.sim.storyLog, // #977: the memory kept in the save
       performer,

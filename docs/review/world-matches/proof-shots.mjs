@@ -3,7 +3,8 @@
 //
 // Build the game (dist/), then run it through the heavy lock from the worktree root:
 //   bash ~/.solarbloom/heavy.sh "world-matches: proof shots" node docs/review/world-matches/proof-shots.mjs [parts]
-// parts (default all): saltwind,clock,grove,mast,park. Env: DIST (dist), PORT (4263).
+// parts (default all): saltwind,clock,grove,mast,park; or sign (only Pylon's friends scene, shots named -fixed).
+// Env: DIST (dist), PORT (4263).
 import { mkdirSync, renameSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
@@ -191,12 +192,15 @@ try {
   }
 
   // ── (d) the tram sign keepsake; (f) the build-view tip over the restored tram stop ──
-  if (parts.includes('mast')) {
+  // 'sign': only the friends scene, its shots named -fixed (the sign drawn in Pylon's hands, then Bloombot's)
+  const signOnly = parts.includes('sign');
+  if (parts.includes('mast') || signOnly) {
     const topic = keeperRegion(PYLON);
     const { t, page, close } = await open(topic);
     try {
       await check(t, topic, 'turns green');
-      rename('wm-mast-patch.png', 'f0-tram-stop-patch-scene.png');
+      if (!signOnly) rename('wm-mast-patch.png', 'f0-tram-stop-patch-scene.png');
+      if (!signOnly) {
       // (f) paving in hand over the green tram stop, then grass in hand over a road square in it
       const sq = await page.evaluate(() => {
         const g = window.solarbloom;
@@ -244,6 +248,7 @@ try {
         await shot(page, 'f2-build-tip-grass-over-green-road', false);
         await stopBuilding(t, { home: false });
       }
+      }
       // (d) friends with Pylon: the sign held out, then hugged
       await page.evaluate(() => {
         const g = window.solarbloom;
@@ -266,6 +271,18 @@ try {
       console.log('gift', r);
       await page.waitForFunction(() => window.solarbloom.story.runner.scene?.id === 'friends-pylon', null, { timeout: 60_000 }).catch(() => {});
       const stepId = () => page.evaluate(() => { const r = window.solarbloom.story.runner; return { id: r.now?.beat?.step?.id ?? null, v: r.view }; });
+      // who holds the sign, where, and the scene camera's lens and distance from it
+      const held = () =>
+        page.evaluate(() => {
+          const g = window.solarbloom;
+          const h = g.actors?.heldItem;
+          const c = g.camera.entity.getPosition();
+          const r = (n) => Math.round(n * 100) / 100;
+          const f = g.camera.entity.forward;
+          const cam = { pos: [r(c.x), r(c.y), r(c.z)], fwd: [r(f.x), r(f.y), r(f.z)], target: [r(g.camera.target.x), r(g.camera.target.y), r(g.camera.target.z)], yaw: r(g.camera.heading), pitch: r(g.camera.explorePitchNow), zoom: r(g.camera.zoomTarget), max: r(g.camera.maxZoom) };
+          return h ? { holder: h.holder, model: h.model, at: [r(h.at.x), r(h.at.y), r(h.at.z)], front: [r(h.front.x), r(h.front.z)], dist: r(Math.hypot(c.x - h.at.x, c.y - h.at.y, c.z - h.at.z)), fov: r(g.camera.fovOverride ?? -1), bot: g.bot.visuals.gesturing ?? null, cam, botAt: g.bot.world().map(r) } : null;
+        });
+      const fixed = signOnly ? '-fixed' : '';
       for (let i = 0; i < 40; i++) {
         const s = await stepId();
         if (!s.id && !(await page.evaluate(() => window.solarbloom.story.playing))) break;
@@ -274,13 +291,20 @@ try {
             await page.keyboard.press('KeyE');
             await page.waitForTimeout(200);
           }
-          await page.waitForTimeout(1800); // the hold-out gesture plays
-          await shot(page, 'd1-friends-pylon-sign-held-out', false);
+          await page.waitForTimeout(2400); // the hold-out gesture plays, the camera comes in on the sign
+          console.log('held out', JSON.stringify(await held()));
+          await shot(page, `d1-friends-pylon-sign-held-out${fixed}`, false);
           await page.keyboard.press('KeyE');
-          await page.waitForTimeout(1600);
-          await shot(page, 'd2-friends-pylon-sign-hugged', false);
+          // Bloombot reaches out (1.85 s), then takes the sign and hugs it
           await page.waitForTimeout(1200);
-          await shot(page, 'd3-friends-pylon-sign-hugged-later', false);
+          console.log('reaching', JSON.stringify(await held()));
+          if (signOnly) await shot(page, 'd1b-friends-pylon-sign-reaching-fixed', false);
+          await page.waitForTimeout(1900);
+          console.log('hugged', JSON.stringify(await held()));
+          await shot(page, `d2-friends-pylon-sign-hugged${fixed}`, false);
+          await page.waitForTimeout(1500);
+          console.log('after', JSON.stringify(await held()), 'playing', await page.evaluate(() => window.solarbloom.story.playing));
+          await shot(page, `d3-friends-pylon-sign-hugged-later${fixed}`, false);
           continue;
         }
         if (s.v.kind === 'reply') await page.keyboard.press('Enter');
@@ -292,8 +316,12 @@ try {
         await page.waitForTimeout(400);
       }
       console.log('has keepsake', await page.evaluate(() => window.solarbloom.sim.state.salvage.items?.includes('ks-mast')));
-      // the Collection page
       await page.waitForTimeout(800);
+      // after the scene: nothing left floating
+      console.log('held after the scene', JSON.stringify(await held()), 'held entities', await page.evaluate(() => window.solarbloom.app.root.find((e) => e.name?.startsWith?.('held-')).length));
+      if (signOnly) await shot(page, 'd3b-friends-pylon-after-scene-fixed', false);
+      // the Collection page
+      else {
       await page.keyboard.press('Tab');
       if (await page.waitForSelector('#bpScreen.open', { timeout: 5000 }).then(() => true, () => false)) {
         for (let i = 0; i < 7; i++) {
@@ -312,6 +340,7 @@ try {
           await shot(page, 'd5-collection-tram-sign', false);
         }
       } else console.log('backpack did not open');
+      }
     } finally {
       await close();
     }
