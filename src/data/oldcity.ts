@@ -1118,7 +1118,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { clay: 15 }, landmark: { sunstone: 30, gears: 15 }, reward: 'energyCap', rewardText: 'Batteries hold twice as much',
     say: {
       asleep: ['Asleep against a chimney. Stand close and press {pulse} to stir them.'],
-      stirred: ["Up here? Someone climbed all the way up here?", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      // #981: the script's stirred line (scene 33); the how-to sentence after it stays
+      stirred: ["…someone up here?… hand us five of the same thing from your backpack… five Scrap, five Seeds, any one kind… and I'll get up… mind the edge…","Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
       woke: ['Gable, keeper of The Terraces! Mind the edge.'],
       request1: ['The roof beds need clay. 15 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the roof garden green again.'],

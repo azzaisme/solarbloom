@@ -777,5 +777,129 @@ export const FRIENDS_TOCK: SceneDef = {
   ],
 };
 
+/** Script scene 33, "Meeting Gable". */
+export const MEET_GABLE: SceneDef = {
+  id: 'meet-gable',
+  num: '33',
+  title: 'Meeting Gable',
+  trigger: { on: 'keeper.woke', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], note: 'Gable against a chimney, a planter trough beside them. Rooftops. The long drop to the street.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'hello',
+      speaker: 'gable',
+      text: "Mind the edge! And thanks for the five {gift}, they'll come in handy. I'm Gable, and I look after The Terraces, all these rooftops. Hello, hello!",
+      act: { gestures: [{ name: 'wave' }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'gable', text: "So you're the robot the maker built! He always reckoned you'd make it up here one day, and I said, on those little legs? Shows what I know." },
+    {
+      kind: 'say',
+      id: 'tired',
+      speaker: 'gable',
+      text: 'We built on every roof in the city and ran heaters under the garden beds all year so we\'d have beans in January, and the roofs got so tired the tiles went soft. Soft! Tiles!',
+    },
+    {
+      kind: 'reply',
+      id: 'edge',
+      choices: [
+        {
+          id: 'peek',
+          label: 'Peek over the edge',
+          act: { chirp: 'gasp', gestures: [{ name: 'peek' }], note: 'Leans over and looks down. A tiny gasp of a beep.' },
+          answer: [{ kind: 'say', id: 'edge-peek', speaker: 'gable', text: 'Ha! See that? Best view in the city.' }],
+          later: { scene: 'friends-gable', speaker: 'gable', text: 'You looked straight over the edge the first day. I nearly dropped my hammer.' },
+        },
+        {
+          id: 'back',
+          label: 'Step back from the edge',
+          act: { gestures: [{ name: 'stepBack' }, { name: 'nod' }], note: 'Steps back. Nod.' },
+          answer: [{ kind: 'say', id: 'edge-back', speaker: 'gable', text: "Good. Careful. Careful's good, I like careful." }],
+          later: { scene: 'landmark-gable', speaker: 'gable', text: "You stepped back from the edge when we met. The birds have the edges now. They don't mind a drop at all." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'clay',
+      speaker: 'gable',
+      text: "So! The garden beds on these roofs are down to bare boards, and they need 15 Clay, good wet clay. Cistern Basin's your spot, the big round bowl past the canal, south-east of the park! Its floor is covered in glinting Clay piles you can dig, then just bring it up here!",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'gable',
+      text: "Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its dead ground till it's green, and mind the edge while you do!",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+  ],
+};
+
+/** Script scene 34, "The roof garden comes back". */
+export const PATCH_GABLE: SceneDef = {
+  id: 'patch-gable',
+  num: '34',
+  title: 'The roof garden comes back',
+  trigger: { on: 'keeper.patch', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], look: { spot: 'patch' }, note: 'swallows darting in under the eaves.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'swallows',
+      speaker: 'gable',
+      text: "Swallows! Under the eaves! I didn't build them anything, they just... moved in.",
+      act: { gestures: [{ name: 'point', at: { spot: 'patch' } }] },
+    },
+    { kind: 'act', id: 'nest', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], note: 'Bloombot: points at a nest. Happy trill.' } },
+    {
+      kind: 'say',
+      id: 'core',
+      speaker: 'gable',
+      text: "Now, the Rooftop Core, the big round machine on the highest roof, has been cold since its power feed broke. Put a Solar Panel right next to it, or run power poles up to it from one, and then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 35, "The Rooftop Core wakes". */
+export const LANDMARK_GABLE: SceneDef = {
+  id: 'landmark-gable',
+  num: '35',
+  title: 'The Rooftop Core wakes',
+  trigger: { on: 'landmark.woke', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], look: { spot: 'landmark' }, note: 'the core glowing. Fog sliding off the roofs. Half the roofs in rows of beans, half left wild.' },
+  steps: [
+    { kind: 'say', id: 'beans', speaker: 'gable', text: "Beans on this side, and that side's for whoever turns up. Mostly pigeons so far.", act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] } },
+    { kind: 'callback', id: 'back', from: { scene: 'meet-gable', reply: 'edge' } },
+    { kind: 'act', id: 'pigeon', actor: 'bloombot', act: { gestures: [{ name: 'wave' }], note: 'Bloombot: waves at a pigeon. The pigeon ignores it.' } },
+  ],
+};
+
+/** Script scene 36, "Friends with Gable". */
+export const FRIENDS_GABLE: SceneDef = {
+  id: 'friends-gable',
+  num: '36',
+  title: 'Friends with Gable',
+  trigger: { on: 'keeper.friend', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], note: 'the highest roof, the sea beyond.' },
+  steps: [
+    { kind: 'say', id: 'look', speaker: 'gable', text: "Oh, you didn't have to! Come and look off this side. Not there, there's a nail." },
+    { kind: 'callback', id: 'peek', from: { scene: 'meet-gable', reply: 'edge' } },
+    {
+      kind: 'say',
+      id: 'weathercock',
+      speaker: 'gable',
+      text: 'This is for you: the weathercock off the tallest chimney. I took it down this morning and nearly went with it.',
+      act: { gestures: [{ name: 'holdOut', item: 'ks-roofs' }], note: 'Gable holds out the weathercock.' },
+    },
+    {
+      kind: 'act',
+      id: 'spin',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'holdUp', item: 'ks-roofs' }, { name: 'look', at: 'sea' }], note: 'Bloombot: holds the weathercock up. It spins and points out to sea. Bloombot looks the same way.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, ...MAIN_SCENES];

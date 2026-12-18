@@ -144,7 +144,8 @@ export function clearSpotNear(
       const fromKeeper = Math.hypot(x - keeper.x, z - keeper.z);
       if (fromKeeper < 1 || fromKeeper > 2.6) continue;
       const t = sim.grid.peek(GROUND, cx, cz);
-      if (!t || t.occupantId || (t.level ?? 0) !== level || !walkable(cx, cz) || inside(cx, cz)) continue;
+      // (#981: on its level, half a level either way: a Keeper on a ramp, Gable on the Terraces, has the levels round it)
+      if (!t || t.occupantId || Math.abs((t.level ?? 0) - level) > 0.5 || !walkable(cx, cz) || inside(cx, cz)) continue;
       const d = Math.hypot(x - at.x, z - at.z);
       if (d < bestD) {
         bestD = d;

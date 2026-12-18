@@ -551,7 +551,8 @@ describe('#981 Bloombot never stands in a prop for a scene', () => {
       expect(fromKeeper, keeper).toBeLessThanOrEqual(2.6);
       const t = sim.grid.peek(GROUND, Math.floor(spot.x), Math.floor(spot.z))!;
       expect(walk(t.x, t.z) && !t.occupantId, keeper).toBe(true);
-      expect(t.level ?? 0, keeper).toBe(sim.grid.peek(GROUND, d.x, d.z)?.level ?? 0);
+      // its level, half a level either way (a Keeper on a ramp)
+      expect(Math.abs((t.level ?? 0) - (sim.grid.peek(GROUND, d.x, d.z)?.level ?? 0)), keeper).toBeLessThanOrEqual(0.5);
       // something drawn there (a planter) rules that square out: the next nearest instead
       const taken = (cx: number, cz: number) => cx === Math.floor(spot.x) && cz === Math.floor(spot.z);
       const next = clearSpotNear(sim, walk, from, kp, taken)!;
@@ -559,6 +560,22 @@ describe('#981 Bloombot never stands in a prop for a scene', () => {
       expect(taken(Math.floor(next.x), Math.floor(next.z)), keeper).toBe(false);
       expect(Math.hypot(next.x - from.x, next.z - from.z), keeper).toBeGreaterThanOrEqual(Math.hypot(spot.x - from.x, spot.z - from.z));
     }
+  });
+  it('a Keeper on a ramp (Gable on the Terraces) still has a square beside it: the levels either side of the ramp', () => {
+    const { sim } = regionOf('gable');
+    sim.areas.clear('terraces', true);
+    const walk = (cx: number, cz: number) => {
+      const t = sim.grid.peek(GROUND, cx, cz);
+      return !!t && !t.blocked;
+    };
+    // a Keeper on a ramp: its square half a level up from the roof round it
+    const d = sim.keepers.def('gable');
+    const ramp = { x: d.x, z: d.z };
+    const t = sim.grid.peek(GROUND, ramp.x, ramp.z)!;
+    t.level = (t.level ?? 0) + 0.5;
+    const kp = { x: ramp!.x + 0.5, z: ramp!.z + 0.5 };
+    const spot = clearSpotNear(sim, walk, { x: kp.x + 2, z: kp.z }, kp);
+    expect(spot).toBeTruthy();
   });
 });
 
