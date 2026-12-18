@@ -111,21 +111,12 @@ export class PowerLines {
   private cable(a: PowerNode, b: PowerNode, m: pc.Material, r: number, sagPerTile: number) {
     const pa = this.worldOf(a);
     const pb = this.worldOf(b);
-    const A = anchorOf(a, pa, pb);
-    const B = anchorOf(b, pb, pa);
-    const len = Math.hypot(B[0] - A[0], B[2] - A[2]);
-    const sag = Math.min(1.2, len * sagPerTile);
-    const mid: [number, number, number] = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - sag * 2, (A[2] + B[2]) / 2];
-    const key = `power|${A.map((v) => v.toFixed(2)).join(',')}|${B.map((v) => v.toFixed(2)).join(',')}|${r}`;
-    const island = this.sim.areas.map.gen === ISLAND_GEN && a.roofId === GROUND && b.roofId === GROUND;
-    const points = bezier(A, mid, B, Math.max(6, Math.ceil(len * (island ? 5 : 1))));
-    if (!island) {
-      part(this.root, tube(key, points, r, { sides: 5 }), m, {});
+    const { path, points, surface } = cablePath(this.sim, a, b, pa, pb, sagPerTile);
+    const key = `power|${path[0].map(v => v.toFixed(2)).join(',')}|${path[path.length - 1].map(v => v.toFixed(2)).join(',')}|${r}`;
+    if (!surface) {
+      part(this.root, tube(key, path, r, { sides: 5 }), m, {});
       return;
     }
-    const grid = this.sim.grid, origin = grid.layer(GROUND)!.origin;
-    const surface = (x: number, z: number) => grid.surfaceY(GROUND, x - origin[0], z - origin[2]);
-    const path = clearCable(points, surface);
     part(this.root, tube(key + '|island', path, r, { sides: 5 }), m, {});
     // Support the raised section at the lip, on the upper bench.
     let last = -8;
@@ -137,4 +128,26 @@ export class PowerLines {
       last = i;
     }
   }
+}
+
+/** One polyline for the wire and the bulbs, including any lift over a terrace. */
+export function cablePath(sim: Sim, a: PowerNode, b: PowerNode, pa: V3, pb: V3, sagPerTile = .08) {
+  const A = anchorOf(a, pa, pb), B = anchorOf(b, pb, pa);
+  const len = Math.hypot(B[0] - A[0], B[2] - A[2]);
+  const sag = Math.min(1.2, len * sagPerTile);
+  const mid: V3 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - sag * 2, (A[2] + B[2]) / 2];
+  const island = sim.areas.map.gen === ISLAND_GEN && a.roofId === GROUND && b.roofId === GROUND;
+  const points = bezier(A, mid, B, Math.max(6, Math.ceil(len * (island ? 5 : 1))));
+  if (!island) return { points, path: points };
+  const grid = sim.grid, origin = grid.layer(GROUND)!.origin;
+  const surface = (x: number, z: number) => grid.surfaceY(GROUND, x - origin[0], z - origin[2]);
+  return { points, path: clearCable(points, surface), surface };
+}
+
+/** Centre each bulb in its interval so the two poles never double up at midspan. */
+export function bulbPosition(path: V3[], index: number, count: number, size: number): V3 {
+  const t = (index + .5) * (path.length - 1) / (2 * count);
+  const i = Math.floor(t);
+  const coord = (axis: number) => path[i][axis] + (path[i + 1][axis] - path[i][axis]) * (t - i);
+  return [coord(0), coord(1) - size / 2, coord(2)];
 }

@@ -177,3 +177,14 @@ export class SolidIndex {
     return n;
   }
 }
+
+export function pointsBox(...pts: readonly (readonly number[])[]) {
+  return {
+    x0: Math.min(...pts.map((q) => q[0])),
+    y0: Math.min(...pts.map((q) => q[1])),
+    z0: Math.min(...pts.map((q) => q[2])),
+    x1: Math.max(...pts.map((q) => q[0])),
+    y1: Math.max(...pts.map((q) => q[1])),
+    z1: Math.max(...pts.map((q) => q[2])),
+  };
+}

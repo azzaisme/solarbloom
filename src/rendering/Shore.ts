@@ -408,13 +408,13 @@ export function bankStrip(
     tz /= tl;
     const cb = out.pos.length / 3;
     const col = bankColour(c, 0.5, wetU);
-    for (const r of sections[end]) {
+    for (const [j, r] of sections[end].entries()) {
       out.pos.push(p.x + p.nx * r.d, r.y, p.z + p.nz * r.d);
       out.pos.push(p.x + p.nx * r.d, toe, p.z + p.nz * r.d);
-      for (let k = 0; k < 2; k++) {
-        out.nrm.push(tx, 0, tz);
-        out.col.push(col[0] * 0.8, col[1] * 0.8, col[2] * 0.8);
-      }
+      // Match the shelf at the rim, then darken down the exposed end.
+      const v = (base + end * W + j) * 3;
+      out.nrm.push(out.nrm[v], out.nrm[v + 1], out.nrm[v + 2], tx, 0, tz);
+      out.col.push(out.col[v], out.col[v + 1], out.col[v + 2], col[0] * 0.8, col[1] * 0.8, col[2] * 0.8);
     }
     for (let j = 0; j + 1 < W; j++) {
       const a = cb + j * 2;

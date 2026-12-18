@@ -146,6 +146,11 @@ try {
     }, pile);
     await stand(pile.x + side.dx * 2.2, pile.z + side.dz * 2.2, side.facing, 3000);
     await shot('day-pile-arrived', { pin: false });
+    const cues = await page.evaluate(() => {
+      const w = window.solarbloom.waymark;
+      return w.lights.root.enabled && !w.root.findByName('emblem') && !w.root.findByName('ring');
+    });
+    if (!cues) fail('the nearby pile should have fireflies without a lotus or ground ring');
     console.log(`  at the pile: ${JSON.stringify(await wm())}`);
     // dig it out (the last dig is the goal done)
     await page.evaluate(({ cx, cz }) => {
@@ -156,6 +161,8 @@ try {
         s.salvage.salvage(p.id);
       }
     }, pile);
+    if (await page.evaluate(() => window.solarbloom.waymark.glows.some(g => g.kind === 'pile' && g.root.findByName('emblem'))))
+      fail('the lotus reappeared on the collected pile');
     await frames('day-pile-pulse');
   }
   // dusk, then night, from across the park towards the next goal

@@ -495,6 +495,7 @@ export class HouseInterior {
     const fb = new FoliageBuilder();
     const batch = MODELS ? new ModelBatch(MODELS, false) : undefined;
     const host = {
+      addGeo: b.addGeo.bind(b),
       add: (type: VPrim, hex: string, p: [number, number, number], sc: [number, number, number] | number, glow?: number) => b.add(type, hex, p, sc, glow),
       foliage: (g: TreeGeo, x: number, yy: number, z: number, rot: number, scale: number) => fb.add(g, x, yy, z, rot, scale),
       model: (name: string, x: number, yy: number, z: number, rot: number, sc: number) => !!batch?.add(name, x, yy, z, rot, sc),

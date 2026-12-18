@@ -55,7 +55,7 @@ describe('#605: the goal card says why and where', () => {
     expect(o.why).toBe('The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.');
     expect(o.parts?.map((p) => p.label)).toEqual(['Copper', 'Timber', 'Glass', 'Landmarks awake']);
     sim.state.salvage!.tier = 4;
-    expect(objectiveSentence(sim).why).toBe('The maker planned this before he left: the whole city comes back into flower at once.');
+    expect(objectiveSentence(sim).why).toBe('The maker planned this before he left: the whole island comes back into flower at once.');
     // the Great Bloom's finds are named on the card
     expect(objectiveSentence(sim).parts?.map((p) => p.label)).toEqual(expect.arrayContaining(['Heart Seed', 'Star Lens']));
   });
