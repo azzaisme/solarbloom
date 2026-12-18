@@ -112,7 +112,7 @@ async function worldAfter(t, what) {
   t.expect(w.panels && w.world, `${what}: both intro scenes should count as played (${JSON.stringify(w)})`);
   t.expect(w.boat.u === 1 && !w.boat.lit && w.boat.drawn, `${what}: the boat should lie moored at the jetty, its lantern out (${JSON.stringify(w.boat)})`);
   t.expect(w.shot === 'none' && !w.rail && !w.seat, `${what}: the intro should have let go of the camera and of Bloombot (${JSON.stringify(w)})`);
-  t.expect(w.roof === 'g' && Math.abs(w.x - 7.5) < 0.6 && Math.abs(w.z - 46.5) < 0.6, `${what}: Bloombot should stand on the jetty beside the boat (${w.x.toFixed(1)}, ${w.z.toFixed(1)})`);
+  t.expect(w.roof === 'g' && Math.abs(w.x - 8.5) < 0.6 && Math.abs(w.z - 46.5) < 0.6, `${what}: Bloombot should stand in the middle of the jetty, by the boat (${w.x.toFixed(1)}, ${w.z.toFixed(1)})`);
   t.expect(!w.intro, `${what}: no panel should still cover the world`);
   t.expect(w.voice === null || w.voice === 'V07', `${what}: the intro's narration should have stopped (${w.voice})`);
   t.expect(w.seen === '1', `${what}: this device should remember the intro was seen`);
@@ -135,6 +135,8 @@ async function throughThePage(t, what) {
 /** Control is the player's: the HUD is back, nothing holds the game, and Bloombot walks when asked. */
 async function control(t, what) {
   await waitFor(t, () => !window.solarbloom.story.playing && !document.querySelector('#hud').classList.contains('intro-on'), null, 15_000);
+  // (the HUD fades back in)
+  await waitFor(t, () => Number(getComputedStyle(document.querySelector('#res')).opacity) > 0.5, null, 5_000);
   const before = await t.run(() => {
     const g = window.solarbloom;
     return { z: g.bot.pose.z, playing: g.story.playing, hud: document.querySelector('#hud').className, follow: g.bot.following, rail: g.camera.onRail, page: g.sim.journal.found('p-park-1'), res: getComputedStyle(document.querySelector('#res')).opacity };
@@ -143,7 +145,7 @@ async function control(t, what) {
   t.expect(before.follow && !before.rail, `${what}: the camera should follow Bloombot again (${JSON.stringify(before)})`);
   t.expect(before.page, `${what}: his first page should be read`);
   await t.page.keyboard.down('KeyW');
-  const moved = await waitFor(t, (z) => Math.abs(window.solarbloom.bot.pose.z - z) > 0.4 || Math.abs(window.solarbloom.bot.pose.x - 7.5) > 0.4, before.z, 10_000);
+  const moved = await waitFor(t, (z) => Math.abs(window.solarbloom.bot.pose.z - z) > 0.4 || Math.abs(window.solarbloom.bot.pose.x - 8.5) > 0.4, before.z, 10_000);
   await t.page.keyboard.up('KeyW');
   t.expect(moved, `${what}: Bloombot should walk when the player pushes forward`);
 }
@@ -211,6 +213,8 @@ export default {
         t.expect(last?.scene === 'first-page', `the intro should play through to his first page by itself (ended at ${JSON.stringify(last).slice(0, 220)})`);
 
         // each recorded line: said once, in order, its subtitles the line's own words, on screen for the recording's length
+        // (his page's recording, V07, starts once the page is up: give it a moment)
+        await waitFor(t, () => window.solarbloom.narration.log.some((l) => l.id === 'V07'), null, 15_000);
         const said = await t.run(() => window.solarbloom.narration.log);
         t.expect(said.map((l) => l.id).join(' ') === 'V01 V02 V03 V04 V05 V06 V07', `the seven recordings should play once each, in order (${said.map((l) => l.id).join(' ')})`);
         for (const l of said) t.expect(l.length !== undefined && Math.abs(l.length - SECONDS[l.id]) < 0.15, `${l.id}: the game should read the recording's real length (${l.length} against ${SECONDS[l.id]} s baked)`);
@@ -251,7 +255,8 @@ export default {
         t.expect(sea.length > 3 && sea.every((s) => s.boat.lit) && sea[sea.length - 1].boat.u > sea[0].boat.u, 'in shot A the boat should be sailing in with its lantern lit');
         const afterBump = world.filter((s) => ['close', 'rise', 'climb', 'page'].includes(s.shot));
         t.expect(afterBump.length > 3 && afterBump.every((s) => s.boat.u === 1 && !s.boat.lit), 'from shot D on the boat should be at the jetty with its lantern out');
-        t.expect(seen.filter((s) => s.scene).every((s) => /intro-on/.test(s.hud)), 'the HUD should stay away for the whole intro');
+        const during = seen.filter((s) => s.scene === 'intro-panels' || s.scene === 'intro-world');
+        t.expect(during.length > 20 && during.every((s) => /intro-on/.test(s.hud)), `the HUD should stay away for the whole intro (${during.filter((s) => !/intro-on/.test(s.hud)).length} of ${during.length} samples showed it)`);
 
         // his first page: on screen as he reads it, its words coming as his voice reaches them
         await waitFor(t, () => window.solarbloom.narration.state()?.id === 'V07' && document.querySelector('#scene .sc-box.page'), null, 15_000);
@@ -365,6 +370,8 @@ export default {
           // through the page with the pad: A shows it whole, A again moves on
           const page = await waitFor(t, () => window.solarbloom.story.runner.scene?.id === 'first-page', null, 20_000);
           t.expect(page, 'his first page should open next');
+          // (Bloombot takes the page out first; A counts once the page is up and he is reading it)
+          await waitFor(t, () => window.solarbloom.story.runner.view.kind === 'line' && window.solarbloom.narration.state()?.id === 'V07', null, 15_000);
           await settled(t);
           // (the game reads the pad once a frame: each press is held a moment, with a moment between)
           await tap(t, PAD.A);

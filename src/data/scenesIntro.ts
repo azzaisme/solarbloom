@@ -27,8 +27,11 @@ export const INTRO_SPOTS = {
   fountain: { x: 7, z: 7 },
   /** the beach just east of the jetty */
   beach: { x: 12, z: 44 },
-  /** where Bloombot stands once it has climbed out: on the jetty's planks, beside the boat */
-  ashore: { x: LANDING.jetty.x, z: LANDING.jetty.z + 1 },
+  /**
+   * where Bloombot stands once it has climbed out: on the jetty's planks, one tile in from the boat's side (the west
+   * edge's tile is under the rope rail, whose posts stand at x ≈ 7.5: src/rendering/Bridges.ts JETTY_MODEL_POSTS)
+   */
+  ashore: { x: LANDING.jetty.x + 1, z: LANDING.jetty.z + 1 },
 };
 
 /** The world cues, in the order they play (app/IntroWorld). */

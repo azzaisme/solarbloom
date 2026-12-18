@@ -78,7 +78,7 @@ export const INTRO_PARK_SECONDS = 7.2;
 /** Shot D: how long after the cut Bloombot's eyes start to flicker, and the flicker (seconds shut, open, shut, open). */
 export const INTRO_FLICKER = { after: 0.5, steps: [0.09, 0.12, 0.08, 0.2] };
 /** Bloombot's step from the boat to the jetty: seconds, and how high the hop goes (metres). */
-export const INTRO_HOP = { seconds: 0.85, up: 0.42, after: 0.5 };
+export const INTRO_HOP = { seconds: 1, up: 0.62, after: 0.5 };
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const easeOut = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) * (1 - t));
@@ -468,12 +468,13 @@ export class IntroWorld {
       return { eye, look: { x: lx, y: sea + INTRO_BOAT.deck + 0.5 + follow * 0.25, z: mix(s.z, moor.z - 0.3, follow) }, fov: shot === 'close' ? 30 : 34 };
     }
     if (shot === 'page') {
-      // over Bloombot's right shoulder, the beach and the steps beyond it
+      // over Bloombot's right shoulder, the beach and the steps beyond it (it stands in the jetty's middle, between the
+      // two rope rails, and the camera stays between them too)
       const [bx, by, bz] = this.host.bot.world();
       const e = ease(k);
       return {
-        eye: { x: bx + 0.72 - e * 0.08, y: by + 1.42, z: bz + 1.85 - e * 0.2 },
-        look: { x: bx + 0.18, y: by + 0.7, z: bz - 2.2 },
+        eye: { x: bx + 0.5 - e * 0.06, y: by + 1.5, z: bz + 1.8 - e * 0.2 },
+        look: { x: bx + 0.12, y: by + 0.65, z: bz - 2.2 },
         fov: 40,
       };
     }
