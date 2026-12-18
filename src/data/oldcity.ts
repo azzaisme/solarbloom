@@ -1078,7 +1078,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { gears: 12 }, landmark: { clay: 30, copper: 15 }, reward: 'waterCap', rewardText: 'Water Condensers fill twice as fast',
     say: {
       asleep: ['Asleep on the rim of a dry basin. Stand close and press {pulse} to stir them.'],
-      stirred: ['Water? No… just you.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 25); the how-to sentence after it stays
+      stirred: ['…dry… it\'s all dry… could you bring me five of the same thing from your backpack? Five Scrap, or five Seeds? Any one kind… sorry…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Sluice, keeper of Cistern Basin. Is that rain? There’s never any rain.'],
       request1: ['The valves are seized. 12 Gears, please, from the square with the big clock. Sorry. Please.'],
       request2: ['Pulse the spillway green again, so the water has somewhere to go.'],
