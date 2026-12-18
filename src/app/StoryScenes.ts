@@ -635,8 +635,11 @@ export class StoryScenes {
       : undefined;
     // the room above the box at its tallest: a full page (#981: longer lines are read in pages), or its replies
     const band = this.box.band(s.steps.flatMap((st) => (st.kind === 'reply' ? [st.choices.map((c) => c.label)] : [])));
+    // each speaker's feet over Bloombot's (#981: a Keeper beside it but up a ramp or a step, its head higher in the frame)
+    const feet = (q: { a: (typeof s.frame.actors)[number]; p: ShotPoint }): ShotPoint =>
+      q.a === 'bloombot' ? q.p : { ...q.p, y: (cam.ground?.(q.p.x + ox, q.p.z + oz) ?? by) - by };
     const shot = sceneShot(
-      framed.map((q) => q.p),
+      framed.map(feet),
       {
         look,
         heading: cam.heading,

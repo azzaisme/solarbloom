@@ -1092,7 +1092,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 12 }, landmark: { gears: 30, glass: 15 }, reward: 'helpersFast', rewardText: 'Helpers work 25% faster',
     say: {
       asleep: ['Frozen mid-step at the foot of the stair. Stand close and press {pulse} to stir them.'],
-      stirred: ['Tick… tick… Who\'s there? Promptly, please.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 29); the how-to sentence after it stays
+      stirred: ['…tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ["Tock, keeper of Clock Plaza. You're late. The clock stopped at twenty past four."],
       request1: ['The clock face is shattered. 12 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the plaza round the tower green again.'],

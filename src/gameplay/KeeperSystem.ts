@@ -282,7 +282,11 @@ export class KeeperSystem {
 
   /** close enough to talk: beside Bloombot, inside the scene's reach */
   private near(p: KeeperPose, to: { x: number; z: number }): boolean {
-    return Math.hypot(p.x - to.x, p.z - to.z) <= KEEPER_HELP.visitStopTiles;
+    if (Math.hypot(p.x - to.x, p.z - to.z) > KEEPER_HELP.visitStopTiles) return false;
+    // #981: and on its ground level (half a level either way: a ramp between): close by on a terrace above, over a wall,
+    // it is not beside Bloombot yet (Tock, coming to the plaza along the Clock Tower's terrace)
+    const level = (x: number, z: number) => this.sim.grid.peek(GROUND, Math.floor(x), Math.floor(z))?.level ?? 0;
+    return Math.abs(level(p.x, p.z) - level(to.x, to.z)) <= 0.5;
   }
 
   private walkPath(p: KeeperPose, cells: { x: number; z: number }[]) {
@@ -676,7 +680,10 @@ export class KeeperSystem {
     if (!keeperById(id)) return undefined;
     const tx = Math.floor(to.x);
     const tz = Math.floor(to.z);
-    return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz), { x: tx, z: tz });
+    // (#981: a square beside it on its own level, not one on a terrace above it, over a wall)
+    const level = (x: number, z: number) => this.sim.grid.peek(GROUND, x, z)?.level ?? 0;
+    const at = level(tx, tz);
+    return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz) && Math.abs(level(x, z) - at) <= 0.5, { x: tx, z: tz });
   }
 
   /** Where a Keeper is off to tend, or tending now (undefined: nowhere). */

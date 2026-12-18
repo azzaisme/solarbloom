@@ -15,6 +15,8 @@
 export interface ShotPoint {
   x: number;
   z: number;
+  /** #981: where its feet are, over the speakers' feet (Bloombot's): a Keeper up a ramp or a step; 0 when left out */
+  y?: number;
 }
 
 export interface SceneShot {
@@ -187,6 +189,8 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       /** how far right of the middle */
       side: (q.x - mx) * rx + (q.z - mz) * rz,
       h: o.heights?.[i] ?? SHOT.height,
+      /** its feet over Bloombot's (#981: up a ramp, a step) */
+      y: q.y ?? 0,
     }));
     // the nearest camera distance D at which a height fits every speaker between the band's edges, and every speaker
     // fits across the screen: every head under the top (H ≥ h − d·up), every foot over the bottom (H ≤ d·down)
@@ -197,8 +201,8 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
         const d = D - s.near;
         if (d < 0.6) return undefined;
         if (Math.abs(s.side) + SHOT.margin > d * TH) return undefined;
-        lo = Math.max(lo, s.h - d * up);
-        hi = Math.min(hi, d * down);
+        lo = Math.max(lo, s.y + s.h - d * up);
+        hi = Math.min(hi, s.y + d * down);
       }
       return lo <= hi ? { lo, hi } : undefined;
     };
@@ -219,7 +223,7 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       H = (f.lo + f.hi) / 2;
     } else {
       // even the furthest shot doesn't fit them (a far-off Keeper): stand back as far as it goes, feet on the band's bottom
-      H = Math.max(SHOT.minHeight, Math.min(...sp.map((s) => (D - s.near) * down)));
+      H = Math.max(SHOT.minHeight, Math.min(...sp.map((s) => s.y + (D - s.near) * down)));
     }
     // the chase camera: a boom it can reach, looking down at the pitch; its target is back along the look from the camera
     let zoom = ((3.2 * 3.2) / Math.max(0.5, D / Math.cos(p))) * SHOT.boomUnit;
@@ -257,7 +261,7 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       const h = o.heights?.[i] ?? SHOT.height;
       // to the speaker's middle and to the top of its head: the march stops short of the speaker itself
       return [0.5, 0.95].every((f) => {
-        const to = { x: q.x, y: h * f, z: q.z };
+        const to = { x: q.x, y: (q.y ?? 0) + h * f, z: q.z };
         const n = Math.max(6, Math.ceil(Math.hypot(to.x - cam.x, to.z - cam.z) / 0.1));
         for (let j = 0; j < n - 3; j++) {
           const t = j / n;
