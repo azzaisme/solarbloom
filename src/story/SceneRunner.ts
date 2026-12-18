@@ -453,7 +453,7 @@ export class SceneRunner {
         const choice = this.pickedChoice(step.from.scene, step.from.reply);
         const later = choice?.later;
         if (!later || later.scene !== p.scene.id) return undefined;
-        return { kind: 'say', step: { kind: 'say', id: step.id, speaker: later.speaker, text: later.text } };
+        return { kind: 'say', step: { kind: 'say', id: step.id, speaker: later.speaker, text: later.text, ...(later.act ? { act: later.act } : {}) } };
       }
     }
   }

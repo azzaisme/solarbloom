@@ -68,7 +68,11 @@ describe('#1021 settlement compatibility', () => {
         for (const t of sim.grid.footprint(m.roofId, m.x, m.z, m.size)) expect(t?.occupantId).toBe(m.id);
       }
       expect(s.drones).toEqual(original.drones);
-      expect(s.salvage).toEqual(original.salvage);
+      // #981: the one change a load makes: the street lamps moved to Tally, and these frozen saves keep what they knew
+      const { kept, lampsMoved, ...salvage } = s.salvage!;
+      expect(salvage).toEqual(original.salvage);
+      expect(lampsMoved).toBe(true);
+      expect(kept).toEqual(['festoon', ...(original.salvage!.caches.includes('c-mastRow-1') ? ['lamppost', 'solarlamppost'] : [])]);
       expect(s.cat.claimed).toEqual(original.cat.claimed);
       expect(sim.fountain.check()).toBe(false);
       for (const id of original.salvage.opened) {

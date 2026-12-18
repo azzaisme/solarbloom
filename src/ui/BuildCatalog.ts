@@ -221,6 +221,7 @@ export const DECOR_SET_LABEL: Record<DecorSet, string> = { indoor: 'For the hous
 
 /** "Wake Sluice": who to wake (or what to do) for a locked recipe. Never names a Lucky Cat. */
 export function unlockText(u: Unlock): string {
+  if ('any' in u) return unlockText(u.any[0]); // #981: the way a new game gets it
   if ('keeper' in u) {
     const k = KEEPERS.find((x) => x.region === u.keeper);
     return k ? `Wake ${k.name}` : 'Wake its Keeper';

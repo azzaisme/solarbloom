@@ -21,9 +21,11 @@ export default keeperRegion({
   keepsake: 'ks-market',
   propSquare: true,
   shot: 'landmark',
+  // #981: Tally counts the butterflies that have landed: two, then three
+  animals: { patch: [{ at: /two butterflies/, kind: 'butterfly', n: 2 }, { at: /^Three!/, kind: 'butterfly', n: 3 }] },
   firstLine: {
     meet: 'Five {gift}, handed over just like that?',
-    patch: 'Thirty-one butterflies. Thirty-two.',
+    patch: 'One butterfly. Two.',
     landmark: "Look at my account book. I've started a new column",
     friends: 'A present? What do I owe you for it?',
   },

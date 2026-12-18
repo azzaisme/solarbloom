@@ -1036,7 +1036,7 @@ export const KEEPERS: KeeperDef[] = [
       stirred: ["…bzzt… signal's low… bring me five of the same thing from your backpack… five Scrap, or five Seeds… any one kind will do… and I'm up, I'm up…",'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Pylon, signal keeper of Mast Row! You woke me!'],
       request1: ["Could you bring me 8 Seeds? The broken pots round the fountain have them. I'd like to plant the verges."],
-      request2: ['The old tram stop just here was the busiest spot on the street.', 'Press {pulse} on the ground around it until every bit is green.'],
+      request2: ['The old tram stop up the street was the busiest spot on it.', 'Press {pulse} on the ground around it until every bit is green.'],
       landmark: ['The Signal Mast is ready to sing.', 'Bring 20 Copper and 10 Scrap to the mast to wake it.'],
       settled: ['Every big landmark shows a light on your map now. Go and find them.'],
     },

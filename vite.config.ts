@@ -139,6 +139,8 @@ const QUICK = [
   'keeper-scenes',
   // #983: the goal card says why each task matters
   'goal-reasons',
+  // #981: the animals the Keepers' lines name are staged in their scenes
+  'scene-animals',
   // #981: Sluice's spillway shower and its stream
   'shower',
   // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot

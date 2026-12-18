@@ -36,6 +36,8 @@ import { ITEM_SHOT } from '../data/sceneItems';
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
 export const SCENE_ALONE_PITCH = 14;
+/** #981: how near its landmark a Keeper's pond is to be the one a line means ("the little pond over there"), in tiles */
+export const POND_NEAR = 14;
 import { SceneBox } from '../ui/SceneBox';
 
 /** How tall the speakers stand, feet to the top of the head (world units), for the scene's shot. */
@@ -64,6 +66,11 @@ export interface StoryHost {
   gate(): Omit<SceneGateState, 'far' | 'restoring'>;
   /** the screen's width over its height */
   aspect(): number;
+  /**
+   * #1058 review: a box is drawn round this ground square (a street tree's raised planter, an orchard box on the
+   * market square): walkable, but not a place to stand for a scene
+   */
+  boxedAt?(cx: number, cz: number): boolean;
   /** the soft glows round goal spots clear away (the waymark's Bloom Pulse) */
   quietEffects?(): void;
   /** #981: is a world point inside something drawn solid there (props, decorations, machines, buildings)? */
@@ -447,6 +454,15 @@ export class StoryScenes {
         const p = this.host.sim.keepers.region(keeper).patch;
         return { x: p.x + p.w / 2, z: p.z + p.d / 2 };
       }
+      // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
+      // shears went): its middle; none that near, no spot (the look stays on the speaker)
+      if (a.spot === 'pond' && keeper) {
+        const r = this.host.sim.keepers.region(keeper);
+        const l = r.landmark;
+        const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
+        const near = (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - l.x, p.z - l.z) - Math.hypot(q.x - l.x, q.z - l.z))[0];
+        return near && Math.hypot(near.x - l.x, near.z - l.z) <= POND_NEAR ? near : undefined;
+      }
       return undefined;
     }
     return { x: a.x + 0.5, z: a.z + 0.5 };
@@ -475,7 +491,8 @@ export class StoryScenes {
       return g !== undefined && at(wx, g + SCENE_KNEE, wz);
     };
     const w = h.bot.walker;
-    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz);
+    // (#1058 review: a street tree's or an orchard box's square is walkable, but a box is drawn round it: never a scene spot)
+    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz) && !h.boxedAt?.(cx, cz);
     const cx = Math.floor(b.x);
     const cz = Math.floor(b.z);
     // (a flat decoration, a flower patch, is walked over: only something it stands in or on counts)
