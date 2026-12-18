@@ -7373,6 +7373,9 @@ export class Game {
     });
     // #620: Bloombot grows: a move from the fountain, a level from the workshop
     b.on('fountain.tier', ({ tier }) => {
+      // the fountain flows: the park side of its hedges comes into leaf and flower (clearing the park has usually
+      // rebuilt them already; this covers a park that was clear before)
+      if (tier === 1) this.hedgeLine.syncGrowth();
       const a = TIERS[tier - 1]?.ability;
       if (a) this.grown.push(WORDS.bloombot.learned[a] ?? `Bloombot can ${a} now`);
     });
