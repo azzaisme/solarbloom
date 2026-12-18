@@ -7,7 +7,8 @@ import { hash01, tilesIn, type Rect } from './FaunaPlan';
 import { treeSpot, treeWorldOf, type TreeSpot } from './TreePlacement';
 import { PALETTE } from './Materials';
 import { PLANT_LOAD, PULSE_LOAD } from '../data/pulse';
-import type { Critter, CritterModels } from './CritterModels';
+import { playClip, type Critter, type CritterModels } from './CritterModels';
+import { travel, turnDelta } from './WildlifeMotion';
 
 /**
  * Look 3.16 (#143): small ambient life — bees and hoverflies working the flower drifts on Thriving / Radiant
@@ -41,6 +42,7 @@ interface Mote {
   landed: number;
   /** a bee's model once loaded (the shapes are hidden then) */
   model?: Critter;
+  flight?: { from: pc.Vec3; duration: number; yaw: number; bank: number };
 }
 
 const CAPS = {
@@ -129,13 +131,33 @@ export class Pollinators {
     const pool = m.kind === 'leaf' ? this.paving : m.kind === 'moth' ? this.rare : this.flowers;
     if (!pool.length) return false;
     m.life++;
-    const t = pool[Math.floor(hash01(this.sim.state.seed, m.i + (m.kind === 'hoverfly' ? 500 : m.kind === 'leaf' ? 900 : 0), m.life, 3) * pool.length)];
+    const start = Math.floor(hash01(this.sim.state.seed, m.i + (m.kind === 'hoverfly' ? 500 : m.kind === 'leaf' ? 900 : 0), m.life, 3) * pool.length);
+    let t = pool[start];
+    if (m.kind === 'bee' && m.used) {
+      for (let k = 0; k < pool.length; k++) {
+        const next = pool[(start + k) % pool.length];
+        const [nx, ny, nz] = this.sim.grid.tileWorld(next);
+        const d = Math.hypot(nx - m.pos.x, nz - m.pos.z);
+        if (d > .55 && d < 3.8 && Math.abs(ny - m.pos.y) < 1.2) {
+          t = next;
+          break;
+        }
+      }
+    }
     const [x, y, z] = this.sim.grid.tileWorld(t);
     const jx = hash01(m.i, m.life, 7, 1) - 0.5, jz = hash01(m.i, m.life, 7, 2) - 0.5;
     const top = y + SLAB_TOP;
     if (m.kind === 'leaf') m.home.set(x + jx * 0.6, top + 0.06, z + jz * 0.6);
     else m.home.set(x + jx * 0.5, top + 0.16 + hash01(m.i, m.life, 7, 4) * 0.1, z + jz * 0.5);
-    m.pos.copy(m.home);
+    if (m.kind === 'bee') {
+      if (!m.used) m.pos.copy(m.home).add(new pc.Vec3(.33, .28, -.18));
+      m.flight = {
+        from: m.pos.clone(),
+        duration: Math.max(.9, m.pos.distance(m.home) / 1.65),
+        yaw: m.flight?.yaw ?? Math.atan2(m.home.x - m.pos.x, m.home.z - m.pos.z),
+        bank: 0,
+      };
+    } else m.pos.copy(m.home);
     m.t = 0;
     return true;
   }
@@ -222,13 +244,37 @@ export class Pollinators {
       const ph = m.i * 1.37;
       let s = Math.min(1, m.t * 2);
       switch (m.kind) {
-        case 'moth':
         case 'bee': {
+          const flight = m.flight!;
+          const { x, y, z } = m.pos;
+          const u = Math.min(1, m.t / flight.duration);
+          const k = travel(u, .19);
+          const lift = Math.sin(Math.PI * u) ** 2;
+          m.pos.lerp(flight.from, m.home, k);
+          m.pos.x += .08 * lift * Math.sin(5 * m.t + ph);
+          m.pos.y += lift * (.25 + .034 * Math.sin(m.t * 9 + ph));
+          m.pos.z += .06 * lift * Math.cos(4 * m.t + ph);
+          const dx = m.pos.x - x, dz = m.pos.z - z;
+          const steer = Math.hypot(dx, dz) > .04 * dt ? turnDelta(flight.yaw, Math.atan2(dx, dz)) : 0;
+          const response = 1 - Math.exp(-dt * 12);
+          flight.yaw += steer * response;
+          flight.bank += (-.5 * Math.tanh(steer * 2) * lift - flight.bank) * response;
+          const pitch = Math.atan2(y - m.pos.y, dt + .0001) * 18 + lift * 14;
+          m.root.setEulerAngles(pitch, flight.yaw * 180 / Math.PI, flight.bank * 180 / Math.PI);
+          if (m.model) {
+            const landing = flight.duration - m.t <= .48;
+            playClip(m.model, u === 1 ? 'idle' : landing ? 'climb' : 'move', .08);
+            if (m.model.entity.anim) m.model.entity.anim.speed = dt <= 0 ? 0 : landing ? 1 : .91 + .16 * hash01(m.i, 7, 12);
+          }
+          if (m.t > flight.duration + .9 + 2 * hash01(m.i, m.life, 13)) this.place(m);
+          break;
+        }
+        case 'moth': {
           // a lazy figure-of-eight over its drift, a hop to another every so often
           const a = this.time * 1.6 + ph;
           m.pos.set(m.home.x + Math.sin(a) * 0.18, m.home.y + Math.sin(a * 2.3) * 0.03, m.home.z + Math.sin(a * 2) * 0.1);
           if (m.t > 6 + (m.i % 4)) this.place(m);
-          m.root.setEulerAngles(0, (Math.cos(a) > 0 ? 90 : -90) + Math.sin(a * 2) * 30, 0);
+          m.root.setEulerAngles(0, Math.atan2(.18 * Math.cos(a), .2 * Math.cos(2 * a)) * 180 / Math.PI, 0);
           break;
         }
         case 'hoverfly': {

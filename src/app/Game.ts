@@ -160,6 +160,7 @@ import { PadFocus } from '../ui/PadFocus';
 import { OldCityController } from './OldCity';
 import { TideSketchbook } from '../ui/TideSketchbook';
 import { KeeperVisuals } from '../rendering/KeeperVisuals';
+import { ShowerStream } from '../rendering/ShowerStream';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StoryWorld } from './StoryWorld';
@@ -210,7 +211,7 @@ import { itemDef, isComponent, isMaterial } from '../data/items';
 import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
 import { LOOK } from '../data/look';
-import { setWaterFrame, waterLayer, waterReflectOn } from '../rendering/WaterSurface';
+import { setWaterFrame, waterLayer, waterMaterial, waterReflectOn } from '../rendering/WaterSurface';
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
@@ -321,6 +322,7 @@ export class Game {
   readonly camera: CameraController;
   private sky!: Sky;
   /** E28.W01: the water's planar reflection (High) */
+  private refracting = false;
   private waterReflection?: WaterReflection;
   /** E28.W04 (#697): life in the water (lily pads, fish, leaves, flecks, plants, outlets), drawn round the camera */
   private waterLife?: WaterLife;
@@ -331,7 +333,10 @@ export class Game {
   /** E23.7.1.3: glowing plants and night salvage */
   private nightFindVisuals!: NightFindVisuals;
   /** E23.7.2: rain, storms, fog and wind on screen */
-  private weatherVisuals!: WeatherVisuals;
+  /** public for the e2e (#981: the rain a story shower brings) */
+  weatherVisuals!: WeatherVisuals;
+  /** #981: the thin stream a story's shower runs down Sluice's spillway (public for the e2e) */
+  showerStream!: ShowerStream;
   readonly grid: GridRenderer;
   /** The city ground (streamed chunk meshes + fog). */
   readonly chunks: ChunkRenderer;
@@ -675,6 +680,7 @@ export class Game {
     this.fauna = new Fauna(this.sim, this.scene.world, this.app.batcher ?? undefined, this.critters);
     this.nightFindVisuals = new NightFindVisuals(this.sim, this.scene.world, (x, z) => this.groundY(x, z));
     this.weatherVisuals = new WeatherVisuals(this.app, this.scene.world);
+    this.showerStream = new ShowerStream({ shower: () => this.sim.weather.shower() }, (x, z) => this.groundY(x, z), () => this.sim.areas.map.gen === ISLAND_GEN);
     this.weatherVisuals.onRainHit = (x, z) => {
       const grid = this.sim.grid;
       const tile = grid.peek(GROUND, Math.floor(x), Math.floor(z));
@@ -1327,6 +1333,14 @@ export class Game {
       this.app.resizeCanvas();
     }
     this.look.setTier(this.gfxTier);
+    const refract = waterReflectOn(this.gfxTier, this.deck) && !this.app.graphicsDevice.isWebGPU;
+    if (refract !== this.refracting) {
+      this.refracting = refract;
+      if (this.look.post.frame) this.look.post.frame.rendering.sceneColorMap = refract;
+      const water = waterMaterial(this.app.graphicsDevice);
+      water.setDefine('SB_REFRACTION', refract ? '1' : undefined);
+      water.update();
+    }
     this.look.post.setGlow(s.glow ?? 1); // #633
     // E22.11: the paused world dims; it blurs too except on the Low and Deck presets (dim only).
     document.body.classList.toggle('no-blur', this.deck || this.gfxTier === 'low');
@@ -3076,7 +3090,7 @@ export class Game {
   private hudKeys(a: Action): string {
     const st = this.glyphs.style;
     if (st !== 'keys') return padName(st, this.bindings.pad[a]) || '—';
-    const ks = this.bindings.keys[a].map(keyLabel);
+    const ks = [...new Set(this.bindings.keys[a].map(keyLabel))];
     return ks.length ? ks.slice(0, 2).join(' or ') : '—';
   }
 
@@ -4133,7 +4147,7 @@ export class Game {
       c.cam.clearColor = new pc.Color(sr, sg, sb, 1);
     }
     const sun = this.scene.sun.light;
-    if (sun) sun.shadowDistance = Math.max(c.shadowDistance(), this.look.shadowReach());
+    if (sun) sun.shadowDistance = c.shadowDistance(this.look.shadowReach());
   }
 
   /** Look 4.7: how clear the sky is (0 grey … 1 clear): the park's stage, then each woken area. */
@@ -7368,8 +7382,16 @@ export class Game {
     });
     // #620: Bloombot grows: a move from the fountain, a level from the workshop
     b.on('fountain.tier', ({ tier }) => {
+      // the fountain flows: the park side of its hedges comes into leaf and flower (clearing the park has usually
+      // rebuilt them already; this covers a park that was clear before)
+      if (tier === 1) this.hedgeLine.syncGrowth();
       const a = TIERS[tier - 1]?.ability;
       if (a) this.grown.push(WORDS.bloombot.learned[a] ?? `Bloombot can ${a} now`);
+      if (tier === 1) {
+        const key = this.hudKeys('sprint');
+        const hint = key === '—' ? 'Set a sprint button in Controls.' : `Hold ${esc(key)} while moving.`;
+        this.grown.push(`Sprint unlocked<small>${hint} Sprinting uses Charge.</small>`);
+      }
     });
     // #622: the park grew Bloombot
     b.on('bloombot.parkGrew', ({ id }) => {
@@ -8537,6 +8559,7 @@ export class Game {
       wv.lowVfx = !!this.settings.lowVfx;
       wv.lowTier = this.gfxTier === 'low'; // #830: fewer snowflakes on Low
       wv.update(wdt, this.weatherLook(), this.camera.target);
+      this.showerStream.update();
       this.updateSeasonLook();
       this.sky.wind = wv.wind;
       this.clouds.gust = wv.wind;

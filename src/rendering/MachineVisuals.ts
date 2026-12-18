@@ -6,7 +6,7 @@ import { chunkKey } from '../core/Grid';
 import type { Sim } from '../gameplay/Sim';
 import { inSurge } from '../gameplay/PowerEnv';
 import { color, glow, mat, PALETTE, uniqueMat } from './Materials';
-import { group, shape, vshape, type ShapeOpts } from './Shapes';
+import { group, shape, type ShapeOpts } from './Shapes';
 import { TUNING } from '../data/tuning';
 import { POWER } from '../data/power';
 import { holoMaterial } from './Hologram';
@@ -222,6 +222,7 @@ interface FountainFx {
   dry: pc.Entity;
   wet: pc.Entity;
   lush: pc.Entity;
+  apron: pc.Entity;
   falls: pc.Entity[];
   ripples: pc.Entity[];
   sparks: pc.Entity[];
@@ -286,11 +287,12 @@ function bedMesh(device: pc.GraphicsDevice, c: number): pc.Mesh {
   let m = bedMeshes.get(c);
   if (!m) {
     const fb = new FoliageBuilder();
-    fb.add(leafyShrubGeo(c, 1, true), 0.02, 0.04, -0.2, c * 1.9, 0.62);
-    fb.add(leafyShrubGeo(c + 2, 1, c % 2 === 0), 0.04, 0.04, 0.2, c * 2.7 + 1, 0.54);
+    fb.add(leafyShrubGeo(c + 1, 1, false), -.04, 0, 0, c + .6, .93);
+    fb.add(leafyShrubGeo(c, 1, true), 0.01, 0, -0.2, c * 1.9, 0.88);
+    fb.add(leafyShrubGeo(c + 2, 1, c % 2 === 0), 0, 0, 0.2, c * 2.7 + 1, 0.81);
     const kinds: FlowerSpecies[] = ['cosmos', 'daisy', 'lavender', 'wild'];
     const spots: [number, number][] = [[-0.14, -0.3], [-0.16, -0.06], [-0.13, 0.12], [-0.15, 0.32], [0.16, 0], [0.14, 0.36], [0.15, -0.38]];
-    spots.forEach(([x, z], i) => fb.add(flowerGeo(kinds[(i + c) % kinds.length], i + c, true, i, 1), x, 0.05, z, i * 1.7 + c, 0.95));
+    spots.forEach(([x, z], i) => fb.add(flowerGeo(kinds[(i + c) % kinds.length], i + c, true, i, 1), x * .68, 0, z, i * 1.7 + c, c % 2 ? .86 : .56));
     m = fb.build(device)!;
     m.incRefCount();
     bedMeshes.set(c, m);
@@ -1469,7 +1471,7 @@ export class MachineVisuals {
       // The park fountain: the hand-built model is its dry look; the flowing three-tier fountain replaces it on waking.
       // The withered sprout stays, on top of the model: it pulses gold when the fountain is ready.
       const sprout = v.spin[0];
-      v.fountain.hidden = (v.body.children as pc.Entity[]).filter((c) => c !== v.extras && c !== sprout && c.enabled);
+      v.fountain.hidden = (v.body.children as pc.Entity[]).filter((c) => c !== v.extras && c !== v.fountain!.apron && c !== sprout && c.enabled);
       for (const c of v.fountain.hidden) c.enabled = false;
       const p = sprout.getLocalPosition();
       sprout.setLocalPosition(p.x, this.modelTop(e) * pick[1] - 0.03, p.z);
@@ -1608,14 +1610,25 @@ export class MachineVisuals {
     const rim = (ringRadius: number, tubeRadius: number) => fxMesh(dev, `ring:${ringRadius}:${tubeRadius}`, () => new pc.TorusGeometry({ ringRadius, tubeRadius, segments: 24, sides: 6 }));
     const flare = (baseRadius: number, peakRadius: number, height: number) => fxMesh(dev, `flare:${baseRadius}:${peakRadius}:${height}`, () => new pc.ConeGeometry({ baseRadius, peakRadius, height, heightSegments: 1, capSegments: 18 }));
 
-    // Paved apron with a step towards each path, then the basin.
-    shape(b, 'cylinder', stone, { pos: [0, 0.035, 0], scale: [2.08, 0.07, 2.08], shadow: true });
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      shape(b, 'box', stone, { pos: [Math.cos(a) * 1.1, 0.02, Math.sin(a) * 1.1], scale: [0.24, 0.04, 0.62], rot: [0, (-a * 180) / Math.PI, 0] });
-    }
+    // Span the diagonal of the four foundation tiles, with a low rolled lip against the paving.
+    // This stays in place through the dry GLB / flowing model swap.
+    const apron = group(b, 'fountain-apron');
+    part(apron, latheAuto('park-apron', [
+      [1.45, -.025], [1.45, .033], [1.436, .052], [1.41, .062], [.78, .062],
+    ], 96), mat(PALETTE.paveAlive[1]));
+    part(apron, latheAuto('park-coping', [
+      [1.33, .058], [1.32, .104], [1.305, .117], [1.24, .117], [1.225, .102], [1.225, .06],
+    ], 96), mat(PALETTE.paveAlive[2]));
+    part(apron, latheAuto('park-fillet', [[1.37, .063], [1.36, .065], [1.35, .063]], 96),
+      mat(PALETTE.brass, { gloss: .35 }));
+    part(apron, latheAuto('park-sill', [[.984, .06], [.98, .09], [.96, .103], [.82, .103]], 80),
+      mat(PALETTE.paveAlive[0]));
     shape(b, 'cylinder', stone, { pos: [0, 0.1, 0], scale: [1.78, 0.06, 1.78], shadow: true });
-    meshShape(b, flare(0.82, 0.9, 0.24), stone, { pos: [0, 0.24, 0], shadow: true });
+    // An open basin, with room below the surface for the koi and a foot for the central column.
+    part(b, latheAuto('park-bowl', [
+      [.82, .12], [.9, .35], [.88, .37], [.81, .37], [.795, .35], [.74, .18], [.7, .15],
+      [.24, .15], [.19, .18], [.15, .38],
+    ], 64), stone, { shadow: true });
     meshShape(b, rim(0.845, 0.05), trim, { pos: [0, 0.37, 0] });
     // Stem and two bowls, each with its rim.
     shape(b, 'cylinder', stone, { pos: [0, 0.42, 0], scale: [0.42, 0.12, 0.42] });
@@ -1653,13 +1666,13 @@ export class MachineVisuals {
 
     // Flowing look: water in every tier, ribbons falling between them, ripples, foam, sparkles, a halo on the sprout.
     const wet = group(b, 'wet');
-    const waterMat = mat(PALETTE.aqua.teal, { gloss: 0.9, emissive: PALETTE.aqua.deep, emissiveIntensity: 0.5, opacity: 0.92 });
+    const waterMat = mat(PALETTE.aqua.teal, { gloss: 0.9, emissive: PALETTE.aqua.deep, emissiveIntensity: 0.5, opacity: 0.52 });
     const fallMat = mat(PALETTE.aqua.foam, { emissive: PALETTE.glow.eyeSoft, emissiveIntensity: 0.9, opacity: 0.72, doubleSided: true });
     const foamMat = mat(PALETTE.glow.beam, { emissive: PALETTE.glow.cyanSoft, emissiveIntensity: 0.9 });
     v.water = shape(wet, 'cylinder', waterMat, { pos: [0, F.waterDry, 0], scale: [F.waterR * 2, 0.01, F.waterR * 2] });
     shape(wet, 'cylinder', waterMat, { pos: [0, 0.872, 0], scale: [0.92, 0.008, 0.92] });
     shape(wet, 'cylinder', waterMat, { pos: [0, 1.212, 0], scale: [0.54, 0.008, 0.54] });
-    const fx: FountainFx = { k: 0, trim, dry, wet, lush: group(b, 'lush'), falls: [], ripples: [], sparks: [], drops: [], halo: wet };
+    const fx: FountainFx = { k: 0, trim, dry, wet, apron, lush: group(b, 'lush', [0, .062, 0]), falls: [], ripples: [], sparks: [], drops: [], halo: wet };
     F.falls.forEach((f, i) => {
       const fall = meshShape(wet, fxMesh(dev, `falls:${i}`, () => fallsGeometry(f.n, f.r0, f.r1, f.y0 - f.y1)), fallMat, { pos: [0, f.y0, 0], receive: false });
       fx.falls.push(fall);
@@ -1671,22 +1684,15 @@ export class MachineVisuals {
     fx.halo = shape(wet, 'sphere', mat(PALETTE.glow.sun, { emissive: PALETTE.glow.lamp, emissiveIntensity: 0.5, opacity: 0.12 }), { pos: [0, F.sproutY + 0.2, 0], scale: 0.62, receive: false });
     wet.enabled = false;
 
-    // Flower beds at the footprint's corners: soil and bare twigs while dry, shrubs and blooms once it flows.
-    for (let c = 0; c < 4; c++) {
-      const a = Math.PI / 4 + (c * Math.PI) / 2;
-      const deg = (-a * 180) / Math.PI;
-      const at: [number, number, number] = [Math.cos(a) * 1.1, 0.05, Math.sin(a) * 1.1];
-      vshape(b, 'sphere', PALETTE.wood.post, { pos: at, scale: [0.32, 0.12, 0.66], rot: [0, deg, 0] });
-      const twigs = group(dry, 'twigs', at);
-      twigs.setLocalEulerAngles(0, deg, 0);
-      for (const [z, h, lean] of [[-0.2, 0.22, 16], [0.05, 0.3, -10], [0.24, 0.18, 22]]) shape(twigs, 'cylinder', dead, { pos: [0, 0.05 + h / 2, z], scale: [0.02, h, 0.02], rot: [lean, 0, lean * 0.6] });
-      const bed = group(fx.lush, 'bed', at);
-      bed.setLocalEulerAngles(0, deg, 0);
-      const plants = new pc.Entity('plants');
-      plants.addComponent('render', { meshInstances: [new pc.MeshInstance(bedMesh(dev, c), foliageMaterial())], castShadows: true, receiveShadows: true });
-      bed.addChild(plants);
+    // A low evergreen collar with taller flowers at the diagonals. Grow upwards in place
+    // so the roots never sweep through the basin or out across the paving.
+    for (let c = 0; c < 8; c++) {
+      const a = c * Math.PI / 4;
+      const bed = group(fx.lush, 'bed', [Math.cos(a) * 1.09, 0, Math.sin(a) * 1.09]);
+      bed.setLocalEulerAngles(0, -45 * c, 0);
+      bed.addComponent('render', { meshInstances: [new pc.MeshInstance(bedMesh(dev, c % 4), foliageMaterial())],
+        castShadows: true, receiveShadows: true });
     }
-    fx.lush.setLocalScale(0.0001, 0.0001, 0.0001);
     fx.lush.enabled = false;
     v.fountain = fx;
     this.fountainWake(v, 0);
@@ -1699,7 +1705,7 @@ export class MachineVisuals {
     f.k = k;
     v.water!.setLocalPosition(0, FOUNTAIN.waterDry + (FOUNTAIN.waterFull - FOUNTAIN.waterDry) * k, 0);
     const g = Math.max(0.0001, k);
-    f.lush.setLocalScale(g, g, g);
+    f.lush.setLocalScale(1, g, 1);
     f.falls.forEach((e) => e.setLocalScale(1, g, 1));
     f.halo.setLocalScale(0.62 * g, 0.62 * g, 0.62 * g);
     // wilted: small and hanging to one side
@@ -2377,7 +2383,7 @@ export class MachineVisuals {
       const h = 0.62 * Math.max(0.0001, f.k) * (1 + (halo - 1) * k);
       f.halo.setLocalScale(h, h, h);
       const b = Math.max(0.0001, f.k) * (1 + (lush - 1) * k);
-      f.lush.setLocalScale(b, b, b);
+      f.lush.setLocalScale(1, b, 1);
       if (lit && v.coreMat) {
         v.coreMat.emissiveIntensity = 0.85 + (FOUNTAIN_LOOK.litGlow - 0.85) * k;
         v.coreMat.update();

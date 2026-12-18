@@ -246,3 +246,18 @@ export function stoneShape(parent: pc.Entity, material: pc.Material, seed: numbe
   parent.addChild(e);
   return e;
 }
+
+// Four bits in +x, -x, +z, -z order. Shared box walls can bleed through the top
+// at subpixel coverage, even when both neighbouring tiles are exactly level.
+const slabFaces = new Map<number, Uint32Array>();
+export function exposedSlab(box: { idx: Uint32Array; nrm: Float32Array }, hidden: number): Uint32Array {
+  const cached = slabFaces.get(hidden);
+  if (cached) return cached;
+  const indices = box.idx.filter(i => {
+    const nx = box.nrm[i * 3], nz = box.nrm[i * 3 + 2];
+    const side = nx > 0 ? 1 : nx < 0 ? 2 : nz > 0 ? 4 : nz < 0 ? 8 : 0;
+    return !(hidden & side);
+  });
+  slabFaces.set(hidden, indices);
+  return indices;
+}

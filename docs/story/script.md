@@ -709,9 +709,9 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 *Bloombot: holds out a hand to catch raindrops. Happy trill.*
 
-**SLUICE:** Now the Old Cistern itself could wake. That's the big stone tank at the bottom of this basin. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs at the bottom are stuck and the pump that pushes them is dead, so give the pump power first: a Solar Panel next to it, or a power pole from one. I checked. I checked twice.
+**SLUICE:** Now the Old Cistern itself could wake. That's the big stone tank at the bottom of this basin. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs at the bottom are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it. I checked. I checked twice.
 
-**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with a Solar Panel next to it or a power pole from one."
+**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with two or three Solar Panels side by side touching it, or a wind turbine next to it."
 
 ### 27. The Old Cistern wakes
 
@@ -1204,7 +1204,7 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 **Trigger:** fountain step 5 ("The Great Bloom") is delivered: every landmark awake, and Bloombot brings the Heart Seed and the Star Lens.
 
-The card's why line for this step, while it's still being gathered (#983): "The maker planned this before he left: the whole city comes back into flower at once."
+The card's why line for this step, while it's still being gathered (#983): "The maker planned this before he left: the whole island comes back into flower at once."
 
 **In frame:** all ten Keepers round the fountain at dawn. Bloombot on the rim.
 

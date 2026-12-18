@@ -178,7 +178,7 @@ export const WORDS = {
       hover: 'The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.',
       climb: "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
       glide: 'The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk.',
-      bloom: 'The maker planned this before he left: the whole city comes back into flower at once.',
+      bloom: 'The maker planned this before he left: the whole island comes back into flower at once.',
     },
     /** #983 (audit 6): the card's step while the park greens towards the fountain's first step */
     greenPark: (have: number, need: number) => `Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,

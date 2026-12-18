@@ -94,13 +94,13 @@ export const E23_MODELS: E23Model[] = [
   { name: 'forecast-board', group: 'crafting', route: 'text', tris: 1000, batch: 'B3', what: 'Forecast board at the house' },
   { name: 'bench', group: 'crafting', route: 'reuse', from: 'bench', what: 'Bench to sit on' },
   { name: 'bed', group: 'crafting', route: 'reuse', from: 'bed', what: 'Sleeping in the house' },
-  // Companions and visitors (#468): rigged in Blender, clips idle, follow, sit, climb
+  // Companions and visitors (#468): near budgets cover articulated plumage, smooth shells and inset eyes
   ...(
     [
-      ['fox', 3000], ['hedgehog', 2000], ['squirrel', 2000], ['otter', 3000], ['owl', 2500], ['magpie', 2000], ['frog', 1200], ['bumblebee', 800],
-      ['songbird', 1500], ['koi', 1000], ['heron', 3000], ['badger', 3000], ['kingfisher', 1200],
+      ['fox', 11000], ['hedgehog', 8000], ['squirrel', 8000], ['otter', 12000], ['owl', 13500], ['magpie', 11500], ['frog', 16000], ['bumblebee', 5000],
+      ['songbird', 10000], ['koi', 4500], ['heron', 25000], ['badger', 12000], ['kingfisher', 8500],
       // the owner added these three on 19 Nov, so B4 covers every visitor of #544 as well
-      ['butterfly', 600], ['swallowtail', 600], ['fawn', 2500],
+      ['butterfly', 4000], ['swallowtail', 4500], ['fawn', 12000],
     ] as const
   ).map(([n, tris]): E23Model => ({ name: `animal-${n}`, group: 'companions', route: 'image', tris, batch: 'B4', what: `${n}, rigged with idle, follow, sit and climb` })),
 ];

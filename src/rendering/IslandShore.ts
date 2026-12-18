@@ -1,18 +1,23 @@
 import { islandTones as tones } from './Palette';
 import { tideShelf } from '../core/OldCityLayout';
-import { SOLID_SINK } from '../core/Solids';
+import { garden } from './IslandCliffs';
+import { surface } from './TerrainSurface';
+import { outcrop } from './WeatheredStone';
+import { pointsBox, SOLID_SINK } from '../core/Solids';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { TileData } from '../core/types';
 import { skerry } from '../core/IslandShore';
 
 export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) {
   const { x, z, variant } = t;
-  const shade = [tones.slate14, tones.oak34, tones.oak53, tones.sand33];
+
   if (skerry(x, z)) {
     const high = skerry(x + 1, z) && skerry(x - 1, z) && skerry(x, z + 1) && skerry(x, z - 1);
     const d = (high ? 1.25 : 0.32) + 0.05 * (variant % 6);
-    b.add('sphere', shade[variant % 3], [x + 0.5, h + 0.12, z + 0.5], [1.38, d, 1.32]);
-    if (!far) b.add('sphere', shade[3], [x + 0.71, h + d * 0.42, z + 0.42], [0.68, d * 0.31, 0.83]);
+    SOLID_SINK.current?.prim([x + 0.5, h + 0.12, z + 0.5], [1.38, d, 1.32]);
+    if (!far) SOLID_SINK.current?.prim([x + 0.71, h + d * 0.42, z + 0.42], [0.68, d * 0.31, 0.83]);
+    outcrop(b, x + 0.5, h - 0.11, z + 0.5, 0.74, 0.23 + d * 0.5, 0.68, variant, far);
+    if (!far) outcrop(b, x + 0.82, h - 0.11, z + 0.26, 0.39, 0.18 + d * 0.42, 0.46, variant + 1, far);
   }
   if (tideShelf(x, z)) tideGarden(b, t, h, far);
   if (x === 11 && z === 39) grotto(b, h, t.ground === 'restored', far);
@@ -30,25 +35,15 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
     SOLID_SINK.current = solids;
   }
   if (x === 5) return;
-  const rings = sections.map(([ox, oy, ix, iy, cz, d], i) =>
+  const controls = sections.map(([ox, oy, ix, iy, cz, d], i) =>
     profile.map(([f, l]) => {
       const r = 0.04 * Math.sin(i * 2.7 + f * 7 + l);
       return [ox + (ix - ox) * f + r, h + oy + (iy - oy) * f + r * 0.7, cz + d * l + r] as Point;
     }),
   );
-  // Sweep a single chamfered section around the opening. The longer
-  // western shoulder meets a narrower, more deeply undercut eastern foot.
-  for (let i = 1; i < rings.length; i++)
-    for (let j = 0; j < profile.length; j++) {
-      const k = (j + 1) % profile.length;
-      const a = rings[i - 1][j],
-        c = rings[i - 1][k],
-        d = rings[i][k],
-        e = rings[i][j];
-      const col = shoreTones[j];
-      facet(b, col, a, c, d);
-      facet(b, col, a, d, e);
-    }
+  const colors = live ? [tones.moss9, tones.moss19, tones.leaf11, tones.moss6, ...shoreTones.slice(4)] : shoreTones;
+  const rings = arch(b, controls, colors, far);
+  if (live) crown(b, rings, far, h, 5);
   if (far) return;
   if (live)
     for (const i of [5, 6, 7, 9, 10, 11]) {
@@ -84,7 +79,7 @@ export function shoreRock(b: MeshBuilder, t: TileData, h: number, far: boolean) 
         }
       }
     }
-  for (const i of [2, 4, 6, 7, 10, 12, 14]) {
+  for (const i of [5, 6, 7, 9, 10, 11]) {
     const [px, py, pz] = rings[i][2];
     for (let j = 0; j < 13; j++) {
       const a = j * 2.4 + i,
@@ -150,19 +145,62 @@ const shoreTones = [
   tones.oak70,
   tones.oak75,
 ];
-function facet(b: MeshBuilder, col: string, a: Point, c: Point, d: Point) {
-  const x = c[0] - a[0],
-    y = c[1] - a[1],
-    z = c[2] - a[2],
-    u = d[0] - a[0],
-    v = d[1] - a[1],
-    w = d[2] - a[2];
-  const nx = y * w - z * v,
-    ny = z * u - x * w,
-    nz = x * v - y * u;
-  const len = Math.hypot(nx, ny, nz);
-  b.tri(col, a, c, d, [nx / len, ny / len, nz / len]);
+// Interpolate through the authored cross sections. Wrapping the samples
+// around each ring keeps the lighting continuous inside both passages.
+function arch(b: MeshBuilder, rings: Point[][], colors: string[], far: boolean) {
+  const n = colors.length;
+  const cubic = (a: number, b: number, c: number, d: number, t: number) =>
+    b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  const point = (u: number, v: number): Point => {
+    const x = u * n,
+      y = v * (rings.length - 1);
+    const i = Math.floor(x),
+      j = Math.floor(y);
+    const sample = (k: number, q: number) => {
+      const row = rings[Math.max(0, Math.min(rings.length - 1, k))];
+      return cubic(row[(i + n - 1) % n][q], row[(i + n) % n][q], row[(i + 1) % n][q], row[(i + 2) % n][q], x - i);
+    };
+    const coord = (q: number) => cubic(sample(j - 1, q), sample(j, q), sample(j + 1, q), sample(j + 2, q), y - j);
+    // Erode along the depth of the passage so the walking clearance and
+    // the height of the opening stay fixed. Keep the seam periodic.
+    const px = coord(0),
+      py = coord(1),
+      pz = coord(2);
+    const face = Math.tanh(2 * (pz - 39.5));
+    const ledge = 5 * py + 1.4 * Math.sin(2.5 * px + py);
+    const wear = 0.042 * Math.sin(ledge) + 0.018 * Math.sin(2 * ledge + 0.9 * px) + 0.038 * Math.cos(5 * px + 1.1 * py);
+    return [px, py, pz + face * wear];
+  };
+  // Keep the original low resolution camera blockers independent of LOD.
+  const sink = SOLID_SINK.current;
+  if (sink)
+    for (let i = 1; i < rings.length; i++)
+      for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n;
+        const a = rings[i - 1][j],
+          c = rings[i][j],
+          d = rings[i][k],
+          e = rings[i - 1][k];
+        sink.box(pointsBox(a, c, d));
+        sink.box(pointsBox(a, d, e));
+      }
+  surface(
+    b,
+    n * (far ? 2 : 5),
+    (rings.length - 1) * (far ? 1 : 3),
+    point,
+    [...colors, colors[0]],
+    (u, v) => {
+      const a = u * 2 * Math.PI;
+      const grain = 0.38 * Math.sin(a * 4 + v * 22) + 0.22 * Math.sin(a * 7 - v * 43);
+      return u * n + Math.sin(Math.PI * u) ** 2 * grain;
+    },
+    true,
+  );
+  // Anchor foliage on the displaced surface, even at a lower mesh density.
+  return rings.map((row, j) => row.map((_, i) => point(i / n, j / (rings.length - 1))));
 }
+
 // A sloping tongue of windblown sand runs into the lower rock. Use the
 // same irregular outline for the scree, root line and darker contact band.
 function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, live: boolean, far: boolean) {
@@ -201,7 +239,8 @@ function apron(b: MeshBuilder, x: number, h: number, z: number, side: number, li
       const a = j * 2.4 + i,
         dx = Math.cos(a),
         dz = Math.sin(a);
-      const length = (0.17 + 0.19 * Math.abs(Math.sin(a * 7))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
+      const length =
+        (0.17 + 0.19 * Math.abs(Math.sin(a * 7))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
       const stem: Point = [u + 0.055 * dx, y - 0.025, w + 0.055 * dz];
       const ridge: Point = [u + 0.12 * dx, y + 0.69 * length, w + 0.12 * dz];
       const tip: Point = [u + 0.23 * dx, y + length * (j % 2 ? 1 : 0.74), w + 0.23 * dz];
@@ -244,32 +283,7 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
           [-0.12, -1.38, 0.54, 0.58, 0.38],
         ];
   for (const [sx, sz, rx, rz, rise] of beds) {
-    const phase = sx * 11 + sz;
-    const ring = (i: number, t: number): Point => {
-      const a = (i * Math.PI) / 4 + phase;
-      const k = (1 - 0.35 * t - 0.38 * t * t) * (1 + 0.14 * Math.sin(3 * a));
-      return [
-        x + sx + rx * (Math.cos(a) * k - 0.2 * t * side),
-        h + 0.025 + rise * t * (1 + 0.13 * Math.sin(a + 0.4)),
-        z + sz + rz * (Math.sin(a) * k - 0.29 * t * Math.sign(sz)),
-      ];
-    };
-    const peak: Point = [x + sx - 0.18 * side * rx, h + 0.025 + rise * 1.08, z + sz - 0.28 * rz * Math.sign(sz)];
-    for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8;
-      for (const [low, high, col] of [
-        [0, 0.67, tones.clay36],
-        [0.67, 1, tones.oak64],
-      ] as const) {
-        const a = ring(i, low),
-          c = ring(j, low),
-          d = ring(j, high),
-          e = ring(i, high);
-        facet(b, col, a, e, d);
-        facet(b, col, a, d, c);
-      }
-      facet(b, live && i < 3 ? tones.straw1 : tones.oak74, ring(i, 1), peak, ring(j, 1));
-    }
+    outcrop(b, x + sx, h + 0.025, z + sz, rx, rise, rz, sx * 11 + sz, far, live ? 'moss' : 'stone');
   }
   if (far) return;
   for (const end of [-1, 1]) {
@@ -284,7 +298,8 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
     for (let i = 0; i < 10; i++) {
       const u = x + side * (0.72 * Math.cos(i * 2.4) + 0.1);
       const w = z + end * (1.62 + 0.41 * Math.sin(i * 2.4));
-      const height = (0.37 + 0.38 * Math.abs(Math.sin(i * 8 + end))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
+      const height =
+        (0.37 + 0.38 * Math.abs(Math.sin(i * 8 + end))) * (live ? 1 : 0.67) * Math.min(1, Math.abs(u - 5) - 0.26);
       for (let j = 0; j < 13; j++) {
         const a = j * 2.4 + i;
         const dx = Math.cos(a),
@@ -323,41 +338,40 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
 // undercut share vertices so the roof casts one continuous shadow.
 function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
   const bands: [number, number, string][] = [
-    [0, -1.2, live ? tones.moss11 : tones.sand21], [0, 1.1, live ? tones.moss24 : tones.sand30],
-    [.12, 1.38, live ? tones.moss1 : tones.oak43], [.29, 1.43, tones.oak65],
-    [.6, 1.38, tones.cedar50], [.75, 1.33, tones.cedar51], [.92, 1.24, tones.clay32],
-    [1, .96, tones.coral2], [1, 0, tones.coral1], [1, -.94, tones.clay18],
-    [.88, -1.27, tones.clay35], [.43, -1.43, tones.oak57], [.13, -1.35, tones.honey6],
+    [0, -1.2, live ? tones.moss11 : tones.sand21],
+    [0, 1.1, live ? tones.moss24 : tones.sand30],
+    [0.12, 1.38, live ? tones.moss1 : tones.oak43],
+    [0.29, 1.43, tones.oak65],
+    [0.6, 1.38, tones.cedar50],
+    [0.75, 1.33, tones.cedar51],
+    [0.92, 1.24, tones.clay32],
+    [1, 0.96, tones.coral2],
+    [1, 0, tones.coral1],
+    [1, -0.94, tones.clay18],
+    [0.88, -1.27, tones.clay35],
+    [0.43, -1.43, tones.oak57],
+    [0.13, -1.35, tones.honey6],
   ];
-  let prev: Point[] = [];
+  const rings: Point[][] = [];
   for (let i = 0; i <= 48; i++) {
-    const a = Math.PI * i / 48;
-    const u = -Math.cos(a), v = Math.sin(a);
-    const scallop = .08 * Math.sin(7 * a) + .045 * Math.cos(11 * a);
+    const a = (Math.PI * i) / 48;
+    const u = -Math.cos(a),
+      v = Math.sin(a);
+    const scallop = 0.08 * Math.sin(7 * a) + 0.045 * Math.cos(11 * a);
     const ring = bands.map(([f, depth]): Point => [
-      12 + Math.sign(u) * Math.pow(Math.abs(u), .62) * (2.05 - .98 * f + scallop * (1 - f)),
-      h - .12 + Math.pow(v, .74) * (4.04 - 1.21 * f + (.52 * u + scallop + .24 * Math.cos(a * 4)) * (1 - f)),
-      39.5 + depth + scallop + .05 * Math.cos(4 * f + a),
+      12 + Math.sign(u) * Math.pow(Math.abs(u), 0.62) * (2.05 - 0.98 * f + scallop * (1 - f)),
+      h - 0.12 + Math.pow(v, 0.74) * (4.04 - 1.21 * f + (0.52 * u + scallop + 0.24 * Math.cos(a * 4)) * (1 - f)),
+      39.5 + depth + scallop + 0.05 * Math.cos(4 * f + a),
     ]);
-    if (i) for (let j = 0; j < bands.length; j++) {
-      const k = (j + 1) % bands.length;
-      const tone = bands[j][2];
-      facet(b, tone, prev[j], prev[k], ring[k]);
-      facet(b, tone, prev[j], ring[k], ring[j]);
-    }
-    if (live && !far && i > 6 && i < 42 && i % 3 === 0) {
-      const [x, y, z] = ring[2];
-      for (let j = 0; j < 4 + Math.round(3 * Math.cos(i)); j++) {
-        const sign = j % 2 ? 1 : -1;
-        const top = y + .08 - j * .09;
-        const w = z + .04 + .04 * Math.min(j, 3);
-        b.tri(j % 3 ? tones.moss12 : tones.leaf5, [x, top, w], [x + sign * .15, top - .15, w + .05],
-          [x - sign * .025, top - .12, w + .06], [0, .4, .92]);
-        if (j === 2) b.add('sphere', tones.cedar57, [x, top, w + .05], .085);
-      }
-    }
-    prev = ring;
+    rings.push(ring);
   }
+  const roots = arch(
+    b,
+    rings,
+    bands.map(([, , color]) => color),
+    far,
+  );
+  if (live) crown(b, roots, far, h, 12);
   for (const side of [-1, 1]) {
     apron(b, 12 + side * 1.56, h, 39.5, side, live, far);
     shoal(b, 12 + side * 1.6, h, 39.5, side, live, far);
@@ -366,19 +380,69 @@ function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
 
 function tideGarden(b: MeshBuilder, t: TileData, h: number, far: boolean) {
   const live = t.ground === 'restored';
-  for (const [dx, dz] of [[1,0], [-1,0], [0,1]]) {
+  for (const [dx, dz] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+  ]) {
     if (tideShelf(t.x + dx, t.z + dz)) continue;
-    const x = t.x + .5 + dx * .46, z = t.z + .5 + dz * .46;
-    b.add('sphere', tones.cedar31, [x, h + .02, z], [dx ? .46 : 1.13, .29, dz ? .46 : 1.13]);
+    const x = t.x + 0.5 + dx * 0.46,
+      z = t.z + 0.5 + dz * 0.46;
+    SOLID_SINK.current?.prim([x, h + 0.02, z], [dx ? 0.46 : 1.13, 0.29, dz ? 0.46 : 1.13]);
+    outcrop(
+      b,
+      x,
+      h + 0.015,
+      z,
+      dx ? 0.26 : 0.59,
+      0.165,
+      dz ? 0.26 : 0.59,
+      t.variant + dx,
+      far,
+      live ? 'moss' : 'stone',
+    );
     if (far) continue;
     for (let i = 0; i < 12; i++) {
-      const a = i * 2.4 + t.variant, s = Math.sin(a), c = Math.cos(a);
-      const u = x + .28 * s * dz, w = z + .28 * c * dx;
-      const tip: Point = [u + .14 * c, h + (live ? .5 : .21) + .12 * s, w + .14 * s];
+      const a = i * 2.4 + t.variant,
+        s = Math.sin(a),
+        c = Math.cos(a);
+      const u = x + 0.28 * s * dz,
+        w = z + 0.28 * c * dx;
+      const tip: Point = [u + 0.14 * c, h + (live ? 0.5 : 0.29) + 0.095 * s, w + 0.14 * s];
       const tone = live ? (i % 3 ? tones.leaf16 : tones.straw2) : tones.oak37;
-      for (const side of [-1, 1])
-        b.tri(tone, [u - .032, h + .12, w], [u + .032, h + .12, w], tip, [0, .6, side * .8]);
-      if (live && i % 5 === 1) b.add('sphere', tones.clay17, tip, [.047, .17, .047]);
+      const base: Point = [u, h + 0.09, w];
+      const bend: Point = [u + 0.032 * c, (h + 0.11 + tip[1]) * 0.5, w + 0.032 * s];
+      for (const side of [-1, 1]) {
+        const edge: Point = [bend[0] - 0.034 * s * side, bend[1] - 0.02, bend[2] + 0.034 * c * side];
+        for (const sign of [-1, 1]) {
+          const n: Point = [c * 0.8 * sign, 0.6 * sign, s * 0.8 * sign];
+          b.tri(tone, base, bend, edge, n);
+          b.tri(tone, edge, bend, tip, n);
+        }
+      }
+      if (live && i % 5 === 1) b.add('sphere', tones.clay17, tip, [0.047, 0.17, 0.047]);
     }
+  }
+}
+
+// Plant both mouths using the arch surface itself as the root line.
+function crown(b: MeshBuilder, rings: Point[][], far: boolean, h: number, x: number) {
+  const solids = SOLID_SINK.current;
+  SOLID_SINK.current = undefined;
+  try {
+    const n = rings.length - 1;
+    for (const dz of [-1, 1]) {
+      for (let i = 0; i <= 12; i++) {
+        const ring = rings[Math.round(n * (0.21 + (0.58 * i) / 12))];
+        if (far && i % 2) continue;
+        const front = ring.length === 11 ? 3 : 2;
+        const root = ring[dz === 1 ? front : ring.length - 2];
+        garden(b, { x, z: 39, dx: 0, dz, far, bottom: h + 1.87 }, root, i + dz * 31);
+        if (!far && i > 1 && i < 11 && i % 2 === 0)
+          garden(b, { x, z: 39, dx: 0, dz, far, bottom: h + 1.87 }, ring[dz === 1 ? 1 : 0], i + 44);
+      }
+    }
+  } finally {
+    SOLID_SINK.current = solids;
   }
 }

@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import { LOOK } from '../../data/look';
-import { lowGeometry, type VPrim } from '../Shapes';
+import { exposedSlab, lowGeometry, type VPrim } from '../Shapes';
 import { LEAF_CARD_VERTICES, type Shoot, type TreeGeo, type TreeStage } from '../TreeGen';
 import { SEM_A, SEM_B, SEM_C, SEM_LEAF } from './TransitionMaterial';
 
@@ -222,12 +222,13 @@ export class TrMeshBuilder {
 
   /** One primitive at `p`, scaled by `s`. Its anchor is the ground point under it (pieces grow up from the ground). */
   /** `_glow` is accepted for the Sink interface but unused: the transition material has its own emission chunk. */
-  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, _glow = 0) {
+  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, _glow = 0, hiddenSides = 0) {
     const t = template(type);
+    const indices = hiddenSides ? exposedSlab(t, hiddenSides) : t.idx;
     const [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s;
     const [R, G, B] = this.colour(hex);
     const nv = t.pos.length / 3;
-    this.reserve(nv, t.idx.length);
+    this.reserve(nv, indices.length);
     const base = this.pos.n / 3;
     const P = this.pos.a, N = this.nrm.a, C = this.col.a;
     let o = this.pos.n, c = this.col.n;
@@ -250,7 +251,7 @@ export class TrMeshBuilder {
     this.col.n = c;
     let k = this.idx.n;
     const I = this.idx.a;
-    for (let i = 0; i < t.idx.length; i++) I[k++] = base + t.idx[i];
+    for (let i = 0; i < indices.length; i++) I[k++] = base + indices[i];
     this.idx.n = k;
     this.verts += nv;
   }

@@ -118,7 +118,7 @@ export default {
     },
     'rebinding Interact on the pad to a taken button asks first': async (t) => {
       const asked = await padRebindAsk(t);
-      t.expect(/Swap with Hover to move faster: on or off/.test(asked), `the row asked "${asked}"`);
+      t.expect(/Swap with Toggle sprint/.test(asked), `the row asked "${asked}"`);
       await closeAll(t.page);
     },
     'Swap gives Interact the left stick click, and Sprint toggle takes A': async (t) => {

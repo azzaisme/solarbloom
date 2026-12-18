@@ -33,7 +33,7 @@ export const fmtMult = (x: number) => (x < 10 ? String(Math.round(x * 100) / 100
 export const UPGRADES: UpgradeDef[] = [
   {
     // Bloombot's sprint, one level: hold the sprint key to hover a little off the ground and move faster
-    // (BOT.sprint instead of BOT.walk). Read by BotController. Fountain tier 2's Hover ability counts too (BotController).
+    // (BOT.sprint instead of BOT.walk). Also available when the fountain wakes (UpgradeSystem.canSprint).
     id: 'hover',
     name: 'Hover',
     icon: '🚀',

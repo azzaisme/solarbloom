@@ -30,15 +30,27 @@ const SEAT = { model: 'stone-block', scale: 0.42, height: 0.32 };
 const INV = new pc.Mat4();
 /** #978: a Keeper's head height (world units above its feet), where it looks from in a scene */
 const KEEPER_HEAD = 0.95;
+/**
+ * #981: how far a Keeper's head turns from its body in a scene (degrees). Its body faces Bloombot, so this keeps its
+ * face on Bloombot (and the shot) within 45° even as it glances at its patch or landmark.
+ */
+export const KEEPER_SCENE_HEAD_YAW = 40;
 
 /** #978: a Keeper in a story scene: where it faces and looks, the pose it is in, and whether it is going back. */
 interface SceneHold {
-  /** where it looks (world: x, y, z), normally Bloombot's head; it turns to face it */
+  /** where it looks (world: x, y, z), normally Bloombot's head; its head turns to it */
   look: { x: number; y: number; z: number };
+  /**
+   * #981: where its body faces (world): Bloombot's head, all scene long. A Keeper talks to Bloombot, so a look or a
+   * point somewhere else (its patch, its landmark) turns the head and the arm, never its back to Bloombot and the shot.
+   */
+  face: { x: number; y: number; z: number };
   /** where a pointing pose points (world), if not where it looks */
   pointAt?: { x: number; y: number; z: number };
-  /** the angle it is drawn facing now (radians), turned toward `look` a little each frame */
+  /** the angle it is drawn facing now (radians), turned toward `face` a little each frame */
   facing?: number;
+  /** #981: the head's turn from the body as last drawn (radians, + toward its left: bearingTo's sign) */
+  headTurn?: number;
   /** how far its head is turned to `look` (0..1, eased) */
   lookW: number;
   player?: GesturePlayer;
@@ -95,14 +107,19 @@ export class KeeperVisuals {
     if (h) {
       h.leaving = false;
       h.look = { ...look };
-    } else this.scene.set(id, { look: { ...look }, lookW: 0, leaving: false });
+      h.face = { ...look };
+    } else this.scene.set(id, { look: { ...look }, face: { ...look }, lookW: 0, leaving: false });
   }
 
-  /** #978: where a Keeper in a scene looks and faces (world), and where it points if pointing somewhere else. */
-  sceneLook(id: string, look: { x: number; y: number; z: number }, pointAt?: { x: number; y: number; z: number }) {
+  /**
+   * #978: where a Keeper in a scene looks (world), where it points if pointing somewhere else, and (#981) where its
+   * body faces: Bloombot's head (`face`; left out, where it looks).
+   */
+  sceneLook(id: string, look: { x: number; y: number; z: number }, pointAt?: { x: number; y: number; z: number }, face?: { x: number; y: number; z: number }) {
     const h = this.scene.get(id);
     if (!h || h.leaving) return;
     h.look = { ...look };
+    h.face = { ...(face ?? look) };
     h.pointAt = pointAt ? { ...pointAt } : undefined;
   }
 
@@ -137,6 +154,17 @@ export class KeeperVisuals {
     return Math.atan2(-f.x, -f.z);
   }
 
+  /**
+   * #981: where a Keeper in a scene has its face pointed (radians, the same angle as facingOf): its body's facing
+   * plus its head's turn. Undefined out of a scene. For tests: a Keeper talks to Bloombot's face.
+   */
+  faceOf(id: string): number | undefined {
+    const h = this.scene.get(id);
+    const f = this.facingOf(id);
+    if (!h || f === undefined) return undefined;
+    return f + (h.headTurn ?? 0);
+  }
+
   /** #978: is the Keeper still held by a scene (in it, or turning back after)? */
   inScene(id: string): boolean {
     return this.scene.has(id);
@@ -158,7 +186,7 @@ export class KeeperVisuals {
    */
   private drawScene(id: string, v: KeeperView, h: SceneHold, simFacing: number, dt: number): number {
     const p = v.root.getPosition();
-    const goal = h.leaving ? simFacing : Math.atan2(h.look.x - p.x, h.look.z - p.z);
+    const goal = h.leaving ? simFacing : Math.atan2(h.face.x - p.x, h.face.z - p.z);
     let f = h.facing ?? simFacing;
     const d = Math.atan2(Math.sin(goal - f), Math.cos(goal - f));
     if (this.reducedMotion) f = goal;
@@ -187,7 +215,9 @@ export class KeeperVisuals {
     const target = pointing && h.pointAt ? h.pointAt : h.look;
     const from = v.root.getPosition();
     const b = bearingTo({ x: from.x, y: from.y + KEEPER_HEAD, z: from.z }, h.facing ?? 0, target);
-    const a = lookAngles(b.bearing, b.up);
+    const a0 = lookAngles(b.bearing, b.up);
+    const a = { ...a0, yaw: Math.max(-KEEPER_SCENE_HEAD_YAW, Math.min(KEEPER_SCENE_HEAD_YAW, a0.yaw)) };
+    h.headTurn = ((a.yaw * Math.PI) / 180) * Math.max(ch.aim ?? 0, h.lookW);
     // the head stays on what it looks at (eased in as it joins, out as it leaves); pointing, the pose's own aim
     ch.aim = Math.max(ch.aim ?? 0, h.lookW);
     applyActPose(v.rig, v.root, gestureActPose(ch, a.yaw, a.pitch, pointing, false, this.scenePoseNow), 1);

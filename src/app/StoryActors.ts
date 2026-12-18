@@ -168,7 +168,8 @@ export class StoryActors {
       if (at) this.keeperPoints.set(actor, at);
       else this.keeperPoints.delete(actor);
     }
-    this.h.keepers.sceneLook(actor, this.keeperLooks.get(actor) ?? this.head(), this.keeperPoints.get(actor));
+    // #981: it turns its head (or points) at the thing; its body stays facing Bloombot
+    this.h.keepers.sceneLook(actor, this.keeperLooks.get(actor) ?? this.head(), this.keeperPoints.get(actor), this.head());
     return kc.pose ? this.h.keepers.scenePose(actor, kc.pose, holding) : 0;
   }
 
@@ -281,7 +282,7 @@ export class StoryActors {
   update(dt: number) {
     if (!this.inScene && !this.now && !this.queue.length) return this.updateItem(dt);
     const head = this.head();
-    for (const id of this.keepersIn) this.h.keepers.sceneLook(id, this.keeperLooks.get(id) ?? head, this.keeperPoints.get(id));
+    for (const id of this.keepersIn) this.h.keepers.sceneLook(id, this.keeperLooks.get(id) ?? head, this.keeperPoints.get(id), head);
     const n = this.now;
     if (n) {
       n.t += dt;

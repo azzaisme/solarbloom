@@ -1,16 +1,16 @@
+import { discoveries, REACH, type Discovery, type Location } from './Discoveries';
+import { DiscoveryLights } from './SalvageLight';
 import * as pc from 'playcanvas';
 import { heightAt, levelY } from '../core/Height';
 import type { GoalKind } from '../gameplay/Advisor';
 import type { Sim } from '../gameplay/Sim';
 import { WAYMARK } from '../data/waymark';
 import type { GoalSpot } from '../ui/GoalSpot';
-import { doneHere, glowFade, pulseFlashing, emblemBacking, emblemFrame, emblemSymbol, HEART, type Flat, type Spot } from './Emblem';
+import { doneHere, pulseFlashing, type Spot } from './Emblem';
 import { setBloomWave } from './Foliage';
 import { PALETTE } from './Materials';
 import { SLAB_TOP } from './SceneBuilder';
 import { group } from './Shapes';
-
-export const sealScale = (distance: number) => Math.min(1, Math.max(0.28, distance / 7));
 
 /** sRGB hex to linear 0 … 255 (vertex colours feed the emissive in linear space). */
 function lin(hex: string): [number, number, number] {
@@ -31,21 +31,7 @@ function lightMesh(device: pc.GraphicsDevice, verts: V[], idx: number[]): pc.Mes
   return mesh;
 }
 
-/** An emblem shape (Emblem.ts, sRGB per vertex) as an upright light mesh in x/y. */
-function flatMesh(device: pc.GraphicsDevice, f: Flat): pc.Mesh {
-  const verts: V[] = [];
-  for (let i = 0; i < f.pos.length / 2; i++) {
-    const [r, g, b, a] = f.col.slice(i * 4, i * 4 + 4);
-    verts.push([f.pos[i * 2], f.pos[i * 2 + 1], 0, [r, g, b].map((v) => Math.round(Math.pow(v, 2.2) * 255)) as [number, number, number], a]);
-  }
-  return lightMesh(device, verts, f.idx);
-}
-
-/**
- * Light, not paint: emissive from the vertex colours, see-through by the vertex alpha, and added on top of what is
- * behind it (so it only ever brightens the world, and never muddies to brown over sand or haze).
- */
-function lightMaterial(intensity: number, paint = false): pc.StandardMaterial {
+function lightMaterial(intensity: number): pc.StandardMaterial {
   const m = new pc.StandardMaterial();
   m.useLighting = false;
   m.diffuse = new pc.Color(0, 0, 0);
@@ -55,8 +41,7 @@ function lightMaterial(intensity: number, paint = false): pc.StandardMaterial {
   m.emissiveVertexColorChannel = 'rgb';
   m.opacityVertexColor = true;
   m.opacityVertexColorChannel = 'a';
-  // paint (the emblem's dark backing) covers what is behind it, so the light on top of it reads by day
-  m.blendType = paint ? pc.BLEND_NORMAL : pc.BLEND_ADDITIVEALPHA;
+  m.blendType = pc.BLEND_ADDITIVEALPHA;
   m.depthWrite = false;
   m.useFog = false;
   m.cull = pc.CULLFACE_NONE;
@@ -118,11 +103,10 @@ function ringMesh(device: pc.GraphicsDevice, hex: string, bands: [number, number
   return lightMesh(device, verts, idx);
 }
 
-/** The gold ribbon: a strip winding up round the shaft from the emblem's middle, faint at both ends. */
+/** The gold ribbon: a strip winding up round the shaft from the fireflies, faint at both ends. */
 function ribbonMesh(device: pc.GraphicsDevice): pc.Mesh {
   const B = WAYMARK.beam;
-  // it starts from the lotus's heart, where it stands at the beam's foot
-  const y0 = WAYMARK.emblem.lift + HEART.y * WAYMARK.emblem.size;
+  const y0 = .65;
   const N = 120;
   const c = lin(PALETTE.signal.waymarkRibbon);
   const verts: V[] = [];
@@ -157,112 +141,14 @@ function leafMesh(device: pc.GraphicsDevice, hex: string): pc.Mesh {
 /** Shared meshes (built once per device): every view of the waymark and every glow it leaves draws from these. */
 interface Meshes {
   beam: pc.Mesh;
-  ring: pc.Mesh;
   wave: pc.Mesh;
   ribbon: pc.Mesh;
   leaves: pc.Mesh[];
-  frame: pc.Mesh;
-  backing: pc.Mesh;
-  /** each kind's symbol: painted (with the body) and glowing (with the light) */
-  symbols: Map<GoalKind, { paint: pc.Mesh; light: pc.Mesh }>;
 }
 
-/** Sorts a mesh as a little further from (`by` > 0) or nearer to (`by` < 0) the camera than it is. */
-function sortNudge(mi: pc.MeshInstance, by: number) {
-  mi.calculateSortDistance = (m: pc.MeshInstance, pos: pc.Vec3, fwd: pc.Vec3) => {
-    const c = m.aabb.center;
-    return (c.x - pos.x) * fwd.x + (c.y - pos.y) * fwd.y + (c.z - pos.z) * fwd.z + by;
-  };
-}
-
-/**
- * The lotus in the world, standing upright and turned to the camera, drawn in outline: its painted gold line (solid
- * by day) with the light along it on top, and the goal's symbol, painted and glowing the same way, in its centre petal.
- */
-class EmblemView {
-  root: pc.Entity;
-  body: pc.Entity;
-  frame: pc.Entity;
-  symbol: pc.Entity;
-  backing: pc.Entity;
-  mat: pc.StandardMaterial;
-  backMat: pc.StandardMaterial;
-  kind?: GoalKind;
-
-  constructor(
-    parent: pc.Entity,
-    private meshes: Meshes,
-  ) {
-    this.root = group(parent, 'emblem');
-    this.body = group(this.root, 'lotus');
-    this.mat = lightMaterial(WAYMARK.beam.glow);
-    this.backMat = lightMaterial(1, true);
-    // the body writes depth, so the distance haze (read from depth) sees the lotus where it stands, not the sky behind it
-    this.backMat.depthWrite = true;
-    this.backMat.update();
-    this.backing = group(this.body, 'backing');
-    this.backing.setLocalPosition(0, 0, -0.005);
-    const back = new pc.MeshInstance(meshes.backing, this.backMat);
-    // the painted line is drawn first, the light over it
-    sortNudge(back, 0.5);
-    this.backing.addComponent('render', { meshInstances: [back], castShadows: false, receiveShadows: false });
-    this.frame = group(this.body, 'frame');
-    this.frame.addComponent('render', { meshInstances: [new pc.MeshInstance(meshes.frame, this.mat)], castShadows: false, receiveShadows: false });
-    this.symbol = group(this.body, 'symbol');
-    this.symbol.setLocalPosition(HEART.x, HEART.y, 0.01);
-    this.symbol.setLocalScale(HEART.scale, HEART.scale, 1);
-    this.symbol.addComponent('render', { meshInstances: this.mark('spot'), castShadows: false, receiveShadows: false });
-  }
-
-  /** The symbol: painted with the body (drawn first, under the light), then glowing with the light. */
-  private mark(kind: GoalKind): pc.MeshInstance[] {
-    const m = this.meshes.symbols.get(kind) ?? this.meshes.symbols.get('spot')!;
-    const paint = new pc.MeshInstance(m.paint, this.backMat);
-    sortNudge(paint, 0.5);
-    return [paint, new pc.MeshInstance(m.light, this.mat)];
-  }
-
-  setKind(kind: GoalKind) {
-    if (this.kind === kind) return;
-    this.kind = kind;
-    this.symbol.render!.meshInstances = this.mark(kind);
-  }
-
-  /**
-   * `settle` 0: raised at the beam's foot … 1: sitting on the spot, a little bigger. `open`: how far the petals are
-   * open (1 open, less as a bud, more for the pulse's pop). `yaw`: towards the camera (degrees). `sink`: 0 … 1 as a
-   * glow sinks away into the ground.
-   */
-  pose(settle: number, open: number, yaw: number, sink = 0, scale = 1) {
-    const E = WAYMARK.emblem;
-    const s = (E.size + (E.sealSize - E.size) * settle) * scale;
-    this.root.setLocalEulerAngles(0, yaw, 0);
-    this.body.setLocalPosition(0, E.lift + (E.sealLift - E.lift) * settle - sink * s * 0.5, 0);
-    this.body.setLocalScale(s, s, s);
-    // a bud is narrow and a little short; open, it fans wide
-    this.frame.setLocalScale(open, 0.8 + 0.2 * Math.min(open, 1.2), 1);
-  }
-
-  /** `backing`: how solid the painted body under the light is (1 by day, less at night). */
-  light(opacity: number, intensity: number, backing = 1) {
-    this.mat.opacity = opacity;
-    this.mat.emissiveIntensity = intensity;
-    this.mat.update();
-    this.backMat.opacity = opacity * backing;
-    this.backMat.update();
-  }
-
-  destroy() {
-    this.root.destroy();
-    this.mat.destroy();
-    this.backMat.destroy();
-  }
-}
-
-/** A goal done: its emblem's Bloom Pulse, then the soft glow it leaves on the spot until it sinks away. */
+/** A completion wave lives independently of the next objective. */
 interface Glow {
   root: pc.Entity;
-  emblem: EmblemView;
   wave: pc.Entity;
   waveMat: pc.StandardMaterial;
   age: number;
@@ -270,8 +156,6 @@ interface Glow {
   /** world position of the spot */
   at: pc.Vec3;
   kind: GoalKind;
-  /** #976: its age when a scene asked it to clear away */
-  quietAt?: number;
 }
 
 const smooth = (t: number) => {
@@ -279,26 +163,17 @@ const smooth = (t: number) => {
   return x * x * (3 - 2 * x);
 };
 
-/**
- * E24 (#609), reworked: the waymark. The beam says where to go; the emblem says what for.
- *
- * From afar, a tall shaft of mint light stands on the current goal (the place the minimap's pin marks), a white core
- * in a soft glow, with a gold ribbon winding up it and glowing leaves drifting through it. At its foot the emblem
- * stands upright, turned to the camera: a ring of petals round a symbol for the goal's kind (Emblem.ts). As bloombot
- * walks in, the shaft fades away and the emblem settles onto the spot as a glowing seal. When the goal is done the
- * seal lets go one Bloom Pulse (a gold-green flash, a ring of light racing over the ground that the grass and flowers
- * lean from, sparks and leaves, a chime) and keeps a soft glow there for a while; the next goal's beam rises after it.
- * Reduced motion keeps everything still: no ribbon turning, no drifting leaves, no ring or sparks in the pulse.
- */
+/** A single navigation beam, a local field of discoveries, and overlapping completion pulses. */
 export class Waymark {
   private root: pc.Entity;
   private beam: pc.Entity;
-  private ring: pc.Entity;
   private ribbon: pc.Entity;
   private leaves: pc.Entity[] = [];
-  private emblem: EmblemView;
+  private lights: DiscoveryLights;
+  private nearby: Discovery[] = [];
+  private scanIn = 0;
+  private layer?: string;
   private beamMat: pc.StandardMaterial;
-  private ringMat: pc.StandardMaterial;
   private ribbonMat: pc.StandardMaterial;
   private meshes: Meshes;
   private glows: Glow[] = [];
@@ -315,10 +190,6 @@ export class Waymark {
   reducedMotion = false;
   /** true while a vista or cutscene has the camera: a Bloom Pulse waits for it */
   held = false;
-  /** how solid the lotus's painted body is now (by day … at night) */
-  private backing = 1;
-  /** how brightly the lotus itself glows now (less by day, so its gold shows; full at night) */
-  private lotusLight = 1;
   /** the moment a pulse lets go: where, and for what (the game adds sparks and the chime) */
   onPulse?: (at: pc.Vec3, kind: GoalKind) => void;
 
@@ -328,31 +199,19 @@ export class Waymark {
   ) {
     const device = pc.AppBase.getApplication()!.graphicsDevice;
     this.worldParent = parent;
-    const symbols = new Map<GoalKind, { paint: pc.Mesh; light: pc.Mesh }>();
-    for (const k of ['rest', 'pile', 'park', 'fountain', 'gate', 'keeper', 'landmark', 'machine', 'spot'] as GoalKind[])
-      symbols.set(k, { paint: flatMesh(device, emblemSymbol(k, 'paint')), light: flatMesh(device, emblemSymbol(k, 'light')) });
     this.meshes = {
       beam: beamMesh(device),
-      ring: ringMesh(device, PALETTE.signal.waymarkRing, [[0, 0.22], [0.62, 0.1], [0.84, 0.75], [0.92, 0.95], [1, 0]]),
       wave: ringMesh(device, PALETTE.signal.bloomPulse, [[0.55, 0], [0.82, 0.35], [0.94, 1], [1, 0]]),
       ribbon: ribbonMesh(device),
       leaves: [leafMesh(device, PALETTE.signal.waymarkLeaf), leafMesh(device, PALETTE.signal.waymarkLeafGold)],
-      frame: flatMesh(device, emblemFrame()),
-      backing: flatMesh(device, emblemBacking()),
-      symbols,
     };
-    for (const m of [...Object.values(this.meshes).flat(), ...[...symbols.values()].flatMap((x) => [x.paint, x.light])]) if (m instanceof pc.Mesh) m.incRefCount();
+    for (const mesh of Object.values(this.meshes).flat()) mesh.incRefCount();
     this.root = group(parent, 'waymark');
     const B = WAYMARK.beam;
     this.beamMat = lightMaterial(B.glow);
-    this.ringMat = lightMaterial(B.glow);
     this.ribbonMat = lightMaterial(B.glow);
     this.beam = group(this.root, 'beam');
     this.beam.addComponent('render', { meshInstances: [new pc.MeshInstance(this.meshes.beam, this.beamMat)], castShadows: false, receiveShadows: false });
-    this.ring = group(this.root, 'ring');
-    this.ring.setLocalPosition(0, 0.03, 0);
-    this.ring.setLocalScale(B.ring, 1, B.ring);
-    this.ring.addComponent('render', { meshInstances: [new pc.MeshInstance(this.meshes.ring, this.ringMat)], castShadows: false, receiveShadows: false });
     this.ribbon = group(this.root, 'ribbon');
     this.ribbon.addComponent('render', { meshInstances: [new pc.MeshInstance(this.meshes.ribbon, this.ribbonMat)], castShadows: false, receiveShadows: false });
     for (let i = 0; i < B.leaves; i++) {
@@ -360,12 +219,14 @@ export class Waymark {
       e.addComponent('render', { meshInstances: [new pc.MeshInstance(this.meshes.leaves[i % 2], this.ribbonMat)], castShadows: false, receiveShadows: false });
       this.leaves.push(e);
     }
-    this.emblem = new EmblemView(this.root, this.meshes);
+    this.lights = new DiscoveryLights(parent, device);
     this.root.enabled = false;
   }
 
   /** Gone at once (photo mode: nothing of the game's pointers in the picture), and any glow left behind with it. */
   hide() {
+    this.lights.root.enabled = false;
+    this.scanIn = 0;
     this.shown = 0;
     this.root.enabled = false;
     for (const g of this.glows) this.dropGlow(g);
@@ -373,49 +234,46 @@ export class Waymark {
     setBloomWave(0, 0, 0, 0);
   }
 
-  /** #976: a Bloom Pulse is still flashing (a conversation scene waits for it: the speakers' faces would be behind it). */
-  get blooming(): boolean {
-    return this.glows.some((g) => g.quietAt === undefined && pulseFlashing(g.age));
-  }
-
-  /**
-   * #976: a conversation scene starts: the soft glows a pulse left clear away quickly, off the speakers' faces (at
-   * once with reduced motion, where the first line comes straight away, and the waymark with them).
-   */
-  quiet() {
-    if (this.reducedMotion) {
-      for (const g of this.glows) this.dropGlow(g);
-      this.glows = [];
-      // and the waymark itself, which a scene hides, goes at once too
-      this.shown = 0;
-      this.root.enabled = false;
-      return;
-    }
-    for (const g of this.glows) g.quietAt ??= g.age;
-  }
-
   /** Where it is standing, while it shows (tests and screenshots read it). */
   get place(): { roofId: string; x: number; z: number } | undefined {
     return this.root.enabled ? this.at : undefined;
   }
 
-  /** What the review shots and tests read: the beam's share (1 far … 0 arrived), the emblem's kind, glows left. */
+  /** What the review shots and tests read: the beam's share (1 far … 0 arrived), the goal kind, glows left. */
   get state() {
-    return { shown: this.shown, beam: this.beamShare, kind: this.emblem.kind, glows: this.glows.length, pulsing: this.glows.some((g) => g.age < WAYMARK.pulse.waveTime + WAYMARK.pulse.gather) };
+    return { shown: this.shown, beam: this.beamShare, kind: this.at?.kind, glows: this.glows.length, pulsing: this.glows.some((g) => g.age < WAYMARK.pulse.waveTime + WAYMARK.pulse.gather) };
+  }
+
+  /** #976: a Bloom Pulse is still flashing (a conversation scene waits for it: the speakers' faces would be behind it). */
+  get blooming(): boolean {
+    return this.glows.some((g) => pulseFlashing(g.age));
+  }
+
+  /**
+   * #976: a conversation scene starts. A pulse leaves nothing behind once its wave is done, so there is only something
+   * to clear with reduced motion, where the first line comes straight away: then the pulse and the waymark go at once.
+   */
+  quiet() {
+    if (!this.reducedMotion) return;
+    for (const g of this.glows) this.dropGlow(g);
+    this.glows = [];
+    setBloomWave(0, 0, 0, 0);
+    this.shown = 0;
+    this.root.enabled = false;
   }
 
   private beamShare = 1;
   private bot?: { roofId: string; x: number; z: number };
-  private camera = new pc.Vec3();
 
   /**
    * The game did something that finishes goals of `kinds` (a gate opened, a pile dug, a landmark woken…), at `where`
-   * when it knows. If that was the goal the waymark stands on, the seal lets go its Bloom Pulse and the next beam
+   * when it knows. If that was the goal the waymark stands on, the target releases its Bloom Pulse and the next beam
    * waits for it. True if it bloomed.
    */
   done(kinds: readonly GoalKind[], where?: { roofId?: string; x: number; z: number }): boolean {
     if (!doneHere(this.at, kinds, where, this.bot, WAYMARK.pulse.reach, this.seen)) return false;
     this.bloom();
+    this.scanIn = 0;
     this.at = undefined;
     this.seen = false;
     this.shown = 0;
@@ -434,21 +292,17 @@ export class Waymark {
   /**
    * Each frame. `goal`: the current goal, or undefined to fade out. `show`: false while something else owns the
    * screen (building, photo mode, a cutscene). `bot`: bloombot's cell position (the beam fades as bloombot arrives).
-   * `camera`: the camera's world position (the shaft and the emblem turn to face it). `night`: 0 by day … 1 at night.
+   * `camera`: the camera's world position (the shaft turns to face it). `night`: 0 by day … 1 at night.
    */
   update(dt: number, goal: GoalSpot | undefined, show: boolean, bot: { roofId: string; x: number; z: number } | undefined, camera: pc.Vec3, night: number) {
     this.time += dt;
     const B = WAYMARK.beam;
     const dark = Math.max(0, Math.min(1, night));
     const glow = B.glow + (B.nightGlow - B.glow) * dark;
-    const E = WAYMARK.emblem;
-    this.backing = E.backing + (E.nightBacking - E.backing) * dark;
-    this.lotusLight = E.dayLight + (1 - E.dayLight) * dark;
     // a pulse waits while a vista or cutscene has the camera, so it plays where the player can see it
-    this.updateGlows(this.held ? 0 : dt, glow);
+    this.updateGlows(this.held ? 0 : dt);
     const next: Spot | undefined = goal ? { roofId: goal.roofId, x: goal.x, z: goal.z, kind: goal.kind } : undefined;
     this.bot = bot;
-    this.camera.copy(camera);
     // the next beam waits for the pulse, and so for a vista that holds it
     if (!this.held) this.wait = Math.max(0, this.wait - dt);
     const moved = !!next && !!this.at && (this.at.roofId !== next.roofId || Math.hypot(this.at.x - next.x, this.at.z - next.z) > 0.25);
@@ -464,13 +318,14 @@ export class Waymark {
     if (this.shown > 0.9) this.seen = true;
     const on = this.shown > 0.001 && !!this.at;
     if (this.root.enabled !== on) this.root.enabled = on;
+    this.localLights(dt, bot, show, dark);
     if (!on) return;
     const at = this.at!;
     const w = this.worldOf(at);
     if (!w) return;
     this.root.setPosition(w.x, w.y, w.z);
     const yaw = (Math.atan2(camera.x - w.x, camera.z - w.z) * 180) / Math.PI;
-    // the shaft fades as bloombot walks in; the emblem settles onto the spot as it does
+    // Nearby discovery lights take over as the shaft fades.
     const d = bot && bot.roofId === at.roofId ? Math.hypot(bot.x - at.x, bot.z - at.z) : Infinity;
     const share = smooth((d - B.close) / (B.far - B.close));
     this.beamShare += (share - this.beamShare) * Math.min(1, dt * 4);
@@ -483,9 +338,6 @@ export class Waymark {
     this.beamMat.opacity = ease * breath * bs;
     this.beamMat.emissiveIntensity = glow;
     this.beamMat.update();
-    this.ringMat.opacity = ease * (0.75 + 0.25 * breath) * (0.45 + 0.55 * bs);
-    this.ringMat.emissiveIntensity = glow;
-    this.ringMat.update();
     this.ribbonMat.opacity = ease * bs;
     this.ribbonMat.emissiveIntensity = glow * 1.1;
     this.ribbonMat.update();
@@ -503,17 +355,51 @@ export class Waymark {
       e.setLocalScale(s, s, s);
       if (!this.reducedMotion) e.setLocalEulerAngles(this.time * (40 + i * 7), this.time * (60 + i * 11), this.time * 30 + i * 40);
     }
-    // the emblem: what the goal is for. Its petals open as it fades in; it breathes with the shaft
-    this.emblem.setKind(at.kind);
-    const open = E.closed + (1 - E.closed) * ease;
-    // Limit the seal's angular size when the follow camera backs over a goal.
-    // Keep its feet on the target and leave the long-range beacon unchanged.
-    const scale = sealScale(camera.distance(w));
-    this.emblem.pose(1 - bs, open, yaw, 0, scale);
-    this.emblem.light(ease, glow * this.lotusLight * (0.9 + 0.2 * breath), this.backing);
   }
 
-  /** The goal at `this.at` is done: its emblem lets go a Bloom Pulse where it lies, and its glow stays a while. */
+  /** Scan at walking cadence. Draw at frame cadence so drifting fireflies and Keepers move smoothly. */
+  private localLights(dt: number, bot: Location | undefined, show: boolean, dark: number) {
+    if (!show || !bot) {
+      this.lights.root.enabled = false;
+      this.scanIn = 0;
+      return;
+    }
+    this.scanIn -= dt;
+    if (this.scanIn <= 0 || this.layer !== bot.roofId) {
+      this.nearby = discoveries(this.sim, bot, this.shown > 0 ? this.at : undefined);
+      this.layer = bot.roofId;
+      this.scanIn = .22;
+    }
+    const goal = this.at?.roofId === bot.roofId && this.shown > 0 ? this.at : undefined;
+    const draw = (p: Discovery, primary: boolean) => {
+      const dx = bot.x - p.x, dz = bot.z - p.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance >= REACH) return;
+      const left = p.pile ? this.sim.salvage.left(p.pile.id) : 1;
+      if (left <= 0) return;
+      const world = this.worldOf(p);
+      if (!world) return;
+      const amount = primary ? smooth(this.shown) * (1 - this.beamShare) : .67 * smooth((REACH - distance) / 2);
+      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 - .22 * dark), this.reducedMotion, primary);
+    };
+    for (const p of this.nearby) if (p.keeper) {
+      const pose = this.sim.keepers.pose(p.keeper);
+      p.x = pose.x;
+      p.z = pose.z;
+    }
+    const match = goal && this.nearby.find(p => p.kind === goal.kind &&
+      Math.max(Math.abs(p.x - goal.x), Math.abs(p.z - goal.z)) <= (p.size ?? 1) / 2);
+    if (goal) {
+      if (match) draw(match, true);
+      else if (goal.kind === 'pile') {
+        const pile = this.sim.salvage.pileAt(Math.floor(goal.x), Math.floor(goal.z));
+        if (pile) draw({ ...goal, pile }, true);
+      } else draw(goal, true);
+    }
+    for (const p of this.nearby) if (p !== match) draw(p, false);
+    this.lights.commit();
+  }
+
   private bloom() {
     const at = this.at;
     const w = at && this.worldOf(at);
@@ -522,50 +408,33 @@ export class Waymark {
     while (this.glows.length >= 3) this.dropGlow(this.glows.shift()!);
     const root = group(this.worldParent, 'waymark-glow');
     root.setPosition(w.x, w.y, w.z);
-    const emblem = new EmblemView(root, this.meshes);
-    emblem.setKind(at.kind);
     const waveMat = lightMaterial(WAYMARK.pulse.flash * 0.6);
     const wave = group(root, 'wave');
     wave.setLocalPosition(0, 0.04, 0);
     wave.addComponent('render', { meshInstances: [new pc.MeshInstance(this.meshes.wave, waveMat)], castShadows: false, receiveShadows: false });
     wave.enabled = false;
-    this.glows.push({ root, emblem, wave, waveMat, age: 0, released: false, at: w, kind: at.kind });
+    this.glows.push({ root, wave, waveMat, age: 0, released: false, at: w, kind: at.kind });
     this.root.enabled = false;
   }
 
   private dropGlow(g: Glow) {
-    g.emblem.destroy();
     g.waveMat.destroy();
     g.root.destroy();
   }
 
-  /** The Bloom Pulses running and the soft glows they leave. */
-  private updateGlows(dt: number, glow: number) {
+  /** Let each completion fire its chime and outward wave once. */
+  private updateGlows(dt: number) {
     const P = WAYMARK.pulse;
     let wave: [number, number, number, number] = [0, 0, 0, 0];
     for (const g of this.glows) {
       g.age += dt;
       const t = g.age;
       const rm = this.reducedMotion;
-      let scale = 1;
-      let intensity = glow * P.soft;
-      if (t < P.gather) {
-        // it draws in, brightening
-        const k = t / P.gather;
-        scale = rm ? 1 : 1 - 0.15 * smooth(k);
-        intensity = glow * (1 + (P.flash / 2 - 1) * k);
-      } else {
+      if (t >= P.gather) {
         if (!g.released) {
           g.released = true;
           this.onPulse?.(g.at.clone(), g.kind);
         }
-        const k = (t - P.gather) / P.settle;
-        // the petals snap wide, then settle back as the flash fades to the soft glow
-        scale = rm ? 1 : k < 0.15 ? 0.85 + (P.pop - 0.85) * smooth(k / 0.15) : P.pop + (1 - P.pop) * smooth((k - 0.15) / 0.85);
-        const f = Math.max(0, 1 - (t - P.gather) / (P.settle * 1.6));
-        const breath = rm ? 1 : 0.85 + 0.15 * Math.sin(g.age * 1.6);
-        // the flash is full in any light; the soft glow after it, like the lotus, glows less by day over its gold body
-        intensity = glow * (P.soft * breath * this.lotusLight + (P.flash - P.soft) * f * f);
         // the ring of light racing out over the ground (the grass and flowers lean as it passes)
         const wt = (t - P.gather) / P.waveTime;
         g.wave.enabled = !rm && wt < 1;
@@ -577,15 +446,9 @@ export class Waymark {
           wave = [g.at.x, g.at.z, r, P.sway * (1 - wt)];
         }
       }
-      // then it lingers, softly breathing, and sinks away
-      const fade = glowFade(t, g.quietAt);
-      const yaw = (Math.atan2(this.camera.x - g.at.x, this.camera.z - g.at.z) * 180) / Math.PI;
-      g.emblem.pose(1, scale, yaw, 1 - fade, sealScale(this.camera.distance(g.at)));
-      g.emblem.light(fade, intensity, this.backing);
     }
-    const gone = (x: Glow) => glowFade(x.age, x.quietAt) <= 0;
-    for (const g of this.glows.filter(gone)) this.dropGlow(g);
-    this.glows = this.glows.filter((x) => !gone(x));
+    for (const g of this.glows.filter((x) => x.age > P.gather + P.waveTime)) this.dropGlow(g);
+    this.glows = this.glows.filter((x) => x.age <= P.gather + P.waveTime);
     if (wave[3] > 0 || this.waveOn) setBloomWave(...wave);
     this.waveOn = wave[3] > 0;
   }
