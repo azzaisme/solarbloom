@@ -81,6 +81,8 @@ const QUICK = [
   'first-time-text',
   // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
   'scenes',
+  // #984: the maker's voice against the pages' words, the Keepers' voice sounds, a scene's sound
+  'maker-voice',
   // the load wheel takes the arrow keys and the d-pad (the Deck)
   'load-wheel-arrows',
   // E24 (#609): the way marked on the map and in the world

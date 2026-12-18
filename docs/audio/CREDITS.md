@@ -23,4 +23,6 @@ by `tools/audio/manifest.py`. Designed interface and reward tones are written by
 | Simpson Lake Shore (Radio Aporee 51993) by Pierrot Desperes | https://archive.org/details/aporee_51993_59367 | Public Domain Mark 1.0 | `ambience/water/shore` |
 | windy ambient noise (windy_ambiance.ogg) by Some Weirdo | https://opengameart.org/content/windy-ambient-noise | CC0 1.0 | `ambience/barren/wind-dry` |
 
+The maker's voice (`voice/maker/…`) is a text-to-speech voice made for Solarbloom with ElevenLabs, reading the game's own script.
+
 Music: performances by Ina Zdorovetchi (harp), Paul Pitman (piano) and the Musopen String Quartet, released to the public domain.

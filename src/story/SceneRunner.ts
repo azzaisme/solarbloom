@@ -346,6 +346,8 @@ export class SceneRunner {
   private nextBeat() {
     const p = this.now;
     if (!p) return;
+    // #984: the line before this beat is over: its voice stops before the next thing sounds
+    this.host.performer.hush?.();
     let b = p.queue.shift();
     while (!b && p.next < p.scene.steps.length) b = this.beatOf(p.scene.steps[p.next++], p);
     if (!b) return this.finish('done');
@@ -362,7 +364,7 @@ export class SceneRunner {
       p.pages = pages?.length ? pages : [full];
       p.page = 0;
       p.text = p.pages[0];
-      this.host.performer.said?.(b.step.speaker);
+      this.host.performer.said?.(b.step.speaker, { ...b.step, text: full });
       if (b.step.act && b.step.speaker !== 'maker') this.host.performer.perform(b.step.speaker, b.step.act);
     } else if (b.kind === 'act') {
       p.dur = Math.max(SCENE_TIMING.actMin, this.host.performer.perform(b.actor, b.act));
@@ -513,6 +515,7 @@ export class SceneRunner {
       mem.markPlayed(p.scene.id);
       mem.dequeue(p.scene.id);
     }
+    this.host.performer.hush?.();
     if (how !== 'done') this.host.performer.stop?.();
     this.host.performer.end?.(p.scene);
     this.host.onEnd?.(p.scene, how, p.vars, p.replay);

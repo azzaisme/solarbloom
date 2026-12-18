@@ -7,7 +7,8 @@ For each entry in SPEC it decodes the master with ffmpeg (applying its EQ), then
               loops with no seam (no pop, no gap) as an AudioBuffer loop;
   - oneshot:  trims, fades in/out;
   - calls:    finds the `n` clearest events (bird calls) in a band and cuts each as a one-shot variation;
-  - split:    cuts several one-shots at given times (footstep takes).
+  - split:    cuts several one-shots at given times (footstep takes);
+  - voice:    a spoken line, whole: the silence before and after it trimmed, short fades, mono.
 It normalises loudness (integrated LUFS for beds and music, peak for one-shots), keeps peaks under -1 dBFS,
 encodes Ogg Vorbis, re-decodes the result and checks the loop seam, and writes docs/audio/bake-report.json
 (durations, loudness, peaks, seam jumps) for the manifest.
@@ -77,6 +78,12 @@ SPEC = [
     dict(id='music/dvorak-romanza-quartet', src='music/dvorak-op51-romanza-quartet.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=45'),
     dict(id='music/schubert-andante-piano', src='music/schubert-d664-andante-piano.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=35'),
 ]
+
+# ── #984: the maker's voice (journal pages V08–V29, his four notes in the park V30–V33; V24 is two takes). Recorded
+# from the approved script (assets/raw/audio/voice/maker-take1/lines.txt has the words). Speech needs no more than
+# mono 32 kHz; -19 LUFS sits him clearly over the score, which ducks while he reads. Each is fetched when it plays.
+MAKER_TAKES = [f'V{n:02d}' for n in range(8, 24)] + ['V24a', 'V24b'] + [f'V{n:02d}' for n in range(25, 34)]
+SPEC += [dict(id=f'voice/maker/{t.lower()}', src=f'voice/maker-take1/{t}.mp3', kind='voice', ch=1, sr=32000, q=4, lufs=-19, af='highpass=f=70') for t in MAKER_TAKES]
 
 # footsteps and music are added from tools/audio/sources.json (written once the sources were chosen)
 EXTRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sources.json')
@@ -243,6 +250,14 @@ def bake(e, report):
         b = int(e['end'] * sr) if 'end' in e else len(x)
         y = normalise(fades(x[a:b].copy(), sr, e.get('fin', 0.5), e.get('fout', 3)), sr, e)
         outs.append((e['id'], y))
+    elif e['kind'] == 'voice':
+        # the line from just before its first sound to just after its last (the takes carry a little room tone)
+        env = np.abs(x).max(axis=1)
+        loud = np.nonzero(env > env.max() * 0.02)[0]
+        a = max(0, int(loud[0]) - int(0.06 * sr))
+        b = min(len(x), int(loud[-1]) + int(0.25 * sr))
+        y = normalise(fades(x[a:b].copy(), sr, 0.02, 0.12), sr, e)
+        outs.append((e['id'], y))
     elif e['kind'] in ('calls', 'split'):
         if e['kind'] == 'calls':
             spans = find_calls(x, sr, e['n'], e['band'], e['min_len'], e['max_len'])
@@ -278,8 +293,8 @@ def write_outs(e, outs, sr, ch, report, src_of=None):
         path = os.path.join(OUT, oid + '.ogg')
         encode(y, sr, path, e.get('q', 5))
         back = decode(path, sr, ch, None)  # what the browser will decode
-        rec = dict(file=os.path.relpath(path, ROOT), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
-        if e['kind'] in ('loop', 'music'):
+        rec = dict(file=os.path.relpath(path, ROOT).replace(os.sep, '/'), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
+        if e['kind'] in ('loop', 'music', 'voice'):
             rec['lufs'] = lufs(back, sr)
         if e['kind'] == 'loop':
             rec['seam'] = round(seam_jump(back), 2)
@@ -292,7 +307,7 @@ def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ''
     report = {}
     if os.path.exists(REPORT):
-        with open(REPORT) as f:
+        with open(REPORT, encoding='utf-8') as f:
             report = json.load(f)
     for e in SPEC:
         if e['id'].startswith(only):
@@ -300,7 +315,7 @@ def main():
                 del report[k]
             bake(e, report)
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
-    with open(REPORT, 'w') as f:
+    with open(REPORT, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(dict(sorted(report.items())), f, indent=1)
 
 

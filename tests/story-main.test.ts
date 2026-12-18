@@ -499,8 +499,9 @@ describe("#982 the fog's story (scenes 24 and 37)", () => {
     expect({ x: stamp.x, z: stamp.z, w: stamp.w, d: stamp.d }).toEqual(BASIN);
   });
 
-  it("the post nearby is the dry basin's page, and it reads his words from the script (V17)", () => {
-    const line = SCRIPT.match(/V17 · `p-cistern-1` "The dry basin" · [^·]+· "(.+)"/);
+  it("the post nearby is the dry basin's page, and it reads the words he recorded (V17)", () => {
+    // #984: his words are the recording's (lines.txt); a page reworded and recorded again changes there first
+    const line = readFileSync('assets/raw/audio/voice/maker-take1/lines.txt', 'utf8').match(/^V17\t(.+)$/m);
     expect(line).not.toBeNull();
     expect(PAGES['p-cistern-1'].text).toBe(line![1]);
     expect(FOG_DRY_BASIN.steps.some((st) => st.kind === 'act' && st.cue === 'page-glow')).toBe(true);
