@@ -70,6 +70,21 @@ describe('E21.6: the fountain', () => {
     expect(sim.fountain.tier).toBe(1);
   });
 
+  it('unlocks sprint when the fountain wakes, without opening deep water', () => {
+    const sim = oldSim();
+    stock(sim, 1);
+    sim.fountain.giveAll();
+    expect(sim.upgrades.canSprint).toBe(false);
+    restorePark(sim, TIERS[0].needs.parkTiles!);
+    sim.tick();
+    expect(tierGives(TIERS[0])).toContain('Sprint');
+    expect(sim.upgrades.canSprint).toBe(true);
+    expect(sim.state.salvage!.abilities).not.toContain('hover');
+    const loaded = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+    expect(loaded.upgrades.canSprint).toBe(true);
+    expect(loaded.state.salvage!.abilities).not.toContain('hover');
+  });
+
   it('each tier grants exactly what the table says', () => {
     const sim = oldSim();
     const tiers: number[] = [];

@@ -72,5 +72,17 @@
   cam.lookAt(x, y, z);
   app.root.syncHierarchy();
   app.render();
+  window.high = () => {
+    cam.setPosition(x - 2, y + 16, z + 4);
+    cam.lookAt(x, y, z);
+    app.root.syncHierarchy();
+    app.render();
+  };
+  window.side = () => {
+    cam.setPosition(47, 17, -54);
+    cam.lookAt(56, 15, -58);
+    app.root.syncHierarchy();
+    app.render();
+  };
   window.ready = true;
 </script>

@@ -168,6 +168,13 @@ export const LAMP_MAX = 8;
 const WATER_COMMON = /* glsl */ `
 uniform float uWaterTime;
 uniform vec3 uWaterCam;
+#ifdef SB_REFRACTION
+uniform sampler2D uSceneColorMap;
+#ifndef VIEWMATRIX
+#define VIEWMATRIX
+uniform mat4 matrix_view;
+#endif
+#endif
 uniform vec3 uWaterShallow;
 uniform vec3 uWaterDeep;
 uniform vec3 uWaterMurky;
@@ -364,7 +371,11 @@ void sbWaterSetup() {
 		vec2 bed = p + wNormal.xz * 0.31 + gr * 0.13;
 		float sand = sbWaterNoise(bed * 3.1);
 		float shoal = sbWaterNoise(bed * 1.46 + vec2(2.8,7.1));
-		sand = .74*sand + .26*shoal;
+		// Sand ripples and patches of coarse shell grit, fixed to the bottom in world space.
+		float ripplePhase = dot(bed, vec2(12., 31.)) + shoal * 8. + sand * 2.;
+		float ridges = sin(ripplePhase) * (1. - smoothstep(.015, .065, px));
+		float grit = smoothstep(.74, .94, sbWaterNoise(bed * 54.)) * (1. - smoothstep(.005, .02, px));
+		sand = .68*sand + .32*shoal + .12*ridges + .37*grit;
 		float caus = 0.0;
 		if (uWaterMisc.x > 0.0 && px < 0.09) {
 			caus = sbWaterCaustic(bed, t, px) * uWaterMisc.x * clarity * smoothstep(0.18, 0.71, sand);
@@ -496,6 +507,24 @@ void sbWaterSetup() {
 	float lit = 1.0 - uWaterUnder.x * shadeK;
 	dAlbedo *= lit;
 	wEmit *= lit;
+	// The surface transmits most at steep viewing angles. Keep foam, muddy water
+	// and distant ocean opaque. Fade the offset before it can drag land across the bank.
+	float through = .76 * smoothstep(.3, .96, clarity) * (1. - smoothstep(.9, 3.6, dist))
+		* smoothstep(.08, .64, ndv) * (1. - wFoam) * (1. - F);
+	#ifdef SB_REFRACTION
+		if (through > .001) {
+			vec2 uv = gl_FragCoord.xy / vec2(textureSize(uSceneColorMap, 0));
+			vec3 ray = refract(-V, wNormal, .75);
+			vec3 flatRay = refract(-V, vec3(0.,1.,0.), .75);
+			vec2 bend = (matrix_view * vec4(ray - flatRay, 0.)).xy;
+			uv += clamp(bend * .15 * gl_FragCoord.w, vec2(-.009), vec2(.009)) * smoothstep(.04,.34,edgeDist);
+			vec3 bottom = texture2D(uSceneColorMap, clamp(uv, vec2(.001), vec2(.999))).rgb;
+			dAlbedo *= 1. - through;
+			wEmit += bottom * vec3(.89,.97,.99) * through;
+		}
+	#else
+		litArgs_opacity = 1. - through;
+	#endif
 }
 `;
 
@@ -538,7 +567,7 @@ export function waterLayer(app: pc.AppBase): pc.Layer {
     const world = comp.getLayerById(pc.LAYERID_WORLD)!;
     layer = new pc.Layer({ name: 'Water' });
     comp.insertOpaque(layer, comp.getOpaqueIndex(world) + 1);
-    comp.insertTransparent(layer, comp.getTransparentIndex(world) + 1);
+    comp.insertTransparent(layer, comp.getTransparentIndex(world));
     layers.set(app, layer);
   }
   waterLayerId = layer.id;
@@ -677,6 +706,9 @@ export function waterMaterial(device?: pc.GraphicsDevice): pc.StandardMaterial {
   if (device && !device.isWebGPU) {
     try {
       const chunks = m.getShaderChunks(pc.SHADERLANGUAGE_GLSL);
+      // After opaque colour capture and before transparent spray, ripples and particles.
+      m.blendType = pc.BLEND_NORMAL;
+      m.depthWrite = true;
       chunks.set('diffusePS', WATER_DIFFUSE_PS);
       chunks.set('normalMapPS', WATER_NORMAL_PS);
       chunks.set('glossPS', WATER_GLOSS_PS);

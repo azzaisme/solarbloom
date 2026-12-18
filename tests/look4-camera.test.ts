@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { LOOK } from '../src/data/look';
+import { CameraController } from '../src/rendering/CameraController';
 import { polyDist } from '../src/core/Picking';
 
 // Look 4.11 (#155): chunk streaming keeps chunks near the view's ground trapezoid, not its bounding box.
@@ -26,5 +28,21 @@ describe('polyDist (view footprint)', () => {
     const rev = [...trap].reverse();
     expect(polyDist(rev, 0, 30)).toBe(0);
     expect(polyDist(rev, 0, -5)).toBeCloseTo(5);
+  });
+});
+
+describe('follow camera shadow reach', () => {
+  it('keeps the shadow boundary beyond the runner as the camera boom moves', () => {
+    const camera = Object.create(CameraController.prototype) as CameraController;
+    camera.viewHeight = 4;
+    for (const reach of [...Object.values(LOOK.shadowReach), LOOK.reducedShadowReach]) {
+      for (const dist of [1, 4, 12]) {
+        camera.dist = dist;
+        const end = camera.shadowDistance(reach);
+        expect(end - dist).toBe(reach);
+        expect(end * (1 - LOOK.shadowFade) - dist).toBeGreaterThan(16);
+        expect(end * LOOK.shadowFade).toBeGreaterThan(5);
+      }
+    }
   });
 });

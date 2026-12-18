@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { stridePlan, travel, turnDelta } from './WildlifeMotion';
 import { GROUND } from '../core/GameState';
 import type { TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
@@ -44,6 +45,9 @@ interface Actor {
   dur: number;
   rest: number;
   waryUntil?: number;
+  heading: number;
+  cadence: number;
+  stride?: number;
   key: string;
   phase: number;
   y: number;
@@ -317,7 +321,7 @@ export class Fauna {
     root.setLocalScale(0, 0, 0);
     const id = this.batchFor(kind);
     if (id >= 0) assignBatch(root, id);
-    const a: Actor = { root, parts, used: false, home: { x: 0, z: 0 }, from: new pc.Vec3(), to: new pc.Vec3(), leg: 0, t: 1, dur: 1, rest: 0, key: '', phase: 0, y: 0, grow: 1 };
+    const a: Actor = { root, parts, used: false, heading: 0, cadence: 1, home: { x: 0, z: 0 }, from: new pc.Vec3(), to: new pc.Vec3(), leg: 0, t: 1, dur: 1, rest: 0, key: '', phase: 0, y: 0, grow: 1 };
     const which = MODEL_OF[kind]?.(this.pools[kind].length);
     if (which && this.models)
       void this.models.make(which, { start: kind === 'koi' ? 'move' : 'idle' }).then((m) => {
@@ -333,8 +337,8 @@ export class Fauna {
   /** A modelled animal's clip: its walk (hop, swim) while it moves, its idle at rest; held still with reduced motion. */
   private clip(a: Actor, moving: boolean, rm: boolean) {
     const m = a.model!;
-    playClip(m, moving ? 'move' : 'idle');
-    if (m.entity.anim) m.entity.anim.speed = rm ? 0 : 1;
+    playClip(m, moving ? 'move' : 'idle', moving ? .075 : .13);
+    if (m.entity.anim) m.entity.anim.speed = rm ? 0 : moving ? a.cadence : 1 + .07 * Math.sin(a.phase);
   }
 
   private pool(kind: Kind, n: number): Actor[] {
@@ -386,7 +390,10 @@ export class Fauna {
       a.dur = 1;
       a.rest = 0.3 + hash01(this.seed, a.leg, 3) * 2;
       a.root.setPosition(a.from);
-      a.root.setEulerAngles(0, s.rot ?? hash01(this.seed, a.leg, 4) * 360, 0);
+      a.heading = (s.rot ?? hash01(this.seed, a.leg, 4) * 360) * Math.PI / 180;
+      a.cadence = 1;
+      a.stride = undefined;
+      a.root.setEulerAngles(0, a.heading * 180 / Math.PI, 0);
       // it grows in where it appears (update) rather than blinking into being; at once with reduced motion
       a.grow = opts.reducedMotion ? 1 : 0;
       a.root.setLocalScale(a.grow, a.grow, a.grow);
@@ -417,14 +424,14 @@ export class Fauna {
     // Koi: a few circle the flowing fountain; the rest swim the restored water tiles in view.
     const koi: { key: string; home: { x: number; z: number }; y: number }[] = [];
     const pond = eco.has('koi') ? fountainPond(s) : undefined;
-    this.showPond(pond, y);
+    this.showPond(pond, pond ? s.grid.surfaceY(GROUND, pond.x, pond.z) : y);
     if (eco.has('koi')) {
       if (pond && pond.x > rect.x0 - 2 && pond.x < rect.x1 + 2 && pond.z > rect.z0 - 2 && pond.z < rect.z1 + 2)
-        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y + 0.012 });
+        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y - .11 });
       // only where the water still is: as a pond drains, its koi gather in the deeper middle (E23.4.1)
       // one koi per about three water tiles, chosen by the tile (pickTile), so moving the camera never moves a fish
       const water = tilesIn(s, rect, (t) => t.ground === 'restored' && t.feature === 'water' && s.water.covered(t) && pickTile(t.x, t.z, 11, 3), 200).sort(near);
-      for (const w of water) koi.push({ key: `w:${w.x}:${w.z}`, home: { x: w.x + 0.5, z: w.z + 0.5 }, y: y - WATER.drop + 0.012 });
+      for (const w of water) koi.push({ key: `w:${w.x}:${w.z}`, home: { x: w.x + 0.5, z: w.z + 0.5 }, y: y - WATER.drop - .135 });
     }
     this.assign('koi', koi, opts);
 
@@ -508,15 +515,26 @@ export class Fauna {
     };
     for (const a of this.pools.koi) {
       if (!a.used) continue;
+      let cruising = true;
       if (a.key.startsWith('pond:')) {
         // circle the fountain basin at different radii and speeds
         const i = Number(a.key.slice(5));
-        const r = 0.64 + 0.03 * i; // the open water between the falls (0.6) and the basin rim (0.79)
-        const ang = rm ? i * 1.6 : t * (0.35 + 0.08 * i) * (i % 2 ? -1 : 1) + i * 1.6;
+        const r = .655 + .026 * i + (rm ? 0 : .014 * Math.sin(t * .81 + a.phase)); // the open water between the falls (0.6) and the basin rim (0.79)
+        const ang = rm ? i * 1.6 : (t * (.35 + .08 * i) + .085 * Math.sin(t * .93 + a.phase)) * (i % 2 ? -1 : 1) + i * 1.6;
         a.root.setPosition(a.home.x + Math.cos(ang) * r, a.y, a.home.z + Math.sin(ang) * r);
         a.root.setEulerAngles(0, (-ang * 180) / Math.PI + (i % 2 ? 180 : 0), 0);
-      } else if (!rm) this.walk(a, dt, 0.35, 2, okWater, 0.6);
-      if (a.model) this.clip(a, true, rm); // always swimming
+      } else if (!rm) cruising = this.walk(a, dt, .35, 2, okWater, .6, true);
+      if (!rm) {
+        const p = a.root.getPosition();
+        a.root.setPosition(p.x, a.y + .016 * Math.sin(t * 1.21 + a.phase), p.z);
+        a.cadence = 1 + .08 * Math.sin(t * .81 + a.phase);
+      }
+      if (a.model) {
+        // The fountain's shallow ring fits smaller fish. A pooled fish may switch habitats.
+        const size = a.key.startsWith('pond:') ? .86 : 1.28;
+        a.model.holder.setLocalScale(size, size, size);
+        this.clip(a, cruising, rm);
+      }
       else if (!rm) a.parts[0].setLocalEulerAngles(0, Math.sin(t * 7 + a.phase) * 25, 0);
     }
     for (const a of this.pools.robots) {
@@ -584,7 +602,7 @@ export class Fauna {
       for (const a of this.pools[sp]) {
         if (!a.used) continue;
         if (sp === 'ducks') {
-          const moving = this.walk(a, dt, 0.3, 2, okWater, 3);
+          const moving = this.walk(a, dt, 0.3, 2, okWater, 3, true);
           const p = a.root.getPosition();
           a.root.setPosition(p.x, a.y + Math.sin(t * 2 + a.phase) * 0.006, p.z);
           if (a.model) {
@@ -619,7 +637,7 @@ export class Fauna {
    * Seeded wander: rest, then move to the route's next stop (FaunaPlan.wanderStop), and so on. True while
    * moving. `speed` tiles/s, `radius` tiles around home, `restMax` seconds.
    */
-  private walk(a: Actor, dt: number, speed: number, radius: number, ok: (x: number, z: number) => boolean, restMax: number): boolean {
+  private walk(a: Actor, dt: number, speed: number, radius: number, ok: (x: number, z: number) => boolean, restMax: number, swimming = false): boolean {
     const visitor = this.walker;
     if (visitor && dt > 0 && a.grow >= 1 && this.time >= (a.waryUntil ?? 0) && !a.key.startsWith('r:')) {
       const p = a.root.getPosition();
@@ -632,7 +650,7 @@ export class Fauna {
           a.to.set(stop.x, a.y, stop.z);
           a.dur = Math.max(0.36, a.from.distance(a.to) / (speed * 1.6 + 0.45));
           a.t = a.rest = 0;
-          a.root.setEulerAngles(0, (Math.atan2(stop.x - p.x, stop.z - p.z) * 180) / Math.PI, 0);
+          a.stride = undefined;
         }
       }
     }
@@ -647,10 +665,28 @@ export class Fauna {
       const d = a.from.distance(a.to);
       a.dur = Math.max(0.2, d / speed);
       a.t = 0;
-      if (d > 0.01) a.root.setEulerAngles(0, (Math.atan2(a.to.x - a.from.x, a.to.z - a.from.z) * 180) / Math.PI, 0);
+      a.stride = undefined;
     }
+    const dx = a.to.x - a.from.x, dz = a.to.z - a.from.z;
+    if (Math.hypot(dx, dz) > .01) {
+      const delta = turnDelta(a.heading, Math.atan2(dx, dz));
+      const turn = Math.min(Math.abs(delta), dt * (swimming ? 3.7 : 10));
+      a.heading += Math.sign(delta) * turn;
+      const bank = swimming ? -Math.sin(delta) * 8 : 0;
+      a.root.setEulerAngles(0, a.heading * 180 / Math.PI, bank);
+      // Pivot before pushing off. No sideways drift when a new route doubles back.
+      if (a.t === 0 && Math.abs(delta) - turn > .34) return false;
+    }
+    if (a.stride === undefined) {
+      const plan = stridePlan(a.dur, swimming ? 0 : a.model?.moveDuration ?? 0);
+      a.dur = plan.duration;
+      a.stride = plan.rate;
+    }
+    const prev = a.t;
     a.t = Math.min(1, a.t + dt / a.dur);
-    const k = a.t * a.t * (3 - 2 * a.t);
+    const k = travel(a.t);
+    if (a.t > prev) a.cadence = a.stride * (k - travel(prev)) / (a.t - prev);
+
     a.root.setPosition(a.from.x + (a.to.x - a.from.x) * k, a.y, a.from.z + (a.to.z - a.from.z) * k);
     if (a.t >= 1) {
       a.rest = 0.5 + hash01(this.seed, idHash(a.key), a.leg, 9) * restMax;

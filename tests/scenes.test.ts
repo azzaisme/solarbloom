@@ -8,7 +8,7 @@ import { Sim } from '../src/gameplay/Sim';
 import { textCps } from '../src/app/StoryScenes';
 import { GATE_ORDER, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, sceneBlocker, TEXT_SPEEDS, type SceneBlocker, type SceneGateState, type SceneRunnerHost } from '../src/story/SceneRunner';
 import { nearestTurn, sceneShot, SHOT } from '../src/story/SceneCamera';
-import { glowFade, pulseFlashing } from '../src/rendering/Emblem';
+import { pulseFlashing } from '../src/rendering/Emblem';
 import { WAYMARK } from '../src/data/waymark';
 import { CHIRPS, GESTURES, giftWords, type Act, type ActorId, type SceneDef } from '../src/story/SceneTypes';
 import { ACTION } from '../src/app/Bindings';
@@ -451,21 +451,14 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
 describe('#976 a scene after a wake waits for the Bloom Pulse, then clears its glow', () => {
   it('the pulse flashes for under two seconds; the gate waits that long and no longer', () => {
     const P = WAYMARK.pulse;
-    const end = P.gather + P.settle * 1.6;
+    const end = P.gather + P.waveTime;
     expect(pulseFlashing(0)).toBe(true);
     expect(pulseFlashing(end - 0.01)).toBe(true);
     expect(pulseFlashing(end + 0.01)).toBe(false);
-    expect(end).toBeLessThan(2); // short: not a fixed delay, and never as long as the soft glow lingers
+    expect(end).toBeLessThan(2); // short: not a fixed delay
   });
-  it('a scene clears the soft glow in half a second, where it would linger for seconds', () => {
-    const P = WAYMARK.pulse;
-    expect(glowFade(P.linger - 0.5)).toBe(1); // lingering
-    expect(P.quiet).toBeLessThan(P.linger); // a scene clears it sooner than it would go by itself
-    expect(glowFade(P.linger + P.fadeOut + 0.01)).toBe(0);
-    expect(glowFade(2, 2)).toBe(1);
-    expect(glowFade(2 + P.quiet / 2, 2)).toBeCloseTo(0.5);
-    expect(glowFade(2 + P.quiet, 2)).toBe(0);
-    expect(P.quiet).toBeLessThanOrEqual(SCENE_TIMING.frameSeconds); // gone before the first line, while the camera moves
+  it('nothing of the pulse lingers on the spot once its wave is over, so there is no glow left to clear', () => {
+    expect('linger' in WAYMARK.pulse).toBe(false);
   });
   it('the runner: a scene queued as the pulse flashes starts as soon as it is over', () => {
     const t = rig();
