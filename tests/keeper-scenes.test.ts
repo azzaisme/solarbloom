@@ -12,7 +12,7 @@ import { regionOfCell } from '../src/core/OldCityLayout';
 import { SCENES, TOCK_FLOWER } from '../src/data/scenes';
 import { flowerPose, PLAZA_FLOWER } from '../src/rendering/PlazaFlower';
 import { CLOCK_BELL, Sfx } from '../src/audio/Sfx';
-import { keeperPose } from '../src/data/storyGestures';
+import { KEEPER_POSES, keeperPose } from '../src/data/storyGestures';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
@@ -650,7 +650,9 @@ describe('#981 the flower in the middle of Clock Plaza (script 30 and 32)', () =
     const p = keeperPose('bend', 2, false);
     expect(p.lean).toBeGreaterThan(25);
     expect(p.headPitch).toBeGreaterThan(20);
-    expect(keeperPose('bend', 10, false).lean).toBeCloseTo(0, 6);
+    // held, the whole line it says bent over the flower
+    expect(KEEPER_POSES.bend.hold).toBe(true);
+    expect(keeperPose('bend', 10, false).lean).toBeGreaterThan(25);
   });
 });
 
