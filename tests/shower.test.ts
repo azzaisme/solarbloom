@@ -94,7 +94,7 @@ describe('#981 the shower\'s stream down the spillway', () => {
     const foam = s.filter((x) => x.kind === 'foam');
     const length = course.slice(1).reduce((n, [x, z], i) => n + Math.hypot(x - course[i][0], z - course[i][1]), 0);
     expect(foam.length).toBeGreaterThanOrEqual(Math.floor(length / STREAM.foamEvery));
-    expect(foam.length).toBeLessThanOrEqual(16);
+    expect(foam.length).toBeLessThanOrEqual(22); // (the foam budget is 24 in one view)
     for (const f of foam) {
       const near = course.slice(1).some(([x, z], i) => {
         const [ax, az] = course[i];

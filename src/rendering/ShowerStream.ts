@@ -11,15 +11,15 @@ export const STREAM = {
   /** dries away over the shower's last this-many seconds */
   drySeconds: 8,
   /** across, at full (world units: a thin stream, narrower than the flume's own flow) */
-  width: 0.42,
+  width: 0.55,
   /** lifted this far over the ground (clear of the turf, as the flume's water sits on its bed) */
   lift: 0.045,
   /**
    * (conductor, 17 Dec: it read thin and pale against the grass) white water every this-many tiles along it, so it
    * reads at a glance: the same churning foam as the pond's, a little narrower than the stream
    */
-  foamEvery: 2,
-  foamSize: 0.36,
+  foamEvery: 1.25,
+  foamSize: 0.8,
 };
 
 /**
