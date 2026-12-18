@@ -56,7 +56,7 @@ SOURCES = {
                                                   human='Musopen commissioned studio recording (performer in the file tag)'),
     # #984: the maker's voice. Not a recording of a person: a text-to-speech voice the owner chose and approved.
     'voice/maker-take1': dict(title="The maker's lines V08 to V33 (words: docs/story/script.md)", creator='Solarbloom (words); ElevenLabs text to speech (voice)',
-                              url='https://elevenlabs.io', lic='Made for Solarbloom with ElevenLabs text to speech (the owner\'s account)', commercial='owner to confirm',
+                              url='https://elevenlabs.io', lic='Made for Solarbloom with ElevenLabs text to speech (the owner\'s account)', commercial='yes (the owner\'s ElevenLabs plan covers commercial use; confirmed 18 Dec 2026)',
                               made='synthetic voice: ElevenLabs voice 0lp4RIz96WD1RUtvEu3Q; model eleven_multilingual_v2; chosen and approved by the owner on 17 Dec 2026; the words are in assets/raw/audio/voice/maker-take1/lines.txt'),
 }
 
