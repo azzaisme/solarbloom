@@ -225,7 +225,9 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending }, text) {
+async function thingThere(t, label, { spot, pending, name, open, wait }, text) {
+  // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
+  if (wait) await t.settle(wait);
   const r = await t.run((spot) => {
     const g = window.solarbloom;
     const c = g.story.spot(spot);
@@ -233,12 +235,19 @@ async function thingThere(t, label, { spot, pending }, text) {
     const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
     const Vec3 = g.camera.entity.getPosition().constructor;
     const p = g.camera.onScreen(new Vec3(c.x, g.camera.ground(c.x, c.z) ?? 0, c.z), 0);
-    return { spot: c, x: p ? Math.round(p.x) : null, y: p ? Math.round(p.y) : null, seen: !!p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top };
+    // #981: the plaza's flower: there, and how far open (0 a bud .. 1 open)
+    // (its head, up its stem, is what is seen: on screen above the box)
+    const f = spot === 'flower' ? g.storyWorld?.flower : undefined;
+    const hw = f?.head?.getPosition();
+    const h = hw ? g.camera.onScreen(hw, 0) : undefined;
+    const q = f ? h : p;
+    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, seen: !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}) };
   }, spot);
   if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
   t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
-  await t.shot(`${label}-${spot}`);
+  await t.shot(`${label}-${name ?? spot}`);
   t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+  if (open) t.expect(r.shown === true && r.open >= open[0] && r.open <= open[1], `${label}: the ${spot} should be there, ${open[0]} to ${open[1]} open (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
 
 /** How far the Keeper stands from Bloombot, and from its home. */
@@ -258,7 +267,13 @@ async function cameOver(t, K, before, t0, label, sceneId) {
   // records what the scene waits on, from the moment on (the Keeper on its way, the change still showing)
   // and when the Keeper arrives, on the game's own clock (the seconds the game played: a player's seconds; the
   // headless browser draws fewer frames than real time, so the wall clock reads longer than play does)
-  await t.run((K) => {
+  // #981: a scene that meets at a spot (Tock at the plaza's flower): the Keeper hurries there, not to Bloombot
+  const meet = await t.run((id) => {
+    const g = window.solarbloom;
+    const s = g.story.runner.def(id);
+    return (s && g.story.meetAt(s)) ?? null;
+  }, sceneId);
+  await t.run(([K, meet]) => {
     const g = window.solarbloom;
     window.__sceneWaits = [];
     window.__simT0 = g.sim.time;
@@ -268,15 +283,17 @@ async function cameOver(t, K, before, t0, label, sceneId) {
       const w = g.story.runner.waitingOn;
       if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
       const k = g.sim.keepers.pose(K);
-      if (window.__simThere === undefined && Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5) window.__simThere = g.sim.time - window.__simT0;
+      const to = meet ?? g.bot.pose;
+      if (window.__simThere === undefined && Math.hypot(k.x - to.x, k.z - to.z) <= 2.5) window.__simThere = g.sim.time - window.__simT0;
       if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
     }, 30);
-  }, K);
-  await t.page.waitForFunction((K) => {
+  }, [K, meet]);
+  await t.page.waitForFunction(([K, meet]) => {
     const g = window.solarbloom;
     const k = g.sim.keepers.pose(K);
-    return Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5;
-  }, K, { timeout: 30_000 }).catch(() => {});
+    const to = meet ?? g.bot.pose;
+    return Math.hypot(k.x - to.x, k.z - to.z) <= 2.5;
+  }, [K, meet], { timeout: 30_000 }).catch(() => {});
   const there = (Date.now() - t0) / 1000;
   await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, sceneId, { timeout: 60_000 }).catch(() => {});
   const secs = (Date.now() - t0) / 1000;
@@ -285,7 +302,13 @@ async function cameOver(t, K, before, t0, label, sceneId) {
   const played = await t.run(() => window.__simThere ?? Infinity);
   t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${played.toFixed(1)} s of play (${there.toFixed(1)} s on the wall clock); the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
   t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
-  t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
+  if (meet) {
+    const k = await t.run((K) => window.solarbloom.sim.keepers.pose(K), K);
+    const d = Math.hypot(k.x - meet.x, k.z - meet.z);
+    t.log(`${label}: ${K} met at (${meet.x}, ${meet.z}), ${d.toFixed(1)} tiles from it`);
+    t.expect(d <= 1.6, `${label}: the scene should start with ${K} beside its meeting spot (${d.toFixed(1)} tiles from it)`);
+    t.expect(w.apart <= 6, `${label}: and Bloombot near enough to walk over (${w.apart.toFixed(1)} tiles)`);
+  } else t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
   t.expect(played <= 10, `${label}: ${K} should be there in about ten seconds of play (${played.toFixed(1)} s; ${there.toFixed(1)} s on the wall clock)`);
   return waits;
 }
@@ -547,6 +570,12 @@ export function keeperRegion(o) {
         await waitFor(t, scene('patch'), 'patch', 10_000);
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
+        if (o.meet) {
+          // #981: it met at a spot (Tock at the flower): by the first line Bloombot has walked over beside them
+          const w = await where(t, K);
+          t.log(`patch: at the first line Bloombot is ${w.apart.toFixed(1)} tiles from ${K}`);
+          t.expect(w.apart <= 2.5, `patch: Bloombot should have walked over beside ${K} by the first line (${w.apart.toFixed(1)} tiles)`);
+        }
         await framed(t, K, 'patch');
         // #981 (owner's pick A): a patch with a shower (Sluice's spillway): at the first line rain is falling in the shot
         // and the stream is running down the green spillway, on screen above the box
@@ -670,7 +699,7 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'friends');
         if (o.shot === 'friends') await t.shot(`${o.topic}-friends`);
-        const seen = await playOut(t, 0, 'friends', { keeper: K });
+        const seen = await playOut(t, 0, 'friends', { keeper: K, animals: o.animals?.friends, things: o.things?.friends });
         t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
         t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);

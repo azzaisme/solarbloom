@@ -232,7 +232,7 @@ export class KeeperSystem {
    * they wander), where they are headed, and Keepers walking home again after. Not saved: after a load a Keeper
    * starts at home, and a scene still waiting calls it over again.
    */
-  private visits = new Map<string, { x: number; z: number; speed: number }>();
+  private visits = new Map<string, { x: number; z: number; speed: number; stop?: number }>();
   private returning = new Set<string>();
 
   /**
@@ -240,7 +240,8 @@ export class KeeperSystem {
    * with `to` undefined, stops coming and strolls home. It walks Bloombot's ways, faster than its stroll; if there
    * is no way there it steps in from beside the cell.
    */
-  comeTo(id: string, to: { x: number; z: number } | undefined) {
+  /** (#981: `stop`, how near it comes before it stops: right up beside a spot it meets Bloombot at, the plaza's flower) */
+  comeTo(id: string, to: { x: number; z: number } | undefined, stop?: number) {
     const p = this.pose(id);
     if (!to) {
       if (!this.visits.delete(id)) return;
@@ -251,13 +252,14 @@ export class KeeperSystem {
       return;
     }
     const was = this.visits.get(id);
-    const visit = { x: to.x, z: to.z, speed: was?.speed ?? KEEPER_HELP.hurrySpeed };
+    const visit = { x: to.x, z: to.z, speed: was?.speed ?? KEEPER_HELP.hurrySpeed, stop };
     this.visits.set(id, visit);
     this.returning.delete(id);
-    if (this.near(p, to)) return;
+    if (this.near(p, visit)) return;
     // set off (again when Bloombot has moved a good way off where it was headed)
     if (!was || Math.hypot(was.x - to.x, was.z - to.z) > 2 || !p.to) {
-      const path = this.pathTo(id, p, to);
+      // (#981: one that stops right on its square walks onto it, not up beside it)
+      const path = this.pathTo(id, p, to, (stop ?? KEEPER_HELP.visitStopTiles) < 1);
       if (path) {
         this.walkPath(p, path);
         // from far off it hurries faster: there in about visitSeconds, up to hurryMax
@@ -281,8 +283,8 @@ export class KeeperSystem {
   }
 
   /** close enough to talk: beside Bloombot, inside the scene's reach */
-  private near(p: KeeperPose, to: { x: number; z: number }): boolean {
-    if (Math.hypot(p.x - to.x, p.z - to.z) > KEEPER_HELP.visitStopTiles) return false;
+  private near(p: KeeperPose, to: { x: number; z: number; stop?: number }): boolean {
+    if (Math.hypot(p.x - to.x, p.z - to.z) > (to.stop ?? KEEPER_HELP.visitStopTiles)) return false;
     // #981: and on its ground level (half a level either way: a ramp between): close by on a terrace above, over a wall,
     // it is not beside Bloombot yet while it still has a way to walk (Tock, coming to the plaza along the Clock Tower's
     // terrace); at the end of its way it is as near as it gets (a bridge's deck, over water, has the water's level)
@@ -680,10 +682,11 @@ export class KeeperSystem {
    * so a friend walks over to sit rather than appearing. Cell centres, the start left out; [] when already beside it;
    * undefined when there is no way within bloombot's search budget.
    */
-  pathTo(id: string, from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number }[] | undefined {
+  pathTo(id: string, from: { x: number; z: number }, to: { x: number; z: number }, onto = false): { x: number; z: number }[] | undefined {
     if (!keeperById(id)) return undefined;
     const tx = Math.floor(to.x);
     const tz = Math.floor(to.z);
+    if (onto) return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => x === tx && z === tz, { x: tx, z: tz });
     const beside = (x: number, z: number) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz);
     // (#981: a square beside it on its own level first, not one on a terrace above it, over a wall; failing that, any
     // square beside it: on a bridge's deck the ground's level is the water's under it)

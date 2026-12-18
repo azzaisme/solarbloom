@@ -31,7 +31,7 @@ const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkT
 /** the runner's gesture names that aren't ids of the set, and the gesture each is */
 const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };
 /** the Keepers' gestures (the runner's names) and the pose each is */
-const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point' };
+const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point', crouch: 'bend' };
 const EYES: Record<NonNullable<PerformerAct['eyes']>, GestureFace> = { happy: 'happy', sleepy: 'tired', worried: 'sad' };
 
 /** how high up a landmark is looked at (metres above Bloombot's feet): its top half, a mast or a tower */

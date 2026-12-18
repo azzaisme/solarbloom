@@ -19,7 +19,7 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { SCENES } from '../data/scenes';
+import { SCENES, TOCK_FLOWER } from '../data/scenes';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -28,6 +28,9 @@ import { castScene } from '../story/SceneRunner';
 import { giftWords, type ActorId, type BeatShot, type LookAt, type SceneDef, type SceneMemory, type ScenePerformer, type SceneVars, type Speaker } from '../story/SceneTypes';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+
+/** #981: how near a Keeper comes to the square it waits on beside a scene's meeting spot (the plaza's flower) */
+export const MEET_STOP_TILES = 0.4;
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
@@ -262,7 +265,11 @@ export class StoryScenes {
         const p = k.pose(id);
         if (Math.hypot(p.x - b.x, p.z - b.z) > KEEPER_HELP.visitReach) continue;
         want.add(id);
-        k.comeTo(id, { x: b.x, z: b.z });
+        const meet = this.meetAt(s);
+        // (meeting at a spot: on the square beside it across from Bloombot, so it stands between them in the shot)
+        const side = meet && this.meetSide(meet, b);
+        if (side) k.comeTo(id, side, MEET_STOP_TILES);
+        else k.comeTo(id, { x: b.x, z: b.z });
       }
     }
     // the scene playing keeps its Keepers where they stand; they go home after it
@@ -273,6 +280,30 @@ export class StoryScenes {
       this.called.delete(id);
     }
     for (const id of want) this.called.add(id);
+  }
+
+  /** #981: the spot a scene meets at (its frame's `meet`: the plaza's flower), if it names one and it can be placed */
+  meetAt(s: SceneDef): ShotPoint | undefined {
+    return s.frame.meet ? this.where(s.frame.meet, s) : undefined;
+  }
+
+  /**
+   * #981: the square beside a meeting spot a Keeper waits on (its middle): of the four beside it that are open and on its
+   * level, the one furthest from Bloombot (it walks up on the near side, the spot between them)
+   */
+  meetSide(m: ShotPoint, b: { x: number; z: number }): ShotPoint | undefined {
+    const g = this.host.sim.grid;
+    const mx = Math.floor(m.x);
+    const mz = Math.floor(m.z);
+    const level = g.peek(GROUND, mx, mz)?.level ?? 0;
+    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+      .map(([dx, dz]) => ({ x: mx + dx + 0.5, z: mz + dz + 0.5 }))
+      .filter((c) => {
+        const t = g.peek(GROUND, Math.floor(c.x), Math.floor(c.z));
+        return !!t && this.host.bot.walker.walkable(GROUND, Math.floor(c.x), Math.floor(c.z)) && Math.abs((t.level ?? 0) - level) <= 0.5;
+      })
+      .sort((p, q) => Math.hypot(q.x - b.x, q.z - b.z) - Math.hypot(p.x - b.x, p.z - b.z));
+    return sides[0];
   }
 
   /** The game is leaving (quit to the title): the scene stops where it is and stays queued. */
@@ -418,6 +449,8 @@ export class StoryScenes {
         const p = this.host.sim.keepers.region(keeper).patch;
         return { x: p.x + p.w / 2, z: p.z + p.d / 2 };
       }
+      // #981: the flower in the middle of Clock Plaza (Tock's, scenes 30 and 32): its cell's middle
+      if (a.spot === 'flower' && keeper === TOCK_FLOWER.keeper) return { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
       // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
       // shears went): its middle; none that near, no spot (the look stays on the speaker)
       if (a.spot === 'pond' && keeper) {
@@ -675,7 +708,7 @@ export class StoryScenes {
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
     this.giveBack();
-    if (s.steps.some((st) => st.kind === 'act' && st.cue)) h.settle?.(s);
+    if (s.steps.some((st) => (st.kind === 'act' || st.kind === 'say') && st.cue)) h.settle?.(s);
     // the knack a waking Keeper teaches Bloombot comes after its meeting scene, in its own bubble
     if (how !== 'aborted' && vars.knack && vars.keeper) h.sim.bus.emit('keeper.said', { keeperId: vars.keeper, lines: [vars.knack] });
     // #982: the script's "hint, once" after a main scene (the toasts were held till now, so it comes after them)

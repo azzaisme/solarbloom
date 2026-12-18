@@ -355,6 +355,7 @@ export class SceneRunner {
     p.revealed = false;
     this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
     if (b.kind === 'act' && b.cue) this.host.onCue?.(b.cue, p.scene, p.replay);
+    if (b.kind === 'say' && b.step.cue) this.host.onCue?.(b.step.cue, p.scene, p.replay);
     if (b.kind === 'say') {
       const full = this.host.fill(b.step.text, p.vars);
       // #982: the maker's words are his whole page, never split (the page box holds them all)

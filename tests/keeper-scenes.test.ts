@@ -9,7 +9,10 @@ import { KEEPERS, KEEPSAKES, REGIONS } from '../src/data/oldcity';
 import { MATERIALS } from '../src/data/salvage';
 import { KEEPER_HELP, KEEPER_STORIES } from '../src/data/keepers';
 import { regionOfCell } from '../src/core/OldCityLayout';
-import { SCENES } from '../src/data/scenes';
+import { SCENES, TOCK_FLOWER } from '../src/data/scenes';
+import { flowerPose, PLAZA_FLOWER } from '../src/rendering/PlazaFlower';
+import { CLOCK_BELL, Sfx } from '../src/audio/Sfx';
+import { keeperPose } from '../src/data/storyGestures';
 import { KEEPER_SCENE_KINDS, keeperScene, MEET_REPLIES, STORY_SCENES } from '../src/data/storyScenes';
 import { Sim } from '../src/gameplay/Sim';
 import { trActive } from '../src/gameplay/Transitions';
@@ -556,5 +559,122 @@ describe('#981 Bloombot never stands in a prop for a scene', () => {
       expect(taken(Math.floor(next.x), Math.floor(next.z)), keeper).toBe(false);
       expect(Math.hypot(next.x - from.x, next.z - from.z), keeper).toBeGreaterThanOrEqual(Math.hypot(spot.x - from.x, spot.z - from.z));
     }
+  });
+});
+
+describe('#981 Keepers come to Bloombot on its own level', () => {
+  it('a Keeper hurrying over stops beside Bloombot on its level, not on the terrace above it (Tock to the plaza)', () => {
+    const { sim } = regionOf('tock');
+    const d = sim.keepers.def('tock');
+    const level = (x: number, z: number) => sim.grid.peek(GROUND, x, z)?.level ?? 0;
+    // every square of the plaza with a terrace (or a dip) right beside it: the way ends beside it, on its level
+    let edges = 0;
+    for (let z = 9; z <= 15; z++)
+      for (let x = 58; x <= 70; x++) {
+        const t = sim.grid.peek(GROUND, x, z);
+        if (!t || t.blocked || t.ramp) continue;
+        const around = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [x + a, z + b]);
+        if (!around.some(([a, b]) => Math.abs(level(a, b) - level(x, z)) > 0.5)) continue;
+        const path = sim.keepers.pathTo('tock', { x: d.x + 0.5, z: d.z + 0.5 }, { x: x + 0.5, z: z + 0.5 });
+        if (!path?.length) continue;
+        edges++;
+        const end = path[path.length - 1];
+        const ex = Math.floor(end.x);
+        const ez = Math.floor(end.z);
+        expect(Math.abs(ex - x) + Math.abs(ez - z), `${x},${z}`).toBe(1);
+        expect(Math.abs(level(ex, ez) - level(x, z)), `${x},${z} → ${ex},${ez}`).toBeLessThanOrEqual(0.5);
+      }
+    expect(edges).toBeGreaterThan(3);
+  });
+});
+
+describe('#981 the flower in the middle of Clock Plaza (script 30 and 32)', () => {
+  it("stands on the plaza's green: in Tock's patch, by its middle, on open ground off the road", () => {
+    const { sim } = regionOf('tock');
+    const p = sim.keepers.region('tock').patch;
+    const f = TOCK_FLOWER;
+    expect(f.keeper).toBe('tock');
+    expect(f.x >= p.x && f.x < p.x + p.w && f.z >= p.z && f.z < p.z + p.d).toBe(true);
+    expect(Math.hypot(f.x + 0.5 - (p.x + p.w / 2), f.z + 0.5 - (p.z + p.d / 2))).toBeLessThan(2);
+    const t = sim.grid.peek(GROUND, f.x, f.z)!;
+    expect(t.blocked).toBeFalsy();
+    expect(t.ramp).toBeFalsy();
+    expect(t.feature).not.toBe('road');
+    expect(t.feature).not.toBe('building');
+  });
+
+  it('opens slowly: a nodding green bud, the sepals folding back, the petals spreading, the head lifting', () => {
+    const bud = flowerPose(0);
+    const open = flowerPose(1);
+    expect(bud.outer).toBeLessThan(12);
+    expect(bud.nod).toBeGreaterThan(30);
+    expect(open.outer).toBeGreaterThan(65);
+    expect(open.inner).toBeGreaterThan(45);
+    expect(open.sepals).toBeGreaterThan(90);
+    expect(open.nod).toBeLessThan(10);
+    expect(open.twist).toBe(0);
+    // never closing again on the way
+    let was = bud;
+    for (let k = 0.05; k <= 1.0001; k += 0.05) {
+      const now = flowerPose(k);
+      for (const key of ['outer', 'inner', 'sepals', 'size'] as const) expect(now[key], `${key} at ${k}`).toBeGreaterThanOrEqual(was[key] - 1e-9);
+      expect(now.nod).toBeLessThanOrEqual(was.nod + 1e-9);
+      was = now;
+    }
+    // the outer petals go before the inner ones; it takes a good part of the scene
+    expect(flowerPose(0.5).outer - bud.outer).toBeGreaterThan(flowerPose(0.5).inner - bud.inner);
+    expect(PLAZA_FLOWER.openSeconds).toBeGreaterThanOrEqual(10);
+    // bigger than the plaza's own flowers (0.1 to 0.35 tall)
+    expect(PLAZA_FLOWER.stem).toBeGreaterThan(0.4);
+  });
+
+  it("the plaza scene meets at it: Tock waits there, Bloombot walks over; the first line starts it opening, Tock bent over it; friends, Tock shows it off", () => {
+    const patch = SCENES.find((s) => s.id === 'patch-tock')!;
+    expect(patch.frame.meet).toEqual({ spot: 'flower' });
+    const come = patch.steps[0];
+    expect(come.kind === 'act' && come.actor === 'bloombot' && come.act.gestures).toEqual([{ name: 'walkToward', at: { spot: 'flower' } }]);
+    const first = said(patch)[0];
+    expect(first.kind).toBe('say');
+    expect(first.text).toMatch(/^That flower took all morning to open/);
+    expect(first.cue).toBe('flower-opens');
+    expect(first.act?.gestures).toEqual([{ name: 'crouch', at: { spot: 'flower' } }]);
+    expect(patch.frame.look).toEqual({ spot: 'flower' });
+    const friends = SCENES.find((s) => s.id === 'friends-tock')!;
+    const early = friends.steps[0] as SayStep;
+    expect(early.text).toMatch(/the flower in the middle of the plaza/);
+    expect(early.act?.gestures).toEqual([{ name: 'point', at: { spot: 'flower' } }]);
+    expect(friends.frame.look).toEqual({ spot: 'flower' });
+  });
+
+  it("a Keeper's crouch is a bend: bent right over, looking down", () => {
+    const p = keeperPose('bend', 2, false);
+    expect(p.lean).toBeGreaterThan(25);
+    expect(p.headPitch).toBeGreaterThan(20);
+    expect(keeperPose('bend', 10, false).lean).toBeCloseTo(0, 6);
+  });
+});
+
+describe('#981 the Clock Tower rings its bell as it wakes (script 31)', () => {
+  function recorder() {
+    const s = new Sfx();
+    const tones: { hz: number; delay: number }[] = [];
+    const t = s as unknown as Record<string, unknown>;
+    t.admit = () => true;
+    t.tone = (_f: string, hz: number, _d: number, o: { delay?: number } = {}) => tones.push({ hz, delay: o.delay ?? 0 });
+    t.hiss = () => undefined;
+    return { s, tones };
+  }
+  it('the clock fanfare has a struck bell in it, twice, with the minor third that makes it a bell; the others none', () => {
+    const plain = recorder();
+    plain.s.fanfare();
+    const clock = recorder();
+    clock.s.fanfare(true);
+    const bell = clock.tones.filter((t) => !plain.tones.some((p) => p.hz === t.hz && p.delay === t.delay));
+    expect(bell.length).toBe(CLOCK_BELL.strikes.length * CLOCK_BELL.partials.length);
+    expect(bell.some((t) => Math.abs(t.hz - CLOCK_BELL.note * 1.2) < 0.5)).toBe(true);
+    expect(new Set(bell.map((t) => t.delay))).toEqual(new Set(CLOCK_BELL.strikes.map((s) => s.at)));
+    expect(plain.tones.length).toBe(clock.tones.length - bell.length);
+    // the hands take a few seconds to run on: the bell starts as they start
+    expect(CLOCK_BELL.strikes[0].at).toBeLessThan(0.5);
   });
 });

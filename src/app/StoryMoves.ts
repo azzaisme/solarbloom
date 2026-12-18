@@ -119,6 +119,8 @@ export class StoryMoves {
           ways.sort((a, c) => Math.hypot(a.x + 0.5 - at.x, a.z + 0.5 - at.z) - Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z));
           for (const c of ways) {
             if (c.x === here.x && c.z === here.z) continue;
+            // (up beside what it walks toward, never onto it: the plaza's flower, #981)
+            if (c.x === Math.floor(at.x) && c.z === Math.floor(at.z)) continue;
             if (Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z) >= Math.hypot(here.x + 0.5 - at.x, here.z + 0.5 - at.z)) continue;
             if (this.flat(here, c) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z), true)) {
               return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;

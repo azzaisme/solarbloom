@@ -624,6 +624,13 @@ export const FRIENDS_SLUICE: SceneDef = {
   ],
 };
 
+/**
+ * #981 (the owner's pick A1): the flower in the middle of Clock Plaza that "took all morning to open" (script 30) and
+ * that Tock shows Bloombot once they are friends (script 32): one ground cell, on the green beside the road through
+ * the plaza's middle (the patch is x 60..67, z 12..15; the road runs down x 63..64). rendering/PlazaFlower draws it.
+ */
+export const TOCK_FLOWER = { keeper: 'tock', x: 65, z: 13 } as const;
+
 /** Script scene 29, "Meeting Tock". */
 export const MEET_TOCK: SceneDef = {
   id: 'meet-tock',
@@ -633,7 +640,7 @@ export const MEET_TOCK: SceneDef = {
   frame: {
     actors: ['bloombot', 'tock'],
     look: { spot: 'landmark' },
-    note: 'Tock frozen mid-step at the foot of the tower stair. The clock face above, cracked, stopped at twenty past four.',
+    note: "Tock frozen mid-step by the lock bridge. Across the plaza, the Clock Tower's face is smashed, stopped at twenty past four.",
   },
   steps: [
     {
@@ -674,14 +681,14 @@ export const MEET_TOCK: SceneDef = {
       kind: 'say',
       id: 'glass',
       speaker: 'tock',
-      text: "Now. The clock's glass face is smashed to bits on the steps, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.",
+      text: "Now. The clock's glass face is smashed to bits at the foot of the tower, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
     {
       kind: 'say',
       id: 'plans',
       speaker: 'tock',
-      text: "Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.",
+      text: "Here are some plans for you: batteries, to keep power for later, and a Bio Digester, which turns Greens into power, day or night. Saves time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.",
       act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
     },
   ],
@@ -693,22 +700,26 @@ export const PATCH_TOCK: SceneDef = {
   num: '30',
   title: 'The plaza comes back',
   trigger: { on: 'keeper.patch', keeper: 'tock' },
-  frame: { actors: ['bloombot', 'tock'], look: { spot: 'patch' }, note: 'one flower opening very slowly in the middle of the plaza. Tock bent over it.' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'one flower opening very slowly in the middle of the plaza. Tock bent over it.', meet: { spot: 'flower' } },
   steps: [
+    // (Tock is already at the flower: Bloombot comes over beside them to look)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkToward', at: { spot: 'flower' } }], note: 'Bloombot walks over to the flower.' } },
     {
       kind: 'say',
       id: 'morning',
       speaker: 'tock',
       text: "That flower took all morning to open. All morning! I didn't move once.",
-      act: { gestures: [{ name: 'point', at: { spot: 'patch' } }] },
+      // bent right over it as it opens, slowly, through the scene (StoryWorld's plaza flower)
+      act: { gestures: [{ name: 'crouch', at: { spot: 'flower' } }], note: 'Tock bent over the flower.' },
+      cue: 'flower-opens',
     },
     { kind: 'callback', id: 'hurry', from: { scene: 'meet-tock', reply: 'late' } },
-    { kind: 'act', id: 'watch', actor: 'bloombot', act: { gestures: [{ name: 'sit' }], note: 'Bloombot: sits down beside the flower to watch too.' } },
+    { kind: 'act', id: 'watch', actor: 'bloombot', act: { gestures: [{ name: 'sit', at: { spot: 'flower' } }], note: 'Bloombot: sits down beside the flower to watch too.' } },
     {
       kind: 'say',
       id: 'tower',
       speaker: 'tock',
-      text: 'Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, from the plans I gave you. Don\'t dawdle.',
+      text: 'Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, with a Solar Panel beside the hub so the drones can fly. Don\'t dawdle.',
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -740,14 +751,14 @@ export const FRIENDS_TOCK: SceneDef = {
   num: '32',
   title: 'Friends with Tock',
   trigger: { on: 'keeper.friend', keeper: 'tock' },
-  frame: { actors: ['bloombot', 'tock'], look: { spot: 'patch' }, note: 'the plaza in late afternoon.' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'the plaza in late afternoon.' },
   steps: [
     {
       kind: 'say',
       id: 'early',
       speaker: 'tock',
       text: "You're early. Good. Stay a bit, then, and I'll show you the flower in the middle of the plaza, which has had a very busy week. No, stay. We've got time.",
-      act: { gestures: [{ name: 'point', at: { spot: 'patch' } }] },
+      act: { gestures: [{ name: 'point', at: { spot: 'flower' } }] },
     },
     {
       kind: 'say',

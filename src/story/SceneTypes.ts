@@ -176,6 +176,8 @@ export interface SayStep extends StepBase {
   act?: Act;
   /** the maker's recording number (V01–V33), for #984's voice lines */
   voice?: string;
+  /** #981: something in the world happens as the line is said (the plaza's flower starts to open), as ActStep.cue */
+  cue?: string;
 }
 
 /** A beat with no words: Bloombot (or a Keeper) acts something out. */
@@ -293,6 +295,11 @@ export interface SceneFrame {
   look?: LookAt;
   /** the script's "in frame" note, word for word (for reviewers; never shown) */
   note?: string;
+  /**
+   * #981: where a patch or landmark scene meets, if not round Bloombot: the Keeper hurries to this spot instead (the
+   * plaza's flower, which Tock is bent over in scene 30), and the scene plays there once Bloombot is near it
+   */
+  meet?: { spot: string };
 }
 
 export interface SceneDef {

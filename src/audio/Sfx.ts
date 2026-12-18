@@ -27,6 +27,30 @@ const PENTA = [0, 2, 4, 7, 9];
  */
 export const UNPLACED_LIFT_DB = { click: 14, error: 3, coin: 7, build: 6, powerUp: 6, stage: 14, areaOpen: 3, bloomPulse: 1 } as const;
 
+/**
+ * #981 (script 31, the owner's pick B2): the Clock Tower's bell as its hands start to move. A struck tower bell: the
+ * strike note with a bell's own partials over it (the hum an octave down, the minor third that makes a bell sound
+ * like one, the fifth, the octave and two high ones), each dying away at its own rate, the low ones longest. Struck
+ * twice, the second a little softer, over the landmark's own swell.
+ */
+export const CLOCK_BELL = {
+  /** the strike note (Hz): a deep tower bell, low B flat */
+  note: 233,
+  /** each partial: its pitch over the strike note, its level, how long it rings (s) */
+  partials: [
+    { ratio: 0.5, vol: 0.05, ring: 4.2 },
+    { ratio: 1, vol: 0.07, ring: 3.4 },
+    { ratio: 1.2, vol: 0.045, ring: 2.8 },
+    { ratio: 1.5, vol: 0.03, ring: 2.0 },
+    { ratio: 2, vol: 0.04, ring: 2.4 },
+  ],
+  /** when each strike comes (s after the tower wakes), and how loud it is */
+  strikes: [
+    { at: 0.2, vol: 1 },
+    { at: 1.6, vol: 0.8 },
+  ],
+} as const;
+
 /** How many grown trees near the listener may host bird calls. */
 export const BIRD_VOICES = 6;
 
@@ -478,8 +502,12 @@ export class Sfx {
    * A landmark wakes, a fountain tier, the core: the rare big moment. A warm pad chord swells under a rising
    * mallet phrase, the music dips by a few dB and recovers. Distinct from every routine sound.
    */
-  landmark() {
+  landmark(bell = false) {
     if (!this.admit('event', 'landmark', 3)) return;
+    // #981: the Clock Tower's bell, struck as its hands start to move
+    if (bell)
+      for (const s of CLOCK_BELL.strikes)
+        for (const p of CLOCK_BELL.partials) this.tone('event', CLOCK_BELL.note * p.ratio, p.ring, { vol: p.vol * s.vol, mallet: true, delay: s.at, cutoff: 5000 });
     const root = 196;
     for (const st of [0, 4, 7]) this.tone('event', this.note(st, root), 3.6, { vol: 0.06, attack: 0.9, type: 'triangle', cutoff: 1400 });
     this.tone('event', root / 2, 3.8, { vol: 0.07, attack: 0.8, cutoff: 500 });
@@ -490,9 +518,9 @@ export class Sfx {
     this.director.duck(d.db, d.hold);
   }
 
-  /** Legacy name: every old fanfare is a landmark-sized moment. */
-  fanfare() {
-    this.landmark();
+  /** Legacy name: every old fanfare is a landmark-sized moment (`bell`: the Clock Tower's, #981). */
+  fanfare(bell = false) {
+    this.landmark(bell);
   }
 
   // ───────────────────────── the Lucky Cat ─────────────────────────

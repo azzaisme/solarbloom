@@ -42,7 +42,7 @@ import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
 import { recentreStep } from '../rendering/Recentre';
-import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPERS, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -7867,7 +7867,14 @@ export class Game {
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
-    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
+    // (#981: never onto a square a Keeper stands on: walking up beside Tock at the plaza's flower)
+    const keeperOn = (x: number, z: number) =>
+      KEEPERS.some((k) => {
+        if (!this.sim.keepers.visible(k.id)) return false;
+        const p = this.sim.keepers.pose(k.id);
+        return Math.floor(p.x) === x && Math.floor(p.z) === z;
+      });
+    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z) && !keeperOn(x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
     const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
       if (at === undefined) return undefined;
       if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
@@ -7879,8 +7886,13 @@ export class Game {
     };
     const performer = (this.performer = new StoryPerformer(
       this.actors!,
-      // #981: { spot: 'visitors' } is where the scene's animals are now (the middle of them; a cell, as a spot is)
-      (n) => (n === 'visitors' ? this.sceneVisitorsAt() : this.story?.spot(n)),
+      // #981: { spot: 'visitors' } is where the scene's animals are now (the middle of them; a cell, as a spot is). The
+      // runner's spots are points (the patch's middle, the plaza's flower): the cell they sit in the middle of
+      (n) => {
+        if (n === 'visitors') return this.sceneVisitorsAt();
+        const c = this.story?.spot(n);
+        return c && { x: c.x - 0.5, z: c.z - 0.5 };
+      },
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
       (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
@@ -7979,7 +7991,8 @@ export class Game {
     const id = this.sim.areas.areaOf(m)!;
     // E21.9: a landmark is woken by bloombot's own delivery, by hand (the fountain by its tiers)
     if (id === PARK) this.oc?.openFountain();
-    else if (this.sim.landmarks.interact(id) === 'woke') this.sfx.fanfare();
+    // #981: the Clock Tower rings its bell as its hands start to move (script 31)
+    else if (this.sim.landmarks.interact(id) === 'woke') this.sfx.fanfare(this.sim.gates.regionById(id)?.landmark?.kind === 'clock');
   }
 
   private landmarkHtml(m: MachineData): string {

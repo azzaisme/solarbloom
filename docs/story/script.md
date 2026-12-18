@@ -753,7 +753,7 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 **Trigger:** Bloombot hands Tock five of the same thing from the backpack ({gift}).
 
-**In frame:** Tock frozen mid-step at the foot of the tower stair. The clock face above, cracked, stopped at twenty past four.
+**In frame:** Tock frozen mid-step by the lock bridge. Across the plaza, the Clock Tower's face is smashed, stopped at twenty past four.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **TOCK** *(sleepy)***:** …tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…
 
@@ -770,11 +770,11 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 | Say sorry for being late | *Bows low. Worried warble.* | Accepted. Don't do it again. | **Landmark scene:** You said sorry for being late. You weren't late. The clock was wrong, for years. |
 | What's the hurry? | *Shrugs. Cheery hello chirp.* | What's the... well. Hm. I'll think about it. Quickly. | **Patch scene:** You asked me what the hurry was. I've been thinking. Slowly, as it happens. |
 
-**TOCK:** Now. The clock's glass face is smashed to bits on the steps, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.
+**TOCK:** Now. The clock's glass face is smashed to bits at the foot of the tower, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.
 
 **Card:** "Tock wants 12 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench."
 
-**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
+**TOCK:** Here are some plans for you: batteries, to keep power for later, and a Bio Digester, which turns Greens into power, day or night. Saves time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
 
 ### 30. The plaza comes back
 
@@ -788,9 +788,9 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 *Bloombot: sits down beside the flower to watch too.*
 
-**TOCK:** Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, from the plans I gave you. Don't dawdle.
+**TOCK:** Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, with a Solar Panel beside the hub so the drones can fly. Don't dawdle.
 
-**Card:** "Clock Tower: bring 30 Gears (from the piles in Clock Plaza) and 15 Glass. First build a Drone Hub (Build menu) near the tower, and its drones will free the clockwork."
+**Card:** "Clock Tower: bring 30 Gears (from the piles in Clock Plaza) and 15 Glass. First build a Drone Hub (Build menu) near the tower, with a Solar Panel beside it, and its drones will free the clockwork."
 
 ### 31. The Clock Tower wakes
 
