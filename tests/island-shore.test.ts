@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { Sim } from '../src/gameplay/Sim';
+import type { BankGeo } from '../src/rendering/Shore';
 import type { MeshBuilder } from '../src/rendering/ChunkRenderer';
 import { shoreRock } from '../src/rendering/IslandShore';
 import { clearCable } from '../src/rendering/PowerLines';
@@ -15,6 +16,11 @@ it('keeps the sandstone arch continuous across both walking columns, with headro
     for (const live of [false, true]) {
       const points: Point[] = [];
       const mesh = {
+        patch(g: BankGeo) {
+          expect([...g.pos, ...g.nrm, ...g.col].every(Number.isFinite)).toBe(true);
+          expect(g.idx.every((i) => i >= 0 && i < g.pos.length / 3)).toBe(true);
+          for (let i = 0; i < g.pos.length; i += 3) points.push([g.pos[i], g.pos[i + 1], g.pos[i + 2]]);
+        },
         add(_type: string, _colour: string, p: Point) {
           points.push(p);
         },
@@ -43,4 +49,34 @@ it('raises a sagging lead before the lip and keeps both sockets fixed', () => {
   expect(run[4][1]).toBeGreaterThan(1.2);
   expect(run.slice(5, -1).every((p) => p[1] > 1.2)).toBe(true);
   expect(points[4][1]).toBe(0.22);
+});
+
+it('keeps both ends of each curved rock ring joined in position, tint and lighting', () => {
+  const state = createInitialState(7);
+  state.layers[0].gen = ISLAND_GEN;
+  const sim = new Sim(state);
+  for (const far of [true, false])
+    for (const x of [4, 11]) {
+      const patches: BankGeo[] = [];
+      const mesh = {
+        patch(g: BankGeo) {
+          patches.push(g);
+        },
+        add() {},
+        tri() {},
+      } as unknown as MeshBuilder;
+      const tile = sim.grid.get(GROUND, x, 39)!;
+      tile.ground = 'restored';
+      shoreRock(mesh, tile, 0, far);
+      const arch = patches.reduce((a, b) => (a.pos.length > b.pos.length ? a : b));
+      const stride = ((x === 4 ? 16 : 48) * (far ? 1 : 3) + 1) * 3;
+      for (const key of ['pos', 'nrm', 'col'] as const) {
+        const seam = arch[key].slice(-stride);
+        seam.forEach((value, i) => expect(value).toBeCloseTo(arch[key][i], 6));
+      }
+      for (let i = 0; i < arch.pos.length; i += 3) {
+        const [px, py] = arch.pos.slice(i, i + 2);
+        if (Math.abs(px - (x === 4 ? 5 : 12)) < 0.75) expect(py).toBeGreaterThan(2);
+      }
+    }
 });

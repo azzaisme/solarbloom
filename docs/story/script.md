@@ -1204,7 +1204,7 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 **Trigger:** fountain step 5 ("The Great Bloom") is delivered: every landmark awake, and Bloombot brings the Heart Seed and the Star Lens.
 
-The card's why line for this step, while it's still being gathered (#983): "The maker planned this before he left: the whole city comes back into flower at once."
+The card's why line for this step, while it's still being gathered (#983): "The maker planned this before he left: the whole island comes back into flower at once."
 
 **In frame:** all ten Keepers round the fountain at dawn. Bloombot on the rim.
 

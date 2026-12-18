@@ -1,4 +1,9 @@
-import { islandTones as tones } from './Palette';
+import { pileTransform } from './SalvageLight';
+import { cottageWalls } from './CottageWalls';
+import { parkGeo } from './ParkArt';
+import { lin } from './LinearColor';
+export { lin } from './LinearColor';
+import { mixHex, islandTones as tones } from './Palette';
 import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
@@ -8,6 +13,7 @@ import { millInset, millShoulder, spillway, springWall, springBank, springFlow }
 import { millGarden } from './MillGarden';
 import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
+import { pathCourse } from './IslandPaths';
 import { islandGarden } from './IslandGardens';
 import { shoreRock } from './IslandShore';
 import { skerry, underArch } from '../core/IslandShore';
@@ -32,13 +38,13 @@ import { RARE_PLANT_DEFAULT, RARE_PLANTS } from '../data/pulse';
 import { buildingPlots, generateTile, type BuildingPlot } from '../core/Generation';
 import { PALETTE } from './Materials';
 import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
-import { lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
+import { exposedSlab, lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
 import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
-import { islandCliff } from './IslandCliffs';
+import { islandCliff, stairBank } from './IslandCliffs';
 import { islandBank, islandPatch } from '../core/IslandRelief';
 import { SLAB_TOP } from '../core/Picking';
 import { edgeHeight, levelAt, levelY, rampAt, rampHeight } from '../core/Height';
@@ -59,7 +65,7 @@ import { snagGeo, trailingLeavesGeo, petalDriftGeo, turfGeo, gardenSprayGeo, wis
 import { DEAD_DARK, TURF_LIFT, deadTop, areaEdges, beachDressing, buildingDressing, grassTufts, lawnFringe, hash01 as dhash, obstacleClutter, paving, planterBed, turfAt, turfTop, zonedPlanting, zoneOf, type DressCtx, type SolidSink } from './Surfaces';
 import { zoneAt, type PlantingZone } from './PlantingZones';
 import { MODELS, ModelBatch } from './Models';
-import { SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
+import { pointsBox, SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solids';
 import { WATER } from './Water';
 import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
@@ -200,19 +206,6 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array> {
   }
 }
 
-const linCache = new Map<string, [number, number, number]>();
-/** sRGB hex → linear 0–1 (matches the vertex-colour material). */
-export function lin(hex: string): [number, number, number] {
-  let c = linCache.get(hex);
-  if (!c) {
-    const col = new pc.Color();
-    col.fromString(hex);
-    c = [Math.pow(col.r, 2.2), Math.pow(col.g, 2.2), Math.pow(col.b, 2.2)];
-    linCache.set(hex, c);
-  }
-  return c;
-}
-
 /** linear 0–1 → sRGB hex (the inverse of `lin`) */
 function srgbHex(c: readonly number[]): string {
   return '#' + c.slice(0, 3).map((v) => Math.round(Math.pow(Math.min(1, Math.max(0, v)), 1 / 2.2) * 255).toString(16).padStart(2, '0')).join('');
@@ -222,18 +215,6 @@ type V3 = [number, number, number];
 const UP: V3 = [0, 1, 0];
 
 /** Accumulates transformed primitives into one vertex-coloured mesh. */
-/** E23.12.3: the box around some points (a quad, a triangle, a prism's ring), for the CPU line of sight. */
-function pointsBox(...pts: readonly (readonly number[])[]) {
-  return {
-    x0: Math.min(...pts.map((q) => q[0])),
-    y0: Math.min(...pts.map((q) => q[1])),
-    z0: Math.min(...pts.map((q) => q[2])),
-    x1: Math.max(...pts.map((q) => q[0])),
-    y1: Math.max(...pts.map((q) => q[1])),
-    z1: Math.max(...pts.map((q) => q[2])),
-  };
-}
-
 export class MeshBuilder {
   private pos = new Grow(new Float32Array(1 << 15));
   private nrm = new Grow(new Float32Array(1 << 15));
@@ -245,9 +226,10 @@ export class MeshBuilder {
   tip = '';
 
   /** `glow` (0-1, Look 1.9) makes the primitive emissive: stored in the vertex alpha, read by the vertex-colour material. */
-  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow = 0) {
+  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, glow = 0, hiddenSides = 0) {
     SOLID_SINK.current?.prim(p, s); // E23.12.3: what's drawn solid, for the CPU line of sight
     const t = template(type);
+    const indices = hiddenSides ? exposedSlab(t, hiddenSides) : t.idx;
     let sx: number, sy: number, sz: number;
     if (typeof s === 'number') sx = sy = sz = s;
     else [sx, sy, sz] = s;
@@ -259,7 +241,7 @@ export class MeshBuilder {
     this.pos.reserve(nv);
     this.nrm.reserve(nv);
     this.col.reserve((nv / 3) * 4);
-    this.idx.reserve(t.idx.length);
+    this.idx.reserve(indices.length);
     const P = this.pos.a;
     const N = this.nrm.a;
     const C = this.col.a;
@@ -301,9 +283,9 @@ export class MeshBuilder {
     this.pos.n = this.nrm.n = o;
     this.col.n = c;
     let k = this.idx.n;
-    for (let i = 0; i < t.idx.length; i++) I[k++] = base + t.idx[i];
+    for (let i = 0; i < indices.length; i++) I[k++] = base + indices[i];
     this.idx.n = k;
-    this.tris += t.idx.length / 3;
+    this.tris += indices.length / 3;
   }
 
   private shade(r: number, g: number, b: number): [number, number, number] {
@@ -659,6 +641,7 @@ let towerMat: pc.StandardMaterial | undefined;
 function towerMaterial(): pc.StandardMaterial {
   if (towerMat) return towerMat;
   const m = vertexColourMaterial().clone();
+  m.setDefine('COTTAGE_WINDOWS', true);
   m.opacityDither = pc.DITHER_BAYER8;
   m.opacityShadowDither = pc.DITHER_NONE;
   m.update();
@@ -733,6 +716,10 @@ const NB4: readonly [number, number][] = [
   [0, 1],
   [0, -1],
 ];
+
+function isGroveStair(x: number, z: number) {
+  return (x === -19 || x === -18) && (z === 4 || z === 5 || z === 10 || z === 11);
+}
 
 /**
  * Renders the endless city ground: one merged, vertex-coloured mesh per 16×16 chunk (slabs + decoration),
@@ -838,7 +825,11 @@ export class ChunkRenderer {
     if (lx === 0 || lz === 0 || lx === CHUNK - 1 || lz === CHUNK - 1)
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const n = this.views.get(chunkKey(GROUND, Math.floor((t.x + dx) / CHUNK), Math.floor((t.z + dz) / CHUNK)));
-        if (n) n.fogDirty = true;
+        if (n) {
+          n.fogDirty = true;
+          // A prop across the chunk boundary borrows this tile's visible ground.
+          if (n !== v && this.sim.grid.peek(GROUND, t.x + dx, t.z + dz)?.prop) n.dirty = true;
+        }
       }
     // #916: laid ground and city paving join across chunk edges (fills, rims, lips, the blend into a neighbour's
     // look): a square on an edge rebuilds the chunks round it
@@ -1411,6 +1402,42 @@ export class ChunkRenderer {
     return cells.some(([cx, cz]) => this.sim.grid.peek(GROUND, cx, cz)?.feature === 'water');
   }
 
+  // The same lookup is used from both ends of each seam. Include the
+  // short flat landing between successive flights in the rock cutting.
+  private stairSide(b: MeshBuilder, t: TileData, h: number, dx: number, dz: number, far: boolean, slopePath = false) {
+    const ax = Math.abs(dz), az = Math.abs(dx);
+    const section = (i: number) => {
+      const x = t.x + i * ax, z = t.z + i * az;
+      const flight = (a: number, c: number) => {
+        const hit = rampAt(a, c, ISLAND_GEN);
+        if (!hit || (slopePath ? !hit.blended : hit.blended || hit.ramp.kind !== 'stair')) return false;
+        if (isGroveStair(a, c)) return false;
+        return (hit.ramp.dir === 'n' || hit.ramp.dir === 's') === !!dx;
+      };
+      if (!flight(x, z) && (slopePath || !flight(x - ax, z - az) || !flight(x + ax, z + az) || rampAt(x, z, ISLAND_GEN))) return;
+      const a = edgeHeight(x, z, -ax, -az, ISLAND_GEN), c = edgeHeight(x, z, ax, az, ISLAND_GEN);
+      if (typeof a !== 'number' || typeof c !== 'number') return;
+      const bottom = h + levelY(levelAt(x + dx, z + dz, ISLAND_GEN)) - .18;
+      const offset = h + SLAB_TOP + (slopePath ? .1 : 0);
+      const grade: [number, number] = [offset + levelY(a), offset + levelY(c)];
+      if (Math.min(...grade) <= bottom + .2) return;
+      return { bottom, grade };
+    };
+    const here = section(0);
+    if (!here) return false;
+    const slope = (side: number) => {
+      const next = section(side);
+      if (!next || next.bottom !== here.bottom || next.grade[side < 0 ? 1 : 0] !== here.grade[side < 0 ? 0 : 1]) return;
+      return next.grade[1] - next.grade[0];
+    };
+    const previous = slope(-1), following = slope(1);
+    stairBank(b, {
+      x: t.x, z: t.z, dx, dz, ...here, restored: t.ground === 'restored', far,
+      joins: [previous !== undefined, following !== undefined], slopes: [previous, following],
+    });
+    return true;
+  }
+
   /**
    * E21.24: the Old City's terraces. Where a neighbour's edge is lower, an old retaining wall (brick and stone,
    * coping on top) drops to it, with ivy once the ground above is restored. A ramp or stair tile is drawn as
@@ -1426,8 +1453,7 @@ export class ChunkRenderer {
       if (!hit) return;
       const steps = hit.ramp.kind === 'stair' ? 2 : 3;
       const [fx, fz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[hit.ramp.dir];
-      const groveStair = this.sim.areas.map.gen === ISLAND_GEN && (t.x === -19 || t.x === -18) &&
-        (t.z === 4 || t.z === 5 || t.z === 10 || t.z === 11);
+      const groveStair = this.sim.areas.map.gen === ISLAND_GEN && isGroveStair(t.x, t.z);
       const col = groveStair ? (alive ? tones.cedar5 : tones.clay7) :
         t.ground === 'restored' ? PALETTE.paving.slabs[0] : R.stone[1];
       if (hit.blended) {
@@ -1458,7 +1484,7 @@ export class ChunkRenderer {
         const finish = timber
           ? (alive ? [tones.oak22, tones.slate20, tones.oak19] : [tones.oak31, tones.oak50, tones.oak28])
           : (alive ? [tones.cedar37, tones.cedar45, tones.cedar40] : [tones.oak72, tones.sand38, tones.sand41]);
-        const baseTone = millPath ? (alive ? tones.oak21 : tones.moss5) : R.stone[1];
+        const baseTone = millPath ? (alive ? tones.oak21 : tones.moss5) : timber ? tones.cedar12 : tones.slate15;
         b.tri(baseTone, a, c, e, normal);
         b.tri(baseTone, a, e, d, normal);
         for (let row = 0; row < courses; row++) {
@@ -1479,11 +1505,8 @@ export class ChunkRenderer {
             for (let i=0;i<ring.length;i++) b.tri(tint,centre,ring[i],ring[(i+1)%ring.length],normal);
             continue;
           }
-          const p = corner(from, -.983), q = corner(from, .983);
-          const r = corner(to, .983), s = corner(to, -.983);
           const tone = finish[(row + t.variant) % finish.length];
-          b.tri(tone, p, q, r, normal);
-          b.tri(tone, p, r, s, normal);
+          this.unsolid(() => pathCourse(b, t.x, t.z, row, timber, !alive, far, tone, normal, corner));
         }
         for (const side of [-1, 1]) {
           const u = point(-1, side, start), v = point(1, side, end);
@@ -1492,6 +1515,9 @@ export class ChunkRenderer {
           const n: V3 = [-fz * side, 0, fx * side];
           b.tri(R.stone[1], u, v, hi, n);
           b.tri(R.stone[1], u, hi, lo, n);
+          if (!millPath && !rampAt(t.x + n[0], t.z + n[2], ISLAND_GEN)) {
+            this.unsolid(() => { this.stairSide(b, t, h, n[0], n[2], far, true); });
+          }
         }
         return;
       }
@@ -1511,6 +1537,7 @@ export class ChunkRenderer {
             const dx = -fz * side, dz = fx * side;
             const nx = t.x + dx, nz = t.z + dz;
             if (rampAt(nx, nz, ISLAND_GEN)?.key === hit.key) continue;
+            if (this.stairSide(b, t, h, dx, dz, far)) continue;
             const bottom = h + levelY(levelAt(nx, nz, ISLAND_GEN)) - 0.18;
             if (edge <= bottom + 0.3) continue;
             islandCliff(b, { x: t.x, z: t.z, dx, dz, top: edge, bottom, restored: !alive,
@@ -1536,6 +1563,18 @@ export class ChunkRenderer {
         }
         const tread = groveStair ? (alive ? tones.oak30 : tones.oak35) : R.coping[alive];
         b.add('box', tread, [cx, top + 0.085, cz], [fx ? len : 1.02, 0.03, fz ? len : 1.02]);
+        if (groveStair || islandStair) {
+          const timber = groveStair;
+          const courses = timber ? 2 : 1;
+          this.unsolid(() => {
+            for (let row = 0; row < courses; row++) {
+              const tone = timber ? (row === 0 ? tones.oak31 : tones.oak35) : tread;
+              pathCourse(b, t.x, t.z * steps + k, row, timber, !alive, far, alive ? tread : tone, UP,
+                (along, side) => [cx + (along - .5) * len * fx - side * fz * .5,
+                  top + .102, cz + (along - .5) * len * fz + side * fx * .5], courses);
+            }
+          });
+        }
       }
       return;
     }
@@ -1579,11 +1618,11 @@ export class ChunkRenderer {
       const [on0, on1] = wallRuns(t.x, t.z, dx, dz, this.weir, this.sim.areas.map.gen);
       if (this.sim.areas.map.gen === ISLAND_GEN && !fallLip(t.x, t.z, dx, dz)) {
         // The same classification at either end, independent of chunk load order or bloom state.
-        const style = (x: number, z: number) => {
+        const style = (x: number, z: number, nx = dx, nz = dz) => {
           const patch = islandPatch(x, z);
           if ((!patch && !islandBank(x, z)) || moveLandAt(x, z)) return undefined;
           const nextToStairs = islandPatch(x - 1, z)?.ramp?.kind === 'stair' || islandPatch(x + 1, z)?.ramp?.kind === 'stair';
-          return patch?.lane || nextToStairs || islandPatch(x + dx, z + dz)?.lane ? 'masonry' : 'rock';
+          return patch?.lane || nextToStairs || islandPatch(x + nx, z + nz)?.lane ? 'masonry' : 'rock';
         };
         const kind = style(t.x, t.z);
         if (kind) {
@@ -1591,13 +1630,49 @@ export class ChunkRenderer {
             on0 && style(t.x - ax, t.z - az) === kind && wallDrop(t.x - ax, t.z - az, dx, dz, ISLAND_GEN) === lowLv,
             on1 && style(t.x + ax, t.z + az) === kind && wallDrop(t.x + ax, t.z + az, dx, dz, ISLAND_GEN) === lowLv,
           ];
+          // Parallel faces can share only part of their height at a terrace step.
+          const adjacent = (side: number) => {
+            const x = t.x + ax * side, z = t.z + az * side;
+            if (kind !== 'rock' || joins[side < 0 ? 0 : 1] || style(x, z) !== 'rock' ||
+                rampAt(x, z, ISLAND_GEN) || fallLip(x, z, dx, dz) || this.weir(x, z, dx, dz)) return;
+            const low = wallDrop(x, z, dx, dz, ISLAND_GEN);
+            if (low === undefined) return;
+            const otherTop = h + levelY(levelAt(x, z, ISLAND_GEN)) + SLAB_TOP;
+            const otherBottom = h + levelY(low) - W.footSink;
+            if (Math.min(top, otherTop) <= Math.max(bottom, otherBottom) + W.footSink + SLAB_TOP) return;
+            return { top: otherTop, bottom: otherBottom };
+          };
+          // An outside corner shares its tile with the returning face.
+          // At an inside corner that face belongs to the diagonal tile.
+          const returnDepth: [number?,number?]=[];
+          const turn = (side: number): -1 | 0 | 1 => {
+            if (kind !== 'rock' || joins[side < 0 ? 0 : 1]) return 0;
+            const sx = ax * side, sz = az * side;
+            const matches = (x: number, z: number, nx: number, nz: number) =>
+              style(x, z, nx, nz) === 'rock' && !fallLip(x, z, nx, nz) && !this.weir(x, z, nx, nz) &&
+              !rampAt(x, z, ISLAND_GEN) && levelAt(x, z, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN) &&
+              wallDrop(x, z, nx, nz, ISLAND_GEN) !== undefined;
+            if (matches(t.x, t.z, sx, sz)) {
+              const sideLow=wallDrop(t.x,t.z,sx,sz,ISLAND_GEN)!;
+              if(sideLow!==lowLv) returnDepth[side<0?0:1]=th-h-levelY(Math.max(sideLow,lowLv));
+              return 1;
+            }
+            if (matches(t.x + dx + sx, t.z + dz + sz, -sx, -sz) &&
+                wallDrop(t.x + dx + sx, t.z + dz + sz, -sx, -sz, ISLAND_GEN) === lowLv &&
+                levelAt(t.x + sx, t.z + sz, ISLAND_GEN) === levelAt(t.x, t.z, ISLAND_GEN)) return -1;
+            return 0;
+          };
           // One wall occluder for the camera and sight queries. Individual
           // slivers of stone and leaves would otherwise add hundreds of boxes.
           const solids = SOLID_SINK.current;
           solids?.prim([wx, bottom + H / 2, wz], [dx ? W.thick : 1, H, dz ? W.thick : 1]);
           SOLID_SINK.current = undefined;
           try {
-            islandCliff(b, { x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry', joins, far });
+            if (this.stairSide(b, t, h, dx, dz, far)) continue;
+            islandCliff(b, {
+              x: t.x, z: t.z, dx, dz, top, bottom, restored: t.ground === 'restored', masonry: kind === 'masonry',
+              joins, turns: [turn(-1), turn(1)], returnDepth, adjacent: [adjacent(-1), adjacent(1)], far,
+            });
           } finally {
             SOLID_SINK.current = solids;
           }
@@ -1659,13 +1734,9 @@ export class ChunkRenderer {
         drawDigSpot(b, pile.dig, t.x, t.z, x, y, z, Math.max(0, this.sim.salvage.left(pile.id)) / this.sim.salvage.size(pile));
         return true;
       }
-      const size = SALVAGE.units[pile.size];
-      const k = Math.max(0, this.sim.salvage.left(pile.id)) / size;
-      // the salvage-* models (#379) are made one tile across; the older scrap and seed props are smaller
-      const own = pile.model.startsWith('salvage-');
-      const base = own ? (pile.size === 'large' ? 1.05 : pile.size === 'medium' ? 0.85 : 0.65) : pile.size === 'large' ? 1.45 : pile.size === 'medium' ? 1.15 : 0.9;
-      const sc = base * (0.45 + 0.55 * k);
-      const rot = dhash(t.x, t.z, 213) * Math.PI * 2;
+      const left = this.sim.salvage.left(pile.id);
+      const k = Math.max(0, left) / SALVAGE.units[pile.size];
+      const { scale: sc, yaw: rot } = pileTransform(pile, left);
       if (pile.model === 'rubble-pile') {
         this.solidSink().addGeo(salvageGeo(pile.model), x, y, z, (rot - Math.PI) * 0.29, Math.min(sc, 1.21));
         return true;
@@ -1749,15 +1820,13 @@ export class ChunkRenderer {
         if (house >= HOUSE_GARDEN.level) drawGardenFence(b as HouseSink, HOUSE_GARDEN, y); // the garden is on the house's own terrace
         return true;
       }
-      const W = sh.size - 0.3;
-      const wall = house >= 1 ? PALETTE.wood.mid : PALETTE.wood.deep;
-      // four walls (the front one broken until the shed is patched), a sagging roof
-      b.add('box', wall, [cx, y + 0.5, cz - W / 2], [W, 1, 0.12]);
-      b.add('box', wall, [cx - W / 2, y + 0.5, cz], [0.12, 1, W]);
-      b.add('box', wall, [cx + W / 2, y + (house >= 1 ? 0.5 : 0.3), cz], [0.12, house >= 1 ? 1 : 0.6, W]);
-      b.add('box', wall, [cx - 0.5, y + 0.5, cz + W / 2], [W - 1.1, 1, 0.12]);
-      b.add('box', house >= 1 ? PALETTE.wood.dark : PALETTE.metal.iron, [cx, y + 1.08, cz], [W + 0.2, 0.08, W + 0.2]);
-      if (house < 1) b.add('box', PALETTE.wood.dark, [cx + 0.6, y + 0.12, cz + 0.4], [0.9, 0.06, 0.2]);
+      // Keep the camera envelope inside the plot, clear of the doorway and adjoining paths.
+      SOLID_SINK.current?.prim([cx, y + .84, cz], [2.78, 1.68, 2.78]);
+      this.unsolid(() => this.solidSink().addGeo(parkGeo('shed'), cx, y, cz, 0, 1));
+      if (this.ctx.lod) {
+        for (const [i, u] of [-1.45, -.98, .93].entries())
+          this.fb.add(vineGeo(this.level >= 3 ? 3 : 0, i === 1 ? .43 : .87, i, 1), cx + u, y + 1.15, cz + 1.46, 0, .52);
+      }
       return true;
     }
     return false;
@@ -2281,10 +2350,19 @@ export class ChunkRenderer {
       // P7-E28: planting zones, memoised for this build (a pure function of the cell, so a rebuild matches)
       landmark: s.areas.info(area).noLandmark ? undefined : s.areas.info(area).landmark,
       turfMemo: new Map(),
+      propFloor: (t) => this.propFloor(t),
       zone: (x, z) => {
         const k = `${x},${z}`;
         let zn = zones.get(k);
-        if (!zn) zones.set(k, (zn = zoneAt(x, z, self.ctx)));
+        if (!zn) {
+          // A blocked tile normally has no planting zone. Sample its underlying sand for turf blending.
+          const tile = grid.peek(GROUND, x, z);
+          const floor = tile?.blocked && self.propFloor(tile);
+          const ctx = floor && floor.feature === 'sand'
+            ? { ...self.ctx, peek: (u: number, v: number) => u === x && v === z ? floor : grid.peek(GROUND, u, v) }
+            : self.ctx;
+          zones.set(k, (zn = zoneAt(x, z, ctx)));
+        }
         return zn;
       },
     };
@@ -2304,6 +2382,7 @@ export class ChunkRenderer {
     this.grassTops = emptyGrassTopGeo();
     this.gtexNow = gtex;
     this.surfMemo = new WeakMap();
+    this.floorMemo = new WeakMap();
     // #916: laid and restored ground, one continuous surface per style (GroundSurface)
     const surf = new SurfaceBuild(this.surfaceCells());
     const dress = this.surfaceDress(b, fb);
@@ -2324,9 +2403,10 @@ export class ChunkRenderer {
       // Hidden ground is grey; fogged ground is greyed unless restored.
       // Look 6.18: while an area-clear wave rolls, ground it hasn't reached yet keeps its fogged look.
       const ahead = fog === 'cleared' && tr?.waveAhead(area, t.x, t.z);
-      b.grey = fog === 'hidden' ? 0.75 : (fog === 'cleared' && !ahead) || t.ground === 'restored' ? 0 : 0.35;
+      const visibleTile = this.propFloor(t) ?? t;
+      b.grey = fog === 'hidden' ? 0.75 : (fog === 'cleared' && !ahead) || visibleTile.ground === 'restored' ? 0 : 0.35;
       // #626: the sea counts as cleared, but the sandbar out in it is dead ground like the beach it lies off
-      if (fog === 'cleared' && t.ground !== 'restored' && moveLandAt(t.x, t.z)?.ground === 'sand') b.grey = 0.35;
+      if (fog === 'cleared' && visibleTile.ground !== 'restored' && moveLandAt(t.x, t.z)?.ground === 'sand') b.grey = 0.35;
       fb.grey = b.grey;
       // E21.24: an Old City tile stands at its terrace's height; cliff faces drop to lower neighbours
       const th = t.level !== undefined ? h + levelY(t.level) : h;
@@ -2448,7 +2528,7 @@ export class ChunkRenderer {
       const cut = v.far ? undefined : this.landCuts(t);
       if (cut) this.cutWater(b, t, th, cut, pool, gtex);
       // E28.W02: natural ground slopes down into the water, its waterline wandering, dressed with stones and plants
-      this.shore(b, fb, t, th, !!v.far);
+      this.shore(b, fb, visibleTile, th, !!v.far);
       const pond = this.gardenPond(t);
       if (pond) this.gardenBank(b, fb, t, th, pond, !!v.far, gtex);
       if (!v.far && this.isWater(t)) {
@@ -2543,6 +2623,7 @@ export class ChunkRenderer {
     if (decor.length) {
       b.grey = fb.grey = 0;
       const host = {
+        addGeo: b.addGeo.bind(b),
         add: (type: VPrim, hex: string, p: [number, number, number], sc: [number, number, number] | number, glow?: number) => b.add(type, hex, p, sc, glow),
         foliage: (g: TreeGeo, x: number, y: number, z: number, rot: number, scale: number) => fb.add(g, x, y, z, rot, scale),
         model: (name: string, x: number, y: number, z: number, rot: number, sc: number) => !!this.batch?.add(name, x, y, z, rot, sc),
@@ -2575,8 +2656,10 @@ export class ChunkRenderer {
     this.solids.setChunk(v.key, solids.boxes);
     this.onChunkBuilt?.(v.cx, v.cz);
     this.mill(v, h + levelY(0));
-    v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), !v.far); // far chunks: no shadow pass (invisible at that distance, halves their draw calls)
-    v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), !v.far);
+    // The outer cascade can still see the coarse terrain and trees after a chunk switches detail.
+    const casts = !v.far || this.detail === 'high';
+    v.ground = this.setMesh(v.ground, `chunk-${v.key}`, b.build(this.device), vertexColourMaterial(), casts);
+    v.trees = this.setMesh(v.trees, `trees-${v.key}`, fb.build(this.device), foliageMaterial(), casts);
     this.treeTris.set(v.key, fb.tris);
     this.groundTris.set(v.key, b.tris);
     this.setModels(v, h);
@@ -2596,13 +2679,67 @@ export class ChunkRenderer {
     return s[Math.floor(hash01(t.x, t.z, 41) * s.length) % s.length];
   }
 
+  private floorMemo = new WeakMap<TileData, TileData | null>();
+
+  /** Props cannot be pulsed. Borrow the local surface for drawing only, keeping the real tile blocked. */
+  private propFloor(t: TileData): TileData | undefined {
+    if (!t.blocked || !t.prop || t.feature === 'building' || t.feature === 'water' ||
+        t.prop === 'causeway-broken' || t.ramp || this.overWater(t)) return;
+    const cached = this.floorMemo.get(t);
+    if (cached !== undefined) return cached ?? undefined;
+    const votes = new Map<TileData['feature'], number>();
+    let best = 0, bloom = 1;
+    let feature = t.feature ?? 'lawn';
+    for (const [dx, dz] of EDGE_DIRS) {
+      const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+      if (!n || n.blocked || n.level !== t.level || n.ramp || n.ground !== 'restored' ||
+          n.feature === 'water' || n.feature === 'building' || n.feature === 'obstacle' || this.overWater(n)) continue;
+      const f = n.feature ?? 'lawn';
+      const count = (votes.get(f) ?? 0) + 1;
+      votes.set(f, count);
+      if (count > best) {
+        best = count;
+        feature = f;
+        bloom = n.bloom;
+      }
+    }
+    // A returning pile keeps the actual restored ground even when its neighbours have withered.
+    if (t.ground === 'restored' && t.feature !== 'obstacle') feature = t.feature ?? 'lawn';
+    const floor: TileData | undefined = best || t.ground === 'restored'
+      ? { ...t, blocked: false, prop: undefined, ground: 'restored', bloom: t.bloom || bloom,
+          feature: feature === 'obstacle' ? 'lawn' : feature }
+      : undefined;
+    this.floorMemo.set(t, floor ?? null);
+    return floor;
+  }
+
+  private drawPropFloor(b: Sink, floor: TileData, h: number): number {
+    const x = floor.x + .5, z = floor.z + .5;
+    const style = this.styleFor(floor);
+    if (style && !this.ctx.lod) {
+      this.slab(b, styleColour(style), [x, h, z], [1, .16, 1]);
+    } else if (style) {
+      this.surfaceBase(b, floor, h, x, z);
+      return SURFACE_LIFT[style.type];
+    } else if (floor.feature === 'road') {
+      this.slab(b, PALETTE.paving.roadAlive, [x, h, z], [1, .16, 1]);
+    } else {
+      const sand = floor.feature === 'sand' && zoneOf(this.ctx, floor.x, floor.z) === 'beach';
+      const tone = sand ? PALETTE.beachSand[floor.variant % 3] : grassTone(floor.bloom, floor.x, floor.z);
+      this.slab(b, tone, [x, h, z], [1, .16, 1]);
+      turfTop(this.ctx, floor, h + SLAB_TOP);
+    }
+    return 0;
+  }
+
   /**
    * The painted texture a dead Old City tile wears. An obstacle or a salvage pile takes its neighbours' ground, so
    * it stands on the beach or the earth, not on a square of its own.
    */
   private paintedGround(t: TileData): GroundTexName | undefined {
     if (!t.blocked) return derelictCourt(t) ? 'dead-earth' : groundTexFor(t.feature);
-    if (t.feature !== 'obstacle') return undefined;
+    if (this.propFloor(t)) return undefined;
+    if (t.feature !== 'obstacle') return t.prop ? groundTexFor(t.feature) : undefined;
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
       const g = n && !n.blocked && n.level === t.level ? groundTexFor(n.feature) : undefined;
@@ -2634,12 +2771,21 @@ export class ChunkRenderer {
   private farTile(b: Sink, t: TileData, h: number) {
     this.sink = b;
     this.cutNow = undefined; // far off, ground stays square
+    const floor = this.propFloor(t);
+    if (floor) {
+      this.drawPropFloor(b, floor, h);
+      return;
+    }
     const f = t.feature ?? 'lawn';
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     // E21.4: the open sea stays sea zoomed out
     if (this.river(t) && t.feature === 'water') return this.slab(b, riverWet(this.sim, t.x, t.z) ? ALIVE.water : PALETTE.aqua.bed, [t.x+.5,h+.04-WATER.drop,t.z+.5],[1,.08,1]);
-    if (t.blocked && f === 'water' && t.level !== undefined) return this.slab(b, PALETTE.ground.sea[t.variant % PALETTE.ground.sea.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
+    if (f === 'water' && ((t.blocked && t.level !== undefined) || t.ground === 'restored')) {
+      const coast = t.blocked ? !pondCell(t.x, t.z) : surfCell(t.x, t.z, this.sim.areas.map.gen);
+      const bed = h + SLAB_TOP - WATER.drop - (coast ? WATER.seaDepth : WATER.pondDepth);
+      return this.slab(b, coast ? tones.lagoon4 : tones.lagoon3, [t.x + .5, bed - .04, t.z + .5], [1, .08, 1]);
+    }
     if (f === 'water' && t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen)) return this.slab(b, PALETTE.ground.shallows[t.variant % PALETTE.ground.shallows.length], [t.x + 0.5, h + 0.04 - WATER.drop, t.z + 0.5], [1, 0.08, 1]);
     const laid = this.styleFor(t);
     const col = laid ? styleColour(laid) : t.blocked ? (this.level >= 4 && f !== 'building' ? PALETTE.stone.light : dead[0]) : t.ground === 'restored' ? (f === 'water' ? ALIVE.water : f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z)) : t.ground === 'polluted' ? (f === 'water' ? dead[t.variant % dead.length] : deadShade(dead, t, t.x + 0.5, t.z + 0.5)) : t.ground === 'growing' ? PALETTE.ground.growing : PALETTE.ground.prepared;
@@ -2979,15 +3125,27 @@ export class ChunkRenderer {
    */
   private slabInto(sink: Sink, hex: string, p: [number, number, number], s: [number, number, number]) {
     const c = this.cutNow;
-    if (!c || s[0] !== 1 || s[2] !== 1 || p[0] !== c.x + 0.5 || p[2] !== c.z + 0.5) return sink.add('box', hex, p, s);
+    // A fillet requires water on both sides, so an adjacent level land
+    // tile always covers the full shared edge, even if its far corner curves.
+    let mask = 0;
+    if (s[0] === 1 && s[2] === 1 && s[1] === 0.16 && PALETTE.beachSand.includes(hex)) {
+      const x = p[0] - 0.5, z = p[2] - 0.5;
+      const tile = this.sim.grid.peek(GROUND, x, z);
+      if (tile) EDGE_DIRS.forEach(([dx, dz], i) => {
+        const n = this.sim.grid.peek(GROUND, x + dx, z + dz);
+        if (n && n.level === tile.level && !n.ramp && !this.bankless(n))
+          mask |= 1 << i;
+      });
+    }
+    if (!c || s[0] !== 1 || s[2] !== 1 || p[0] !== c.x + 0.5 || p[2] !== c.z + 0.5) return sink.add('box', hex, p, s, 0, mask);
     const R = WATER.fillet;
     const [x, y, z] = p;
-    sink.add('box', hex, p, [1, s[1], 1 - 2 * R]);
-    sink.add('box', hex, [x, y, z - 0.5 + R / 2], [1 - 2 * R, s[1], R]);
-    sink.add('box', hex, [x, y, z + 0.5 - R / 2], [1 - 2 * R, s[1], R]);
+    sink.add('box', hex, p, [1, s[1], 1 - 2 * R], 0, mask & 3);
+    sink.add('box', hex, [x, y, z - 0.5 + R / 2], [1 - 2 * R, s[1], R], 0, mask & 8);
+    sink.add('box', hex, [x, y, z + 0.5 - R / 2], [1 - 2 * R, s[1], R], 0, mask & 4);
     CORNERS.forEach(([sx, sz], i) => {
       if (c.r[i]) sink.add('disc', hex, [x + sx * (0.5 - R), y - 0.001, z + sz * (0.5 - R)], [2 * R, s[1], 2 * R]);
-      else sink.add('box', hex, [x + sx * (0.5 - R / 2), y, z + sz * (0.5 - R / 2)], [R, s[1], R]);
+      else sink.add('box', hex, [x + sx * (0.5 - R / 2), y, z + sz * (0.5 - R / 2)], [R, s[1], R], 0, mask & ((sx > 0 ? 1 : 2) | (sz > 0 ? 4 : 8)));
     });
   }
 
@@ -3203,18 +3361,6 @@ export class ChunkRenderer {
     this.cutNow = cut && { x: t.x, z: t.z, r: cut };
     const x = t.x + 0.5;
     const z = t.z + 0.5;
-    // E23.7.4: a salvage pile blown back onto ground bloombot restored sits on that ground (never on a dead slab)
-    if (t.blocked && t.ground === 'restored' && t.prop?.startsWith('pile:')) {
-      t.blocked = false;
-      try {
-        this.tile(b, t, h);
-      } finally {
-        t.blocked = true;
-      }
-      this.sink = b;
-      this.oldCityProp(b, t, x, h + 0.08, z);
-      return;
-    }
     const f = t.feature ?? 'lawn';
     const r = new VRng(t.variant * 7919 + 13);
     const dead = paintedDead(t) ?? DEAD[f] ?? DEAD.lawn;
@@ -3269,26 +3415,39 @@ export class ChunkRenderer {
     // E21.4: the Old City's open sea: deep water, never restored
     if (t.blocked && f === 'water') {
       // E23.13: the bay's ragged shallow shelf, and a canal where it runs out through the surf, are the shallows' colour
-      const sea = shallowSea(t.x, t.z, this.sim.areas.map.gen) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z)) ? PALETTE.ground.shallows : PALETTE.ground.sea;
+      const shelf = shallowSea(t.x, t.z, this.sim.areas.map.gen) || (t.level !== undefined && regionWater(t.x, t.z) && inSurfBand(t.x, t.z));
       // (E28.W01: no foam dashes on it any more: the water's surface draws its own glints, following the ripples)
-      this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
+      if (shelf)
+        this.waterBed(b, t, h + SLAB_TOP - WATER.drop, true);
+      else this.slab(b, tones.lagoon4, [x, h + .04 - WATER.drop - WATER.seaDepth, z], [1, .08, 1]);
       return;
     }
     if (t.blocked) {
-      // Look 2.5: once its area is alive, an obstacle stands on a clean stone plinth instead of dead ground.
-      if (t.prop?.startsWith('pile:') && this.level >= 4) {
-        // Loose salvage sits flush on worn paving, never on a display pedestal.
-        this.slab(b, PALETTE.stone.warm, [x, h, z], [1, 0.16, 1]);
-      } else if (t.feature !== 'building' && this.level >= 4) {
-        this.slabInto(b, PALETTE.paving.grout, [x, h - 0.004, z], [1, 0.152, 1]);
-        this.slab(b, PALETTE.stone.light, [x, h + 0.02, z], [0.9, 0.2, 0.9]);
-      } else this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, 0.16, 1]);
+      const floor = this.propFloor(t);
+      const lift = floor ? this.drawPropFloor(b, floor, h) : 0;
+      if (!floor) this.slab(b, dead[t.variant % dead.length], [x, h, z], [1, .16, 1]);
+      if (floor && t.prop === 'bench' && this.ctx.lod && !floor.laid && !this.styleFor(floor) &&
+          floor.feature !== 'road' && floor.feature !== 'sand') {
+        // Smaller overlapping patches under the rails, shorter still at the front edge of the seat.
+        const stage = Math.max(1, Math.min(4, floor.bloom));
+        const layers = this.detail === 'high' ? 3 : this.detail === 'medium' ? 2 : 1;
+        for (let k = 0; k < layers; k++)
+          for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+            const feet = dz > 0;
+            this.fb.add(turfGeo(feet ? 1 : stage, t.variant + k + dx + 2 * dz, this.ctx.lod),
+              x + dx * .25, h + SLAB_TOP, z + dz * .25, k * Math.PI / 2, .51);
+          }
+        for (const dx of [-1, 1]) for (let i = 0; i < 6; i++)
+          this.fb.add(grassGeo(stage, t.variant + i, 1), x + dx * (.38 + .07 * dhash(t.x, t.z, i)),
+            h + SLAB_TOP, z - .42 + .16 * i, i * 2.4, 1.05);
+      }
+      const base = h + SLAB_TOP + lift;
       if (t.feature === 'building') return;
-      if (t.prop && this.oldCityProp(b, t, x, h + 0.08, z)) return; // E21: piles, barricades, the shed, Keepers
-      if (t.id === this.localMark) this.landmark(b, x, h + 0.08, z, t.variant);
-      else if ((t.prop ?? 'stump') === 'stump' && dhash(t.x, t.z, 211) < 0.45) planterBed(this.ctx, t, this.level >= 3, x, z, h + 0.08, 0.82, 0.82); // Look 3.9
-      else this.prop(b, t.prop ?? 'stump', x, h + 0.08, z, r);
-      obstacleClutter(this.ctx, t, x, z, h + 0.08); // Look 3.11
+      if (t.prop && this.oldCityProp(b, t, x, base, z)) return; // E21: piles, barricades, the shed, Keepers
+      if (t.id === this.localMark) this.landmark(b, x, base, z, t.variant);
+      else if ((t.prop ?? 'stump') === 'stump' && dhash(t.x, t.z, 211) < 0.45) planterBed(this.ctx, t, this.level >= 3, x, z, base, 0.82, 0.82); // Look 3.9
+      else this.prop(b, t.prop ?? 'stump', x, base, z, r);
+      obstacleClutter(this.ctx, t, x, z, base); // Look 3.11
       return;
     }
     // #916: laid ground and restored city paving: the ground under it here (it shows where a corner is rounded off);
@@ -3503,7 +3662,7 @@ export class ChunkRenderer {
       patches: this.patchMemo,
       style: (x, z) => {
         const n = at(x, z);
-        return n && this.surfaceFading(n) ? undefined : this.styleFor(n);
+        return n && this.surfaceFading(n) ? undefined : this.styleFor(n && (this.propFloor(n) ?? n));
       },
       open: (x, z) => {
         const n = at(x, z);
@@ -4007,7 +4166,13 @@ export class ChunkRenderer {
   private topColour(t: TileData): string {
     const f = t.feature ?? 'lawn';
     const dead = DEAD[f] ?? DEAD.lawn;
-    if (t.blocked) return f !== 'building' && this.level >= 4 ? PALETTE.paving.grout : dead[t.variant % dead.length];
+    if (t.blocked) {
+      const floor = this.propFloor(t);
+      if (floor) return this.topColour(floor);
+      const texture = t.prop && t.ground === 'polluted' && this.paintedGround(t);
+      const colours = texture ? PAINTED_DEAD[texture] ?? dead : dead;
+      return colours[t.variant % colours.length];
+    }
     const stage = Math.max(1, Math.min(4, this.sim.water.bloomShown(t) || 1)); // E23.4.4: fades by low water
     if (t.occupantId) return t.ground === 'restored' ? grassTone(stage, t.x, t.z) : PALETTE.soil;
     if (t.ground === 'restored') return f === 'paving' ? this.slabTone(t) : f === 'road' ? PALETTE.paving.roadAlive : grassTone(stage, t.x, t.z);
@@ -4053,8 +4218,53 @@ export class ChunkRenderer {
     return t.ground !== 'restored' && (pondCell(t.x, t.z) || this.river(t)) && this.poolAlive(t);
   }
 
+  /** The swim volume is visual only. Keep the dry silt, navigation and water simulation at their original heights. */
+  private waterBed(b: Sink, t: TileData, surf: number, coast: boolean) {
+    const x = t.x + .5, z = t.z + .5;
+    const bed = surf - (coast ? WATER.seaDepth : WATER.pondDepth);
+    this.slab(b, coast ? tones.lagoon4 : tones.lagoon3, [x, bed - .04, z], [1, .08, 1]);
+    if (!this.ctx.lod) return;
+    this.unsolid(() => {
+      // Continue the bank underwater so oblique views never see under the lawn.
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = this.sim.grid.peek(t.roofId, t.x + dx, t.z + dz);
+        if (!n || this.liveWater(n) !== undefined) continue;
+        b.add('box', tones.lagoon1, [x + dx * .49, (surf + bed) / 2, z + dz * .49],
+          [dx ? .02 : 1, surf - bed, dz ? .02 : 1]);
+      }
+      const seed = (i: number) => dhash(t.x, t.z, i);
+      const px = x + .54 * (seed(12) - .5), pz = z + .54 * (seed(13) - .5);
+      const stones = [tones.lagoon1, PALETTE.stone.grey, tones.lagoon4, PALETTE.stone.warm];
+      for (let i = 0; i < 7; i++) {
+        const r = (.21 - .025 * i) * (.55 + .55 * seed(20 + i));
+        b.add('sphere', stones[i % 4], [px + .33 * (seed(30 + i) - .5), bed, pz + .38 * (seed(40 + i) - .5)],
+          [r, r * .66, r * .83]);
+      }
+      if (seed(3) < .72)
+        for (let j = 0; j < 3; j++)
+          this.fb.add(grassGeo(3, t.variant + j, 1), px + .08 * j, bed, pz - .1, j * 2.3, .83 + seed(50 + j) * .45);
+      // One relic at most per patch of coast, even on adjacent chunks.
+      if (coast && seed(4) < .034) {
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++)
+          if (dx * dx + dz * dz <= 4 && dhash(t.x + dx, t.z + dz, 4) < seed(4)) return;
+        // A drowned sun gate, broken off and half buried in the shelf.
+        for (let j = 0; j < 18; j++) {
+          const a = j * Math.PI / 10 + .37;
+          const h = .095 + seed(j + 70) * .07;
+          b.add('cylinder', j % 3 ? PALETTE.stone.mid : PALETTE.stone.warm,
+            [x + .34 * Math.cos(a), bed, z + .34 * Math.sin(a)], [.108, h, .108]);
+        }
+        b.add('cylinder', tones.lagoon1, [x, bed, z], [.57, .09, .57]);
+        b.add('cylinder', PALETTE.brass, [x, bed + .046, z], [.24, .014, .24]);
+        b.add('cylinder', tones.lagoon2, [x, bed + .054, z], [.18, .012, .18]);
+      }
+    });
+  }
+
   private waterTile(b: Sink, t: TileData, h: number, x: number, z: number, r: VRng) {
     const surf = h + 0.08 - WATER.drop;
+    if (!this.river(t) && !t.occupantId && (t.ground === 'restored' || this.livePond(t)))
+      return this.waterBed(b, t, surf, surfCell(t.x, t.z, this.sim.areas.map.gen));
     // the beach's surf is shallow sea, murky while dead: never the dried-out canal bed
     const shallows = t.level !== undefined && t.ground !== 'restored' && surfCell(t.x, t.z, this.sim.areas.map.gen);
     // a dead pond's slab is one colour, the painted silt's own (its top wears the silt texture: see `siltBed`)
@@ -4292,6 +4502,11 @@ export class ChunkRenderer {
    * beach (dead painted sand) reaches further out, more gently.
    */
   private shoreKind(t: TileData): 'bank' | 'beach' | undefined {
+    if (t.blocked && t.prop) {
+      const floor = this.propFloor(t);
+      if (floor) return this.shoreKind(floor);
+      if (t.feature === 'obstacle' && !this.overWater(t) && !t.ramp && this.paintedGround(t) === 'sand') return 'beach';
+    }
     // A flush retaining edge prevents the planted bank growing through the mill intake.
     if (t.x === MILL.repairX && t.z === RIVER.mill - 1 && this.sim.areas.map.gen === ISLAND_GEN) return undefined;
     if (t.feature === 'water' || t.ramp || this.overWater(t) || this.raisedPaving(t)) return undefined;
@@ -4375,7 +4590,10 @@ export class ChunkRenderer {
     const restored = t.ground === 'restored';
     const topRgb = lin(this.topColour(t));
     const scale = (c: readonly number[], k: number) => [c[0] * k, c[1] * k, c[2] * k] as [number, number, number];
-    const colours: BankColours = restored
+    const sandy = restored && t.feature === 'sand' && zoneOf(this.ctx, t.x, t.z) === 'beach';
+    const colours: BankColours = sandy
+      ? { top: topRgb, bank: lin(PALETTE.beachWet), wet: lin(L.wetSand), under: scale(lin(L.wetSand), 0.85) }
+      : restored
       ? { top: topRgb, bank: lin(L.earth), wet: lin(L.wet), under: lin(L.bed) }
       : beach
         ? { top: topRgb, bank: topRgb, wet: lin(L.wetSand), under: scale(lin(L.wetSand), 0.85) }
@@ -4997,9 +5215,13 @@ export class ChunkRenderer {
     if (p.storeys >= 6) return this.skyscraper(b, p, base, wall, glass, alive, far);
     const H = p.storeys * S;
     const top = base + H;
-    b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
     const house = p.storeys <= 2;
-    if (house) this.gable(b, p, top, wall, alive);
+    if (house && !far) {
+      SOLID_SINK.current?.prim([cx, base + H / 2, cz], [bw, H, bd]);
+      this.fb.grey = b.grey;
+      this.unsolid(() => cottageWalls(b, this.fb, p, base, S, wall, alive));
+    } else b.add('box', wall, [cx, base + H / 2, cz], [bw, H, bd]);
+    if (house) this.gable(b, p, top, wall, alive, far);
     if (far) {
       if (!house) b.add('box', alive ? PALETTE.building.roofGarden : PALETTE.building.roofDead, [cx, top + 0.03, cz], [bw * 0.9, 0.06, bd * 0.9]);
       return;
@@ -5007,25 +5229,6 @@ export class ChunkRenderer {
     const south = p.z + p.d - 0.12 + 0.005;
     const east = p.x + p.w - 0.12 + 0.005;
     if (house) {
-      // A door and a window or two per storey on the two faces the camera sees.
-      const door = alive ? PALETTE.woodPlank : PALETTE.woodDead;
-      b.add('box', door, [cx - bw * 0.22, base + 0.15, south], [0.2, 0.3, 0.03]);
-      b.add('box', alive ? PALETTE.building.parapetAlive : PALETTE.building.parapetDead, [cx - bw * 0.22, base + 0.015, south + 0.07], [0.34, 0.03, 0.14]); // doorstep
-      const eastN = Math.max(1, Math.floor(bd));
-      for (let i = 0; i < p.storeys; i++) {
-        const y = base + S * (i + 0.58);
-        b.add('box', glass, [cx + bw * 0.2, y, south], [0.24, S * 0.42, 0.02]);
-        if (i > 0) b.add('box', glass, [cx - bw * 0.22, y, south], [0.24, S * 0.42, 0.02]);
-        for (let k = 0; k < eastN; k++) b.add('box', glass, [east, y, p.z + 0.125 + (k + 0.5) * (bd / eastN)], [0.02, S * 0.42, 0.24]);
-      }
-      if (alive) {
-        // a window box in flower, and a shrub by the door
-        const wy = base + S * 0.34;
-        b.add('box', PALETTE.terracotta, [cx + bw * 0.2, wy, south + 0.04], [0.3, 0.05, 0.08]);
-        this.fb.grey = b.grey;
-        this.fb.add(flowerGeo(p.style % 2 ? 'cosmos' : 'daisy', p.style, true, p.x + p.z, 1), cx + bw * 0.2, wy + 0.02, south + 0.04, p.style, 0.55);
-        this.fb.add(leafyShrubGeo(p.style, 1, p.style % 2 === 0), cx - bw * 0.22 - 0.3, base, south + 0.14, p.style * 1.3, 0.5);
-      }
       buildingDressing(this.ctx, p, h, H, alive);
       return;
     }
@@ -5053,7 +5256,7 @@ export class ChunkRenderer {
   }
 
   /** A house's pitched roof: two tiled slopes off a ridge along the longer side, gable ends in the wall colour, a chimney. */
-  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean) {
+  private gable(b: MeshBuilder, p: BuildingPlot, y0: number, wall: string, alive: boolean, far: boolean) {
     const cx = p.x + p.w / 2;
     const cz = p.z + p.d / 2;
     const bw = p.w - 0.25;
@@ -5078,7 +5281,60 @@ export class ChunkRenderer {
       b.tri(tiles, a, P(len, y1, 0), P(-len, y1, 0), n);
       b.tri(wall, P(side * len, y0, -half), P(side * len, y0, half), P(side * len, y1, 0), N(side, 0, 0));
     }
-    b.add('box', alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank, P(len * 0.45, y0 + rise * 0.75, half * 0.4), [0.16, rise * 0.9, 0.16]);
+    const brick = alive ? PALETTE.bricks[p.style % 3] : PALETTE.building.tank;
+    const stack = (y: number) => P(len * .45, y, half * .4);
+    const cap = y0 + rise * 1.2;
+    b.add('box', brick, stack(y0 + rise * .75), [.24, rise * .9, .24]);
+    const beam = alive ? PALETTE.wood.deep : PALETTE.woodDead;
+    b.add('box', beam, P(0, y1 + .03, 0), N(2 * len + .22, .12, .18));
+    b.add('box', PALETTE.stone.warm, stack(cap), [.34, .075, .34]);
+    if (far) return;
+    this.unsolid(() => {
+      const width = len + .09;
+      const rows = Math.ceil(nl / .27);
+      const pitch = (half + eave) / rows;
+      const spacing = width * 2 / Math.ceil(width * 2 / .32);
+      const shades = !alive ? [tiles, tones.slate14, tones.slate16] : p.style % 3 === 1
+        ? [tiles, mixHex(tiles, tones.slate12, .43), mixHex(tiles, tones.slate8, .51), mixHex(tiles, tones.slate24, .44)] : [tiles, tones.clay24, tones.clay27, tones.clay32];
+      for (const side of [-1, 1]) {
+        const normal = N(0, half / nl, side * rise / nl);
+        b.add('box', beam, P(0, ye - .035, side * (half + eave)), N(width * 2, .092, .08));
+        // Overlap staggered shingles. The downturned lip catches a line of shade under each course.
+        for (let row = 0; row < rows; row++) {
+          const z = row * pitch;
+          for (let col = 0; col < Math.ceil(width * 2 / spacing) + 1; col++) {
+            const start = -width + (col - .5 * (row % 2)) * spacing;
+            const l = Math.max(-width, start) + .004, r = Math.min(width, start + spacing) - .004;
+            if (r <= l) continue;
+            const tone = shades[Math.floor(dhash(p.x + col, p.z + row, 42 + side) * shades.length)];
+            const top = y1 - z * .8 + .012, bottom = top - pitch * .8 + .035;
+            const a = P(l, top, side * z), c = P(r, top, side * z);
+            const d = P(l, bottom, side * (z + pitch)), e = P(r, bottom, side * (z + pitch));
+            b.tri(tone, a, c, d, normal);
+            b.tri(tone, d, c, e, normal);
+            const lip = N(0, 0, side);
+            const f = P(l, bottom - .05, side * (z + pitch)), g = P(r, bottom - .05, side * (z + pitch));
+            b.tri(beam, d, e, f, lip);
+            b.tri(beam, f, g, e, lip);
+          }
+        }
+        // Timber fascia and louvred loft vents on the gable ends.
+        for (const slope of [-1, 1]) {
+          const edge = (z: number, h: number) => P(side * width, y1 - z * .8 + h, slope * z);
+          const n = N(side, 0, 0);
+          const a = edge(0, .04), c = edge(half + eave, .04), d = edge(half + eave, -.08);
+          b.tri(beam, a, c, d, n);
+          b.tri(beam, a, d, edge(0, -.08), n);
+        }
+        b.add('box', beam, P(side * len, y0 + rise * .36, 0), N(.045, .32, .39));
+        for (let j = -2; j <= 2; j++)
+          b.add('box', PALETTE.wood.mid, P(side * (len + .035), y0 + rise * .36 + j * .056, 0), N(.04, .026, .34));
+      }
+      for (let y = cap - .1; y > y0 + rise * .55; y -= .1)
+        b.add('box', PALETTE.stone.shadow, stack(y), [.245, .013, .245]);
+      b.add('cylinder', brick, stack(cap + .12), [.19, .18, .19]);
+      b.add('cylinder', beam, stack(cap + .22), [.23, .05, .23]);
+    });
   }
 
   /**
@@ -5273,75 +5529,26 @@ export class ChunkRenderer {
     return !this.sim.rest.usable({ id: `bench:${bx}:${bz}`, x: bx, z: bz, kind: 'old', facing: 0 });
   }
 
-  /**
-   * E23.2.3: what makes an old bench read as broken, over its sunken model: a seat slat fallen out onto the ground
-   * in front, a snapped-off foot lying by one end, moss on the seat and the back rail, and rust on the iron ends.
-   * Mending it (Rest.mend touches the tile) redraws it whole.
-   */
-  private benchDamage(b: Sink, x: number, y: number, z: number) {
-    const wood = PALETTE.wood.deep;
-    const moss = PALETTE.lawn.moss;
-    const rust = PALETTE.metal.rust;
-    b.add('box', wood, [x + 0.08, y + 0.02, z + 0.3], [0.6, 0.03, 0.07]); // the missing slat, on the ground
-    b.add('box', rust, [x + 0.4, y + 0.025, z + 0.2], [0.05, 0.05, 0.14]); // a snapped foot
-    b.add('box', moss, [x - 0.18, y + 0.19, z + 0.02], [0.26, 0.012, 0.18]); // moss on the seat
-    b.add('box', moss, [x + 0.12, y + 0.42, z - 0.14], [0.2, 0.02, 0.05]); // and along the back rail
-    b.add('box', rust, [x - 0.33, y + 0.1, z + 0.06], [0.055, 0.12, 0.12]); // rust on the iron ends
-    b.add('box', rust, [x + 0.33, y + 0.07, z - 0.04], [0.055, 0.08, 0.1]);
-  }
-
   private prop(b: Sink, prop: string, x: number, y: number, z: number, r: VRng) {
-    if (this.propModel(prop, x, y, z)) {
-      // the park bench keeps its little planter tree beside it
-      // (beside the bench's right end, clear of the seat: it used to stand in the seat's front corner)
-      if (prop === 'bench' && this.inPark) this.planterTree(b, x + ChunkRenderer.PLANTER_BESIDE, y, z - 0.04, this.level >= 3);
-      if (prop === 'bench' && this.brokenBench(x, z)) this.benchDamage(b, x, y, z);
+    const loaded = this.propModel(prop, x, y, z);
+    if (prop === 'bench') {
+      const broken = this.brokenBench(x, z);
+      if (!loaded) this.solidSink().addGeo(parkGeo('bench', broken), x, y, z, 0, 1);
+      if (this.inPark) this.planterTree(b, x + ChunkRenderer.PLANTER_BESIDE, y, z - .04, this.level >= 3);
+      if (broken) {
+        b.add('box', PALETTE.wood.deep, [x + .08, y + .02, z + .3], [.6, .03, .07]);
+        b.add('box', PALETTE.metal.rust, [x + .4, y + .025, z + .2], [.05, .05, .14]);
+      }
       return;
     }
+    if (prop === 'bandstand') {
+      const first = PARK_LAYOUT.props.find(p => p.prop === 'bandstand')!.at;
+      if (Math.floor(x) !== first[0] || Math.floor(z) !== first[1]) return;
+      if (!loaded) this.solidSink().addGeo(parkGeo('bandstand', this.level < 2), x + .5, y, z + .5, 0, 1);
+      return;
+    }
+    if (loaded) return;
     switch (prop) {
-      case 'bench': {
-        const L = this.level;
-        if (L >= 2) {
-          // Repaired: fresh slats, green iron legs, and a planter tree beside it that leafs out at 75%.
-          b.add('box', PALETTE.wood.mid, [x, y + 0.18, z], [0.8, 0.05, 0.3]);
-          b.add('box', PALETTE.wood.mid, [x, y + 0.32, z - 0.13], [0.8, 0.2, 0.04]);
-          b.add('box', PALETTE.leaf.forest, [x - 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-          b.add('box', PALETTE.leaf.forest, [x + 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-        } else {
-          // Broken: a weathered seat sagging onto one leg, the backrest fallen behind it.
-          b.add('box', PALETTE.wood.dark, [x + 0.05, y + 0.14, z], [0.8, 0.05, 0.3]);
-          b.add('box', PALETTE.wood.deep, [x - 0.05, y + 0.03, z - 0.3], [0.7, 0.04, 0.18]);
-          b.add('box', PALETTE.metal.iron, [x + 0.32, y + 0.08, z], [0.05, 0.16, 0.28]);
-        }
-        if (this.inPark) this.planterTree(b, x + 0.38, y, z + 0.32, L >= 3);
-        break;
-      }
-      case 'bandstand': {
-        // One structure over its 2×2 footprint: drawn from its first (min x, min z) tile only.
-        const first = PARK_LAYOUT.props.find((p) => p.prop === 'bandstand')!.at;
-        if (Math.floor(x) !== first[0] || Math.floor(z) !== first[1]) break;
-        const L = this.level;
-        const cx = x + 0.5;
-        const cz = z + 0.5;
-        b.add('cylinder', PALETTE.props.gazeboBase[L >= 2 ? 1 : 0], [cx, y + 0.1, cz], [1.9, 0.2, 1.9]);
-        for (let i = 0; i < 6; i++) {
-          if (L < 2 && i === 4) continue; // a missing column until it's repaired
-          const a = (i / 6) * Math.PI * 2;
-          b.add('cylinder', PALETTE.props.gazeboPost[L >= 2 ? 1 : 0], [cx + Math.cos(a) * 0.78, y + 0.65, cz + Math.sin(a) * 0.78], [0.07, 0.9, 0.07]);
-        }
-        b.add('cone', PALETTE.props.gazeboRoof[L >= 4 ? 2 : L >= 2 ? 1 : 0], [cx, y + 1.3, cz], [2.1, 0.55, 2.1]);
-        b.add('sphere', PALETTE.props.gazeboFinial[L >= 2 ? 1 : 0], [cx, y + 1.62, cz], 0.12);
-        if (L >= 3) {
-          // Bunting: little flags strung between the columns.
-          const flags = PALETTE.props.bunting;
-          for (let i = 0; i < 18; i++) {
-            const a = (i / 18) * Math.PI * 2;
-            const sag = Math.abs(Math.sin((i / 3) * Math.PI)) * 0.08;
-            b.add('box', flags[i % flags.length], [cx + Math.cos(a) * 0.95, y + 1.0 - sag, cz + Math.sin(a) * 0.95], [0.1, 0.12, 0.02]);
-          }
-        }
-        break;
-      }
       case 'lamp':
         if (this.level >= 3) {
           // Relit: standing again, with a warm glowing lantern.

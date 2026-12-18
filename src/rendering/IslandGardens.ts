@@ -1,3 +1,5 @@
+import { outcrop } from './WeatheredStone';
+import { pathCourse } from './IslandPaths';
 import { islandTones as tones } from './Palette';
 import type { TileData } from '../core/types';
 import { islandPatch } from '../core/IslandRelief';
@@ -25,7 +27,12 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
   if (area === 'saltwind' && lane && z >= 16 && z < 45 && (z < 36 || z > 37)) {
     for (let j = 0; j < 5; j++) {
       const plank = alive ? [tones.oak31, tones.oak50, tones.oak28] : [tones.oak22, tones.slate20, tones.oak19];
-      b.add('box', plank[(v + j) % 3], [x + 0.5, y + 0.005, z + 0.1 + j * 0.2], [0.99, 0.04, 0.193]);
+      b.add('box', tones.cedar12, [x + 0.5, y, z + 0.1 + j * 0.2], [0.99, 0.033, 0.193]);
+      pathCourse(b, x, z, j, true, alive, false, plank[(v + j) % 3], [0, 1, 0], (k, s) => [
+        x + 0.5 + s * 0.5,
+        y + 0.018,
+        z + k,
+      ]);
     }
     return;
   }
@@ -60,12 +67,11 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
       b.add('box', tones.oak24, [cx, y + 0.044, cz], [0.46, 0.083, 0.09]);
       b.add('box', tones.cedar8, [cx + 0.12, y + 0.047, cz - 0.08], [0.06, 0.078, 0.22]);
     } else if (cultivated) {
-      for (let i = -1; i <= 1; i++)
-        b.add('box', tones.cedar15, [x + 0.5, y + 0.021, z + 0.5 + i * 0.17], [0.79, 0.044, 0.11]);
+      for (let i = -1; i <= 1; i++) outcrop(b, x + 0.5, y, z + 0.5 + i * 0.17, 0.4, 0.055, 0.097, v + i, true, 'soil');
     } else if (area === 'clockPlaza' || area === 'spireHeights' || area === 'mastRow') {
       b.add('box', tones.sand27, [x + 0.17, y + 0.018, z + 0.5], [0.05, 0.018, 0.69]);
       b.add('box', tones.cedar18, [cx, y + 0.05, cz], [0.24, 0.11, 0.13]);
-    } else b.add('sphere', tones.oak33, [cx, y + 0.02, cz], [0.32, 0.16, 0.22]);
+    } else outcrop(b, cx, y, cz, 0.16, 0.1, 0.11, v, true);
   }
   const height = alpine ? 0.17 : area === 'saltwind' || area === 'mastRow' ? 0.42 : 0.29;
   for (let j = 0; j < (alive ? 14 : 6); j++) {
@@ -77,24 +83,55 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
     const u = cx + 0.05 * dx,
       w = cz + 0.05 * dz;
     const leaf = alive ? [tones.leaf15, tones.moss27, tones.leaf13, tones.moss22][j % 4] : tones.sand12;
-    b.tri(
-      leaf,
-      [u - 0.03 * dz, y, w + 0.03 * dx],
-      [u + 0.03 * dz, y, w - 0.03 * dx],
-      [u + r * dx, y + h, w + r * dz],
-      [0, 1, 0],
-    );
+    // A folded blade bends away from its root, with a raised midrib.
+    const width = alive ? 0.043 : 0.021;
+    const base: Point = [u, y, w],
+      tip: Point = [u + r * dx, y + h * 0.73, w + r * dz];
+    const rib: Point = [u + 0.45 * r * dx, y + h * 0.78, w + 0.45 * r * dz];
+    for (const side of [-1, 1]) {
+      const flank: Point = [rib[0] + side * dz * width, rib[1] - 0.032, rib[2] - side * dx * width];
+      const tint = side < 0 ? leaf : alive ? tones.leaf9 : tones.oak52;
+      blade(b, tint, base, flank, rib);
+      blade(b, tint, rib, flank, tip);
+    }
   }
   if (!alive) return;
   for (let j = 0; j < 3; j++) {
-    const u = cx + 0.1 * Math.cos(j * 2),
-      w = cz + 0.1 * Math.sin(j * 2),
-      h = y + height + j * 0.035;
-    b.add('cylinder', tones.leaf4, [u, (h + y) / 2, w], [0.015, h - y, 0.015]);
-    for (let k = 0; k < 5; k++) {
-      const a = k * Math.PI * 0.4;
-      b.add('sphere', flowers[area], [u + 0.047 * Math.cos(a), h, w + 0.047 * Math.sin(a)], [0.069, 0.039, 0.069]);
+    const angle = j * 2.4 + v;
+    const u = cx + 0.125 * Math.cos(angle),
+      w = cz + 0.125 * Math.sin(angle);
+    const h = y + height * (0.84 + j * 0.14);
+    b.add('cylinder', tones.leaf4, [u, (h + y) / 2, w], [0.013, h - y, 0.013]);
+    const center: Point = [u, h, w];
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3 + angle;
+      const petal = (offset: number, r: number, lift: number): Point => [
+        u + r * Math.cos(a + offset),
+        h + lift - r * 0.45 * Math.sin(a + offset),
+        w + r * Math.sin(a + offset),
+      ];
+      const left = petal(-0.46, 0.069, 0.011),
+        right = petal(0.46, 0.069, 0.011),
+        tip = petal(0, 0.106, 0.022);
+      blade(b, flowers[area], center, left, right);
+      blade(b, flowers[area], left, tip, right);
     }
-    b.add('sphere', tones.gold2, [u, h + 0.015, w], 0.049);
+    b.add('sphere', tones.gold2, [u, h + 0.014, w], [0.047, 0.034, 0.047]);
   }
+}
+
+type Point = [number, number, number];
+function blade(b: MeshBuilder, tint: string, a: Point, c: Point, d: Point) {
+  const x = c[0] - a[0],
+    y = c[1] - a[1],
+    z = c[2] - a[2],
+    u = d[0] - a[0],
+    v = d[1] - a[1],
+    w = d[2] - a[2];
+  const nx = y * w - z * v,
+    ny = z * u - x * w,
+    nz = x * v - y * u;
+  const scale = (ny < 0 ? -1 : 1) / Math.hypot(nx, ny, nz);
+  b.tri(tint, a, c, d, [nx * scale, ny * scale, nz * scale]);
+  b.tri(tint, a, c, d, [-nx * scale, -ny * scale, -nz * scale]);
 }

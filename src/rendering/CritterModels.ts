@@ -50,6 +50,8 @@ export interface Critter {
   clips: Record<VisitorPhase, string | undefined>;
   /** every clip it has, by name (a `fly` beside the visitors' four, for the flocks) */
   names: string[];
+  /** Duration at natural speed, for matching a whole number of strides to a route. */
+  moveDuration?: number;
   /** the clip playing */
   clip?: string;
 }
@@ -111,7 +113,7 @@ export class CritterModels {
       entity.addComponent('anim', { activate: true });
       for (const t of tracks) entity.anim!.assignAnimation(t.name, t, undefined, 1, loops(t.name, clips));
     }
-    const c: Critter = { holder, entity, clips, names };
+    const c: Critter = { holder, entity, clips, names, moveDuration: tracks.find(t => t.name === clips.move)?.duration };
     if (opts.start) playClip(c, opts.start, 0);
     return c;
   }
