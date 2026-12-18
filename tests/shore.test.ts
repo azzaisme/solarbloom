@@ -14,7 +14,8 @@ import { FoliageBuilder } from '../src/rendering/Foliage';
 import { bankDrop, bankStrip, bankU, grassLine, leanGeo, roomScale, shelfAt, shoreNoise, shoreRuns, taperScales, waterlineAt, waterlineReach, type BankColours, type BankGeo } from '../src/rendering/Shore';
 import { encodeWater, WATER_SHORE_ENC, waterMaterial } from '../src/rendering/WaterSurface';
 import type { TreeGeo } from '../src/rendering/TreeGen';
-import { TURF_LIFT } from '../src/rendering/Surfaces';
+import { exposedSlab, lowGeometry } from '../src/rendering/Shapes';
+import { TURF_LIFT, turfAt, type DressCtx } from '../src/rendering/Surfaces';
 import { WATER } from '../src/rendering/Water';
 
 const S = LOOK.shore;
@@ -501,3 +502,30 @@ function bankHeightAt(x: number, z: number, banks: { geo: BankGeo }[]): number |
     }
   return best;
 }
+
+describe('continuous sand beneath driftwood', () => {
+  it('keeps the wet lip shared by bare sand and the neighbouring blocked pile', () => {
+    const tile = (x: number, z: number) => ({
+      x, z, feature: z === 44 ? 'water' : 'sand', level: 0, variant: x, ground: 'restored', blocked: false,
+    } as TileData);
+    const floor = tile(3, 43);
+    const pile = { ...floor, blocked: true, feature: 'obstacle', prop: 'pile:sw-t2' } as TileData;
+    const ctx = {
+      area: 'saltwind', areaAt: () => 'saltwind', zone: () => 'beach',
+      peek: (x: number, z: number) => x === 3 && z === 43 ? pile : tile(x, z),
+      propFloor: () => floor,
+    } as unknown as DressCtx;
+    const lip = turfAt(ctx, floor, 3, 44);
+    expect(lip).toEqual(turfAt(ctx, tile(2, 43), 3, 44));
+    expect(lip[0]).toBeLessThan(turfAt(ctx, floor, 3, 43)[0]);
+  });
+
+  it('drops only buried walls and keeps the top, bottom and exposed edges', () => {
+    const g = lowGeometry('box');
+    const box = { idx: new Uint32Array(g.indices!), nrm: new Float32Array(g.normals!) };
+    const indices = exposedSlab(box, 3);
+    expect(indices.length).toBe(24);
+    expect(indices.every(i => box.nrm[i * 3] === 0)).toBe(true);
+    expect(exposedSlab(box, 15).length).toBe(12);
+  });
+});

@@ -27,6 +27,11 @@ export class UpgradeSystem {
 
   constructor(private sim: Sim) {}
 
+  /** The first fountain delivery unlocks sprint. Hover over deep water stays a separate ability. */
+  get canSprint(): boolean {
+    return this.sim.fountain.tier >= 1 || this.level('hover') > 0 || !!this.sim.state.salvage?.abilities.includes('hover');
+  }
+
   /** A global upgrade's level (0 for per-machine upgrades: use levelOf). */
   level(id: string): number {
     return this.sim.state.upgrades[id] ?? 0;

@@ -15,6 +15,8 @@ export default {
   topic: 'farm',
   about: 'A farm played with real key presses: gathering, planting, water, harvest, compost, the digester, hives, homes and a Keeper garden.',
   areas: ['garden', 'farm', 'water'],
+  // the story so far is played (the first page read, the main scenes done), so no scene takes the screen mid-check
+  storyPlayed: true,
   viewport: { width: 1024, height: 640 },
   quiet: true,
   // A patch of restored, flowering ground round Bloombot's start, the Keepers whose recipes the farm uses awake,
