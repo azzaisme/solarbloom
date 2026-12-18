@@ -1844,9 +1844,9 @@ export class Game {
     if (b && this.sim.house.isInside(b.pose.roofId)) return `Home: the ${this.sim.house.current()?.name.toLowerCase() ?? 'house'}`; // #782
     if (b && b.pose.roofId !== GROUND) return 'On a rooftop';
     const id = this.sim.areas.areaOf({ roofId: GROUND, x: Math.floor(at[0]), z: Math.floor(at[2]) });
-    if (!id) return 'The city';
+    if (!id) return 'The island';
     const info = this.sim.areas.info(id);
-    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The city'; // E21: a region by its own name
+    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The island'; // E21: a region by its own name
     return id === PARK ? 'The park' : AREA_TYPES[info.type].name;
   }
 
