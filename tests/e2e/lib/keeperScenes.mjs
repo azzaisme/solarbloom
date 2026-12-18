@@ -263,7 +263,7 @@ const where = (t, K) =>
  * The owner's pick (A, 14 Dec 2026): for its patch and landmark scenes a Keeper hurries over from far off, about ten
  * seconds at most, and the scene starts with it beside Bloombot. `t0` is when the moment happened.
  */
-async function cameOver(t, K, before, t0, label, sceneId) {
+async function cameOver(t, K, before, t0, label, sceneId, during) {
   // records what the scene waits on, from the moment on (the Keeper on its way, the change still showing)
   // and when the Keeper arrives, on the game's own clock (the seconds the game played: a player's seconds; the
   // headless browser draws fewer frames than real time, so the wall clock reads longer than play does)
@@ -288,6 +288,7 @@ async function cameOver(t, K, before, t0, label, sceneId) {
       if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
     }, 30);
   }, [K, meet]);
+  if (during) await during(t);
   await t.page.waitForFunction(([K, meet]) => {
     const g = window.solarbloom;
     const k = g.sim.keepers.pose(K);
@@ -615,6 +616,8 @@ export function keeperRegion(o) {
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
         t.expect(!seen.some((l) => /\{\w+\}/.test(l)), `no {placeholders} left in the words (${JSON.stringify(keys)})`);
+        // (a region's own look after the scene: the plaza's flower, open)
+        if (o.afterPatch) await o.afterPatch(t);
         // and it strolls home again after
         await wentHome(t, K, 'patch');
         // and the shower passes: the stream dries away and the day's own weather carries on
@@ -640,7 +643,8 @@ export function keeperRegion(o) {
         const t0 = Date.now();
         const r = await t.run((region) => window.solarbloom.sim.landmarks.interact(region), o.region);
         t.expect(r === 'woke', `the landmark should wake (${r})`);
-        const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'));
+        // (a region's own look as it wakes, while the Keeper comes over: the Clock Tower's hands running on from 4:20)
+        const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'), o.atWake);
         const still = await t.run((region) => window.solarbloom.transitions.waving(region), o.region);
         t.expect(!still, `the region's clearing should have finished rolling out before the first line (waited on ${waits.join(', ')})`);
         await waitFor(t, scene('landmark'), 'landmark', 10_000);

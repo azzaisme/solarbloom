@@ -632,7 +632,7 @@ describe('#981 the flower in the middle of Clock Plaza (script 30 and 32)', () =
     const patch = SCENES.find((s) => s.id === 'patch-tock')!;
     expect(patch.frame.meet).toEqual({ spot: 'flower' });
     const come = patch.steps[0];
-    expect(come.kind === 'act' && come.actor === 'bloombot' && come.act.gestures).toEqual([{ name: 'walkToward', at: { spot: 'flower' } }]);
+    expect(come.kind === 'act' && come.actor === 'bloombot' && come.act.gestures).toEqual([{ name: 'walkUp', at: { spot: 'flower' } }]);
     const first = said(patch)[0];
     expect(first.kind).toBe('say');
     expect(first.text).toMatch(/^That flower took all morning to open/);

@@ -704,7 +704,7 @@ export const PATCH_TOCK: SceneDef = {
   frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'one flower opening very slowly in the middle of the plaza. Tock bent over it.', meet: { spot: 'flower' } },
   steps: [
     // (Tock is already at the flower: Bloombot comes over beside them to look)
-    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkToward', at: { spot: 'flower' } }], note: 'Bloombot walks over to the flower.' } },
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'flower' } }], note: 'Bloombot walks over to the flower.' } },
     {
       kind: 'say',
       id: 'morning',

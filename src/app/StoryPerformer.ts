@@ -27,7 +27,7 @@ export interface PerformerScene {
 }
 
 /** #982: Bloombot's moves (SceneTypes.MOVES): they move it, through `moves`, never as a gesture */
-const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward']);
+const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp']);
 
 /** the runner's gesture names that aren't ids of the set, and the gesture each is */
 const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };

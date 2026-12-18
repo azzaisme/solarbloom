@@ -106,12 +106,14 @@ export type GestureName =
   /** hops off where it stands toward `at` and drifts a little way, arms out, before landing */
   | 'glideHop'
   /** walks a few steps toward `at` */
-  | 'walkToward';
+  | 'walkToward'
+  /** #981: walks up beside a spot, the way round if it must (over to the plaza's flower) */
+  | 'walkUp';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** #982: the gestures that move Bloombot from where it stands (the scene's moves, never a Keeper's) */
-export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
+export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** Bloombot's eyes: curved up when happy, drooping when sleepy (the battery mood still wins when low). */
 export type Eyes = 'happy' | 'sleepy' | 'worried';

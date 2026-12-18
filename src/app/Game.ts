@@ -7903,8 +7903,9 @@ export class Game {
       if (at === undefined) return undefined;
       if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
       if ('spot' in at) {
+        // (a spot is a point already: the patch's middle, the plaza's flower)
         const c = this.story?.spot(at.spot);
-        return c && { x: c.x + 0.5, z: c.z + 0.5 };
+        return c && { x: c.x, z: c.z };
       }
       return { x: at.x + 0.5, z: at.z + 0.5 };
     };

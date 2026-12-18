@@ -246,6 +246,11 @@ export class PlazaFlower {
     this.apply();
   }
 
+  /** still opening (it finishes by itself) */
+  get opening(): boolean {
+    return this.shown && this.t < 1;
+  }
+
   update(dt: number) {
     if (this.t >= 1) return;
     this.t = Math.min(1, this.t + dt / Math.max(0.01, this.dur));

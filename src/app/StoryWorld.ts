@@ -127,7 +127,8 @@ export class StoryWorld {
     this.fog.set(this.fogWanted());
     this.water.set(this.waterWanted());
     this.ivy.set(this.ivyWanted());
-    if (this.flowerWanted() !== this.flower.shown || this.flower.level < 1) this.flower.set(this.flowerWanted());
+    // (one still opening finishes opening by itself: the scene ending never pops it open)
+    if (this.flowerWanted() !== this.flower.shown || (this.flower.level < 1 && !this.flower.opening)) this.flower.set(this.flowerWanted());
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
   }
