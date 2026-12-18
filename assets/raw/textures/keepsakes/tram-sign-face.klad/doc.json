@@ -1,0 +1,127 @@
+{
+  "format": "klad/7",
+  "canvas": {
+    "width": 1024,
+    "height": 1024,
+    "background": "#efe6d0"
+  },
+  "timeline": {
+    "fps": 12,
+    "frames": 1
+  },
+  "layers": [
+    {
+      "id": "l1",
+      "name": "enamel",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c2",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "l3",
+      "name": "ghost",
+      "kind": "vector",
+      "cels": [
+        {
+          "id": "c4",
+          "frame": 0,
+          "nodes": [
+            {
+              "id": "ghostRow",
+              "type": "text",
+              "text": "ROW",
+              "font": "Montserrat.ttf",
+              "x": 221.0,
+              "y": 455.0,
+              "size": 215.0,
+              "tracking": 6.0,
+              "leading": 1.2,
+              "align": "left",
+              "weight": 800.0,
+              "fill": "#ece3cc",
+              "clip": "M566 0 L1024 0 L1024 1024 L566 1024 Z"
+            }
+          ]
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "l5",
+      "name": "letters",
+      "kind": "vector",
+      "cels": [
+        {
+          "id": "c6",
+          "frame": 0,
+          "nodes": [
+            {
+              "id": "mast",
+              "type": "text",
+              "text": "MAST",
+              "font": "Montserrat.ttf",
+              "x": 512.0,
+              "y": 195.0,
+              "size": 215.0,
+              "tracking": 6.0,
+              "leading": 1.2,
+              "align": "center",
+              "weight": 800.0,
+              "fill": "#26221f"
+            },
+            {
+              "id": "ro",
+              "type": "text",
+              "text": "RO",
+              "font": "Montserrat.ttf",
+              "x": 221.0,
+              "y": 455.0,
+              "size": 215.0,
+              "tracking": 6.0,
+              "leading": 1.2,
+              "align": "left",
+              "weight": 800.0,
+              "fill": "#26221f"
+            },
+            {
+              "id": "rule",
+              "type": "rect",
+              "x": 236.0,
+              "y": 682.0,
+              "w": 350.0,
+              "h": 24.0,
+              "radius": 6.0,
+              "fill": "#b0392b"
+            }
+          ]
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "l7",
+      "name": "wear",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c8",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    }
+  ]
+}

@@ -4,6 +4,8 @@ import type { KeeperVisuals } from '../rendering/KeeperVisuals';
 import type { Sfx } from '../audio/Sfx';
 import type { Sim } from '../gameplay/Sim';
 import { ACTS } from '../data/botActs';
+import { HeldItem } from '../rendering/HeldItem';
+import { MODELS } from '../rendering/Models';
 import {
   bearingTo,
   chirpLength,
@@ -156,6 +158,8 @@ export class StoryActors {
     }
     const kc: KeeperCue = typeof cue === 'string' ? { pose: cue as KeeperPoseId } : (cue as KeeperCue);
     if (!this.keepersIn.has(actor)) this.begin([actor], this.speaker ?? actor);
+    // #971: holding out a keepsake: it is in its hands, and the pose stays until Bloombot takes it
+    const holding = !!kc.item && !!kc.pose && this.hold(actor, kc.item);
     const at = kc.at ? this.resolve(kc.at, actor) : undefined;
     // no pose: it turns to look at the thing (until it next speaks); a pose with a place points there
     if (kc.at === 'bloombot' && !kc.pose) this.keeperLooks.delete(actor);
@@ -166,7 +170,62 @@ export class StoryActors {
     }
     // #981: it turns its head (or points) at the thing; its body stays facing Bloombot
     this.h.keepers.sceneLook(actor, this.keeperLooks.get(actor) ?? this.head(), this.keeperPoints.get(actor), this.head());
-    return kc.pose ? this.h.keepers.scenePose(actor, kc.pose) : 0;
+    return kc.pose ? this.h.keepers.scenePose(actor, kc.pose, holding) : 0;
+  }
+
+  // ───────── #971: a keepsake handed over ─────────
+
+  /** the keepsake in someone's hands in this scene (rendering/HeldItem), if any */
+  private item?: HeldItem;
+
+  /**
+   * #971: `who` takes the keepsake drawn with `model` into its hands: from whoever holds it now (a Keeper holding it
+   * out lets go of its pose), or out of nowhere for the first holder. False when its model isn't there (nothing drawn).
+   */
+  private hold(who: Actor, model: string): boolean {
+    const rm = this.h.reducedMotion();
+    const it = this.item;
+    if (it && !it.away && it.model === model) {
+      const was = it.holder;
+      it.handTo(who, rm);
+      if (was !== who && was !== 'bloombot') this.h.keepers.sceneQuiet(was);
+      return true;
+    }
+    it?.putAway(true);
+    const parent = this.h.bot.visuals.root.parent as pc.Entity | null;
+    this.item = parent && MODELS?.has(model) ? HeldItem.make(MODELS, model, who, parent) : undefined;
+    return !!this.item;
+  }
+
+  /** #971: the keepsake is put away (Bloombot is done holding it; the scene is over). */
+  private putAway() {
+    this.item?.putAway(this.h.reducedMotion());
+  }
+
+  /**
+   * #971: the keepsake in someone's hands now (the scene camera comes in on it): who holds it, where it is (`at`; on its
+   * way across while it is handed over), where it ends up in their hands (`rest`), and the way they face.
+   */
+  get heldItem(): { holder: Actor; model: string; at: V; rest: V; front: { x: number; z: number } } | undefined {
+    const it = this.item;
+    const at = it && !it.away ? it.at : undefined;
+    if (!it || !at) return undefined;
+    const hands = this.handsOf(it.holder);
+    if (!hands) return undefined;
+    const rest = hands.l.clone().add(hands.r).mulScalar(0.5);
+    return { holder: it.holder, model: it.model, at: { x: at.x, y: at.y, z: at.z }, rest: { x: rest.x, y: rest.y, z: rest.z }, front: { x: hands.front.x, z: hands.front.z } };
+  }
+
+  private handsOf(who: Actor) {
+    return who === 'bloombot' ? this.h.bot.visuals.handsWorld() : this.h.keepers.handsWorld(who);
+  }
+
+  /** #971: the keepsake follows its holder's hands (after everyone's pose is drawn this frame). */
+  private updateItem(dt: number) {
+    const it = this.item;
+    if (!it) return;
+    it.update(dt, this.handsOf(it.holder), this.h.reducedMotion());
+    if (it.gone) this.item = undefined;
   }
 
   /** Bloombot's part, one cue after another (after whatever it is doing now). Returns the total seconds from now. */
@@ -208,6 +267,8 @@ export class StoryActors {
   end() {
     this.queue.length = 0;
     if (this.now) this.finish(true);
+    // #971: a keepsake still in someone's hands is put away (it never stays floating after the scene)
+    this.putAway();
     this.h.bot.visuals.endGesture();
     for (const id of this.keepersIn) this.h.keepers.sceneLeave(id);
     this.keepersIn.clear();
@@ -219,18 +280,20 @@ export class StoryActors {
 
   /** Every frame: the Keepers keep their eyes on Bloombot, Bloombot's cues run and aim, chirps sound on time. */
   update(dt: number) {
-    if (!this.inScene && !this.now && !this.queue.length) return;
+    if (!this.inScene && !this.now && !this.queue.length) return this.updateItem(dt);
     const head = this.head();
     for (const id of this.keepersIn) this.h.keepers.sceneLook(id, this.keeperLooks.get(id) ?? head, this.keeperPoints.get(id), head);
     const n = this.now;
-    if (!n) return;
-    n.t += dt;
-    if (!n.chirped && n.cue.chirp && n.chirpAt !== undefined && n.t >= n.chirpAt) {
-      n.chirped = true;
-      this.chirp(n.cue.chirp, n.cue.how);
+    if (n) {
+      n.t += dt;
+      if (!n.chirped && n.cue.chirp && n.chirpAt !== undefined && n.t >= n.chirpAt) {
+        n.chirped = true;
+        this.chirp(n.cue.chirp, n.cue.how);
+      }
+      this.aimAt(n);
+      if (n.t >= n.len) this.next();
     }
-    this.aimAt(n);
-    if (n.t >= n.len) this.next();
+    this.updateItem(dt);
   }
 
   /** The cue's length before the next one starts (a held gesture: once it is in its pose). */
@@ -275,6 +338,8 @@ export class StoryActors {
       const target = c.at ?? (d?.aim ? 'speaker' : undefined);
       if (target && (d?.aim || c.at)) n.aim = this.resolve(target);
       v.gesture(c.gesture, { speed: c.speed, hold: c.hold, seat: c.seat, face: c.face });
+      // #971: it takes the keepsake into its hands for this gesture (from the Keeper holding it out)
+      if (c.item) this.hold('bloombot', c.item);
       // a sit or a pat beside someone: turn to them first
       if (n.aim && !d?.aim) this.faceTo(n.aim, n);
     } else if (c.act) {
@@ -298,6 +363,8 @@ export class StoryActors {
     this.now = undefined;
     if (!n) return;
     const g = n.cue.gesture ? GESTURES[n.cue.gesture] : undefined;
+    // #971: done holding the keepsake: it puts it away
+    if (n.cue.item && this.item?.holder === 'bloombot') this.putAway();
     if (cut && g && !(n.cue.hold || g.hold)) this.h.bot.visuals.endGesture();
     if (n.turned && !(n.cue.hold || g?.hold)) this.faceSpeaker();
     const v = this.h.bot.visuals;

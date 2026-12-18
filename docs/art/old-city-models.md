@@ -56,6 +56,9 @@ keepsake-tram-sign (Mast Row) · keepsake-scales (Old Market) · keepsake-ship-b
 keepsake-water-jug (Cistern Basin) · keepsake-cuckoo-clock (Clock Plaza) · keepsake-weathercock (Terraces) ·
 keepsake-terrarium (Glasshouse) · keepsake-orrery (Observatory) · keepsake-lift-dial (Spire Heights)
 
+The tram sign's face is painted with klad and baked into Meshy's texture (`assets/tools/klad_tram_sign.sh`): it reads
+MAST RO, with the ghost and the empty bolt holes of the W that fell off, as Pylon says when it gives the sign away.
+
 ## Procedural, not generated
 Ladders, railings, terrace floors, seams, ground, sea surface, surf, cliffs between terrace levels, vines, flowers,
 VFX, journal paper.

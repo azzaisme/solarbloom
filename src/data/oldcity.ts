@@ -174,9 +174,11 @@ export interface RegionDef {
   water?: WaterRect[];
   /**
    * E23.5.4.6: shallow ponds beside the Keeper's garden. A silted bed while the ground is dead; restored, it is fresh
-   * water (E23.4.1) that waters the planters within reach. Walkable, like the park's pond.
+   * water (E23.4.1) that waters the planters within reach. Walkable, like the park's pond. `wakes`: the pond comes
+   * back with the region's landmark (LandmarkSystem restores its bed as the landmark wakes), because the Keeper
+   * speaks of it then.
    */
-  ponds?: CellRect[];
+  ponds?: (CellRect & { wakes?: boolean })[];
 }
 
 const P = (id: string, x: number, z: number, material: MaterialId, size: PileSize, model: string): PileDef => ({ id, x, z, material, size, model });
@@ -402,6 +404,15 @@ export const REGIONS: RegionDef[] = [
     material: 'seeds',
     landmark: { kind: 'elder', name: 'Elder Tree', x: -20, z: -4 },
     keeper: 'moss',
+    // Moss's little pond at the foot of the Elder Tree, on its east side (the one the old cutting shears went into, as
+    // Moss says when the tree wakes): a silted hollow while the grove is dead, fresh water once its ground is restored,
+    // and at the latest when the tree wakes (`wakes`), so the pond is there when Moss points at it. Nothing solid stands
+    // on its bank (the broken pots that did, eg-e5, went to the grove's north-west corner), so from the tree's south and
+    // north sides the water shows beside the trunk. Whether the landmark scene's camera has it in frame depends on where
+    // Bloombot hands over (story/SceneCamera keeps the tree, not the pond, behind the speakers). Level ground on both
+    // layouts (the island's upper grove, whose terrace ends at the pond's east bank, and the older layout's hill), clear
+    // of the sleeper path and three tiles from the head of the older layout's ramp.
+    ponds: [{ x: -18, z: -3, w: 2, d: 3, wakes: true }],
     seam: { name: 'the Seedbank', x: -28, z: 8 },
     gate: { id: 'g-elderGrove', kind: 'hedge', cells: [[-1, 7], [-1, 8]], needs: { ability: 'prune', alive: HEDGE_ALIVE }, blocked: 'A dead hedge blocks the way.', how: 'Wake the fountain and Bloombot will learn to prune a way through.' },
     patch: { name: 'The ring of stumps', x: -14, z: 2, w: 4, d: 4 },
@@ -430,7 +441,8 @@ export const REGIONS: RegionDef[] = [
       P('eg-e2', -31, 4, 'seeds', 'large', 'stump'),
       P('eg-e3', -15, -14, 'seeds', 'medium', 'stump'),
       P('eg-e4', -1, -15, 'seeds', 'medium', 'broken-pot'),
-      P('eg-e5', -19, -1, 'seeds', 'medium', 'broken-pot'),
+      // off the bank of Moss's pond (it stood at −19, −1, between the tree and the water): Sim.PILES_MOVED
+      P('eg-e5', -25, -7, 'seeds', 'medium', 'broken-pot'),
       P('eg-e6', -21, 9, 'seeds', 'medium', 'broken-pot'),
       P('eg-e7', -5, -5, 'seeds', 'small', 'broken-pot'),
       P('eg-e8', -23, -14, 'seeds', 'small', 'stump'),
@@ -1557,7 +1569,7 @@ export const MODEL_NAMES: Record<string, { standIn: string; what: string }> = {
   'cache-box': { standIn: 'crate', what: 'A buried box' },
   'journal-page-post': { standIn: 'procedural', what: 'A journal page on its post' },
   // keepsakes
-  'keepsake-tram-sign': { standIn: 'procedural', what: 'Keepsake: tram sign (Mast Row)' },
+  'keepsake-tram-sign': { standIn: 'procedural', what: 'Keepsake: the old tram stop sign, MAST RO, its W fallen off (Mast Row)' },
   'keepsake-scales': { standIn: 'procedural', what: 'Keepsake: scales (Old Market)' },
   'keepsake-ship-bell': { standIn: 'procedural', what: 'Keepsake: ship\'s bell (Saltwind Beach)' },
   'keepsake-acorn-lamp': { standIn: 'procedural', what: 'Keepsake: acorn lamp (Elder Grove)' },

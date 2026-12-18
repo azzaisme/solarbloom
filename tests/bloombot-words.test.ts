@@ -108,7 +108,7 @@ describe('E22.10: plain words', () => {
         expect(s, s).not.toMatch(/\btier\b/i);
         expect(bannedIn(s), s).toEqual([]);
       }
-  });
+  }, 30_000); // the first dynamic import of Crafting and BuildCatalog can take longer than the default 5 s
 
   it('#610: refusals and statuses bloombot shows use none of the banned words', async () => {
     const { bannedIn } = await import('../src/ui/words');

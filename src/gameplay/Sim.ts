@@ -2,8 +2,8 @@ import { GROUND, machinesStamp } from '../core/GameState';
 import { decorCellsOf, decorOccupant } from '../core/Decor';
 import { EventBus } from '../app/EventBus';
 import { Grid } from '../core/Grid';
-import { inRect } from '../core/OldCityLayout';
 import { DIG_SPOTS, REGIONS } from '../data/oldcity';
+import { pileById } from '../core/OldCityLayout';
 import { hasGrowth, unpackChunk } from '../core/TilePack';
 import { Rng } from '../core/Rng';
 import type { GameState, MachineData, TileData } from '../core/types';
@@ -198,6 +198,7 @@ export class Sim {
     readonly state: GameState,
     readonly bus: EventBus = new EventBus(),
   ) {
+    settleMovedPiles(state); // before the pond check marks this save as checked
     dryOccupiedPonds(state); // before any tile is generated
     skipOccupiedDigSpots(state); // #925: likewise
     holdDigSpots(state); // and none stand while the fountain sleeps
@@ -455,7 +456,7 @@ export function skipOccupiedDigSpots(state: GameState) {
   ground.digChecked = true;
   const taken = playerCells(state, ground.id);
   const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
-  if (skip.length) ground.digSkip = skip;
+  if (skip.length) ground.digSkip = [...(ground.digSkip ?? []), ...skip]; // (a moved pile may be listed already)
 }
 
 /**
@@ -472,16 +473,53 @@ export function holdDigSpots(state: GameState) {
 
 /**
  * E23.5.4.6: the Keeper ponds came after some games began. On a save's first load since then (never again), a pond
- * whose spot already holds something the player built (a machine or a decoration) stays dry land in that save (`dryPonds` on the ground layer), and its Keeper's garden is
+ * whose spot already holds something the player built (a machine, a decoration, a laid square or a pipe) stays dry land in that save (`dryPonds` on the ground layer), and its Keeper's garden is
  * watered by rain or pipes as any other. Nothing the player made ends up under water.
  */
 /**
  * The Keeper ponds' layout version (data/oldcity `ponds`), stored in the ground layer's `pondsChecked` once a save has
- * been checked against it. Bump it when a pond moves, and list the moved regions under the new version.
+ * been checked against it. Bump it when a pond moves or a region gets one, and list those regions under the new version.
  */
-export const PONDS_LAYOUT = 2;
-/** Regions whose pond moved in each layout version (#763: Tide's rock pool left the foot of the park's beach steps). */
-export const PONDS_MOVED: Record<number, string[]> = { 2: ['saltwind'] };
+export const PONDS_LAYOUT = 3;
+/**
+ * Regions whose pond moved or is new in each layout version (#763: Tide's rock pool left the foot of the park's beach
+ * steps; 3: Moss's little pond by the Elder Tree, which Moss's line at the waking tree speaks of).
+ */
+export const PONDS_MOVED: Record<number, string[]> = { 2: ['saltwind'], 3: ['elderGrove'] };
+/**
+ * Salvage piles that moved with a pond layout version (3: the broken pots on the bank of Moss's pond, eg-e5, went to
+ * the grove's north-west corner, so nothing stands between the Elder Tree and the water).
+ */
+export const PILES_MOVED: Record<number, string[]> = { 3: ['eg-e5'] };
+
+/**
+ * On a save's first load since a pile moved (the same once-only check as the ponds, so call it before
+ * `dryOccupiedPonds`): a moved pile whose new cell already holds something the player built, placed, laid or piped is
+ * left out of that save (`digSkip`, as a dig spot would be), so nothing they made ends up under it. One the save had
+ * emptied at its old spot stands full at its new one (an empty pile has no tile of its own to wait on there).
+ */
+export function settleMovedPiles(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground) return;
+  const done = ground.pondsChecked === true ? 1 : (ground.pondsChecked || 0);
+  const ids: string[] = [];
+  for (let v = done + 1; v <= PONDS_LAYOUT; v++) ids.push(...(PILES_MOVED[v] ?? []));
+  if (!ids.length) return;
+  const taken = playerCells(state, ground.id);
+  for (const k of state.water?.pipes ?? []) taken.add(k);
+  const sv = state.salvage;
+  for (const id of ids) {
+    const p = pileById(id);
+    if (!p) continue;
+    const skip = taken.has(`${p.x},${p.z}`);
+    if (skip && !ground.digSkip?.includes(id)) (ground.digSkip ??= []).push(id);
+    if (sv && (skip || (sv.piles[id] ?? 1) <= 0)) {
+      delete sv.piles[id];
+      if (sv.since) delete sv.since[id];
+      if (sv.since && !Object.keys(sv.since).length) delete sv.since;
+    }
+  }
+}
 
 export function dryOccupiedPonds(state: GameState) {
   const ground = state.layers.find((l) => l.kind === 'ground');
@@ -490,16 +528,23 @@ export function dryOccupiedPonds(state: GameState) {
   const done = ground.pondsChecked === true ? 1 : (ground.pondsChecked || 0);
   if (done >= PONDS_LAYOUT) return;
   ground.pondsChecked = PONDS_LAYOUT;
-  // a region whose pond moved since this save was checked is judged afresh at its new spot (its old spot is plain land now)
+  // a region whose pond moved (or came) since this save was checked is judged afresh at its new spot (its old spot is
+  // plain land now); every other region keeps what the earlier check found
+  const again = new Set<string>();
   if (done) {
-    for (let v = done + 1; v <= PONDS_LAYOUT; v++) for (const id of PONDS_MOVED[v] ?? []) ground.dryPonds = ground.dryPonds?.filter((r) => r !== id);
+    for (let v = done + 1; v <= PONDS_LAYOUT; v++) for (const id of PONDS_MOVED[v] ?? []) again.add(id);
+    ground.dryPonds = ground.dryPonds?.filter((r) => !again.has(r));
     if (ground.dryPonds && !ground.dryPonds.length) delete ground.dryPonds;
   }
-  const cells: { x: number; z: number }[] = [];
-  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) cells.push({ x: m.x + dx, z: m.z + dz });
-  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) cells.push(at);
+  // what the player built, placed or laid (machines, decorations, laid squares), and the pipes they ran
+  const taken = playerCells(state, ground.id);
+  for (const k of state.water?.pipes ?? []) taken.add(k);
+  const built = (q: { x: number; z: number; w: number; d: number }) => {
+    for (let x = q.x; x < q.x + q.w; x++) for (let z = q.z; z < q.z + q.d; z++) if (taken.has(`${x},${z}`)) return true;
+    return false;
+  };
   for (const r of REGIONS) {
-    if (ground.dryPonds?.includes(r.id)) continue;
-    if (r.ponds?.some((q) => cells.some((c) => inRect(q, c.x, c.z)))) (ground.dryPonds ??= []).push(r.id);
+    if (ground.dryPonds?.includes(r.id) || (done && !again.has(r.id))) continue;
+    if (r.ponds?.some(built)) (ground.dryPonds ??= []).push(r.id);
   }
 }

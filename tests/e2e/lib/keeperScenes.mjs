@@ -317,6 +317,25 @@ const clearOfBox = (t, K) =>
     return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
   }, K);
 
+/**
+ * #971: the camera in close on a keepsake being handed over (the tram sign Pylon holds out as it says what the sign
+ * says): what matters on that line is the keepsake, so it must be on screen and clear of the box (px; positive: clear),
+ * and its holder's head on screen. Null when the camera is not on a keepsake.
+ */
+const keepsakeClear = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const it = g.story.itemShotOn ? g.actors?.heldItem : undefined;
+    const box = document.querySelector('#scene .sc-box')?.getBoundingClientRect();
+    if (!it || !box) return null;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const p = g.camera.onScreen(new Vec3(it.at.x, it.at.y, it.at.z), 0);
+    const head = it.holder === 'bloombot' ? g.bot.visuals.eyeWorld(new Vec3()) : g.keepers.headWorld(it.holder);
+    const h = head && g.camera.onScreen(head, 0);
+    const across = (q) => !!q && q.x > 0 && q.x < innerWidth && q.y > 0;
+    return { holder: it.holder, model: it.model, item: p ? Math.round(box.top - p.y) : null, itemAcross: across(p), head: across(h) };
+  });
+
 async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [] } = {}) {
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
@@ -324,6 +343,8 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
   let bubble = false;
   let worst = Infinity;
   let more = false;
+  /** #971: the first keepsake the camera came in close on */
+  let keepsake;
   let faceWorst = 0;
   for (let i = 0; i < 90; i++) {
     const n = await view(t);
@@ -345,7 +366,14 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
-      if (keeper) {
+      // #971: a keepsake held out as the line is said: the camera comes in close on it (once it has got there)
+      if (await t.run(() => window.solarbloom.story.itemShotOn)) {
+        await t.settle(1500);
+        const s = await keepsakeClear(t);
+        keepsake ??= s;
+        t.log(`${label}: in close on the keepsake at "${n.text.slice(0, 40)}": ${JSON.stringify(s)}`);
+        t.expect(!!s && (s.item ?? -1) >= 0 && s.itemAcross && s.head, `${label}: the keepsake should be on screen over the box, and its holder's head with it (${JSON.stringify(s)})`);
+      } else if (keeper) {
         // the whole page shown (the box at its full height for it), then: both still clear of the box
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
@@ -377,6 +405,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
   if (knackAfter) t.expect(!after || after.includes(knackAfter), `${label}: only the knack's bubble should come after it (${after})`);
   else t.expect(!after, `${label}: and no bubble should pop up after it (the scene said it all): ${after}`);
   seen.pages = pages;
+  seen.keepsake = keepsake;
   return seen;
 }
 
@@ -674,6 +703,11 @@ export function keeperRegion(o) {
         t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
         t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);
+        // #971: the keepsake was drawn in the Keeper's hands as it was held out (its own model, the camera in close
+        // on it), and nothing is left in anyone's hands, or floating, once the scene is over
+        t.expect(!!seen.keepsake, `friends: the camera should come in close on the keepsake as ${o.name} holds it out`);
+        const left = await t.run(() => ({ held: window.solarbloom.actors?.heldItem ?? null, drawn: window.solarbloom.app.root.find((e) => e.name?.startsWith?.('held-')).length }));
+        t.expect(!left.held && left.drawn === 0, `friends: the keepsake should be put away after the scene (${JSON.stringify(left)})`);
       },
     },
   };

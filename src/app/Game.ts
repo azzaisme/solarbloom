@@ -7945,6 +7945,7 @@ export class Game {
         settle: (s) => (isIntroScene(s.id) ? this.introWorld?.settle() : this.storyWorld?.settle(s)),
         voice: this.narration,
         introOver: () => this.introOver(),
+        heldItem: () => this.actors?.heldItem,
       },
       this.sim.storyLog, // #977: the memory kept in the save
       performer,
