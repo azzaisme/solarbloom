@@ -69,15 +69,16 @@ export function tradingBooth(b: Sink, t: TileData, y: number, open: boolean) {
 
 // Low terracotta orchard boxes frame the hall and the square. Leave the
 // central restoration patch, loading lanes and player structures clear.
+/** #1058 review: an orchard box stands on this Old Market tile (walkable, but a box round a tree: no place to stand). */
+export function orchardBox(t: TileData): boolean {
+  const { x, z } = t;
+  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandPatch(x, z)?.lane) return false;
+  return ((x === 27 || x === 34) && z >= 14 && z <= 17) || ((z === 22 || z === 13) && x >= 26 && x <= 35 && x !== 30 && x !== 31);
+}
+
 export function orchard(b: Sink, fb: GeoSink, t: TileData, y: number) {
   const { x, z, variant: v } = t;
-  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandPatch(x, z)?.lane)
-    return;
-  if (!(
-    ((x === 27 || x === 34) && z >= 14 && z <= 17) ||
-    ((z === 22 || z === 13) && x >= 26 && x <= 35 && x !== 30 && x !== 31)
-  ))
-    return;
+  if (!orchardBox(t)) return;
   const u = x + 0.5,
     w = z + 0.5,
     alive = t.ground === 'restored';

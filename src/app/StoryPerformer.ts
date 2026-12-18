@@ -19,7 +19,7 @@ export interface PerformerAct {
   gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
-  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
 }
 export interface PerformerScene {
   frame: { actors: string[] };
@@ -83,7 +83,8 @@ export class StoryPerformer {
       }
       return this.actors.play(this.cues(act));
     }
-    let longest = 0;
+    // #981: a Keeper's line may bring an animal too (it comes to Bloombot, as ever)
+    let longest = act.visitor ? (this.visitor?.(act.visitor) ?? 0) : 0;
     for (const g of act.gestures ?? []) {
       const at = g.at !== undefined ? this.target(g.at) : undefined;
       if (g.name === 'look' || g.name === 'turn') {

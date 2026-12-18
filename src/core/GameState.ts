@@ -27,7 +27,7 @@ export function groundLayer(playable = true, gen = GROUND_GEN): LayerData {
 
 /** E21: a new Old City's salvage state (nothing carried, nothing found). */
 export function newSalvage(): SalvageState {
-  return { pack: {}, store: {}, piles: {}, opened: [], tier: 0, delivered: {}, abilities: [], keepers: {}, caches: [], pages: [], blueprints: [], house: 0, clockOffset: 0 };
+  return { pack: {}, store: {}, piles: {}, opened: [], tier: 0, delivered: {}, abilities: [], keepers: {}, caches: [], pages: [], blueprints: [], house: 0, clockOffset: 0, lampsMoved: true };
 }
 
 /** Adds a fixed structure (Core, starter panel). Tile occupancy is derived from machines by the world. */

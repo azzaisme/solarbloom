@@ -125,7 +125,7 @@ export default {
       await t.page.keyboard.press('KeyE');
       await t.page.waitForFunction(() => /The dry basin/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
       const page = await t.run(() => document.querySelector('#bpDetail')?.textContent ?? '');
-      t.expect(page.includes("This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"), `the page reads V17 word for word (${page.slice(0, 100)})`);
+      t.expect(page.includes("This basin held the last of the city's water. The week it ran dry, fog came up off the empty basin and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"), `the page reads V17 word for word (${page.slice(0, 100)})`);
       await t.shot('story-ring2-4-the-dry-basin-page');
       await clean(t);
       await t.settle(500);
@@ -181,7 +181,7 @@ export default {
       }
       // Sluice's own scene for the Old Cistern (#981, the script's 27) plays first; this one follows it straight on
       const own = await playing(t, 'landmark-sluice', 30_000);
-      t.expect(own.text === "Listen. The basin's filling. You can hear the water right from the bottom.", `Sluice's own scene first (${own.text})`);
+      t.expect(own.text === "Listen. The basin's filling. You can hear the water coming up under the stones.", `Sluice's own scene first (${own.text})`);
       // pressed on to its end (not readThrough: that would read on into the next scene too)
       for (let i = 0; i < 20 && (await t.run(() => window.solarbloom.story.runner.scene?.id)) === 'landmark-sluice'; i++) {
         await t.page.keyboard.press('Enter');

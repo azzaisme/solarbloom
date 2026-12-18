@@ -75,6 +75,77 @@ async function framed(t, keeper, label) {
 }
 
 /**
+ * #981: at a line that names animals ("two butterflies", "swallows", "bees!"), at least `n` of `kind` have come to
+ * Bloombot in the scene and landed, and each is on screen, clear of the line's box, and big enough there to make
+ * out (ANIMAL_PX across at the least), with nothing solid between it and the camera. They take a moment to fly in
+ * (a line can bring its own), so this waits a little for them.
+ */
+/** #981: how many screen pixels across a named animal must be, at the least, to count as seen (a speck is not) */
+const ANIMAL_PX = 10;
+
+/** #1058: Bloombot's head as the check sees it: a ball this far under its top (head_end), this big (world units) */
+const BOT_HEAD = { below: 0.24, r: 0.22 };
+async function animalsThere(t, label, { kind, n }, text) {
+  let r;
+  for (let i = 0; i < 24; i++) {
+    r = await t.run(({ kind, minPx, BOT_HEAD }) => {
+      const g = window.solarbloom;
+      const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+      const Vec3 = g.camera.entity.getPosition().constructor;
+      const all = g.sceneVisitorsNow().filter((v) => v.kind === kind);
+      const landed = all.filter((v) => v.landed);
+      const right = g.camera.entity.right;
+      const px = [];
+      const at = [];
+      let hidden = 0;
+      // Bloombot's own round head hides what sits behind it (BOT_HEAD: its middle under the top, and its radius)
+      const [bx0, , bz0] = g.bot.world();
+      const tops = g.app.root.find((n) => n.name === 'head_end').map((n) => n.getPosition()).filter((p) => Math.hypot(p.x - bx0, p.z - bz0) < 0.6);
+      const head = tops.length ? { x: tops[0].x, y: tops[0].y - BOT_HEAD.below, z: tops[0].z } : undefined;
+      const seen = landed.filter((v) => {
+        const p = g.camera.onScreen(new Vec3(v.x, v.y, v.z), 0);
+        const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, v.y + right.y * v.length, v.z + right.z * v.length), 0);
+        const across = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+        px.push(Math.round(across));
+        // and nothing solid between the camera and it (a tree's trunk, a planter's rim): sampled along the sight line
+        const c = g.camera.entity.getPosition();
+        let hid = false;
+        // (to its middle, half its length up, and stopping two body lengths short of it: not the ground it stands on)
+        const my = v.y + v.length * 0.5;
+        const d = Math.hypot(v.x - c.x, my - c.y, v.z - c.z);
+        const end = Math.max(0, 1 - (2 * v.length) / d);
+        for (let k = 1; k <= 24 && !hid; k++) {
+          const f = (k / 24) * end;
+          hid = g.solidAt(c.x + (v.x - c.x) * f, c.y + (my - c.y) * f, c.z + (v.z - c.z) * f);
+        }
+        // (and behind Bloombot's head: the sight line passes through it before it reaches the animal)
+        if (!hid && head) {
+          const ux = v.x - c.x, uy = my - c.y, uz = v.z - c.z;
+          const L2 = ux * ux + uy * uy + uz * uz;
+          const k = Math.max(0, Math.min(1, ((head.x - c.x) * ux + (head.y - c.y) * uy + (head.z - c.z) * uz) / L2));
+          const near = Math.hypot(c.x + ux * k - head.x, c.y + uy * k - head.y, c.z + uz * k - head.z);
+          hid = near < BOT_HEAD.r && k < 1 - v.length / Math.sqrt(L2);
+        }
+        if (hid) hidden++;
+        if (p) at.push({ x: p.x, y: p.y, w: across });
+        return !hid && p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top && across >= minPx;
+      });
+      // apart: no two closer on screen than the smaller of them is across (so each can be told from the others)
+      let gap = Infinity;
+      for (let i = 0; i < at.length; i++)
+        for (let j = i + 1; j < at.length; j++) gap = Math.min(gap, Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) / Math.min(at[i].w, at[j].w));
+      return { coming: all.length, landed: landed.length, seen: seen.length, px, hidden, apart: Number.isFinite(gap) ? Math.round(gap * 100) / 100 : null };
+    }, { kind, minPx: ANIMAL_PX, BOT_HEAD });
+    if (r.landed >= n && r.seen >= n && (r.apart === null || r.apart >= 1)) break;
+    await t.settle(250);
+  }
+  t.log(`${label}: at "${text.slice(0, 36)}": ${r.landed} ${kind} landed, ${r.seen} on screen (${r.px.join(', ')} px across, apart ${r.apart ?? '-'}× the smaller)`);
+  await t.shot(`${label}-${kind}-${n}`); // for review: the animals the line names, in the shot
+  t.expect(r.apart === null || r.apart >= 1, `${label}: the ${kind} should sit apart, each clear of the others (${JSON.stringify(r)})`);
+  t.expect(r.landed >= n && r.seen >= n, `${label}: ${n} ${kind} should be there, on screen, as the line says them (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+}
+
+/**
  * #981 (conductor, 17 Dec): how far the Keeper's face points from Bloombot (degrees): its body's facing plus its
  * head's turn (KeeperVisuals.faceOf), against the bearing from the Keeper to Bloombot. Waits a moment for it to turn
  * (it turns to Bloombot as the scene starts, a little each frame).
@@ -147,6 +218,27 @@ async function showerPassed(t) {
   t.expect(!after.stream, `the stream should dry away (${JSON.stringify(after)})`);
   t.expect(before.day === 'rain' || before.day === 'storm' || (!after.drawn && after.rain < 0.1), `and the rain should stop (${JSON.stringify(after)})`);
   t.expect(!after.done?.now && after.done?.done?.length === 1, `the shower is kept as fallen, once (${JSON.stringify(after.done)})`);
+}
+
+/**
+ * #981: at a line that names a place ("the little pond over there"), the scene's spot for it (`game.story.spot`) is on
+ * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
+ * logged as waiting on it, not failed; once the spot exists it must be in the shot.
+ */
+async function thingThere(t, label, { spot, pending }, text) {
+  const r = await t.run((spot) => {
+    const g = window.solarbloom;
+    const c = g.story.spot(spot);
+    if (!c) return { spot: null };
+    const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const p = g.camera.onScreen(new Vec3(c.x, g.camera.ground(c.x, c.z) ?? 0, c.z), 0);
+    return { spot: c, x: p ? Math.round(p.x) : null, y: p ? Math.round(p.y) : null, seen: !!p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top };
+  }, spot);
+  if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
+  t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
+  await t.shot(`${label}-${spot}`);
+  t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
 
 /** How far the Keeper stands from Bloombot, and from its home. */
@@ -225,7 +317,7 @@ const clearOfBox = (t, K) =>
     return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
   }, K);
 
-async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
+async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [] } = {}) {
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
   const pages = [];
@@ -246,6 +338,10 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
         await t.page.keyboard.press('KeyE'); // typed out whole (a press on a shown page would turn it)
         await t.settle(150);
       }
+      // #981: a line that names animals is said with them there: landed by Bloombot, and on screen
+      for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
+      // and a place it names (Moss's pond) is in the shot
+      for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text);
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
@@ -456,7 +552,7 @@ export function keeperRegion(o) {
         // and the stream is running down the green spillway, on screen above the box
         if (o.shower) await showerShown(t, o.shower);
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch', { keeper: K });
+        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch, things: o.things?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
@@ -493,7 +589,7 @@ export function keeperRegion(o) {
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
-        const seen = await playOut(t, 0, 'landmark', { keeper: K });
+        const seen = await playOut(t, 0, 'landmark', { keeper: K, animals: o.animals?.landmark, things: o.things?.landmark });
         t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
         t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         await wentHome(t, K, 'landmark');
