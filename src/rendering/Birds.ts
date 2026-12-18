@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { flockPose } from './WildlifeMotion';
 import { group, shape } from './Shapes';
 import { mat, PALETTE } from './Materials';
 import { playClip, type Critter, type CritterModels } from './CritterModels';
@@ -89,10 +90,12 @@ export class Birds {
     }
     this.t += dt;
     const speed = 3.2;
-    this.pos.set(this.from.x + this.dir.x * this.t * speed, this.from.y + Math.sin(this.t * 0.8) * 0.4, this.from.z + this.dir.z * this.t * speed);
+    this.pos.set(this.from.x + this.dir.x * this.t * speed, this.from.y, this.from.z + this.dir.z * this.t * speed);
     this.root.setPosition(this.pos);
     for (const b of this.flock) {
-      b.root.setLocalPosition(b.offset.x, b.offset.y + Math.sin(this.t * 2 + b.phase) * 0.08, b.offset.z);
+      const pose = flockPose(this.t, b.phase, b.offset.z);
+      b.root.setLocalPosition(b.offset.x + pose.x, b.offset.y + pose.y, b.offset.z + pose.z);
+      b.root.setLocalEulerAngles(pose.pitch, pose.yaw, pose.roll);
       if (b.model) continue; // flapping on its clip
       const flap = Math.sin(this.t * 12 + b.phase) * 40;
       for (const w of b.wings) w.setLocalEulerAngles(0, 0, w.tags.has('L') ? -flap : flap);
