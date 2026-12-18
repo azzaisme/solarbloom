@@ -552,6 +552,26 @@ describe('#976 the scene camera', () => {
       }
     }
   });
+  it("#981: a landmark looked at up its height (the Clock Tower's face) is kept in the frame when a clear angle shows it", () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const inFrame = (s: ReturnType<typeof sceneShot>, l: { x: number; y: number; z: number }) => {
+      const p = project(s, sc.aspect, l);
+      return p.depth > 0.5 && p.across > SHOT.lookMargin && p.across < 1 - SHOT.lookMargin && p.down > sc.band.top && p.down < sc.band.bottom;
+    };
+    // the same shot as before where that already showed it; another clear angle where it did not but one can
+    let turned = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const look = { x: 0.8 + Math.sin(a) * 3.5, z: 0.2 + Math.cos(a) * 3.5, y: 2.6 };
+      const flat = sceneShot([bot, keeper], { look: { x: look.x, z: look.z }, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      const up = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      if (inFrame(flat, look)) expect(up.yaw, String(i)).toBeCloseTo(flat.yaw, 6);
+      else if (inFrame(up, look)) turned++;
+    }
+    expect(turned).toBeGreaterThan(0);
+  });
   it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
     for (const sc of SCREENS) {
       const bot = { x: 10, z: -2 };

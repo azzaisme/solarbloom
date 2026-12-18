@@ -33,6 +33,9 @@ import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 import { ITEM_SHOT } from '../data/sceneItems';
 
+/** #981: how high up a scene's landmark the camera keeps in frame where an angle allows (world units: the Clock Tower's face) */
+export const LANDMARK_SHOWN_UP = 2.6;
+
 /** #981: how near a Keeper comes to the square it waits on beside a scene's meeting spot (the plaza's flower) */
 export const MEET_STOP_TILES = 0.4;
 
@@ -829,12 +832,15 @@ export class StoryScenes {
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
     const framed = s.frame.actors.map((a) => ({ a, p: this.where(a, s) })).filter((q): q is { a: (typeof s.frame.actors)[number]; p: ShotPoint } => !!q.p);
-    const look = lookOverride ?? (s.frame.look ? this.where(s.frame.look, s) : undefined);
+    const at0 = lookOverride ?? (s.frame.look ? this.where(s.frame.look, s) : undefined);
     // cells → world (the ground layer's own offset, read off Bloombot)
     const [bx, by, bz] = h.bot.world();
     const ox = bx - h.bot.pose.x;
     const oz = bz - h.bot.pose.z;
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
+    // #981: a landmark is kept in the frame up its height where an angle allows (the Clock Tower's face, whole)
+    const isLandmark = !lookOverride && !!s.frame.look && typeof s.frame.look === 'object' && 'spot' in s.frame.look && s.frame.look.spot === 'landmark';
+    const look = at0 && isLandmark ? { ...at0, y: (cam.ground?.(at0.x + ox, at0.z + oz) ?? by) - by + LANDMARK_SHOWN_UP } : at0;
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;
     // #981: and the props in front of them (a planter, a stall), not the low ones: a look below knee height is taken

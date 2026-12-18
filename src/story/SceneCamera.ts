@@ -59,6 +59,11 @@ export const SHOT = {
   minHeight: 0.45,
   /** nor further than this */
   maxDist: 9,
+  /** #981: how far in from the screen's sides a landmark kept in frame stays (a fraction of the width: its face whole) */
+  lookMargin: 0.1,
+  /** #981: a landmark kept in frame is fitted in with the speakers when it is this near them (tiles), and this tall */
+  lookNear: 6,
+  lookFace: 0.7,
   /** the chase camera's vertical field of view (EXPLORE.fov) and its pivot (EXPLORE.pivot) */
   fov: 62,
   pivot: 1.05,
@@ -151,20 +156,53 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     const side = Math.sign(-(dx * Math.cos((sq * Math.PI) / 180) - dz * Math.sin((sq * Math.PI) / 180))) || 1;
     for (const k of [1, 0, 2, -1, 3, -2]) tries.push(sq + SHOT.favour * side * k);
   }
-  // the first with nothing in front of any speaker wins; with none clear, the one that hides least of them
+  // the first with nothing in front of any speaker wins; with none clear, the one that hides least of them. #981: a
+  // landmark looked at up its height (`look.y`: the Clock Tower's face) is kept in the frame where a clear angle can
+  // (the first clear one that shows it, else the first clear one)
+  const wantLook = o.look?.y !== undefined;
   let best: SceneShot | undefined;
   let fewest = Infinity;
+  let firstClear: SceneShot | undefined;
   for (const yaw of tries) {
     const shot = shotAt(yaw);
-    if (!o.solid && !o.blocked) return shot;
+    const clear = (!o.solid && !o.blocked) || hiddenLooks(shot, o.solid ?? (() => -Infinity)) === 0;
+    if (clear) {
+      if (!wantLook || lookInFrame(shot)) return shot;
+      firstClear ??= shot;
+      continue;
+    }
     const hidden = hiddenLooks(shot, o.solid ?? (() => -Infinity));
-    if (hidden === 0) return shot;
     if (hidden < fewest) {
       fewest = hidden;
       best = shot;
     }
   }
-  return best!;
+  return firstClear ?? best!;
+
+  /** #981: is the look point (up its height) inside the frame: clear of the sides, under the top bar, over the box? */
+  function lookInFrame(shot: SceneShot): boolean {
+    const l = o.look!;
+    const yr = (shot.yaw * Math.PI) / 180;
+    const pr = (shot.pitch * Math.PI) / 180;
+    const t = { x: shot.x, y: shot.y + SHOT.pivot, z: shot.z };
+    const c = { x: t.x + shot.boom * Math.cos(pr) * Math.sin(yr), y: t.y + shot.boom * Math.sin(pr), z: t.z + shot.boom * Math.cos(pr) * Math.cos(yr) };
+    const f = { x: t.x - c.x, y: t.y - c.y, z: t.z - c.z };
+    const fl = Math.hypot(f.x, f.y, f.z) || 1;
+    f.x /= fl;
+    f.y /= fl;
+    f.z /= fl;
+    const rl = Math.hypot(f.z, f.x) || 1;
+    const r = { x: -f.z / rl, y: 0, z: f.x / rl };
+    const u = { x: r.y * f.z - r.z * f.y, y: r.z * f.x - r.x * f.z, z: r.x * f.y - r.y * f.x };
+    const v = { x: l.x - c.x, y: (l.y ?? 0) - c.y, z: l.z - c.z };
+    const depth = v.x * f.x + v.y * f.y + v.z * f.z;
+    if (depth < 0.5) return false;
+    const T = Math.tan((SHOT.fov * Math.PI) / 360);
+    const across = (1 + (v.x * r.x + v.y * r.y + v.z * r.z) / depth / (T * o.aspect)) / 2;
+    const down = (1 - (v.x * u.x + v.y * u.y + v.z * u.z) / depth / T) / 2;
+    const band = o.band ?? SHOT.band;
+    return across > SHOT.lookMargin && across < 1 - SHOT.lookMargin && down > band.top && down < band.bottom;
+  }
 
   /**
    * The shot from one heading: of the pitches the camera may take, the one that brings it nearest (a level look when
@@ -218,6 +256,13 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       }
       return lo <= hi ? { lo, hi } : undefined;
     };
+    // #981: a landmark close by, looked at up its height (the Clock Tower's face, at its foot): fitted in with them,
+    // the face whole (its middle and a face's height round it), where the camera can stand back far enough for it
+    const l = o.look;
+    if (l?.y !== undefined && Math.hypot(l.x - mx, l.z - mz) <= SHOT.lookNear) {
+      sp.push({ near: (l.x - mx) * hx + (l.z - mz) * hz, side: (l.x - mx) * rx + (l.z - mz) * rz, h: SHOT.lookFace, y: l.y - SHOT.lookFace / 2 });
+      if (!fits(SHOT.maxDist)) sp.pop();
+    }
     let D = SHOT.maxDist;
     let H = SHOT.minHeight;
     if (fits(D)) {
