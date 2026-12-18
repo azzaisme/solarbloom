@@ -224,7 +224,11 @@ export default {
           const parts = [];
           for (const r of rows) if (parts[parts.length - 1] !== r.text) parts.push(r.text);
           t.expect(parts.join(' ') === LINES[v], `${v}: the subtitles, in order, should be the line word for word ("${parts.join(' | ')}")`);
-          t.expect(rows.every((r) => r.onScreen === r.text || r.onScreen === ''), `${v}: the words on screen should be the runner's subtitle`);
+          // the one sample taken just as the subtitle changes may still show the old words (the page has not painted
+          // yet); every later sample must match
+          const changing = (r) => { const i = seen.indexOf(r); return i > 0 && seen[i - 1].text !== r.text; };
+          const off = rows.filter((r) => r.onScreen !== r.text && r.onScreen !== '' && !changing(r));
+          t.expect(!off.length, `${v}: the words on screen should be the runner's subtitle (${off.map((r) => `"${r.onScreen}" for "${r.text}"`).join(', ')})`);
           t.expect(rows.filter((r) => r.onScreen === r.text).length >= rows.length - 2, `${v}: its subtitle should be on screen while it is said`);
           // on screen for the recording's own length (and the short breath after it), not a table's
           const shown = (rows[rows.length - 1].t - rows[0].t) / 1000;
