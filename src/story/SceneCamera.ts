@@ -49,6 +49,11 @@ export const SHOT = {
   minDist: 1.6,
   /** #981: a prop this near a speaker (world units, along the ground) is where they stand (a Keeper's own home prop): it never turns the shot */
   own: 0.6,
+  /**
+   * the looks at each speaker that must be clear: up its figure (shares of its height) and across it (shares of its
+   * height either side of its middle, a figure being about half as wide as tall)
+   */
+  looks: { heights: [0.3, 0.55, 0.8, 0.95], sides: [-0.22, 0, 0.22] },
   minHeight: 0.45,
   /** nor further than this */
   maxDist: 9,
@@ -144,11 +149,18 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     const side = Math.sign(-(dx * Math.cos((sq * Math.PI) / 180) - dz * Math.sin((sq * Math.PI) / 180))) || 1;
     for (const k of [1, 0, 2, -1, 3, -2]) tries.push(sq + SHOT.favour * side * k);
   }
+  // the first with nothing in front of any speaker wins; with none clear, the one that hides least of them
   let best: SceneShot | undefined;
+  let fewest = Infinity;
   for (const yaw of tries) {
     const shot = shotAt(yaw);
-    best ??= shot;
-    if ((!o.solid && !o.blocked) || clearView(shot, o.solid ?? (() => -Infinity))) return shot;
+    if (!o.solid && !o.blocked) return shot;
+    const hidden = hiddenLooks(shot, o.solid ?? (() => -Infinity));
+    if (hidden === 0) return shot;
+    if (hidden < fewest) {
+      fewest = hidden;
+      best = shot;
+    }
   }
   return best!;
 
@@ -241,10 +253,12 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
   }
 
   /**
-   * Nothing solid (a wall, a building, a rise in the ground, a prop taller than knee height) between the camera and
-   * any speaker, nor over the camera.
+   * How many of the looks at the speakers something solid (a wall, a building, a rise in the ground, a prop taller
+   * than knee height, a jetty's rope) stands in front of: to each speaker's whole figure, low to the top of its head
+   * and its two sides, not just its middle (a rope drooping across a face between two looks hid it, #980). Infinite
+   * with something over the camera.
    */
-  function clearView(shot: SceneShot, solid: (x: number, z: number) => number): boolean {
+  function hiddenLooks(shot: SceneShot, solid: (x: number, z: number) => number): number {
     const yr = (shot.yaw * Math.PI) / 180;
     const pr = (shot.pitch * Math.PI) / 180;
     const cam = {
@@ -252,23 +266,31 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       y: shot.y + SHOT.pivot + shot.boom * Math.sin(pr),
       z: shot.z + shot.boom * Math.cos(pr) * Math.cos(yr),
     };
-    if (solid(cam.x, cam.z) > cam.y - 0.25) return false;
-    return pts.every((q, i) => {
+    if (solid(cam.x, cam.z) > cam.y - 0.25) return Infinity;
+    // (across the screen: the camera's right, along the ground)
+    const rx = Math.cos(yr);
+    const rz = -Math.sin(yr);
+    let hidden = 0;
+    pts.forEach((q, i) => {
       const h = o.heights?.[i] ?? SHOT.height;
-      // to the speaker's middle and to the top of its head: the march stops short of the speaker itself
-      return [0.5, 0.95].every((f) => {
-        const to = { x: q.x, y: h * f, z: q.z };
-        const n = Math.max(6, Math.ceil(Math.hypot(to.x - cam.x, to.z - cam.z) / 0.1));
-        for (let j = 0; j < n - 3; j++) {
-          const t = j / n;
-          const x = cam.x + (to.x - cam.x) * t;
-          const y = cam.y + (to.y - cam.y) * t;
-          const z = cam.z + (to.z - cam.z) * t;
-          if (solid(x, z) > y - 0.05) return false;
-          if (o.blocked && !pts.some((s) => Math.hypot(x - s.x, z - s.z) < SHOT.own) && o.blocked(x, y, z)) return false;
+      for (const f of SHOT.looks.heights) {
+        for (const side of SHOT.looks.sides) {
+          // in steps fine enough not to step over a post or a rope (0.05), stopping 0.3 short of the speaker itself
+          const to = { x: q.x + rx * side * h, y: h * f, z: q.z + rz * side * h };
+          const n = Math.max(12, Math.ceil(Math.hypot(to.x - cam.x, to.z - cam.z) / 0.05));
+          for (let j = 0; j < n - 6; j++) {
+            const t = j / n;
+            const x = cam.x + (to.x - cam.x) * t;
+            const y = cam.y + (to.y - cam.y) * t;
+            const z = cam.z + (to.z - cam.z) * t;
+            if (solid(x, z) > y - 0.05 || (o.blocked && !pts.some((s) => Math.hypot(x - s.x, z - s.z) < SHOT.own) && o.blocked(x, y, z))) {
+              hidden++;
+              break;
+            }
+          }
         }
-        return true;
-      });
+      }
     });
+    return hidden;
   }
 }

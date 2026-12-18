@@ -267,8 +267,48 @@ export default {
         t.expect(p2.st?.id === 'V07' && /Start with the park/.test(p2.title), `his first page should show while V07 plays (${JSON.stringify(p2).slice(0, 200)})`);
         t.expect(p1.v.kind === 'line' && p2.v.kind === 'line' && p2.v.shown > p1.v.shown && p2.v.shown < p2.v.text.length / 2, `the page's words should come as he reads them (${p1.v.shown} then ${p2.v.shown} of ${p2.v.text?.length})`);
         await t.shot('intro-shot-E-first-page', { still: false });
+        // the page closes and the box carries on reading it, over a shot of Bloombot on the jetty: nothing of the
+        // jetty (a rope post, its rope) between the camera and Bloombot
+        // (as a player does: Enter shows the whole page, Enter again closes it and Bloombot holds it to its chest)
+        const pageClosed = () => window.solarbloom.story.runner.view.kind === 'act' && document.querySelector('#scene .sc-box') && !document.querySelector('#scene .sc-box.page');
+        await settled(t);
+        await t.page.keyboard.press('Enter');
+        let boxed = await waitFor(t, pageClosed, null, 2_000);
+        if (!boxed) {
+          await t.page.keyboard.press('Enter');
+          boxed = await waitFor(t, pageClosed, null, 5_000);
+        }
+        t.expect(boxed, 'the page should close and the box carry on reading it');
+        // the camera settles on its shot
+        await t.settle(1500);
+        const view = await t.run(() => {
+          const g = window.solarbloom;
+          const c = g.camera.entity.getPosition();
+          const [bx, by, bz] = g.bot.world();
+          const hit = [];
+          // its whole figure: up it and across it (the camera's right, along the ground)
+          const yaw = (g.camera.heading * Math.PI) / 180;
+          const looks = [];
+          for (const f of [0.3, 0.55, 0.8, 0.95]) for (const side of [-0.2, 0, 0.2]) looks.push({ x: bx + Math.cos(yaw) * side, y: by + 0.9 * f, z: bz - Math.sin(yaw) * side });
+          for (const to of looks) {
+            for (let i = 0; i < 100; i++) {
+              const t = i / 100;
+              const x = c.x + (to.x - c.x) * t;
+              const y = c.y + (to.y - c.y) * t;
+              const z = c.z + (to.z - c.z) * t;
+              if (Math.hypot(x - bx, z - bz) < 0.6) break;
+              if (g.solidAt(x, y, z)) {
+                hit.push([x, y, z].map((n) => +n.toFixed(2)));
+                break;
+              }
+            }
+          }
+          return { cam: [c.x, c.y, c.z].map((n) => +n.toFixed(2)), bot: [bx, by, bz].map((n) => +n.toFixed(2)), hit };
+        });
+        t.expect(view.hit.length === 0, `nothing should stand between the camera and Bloombot as the box reads the page (${JSON.stringify(view)})`);
+        await t.shot('intro-shot-E-reading', { still: false });
         await worldAfter(t, 'played through');
-        await throughThePage(t, 'played through');
+        await waitFor(t, () => !window.solarbloom.story.playing, null, 20_000);
         await control(t, 'played through');
         await t.settle(1200);
         await t.shot('intro-shot-F-control');
