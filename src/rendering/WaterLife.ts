@@ -2,7 +2,7 @@ import { cascadeGeo, shadeCascade, shadeSpray } from './Cascade';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import { setWaterDisturbers, type WaterDisturber } from './WaterDisturbance';
-import { waterFade, waterWaves } from './WaterSurface';
+import { WAVES_ANCHOR, waterFade, waterWaves } from './WaterSurface';
 
 /**
  * E28.W04 (#697): life in the water: lily pads (and their flowers) on restored fresh water, small fish in clear
@@ -216,25 +216,24 @@ export function fallTop(range: number): number {
 }
 
 /**
- * Where a fish is at time `t`: a slow loop (two sines at different rates) round its spot, never further out than its
- * range, heading the way it swims. Its shoal-mates (`yaw` holds each one's place) follow the same loop a little behind.
+ * A shoal sweeps a slowly turning oval. Forward speed varies with a gentle
+ * kick/coast rhythm. The derivative includes the turn of the oval so there
+ * are no instant reversals, even as the lead fish rounds a tight bend.
  */
 export function fishAt(s: LifeSpot, t: number): { x: number; z: number; yaw: number } {
-  const L = LOOK.waterLife.fish;
-  const r = Math.max(0.05, s.range);
-  const w = L.speed / r;
-  const tt = t - s.yaw * 0.6;
-  const a = tt * w + s.phase;
-  const b = tt * w * 0.63 + s.phase * 1.7;
-  // 0.68 a side keeps the whole loop (corners too) inside its range
-  const x = s.x + r * Math.sin(a) * 0.68;
-  const z = s.z + r * Math.sin(b) * 0.68;
-  const vx = r * w * Math.cos(a);
-  const vz = r * w * 0.63 * Math.cos(b);
-  // a shoal-mate sits a body length or so to the side of the leader's path
-  const side = s.yaw ? (s.yaw > 1.5 ? -1 : 1) * 0.12 : 0;
-  const len = Math.hypot(vx, vz) || 1;
-  return { x: x - (vz / len) * side, z: z + (vx / len) * side, yaw: Math.atan2(-vz, vx) };
+  const clock = t * LOOK.waterLife.fish.speed / Math.max(.05, s.range);
+  const kick = clock * 2.1 + s.phase - s.yaw * .24;
+  const a = clock + .12 * Math.sin(kick) + s.phase - s.yaw * .34;
+  const speed = 1 + .252 * Math.cos(kick);
+  const r = s.range * (s.yaw === 0 ? .76 : s.yaw > 1.5 ? .9 : .61);
+  const u = r * Math.cos(a);
+  const v = .68 * r * Math.sin(a);
+  const turn = .18;
+  const angle = clock * turn + s.phase;
+  const c = Math.cos(angle), sn = Math.sin(angle);
+  const du = -r * Math.sin(a) * speed - turn * v;
+  const dv = .68 * u * speed + turn * u;
+  return { x: s.x + c * u - sn * v, z: s.z + sn * u + c * v, yaw: Math.atan2(-dv, du) - angle };
 }
 
 /** A leaf's slow orbit round its spot, turning as it goes. */
@@ -448,30 +447,61 @@ export function leafGeo(colour: string): Geo {
   return g;
 }
 
-/** A fish seen from above: a rounded head at +x, the body narrowing to a forked tail, a unit long. */
+/** Pairs of half-body strips let each section flex across the spine.
+ * Narrow the waist before widening again into two forked tail lobes. */
 export function fishGeo(): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const c: [number, number, number] = [255, 255, 255];
-  const outline: [number, number][] = [
-    [0.5, 0],
-    [0.44, 0.07],
-    [0.3, 0.11],
-    [0.1, 0.11],
-    [-0.12, 0.07],
-    [-0.28, 0.03],
-    [-0.5, 0.13],
-    [-0.44, 0],
-    [-0.5, -0.13],
-    [-0.28, -0.03],
-    [-0.12, -0.07],
-    [0.1, -0.11],
-    [0.3, -0.11],
-    [0.44, -0.07],
+  const c: V3 = [255, 255, 255];
+  const stations = [
+    [.5, 0], [.47, .047], [.41, .085], [.31, .106], [.21, .112], [.1, .107],
+    [0, .094], [-.1, .073], [-.18, .049], [-.25, .032], [-.30, .026], [-.36, .058],
+    [-.41, .093], [-.5, .13],
   ];
-  const mid = vert(g, 0.05, 0, 0, c);
-  const ring = outline.map(([x, z]) => vert(g, x, 0, z, c));
-  for (let i = 0; i < ring.length; i++) g.idx.push(mid, ring[i], ring[(i + 1) % ring.length]);
+  for (let i = 0; i < stations.length; i++) {
+    const [x, w] = stations[i];
+    const l = vert(g, x, 0, -w, c);
+    const mid = vert(g, i === stations.length - 1 ? -.43 : x, 0, 0, c);
+    const r = vert(g, x, 0, w, c);
+    if (!i) continue;
+    g.idx.push(l - 3, l, mid, mid - 3, mid, r);
+    if (i > 1) g.idx.push(l - 3, mid, mid - 3, mid - 3, r, r - 3);
+  }
+  // Paired pectoral fans start at the flank and trail back from the gills.
+  for (const side of [-1, 1]) {
+    const a = vert(g, .21, 0, side * .112, c);
+    const b = vert(g, .06, 0, side * .196, c);
+    const d = vert(g, .016, 0, side * .168, c);
+    const e = vert(g, .10, 0, side * .107, c);
+    if (side > 0) g.idx.push(a, e, d, a, d, b);
+    else g.idx.push(a, d, e, a, b, d);
+  }
   return g;
+}
+
+/** Bend each shoal silhouette within the existing instanced draw. The
+ * fish mesh is flat, leaving its Y scale free to carry an individual phase. */
+function shadeFish(device: pc.GraphicsDevice, mat: pc.StandardMaterial) {
+  if (device.isWebGPU) return;
+  const transform = pc.ShaderChunks.get(device, pc.SHADERLANGUAGE_GLSL).get('transformVS');
+  if (!transform?.includes(WAVES_ANCHOR)) return;
+  const swim = /* glsl */ `
+    float seed = modelMatrix[1].y;
+    float beat = uFishTime * (11. + 1.5 * sin(seed)) + seed;
+    float drive = .83 + .17 * sin(uFishTime * 2.6 + seed);
+    float aft = clamp((.2 - localPos.x) / .70, 0., 1.);
+    float wave = sin(beat - 4.6 * aft);
+    float sweep = drive * (.004 + .143 * aft * aft) * wave;
+    // The tail shortens in projection as it flexes off the centre line.
+    localPos.x += .043 * aft * wave * wave * drive;
+    localPos.z += sweep;
+    if (abs(localPos.z) > .12 && localPos.x > 0.)
+      localPos.z += sign(localPos.z) * .021 * cos(.5 * beat);
+  `;
+  mat.getShaderChunks(pc.SHADERLANGUAGE_GLSL).set(
+    'transformVS', 'uniform float uFishTime;\n' + transform.replace(WAVES_ANCHOR, swim + WAVES_ANCHOR),
+  );
+  mat.setParameter('uFishTime', 0);
+  mat.update();
 }
 
 /** A fleck: a small soft disc, a unit across. */
@@ -878,6 +908,7 @@ export class WaterLife {
       // P7-E30: the showcase fall and its rill: the streams' own sheets and streaks, at any size
       sheet: [device.isWebGPU ? fallGeo() : cascadeGeo(), cascade],
     };
+    shadeFish(device, geos.fish[1]);
     const fmt = pc.VertexFormat.getDefaultInstancingFormat(device);
     for (const k of LIFE_KINDS) {
       const [g, mat] = geos[k];
@@ -933,6 +964,7 @@ export class WaterLife {
     const t = f.time;
     const cascade = this.slots.get('sheet')!.mat;
     cascade.setParameter('uCascadeTime', t);
+    this.slots.get('fish')!.mat.setParameter('uFishTime', t);
     this.slots.get('spray')!.mat.setParameter('uSprayTime', t);
     cascade.setParameter('uCascadeNight', night);
     // the streams' streaks run down
@@ -1027,7 +1059,8 @@ export class WaterLife {
         // fish show just under the surface's own height (drawn over it, seen through it); the rest sit on it
         const y = s.y + lift + (k === 'fish' ? 0.004 : k === 'fleck' ? 0.006 : k === 'flower' ? 0.012 : 0.008);
         const sz = s.size * k2;
-        placeMatrix(m, n * 16, x, y, z, yaw, sz, k === 'plant' || k === 'flower' ? sz : 1, sz);
+        const sy = k === 'fish' ? 1 + s.phase + s.yaw * 2 : k === 'plant' || k === 'flower' ? sz : 1;
+        placeMatrix(m, n * 16, x, y, z, yaw, sz, sy, sz);
         n++;
       }
       slot.mi.instancingCount = n;
