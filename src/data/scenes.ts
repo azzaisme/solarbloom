@@ -625,5 +625,157 @@ export const FRIENDS_SLUICE: SceneDef = {
   ],
 };
 
+/**
+ * #981 (the owner's pick A1): the flower in the middle of Clock Plaza that "took all morning to open" (script 30) and
+ * that Tock shows Bloombot once they are friends (script 32): one ground cell, on the green beside the road through
+ * the plaza's middle (the patch is x 60..67, z 12..15; the road runs down x 63..64). rendering/PlazaFlower draws it.
+ */
+export const TOCK_FLOWER = { keeper: 'tock', x: 65, z: 13 } as const;
+
+/** Script scene 29, "Meeting Tock". */
+export const MEET_TOCK: SceneDef = {
+  id: 'meet-tock',
+  num: '29',
+  title: 'Meeting Tock',
+  trigger: { on: 'keeper.woke', keeper: 'tock' },
+  frame: {
+    actors: ['bloombot', 'tock'],
+    look: { spot: 'landmark' },
+    note: "Tock frozen mid-step by the lock bridge. Across the plaza, the Clock Tower's face is smashed, stopped at twenty past four.",
+  },
+  steps: [
+    {
+      kind: 'say',
+      id: 'present',
+      speaker: 'tock',
+      text: "You're late! But five {gift}, all present and correct, so I'll let it go. I'm Tock, keeper of Clock Plaza and its clock. What time is it? Never mind, the clock's stopped at twenty past four, as it has been for years.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'tock', text: 'So you\'re the maker\'s robot. He promised me you\'d come, and never said when, which was very like him. Very.' },
+    {
+      kind: 'say',
+      id: 'minute',
+      speaker: 'tock',
+      text: 'I ran this city to the minute. Trams, shifts, the six o\'clock whistle, the tea breaks, and every year the Signal Mast up on Mast Row, which gave the whole city its orders, wanted everything a minute faster, so I gave it its minute.',
+    },
+    {
+      kind: 'reply',
+      id: 'late',
+      choices: [
+        {
+          id: 'sorry',
+          label: 'Say sorry for being late',
+          act: { chirp: 'warble', gestures: [{ name: 'bow' }], note: 'Bows low. Worried warble.' },
+          answer: [{ kind: 'say', id: 'late-sorry', speaker: 'tock', text: "Accepted. Don't do it again." }],
+          later: { scene: 'landmark-tock', speaker: 'tock', text: "You said sorry for being late. You weren't late. The clock was wrong, for years." },
+        },
+        {
+          id: 'hurry',
+          label: "What's the hurry?",
+          act: { chirp: 'hello', gestures: [{ name: 'shrug' }], note: 'Shrugs. Cheery hello chirp.' },
+          answer: [{ kind: 'say', id: 'late-hurry', speaker: 'tock', text: "What's the... well. Hm. I'll think about it. Quickly." }],
+          later: { scene: 'patch-tock', speaker: 'tock', text: "You asked me what the hurry was. I've been thinking. Slowly, as it happens." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'glass',
+      speaker: 'tock',
+      text: "Now. The clock's glass face is smashed to bits at the foot of the tower, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'tock',
+      text: "Here are some plans for you: batteries, to keep power for later, and a Bio Digester, which turns Greens into power, day or night. Saves time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+  ],
+};
+
+/** Script scene 30, "The plaza comes back". */
+export const PATCH_TOCK: SceneDef = {
+  id: 'patch-tock',
+  num: '30',
+  title: 'The plaza comes back',
+  trigger: { on: 'keeper.patch', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'one flower opening very slowly in the middle of the plaza. Tock bent over it.', meet: { spot: 'flower' } },
+  steps: [
+    // (Tock is already at the flower: Bloombot comes over beside them to look)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'flower' } }], note: 'Bloombot walks over to the flower.' } },
+    {
+      kind: 'say',
+      id: 'morning',
+      speaker: 'tock',
+      text: "That flower took all morning to open. All morning! I didn't move once.",
+      // bent right over it as it opens, slowly, through the scene (StoryWorld's plaza flower)
+      act: { gestures: [{ name: 'crouch', at: { spot: 'flower' } }], note: 'Tock bent over the flower.' },
+      cue: 'flower-opens',
+    },
+    { kind: 'callback', id: 'hurry', from: { scene: 'meet-tock', reply: 'late' } },
+    { kind: 'act', id: 'watch', actor: 'bloombot', act: { gestures: [{ name: 'sit', at: { spot: 'flower' } }], note: 'Bloombot: sits down beside the flower to watch too.' } },
+    {
+      kind: 'say',
+      id: 'tower',
+      speaker: 'tock',
+      text: 'Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, with a Solar Panel beside the hub so the drones can fly. Don\'t dawdle.',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 31, "The Clock Tower wakes". */
+export const LANDMARK_TOCK: SceneDef = {
+  id: 'landmark-tock',
+  num: '31',
+  title: 'The Clock Tower wakes',
+  trigger: { on: 'landmark.woke', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'landmark' }, note: 'the hands moving off twenty past four for the first time. A bell. Fog off the plaza.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'sun',
+      speaker: 'tock',
+      text: "I've set the clock by the sun. If the clock says noon, that's because the sun says noon, and if the clock's ten minutes out I don't care. I don't.",
+      act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
+    },
+    { kind: 'callback', id: 'sorry', from: { scene: 'meet-tock', reply: 'late' } },
+    { kind: 'act', id: 'face', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }], eyes: 'happy', note: 'Bloombot: looks up at the clock face. Eyes curve.' } },
+  ],
+};
+
+/** Script scene 32, "Friends with Tock". */
+export const FRIENDS_TOCK: SceneDef = {
+  id: 'friends-tock',
+  num: '32',
+  title: 'Friends with Tock',
+  trigger: { on: 'keeper.friend', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'the plaza in late afternoon.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'early',
+      speaker: 'tock',
+      text: "You're early. Good. Stay a bit, then, and I'll show you the flower in the middle of the plaza, which has had a very busy week. No, stay. We've got time.",
+      act: { gestures: [{ name: 'point', at: { spot: 'flower' } }] },
+    },
+    {
+      kind: 'say',
+      id: 'cuckoo',
+      speaker: 'tock',
+      text: "Have my cuckoo clock. It runs four minutes slow. I've never fixed it, and I'm not going to.",
+      act: { gestures: [{ name: 'holdOut', item: 'ks-clock' }], note: 'Tock holds out the cuckoo clock.' },
+    },
+    {
+      kind: 'act',
+      id: 'listen',
+      actor: 'bloombot',
+      act: { chirp: 'trill', gestures: [{ name: 'holdUp', item: 'ks-clock' }], eyes: 'happy', note: 'Bloombot: holds the clock up to its ear. The cuckoo pops out, late. Happy trill.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, ...MAIN_SCENES];

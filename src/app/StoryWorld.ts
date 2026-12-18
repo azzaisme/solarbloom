@@ -2,11 +2,13 @@ import type * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import { BASIN } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
+import { TOCK_FLOWER } from '../data/scenes';
 import type { Sim } from '../gameplay/Sim';
 import { MakerWorkshop } from '../rendering/MakerWorkshop';
 import { BasinFog } from '../rendering/BasinFog';
 import { BasinWater } from '../rendering/BasinWater';
 import { IvyPosts } from '../rendering/IvyPosts';
+import { PlazaFlower } from '../rendering/PlazaFlower';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
 import type { SceneDef } from '../story/SceneTypes';
@@ -50,6 +52,8 @@ export interface BloomShow {
  *   over its floor (the owner's pick), rising on that scene's beat.
  * - Ivy climbs the park's four old lamp posts in scene 38 (the garden climbs), and stays.
  * - Scene 24's page post glows from that scene until the page is read.
+ * - #981: the flower in the middle of Clock Plaza opens through scene 30 (the plaza comes back: Tock bent over it) and
+ *   stays open; it is there too once Tock is a friend (scene 32, where Tock shows it off), whichever comes first.
  */
 export class StoryWorld {
   readonly fog: BasinFog;
@@ -58,6 +62,7 @@ export class StoryWorld {
   readonly workshop: MakerWorkshop;
   readonly water: BasinWater;
   readonly ivy: IvyPosts;
+  readonly flower: PlazaFlower;
   /** a cue played this session ahead of the save catching up (the scene is still on screen) */
   private cued = new Set<string>();
 
@@ -68,6 +73,8 @@ export class StoryWorld {
     this.fog.groundAt = (x, z) => this.groundAt(x, z);
     this.water = new BasinWater(host.sim, host.parent, host.device, BASIN);
     this.ivy = new IvyPosts(host.sim, host.parent, host.device, host.sim.parkLamps.standing());
+    const f = { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
+    this.flower = new PlazaFlower(host.parent, host.device, { ...f, y: this.groundAt(f.x, f.z) ?? 0 });
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -97,6 +104,11 @@ export class StoryWorld {
     return this.cued.has('ivy') || this.host.played('garden-climbs');
   }
 
+  /** whether the plaza's flower should stand (open) in the middle of Clock Plaza now */
+  flowerWanted(): boolean {
+    return this.cued.has('flower-opens') || this.host.played('patch-tock') || this.host.sim.keepers.isFriend(TOCK_FLOWER.keeper);
+  }
+
   /** the page post that should glow now, if any */
   glowWanted(): string | undefined {
     const seen = this.cued.has('page-glow') || this.host.played('fog-dry-basin');
@@ -115,6 +127,8 @@ export class StoryWorld {
     this.fog.set(this.fogWanted());
     this.water.set(this.waterWanted());
     this.ivy.set(this.ivyWanted());
+    // (one still opening finishes opening by itself: the scene ending never pops it open)
+    if (this.flowerWanted() !== this.flower.shown || (this.flower.level < 1 && !this.flower.opening)) this.flower.set(this.flowerWanted());
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
   }
@@ -132,6 +146,11 @@ export class StoryWorld {
       if (replay) this.ivy.set(false);
       else this.cued.add(cue);
       this.ivy.grow();
+    } else if (cue === 'flower-opens') {
+      // a bud, opening slowly through the scene (watched again: from a bud again); one already open stays open
+      if (replay || !this.flower.shown) this.flower.set(true, 0);
+      if (!replay) this.cued.add(cue);
+      this.flower.open();
     } else if (cue === 'lens-light') {
       this.host.bloom?.hold(true);
       this.host.bloom?.lens();
@@ -160,12 +179,16 @@ export class StoryWorld {
     this.glow.reducedMotion = rm;
     this.water.reducedMotion = rm;
     this.ivy.reducedMotion = rm;
+    this.flower.reducedMotion = rm;
+    // the flower comes with Tock's friendship, if that comes before the plaza turns green
+    if (!this.flower.shown && this.flowerWanted()) this.flower.set(true);
     // the fog arrives with the region coming into view, and the glow goes once the page is read
     if (this.fog.thickness === 0 && this.fogWanted()) this.fog.set(true);
     if (this.glow.page && this.host.sim.journal.found(this.glow.page)) this.glow.show(undefined);
     this.fog.update(dt);
     this.water.update(dt);
     this.ivy.update(dt);
+    this.flower.update(dt);
     this.glow.update(dt);
   }
 }

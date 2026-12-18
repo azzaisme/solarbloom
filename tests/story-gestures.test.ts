@@ -288,7 +288,7 @@ describe("#978: the Keepers' scene poses", () => {
         const b = keeperPose(id, 30.6, false);
         expect(moves(a), id).toBe(true);
         expect(same(a, b), id).toBe(false);
-      } else expect(moves(keeperPose(id, 10, false)), id).toBe(false);
+      } else if (!d.hold) expect(moves(keeperPose(id, 10, false)), id).toBe(false);
     }
     expect(sigs.size).toBe(KEEPER_POSE_IDS.length);
   });

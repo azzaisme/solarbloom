@@ -170,7 +170,8 @@ export class StoryActors {
     }
     // #981: it turns its head (or points) at the thing; its body stays facing Bloombot
     this.h.keepers.sceneLook(actor, this.keeperLooks.get(actor) ?? this.head(), this.keeperPoints.get(actor), this.head());
-    return kc.pose ? this.h.keepers.scenePose(actor, kc.pose, holding) : 0;
+    // (a pose that holds, bent over the flower, stays until its next pose)
+    return kc.pose ? this.h.keepers.scenePose(actor, kc.pose, holding || !!KEEPER_POSES[kc.pose].hold) : 0;
   }
 
   // ───────── #971: a keepsake handed over ─────────

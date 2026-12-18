@@ -405,6 +405,22 @@ describe("#982 Bloombot's moves", () => {
     new StoryMoves(b, () => true, (x, z) => (x === 9 && z === 8 ? 3 : 2)).play('walkToward', { x: 20.5, z: 12.5 });
     expect(b.log).toEqual([]);
     expect(stepToward(0, 0, 10, 0, 3)).toEqual({ x: 3, z: 0 });
+  });
+
+  it('#981: walkUp walks the way round to the open square beside a spot on its level, nearest first; beside it already, it only turns', () => {
+    let b = fakeBot(9.5, 8.5);
+    // the flower at 14,8; the square this side of it (13,8) is a planter: it walks round beside it
+    const m = new StoryMoves(b, (x, z) => !(x === 13 && z === 8) && !(x === 14 && z === 8));
+    const secs = m.play('walkUp', { x: 14.5, z: 8.5 });
+    expect(b.log[0]).toMatch(/^walk 14,[79]$/); // (either side round, the same way off)
+    expect(secs).toBeGreaterThan(Math.hypot(5, 1) / STORY_MOVES.walkSpeed);
+    // never onto a square on another level
+    b = fakeBot(9.5, 8.5);
+    new StoryMoves(b, () => true, (x, z) => (x === 13 && z === 8 ? 3 : 2)).play('walkUp', { x: 14.5, z: 8.5 });
+    expect(b.log[0]).not.toBe('walk 13,8');
+    b = fakeBot(13.5, 8.5);
+    expect(new StoryMoves(b, () => true).play('walkUp', { x: 14.5, z: 8.5 })).toBeCloseTo(0.3);
+    expect(b.log).toEqual(['face 14.5,8.5']);
     expect(stepToward(0, 0, 1, 0, 3)).toEqual({ x: 1, z: 0 });
   });
 
