@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
-import { SCENES } from '../src/data/scenes';
+import { PATCH_GABLE, SCENES } from '../src/data/scenes';
 import { BASIN, BRIDGE, BRIDGE_GATE, BROKEN_BRIDGE, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PARK_LAMPS, PUMP_TURNS, RING1_KEEPERS, THE_DRAWING } from '../src/data/scenesMain';
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
@@ -231,6 +231,28 @@ describe('#982 a camera shot for one beat', () => {
     t.runner.update(0);
     playThrough(t.runner);
     expect(t.shots).toEqual([undefined, { look: { x: 56, z: 48 }, wide: true }, undefined]);
+  });
+
+  it('#981: a spoken line can carry a shot too (the Rooftop Core behind Gable), and the next beat goes back to the frame', () => {
+    const s: SceneDef = {
+      id: 'say-shot',
+      num: 't',
+      title: 'Say shot',
+      trigger: { on: 'manual' },
+      frame: { actors: ['bloombot'] },
+      steps: [
+        { kind: 'say', id: 'a', speaker: 'maker', text: 'Look over there.', shot: { look: { spot: 'landmark' } } },
+        { kind: 'say', id: 'b', speaker: 'maker', text: 'Hello.' },
+      ],
+    };
+    const t = rig([s]);
+    t.runner.queue('say-shot');
+    t.runner.update(0);
+    playThrough(t.runner);
+    expect(t.shots).toEqual([{ look: { spot: 'landmark' } }, undefined]);
+    // Gable's core line asks for it
+    const core = PATCH_GABLE.steps.find((st) => st.id === 'core');
+    expect(core?.kind === 'say' && core.shot).toEqual({ look: { spot: 'landmark' } });
   });
 
   it('a beat that shows a place (wide or alone) tells the box to step out of the way; other acts keep the last line', () => {

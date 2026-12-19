@@ -143,7 +143,7 @@ export const WORKS: WorksDef[] = [
     need: { power: true },
     name: "the core's power feed",
     dark: "The Rooftop Core's power feed is cold.",
-    how: 'The core needs a lot of power: about four Solar Panels. Join them up with Power poles, or put Wind turbines up here where the wind blows.',
+    how: 'The core needs a lot of power: four Solar Panels in full sun. Join them up with Power poles, or put Wind turbines up here where the wind blows.',
     goal: "Power the Rooftop Core's feed with four Solar Panels or Wind turbines",
     running: 'The power feed warms up and glows.',
     then: 'The Rooftop Core has power. Now it can wake.',

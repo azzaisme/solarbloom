@@ -413,7 +413,7 @@ export class SceneRunner {
     p.revealed = false;
     p.cued = 0;
     p.tail = 0;
-    this.host.onShot?.(b.kind === 'act' ? b.shot : undefined, p.scene);
+    this.host.onShot?.(b.kind === 'act' ? b.shot : b.kind === 'say' ? b.step.shot : undefined, p.scene);
     if (b.kind === 'act' && b.cue) this.host.onCue?.(b.cue, p.scene, p.replay);
     if (b.kind === 'say' && b.step.cue) this.host.onCue?.(b.step.cue, p.scene, p.replay);
     if (b.kind === 'say') {

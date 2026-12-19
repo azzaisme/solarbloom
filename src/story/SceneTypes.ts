@@ -176,6 +176,9 @@ export interface SayStep extends StepBase {
   manner?: string;
   /** what the speaker does as they say it (a Keeper's pose or facing, #978) */
   act?: Act;
+  /** #981: the camera eases to show this for the line (the Rooftop Core behind Gable as they say how to wake it), then
+   * goes back to the scene's frame on the next beat, as an act's shot does */
+  shot?: BeatShot;
   /** the maker's recording number (V01–V33): the line is said aloud as it shows (`SceneVoice` plays it) */
   voice?: string;
   /** #981: something in the world happens as the line is said (the plaza's flower starts to open), as ActStep.cue */

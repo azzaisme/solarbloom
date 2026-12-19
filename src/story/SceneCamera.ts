@@ -64,6 +64,15 @@ export const SHOT = {
   /** #981: a landmark kept in frame is fitted in with the speakers when it is this near them (tiles), and this tall */
   lookNear: 6,
   lookFace: 0.7,
+  /** #981: ...while each Keeper keeps at least this share of the band's height (else the landmark is left out of the fit) */
+  lookKeep: 0.36,
+  /** #981: how far short of a landmark kept in frame its sight line is tested (it is solid itself), world units */
+  lookClear: 1.6,
+  /** #981: a landmark kept in frame, as a speaker could hide it: its upper part (the face, the arch) this tall under the look, this wide each side */
+  lookBody: 1.2,
+  lookHalf: 0.6,
+  /** #981: a speaker, as it could stand in front of a landmark: this wide each side of its middle (world units) */
+  speakerHalf: 0.4,
   /** the chase camera's vertical field of view (EXPLORE.fov) and its pivot (EXPLORE.pivot) */
   fov: 62,
   pivot: 1.05,
@@ -177,6 +186,9 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
       best = shot;
     }
   }
+  // no angle shows a landmark close by: the shot it would have been without it (not stood back to fit in a landmark
+  // nobody sees). One further off was never fitted in: the usual pick stands
+  if (wantLook && Math.hypot(o.look!.x - mx, o.look!.z - mz) <= SHOT.lookNear) return sceneShot(actors, { ...o, look: { x: o.look!.x, z: o.look!.z } });
   return firstClear ?? best!;
 
   /** #981: is the look point (up its height) inside the frame: clear of the sides, under the top bar, over the box? */
@@ -201,7 +213,42 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     const across = (1 + (v.x * r.x + v.y * r.y + v.z * r.z) / depth / (T * o.aspect)) / 2;
     const down = (1 - (v.x * u.x + v.y * u.y + v.z * u.z) / depth / T) / 2;
     const band = o.band ?? SHOT.band;
-    return across > SHOT.lookMargin && across < 1 - SHOT.lookMargin && down > band.top && down < band.bottom;
+    if (!(across > SHOT.lookMargin && across < 1 - SHOT.lookMargin && down > band.top && down < band.bottom)) return false;
+    // and not behind a speaker (Gable standing in front of the Rooftop Core): the landmark's body, from its foot up to
+    // the look, against each speaker's, on screen, where the speaker is the nearer
+    const proj = (x: number, y: number, z: number) => {
+      const w = { x: x - c.x, y: y - c.y, z: z - c.z };
+      const dp = w.x * f.x + w.y * f.y + w.z * f.z;
+      return { dp, a: (1 + (w.x * r.x + w.y * r.y + w.z * r.z) / dp / (T * o.aspect)) / 2, d: (1 - (w.x * u.x + w.y * u.y + w.z * u.z) / dp / T) / 2 };
+    };
+    const ly0 = (l.y ?? 0) - SHOT.lookBody;
+    const lTop = proj(l.x, l.y ?? 0, l.z);
+    const lFoot = proj(l.x, ly0, l.z);
+    const lHalf = SHOT.lookHalf / depth / (T * o.aspect) / 2;
+    for (let i = 0; i < pts.length; i++) {
+      const q = pts[i];
+      const qy = q.y ?? 0;
+      const qh = o.heights?.[i] ?? SHOT.height;
+      const head = proj(q.x, qy + qh, q.z);
+      const feet = proj(q.x, qy, q.z);
+      if (feet.dp < 0.3 || feet.dp >= depth) continue;
+      const qHalf = SHOT.speakerHalf / feet.dp / (T * o.aspect) / 2;
+      const apart = Math.abs(feet.a - across) > qHalf + lHalf;
+      const below = Math.min(lTop.d, lFoot.d) > Math.max(head.d, feet.d) || Math.max(lTop.d, lFoot.d) < Math.min(head.d, feet.d);
+      if (!apart && !below) return false;
+    }
+    // and nothing solid between the camera and it (a wall, a terrace above the speakers), stopping short of it
+    if (!o.solid) return true;
+    const ly = l.y ?? 0;
+    const d = Math.hypot(l.x - c.x, ly - c.y, l.z - c.z);
+    const end = Math.max(0, 1 - SHOT.lookClear / d);
+    for (let k = 1; k <= 32; k++) {
+      const f2 = (k / 32) * end;
+      const x = c.x + (l.x - c.x) * f2;
+      const z = c.z + (l.z - c.z) * f2;
+      if (o.solid(x, z) >= c.y + (ly - c.y) * f2) return false;
+    }
+    return true;
   }
 
   /**
@@ -258,14 +305,8 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     };
     // #981: a landmark close by, looked at up its height (the Clock Tower's face, at its foot): fitted in with them,
     // the face whole (its middle and a face's height round it), where the camera can stand back far enough for it
-    const l = o.look;
-    if (l?.y !== undefined && Math.hypot(l.x - mx, l.z - mz) <= SHOT.lookNear) {
-      sp.push({ near: (l.x - mx) * hx + (l.z - mz) * hz, side: (l.x - mx) * rx + (l.z - mz) * rz, h: SHOT.lookFace, y: l.y - SHOT.lookFace / 2 });
-      if (!fits(SHOT.maxDist)) sp.pop();
-    }
-    let D = SHOT.maxDist;
-    let H = SHOT.minHeight;
-    if (fits(D)) {
+    // the nearest D that fits them (the furthest is known to)
+    const nearest = () => {
       let lo = SHOT.minDist;
       let hi = SHOT.maxDist;
       if (fits(lo)) hi = lo;
@@ -274,7 +315,24 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
         if (fits(mid)) hi = mid;
         else lo = mid;
       }
-      D = hi;
+      return hi;
+    };
+    const l = o.look;
+    if (l?.y !== undefined && Math.hypot(l.x - mx, l.z - mz) <= SHOT.lookNear) {
+      const speakers = sp.length;
+      sp.push({ near: (l.x - mx) * hx + (l.z - mz) * hz, side: (l.x - mx) * rx + (l.z - mz) * rz, h: SHOT.lookFace, y: l.y - SHOT.lookFace / 2 });
+      if (!fits(SHOT.maxDist)) sp.pop();
+      else {
+        // and only while every Keeper stays big enough to read (the Elder Tree, a giant, would shrink Moss to a speck)
+        const D0 = nearest();
+        const share = (s: (typeof sp)[number]) => s.h / (Math.max(0.6, D0 - s.near) / Math.cos(p) * 2 * T) / (band.bottom - band.top);
+        if (sp.slice(1, speakers).some((s) => share(s) < SHOT.lookKeep)) sp.pop();
+      }
+    }
+    let D = SHOT.maxDist;
+    let H = SHOT.minHeight;
+    if (fits(D)) {
+      D = nearest();
       const f = fits(D)!;
       // at the nearest fit the two bounds meet; where there is room, the middle of it
       H = (f.lo + f.hi) / 2;

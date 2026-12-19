@@ -19,7 +19,7 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { SCENES, TOCK_FLOWER } from '../data/scenes';
+import { GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -32,6 +32,11 @@ import { IntroScreen } from '../ui/IntroScreen';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
 import { ITEM_SHOT } from '../data/sceneItems';
+
+/** #981: is a look the scene's landmark (kept in frame up its height)? */
+function isLandmarkLook(l: unknown): boolean {
+  return !!l && typeof l === 'object' && 'spot' in l && (l as { spot: unknown }).spot === 'landmark';
+}
 
 /** #981: how high up a scene's landmark the camera keeps in frame where an angle allows (world units: the Clock Tower's face) */
 export const LANDMARK_SHOWN_UP = 2.6;
@@ -144,7 +149,8 @@ export function clearSpotNear(
       const fromKeeper = Math.hypot(x - keeper.x, z - keeper.z);
       if (fromKeeper < 1 || fromKeeper > 2.6) continue;
       const t = sim.grid.peek(GROUND, cx, cz);
-      if (!t || t.occupantId || (t.level ?? 0) !== level || !walkable(cx, cz) || inside(cx, cz)) continue;
+      // (#981: on its level, half a level either way: a Keeper on a ramp, Gable on the Terraces, has the levels round it)
+      if (!t || t.occupantId || Math.abs((t.level ?? 0) - level) > 0.5 || !walkable(cx, cz) || inside(cx, cz)) continue;
       const d = Math.hypot(x - at.x, z - at.z);
       if (d < bestD) {
         bestD = d;
@@ -490,6 +496,7 @@ export class StoryScenes {
       }
       // #981: the flower in the middle of Clock Plaza (Tock's, scenes 30 and 32): its cell's middle
       if (a.spot === 'flower' && keeper === TOCK_FLOWER.keeper) return { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
+      if (a.spot === 'overlook' && keeper === GABLE_OVERLOOK.keeper) return { x: GABLE_OVERLOOK.x + 0.5, z: GABLE_OVERLOOK.z + 0.5 };
       // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
       // shears went): its middle; none that near, no spot (the look stays on the speaker)
       if (a.spot === 'pond' && keeper) {
@@ -665,7 +672,7 @@ export class StoryScenes {
     const look = this.where(shot.look, s);
     if (!look) return;
     if (!shot.wide && !shot.alone) {
-      this.frameShot(s, look);
+      this.frameShot(s, look, isLandmarkLook(shot.look));
       return;
     }
     const h = this.host;
@@ -827,7 +834,7 @@ export class StoryScenes {
   }
 
   /** The scene's two-shot of its speakers (`lookOverride`: a beat's spot kept behind them instead of the scene's). */
-  private frameShot(s: SceneDef, lookOverride?: ShotPoint) {
+  private frameShot(s: SceneDef, lookOverride?: ShotPoint, overrideIsLandmark = false) {
     const h = this.host;
     const cam = h.camera;
     const rm = !!h.settings().reducedMotion;
@@ -839,7 +846,7 @@ export class StoryScenes {
     const oz = bz - h.bot.pose.z;
     // what stands in the way of a camera angle (walls, buildings, hedges, a rise in the ground), over the speakers' feet
     // #981: a landmark is kept in the frame up its height where an angle allows (the Clock Tower's face, whole)
-    const isLandmark = !lookOverride && !!s.frame.look && typeof s.frame.look === 'object' && 'spot' in s.frame.look && s.frame.look.spot === 'landmark';
+    const isLandmark = lookOverride ? overrideIsLandmark : isLandmarkLook(s.frame.look);
     const look = at0 && isLandmark ? { ...at0, y: (cam.ground?.(at0.x + ox, at0.z + oz) ?? by) - by + LANDMARK_SHOWN_UP } : at0;
     const B = cam.blockers;
     const solid = (x: number, z: number) => Math.max(B?.solid?.(x + ox, z + oz) ?? -Infinity, cam.ground?.(x + ox, z + oz) ?? -Infinity) - by;

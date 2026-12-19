@@ -572,6 +572,40 @@ describe('#976 the scene camera', () => {
     }
     expect(turned).toBeGreaterThan(0);
   });
+  it('#981: a tall landmark close by (the Elder Tree) is never fitted in at the cost of the Keeper: it stays big enough to read', () => {
+    for (const sc of SCREENS) {
+      const bot = { x: 0, z: 0 };
+      const keeper = { x: 1.6, z: 0.4 };
+      const band = sc.band.bottom - sc.band.top;
+      const tall = (s: ReturnType<typeof sceneShot>) =>
+        project(s, sc.aspect, { x: keeper.x, y: 0, z: keeper.z }).down - project(s, sc.aspect, { x: keeper.x, y: HEIGHTS[1], z: keeper.z }).down;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        // a canopy far up, close by: fitting it in would stand the camera right back
+        const look = { x: 0.8 + Math.sin(a) * 3, z: 0.2 + Math.cos(a) * 3, y: 4 };
+        const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        expect(tall(s), `${sc.name} ${i}`).toBeGreaterThan(0.3 * band);
+      }
+    }
+  });
+  it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const look = { x: 0.8, z: -5, y: 2.6 };
+    const open = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity });
+    expect(project(open, sc.aspect, look).depth).toBeGreaterThan(0.5);
+    // a tall wall across the line from that camera to the landmark, half way along (not over the speakers)
+    const yr = (open.yaw * Math.PI) / 180;
+    const pr = (open.pitch * Math.PI) / 180;
+    const cx = open.x + open.boom * Math.cos(pr) * Math.sin(yr);
+    const cz = open.z + open.boom * Math.cos(pr) * Math.cos(yr);
+    const wx = cx + (look.x - cx) * 0.5;
+    const wz = cz + (look.z - cz) * 0.5;
+    const wall = (x: number, z: number) => (Math.hypot(x - wx, z - wz) < 0.9 ? 30 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: wall });
+    expect(s.yaw).not.toBeCloseTo(open.yaw, 3);
+  });
   it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
     for (const sc of SCREENS) {
       const bot = { x: 10, z: -2 };
