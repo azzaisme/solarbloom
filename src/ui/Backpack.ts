@@ -33,6 +33,7 @@ import './backpack.css';
  * 32 Copper"), and nothing depends on colour or time.
  */
 export interface BackpackHost {
+  buildKey?(): string;
   sim: Sim;
   /** something changed that the rest of the HUD shows (a pin, a move) */
   changed?(): void;
@@ -334,7 +335,7 @@ export class Backpack {
       ? `<h4 id="bpPutH">Put away</h4><div class="pn-moves" role="group" aria-labelledby="bpPutH">${put.join('')}</div>` +
         `<h4 id="bpTakeH">Take out</h4><div class="pn-moves" role="group" aria-labelledby="bpTakeH">${take.join('')}</div>` +
         `<div class="pn-moves bp-all">${all}</div>`
-      : `<p class="pn-note bp-note">Stand by the fountain, a chest or a woken landmark to put things away or take them out. Whatever you put away waits for you at all of them.</p>`;
+      : `<p class="pn-note bp-note">Use shared storage at the fountain, a storage chest or an awake landmark.</p>`;
     // #874: anything edible can be eaten from here, one at a time (a snack key eats the raw food first, so this is how
     // a meal from the stove is eaten on purpose)
     const edible = CHARGE.edibles.find((e) => e.id === c.id);
@@ -548,7 +549,12 @@ export class Backpack {
 
   private blueprints(): string {
     const rows = blueprintRows(this.host.sim);
-    return `<section class="bp-group" tabindex="0" role="group" aria-labelledby="bpbh"><h3 id="bpbh">Blueprints <span class="bp-gcount">${rows.filter((r) => r.found).length} of ${rows.length}</span></h3><ul>${rows.map((r) => `<li class="${r.found ? '' : 'unseen'}"><b>${esc(r.name)}</b> <span>${esc(r.where)}</span></li>`).join('')}</ul></section>`;
+    const found = rows.filter(r => r.found);
+    const key = this.host.buildKey?.();
+    const tip = key ? `Close the backpack and press ${esc(key)} to open Build.` : 'Open Build from the shortcut bar.';
+    const list = found.map(r => `<li><b>${esc(r.name)}</b> <span>${esc(r.where)}</span></li>`).join('');
+    const missing = found.length < rows.length ? '<p>Look for more blueprints in buried boxes.</p>' : '';
+    return `<section class="bp-group" tabindex="0" role="group" aria-labelledby="bpbh"><h3 id="bpbh">Blueprints <span class="bp-gcount">${found.length} of ${rows.length}</span></h3><p>Basic plans are already available. ${tip}</p>${list ? `<ul>${list}</ul>` : ''}${missing}</section>`;
   }
 
   private click(t: HTMLElement) {

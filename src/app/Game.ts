@@ -677,8 +677,12 @@ export class Game {
     this.warmup.linkInParallel();
     // Look 3.19: the hand-built models load in the background; until then (or with ?models=classic) everything keeps
     // its procedural look. Once they're in, what was already drawn is rebuilt with them.
-    const models = createModels(this.app);
+    const models = createModels(this.app, !loaded);
     this.models = models;
+    models.onFailure = file => {
+      this.recordAction('model failed ' + file);
+      this.showModelWarning();
+    };
     models.onReady = () => {
       this.chunks.markAll();
       this.machines.rebuildAll();
@@ -943,6 +947,14 @@ export class Game {
       });
       this.sim.bus.on('pile.salvaged', (e) => {
         collectTile(e.x, e.z, e.material, e.got);
+        if (e.pileId === 'sw-s1' && !e.left && this.settings.hints !== false && !this.settings.potter) {
+          this.ideaShowing = undefined;
+          this.ideaAt = performance.now();
+          const move = this.glyphs.style === 'keys'
+            ? (['up', 'left', 'down', 'right'] as const).map(a => this.glyph(a)).join(' ')
+            : 'the left stick';
+          this.hud.guide.show(`Move with ${move} to explore the shore.`);
+        }
         if (e.clay) collectTile(e.x, e.z, 'clay', e.clay);
       });
       this.sim.bus.on('buried.dug', (e) => collectTile(e.x, e.z, e.material, e.n));
@@ -1083,7 +1095,13 @@ export class Game {
       this.menu.note('The controller was disconnected');
     });
     desktopApi()?.onPower?.((s) => this.pause.set('sleep', s === 'suspend'));
+    this.recordAction('garden opening');
+    this.sim.bus.on('pile.salvaged', () => this.recordAction('salvaged'));
+    this.sim.bus.on('machine.built', () => this.recordAction('built'));
+    window.addEventListener('resize', () => this.recordAction('resize'));
     this.pause.onChange = (p) => {
+      this.recordAction(p ? 'paused ' + this.pause.list().join(',') : 'resumed');
+      if (p) this.cancelInteraction();
       document.body.classList.toggle('paused', p);
       // model animations (bloombot, the Keepers) run on the engine's own clock: it stops too
       this.app.timeScale = p ? 0 : 1;
@@ -1097,8 +1115,13 @@ export class Game {
     // Stability: what escapes a frame saves the garden and keeps a report (Crash.ts)
     setCrashHooks({
       save: () => this.crashSave(),
-      log: () => this.sim.log.entries.slice(-60).map((e) => JSON.stringify(e)),
-      counts: () => ({ ...this.guard.counts }),
+      log: () => [...this.sim.log.entries.slice(-30).map((e) => JSON.stringify(e)), ...this.recentActions],
+      counts: () => ({
+        ...this.guard.counts,
+        flashesLive: this.tileFx.flashPool.live,
+        flashesPeak: this.tileFx.flashPool.peak,
+        flashesSkipped: this.tileFx.flashPool.skipped,
+      }),
       halt: () => {
         this.app.timeScale = 0;
         this.sfx.director.ctx?.suspend().catch(() => {});
@@ -1554,6 +1577,20 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
+  private readonly recentActions: string[] = [];
+  private recordAction(action: string) {
+    this.recentActions.push(Math.round(performance.now()) + 'ms ' + action);
+    if (this.recentActions.length > 30) this.recentActions.shift();
+  }
+
+  private modelWarning = false;
+  private showModelWarning() {
+    if (!this.onScreen || this.modelWarning || !this.models || !useModels()) return;
+    if (this.models.failed.size) {
+      this.modelWarning = true;
+      this.hud.toast('Some models could not load after a retry.<small>Using simpler shapes. Reopen your garden to try again.</small>', '', 9);
+    }
+  }
   /**
    * #960: when the loading screen faded (`shown`), and how long after it shaders still link in parallel (ms): at
    * least 10 s, then until no chunk is waiting to be built, 30 s at most. In those first seconds the water's reflection
@@ -1561,6 +1598,7 @@ export class Game {
    * ground queues again; linked on the spot, those froze the game for 2-6 s just after the fade.
    */
   private shownAt = 0;
+  private dockOrigin?: number[];
   static PARALLEL_AFTER_FADE = { least: 10_000, most: 30_000 };
   /** Notes for the player that wait until the loading screen has faded (`shown`), so none expires unseen. */
   private openingNotes: (() => void)[] = [];
@@ -1568,7 +1606,12 @@ export class Game {
   /** E23.1.1: the loading screen has faded and the world is on screen: show the waiting notes. */
   shown() {
     this.onScreen = true;
+    this.recordAction('garden visible');
+    this.showModelWarning();
+    if (this.models && useModels() && !this.models.ready && !this.modelWarning)
+      this.hud.toast('Some models are still loading.<small>Simpler shapes may appear for a while.</small>', '', 7);
     this.shownAt = performance.now();
+    if (this.bot) this.dockOrigin = [...this.bot.world()];
     // The goal card already says what to do first, so the first guide line waits the usual gap after the fade:
     // a player who follows the card never sees the same words twice, and one who is stuck still gets the line.
     this.ideaAt = this.shownAt;
@@ -1578,7 +1621,7 @@ export class Game {
 
   loadSteps(): LoadSteps {
     const m = this.models;
-    const total = Math.max(1, ModelLibrary.names().length);
+    const total = Math.max(1, m?.startupCount ?? 0);
     // #567: wait for every model still arriving, however slow (a second game in the same browser is slower); stop
     // waiting only when none is needed (?models=classic) or the rest are stuck (nothing has finished for a while)
     const modelsDone = !m || !useModels() || m.waitOver();
@@ -1909,9 +1952,9 @@ export class Game {
     if (b && this.sim.house.isInside(b.pose.roofId)) return `Home: the ${this.sim.house.current()?.name.toLowerCase() ?? 'house'}`; // #782
     if (b && b.pose.roofId !== GROUND) return 'On a rooftop';
     const id = this.sim.areas.areaOf({ roofId: GROUND, x: Math.floor(at[0]), z: Math.floor(at[2]) });
-    if (!id) return 'The city';
+    if (!id) return 'The island';
     const info = this.sim.areas.info(id);
-    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The city'; // E21: a region by its own name
+    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The island'; // E21: a region by its own name
     return id === PARK ? 'The park' : AREA_TYPES[info.type].name;
   }
 
@@ -2286,11 +2329,14 @@ export class Game {
   private wireKeys() {
     window.addEventListener('keyup', (e) => {
       this.heldKeys.delete(e.code);
+      if (this.holding && this.bindings.keys.interact.includes(e.code) && !this.interactHeld())
+        this.updateHold(this.interactTarget(), e.timeStamp);
       this.endMegaHold(e.code);
       this.endDrag(e.code);
     });
     window.addEventListener('blur', () => {
       this.heldKeys.clear();
+      this.cancelInteraction();
       this.clearMegaHold();
       this.cancelDrag();
     });
@@ -2382,6 +2428,7 @@ export class Game {
         if (a === 'pulse' && this.beginMegaHold(e.code)) return;
         if ((a === 'pulse' || a === 'place') && this.beginDrag(e.code)) return; // build mode: held, it lays a run
         this.doAction(a);
+        if (a === 'interact' && this.holding) this.holding.began = e.timeStamp;
         return;
       }
       const k = e.key.toLowerCase();
@@ -2551,7 +2598,7 @@ export class Game {
    * bloombot. When nothing walkable gets there yet, the trail goes as close as it can and a note says why. False
    * with nowhere to go. `to`: a spot other than the goal's (the review shots use it).
    */
-  private wayMark?: { roofId: string; x: number; z: number; until: number; from: number };
+  private wayMark?: { pile?: GoalSpot; roofId: string; x: number; z: number; until: number; from: number };
   private showWhere(to?: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const spot = to ?? goalSpot(this.sim, this.hud.objective.current);
@@ -2577,12 +2624,16 @@ export class Game {
   private pointTo(spot: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const now = performance.now();
-    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
+    this.wayMark = { pile: spot.kind === 'pile' ? spot : undefined, roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
     // #632: a trail on the ground along the walkable way there; the camera stays with bloombot
     const route = trailRoute(this.sim, this.bot.walker, this.bot.pose, spot);
     // already there: a few leaves still fall between bloombot and the spot, so the key never seems to do nothing
     if (route.reached && route.points.length < 2) route.points.push({ x: spot.x, z: spot.z });
     this.trail.show(route);
+    if (spot.kind === 'pile') {
+      this.goalT = 0;
+      this.hud.objective.routeLabel(`Follow the gold leaves to ${spot.name}.`);
+    }
     if (!route.reached && route.why) this.hud.toast(`${WORDS.trail.stops}<small>${route.why}</small>`, '', 4);
     return true;
   }
@@ -2653,7 +2704,9 @@ export class Game {
     markShown(this.sim, idea.id);
     this.ideaAt = now;
     this.ideaShowing = idea;
-    this.hud.guide.show(idea.text((a) => this.guideKey(a), this.sim));
+    const line = idea.text((a) => this.guideKey(a), this.sim);
+    if (idea.id === 'salvage' && this.settings.holdToAct === false) return;
+    this.hud.guide.show(line);
   }
 
   /** #607: an action's key or button in a guide line: its glyph (keys or the pad in hand), or "Click" for the left mouse button. */
@@ -2888,7 +2941,7 @@ export class Game {
     if (!this.lookHinted && this.bot && this.walkedFor > 1.5 && !this.hud.guide.text && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Click the world to look around.<small>Move the mouse to turn. Esc frees the pointer.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }
@@ -3333,7 +3386,7 @@ export class Game {
     // keep Interact down and the next hold starts as this one finishes (scrap, greens, fruit, …)
     this.holdRepeat = holdsOn && (hold > 0 || !!t.ocHold);
     if (hold) {
-      this.holding = { id: t.id, t: 0, need: hold };
+      this.holding = { id: t.id, began: performance.now(), t: 0, need: hold };
       return;
     }
     t.run();
@@ -3343,7 +3396,7 @@ export class Game {
   }
 
   /** E22.2: a hold under way (Interact kept down on the same target until `need` seconds pass). */
-  private holding?: { id: string; t: number; need: number };
+  private holding?: { id: string; began: number; t: number; need: number };
   /** keys held down right now (for holds) */
   private heldKeys = new Set<string>();
 
@@ -3371,15 +3424,22 @@ export class Game {
     this.botInteract();
   }
 
-  private updateHold(dt: number, target: InteractTarget | undefined) {
-    this.repeatHold(target);
+  private cancelInteraction() {
+    this.holding = undefined;
+    this.holdRepeat = false;
+    this.oc?.cancelHold();
+  }
+
+  private updateHold(target: InteractTarget | undefined, releasedAt?: number) {
+    if (releasedAt === undefined) this.repeatHold(target);
     const h = this.holding;
     if (!h) return;
-    if (!target || target.id !== h.id || !this.interactHeld() || this.paused) {
+    if (!target || target.id !== h.id || (releasedAt === undefined && !this.interactHeld()) || this.paused || document.hidden) {
       this.holding = undefined;
       return;
     }
-    h.t += dt;
+    h.t = Math.max(0, (releasedAt ?? performance.now()) - h.began) / 1000;
+    if (releasedAt !== undefined) this.holding = undefined;
     if (h.t >= h.need) {
       this.holding = undefined;
       target.run();
@@ -3563,7 +3623,7 @@ export class Game {
     if (!hs.hasInside() && this.atHouse(f) && !s.clock.canSleep()) out.push({ kind: 'door', id: 'house:radio', verb: 'Listen to', name: 'the radio', distance: fd, at: front, run: () => this.listenToRadio() });
     if (!hs.hasInside() && this.atHouse(f) && s.clock.canSleep()) out.push({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', distance: fd, at: front, run: () => this.sleep() });
     const pile = s.salvage.pileAt(f.x, f.z);
-    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
+    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: pile.model === 'crate' ? 'crate' : MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
     if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
     const page = s.journal.pageAt(f.x, f.z);
@@ -4000,7 +4060,7 @@ export class Game {
     if (this.updateMegaHold()) return;
     // E22.2: one prompt, every frame (the hold ring fills smoothly); the target gets a soft outline.
     const target = this.interactTarget();
-    this.updateHold(this.frameDt, target);
+    this.updateHold(target);
     this.hud.prompt.show(this.promptModel(target));
     if (this.updateBuildPreview()) return; // E19.2: build mode aims the hologram itself
     if (this.pointerRecent()) return;
@@ -4684,7 +4744,7 @@ export class Game {
       this.hud.showTip(
         x,
         y,
-        `<b>${def.icon} ${def.name}</b>${def.blurb}<br>${chk.ok ? `<span class="ok">${this.press('E')} to build</span>` : `<span class="bad">${chk.reason}</span>`}`,
+        `<b>${def.icon} ${def.name}</b>${chk.ok ? `${def.blurb}<br><span class="ok">${this.press('E')} to build</span>` : `<span class="bad">${chk.reason}</span>`}`,
       );
       return;
     }
@@ -6996,7 +7056,13 @@ export class Game {
     b.on('tree.grew', ({ tile, from, to }) => this.chunks.treeGrew(tile, from, to));
     // the waymark's Bloom Pulse: the game's own deeds finish the goal it stands on (never just the goal moving on)
     // a pile stays the goal until it is dug out: only its last dig blooms
-    b.on('pile.salvaged', ({ x, z, left }) => left === 0 && this.waymark.done(['pile'], { x, z }));
+    b.on('pile.salvaged', ({ x, z, left }) => {
+      if (left !== 0) return;
+      this.waymark.done(['pile'], { x, z });
+      if (this.wayMark?.pile && this.wayMark.x === x && this.wayMark.z === z) this.wayMark = undefined;
+      this.hud.objective.invalidate();
+      this.goalT = 0;
+    });
     b.on('gate.opened', () => this.waymark.done(['gate']));
     b.on('gate.opened', () => this.hedgeLine.sync()); // #hedge-line: its forcefield and hedge wither away (a plug too)
     b.on('fountain.delivered', () => this.waymark.done(['fountain']));
@@ -8550,6 +8616,14 @@ export class Game {
     const walker = this.bot && !this.cinematic && !this.vfx.reducedMotion ? this.walkerAt : undefined;
     if (this.bot) {
       const [x, y, z] = this.bot.world();
+      // Prefetch before reaching the park, or immediately if building from the dock.
+      if (this.dockOrigin && (this.hud.trayOpen || Math.hypot(x - this.dockOrigin[0], z - this.dockOrigin[2]) > 1)) {
+        this.dockOrigin = undefined;
+        this.models?.prefetchLater(names => {
+          this.machines.rebuildAll(names);
+          this.tillers.rebuildAll();
+        });
+      }
       this.grassContact.update(wdt, x, y, z, !!walker);
       this.vfx.pickupTarget.set(x, y + 0.54, z);
       walker?.set(x, y, z);
@@ -8633,17 +8707,19 @@ export class Game {
       this.updateBotPreview();
       // E24 (#609): the way to the goal spot (the one #605's card and Show me where use), on the map and in the world.
       // The potter-about pace never nudges: the map keeps its pin, and the world stays unmarked unless asked.
+      const marked = this.wayMarked();
+      const pinned = this.wayMark?.pile;
+      this.hud.root.classList.toggle('following-pile', !!pinned && !this.building());
       this.goalT -= dt;
       if (this.goalT <= 0) {
         this.goalT = WAYMARK.every;
-        this.goal = goalSpot(this.sim, this.hud.objective.current);
+        this.goal = pinned ?? goalSpot(this.sim, this.hud.objective.current);
       }
       this.minimap?.update(dt, this.bot.pose, this.goal);
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
       // a Bloom Pulse waits for a cutscene; a conversation scene starts only once the pulse is over (the gate's
       // "waking") and clears its glow away (StoryScenes), so that never freezes it
       this.waymark.held = this.cineOn;
-      const marked = this.wayMarked();
       // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
       const shown = !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && !this.building() && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;

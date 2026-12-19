@@ -747,17 +747,21 @@ export class MachineVisuals {
   }
 
   /** Look 3.19: rebuild every machine (the hand-built models have loaded). */
-  rebuildAll() {
+  rebuildAll(only?: ReadonlySet<string>) {
     // landmarks keep their state (a fountain that already flows must not come back as its dry model)
     const states = new Map<string, 'ready' | 'awake'>();
     const loaded: MachineData[] = [];
     for (const [id, v] of this.views) {
+      if (only) {
+        const model = v.m.type === 'core' ? LANDMARK_MODELS[this.landmarkKind(v.m)] : MACHINE_MODELS[v.m.type];
+        if (!model || !only.has(model[0])) continue;
+      }
       if (v.root.tags.has('awake')) states.set(id, 'awake');
       else if (v.root.tags.has('ready')) states.set(id, 'ready');
       loaded.push(v.m);
       v.root.destroy();
     }
-    this.views.clear();
+    for (const m of loaded) this.views.delete(m.id);
     for (const m of loaded) this.add(m, false); // only the models that exist (in the city, those near the view)
     for (const [id, state] of states) this.setLandmarkState(id, state, true);
   }

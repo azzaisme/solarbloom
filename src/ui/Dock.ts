@@ -1,18 +1,19 @@
 import { actionGlyph } from './Glyphs';
 import { $, esc, HudPart } from './HudPart';
 
-/** The three shortcuts, as the actions their buttons fire. */
-export type DockAction = 'backpack' | 'map' | 'menu';
+/** The shortcuts, as the actions their buttons fire. */
+export type DockAction = 'buildMenu' | 'backpack' | 'map' | 'menu';
 
 const ITEMS: { a: DockAction; label: string; icon: string }[] = [
+  { a: 'buildMenu', label: 'Build', icon: 'pn-ic i-hammer' },
   { a: 'backpack', label: 'Backpack', icon: 'i-pack' },
   { a: 'map', label: 'Map', icon: 'i-map' },
   { a: 'menu', label: 'Menu', icon: 'i-menu' },
 ];
 
 /**
- * E23.11: the shortcut dock, bottom right under the toasts (docs/art/ui-sunlit-glass/Walk.dc.html): three round
- * paper buttons, Backpack, Map and Menu, each with the picture of its button under it in the set the player is
+ * E23.11: the shortcut dock, bottom right under the toasts (docs/art/ui-sunlit-glass/Walk.dc.html): four round
+ * paper buttons, Build, Backpack, Map and Menu, each with the picture of its button under it in the set the player is
  * using (keys, Xbox, PlayStation, Deck). It is a quiet reminder of the buttons (pad players never need to click it);
  * a click does what the button does. A pink dot on the backpack while a Keeper's request is new (asked since the
  * backpack was last opened).
@@ -29,7 +30,7 @@ export class Dock extends HudPart {
   private wasOpen = false;
 
   static template(): string {
-    return `<nav id="dock" aria-label="Shortcuts">${ITEMS.map(
+    return `<nav id="dock" aria-label="Shortcuts"><span class="pointer-hint">Esc frees the pointer</span>${ITEMS.map(
       (i) =>
         `<button class="dk" type="button" data-dock="${i.a}" tabindex="-1" aria-label="${esc(i.label)}">` +
         `<span class="round sg-card"><span class="sg-ic l ${i.icon}" aria-hidden="true"></span></span>` +

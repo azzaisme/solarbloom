@@ -42,7 +42,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       'the card names the key to press': async (t) => {
         // the owner's test: the card says what to press, with the player's own key (never a {placeholder})
         const c = await t.run(cardNow);
-        t.expect(/hold \S+ beside one/.test(c.next) && !/[{}]/.test(c.next), `"${c.next}"`);
+        t.expect(/Hold \S+ to salvage the glowing crate/.test(c.next) && !/[{}]/.test(c.next), `"${c.next}"`);
       },
       "a new game hasn't pulsed yet, so its pulse line is still to come": async (t) => {
         const s = await t.run(() => ({ pulses: window.solarbloom.sim.state.stats.pulses ?? 0, ideas: [...(window.solarbloom.sim.state.progression.ideas ?? [])] }));
@@ -53,7 +53,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         // sees the same words twice
         await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 16_000 }).catch(() => {});
         const g = await t.run(() => window.solarbloom.hud.guide.lastText);
-        t.expect(/^Hold .+ beside a glinting pile to dig out what the fountain needs\.$/.test(g ?? ''), `"${g}"`);
+        t.expect(/^Keep holding until the ring fills\.$/.test(g ?? ''), `"${g}"`);
       },
       "the waymark's spot is the first pile": async (t) => {
         // #609: the waymark stands on the goal spot (Game.goal, looked up twice a second)

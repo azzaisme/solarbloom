@@ -300,7 +300,13 @@ export class RoadPlan {
     }
     const n = bits(through);
     // An end has nothing round it but the way back and its own other lanes; more road than that is a jog in a junction.
-    const kind: RoadPieceKind = n >= 4 ? 'cross' : n === 3 ? 'tee' : n === 2 ? ((through & 3) === 3 || (through & 12) === 12 ? 'straight' : 'corner') : bits(mask) <= w ? 'end' : 'corner';
+    // At a narrowing bend only the inside lane may continue past the last full-width row.
+    const bend = w === 2 && n === 1 && SIDE.some(([dx, dz, b]) =>
+      (through & b) && [-1, 1].some(sign => {
+        const sx = x + sign * dz, sz = z + sign * dx;
+        return road(sx, sz) && road(sx - dx, sz - dz) && road(sx - 2 * dx, sz - 2 * dz);
+      }));
+    const kind: RoadPieceKind = bend ? 'corner' : n >= 4 ? 'cross' : n === 3 ? 'tee' : n === 2 ? ((through & 3) === 3 || (through & 12) === 12 ? 'straight' : 'corner') : bits(mask) <= w ? 'end' : 'corner';
     return { tier: c.tier, bridge: c.bridge, mask, through, kind };
   }
 }

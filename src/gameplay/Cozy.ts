@@ -401,7 +401,7 @@ export class Cozy {
     if (!t) return 'Nothing to stand it on here';
     if (t.feature === 'water' && !t.blocked) return 'Not in the water';
     const why = this.sim.build.footprintProblem(roofId, x, z, 1, ['restored']);
-    if (why) return why === 'Needs green or mossy ground: press {pulse} on it first' ? 'Press {pulse} to turn the ground here green first' : why;
+    if (why) return why;
     if (this.plotUnder(roofId, x, z, 1)) return 'A plot is chosen here: clear it first';
     if (this.atHouseDoor(roofId, x, z)) return 'Keep the door of the house clear';
     // #782 × #783: the square in front of the workbench is where Bloombot stands to use it

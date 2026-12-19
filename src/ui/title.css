@@ -1,6 +1,6 @@
 /* E22.12, restyled in E23.11 (Sunlit Glass; the boards are docs/art/ui-sunlit-glass/Title, Saves and Confirm): the
    splash, the title screen, the gardens, the loading screen and the save leaf. Every colour comes from the tokens in
-   styles.css; the two painted stills are in src/ui/images (1920 × 1080 WebP). The are-you-sure dialog has its own
+   styles.css; the two stills (real captures of the game: the restored park, and the dead island from the sea) are in src/ui/images (1920 × 1080 WebP). The are-you-sure dialog has its own
    stylesheet (confirm.css). Text is 16px or more everywhere. */
 
 /* ───── icons: stroke masks coloured by the text colour (the design's .ic) ───── */
@@ -129,7 +129,7 @@ button.t-act:hover { background: var(--glass-hi-2); }
 .t-confirm .t-acts { margin: 6px -30px 0; padding: 12px 22px; border-top: 1px solid var(--line); background: var(--paper-2); }
 
 @media (max-width: 1100px) { #title .t-gardens { padding: 24px 24px; } .t-slot-list { gap: 16px; } }
-@media (max-width: 900px) { .t-slot-list { flex-direction: column; align-items: center; } .t-slot { flex: none; width: min(420px, 100%); min-height: 0; } }
+@media (max-width: 900px) { .t-slot { min-height: 0; } }
 
 /* high contrast: solid paper, ink edges */
 body.contrast #title .t-side { background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; border-right: 2px solid var(--ink); }
@@ -205,3 +205,30 @@ body.loading-on #hud { visibility: hidden; }
 #saveLeaf { position: absolute; top: calc(18px + var(--safe-t)); right: calc(284px + var(--safe-r)); width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--glass); border: 1px solid var(--edge-soft); opacity: 0; transform: scale(.8); transition: opacity .25s, transform .25s; pointer-events: none; }
 #saveLeaf.on { opacity: 1; transform: none; }
 #saveLeaf .icon { width: 18px; height: 18px; }
+
+/* Use the room left after interface zoom. Keep focus and the action bar in view. */
+#title { container-type: size; }
+#title .t-note { max-width: calc(100% - max(33.333%, 360px) - 36px); text-align: center; }
+@container (max-height: 665px) {
+  #title .t-gardens { gap: 12px; padding: 14px 18px; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .t-slot-list { min-height: 0; max-height: 100%; overflow: auto; padding: 6px; }
+  .t-slot { min-height: 0; flex-shrink: 0; flex-basis: auto; width: min(330px, 31%); overflow-y: auto; }
+  .t-slot .t-pic { height: 80px; }
+  .t-slot.empty { gap: 10px; padding: 10px; justify-content: safe center; }
+  .t-slot .t-badge.big { width: 42px; height: 42px; }
+}
+@container (max-height: 490px) {
+  #title .t-side { padding-block: 12px; gap: 14px; overflow-y: auto; justify-content: safe center; }
+  #title .t-badge.logo { width: 58px; height: 58px; }
+  #title .t-badge.logo svg { width: 48px; }
+  .t-slot.empty .t-badge { display: none; }
+  .t-confirm.t-choice { padding-top: 10px; gap: 6px; }
+  .t-choice .t-ask-btns { gap: 5px; }
+  .t-choice .t-acts { padding-block: 4px; }
+}
+@container (max-width: 600px) {
+  #title .t-note { max-width: calc(100% - 24px); bottom: 6px; right: 12px; font-size: 13px; }
+  #title .t-side { padding-bottom: 64px; }
+  .t-slot-list { flex-direction: column; align-items: center; justify-content: safe center; }
+  .t-slot-list .t-slot { width: min(420px, 100%); }
+}
