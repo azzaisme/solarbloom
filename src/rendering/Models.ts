@@ -208,6 +208,7 @@ export class ModelLibrary {
   readonly loaded = new Set<string>();
   /** called once, when every model has loaded or failed */
   onReady?: () => void;
+  onFailure?: (file: string) => void;
   ready = false;
   /** #567: files that failed to load (the game keeps the procedural look for these) */
   readonly failed = new Set<string>();
@@ -271,11 +272,16 @@ export class ModelLibrary {
     for (let i = 0; i < 4; i++) next();
   }
 
-  private fetchModel({ file, url, name, far }: ModelFile, done: () => void) {
+  private fetchModel(entry: ModelFile, done: () => void, retry = false) {
+    const { file, name, far } = entry;
+    // PlayCanvas caches failed assets by URL. Give a transient network error one fresh request.
+    const url = retry ? entry.url + (entry.url.includes('?') ? '&' : '?') + 'retry=1' : entry.url;
     this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
-      if (err || !asset) {
+      if (err || !asset?.resource) {
+        if (!retry) return this.fetchModel(entry, done, true);
         console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
         this.failed.add(file);
+        this.onFailure?.(file);
       } else {
         const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
         const res = asset.resource as pc.ContainerResource;

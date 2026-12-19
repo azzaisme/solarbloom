@@ -627,6 +627,10 @@ export class Game {
     // its procedural look. Once they're in, what was already drawn is rebuilt with them.
     const models = createModels(this.app, !loaded);
     this.models = models;
+    models.onFailure = file => {
+      this.recordAction('model failed ' + file);
+      this.showModelWarning();
+    };
     models.onReady = () => {
       this.chunks.markAll();
       this.machines.rebuildAll();
@@ -1030,7 +1034,13 @@ export class Game {
       this.menu.note('The controller was disconnected');
     });
     desktopApi()?.onPower?.((s) => this.pause.set('sleep', s === 'suspend'));
+    this.recordAction('garden opening');
+    this.sim.bus.on('pile.salvaged', () => this.recordAction('salvaged'));
+    this.sim.bus.on('machine.built', () => this.recordAction('built'));
+    window.addEventListener('resize', () => this.recordAction('resize'));
     this.pause.onChange = (p) => {
+      this.recordAction(p ? 'paused ' + this.pause.list().join(',') : 'resumed');
+      if (p) this.cancelInteraction();
       document.body.classList.toggle('paused', p);
       // model animations (bloombot, the Keepers) run on the engine's own clock: it stops too
       this.app.timeScale = p ? 0 : 1;
@@ -1043,8 +1053,13 @@ export class Game {
     // Stability: what escapes a frame saves the garden and keeps a report (Crash.ts)
     setCrashHooks({
       save: () => this.crashSave(),
-      log: () => this.sim.log.entries.slice(-60).map((e) => JSON.stringify(e)),
-      counts: () => ({ ...this.guard.counts }),
+      log: () => [...this.sim.log.entries.slice(-30).map((e) => JSON.stringify(e)), ...this.recentActions],
+      counts: () => ({
+        ...this.guard.counts,
+        flashesLive: this.tileFx.flashPool.live,
+        flashesPeak: this.tileFx.flashPool.peak,
+        flashesSkipped: this.tileFx.flashPool.skipped,
+      }),
       halt: () => {
         this.app.timeScale = 0;
         this.sfx.director.ctx?.suspend().catch(() => {});
@@ -1497,6 +1512,20 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
+  private readonly recentActions: string[] = [];
+  private recordAction(action: string) {
+    this.recentActions.push(Math.round(performance.now()) + 'ms ' + action);
+    if (this.recentActions.length > 30) this.recentActions.shift();
+  }
+
+  private modelWarning = false;
+  private showModelWarning() {
+    if (!this.onScreen || this.modelWarning || !this.models || !useModels()) return;
+    if (this.models.failed.size) {
+      this.modelWarning = true;
+      this.hud.toast('Some models could not load after a retry.<small>Using simpler shapes. Reopen your garden to try again.</small>', '', 9);
+    }
+  }
   /**
    * #960: when the loading screen faded (`shown`), and how long after it shaders still link in parallel (ms): at
    * least 10 s, then until no chunk is waiting to be built, 30 s at most. In those first seconds the water's reflection
@@ -1512,6 +1541,10 @@ export class Game {
   /** E23.1.1: the loading screen has faded and the world is on screen: show the waiting notes. */
   shown() {
     this.onScreen = true;
+    this.recordAction('garden visible');
+    this.showModelWarning();
+    if (this.models && useModels() && !this.models.ready && !this.modelWarning)
+      this.hud.toast('Some models are still loading.<small>Simpler shapes may appear for a while.</small>', '', 7);
     this.shownAt = performance.now();
     if (this.bot) this.dockOrigin = [...this.bot.world()];
     // The goal card already says what to do first, so the first guide line waits the usual gap after the fade:
@@ -2230,11 +2263,14 @@ export class Game {
   private wireKeys() {
     window.addEventListener('keyup', (e) => {
       this.heldKeys.delete(e.code);
+      if (this.holding && this.bindings.keys.interact.includes(e.code) && !this.interactHeld())
+        this.updateHold(this.interactTarget(), e.timeStamp);
       this.endMegaHold(e.code);
       this.endDrag(e.code);
     });
     window.addEventListener('blur', () => {
       this.heldKeys.clear();
+      this.cancelInteraction();
       this.clearMegaHold();
       this.cancelDrag();
     });
@@ -2319,6 +2355,7 @@ export class Game {
         if (a === 'pulse' && this.beginMegaHold(e.code)) return;
         if ((a === 'pulse' || a === 'place') && this.beginDrag(e.code)) return; // build mode: held, it lays a run
         this.doAction(a);
+        if (a === 'interact' && this.holding) this.holding.began = e.timeStamp;
         return;
       }
       const k = e.key.toLowerCase();
@@ -3240,7 +3277,7 @@ export class Game {
     // keep Interact down and the next hold starts as this one finishes (scrap, greens, fruit, …)
     this.holdRepeat = holdsOn && (hold > 0 || !!t.ocHold);
     if (hold) {
-      this.holding = { id: t.id, t: 0, need: hold };
+      this.holding = { id: t.id, began: performance.now(), t: 0, need: hold };
       return;
     }
     t.run();
@@ -3250,7 +3287,7 @@ export class Game {
   }
 
   /** E22.2: a hold under way (Interact kept down on the same target until `need` seconds pass). */
-  private holding?: { id: string; t: number; need: number };
+  private holding?: { id: string; began: number; t: number; need: number };
   /** keys held down right now (for holds) */
   private heldKeys = new Set<string>();
 
@@ -3278,15 +3315,22 @@ export class Game {
     this.botInteract();
   }
 
-  private updateHold(dt: number, target: InteractTarget | undefined) {
-    this.repeatHold(target);
+  private cancelInteraction() {
+    this.holding = undefined;
+    this.holdRepeat = false;
+    this.oc?.cancelHold();
+  }
+
+  private updateHold(target: InteractTarget | undefined, releasedAt?: number) {
+    if (releasedAt === undefined) this.repeatHold(target);
     const h = this.holding;
     if (!h) return;
-    if (!target || target.id !== h.id || !this.interactHeld() || this.paused) {
+    if (!target || target.id !== h.id || (releasedAt === undefined && !this.interactHeld()) || this.paused || document.hidden) {
       this.holding = undefined;
       return;
     }
-    h.t += dt;
+    h.t = Math.max(0, (releasedAt ?? performance.now()) - h.began) / 1000;
+    if (releasedAt !== undefined) this.holding = undefined;
     if (h.t >= h.need) {
       this.holding = undefined;
       target.run();
@@ -3903,7 +3947,7 @@ export class Game {
     if (this.updateMegaHold()) return;
     // E22.2: one prompt, every frame (the hold ring fills smoothly); the target gets a soft outline.
     const target = this.interactTarget();
-    this.updateHold(this.frameDt, target);
+    this.updateHold(target);
     this.hud.prompt.show(this.promptModel(target));
     if (this.updateBuildPreview()) return; // E19.2: build mode aims the hologram itself
     if (this.pointerRecent()) return;

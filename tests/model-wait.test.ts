@@ -39,11 +39,17 @@ describe('the loading screen waits for the models (#567)', () => {
 
   it('gives up only on files that truly failed: they are counted, and the rest still load', () => {
     const { lib, calls, ok, fail, at } = library();
+    const n = calls.length;
     fail(0);
     fail(1);
+    expect(lib.failed.size).toBe(0);
+    expect(calls[n].url).toContain('retry=1');
+    fail(n);
+    fail(n + 1);
+    expect(calls.length).toBe(n + 2);
     at(5000);
     expect(lib.waitOver()).toBe(false); // a failure doesn't end the wait for the others
-    for (let i = 2; i < calls.length; i++) ok(i);
+    for (let i = 2; i < n; i++) ok(i);
     expect(lib.waitOver()).toBe(true);
     expect(lib.failed.size).toBe(2);
     expect(lib.loaded.size).toBeGreaterThan(0);
@@ -105,4 +111,14 @@ it('loads the dock first and fetches each deferred LOD once, with four requests 
   expect(finished).toBe(1);
   expect(lib.has('great-greenhouse')).toBe(true);
   expect(calls.map(c => c.url).sort()).toEqual(all.calls.map(c => c.url).sort());
+});
+
+it('recovers a transient model error without reporting a degraded model', () => {
+  const { lib, calls, ok, fail } = library();
+  const n = calls.length;
+  fail(0);
+  for (let i = 1; i <= n; i++) ok(i);
+  expect(lib.ready).toBe(true);
+  expect(lib.failed.size).toBe(0);
+  expect(lib.loaded.size).toBe(lib.startupCount);
 });
