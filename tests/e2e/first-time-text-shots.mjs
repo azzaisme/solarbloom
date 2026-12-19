@@ -43,7 +43,7 @@ try {
   await page.keyboard.press('e');
   await page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 15000 }).catch(() => {});
   const g1 = await page.evaluate(() => window.solarbloom.hud.guide.lastText);
-  check(/^Hold until the ring fills\.$/.test(g1), `the first guide line ("${g1}")`);
+  check(/^Fill the ring around the button\.$/.test(g1), `the first guide line ("${g1}")`);
   check(await whole(page, '#guide'), 'the guide line sits whole on screen');
   await page.screenshot({ path: `${dir}/guide-first.png` });
 

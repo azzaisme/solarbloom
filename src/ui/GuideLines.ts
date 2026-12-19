@@ -70,7 +70,7 @@ export const IDEAS: readonly Idea[] = [
   {
     id: 'salvage',
     text: (k, sim) => sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate'
-      ? 'Hold until the ring fills.'
+      ? 'Fill the ring around the button.'
       : `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
     comes: () => true,
     known: salvaged,

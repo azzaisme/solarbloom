@@ -155,11 +155,11 @@ export class DiscoveryLights {
         const lamp = this.pools[this.lit++];
         const near = .24 / Math.max(1, Math.hypot(dx, dz));
         lamp.setPosition(world.x + dx * near, world.y + top + .13, world.z + dz * near);
-        lamp.light!.intensity = Math.min(1, strength) * (dark - .05) * 2.4;
+        lamp.light!.intensity = Math.min(1, strength) * (dark - .05) * 3.4;
       }
-      if (name && this.used < 3 && Math.hypot(dx, dz) < 4.5) {
+      if (name && this.used < 3 && Math.hypot(dx, dz) < 4.5 + 1.5 * dark) {
         const sheen = this.sheens[this.used++] ??= new Sheen(this.root);
-        sheen.update(name, transform, world, t, strength, still);
+        sheen.update(name, transform, world, t, strength * (1 + dark * .65), still);
       }
     }
     // Independent pauses, low passes and a little curiosity about the approaching robot.

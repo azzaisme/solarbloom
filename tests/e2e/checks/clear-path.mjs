@@ -52,7 +52,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         await t.page.keyboard.press('e');
         await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 16_000 }).catch(() => {});
         const g = await t.run(() => window.solarbloom.hud.guide.lastText);
-        t.expect(/^Hold until the ring fills\.$/.test(g ?? ''), `"${g}"`);
+        t.expect(/^Fill the ring around the button\.$/.test(g ?? ''), `"${g}"`);
       },
       "the waymark's spot is the first pile": async (t) => {
         // #609: the waymark stands on the goal spot (Game.goal, looked up twice a second)
