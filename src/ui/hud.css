@@ -351,3 +351,10 @@ body.paused #hud .sg-card { backdrop-filter: none; -webkit-backdrop-filter: none
   #hud[data-scale="150"] #minimap.tuck { transform: scale(.57); }
   #hud[data-scale="150"] #res { width: 185px; }
 }
+
+/* A light, recessed bed reads as empty even before the first unit is earned. */
+#hud #obj .sg-bar, #hud .region-progress .sg-bar, #hud #tally .sg-bar { background: var(--paper-3); }
+#hud #obj .sg-bar > i, #hud .region-progress .sg-bar > i, #hud #tally .sg-bar > i {
+  background: linear-gradient(90deg, var(--leaf-ink), var(--leaf-btn));
+}
+body.paused #hud :is(#guide, #tally, #prompt) { visibility: hidden; }

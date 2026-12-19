@@ -232,3 +232,7 @@ body.loading-on #hud { visibility: hidden; }
   .t-slot-list { flex-direction: column; align-items: center; justify-content: safe center; }
   .t-slot-list .t-slot { width: min(420px, 100%); }
 }
+
+.t-garden-stamp { width: min(100%, 190px); height: clamp(90px, 20vh, 156px); flex: 0 1 auto; }
+.t-slot.empty:focus-within { border-color: var(--leaf); }
+@media (max-height: 560px) { .t-garden-stamp { height: 66px; } }

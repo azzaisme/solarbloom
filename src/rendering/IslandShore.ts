@@ -167,8 +167,8 @@ function arch(b: MeshBuilder, rings: Point[][], colors: string[], far: boolean) 
       py = coord(1),
       pz = coord(2);
     const face = Math.tanh(2 * (pz - 39.5));
-    const ledge = 5 * py + 1.4 * Math.sin(2.5 * px + py);
-    const wear = 0.042 * Math.sin(ledge) + 0.018 * Math.sin(2 * ledge + 0.9 * px) + 0.038 * Math.cos(5 * px + 1.1 * py);
+    const ledge = 4.2 * py + Math.sin(2.5 * px + py) + 0.52 * Math.sin(3 * pz - py);
+    const wear = 0.045 * Math.sin(ledge) + 0.012 * Math.sin(2 * ledge + 0.9 * px) + 0.034 * Math.cos(5 * px + 1.1 * py);
     return [px, py, pz + face * wear];
   };
   // Keep the original low resolution camera blockers independent of LOD.
@@ -184,9 +184,28 @@ function arch(b: MeshBuilder, rings: Point[][], colors: string[], far: boolean) 
         sink.box(pointsBox(a, c, d));
         sink.box(pointsBox(a, d, e));
       }
+  // Use the same mineral seams on both mesh densities. Colour follows the eroded
+  // surface in world space, so a band continues across the curved tunnel mouth.
+  const stone = {
+    patch(g: Parameters<MeshBuilder['patch']>[0]) {
+      for (let i = 0; i < g.pos.length; i += 3) {
+        const x = g.pos[i], y = g.pos[i + 1], z = g.pos[i + 2];
+        const bed = y + 0.15 * x + 0.16 * Math.sin(x * 2 + z) + 0.057 * Math.cos(4 * z + y);
+        const line = Math.pow(0.5 + 0.5 * Math.cos(15 * bed), 4);
+        const grain = 0.11 * Math.sin(7 * bed) + 0.05 * Math.cos(24 * bed + x) + 0.04 * Math.sin(16 * x + y * 5);
+        const fleck = Math.sin(18 * x + 31 * z + 9 * y) * Math.sin(11 * z - 15 * y);
+        const light = 1.24 + 0.53 * grain - 0.13 * line + 0.08 * fleck;
+        const warm = Math.max(0, g.col[i] - g.col[i + 1]);
+        g.col[i] = g.col[i] * light + warm * 0.15;
+        g.col[i + 1] = g.col[i + 1] * light + warm * 0.12;
+        g.col[i + 2] *= light;
+      }
+      b.patch(g);
+    },
+  };
   surface(
-    b,
-    n * (far ? 2 : 5),
+    stone,
+    n * (far ? 2 : 7),
     (rings.length - 1) * (far ? 1 : 3),
     point,
     [...colors, colors[0]],
@@ -338,11 +357,14 @@ function shoal(b: MeshBuilder, x: number, h: number, z: number, side: number, li
 // undercut share vertices so the roof casts one continuous shadow.
 function grotto(b: MeshBuilder, h: number, live: boolean, far: boolean) {
   const bands: [number, number, string][] = [
-    [0, -1.2, live ? tones.moss11 : tones.sand21],
-    [0, 1.1, live ? tones.moss24 : tones.sand30],
-    [0.12, 1.38, live ? tones.moss1 : tones.oak43],
-    [0.29, 1.43, tones.oak65],
-    [0.6, 1.38, tones.cedar50],
+    [0.04, -1.02, live ? tones.moss11 : tones.sand21],
+    [-0.05, -0.56, live ? tones.moss11 : tones.sand30],
+    [-0.08, 0.04, live ? tones.moss11 : tones.sand36],
+    [-0.055, 0.63, live ? tones.moss24 : tones.sand30],
+    [0, 1.07, live ? tones.moss24 : tones.sand30],
+    [0.12, 1.32, live ? tones.moss1 : tones.oak68],
+    [0.31, 1.44, tones.oak65],
+    [0.55, 1.41, tones.oak57],
     [0.75, 1.33, tones.cedar51],
     [0.92, 1.24, tones.clay32],
     [1, 0.96, tones.coral2],
@@ -435,7 +457,7 @@ function crown(b: MeshBuilder, rings: Point[][], far: boolean, h: number, x: num
       for (let i = 0; i <= 12; i++) {
         const ring = rings[Math.round(n * (0.21 + (0.58 * i) / 12))];
         if (far && i % 2) continue;
-        const front = ring.length === 11 ? 3 : 2;
+        const front = ring.length === 11 ? 3 : 5;
         const root = ring[dz === 1 ? front : ring.length - 2];
         garden(b, { x, z: 39, dx: 0, dz, far, bottom: h + 1.87 }, root, i + dz * 31);
         if (!far && i > 1 && i < 11 && i % 2 === 0)

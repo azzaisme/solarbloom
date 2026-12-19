@@ -121,7 +121,7 @@ export class GuideLine extends HudPart {
     const bottom = `${Math.round(base + up)}px`;
     if (el.style.bottom !== bottom) el.style.bottom = bottom;
     // no room above a tall prompt without covering the goal card: the line waits (its time kept) until there is
-    const wait = !el.hidden && this.coversCard(el);
+    const wait = !el.hidden && (document.body.classList.contains('paused') || this.coversCard(el));
     el.classList.toggle('wait', wait);
     if (wait && this.left === undefined) this.left = Math.max(0, this.until - performance.now());
     else if (!wait && this.left !== undefined) {

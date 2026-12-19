@@ -1,3 +1,4 @@
+import { gardenStamp } from './GardenStamp';
 import { readGamepads } from '../app/Gamepads';
 import { appVersion, updates } from './version';
 import type { Slot, SlotHeader } from '../app/SaveService';
@@ -246,7 +247,7 @@ export class Title {
         if (!h)
           return (
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
-            `<div class="t-badge sun big" aria-hidden="true">${ICON.seed}</div>` +
+            gardenStamp(slot) +
             `<h3>Garden ${slot}</h3><p class="t-soft">Start a new garden and choose how the days go.</p>` +
             `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
           );

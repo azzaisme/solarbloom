@@ -66,6 +66,7 @@ describe('#687: nothing scattered hangs over the edge of the ground', () => {
     t.bloom = 4;
     t.pollution = 0;
   }
+  new pc.AppBase({ id: 'edge-plants' } as HTMLCanvasElement);
   const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as {
     band: number;
     detail: string;
