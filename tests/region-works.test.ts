@@ -255,6 +255,28 @@ describe('#787: the landmark waits on its works', () => {
     });
   }
 
+  // #981 (owner, 19 Dec, E1): three joined panels never wake the Rooftop Core, even in full sun; four do, even in cloud
+  for (const [weather, solar, runs] of [
+    ['full sun', 1, [false, false, false, true]],
+    ['cloud', 0.8, [false, false, false, true]],
+  ] as const) {
+    it(`Terraces in ${weather}: three panels never wake the Rooftop Core's feed; the fourth does`, () => {
+      const sim = city(3, ['mastRow', 'saltwind', 'terraces']);
+      const sky = { ...sim.power.sky(), sun: 1, solar, wind: 0 };
+      sim.power.skyOverride = () => sky;
+      const w = def('terraces');
+      const panels: MachineData[] = [];
+      const cells = around(sim, w);
+      const next = () =>
+        cells.find(([x, z]) => !sim.grid.get(GROUND, x, z)!.occupantId && [w, ...panels].some((m) => Math.max(Math.abs(x - m.x), Math.abs(z - m.z)) <= 1))!;
+      for (const want of runs) {
+        panels.push(build(sim, 'solar', ...next()));
+        settle(sim);
+        expect(sim.works.running('terraces'), `${panels.length} panels in ${weather}`).toBe(want);
+      }
+    });
+  }
+
   it('Old Market: a Water Condenser near the dry drinking fountain fills it; one too far away does not', () => {
     const sim = city(1, ['mastRow', 'oldMarket']);
     const w = def('oldMarket');
