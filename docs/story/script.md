@@ -861,7 +861,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 *Bloombot: points at the birds on it. Happy trill.*
 
-**GABLE:** Now, the Rooftop Core, the tall white arch at the north end of the roofs, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but my knees aren't what they were.
+**GABLE:** Now, the Rooftop Core, the tall white arch up on the terrace above the garden, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.
 
 **Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles."
 

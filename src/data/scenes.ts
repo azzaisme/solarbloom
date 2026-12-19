@@ -868,7 +868,7 @@ export const PATCH_GABLE: SceneDef = {
       kind: 'say',
       id: 'core',
       speaker: 'gable',
-      text: "Now, the Rooftop Core, the tall white arch at the north end of the roofs, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but my knees aren't what they were.",
+      text: "Now, the Rooftop Core, the tall white arch up on the terrace above the garden, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
       // the Rooftop Core in the shot, across the roof behind them, as Gable tells Bloombot how to wake it
       shot: { look: { spot: 'landmark' } },
