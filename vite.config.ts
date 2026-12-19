@@ -124,7 +124,7 @@ const QUICK = [
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
-  'stability',
+  'stability', 'interaction-clock',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({
