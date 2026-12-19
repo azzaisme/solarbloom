@@ -15,6 +15,8 @@ import type { Sim } from './Sim';
 /** E19.2: what building over a decoration says (a decoration is free and instant to remove). */
 export const DECOR_IN_WAY = 'A decoration is here: remove it first';
 
+export const NEEDS_GREEN = 'Needs green or mossy ground. Stop building with {cancel}, press {pulse} to turn the ground here green, then reopen Build with {buildMenu}.';
+
 /** Refund the old components for machines built before the early power recipes. */
 const LEGACY_POWER_COST: Partial<Record<BuildableType, MaterialCost>> = {
   solar: { scrap: 4, glassPane: 2, wire: 1 },
@@ -89,7 +91,7 @@ export class BuildSystem {
     if (cells.some((c) => c!.ramp || c!.level !== cells[0]!.level)) return 'Needs level ground';
     for (const c of cells) {
       if (!c) continue;
-      if (!s.areas.isClear(c) && !s.areas.canTouch(c)) return 'Hidden in the fog. Press {pulse} on the ground next to it to push the fog back';
+      if (!s.areas.isClear(c) && !s.areas.canTouch(c)) return 'Stop building with {cancel}. Press {pulse} beside the fog to push it back, then reopen Build with {buildMenu}.';
       if (c.blocked) return 'A rusty vent is in the way';
       // E23.5.4.6: a Keeper's pond is water (silted or restored): build beside it, never in it
       if (c.roofId === GROUND && regionPond(c.x, c.z, s.state.layers.find((l) => l.kind === 'ground')?.dryPonds)) return 'That’s a Keeper’s pond: build beside it';
@@ -99,7 +101,7 @@ export class BuildSystem {
       }
       if (s.drones.isReserved(c.id)) return 'Your drone is about to work here';
       if (c.ground === 'growing') return 'Let it finish growing first';
-      if (!allowed.includes(c.ground)) return 'Needs green or mossy ground: press {pulse} on it first';
+      if (!allowed.includes(c.ground)) return NEEDS_GREEN;
     }
     return undefined;
   }

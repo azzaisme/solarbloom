@@ -48,7 +48,7 @@ const QUICK = [
   'ground-surface',
   'ground-surface-chunks',
   // E21: the Old City
-  'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'island-ownership', 'island-height', 'island-cliffs', 'island-saves', 'island-routes', 'island-river', 'island-farm', 'island-shore', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
+  'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'island-ownership', 'island-height', 'island-cliffs', 'pond-weirs', 'island-saves', 'island-routes', 'island-river', 'island-farm', 'island-shore', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // #971: the world shows what the story says
   'landmark-pose', 'elder-pond', 'park-green', 'laid-paths-restored-green', 'tram-sign-face', 'scene-items',
   // E23: a living world
@@ -134,7 +134,7 @@ const QUICK = [
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
-  'stability',
+  'stability', 'interaction-clock',
   // #981: every Keeper's four scenes, word for word from the script, at their moments
   'keeper-scenes',
   // #983: the goal card says why each task matters

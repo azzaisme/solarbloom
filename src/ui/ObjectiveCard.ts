@@ -243,10 +243,18 @@ export class ObjectiveCard extends HudPart {
   private hintTarget = '';
   private adviceAt = -Infinity;
 
+  invalidate() {
+    this.adviceAt = -Infinity;
+  }
+
+  routeLabel(text: string) {
+    $(this.root, '#objRoute').textContent = text;
+  }
+
   static template(): string {
     return `<div id="obj" class="sg-card" role="region" aria-label="Objective">
       <span class="sg-badge" id="objBadge" aria-hidden="true"><span class="sg-ic i-pin"></span></span>
-      <div class="otx">
+      <span id="objRoute"></span><div class="otx">
         <h3 id="objTitle">Wake the fountain</h3>
         <p class="owhy" id="objWhy" hidden></p>
         <ul class="oparts" id="objParts" aria-label="What it needs" hidden></ul>
@@ -286,6 +294,7 @@ export class ObjectiveCard extends HudPart {
       this.hintTarget = oldCityHint(s, s.state.progression.tutorialStep, (a) => this.cb.keyFor(a)).target ?? '';
     }
     const o = objectiveSentence(s, this.advice);
+    if (this.settings.holdToAct === false && o.place?.kind === 'pile') o.next = o.next?.replace(/^Hold /, 'Press ');
     this.current = o;
     const r = this.root;
     this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title
@@ -301,7 +310,7 @@ export class ObjectiveCard extends HudPart {
         parts,
         'html',
         o.parts
-          .map((p) => `<li class="${p.have >= p.need ? 'done' : ''}" data-part="${esc(p.label)}"><span class="oi" aria-hidden="true">${p.have >= p.need ? '✓' : (p.icon ?? '')}</span>${esc(p.label)} <b>${WORDS.objective.count(p.have, p.need)}</b></li>`)
+          .map((p) => `<li class="${p.have >= p.need ? 'done' : ''}" data-part="${esc(p.label)}"><span class="oi" aria-hidden="true">${p.have >= p.need ? '✓' : (p.icon ?? '')}</span>${esc(p.label)} <b>${this.settings.uiScale === 150 ? `${p.have}/${p.need}` : WORDS.objective.count(p.have, p.need)}</b></li>`)
           .join(''),
       );
     // the thin bar: the whole goal (its parts), or the one count a goal without parts has

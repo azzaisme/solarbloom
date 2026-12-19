@@ -63,7 +63,8 @@ export class OldCityController {
   readonly bubble: SpeechBubble;
   private speaker?: string;
   /** a held Interact in progress (salvage, prune, pry): what, how long so far, how long it needs */
-  private hold?: { kind: string; t: number; need: number; done: () => void; padHeld: boolean };
+  private hold?: { kind: string; began: number; t: number; need: number; done: () => void; padHeld: boolean };
+  private pressedAt?: number;
   private keysDown = new Set<string>();
 
   constructor(private host: OldCityHost) {
@@ -81,9 +82,21 @@ export class OldCityController {
       const k = host.sim.keepers.def(keeperId);
       host.markTile(k.x, k.z);
     });
-    window.addEventListener('keydown', (e) => this.keysDown.add(e.code));
-    window.addEventListener('keyup', (e) => this.keysDown.delete(e.code));
-    window.addEventListener('blur', () => this.keysDown.clear());
+    window.addEventListener('keydown', (e) => {
+      this.keysDown.add(e.code);
+      if (!e.repeat && this.host.bindings.keys.interact.includes(e.code)) this.pressedAt = e.timeStamp;
+    });
+    window.addEventListener('keyup', (e) => {
+      const wasHeld = this.host.bindings.isDown('interact', this.keysDown);
+      this.keysDown.delete(e.code);
+      if (this.host.bindings.keys.interact.includes(e.code)) this.pressedAt = undefined;
+      // A slow frame can contain both press and release. Only credit time up to release.
+      if (wasHeld && this.hold?.padHeld && !this.interactHeld()) this.advanceHold(e.timeStamp, true);
+    });
+    window.addEventListener('blur', () => {
+      this.keysDown.clear();
+      this.cancelHold();
+    });
     host.sim.bus.on('pile.salvaged', (e) => {
       host.markTile(e.x, e.z);
       const sc = host.screenOf(e.x, e.z);
@@ -171,7 +184,9 @@ export class OldCityController {
   holdToAct = true;
 
   startHold(kind: string, need: number, done: () => void, viaClick = false) {
-    this.hold = { kind, t: 0, need, done, padHeld: !viaClick && this.holdToAct };
+    const began = (!viaClick && this.holdToAct ? this.pressedAt : undefined) ?? performance.now();
+    this.pressedAt = undefined; // repeats always start a fresh clock
+    this.hold = { kind, began, t: 0, need, done, padHeld: !viaClick && this.holdToAct };
     // #628: Bloombot acts it out while it lasts (rummaging, heaving, picking)
     const act = HOLD_ACTS[kind];
     if (act) this.host.bot.visuals.startAct(act, true);
@@ -179,23 +194,30 @@ export class OldCityController {
   }
 
   /** Per frame: tells the sim where bloombot is, runs a hold. */
-  update(dt: number) {
+  update(_dt: number) {
     const p = this.host.bot.pose;
     this.sim.bot = { roofId: p.roofId, x: p.x, z: p.z };
     this.bubble.place(this.speaker ? this.host.keeperScreen(this.speaker) : undefined);
+    this.advanceHold(performance.now());
+  }
+
+  cancelHold() {
+    this.pressedAt = undefined;
+    if (!this.hold) return;
+    this.hold = undefined;
+    this.host.bot.visuals.endAct(false);
+  }
+
+  private advanceHold(now: number, released = false) {
     const h = this.hold;
     if (!h) return;
-    if (h.padHeld && !this.interactHeld() && h.t > 0.12) {
-      this.hold = undefined;
-      this.host.bot.visuals.endAct(false);
-      return;
-    }
-    h.t += dt;
+    if (document.hidden || (h.padHeld && !released && !this.interactHeld())) return this.cancelHold();
+    h.t = Math.max(0, now - h.began) / 1000;
     if (h.t >= h.need) {
       this.hold = undefined;
       this.host.bot.visuals.endAct(true);
       h.done();
-    }
+    } else if (released) this.cancelHold();
   }
 
   /** 0–1 of the hold in progress, for a ring on the HUD (undefined when none). */

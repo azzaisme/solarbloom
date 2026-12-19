@@ -62,7 +62,11 @@ export function neededNext(sim: Sim, m: MaterialId): string {
   const want = pin ? sim.keepers.wants(pin.id)?.[m] : undefined;
   if (pin && want) return `${sim.keepers.def(pin.id).name} asks for ${want}`;
   const t = sim.fountain.next();
-  if (t && t.delivery[m] && sim.fountain.remaining(m) > 0) return `The fountain still needs ${sim.fountain.remaining(m)}`;
+  if (t && t.delivery[m] && sim.fountain.remaining(m) > 0) {
+    const need = sim.fountain.remaining(m);
+    const missing = Math.max(0, need - sim.inventory.available(m));
+    return missing ? `Fountain delivery of ${need}. Gather ${missing} more` : `Ready to deliver ${need} to the fountain`;
+  }
   // E23.6.1: the first known machine or component recipe that takes it
   for (const r of sim.crafting.machines()) if (r.builds && r.cost[m]) return `A ${MACHINES[r.builds].name} takes ${r.cost[m]}`;
   for (const r of sim.crafting.components()) if (r.cost[m]) return `${itemDef(r.id).name} takes ${r.cost[m]}`;

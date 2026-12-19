@@ -69,7 +69,9 @@ const listWords = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', 
 export const IDEAS: readonly Idea[] = [
   {
     id: 'salvage',
-    text: (k) => `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
+    text: (k, sim) => sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate'
+      ? 'Keep holding until the ring fills.'
+      : `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
     comes: () => true,
     known: salvaged,
   },

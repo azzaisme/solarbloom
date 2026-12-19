@@ -1,3 +1,4 @@
+import { StartupWatch } from './StartupWatch';
 import { Bindings, migrateBindings } from './Bindings';
 import { MAINLAND } from '../data/mainland';
 import { desktopApi, Game } from './Game';
@@ -162,11 +163,31 @@ export async function boot(canvas: HTMLCanvasElement) {
     if (import.meta.env.DEV) void import('./DevTools').then((m) => m.installDevTools(game));
     document.getElementById('boot')?.classList.add('gone');
     // The game fades in only when the ground, models and textures round bloombot are ready.
-    for (;;) {
-      const s = game.loadSteps();
-      loading.progress(s);
-      if (done(s)) break;
-      await frame();
+    const watch = new StartupWatch();
+    let steps = game.loadSteps();
+    const check = () => watch.check(steps, performance.now(), document.hidden);
+    // A hidden tab may receive no animation frames at all.
+    document.addEventListener('visibilitychange', check);
+    try {
+      for (;;) {
+        steps = game.loadSteps();
+        check();
+        loading.progress(steps);
+        if (done(steps)) break;
+        // Keep the watchdog ticking if the browser stops delivering animation frames.
+        await new Promise<void>(resolve => {
+          const id = requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+          const timer = setTimeout(() => {
+            cancelAnimationFrame(id);
+            resolve();
+          }, 1000);
+        });
+      }
+    } finally {
+      document.removeEventListener('visibilitychange', check);
     }
     await loading.done(500);
     game.shown();
