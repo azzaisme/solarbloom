@@ -36,7 +36,7 @@ describe('#960: the loading bar, weighted by how long each step takes', () => {
   it('never goes backwards when the ground slips back a ring (cold start went 73% to 66%)', () => {
     const m = new LoadProgress();
     const a = m.update(steps(1, 0.9, 0.5));
-    expect(a.line).toBe('Waking the ground around bloombot');
+    expect(a.line).toBe('Waking the ground around Bloombot');
     const ahead = m.update(steps(1, 1, 0.6));
     expect(ahead.line).toBe('Letting the light settle');
     const slipped = m.update(steps(1, 0.7, 0.6));
