@@ -78,6 +78,8 @@ function beamMesh(device: pc.GraphicsDevice): pc.Mesh {
     [0.5, 0.45],
     [1, 0],
   ];
+  // A pool of light at the destination stays visible below the objective card.
+  sheet(B.footWidth * 1.65, 0, PALETTE.signal.waymarkCore, PALETTE.signal.waymarkGlow, [[0, .36], [.012, .55], [.05, 0]], cols);
   sheet(B.footWidth, B.topWidth, PALETTE.signal.waymarkGlow, PALETTE.signal.waymarkGlow, [[0, 0.5], [0.02, 0.62], [0.15, 0.5], [0.45, 0.32], [0.75, 0.14], [1, 0]], cols);
   sheet(B.coreFoot, B.coreTop, PALETTE.signal.waymarkCore, PALETTE.signal.waymarkGlow, [[0, 0.7], [0.02, 1], [0.2, 0.9], [0.5, 0.6], [0.8, 0.25], [1, 0]], cols);
   return lightMesh(device, verts, idx);
@@ -362,7 +364,7 @@ export class Waymark {
       const world = this.worldOf(p);
       if (!world) return;
       const amount = primary ? smooth(this.shown) * (1 - this.beamShare) : .67 * smooth((REACH - distance) / 2);
-      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 - .22 * dark), this.reducedMotion, primary);
+      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 + (p.pile ? .85 : -.22) * dark), this.reducedMotion, primary);
     };
     for (const p of this.nearby) if (p.keeper) {
       const pose = this.sim.keepers.pose(p.keeper);

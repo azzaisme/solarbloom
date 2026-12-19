@@ -297,11 +297,12 @@ export class Overlays {
     return this.drag.filter((d) => d.e.enabled).length + this.path.shown;
   }
 
-  update(dt: number, view?: MarkerView) {
+  update(dt: number, view?: MarkerView, night = 0) {
     this.time += dt;
     this.holo.update(dt);
     if (this.frame.enabled) {
       if (view && this.frameTone === 'restore') faceTileMarker(this.frame, view);
+      if (this.frameTone === 'restore') this.frameMat.emissiveIntensity = 2.4 - 1.36 * night;
       this.frameMat.opacity = this.frameTone === 'info' && !this.reducedMotion ? 0.91 + 0.09 * Math.sin(this.time * 3.2) : 1;
       this.frameMat.update();
       this.shimmer.enabled = this.frameTone === 'restore' && !this.reducedMotion;

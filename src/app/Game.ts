@@ -8259,7 +8259,7 @@ export class Game {
     if (rect) this.updateFallingLeaves(wdt, wind, rect);
     this.vfx.update(wdt, wind);
     // E24 (#609): the old gold arrow is retired; the waymark (a soft light on the goal spot) took its place
-    this.overlays.update(dt, camP);
+    this.overlays.update(dt, camP, 1 - this.dayNight.light);
     this.waterLevels.update();
     this.pipes.update(dt);
     this.edgingVis.update();
