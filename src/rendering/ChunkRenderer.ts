@@ -40,7 +40,7 @@ import { PALETTE } from './Materials';
 import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
 import { exposedSlab, lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
-import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
+import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionPond, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
@@ -708,6 +708,16 @@ export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x:
   return [runs(-1), runs(1)];
 }
 
+/**
+ * Does water pour over cell (x, z)'s edge facing (dx, dz) instead of a wall standing there (a canal dropping a
+ * level)? Water on both sides, and neither side a Keeper's garden pond: a pond is still water drawn on its own
+ * level, so where one straddles a terrace step the wall stays (a weir there drew only a faint curtain of foam,
+ * and the sky showed through the missing wall).
+ */
+export function weirEdge(feature: (x: number, z: number) => string | undefined, x: number, z: number, dx: number, dz: number): boolean {
+  return feature(x, z) === 'water' && feature(x + dx, z + dz) === 'water' && !regionPond(x, z) && !regionPond(x + dx, z + dz);
+}
+
 /** #923: a tile and its four neighbours. */
 const NB4: readonly [number, number][] = [
   [0, 0],
@@ -1264,7 +1274,7 @@ export class ChunkRenderer {
 
   /** A canal dropping a level over this edge: its water falls over it instead of a wall. */
   private weir = (x: number, z: number, dx: number, dz: number): boolean =>
-    this.sim.grid.peek(GROUND, x, z)?.feature === 'water' && this.sim.grid.peek(GROUND, x + dx, z + dz)?.feature === 'water';
+    weirEdge((u, v) => this.sim.grid.peek(GROUND, u, v)?.feature, x, z, dx, dz);
 
   /**
    * E25 (#626): the places the level II moves reach, dressed so they read as places, not plinths. The ruins' roofs
