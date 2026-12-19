@@ -1,3 +1,4 @@
+import { marketProduce, produceColours } from './MarketProduce';
 import { islandTones as tones } from './Palette';
 import { marketCanvas } from './MarketCanvas';
 import type { MeshBuilder } from './ChunkRenderer';
@@ -191,10 +192,12 @@ export function tradingBooth(b: BoothSink, t: TileData, y: number, open: boolean
   for (let j = -1; j <= 1; j++) {
     const u = x + j * 0.29;
     crate(b, u, y + .5325, z, true);
-    for (let i = 0; i < 6; i++)
+    const crop = (v + j + 1) % produceColours.length;
+    if (b.addGeo) b.addGeo(marketProduce(crop), u, y + .5325, z, 0, 1);
+    else for (let i = 0; i < 6; i++)
       b.add(
         'sphere',
-        [tones.coral4, tones.moss15, tones.honey10, tones.orchid1][(v + j + 1) % 4],
+        produceColours[crop],
         [u + ((i % 2) - 0.5) * 0.114, y + 0.628, z + (Math.floor(i / 2) - 1) * 0.123],
         0.122,
       );
@@ -218,8 +221,12 @@ export function orchard(b: Sink, fb: GeoSink, t: TileData, y: number) {
   b.add('cylinder', alive ? tones.clay34 : tones.clay21, [u, y + 0.106, w], [0.55, 0.21, 0.55]);
   b.add('cylinder', alive ? tones.cedar56 : tones.cedar33, [u, y + 0.2, w], [0.61, 0.065, 0.61]);
   b.add('cylinder', tones.clay1, [u, y + 0.237, w], [0.54, 0.022, 0.54]);
-  if (!alive) fb.add(snagGeo(v), u, y + 0.24, w, v, 0.59);
-  else {
+  if (!alive) {
+    const wind = new Rng(x * 13573 ^ z * 7621);
+    const height = wind.range(.41, .68);
+    fb.add(snagGeo(v), u, y + .24, w, wind.range(0, 2 * Math.PI), height);
+    if (wind.next() > .54) fb.add(snagGeo(v + 1), u + .115, y + .24, w - .07, wind.range(0, Math.PI), .28);
+  } else {
     fb.add(leafyShrubGeo(v, 1, true), u, y + 0.23, w, v, 1.25 + 0.18 * Math.sin(v));
     for (const s of [-1, 1]) {
       fb.add(leafyShrubGeo(v + s + 2, 0, false), u + s * 0.16, y + 0.22, w + s * 0.08, v + s, 0.73);

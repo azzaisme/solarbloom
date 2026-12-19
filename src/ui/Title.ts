@@ -257,7 +257,7 @@ export class Title {
           return (
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
             gardenStamp(slot) +
-            `<h3>Garden ${slot}</h3><p class="t-soft">Start a new garden and choose how the days go.</p>` +
+            `<h3>Garden ${slot}</h3>` +
             `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}" aria-label="Start Garden ${slot}">Start</button></article>`
           );
         if (h.layoutBlocked)
@@ -306,7 +306,7 @@ export class Title {
     return (
       `<section class="t-gardens" aria-labelledby="tGardensTitle">` +
       `<div class="t-veil" aria-hidden="true"></div>` +
-      `<header class="t-head"><div class="t-badge" aria-hidden="true">${ICON.sprout}</div><div><h2 id="tGardensTitle">Your gardens</h2><p class="t-soft">Pick a garden to carry on, or start a new one.</p></div></header>` +
+      `<header class="t-head"><div class="t-badge" aria-hidden="true">${ICON.sprout}</div><div><h2 id="tGardensTitle">Your gardens</h2><p class="t-soft">${this.heads.some(Boolean) ? 'Pick a garden to carry on, or start a new one.' : 'Start a garden and choose how the days go.'}</p></div></header>` +
       `<div class="t-slot-list">${cards}</div>` +
       `<footer class="t-acts t-gardens-foot">` +
       `<span class="t-act">${this.glyph('Enter', 0)}Choose</span>` +

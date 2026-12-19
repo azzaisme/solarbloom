@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import type { Discovery } from './Discoveries';
 import type { PileDef } from '../data/oldcity';
 import { SALVAGE } from '../data/salvage';
+import { worldLightLayers } from './WaterSurface';
 import { LampGlow } from './LampGlow';
 import { MODELS, oldCityModel } from './Models';
 import { hash01 } from './Surfaces';
@@ -114,6 +115,8 @@ export class DiscoveryLights {
   readonly root = new pc.Entity('discovery-lights');
   private lights: LampGlow;
   private point = new pc.Vec3();
+  private pools: pc.Entity[] = [];
+  private lit = 0;
   private sheens: Sheen[] = [];
   private used = 0;
   private count = 0;
@@ -123,7 +126,7 @@ export class DiscoveryLights {
     this.lights = new LampGlow(this.root, device);
   }
 
-  add(target: Discovery, left: number, world: pc.Vec3, dx: number, dz: number, time: number, strength: number, still: boolean, primary: boolean) {
+  add(target: Discovery, left: number, world: pc.Vec3, dx: number, dz: number, time: number, strength: number, still: boolean, primary: boolean, dark = 0) {
     const { pile, kind } = target;
     const [width, height] = profiles[kind];
     const seed = hash01(Math.floor(target.x), Math.floor(target.z), 123);
@@ -138,6 +141,22 @@ export class DiscoveryLights {
       const bounds = name ? MODELS?.bounds(name) : undefined;
       radius = transform.scale * ((bounds?.r ?? .49) + .08);
       top = transform.scale * (bounds?.y1 ?? .59);
+      // Give the first three discoveries (goal first, then nearest) a warm
+      // reflected light. This also catches batched scrap without a GLB sheen.
+      if (dark > .05 && this.lit < 3) {
+        if (this.lit === this.pools.length) {
+          const lamp = new pc.Entity('salvage-reflection');
+          lamp.addComponent('light', { type: 'omni', range: 1.24, castShadows: false,
+            color: new pc.Color(1, .73, .34), falloffMode: pc.LIGHTFALLOFF_LINEAR,
+            affectSpecularity: false, layers: worldLightLayers() });
+          this.root.addChild(lamp);
+          this.pools.push(lamp);
+        }
+        const lamp = this.pools[this.lit++];
+        const near = .24 / Math.max(1, Math.hypot(dx, dz));
+        lamp.setPosition(world.x + dx * near, world.y + top + .13, world.z + dz * near);
+        lamp.light!.intensity = Math.min(1, strength) * (dark - .05) * 2.4;
+      }
       if (name && this.used < 3 && Math.hypot(dx, dz) < 4.5) {
         const sheen = this.sheens[this.used++] ??= new Sheen(this.root);
         sheen.update(name, transform, world, t, strength, still);
@@ -179,6 +198,8 @@ export class DiscoveryLights {
 
   commit() {
     for (let i = this.used; i < this.sheens.length; i++) this.sheens[i].root.enabled = false;
+    for (let i = this.lit; i < this.pools.length; i++) this.pools[i].light!.intensity = 0;
+    this.lit = 0;
     this.used = 0;
     this.lights.commit();
     this.root.enabled = this.count > 0;

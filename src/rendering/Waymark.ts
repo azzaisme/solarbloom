@@ -379,7 +379,7 @@ export class Waymark {
       const world = this.worldOf(p);
       if (!world) return;
       const amount = primary ? smooth(this.shown) * (1 - this.beamShare) : .67 * smooth((REACH - distance) / 2);
-      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 + (p.pile ? .85 : -.22) * dark), this.reducedMotion, primary);
+      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 + (p.pile ? .85 : -.22) * dark), this.reducedMotion, primary, dark);
     };
     for (const p of this.nearby) if (p.keeper) {
       const pose = this.sim.keepers.pose(p.keeper);
