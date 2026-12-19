@@ -366,6 +366,6 @@ body.paused #hud :is(#guide, #tally, #prompt) { visibility: hidden; }
     align-items: center;
     gap: 8px;
   }
-  #obj .onext p { flex: 1 1 180px; }
-  #obj .onext .owhere { max-width: 132px; }
+  #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext p { flex: 1 1 180px; }
+  #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext .owhere { max-width: 132px; }
 }
