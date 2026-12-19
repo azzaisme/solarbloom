@@ -261,13 +261,15 @@ export class ObjectiveCard extends HudPart {
       this.advice = s.advisor.suggest();
       this.hintTarget = oldCityHint(s, s.state.progression.tutorialStep, (a) => this.cb.keyFor(a)).target ?? '';
     }
-    const o = objectiveSentence(s, this.advice);
+    const goal = objectiveSentence(s, this.advice);
+    this.current = goal;
+    // A map pin and an explicit request for directions still use the full goal.
+    const o = this.settings.potter ? { ...goal, next: undefined, text: s.fountain.next() ? goal.text : WORDS.objective.explore } : goal;
     if (this.settings.holdToAct === false) {
       const single = (s: string) => s.replaceAll('Hold {interact}', 'Press {interact}');
       o.text = single(o.text);
       if (o.next) o.next = single(o.next);
     }
-    this.current = o;
     const r = this.root;
     this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title
     // #605: what the goal brings, and every part of it, counted from the start

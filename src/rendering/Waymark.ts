@@ -331,7 +331,10 @@ export class Waymark {
     this.beam.setLocalEulerAngles(0, yaw, 0);
     const breath = this.reducedMotion ? 1 : 1 - B.breathDepth * (0.5 + 0.5 * Math.sin((this.time * Math.PI * 2) / B.breath));
     const ease = smooth(this.shown);
-    const bs = this.beamShare;
+    // The camera can swing through the shaft while the bot is still several tiles away.
+    // Fade its whole silhouette together before it washes out the foreground.
+    const clearance = Math.hypot(camera.x - w.x, camera.z - w.z);
+    const bs = this.beamShare * smooth((clearance - B.footWidth) / B.far);
     this.beam.enabled = bs > 0.01;
     this.ribbon.enabled = bs > 0.01;
     this.beamMat.opacity = ease * breath * bs;

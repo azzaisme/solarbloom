@@ -388,6 +388,11 @@ export class Sim {
   tick(dt: number = TUNING.simStep) {
     const s = this.state;
     s.time += dt;
+    // Time passes on the island while sitting, but taking a break never counts as neglect.
+    if (this.rest.sitting) {
+      const rest = (s.rest ??= { mended: [] });
+      rest.seatedSeconds = (rest.seatedSeconds ?? 0) + dt;
+    }
     s.buffs = s.buffs.filter((b) => b.until > s.time);
     this.lights.tick(dt);
     this.power.tick(dt);

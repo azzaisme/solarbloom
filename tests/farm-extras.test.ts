@@ -185,6 +185,19 @@ describe('E23.5.4.2: fish ponds', () => {
 });
 
 describe('E23.5.4.3: orchards', () => {
+  it('ripens fruit without adding pruning chores while Bloombot rests', () => {
+    const sim = farm();
+    const tree = build(sim, 'orchard', 12, 16);
+    sim.state.cozy = { decor: { [`${GROUND}|2|12`]: 'bench@1' } };
+    expect(sim.rest.sitOnBench(sim.rest.benchAt(2, 12)!)).toBe(true);
+    run(sim, (ORCHARD.pruneDays + 1) * DAY_SECONDS, 'summer');
+    expect(sim.farmExtras.overgrown(tree)).toBe(false);
+    expect(sim.farmExtras.pick(tree)).toBe(ORCHARD.fruit);
+    sim.rest.stand();
+    run(sim, (ORCHARD.pruneDays + 1) * DAY_SECONDS, 'summer');
+    expect(sim.farmExtras.overgrown(tree)).toBe(true);
+  });
+
   it('fruit once a game day in summer (#830: trees fruit in summer and autumn); pruning gives timber; an unpruned tree fruits less, never none', () => {
     const sim = farm();
     const tree = build(sim, 'orchard', 12, 16);

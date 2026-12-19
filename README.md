@@ -1,8 +1,12 @@
 # Solarbloom
 
-A cozy solarpunk restoration game for the browser, set in an endless city lost in a gloomy fog. You start in a dead, grey park with a dry fountain and one old solar lamp. Pulse the ground back to life, build machines that feed each other and set off Bloom Chains. Wake the fountain and the fog starts to roll back: every area you restore reveals the ones around it, forever outward, so your blooming systems can grow as big as you like.
+## Rule 1 — Protect the soul of Solarbloom
 
-Built with **PlayCanvas Engine 2 + TypeScript + Vite**. The camera is a perspective view that changes with the zoom (a low, wide three-quarter view close up with a sky and a distant skyline; near-isometric for the city overview), and the world is a logical square grid rendered in 3D. All art is procedural primitives and all sound is synthesised; there are no asset files.
+Bloombot is a little robot bringing a forgotten island back to life. The first flower in a broken path, a friend joining you on a bench, and koi returning to a pond are all reasons to play. After a hard day, ten minutes watching the light change on the water should feel like a lovely way to spend the evening.
+
+Let players find their own pace. Offer directions when they want them. Give each bloom time to be seen and heard. Let machines take care of a garden so its gardener can wander. When a higher score in an audit would cost one of those small pleasures, keep the pleasure.
+
+Built for the browser with **PlayCanvas Engine 2 + TypeScript + Vite**, using procedural scenery and authored models on a 3D tile grid.
 
 **Direction (E23, Nov 2026):** Solarbloom is becoming a cozy sandbox with the idle layer gone: bloombot restores a foggy island with power, water, a small farm, crafting and research, for its wildlife. The design is [docs/E23_LIVING_WORLD.md](docs/E23_LIVING_WORLD.md); it overrides E21 where they disagree.
 

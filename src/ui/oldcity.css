@@ -86,6 +86,13 @@ body.resting #hud > :not(#prompt):not(#toasts):not(#cine):not(#res):not(#tally) 
 /* #784: sitting, the Charge meter stays (and the "Charging up" chip), so the player sees it fill; the rest goes */
 body.resting #res > :not(#chargeRow) { opacity: 0 !important; pointer-events: none !important; }
 
+/* Keep the controls legible without covering the seat. Once full, let the meter recede. */
+body.resting:not(.contrast) #chargeRow[aria-valuenow="100"]:not(.charging) { opacity: 0; transition: opacity 1.2s 2s; }
+@media (min-width: 800px) {
+  body.resting #hud #prompt { flex-flow: row wrap; justify-content: center; width: max-content; max-width: 90%; }
+  body.resting #prompt .pr-main { min-height: 40px; font-size: 16px; padding: 4px 16px 4px 7px; }
+}
+
 /* #874: the stove: each recipe named beside its meal's icon */
 .oc-cook-name { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 800 18px/1.25 var(--font-ui); color: var(--ink); }
 .oc-cook .pn-chips { margin: 8px 0; }

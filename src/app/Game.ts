@@ -2578,7 +2578,17 @@ export class Game {
   private ideaAt = -Infinity;
   /** the idea whose line is showing: it fades early once its moment passes, or the player has done it */
   private ideaShowing?: Idea;
+  private get quietMoment() {
+    return !!this.resting?.active || !!this.photo?.active || this.cinematic;
+  }
+
+  /** Draw the machines at work, leaving out the extra rings, arcs and jingles. */
+  private get quietEffects() {
+    return this.quietMoment || potterPace(this.settings);
+  }
+
   private updateGuideLines() {
+    if (this.resting?.active) return;
     const now = performance.now();
     if (now - this.ideaCheckAt < 500) return;
     this.ideaCheckAt = now;
@@ -2619,6 +2629,7 @@ export class Game {
    */
   private glintAt = 0;
   private updatePileGlints() {
+    if (this.resting?.active || this.settings.potter || this.settings.reducedMotion) return;
     const now = performance.now();
     if (now - this.glintAt < PILE_GLINT_MS || !this.bot || this.cinematic || this.photo.active || this.paused) return;
     this.glintAt = now;
@@ -2635,7 +2646,7 @@ export class Game {
       if (!tile) continue;
       const v = this.tileVec(tile);
       v.y += 0.6;
-      this.vfx.burst(v, this.settings.reducedMotion ? 3 : 7, { up: 0.9, speed: 0.35, size: 0.06, life: 1.2, gravity: -0.2, hex: PALETTE.gold, glow: 1.4 });
+      this.vfx.burst(v, 3, { up: 0.9, speed: 0.35, size: 0.06, life: 1.2, gravity: -0.2, hex: PALETTE.gold, glow: 1.4 });
     }
   }
 
@@ -2712,6 +2723,7 @@ export class Game {
 
   /** The player turned or tilted the view. */
   private camTurn(yawDeg: number, pitchDeg: number) {
+    if (yawDeg || pitchDeg) this.resting?.holdView();
     if (yawDeg) this.camera.orbit(yawDeg * this.camFactor('x'));
     if (pitchDeg) this.camera.pitchBy(pitchDeg * this.camFactor('y'));
     this.camIdle = 0;
@@ -3948,6 +3960,15 @@ export class Game {
       this.holding = undefined;
       this.hud.prompt.show(undefined);
       this.overlays.hideFrame();
+      this.botPreviewKey = '';
+      return;
+    }
+    if (this.resting?.active) {
+      this.holding = undefined;
+      this.hud.prompt.show(this.resting.prompt());
+      this.overlays.hideFrame();
+      this.overlays.hideRadius();
+      this.overlays.hideGhost();
       this.botPreviewKey = '';
       return;
     }
@@ -6353,11 +6374,12 @@ export class Game {
     return PLOT_OPTIONS.map((o) => o.id);
   }
 
-  /** E19.1.4: new plot options earned (checked about once a second): one toast each. */
+  /** Unlock immediately, but let visitors have the bench to themselves. */
+  private gardenNews: string[] = [];
   private checkCozyUnlocks() {
     if (this.clock < this.cozyCheckAt) return;
     this.cozyCheckAt = this.clock + 1;
-    for (const o of this.cozy.checkUnlocks()) this.hud.toast(`${o.icon} New plot option: ${o.name}<small>${o.blurb} Grow it in an empty plot on green ground.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkUnlocks()) this.gardenNews.push(`${o.icon} New plot option: ${o.name}<small>${o.blurb} Grow it in an empty plot on green ground.</small>`);
     // #782: the fountain's first step gives the first decoration (a save already past it, once)
     const gift = this.onScreen ? this.cozy.giveFirstDecor() : undefined;
     if (gift) {
@@ -6371,11 +6393,15 @@ export class Game {
     if (earned.length) this.houseGifts(earned);
     // #782: once, when the house can first be mended: where to go and what to press
     const hs = this.sim.house;
-    if (this.onScreen && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
+    if (this.onScreen && !this.quietMoment && !this.settings.potter && this.settings.hints !== false && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
       this.sim.salvage.see(HOUSE_HINT);
       this.hud.toast(WORDS.house.canMend, 'gold', 7);
     }
-    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkDecorUnlocks()) this.gardenNews.push(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`);
+    if (this.gardenNews.length && !this.quietMoment) {
+      const news = this.gardenNews.splice(0);
+      this.hud.toast(news.length === 1 ? news[0] : '🌱 New ways to decorate<small>Look for the new choices in Build and on empty plots.</small>', 'gold', 4.5);
+    }
     // The picker closes if bloombot wanders off.
     const pp = this.pickerPlot;
     if (pp && this.bot) {
@@ -7201,36 +7227,34 @@ export class Game {
         relay: '📡 Bloom Relay built. Build a second one nearby, and flowers reaching one will bloom at the other too.',
         reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to the garden to fill the basin.',
       };
-      if (first && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
+      if (first && this.settings.hints !== false && !this.settings.potter && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
     });
     b.on('chain.started', ({ chainId, originTileId }) => {
       const o = s.grid.byTileId(originTileId);
-      if (o) this.tileFx.hold(`chain${chainId}`, o);
+      if (o && !this.quietEffects) this.tileFx.hold(`chain${chainId}`, o);
     });
     b.on('chain.event', ({ event: ev, combo }) => this.presentChainEvent(ev, combo));
     b.on('tree.discharged', ({ machineId }) => {
       const m = s.machine(machineId);
       if (!m) return;
+      this.machines.pulseTree(machineId);
+      if (this.quietEffects) return;
       const w = this.machines.worldOf(m);
       const p = new pc.Vec3(w[0], w[1], w[2]);
       for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.18, done: () => this.vfx.ring(p, i % 2 ? PALETTE.gold : '#7cf7c8', (s.upgrades.treeRadius(m) + 1.2) * (0.6 + i * 0.25), 0.9) });
       this.vfx.burst(new pc.Vec3(p.x, p.y + 1.4, p.z), 30, { up: 4, speed: 2.2, size: 0.08, life: 1.3 });
-      this.machines.pulseTree(machineId);
-      this.camera.shake(0.08);
       this.sfx.chainEnd(10);
       if (!s.state.stats.firsts.treePulse || s.state.stats.firsts.treePulse === Math.round(s.time)) this.hud.toast('🌳 The Mother Tree is full!<small>Everything around it bursts into flower.</small>', 'gold', 3);
     });
     b.on('chain.ended', ({ chainId, combo, areas }) => {
-      if (areas >= 6 && !potterPace(this.settings)) this.hud.toast('🌸 A wave of flowers swept right across the city!', 'gold', 3);
       this.tileFx.release(`chain${chainId}`);
-      if (combo < 2) return;
+      if (combo < 2 || this.quietEffects) return;
       this.sfx.chainEnd(combo);
-      if (combo >= 5 && !potterPace(this.settings)) {
-        this.hud.toast('🌸 Look at the flowers spread!', 'gold', 2.6);
-        this.camera.shake(0.04);
-      }
+      // Let the flowers themselves tell the story. Save the announcement for an island-wide wave.
+      if (areas >= 6) this.hud.toast('🌸 A wave of flowers swept across the island!', 'gold', 3);
     });
     b.on('solar.boost', ({ machineId }) => {
+      if (this.quietEffects) return;
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
@@ -7269,6 +7293,7 @@ export class Game {
       this.save();
     });
     b.on('drone.jobStarted', ({ droneId }) => {
+      if (this.quietEffects) return;
       const d = s.state.drones.find((x) => x.id === droneId);
       const w = d && this.sim.drones.worldOf(d);
       this.sfx.at(w && { x: w[0], y: w[1], z: w[2] }, (q) => q.drone(d?.role));
@@ -7319,7 +7344,7 @@ export class Game {
     // E23.2.2.1: the load wheel is a new concept: one short introduction the first time bloombot carries something
     // to load (the ring shows with it); after that the wheel and the chip show it
     const introWheel = () => {
-      if (!s.pulseLoad.introDue()) return;
+      if (this.resting?.active || this.settings.potter || this.settings.hints === false || !s.pulseLoad.introDue()) return;
       // not while the fountain's first step still wants the Seeds Bloombot carries (a ring offering to spend them on
       // pulses would argue with the card), nor over an open panel: it comes with the next find after that
       if (s.fountain.tier === 0 || this.panelOpen()) return;
@@ -7333,9 +7358,11 @@ export class Game {
     // E21.22: the first time a region's gate opens, the camera rises for 2 s over it (a setting; off with reduced motion)
     b.on('gate.opened', ({ region }) => {
       const r = REGIONS.find((q) => q.id === region);
-      if (!r || r.gate.opensRegion === false || this.settings.noVistas || this.settings.reducedMotion) return;
+      if (!r || r.gate.opensRegion === false || this.settings.potter || this.settings.noVistas || this.settings.reducedMotion) return;
       if (!s.salvage.see(`vista:${region}`)) return;
-      setTimeout(() => this.vista(r.landmark.x + 1, r.landmark.z + 1, 2, () => {}), 300);
+      setTimeout(() => {
+        if (!this.quietMoment) this.vista(r.landmark.x + 1, r.landmark.z + 1, 2, () => {});
+      }, 300);
     });
     // #787: a region's works start running: the piece lights up (its tile redraws), a ring and a burst of sparks in the
     // works' own colour, its sound and a chime, and a toast saying what it means for the landmark
@@ -7429,9 +7456,9 @@ export class Game {
       const b2 = this.posOf(to);
       if (!a || !b2) return;
       this.machines.splash(from);
-      this.vfx.arc(new pc.Vec3(a.x, a.y + 1.2, a.z), new pc.Vec3(b2.x, b2.y + 1.2, b2.z), '#9ff7ff', travel);
+      if (!this.quietEffects) this.vfx.arc(new pc.Vec3(a.x, a.y + 1.2, a.z), new pc.Vec3(b2.x, b2.y + 1.2, b2.z), '#9ff7ff', travel);
       this.tweens.add(0.01, () => {}, { delay: travel, done: () => {
-        this.vfx.ring(new pc.Vec3(b2.x, b2.y + 0.05, b2.z), '#9ff7ff', 2.2, 0.6);
+        if (!this.quietEffects) this.vfx.ring(new pc.Vec3(b2.x, b2.y + 0.05, b2.z), '#9ff7ff', 2.2, 0.6);
         this.machines.splash(to);
       } });
     });
@@ -7439,10 +7466,11 @@ export class Game {
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
-      this.vfx.ring(new pc.Vec3(w[0], w[1] + 0.05, w[2]), '#6ff3ff', 0.9 * m.size, 0.5);
+      if (!this.quietEffects) this.vfx.ring(new pc.Vec3(w[0], w[1] + 0.05, w[2]), '#6ff3ff', 0.9 * m.size, 0.5);
       if (this.selected === machineId) this.inspectTimer = 0;
     });
     b.on('machine.boostUsed', ({ machineId }) => {
+      if (this.quietEffects) return;
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
@@ -7450,6 +7478,7 @@ export class Game {
       this.vfx.burst(new pc.Vec3(w[0], w[1] + 0.5, w[2]), 10, { up: 2, size: 0.06 });
     });
     b.on('reservoir.fill', ({ machineId, from }) => {
+      if (this.quietEffects) return;
       const a = this.posOf(from);
       const b2 = this.posOf(machineId);
       if (a && b2) this.vfx.arc(a, b2, PALETTE.water, 0.6);
@@ -7458,17 +7487,18 @@ export class Game {
     b.on('reservoir.overflow', ({ machineId }) => {
       const p = this.posOf(machineId);
       this.machines.splash(machineId);
+      if (this.quietEffects) return;
       if (p) {
         for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.15, done: () => this.vfx.ring(p, i % 2 ? '#a8ecff' : PALETTE.water, 1.4 + i * 0.9, 0.7) });
         this.vfx.scatter(p, 'water', 24, 1.5);
       }
       this.sfx.at(p, (q) => q.pulse());
-      this.camera.shake(0.04);
       if ((s.state.progression.overflows ?? 0) <= 1) this.hud.toast('⛲ The reservoir spills over!<small>Water runs into the dry planters, and they grow lush for a while.</small>', 'gold', 3.5);
     });
     b.on('canopy.burst', ({ machineId, radius, gardens }) => {
       const p = this.posOf(machineId);
       this.machines.burstTree(machineId);
+      if (this.quietEffects) return;
       if (p) {
         const base = new pc.Vec3(p.x, p.y - 0.2, p.z);
         for (let i = 0; i < 4; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.18, done: () => this.vfx.ring(base, i % 2 ? PALETTE.gold : '#7cf7c8', (radius + 1.2) * (0.5 + i * 0.25), 0.9) });
@@ -7478,7 +7508,6 @@ export class Game {
           if (gp) this.vfx.arc(p, gp, PALETTE.pink, 0.7);
         }
       }
-      this.camera.shake(0.09);
       this.sfx.chainEnd(10);
       if ((s.state.progression.canopyBursts ?? 0) <= 1) this.hud.toast(`🌳 The Elder Tree bursts into flower!<small>${gardens.length ? 'Your gardens nearby carried the flowers even further.' : 'Plant 🌸 gardens near it and the flowers will travel further.'}</small>`, 'gold', 3.5);
     });
@@ -7527,15 +7556,17 @@ export class Game {
   private updateChainPresentation(dt: number) {
     this.frontAt -= dt;
     const tr = this.chainSummary.biggest();
-    if (!tr || tr.total < 20 || this.frontAt > 0 || this.settings.reducedMotion) return;
+    if (this.quietEffects || !tr || tr.total < 20 || this.frontAt > 0 || this.settings.reducedMotion) return;
     this.frontAt = 0.3;
     this.vfx.ring(new pc.Vec3(tr.fx, 0.12, tr.fz), tr.total >= 100 ? '#ff5fb8' : '#ffd25e', 3.2, 0.6);
   }
 
   private presentChainEvent(ev: ChainEvent, combo: number) {
     const s = this.sim;
+    // The underlying growth and machine animations continue without the score effects.
+    if (this.quietEffects) return;
     // Camera follows big chains (setting): glide toward the wave front now and then, never against the player.
-    if (this.settings.followChains && !potterPace(this.settings) && combo >= 20 && !this.cinematic) {
+    if (this.settings.followChains && !this.settings.reducedMotion && combo >= 20) {
       const now = performance.now();
       const tr = this.chainSummary.tracks.get(ev.chainId);
       if (tr && this.city && now - this.followAt > 1500 && now - this.lastPanAt > 4000) {
@@ -7931,6 +7962,7 @@ export class Game {
   }
 
   private updateBoostRings(dt: number) {
+    if (this.quietEffects) return;
     this.boostPulseT -= dt;
     if (this.boostPulseT > 0) return;
     this.boostPulseT = 1.1;
@@ -8285,7 +8317,7 @@ export class Game {
         this.tidePhotoIntroQueued = false;
         this.startTidePhotoIntro();
       }
-      this.resting?.update(wdt);
+      if (!this.settings.reducedMotion) this.resting?.update(wdt);
       this.updateVisitors(wdt);
       if (!this.photoShot.open) this.photo.update(dt);
       this.updateBotZoom();
@@ -8303,21 +8335,21 @@ export class Game {
       this.minimap?.update(dt, this.bot.pose, this.goal);
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
       this.waymark.held = this.cinematic;
-      const shown = !this.cinematic && !this.photo.active && !this.building() && (!this.settings.potter || marked);
+      const exploring = !this.quietMoment && !this.building();
+      const shown = exploring && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
-      const canSeePatch = patchId && this.goal && this.bot.pose.roofId === GROUND
+      const canSeePatch = shown && patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'
-        && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9
-        && !this.cinematic && !this.photo.active && !this.building();
+        && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9;
       this.waymark.update(dt, this.goal, shown && !canSeePatch, this.bot.pose, this.camera.entity.getPosition(), 1 - this.dayNight.light);
       this.hud.objective.placeBeacon(shown && !canSeePatch ? this.waymark.projectBeam(this.camera.cam) : undefined);
       this.tileFx.showObjectiveTiles(canSeePatch && patchId
         ? [...this.sim.keepers.patchTiles(patchId)].filter(tile => tile.ground !== 'restored')
         : [], (tile) => this.overlays.framesTile(tile), camP);
       this.trail.reducedMotion = !!this.settings.reducedMotion;
-      this.trail.update(dt, !this.cinematic && !this.photo.active && !this.building(), this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
+      this.trail.update(dt, exploring, this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
       this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
-      this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
+      this.fountainMark.update(dt, !!this.oc && shown && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }

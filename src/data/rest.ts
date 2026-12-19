@@ -8,14 +8,14 @@ export const REST = {
   /** "let time run faster" while sitting: the world runs this many times as fast (a game day is 48 minutes) */
   fastTime: 4,
   /** the calm view: the camera eases out to this zoom (1 = the usual follow) */
-  calmZoom: 0.55,
+  calmZoom: 0.87,
   /**
    * E23.2.4: while sitting the player may zoom in this close (beyond the usual close step, 4.3), to look at the
    * animals that come to visit; standing puts the usual limit back
    */
   visitZoom: 7,
   /** the calm view turns this many degrees a second round bloombot */
-  orbitDegPerSecond: 2.5,
+  orbitDegPerSecond: 1.2,
   /**
    * Where bloombot and a friend sit on a bench (world units from its middle): bloombot `out` forward of the bench's
    * middle and `raise` above the plain seated height (0: it then settles onto the seat from its real surface, `settle`), the friend `friendOut`; bloombot `along` to one end when a
