@@ -15,6 +15,6 @@ export class StartupWatch {
         this.last = now;
       }
     }
-    if (now - this.last >= 90000) throw new Error('No startup progress for 90s ' + JSON.stringify(steps));
+    if (now - this.last >= 90000) throw new Error('No startup progress for 90 seconds ' + JSON.stringify(steps));
   }
 }
