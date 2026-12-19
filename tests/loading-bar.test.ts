@@ -48,6 +48,8 @@ describe('#960: the loading bar, weighted by how long each step takes', () => {
 
 describe('#960: the ground builds in long slices behind the loading screen', () => {
   it('40 ms and up to 64 chunks a frame while loading; 6 ms and 4 once the game is on screen', () => {
+    // Entity creation requires a current app, even in a headless budget test.
+    new pc.AppBase({ id: 'loading-bar' } as HTMLCanvasElement);
     const r = new ChunkRenderer(new Sim(createInitialState(7)), new pc.Entity(), {} as never);
     expect(r.frameBudget()).toEqual({ chunks: 4, ms: 6 });
     r.loading = true;

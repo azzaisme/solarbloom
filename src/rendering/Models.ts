@@ -15,13 +15,7 @@ import { MODEL_NAMES } from '../data/oldcity';
  * - `ModelLibrary.instantiate`: one entity, for landmarks, machines and the cat (moving parts stay their own nodes).
  * Until a model has loaded (or with `?models=classic`), callers keep their procedural look.
  */
-/**
- * Every file here is fetched before the loading screen ends, so only what the game draws lives in `final`. Models made
- * but not drawn yet wait in assets/raw/models/pending (committed, never fetched) until their system wires them in:
- * move the file here and add its MACHINE_MODELS entry in the same change. The Keepers are left out: KeeperVisuals
- * loads each one's own rigged file when that Keeper is first shown (and only the near version), so they are not
- * fetched twice.
- */
+// Vite resolves the URLs here. ModelLibrary chooses when to fetch each near/far pair.
 const URLS = import.meta.glob(['../../assets/raw/models/final/*.glb', '!../../assets/raw/models/final/keeper-*.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 export const useModels = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('models') !== 'classic';
@@ -195,7 +189,20 @@ function partsOf(container: pc.ContainerResource): ModelPart[] {
 /** #567: the loading screen stops waiting for models only after this long with no file finishing (stuck requests). */
 export const MODEL_STALL_MS = 45000;
 
+// Only defer assets absent from a fresh dock. Keep scenery, salvage and their LODs together.
+// Returning gardens can contain any of these, including a machine under the camera.
+const later = /^(crop-|keepsake-|house-|cultivator$|great-greenhouse$|sky-observatory$|solar-spire$|bio-digester$|compost-bin$|drone-hub$|reservoir-basin$|bloom-relay$|water-condenser$|pollinator-garden$|planter-bed$)/;
+const modelFiles = Object.entries(URLS).map(([path, url]) => {
+  const file = path.split('/').pop()!.replace(/\.glb$/, '');
+  const name = file.replace(/\.lod1$/, '');
+  return { file, url, name, far: file !== name };
+});
+type ModelFile = typeof modelFiles[number];
+
 export class ModelLibrary {
+  private deferred: ModelFile[] = [];
+  startupCount = 0;
+  private started = false;
   private models = new Map<string, Loaded>();
   /** every model that finished loading (near version at least) */
   readonly loaded = new Set<string>();
@@ -231,42 +238,60 @@ export class ModelLibrary {
       .sort();
   }
 
-  load() {
-    if (!useModels()) return;
-    const files = Object.entries(URLS);
+  load(fresh = false) {
+    if (!useModels() || this.started) return;
+    this.started = true;
+    const files = fresh ? modelFiles.filter(f => !later.test(f.name)) : modelFiles;
+    if (fresh) this.deferred = modelFiles.filter(f => later.test(f.name));
+    this.startupCount = files.filter(f => !f.far).length;
     let pending = files.length;
     this.lastProgress = this.now();
-    const done = () => {
+    for (const f of files) this.fetchModel(f, () => {
       this.lastProgress = this.now();
       if (--pending > 0) return;
       this.ready = true;
       this.onReady?.();
-    };
-    for (const [path, url] of files) {
-      const file = path.split('/').pop()!.replace(/\.glb$/, '');
-      const far = file.endsWith('.lod1');
-      const name = far ? file.slice(0, -5) : file;
-      this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
-        if (err || !asset) {
-          console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
-          this.failed.add(file);
-        } else {
-          const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
-          const res = asset.resource as pc.ContainerResource;
-          shareTextures(res);
-          if (far) {
-            m.far = res;
-            m.parts[1] = partsOf(res);
-          } else {
-            m.near = res;
-            m.parts[0] = partsOf(res);
-            this.loaded.add(name);
-          }
-          this.models.set(name, m);
-        }
-        done();
+    });
+  }
+
+  /** Limit optional downloads to four in flight. Never reset the loading screen's progress. */
+  prefetchLater(complete: (names: Set<string>) => void) {
+    if (!this.deferred.length) return;
+    const queue = this.deferred;
+    this.deferred = [];
+    const names = new Set(queue.map(f => f.name));
+    let pending = queue.length;
+    const next = () => {
+      const entry = queue.shift();
+      if (entry) this.fetchModel(entry, () => {
+        if (--pending === 0) complete(names);
+        else next();
       });
-    }
+    };
+    for (let i = 0; i < 4; i++) next();
+  }
+
+  private fetchModel({ file, url, name, far }: ModelFile, done: () => void) {
+    this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
+      if (err || !asset) {
+        console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
+        this.failed.add(file);
+      } else {
+        const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
+        const res = asset.resource as pc.ContainerResource;
+        shareTextures(res);
+        if (far) {
+          m.far = res;
+          m.parts[1] = partsOf(res);
+        } else {
+          m.near = res;
+          m.parts[0] = partsOf(res);
+          this.loaded.add(name);
+        }
+        this.models.set(name, m);
+      }
+      done();
+    });
   }
 
   has(name: string): boolean {
@@ -405,9 +430,9 @@ export function oldCityModel(name: string): string | undefined {
   const s = MODEL_NAMES[name]?.standIn;
   return s && s !== 'procedural' && MODELS?.has(s) ? s : undefined;
 }
-export function createModels(app: pc.AppBase): ModelLibrary {
+export function createModels(app: pc.AppBase, fresh = false): ModelLibrary {
   MODELS = new ModelLibrary(app);
-  MODELS.load();
+  MODELS.load(fresh);
   return MODELS;
 }
 

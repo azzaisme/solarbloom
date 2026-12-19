@@ -155,7 +155,12 @@ export class Panels extends HudPart {
     tip.style.display = 'block';
     const w = tip.offsetWidth;
     const h = tip.offsetHeight;
-    const px = Math.min(hudWidth() - w - 8, toHud(x) + 18);
+    // Leave room for the complete placement ghost, switching sides at the viewport edge.
+    const placing = !this.root.querySelector<HTMLElement>('#buildbar')?.hidden;
+    const gap = placing ? 100 : 18;
+    const right = toHud(x) + gap;
+    const left = toHud(x) - gap - w;
+    const px = right + w + 8 <= hudWidth() ? right : Math.max(8, left);
     let py = Math.max(8, Math.min(hudHeight() - h - 90, toHud(y) + 18));
     // #599: never over the prompt (and its cost chips), "Stop building" or the build dock: above them instead
     // (lowest first, and twice round: rising above one can land it on the next)
@@ -190,8 +195,18 @@ export class Panels extends HudPart {
     el.style.display = 'block';
     const px = x !== undefined ? toHud(x) : hudWidth() / 2 - 100;
     const py = y !== undefined ? toHud(y) : hudHeight() - 160;
-    el.style.left = `${Math.max(8, Math.min(hudWidth() - 290, px - 20))}px`;
-    el.style.top = `${Math.max(8, py - 48)}px`;
+    // A target near a screen edge can project underneath the objective or charge card.
+    el.style.width = 'max-content';
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = Math.max(8, Math.min(hudWidth() - w - 8, px - 20));
+    let top = Math.max(8, py - 48);
+    for (const node of this.root.querySelectorAll<HTMLElement>('#obj, #chargeRow')) {
+      const r = node.getBoundingClientRect();
+      if (r.height && left < toHud(r.right) && left + w > toHud(r.left)) top = Math.max(top, toHud(r.bottom) + 8);
+    }
+    el.style.left = `${left}px`;
+    el.style.top = `${Math.min(hudHeight() - h - 8, top)}px`;
     // a short "can't do that" note, long enough to read (it was 2.2 s for any length)
     const words = msg.trim().split(/\s+/).length;
     this.failTimer = Math.min(10, Math.max(3.5, 2 + 0.3 * words)) * this.hud.messageScale;

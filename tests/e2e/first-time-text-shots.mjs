@@ -42,7 +42,7 @@ try {
   // 1. the first guide line, as a new game shows it
   await page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 15000 }).catch(() => {});
   const g1 = await page.evaluate(() => window.solarbloom.hud.guide.lastText);
-  check(/^Hold .+ beside a glinting pile to dig out what the fountain needs\.$/.test(g1), `the first guide line ("${g1}")`);
+  check(/^Keep holding until the ring fills\.$/.test(g1), `the first guide line ("${g1}")`);
   check(await whole(page, '#guide'), 'the guide line sits whole on screen');
   await page.screenshot({ path: `${dir}/guide-first.png` });
 

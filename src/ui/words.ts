@@ -147,7 +147,7 @@ export const WORDS = {
     /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
     why: {
-      prune: 'Then Bloombot can prune dead hedges and sprint',
+      prune: 'Bloombot can prune hedges and sprint',
       hover: 'Then Bloombot can hover over deep water',
       climb: 'Then Bloombot can climb onto the roofs',
       glide: 'Then Bloombot can glide off the roofs',
@@ -245,7 +245,7 @@ export const WORDS = {
 
 /** E22.12: one plain line under the loading bar, from these twenty. `{pulse}` and the like become the player's own keys (Loading.ts). */
 export const TIPS: readonly string[] = [
-  'Walk up to something and press {interact}: use a machine, open a chest or say hello.',
+  'Glowing crates contain Scrap. Look for the salvage prompt when you get close.',
   'The words at the bottom of the screen show what {interact} will do right now.',
   'Press {pulse} on grey ground to bring it back to life.',
   'Press {pulse} on green ground again and it bursts into flower.',

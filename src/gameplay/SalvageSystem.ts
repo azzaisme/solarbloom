@@ -293,6 +293,7 @@ export class SalvageSystem {
     }
     if (sp.kind === 'pile' && this.left(sp.pile.id) > 0) {
       const m = MATERIALS[sp.pile.material];
+      if (sp.pile.model === 'crate') return { title: `${m.icon} Salvage crate`, detail: `${this.left(sp.pile.id)} ${m.name} left. Hold {interact} to salvage the crate.` };
       return { title: `${m.icon} ${m.name} pile`, detail: `${this.left(sp.pile.id)} ${m.name} left. Hold {interact} to dig it out, 3 at a time.` };
     }
     if (sp.kind === 'gate' && !this.sim.gates.isOpen(sp.gate.id)) return { title: 'In the way', detail: gateText(sp.gate) };

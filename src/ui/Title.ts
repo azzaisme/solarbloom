@@ -79,6 +79,7 @@ export function factsLine(h: SlotHeader): string {
 const picClass = (h: SlotHeader) => `t-pic p${Math.max(0, Math.min(TIERS.length, h.old ? 0 : (h.steps ?? 0)))}`;
 
 interface Ask {
+  returnTo?: string;
   text: string;
   yes: string;
   then: () => void;
@@ -245,7 +246,7 @@ export class Title {
           return (
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
             `<div class="t-badge sun big" aria-hidden="true">${ICON.seed}</div>` +
-            `<h3>Start a new garden</h3><p class="t-soft">You'll pick how the days go before you begin.</p>` +
+            `<h3>Garden ${slot}</h3><p class="t-soft">Start a new garden and choose how the days go.</p>` +
             `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
           );
         if (h.layoutBlocked)
@@ -353,8 +354,7 @@ export class Title {
         return a?.then();
       }
       case 'no':
-        this.confirm = undefined;
-        return this.render();
+        return this.back();
     }
   }
 
@@ -436,8 +436,9 @@ export class Title {
     const real = { label: 'Follow my clock', then: () => this.host.start(slot, true, this.device, true) };
     const [first, second] = this.host.preferRealClock?.() ? [real, own] : [own, real];
     this.confirm = {
+      returnTo: this.el.querySelector(`#tStart${slot}`) ? `tStart${slot}` : `tLoad${slot}`,
       text: 'How should the days go?',
-      detail: `${why ? `${why} ` : ''}The game's own day lasts 48 minutes of play. Following your clock, the sky and the sun keep your local time. Everything grows at the same pace either way, and Settings can switch it later.`,
+      detail: `${why ? `${why} ` : ''}Choose a 48-minute day or follow your local time. Plants grow at the same speed either way. You can switch in Settings.`,
       yes: first.label,
       then: first.then,
       alt: second,
@@ -455,8 +456,9 @@ export class Title {
     if (this.host.settingsOpen()) return this.host.closeSettings();
     if (this.hold?.open) return this.hold.cancel();
     if (this.confirm) {
+      const target = this.confirm.returnTo;
       this.confirm = undefined;
-      return this.render();
+      return this.render(target);
     }
     if (this.view === 'play' && this.renaming) {
       const s = this.renaming;

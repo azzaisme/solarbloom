@@ -4,6 +4,8 @@ import { PARK } from '../src/core/Areas';
 import { createInitialState } from '../src/core/GameState';
 import { KEEPERS, PARK_SET, REGIONS } from '../src/data/oldcity';
 import { GROUND } from '../src/core/GameState';
+import { newGarden } from '../src/app/NewGarden';
+import { neededNext } from '../src/ui/BackpackModel';
 import { Walker } from '../src/gameplay/Walker';
 import { Resting } from '../src/app/Resting';
 import { goalSpot } from '../src/ui/GoalSpot';
@@ -34,11 +36,24 @@ const restorePark = (sim: Sim, n: number) => {
 };
 
 describe('#605: the goal card says why and where', () => {
+  it('targets the visible Saltwind crate, then counts what is still missing and selects a new pile', () => {
+    const sim = new Sim(newGarden(7));
+    sim.bot = { roofId: GROUND, x: 8.5, z: 45.5 };
+    const goal = objectiveSentence(sim);
+    expect(goal.next).toBe('Hold {interact} to salvage the glowing crate.');
+    expect(withKeys(goal.next!, () => 'R')).toBe('Hold R to salvage the glowing crate.');
+    expect(goalSpot(sim, goal)?.cell).toEqual({ x: 8, z: 44 });
+    expect(sim.salvage.salvage('sw-s1')).toBe(3);
+    expect(sim.salvage.salvage('sw-s1')).toBe(3);
+    expect(neededNext(sim, 'scrap')).toContain('Gather 6 more');
+    expect(goalSpot(sim)?.cell).not.toEqual({ x: 8, z: 44 });
+  });
+
   it('a new game shows the goal, what it brings, and every part of it from the start (materials and park together)', () => {
     const sim = new Sim(createInitialState(7));
     const o = objectiveSentence(sim);
     expect(o.text).toBe('Wake the fountain');
-    expect(o.why).toBe('Then Bloombot can prune dead hedges and sprint');
+    expect(o.why).toBe('Bloombot can prune hedges and sprint');
     expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 12', 'Seeds 0 of 4', 'Park 0 of 30']);
     expect(o.progress).toBe(0);
     // the next step under it points somewhere (Show me where)
@@ -194,7 +209,7 @@ describe('#608: greening moves you forward', () => {
     expect(idea.text(key as never, sim)).toBe('The fountain still needs Scrap and Seeds. Hold E by the glinting piles to find them.');
     // the card's next step names a pile to salvage, with a place to show
     const o = objectiveSentence(sim);
-    expect(o.next).toMatch(/^(Dig (Scrap|Seeds) out of|Salvage (Scrap|Seeds) from) a glinting pile: hold \{interact\} beside one\.$/);
+    expect(o.next).toMatch(/^Hold \{interact\} to (salvage the glowing crate|salvage (Scrap|Seeds) from a glinting pile|dig for (Scrap|Seeds))\.$/);
     expect(o.where?.kind).toBe('focus');
   });
 
@@ -359,7 +374,7 @@ describe('#605 review: salvaging counts at once, and a full backpack goes to the
     const sim = new Sim(createInitialState(7));
     sim.inventory.add('scrap', 3);
     const o = objectiveSentence(sim);
-    expect(o.next).toMatch(/^(Dig (Scrap|Seeds) out of|Salvage (Scrap|Seeds) from) a glinting pile: hold \{interact\} beside one\.$/);
+    expect(o.next).toMatch(/^Hold \{interact\} to (salvage the glowing crate|salvage (Scrap|Seeds) from a glinting pile|dig for (Scrap|Seeds))\.$/);
     expect(goalSpot(sim, o)!.kind).toBe('pile');
   });
 });

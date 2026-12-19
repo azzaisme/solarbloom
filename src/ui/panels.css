@@ -150,7 +150,7 @@
 #settings { z-index: 12; }
 .set-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 56px; padding: 8px 4px; border-bottom: 1px solid var(--line); font: 800 16px/1.3 var(--font-ui); color: var(--ink); }
 .set-row > span:first-child { min-width: 0; }
-.set-row small { display: block; margin-top: 2px; font: 700 16px/1.35 var(--font-ui); color: var(--ink-2); }
+.set-row small:not([hidden]) { display: block; margin-top: 2px; font: 700 16px/1.35 var(--font-ui); color: var(--ink-2); }
 .set-row.set-actions { justify-content: flex-start; flex-wrap: wrap; border-bottom: 0; }
 .set-h { margin: 18px 0 2px; font: 900 16px var(--font-ui); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
 .set-h:first-child { margin-top: 4px; }

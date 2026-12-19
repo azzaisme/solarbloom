@@ -110,6 +110,14 @@ export class SettingsScreen {
       e.stopPropagation();
       this.tab(e.key === 'ArrowRight' ? 1 : -1, true);
     });
+    // Native checkboxes respond to Space only. Enter is also advertised in our footer.
+    this.body.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (e.defaultPrevented || e.key !== 'Enter' || !(t instanceof HTMLInputElement) || t.type !== 'checkbox') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) t.click();
+    });
     wireSteppers(this.body);
     this.body.addEventListener('change', (e) => this.changed(e.target as HTMLElement));
     this.body.addEventListener('input', (e) => {
@@ -177,6 +185,7 @@ export class SettingsScreen {
       return;
     }
     this.body.innerHTML = this.host.rows(tab).map((r) => this.row(r)).join('');
+    this.syncTips();
   }
 
   /** The action bar: Enter / A changes the setting in focus, the tab buttons, Back. */
@@ -212,7 +221,7 @@ export class SettingsScreen {
       }
       case 'check': {
         const on = r.defaultOn ? s[r.key] !== false : !!s[r.key];
-        return `<label class="set-row" data-ring-host for="set-${r.key}"><span>${esc(r.label)}${r.hint ? `<small>${esc(r.hint)}</small>` : ''}</span><input type="checkbox" id="set-${r.key}" data-key="${r.key}" ${on ? 'checked' : ''}></label>`;
+        return `<label class="set-row" data-ring-host for="set-${r.key}"><span>${esc(r.label)}${r.hint ? `<small>${esc(r.hint)}</small>` : ''}${r.key === 'hints' ? '<small id="tipsPaused" hidden>Paused while Potter about is on</small>' : ''}</span><input type="checkbox" id="set-${r.key}" data-key="${r.key}" ${on ? 'checked' : ''}></label>`;
       }
       case 'range': {
         const v = Number(s[r.key] ?? r.fallback);
@@ -229,6 +238,16 @@ export class SettingsScreen {
   /** the toggle rows drawn last, by id */
   private toggles = new Map<string, Extract<Row, { kind: 'toggle' }>>();
 
+  /** Potter about overrides tips without losing the player's previous preference. */
+  private syncTips() {
+    const tips = this.body.querySelector<HTMLInputElement>('#set-hints');
+    if (!tips) return;
+    tips.disabled = !!this.host.settings.potter;
+    tips.checked = !tips.disabled && !!this.host.settings.hints;
+    const note = this.body.querySelector<HTMLElement>('#tipsPaused');
+    if (note) note.hidden = !tips.disabled;
+  }
+
   private changed(t: HTMLElement) {
     const tg = t.dataset.toggle ? this.toggles.get(t.dataset.toggle) : undefined;
     if (tg && t instanceof HTMLInputElement) {
@@ -237,13 +256,19 @@ export class SettingsScreen {
     }
     const key = t.dataset.key as SettingKey | undefined;
     if (!key) return;
-    if (t instanceof HTMLInputElement && t.type === 'checkbox') this.host.set(key, t.checked);
-    else if (t instanceof HTMLInputElement && t.type === 'range') {
+    if (t instanceof HTMLInputElement && t.type === 'checkbox') {
+      this.host.set(key, t.checked);
+      if (key === 'potter') this.syncTips();
+    } else if (t instanceof HTMLInputElement && t.type === 'range') {
       this.host.set(key, Number(t.value));
       t.setAttribute('aria-valuetext', t.value);
       const out = t.parentElement?.querySelector('output');
       if (out) out.textContent = `${t.value}${out.textContent?.endsWith('%') ? '%' : ''}`;
     } else if (t.classList.contains('stepper')) this.host.set(key, t.dataset.num ? Number(t.dataset.value) : t.dataset.value!);
     else if (t instanceof HTMLSelectElement) this.host.set(key, t.dataset.num ? Number(t.value) : t.value);
+    if (key === 'uiScale') requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (this.isOpen && active instanceof HTMLElement && this.body.contains(active)) reveal(active);
+    });
   }
 }

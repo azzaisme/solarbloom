@@ -292,6 +292,12 @@ function painted(name: string, cls = 'icon painted'): string | undefined {
   const x1 = PNG[`./icons/${name}@1x.png`];
   return x2 && x1 ? `<img class="${cls}" src="${x1}" srcset="${x2} 2x" alt="" aria-hidden="true" draggable="false">` : undefined;
 }
+/** Matched vector illustrations for navigation rows, including icons with painted item art. */
+export function vectorIcon(name: BodyName): string {
+  if (name === 'energy') return svg(P(BOLT, 'gold'));
+  if (name === 'water') return svg(P(DROP, 'water') + L('M9 14.6a3 3 0 0 0 2.6 3', 'currentColor'));
+  return svg(body(name));
+}
 export const ICONS = Object.fromEntries((Object.keys(BODIES) as BodyName[]).map((n) => [n, painted(PAINTED_AS[n] ?? n) ?? svg(body(n))])) as Record<BodyName, string>;
 /** Which icons are painted (for tests and the icon sheet). */
 export const PAINTED = (Object.keys(BODIES) as BodyName[]).filter((n) => !!painted(PAINTED_AS[n] ?? n));
