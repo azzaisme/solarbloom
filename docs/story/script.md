@@ -1415,7 +1415,7 @@ Every other line the game has now for these moments is replaced by the second an
 | 31 | Tock | The clock runs again, but I've set it by the sun and the seasons. No more hurrying. · And your drones and Cultivators work faster now. |
 | 32 | Tock | Time with a friend never runs short. I've checked. Take as long as you like. · Here, the cuckoo clock. It's always a little late. I like that now. |
 | 33 | Gable | Gable, keeper of The Terraces! Mind the edge. · We built over every roof and forced the gardens with heaters, winter and summer. The roofs never rested. · The roof beds need clay. 15 Clay, please, from the dry basin by the water. |
-| 34 | Gable | Swallows are nesting under the eaves. They didn't ask. They just came. · Bring 30 Sunstone and 15 Gears to the core on the roof to wake it. |
+| 34 | Gable | Birds! Look at them! I didn't build them anything, they just... moved in. · Bring 30 Sunstone and 15 Gears to the core on the roof to wake it. |
 | 35 | Gable | Half the roofs for beans, half left wild for the birds. The sun does the heating. · Your batteries hold twice as much now. |
 | 36 | Gable | Best view in the city, and the best company. Come up any time, friend. · Take the weathercock. It always knows where the wind is going. |
 | 41 | Fern | Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello. · I kept every plant under glass, safe from the weather and the bugs. Safe from everything. · The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs. |
