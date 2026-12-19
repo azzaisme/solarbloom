@@ -1,6 +1,6 @@
 /* E22.12, restyled in E23.11 (Sunlit Glass; the boards are docs/art/ui-sunlit-glass/Title, Saves and Confirm): the
    splash, the title screen, the gardens, the loading screen and the save leaf. Every colour comes from the tokens in
-   styles.css; the two painted stills are in src/ui/images (1920 × 1080 WebP). The are-you-sure dialog has its own
+   styles.css; the two stills (real captures of the game: the restored park, and the dead island from the sea) are in src/ui/images (1920 × 1080 WebP). The are-you-sure dialog has its own
    stylesheet (confirm.css). Text is 16px or more everywhere. */
 
 /* ───── icons: stroke masks coloured by the text colour (the design's .ic) ───── */
