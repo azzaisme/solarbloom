@@ -116,6 +116,9 @@ button.t-act:hover { background: var(--glass-hi-2); }
 .t-rename input:focus-visible { outline: none; border-color: var(--leaf-ink); box-shadow: var(--focus-ring); }
 .t-rename .t-btn { padding: 0 12px; font-size: 16px; }
 .t-gardens-foot { padding-top: 4px; }
+#title:has(.t-confirm) .t-gardens-foot { visibility: hidden; }
+.t-ic-day { color: var(--sun-ink); --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='5'/%3E%3Cpath d='M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5'/%3E%3C/svg%3E"); }
+.t-ic-local { color: var(--leaf-ink); --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E"); }
 
 /* ───── a plain question (rename, how the days go): the dialog card, with no destructive choice ───── */
 #title .t-scrim { position: absolute; inset: 0; z-index: 4; background: var(--scrim); }

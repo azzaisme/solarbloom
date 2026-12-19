@@ -86,7 +86,8 @@ interface Ask {
   yes: string;
   then: () => void;
   detail?: string;
-  alt?: { label: string; then: () => void };
+  symbol?: string;
+  alt?: { label: string; symbol: string; then: () => void };
 }
 
 export class Title {
@@ -227,8 +228,8 @@ export class Title {
   }
 
   private askHtml(c: Ask): string {
-    const yes = `<button id="tYes" class="t-btn${c.alt ? '' : ' primary'}" data-t="yes">${esc(c.yes)}</button>`;
-    const alt = c.alt ? `<button id="tAlt" class="t-btn" data-t="alt">${esc(c.alt.label)}</button>` : '';
+    const yes = `<button id="tYes" class="t-btn${c.alt ? '' : ' primary'}" data-t="yes">${c.symbol ?? ''}${esc(c.yes)}</button>`;
+    const alt = c.alt ? `<button id="tAlt" class="t-btn" data-t="alt">${c.alt.symbol}${esc(c.alt.label)}</button>` : '';
     return (
       `<div class="t-scrim" aria-hidden="true"></div>` +
       `<section class="t-confirm${c.alt ? ' t-choice' : ''}" role="dialog" aria-modal="true" aria-labelledby="tConfirmText">` +
@@ -434,14 +435,15 @@ export class Title {
    * (only the sky, the light and solar follow it). Settings can switch it later.
    */
   private askClock(slot: Slot, why?: string) {
-    const own = { label: "The game's own day", then: () => this.host.start(slot, true, this.device, false) };
-    const real = { label: 'Follow my clock', then: () => this.host.start(slot, true, this.device, true) };
+    const own = { symbol: icon('day'), label: "The game's own day", then: () => this.host.start(slot, true, this.device, false) };
+    const real = { symbol: icon('local'), label: 'Follow my clock', then: () => this.host.start(slot, true, this.device, true) };
     const [first, second] = this.host.preferRealClock?.() ? [real, own] : [own, real];
     this.confirm = {
       returnTo: this.el.querySelector(`#tStart${slot}`) ? `tStart${slot}` : `tLoad${slot}`,
       text: 'How should the days go?',
-      detail: `${why ? `${why} ` : ''}Choose a 48-minute day or follow your local time. Plants grow at the same speed either way. You can switch in Settings.`,
+      detail: `${why ? `${why} ` : ''}A day here lasts 48 minutes unless you use local time. Plants grow equally fast either way. Switch anytime in Settings.`,
       yes: first.label,
+      symbol: first.symbol,
       then: first.then,
       alt: second,
     };
