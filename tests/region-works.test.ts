@@ -343,7 +343,15 @@ describe('#787: the landmark waits on its works', () => {
     expect(step.place).toEqual({ kind: 'machine', name: w.name });
     sim.works.start('saltwind');
     expect(idea.known(sim)).toBe(true);
-    expect(sim.advisor.keeperStep()!.action).toEqual({ kind: 'focus', x: keeperOf('saltwind').x, z: keeperOf('saltwind').z });
+    // The winch is running. The next step is green ground, not another visit to Tide.
+    const follow = sim.advisor.keeperStep()!;
+    expect(follow.text).toContain('tiles left');
+    expect(follow.action.kind).toBe('focus');
+    if (follow.action.kind === 'focus') {
+      const t = sim.grid.get(GROUND, follow.action.x, follow.action.z)!;
+      expect(sim.areas.areaOf(t)).toBe('saltwind');
+      expect(sim.restoration.checkPulse(t).ok).toBe(true);
+    }
   });
 
   it('a works far off under the fog does nothing, and its power load is on no power lines', () => {

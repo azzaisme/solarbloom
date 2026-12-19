@@ -1,5 +1,6 @@
 import '../ui/confirm.css';
 import '../ui/crash.css';
+import { readGamepads } from './Gamepads';
 import { appVersion } from '../ui/version';
 
 /**
@@ -60,11 +61,11 @@ export function describe(err: unknown): { message: string; stack?: string } {
 }
 
 /** Writes a report, keeping it small (a full localStorage must not stop the save, which is written first). */
-export function writeReport(r: CrashReport, store: Pick<Storage, 'setItem'> | undefined = local()) {
+export function writeReport(r: CrashReport, store: Pick<Storage, 'setItem'> | undefined = local(), terminal = true) {
   const small = { ...r, stack: r.stack?.slice(0, 4000), log: r.log.slice(-60) };
   try {
     store?.setItem(CRASH_KEY, JSON.stringify(small));
-    store?.setItem(SESSION_KEY, 'crashed');
+    if (terminal) store?.setItem(SESSION_KEY, 'crashed');
   } catch {
     /* storage full: the report is still on the card */
   }
@@ -136,7 +137,7 @@ export class FrameGuard {
   last?: { system: string; err: unknown };
   /** frames in a row each system has thrown */
   private streak = new Map<string, number>();
-  private failedThisFrame = new Set<string>();
+  private failedThisFrame = new Map<string, unknown>();
   stuck = false;
 
   constructor(private opts: FrameGuardOptions = {}) {}
@@ -156,7 +157,7 @@ export class FrameGuard {
     const n = (this.counts[system] = (this.counts[system] ?? 0) + 1);
     this.total++;
     this.last = { system, err };
-    this.failedThisFrame.add(system);
+    this.failedThisFrame.set(system, err);
     // the first one in full, then every 300th (a frame-by-frame error must not flood the console)
     if (n === 1 || n % 300 === 0) {
       console.error(`[solarbloom] ${system} failed${n > 1 ? ` (${n} times)` : ''}:`, err);
@@ -167,12 +168,12 @@ export class FrameGuard {
   /** Call once at the end of every frame: a system that threw on every one of the last few frames is stuck. */
   endFrame() {
     for (const s of [...this.streak.keys()]) if (!this.failedThisFrame.has(s)) this.streak.delete(s);
-    for (const s of this.failedThisFrame) {
+    for (const [s, err] of this.failedThisFrame) {
       const n = (this.streak.get(s) ?? 0) + 1;
       this.streak.set(s, n);
       if (n >= (this.opts.stuckFrames ?? 30) && !this.stuck) {
         this.stuck = true;
-        this.opts.onStuck?.(s, this.last?.err);
+        this.opts.onStuck?.(s, err);
       }
     }
     this.failedThisFrame.clear();
@@ -214,14 +215,14 @@ export function crashed() {
 export function crash(err: unknown, source: string, startFailed = false): CrashReport {
   const { message, stack } = describe(err);
   let saved = false;
-  if (!shown && !startFailed) {
+  if (!shown) {
     try {
       hooks?.halt?.();
     } catch {
       /* the world may be what broke */
     }
     try {
-      saved = !!hooks?.save();
+      saved = !startFailed && !!hooks?.save();
     } catch {
       saved = false;
     }
@@ -255,22 +256,28 @@ export function crash(err: unknown, source: string, startFailed = false): CrashR
 
 /** Keeps a stray error in the report without stopping play (the next one in a burst stops it). */
 function stray(err: unknown, source: string) {
+  if (shown) return;
   const now = Date.now();
   recent.push(now);
   while (recent.length && now - recent[0] > BURST.windowMs) recent.shift();
   console.error(`[solarbloom] ${source}:`, err);
   if (recent.length >= BURST.count) {
-    crash(err, source);
+    crash(err, source, !hooks);
     return;
   }
+  reportRecovery(err, source);
+}
+
+/** Persist a recovered fault without showing a card. Later faults must never replace a terminal report. */
+export function reportRecovery(err: unknown, source: string) {
+  if (shown) return;
   const { message, stack } = describe(err);
-  writeReport({ message, stack, source, build: buildId(), at: new Date().toISOString(), saved: false, counts: hooks?.counts() ?? {}, log: safe(() => hooks?.log() ?? [], []), userAgent: navigator.userAgent });
-  // one stray error is not a crash: the session goes on
-  try {
-    localStorage.setItem(SESSION_KEY, 'running');
-  } catch {
-    /* ignore */
-  }
+  writeReport({
+    message, stack, source, build: buildId(), at: new Date().toISOString(), saved: false,
+    counts: safe(() => hooks?.counts() ?? {}, {}),
+    log: safe(() => hooks?.log() ?? [], []),
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+  }, local(), false);
 }
 
 function safe<T>(f: () => T, fallback: T): T {
@@ -318,8 +325,8 @@ const WORDS = {
     body: 'Something went wrong and the game stopped before it could save. Your garden will open from its last save, a moment or two before this.',
   },
   start: {
-    title: 'Your garden is safe',
-    body: 'The game couldn’t open your garden this time, and nothing in it has changed. Try again from the title.',
+    title: 'Solarbloom couldn’t start',
+    body: 'Please try again from the title.',
   },
   note: 'Copy report puts a short note about what happened on your clipboard, if you’d like to send it to us.',
   copy: 'Copy report',
@@ -349,7 +356,9 @@ export function showCrashCard(kind: 'saved' | 'unsaved' | 'start', report: Crash
     `<textarea class="cr-text" readonly hidden aria-label="Report"></textarea>` +
     `</div>`;
   veil.querySelector('#cr-title')!.textContent = opts.title ?? w.title;
-  veil.querySelector('#cr-body')!.textContent = opts.body ?? w.body;
+  const detail = report.source === 'graphics' ? 'Your browser lost the graphics connection. '
+    : kind === 'start' && report.message.includes('No startup progress') ? report.message.replace(/^Error: /, '') + '. ' : '';
+  veil.querySelector('#cr-body')!.textContent = opts.body ?? detail + w.body;
   const text = reportText(report);
   const area = veil.querySelector<HTMLTextAreaElement>('.cr-text')!;
   area.value = text;
@@ -411,7 +420,7 @@ function padNav(veil: HTMLElement, all: HTMLButtonElement[]) {
   let first = true;
   const tick = () => {
     if (!veil.isConnected) return;
-    const p = [...navigator.getGamepads()].find((g) => g?.connected);
+    const p = readGamepads().find((g) => g?.connected);
     if (p) {
       const now = [p.buttons[0]?.pressed, p.buttons[12]?.pressed || (p.axes[1] ?? 0) < -0.6, p.buttons[13]?.pressed || (p.axes[1] ?? 0) > 0.6].map(Boolean);
       // a button already held when the card appeared doesn't press anything

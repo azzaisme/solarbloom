@@ -3,6 +3,7 @@ import './ui/hud.css';
 import './ui/build.css';
 import './ui/panels.css';
 import './ui/title.css';
+import { crash } from './app/Crash';
 import { boot } from './app/Boot';
 
 const canvas = document.getElementById('app') as HTMLCanvasElement;
@@ -10,9 +11,6 @@ const canvas = document.getElementById('app') as HTMLCanvasElement;
 boot(canvas).catch((err) => {
   console.error(err);
   document.getElementById('loading')?.remove();
-  const el = document.getElementById('boot');
-  if (el) {
-    el.classList.remove('gone');
-    el.textContent = 'Solarbloom needs WebGL to grow. Please try another browser.';
-  }
+  document.getElementById('boot')?.classList.add('gone');
+  crash(err, 'title', true);
 });

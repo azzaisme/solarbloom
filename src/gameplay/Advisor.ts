@@ -2,6 +2,7 @@ import { PARK } from '../core/Areas';
 import type { MachineData, MaterialId, TileData } from '../core/types';
 import { PARK_SET, REGIONS, gateThing, type PileDef } from '../data/oldcity';
 import { allPiles } from '../core/OldCityLayout';
+import { WAKE_GIFT } from './KeeperSystem';
 import { MATERIALS } from '../data/salvage';
 import { AREA_TYPES } from '../data/city';
 import { machineName } from '../data/machines';
@@ -209,7 +210,7 @@ export class Advisor {
       if (id === PARK || s.areas.fog(id) === 'cleared' || !s.areas.ready(id)) continue;
       const lm = s.areas.landmark(id);
       const name = s.areas.info(id).landmarkName;
-      if (lm) return { topic: 'keeper', text: `The ${name} has everything now. Walk up and press {interact} to wake it.`, label: `✨ Wake the ${name}`, action: { kind: 'wake', machineId: lm.id }, place: { kind: 'landmark', name: `the ${name}` } };
+      if (lm) return { topic: 'keeper', text: `Press {interact} at ${name} to hand over supplies.`, label: `✨ Wake the ${name}`, action: { kind: 'wake', machineId: lm.id }, place: { kind: 'landmark', name: `the ${name}` } };
     }
     return undefined;
   }
@@ -246,6 +247,81 @@ export class Advisor {
     return undefined;
   }
 
+  /** Once a way is open, direct the player through it before suggesting another gate. */
+  sleepingKeeper(): Suggestion | undefined {
+    const s = this.sim;
+    if (!s.fountain.tier) return;
+    const asleep = REGIONS.filter(r => s.gates.isOpen(r.gate.id) && s.keepers.visible(r.keeper)
+      && s.keepers.step(r.keeper) === 'asleep').map(r => s.keepers.def(r.keeper));
+    const k = nearestByFoot(s, asleep, k => k);
+    if (!k) return;
+    if (s.keepers.state(k.id).pulsed && !s.keepers.giftMaterial()) {
+      const pile = this.nearestPile(['scrap', 'seeds']);
+      if (pile && walkCost(s, pile.x, pile.z) !== undefined) {
+        const n = WAKE_GIFT - s.inventory.count(pile.material);
+        return this.supplyStep(pile, n, k.name);
+      }
+    }
+    return { topic: 'keeper', text: s.keepers.hint(k.id), label: `Find ${k.name}`,
+      action: { kind: 'focus', x: k.x, z: k.z }, place: { kind: 'keeper', name: k.name } };
+  }
+
+  private supplyStep(p: PileDef, n: number, forWhom: string): Suggestion {
+    const name = MATERIALS[p.material].name;
+    return { topic: 'keeper', text: `Hold {interact} to gather ${n} more ${name} for ${forWhom}.`,
+      label: 'Show me where', action: { kind: 'focus', x: p.x, z: p.z },
+      place: { kind: 'pile', name: p.model === 'crate' ? 'the glowing crate' : `a ${name} pile` } };
+  }
+
+  /** The named patch is only part of a region. Once its works run, finish the
+   * region quota before collecting supplies. Deliver at the landmark itself. */
+  deliveryStep(id: string): Suggestion | undefined {
+    const s = this.sim;
+    const k = s.keepers.def(id);
+    const r = s.keepers.region(id);
+    const landmark = s.keepers.step(id) === 'landmark';
+    if (s.areas.fog(r.id) === 'hidden' || (!landmark && s.keepers.step(id) !== 'request1')) return;
+    if (landmark) {
+      const left = s.areas.need(r.id) - s.areas.counts(r.id).restored;
+      if (left > 0) {
+        const candidates = s.areas.tiles(r.id).filter(t => s.restoration.isEligible(t) && s.restoration.checkPulse(t).ok);
+        const tile = nearestByFoot(s, candidates, t => t);
+        if (tile && walkCost(s, tile.x, tile.z) !== undefined)
+          return { topic: 'keeper', text: `Press {pulse} to restore ${r.name} · ${left} ${left === 1 ? 'tile' : 'tiles'} left`,
+            label: 'Show me where', action: { kind: 'focus', x: tile.x, z: tile.z }, place: { kind: 'spot', name: r.name } };
+      }
+    }
+    const wants = s.keepers.wants(id) ?? {};
+    const missing = (Object.keys(wants) as MaterialId[]).filter(m => s.inventory.count(m) < wants[m]!);
+    const pile = this.nearestPile(missing);
+    if (pile && walkCost(s, pile.x, pile.z) !== undefined)
+      return this.supplyStep(pile, wants[pile.material]! - s.inventory.count(pile.material), landmark ? r.landmark.name : k.name);
+    if (missing.includes('biomass')) {
+      const flowers = [...s.areas.tiles(r.id), ...s.areas.tiles(PARK)].filter(t => s.gather.canGather(t));
+      const t = nearestByFoot(s, flowers, t => t);
+      if (t && walkCost(s, t.x, t.z) !== undefined)
+        return { topic: 'keeper', text: `Hold {interact} to gather Greens for ${r.landmark.name}.`,
+          label: 'Show me where', action: { kind: 'focus', x: t.x, z: t.z }, place: { kind: 'spot', name: 'flowering ground' } };
+    }
+    // A material may first appear in a neighbouring region. Only lead to
+    // gates that can actually be opened from this side.
+    if (missing.length) {
+      for (const q of REGIONS) {
+        if (s.gates.problem(q.gate)) continue;
+        const [x, z] = q.gate.cells[0];
+        if (walkCost(s, x, z) === undefined) continue;
+        const source = q.piles.find(p => missing.includes(p.material) && s.salvage.left(p.id) > 0);
+        if (source)
+          return { topic: 'keeper', text: `Open the way to ${q.name} for ${MATERIALS[source.material].name}.`,
+            label: 'Show me where', action: { kind: 'focus', x, z }, place: { kind: 'gate', name: `the way into ${q.name}` } };
+      }
+    }
+    const lm = landmark && s.areas.landmark(r.id);
+    if (lm) return { topic: 'keeper', text: s.keepers.hint(id), label: 'Show me where',
+      action: { kind: 'wake', machineId: lm.id }, place: { kind: 'landmark', name: r.landmark.name } };
+    return undefined;
+  }
+
   /**
    * The next Keeper: the pinned request; else a shut region bloombot can open now; else the fountain's next tier
    * (which gives the abilities gates need); else the nearest shut region and what it still waits for.
@@ -258,8 +334,12 @@ export class Advisor {
       // #787: its landmark waits on the region's works: lead to the dark piece and say what to build there
       const w = s.keepers.step(pinned.id) === 'landmark' ? s.works.def(k.region) : undefined;
       if (w && !s.works.running(k.region)) return { topic: 'keeper', text: pinned.text, label: '🔧 Show me where', action: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
+      const delivery = this.deliveryStep(k.id);
+      if (delivery) return delivery;
       return { topic: 'keeper', text: pinned.text, label: `🤖 Find ${k.name}`, action: { kind: 'focus', x: k.x, z: k.z }, place: { kind: 'keeper', name: k.name } };
     }
+    const sleeping = this.sleepingKeeper();
+    if (sleeping) return sleeping;
     const shut = REGIONS.filter((q) => q.gate.opensRegion !== false && !s.gates.isOpen(q.gate.id));
     const gate = (r: (typeof REGIONS)[number], text: string): Suggestion => {
       const [x, z] = r.gate.cells[0];

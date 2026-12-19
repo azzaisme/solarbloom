@@ -47,6 +47,8 @@ export interface OldCityBotReport {
 
 export interface OldCityBotOptions {
   generation?: number;
+  /** Player behaviour only. Never changes the simulation or its action costs. */
+  pace?: { think: number; sprintAfter: number; preferPrepared: boolean };
   /** called once on the new game before the bot plays (e.g. to switch a sim mode on) */
   setup?: (sim: Sim) => void;
   /** called once per simulated second, after that second's ticks (measurements, or what the HUD does each second) */
@@ -59,6 +61,7 @@ const ACT = { salvage: SALVAGE.holdSeconds + 0.5, pulse: 0.7, interact: 0.6, bui
  * `until`: stop at fountain tier 1, at the first Keeper awake, or (the default) run the opening with early power.
  */
 export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'keeper' | 'intro' = 'intro', opts: OldCityBotOptions = {}): OldCityBotReport {
+  const pace = opts.pace ?? { think: ACT.think, sprintAfter: 8, preferPrepared: true };
   const initial = createInitialState(seed);
   if (opts.generation !== undefined) initial.layers[0].gen = opts.generation;
   const sim = new Sim(initial);
@@ -126,7 +129,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       pz = p.z;
     }
     // E23.2.1: a long walk is sprinted while there is charge for it; at zero, the low-power walk
-    const sprint = len > 8 && sim.charge.use('sprint', len / BOT.sprint);
+    const sprint = len > pace.sprintAfter && sim.charge.use('sprint', len / BOT.sprint);
     const secs = len / (sprint ? BOT.sprint : BOT.walk * (sim.charge.empty ? CHARGE_DATA.lowPowerWalk : 1));
     walked += secs;
     pass(secs);
@@ -157,13 +160,13 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       if (sim.charge.empty) {
         walkTo(fountain.x, fountain.z, 2);
         restedAtHome++;
-        while (sim.charge.share < 0.6) pass(1);
+        while (sim.time < end && sim.charge.share < 0.6) pass(1);
         continue;
       }
     }
     if (until === 'intro' && tier === 0 && firsts.charger === undefined && sim.state.stats.tilesRestored >= 4) {
       if (buildEarlyPower()) {
-        pass(ACT.think);
+        pass(pace.think);
         continue;
       }
     }
@@ -201,8 +204,9 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       const pile = allPiles
         .filter((p) => sim.salvage.left(p.id) > 0 && !sim.salvage.problem(p.id) && (tier >= 1 || sim.fountain.remaining(p.material) > sim.inventory.count(p.material)))
         .sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0];
-      // pulse first when the park still needs tiles and a pulse is affordable right here; salvage otherwise
-      if (pile && (tier >= 1 || sim.areas.counts(PARK).restored >= 60 || !affordableNear())) {
+      // Profiled players take the first pile as prompted. Keep the park-first
+      // route for the existing campaign comparison.
+      if (pile && ((opts.pace && firsts.salvage === undefined) || tier >= 1 || sim.areas.counts(PARK).restored >= 60 || !affordableNear())) {
         if (walkTo(pile.x, pile.z)) {
           while (sim.salvage.left(pile.id) > 0 && !sim.salvage.problem(pile.id)) {
             pass(ACT.salvage);
@@ -224,7 +228,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       // nothing to do right now: out of charge, eat something carried (E23.1.4: charge is all a pulse costs), else wait
       const ate = sim.charge.empty ? sim.charge.eat() : 'none';
       if (ate !== 'none' && ate !== 'full' && ate !== 'busy') {
-        pass(ACT.think);
+        pass(pace.think);
       } else {
         pass(1);
         idle += 1;
@@ -233,7 +237,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       }
     }
     idle = 0;
-    pass(ACT.think);
+    pass(pace.think);
   }
   record();
   const solar = sim.state.machines.find((m) => m.type === 'solar' && !m.starter);
@@ -282,7 +286,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       if (t.ground === 'restored' || t.ground === 'growing') continue;
       if (!sim.restoration.checkPulse(t).ok) continue;
       // prefer tiles whose pulse footprint restores the most, then the nearest
-      const d = dist(t.x, t.z) - (t.ground === 'prepared' ? 3 : 0);
+      const d = dist(t.x, t.z) - (pace.preferPrepared && t.ground === 'prepared' ? 3 : 0);
       if (d < bd) {
         bd = d;
         best = t;

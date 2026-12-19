@@ -1,5 +1,5 @@
 import { audioUrl } from './AudioAssets';
-import { type BusId, busGains, dbToGain, type Family, gainToDb, type MixSettings, VoiceLimiter } from './AudioMath';
+import { type BusId, busGains, dbToGain, type Family, gainToDb, type MixSettings, outputCurve, VoiceLimiter } from './AudioMath';
 
 export type V3 = { x: number; y: number; z: number };
 
@@ -26,7 +26,7 @@ export interface LoopVoice {
  * Phase 8 A02: the one owner of the AudioContext and the mix. Signal flow:
  *
  *   music voices → duck → nightFilter → music bus ┐
- *   ambience beds and 3D water          → ambience ├→ master → limiter → speakers
+ *   ambience beds and 3D water          → ambience ├→ master → limiter → safety curve → speakers
  *   gameplay effects (3D)               → sfx      │
  *   interface sounds (centred)          → ui       ┘
  *
@@ -37,6 +37,7 @@ export class AudioDirector {
   ctx?: AudioContext;
   private masterGain?: GainNode;
   private limiterNode?: DynamicsCompressorNode;
+  private output?: WaveShaperNode;
   readonly bus: Partial<Record<BusId, GainNode>> = {};
   /** the music's own duck (big moments) and night softening, before its bus */
   private duckGain?: GainNode;
@@ -58,7 +59,7 @@ export class AudioDirector {
   /** Creates the context on the first gesture (browser autoplay rules); later calls only wake it. */
   unlock(): boolean {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+      this.resume();
       return false;
     }
     try {
@@ -71,34 +72,44 @@ export class AudioDirector {
       lim.ratio.value = 20;
       lim.attack.value = 0.003;
       lim.release.value = 0.25;
-      lim.connect(ctx.destination);
+      // Web Audio compressors can apply make-up gain. Keep the safety curve last on every path.
+      this.output = new WaveShaperNode(ctx, { curve: outputCurve() });
+      lim.connect(this.output).connect(ctx.destination);
       this.limiterNode = lim;
       // a meter after the limiter (what the speakers get): the debug HUD and the audio e2e test read it
       this.meter = new AnalyserNode(ctx, { fftSize: 4096, smoothingTimeConstant: 0 });
-      lim.connect(this.meter);
-      // -1 dBFS ceiling after the limiter's make-up (it has none: threshold -4 leaves the headroom)
+      this.output.connect(this.meter);
       this.masterGain = new GainNode(ctx, { gain: 1 });
       this.masterGain.connect(lim);
       const g = busGains(this.mix);
       for (const b of ['music', 'ambience', 'sfx', 'ui'] as BusId[]) {
-        const n = new GainNode(ctx, { gain: 0 });
-        n.gain.setTargetAtTime(g[b], ctx.currentTime, 1.2); // everything fades in on unlock: never a jolt
+        // A short UI or restoration cue can finish before a slow bed fade even begins.
+        const bed = b === 'ambience' || b === 'music';
+        const n = new GainNode(ctx, { gain: bed ? 0 : g[b] });
+        if (bed) n.gain.setTargetAtTime(g[b], ctx.currentTime, 0.3);
         n.connect(this.masterGain);
         this.bus[b] = n;
       }
       this.nightFilter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 16000, Q: 0.5 });
       this.duckGain = new GainNode(ctx, { gain: 1 });
       this.duckGain.connect(this.nightFilter).connect(this.bus.music!);
+      this.resume();
     } catch {
+      this.contextRefusals++;
+      void this.ctx?.close().catch(() => {});
       this.ctx = undefined;
       return false;
     }
     return true;
   }
 
+  contextRefusals = 0;
   /** After the page was hidden: wake a context the browser put to sleep (no new context). */
   resume() {
-    if (this.ctx?.state === 'suspended') void this.ctx.resume().catch(() => {});
+    const ctx = this.ctx;
+    // Mobile Safari also reports 'interrupted' after a call or audio-session change.
+    if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    void ctx.resume().catch(() => { this.contextRefusals++; });
   }
 
   now() {
@@ -127,12 +138,18 @@ export class AudioDirector {
   }
 
   private duckUntil = 0;
+  private duckDb = 0;
   /** A brief, subtle dip of the music under a big moment (dB below 0), recovering smoothly. */
   duck(db: number, hold: number) {
     const ctx = this.ctx;
     const d = this.duckGain;
     if (!ctx || !d) return;
     const t = ctx.currentTime;
+    if (t < this.duckUntil) {
+      db = Math.min(this.duckDb, db);
+      hold = Math.max(this.duckUntil - t, hold);
+    }
+    this.duckDb = db;
     d.gain.cancelScheduledValues(t);
     d.gain.setTargetAtTime(dbToGain(db), t, 0.08);
     this.duckUntil = t + hold;
@@ -192,6 +209,27 @@ export class AudioDirector {
     return pn;
   }
 
+  /** A separate fade keeps a stolen voice's envelope and any scheduled ramps intact. */
+  routeVoice(fam: Family, source: AudioScheduledSourceNode, from: AudioNode, out: AudioNode, gain: GainNode, end: number) {
+    const ctx = this.ctx!;
+    const gate = new GainNode(ctx, { gain: 1 });
+    const release = this.voices.schedule(fam, ctx.currentTime, end, () => gain.gain.value, () => {
+      gate.gain.setTargetAtTime(0, ctx.currentTime, 0.001);
+      source.stop(ctx.currentTime + 0.006);
+    });
+    if (!release) {
+      if (out instanceof PannerNode) out.disconnect();
+      return false;
+    }
+    from.connect(gate).connect(out);
+    source.onended = () => {
+      release();
+      gate.disconnect();
+      if (out instanceof PannerNode) out.disconnect();
+    };
+    return true;
+  }
+
   /**
    * Plays a sample once. `pos`: a world sound (3D), else centred. Voice-limited by family; returns whether it
    * started. Rate and level variation are the caller's (kept small). `preAdmitted`: the caller already ran
@@ -203,17 +241,15 @@ export class AudioDirector {
     const bus = this.bus[o.bus];
     if (!ctx || !buf || !bus) return false;
     if (!o.preAdmitted && !this.voices.admit(o.fam, ctx.currentTime, 1, o.key, o.keyGap)) return false;
-    this.voices.start(o.fam);
     const src = new AudioBufferSourceNode(ctx, { buffer: buf, playbackRate: o.rate ?? 1 });
     const g = new GainNode(ctx, { gain: o.vol ?? 1 });
     const out = o.pos ? this.spatialOut(o.pos, o.bus, o.ref ?? 20) : bus;
-    src.connect(g).connect(out ?? bus);
-    src.start(ctx.currentTime + (o.delay ?? 0), o.offset ?? 0);
-    src.onended = () => {
-      this.voices.end(o.fam);
-      g.disconnect();
-      if (out instanceof PannerNode) out.disconnect();
-    };
+    const start = ctx.currentTime + (o.delay ?? 0);
+    const offset = o.offset ?? 0;
+    const end = start + (buf.duration - offset) / (o.rate ?? 1);
+    if (!this.routeVoice(o.fam, src, g, out ?? bus, g, end)) return false;
+    src.connect(g);
+    src.start(start, offset);
     return true;
   }
 
@@ -302,15 +338,19 @@ export class AudioDirector {
   /** Tests and captures: a MediaStream of the final output (after the limiter). */
   captureStream(): MediaStream | undefined {
     const ctx = this.ctx;
-    if (!ctx || !this.limiterNode) return undefined;
+    if (!ctx || !this.output) return undefined;
     const d = ctx.createMediaStreamDestination();
-    this.limiterNode.connect(d);
+    this.output.connect(d);
     return d.stream;
   }
 
   /** For the debug HUD: what is loaded, how many voices, whether the limiter is working. */
   stats() {
+    this.voices.reclaim(this.now());
     return {
+      contextRefusals: this.contextRefusals,
+      stolen: this.voices.stolen,
+      refusedLayers: this.voices.refused,
       state: this.ctx?.state ?? 'locked',
       voices: this.voices.total,
       reduction: this.limiterNode?.reduction ?? 0,

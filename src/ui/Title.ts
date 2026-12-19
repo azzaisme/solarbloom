@@ -1,3 +1,4 @@
+import { readGamepads } from '../app/Gamepads';
 import { appVersion, updates } from './version';
 import type { Slot, SlotHeader } from '../app/SaveService';
 import { TIERS } from '../data/salvage';
@@ -514,7 +515,7 @@ export class Title {
   /** The pad: the first press wakes the title; the d-pad and A move and press; B goes back; Y renames; LB / RB change tab. */
   private loop() {
     const tick = () => {
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+      const pads = readGamepads();
       const gp = [...pads].find((p) => p?.connected);
       if (gp)
         gp.buttons.forEach((b, i) => {
@@ -556,6 +557,6 @@ const ICON = { play: icon('play'), gear: icon('gear'), door: icon('door'), seed:
 const BADGE = `<div class="t-badge logo" aria-hidden="true">${lotusSvg()}</div>`;
 
 function anyPadButton(): boolean {
-  const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = readGamepads();
   return [...pads].some((p) => p?.connected && p.buttons.some((b) => b.pressed));
 }

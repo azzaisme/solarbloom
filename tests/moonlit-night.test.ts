@@ -26,8 +26,8 @@ function rig() {
   const sky = { night: 0, dusk: 0, overcast: 0 };
   const app = { scene: { exposure: 0, skyboxIntensity: 0 } };
   const dn = new DayNight(app as never, scene as never, sky as never);
-  const at = (f: number, overcast = 0) => {
-    dn.apply({ f, overcast });
+  const at = (f: number, overcast = 0, flash = 0) => {
+    dn.apply({ f, overcast, flash });
     const sun = (scene.sun as unknown as { light: unknown }).light as { color: pc.Color; intensity: number };
     const fill = (scene.fill as unknown as { light: unknown }).light as { color: pc.Color; intensity: number };
     return { exposure: app.scene.exposure, env: app.scene.skyboxIntensity, sun, fill, sky: { ...sky }, envNight: env[env.length - 1] };
@@ -44,6 +44,19 @@ describe('E23.7.5 moonlit nights', () => {
     expect(at(MIDNIGHT).exposure).toBeCloseTo(at(NOON).exposure, 6);
     expect(at(MIDNIGHT, 0.7).exposure).toBeCloseTo(at(NOON, 0.7).exposure, 6);
     expect(at(NOON).exposure).toBeCloseTo(LOOK.exposure, 6);
+  });
+
+  it('lightning briefly raises the key without changing the exposure of lamps or the sky', () => {
+    const { at } = rig();
+    for (const f of [MIDNIGHT, NOON]) {
+      const before = at(f, 1);
+      const key = before.sun.intensity;
+      const peak = at(f, 1, 1);
+      expect(peak.sun.intensity).toBeGreaterThan(key);
+      expect(peak.exposure).toBe(before.exposure);
+      expect(peak.env).toBe(before.env);
+      expect(at(f, 1).sun.intensity).toBe(key);
+    }
   });
 
   it('at midnight the key light is a blue moon, strong enough to read by', () => {

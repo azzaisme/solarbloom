@@ -151,9 +151,12 @@ export class LookController {
     else this.post.grade(G.dead, G.warm, this.mood, pv?.intensity ?? LOOK.vignette.intensity, pv);
     // DayNight rotates the directional light throughout the day.
     this.toSun.copy(this.scene.sun.up);
+    this.atmosphere.setLight(this.scene.sun.light!);
     this.atmosphere.update(dt, g, Math.max(6, cam.viewHeight * 1.2), this.toSun, fwd, p);
     const R = LOOK.rim;
-    this.rimNow.lerp(this.rimColour, this.rimTwilight, Math.min(1, Math.max(0, this.twilight)));
+    // Follow the blue key at night, preserving a pale edge on dark silhouettes.
+    this.rimNow.lerp(this.rimColour, this.scene.sun.light!.color, .82 * this.night);
+    this.rimNow.lerp(this.rimNow, this.rimTwilight, Math.min(1, Math.max(0, this.twilight)));
     setLookRim(this.app.graphicsDevice, this.rimNow, LOOK.tiers[this.tier].rim ? R.intensity * this.rimShare : 0, R.power, this.toSun, this.camera.entity.getPosition(), LOOK.emissive.vertexGlow);
     // E27.1: the haze thickens toward the horizon from where the depth fog starts to partway into it
     const H = LOOK.horizon;

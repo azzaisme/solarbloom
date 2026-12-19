@@ -1,6 +1,6 @@
 import { AudioDirector, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
-import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, pickVariant, type Surface } from './AudioMath';
+import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, TakeBag, type Surface } from './AudioMath';
 import { MusicDirector } from './MusicDirector';
 import { type Perch, SoundscapeDirector } from './SoundscapeDirector';
 
@@ -111,13 +111,15 @@ export class Sfx {
     this.music.gesture();
     if (!this.director.unlock()) return;
     const ctx = this.director.ctx!;
+    // Confirm the first gesture even before recordings arrive. A same-frame UI click is deduplicated.
+    this.click();
     // one shared noise buffer: every noise voice is a slice of it (no allocation per sound)
-    const n = ctx.sampleRate * 2;
+    const n = ctx.sampleRate * 5;
     this.noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    this.soundscape.start();
     this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s)))]);
+    this.soundscape.start();
   }
 
   /** #673: after the page was hidden, picks the sound up again if the browser put it to sleep. */
@@ -241,8 +243,6 @@ export class Sfx {
     if (!ctx) return;
     const out = this.out(fam);
     if (!out) return;
-    const lim = this.director.voices;
-    lim.start(fam);
     const t0 = ctx.currentTime + (o.delay ?? 0);
     const osc = new OscillatorNode(ctx, { type: o.type ?? 'sine', frequency: freq });
     if (o.glide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.glide), t0 + dur);
@@ -253,7 +253,8 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(v, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     const lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: o.cutoff ?? Math.min(6000, freq * 4), Q: 0.4 });
-    osc.connect(g).connect(lp).connect(out);
+    if (!this.director.routeVoice(fam, osc, lp, out, g, t0 + dur + 0.05)) return;
+    osc.connect(g).connect(lp);
     osc.start(t0);
     osc.stop(t0 + dur + 0.05);
     let partial: OscillatorNode | undefined;
@@ -268,11 +269,6 @@ export class Sfx {
       partial.start(t0);
       partial.stop(t0 + 0.1);
     }
-    osc.onended = () => {
-      lim.end(fam);
-      lp.disconnect();
-      if (out instanceof PannerNode) out.disconnect();
-    };
   }
 
   /** Shaped noise: a band that moves from `f0` to `f1` (Hz) over `dur`, with a soft attack. */
@@ -282,8 +278,6 @@ export class Sfx {
     if (!ctx || !buf) return;
     const out = this.out(fam);
     if (!out) return;
-    const lim = this.director.voices;
-    lim.start(fam);
     const t0 = ctx.currentTime + (o.delay ?? 0);
     const src = new AudioBufferSourceNode(ctx, { buffer: buf });
     const f = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f0, Q: o.q ?? 0.9 });
@@ -294,13 +288,10 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol * this.lift, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f).connect(g).connect(out);
-    src.start(t0, Math.random() * 1.5, dur + 0.05);
-    src.onended = () => {
-      lim.end(fam);
-      g.disconnect();
-      if (out instanceof PannerNode) out.disconnect();
-    };
+    const duration = dur + 0.05;
+    if (!this.director.routeVoice(fam, src, g, out, g, t0 + duration)) return;
+    src.connect(f).connect(g);
+    src.start(t0, Math.random() * Math.max(0, buf.duration - duration), duration);
   }
 
   /**
@@ -309,15 +300,13 @@ export class Sfx {
    * admit (a second admit at the same instant always fails the family's gap). `admit`: the sample is the event's
    * first voice and must be admitted itself (footsteps).
    */
-  private lastVar: Record<string, number> = {};
+  private bags: Record<string, TakeBag> = {};
   private sample(base: string, fam: Family, vol: number, o: { spread?: number; delay?: number; admit?: boolean } = {}): boolean {
     const ids = variants(base);
     if (!ids.length) return false;
-    const i = pickVariant(ids.length, this.lastVar[base] ?? -1);
+    const bag = this.bags[base] ??= new TakeBag();
     const spread = o.spread ?? 0.06;
-    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: this.refFor(fam), delay: o.delay, preAdmitted: !o.admit });
-    if (ok) this.lastVar[base] = i;
-    return ok;
+    return bag.play(ids, (id) => this.director.play(id, { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: this.refFor(fam), delay: o.delay, preAdmitted: !o.admit }));
   }
 
   /** Admits an event of `fam` now (cooldown and caps). */

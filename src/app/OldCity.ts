@@ -1,3 +1,4 @@
+import { readGamepads } from './Gamepads';
 import type { Action, Bindings } from './Bindings';
 import type { BotController } from './BotController';
 import type { Sim } from '../gameplay/Sim';
@@ -167,8 +168,8 @@ export class OldCityController {
     const b = this.host.bindings;
     if (b.isDown('interact' as Action, this.keysDown)) return true;
     const i = b.pad.interact;
-    if (i === undefined || typeof navigator === 'undefined' || !navigator.getGamepads) return false;
-    return [...navigator.getGamepads()].some((gp) => !!gp?.buttons[i]?.pressed);
+    if (i === undefined) return false;
+    return [...readGamepads()].some((gp) => !!gp?.buttons[i]?.pressed);
   }
 
   /** True while a panel is open or a hold is running (bloombot stands still). */

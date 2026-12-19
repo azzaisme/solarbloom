@@ -168,10 +168,12 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
     // #787: the landmark waits on its works: the card, the arrow and the beam lead to the dark piece, not the Keeper
     const w = step === 'landmark' ? worksWaiting(sim, pinned.id) : undefined;
     if (w) return { next: w.goal, topic: 'keeper', where: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
+    const delivery = sim.advisor.deliveryStep(pinned.id);
+    if (delivery) return { next: delivery.text, topic: delivery.topic, where: delivery.action, place: delivery.place };
     const k = sim.keepers.def(pinned.id);
     return { next: pinned.text, topic: 'keeper', where: { kind: 'focus', x: k.x, z: k.z }, place: { kind: 'keeper', name: k.name } };
   }
-  const step = sim.advisor.fountainStep() ?? advice;
+  const step = sim.advisor.sleepingKeeper() ?? sim.advisor.fountainStep() ?? advice;
   return step ? { next: step.text, topic: step.topic, where: step.action, place: step.place } : {};
 }
 

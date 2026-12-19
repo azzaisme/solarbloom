@@ -1,6 +1,6 @@
 import { type AudioDirector, type LoopVoice, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
-import { type AreaSound, bedLevels, type BedLevels, birdRate, DEAD_AREA, followArea, pickVariant, type SoundscapeInput, type Stage, stageOf } from './AudioMath';
+import { type AreaSound, bedLevels, type BedLevels, birdRate, DEAD_AREA, followArea, TakeBag, type SoundscapeInput, type Stage, stageOf } from './AudioMath';
 
 /** Asset ids of the beds (assets/audio/ambience/…). Missing files are simply silent. */
 export const BEDS: Record<keyof BedLevels, string> = {
@@ -38,7 +38,7 @@ export class SoundscapeDirector {
   private perches: Perch[] = [];
   private listener: V3 = { x: 0, y: 0, z: 0 };
   private birdT = 2;
-  private lastBird = -1;
+  private birdBag = new TakeBag();
   /** for the debug HUD: the last few wildlife events */
   readonly log: string[] = [];
   brookLevel = 0;
@@ -53,6 +53,8 @@ export class SoundscapeDirector {
     if (this.beds || !this.a.ready) return;
     const a = this.a;
     this.beds = { wind: a.loop(BEDS.wind, 'ambience'), leaves: a.loop(BEDS.leaves, 'ambience'), meadow: a.loop(BEDS.meadow, 'ambience'), night: a.loop(BEDS.night, 'ambience') };
+    // Start the wind even while the world sampler is waiting for its first frame.
+    this.beds.wind?.setLevel(0.15, 0.3);
     // 3D water: refDistance 6 m (louder up close, a quiet presence 30 m away)
     this.brook = a.loop(BROOK, 'ambience', { spatial: 6 });
     this.sea = a.loop(SEA, 'ambience', { spatial: 10 });
@@ -112,9 +114,12 @@ export class SoundscapeDirector {
     const l = this.listener;
     const ang = Math.random() * Math.PI * 2;
     const pos = tree ?? { x: l.x + Math.cos(ang) * 9, y: l.y + 2, z: l.z + Math.sin(ang) * 9 };
-    this.lastBird = pickVariant(ids.length, this.lastBird);
     const vol = 0.32 * (tree ? 0.6 + 0.4 * tree.amount : 0.55);
-    if (this.a.play(ids[this.lastBird], { bus: 'ambience', fam: 'wildlife', vol, rate: 0.94 + Math.random() * 0.12, pos, ref: 7 })) this.note(`bird ${ids[this.lastBird].split('/').pop()}`);
+    this.birdBag.play(ids, (id) => {
+      if (!this.a.play(id, { bus: 'ambience', fam: 'wildlife', vol, rate: 0.94 + Math.random() * 0.12, pos, ref: 7 })) return false;
+      this.note(`bird ${id.split('/').pop()}`);
+      return true;
+    });
   }
 
   private note(s: string) {

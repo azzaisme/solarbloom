@@ -1,3 +1,5 @@
+import { testHooks } from './release';
+import { readGamepads } from './Gamepads';
 import { islandRoutes } from '../ui/IslandRoutes';
 import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
@@ -203,7 +205,7 @@ import { LOOK } from '../data/look';
 import { setWaterFrame, waterLayer, waterMaterial, waterReflectOn } from '../rendering/WaterSurface';
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
-import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, setCrashHooks } from './Crash';
+import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, reportRecovery, setCrashHooks } from './Crash';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -379,9 +381,9 @@ export class Game {
   readonly vfx: Vfx;
   readonly overlays: Overlays;
   readonly hud: Hud;
-  readonly sfx = new Sfx();
+  readonly sfx: Sfx;
   /** Phase 8: the opt-in audio debug overlay (?audiodebug or Shift+F9) */
-  private audioHud = new AudioDebugHUD(this.sfx);
+  private audioHud: AudioDebugHUD;
   settings: Settings;
 
   /** simulated seconds not yet ticked (runSimFrame) */
@@ -472,8 +474,10 @@ export class Game {
   private fastFor = 0;
   private maxDpr = 2;
 
-  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
+  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { sfx?: Sfx; slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
     if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
+    this.sfx = opts.sfx ?? new Sfx();
+    this.audioHud = new AudioDebugHUD(this.sfx);
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
     this.startDevice = opts.device ?? 'keys';
@@ -1004,8 +1008,10 @@ export class Game {
     });
     this.wireKeys();
     const unlock = () => this.sfx.unlock();
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    // Unlock before the first input handler can play a cue.
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('touchend', unlock, { capture: true, passive: true });
     // The Steam Deck build may start its sound straight away (no key or mouse press there: the controller is the only
     // input, and a pad button isn't a browser "gesture"). In a browser the first pad button press tries too.
     if (desktopApi()) unlock();
@@ -3226,7 +3232,7 @@ export class Game {
     }
     if (typeof h.input === 'number') {
       const button = h.input;
-      const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad?.connected);
+      const pads = [...readGamepads()].filter((pad) => pad?.connected);
       if (!pads.length) this.clearMegaHold();
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endMegaHold(button);
       if (!this.megaHold) return false;
@@ -3296,7 +3302,7 @@ export class Game {
     if (this.bindings.keys.interact.some((k) => this.heldKeys.has(k))) return true;
     const btn = this.bindings.pad.interact;
     if (btn === undefined) return false;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     return [...pads].some((p) => p?.connected && p.buttons[btn]?.pressed);
   }
 
@@ -3922,7 +3928,7 @@ export class Game {
     // E22.3: the glyph set follows the last device used; every glyph on screen swaps in the same frame.
     if (this.bot.lastInput !== this.glyphs.device) {
       this.glyphs.device = this.bot.lastInput;
-      if (this.glyphs.device === 'pad') this.glyphs.sensePad(typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : undefined);
+      if (this.glyphs.device === 'pad') this.glyphs.sensePad(readGamepads());
     }
     if (this.glyphs.style !== this.keyMapShown) {
       this.keyMapShown = this.glyphs.style;
@@ -5117,7 +5123,7 @@ export class Game {
     if (typeof d.input === 'number') {
       // a pad button: polled (there is no "button up" event)
       const button = d.input;
-      const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad?.connected);
+      const pads = [...readGamepads()].filter((pad) => pad?.connected);
       if (!pads.length) this.cancelDrag();
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endDrag(button);
       if (!this.drag) return false;
@@ -8015,7 +8021,7 @@ export class Game {
   /** The first controller button press starts the sound (a browser only allows it after a press). */
   private padUnlock() {
     if (this.sfx.director.ready && this.sfx.director.ctx?.state === 'running') return;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     if ([...pads].some((p) => p?.buttons.some((b) => b.pressed))) this.sfx.unlock();
   }
 
@@ -8039,14 +8045,14 @@ export class Game {
    * Stability: each system of a frame runs on its own (FrameGuard), so one that throws doesn't stop the rest or the
    * autosave. One that keeps throwing has stopped the game: then the garden is saved and the calm card shows.
    */
-  readonly guard = new FrameGuard({ onStuck: (system, err) => crash(err, `frame: ${system}`) });
+  readonly guard = new FrameGuard({ onError: (system, err) => reportRecovery(err, `frame: ${system}`), onStuck: (system, err) => crash(err, `frame: ${system}`) });
   /** Test hook: a system that throws every frame (the stability e2e injects one to show the card). */
-  injectFault?: string;
+  declare injectFault?: string;
 
   private update(rawDt: number) {
     if (crashed()) return;
     const g = this.guard;
-    if (this.injectFault) g.run(this.injectFault, () => {
+    if (testHooks && this.injectFault) g.run(this.injectFault, () => {
       throw new Error(`Injected fault in ${this.injectFault}`);
     });
     if (!this.pause.paused) this.lastReal = performance.now();
@@ -8144,7 +8150,7 @@ export class Game {
       const sc = sceneNow(this.sim, this.photo);
       this.lightVisuals.dark = Math.max(1 - daylightAt(sc.f), GLOOMY.has(sc.weather) ? 1 : 0);
     } else this.lightVisuals.dark = undefined;
-    this.lightVisuals.update(wdt, this.camera.entity.getPosition());
+    this.lightVisuals.update(wdt, this.camera.entity.getPosition(), dt);
     // E23.3.4: in the Power view, powered electrical machines become yellow holograms and the rest of the world darkens
     this.machines.powerHolo(powerOn ? this.poweredMachines() : undefined, wdt);
     // E23.4.5: in the Water view, pumps, tanks and pipes holding water become blue holograms, in the same dimmed world

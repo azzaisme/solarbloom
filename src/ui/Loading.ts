@@ -142,7 +142,13 @@ export class Loading {
   }
 
   async show() {
-    const frames = await preloadLoadingBot();
+    // Decoration must never block opening a save or returning to the title.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frames = await Promise.race([
+      preloadLoadingBot(),
+      new Promise<HTMLImageElement[]>(resolve => { timer = setTimeout(() => resolve([]), 500); }),
+    ]);
+    clearTimeout(timer);
     this.el.querySelector('.ld-frame')!.replaceChildren(...frames);
     if (frames.length < 2) this.el.classList.add('still');
     this.shownAt = performance.now();
