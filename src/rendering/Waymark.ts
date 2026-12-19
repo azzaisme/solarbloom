@@ -247,6 +247,21 @@ export class Waymark {
   }
 
   private beamShare = 1;
+  private foot = new pc.Vec3();
+  private tip = new pc.Vec3();
+  private sample = new pc.Vec3();
+  private projection = { base: this.foot, above: this.tip };
+
+  /** Sample the lower shaft only. A distant tip crossing the HUD doesn't need a second cue. */
+  projectBeam(camera: pc.CameraComponent) {
+    if (!this.root.enabled || this.shown * this.beamShare < .35) return;
+    const p = this.root.getPosition();
+    camera.worldToScreen(p, this.foot);
+    this.sample.copy(p);
+    this.sample.y += Math.min(6, WAYMARK.beam.height);
+    camera.worldToScreen(this.sample, this.tip);
+    return this.projection;
+  }
   private bot?: { roofId: string; x: number; z: number };
 
   /**

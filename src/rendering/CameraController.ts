@@ -237,6 +237,8 @@ export class CameraController {
   bounds = { minX: -3, maxX: 18, minZ: -6, maxZ: 12 };
   private shakeT = 0;
   private shakeAmp = 0;
+  private shakePhase = 0;
+  private readonly shakeOffset = new pc.Vec3();
   reducedMotion = false;
   private cinematic = false;
   /**
@@ -658,7 +660,8 @@ export class CameraController {
 
   shake(amount: number) {
     if (this.reducedMotion) return;
-    this.shakeAmp = Math.max(this.shakeAmp, amount);
+    // A small pulse should never restart the maximum force of a previous Mega Pulse.
+    this.shakeAmp = Math.max(this.shakeAmp * (this.shakeT / 0.4) ** 2, amount);
     this.shakeT = 0.4;
   }
 
@@ -701,10 +704,21 @@ export class CameraController {
     }
     this.apply();
     if (this.shakeT > 0) {
-      this.shakeT -= dt;
-      const a = this.shakeAmp * Math.max(0, this.shakeT / 0.4);
+      this.shakeT = this.reducedMotion || this.held ? 0 : Math.max(0, this.shakeT - dt);
+      if (this.shakeT === 0) {
+        this.shakeAmp = this.shakePhase = 0;
+        return;
+      }
+      // Sample continuous motion at elapsed time. Holding a charge refreshes its force, never its phase.
+      const t = this.shakePhase += dt;
+      const a = 0.5 * this.shakeAmp * (this.shakeT / 0.4) ** 2;
+      this.shakeOffset.set(
+        a * (0.65 * Math.sin(61 * t) + 0.35 * Math.sin(83 * t)),
+        a * (0.65 * Math.sin(73 * t) + 0.35 * Math.sin(47 * t)),
+        a * (0.65 * Math.sin(53 * t) + 0.35 * Math.sin(79 * t)),
+      );
       const p = this.entity.getPosition();
-      this.entity.setPosition(p.x + (Math.random() - 0.5) * a, p.y + (Math.random() - 0.5) * a, p.z + (Math.random() - 0.5) * a);
+      this.entity.setPosition(p.x + this.shakeOffset.x, p.y + this.shakeOffset.y, p.z + this.shakeOffset.z);
       this.markDirty();
     }
   }
@@ -853,6 +867,7 @@ export class CameraController {
       this.boomFree = this.boomShown = 1;
       this.lift = this.liftGoal = 0;
     }
+    this.shakeOffset.set(0, 0, 0);
     this.entity.setPosition(x, y, z);
     this.entity.lookAt(t);
     if (this.roll) this.entity.rotateLocal(0, 0, -this.roll);
@@ -864,7 +879,8 @@ export class CameraController {
     const o = this.cam.screenToWorld(x, y, this.cam.nearClip);
     const e = this.cam.screenToWorld(x, y, this.cam.farClip);
     const d = e.sub(o).normalize();
-    return { o, d };
+    // Shake translates the rendered camera without changing the targeted tile.
+    return { o: o.sub(this.shakeOffset), d };
   }
 
   toScreen(p: pc.Vec3): pc.Vec3 {

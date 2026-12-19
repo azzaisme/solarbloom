@@ -10,15 +10,16 @@ export class StartupWatch {
     if (this.last === undefined || hidden || this.hidden) this.last = now;
     this.hidden = hidden;
     for (const key of Object.keys(this.high) as (keyof LoadSteps)[]) {
+      if (!Number.isFinite(steps[key])) continue;
       if (steps[key] > this.high[key] + 0.00001 || (steps[key] === 1 && this.high[key] < 1)) {
         this.high[key] = steps[key];
         this.last = now;
       }
     }
     if (now - this.last >= 90_000) {
-      const pending = (Object.keys(this.high) as (keyof LoadSteps)[]).filter(key => !(steps[key] >= 1));
-      const detail = pending.map(key => `${key} (${Math.round(steps[key] * 100)}%)`).join(', ');
-      if (detail) throw new Error(`No startup progress for 90s while waiting for ${detail}`);
+      const pending = (Object.keys(this.high) as (keyof LoadSteps)[]).filter(key => !Number.isFinite(steps[key]) || steps[key] < 1);
+      const detail = pending.map(key => Number.isFinite(steps[key]) ? `${key} (${Math.round(steps[key] * 100)}%)` : key).join(', ');
+      if (detail) throw new Error(`No startup progress for 90 seconds while waiting for ${detail}`);
     }
   }
 }
@@ -28,7 +29,7 @@ export async function waitForStartup<T>(job: string, work: Promise<T>): Promise<
   let timer: ReturnType<typeof setTimeout> | undefined;
   let expire: () => void;
   const deadline = new Promise<never>((_, reject) => {
-    expire = () => reject(new Error(`No startup progress for 90s while waiting for ${job}`));
+    expire = () => reject(new Error(`No startup progress for 90 seconds while waiting for ${job}`));
   });
   const reset = () => {
     clearTimeout(timer);

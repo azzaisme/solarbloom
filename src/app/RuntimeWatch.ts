@@ -45,10 +45,10 @@ export function watchRuntime(game: Pick<Game, 'app' | 'pause'>) {
     const now = performance.now();
     if (lost) {
       if (graphics.stalled(now, document.hidden || game.pause.has('sleep'))) {
-        crash(new Error('Graphics context did not recover for 90s'), 'graphics', !visible);
+        crash(new Error('Graphics context did not recover for 90 seconds'), 'graphics', !visible);
       }
     } else if (visible && frames.stalled(now, document.hidden || game.pause.paused)) {
-      crash(new Error('No completed PlayCanvas frame for 90s'), 'frameend');
+      crash(new Error('No completed PlayCanvas frame for 90 seconds'), 'frameend');
     }
   }, 1000);
   return () => {

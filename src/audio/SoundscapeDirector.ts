@@ -108,7 +108,7 @@ export class SoundscapeDirector {
 
   /** One bird call from a grown tree near the listener (or, in restored ground with no tree yet, the hedge). */
   private bird() {
-    const ids = variants(BIRD_CALLS);
+    const ids = variants(BIRD_CALLS).filter(id => this.a.bufferNow(id));
     if (!ids.length) return;
     const tree = this.perches.length ? this.perches[Math.floor(Math.random() * this.perches.length)] : undefined;
     const l = this.listener;

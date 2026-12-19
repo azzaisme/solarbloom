@@ -1,3 +1,4 @@
+import { beaconEdge } from './BeaconEdge';
 import type { WorksDef } from '../data/works';
 import { $, esc, HudPart } from './HudPart';
 import type { Sim } from '../gameplay/Sim';
@@ -205,8 +206,21 @@ export class ObjectiveCard extends HudPart {
     $(this.root, '#objRoute').textContent = text;
   }
 
+  private beacon?: HTMLElement;
+
+  placeBeacon(ray?: { base: { x: number; y: number; z: number }; above: { x: number; y: number; z: number } }) {
+    const el = this.beacon ??= $(this.root, '#objBeacon');
+    const x = ray && beaconEdge(ray.base, ray.above, el.parentElement!.getBoundingClientRect());
+    if (el.hidden !== (x === undefined)) el.hidden = x === undefined;
+    if (x !== undefined) {
+      const left = (100 * x).toFixed(1) + '%';
+      if (el.style.left !== left) el.style.left = left;
+    }
+  }
+
   static template(): string {
     return `<div id="obj" class="sg-card" role="region" aria-label="Objective">
+      <span id="objBeacon" hidden aria-hidden="true"><span class="sg-ic i-pin"></span></span>
       <span class="sg-badge" id="objBadge" aria-hidden="true"><span class="sg-ic i-pin"></span></span>
       <span id="objRoute"></span><div class="otx">
         <h3 id="objTitle">Wake the fountain</h3>
@@ -248,7 +262,11 @@ export class ObjectiveCard extends HudPart {
       this.hintTarget = oldCityHint(s, s.state.progression.tutorialStep, (a) => this.cb.keyFor(a)).target ?? '';
     }
     const o = objectiveSentence(s, this.advice);
-    if (this.settings.holdToAct === false && o.place?.kind === 'pile') o.next = o.next?.replace(/^Hold /, 'Press ');
+    if (this.settings.holdToAct === false) {
+      const single = (s: string) => s.replaceAll('Hold {interact}', 'Press {interact}');
+      o.text = single(o.text);
+      if (o.next) o.next = single(o.next);
+    }
     this.current = o;
     const r = this.root;
     this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title

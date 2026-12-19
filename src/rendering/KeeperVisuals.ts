@@ -1,3 +1,4 @@
+import { keeperMotion } from './KeeperMotion';
 import { finishKeeper } from './KeeperFinish';
 import * as pc from 'playcanvas';
 import { benchClip, benchMode, benchOffset, SEAT_CLIPS } from './KeeperSeat';
@@ -159,14 +160,24 @@ export class KeeperVisuals {
       if (!own) this.tint(e, def.tint);
       else finishKeeper(e, this.app.graphicsDevice);
       e.addComponent('anim', { activate: true });
+      let idle: pc.AnimTrack | undefined;
       for (const a of res.animations) {
         const track = a.resource as pc.AnimTrack;
+        if (track.name === 'idle') idle = track;
         const loop = track.name === 'idle' || track.name === 'sleep' || track.name === 'walk' || track.name === SEAT_CLIPS.sit;
         e.anim!.assignAnimation(track.name, track, undefined, 1, loop);
         v.lens.set(track.name, track.duration);
       }
+      if (own && idle && (!v.lens.has('walk') || !v.lens.has('interact'))) {
+        for (const track of keeperMotion(idle, sc)) {
+          if (v.lens.has(track.name)) continue;
+          e.anim!.assignAnimation(track.name, track, undefined, 1, true);
+          v.lens.set(track.name, track.duration);
+        }
+      }
       v.rig = e;
-      v.clip = undefined;
+      // The asynchronous loader can complete between update and the first draw.
+      this.play(v, this.sim.keepers.step(def.id) === 'asleep' ? 'sleep' : 'idle');
     });
     // its stone block to doze on is added by seatOf() once the block's model has loaded
     // the Keeper's prop (its own model once it lands; stand-in models until then)
@@ -200,8 +211,8 @@ export class KeeperVisuals {
     if (!anim) return;
     const want = anim.baseLayer?.states.includes(clip) ? clip : fallback;
     if (v.clip === want) return;
+    anim.baseLayer?.transition(want, v.clip ? 0.25 : 0);
     v.clip = want;
-    anim.baseLayer?.transition(want, 0.25);
   }
 
   /** Per frame. `night`: settled Keepers doze (E21.20's day and night tells the game when). */
@@ -284,7 +295,7 @@ export class KeeperVisuals {
           if (p.doing === 'walk') this.play(v, 'walk');
           else if (p.doing === 'tend') {
             // tending: leaning over its tile, working the soil (a bob on top of whatever clip it has)
-            this.play(v, 'interact', 'idle');
+            this.play(v, this.reducedMotion ? 'idle' : 'interact');
             if (!this.reducedMotion) v.body.setLocalEulerAngles(KEEPER_HELP.tendLean + Math.sin(this.clock * 6) * KEEPER_HELP.tendBob, 0, 0);
           } else this.play(v, 'idle');
         } else if (step === 'settled' && night && !waving) this.play(v, 'sleep');

@@ -41,6 +41,8 @@ interface Shaft {
  * motion freezes the shafts.
  */
 export class Atmosphere {
+  private acrossView = new pc.Vec3();
+  private upView = new pc.Vec3();
   private moteTint = new pc.Color().fromString(LOOK.atmosphere.moteColor);
   private shaftTint = new pc.Color().fromString(LOOK.atmosphere.shaftColor);
   private scatter = new pc.Color();
@@ -212,15 +214,16 @@ export class Atmosphere {
    * @param eye the camera position, for fading glints that cross the lens
    */
   update(dt: number, focus: pc.Vec3, radius: number, toSun: pc.Vec3, viewDir: pc.Vec3, eye: pc.Vec3) {
+    if (!this.motes.length && !this.shafts.length) return;
     this.time += dt;
     const A = LOOK.atmosphere;
     const t = this.time;
     // Motes: drift on slow, smooth noise, rise a little, fade in and out over a few seconds, then respawn.
     // One billboard basis for the whole cloud, including straight-down build views.
-    const ax = new pc.Vec3().cross(viewDir, pc.Vec3.UP);
+    const ax = this.acrossView.cross(viewDir, pc.Vec3.UP);
     if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0);
     ax.normalize();
-    const az = new pc.Vec3().cross(ax, viewDir).normalize();
+    const az = this.upView.cross(ax, viewDir).normalize();
     const md = this.moteData;
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];

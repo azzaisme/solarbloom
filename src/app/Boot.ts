@@ -12,7 +12,7 @@ import { ControlsTable } from '../ui/ControlsTable';
 import type { PadStyle } from '../ui/Glyphs';
 import type { Settings } from '../ui/Hud';
 import { installIconDefs } from '../ui/Icons';
-import { Loading, preloadLoadingBot, type LoadSteps } from '../ui/Loading';
+import { Loading, loadComplete, preloadLoadingBot } from '../ui/Loading';
 import { settingsRows } from '../ui/SettingsRows';
 import { SettingsScreen } from '../ui/SettingsScreen';
 import { Title } from '../ui/Title';
@@ -87,7 +87,28 @@ function showSlotBusy() {
     ],
   });
 }
-const done = (s: LoadSteps) => s.models >= 1 && s.world >= 1 && s.view >= 1 && s.shaders >= 1;
+
+// A touch may produce both pointerdown and touchend, even seconds apart. Retry audio
+// permission on release, but never play another click for the same press.
+export function titleCue(sfx: Pick<Sfx, 'unlock' | 'click' | 'ctx'>) {
+  let touchPressed = false;
+  return (event: Event) => {
+    if (event.type === 'touchcancel') {
+      touchPressed = false;
+      return;
+    }
+    if (event.type === 'keydown') {
+      const key = event as KeyboardEvent;
+      if (key.repeat || !['Enter', 'Space', 'Escape'].includes(key.code)) return;
+    }
+    const release = event.type === 'touchend' && touchPressed;
+    if (event.type === 'touchend') touchPressed = false;
+    if (event.type === 'pointerdown' && (event as PointerEvent).pointerType === 'touch') touchPressed = true;
+    const ready = !!sfx.ctx;
+    sfx.unlock(); // Sfx itself clicks when creating a context.
+    if (ready && !release) sfx.click();
+  };
+}
 
 export async function boot(canvas: HTMLCanvasElement) {
   installCrashHandlers();
@@ -110,13 +131,9 @@ export async function boot(canvas: HTMLCanvasElement) {
     sfx.setMusic(settings.music);
     sfx.setVolumes(volumesFor(settings, menuPause));
   };
-  const cue = (event: Event) => {
-    if (event instanceof KeyboardEvent && (event.repeat || !['Enter', 'Space', 'Escape'].includes(event.code))) return;
-    sfx.unlock();
-    sfx.click();
-  };
+  const cue = titleCue(sfx);
   mix();
-  for (const name of ['pointerdown', 'keydown', 'touchend'])
+  for (const name of ['pointerdown', 'keydown', 'touchend', 'touchcancel'])
     window.addEventListener(name, cue, { capture: true, passive: true, signal: titleAudio.signal });
   document.addEventListener('visibilitychange', mix, { signal: titleAudio.signal });
   let starting = false;
@@ -139,13 +156,16 @@ export async function boot(canvas: HTMLCanvasElement) {
       }
       probe.getExtension('WEBGL_lose_context')?.loseContext();
       // Stability: one tab per garden (two would each overwrite the other's saves)
-      if (!(await holdSlot(slot))) {
+      const acquired = await holdSlot(slot);
+      if (crashed()) return;
+      if (!acquired) {
         starting = false;
         showSlotBusy();
         return;
       }
       loading = new Loading(!!settings.reducedMotion);
       await loading.show();
+      if (crashed()) return; // never clear a slot after a terminal fault
       title?.destroy();
       title = undefined;
       await openGame(loading, slot, fresh, device, realClock);
@@ -186,7 +206,9 @@ export async function boot(canvas: HTMLCanvasElement) {
     // The game fades in only when the ground, models and textures round bloombot are ready.
     const watch = new StartupWatch();
     let steps = game.loadSteps();
-    const check = () => watch.check(steps, performance.now(), document.hidden);
+    // RuntimeWatch owns the deadline during a device loss. Give startup a fresh
+    // interval on restore even when the interruption began near its deadline.
+    const check = () => watch.check(steps, performance.now(), document.hidden || game.pause.has('graphics'));
     // A hidden tab may receive no animation frames at all.
     document.addEventListener('visibilitychange', check);
     try {
@@ -194,8 +216,10 @@ export async function boot(canvas: HTMLCanvasElement) {
         if (crashed()) return;
         steps = game.loadSteps();
         check();
-        loading.progress(steps);
-        if (done(steps)) break;
+        if (!game.pause.has('graphics')) {
+          loading.progress(steps);
+          if (loadComplete(steps)) break;
+        }
         // Keep the watchdog ticking if the browser stops delivering animation frames.
         await new Promise<void>(resolve => {
           const id = requestAnimationFrame(() => {

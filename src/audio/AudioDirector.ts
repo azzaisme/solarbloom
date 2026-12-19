@@ -143,7 +143,7 @@ export class AudioDirector {
   duck(db: number, hold: number) {
     const ctx = this.ctx;
     const d = this.duckGain;
-    if (!ctx || !d) return;
+    if (!ctx || !d || !busGains(this.mix).sfx) return;
     const t = ctx.currentTime;
     if (t < this.duckUntil) {
       db = Math.min(this.duckDb, db);

@@ -1,3 +1,4 @@
+import { dialogKey } from './DialogFocus';
 import type { Settings } from './Hud';
 import type { Bindings } from '../app/Bindings';
 import { type BarItem, glyph, icon, setBar, tabEnd, wireBar } from './PanelShell';
@@ -83,6 +84,7 @@ export class SettingsScreen {
       `<div class="sheet-body" id="settingsBody" role="tabpanel"></div>` +
       `<div class="ctl-listen" id="ctlListen" role="status" aria-live="assertive" hidden></div>` +
       `<footer class="sheet-foot"><span class="pn-foot-live"></span><span class="pn-acts"></span></footer></div>`;
+    this.el.addEventListener('keydown', (event) => dialogKey(event, this.el));
     parent.appendChild(this.el);
     this.body = this.el.querySelector<HTMLElement>('#settingsBody')!;
     this.tabs = this.el.querySelector<HTMLElement>('[role=tablist]')!;
@@ -138,6 +140,8 @@ export class SettingsScreen {
   open(tab: SettingsTab = this.current) {
     this.el.hidden = false;
     this.el.classList.add('open');
+    const behind = this.el.parentElement?.querySelector<HTMLElement>(':scope > .t-side, :scope > #menu.open');
+    if (behind) behind.inert = true;
     this.show(tab);
     this.focusBody();
   }
@@ -155,6 +159,8 @@ export class SettingsScreen {
     if (!this.isOpen) return;
     this.el.hidden = true;
     this.el.classList.remove('open');
+    const behind = this.el.parentElement?.querySelector<HTMLElement>(':scope > .t-side, :scope > #menu');
+    if (behind) behind.inert = false;
     this.host.onClose?.();
   }
 
@@ -225,7 +231,7 @@ export class SettingsScreen {
       }
       case 'range': {
         const v = Number(s[r.key] ?? r.fallback);
-        return `<label class="set-row" data-ring-host for="set-${r.key}"><span>${esc(r.label)}</span><span class="set-range"><input type="range" id="set-${r.key}" data-key="${r.key}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" aria-valuetext="${v}${r.unit ?? ''}"><output for="set-${r.key}" aria-hidden="true">${v}${r.unit === ' percent' ? '%' : ''}</output></span></label>`;
+        return `<label class="set-row" data-ring-host for="set-${r.key}"><span>${esc(r.label)}</span><span class="set-range"><input type="range" id="set-${r.key}" data-key="${r.key}" data-unit="${esc(r.unit ?? '')}" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" aria-valuetext="${v}${r.unit ?? ''}"><output for="set-${r.key}" aria-hidden="true">${v}${r.unit === ' percent' ? '%' : ''}</output></span></label>`;
       }
       case 'select': {
         const v = String(s[r.key] ?? r.fallback);
@@ -261,7 +267,7 @@ export class SettingsScreen {
       if (key === 'potter') this.syncTips();
     } else if (t instanceof HTMLInputElement && t.type === 'range') {
       this.host.set(key, Number(t.value));
-      t.setAttribute('aria-valuetext', t.value);
+      t.setAttribute('aria-valuetext', t.value + (t.dataset.unit ?? ''));
       const out = t.parentElement?.querySelector('output');
       if (out) out.textContent = `${t.value}${out.textContent?.endsWith('%') ? '%' : ''}`;
     } else if (t.classList.contains('stepper')) this.host.set(key, t.dataset.num ? Number(t.dataset.value) : t.dataset.value!);

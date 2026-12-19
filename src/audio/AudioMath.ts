@@ -241,7 +241,7 @@ export function moodFor(s: SoundscapeInput, restoredOnce: boolean): Mood | undef
 // ───────────────────────── voices and repetition ─────────────────────────
 
 /** Sound families: each has its own concurrency cap, cooldown and priority. */
-export type Family = 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat';
+export type Family = 'mega' | 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat';
 
 export interface FamilyRule {
   /** most voices of this family at once */
@@ -254,6 +254,7 @@ export interface FamilyRule {
 
 /** Priority: critical actions > rewards > local world detail > background. */
 export const FAMILIES: Record<Family, FamilyRule> = {
+  mega: { max: 5, gap: 0.5, priority: 5 },
   event: { max: 13, gap: 0.4, priority: 5 },
   cat: { max: 6, gap: 0.3, priority: 5 },
   ui: { max: 3, gap: 0.04, priority: 4 },

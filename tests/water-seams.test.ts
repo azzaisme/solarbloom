@@ -27,7 +27,7 @@ type R = {
 function buildWater(farOf: (cx: number, cz: number) => boolean) {
   const sim = new Sim(createInitialState(7));
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'water-seams' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
   r.band = 2;
   r.detail = 'high';
   const out: { cx: number; cz: number; far: boolean; geo: Geo }[] = [];

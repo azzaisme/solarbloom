@@ -369,3 +369,14 @@ body.paused #hud :is(#guide, #tally, #prompt) { visibility: hidden; }
   #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext p { flex: 1 1 180px; }
   #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext .owhere { max-width: 132px; }
 }
+
+/* Carry the shaft through the card's lower edge without painting over the text. */
+#objBeacon {
+  position: absolute; top: 100%; transform: translate(-50%, -22%);
+  width: 28px; height: 28px; display: grid; place-items: center;
+  pointer-events: none; border-radius: 50%; border: 2px solid #ecfff7;
+  color: #173e36; background: #92ffe6;
+  box-shadow: 0 1px 4px #10242588, 0 0 12px #74ffec;
+}
+#objBeacon[hidden], body.paused #objBeacon { display: none; }
+#objBeacon .sg-ic { width: 17px; height: 17px; }

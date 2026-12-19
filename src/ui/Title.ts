@@ -1,3 +1,4 @@
+import { dialogKey } from './DialogFocus';
 import { gardenStamp } from './GardenStamp';
 import { readGamepads } from '../app/Gamepads';
 import { appVersion, updates } from './version';
@@ -213,8 +214,15 @@ export class Title {
     if (this.confirm) html += this.askHtml(this.confirm);
     // Keep Settings (if open) where it is: it lives in its own element. So does the are-you-sure dialog.
     const keep = [...this.el.querySelectorAll<HTMLElement>(':scope > #settings, :scope > .cf-veil')];
+    const draft = this.el.querySelector<HTMLInputElement>('.t-rename input');
     this.el.innerHTML = html;
+    if (draft) {
+      const field = this.el.querySelector<HTMLInputElement>('.t-rename input');
+      if (field?.id === draft.id) field.value = draft.value;
+    }
     this.el.dataset.view = this.view;
+    const gardens = this.el.querySelector<HTMLElement>('.t-gardens');
+    if (gardens) gardens.inert = !!this.confirm || !!this.hold?.open;
     for (const k of keep) this.el.appendChild(k);
     if (this.hold?.open) return;
     const target = focusId ? this.el.querySelector<HTMLElement>(`#${focusId}`) : this.confirm ? this.el.querySelector<HTMLElement>(this.confirm.alt ? '#tYes' : '#tNo') : this.el.querySelector<HTMLElement>(this.view === 'play' ? this.slotFocus() : '.t-side button');
@@ -250,7 +258,7 @@ export class Title {
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
             gardenStamp(slot) +
             `<h3>Garden ${slot}</h3><p class="t-soft">Start a new garden and choose how the days go.</p>` +
-            `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
+            `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}" aria-label="Start Garden ${slot}">Start</button></article>`
           );
         if (h.layoutBlocked)
           return (
@@ -378,6 +386,7 @@ export class Title {
   private saveName(slot: Slot) {
     const v = this.el.querySelector<HTMLInputElement>(`#tName${slot}`)?.value ?? '';
     this.confirm = {
+      returnTo: `tName${slot}`,
       text: `Rename this garden to "${v.trim() || this.heads[slot - 1]!.name}"?`,
       yes: 'Rename',
       then: () => {
@@ -411,9 +420,12 @@ export class Title {
       parent: this.el,
     });
     const c = this.hold;
+    this.el.querySelector<HTMLElement>('.t-gardens')!.inert = true;
     void c.result.then((go) => {
       if (this.hold === c) this.hold = undefined;
       if (!this.el.isConnected) return;
+      const gardens = this.el.querySelector<HTMLElement>('.t-gardens');
+      if (gardens) gardens.inert = false;
       if (!go) return this.el.querySelector<HTMLElement>(`#${back}`)?.focus({ focusVisible: true } as FocusOptions);
       if (what === 'start') return this.askClock(slot);
       this.host.remove(slot);
@@ -479,6 +491,14 @@ export class Title {
       return this.wake('keys');
     }
     if (this.hold?.open) return; // the dialog reads its own keys
+    const dialog = this.el.querySelector<HTMLElement>('.t-confirm');
+    if (dialog) dialogKey(e, dialog);
+    if (e.defaultPrevented || e.isComposing) return;
+    // One physical press must never open a garden and immediately accept the clock.
+    if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ' && !(e.target instanceof HTMLInputElement))) {
+      e.preventDefault();
+      return;
+    }
     if (this.device !== 'keys' && !e.repeat && e.code !== 'Escape') {
       this.device = 'keys'; // the button pictures follow the device in use (after this key has done its job)
       requestAnimationFrame(() => this.relabel());
@@ -508,11 +528,7 @@ export class Title {
   private relabel() {
     if (this.view === 'press' || this.host.settingsOpen()) return;
     const id = (document.activeElement as HTMLElement | null)?.id;
-    const field = this.el.querySelector<HTMLInputElement>('.t-rename input');
-    const text = field?.value;
     this.render(id && this.el.contains(document.activeElement) ? id : undefined);
-    const again = this.el.querySelector<HTMLInputElement>('.t-rename input');
-    if (again && text !== undefined) again.value = text;
   }
 
   /** The pad: the first press wakes the title; the d-pad and A move and press; B goes back; Y renames; LB / RB change tab. */

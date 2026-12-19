@@ -185,13 +185,16 @@ describe('placed sounds have a reach that fits their size', () => {
 describe('music the browser refuses to start', () => {
   let refuse = true;
   let plays = 0;
+  let media: AudioFake;
   class AudioFake {
     preload = '';
     loop = false;
     currentTime = 0;
     duration = 100;
-    constructor(readonly src: string) {}
-    addEventListener() {}
+    paused = false;
+    listeners = new Map<string, () => void>();
+    constructor(readonly src: string) { media = this; }
+    addEventListener(name: string, fn: () => void) { this.listeners.set(name, fn); }
     play() {
       plays++;
       return refuse ? Promise.reject(new Error('NotAllowedError')) : Promise.resolve();
@@ -205,6 +208,23 @@ describe('music the browser refuses to start', () => {
     refuse = true;
     plays = 0;
     vi.stubGlobal('Audio', AudioFake);
+  });
+
+  it('recovers a stream paused by the system and skips failed media without calling it an autoplay refusal', () => {
+    const s = rig();
+    Object.assign(s.director, { duckGain: new GainNodeFake() });
+    refuse = false;
+    s.music.update(10, 'garden');
+    const first = media;
+    first.paused = true;
+    s.resume();
+    expect(plays).toBe(2);
+    first.listeners.get('error')?.();
+    s.music.update(3, 'garden');
+    expect(s.director.missing.size).toBe(1);
+    expect(s.music.refusals).toBe(0);
+    expect(media.src).not.toBe(first.src);
+    expect(plays).toBe(3);
   });
 
   it('counts a refusal and tries again on the next gesture', async () => {
@@ -231,6 +251,17 @@ describe('music the browser refuses to start', () => {
 
 
 describe('playback on the audio clock', () => {
+  it('starts the Mega Pulse at release, once even with duplicate reports', () => {
+    const s = rig();
+    s.chainEnd(3); // a simultaneous reward must not swallow the player's release
+    s.megaPulse();
+    s.megaPulse();
+    expect(s.director.voices.count('mega')).toBe(5);
+    expect(slices).toHaveLength(1);
+    clock.now += 1.5;
+    expect(s.debug().voices).toBe(0);
+  });
+
   it('starts the first click at the selected level before samples finish loading', () => {
     class Context {
       state = 'running';
@@ -280,6 +311,27 @@ describe('playback on the audio clock', () => {
     expect(started).toHaveLength(102);
     for (let i = 0; i < started.length; i += 6) expect(new Set(started.slice(i, i + 6)).size).toBe(6);
     expect(started.some((id, i) => id === started[i - 1])).toBe(false);
+  });
+
+  it('keeps using decoded steps when one of the takes never loads', () => {
+    const s = rig();
+    const decoded = s.director.bufferNow;
+    s.director.bufferNow = (id) => id.endsWith('-02') ? undefined : decoded(id);
+    for (let i = 0; i < 12; i++) {
+      s.footstep('grass', P);
+      clock.now += 0.5;
+    }
+    expect(started).toHaveLength(12);
+    expect(new Set(started).size).toBe(3);
+    expect(started.some((id, i) => id === started[i - 1])).toBe(false);
+  });
+
+  it('keeps music level when the player has disabled the triggering effect', () => {
+    const s = rig();
+    Object.assign(s.director, { duckGain: new GainNodeFake() });
+    s.setMuted(true);
+    s.landmark();
+    expect(s.director.ducking).toBe(false);
   });
 
   it('holds the deeper music dip when a smaller reward follows', () => {

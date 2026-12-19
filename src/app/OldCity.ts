@@ -183,6 +183,8 @@ export class OldCityController {
    */
   /** E22.2: false turns holds into a single press (the hold then runs to the end without the button). */
   holdToAct = true;
+  /** A short press is the first time the landing tutorial needs to explain the ring. */
+  salvageReleasedEarly = false;
 
   startHold(kind: string, need: number, done: () => void, viaClick = false) {
     const began = (!viaClick && this.holdToAct ? this.pressedAt : undefined) ?? performance.now();
@@ -212,13 +214,20 @@ export class OldCityController {
   private advanceHold(now: number, released = false) {
     const h = this.hold;
     if (!h) return;
-    if (document.hidden || (h.padHeld && !released && !this.interactHeld())) return this.cancelHold();
+    if (document.hidden) return this.cancelHold();
+    if (h.padHeld && !released && !this.interactHeld()) {
+      if (h.kind === 'salvage') this.salvageReleasedEarly = true;
+      return this.cancelHold();
+    }
     h.t = Math.max(0, now - h.began) / 1000;
     if (h.t >= h.need) {
       this.hold = undefined;
       this.host.bot.visuals.endAct(true);
       h.done();
-    } else if (released) this.cancelHold();
+    } else if (released) {
+      if (h.kind === 'salvage') this.salvageReleasedEarly = true;
+      this.cancelHold();
+    }
   }
 
   /** 0–1 of the hold in progress, for a ring on the HUD (undefined when none). */

@@ -39,10 +39,11 @@ try {
   await startGame(page, `http://localhost:${port}`, { settings: { uiScale: 150 } });
   await page.waitForTimeout(2500);
 
-  // 1. the first guide line, as a new game shows it
+  // 1. The first guide line appears after releasing early.
+  await page.keyboard.press('e');
   await page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 15000 }).catch(() => {});
   const g1 = await page.evaluate(() => window.solarbloom.hud.guide.lastText);
-  check(/^Keep holding until the ring fills\.$/.test(g1), `the first guide line ("${g1}")`);
+  check(/^Hold until the ring fills\.$/.test(g1), `the first guide line ("${g1}")`);
   check(await whole(page, '#guide'), 'the guide line sits whole on screen');
   await page.screenshot({ path: `${dir}/guide-first.png` });
 

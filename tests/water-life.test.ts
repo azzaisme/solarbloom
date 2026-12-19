@@ -363,7 +363,7 @@ describe('the chunks feed it from the real world', () => {
           t.bloom = 4;
           t.pollution = 0;
         }
-    const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+    const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'water-life' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
     r.band = 2;
     r.detail = 'high';
     r.farFrom = Infinity;

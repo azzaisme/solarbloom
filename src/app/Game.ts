@@ -250,7 +250,7 @@ const PILE_GLINT_REACH = 26;
 const BOT_MAX_ZOOM = 4.3; // E21.22: the close step (EXPLORE.zoomSteps[0])
 const BOT_REACH = 1.6;
 /** Bloombot is the game; `?cursor=1` keeps the old click-to-act play for tests that drive tiles directly. */
-const botMode = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('cursor') !== '1';
+const botMode = () => !testHooks || typeof location === 'undefined' || new URLSearchParams(location.search).get('cursor') !== '1';
 type ActResult = 'pulse' | 'build' | 'select' | 'wake' | 'none';
 
 /** E22.2: an Interact target with what it does, where it is, and the outline to draw round it. */
@@ -798,7 +798,6 @@ export class Game {
       };
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
-      bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
       bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
@@ -2598,10 +2597,12 @@ export class Game {
     if (now - this.ideaAt < IDEA_GAP_MS) return;
     const idea = dueIdea(this.sim);
     if (!idea) return;
+    if (idea.id === 'salvage' && this.settings.holdToAct !== false && !this.oc?.salvageReleasedEarly &&
+        this.sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate') return;
     markShown(this.sim, idea.id);
     this.ideaAt = now;
     this.ideaShowing = idea;
-    const line = idea.text((a) => this.guideKey(a), this.sim);
+    const line = idea.text((a) => this.guideKey(a), this.sim, this.settings.holdToAct);
     if (idea.id === 'salvage' && this.settings.holdToAct === false) return;
     this.hud.guide.show(line);
   }
@@ -2838,7 +2839,7 @@ export class Game {
     if (!this.lookHinted && this.bot && this.walkedFor > 1.5 && !this.hud.guide.text && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Click the world to look around.<small>Move the mouse to turn. Esc frees the pointer.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Press the left mouse button over the world.<small>Move the mouse to turn. Esc frees the pointer.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }
@@ -7041,6 +7042,7 @@ export class Game {
       }
       this.megaBurstAt = this.clock;
       this.bot?.visuals.floatTo(0, LOOK.pulseFx.mega.settle);
+      this.sfx.megaPulse?.();
       this.camera.shake?.(0.25);
     });
     // E23.2.2.3: the reveal ripple: a wide soft ring, then what it found glows for a few seconds (never a cat:
@@ -7069,6 +7071,7 @@ export class Game {
         v.y += 0.3;
         this.vfx.burst(v, this.settings.reducedMotion ? 4 : 10, { up: 1.6, speed: 0.7, size: 0.07, life: 0.9, gravity: 3, hex: PALETTE.gold, glow: 1.2 });
       }
+      this.sfx.coin?.();
       this.hud.toast(WORDS.bloombot.lucky(n, MATERIALS[material].name), '', 2.5);
     });
     b.on('pulse.fired', ({ tileId, extra, overcharged }) => {
@@ -8306,6 +8309,7 @@ export class Game {
         && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9
         && !this.cinematic && !this.photo.active && !this.building();
       this.waymark.update(dt, this.goal, shown && !canSeePatch, this.bot.pose, this.camera.entity.getPosition(), 1 - this.dayNight.light);
+      this.hud.objective.placeBeacon(shown && !canSeePatch ? this.waymark.projectBeam(this.camera.cam) : undefined);
       this.tileFx.showObjectiveTiles(canSeePatch && patchId
         ? [...this.sim.keepers.patchTiles(patchId)].filter(tile => tile.ground !== 'restored')
         : [], (tile) => this.overlays.framesTile(tile), camP);

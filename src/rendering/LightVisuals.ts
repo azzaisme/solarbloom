@@ -291,6 +291,9 @@ export class LightVisuals {
   update(dt: number, cam?: pc.Vec3, viewDt = dt): void {
     this.time += dt;
     const lights = this.sim.lights.all();
+    // No decorations at a fresh landing. Still process the last removal
+    // and any pending light fades before skipping the pool and insects.
+    if (!lights.length && !this.views.size && !this.shining.length) return;
     // Rebuild only when the set of lights (or a pole's lines) changes.
     const sig = lights.map((l) => (l.pole ? `${l.key}:${l.def.id}:${this.sim.relays.linked(l.pole).map((o) => o.id).join('+')}` : `${l.key}:${l.def.id}@${l.rot}`)).join(';');
     if (sig !== this.sig) {

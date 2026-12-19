@@ -4,7 +4,8 @@ import { PARK_SET, REGIONS, gateThing, type PileDef } from '../data/oldcity';
 import { allPiles } from '../core/OldCityLayout';
 import { WAKE_GIFT } from './KeeperSystem';
 import { MATERIALS } from '../data/salvage';
-import { AREA_TYPES } from '../data/city';
+import { parseDecorKey, parseDecorValue } from '../core/Decor';
+import { AREA_TYPES, PARK_LAYOUT } from '../data/city';
 import { machineName } from '../data/machines';
 import { GROUND } from '../core/GameState';
 import type { Sim } from './Sim';
@@ -69,7 +70,7 @@ interface LoopHandles {
 }
 
 /** #644: the last flood from bloombot, per sim (worked out again when bloombot moves to another cell or a way opens). */
-const reachCache = new WeakMap<Sim, { key: string; costs: Map<string, number> }>();
+const reachCache = new WeakMap<Sim, { key: string; walker: Walker; costs: Map<string, number> }>();
 
 /** Where bloombot is (its cell), or the fountain with no bot yet. */
 function botCell(sim: Sim): { x: number; z: number } {
@@ -88,17 +89,24 @@ export function walkCost(sim: Sim, x: number, z: number, size = 1): number | und
   const roof = sim.bot?.roofId ?? sim.state.bot?.roofId ?? GROUND;
   if (roof !== GROUND) return undefined;
   const sv = sim.state.salvage;
-  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}`;
+  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}|${sim.grid.footprintVersion}`;
   let c = reachCache.get(sim);
   if (!c || c.key !== key) {
-    c = { key, costs: new Walker(sim).costsFrom(GROUND, b.x + 0.5, b.z + 0.5) };
+    const walker = new Walker(sim);
+    c = { key, walker, costs: walker.costsFrom(GROUND, b.x + 0.5, b.z + 0.5) };
     reachCache.set(sim, c);
   }
+  // A goal just across a drop needs the long way round. Count adjacent
+  // approaches on its own terrace, including for solid piles. The gates
+  // themselves must still be approachable from the locked side.
+  const checkStep = size === 1 && !sim.gates.gateAt(x, z);
   let best: number | undefined;
   for (let cz = z - 1; cz <= z + size; cz++)
     for (let cx = x - 1; cx <= x + size; cx++) {
       const v = c.costs.get(`${cx},${cz}`);
-      if (v !== undefined && (best === undefined || v < best)) best = v;
+      if (v === undefined || (best !== undefined && v >= best)) continue;
+      if (checkStep && !c.walker.stepOk(GROUND, cx, cz, x, z)) continue;
+      best = v;
     }
   return best;
 }
@@ -126,8 +134,6 @@ export function nearestByFoot<T>(sim: Sim, list: readonly T[], at: (t: T) => { x
   return best;
 }
 
-/** Machines that rest bloombot (E23.2.3 / E23.3.3): the charge hint points at the nearest. */
-const RESTING = new Set<string>(['charger', 'bench']);
 /** Farm machines (E23.5) whose neighbours the farm hint looks at. */
 const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester', 'soil']);
 
@@ -137,7 +143,14 @@ const FARM = new Set<string>(['planter', 'compostBin', 'bioDigester', 'soil']);
  * tests can check it never comes up empty and every hint names its part of the loop.
  */
 export class Advisor {
-  constructor(private sim: Sim) {}
+  constructor(private sim: Sim) {
+    // Emptying a crate can open a shorter path before Bloombot takes a
+    // single step. A refill can close that path while it is still standing.
+    sim.bus.on('pile.salvaged', ({ left }) => {
+      if (left === 0) reachCache.delete(sim);
+    });
+    sim.bus.on('pile.refilled', () => reachCache.delete(sim));
+  }
 
   private get loop(): LoopHandles {
     return this.sim as unknown as LoopHandles;
@@ -198,9 +211,22 @@ export class Advisor {
       { ...beside(shed.x, shed.z, shed.size), name: 'the house', machine: false },
     ];
     const pads = s.state.machines
-      .filter((m) => RESTING.has(m.type) && this.powered(m) && m.roofId === GROUND)
+      .filter((m) => m.type === 'charger' && this.powered(m) && m.roofId === GROUND)
       .map((m) => ({ x: m.x, z: m.z, name: `the ${machineName(m).toLowerCase()}`, machine: true }));
-    return [...pads, ...homes].reduce((a, b) => (dist(b.x, b.z) < dist(a.x, a.z) ? b : a));
+    // Benches are props or player decorations. They never appear in the
+    // machine list. Only a repaired park bench can charge a visitor.
+    for (const { at: [x, z], prop } of PARK_LAYOUT.props) {
+      if (prop !== 'bench' || !s.state.rest?.mended.length) continue;
+      const bench = s.rest.benchAt(x, z);
+      if (bench && s.rest.usable(bench)) pads.push({ x, z, name: 'the bench', machine: true });
+    }
+    for (const [key, value] of Object.entries(s.state.cozy?.decor ?? {})) {
+      if (parseDecorValue(value).kind !== 'bench') continue;
+      const at = parseDecorKey(key);
+      if (at?.roofId === GROUND) pads.push({ x: at.x, z: at.z, name: 'the bench', machine: true });
+    }
+    // A bench across the canal is no help when a reachable one is further inland.
+    return nearestByFoot(s, [...pads, ...homes], p => p)!;
   }
 
   /** A region's landmark ready to wake. */

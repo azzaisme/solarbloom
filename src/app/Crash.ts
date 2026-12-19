@@ -55,9 +55,13 @@ function local(): Storage | undefined {
 }
 
 export function describe(err: unknown): { message: string; stack?: string } {
-  if (err instanceof Error) return { message: `${err.name}: ${err.message}`, stack: err.stack };
-  if (err && typeof err === 'object' && 'message' in err) return { message: String((err as { message: unknown }).message) };
-  return { message: String(err) };
+  // A rejection can be any value, including a null-prototype object or a throwing accessor.
+  const message = safe(() => {
+    if (err instanceof Error) return `${err.name}: ${err.message}`;
+    return String(err && typeof err === 'object' && 'message' in err ? err.message : err);
+  }, 'Unreadable error');
+  const stack = safe(() => err instanceof Error ? err.stack : undefined, undefined);
+  return typeof stack === 'string' ? { message, stack } : { message };
 }
 
 /** Writes a report, keeping it small (a full localStorage must not stop the save, which is written first). */
@@ -65,10 +69,11 @@ export function writeReport(r: CrashReport, store: Pick<Storage, 'setItem'> | un
   const small = { ...r, stack: r.stack?.slice(0, 4000), log: r.log.slice(-60) };
   try {
     store?.setItem(CRASH_KEY, JSON.stringify(small));
-    if (terminal) store?.setItem(SESSION_KEY, 'crashed');
   } catch {
     /* storage full: the report is still on the card */
   }
+  // The seven-character marker can still replace 'running' when the report won't fit.
+  if (terminal) safe(() => store?.setItem(SESSION_KEY, 'crashed'), undefined);
   // the desktop build also keeps it in its log file
   try {
     (globalThis as { solarbloomDesktop?: { log?: (s: string) => void } }).solarbloomDesktop?.log?.(`crash ${JSON.stringify(small)}`);

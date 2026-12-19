@@ -3,6 +3,9 @@ import { FrameGuard, readReport, SESSION_KEY } from '../src/app/Crash';
 import { Pause } from '../src/app/Pause';
 import { FrameWatch, waitForStartup } from '../src/app/StartupWatch';
 import { watchRuntime } from '../src/app/RuntimeWatch';
+import { titleCue } from '../src/app/Boot';
+
+vi.mock('../src/app/Game', () => ({ Game: class {}, desktopApi: () => undefined }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -88,4 +91,42 @@ it('keeps the terminal report and flag across late faults', async () => {
   reportRecovery(new Error('late fault'), 'graphics');
   expect(readReport(store)?.message).toContain('first fault');
   expect(data.get(SESSION_KEY)).toBe('crashed');
+});
+
+it('can report a rejection without a string representation, or a non-string stack', async () => {
+  const { describe, writeReport } = await import('../src/app/Crash');
+  expect(describe(Object.create(null)).message).toBeTruthy();
+  const broken = Object.assign(new Error('device lost'), { stack: 4 });
+  const details = describe(broken);
+  expect(details.message).toContain('device lost');
+  const store = { setItem: vi.fn() };
+  writeReport({ ...details, source: 'device', saved: false, counts: {}, log: [], at: 'today', build: 'b' }, store);
+  expect(store.setItem).toHaveBeenCalled();
+});
+
+it('marks a crash even when the detailed report exceeds remaining storage', async () => {
+  const { writeReport, CRASH_KEY } = await import('../src/app/Crash');
+  const store = { setItem: vi.fn((key: string) => {
+    if (key === CRASH_KEY) throw new DOMException('full', 'QuotaExceededError');
+  }) };
+  writeReport({ message: 'failure', source: 'device', saved: false, counts: {}, log: [], at: 'today', build: 'b' }, store);
+  expect(store.setItem).toHaveBeenCalledWith(SESSION_KEY, 'crashed');
+});
+
+it('retries audio unlock on touchend without a second title click, including on long presses', () => {
+  vi.useFakeTimers();
+  const sfx = { unlock: vi.fn(), click: vi.fn(), ctx: {} as AudioContext };
+  const cue = titleCue(sfx);
+  const touch = () => Object.assign(new Event('pointerdown'), { pointerType: 'touch' });
+  cue(touch());
+  vi.advanceTimersByTime(1500);
+  cue(new Event('touchend'));
+  expect(sfx.unlock).toHaveBeenCalledTimes(2);
+  expect(sfx.click).toHaveBeenCalledTimes(1);
+  cue(new Event('touchend')); // touch-only browser
+  expect(sfx.click).toHaveBeenCalledTimes(2);
+  cue(touch());
+  cue(new Event('touchcancel'));
+  cue(new Event('touchend'));
+  expect(sfx.click).toHaveBeenCalledTimes(4);
 });

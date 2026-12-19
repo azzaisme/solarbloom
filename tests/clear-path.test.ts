@@ -389,3 +389,12 @@ describe('#607 review: the guide names the input the way a player would', () => 
     expect(keepers.text((a) => (a === 'pulse' ? CLICK : 'E'), sim)).toBe('A robot sleeps past the hedge. Stand close and press the left mouse button to stir them, then press E to say hello.');
   });
 });
+
+it('uses the current interaction setting for both piles and hedges', () => {
+  const sim = new Sim(createInitialState(7));
+  for (const id of ['parkDone', 'prune']) {
+    const idea = IDEAS.find(i => i.id === id)!;
+    expect(idea.text(() => 'E', sim, true)).toContain('Hold E');
+    expect(idea.text(() => 'Y', sim, false)).toContain('Press Y');
+  }
+});

@@ -1,3 +1,4 @@
+import { fixBuildingNormals } from './BuildingNormals';
 import type { WarmupSample } from './ShaderWarmup';
 import * as pc from 'playcanvas';
 import { SOLID_SINK, type GeoBounds } from '../core/Solids';
@@ -288,13 +289,21 @@ export class ModelLibrary {
     for (let i = 0; i < 4; i++) next();
   }
 
-  private fetchModel(entry: ModelFile, done: () => void, retry = false) {
+  private fetchModel(entry: ModelFile, done: () => void, retry = 0) {
     const { file, name, far } = entry;
-    // PlayCanvas caches failed assets by URL. Give a transient network error one fresh request.
-    const url = retry ? entry.url + (entry.url.includes('?') ? '&' : '?') + 'retry=1' : entry.url;
+    // PlayCanvas caches failures by URL. Use a fresh key on each bounded attempt.
+    const url = retry ? entry.url + (entry.url.includes('?') ? '&' : '?') + `retry=${retry}` : entry.url;
     this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
       if (err || !asset?.resource) {
-        if (!retry) return this.fetchModel(entry, done, true);
+        if (asset && !asset.resource) this.app.assets.remove(asset);
+        if (!retry) return this.fetchModel(entry, done, 1);
+        // A repeated 404 is a missing file. Spread further retries of transient
+        // network failures across time instead of resending the whole queue at once.
+        if (retry < 3 && !/\b404\b/.test(String(err))) {
+          const delay = 400 * 2 ** (retry - 1) + Math.random() * 200;
+          setTimeout(() => this.fetchModel(entry, done, retry + 1), delay);
+          return;
+        }
         console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
         this.failed.add(file);
         this.onFailure?.(file);
@@ -302,6 +311,12 @@ export class ModelLibrary {
         const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
         const res = asset.resource as pc.ContainerResource;
         prepareMaterials(res);
+        if (name === 'house-home' || name === 'solar-spire') {
+          for (const render of res.renders ?? []) {
+            const meshes = render.resource?.meshes;
+            if (meshes?.length === 1 && meshes[0]) fixBuildingNormals(meshes[0]);
+          }
+        }
         if (far) {
           m.far = res;
           m.parts[1] = partsOf(res);

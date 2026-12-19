@@ -212,6 +212,7 @@ export class Cozy {
       const s = this.st;
       if (s?.plots?.[id]) {
         delete s.plots[id];
+        this.sim.grid.footprintVersion++;
         if (!Object.keys(s.plots).length) delete s.plots;
       }
       return undefined;
@@ -223,6 +224,7 @@ export class Cozy {
     const s = this.write();
     // Sparse and in a stable order (sorted ids), so save → load → save is byte-identical.
     const plots = { ...(s.plots ?? {}), [id]: optionId };
+    this.sim.grid.footprintVersion++;
     s.plots = Object.fromEntries(Object.keys(plots).sort().map((k) => [k, plots[k]]));
     return undefined;
   }

@@ -4,6 +4,7 @@ import type { TileData } from '../src/core/types';
 import { PARK_SET, REGIONS } from '../src/data/oldcity';
 import { CHARGE as CHARGE_DATA } from '../src/data/charge';
 import { TUNING } from '../src/data/tuning';
+import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
 import { BOT, spawnPose, Walker, type BotPose } from '../src/gameplay/Walker';
 import { SALVAGE } from '../src/data/salvage';
@@ -67,6 +68,14 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
   const sim = new Sim(initial);
   opts.setup?.(sim);
   const w = new Walker(sim);
+  // Keep the opening route reproducible while the player changes plot choices
+  // mid-walk. Avoid the park's two reserved footprints as soon as they're
+  // restored, even while empty, so every variant takes the same legal route.
+  const cozy = new Cozy(sim);
+  const plots = cozy.spots(PARK);
+  const solid = w.solid;
+  w.solid = (layer, x, z) => !!solid?.(layer, x, z) || (layer === GROUND && plots.some(p =>
+    x >= p.x && x < p.x + p.size && z >= p.z && z < p.z + p.size && cozy.ready(p)));
   const pose: BotPose = spawnPose(sim, w);
   const firsts: Record<string, number> = {};
   const hints: string[] = [];

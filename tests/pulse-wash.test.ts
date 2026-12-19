@@ -58,6 +58,7 @@ describe('VFX 1: the ground a pulse heals washes in with its wave', () => {
     const t = dead(sim)[2];
     expect(sim.restoration.pulse(t.id)).toBe(true);
     expect(t.ground).toBe('growing');
+    new pc.AppBase({ id: "pulse-wash" } as HTMLCanvasElement);
     const rings = new ProgressRings(sim, new pc.Entity());
     rings.update(4, { x: t.x, z: t.z });
     expect(rings.visible).toBe(0);

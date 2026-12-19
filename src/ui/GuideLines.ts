@@ -28,7 +28,7 @@ export interface Idea {
    * the line (HTML), naming the player's own key or button: `key` gives its glyph, or CLICK for the mouse's left
    * button (and, for some, what the game holds now)
    */
-  text: (key: (a: Action) => string, sim: Sim) => string;
+  text: (key: (a: Action) => string, sim: Sim, holdToAct?: boolean) => string;
   /** the idea has come up now */
   comes: (sim: Sim) => boolean;
   /** the player already knows it (has done it) */
@@ -70,7 +70,7 @@ export const IDEAS: readonly Idea[] = [
   {
     id: 'salvage',
     text: (k, sim) => sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate'
-      ? 'Keep holding until the ring fills.'
+      ? 'Hold until the ring fills.'
       : `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
     comes: () => true,
     known: salvaged,
@@ -97,10 +97,10 @@ export const IDEAS: readonly Idea[] = [
   {
     // #608: the park's part of the first step is done: say so, and what is left (the piles glint)
     id: 'parkDone',
-    text: (k, sim) => {
+    text: (k, sim, hold = true) => {
       const short = stillWanted(sim);
       return short.length
-        ? `The fountain still needs ${listWords(short)}. Hold ${btn(k, 'interact')} by the glinting piles to find them.`
+        ? `The fountain still needs ${listWords(short)}. ${hold ? 'Hold' : 'Press'} ${btn(k, 'interact')} by the glinting piles to find them.`
         : `The fountain has everything now. Walk up and press ${btn(k, 'interact')} to wake it.`;
     },
     comes: (sim) => {
@@ -117,7 +117,7 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'prune',
-    text: (k) => `You can prune through the dead hedges now. Hold ${btn(k, 'interact')} at the green glow in a hedge round the park.`,
+    text: (k, _sim, hold = true) => `You can prune through the dead hedges now. ${hold ? 'Hold' : 'Press'} ${btn(k, 'interact')} at the green glow in a hedge round the park.`,
     comes: (sim) => !!sv(sim)?.abilities.includes('prune'),
     known: pruned,
   },

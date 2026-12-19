@@ -125,6 +125,7 @@ export class Sfx {
   /** #673: after the page was hidden, picks the sound up again if the browser put it to sleep. */
   resume() {
     this.director.resume();
+    this.music.gesture();
   }
 
   setMuted(m: boolean) {
@@ -302,7 +303,8 @@ export class Sfx {
    */
   private bags: Record<string, TakeBag> = {};
   private sample(base: string, fam: Family, vol: number, o: { spread?: number; delay?: number; admit?: boolean } = {}): boolean {
-    const ids = variants(base);
+    // Only put decoded takes in the bag. An unavailable last take would block every refill.
+    const ids = variants(base).filter(id => this.director.bufferNow(id));
     if (!ids.length) return false;
     const bag = this.bags[base] ??= new TakeBag();
     const spread = o.spread ?? 0.06;
@@ -331,6 +333,16 @@ export class Sfx {
       this.tone('restore', 196, 0.38, { vol: 0.05, glide: 1.5, attack: 0.12, type: 'triangle', cutoff: 900 });
     } finally {
       this.refOverride = undefined;
+    }
+  }
+
+  /** The held pulse released. An immediate bass note under the same rising figure as a regular pulse. */
+  megaPulse() {
+    if (!this.admit('mega')) return;
+    this.tone('mega', 98, 0.8, { type: 'triangle', vol: 0.1, cutoff: 800, glide: 0.75 });
+    this.hiss('mega', 0.65, 0.08, 450, 1700, { attack: 0.025, q: 0.7 });
+    for (const [i, step] of [0, 3, 5].entries()) {
+      this.tone('mega', this.note(step, 196), 0.9, { vol: 0.08, mallet: true, delay: 0.06 * i });
     }
   }
 

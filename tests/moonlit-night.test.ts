@@ -69,6 +69,16 @@ describe('E23.7.5 moonlit nights', () => {
     expect(night.sun.intensity).toBeLessThan(noon); // still night: the moon never matches the sun
   });
 
+  it('leaves more red in the moonlit side than in the shade so warm materials retain their hue', () => {
+    const { at } = rig();
+    const { sun, fill } = at(MIDNIGHT);
+    const key = sun.color.clone().linear();
+    const shade = fill.color.clone().linear();
+    expect(key.r / key.b).toBeGreaterThan(.32);
+    expect(key.r / key.b).toBeGreaterThan(1.4 * shade.r / shade.b);
+    expect(lum(key) * sun.intensity).toBeGreaterThan(3 * lum(shade) * fill.intensity);
+  });
+
   it('the fill and the ambient environment turn cool and stay up, so faces the moon misses are readable', () => {
     const { at } = rig();
     const noon = at(NOON);
