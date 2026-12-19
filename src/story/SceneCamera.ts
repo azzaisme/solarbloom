@@ -64,6 +64,8 @@ export const SHOT = {
   /** #981: a landmark kept in frame is fitted in with the speakers when it is this near them (tiles), and this tall */
   lookNear: 6,
   lookFace: 0.7,
+  /** #981: ...while each Keeper keeps at least this share of the band's height (else the landmark is left out of the fit) */
+  lookKeep: 0.36,
   /** #981: how far short of a landmark kept in frame its sight line is tested (it is solid itself), world units */
   lookClear: 1.6,
   /** #981: a landmark kept in frame, as a speaker could hide it: its upper part (the face, the arch) this tall under the look, this wide each side */
@@ -303,14 +305,8 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
     };
     // #981: a landmark close by, looked at up its height (the Clock Tower's face, at its foot): fitted in with them,
     // the face whole (its middle and a face's height round it), where the camera can stand back far enough for it
-    const l = o.look;
-    if (l?.y !== undefined && Math.hypot(l.x - mx, l.z - mz) <= SHOT.lookNear) {
-      sp.push({ near: (l.x - mx) * hx + (l.z - mz) * hz, side: (l.x - mx) * rx + (l.z - mz) * rz, h: SHOT.lookFace, y: l.y - SHOT.lookFace / 2 });
-      if (!fits(SHOT.maxDist)) sp.pop();
-    }
-    let D = SHOT.maxDist;
-    let H = SHOT.minHeight;
-    if (fits(D)) {
+    // the nearest D that fits them (the furthest is known to)
+    const nearest = () => {
       let lo = SHOT.minDist;
       let hi = SHOT.maxDist;
       if (fits(lo)) hi = lo;
@@ -319,7 +315,24 @@ export function sceneShot(actors: ShotPoint[], o: ShotOptions): SceneShot {
         if (fits(mid)) hi = mid;
         else lo = mid;
       }
-      D = hi;
+      return hi;
+    };
+    const l = o.look;
+    if (l?.y !== undefined && Math.hypot(l.x - mx, l.z - mz) <= SHOT.lookNear) {
+      const speakers = sp.length;
+      sp.push({ near: (l.x - mx) * hx + (l.z - mz) * hz, side: (l.x - mx) * rx + (l.z - mz) * rz, h: SHOT.lookFace, y: l.y - SHOT.lookFace / 2 });
+      if (!fits(SHOT.maxDist)) sp.pop();
+      else {
+        // and only while every Keeper stays big enough to read (the Elder Tree, a giant, would shrink Moss to a speck)
+        const D0 = nearest();
+        const share = (s: (typeof sp)[number]) => s.h / (Math.max(0.6, D0 - s.near) / Math.cos(p) * 2 * T) / (band.bottom - band.top);
+        if (sp.slice(1, speakers).some((s) => share(s) < SHOT.lookKeep)) sp.pop();
+      }
+    }
+    let D = SHOT.maxDist;
+    let H = SHOT.minHeight;
+    if (fits(D)) {
+      D = nearest();
       const f = fits(D)!;
       // at the nearest fit the two bounds meet; where there is room, the middle of it
       H = (f.lo + f.hi) / 2;

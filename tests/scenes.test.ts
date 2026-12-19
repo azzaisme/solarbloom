@@ -572,6 +572,22 @@ describe('#976 the scene camera', () => {
     }
     expect(turned).toBeGreaterThan(0);
   });
+  it('#981: a tall landmark close by (the Elder Tree) is never fitted in at the cost of the Keeper: it stays big enough to read', () => {
+    for (const sc of SCREENS) {
+      const bot = { x: 0, z: 0 };
+      const keeper = { x: 1.6, z: 0.4 };
+      const band = sc.band.bottom - sc.band.top;
+      const tall = (s: ReturnType<typeof sceneShot>) =>
+        project(s, sc.aspect, { x: keeper.x, y: 0, z: keeper.z }).down - project(s, sc.aspect, { x: keeper.x, y: HEIGHTS[1], z: keeper.z }).down;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        // a canopy far up, close by: fitting it in would stand the camera right back
+        const look = { x: 0.8 + Math.sin(a) * 3, z: 0.2 + Math.cos(a) * 3, y: 4 };
+        const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        expect(tall(s), `${sc.name} ${i}`).toBeGreaterThan(0.3 * band);
+      }
+    }
+  });
   it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
     const sc = SCREENS[0];
     const bot = { x: 0, z: 0 };
