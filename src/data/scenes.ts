@@ -804,7 +804,7 @@ export const MEET_GABLE: SceneDef = {
       kind: 'say',
       id: 'tired',
       speaker: 'gable',
-      text: 'We built on every roof in the city and ran heaters under the garden beds all year so we\'d have beans in January, and the roofs got so tired the tiles went soft. Soft! Tiles!',
+      text: "We built on every roof in the city and ran heaters under the garden beds all year so we'd have beans in January, and the roofs got so tired the tiles went soft. Soft! Tiles!",
     },
     {
       kind: 'reply',
