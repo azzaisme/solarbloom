@@ -777,6 +777,13 @@ export const FRIENDS_TOCK: SceneDef = {
   ],
 };
 
+/**
+ * #981: where Gable's roof garden scene (script 34) is played: the garden's top edge, on the upper terrace. The garden
+ * spans a step between two terraces; from its low side the step's wall hides the Rooftop Core, which stands on the
+ * upper terrace west of it. From its top edge the green garden is below them and the core in view across the roof.
+ */
+export const GABLE_OVERLOOK = { keeper: 'gable', x: 19, z: -46 } as const;
+
 /** Script scene 33, "Meeting Gable". */
 export const MEET_GABLE: SceneDef = {
   id: 'meet-gable',
@@ -829,7 +836,7 @@ export const MEET_GABLE: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'gable',
-      text: "Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its dead ground till it's green, and mind the edge while you do!",
+      text: "Plans for you, too! Garden terracotta, for paving your paths the colour of a good warm roof. Oh, and the roof garden, just over there, north-east of here! Pulse its dead ground till it's green, and mind the edge while you do!",
       act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
     },
   ],
@@ -841,22 +848,30 @@ export const PATCH_GABLE: SceneDef = {
   num: '34',
   title: 'The roof garden comes back',
   trigger: { on: 'keeper.patch', keeper: 'gable' },
-  frame: { actors: ['bloombot', 'gable'], look: { spot: 'patch' }, note: 'swallows darting in under the eaves.' },
+  frame: { actors: ['bloombot', 'gable'], look: { spot: 'patch' }, note: 'the roof garden, green. Two little birds fluttering down onto Bloombot.', meet: { spot: 'overlook' } },
   steps: [
+    // (Gable is already at the garden's top edge: Bloombot comes up beside them)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'overlook' } }], note: 'Bloombot walks up to the top of the garden.' } },
+    // #981 (owner's pick A2): the birds really come, as Mast Row's robins do: one onto Bloombot's shoulder, one onto
+    // its arm, landing as Gable sees them
+    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'shoulderL', seconds: 30, beat: 'arrive' }, note: 'A little bird flutters down onto Bloombot\'s shoulder.' } },
+    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'landOn', seconds: 28, beat: 'arrive' }, note: 'And a second onto its arm.' } },
     {
       kind: 'say',
-      id: 'swallows',
+      id: 'birds',
       speaker: 'gable',
-      text: "Swallows! Under the eaves! I didn't build them anything, they just... moved in.",
-      act: { gestures: [{ name: 'point', at: { spot: 'patch' } }] },
+      text: "Birds! Look at them! I didn't build them anything, they just... moved in.",
+      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }] },
     },
-    { kind: 'act', id: 'nest', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], note: 'Bloombot: points at a nest. Happy trill.' } },
+    { kind: 'act', id: 'point', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: points at the birds on it. Happy trill.' } },
     {
       kind: 'say',
       id: 'core',
       speaker: 'gable',
-      text: "Now, the Rooftop Core, the big round machine on the highest roof, has been cold since its power feed broke. Put a Solar Panel right next to it, or run power poles up to it from one, and then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.",
+      text: "Now, the Rooftop Core, the tall white arch at the north end of the roofs, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but my knees aren't what they were.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // the Rooftop Core in the shot, across the roof behind them, as Gable tells Bloombot how to wake it
+      shot: { look: { spot: 'landmark' } },
     },
   ],
 };
@@ -871,7 +886,7 @@ export const LANDMARK_GABLE: SceneDef = {
   steps: [
     { kind: 'say', id: 'beans', speaker: 'gable', text: "Beans on this side, and that side's for whoever turns up. Mostly pigeons so far.", act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] } },
     { kind: 'callback', id: 'back', from: { scene: 'meet-gable', reply: 'edge' } },
-    { kind: 'act', id: 'pigeon', actor: 'bloombot', act: { gestures: [{ name: 'wave' }], note: 'Bloombot: waves at a pigeon. The pigeon ignores it.' } },
+    { kind: 'act', id: 'wave', actor: 'bloombot', act: { gestures: [{ name: 'wave' }], note: 'Bloombot: waves across the roofs.' } },
   ],
 };
 
@@ -881,7 +896,7 @@ export const FRIENDS_GABLE: SceneDef = {
   num: '36',
   title: 'Friends with Gable',
   trigger: { on: 'keeper.friend', keeper: 'gable' },
-  frame: { actors: ['bloombot', 'gable'], note: 'the highest roof, the sea beyond.' },
+  frame: { actors: ['bloombot', 'gable'], note: "the roof's edge, the sea beyond." },
   steps: [
     { kind: 'say', id: 'look', speaker: 'gable', text: "Oh, you didn't have to! Come and look off this side. Not there, there's a nail." },
     { kind: 'callback', id: 'peek', from: { scene: 'meet-gable', reply: 'edge' } },

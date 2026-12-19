@@ -572,6 +572,24 @@ describe('#976 the scene camera', () => {
     }
     expect(turned).toBeGreaterThan(0);
   });
+  it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const look = { x: 0.8, z: -5, y: 2.6 };
+    const open = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity });
+    expect(project(open, sc.aspect, look).depth).toBeGreaterThan(0.5);
+    // a tall wall across the line from that camera to the landmark, half way along (not over the speakers)
+    const yr = (open.yaw * Math.PI) / 180;
+    const pr = (open.pitch * Math.PI) / 180;
+    const cx = open.x + open.boom * Math.cos(pr) * Math.sin(yr);
+    const cz = open.z + open.boom * Math.cos(pr) * Math.cos(yr);
+    const wx = cx + (look.x - cx) * 0.5;
+    const wz = cz + (look.z - cz) * 0.5;
+    const wall = (x: number, z: number) => (Math.hypot(x - wx, z - wz) < 0.9 ? 30 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: wall });
+    expect(s.yaw).not.toBeCloseTo(open.yaw, 3);
+  });
   it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
     for (const sc of SCREENS) {
       const bot = { x: 10, z: -2 };

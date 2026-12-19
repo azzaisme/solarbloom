@@ -103,8 +103,11 @@ async function animalsThere(t, label, { kind, n }, text) {
       const tops = g.app.root.find((n) => n.name === 'head_end').map((n) => n.getPosition()).filter((p) => Math.hypot(p.x - bx0, p.z - bz0) < 0.6);
       const head = tops.length ? { x: tops[0].x, y: tops[0].y - BOT_HEAD.below, z: tops[0].z } : undefined;
       const seen = landed.filter((v) => {
-        const p = g.camera.onScreen(new Vec3(v.x, v.y, v.z), 0);
-        const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, v.y + right.y * v.length, v.z + right.z * v.length), 0);
+        // (#981: its middle, half its length up, where the bird is drawn, not the point its feet stand on: a bird on
+        // Bloombot's arm low in the frame has its body clear of the box, its feet right at the box's edge)
+        const vy = v.y + v.length * 0.5;
+        const p = g.camera.onScreen(new Vec3(v.x, vy, v.z), 0);
+        const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, vy + right.y * v.length, v.z + right.z * v.length), 0);
         const across = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
         px.push(Math.round(across));
         // and nothing solid between the camera and it (a tree's trunk, a planter's rim): sampled along the sight line
@@ -134,7 +137,7 @@ async function animalsThere(t, label, { kind, n }, text) {
       let gap = Infinity;
       for (let i = 0; i < at.length; i++)
         for (let j = i + 1; j < at.length; j++) gap = Math.min(gap, Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) / Math.min(at[i].w, at[j].w));
-      return { coming: all.length, landed: landed.length, seen: seen.length, px, hidden, apart: Number.isFinite(gap) ? Math.round(gap * 100) / 100 : null };
+      return { coming: all.length, landed: landed.length, seen: seen.length, px, hidden, at: at.map((a) => [Math.round(a.x), Math.round(a.y)]), top: Math.round(top), w: innerWidth, apart: Number.isFinite(gap) ? Math.round(gap * 100) / 100 : null };
     }, { kind, minPx: ANIMAL_PX, BOT_HEAD });
     if (r.landed >= n && r.seen >= n && (r.apart === null || r.apart >= 1)) break;
     await t.settle(250);
@@ -225,10 +228,10 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending, name, open, wait }, text) {
+async function thingThere(t, label, { spot, pending, name, open, wait }, text, keeper) {
   // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
   if (wait) await t.settle(wait);
-  const r = await t.run((spot) => {
+  const r = await t.run(([spot, keeper]) => {
     const g = window.solarbloom;
     const c = g.story.spot(spot);
     if (!c) return { spot: null };
@@ -241,8 +244,46 @@ async function thingThere(t, label, { spot, pending, name, open, wait }, text) {
     const hw = f?.head?.getPosition();
     const h = hw ? g.camera.onScreen(hw, 0) : undefined;
     const q = f ? h : p;
-    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, seen: !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}) };
-  }, spot);
+    // #981: a landmark is seen, not only on screen: nothing solid (a wall, a terrace) between the camera and its body,
+    // a couple of metres up it, sampled along the sight line and stopping short of it (it is solid itself), with neither
+    // a prop nor the ground (a terrace above) in the way
+    let hidden = false;
+    let hiddenBy;
+    if (spot === 'landmark' && p) {
+      const cam = g.camera.entity.getPosition();
+      const y = (g.camera.ground(c.x, c.z) ?? 0) + 2;
+      const d = Math.hypot(c.x - cam.x, y - cam.y, c.z - cam.z);
+      const end = Math.max(0, 1 - 1.6 / d);
+      for (let k = 1; k <= 32 && !hidden; k++) {
+        const f2 = (k / 32) * end;
+        const sx = cam.x + (c.x - cam.x) * f2;
+        const sy = cam.y + (y - cam.y) * f2;
+        const sz = cam.z + (c.z - cam.z) * f2;
+        // (a prop, or the ground itself: a terrace's wall between them)
+        hidden = g.solidAt(sx, sy, sz) || (g.camera.ground(sx, sz) ?? -Infinity) >= sy;
+      }
+      // nor a speaker standing in front of it (Gable before the Rooftop Core): its body, a metre and a half up, inside
+      // Bloombot's or the Keeper's box on screen, with them the nearer
+      const mid = new Vec3(c.x, (g.camera.ground(c.x, c.z) ?? 0) + 1.5, c.z);
+      const m = g.camera.onScreen(mid, 0);
+      const far = Math.hypot(mid.x - cam.x, mid.z - cam.z);
+      const [bx, by, bz] = g.bot.world();
+      const kp = keeper ? g.keepers.headWorld(keeper) : undefined;
+      const who = [{ x: bx, y: by, z: bz, h: 0.9 }, ...(kp ? [{ x: kp.x, y: kp.y - 1.15, z: kp.z, h: 1.15 }] : [])];
+      for (const a of who) {
+        if (hidden || !m) break;
+        if (Math.hypot(a.x - cam.x, a.z - cam.z) >= far) continue;
+        const ft = g.camera.onScreen(new Vec3(a.x, a.y, a.z), 0);
+        const hd = g.camera.onScreen(new Vec3(a.x, a.y + a.h, a.z), 0);
+        if (!ft || !hd) continue;
+        const half = Math.max(12, (ft.y - hd.y) * 0.4);
+        hidden = Math.abs(m.x - ft.x) < half && m.y > hd.y && m.y < ft.y;
+        if (hidden) who.by = a === who[0] ? 'Bloombot' : keeper;
+      }
+      if (hidden && who.by) hiddenBy = who.by;
+    }
+    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}) };
+  }, [spot, keeper]);
   if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
   t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
   await t.shot(`${label}-${name ?? spot}`);
@@ -386,7 +427,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
       // #981: a line that names animals is said with them there: landed by Bloombot, and on screen
       for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
       // and a place it names (Moss's pond) is in the shot
-      for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text);
+      for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text, keeper);
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);

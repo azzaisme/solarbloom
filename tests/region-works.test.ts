@@ -247,6 +247,11 @@ describe('#787: the landmark waits on its works', () => {
       expect(supply(panels.length)).toBeGreaterThanOrEqual(TUNING.works.power[id]);
       expect(supply(panels.length - 1)).toBeLessThan(TUNING.works.power[id]);
       expect(panels.length).toBeGreaterThanOrEqual(2);
+      // #981 (owner, 19 Dec): the Rooftop Core's feed takes four panels, as Gable, the card and the feed all say
+      if (id === 'terraces') {
+        expect(panels.length).toBe(4);
+        expect(w.how).toContain('four Solar Panels');
+      }
     });
   }
 

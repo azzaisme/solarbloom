@@ -849,21 +849,21 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Card:** "Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin."
 
-**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its dead ground till it's green, and mind the edge while you do!
+**GABLE:** Plans for you, too! Garden terracotta, for paving your paths the colour of a good warm roof. Oh, and the roof garden, just over there, north-east of here! Pulse its dead ground till it's green, and mind the edge while you do!
 
 ### 34. The roof garden comes back
 
 **Trigger:** the last patch of the roof garden turns green.
 
-**In frame:** swallows darting in under the eaves.
+**In frame:** the roof garden, green. Two little birds fluttering down onto Bloombot.
 
-**GABLE:** Swallows! Under the eaves! I didn't build them anything, they just... moved in.
+**GABLE:** Birds! Look at them! I didn't build them anything, they just... moved in.
 
-*Bloombot: points at a nest. Happy trill.*
+*Bloombot: points at the birds on it. Happy trill.*
 
-**GABLE:** Now, the Rooftop Core, the big round machine on the highest roof, has been cold since its power feed broke. Put a Solar Panel right next to it, or run power poles up to it from one, and then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.
+**GABLE:** Now, the Rooftop Core, the tall white arch at the north end of the roofs, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but my knees aren't what they were.
 
-**Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power it with a Solar Panel next to it or a power pole from one."
+**Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles."
 
 ### 35. The Rooftop Core wakes
 
@@ -875,7 +875,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 *(Reply line here if the player chose "Step back from the edge".)*
 
-*Bloombot: waves at a pigeon. The pigeon ignores it.*
+*Bloombot: waves across the roofs.*
 
 **Card:** "The Rooftop Core is awake. Batteries, which store your panels' power for later, hold twice as much now."
 
@@ -883,7 +883,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Trigger:** the third gift Gable likes (beans, sunstone, peaches, or a tomato).
 
-**In frame:** the highest roof, the sea beyond.
+**In frame:** the roof's edge, the sea beyond.
 
 **GABLE:** Oh, you didn't have to! Come and look off this side. Not there, there's a nail.
 
