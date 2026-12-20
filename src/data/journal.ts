@@ -173,6 +173,8 @@ export const JOURNAL: JournalPage[] = [
     title: 'The bridge, half done',
     // V24: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
     text: "The little bridge over the glasshouse stream is for the hedgehogs. Finish it before winter.\n\nNext winter, then.",
+    // #984: his pencil drawing of it, planked halfway over the stream, a hedgehog waiting (assets/tools/story/bridge-half-done.py)
+    picture: 'bridge-half-done',
   },
   {
     id: 'p-observatory-1',

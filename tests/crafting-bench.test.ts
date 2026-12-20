@@ -23,6 +23,16 @@ const sh = PARK_SET.shed;
 const besideHouse = (x: number, z: number) => x >= sh.x - 1 && x <= sh.x + sh.size && z >= sh.z - 1 && z <= sh.z + sh.size && !(x >= sh.x && x < sh.x + sh.size && z >= sh.z && z < sh.z + sh.size);
 
 describe('#783: the workbench stands beside the house', () => {
+  it('a new garden on the island ground (generation 6, the park on its own raised terrace) has it too', async () => {
+    const { newGarden } = await import('../src/app/NewGarden');
+    for (const seed of [1, 2215735897, 424242]) {
+      const sim = new Sim(newGarden(seed));
+      expect(sim.grid.layer(GROUND)?.gen, 'a new garden is generation 6').toBe(6);
+      expect(sim.bench.at, `seed ${seed}`).toEqual({ x: PARK_SET.bench.x, z: PARK_SET.bench.z });
+      expect(sim.grid.get(GROUND, PARK_SET.bench.x, PARK_SET.bench.z)?.occupantId).toBe(BENCH_OCCUPANT);
+    }
+  });
+
   it('a new garden has it from the start, outside against the house, on its own square', () => {
     const sim = new Sim(createInitialState(7));
     expect(sim.state.salvage!.bench).toEqual(PARK_SET.bench);
