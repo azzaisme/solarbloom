@@ -8,6 +8,7 @@
 // needs: the room, its window, the chair, the cloth, the page and pencil, the sea and the island's shore.
 import * as pc from 'playcanvas';
 import { BloombotVisuals } from '../../src/rendering/BloombotVisuals';
+import { surfacePoints } from '../../src/rendering/SkinSurface';
 import { bounds, canvasTexture, depth, FAUNA, loadModel, mat, meshEntity, meshInstances, MODEL, mottle, noiseNormal, place, planks, prim, rgb, rng, tintModel } from './kit';
 import type { SetBuilder } from './render';
 
@@ -19,8 +20,6 @@ const WIN = { x0: -1.05, x1: 1.55, y0: 1.45, y1: 3.15 };
 const S = 1.25;
 /** the workbench's top, as a share of its model height scale (measured) */
 const BENCH_TOP = 0.92;
-/** where the workbench model's own lamp hangs its bulb (model units, measured from the GLB) */
-const WB_LAMP = [-0.5, 1.3, 0.02];
 /** the sea's level, below the bluff the workshop stands on */
 const SEA = -9;
 /** the moon: where its disc hangs (seen through the window) and where its light comes from */
@@ -263,7 +262,7 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
   const rx = Math.abs((headAtMinX ? body.getMax().x : body.getMin().x) - neck) * 0.5 * 1.45;
   const rz = he.z * 0.95;
   // the bounds take in the head, the tallest part: the body under the cloth is about half as high
-  const bodyTop = top + (body.getMax().y - top) * 0.66 + 0.03;
+  const bodyTop = top + (body.getMax().y - top) * 0.7 + 0.04;
   const hgt: number[][] = [];
   for (let j = 0; j <= N; j++) {
     hgt.push([]);
@@ -419,7 +418,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   prim(app, room, 'box', frameWood, [fx, WIN.y0 - 0.04, WALL_Z - WALL_T - 0.1], [fw + 0.16, 0.06, 0.26]);
   // a lantern hanging from the beam, unlit
   const models = await Promise.all(
-    ['keepsake-shelf', 'keepsake-orrery', 'keepsake-cuckoo-clock', 'keepsake-water-jug', 'crate', 'storage-chest', 'lantern', 'causeway-span', 'causeway-broken', 'twin-tower', 'glass-tower', 'clock-tower', 'signal-mast', 'old-exchange', 'salvage-gears', 'salvage-copper'].map((n) => loadModel(app, MODEL(n)).then((res) => [n, res] as const)),
+    ['keepsake-shelf', 'keepsake-orrery', 'keepsake-cuckoo-clock', 'keepsake-water-jug', 'crate', 'storage-chest', 'lantern', 'causeway-span', 'causeway-broken', 'clock-tower', 'signal-mast', 'solar-spire', 'sky-observatory', 'house-cottage', 'house-two-storey', 'salvage-gears', 'salvage-copper'].map((n) => loadModel(app, MODEL(n)).then((res) => [n, res] as const)),
   );
   const M = Object.fromEntries(models) as Record<string, pc.ContainerResource>;
 
@@ -458,17 +457,23 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   app.timeScale = 1;
   app.update(1.2);
   app.timeScale = 0;
-  // the visor dark (asleep: no face) and its glow turned right down
+  // asleep: the visor shows two closed, curved eyes, softly lit. The game's own closed-eye frame (the face sheet's
+  // first, the happy arcs) drawn upside down, so the arcs bow down as a sleeper's do
   const face = bi.faceMat!;
-  face.emissive.set(0, 0, 0);
-  face.emissiveMap = null;
+  bot.setFace('happy', 1e9);
+  for (let i = 0; i < 100 && !face.emissiveMap; i++) await new Promise((r) => setTimeout(r, 50));
+  face.emissiveMapTiling.set(1 / 7, -1);
+  face.emissiveMapOffset.set(0, 1);
+  face.emissiveIntensity = 1.1;
   face.gloss = 0.92;
   face.update();
   for (const mi of meshInstances(bi.model!)) {
     const m = mi.material as pc.StandardMaterial;
-    if (m.name === 'bloombot_glow_green' || m.name === 'bloombot_bulb') {
+    // asleep: the cyan trim (chest light, ear lights, seams) and the antenna bulb glow only faintly
+    if (m.name === 'bloombot_glow' || m.name === 'bloombot_glow_green' || m.name === 'bloombot_bulb') {
       const d = m.clone();
-      d.emissiveIntensity = 0.06;
+      d.name = m.name;
+      d.emissiveIntensity = m.name === 'bloombot_glow' ? 0.35 : 0.15;
       d.update();
       mi.material = d;
     }
@@ -512,12 +517,30 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   }
   app.render();
   const body = bounds(bi.model!);
+  // its head propped up a little on the pad, turned towards the room, so the sleeping eyes sit nearer level
+  const tilt = Number(Q.get('tilt') ?? 38);
+  for (const [name, share] of [['neck', 0.45], ['Head', 0.55]] as const) {
+    const bone = bi.model!.findByName(name);
+    if (!bone) continue;
+    const q = new pc.Quat().setFromEulerAngles(0, 0, -tilt * share);
+    bone.setRotation(q.mul(bone.getRotation()));
+  }
+  app.render();
+  // the pad under the head reaches up to it: the lowest point of the head (its vertices past the neck)
+  let headLow = Infinity;
+  {
+    const pts = surfacePoints(bi.model!);
+    const neckX = body.getMin().x + (body.getMax().x - body.getMin().x) * 0.42;
+    for (let k = 0; k < pts.length; k += 3) if (pts[k] < neckX) headLow = Math.min(headLow, pts[k + 1]);
+  }
+  const padH = Math.max(0.06, Math.min(0.3, headLow - benchTop + 0.01));
   debug.body = [body.getMin().toArray(), body.getMax().toArray()];
   debug.benchB = [benchB.getMin().toArray(), benchB.getMax().toArray()];
   // a folded pad under the head
   const clothMat = mat({ color: '#a9abb0', map: clothTexture(app), twoSided: true, gloss: 0.12, normalMap: noiseNormal(app, 256, 6, 500, 2, 6, 2.5), bumpiness: 0.5, tiling: [1, 1] });
   const padMat = mat({ color: '#e9dfc9', map: mottle(app, '#e9dfc9', ['#d9ccb2aa', '#f4ecdaaa'], 14, 256, 80), gloss: 0.1 });
-  prim(app, subject, 'box', padMat, [body.getMin().x + 0.2, benchTop + 0.03, body.center.z + 0.02], [0.4, 0.06, 0.4], [0, 6, 0]);
+  // a soft folded pillow (a squashed sphere), its top where the head rests
+  prim(app, subject, 'sphere', padMat, [body.getMin().x + 0.2, benchTop + padH * 0.42, body.center.z + 0.02], [0.5, padH * 1.2, 0.44], [0, 6, 0]);
   const benchFront = benchB.getMax().z - 0.04;
   if (Q.get('cloth') !== '0') cloth(app, subject, body, benchTop, benchFront, clothMat, true);
 
@@ -638,39 +661,53 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   prim(app, outside, 'box', rock, [0, -4.6, -6.5], [16, 9, 7]);
   const seaE = prim(app, outside, 'plane', sea, [0, SEA, -400], [2400, 1, 2400], [0, 0, 0], false);
   seaE.render!.castShadows = false;
-  // the island: a low dark mass with its towers
+  // the island as it is now (redesigned 16 Dec): long and low, terraces of old streets stepping up to two rounded
+  // hills, the summit with the Sky Observatory on the right and the mill crest on the left; the Solar Spire, the Clock
+  // Tower and the Signal Mast stand up out of it. Not a city of towers: the island, dark across the bay.
   const islandZ = -420;
   const islandX = -25;
-  prim(app, outside, 'cylinder', rock, [islandX, SEA - 1, islandZ], [150, 6, 60]);
-  prim(app, outside, 'cylinder', rock, [islandX + 8, SEA + 3, islandZ - 4], [70, 6, 30]);
+  const night = (m: pc.StandardMaterial) => {
+    m.diffuse = new pc.Color(0.035, 0.045, 0.075);
+    m.diffuseMap = null;
+    m.normalMap = null;
+    m.gloss = 0.05;
+    m.metalness = 0;
+    m.useSkybox = false;
+    m.useFog = false;
+    m.emissive = new pc.Color(0, 0, 0);
+    m.emissiveMap = null;
+    m.update();
+  };
+  const land = mat({ color: '#090c14', gloss: 0.05, noFog: true });
+  land.useSkybox = false;
+  land.update();
+  // the shore: a long low base
+  prim(app, outside, 'cylinder', land, [islandX, SEA + 0.5, islandZ], [190, 4, 70]);
+  // a hill as stepped terraces: each step a flattened cylinder a little narrower and higher than the last
+  const hill = (dx: number, dz: number, w: number, h: number, steps: number) => {
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const ww = w * (1 - t * 0.82);
+      const y = SEA + 2.5 + h * Math.sin((t * Math.PI) / 2);
+      prim(app, outside, 'cylinder', land, [islandX + dx + t * 3, y - 1.6, islandZ + dz], [ww, 3.2, ww * 0.45]);
+    }
+    return SEA + 2.5 + h;
+  };
+  const summitTop = hill(26, 4, 110, 11, 7);
+  const crestTop = hill(-40, 8, 80, 7, 5);
+  hill(-6, 10, 70, 4, 3);
   const T = 2.1;
-  const towers: [string, number, number, number, number][] = [
-    ['twin-tower', -18, 2, T, 20],
-    ['glass-tower', -6, -6, T, 0],
-    ['clock-tower', 6, 6, T * 1.4, 35],
-    ['glass-tower', 16, -2, T * 1.15, 50],
-    ['twin-tower', 30, 4, T, -20],
-    ['old-exchange', 40, 8, T * 1.2, 10],
-    ['glass-tower', 50, -6, T * 0.9, 15],
-    ['signal-mast', 24, 10, T * 1.8, 0],
-    ['twin-tower', 62, 2, T * 0.8, 40],
-    ['glass-tower', -30, 8, T * 0.7, 5],
+  const marks: [string, number, number, number, number, number][] = [
+    ['sky-observatory', 28, 4, summitTop - 1, T * 1.1, 20],
+    ['solar-spire', 6, 6, SEA + 6, T * 0.8, 0],
+    ['clock-tower', -18, 8, SEA + 5, T * 1.0, 35],
+    ['signal-mast', -44, 8, crestTop - 1, T * 1.2, 0],
+    ['house-two-storey', -6, 2, SEA + 6, T, 15],
+    ['house-cottage', 14, 0, SEA + 10, T, -10],
+    ['house-cottage', -30, 4, SEA + 9, T, 30],
+    ['house-two-storey', 40, -2, SEA + 14, T, 5],
   ];
-  for (const [n, dx, dz, s, yaw] of towers) {
-    const e = place(M[n], outside, [islandX + dx, SEA + 3, islandZ + dz], s, yaw);
-    // the island is dark: its stone dulled into night, no lit windows
-    tintModel(e, (m) => {
-      // a dark skyline: no lit windows, no haze lifting it towards the sky
-      m.diffuse = new pc.Color(0.035, 0.045, 0.075);
-      m.diffuseMap = null;
-      m.gloss = 0.05;
-      m.metalness = 0;
-      m.useSkybox = false;
-      m.useFog = false;
-      m.emissive = new pc.Color(0, 0, 0);
-      m.emissiveMap = null;
-    });
-  }
+  for (const [n, dx, dz, y, sc, yw] of marks) tintModel(place(M[n], outside, [islandX + dx, y, islandZ + dz], sc, yw), night);
   // the old causeway: spans from the mainland shore to the island, sinking deeper the further out
   const from = new pc.Vec3(-10, SEA, -150);
   const to = new pc.Vec3(islandX - 40, SEA, islandZ + 20);

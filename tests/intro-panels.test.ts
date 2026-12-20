@@ -66,7 +66,7 @@ describe('intro panels (#979)', () => {
     }
   });
 
-  it('is not part of the first load: nothing outside the panel data refers to the pictures', () => {
+  it('is not part of the first load: only the panel data and the intro art slot (#980) refer to the pictures', () => {
     const hits: string[] = [];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
@@ -76,6 +76,9 @@ describe('intro panels (#979)', () => {
       }
     };
     walk(join(ROOT, 'src'));
-    expect(hits.map((h) => h.replace(ROOT, '').replace(/\\/g, '/'))).toEqual(['/src/data/introPanels.ts']);
+    expect(hits.map((h) => h.replace(ROOT, '').replace(/\\/g, '/')).sort()).toEqual(['/src/data/introPanels.ts', '/src/story/IntroArt.ts']);
+    // the art slot holds only URLs (a picture is fetched when its panel comes up), never the pictures themselves
+    const slot = readFileSync(join(ROOT, 'src/story/IntroArt.ts'), 'utf8');
+    expect(slot).toContain("query: '?url'");
   });
 });
