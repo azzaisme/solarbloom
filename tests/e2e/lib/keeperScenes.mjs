@@ -228,7 +228,7 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending, name, open, wait }, text, keeper) {
+async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit }, text, keeper) {
   // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
   if (wait) await t.settle(wait);
   const r = await t.run(([spot, keeper]) => {
@@ -243,7 +243,11 @@ async function thingThere(t, label, { spot, pending, name, open, wait }, text, k
     const f = spot === 'flower' ? g.storyWorld?.flower : undefined;
     const hw = f?.head?.getPosition();
     const h = hw ? g.camera.onScreen(hw, 0) : undefined;
-    const q = f ? h : p;
+    // #981: Fern's cold frame: its lid (what is seen, a little over the ground), the bee and how far the tomatoes have set
+    const cf = spot === 'coldframe' ? g.storyWorld?.coldFrame : undefined;
+    const cw = cf?.entity.getPosition();
+    const cq = cw ? g.camera.onScreen(new Vec3(cw.x, cw.y + 0.3, cw.z), 0) : undefined;
+    const q = f ? h : cf ? cq : p;
     // #981: a landmark is seen, not only on screen: nothing solid (a wall, a terrace) between the camera and its body,
     // a couple of metres up it, sampled along the sight line and stopping short of it (it is solid itself), with neither
     // a prop nor the ground (a terrace above) in the way
@@ -282,13 +286,16 @@ async function thingThere(t, label, { spot, pending, name, open, wait }, text, k
       }
       if (hidden && who.by) hiddenBy = who.by;
     }
-    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}) };
+    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}), ...(cf ? { bee: cf.beeState, fruit: +cf.level.toFixed(2) } : {}) };
   }, [spot, keeper]);
   if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
   t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
   await t.shot(`${label}-${name ?? spot}`);
   t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
   if (open) t.expect(r.shown === true && r.open >= open[0] && r.open <= open[1], `${label}: the ${spot} should be there, ${open[0]} to ${open[1]} open (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+  // #981: the cold frame's bee (flying in, or inside) and its tomatoes (how far set) as the line says
+  if (bee) t.expect(bee.includes(r.bee), `${label}: the bee should be ${bee.join(' or ')} (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+  if (fruit) t.expect(r.fruit >= fruit[0] && r.fruit <= fruit[1], `${label}: the tomatoes should be ${fruit[0]} to ${fruit[1]} set (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
 
 /** How far the Keeper stands from Bloombot, and from its home. */
@@ -398,10 +405,12 @@ const keepsakeClear = (t) =>
     const head = it.holder === 'bloombot' ? g.bot.visuals.eyeWorld(new Vec3()) : g.keepers.headWorld(it.holder);
     const h = head && g.camera.onScreen(head, 0);
     const across = (q) => !!q && q.x > 0 && q.x < innerWidth && q.y > 0;
-    return { holder: it.holder, model: it.model, item: p ? Math.round(box.top - p.y) : null, itemAcross: across(p), head: across(h) };
+    return { holder: it.holder, model: it.model, item: p ? Math.round(box.top - p.y) : null, itemAcross: across(p), head: across(h), headAt: h ? [Math.round(h.x), Math.round(h.y)] : head ? 'off' : null };
   });
 
-async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [] } = {}) {
+async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [], acts = [] } = {}) {
+  // #981: an acted beat to watch (it plays out, not skipped): `after` the line it follows, `run` while it plays
+  const watched = new Set();
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
   const pages = [];
@@ -428,6 +437,8 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
       for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
       // and a place it names (Moss's pond) is in the shot
       for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text, keeper);
+      // (the box draws the typed-out page on its next frame: wait for it, as a slow headless frame can lag the press)
+      await t.page.waitForFunction(() => !window.solarbloom.story.runner.view.done || !!document.querySelector('#scene .sc-next')?.textContent, null, { timeout: 2000 }).catch(() => {});
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
@@ -437,6 +448,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
         const s = await keepsakeClear(t);
         keepsake ??= s;
         t.log(`${label}: in close on the keepsake at "${n.text.slice(0, 40)}": ${JSON.stringify(s)}`);
+        await t.shot(`${label}-keepsake-${pages.length}`);
         t.expect(!!s && (s.item ?? -1) >= 0 && s.itemAcross && s.head, `${label}: the keepsake should be on screen over the box, and its holder's head with it (${JSON.stringify(s)})`);
       } else if (keeper) {
         // the whole page shown (the box at its full height for it), then: both still clear of the box
@@ -451,6 +463,12 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
         }
       }
     }
+    if (n.kind === 'act')
+      for (const a of acts)
+        if (!watched.has(a) && a.after.test(seen.at(-1) ?? '')) {
+          watched.add(a);
+          await a.run(t, label);
+        }
     if (n.kind === 'reply') {
       await t.settle(600); // read the replies first: a press as they appear picks nothing
       for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');
@@ -557,7 +575,7 @@ export function keeperRegion(o) {
         await framed(t, K, 'meeting');
         if (o.shot === 'meet') await t.shot(`${o.topic}-meet`);
         const knack = await t.run((K) => window.solarbloom.sim.knacks.of(K)?.taught ?? '', K);
-        const seen = await playOut(t, o.pick, 'meeting', { knackAfter: knack.slice(0, 30) || false, keeper: K });
+        const seen = await playOut(t, o.pick, 'meeting', { knackAfter: knack.slice(0, 30) || false, keeper: K, acts: o.acts?.meet });
         t.expect(seen.includes(o.answer), `${o.name} should answer the reply picked (${seen.join(' | ').slice(0, 400)})`);
         const kept = await t.run(([K, step]) => window.solarbloom.sim.storyLog.reply(`meet-${K}`, step), [K, o.replyStep]);
         t.expect(kept === o.replyId, `the reply should be kept (${kept})`);
@@ -627,6 +645,8 @@ export function keeperRegion(o) {
         }, at);
         t.expect(healed.ok && healed.ground !== 'restored', `the pulse should start healing the last tile, not jump it to green (${JSON.stringify(healed)})`);
         const waits = await cameOver(t, K, at.apart, t0, 'patch', scene('patch'));
+        // (#981: what a region's scene shows before its first line: Fern's bee flying in, in close)
+        if (o.patchStart) await o.patchStart(t, 'patch');
         // the heal usually finishes turning green while the Keeper walks over; if not, the scene waits on it ('restoring',
         // tests/keeper-scenes.test.ts). Either way the rule is the one below: green on screen at the first line.
         t.log(`patch: the scene waited on ${waits.join(', ') || 'nothing'}`);
@@ -639,6 +659,7 @@ export function keeperRegion(o) {
         t.log(`patch at the first line: ${ground.restored} of ${ground.n} tiles green, ${ground.turning} still turning`);
         t.expect(ground.restored === ground.n && ground.turning === 0, `every tile of ${o.patchName} should be green and done turning when the scene starts (${JSON.stringify(ground)})`);
         await waitFor(t, scene('patch'), 'patch', 10_000);
+        await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
         if (o.meet) {
@@ -652,7 +673,7 @@ export function keeperRegion(o) {
         // and the stream is running down the green spillway, on screen above the box
         if (o.shower) await showerShown(t, o.shower);
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch, things: o.things?.patch });
+        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch, things: o.things?.patch, acts: o.acts?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
@@ -692,7 +713,7 @@ export function keeperRegion(o) {
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
-        const seen = await playOut(t, 0, 'landmark', { keeper: K, animals: o.animals?.landmark, things: o.things?.landmark });
+        const seen = await playOut(t, 0, 'landmark', { keeper: K, animals: o.animals?.landmark, things: o.things?.landmark, acts: o.acts?.landmark });
         t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
         t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         await wentHome(t, K, 'landmark');
@@ -773,7 +794,7 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'friends');
         if (o.shot === 'friends') await t.shot(`${o.topic}-friends`);
-        const seen = await playOut(t, 0, 'friends', { keeper: K, animals: o.animals?.friends, things: o.things?.friends });
+        const seen = await playOut(t, 0, 'friends', { keeper: K, animals: o.animals?.friends, things: o.things?.friends, acts: o.acts?.friends });
         t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
         t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);

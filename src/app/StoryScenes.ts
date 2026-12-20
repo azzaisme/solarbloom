@@ -19,7 +19,7 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { FERN_FRAME, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -31,7 +31,7 @@ import { FIRST_PAGE } from '../data/journal';
 import { IntroScreen } from '../ui/IntroScreen';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
 import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
-import { ITEM_SHOT } from '../data/sceneItems';
+import { ITEM_SHOT, itemView } from '../data/sceneItems';
 
 /** #981: is a look the scene's landmark (kept in frame up its height)? */
 function isLandmarkLook(l: unknown): boolean {
@@ -43,6 +43,12 @@ export const LANDMARK_SHOWN_UP = 2.6;
 
 /** #981: how near a Keeper comes to the square it waits on beside a scene's meeting spot (the plaza's flower) */
 export const MEET_STOP_TILES = 0.4;
+
+/**
+ * #981: how far from a scene's meeting spot Bloombot may be for the scene to start (it walks over as its first beat):
+ * the far side of the nursery beds is about 10 squares from Fern's cold frame
+ */
+export const MEET_REACH_TILES = 12;
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
@@ -98,7 +104,7 @@ export interface StoryHost {
    * #971: a keepsake in someone's hands as it is handed over (StoryActors.heldItem): where it is (world), who holds it
    * and the way they face. The camera comes in close on it.
    */
-  heldItem?(): { holder: string; at: { x: number; y: number; z: number }; rest: { x: number; y: number; z: number }; front: { x: number; z: number } } | undefined;
+  heldItem?(): { holder: string; at: { x: number; y: number; z: number }; rest: { x: number; y: number; z: number }; front: { x: number; z: number }; head?: { x: number; y: number; z: number } } | undefined;
   /** #980: the maker's recorded lines */
   voice?: SceneVoice;
   /** #980: the intro is over (played to its end or skipped, not a replay): Bloombot reads the first page */
@@ -386,12 +392,16 @@ export class StoryScenes {
     // #982: a ring round the fountain is near when Bloombot is at the fountain (its far side is wider than near)
     const ring = s.gather === 'ring';
     if (ring && Math.hypot(FOUNTAIN_MID.x - b.x, FOUNTAIN_MID.z - b.z) > SCENE_NEAR_TILES) return false;
+    // #981: a scene that meets at a spot (Fern's cold frame, a few squares off the beds Bloombot has just pulsed): the
+    // Keeper waits there, and Bloombot walks over as the scene's first beat, so it need only be in walking reach of it
+    const meet = this.meetAt(s);
+    if (meet && Math.hypot(meet.x - b.x, meet.z - b.z) > MEET_REACH_TILES) return false;
     return ks.every((id) => {
       if (!this.host.sim.keepers.visible(id)) return false;
       // #981: hurrying over: the scene starts once it is beside Bloombot, not as it comes into reach
       if (this.host.sim.keepers.onTheWay(id)) return false;
       const p = this.host.sim.keepers.pose(id);
-      const from = ring ? FOUNTAIN_MID : b;
+      const from = ring ? FOUNTAIN_MID : (meet ?? b);
       return Math.hypot(p.x - from.x, p.z - from.z) <= SCENE_NEAR_TILES;
     });
   }
@@ -497,6 +507,8 @@ export class StoryScenes {
       // #981: the flower in the middle of Clock Plaza (Tock's, scenes 30 and 32): its cell's middle
       if (a.spot === 'flower' && keeper === TOCK_FLOWER.keeper) return { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
       if (a.spot === 'overlook' && keeper === GABLE_OVERLOOK.keeper) return { x: GABLE_OVERLOOK.x + 0.5, z: GABLE_OVERLOOK.z + 0.5 };
+      // #981: Fern's cold frame, beside them (the pane Bloombot taps, where the bee gets in): its square's middle
+      if (a.spot === 'coldframe' && keeper === FERN_FRAME.keeper) return { x: FERN_FRAME.x + 0.5, z: FERN_FRAME.z + 0.5 };
       // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
       // shears went): its middle; none that near, no spot (the look stays on the speaker)
       if (a.spot === 'pond' && keeper) {
@@ -738,14 +750,16 @@ export class StoryScenes {
     }
     // the camera keeps the keepsake a little over the frame's middle (above the conversation box) as the hands move
     // and as it is passed across (it looks at its target raised by the pivot)
+    // #981: the frame tall enough that the holder's head shows too, over a thing held low (Fern's little tin)
+    const view = itemView(it.at.y, it.head?.y);
     const x = it.at.x;
-    const y = it.at.y - ITEM_SHOT.view * ITEM_SHOT.above - EXPLORE.pivot;
+    const y = it.at.y - view * ITEM_SHOT.above - EXPLORE.pivot;
     const z = it.at.z;
     cam.glide(x, y, z, this.itemZoom);
     if (rm) cam.target.set(x, y, z);
     const c = cam.entity.getPosition();
     const d = Math.max(0.3, Math.hypot(c.x - it.at.x, c.y - it.at.y, c.z - it.at.z));
-    const want = (2 * Math.atan(ITEM_SHOT.view / 2 / d) * 180) / Math.PI;
+    const want = (2 * Math.atan(view / 2 / d) * 180) / Math.PI;
     const now = this.lensOn ?? cam.fovOverride ?? EXPLORE.fov;
     const k = rm ? 1 : 1 - Math.exp(-dt * ITEM_SHOT.lensRate);
     this.lens(now + (want - now) * k);

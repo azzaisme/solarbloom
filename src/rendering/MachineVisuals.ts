@@ -24,6 +24,7 @@ import { cultivatorDock } from './CultivatorVisuals';
 import { batBoxBody, beehiveBody, birdBoxBody, butterflyGardenBody, compostBinBody, digesterBody, fishPondBody, hedgehogHouseBody, mushroomLogBody, orchardBody, wormBinBody } from './FarmBodies';
 import { plantId, tankId } from '../gameplay/WaterPipes';
 import { oldCityModel, MODELS } from './Models';
+import { GreenhouseVents, VENT, type VentOpening } from './GreenhouseVents';
 import { brokenGlass, CLOCK_FACE, CLOCK_KEEPER, CLOCK_WAKE_SECONDS, clockGlassBroken, dialTime, fallenGlass, handTurn, LOCK_OPEN_SECONDS, lockLeafAngle, lockOpenFor, lockOpens } from './LandmarkPose';
 
 /** The views that turn machines into holograms (one colour each). */
@@ -96,6 +97,9 @@ interface MachineView {
   lockGear?: pc.GraphNode;
   /** how open the Sea Lock's doors are while they swing (unset: by its state, open when awake) */
   lockOpen?: number;
+  /** #981: the Great Greenhouse's hinged side panes (drawn over its model), and how open they are while they swing (unset: by its state) */
+  vents?: GreenhouseVents;
+  ventOpen?: number;
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
   treeLift?: number;
@@ -591,6 +595,7 @@ export class MachineVisuals {
     v.batched = true;
     const skip = new Set<pc.Entity>([...(v.panel ?? []), ...(v.orbs ?? []), ...(v.light ? [v.light] : []), ...(v.arm ? [v.arm.head, v.arm.gear, v.arm.screen] : [])]);
     if (v.elderStage && v.canopy) skip.add(v.canopy);
+    if (v.vents) skip.add(v.vents.root);
     for (const collector of v.collectors ?? []) skip.add(collector);
     const walk = (e: pc.Entity) => {
       if (skip.has(e) || !e.enabled) return; // Look 3.19: procedural parts hidden under a model stay out
@@ -1471,6 +1476,11 @@ export class MachineVisuals {
       v.lockGear = e.findByName('gear') ?? undefined;
       this.poseLock(v); // a lock that is already awake (a loaded save, or its model arriving late) stands open
     }
+    if (name === 'great-greenhouse' && v.m.type === 'core') {
+      v.vents = new GreenhouseVents(e);
+      this.ventView = v;
+      this.poseVents(v); // a greenhouse already awake stands with its panes open
+    }
     if (v.fountain) {
       // The park fountain: the hand-built model is its dry look; the flowing three-tier fountain replaces it on waking.
       // The withered sprout stays, on top of the model: it pulses gold when the fountain is ready.
@@ -1552,6 +1562,22 @@ export class MachineVisuals {
     const broken = clockGlassBroken(step, this.coreStateOf(v));
     if (v.glass.enabled !== broken) v.glass.enabled = broken;
   }
+
+  /** #981: the Great Greenhouse's side panes: shut while it sleeps, swung open once awake (one after another as it wakes). */
+  private poseVents(v: MachineView) {
+    if (!v.vents) return;
+    v.vents.pose(v.ventOpen ?? (this.coreStateOf(v) === 'awake' ? 1 : 0));
+  }
+
+  /** #981: where the Great Greenhouse's open panes are (world), for the bees that fly in; none while they are shut. */
+  greenhouseOpenings(): VentOpening[] {
+    const v = this.ventView;
+    if (!v?.vents || v.root.parent === null || this.views.get(v.m.id) !== v || !v.model?.enabled) return [];
+    return v.vents.openings();
+  }
+
+  /** #981: the Great Greenhouse's view once its panes are drawn (the bees look up its open panes) */
+  private ventView?: MachineView;
 
   /** The Sea Lock's doors: shut while it sleeps, swung open once awake (the winding gear turns as they move). */
   private poseLock(v: MachineView) {
@@ -2427,6 +2453,12 @@ export class MachineVisuals {
         v.lockOpen = still ? undefined : 0;
         if (!still) this.tweens.add(LOCK_OPEN_SECONDS, (k) => ((v.lockOpen = k), this.poseLock(v)), { ease: ease.inOutCubic, delay: 0.3 });
         this.poseLock(v);
+      }
+      if (v.vents) {
+        // #981: the Great Greenhouse's side panes swing open as it wakes, one after another, and stay open
+        v.ventOpen = still ? undefined : 0;
+        if (!still) this.tweens.add(VENT.seconds, (k) => ((v.ventOpen = k), this.poseVents(v)), { delay: 0.4, ease: (k) => k, done: () => ((v.ventOpen = undefined), this.poseVents(v)) });
+        this.poseVents(v);
       }
       // the Clock Tower's hands run on from twenty past four to the time (update poses them every frame)
       if (v.dial && !still) this.tweens.add(CLOCK_WAKE_SECONDS, (k) => (v.dialWake = k), { ease: ease.inOutCubic });

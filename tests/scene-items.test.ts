@@ -10,7 +10,8 @@ import type { ActStep, SayStep } from '../src/story/SceneTypes';
 
 // #971: Pylon's line "Here, it's the old sign from the tram stop... it says Mast Ro" has the sign in Pylon's hands,
 // then in Bloombot's arms. A scene gesture naming a keepsake (`item: 'ks-mast'`) is drawn with that keepsake's own
-// model; an item with no model of its own (a page, the Heart Seed) is acted with empty hands, as before.
+// model; an item with no model of its own (a page) is acted with empty hands, as before. #981: the Heart Seed is a
+// small round tin, made in code (rendering/HeartSeedTin).
 
 describe('#971: a keepsake handed over in a scene is drawn with its own model', () => {
   it("the tram sign's gesture picks the tram sign model", () => {
@@ -18,9 +19,14 @@ describe('#971: a keepsake handed over in a scene is drawn with its own model', 
   });
 
   it('items with no model of their own, and models not loaded, fall back to empty hands', () => {
-    for (const item of ['page', 'heartSeed', 'starLens', 'nonsense', undefined]) expect(heldItemModel(item), String(item)).toBeUndefined();
+    for (const item of ['page', 'starLens', 'nonsense', undefined]) expect(heldItemModel(item), String(item)).toBeUndefined();
     expect(heldItemModel('ks-mast', () => false)).toBeUndefined();
     expect(heldItemModel('ks-mast', (m) => m === 'keepsake-tram-sign')).toBe('keepsake-tram-sign');
+  });
+
+  it('#981: the Heart Seed is drawn as its tin, made in code (so always there, loaded or not)', () => {
+    expect(heldItemModel('heartSeed')).toBe('heart-seed-tin');
+    expect(heldItemModel('heartSeed', () => false)).toBe('heart-seed-tin');
   });
 
   it('every keepsake model is on disk where the game loads models from', () => {

@@ -96,6 +96,8 @@ export type GestureName =
   /** looks down at itself (its own hands, the top of its head) */
   | 'lookSelf'
   | 'droop'
+  /** #981: lifts the lid off `item` (the terrarium) and sets it down beside it */
+  | 'lidOff'
   // #982: Bloombot showing off a move the fountain just taught it (it really moves, and ends standing)
   /** lifts off, bobs in the air a moment, wobbles and drops back down (the pump turns) */
   | 'float'
@@ -110,7 +112,7 @@ export type GestureName =
   /** #981: walks up beside a spot, the way round if it must (over to the plaza's flower) */
   | 'walkUp';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'lidOff', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** #982: the gestures that move Bloombot from where it stands (the scene's moves, never a Keeper's) */
 export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];

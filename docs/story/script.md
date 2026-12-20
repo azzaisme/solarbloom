@@ -973,7 +973,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** Bloombot hands Fern five of the same thing from the backpack ({gift}).
 
-**In frame:** Fern among cracked glass, a planter bed beside them. The Great Greenhouse fogged white inside.
+**In frame:** Fern among cracked glass, a planter bed beside them, and their cold frame of tomato plants, one pane of its lid cracked.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **FERN** *(sleepy)***:** …oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…
 
@@ -994,7 +994,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Card:** "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces' roofs."
 
-**FERN:** I've got some plans for you to build: greenhouses, mushroom logs for growing mushrooms in the shade, a seed drill that plants seeds in rows for you, and harvester drones that pick your crops for you. They're very tidy. ...And the nursery beds, out the front, are grey. Could you pulse them green? If it's not... if you've got time.
+**FERN:** I've got some plans for you to build: mushroom logs, for growing mushrooms in the shade, and terracotta hexagons, for paving. They're very tidy. ...And the nursery beds, just up the bank to the west, are grey. Could you pulse them green? If it's not... if you've got time.
 
 *Bloombot: peers through the fogged glass at the plants inside. Head tilt.*
 
@@ -1002,21 +1002,21 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** the last patch of the nursery beds turns green.
 
-**In frame:** a bee coming through a broken pane. Tomatoes setting fruit.
+**In frame:** Fern's cold frame: a bee coming in through its broken pane, the tomatoes inside setting fruit.
 
 **FERN:** A bee got in! Through the broken pane. And now look, the tomatoes have set. Did they need the bee? Nobody told me.
 
 *(Reply line here if the player chose "Tap the broken glass".)*
 
-**FERN:** The Great Greenhouse, the big one, could wake up too, if you bring it 40 Glass, 40 Seeds and 20 Clay. (Its water channel, the stone gutter down its side, is cracked and dry, by the way. So first build a pipe right alongside it, from the pipe plans Sluice gave you, and run water into the pipe from a Water Condenser or a pump.)
+**FERN:** The Great Greenhouse, the big one, could wake up too, if you bring it 40 Glass, 40 Seeds and 20 Clay. (Its water channel, the stone gutter down its side, is cracked and dry, by the way. So first pulse my pond green, build a Pump on its bank with a Solar Panel beside it, and lay Pipe from the Pump right up alongside the channel. Sluice gave you the Pump plans.)
 
-**Card:** "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First build a pipe beside its dry channel and run water into it from a Water Condenser or a pump."
+**Card:** "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First pulse Fern's pond green, put a Pump on its bank with a Solar Panel beside it, and lay Pipe from it to the dry channel."
 
 ### 43. The Great Greenhouse wakes
 
 **Trigger:** the Great Greenhouse wakes.
 
-**In frame:** every pane swinging open. Bees in, seedlings out. Fog lifting off the gardens.
+**In frame:** every side pane swinging open on its hinges. Bees going in. Fog lifting off the gardens.
 
 **FERN:** I opened every pane this morning. All of them. I had to sit down after.
 
@@ -1030,7 +1030,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** the third gift Fern likes (flowers, herbs, glass, or a tomato).
 
-**In frame:** inside the open greenhouse.
+**In frame:** Fern's garden by the pond, the Great Greenhouse lit up on the terrace above.
 
 **FERN:** Oh, a present. Oh, that's... I'll put it by the ferns, on the shelf where the light comes in first, because they like a bit of company in the mornings.
 

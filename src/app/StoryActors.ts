@@ -4,7 +4,7 @@ import type { KeeperVisuals } from '../rendering/KeeperVisuals';
 import type { Sfx } from '../audio/Sfx';
 import type { Sim } from '../gameplay/Sim';
 import { ACTS } from '../data/botActs';
-import { HeldItem } from '../rendering/HeldItem';
+import { HeldItem, madeInCode } from '../rendering/HeldItem';
 import { MODELS } from '../rendering/Models';
 import {
   bearingTo,
@@ -194,7 +194,8 @@ export class StoryActors {
     }
     it?.putAway(true);
     const parent = this.h.bot.visuals.root.parent as pc.Entity | null;
-    this.item = parent && MODELS?.has(model) ? HeldItem.make(MODELS, model, who, parent) : undefined;
+    // (#981: the Heart Seed's tin is made in code, always there)
+    this.item = parent && (MODELS?.has(model) || madeInCode(model)) ? HeldItem.make(MODELS ?? undefined, model, who, parent) : undefined;
     return !!this.item;
   }
 
@@ -207,14 +208,18 @@ export class StoryActors {
    * #971: the keepsake in someone's hands now (the scene camera comes in on it): who holds it, where it is (`at`; on its
    * way across while it is handed over), where it ends up in their hands (`rest`), and the way they face.
    */
-  get heldItem(): { holder: Actor; model: string; at: V; rest: V; front: { x: number; z: number } } | undefined {
+  get heldItem(): { holder: Actor; model: string; at: V; rest: V; front: { x: number; z: number }; head?: V; lid?: V } | undefined {
     const it = this.item;
     const at = it && !it.away ? it.at : undefined;
     if (!it || !at) return undefined;
     const hands = this.handsOf(it.holder);
     if (!hands) return undefined;
     const rest = hands.l.clone().add(hands.r).mulScalar(0.5);
-    return { holder: it.holder, model: it.model, at: { x: at.x, y: at.y, z: at.z }, rest: { x: rest.x, y: rest.y, z: rest.z }, front: { x: hands.front.x, z: hands.front.z } };
+    // #981: its lid, once lifted off (the terrarium)
+    const lid = it.lidAt;
+    // #981: a Keeper's head (the top of it), for the close shot to keep in frame over what it holds
+    const head = it.holder === 'bloombot' ? undefined : this.h.keepers.headWorld(it.holder);
+    return { holder: it.holder, model: it.model, at: { x: at.x, y: at.y, z: at.z }, rest: { x: rest.x, y: rest.y, z: rest.z }, front: { x: hands.front.x, z: hands.front.z }, ...(head ? { head: { x: head.x, y: head.y, z: head.z } } : {}), ...(lid ? { lid: { x: lid.x, y: lid.y, z: lid.z } } : {}) };
   }
 
   private handsOf(who: Actor) {
@@ -225,7 +230,9 @@ export class StoryActors {
   private updateItem(dt: number) {
     const it = this.item;
     if (!it) return;
-    it.update(dt, this.handsOf(it.holder), this.h.reducedMotion());
+    // (#981: a lid set down comes to rest on the ground at Bloombot's feet)
+    const floor = it.holder === 'bloombot' ? this.h.bot.visuals.root.getPosition().y : undefined;
+    it.update(dt, this.handsOf(it.holder), this.h.reducedMotion(), floor);
     if (it.gone) this.item = undefined;
   }
 
@@ -307,6 +314,8 @@ export class StoryActors {
       // a held one is done once it reaches its last key (it stays there)
       len = ks[ks.length - 1].t / speed;
     } else if (c.act) len = ACTS[c.act].once;
+    // #981: a wait (Bloombot's walk over, before what it does there)
+    if (c.wait) len = Math.max(len, c.wait);
     if (c.chirp) len = Math.max(len, this.chirpTime(c) + chirpLength(c.chirp, c.how));
     return len;
   }
@@ -341,6 +350,8 @@ export class StoryActors {
       v.gesture(c.gesture, { speed: c.speed, hold: c.hold, seat: c.seat, face: c.face });
       // #971: it takes the keepsake into its hands for this gesture (from the Keeper holding it out)
       if (c.item) this.hold('bloombot', c.item);
+      // #981: lifting the lid off the thing it holds (the terrarium), in time with the gesture
+      if (c.gesture === 'lidOff') this.item?.liftLid();
       // a sit or a pat beside someone: turn to them first
       if (n.aim && !d?.aim) this.faceTo(n.aim, n);
     } else if (c.act) {

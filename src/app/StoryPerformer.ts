@@ -80,6 +80,9 @@ export class StoryPerformer {
       if (move) {
         const secs = this.moves?.(move.name, move.at) ?? 0;
         const rest = this.cues({ ...act, gestures: act.gestures!.filter((g) => g !== move) });
+        // #981: what it does after the move (walking up to the cold frame, then tapping its pane) waits for the move
+        const after = act.gestures!.indexOf(move) < act.gestures!.length - 1;
+        if (after && rest.length && secs > 0) return this.actors.play([{ wait: secs }, ...rest]);
         return Math.max(secs, rest.length ? this.actors.play(rest) : 0);
       }
       return this.actors.play(this.cues(act));

@@ -848,7 +848,8 @@ export class Game {
       };
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
-      bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
+      // E19: solid plot options block like machines (a decoration blocks through its tile); #981: so does Fern's cold frame
+      bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z) || !!this.storyWorld?.solidAt(r, x, z);
       bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy || performance.now() < this.firstPageOpenAt;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
@@ -7954,6 +7955,8 @@ export class Game {
         birds: () => this.playBirdHeart(),
         causeway: () => this.causewayRises(),
       },
+      critters: this.critters,
+      greenhouseOpenings: () => this.machines.greenhouseOpenings(),
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks

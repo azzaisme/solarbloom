@@ -2,11 +2,15 @@ import type * as pc from 'playcanvas';
 import { GROUND } from '../core/GameState';
 import { BASIN } from '../data/scenesMain';
 import { REGIONS } from '../data/oldcity';
-import { TOCK_FLOWER } from '../data/scenes';
+import { FERN_FRAME, TOCK_FLOWER } from '../data/scenes';
 import type { Sim } from '../gameplay/Sim';
 import { MakerWorkshop } from '../rendering/MakerWorkshop';
 import { BasinFog } from '../rendering/BasinFog';
 import { BasinWater } from '../rendering/BasinWater';
+import { ColdFrame } from '../rendering/ColdFrame';
+import type { CritterModels } from '../rendering/CritterModels';
+import { GreenhouseBees } from '../rendering/GreenhouseBees';
+import type { VentOpening } from '../rendering/GreenhouseVents';
 import { IvyPosts } from '../rendering/IvyPosts';
 import { PlazaFlower } from '../rendering/PlazaFlower';
 import { PostGlow } from '../rendering/PostGlow';
@@ -26,6 +30,10 @@ export interface StoryWorldHost {
   reducedMotion(): boolean;
   /** the Great Bloom's own show, played on scene 53's beats (Game draws it) */
   bloom?: BloomShow;
+  /** #981: the animals' models (the bees at Fern's cold frame and at the Great Greenhouse) */
+  critters?: CritterModels;
+  /** #981: the Great Greenhouse's open side panes (none while they are shut, or it isn't drawn) */
+  greenhouseOpenings?: () => VentOpening[];
 }
 
 /** #982: what the Great Bloom shows, beat by beat, in scene 53 (and again in its replay). */
@@ -54,6 +62,10 @@ export interface BloomShow {
  * - Scene 24's page post glows from that scene until the page is read.
  * - #981: the flower in the middle of Clock Plaza opens through scene 30 (the plaza comes back: Tock bent over it) and
  *   stays open; it is there too once Tock is a friend (scene 32, where Tock shows it off), whichever comes first.
+ * - #981: Fern's cold frame stands beside Fern, one pane cracked. In scene 42 (the nursery beds come back) a bee flies
+ *   in through the crack and the tomatoes inside set fruit; the bee lives in there after, and the fruit stays. Both
+ *   are there too once Fern is a friend, whichever comes first. The frame is solid (nobody walks through it).
+ * - #981: once the Great Greenhouse is awake, bees go in at its open side panes (MachineVisuals swings them open).
  */
 export class StoryWorld {
   readonly fog: BasinFog;
@@ -63,6 +75,11 @@ export class StoryWorld {
   readonly water: BasinWater;
   readonly ivy: IvyPosts;
   readonly flower: PlazaFlower;
+  readonly coldFrame: ColdFrame;
+  readonly greenhouseBees: GreenhouseBees;
+  /** the greenhouse's open panes, looked up twice a second */
+  private openings: VentOpening[] = [];
+  private openingsAge = Infinity;
   /** a cue played this session ahead of the save catching up (the scene is still on screen) */
   private cued = new Set<string>();
 
@@ -75,6 +92,9 @@ export class StoryWorld {
     this.ivy = new IvyPosts(host.sim, host.parent, host.device, host.sim.parkLamps.standing());
     const f = { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
     this.flower = new PlazaFlower(host.parent, host.device, { ...f, y: this.groundAt(f.x, f.z) ?? 0 });
+    const c = { x: FERN_FRAME.x + 0.5, z: FERN_FRAME.z + 0.5 };
+    this.coldFrame = new ColdFrame(host.parent, host.device, { ...c, y: this.groundAt(c.x, c.z) ?? 0 }, host.critters);
+    this.greenhouseBees = new GreenhouseBees(host.parent, host.critters);
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -109,6 +129,16 @@ export class StoryWorld {
     return this.cued.has('flower-opens') || this.host.played('patch-tock') || this.host.sim.keepers.isFriend(TOCK_FLOWER.keeper);
   }
 
+  /** whether the tomatoes in Fern's cold frame have set (the bee came in when the nursery beds turned green) */
+  fruitWanted(): boolean {
+    return this.cued.has('bee-in') || this.host.played('patch-fern') || this.host.sim.keepers.isFriend(FERN_FRAME.keeper);
+  }
+
+  /** #981: is this cell solid with something the story stands there (Fern's cold frame)? Nobody walks through it. */
+  solidAt(roofId: string, cx: number, cz: number): boolean {
+    return roofId === GROUND && cx === FERN_FRAME.x && cz === FERN_FRAME.z;
+  }
+
   /** the page post that should glow now, if any */
   glowWanted(): string | undefined {
     const seen = this.cued.has('page-glow') || this.host.played('fog-dry-basin');
@@ -129,6 +159,8 @@ export class StoryWorld {
     this.ivy.set(this.ivyWanted());
     // (one still opening finishes opening by itself: the scene ending never pops it open)
     if (this.flowerWanted() !== this.flower.shown || (this.flower.level < 1 && !this.flower.opening)) this.flower.set(this.flowerWanted());
+    // (the bee still on its way in finishes coming in by itself, and the fruit sets after it)
+    if (!this.coldFrame.setting && (this.fruitWanted() ? 1 : 0) !== this.coldFrame.level) this.coldFrame.set(this.fruitWanted() ? 1 : 0);
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
   }
@@ -151,6 +183,10 @@ export class StoryWorld {
       if (replay || !this.flower.shown) this.flower.set(true, 0);
       if (!replay) this.cued.add(cue);
       this.flower.open();
+    } else if (cue === 'bee-in') {
+      // the bee flies in through the cracked pane, and the tomatoes set (watched again: from flowers again)
+      if (!replay) this.cued.add(cue);
+      this.coldFrame.beeIn();
     } else if (cue === 'lens-light') {
       this.host.bloom?.hold(true);
       this.host.bloom?.lens();
@@ -180,8 +216,12 @@ export class StoryWorld {
     this.water.reducedMotion = rm;
     this.ivy.reducedMotion = rm;
     this.flower.reducedMotion = rm;
+    this.coldFrame.reducedMotion = rm;
+    this.greenhouseBees.reducedMotion = rm;
     // the flower comes with Tock's friendship, if that comes before the plaza turns green
     if (!this.flower.shown && this.flowerWanted()) this.flower.set(true);
+    // the tomatoes come with Fern's friendship too, if that comes before the beds turn green
+    if (this.coldFrame.level === 0 && !this.coldFrame.setting && this.fruitWanted()) this.coldFrame.set(1);
     // the fog arrives with the region coming into view, and the glow goes once the page is read
     if (this.fog.thickness === 0 && this.fogWanted()) this.fog.set(true);
     if (this.glow.page && this.host.sim.journal.found(this.glow.page)) this.glow.show(undefined);
@@ -189,6 +229,13 @@ export class StoryWorld {
     this.water.update(dt);
     this.ivy.update(dt);
     this.flower.update(dt);
+    this.coldFrame.update(dt);
+    this.openingsAge += dt;
+    if (this.openingsAge > 0.5) {
+      this.openingsAge = 0;
+      this.openings = this.host.greenhouseOpenings?.() ?? [];
+    }
+    this.greenhouseBees.update(dt, this.openings, this.host.eye());
     this.glow.update(dt);
   }
 }

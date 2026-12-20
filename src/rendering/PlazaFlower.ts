@@ -57,16 +57,16 @@ export function flowerPose(open: number): FlowerPose {
 }
 
 /** a colour as linear bytes, for vertex colours */
-function lin(hex: string, mixWhite = 0, scale = 1): [number, number, number] {
+export function lin(hex: string, mixWhite = 0, scale = 1): [number, number, number] {
   const c = new pc.Color().fromString(hex);
   const ch = (v: number) => Math.round(Math.pow(Math.min(1, (v + (1 - v) * mixWhite) * scale), 2.2) * 255);
   return [ch(c.r), ch(c.g), ch(c.b)];
 }
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 
 /** a mesh from triangles, each corner its own colour; normals worked out flat per triangle (lit both sides) */
-function triMesh(device: pc.GraphicsDevice, tris: { p: V3; c: V3 }[][]): pc.Mesh {
+export function triMesh(device: pc.GraphicsDevice, tris: { p: V3; c: V3 }[][]): pc.Mesh {
   const pos: number[] = [];
   const nrm: number[] = [];
   const col: number[] = [];
@@ -93,7 +93,7 @@ function triMesh(device: pc.GraphicsDevice, tris: { p: V3; c: V3 }[][]): pc.Mesh
  * One petal (or leaf, or sepal), built upright along +y from its root at the origin, its face toward +z, the edges
  * cupped up toward +z and a crease down the middle. `base`, `mid`, `tip`: its colours root to tip.
  */
-function petalTris(length: number, width: number, cup: number, base: V3, mid: V3, tip: V3): { p: V3; c: V3 }[][] {
+export function petalTris(length: number, width: number, cup: number, base: V3, mid: V3, tip: V3): { p: V3; c: V3 }[][] {
   const w = width / 2;
   const root = { p: [0, 0, 0] as V3, c: base };
   const l1 = { p: [-w * 0.75, length * 0.3, cup] as V3, c: mid };
