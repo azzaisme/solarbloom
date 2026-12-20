@@ -44,6 +44,11 @@ export class StorySound implements ScenePerformer {
     return this.inner.perform(actor, act);
   }
 
+  /** #981: Bloombot still walking over for an act (the runner holds the act till it gets there) */
+  moving(): boolean {
+    return !!this.inner.moving?.();
+  }
+
   said(speaker: Speaker, line?: SayStep) {
     this.inner.said?.(speaker, line);
     if (!(speaker in KEEPER_VOICES)) return; // (the maker's recording is the runner's: SceneHost.voice)

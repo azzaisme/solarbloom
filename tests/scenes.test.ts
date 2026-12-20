@@ -588,6 +588,33 @@ describe('#976 the scene camera', () => {
       }
     }
   });
+  it('#981: a tall landmark no angle can fit whole (the Great Greenhouse up on its plinth) is put where it nearly fits', () => {
+    const sc = SCREENS[0];
+    // side by side east to west; the landmark up to the north-east, its look point too high for any angle's band; a
+    // wall along the south-east takes away the angles from that side
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: -1.8, z: 0 };
+    const look = { x: 5.5, z: -7, y: 4 };
+    const solid = (x: number, z: number) => (x > 1.5 && z > 1 ? 9 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid });
+    const p = project(s, sc.aspect, look);
+    expect(p.depth).toBeGreaterThan(0.5);
+    expect(p.across).toBeGreaterThan(SHOT.lookMargin);
+    expect(p.across).toBeLessThan(1 - SHOT.lookMargin);
+  });
+  it('#981: a prop between the speakers and the camera, filling the middle of the frame (a mossy pillar), turns the shot', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 3, z: 0 };
+    const free = sceneShot([bot, keeper], { heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity, blocked: () => false });
+    const { c } = cameraOf(free);
+    // a pillar taller than Bloombot a third of the way from the camera to the middle of them, clear of their own looks
+    const px = c.x + (1.5 - c.x) * 0.35;
+    const pz = c.z + (0 - c.z) * 0.35;
+    const blocked = (x: number, y: number, z: number) => Math.hypot(x - px, z - pz) < 0.2 && y < 1.5;
+    const s = sceneShot([bot, keeper], { heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity, blocked });
+    expect(s.yaw).not.toBeCloseTo(free.yaw, 3);
+  });
   it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
     const sc = SCREENS[0];
     const bot = { x: 0, z: 0 };

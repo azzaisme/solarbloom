@@ -861,7 +861,8 @@ export class Game {
       };
       this.overlays.holo.eye = (out) => visuals.eyeWorld(out);
       this.overlays.holo.sink = () => new MeshBuilder();
-      bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z); // E19: solid plot options block like machines (a decoration blocks through its tile)
+      // E19: solid plot options block like machines (a decoration blocks through its tile); #981: so does Fern's cold frame
+      bot.walker.solid = (r, x, z) => this.cozy.solidAt(r, x, z) || !!this.storyWorld?.solidAt(r, x, z);
       bot.frozen = () => this.cinematic || this.paused || this.hud.modalOpen || !!this.wallPicker?.open || visuals.busy === 'assemble' || !!this.photo?.active || !!this.oc?.busy || performance.now() < this.firstPageOpenAt;
       // E21.22: the right stick's up and down tilts the view (it zooms only in photo mode)
       bot.onZoom = (f) => (this.photo?.active ? this.photo.zoom(f) : this.camTurn(0, -(Math.log(f) / Math.log(1.8)) * 60));
@@ -8011,6 +8012,8 @@ export class Game {
         birds: () => this.playBirdHeart(),
         causeway: () => this.causewayRises(),
       },
+      critters: this.critters,
+      greenhouseOpenings: () => this.machines.greenhouseOpenings(),
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
@@ -8042,8 +8045,9 @@ export class Game {
         return c && { x: c.x - 0.5, z: c.z - 0.5 };
       },
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
-      (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
+      (name, at, stand) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at), cellOf(stand)),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
+      () => bot.walking,
     ));
     // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
     // first, on ahead of Bloombot, and Bloombot trills

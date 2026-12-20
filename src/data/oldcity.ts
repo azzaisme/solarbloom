@@ -665,8 +665,9 @@ export const REGIONS: RegionDef[] = [
     material: 'glass',
     landmark: { kind: 'greenhouse', name: 'Great Greenhouse', x: -50, z: -10 },
     keeper: 'fern',
-    // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
-    ponds: [{ x: -41, z: 2, w: 2, d: 3 }],
+    // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds. #981: it
+    // comes back as the Great Greenhouse wakes, so Fern's friends scene (script 44) is in their garden by the pond
+    ponds: [{ x: -41, z: 2, w: 2, d: 3, wakes: true }],
     seam: { name: 'the Potting Sheds', x: -60, z: -28 },
     gate: { id: 'g-glasshouse', kind: 'bridge', cells: [[-36, 0], [-35, 0], [-34, 0], [-33, 0], [-36, 1], [-35, 1], [-34, 1], [-33, 1]], needs: { repair: { timber: 30, copper: 20, gears: 10 } }, blocked: 'The maker started this bridge for the hedgehogs and never finished it.', how: 'Bring 30 Timber, 20 Copper and 10 Gears to mend the bridge.' }, // #982: scene 40's prompt, worded so it says why
     patch: { name: 'The nursery beds', x: -46, z: 6, w: 4, d: 4 },
@@ -1132,7 +1133,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { sunstone: 15 }, landmark: { glass: 40, seeds: 40, clay: 20 }, reward: 'heartSeed', rewardText: 'The Heart Seed',
     say: {
       asleep: ['Asleep among cracked glass. Stand close and press {pulse} to stir them.'],
-      stirred: ["Oh. Oh! Hello? I can't quite see you.", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      stirred: ["…oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
       woke: ['Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello.'],
       request1: ['The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs.'],
       request2: ['Pulse the nursery beds green again.'],

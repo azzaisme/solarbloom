@@ -4,7 +4,8 @@ import { KEEPSAKES } from './oldcity';
  * #971: a thing handed over in a story scene, drawn with its own model in the hands of whoever holds it (StoryActors,
  * rendering/HeldItem). A scene names it on a gesture (`holdOut`, `hug`, `holdUp` with `item: 'ks-mast'`): the Keeper
  * holds it out as it speaks, Bloombot takes it and holds it, then puts it away. Only items with a model of their own
- * are drawn (the keepsakes); the rest (a page, the Heart Seed) are acted out with empty hands as before.
+ * are drawn: the keepsakes, and (#981) the Heart Seed's tin, made in code (PROCEDURAL_ITEMS); the rest (a page) are
+ * acted out with empty hands as before.
  */
 export const HELD_ITEM = {
   /** how tall it is drawn in someone's hands (world units: its model scaled to this) */
@@ -47,13 +48,42 @@ export const ITEM_SHOT = {
   view: 1.8,
   /** how far over the frame's middle the thing sits, as a share of the frame's height */
   above: 0.06,
+  /** #981: room kept over the holder's head (world units; the frame grows taller for a thing held low) */
+  headRoom: 0.3,
   /** how quickly the lens narrows onto it as the camera swings in (per second: about a second to get there) */
   lensRate: 3,
 };
 
+/**
+ * #981: how tall the close shot of a keepsake is at it: ITEM_SHOT.view, or taller when the holder's head (`head`: the
+ * top of it, world y) would be cut off above it, with ITEM_SHOT.headRoom over the head (the thing sits ITEM_SHOT.above
+ * over the frame's middle).
+ */
+export function itemView(at: number, head?: number): number {
+  if (head === undefined) return ITEM_SHOT.view;
+  return Math.max(ITEM_SHOT.view, (head - at + ITEM_SHOT.headRoom) / (0.5 - ITEM_SHOT.above));
+}
+
+/**
+ * #981: items drawn with a model made in code, not from a file (always there): the Heart Seed is a small round tin
+ * (script 43: "Fern brings out a small round tin with both hands"; rendering/HeartSeedTin).
+ */
+export const PROCEDURAL_ITEMS: Readonly<Record<string, string>> = { heartSeed: 'heart-seed-tin' };
+
+/** #981: how tall an item is drawn in someone's hands (world units), where not HELD_ITEM.tall: the tin is small. */
+export const HELD_TALL: Readonly<Record<string, number>> = { 'heart-seed-tin': 0.15 };
+
+/**
+ * #981 (script 44, the owner's pick C1): a keepsake whose roof comes off as a lid, and the height (model units) the lid
+ * starts at: the terrarium's roof sits on a ledge at 0.38 to 0.41 of its 0.6, with nothing of its glass between 0.41
+ * and 0.5 (measured off its model), so whatever lies over 0.375 is the lid (rendering/LidSplit).
+ */
+export const HELD_LID: Readonly<Record<string, number>> = { 'keepsake-terrarium': 0.375 };
+
 /** The model a scene's item is drawn with: a keepsake's own (undefined: an item with none, or not loaded: `has`). */
 export function heldItemModel(item: string | undefined, has: (model: string) => boolean = () => true): string | undefined {
   if (!item) return undefined;
+  if (PROCEDURAL_ITEMS[item]) return PROCEDURAL_ITEMS[item];
   const model = KEEPSAKES.find((k) => k.id === item)?.model;
   return model && has(model) ? model : undefined;
 }

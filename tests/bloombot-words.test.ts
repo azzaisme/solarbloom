@@ -232,8 +232,9 @@ describe('Text pass: plain words everywhere a player reads', () => {
     const { bannedIn } = await import('../src/ui/words');
     // the old rule banned every tap; the new one lets through only Bloombot (or a Keeper) tapping a thing in the
     // world. Each string it lets through is listed here, so a new one has to be looked at before it ships.
+    // #981: Fern's meeting reply (Bloombot taps the cold frame's cracked pane), its acting note, and Fern's later line about it
     // (#984: Gable's voice sound is a hammer's tap, as the script names it)
-    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass', "Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry."].sort();
+    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass', 'Tap the broken glass', 'Taps a cracked pane. Question chirp.', "You tapped that pane, remember? That's the one the bee came in through. So... thank you? I think?", "Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry."].sort();
     const through: string[] = [];
     for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
       // (words.ts holds the rule's own pattern pieces)

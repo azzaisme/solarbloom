@@ -213,7 +213,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     personality: 'Cheerful and busy, always building. Learning to leave some roofs to the birds.',
     arc: {
       taker: ['We built over every roof and forced the gardens with heaters, winter and summer. The roofs never rested.'],
-      turning: ['Swallows are nesting under the eaves. They didn\'t ask. They just came.'],
+      turning: ["Birds! Look at them! I didn't build them anything, they just... moved in."],
       tender: ['Half the roofs for beans, half left wild for the birds. The sun does the heating.'],
       friend: ['Best view in the city, and the best company. Come up any time, friend.', 'Take the weathercock. It always knows where the wind is going.'],
     },

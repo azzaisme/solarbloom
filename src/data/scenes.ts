@@ -784,6 +784,24 @@ export const FRIENDS_TOCK: SceneDef = {
  */
 export const GABLE_OVERLOOK = { keeper: 'gable', x: 19, z: -46 } as const;
 
+/**
+ * #981: Fern's cold frame (scripts 41 and 42, the owner's pick A1): the little glass box of tomato plants on the square
+ * at the nursery beds' east edge (the beds that turn green in scene 42 behind it, the pond and Fern's home a few squares
+ * east), one pane of its lid cracked (StoryWorld draws it, rendering/ColdFrame). Bloombot taps that pane when they meet, and the nursery beds' scene meets here: the bee comes in through the crack.
+ */
+export const FERN_FRAME = { keeper: 'fern', x: -42, z: 6 } as const;
+
+/**
+ * #981: where the Great Greenhouse's scene (script 43) is played: the open lawn west of its door. At the door itself
+ * the greenhouse stands on its plinth and Fern, coming up beside Bloombot, ends against its wall, half hidden from every
+ * side. Nearer in on the lawn a mossy stump taller than Bloombot and the glasshouse's vine-hung salvage piles stand
+ * between the camera and the greenhouse, and east along the row the lawn steps down a terrace. Fern stands on `fern`
+ * and Bloombot walks up onto `bloombot`, two squares south-east of them, so the two stand across the line from the
+ * greenhouse (north-east of them) to the camera (south-west), side on to it, the greenhouse up behind and between them,
+ * its open panes in view. `x`, `z`: where they meet.
+ */
+export const FERN_LAWN = { keeper: 'fern', x: -56, z: -2, fern: [-57, -3], bloombot: [-55, -1] } as const;
+
 /** Script scene 33, "Meeting Gable". */
 export const MEET_GABLE: SceneDef = {
   id: 'meet-gable',
@@ -916,5 +934,189 @@ export const FRIENDS_GABLE: SceneDef = {
   ],
 };
 
+/** Script scene 41, "Meeting Fern". */
+export const MEET_FERN: SceneDef = {
+  id: 'meet-fern',
+  num: '41',
+  title: 'Meeting Fern',
+  trigger: { on: 'keeper.woke', keeper: 'fern' },
+  frame: { actors: ['bloombot', 'fern'], note: 'Fern among cracked glass, a planter bed beside them, and their cold frame of tomato plants, one pane of its lid cracked.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'greet',
+      speaker: 'fern',
+      text: "Oh. Five {gift}... thank you. Hello. I'm Fern. I look after the Glasshouse Gardens... these greenhouses. Hello.",
+      act: { gestures: [{ name: 'wave' }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'fern', text: "The maker sent you, didn't he? He said you'd be gentle with the glass (he wasn't, always)." },
+    { kind: 'say', id: 'glass', speaker: 'fern', text: 'I kept every plant in here under glass, where no wind got in and no bugs, and nothing else either, really.' },
+    {
+      kind: 'reply',
+      id: 'hello',
+      choices: [
+        {
+          id: 'wave',
+          label: 'Wave, slowly',
+          act: { chirp: 'hello', gestures: [{ name: 'wave' }], note: 'A slow, small wave. Soft hello chirp.' },
+          answer: [{ kind: 'say', id: 'hello-wave', speaker: 'fern', text: "Oh. You waved slowly. That's... thank you. Hello." }],
+          later: { scene: 'friends-fern', speaker: 'fern', text: "You waved slowly so I wouldn't jump, that first day. I noticed (I notice most things)." },
+        },
+        {
+          id: 'tap',
+          label: 'Tap the broken glass',
+          // #981: it goes over to the cold frame beside Fern and taps its cracked pane (the one the bee comes in by)
+          act: { chirp: 'question', gestures: [{ name: 'walkUp', at: { spot: 'coldframe' } }, { name: 'tap', at: { spot: 'coldframe' } }], note: 'Taps a cracked pane. Question chirp.' },
+          answer: [{ kind: 'say', id: 'hello-tap', speaker: 'fern', text: "Careful! That pane's... broken already, isn't it. Never mind." }],
+          later: { scene: 'patch-fern', speaker: 'fern', text: "You tapped that pane, remember? That's the one the bee came in through. So... thank you? I think?" },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'sunstone',
+      speaker: 'fern',
+      text: "The greenhouse heaters run on Sunstone, the yellow stone that glints in the sun, and I need 15 of it. There's some in the sand on Saltwind Beach... and lots up on the Terraces' roofs, if you don't mind heights.",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'fern',
+      // #981: what waking Fern really gives (Mushroom logs, Terracotta hexagons), and where the beds really are
+      text: "I've got some plans for you to build: mushroom logs, for growing mushrooms in the shade, and terracotta hexagons, for paving. They're very tidy. ...And the nursery beds, just up the bank to the west, are grey. Could you pulse them green? If it's not... if you've got time.",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+    {
+      kind: 'act',
+      id: 'peer',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'look', at: { spot: 'coldframe' } }, { name: 'tilt' }], note: 'Bloombot: peers through the fogged glass at the plants inside. Head tilt.' },
+    },
+  ],
+};
+
+/** Script scene 42, "The nursery beds come back". */
+export const PATCH_FERN: SceneDef = {
+  id: 'patch-fern',
+  num: '42',
+  title: 'The nursery beds come back',
+  trigger: { on: 'keeper.patch', keeper: 'fern' },
+  frame: {
+    actors: ['bloombot', 'fern'],
+    // (the beds that just turned green kept behind them: the cold frame stands at their edge)
+    look: { spot: 'patch' },
+    note: "Fern's cold frame: a bee coming in through its broken pane, the tomatoes inside setting fruit.",
+    meet: { spot: 'coldframe' },
+  },
+  steps: [
+    // (Fern is already by the cold frame: Bloombot comes over beside them)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'coldframe' } }], note: 'Bloombot walks over to the cold frame.' } },
+    // #981 (owner's pick A1): the camera down close on the cold frame as a bumblebee flies in through its cracked pane
+    // (StoryWorld's cold frame); Fern's line follows with the bee inside and the tomatoes setting
+    {
+      kind: 'act',
+      id: 'beeIn',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'look', at: { spot: 'coldframe' } }], note: 'A bumblebee comes bumbling in, round the cold frame and in through the gap in its cracked pane.' },
+      shot: { look: { spot: 'coldframe' }, alone: true, seconds: 3.4, closer: 20, from: 60, close: { pitch: 16, lens: 34, height: 0.3 } },
+      cue: 'bee-in',
+    },
+    {
+      kind: 'say',
+      id: 'bee',
+      speaker: 'fern',
+      text: 'A bee got in! Through the broken pane. And now look, the tomatoes have set. Did they need the bee? Nobody told me.',
+      act: { gestures: [{ name: 'point', at: { spot: 'coldframe' } }] },
+    },
+    { kind: 'callback', id: 'tap', from: { scene: 'meet-fern', reply: 'hello' } },
+    {
+      kind: 'say',
+      id: 'greenhouse',
+      speaker: 'fern',
+      // #981: the channel needs a pipe carrying water: from a Pump on Fern's pond, once it is green (works.ts)
+      text: 'The Great Greenhouse, the big one, could wake up too, if you bring it 40 Glass, 40 Seeds and 20 Clay. (Its water channel, the stone gutter down its side, is cracked and dry, by the way. So first pulse my pond green, build a Pump on its bank with a Solar Panel beside it, and lay Pipe from the Pump right up alongside the channel. Sluice gave you the Pump plans.)',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // the Great Greenhouse in the shot, up the terraces behind them, as Fern tells Bloombot how to wake it
+      shot: { look: { spot: 'landmark' } },
+    },
+  ],
+};
+
+/** Script scene 43, "The Great Greenhouse wakes". */
+export const LANDMARK_FERN: SceneDef = {
+  id: 'landmark-fern',
+  num: '43',
+  title: 'The Great Greenhouse wakes',
+  trigger: { on: 'landmark.woke', keeper: 'fern' },
+  // (#981, owner's pick B1: its side panes swing open on their hinges as it wakes, and bees go in: MachineVisuals, StoryWorld)
+  frame: { actors: ['bloombot', 'fern'], look: { spot: 'landmark' }, note: 'every side pane swung open. Bees going in. Fog lifting off the gardens.', meet: { spot: 'lawn' }, meetKeeper: { spot: 'lawnFern' } },
+  steps: [
+    // (Fern waits on the lawn below the greenhouse: Bloombot comes down beside them, the greenhouse behind them both)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: 'fern', stand: { spot: 'lawnBloombot' } }], note: 'Bloombot comes down onto the lawn.' } },
+    {
+      kind: 'say',
+      id: 'panes',
+      speaker: 'fern',
+      text: 'I opened every pane this morning. All of them. I had to sit down after.',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // (#981: a shot of the greenhouse itself for this line, from the lawn in front of it and up over the stumps: its
+      // open side panes and the bees going in through them plain to see)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 1.4 } },
+    },
+    {
+      kind: 'say',
+      id: 'heart',
+      speaker: 'fern',
+      text: "This is the Heart Seed. The maker and I saved a seed from everything the island ever grew, and they're all in this tin. Once every landmark on the island is awake, you take it to the fountain in the park and tip it into the water (he was very sure about that). Will you take it?",
+      act: { gestures: [{ name: 'holdOut', item: 'heartSeed' }], note: 'Fern brings out a small round tin with both hands.' },
+    },
+    {
+      kind: 'act',
+      id: 'tin',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'hug', item: 'heartSeed' }, { name: 'nod' }], note: 'Bloombot: holds the tin very carefully against its chest. Nod.' },
+    },
+  ],
+};
+
+/** Script scene 44, "Friends with Fern". */
+export const FRIENDS_FERN: SceneDef = {
+  id: 'friends-fern',
+  num: '44',
+  title: 'Friends with Fern',
+  trigger: { on: 'keeper.friend', keeper: 'fern' },
+  // (#981, owner's pick D1: the greenhouse is solid, so the scene plays in Fern's garden, with it lit up above. The garden
+  // that is green by now is the nursery beds: the two meet at the cold frame by them, the pond behind, the greenhouse up
+  // on the terrace beyond)
+  frame: { actors: ['bloombot', 'fern'], look: { spot: 'landmark' }, note: "Fern's garden by the pond, the Great Greenhouse lit up on the terrace above.", meet: { spot: 'coldframe' }, meetKeeper: { spot: 'bedside' } },
+  steps: [
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'coldframe' }, stand: { spot: 'frameEast' } }], note: 'Bloombot comes over to the cold frame by the beds.' } },
+    {
+      kind: 'say',
+      id: 'present',
+      speaker: 'fern',
+      text: "Oh, a present. Oh, that's... I'll put it by the ferns, on the shelf where the light comes in first, because they like a bit of company in the mornings.",
+    },
+    { kind: 'callback', id: 'wave', from: { scene: 'meet-fern', reply: 'hello' } },
+    {
+      kind: 'say',
+      id: 'terrarium',
+      speaker: 'fern',
+      text: 'Here, take my terrarium, the little glass garden. Leave the lid off.',
+      act: { gestures: [{ name: 'holdOut', item: 'ks-glass' }], note: 'Fern holds out the terrarium.' },
+    },
+    {
+      kind: 'act',
+      id: 'lid',
+      actor: 'bloombot',
+      // #981 (owner's pick C1): the terrarium's roof is its own lid: Bloombot lifts it off and sets it down. Seen from in
+      // the south, from up over its head: the garden pond behind it, the green beds beside it and the Great Greenhouse up on
+      // the terrace beyond (D1)
+      act: { chirp: 'trill', gestures: [{ name: 'lidOff', item: 'ks-glass' }], eyes: 'happy', note: 'Bloombot: lifts the lid off and sets it aside. Happy trill.' },
+      shot: { look: 'bloombot', alone: true, seconds: 3.2, closer: 20, from: 10, close: { pitch: 10, lens: 50, height: 0.75 } },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, MEET_FERN, PATCH_FERN, LANDMARK_FERN, FRIENDS_FERN, ...MAIN_SCENES];

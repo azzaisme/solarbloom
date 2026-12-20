@@ -1081,6 +1081,15 @@ export const PALETTE = {
   },
   /** The Clock Tower's broken glass (MachineVisuals clockGlass): pale pieces in the rim, dark cracks, bits on the steps. */
   clockGlass: { pieces: '#bfe0e8', cracks: '#2f2926', fallen: '#cfe8ee' },
+  /** #981: the Great Greenhouse's hinged side panes (GreenhouseVents): cream frames, pale glass, the lit inside through the gap */
+  greenhouseVent: { frame: '#efe4c8', glass: '#a9d3d6', insideTop: '#1c3833', insideFoot: '#27492c', leaf: '#3f7a37', leafLight: '#79b052' },
+  /** #981: the Heart Seed's tin (HeartSeedTin): old brass, a painted green band, a pale leaf on the lid */
+  heartSeedTin: { brass: '#c9a35c', brassDark: '#8f6f37', band: '#4f7f5a', leaf: '#e9e0bd', seed: '#7a5232' },
+  /**
+   * #981: Fern's cold frame (ColdFrame): white-painted timber gone grey at the edges, misty glass with one cracked pane,
+   * tomato plants inside (yellow flowers, then the fruit: green, ripening red)
+   */
+  coldFrame: { wood: '#a87a4e', woodShade: '#76543a', soil: '#5a4231', glass: '#e8f6f8', crack: '#2e2d2a', leaf: '#4f8a3c', leafLight: '#79ad52', stem: '#5f7d39', flower: '#f2d23e', fruitGreen: '#86ad45', fruitRed: '#d9442c' },
   /**
    * #843: the pieces hung on the house's walls (rendering/WallArt): wooden and brass frames, a cream mount, curtains and
    * pennant felt (their painted textures are tinted these), a trailing plant, warm bulbs.

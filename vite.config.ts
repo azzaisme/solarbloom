@@ -145,6 +145,8 @@ const QUICK = [
   'scene-animals',
   // #981: Sluice's spillway shower and its stream
   'shower',
+  // #981: Fern's cold frame and its bee, the greenhouse's hinged panes, the Heart Seed's tin, the terrarium's lid
+  'fern-staging',
   // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
   'story-intro',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows

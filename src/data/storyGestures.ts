@@ -159,7 +159,8 @@ export type GestureId =
   | 'takeHands'
   | 'freeze'
   | 'lookSelf'
-  | 'droop';
+  | 'droop'
+  | 'lidOff';
 
 /**
  * A pose in time: the channels (degrees; botActs.ts says which way each turns) and, for a few gestures, `lift` (the
@@ -200,6 +201,15 @@ export interface GestureDef {
   /** sits: on the ground (cross-legged) or on a seat the scene gives (BloombotVisuals.setPose) */
   sit?: boolean;
 }
+
+/**
+ * #981: when, in Bloombot's `lidOff` gesture, the right hand takes the lid off the thing it holds, and lets go of it
+ * over the ground beside it (seconds in); `drop` the seconds the lid takes to settle (rendering/HeldItem).
+ */
+export const LID_OFF = { pick: 0.75, set: 1.9, drop: 0.35, lift: 0.3, out: 0.48 } as const;
+const LID_OFF_KEYS = LID_OFF;
+/** both hands out in front, holding a thing to look at (the lid's gesture starts and ends here) */
+const HOLD_FRONT: GesturePose = { lRaise: 66, rRaise: 66, lElbow: 34, rElbow: 34, lOut: 4, rOut: 4, lean: 4, headPitch: 14 };
 
 /** Keys from a list of [t, pose] pairs. */
 const k = (...ks: [number, GesturePose][]): GestureKey[] => ks.map(([t, pose]) => ({ t, pose }));
@@ -363,6 +373,23 @@ export const GESTURES: Record<GestureId, GestureDef> = {
   },
   // eyes droop, the head and shoulders sag (a yawn)
   droop: { says: 'eyes droop', keys: k([0, REST], [0.5, { headPitch: 16, lean: 8, lOut: -4, rOut: -4 }], [1.6, { headPitch: 18, lean: 9, lOut: -4, rOut: -4 }], [2.0, REST]), still: 0.6, face: 'tired' },
+  // #981 (script 44): holding a thing out in front, the right hand lifts its lid off, carries it out to the side and
+  // down, sets it on the ground (bending to reach) and comes back to the thing; the lid's beats are LID_OFF
+  lidOff: {
+    says: 'lifts the lid off and sets it aside',
+    keys: k(
+      [0, REST],
+      [0.4, { ...HOLD_FRONT }],
+      [LID_OFF_KEYS.pick, { ...HOLD_FRONT }],
+      [1.15, { ...HOLD_FRONT, rRaise: 112, rElbow: 26, rOut: 8, headPitch: -6 }],
+      [1.6, { ...HOLD_FRONT, rRaise: 52, rElbow: 8, rOut: 74, knee: 14, lean: 8, headYaw: -24 }],
+      [LID_OFF_KEYS.set, { ...HOLD_FRONT, rRaise: 26, rElbow: 4, rOut: 78, knee: 26, lean: 16, headYaw: -30, headPitch: 22 }],
+      [2.35, { ...HOLD_FRONT }],
+      [2.65, { ...HOLD_FRONT }],
+      [2.95, REST],
+    ),
+    still: 2.35,
+  },
 };
 
 export const GESTURE_IDS = Object.keys(GESTURES) as GestureId[];
@@ -549,6 +576,8 @@ export interface Cue {
   seat?: number;
   /** #971: the model of what it takes into its hands for this gesture (a keepsake: data/sceneItems), put away after */
   item?: string;
+  /** #981: only waits this many seconds (nothing to do: the walk over plays meanwhile, then the cues after it) */
+  wait?: number;
 }
 
 /** A Keeper's beat: a pose (or just turning to face something) while its line shows. */
@@ -580,7 +609,8 @@ export const SCRIPT_WORDS: readonly { words: RegExp; gesture?: GestureId; act?: 
   { words: /\bsteps? back\b/i, gesture: 'stepBack' },
   { words: /\bbows?\b/i, gesture: 'bow' },
   { words: /\bcrouch(?:es)?\b|\bdips the jug\b/i, gesture: 'crouch' },
-  { words: /\bholds? (?:the |it |them |up |the \w+ up|\w+ up)|\bholds the (?:lens|clock|weathercock|pipe plans|tin|scales)\b|\bholds up\b|\bheld it up\b|\blifts the lid\b|\bturns the lid over\b|\brings the\b|\bsets the orrery\b/i, gesture: 'holdUp' },
+  { words: /\bholds? (?:the |it |them |up |the \w+ up|\w+ up)|\bholds the (?:lens|clock|weathercock|pipe plans|tin|scales)\b|\bholds up\b|\bheld it up\b|\bturns the lid over\b|\brings the\b|\bsets the orrery\b/i, gesture: 'holdUp' },
+  { words: /\blifts the lid off\b/i, gesture: 'lidOff' },
   { words: /\bto (?:its|the) chest\b|\bhugs?\b/i, gesture: 'hug' },
   { words: /\bheaves?\b|\bgrabs\b/i, gesture: 'heave' },
   { words: /\btaps?\b/i, gesture: 'tap' },

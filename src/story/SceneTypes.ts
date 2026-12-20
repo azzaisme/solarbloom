@@ -96,6 +96,8 @@ export type GestureName =
   /** looks down at itself (its own hands, the top of its head) */
   | 'lookSelf'
   | 'droop'
+  /** #981: lifts the lid off `item` (the terrarium) and sets it down beside it */
+  | 'lidOff'
   // #982: Bloombot showing off a move the fountain just taught it (it really moves, and ends standing)
   /** lifts off, bobs in the air a moment, wobbles and drops back down (the pump turns) */
   | 'float'
@@ -110,7 +112,7 @@ export type GestureName =
   /** #981: walks up beside a spot, the way round if it must (over to the plaza's flower) */
   | 'walkUp';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'lidOff', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** #982: the gestures that move Bloombot from where it stands (the scene's moves, never a Keeper's) */
 export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
@@ -126,6 +128,11 @@ export interface Gesture {
   at?: LookAt;
   /** an item id, for holdOut / hug (a keepsake, a page) */
   item?: string;
+  /**
+   * #981: walkUp: the square to stand on beside `at` (left out: the open side nearest Bloombot). Fern's friends scene
+   * has Bloombot on the cold frame's east side, so the frame is never between it and the camera
+   */
+  stand?: LookAt;
 }
 
 /**
@@ -342,6 +349,11 @@ export interface SceneFrame {
    * plaza's flower, which Tock is bent over in scene 30), and the scene plays there once Bloombot is near it
    */
   meet?: { spot: string };
+  /**
+   * #981: the square the Keeper stands on for a scene that meets at a spot (left out: the square beside the spot
+   * across from Bloombot). Fern on the lawn below the Great Greenhouse: beside Bloombot, the greenhouse behind them both
+   */
+  meetKeeper?: { spot: string };
 }
 
 export interface SceneDef {
@@ -400,6 +412,11 @@ export interface SceneMemory {
 export interface ScenePerformer {
   begin?(scene: SceneDef): void;
   perform(actor: ActorId, act: Act): number;
+  /**
+   * #981: Bloombot is still on its way somewhere for an act (walking over to the cold frame): the act holds on until it
+   * gets there (up to SCENE_TIMING.walkMore longer), so the next line is never said with it still a way off
+   */
+  moving?(): boolean;
   /**
    * a line is said (a Keeper's voice sound plays once, never under Bloombot's). #984: `line` is the line itself
    * (its words with the game's fill-ins, how it is said, the maker's recording), for the sound that goes with it
