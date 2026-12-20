@@ -97,6 +97,7 @@ async function stage(t) {
     const g = window.solarbloom;
     const s = g.sim;
     s.state.oldDroneAwake = false;
+    s.journal.readNote('fountain'); // #984: his tag on the dry fountain read (story-notes reads it), so E opens its panel
     s.advance(0.5); // the drones' tick settles a sleeping old drone back on its lamp
     s.state.salvage.delivered = { scrap: 20, seeds: 6 };
     let n = s.areas.counts('park').restored;
