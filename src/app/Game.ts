@@ -22,6 +22,7 @@ import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
 import { orchardBox } from '../rendering/OldMarket';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
+import { lookAngles } from '../data/storyGestures';
 import { newGarden } from './NewGarden';
 import { GROUND } from '../core/GameState';
 import { AREA_TYPES } from '../data/city';
@@ -7147,6 +7148,17 @@ export class Game {
       const p = new pc.Vec3(...this.machines.worldOf(m));
       p.y += 0.72;
       give(p, material, n, 'spark');
+      // #985 (script section 4): the dry fountain coughs a little water with each hand-in, as what was brought lands
+      if (!s.state.progression.coreActivated) {
+        const top = p.clone();
+        top.y += 0.42; // its top spout
+        this.tweens.add(0.55, () => undefined, {
+          done: () => {
+            this.vfx.burst(top, 14, { speed: 0.9, up: 1.6, size: 0.05, life: 0.7, gravity: 5, hex: PALETTE.water });
+            this.machines.splash(m.id);
+          },
+        });
+      }
     });
     b.on('house.delivered', ({ material, n }) => {
       const p = ground(...PARK_SET.shed.door);
@@ -7575,6 +7587,13 @@ export class Game {
     };
     // pulsing has just taken Charge below half, the first time: what the meter is and how to top it up
     b.on('pulse.fired', () => {
+      // the first pulse on park ground: a sparrow lands on the new green beside Bloombot for a moment (the line just
+      // said "Birds and bees only stop where the ground is green")
+      const f = s.state.stats.firsts;
+      if (f.firstGreenBird === undefined && s.bot && s.areas.areaOf(s.bot) === PARK && !this.story?.playing) {
+        f.firstGreenBird = Math.round(s.time);
+        this.sceneVisitor('songbird', 'perchNear', 5, 'side'); // (it stays 5 s, then flies off)
+      }
       if (s.charge.share < 0.5) once('chargeHalf', `Pulsing uses Bloombot's Charge, the meter that's running down on screen now.<small>To top it up, press ${this.hudKeys('eat')} to eat Greens from your backpack, or press ${this.hudKeys('interact')} beside a mended bench to sit for a while.</small>`, 8);
     });
     // the first dig spot dug: what its Sand and Stone are for
@@ -8566,6 +8585,25 @@ export class Game {
     return { x: m('x') - 0.5, z: m('z') - 0.5, y: m('y') };
   }
 
+  /**
+   * #985 (script section 4, "Night falls the first time"): no words. The first time night falls with Bloombot
+   * standing still on its own (no scene, panel or photo), it tips its head back and looks up at the first stars.
+   */
+  private firstStars() {
+    const s = this.sim;
+    const b = this.bot;
+    const f = s.state.stats.firsts;
+    if (f.firstStars !== undefined || !b || !s.clock.isNight()) return;
+    if (this.story?.playing || this.panelOpen() || this.photo.active || this.building() || s.rest.sitting || b.walking || this.stillFor < 1) return;
+    f.firstStars = Math.round(s.time);
+    const v = b.visuals;
+    // up into the sky ahead of it, as a scene's look "up" is (StoryActors: 4 ahead, 7 up)
+    const a = lookAngles(0, Math.atan2(7, 4));
+    v.gestureAim.yaw = 0;
+    v.gestureAim.pitch = a.pitch;
+    v.gesture('look', { speed: 0.5 });
+  }
+
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */
   private updateVisitors(dt: number) {
     const b = this.bot;
@@ -8892,6 +8930,7 @@ export class Game {
       this.introWorld?.update(wdt);
       this.hud.root.classList.toggle('listening', !!this.sim.keepers.speaker && !this.panelOpen() && !this.building() && !this.settings.highContrast);
       this.keepers?.update(wdt, this.sim.clock.isNight());
+      if (!this.pause.paused) this.firstStars();
       this.actors?.update(wdt);
       // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
