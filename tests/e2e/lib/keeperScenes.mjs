@@ -679,6 +679,8 @@ export function keeperRegion(o) {
           const s = window.solarbloom.sim;
           return [...s.keepers.patchTiles(K)].every((tl) => !tl.tr || s.time >= tl.tr.t0 + tl.tr.d);
         }, K, { timeout: 60_000 }).catch(() => {});
+        // (#981: a region's own set-up before the heal: Vega's hilltop is healed by day, its scene waiting for dusk)
+        if (o.beforeHeal) await o.beforeHeal(t, 'patch');
         const t0 = Date.now();
         // a real heal: a Bloom Pulse on the last tile, which grows and then turns green on the world's clock
         const healed = await t.run(({ x, z }) => {
@@ -688,7 +690,7 @@ export function keeperRegion(o) {
           return { ok, ground: tl.ground };
         }, at);
         t.expect(healed.ok && healed.ground !== 'restored', `the pulse should start healing the last tile, not jump it to green (${JSON.stringify(healed)})`);
-        const waits = await cameOver(t, K, at.apart, t0, 'patch', scene('patch'));
+        const waits = await cameOver(t, K, at.apart, t0, 'patch', scene('patch'), o.patchWait);
         // (#981: what a region's scene shows before its first line: Fern's bee flying in, in close)
         if (o.patchStart) await o.patchStart(t, 'patch');
         // the heal usually finishes turning green while the Keeper walks over; if not, the scene waits on it ('restoring',

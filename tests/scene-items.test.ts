@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LENS, lensTris } from '../src/rendering/StarLens';
 import { existsSync } from 'node:fs';
 import type { StoryActors } from '../src/app/StoryActors';
 import { StoryPerformer } from '../src/app/StoryPerformer';
@@ -19,7 +20,7 @@ describe('#971: a keepsake handed over in a scene is drawn with its own model', 
   });
 
   it('items with no model of their own, and models not loaded, fall back to empty hands', () => {
-    for (const item of ['page', 'starLens', 'nonsense', undefined]) expect(heldItemModel(item), String(item)).toBeUndefined();
+    for (const item of ['page', 'nonsense', undefined]) expect(heldItemModel(item), String(item)).toBeUndefined();
     expect(heldItemModel('ks-mast', () => false)).toBeUndefined();
     expect(heldItemModel('ks-mast', (m) => m === 'keepsake-tram-sign')).toBe('keepsake-tram-sign');
   });
@@ -27,6 +28,18 @@ describe('#971: a keepsake handed over in a scene is drawn with its own model', 
   it('#981: the Heart Seed is drawn as its tin, made in code (so always there, loaded or not)', () => {
     expect(heldItemModel('heartSeed')).toBe('heart-seed-tin');
     expect(heldItemModel('heartSeed', () => false)).toBe('heart-seed-tin');
+  });
+
+  it('#981: the Star Lens is drawn as a lens in a brass ring wrapped in cloth, made in code (script 47)', () => {
+    expect(heldItemModel('starLens')).toBe('star-lens');
+    expect(heldItemModel('starLens', () => false)).toBe('star-lens');
+    const tris = lensTris();
+    const ys = tris.flatMap((t) => t.map((v) => v.p[1]));
+    // stood on its edge from the ground up, its glass facing the front (both faces), the cloth hanging to its foot
+    expect(Math.min(...ys)).toBeCloseTo(0, 5);
+    expect(Math.max(...ys)).toBeCloseTo(LENS.middle + LENS.radius, 5);
+    expect(tris.some((t) => t.every((v) => v.p[2] > LENS.depth / 2 - 1e-6))).toBe(true);
+    expect(tris.some((t) => t.every((v) => v.p[2] < -LENS.depth / 2 + 1e-6))).toBe(true);
   });
 
   it('every keepsake model is on disk where the game loads models from', () => {

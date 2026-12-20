@@ -83,7 +83,7 @@ export interface StoryHost {
   settings(): Settings;
   glyph(a: Action): string;
   /** what the game is in the middle of (all but `far` and `restoring`, which this works out) */
-  gate(): Omit<SceneGateState, 'far' | 'restoring'>;
+  gate(): Omit<SceneGateState, 'far' | 'restoring' | 'daylight'>;
   /** the screen's width over its height */
   aspect(): number;
   /**
@@ -370,7 +370,16 @@ export class StoryScenes {
 
   /** What is keeping a scene from starting now (undefined: nothing). */
   blocker(s: SceneDef): SceneBlocker | undefined {
-    return sceneBlocker({ ...this.host.gate(), far: !this.near(s) || !this.gatheredFor(s), restoring: this.restoring(s) });
+    return sceneBlocker({ ...this.host.gate(), daylight: this.daylight(s), far: !this.near(s) || !this.gatheredFor(s), restoring: this.restoring(s) });
+  }
+
+  /**
+   * #981: a scene that plays at dusk (Vega's glow-worms, script 46) waits through the day: from the start of dusk to
+   * dawn it may play (Clock.dusky). The Keeper waits at home meanwhile (it only hurries over for a scene kept back by
+   * nothing but distance).
+   */
+  daylight(s: SceneDef): boolean {
+    return !!s.frame.dusk && !this.host.sim.clock.dusky();
   }
 
   /** #982: a gathering scene's Keepers have all got to their spots by the fountain (a replay doesn't wait for them) */
@@ -525,6 +534,20 @@ export class StoryScenes {
       if (a.spot === 'lawn' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.x + 0.5, z: FERN_LAWN.z + 0.5 };
       if (a.spot === 'lawnFern' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.fern[0] + 0.5, z: FERN_LAWN.fern[1] + 0.5 };
       if (a.spot === 'lawnBloombot' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.bloombot[0] + 0.5, z: FERN_LAWN.bloombot[1] + 0.5 };
+      // #981: the square of the Keeper's patch nearest them (the grass Vega bends to, the glow-worms in it)
+      if (a.spot === 'grass' && keeper) {
+        const p = this.host.sim.keepers.region(keeper).patch;
+        const kp = this.host.sim.keepers.pose(keeper);
+        const x = Math.min(p.x + p.w - 1, Math.max(p.x, Math.floor(kp.x)));
+        const z = Math.min(p.z + p.d - 1, Math.max(p.z, Math.floor(kp.z)));
+        return { x: x + 0.5, z: z + 0.5 };
+      }
+      // #981: the ground at the Keeper's feet, on Bloombot's side of them (Vega's "Look down at the grass")
+      if (a.spot === 'feet' && keeper) {
+        const kp = this.host.sim.keepers.pose(keeper);
+        const b = this.host.bot.pose;
+        return { x: kp.x + (b.x - kp.x) * 0.3 - 0.5, z: kp.z + (b.z - kp.z) * 0.3 - 0.5 };
+      }
       // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
       // shears went): its middle; none that near, no spot (the look stays on the speaker)
       if (a.spot === 'pond' && keeper) {

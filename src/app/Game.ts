@@ -3682,6 +3682,9 @@ export class Game {
     if (vault) out.push({ kind: 'gate', id: `vault:${vault.id}`, verb: 'Pry open', name: 'the vault door', distance: fd, at: front, ocHold: s.upgrades.vaultHold, refused: s.moves.vaultProblem(vault), run });
     const stash = s.moves.stashAt(f.x, f.z);
     if (stash) out.push({ kind: 'cache', id: `stash:${stash.id}`, verb: 'Open', name: 'the stash', distance: fd, at: front, run });
+    // #981: a buried box under its mound: dig it up (a held press, like a rubble pile)
+    const box = s.moves.boxAt(f.x, f.z);
+    if (box) out.push({ kind: 'cache', id: `box:${box.id}`, verb: 'Dig up', name: 'the buried box', distance: fd, at: front, ocHold: s.upgrades.salvageHold, run });
     const trip = oc.tripAhead(f);
     if (trip) out.push({ kind: 'gate', id: `trip:${trip.id}`, verb: trip.verb, name: trip.name, distance: fd, at: front, refused: s.moves.tripProblem(trip), run: () => oc.takeTrip(trip, f) });
     // #958: the fountain's prompt reaches all round it (within FOUNTAIN_REACH of its footprint), whichever way Bloombot

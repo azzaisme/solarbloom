@@ -1814,6 +1814,10 @@ export class ChunkRenderer {
       this.moveSpot(b, t, prop, x, y, z);
       return true;
     }
+    if (prop.startsWith('cache:')) {
+      this.buriedBox(b, t, prop.slice(6), x, y, z);
+      return true;
+    }
     if (prop.startsWith('works:')) {
       this.works(b, prop.slice(6), x, y, z);
       return true;
@@ -2086,6 +2090,30 @@ export class ChunkRenderer {
       b.add('box', PALETTE.props.vaultInside, [x, y + bh - 0.01, z], [sx - 0.06, 0.02, sz - 0.06]);
       b.add('box', PALETTE.wood.dark, [x - dx * (D / 2 + 0.03), y + bh + D / 2, z - dz * (D / 2 + 0.03)], [dx ? 0.05 : L + 0.03, D, dz ? 0.05 : L + 0.03]);
     }
+  }
+
+  /**
+   * #981: a buried box (data/buriedBoxes). In the ground: a low mound of turned earth with the corner of an old wooden
+   * box poking up out of it, an iron band round it. Dug up: a shallow dark hole, the box beside it with its lid back.
+   */
+  private buriedBox(b: Sink, t: TileData, id: string, x: number, y: number, z: number) {
+    const open = !!this.sim.state.salvage?.caches.includes(id);
+    const turn = dhash(t.x, t.z, 233) < 0.5 ? 1 : -1;
+    if (!open) {
+      b.add('sphere', PALETTE.soilDark, [x, y + 0.02, z], [0.78, 0.2, 0.7]);
+      b.add('sphere', PALETTE.soil, [x + 0.08 * turn, y + 0.05, z - 0.06], [0.55, 0.18, 0.5]);
+      for (const [ox, oz, s] of [[-0.3, 0.22, 0.12], [0.28, -0.24, 0.1], [0.05, 0.3, 0.08]] as const) b.add('sphere', PALETTE.soilDark, [x + ox * turn, y + 0.04, z + oz], [s, s * 0.7, s]);
+      // the box's corner up through the earth, and its iron band
+      b.add('box', PALETTE.wood.crate, [x - 0.06 * turn, y + 0.13, z + 0.04], [0.34, 0.16, 0.26]);
+      b.add('box', PALETTE.wood.dark, [x - 0.06 * turn, y + 0.215, z + 0.04], [0.36, 0.03, 0.28]);
+      b.add('box', PALETTE.props.stashBand, [x - 0.06 * turn, y + 0.14, z + 0.04], [0.05, 0.17, 0.27]);
+      return;
+    }
+    b.add('box', PALETTE.props.vaultInside, [x + 0.12 * turn, y + 0.005, z], [0.42, 0.02, 0.36]);
+    b.add('sphere', PALETTE.soilDark, [x + 0.12 * turn, y + 0.03, z + 0.24], [0.5, 0.12, 0.16]);
+    b.add('box', PALETTE.wood.crate, [x - 0.22 * turn, y + 0.09, z - 0.05], [0.34, 0.18, 0.26]);
+    b.add('box', PALETTE.props.vaultInside, [x - 0.22 * turn, y + 0.18, z - 0.05], [0.28, 0.01, 0.2]);
+    b.add('box', PALETTE.wood.dark, [x - 0.22 * turn, y + 0.3, z - 0.19], [0.36, 0.24, 0.03]);
   }
 
   /**

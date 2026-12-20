@@ -66,12 +66,13 @@ export function itemView(at: number, head?: number): number {
 
 /**
  * #981: items drawn with a model made in code, not from a file (always there): the Heart Seed is a small round tin
- * (script 43: "Fern brings out a small round tin with both hands"; rendering/HeartSeedTin).
+ * (script 43: "Fern brings out a small round tin with both hands"; rendering/HeartSeedTin), and the Star Lens a round glass
+ * lens in a brass ring, wrapped in cloth (script 47; rendering/StarLens).
  */
-export const PROCEDURAL_ITEMS: Readonly<Record<string, string>> = { heartSeed: 'heart-seed-tin' };
+export const PROCEDURAL_ITEMS: Readonly<Record<string, string>> = { heartSeed: 'heart-seed-tin', starLens: 'star-lens' };
 
 /** #981: how tall an item is drawn in someone's hands (world units), where not HELD_ITEM.tall: the tin is small. */
-export const HELD_TALL: Readonly<Record<string, number>> = { 'heart-seed-tin': 0.15 };
+export const HELD_TALL: Readonly<Record<string, number>> = { 'heart-seed-tin': 0.15, 'star-lens': 0.24 };
 
 /**
  * #981 (script 44, the owner's pick C1): a keepsake whose roof comes off as a lid, and the height (model units) the lid
@@ -79,6 +80,14 @@ export const HELD_TALL: Readonly<Record<string, number>> = { 'heart-seed-tin': 0
  * and 0.5 (measured off its model), so whatever lies over 0.375 is the lid (rendering/LidSplit).
  */
 export const HELD_LID: Readonly<Record<string, number>> = { 'keepsake-terrarium': 0.375 };
+
+/**
+ * #981 (script 48, "Give it a spin"): a keepsake whose top turns on its base, and the height (model units) the top
+ * starts at: the orrery's drum and its white plate stand to 0.33 of its 0.6, with only the sun's thin stem between 0.34
+ * and 0.38 (measured off its model), so whatever lies over 0.345 is the ring of planets and the sun, and spins round
+ * the model's upright middle (rendering/HeldItem).
+ */
+export const HELD_SPIN: Readonly<Record<string, number>> = { 'keepsake-orrery': 0.345 };
 
 /** The model a scene's item is drawn with: a keepsake's own (undefined: an item with none, or not loaded: `has`). */
 export function heldItemModel(item: string | undefined, has: (model: string) => boolean = () => true): string | undefined {

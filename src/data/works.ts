@@ -176,7 +176,7 @@ export const WORKS: WorksDef[] = [
     name: "the dome's motor",
     dark: "The observatory dome's motor won't turn.",
     how: 'The dome needs the most power of all: about six Solar Panels, joined up with Power poles. Wind turbines on the hill help, and a Battery keeps the motor going after dark.',
-    goal: "Power the dome's motor with six Solar Panels' worth",
+    goal: "Power the dome's motor with about six Solar Panels",
     running: 'The dome motor whirrs, and its lamp glows.',
     then: 'The Sky Observatory has power. Now it can wake.',
     needs: 'Needs the most power',

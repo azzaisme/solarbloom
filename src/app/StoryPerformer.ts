@@ -100,6 +100,8 @@ export class StoryPerformer {
       const at = g.at !== undefined ? this.target(g.at) : undefined;
       if (g.name === 'look' || g.name === 'turn') {
         if (at) this.actors.perform(actor, { at });
+        // #981: a look with nowhere given is up at the sky, the head tipped right back (Vega waking)
+        else if (g.name === 'look') longest = Math.max(longest, this.actors.perform(actor, { pose: 'lookUp' }));
         continue;
       }
       const pose = (g.name in KEEPER_POSES ? g.name : KEEPER_ALIASES[g.name]) as KeeperPoseId | undefined;
