@@ -21,7 +21,6 @@ by `tools/audio/manifest.py`. Designed interface and reward tones are written by
 | Park ambiences: park_ambience_river.wav (30 s cut) by Thimras | https://opengameart.org/content/park-ambiences | CC0 1.0 | `ambience/water/brook` |
 | Quiet Night in the Cevennes National Park - part 3 (Radio Aporee 50824) by Guillaume Capsowl Voisin | https://archive.org/details/aporee_50824_57983 | Public Domain Mark 1.0 | `ambience/restored/night-insects` |
 | Simpson Lake Shore (Radio Aporee 51993) by Pierrot Desperes | https://archive.org/details/aporee_51993_59367 | Public Domain Mark 1.0 | `ambience/water/shore` |
-| The maker's voice (take 1; approved by the owner 17 Dec 2026) by Solarbloom (voiced with ElevenLabs) | https://elevenlabs.io | Made for Solarbloom | `voice/maker/V01`, `voice/maker/V02`, `voice/maker/V03`, `voice/maker/V04`, `voice/maker/V05`, `voice/maker/V06`, `voice/maker/V07` |
 | windy ambient noise (windy_ambiance.ogg) by Some Weirdo | https://opengameart.org/content/windy-ambient-noise | CC0 1.0 | `ambience/barren/wind-dry` |
 
 The maker's voice is a generated voice (ElevenLabs), made for Solarbloom from the game's own script.

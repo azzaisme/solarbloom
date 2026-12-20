@@ -22,7 +22,7 @@ interface Line {
 
 /**
  * Story #980: the maker's voice. One line at a time, streamed like the music (never decoded whole), through the
- * effects bus so its volume is the player's. It tells the scene runner how far through the recording it is and how
+ * voice bus (#984) so its volume is the player's Voices slider. It tells the scene runner how far through the recording it is and how
  * long the recording really is (`state`), which is what subtitles are timed by.
  *
  * - A pause (the menu) holds the line where it is and carries on after.
@@ -94,10 +94,10 @@ export class Narration {
     if (!this.paused) this.start(line);
   }
 
-  /** Into the effects bus (once the context exists: it is made on the first press). */
+  /** Into the voice bus, so the Voices slider sets him (#984; the effects bus before it), once the context exists: it is made on the first press. */
   private connect(line: Line) {
     const ctx = this.a.ctx;
-    const into = this.a.bus.sfx;
+    const into = this.a.bus.voice ?? this.a.bus.sfx;
     if (!ctx || !into || !line.el || line.gain) return;
     try {
       line.gain = new GainNode(ctx, { gain: 1 });
