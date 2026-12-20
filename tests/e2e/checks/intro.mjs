@@ -350,6 +350,58 @@ export default {
       },
     },
 
+    // #984: the intro's music, the quiet harp Sarabande, under both its scenes, stepping back while he speaks
+    'music: the harp piece plays under the panels and on into the boat, steps back under his voice, and lets go after': {
+      timeout: 240_000,
+      run: async (t) => {
+        await open(t);
+        t.expect(await saying(t, 'V01'), 'the first panel\'s line should start');
+        // a tap unlocks sound in the browser (a tap skips nothing)
+        await t.page.keyboard.down('KeyX');
+        await t.settle(120);
+        await t.page.keyboard.up('KeyX');
+        const sound = () =>
+          t.run(() => {
+            const g = window.solarbloom;
+            const d = g.sfx.debug();
+            const st = g.narration.state();
+            return { scene: g.story.runner.scene?.id ?? null, piece: d.scenePiece ?? null, music: d.music, ducking: d.ducking, voice: st && !st.ended ? st.id : null };
+          });
+        const started = await waitFor(t, () => /Sarabande/.test(window.solarbloom.sfx.debug().scenePiece ?? ''), null, 15_000);
+        let s = await sound();
+        t.expect(started, `the harp Sarabande should play under the panels (${JSON.stringify(s)})`);
+        const secs = (m) => Number(/\((\d+) s\)/.exec(m ?? '')?.[1] ?? NaN);
+        // under his voice the score steps back (the duck is held while a line plays)
+        const ducked = await waitFor(t, () => !!window.solarbloom.narration.state() && !window.solarbloom.narration.state().ended && window.solarbloom.sfx.debug().ducking, null, 10_000);
+        s = await sound();
+        t.expect(ducked && s.voice, `the music should step back while he speaks (${JSON.stringify(s)})`);
+        // on through the panels to the boat: the same piece plays on, never starting again
+        for (const v of ['V02', 'V03', 'V04']) {
+          await settled(t);
+          await t.page.keyboard.press('Enter');
+          t.expect(await saying(t, v, 5_000), `Enter should move on to ${v}`);
+        }
+        const inPanels = secs((await sound()).music);
+        await settled(t);
+        await t.page.keyboard.press('Enter');
+        const world = await waitFor(t, () => window.solarbloom.story.runner.scene?.id === 'intro-world', null, 15_000);
+        t.expect(world, 'the boat\'s scene should follow the panels');
+        await t.settle(1500);
+        s = await sound();
+        t.expect(/Sarabande/.test(s.piece ?? ''), `the Sarabande should still play over the boat (${JSON.stringify(s)})`);
+        t.expect(secs(s.music) >= inPanels, `it should play on, not start again (${inPanels} s in the panels, then ${s.music})`);
+        await t.shot('intro-music-boat');
+        // held, the intro is skipped: the piece is let go (his first page has nothing under it)
+        await t.page.keyboard.down('KeyX');
+        await waitFor(t, () => !window.solarbloom.story.runner.scene?.intro && window.solarbloom.story.memory.hasPlayed('intro-world'), null, 8_000);
+        await t.page.keyboard.up('KeyX');
+        await t.settle(500);
+        s = await sound();
+        t.expect(!s.piece, `after the intro the score should be the world's again (${JSON.stringify(s)})`);
+        await throughThePage(t, 'after the music check');
+      },
+    },
+
     'a held press skips from the middle of the world shots too, with Bloombot still asleep in the boat': {
       timeout: 240_000,
       run: async (t) => {

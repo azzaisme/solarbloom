@@ -3,7 +3,7 @@ import type { SavedSketch } from '../app/SaveService';
 import { sketchPage } from './TideSketchbook';
 import type { Sim } from '../gameplay/Sim';
 import { pagePicture } from './pagePictures';
-import { blueprintRows, collection, itemCells, journalPages, momentRows, oneOffItems, pinRequest, requestRows, TABS, type TabId } from './BackpackModel';
+import { blueprintRows, collection, itemCells, journalPages, momentRows, noteRows, oneOffItems, pinRequest, requestRows, TABS, type TabId } from './BackpackModel';
 import { materialIcon } from './MaterialIcons';
 import { CHARGE } from '../data/charge';
 import { BLOOMBOT_GROUPS, bloombotRows, howHeading, pips, stateWords, type BloombotRow } from './BloombotPage';
@@ -544,15 +544,24 @@ export class Backpack {
           .join('') +
         `</div>`
       : `<p class="pn-empty bp-empty">The big moments of Bloombot’s story are kept here once they’ve happened, so you can watch them again.</p>`;
+    // #984: his notes in the park, once one has been read (listed like the pages, read and heard the same way)
+    const noteList = noteRows(this.host.sim);
+    const notes = noteList.length
+      ? `<h3 class="pn-label bp-notes-h" id="bpNotesH">His notes in the park</h3><div class="bp-pages bp-notes" role="listbox" aria-labelledby="bpNotesH">` +
+        noteList.map((n) => `<button class="bp-page bp-note" role="option" id="bppage-${n.id.replace(':', '-')}" data-page="${n.id}" aria-selected="${this.journalOn === 'page' && n.id === this.selPage}" aria-label="${esc(n.title)}"><span class="bp-pn">${icon('book', 's')}</span>${esc(n.title)}</button>`).join('') +
+        `</div>`
+      : '';
     return (
       `<div class="pn-split"><div class="pn-main"><p class="pn-note bp-help">${found} of ${pages.length} pages found.</p><div class="bp-pages" role="listbox" aria-label="Journal pages">` +
       pages.map((p) => `<button class="bp-page${p.found ? '' : ' unseen'}" role="option" id="bppage-${p.id}" data-page="${p.id}" aria-selected="${this.journalOn === 'page' && p.id === this.selPage}" aria-label="Page ${p.n}: ${esc(p.title)}"><span class="bp-pn">${p.n}</span>${esc(p.title)}</button>`).join('') +
-      `</div><h3 class="pn-label bp-moments-h" id="bpMomentsH">Moments to watch again</h3>${list}</div><aside class="pn-detail bp-detail bp-read" id="bpDetail">${this.pageText()}</aside></div>`
+      `</div>${notes}<h3 class="pn-label bp-moments-h" id="bpMomentsH">Moments to watch again</h3>${list}</div><aside class="pn-detail bp-detail bp-read" id="bpDetail">${this.pageText()}</aside></div>`
     );
   }
 
   private pageText(): string {
     if (this.journalOn === 'moment') return this.momentText();
+    const note = noteRows(this.host.sim).find((x) => x.id === this.selPage);
+    if (note) return `<h3><span class="pn-badge">${icon('book')}</span>${esc(note.title)}</h3><p class="bp-prose">${esc(this.host.keys?.(note.text) ?? note.text)}</p>${this.host.voice?.has(note.id) ? `<button class="pn-btn bp-listen" id="bp-listen" data-listen="${note.id}" aria-pressed="${this.voicePage === note.id}">${this.listenLabel(note.id)}</button>` : ''}`;
     const p = journalPages(this.host.sim).find((x) => x.id === this.selPage);
     return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture && pagePicture(p.picture) ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>${p.found && this.host.voice?.has(p.id) ? `<button class="pn-btn bp-listen" id="bp-listen" data-listen="${p.id}" aria-pressed="${this.voicePage === p.id}">${this.listenLabel(p.id)}</button>` : ''}` : '';
   }

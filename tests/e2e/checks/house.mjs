@@ -9,6 +9,7 @@ const prep = async (t) => {
     const g = window.solarbloom;
     const sv = g.sim.state.salvage;
     sv.tier = 1;
+    g.sim.journal.readNote('shed'); // #984: his note on the shed's door read first (story-notes checks it)
     g.cozyCheckAt = Infinity; // the gift's toast is house-decor's
     for (const m of ['scrap', 'timber', 'glass', 'clay', 'gears', 'copper', 'sunstone']) sv.store[m] = 400;
     let n = 0;

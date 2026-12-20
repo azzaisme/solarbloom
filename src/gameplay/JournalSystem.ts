@@ -1,6 +1,7 @@
 import { GROUND } from '../core/GameState';
 import { onJetty, regionOfCell, seaCell, setPieceAt } from '../core/OldCityLayout';
 import { FIRST_PAGE, JOURNAL, LAST_PAGE, PAGES } from '../data/journal';
+import { PARK_NOTES, type ParkNoteId } from '../data/makerVoice';
 import { TIERS } from '../data/salvage';
 import type { Sim } from './Sim';
 
@@ -48,6 +49,26 @@ export class JournalSystem {
     if (!sv || !PAGES[id] || sv.pages.includes(id)) return false;
     sv.pages.push(id);
     this.sim.bus.emit('journal.page', { id });
+    return true;
+  }
+
+  /**
+   * #984: has bloombot read this note of his in the park? The fountain's tag counts as read once the fountain has
+   * woken (whoever woke it has stood at its rim; an older save past it never had a note to read), and its back, the
+   * tag turned over (V31), is read in the fountain's own scene, so it is found when the fountain wakes.
+   */
+  noteFound(id: ParkNoteId): boolean {
+    const sv = this.sim.state.salvage;
+    if (!sv) return false;
+    if ((id === 'fountain' || id === 'fountainAwake') && sv.tier >= 1) return true;
+    return !!sv.notes?.includes(id);
+  }
+
+  /** #984: keeps a note in the journal. True the first time. */
+  readNote(id: ParkNoteId): boolean {
+    const sv = this.sim.state.salvage;
+    if (!sv || !PARK_NOTES[id] || this.noteFound(id)) return false;
+    (sv.notes ??= []).push(id);
     return true;
   }
 

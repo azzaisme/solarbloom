@@ -1628,6 +1628,22 @@ export class MachineVisuals {
     part(apron, latheAuto('park-sill', [[.984, .06], [.98, .09], [.96, .103], [.82, .103]], 80),
       mat(PALETTE.paveAlive[0]));
     shape(b, 'cylinder', stone, { pos: [0, 0.1, 0], scale: [1.78, 0.06, 1.78], shadow: true });
+    // #984: the maker's tag, tied over the bowl's rim on the side facing the beach steps (script section 4, V30;
+    // its back is V31, once the fountain wakes). On the apron, which stays through the dry and flowing models (the
+    // extras are rebuilt with every level, which took the tag with them).
+    // (south-west of the middle, clear of the Scrap pile on the path, facing out where its prompt is)
+    const tag = group(apron, 'maker-tag', [-0.45, 0, 0.745]);
+    tag.setLocalEulerAngles(0, -31, 0);
+    // a manila luggage tag (the stone is cream, so a paper note would vanish against it), on a string over the rim
+    const paper = mat(PALETTE.makerNote.tag, { gloss: 0.1 });
+    const ink = mat(PALETTE.makerNote.ink);
+    shape(tag, 'box', mat(PALETTE.makerNote.string), { pos: [0, 0.39, -0.02], scale: [0.014, 0.014, 0.12] });
+    shape(tag, 'box', mat(PALETTE.makerNote.string), { pos: [0, 0.35, 0.04], scale: [0.012, 0.08, 0.012] });
+    const card = group(tag, 'card', [0, 0.2, 0.05]);
+    card.setLocalEulerAngles(-8, 0, 7);
+    shape(card, 'box', paper, { scale: [0.24, 0.28, 0.012], shadow: true });
+    shape(card, 'cylinder', ink, { pos: [0, 0.105, 0.007], scale: [0.03, 0.003, 0.03], rot: [90, 0, 0] }); // its eyelet
+    for (const [y, w] of [[0.05, 0.17], [0.01, 0.14], [-0.03, 0.17], [-0.07, 0.1]]) shape(card, 'box', ink, { pos: [(w - 0.17) / 2, y, 0.007], scale: [w, 0.011, 0.002] });
     // An open basin, with room below the surface for the koi and a foot for the central column.
     part(b, latheAuto('park-bowl', [
       [.82, .12], [.9, .35], [.88, .37], [.81, .37], [.795, .35], [.74, .18], [.7, .15],

@@ -94,16 +94,24 @@ export class MusicDirector {
 
   /** #984: a story scene asked for the piece playing: moods leave it be until the scene lets go */
   private held = false;
+  /** a scene's piece asked for while sound was still locked: it starts once sound is unlocked */
+  private waiting?: string;
 
   /**
    * #984: a story scene asks for one of the score's pieces. Still one piece at a time: if it is the one playing
    * nothing changes, else the playing piece fades out as this one fades in. It plays even before anything has been
-   * restored (the intro). False when the piece is not in the score or sound is still locked.
+   * restored (the intro). Asked for before sound is unlocked (a new game's intro starts before any press), it
+   * starts on the first update after the press. False when the piece is not in the score.
    */
   cue(id: string): boolean {
     const t = this.tracks.find((x) => x.id === id);
-    if (!t || !this.a.ready) return false;
+    if (!t) return false;
     this.held = true;
+    if (!this.a.ready) {
+      this.waiting = id;
+      return true;
+    }
+    this.waiting = undefined;
     if (this.cur?.track.id === id) return true;
     if (this.cur) this.stop(SCENE_XFADE);
     this.begin(t, this.moodNow ?? t.moods[0], SCENE_XFADE);
@@ -115,6 +123,7 @@ export class MusicDirector {
    * has been restored yet it fades back to silence after a few seconds.
    */
   releaseCue() {
+    this.waiting = undefined;
     if (!this.held) return;
     this.held = false;
     this.moodFor = 0;
@@ -127,6 +136,7 @@ export class MusicDirector {
   /** `mood`: undefined while the world waits in silence (nothing restored yet). Call a few times a second. */
   update(dt: number, mood: Mood | undefined) {
     if (!this.a.ready) return;
+    if (this.waiting) this.cue(this.waiting);
     if (mood !== this.moodNow) {
       this.moodNow = mood;
       this.moodFor = 0;

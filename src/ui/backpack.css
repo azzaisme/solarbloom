@@ -136,7 +136,7 @@ svg.mi-unknown .mi-line { stroke: var(--text-strong); }
 .bp-pic { display: block; width: min(260px, 80%); margin: 6px auto 10px; mix-blend-mode: multiply; } /* #982: his drawing */
 .bp-prose { font: 700 17px/1.6 var(--font-ui); color: var(--ink); white-space: pre-line; /* #982: a page's paragraphs */ }
 /* #977: the story's moments, to watch again */
-.bp-moments-h { margin: 18px 0 8px; }
+.bp-moments-h, .bp-notes-h { margin: 18px 0 8px; }
 .bp-moment .bp-pn { background: var(--leaf-soft); color: var(--leaf-ink); }
 .bp-watch { margin-top: 8px; }
 .bp-listen { margin-top: 10px; } /* #984: hear him read the page */

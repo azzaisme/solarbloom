@@ -9,6 +9,7 @@ import { MACHINES } from '../data/machines';
 import { MATERIALS, visibleMaterials } from '../data/salvage';
 import { GROUND_STYLES, GROUND_TYPE_NAME } from '../data/ground';
 import { itemDef } from '../data/items';
+import { NOTE_IDS, noteKey, PARK_NOTES } from '../data/makerVoice';
 
 export { visibleMaterials };
 import type { Sim } from '../gameplay/Sim';
@@ -182,6 +183,18 @@ export interface PageRow {
 export function journalPages(sim: Sim): PageRow[] {
   const found = new Set(sim.state.salvage?.pages ?? []);
   return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.', ...(found.has(id) && p.picture ? { picture: p.picture } : {}) }));
+}
+
+/** #984: his notes in the park that have been read, in the order they're met (none listed until one is read). */
+export interface NoteRow {
+  /** the Journal's id for it ("note:workbench") */
+  id: string;
+  title: string;
+  text: string;
+}
+
+export function noteRows(sim: Sim): NoteRow[] {
+  return NOTE_IDS.filter((id) => sim.journal.noteFound(id)).map((id) => ({ id: noteKey(id), title: PARK_NOTES[id].title, text: PARK_NOTES[id].text }));
 }
 
 export interface MomentRow {

@@ -10,7 +10,11 @@ import { volumesFor, Pause } from '../src/app/Pause';
 import { StorySound, type StorySfx } from '../src/app/StorySound';
 import { FIRST_PAGE, JOURNAL } from '../src/data/journal';
 import { KEEPER_MOODS, KEEPER_VOICES, keeperMood, keeperVoiceLength, keeperVoiceNotes } from '../src/data/keeperVoices';
-import { MAKER_LINES, MAKER_TAKES, makerClips, PAGE_VOICE, PARK_NOTES, pageVoice } from '../src/data/makerVoice';
+import { MAKER_LINES, MAKER_TAKES, makerClips, NOTE_IDS, noteKey, noteOf, PAGE_VOICE, PARK_NOTES, pageVoice } from '../src/data/makerVoice';
+import { SaveService } from '../src/app/SaveService';
+import { createInitialState } from '../src/core/GameState';
+import { Sim } from '../src/gameplay/Sim';
+import { noteRows } from '../src/ui/BackpackModel';
 import { KEEPERS } from '../src/data/oldcity';
 import { SCENES } from '../src/data/scenes';
 import { SCENE_PIECES, SCENE_SOUND, sceneSound, STING_IDS } from '../src/data/sceneSound';
@@ -310,8 +314,8 @@ describe('#984: stings and a scene\'s piece of the score', () => {
       if (snd.music) expect(ids, s.id).toContain(snd.music);
       if (snd.sting) expect(STING_IDS, s.id).toContain(snd.sting);
     }
-    // the scenes with a sound of their own are real scenes (or the intro, which #980 builds)
-    for (const id of Object.keys(SCENE_SOUND)) expect(id === 'intro' || SCENES.some((s) => s.id === id), id).toBe(true);
+    // the scenes with a sound of their own are real scenes
+    for (const id of Object.keys(SCENE_SOUND)) expect(SCENES.some((s) => s.id === id), id).toBe(true);
   });
 
   it('each kind of scene has its sound', () => {
@@ -321,7 +325,12 @@ describe('#984: stings and a scene\'s piece of the score', () => {
     expect(sceneSound(scene('patch-x', { on: 'keeper.patch', keeper: 'pylon' }))).toEqual({});
     expect(sceneSound(scene('great-bloom', { on: 'fountain.step', step: 5 })).music).toBe(SCENE_PIECES.bloom);
     expect(sceneSound(scene('fog-dry-basin', { on: 'manual' }))).toEqual({ sting: 'hush', music: SCENE_PIECES.fog });
-    expect(sceneSound(scene('intro', { on: 'manual' })).music).toBe(SCENE_PIECES.still);
+    // the intro (#980): the same quiet harp piece under its panels and its boat, so it plays on from one to the other
+    for (const id of ['intro-panels', 'intro-world']) {
+      const def = SCENES.find((s) => s.id === id)!;
+      expect(def, id).toBeTruthy();
+      expect(sceneSound(def).music, id).toBe(SCENE_PIECES.still);
+    }
     // his pages are his voice: nothing laid over them
     expect(sceneSound(scene('the-drawing', { on: 'page.read', page: 'p-park-2' }))).toEqual({});
   });
@@ -382,6 +391,23 @@ describe('#984: stings and a scene\'s piece of the score', () => {
     for (let i = 0; i < 6; i++) m.update(1, undefined);
     expect(m.playing).toBeUndefined();
     expect(m.cue('music/not-a-piece')).toBe(false);
+    // a new game's intro asks before any press has unlocked sound: the piece waits, and starts once sound is unlocked
+    const locked = { ...director, ready: false } as unknown as AudioDirector;
+    const m2 = new MusicDirector(locked);
+    const before = els.length;
+    expect(m2.cue(SCENE_PIECES.still)).toBe(true);
+    m2.update(1, undefined);
+    expect(els.length).toBe(before);
+    (locked as { ready: boolean }).ready = true;
+    m2.update(1, undefined);
+    expect(m2.playing).toContain('Sarabande');
+    // let go before the press: nothing starts after it
+    const m3 = new MusicDirector({ ...director, ready: false } as unknown as AudioDirector);
+    m3.cue(SCENE_PIECES.still);
+    m3.releaseCue();
+    (m3 as unknown as { a: { ready: boolean } }).a.ready = true;
+    m3.update(1, undefined);
+    expect(m3.playing).toBeUndefined();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -488,5 +514,80 @@ describe('#984: voices have their own volume', () => {
     expect(MAKER_LINES).not.toContain('V07');
     expect(MAKER_LINES[0]).toBe('V08');
     expect(MAKER_LINES[MAKER_LINES.length - 1]).toBe('V33');
+  });
+});
+
+// ───────────────────────── his notes in the park ─────────────────────────
+
+describe('#984: the maker\'s notes in the park (V30 to V33)', () => {
+  it('each note has a Journal id and is read in its own recording', () => {
+    expect(NOTE_IDS).toEqual(['fountain', 'fountainAwake', 'workbench', 'shed']);
+    for (const id of NOTE_IDS) {
+      expect(noteOf(noteKey(id))).toBe(id);
+      expect(pageVoice(noteKey(id))).toBe(PARK_NOTES[id].voice);
+    }
+    expect(pageVoice('note:fountain')).toBe('V30');
+    expect(pageVoice('note:shed')).toBe('V33');
+    expect(noteOf('note:nothing')).toBeUndefined();
+    expect(noteOf('p-park-2')).toBeUndefined();
+    // a page's voice is unchanged
+    expect(pageVoice('p-park-2')).toBe('V08');
+  });
+
+  it('a note read is kept, once, in the Journal (in the order they\'re met) and through a save', () => {
+    const sim = new Sim(createInitialState(7));
+    expect(noteRows(sim)).toEqual([]);
+    expect(sim.journal.readNote('shed')).toBe(true);
+    expect(sim.journal.readNote('shed')).toBe(false);
+    expect(sim.journal.readNote('workbench')).toBe(true);
+    expect(noteRows(sim).map((n) => n.id)).toEqual(['note:workbench', 'note:shed']);
+    expect(noteRows(sim)[0]).toMatchObject({ title: PARK_NOTES.workbench.title, text: PARK_NOTES.workbench.text });
+    // the pages are still the pages: notes are not counted among them
+    expect(sim.state.salvage!.pages).toEqual([]);
+    const saver = new SaveService(undefined);
+    const back = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+    expect(back.journal.noteFound('workbench') && back.journal.noteFound('shed')).toBe(true);
+    expect(back.journal.noteFound('fountain')).toBe(false);
+  });
+
+  it('the fountain\'s tag, both sides, counts as read once the fountain wakes (an older save past it too)', () => {
+    const sim = new Sim(createInitialState(7));
+    expect(sim.journal.noteFound('fountain')).toBe(false);
+    expect(sim.journal.noteFound('fountainAwake')).toBe(false);
+    sim.state.salvage!.tier = 1;
+    expect(sim.journal.noteFound('fountain')).toBe(true);
+    expect(sim.journal.noteFound('fountainAwake')).toBe(true);
+    expect(noteRows(sim).map((n) => n.id)).toEqual(['note:fountain', 'note:fountainAwake']);
+    expect(sim.journal.readNote('fountain')).toBe(false); // already kept
+  });
+
+  it('a note says what it is before what it needs, and the tag\'s words name the key where his voice says "Stand beside"', () => {
+    expect(PARK_NOTES.fountain.text).toContain('Press {interact} beside the fountain');
+    expect(PARK_NOTES.fountain.spoken).toContain('Stand beside the fountain');
+    for (const id of NOTE_IDS) expect(PARK_NOTES[id].text).toMatch(/^(This is|You did it)/);
+  });
+
+  it('what the notes say is true in the game: the shed\'s first mend, the bench\'s Glass, the fountain\'s first step', async () => {
+    const { HOUSE, PARK_SET, DIG_SPOTS, REGIONS } = await import('../src/data/oldcity');
+    const { MATERIAL_RECIPES } = await import('../src/data/crafting');
+    const { TIERS } = await import('../src/data/salvage');
+    // V33: Scrap from the rubble piles, Timber from the driftwood on the beach
+    expect(Object.keys(HOUSE[0].delivery).sort()).toEqual(['scrap', 'timber']);
+    const saltwind = REGIONS.find((r) => r.id === 'saltwind')!;
+    expect(saltwind.piles.some((p) => p.material === 'timber' && /driftwood/.test(p.model ?? ''))).toBe(true);
+    // V32: sandy dig spots on the beach; Sand turns into Glass at the workbench
+    expect(DIG_SPOTS.some((d) => d.material === 'sand')).toBe(true);
+    expect(MATERIAL_RECIPES.find((r) => r.id === 'glass')?.cost).toEqual({ sand: 2 });
+    // V30: Scrap and Seeds, dug out of the park's rubble and broken pots
+    expect(Object.keys(TIERS[0].delivery).sort()).toEqual(['scrap', 'seeds']);
+    expect(PARK_SET.piles.some((p) => p.material === 'seeds' && p.model === 'broken-pot')).toBe(true);
+    expect(PARK_SET.piles.some((p) => p.material === 'scrap' && p.model === 'rubble-pile')).toBe(true);
+  });
+
+  it('the bridge page (V24) carries his drawing of the bridge, half done, as the drawing page does', () => {
+    const page = JOURNAL.find((p) => p.id === 'p-glasshouse-2')!;
+    expect(page.picture).toBe('bridge-half-done');
+    for (const p of JOURNAL) if (p.picture) expect(existsSync(`assets/raw/story/pages/${p.picture}.png`), p.picture).toBe(true);
+    expect(existsSync('assets/tools/story/bridge-half-done.py')).toBe(true);
   });
 });

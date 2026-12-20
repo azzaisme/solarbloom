@@ -41,9 +41,12 @@ export interface SceneSound {
   music?: string;
 }
 
-/** Scenes that have their own sound, by id (the rest go by what triggers them). `intro` is #980's scene. */
+/** Scenes that have their own sound, by id (the rest go by what triggers them). */
 export const SCENE_SOUND: Record<string, SceneSound> = {
-  intro: { music: SCENE_PIECES.still },
+  // #980's intro: the painted panels, then the boat over the sea. One quiet harp piece under both (it plays on from
+  // the panels into the world, never starting again), and his voice over it
+  'intro-panels': { music: SCENE_PIECES.still },
+  'intro-world': { music: SCENE_PIECES.still },
   // his pages and notes are his voice: nothing over them
   'first-page': {},
   'the-drawing': {},
