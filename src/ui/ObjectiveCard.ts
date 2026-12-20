@@ -1,3 +1,4 @@
+import { beaconEdge } from './BeaconEdge';
 import type { WorksDef } from '../data/works';
 import { $, esc, HudPart } from './HudPart';
 import type { Sim } from '../gameplay/Sim';
@@ -111,16 +112,17 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
   const robot = robotPastHedge(sim);
   if (robot) {
     const k = sim.keepers.def(robot.keeper);
-    const urgent = advice && URGENT.has(advice.topic) ? next : undefined;
     const stirred = !!sim.keepers.state(k.id).pulsed;
+    // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it, and the way
+    // leads to where that gift is found (a pile), then back to the robot once it's in the backpack
+    const follow = advice && (URGENT.has(advice.topic) || (stirred && next.where)) ? next : undefined;
     return {
       text: W.wakeRobot,
       why: W.wakeRobotWhy(regionIn(robot), hedgeSide(robot)),
-      // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it
-      next: urgent?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
-      topic: urgent?.topic ?? 'keeper',
-      where: urgent?.where ?? { kind: 'focus', x: k.x, z: k.z },
-      place: urgent ? urgent.place : { kind: 'keeper', name: 'the sleeping robot' },
+      next: follow?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
+      topic: follow?.topic ?? 'keeper',
+      where: follow?.where ?? { kind: 'focus', x: k.x, z: k.z },
+      place: follow ? follow.place : { kind: 'keeper', name: 'the sleeping robot' },
     };
   }
   const parts = fountainParts(sim);
@@ -216,10 +218,12 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
     // #787: the landmark waits on its works: the card, the arrow and the beam lead to the dark piece, not the Keeper
     const w = step === 'landmark' ? worksWaiting(sim, pinned.id) : undefined;
     if (w) return { next: w.goal, topic: 'keeper', where: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
+    const delivery = sim.advisor.deliveryStep(pinned.id);
+    if (delivery) return { next: delivery.text, topic: delivery.topic, where: delivery.action, place: delivery.place };
     const k = sim.keepers.def(pinned.id);
     return { next: pinned.text, topic: 'keeper', where: { kind: 'focus', x: k.x, z: k.z }, place: { kind: 'keeper', name: k.name } };
   }
-  const step = sim.advisor.fountainStep() ?? advice;
+  const step = sim.advisor.sleepingKeeper() ?? sim.advisor.fountainStep() ?? advice;
   return step ? { next: step.text, topic: step.topic, where: step.action, place: step.place } : {};
 }
 
@@ -251,8 +255,21 @@ export class ObjectiveCard extends HudPart {
     $(this.root, '#objRoute').textContent = text;
   }
 
+  private beacon?: HTMLElement;
+
+  placeBeacon(ray?: { base: { x: number; y: number; z: number }; above: { x: number; y: number; z: number } }) {
+    const el = this.beacon ??= $(this.root, '#objBeacon');
+    const x = ray && beaconEdge(ray.base, ray.above, el.parentElement!.getBoundingClientRect());
+    if (el.hidden !== (x === undefined)) el.hidden = x === undefined;
+    if (x !== undefined) {
+      const left = (100 * x).toFixed(1) + '%';
+      if (el.style.left !== left) el.style.left = left;
+    }
+  }
+
   static template(): string {
     return `<div id="obj" class="sg-card" role="region" aria-label="Objective">
+      <span id="objBeacon" hidden aria-hidden="true"><span class="sg-ic i-pin"></span></span>
       <span class="sg-badge" id="objBadge" aria-hidden="true"><span class="sg-ic i-pin"></span></span>
       <span id="objRoute"></span><div class="otx">
         <h3 id="objTitle">Wake the fountain</h3>
@@ -293,9 +310,15 @@ export class ObjectiveCard extends HudPart {
       this.advice = s.advisor.suggest();
       this.hintTarget = oldCityHint(s, s.state.progression.tutorialStep, (a) => this.cb.keyFor(a)).target ?? '';
     }
-    const o = objectiveSentence(s, this.advice);
-    if (this.settings.holdToAct === false && o.place?.kind === 'pile') o.next = o.next?.replace(/^Hold /, 'Press ');
-    this.current = o;
+    const goal = objectiveSentence(s, this.advice);
+    this.current = goal;
+    // A map pin and an explicit request for directions still use the full goal.
+    const o = this.settings.potter ? { ...goal, next: undefined, text: s.fountain.next() ? goal.text : WORDS.objective.explore } : goal;
+    if (this.settings.holdToAct === false) {
+      const single = (s: string) => s.replaceAll('Hold {interact}', 'Press {interact}');
+      o.text = single(o.text);
+      if (o.next) o.next = single(o.next);
+    }
     const r = this.root;
     this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title
     // #605: what the goal brings, and every part of it, counted from the start

@@ -314,6 +314,10 @@ try {
   const calm = await page.evaluate(() => window.solarbloom.camera.zoomTarget);
   check(calm < cam0.zoom, `the camera eases out to a calm view (zoom ${cam0.zoom.toFixed(2)} → ${calm.toFixed(2)})`);
   await page.waitForTimeout(2500);
+  check(await until(page, () => {
+    const g = window.solarbloom;
+    return !g.waymark.place && !g.overlays.frame.enabled && !g.fountainMark.root.enabled;
+  }), 'the beacon, tile picker and fountain ring leave the bench view clear');
   await shot(page, '11-bench-sitting', 'sitting on the bench: the calm, wider view turning slowly, the HUD gone, only the prompt (Stand up · Let time run faster)');
   const c0 = await page.evaluate(() => window.solarbloom.sim.charge.value());
   await page.waitForTimeout(3000);
@@ -333,7 +337,7 @@ try {
   await until(page, () => !window.solarbloom.sim.rest.sitting);
   await page.evaluate(() => {
     const s = window.solarbloom.sim;
-    s.state.salvage.keepers.pylon = { step: 'settled' };
+    s.state.salvage.keepers.pylon = { step: 'settled', hearts: 3 };
     // Pylon's region is open (a Keeper is never shown, or met, in fog)
     s.state.areas.mastRow = { ...(s.state.areas.mastRow ?? { revealedAt: 0 }), fog: 'cleared' };
   });

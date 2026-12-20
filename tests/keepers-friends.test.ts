@@ -7,6 +7,7 @@ import type { MaterialId } from '../src/core/types';
 import { ARC_BEATS, FRIENDSHIP, KEEPER_HELP, KEEPER_STORIES } from '../src/data/keepers';
 import { KEEPERS, KEEPSAKES, REGIONS } from '../src/data/oldcity';
 import { MATERIALS } from '../src/data/salvage';
+import { DAY_SECONDS } from '../src/data/time';
 import { Sim } from '../src/gameplay/Sim';
 import { collection } from '../src/ui/BackpackModel';
 
@@ -350,5 +351,44 @@ describe('E23.9.2: Keepers as friends', () => {
     expect(tended.length).toBeGreaterThanOrEqual(2 * KEEPER_HELP.friendMult - 1);
     expect(tended.length).toBeLessThanOrEqual(2 * KEEPER_HELP.friendMult);
     void tiles;
+  });
+});
+
+describe('A moment with a friend', () => {
+  it('gives each friend their own observations, preserves the original stories and never spends a gift', () => {
+    const sim = new Sim(createInitialState(7));
+    const heard: string[] = [];
+    sim.bus.on('keeper.said', ({ lines }) => heard.push(...lines));
+    const observations = new Set<string>();
+    for (const k of KEEPERS) {
+      const story = KEEPER_STORIES[k.id];
+      for (const [sky, moment] of [['sunny', 'day'], ['sunny', 'night'], ['rain', 'rain'], ['storm', 'rain'], ['snow', 'snow']] as const) {
+        sim.state.time = moment === 'night' ? DAY_SECONDS * 0.75 : 0;
+        sim.weather.forceForTest(sky, Infinity);
+        sim.state.salvage.keepers[k.id] = { step: 'settled', hearts: FRIENDSHIP.giftsToFriend };
+        for (let i = 0; i < story.chatter.length + 2; i++) sim.keepers.chat(k.id);
+        expect(heard.splice(0)).toEqual([...story.chatter, story.observations[moment], story.chatter[0]]);
+      }
+      Object.values(story.observations).forEach(line => observations.add(line));
+      expect(sim.keepers.state(k.id).giftedAt).toBeUndefined();
+    }
+    expect(observations.size).toBe(KEEPERS.length * 4);
+  });
+
+  it('faces a listener, then goes on with the same walk when they step away', () => {
+    const sim = new Sim(createInitialState(7));
+    sim.state.salvage.keepers.tide = { step: 'settled', hearts: FRIENDSHIP.giftsToFriend };
+    const p = sim.keepers.pose('tide');
+    const start = p.x;
+    sim.bot = { roofId: GROUND, x: p.x + 1, z: p.z };
+    sim.keepers.speaker = 'tide';
+    p.wait = 10;
+    sim.keepers.tick(0.5);
+    expect(p.facing).toBeCloseTo(Math.PI / 2);
+    expect(p.x).toBe(start);
+    expect(p.wait).toBe(10);
+    sim.bot.x += 10;
+    sim.keepers.tick(0.5);
+    expect(p.wait).toBe(9.5);
   });
 });

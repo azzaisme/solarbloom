@@ -346,6 +346,7 @@ describe('#695: the shore in the real chunk builder', () => {
     shore(...a: unknown[]): void;
     buildGround(v: unknown): Generator<void>;
   };
+  new pc.AppBase({ id: 'shore' } as HTMLCanvasElement);
   const make = () => {
     const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
     r.band = 2;

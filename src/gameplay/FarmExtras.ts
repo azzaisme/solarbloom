@@ -282,7 +282,7 @@ export class FarmExtras {
     const st = { ...this.st(m) };
     const was = { look: this.fruitLook(m), over: this.overgrown(m) };
     st.age = (st.age ?? 0) + days;
-    st.sincePrune = (st.sincePrune ?? 0) + days;
+    if (!this.sim.rest.sitting) st.sincePrune = (st.sincePrune ?? 0) + days;
     if ((st.ready ?? 0) < 1 && !this.seasonRule(m).ripens) st.growing = 0; // out of season: unripe fruit drops, nothing sets
     else if ((st.ready ?? 0) < 1) {
       st.growing = (st.growing ?? 0) + days * machineStrengthAt('orchard', m.x, m.z, this.sim.areas.map.gen); // E23.8.1: fertile soil

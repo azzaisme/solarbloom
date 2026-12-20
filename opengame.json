@@ -6,7 +6,7 @@
   "genre": "auto",
   "kind": "game",
   "build": {
-    "command": "npm run build",
+    "command": "npm run build:opengame",
     "output": "dist"
   },
   "controls": "auto",

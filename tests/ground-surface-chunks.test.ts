@@ -28,7 +28,7 @@ type R = {
 function setup() {
   const sim = new Sim(createInitialState(7));
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'ground-surface-chunks' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
   // an open square of the cleared park's lawn: nothing on it, not a pond, not a slope
   sim.areas.clear(PARK, true);
   // #925: laying paving costs Stone (what it costs isn't what these tests are about)

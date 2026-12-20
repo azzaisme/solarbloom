@@ -9,9 +9,22 @@ export const ramp = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const clamp01 = (x: number) => Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0;
 export const dbToGain = (db: number) => Math.pow(10, db / 20);
 export const gainToDb = (g: number) => (g <= 1e-6 ? -120 : 20 * Math.log10(g));
+
+/** Unity below -4 dBFS. Round off transients that slip through the compressor's attack. */
+export function outputCurve() {
+  const knee = dbToGain(-4);
+  const span = dbToGain(-2) - knee;
+  const curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const x = i / 2048 - 1;
+    const excess = Math.abs(x) - knee;
+    curve[i] = excess <= 0 ? x : Math.sign(x) * (knee + span * Math.tanh(excess / span));
+  }
+  return curve;
+}
 
 // ───────────────────────── mix buses ─────────────────────────
 
@@ -239,7 +252,7 @@ export function moodFor(s: SoundscapeInput, restoredOnce: boolean): Mood | undef
 // ───────────────────────── voices and repetition ─────────────────────────
 
 /** Sound families: each has its own concurrency cap, cooldown and priority. */
-export type Family = 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat' | 'voice' | 'keeper';
+export type Family = 'mega' | 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat' | 'voice' | 'keeper';
 
 export interface FamilyRule {
   /** most voices of this family at once */
@@ -252,7 +265,8 @@ export interface FamilyRule {
 
 /** Priority: critical actions > rewards > local world detail > background. */
 export const FAMILIES: Record<Family, FamilyRule> = {
-  event: { max: 10, gap: 0.4, priority: 5 },
+  mega: { max: 5, gap: 0.5, priority: 5 },
+  event: { max: 13, gap: 0.4, priority: 5 },
   cat: { max: 6, gap: 0.3, priority: 5 },
   // #978: Bloombot's chirps in a story scene (its whole part in the conversation: never dropped)
   voice: { max: 12, gap: 0.05, priority: 5 },
@@ -277,6 +291,52 @@ export const MAX_VOICES = 24;
  * `reduced`: the "reduced repetitive effects" setting doubles every gap and halves the caps of the busiest families.
  */
 export class VoiceLimiter {
+  private scheduled = new Set<{ fam: Family; end: number; level: () => number; fade: () => void }>();
+  stolen = 0;
+  refused = 0;
+
+  /** Audio time keeps moving even if the main thread has not delivered onended yet. */
+  reclaim(now: number) {
+    for (const v of this.scheduled) {
+      if (v.end > now) continue;
+      this.scheduled.delete(v);
+      this.end(v.fam);
+    }
+  }
+
+  private cap(fam: Family) {
+    const max = this.rules[fam].max;
+    return this.reduced && ['chain', 'stage', 'drone', 'economy'].includes(fam) ? Math.max(1, Math.floor(max / 2)) : max;
+  }
+
+  /** Each layer of an admitted chord needs its own slot. Protect actions, rewards and UI. */
+  schedule(fam: Family, now: number, end: number, level: () => number, fade: () => void) {
+    this.reclaim(now);
+    if (this.count(fam) >= this.cap(fam)) {
+      this.refused++;
+      return;
+    }
+    if (this.total >= this.maxVoices) {
+      const victim = this.rules[fam].priority >= 4 && [...this.scheduled]
+        .filter(v => this.rules[v.fam].priority < 4)
+        .sort((a, b) => a.level() - b.level())[0];
+      if (!victim) {
+        this.refused++;
+        return;
+      }
+      victim.fade();
+      this.scheduled.delete(victim);
+      this.end(victim.fam);
+      this.stolen++;
+    }
+    const voice = { fam, end, level, fade };
+    this.scheduled.add(voice);
+    this.start(fam);
+    return () => {
+      if (this.scheduled.delete(voice)) this.end(fam);
+    };
+  }
+
   private live: Partial<Record<Family, number>> = {};
   private last: Partial<Record<Family, number>> = {};
   private keyLast = new Map<string, number>();
@@ -289,7 +349,8 @@ export class VoiceLimiter {
   admit(fam: Family, now: number, voices = 1, key?: string, keyGap = 0): boolean {
     const r = this.rules[fam];
     const gap = r.gap * (this.reduced ? 2 : 1);
-    const max = this.reduced && (fam === 'chain' || fam === 'stage' || fam === 'drone' || fam === 'economy') ? Math.max(1, Math.floor(r.max / 2)) : r.max;
+    this.reclaim(now);
+    const max = this.cap(fam);
     if (now - (this.last[fam] ?? -1e9) < gap) return false;
     if (key && now - (this.keyLast.get(key) ?? -1e9) < keyGap * (this.reduced ? 2 : 1)) return false;
     if ((this.live[fam] ?? 0) + voices > max) return false;
@@ -318,8 +379,26 @@ export class VoiceLimiter {
 /** Picks a variation index without repeating the last one (with fewer than 2 variations, always 0). */
 export function pickVariant(n: number, last: number, rnd = Math.random): number {
   if (n <= 1) return 0;
+  if (last < 0 || last >= n) return Math.floor(rnd() * n);
   const i = Math.floor(rnd() * (n - 1));
   return i >= last ? i + 1 : i;
+}
+
+/** Consume every take once, including across cooldowns. A rejected play leaves the bag intact. */
+export class TakeBag {
+  private remaining: string[] = [];
+  private last?: string;
+
+  play(ids: string[], start: (id: string) => boolean): boolean {
+    if (!ids.length) return false;
+    if (!this.remaining.length) this.remaining = [...ids];
+    const i = pickVariant(this.remaining.length, this.remaining.indexOf(this.last ?? ''));
+    const id = this.remaining[i];
+    if (!start(id)) return false;
+    this.last = id;
+    this.remaining.splice(i, 1);
+    return true;
+  }
 }
 
 // ───────────────────────── Bloom Chain escalation ─────────────────────────
@@ -332,8 +411,7 @@ export function pickVariant(n: number, last: number, rnd = Math.random): number 
  */
 export function chainTone(combo: number, rate: number): { step: number; voices: number; vol: number; bright: number } {
   // climb for the first 10, then wander up and down the top of the ladder
-  const climb = combo <= 10 ? combo : 10 + ((combo - 10) % 6 < 3 ? (combo - 10) % 3 : 3 - ((combo - 10) % 3));
-  const step = Math.min(10, climb); // 10 pentatonic steps = two octaves
+  const step = combo <= 10 ? combo : 7 + Math.abs(3 - ((combo - 10) % 6));
   const voices = combo < 5 ? 1 : combo < 15 ? 2 : 3;
   const vol = 0.14 / Math.sqrt(1 + Math.max(0, rate - 4) / 4) / Math.sqrt(voices);
   const bright = clamp01(combo / 30);

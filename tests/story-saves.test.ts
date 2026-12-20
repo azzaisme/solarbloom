@@ -180,7 +180,10 @@ describe('#977: replies are saved and change later lines, never the economy', ()
       listen(sim);
       for (let i = 0; i < story.chatter.length * 2; i++) sim.keepers.chat('pylon');
       // nothing picked yet (an older save, or a meeting from before replies): the usual chatter, as before
-      expect(new Set(said)).toEqual(new Set(story.chatter));
+      // (testing, 20 Dec: return visits also weave in what the two can see and hear, one of the observations)
+      const usual = new Set([...story.chatter, ...Object.values(story.observations)]);
+      for (const l of said) expect(usual).toContain(l);
+      for (const l of story.chatter) expect(said).toContain(l);
       sim.storyLog.recordReply(meet, REPLY, 'ask');
       sim = reload(sim);
       listen(sim);

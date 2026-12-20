@@ -48,12 +48,12 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         const s = await t.run(() => ({ pulses: window.solarbloom.sim.state.stats.pulses ?? 0, ideas: [...(window.solarbloom.sim.state.progression.ideas ?? [])] }));
         t.expect(s.pulses === 0 && !s.ideas.includes('pulse') && !s.ideas.includes('park'), JSON.stringify(s));
       },
-      'the first guide line says where to dig': async (t) => {
-        // the line waits the guide's gap after the fade (the card says it first), so a player who digs at once never
-        // sees the same words twice
+      'only an early release explains the ring': async (t) => {
+        t.expect(!await t.run(() => window.solarbloom.hud.guide.lastText), 'No duplicate ring tip before input');
+        await t.page.keyboard.press('e');
         await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 16_000 }).catch(() => {});
         const g = await t.run(() => window.solarbloom.hud.guide.lastText);
-        t.expect(/^Keep holding until the ring fills\.$/.test(g ?? ''), `"${g}"`);
+        t.expect(/^Fill the ring around the button\.$/.test(g ?? ''), `"${g}"`);
       },
       "the waymark's spot is the first pile": async (t) => {
         // #609: the waymark stands on the goal spot (Game.goal, looked up twice a second)

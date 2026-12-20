@@ -26,8 +26,8 @@ function rig() {
   const sky = { night: 0, dusk: 0, overcast: 0 };
   const app = { scene: { exposure: 0, skyboxIntensity: 0 } };
   const dn = new DayNight(app as never, scene as never, sky as never);
-  const at = (f: number, overcast = 0) => {
-    dn.apply({ f, overcast });
+  const at = (f: number, overcast = 0, flash = 0) => {
+    dn.apply({ f, overcast, flash });
     const sun = (scene.sun as unknown as { light: unknown }).light as { color: pc.Color; intensity: number };
     const fill = (scene.fill as unknown as { light: unknown }).light as { color: pc.Color; intensity: number };
     return { exposure: app.scene.exposure, env: app.scene.skyboxIntensity, sun, fill, sky: { ...sky }, envNight: env[env.length - 1] };
@@ -46,6 +46,19 @@ describe('E23.7.5 moonlit nights', () => {
     expect(at(NOON).exposure).toBeCloseTo(LOOK.exposure, 6);
   });
 
+  it('lightning briefly raises the key without changing the exposure of lamps or the sky', () => {
+    const { at } = rig();
+    for (const f of [MIDNIGHT, NOON]) {
+      const before = at(f, 1);
+      const key = before.sun.intensity;
+      const peak = at(f, 1, 1);
+      expect(peak.sun.intensity).toBeGreaterThan(key);
+      expect(peak.exposure).toBe(before.exposure);
+      expect(peak.env).toBe(before.env);
+      expect(at(f, 1).sun.intensity).toBe(key);
+    }
+  });
+
   it('at midnight the key light is a blue moon, strong enough to read by', () => {
     const { at } = rig();
     const noon = at(NOON).sun.intensity;
@@ -54,6 +67,16 @@ describe('E23.7.5 moonlit nights', () => {
     expect(night.sun.color.b).toBeGreaterThan(night.sun.color.g);
     expect(night.sun.intensity / noon).toBeGreaterThanOrEqual(0.3);
     expect(night.sun.intensity).toBeLessThan(noon); // still night: the moon never matches the sun
+  });
+
+  it('leaves more red in the moonlit side than in the shade so warm materials retain their hue', () => {
+    const { at } = rig();
+    const { sun, fill } = at(MIDNIGHT);
+    const key = sun.color.clone().linear();
+    const shade = fill.color.clone().linear();
+    expect(key.r / key.b).toBeGreaterThan(.32);
+    expect(key.r / key.b).toBeGreaterThan(1.4 * shade.r / shade.b);
+    expect(lum(key) * sun.intensity).toBeGreaterThan(3 * lum(shade) * fill.intensity);
   });
 
   it('the fill and the ambient environment turn cool and stay up, so faces the moon misses are readable', () => {

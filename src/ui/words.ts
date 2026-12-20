@@ -157,7 +157,7 @@ export const WORDS = {
     wakeFountain: 'Wake the fountain',
     wake: (landmark: string, region: string) => `Wake the ${landmark} in the ${region}`,
     clear: (region: string) => `Bring the ${region} back to life`,
-    explore: 'Walk out into the city and see what wakes next',
+    explore: 'The island is yours to explore',
     /**
      * #605: the fountain's next step as the goal: step 1 wakes it; later steps go by their own name, the one the
      * fountain's panel shows ("Light on the roofs"), always one line. `nextLead` says what that name is.

@@ -77,7 +77,7 @@ interface Ribbon {
   col: Uint8Array;
   trail: Float32Array;
   count: number;
-  since: number;
+  nextSample: number;
   life: number;
   max: number;
   width: number;
@@ -407,7 +407,7 @@ export class Vfx {
       e.render!.meshInstances[0].cull = false;
       this.root.addChild(e);
       e.enabled = false;
-      this.ribbons.push({ e, mesh, pos, col, trail: new Float32Array(TRAIL_N * 3), count: 0, since: 0, life: 0, max: 1, width: 0.05, head: new pc.Color(1, 1, 1), tail: new pc.Color(1, 1, 1), shed: 0, feed: 0, path: () => {}, active: false });
+      this.ribbons.push({ e, mesh, pos, col, trail: new Float32Array(TRAIL_N * 3), count: 0, nextSample: 0, life: 0, max: 1, width: 0.05, head: new pc.Color(1, 1, 1), tail: new pc.Color(1, 1, 1), shed: 0, feed: 0, path: () => {}, active: false });
     }
     this.chargeLight = light();
     // the Mega Pulse's charge: two rings spinning round Bloombot, tightening as the power builds
@@ -633,7 +633,10 @@ export class Vfx {
       const side = (i - (B.bolts - 1) / 2) * 0.55 + (Math.random() - 0.5) * 0.2;
       this.after(0.06 + i * 0.012, () => this.tendril(this.boltPath(palm, land, side, 0.35 + Math.random() * 0.3), travel - i * 0.012, { width: B.width * 1.1, tail: i % 2 ? LOOK.pulseFx.colours.gold : LOOK.pulseFx.colours.wash, shed: B.shed }));
     }
-    this.after(F.gather, () => this.release(palm, centre, R, strength, inside));
+    this.after(F.gather, () => {
+      if (this.reducedMotion) this.pulse(feet, palm, centre, R, strength, inside);
+      else this.release(palm, centre, R, strength, inside);
+    });
   }
 
   /**
@@ -739,7 +742,7 @@ export class Vfx {
     r.shed = (o.shed ?? 0) * this.density;
     r.feed = 0;
     r.count = 0;
-    r.since = 0;
+    r.nextSample = 0;
     r.col.fill(0);
     r.e.enabled = true;
   }
@@ -753,19 +756,23 @@ export class Vfx {
     for (const r of this.ribbons) {
       if (!r.active) continue;
       r.life += dt;
-      if (r.life >= r.max + fadeT) {
+      if (this.reducedMotion || r.life >= r.max + fadeT) {
         r.active = false;
         r.e.enabled = false;
         continue;
       }
-      r.path(Math.min(1, r.life / r.max), head);
-      // a new point on the tail every TRAIL_DT; the newest is always the live head
-      r.since += dt;
-      if (r.count === 0 || r.since >= TRAIL_DT) {
-        r.trail.copyWithin(3, 0, (TRAIL_N - 1) * 3);
-        r.count = Math.min(TRAIL_N, r.count + 1);
-        r.since = 0;
+      // The head is live. Preserve the last 25 fixed-time samples behind it even across a long frame.
+      const until = Math.ceil(r.life / TRAIL_DT - 1e-8);
+      r.nextSample = Math.max(r.nextSample, until - (TRAIL_N - 1));
+      for (; r.nextSample < until; r.nextSample++) {
+        r.trail.copyWithin(6, 3, (TRAIL_N - 1) * 3);
+        r.path(Math.min(1, r.nextSample * TRAIL_DT / r.max), head);
+        r.trail[3] = head.x;
+        r.trail[4] = head.y;
+        r.trail[5] = head.z;
       }
+      r.count = Math.min(TRAIL_N, until + 1);
+      r.path(Math.min(1, r.life / r.max), head);
       r.trail[0] = head.x;
       r.trail[1] = head.y;
       r.trail[2] = head.z;
@@ -1055,7 +1062,7 @@ export class Vfx {
       p.color = this.rgb(tones[i % tones.length]);
     }
     const X = LOOK.pulseFx.extra;
-    this.onSurge?.(M.surge, M.surgeSeconds);
+    if (!rm) this.onSurge?.(M.surge, M.surgeSeconds);
     this.swirl(feet, R, M.swirl, seconds * 1.4);
     this.shockwave(feet, R, { dur: seconds, strength: 1.3, veil: M.veil, sparks: X.sparks * R * 1.6, inside });
     if (rm) return;
@@ -1096,9 +1103,12 @@ export class Vfx {
     l.enabled = true;
     l.setPosition(at.x, at.y, at.z);
     // it flickers a little as the power nears full
-    l.light!.intensity = LOOK.pulseFx.mega.chargeLight * Math.pow(k, 1.4) * (1 + (k > 0.7 ? 0.15 * Math.sin(this.clock * 40) : 0));
+    l.light!.intensity = LOOK.pulseFx.mega.chargeLight * Math.pow(k, 1.4) * (1 + (!this.reducedMotion && k > 0.7 ? 0.15 * Math.sin(this.clock * 40) : 0));
     l.light!.range = 2 + 3.5 * k;
-    if (this.reducedMotion) return;
+    if (this.reducedMotion) {
+      for (const o of this.orbits) o.e.enabled = false;
+      return;
+    }
     this.chargeSpin += dt * (90 + 600 * k * k);
     this.orbits.forEach((o, i) => {
       o.e.enabled = true;
@@ -1456,7 +1466,7 @@ export class Vfx {
       }
       const c = Math.cos(p.rot);
       const sn = Math.sin(p.rot);
-      const ga = Math.round(p.glow * 255);
+      const ga = Math.round(Math.min(1, Math.max(0, p.glow)) * 255);
       const tilt = p.leaf && p.y !== p.floor ? p.life * 3.5 + i : 0;
       const tiltCos = p.leaf ? Math.cos(tilt) : 1, tiltSin = p.leaf ? Math.sin(tilt) : 0;
       for (let v = 0; v < 6; v++) {
@@ -1507,12 +1517,15 @@ export class Vfx {
     }
     for (const s of this.shocks) {
       if (!s.active) continue;
+      let step = dt;
       if (s.delay > 0) {
         s.delay -= dt;
         if (s.delay > 0) continue;
         s.e.enabled = true;
+        step = -s.delay;
+        s.delay = 0;
       }
-      s.life += dt;
+      s.life += step;
       const k = s.life / s.max;
       if (k >= 1) {
         s.active = false;
@@ -1535,12 +1548,12 @@ export class Vfx {
       s.veil.update();
       s.spiral.update();
       if (s.spin) {
-        s.turn += s.spin * dt;
+        s.turn += s.spin * step;
         s.streaks.setLocalEulerAngles(0, s.turn, 0);
       }
       this.layOnGround(s, rad);
       if (s.sparks > 0) {
-        s.feed += dt * s.sparks * this.density * (1 - k) * Math.min(1, s.strength);
+        s.feed += step * s.sparks * this.density * (1 - k) * Math.min(1, s.strength);
         const at = s.e.getPosition();
         const C = LOOK.pulseFx.colours;
         for (; s.feed >= 1; s.feed--) {

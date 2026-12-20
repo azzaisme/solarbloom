@@ -1,5 +1,5 @@
 import * as pc from 'playcanvas';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MODEL_STALL_MS, ModelLibrary } from '../src/rendering/Models';
 
 /**
@@ -121,4 +121,32 @@ it('recovers a transient model error without reporting a degraded model', () => 
   expect(lib.ready).toBe(true);
   expect(lib.failed.size).toBe(0);
   expect(lib.loaded.size).toBe(lib.startupCount);
+});
+
+
+it.each([true, false])('backs off and caps temporary model failures at four requests (last succeeds = %s)', succeeds => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const { lib, calls, ok } = library();
+    const n = calls.length;
+    for (let i = 1; i < n; i++) ok(i);
+    calls[0].cb('HTTP 503');
+    calls[n].cb('HTTP 503');
+    expect(calls).toHaveLength(n + 1);
+    vi.advanceTimersByTime(2000);
+    calls[n + 1].cb('HTTP 503');
+    vi.advanceTimersByTime(2000);
+    expect(calls[n + 2].url).toContain('retry=3');
+    if (succeeds) ok(n + 2);
+    else calls[n + 2].cb('HTTP 503');
+    vi.runAllTimers();
+    expect(calls).toHaveLength(n + 3);
+    expect(lib.ready).toBe(true);
+    expect(lib.failed.size).toBe(succeeds ? 0 : 1);
+    expect(warn).toHaveBeenCalledTimes(succeeds ? 0 : 1);
+  } finally {
+    warn.mockRestore();
+    vi.useRealTimers();
+  }
 });

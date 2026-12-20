@@ -41,6 +41,27 @@ interface Shaft {
  * motion freezes the shafts.
  */
 export class Atmosphere {
+  private acrossView = new pc.Vec3();
+  private upView = new pc.Vec3();
+  private moteTint = new pc.Color().fromString(LOOK.atmosphere.moteColor);
+  private shaftTint = new pc.Color().fromString(LOOK.atmosphere.shaftColor);
+  private scatter = new pc.Color();
+
+  /** The air scatters the current directional light. A heavily obscured
+   * source leaves very little shaft contrast, even when pollen is visible. */
+  setLight(key: Pick<pc.LightComponent, 'color' | 'intensity'>) {
+    if (!this.moteMI.visible && !this.shaftMI.visible) return;
+    const strength = Math.min(1, Math.max(0, key.intensity / Math.max(.001, LOOK.sun.intensity)));
+    const mote = this.moteMI.material as pc.StandardMaterial;
+    const shaft = this.shaftMI.material as pc.StandardMaterial;
+    mote.emissive = this.scatter.lerp(this.moteTint, key.color, .68);
+    shaft.emissive = this.scatter.lerp(this.shaftTint, key.color, .8);
+    mote.emissiveIntensity = LOOK.atmosphere.moteGlow * strength;
+    shaft.emissiveIntensity = LOOK.atmosphere.shaftGlow * strength * strength;
+    mote.update();
+    shaft.update();
+  }
+
   private motes: Mote[] = [];
   private shafts: Shaft[] = [];
   private moteMI: pc.MeshInstance;
@@ -62,7 +83,7 @@ export class Atmosphere {
     const moteMat = new pc.StandardMaterial();
     moteMat.useLighting = false;
     moteMat.diffuse = new pc.Color(0, 0, 0);
-    moteMat.emissive = new pc.Color().fromString(LOOK.atmosphere.moteColor);
+    moteMat.emissive = this.moteTint;
     moteMat.emissiveIntensity = LOOK.atmosphere.moteGlow;
     moteMat.opacityVertexColor = true;
     moteMat.opacityVertexColorChannel = 'a';
@@ -74,7 +95,7 @@ export class Atmosphere {
     const shaftMat = new pc.StandardMaterial();
     shaftMat.useLighting = false;
     shaftMat.diffuse = new pc.Color(0, 0, 0);
-    shaftMat.emissive = new pc.Color().fromString(LOOK.atmosphere.shaftColor);
+    shaftMat.emissive = this.shaftTint;
     shaftMat.emissiveIntensity = LOOK.atmosphere.shaftGlow;
     shaftMat.opacityVertexColor = true;
     shaftMat.opacityVertexColorChannel = 'a';
@@ -193,15 +214,16 @@ export class Atmosphere {
    * @param eye the camera position, for fading glints that cross the lens
    */
   update(dt: number, focus: pc.Vec3, radius: number, toSun: pc.Vec3, viewDir: pc.Vec3, eye: pc.Vec3) {
+    if (!this.motes.length && !this.shafts.length) return;
     this.time += dt;
     const A = LOOK.atmosphere;
     const t = this.time;
     // Motes: drift on slow, smooth noise, rise a little, fade in and out over a few seconds, then respawn.
     // One billboard basis for the whole cloud, including straight-down build views.
-    const ax = new pc.Vec3().cross(viewDir, pc.Vec3.UP);
+    const ax = this.acrossView.cross(viewDir, pc.Vec3.UP);
     if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0);
     ax.normalize();
-    const az = new pc.Vec3().cross(ax, viewDir).normalize();
+    const az = this.upView.cross(ax, viewDir).normalize();
     const md = this.moteData;
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];

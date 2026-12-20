@@ -14,6 +14,7 @@ it('keeps the first pond’s koi between the sunken floor and the surface on the
     t.bloom = 2;
   }
   sim.ecosystem.has = kind => kind === 'koi';
+  new pc.AppBase({ id: 'pond-depth' } as HTMLCanvasElement);
   const root = new pc.Entity();
   const fauna = new Fauna(sim, root);
   // Headless PlayCanvas has no primitive renderer. Keep the real slot assignment and actor transforms.

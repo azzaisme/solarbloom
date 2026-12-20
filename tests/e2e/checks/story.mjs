@@ -322,6 +322,9 @@ async function settled(t) {
     if (s.keepers.step('pylon') !== 'settled') {
       s.state.salvage.keepers.pylon = { step: 'landmark' };
       s.keepers.settle('pylon');
+      // its settling words, said by this setup, are not what these checks are about: while the Keeper Bloombot faces
+      // is talking, the Interact prompt steps aside (testing's 7fe6c6a1), so they go before Bloombot stands there
+      window.solarbloom.oc.bubble.hush();
     }
     if (s.inventory.count('copper') < 3) s.inventory.add('copper', 6);
   });
@@ -393,6 +396,7 @@ async function tallyPanel(t) {
       s.state.salvage.keepers.tally = { step: 'landmark' };
       s.landmarks.reward('trade');
       s.keepers.settle('tally');
+      window.solarbloom.oc.bubble.hush(); // (as in settled: her settling words would keep the prompt aside)
     }
     const n = s.inventory.count('glass');
     if (n < 5) s.inventory.add('glass', 5 - n);

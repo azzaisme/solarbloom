@@ -131,7 +131,7 @@ describe('restored ground: the renderer draws it', () => {
   type R = { styleFor(t: TileData | undefined, cached?: boolean): SurfaceStyle | undefined; green(t: TileData): boolean };
   const sim = islandSim();
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'restored-ground' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
 
   it('draws the restored tram stop in long grass and its dead tiles plain', () => {
     const mast = REGIONS.find((q) => q.id === 'mastRow')!;

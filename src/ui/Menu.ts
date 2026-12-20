@@ -1,4 +1,7 @@
+import { dialogKey } from './DialogFocus';
+import { lotusSvg } from '../rendering/Emblem';
 import { confirmHold } from './Confirm';
+import './menu.css';
 import { PadFocus } from './PadFocus';
 import { type BarItem, barHtml, fillGlyphs, icon, panelStyle, wireBar } from './PanelShell';
 
@@ -88,6 +91,7 @@ export class Menu {
       `<div class="panel menu-card"><header class="menu-head"></header><div class="menu-where"></div>` +
       `<nav class="menu-list" aria-label="Menu">${items.map((i) => `<button class="pn-btn${i === 'resume' ? ' primary' : ''}" data-menu="${i}" id="menu-${i}">${icon(ICON[i])}${LABELS[i]}</button>`).join('')}</nav>` +
       `<p class="menu-saved" role="status" aria-live="polite"></p><div class="pn-acts">${barHtml(bar)}</div></div>`;
+    this.el.addEventListener('keydown', (event) => dialogKey(event, this.el));
     parent.appendChild(this.el);
     this.head = this.el.querySelector<HTMLElement>('.menu-head')!;
     this.where = this.el.querySelector<HTMLElement>('.menu-where')!;
@@ -106,9 +110,9 @@ export class Menu {
 
   open() {
     const h = this.host.header();
-    this.head.innerHTML = `<span class="pn-badge big">${icon('leaf', 'l')}</span><div><p class="pn-label">Paused</p><h2 id="menuName">${esc(h.name)}</h2></div>`;
+    this.head.innerHTML = `<span class="pn-badge big" aria-hidden="true">${lotusSvg()}</span><div><p class="pn-label">Paused</p><h2 id="menuName">${esc(h.name)}</h2></div>`;
     const when = [h.day !== undefined ? `Day ${h.day}` : '', h.time ?? '', `played ${playedText(h.played)}`].filter(Boolean).join(' · ');
-    this.where.innerHTML = `<p class="menu-region">${esc(h.region)}</p><p class="menu-time pn-soft">${esc(when)}</p>`;
+    this.where.innerHTML = `<p class="menu-region">${icon('pin', 's')}${esc(h.region)}</p><p class="menu-time pn-soft">${esc(when)}</p>`;
     this.note('');
     const home = this.el.querySelector<HTMLElement>('#menu-home');
     if (home) home.hidden = !this.host.canGoHome?.();

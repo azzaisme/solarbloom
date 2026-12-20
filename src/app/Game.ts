@@ -1,5 +1,7 @@
 import { MAKER_WORKSHOP } from '../data/makerWorkshop';
 import { brokenCells } from '../core/Mainland';
+import { testHooks } from './release';
+import { readGamepads } from './Gamepads';
 import { islandRoutes } from '../ui/IslandRoutes';
 import { canal, riverWet, RIVER, onSpillway } from '../core/IslandRiver';
 import { updates } from '../ui/version';
@@ -213,6 +215,7 @@ import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
 import { AUTOMATION } from '../data/automation';
+import { giftLabel } from '../gameplay/KeeperSystem';
 import { itemDef, isComponent, isMaterial } from '../data/items';
 import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
@@ -221,7 +224,7 @@ import { setWaterFrame, waterLayer, waterMaterial, waterReflectOn } from '../ren
 import { WaterReflection } from '../rendering/WaterReflection';
 import { WaterLife } from '../rendering/WaterLife';
 import { StoryScenes } from './StoryScenes';
-import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, setCrashHooks } from './Crash';
+import { beginSession, crash, crashed, endSession, FrameGuard, installCrashHandlers, reportRecovery, setCrashHooks } from './Crash';
 
 const BLOOM_NAMES = ['', 'Fresh grass', 'Wildflowers', 'In flower', 'Radiant'];
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -268,7 +271,7 @@ const PILE_GLINT_REACH = 26;
 const BOT_MAX_ZOOM = 4.3; // E21.22: the close step (EXPLORE.zoomSteps[0])
 const BOT_REACH = 1.6;
 /** Bloombot is the game; `?cursor=1` keeps the old click-to-act play for tests that drive tiles directly. */
-const botMode = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('cursor') !== '1';
+const botMode = () => !testHooks || typeof location === 'undefined' || new URLSearchParams(location.search).get('cursor') !== '1';
 type ActResult = 'pulse' | 'build' | 'select' | 'wake' | 'none';
 
 /** E22.2: an Interact target with what it does, where it is, and the outline to draw round it. */
@@ -402,9 +405,9 @@ export class Game {
   readonly vfx: Vfx;
   readonly overlays: Overlays;
   readonly hud: Hud;
-  readonly sfx = new Sfx();
+  readonly sfx: Sfx;
   /** Phase 8: the opt-in audio debug overlay (?audiodebug or Shift+F9) */
-  private audioHud = new AudioDebugHUD(this.sfx);
+  private audioHud: AudioDebugHUD;
   settings: Settings;
 
   /** simulated seconds not yet ticked (runSimFrame) */
@@ -508,7 +511,7 @@ export class Game {
   /** #980: the intro's shots in the world, and the boat at the jetty */
   introWorld?: IntroWorld;
   /** #980: the maker's recorded lines */
-  readonly narration = new Narration(this.sfx.director);
+  readonly narration: Narration;
   /**
    * #980: a new garden's intro: true plays it, false skips it (it counts as played, so the journal can show it);
    * undefined for a garden that was loaded, or started by a tool or a test (no intro).
@@ -525,8 +528,11 @@ export class Game {
   private fastFor = 0;
   private maxDpr = 2;
 
-  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean; intro?: boolean } = {}) {
+  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { sfx?: Sfx; slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean; intro?: boolean } = {}) {
     if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
+    this.sfx = opts.sfx ?? new Sfx();
+    this.narration = new Narration(this.sfx.director);
+    this.audioHud = new AudioDebugHUD(this.sfx);
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
     this.startDevice = opts.device ?? 'keys';
@@ -1079,8 +1085,10 @@ export class Game {
       this.sfx.unlock();
       this.narration.gesture(); // #980: a line the browser held back joins in
     };
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    // Unlock before the first input handler can play a cue.
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    window.addEventListener('touchend', unlock, { capture: true, passive: true });
     // The Steam Deck build may start its sound straight away (no key or mouse press there: the controller is the only
     // input, and a pad button isn't a browser "gesture"). In a browser the first pad button press tries too.
     if (desktopApi()) unlock();
@@ -2711,7 +2719,22 @@ export class Game {
   private ideaAt = -Infinity;
   /** the idea whose line is showing: it fades early once its moment passes, or the player has done it */
   private ideaShowing?: Idea;
+  /** Leave the landing tutorial and explicit directions alone. */
+  private get watching() {
+    return this.bot?.watching && this.sim.fountain.tier > 0 && !this.wayMark && !this.building() && !this.settings.highContrast;
+  }
+
+  private get quietMoment() {
+    return !!this.resting?.active || !!this.photo?.active || this.cinematic || !!this.sim.keepers.speaker;
+  }
+
+  /** Draw the machines at work, leaving out the extra rings, arcs and jingles. */
+  private get quietEffects() {
+    return this.quietMoment || potterPace(this.settings);
+  }
+
   private updateGuideLines() {
+    if (this.resting?.active) return;
     const now = performance.now();
     if (now - this.ideaCheckAt < 500) return;
     this.ideaCheckAt = now;
@@ -2730,10 +2753,12 @@ export class Game {
     if (now - this.ideaAt < IDEA_GAP_MS) return;
     const idea = dueIdea(this.sim);
     if (!idea) return;
+    if (idea.id === 'salvage' && this.settings.holdToAct !== false && !this.oc?.salvageReleasedEarly &&
+        this.sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate') return;
     markShown(this.sim, idea.id);
     this.ideaAt = now;
     this.ideaShowing = idea;
-    const line = idea.text((a) => this.guideKey(a), this.sim);
+    const line = idea.text((a) => this.guideKey(a), this.sim, this.settings.holdToAct);
     if (idea.id === 'salvage' && this.settings.holdToAct === false) return;
     this.hud.guide.show(line);
   }
@@ -2750,6 +2775,7 @@ export class Game {
    */
   private glintAt = 0;
   private updatePileGlints() {
+    if (this.quietEffects || this.watching || this.settings.reducedMotion) return;
     const now = performance.now();
     if (now - this.glintAt < PILE_GLINT_MS || !this.bot || this.cinematic || this.photo.active || this.paused) return;
     this.glintAt = now;
@@ -2766,7 +2792,7 @@ export class Game {
       if (!tile) continue;
       const v = this.tileVec(tile);
       v.y += 0.6;
-      this.vfx.burst(v, this.settings.reducedMotion ? 3 : 7, { up: 0.9, speed: 0.35, size: 0.06, life: 1.2, gravity: -0.2, hex: PALETTE.gold, glow: 1.4 });
+      this.vfx.burst(v, 3, { up: 0.9, speed: 0.35, size: 0.06, life: 1.2, gravity: -0.2, hex: PALETTE.gold, glow: 1.4 });
     }
   }
 
@@ -2843,6 +2869,7 @@ export class Game {
 
   /** The player turned or tilted the view. */
   private camTurn(yawDeg: number, pitchDeg: number) {
+    if (yawDeg || pitchDeg) this.resting?.holdView();
     if (yawDeg) this.camera.orbit(yawDeg * this.camFactor('x'));
     if (pitchDeg) this.camera.pitchBy(pitchDeg * this.camFactor('y'));
     this.camIdle = 0;
@@ -3364,7 +3391,7 @@ export class Game {
     }
     if (typeof h.input === 'number') {
       const button = h.input;
-      const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad?.connected);
+      const pads = [...readGamepads()].filter((pad) => pad?.connected);
       if (!pads.length) this.clearMegaHold();
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endMegaHold(button);
       if (!this.megaHold) return false;
@@ -3434,7 +3461,7 @@ export class Game {
     if (this.bindings.keys.interact.some((k) => this.heldKeys.has(k))) return true;
     const btn = this.bindings.pad.interact;
     if (btn === undefined) return false;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     return [...pads].some((p) => p?.connected && p.buttons[btn]?.pressed);
   }
 
@@ -3664,7 +3691,13 @@ export class Game {
     const pile = s.salvage.pileAt(f.x, f.z);
     if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: pile.model === 'crate' ? 'crate' : MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
-    if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
+    if (keeper && s.keepers.visible(keeper.id)) {
+      const trade = keeper.id === 'tally' && s.landmarks.canTrade();
+      const gift = !trade && keeper.id !== 'tide' && s.keepers.giftFor(keeper.id);
+      const verb = trade ? 'Trade with' : gift ? 'Give a gift to' : 'Talk to';
+      const name = gift ? `${keeper.name} · 1 ${giftLabel(gift).name}` : keeper.name;
+      out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb, name, distance: fd, at: front, run });
+    }
     const page = s.journal.pageAt(f.x, f.z);
     if (page) out.push({ kind: 'cache', id: `page:${page}`, verb: 'Read', name: s.journal.found(page) ? 'the page again' : 'the page', distance: fd, at: front, run });
     const sp = setPieceAt(f.x, f.z);
@@ -3800,6 +3833,14 @@ export class Game {
     const piece = this.pieceInFront();
     if (piece && this.sim.house.movable(piece)) pulse = { glyph: this.glyph('pulse'), text: `Move ${piece.name}` };
     if (!target) return pulse ? { glyph: pulse.glyph, text: pulse.text } : undefined;
+    // Pulse already lets a friend chat without handing over the item in the backpack.
+    if (target.id.startsWith('keeper:')) {
+      const id = target.id.slice('keeper:'.length);
+      if (this.sim.keepers.step(id) === 'settled') {
+        const offersChoice = id === 'tide' || (id === 'tally' && this.sim.landmarks.canTrade()) || this.sim.keepers.giftFor(id);
+        pulse = offersChoice ? { glyph: this.glyph('pulse'), text: 'Chat' } : undefined;
+      }
+    }
     const hold = holdFor(target, this.settings.holdToAct !== false) || (target.ocHold && this.settings.holdToAct !== false ? target.ocHold : 0);
     const h = this.holding;
     return {
@@ -3879,7 +3920,8 @@ export class Game {
       },
       talkToTide: (talk: () => void) => {
         const keepers = this.sim.keepers;
-        const talkLabel = keepers.giftFor('tide') ? 'Give Tide a gift'
+        const gift = keepers.giftFor('tide');
+        const talkLabel = gift ? `Give Tide 1 ${giftLabel(gift).name}`
           : keepers.step('tide') === 'request1' ? 'About your request' : 'Talk with Tide';
         const firstPhoto = this.sim.state.tidePhoto?.introPending ? () => this.startTidePhotoIntro() : undefined;
         this.tideBook()?.open(talk, talkLabel, firstPhoto);
@@ -4107,7 +4149,7 @@ export class Game {
     // E22.3: the glyph set follows the last device used; every glyph on screen swaps in the same frame.
     if (this.bot.lastInput !== this.glyphs.device) {
       this.glyphs.device = this.bot.lastInput;
-      if (this.glyphs.device === 'pad') this.glyphs.sensePad(typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : undefined);
+      if (this.glyphs.device === 'pad') this.glyphs.sensePad(readGamepads());
     }
     if (this.glyphs.style !== this.keyMapShown) {
       this.keyMapShown = this.glyphs.style;
@@ -4128,6 +4170,18 @@ export class Game {
       this.holding = undefined;
       this.hud.prompt.show(undefined);
       this.overlays.hideFrame();
+      this.botPreviewKey = '';
+      return;
+    }
+    const speaker = this.sim.keepers.speaker;
+    const front = this.bot.front();
+    const listening = speaker && this.sim.keepers.at(front.x, front.z)?.id === speaker;
+    if (this.resting?.active || ((listening || this.watching) && !this.building() && !this.holding && !this.megaHold)) {
+      this.holding = undefined;
+      this.hud.prompt.show(this.resting?.active ? this.resting.prompt() : listening ? undefined : this.promptModel(this.interactTarget()));
+      this.overlays.hideFrame();
+      this.overlays.hideRadius();
+      this.overlays.hideGhost();
       this.botPreviewKey = '';
       return;
     }
@@ -5310,7 +5364,7 @@ export class Game {
     if (typeof d.input === 'number') {
       // a pad button: polled (there is no "button up" event)
       const button = d.input;
-      const pads = [...(navigator.getGamepads?.() ?? [])].filter((pad) => pad?.connected);
+      const pads = [...readGamepads()].filter((pad) => pad?.connected);
       if (!pads.length) this.cancelDrag();
       else if (!pads.some((pad) => pad?.buttons[button]?.pressed)) this.endDrag(button);
       if (!this.drag) return false;
@@ -6539,11 +6593,12 @@ export class Game {
     return PLOT_OPTIONS.map((o) => o.id);
   }
 
-  /** E19.1.4: new plot options earned (checked about once a second): one toast each. */
+  /** Unlock immediately, but let visitors have the bench to themselves. */
+  private gardenNews: string[] = [];
   private checkCozyUnlocks() {
     if (this.clock < this.cozyCheckAt) return;
     this.cozyCheckAt = this.clock + 1;
-    for (const o of this.cozy.checkUnlocks()) this.hud.toast(`${o.icon} New plot option: ${o.name}<small>${o.blurb} Grow it in an empty plot on green ground.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkUnlocks()) this.gardenNews.push(`${o.icon} New plot option: ${o.name}<small>${o.blurb} Grow it in an empty plot on green ground.</small>`);
     // #782: the fountain's first step gives the first decoration (a save already past it, once)
     const gift = this.onScreen ? this.cozy.giveFirstDecor() : undefined;
     if (gift) {
@@ -6557,11 +6612,15 @@ export class Game {
     if (earned.length) this.houseGifts(earned);
     // #782: once, when the house can first be mended: where to go and what to press
     const hs = this.sim.house;
-    if (this.onScreen && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
+    if (this.onScreen && !this.quietMoment && !this.settings.potter && this.settings.hints !== false && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
       this.sim.salvage.see(HOUSE_HINT);
       this.hud.toast(WORDS.house.canMend, 'gold', 7);
     }
-    for (const o of this.cozy.checkDecorUnlocks()) this.hud.toast(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`, 'gold', 4.5);
+    for (const o of this.cozy.checkDecorUnlocks()) this.gardenNews.push(`${o.icon} New decoration: ${o.name}<small>${o.blurb} Find it in the build menu (${this.hudKey('buildMenu')}), free to place.</small>`);
+    if (this.gardenNews.length && !this.quietMoment) {
+      const news = this.gardenNews.splice(0);
+      this.hud.toast(news.length === 1 ? news[0] : '🌱 New ways to decorate<small>Look for the new choices in Build and on empty plots.</small>', 'gold', 4.5);
+    }
     // The picker closes if bloombot wanders off.
     const pp = this.pickerPlot;
     if (pp && this.bot) {
@@ -7236,6 +7295,7 @@ export class Game {
       }
       this.megaBurstAt = this.clock;
       this.bot?.visuals.floatTo(0, LOOK.pulseFx.mega.settle);
+      this.sfx.megaPulse?.();
       this.camera.shake?.(0.25);
     });
     // E23.2.2.3: the reveal ripple: a wide soft ring, then what it found glows for a few seconds (never a cat:
@@ -7264,6 +7324,7 @@ export class Game {
         v.y += 0.3;
         this.vfx.burst(v, this.settings.reducedMotion ? 4 : 10, { up: 1.6, speed: 0.7, size: 0.07, life: 0.9, gravity: 3, hex: PALETTE.gold, glow: 1.2 });
       }
+      this.sfx.coin?.();
       this.hud.toast(WORDS.bloombot.lucky(n, MATERIALS[material].name), '', 2.5);
     });
     b.on('pulse.fired', ({ tileId, extra, overcharged }) => {
@@ -7393,36 +7454,34 @@ export class Game {
         relay: '📡 Bloom Relay built. Build a second one nearby, and flowers reaching one will bloom at the other too.',
         reservoirGarden: '⛲ Reservoir Garden built. Put a Water Condenser right next to the garden to fill the basin.',
       };
-      if (first && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
+      if (first && this.settings.hints !== false && !this.settings.potter && msg[machine.type]) this.hud.toast(msg[machine.type]!, 'gold', 4);
     });
     b.on('chain.started', ({ chainId, originTileId }) => {
       const o = s.grid.byTileId(originTileId);
-      if (o) this.tileFx.hold(`chain${chainId}`, o);
+      if (o && !this.quietEffects) this.tileFx.hold(`chain${chainId}`, o);
     });
     b.on('chain.event', ({ event: ev, combo }) => this.presentChainEvent(ev, combo));
     b.on('tree.discharged', ({ machineId }) => {
       const m = s.machine(machineId);
       if (!m) return;
+      this.machines.pulseTree(machineId);
+      if (this.quietEffects) return;
       const w = this.machines.worldOf(m);
       const p = new pc.Vec3(w[0], w[1], w[2]);
       for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.18, done: () => this.vfx.ring(p, i % 2 ? PALETTE.gold : '#7cf7c8', (s.upgrades.treeRadius(m) + 1.2) * (0.6 + i * 0.25), 0.9) });
       this.vfx.burst(new pc.Vec3(p.x, p.y + 1.4, p.z), 30, { up: 4, speed: 2.2, size: 0.08, life: 1.3 });
-      this.machines.pulseTree(machineId);
-      this.camera.shake(0.08);
       this.sfx.chainEnd(10);
       if (!s.state.stats.firsts.treePulse || s.state.stats.firsts.treePulse === Math.round(s.time)) this.hud.toast('🌳 The Mother Tree is full!<small>Everything around it bursts into flower.</small>', 'gold', 3);
     });
     b.on('chain.ended', ({ chainId, combo, areas }) => {
-      if (areas >= 6 && !potterPace(this.settings)) this.hud.toast('🌸 A wave of flowers swept right across the city!', 'gold', 3);
       this.tileFx.release(`chain${chainId}`);
-      if (combo < 2) return;
+      if (combo < 2 || this.quietEffects) return;
       this.sfx.chainEnd(combo);
-      if (combo >= 5 && !potterPace(this.settings)) {
-        this.hud.toast('🌸 Look at the flowers spread!', 'gold', 2.6);
-        this.camera.shake(0.04);
-      }
+      // Let the flowers themselves tell the story. Save the announcement for an island-wide wave.
+      if (areas >= 6) this.hud.toast('🌸 A wave of flowers swept across the island!', 'gold', 3);
     });
     b.on('solar.boost', ({ machineId }) => {
+      if (this.quietEffects) return;
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
@@ -7461,6 +7520,7 @@ export class Game {
       this.save();
     });
     b.on('drone.jobStarted', ({ droneId }) => {
+      if (this.quietEffects) return;
       const d = s.state.drones.find((x) => x.id === droneId);
       const w = d && this.sim.drones.worldOf(d);
       this.sfx.at(w && { x: w[0], y: w[1], z: w[2] }, (q) => q.drone(d?.role));
@@ -7511,7 +7571,7 @@ export class Game {
     // E23.2.2.1: the load wheel is a new concept: one short introduction the first time bloombot carries something
     // to load (the ring shows with it); after that the wheel and the chip show it
     const introWheel = () => {
-      if (!s.pulseLoad.introDue()) return;
+      if (this.resting?.active || this.settings.potter || this.settings.hints === false || !s.pulseLoad.introDue()) return;
       // not while the fountain's first step still wants the Seeds Bloombot carries (a ring offering to spend them on
       // pulses would argue with the card), nor over an open panel: it comes with the next find after that
       if (s.fountain.tier === 0 || this.panelOpen()) return;
@@ -7525,9 +7585,11 @@ export class Game {
     // E21.22: the first time a region's gate opens, the camera rises for 2 s over it (a setting; off with reduced motion)
     b.on('gate.opened', ({ region }) => {
       const r = REGIONS.find((q) => q.id === region);
-      if (!r || r.gate.opensRegion === false || this.settings.noVistas || this.settings.reducedMotion) return;
+      if (!r || r.gate.opensRegion === false || this.settings.potter || this.settings.noVistas || this.settings.reducedMotion) return;
       if (!s.salvage.see(`vista:${region}`)) return;
-      setTimeout(() => this.vista(r.landmark.x + 1, r.landmark.z + 1, 2, () => {}), 300);
+      setTimeout(() => {
+        if (!this.quietMoment) this.vista(r.landmark.x + 1, r.landmark.z + 1, 2, () => {});
+      }, 300);
     });
     // #787: a region's works start running: the piece lights up (its tile redraws), a ring and a burst of sparks in the
     // works' own colour, its sound and a chime, and a toast saying what it means for the landmark
@@ -7628,9 +7690,9 @@ export class Game {
       const b2 = this.posOf(to);
       if (!a || !b2) return;
       this.machines.splash(from);
-      this.vfx.arc(new pc.Vec3(a.x, a.y + 1.2, a.z), new pc.Vec3(b2.x, b2.y + 1.2, b2.z), '#9ff7ff', travel);
+      if (!this.quietEffects) this.vfx.arc(new pc.Vec3(a.x, a.y + 1.2, a.z), new pc.Vec3(b2.x, b2.y + 1.2, b2.z), '#9ff7ff', travel);
       this.tweens.add(0.01, () => {}, { delay: travel, done: () => {
-        this.vfx.ring(new pc.Vec3(b2.x, b2.y + 0.05, b2.z), '#9ff7ff', 2.2, 0.6);
+        if (!this.quietEffects) this.vfx.ring(new pc.Vec3(b2.x, b2.y + 0.05, b2.z), '#9ff7ff', 2.2, 0.6);
         this.machines.splash(to);
       } });
     });
@@ -7638,10 +7700,11 @@ export class Game {
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
-      this.vfx.ring(new pc.Vec3(w[0], w[1] + 0.05, w[2]), '#6ff3ff', 0.9 * m.size, 0.5);
+      if (!this.quietEffects) this.vfx.ring(new pc.Vec3(w[0], w[1] + 0.05, w[2]), '#6ff3ff', 0.9 * m.size, 0.5);
       if (this.selected === machineId) this.inspectTimer = 0;
     });
     b.on('machine.boostUsed', ({ machineId }) => {
+      if (this.quietEffects) return;
       const m = s.machine(machineId);
       if (!m) return;
       const w = this.machines.worldOf(m);
@@ -7649,6 +7712,7 @@ export class Game {
       this.vfx.burst(new pc.Vec3(w[0], w[1] + 0.5, w[2]), 10, { up: 2, size: 0.06 });
     });
     b.on('reservoir.fill', ({ machineId, from }) => {
+      if (this.quietEffects) return;
       const a = this.posOf(from);
       const b2 = this.posOf(machineId);
       if (a && b2) this.vfx.arc(a, b2, PALETTE.water, 0.6);
@@ -7657,17 +7721,18 @@ export class Game {
     b.on('reservoir.overflow', ({ machineId }) => {
       const p = this.posOf(machineId);
       this.machines.splash(machineId);
+      if (this.quietEffects) return;
       if (p) {
         for (let i = 0; i < 3; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.15, done: () => this.vfx.ring(p, i % 2 ? '#a8ecff' : PALETTE.water, 1.4 + i * 0.9, 0.7) });
         this.vfx.scatter(p, 'water', 24, 1.5);
       }
       this.sfx.at(p, (q) => q.pulse());
-      this.camera.shake(0.04);
       if ((s.state.progression.overflows ?? 0) <= 1) this.hud.toast('⛲ The reservoir spills over!<small>Water runs into the dry planters, and they grow lush for a while.</small>', 'gold', 3.5);
     });
     b.on('canopy.burst', ({ machineId, radius, gardens }) => {
       const p = this.posOf(machineId);
       this.machines.burstTree(machineId);
+      if (this.quietEffects) return;
       if (p) {
         const base = new pc.Vec3(p.x, p.y - 0.2, p.z);
         for (let i = 0; i < 4; i++) this.tweens.add(0.01, () => {}, { delay: i * 0.18, done: () => this.vfx.ring(base, i % 2 ? PALETTE.gold : '#7cf7c8', (radius + 1.2) * (0.5 + i * 0.25), 0.9) });
@@ -7677,7 +7742,6 @@ export class Game {
           if (gp) this.vfx.arc(p, gp, PALETTE.pink, 0.7);
         }
       }
-      this.camera.shake(0.09);
       this.sfx.chainEnd(10);
       if ((s.state.progression.canopyBursts ?? 0) <= 1) this.hud.toast(`🌳 The Elder Tree bursts into flower!<small>${gardens.length ? 'Your gardens nearby carried the flowers even further.' : 'Plant 🌸 gardens near it and the flowers will travel further.'}</small>`, 'gold', 3.5);
     });
@@ -7726,15 +7790,17 @@ export class Game {
   private updateChainPresentation(dt: number) {
     this.frontAt -= dt;
     const tr = this.chainSummary.biggest();
-    if (!tr || tr.total < 20 || this.frontAt > 0 || this.settings.reducedMotion) return;
+    if (this.quietEffects || !tr || tr.total < 20 || this.frontAt > 0 || this.settings.reducedMotion) return;
     this.frontAt = 0.3;
     this.vfx.ring(new pc.Vec3(tr.fx, 0.12, tr.fz), tr.total >= 100 ? '#ff5fb8' : '#ffd25e', 3.2, 0.6);
   }
 
   private presentChainEvent(ev: ChainEvent, combo: number) {
     const s = this.sim;
+    // The underlying growth and machine animations continue without the score effects.
+    if (this.quietEffects) return;
     // Camera follows big chains (setting): glide toward the wave front now and then, never against the player.
-    if (this.settings.followChains && !potterPace(this.settings) && combo >= 20 && !this.cinematic) {
+    if (this.settings.followChains && !this.settings.reducedMotion && combo >= 20) {
       const now = performance.now();
       const tr = this.chainSummary.tracks.get(ev.chainId);
       if (tr && this.city && now - this.followAt > 1500 && now - this.lastPanAt > 4000) {
@@ -8390,6 +8456,7 @@ export class Game {
   }
 
   private updateBoostRings(dt: number) {
+    if (this.quietEffects) return;
     this.boostPulseT -= dt;
     if (this.boostPulseT > 0) return;
     this.boostPulseT = 1.1;
@@ -8532,7 +8599,7 @@ export class Game {
   /** The first controller button press starts the sound (a browser only allows it after a press). */
   private padUnlock() {
     if (this.sfx.director.ready && this.sfx.director.ctx?.state === 'running') return;
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     if ([...pads].some((p) => p?.buttons.some((b) => b.pressed))) this.sfx.unlock();
   }
 
@@ -8556,14 +8623,14 @@ export class Game {
    * Stability: each system of a frame runs on its own (FrameGuard), so one that throws doesn't stop the rest or the
    * autosave. One that keeps throwing has stopped the game: then the garden is saved and the calm card shows.
    */
-  readonly guard = new FrameGuard({ onStuck: (system, err) => crash(err, `frame: ${system}`) });
+  readonly guard = new FrameGuard({ onError: (system, err) => reportRecovery(err, `frame: ${system}`), onStuck: (system, err) => crash(err, `frame: ${system}`) });
   /** Test hook: a system that throws every frame (the stability e2e injects one to show the card). */
-  injectFault?: string;
+  declare injectFault?: string;
 
   private update(rawDt: number) {
     if (crashed()) return;
     const g = this.guard;
-    if (this.injectFault) g.run(this.injectFault, () => {
+    if (testHooks && this.injectFault) g.run(this.injectFault, () => {
       throw new Error(`Injected fault in ${this.injectFault}`);
     });
     if (!this.pause.paused) this.lastReal = performance.now();
@@ -8662,7 +8729,7 @@ export class Game {
       const sc = sceneNow(this.sim, this.photo);
       this.lightVisuals.dark = Math.max(1 - daylightAt(sc.f), GLOOMY.has(sc.weather) ? 1 : 0);
     } else this.lightVisuals.dark = undefined;
-    this.lightVisuals.update(wdt, this.camera.entity.getPosition());
+    this.lightVisuals.update(wdt, this.camera.entity.getPosition(), dt);
     // E23.3.4: in the Power view, powered electrical machines become yellow holograms and the rest of the world darkens
     this.machines.powerHolo(powerOn ? this.poweredMachines() : undefined, wdt);
     // E23.4.5: in the Water view, pumps, tanks and pipes holding water become blue holograms, in the same dimmed world
@@ -8772,7 +8839,8 @@ export class Game {
     if (rect) this.updateFallingLeaves(wdt, wind, rect);
     this.vfx.update(wdt, wind);
     // E24 (#609): the old gold arrow is retired; the waymark (a soft light on the goal spot) took its place
-    this.overlays.update(dt, camP);
+    this.overlays.update(dt, camP, 1 - this.dayNight.light,
+      this.goal?.kind === 'pile' && !this.settings.highContrast && !this.building() && !this.megaHold);
     this.waterLevels.update();
     this.pipes.update(dt);
     this.edgingVis.update();
@@ -8791,7 +8859,8 @@ export class Game {
       if (!this.pause.paused) this.story?.update(dt);
       if (!this.pause.paused) this.narration.update(dt);
       this.introWorld?.update(wdt);
-      this.keepers?.update(wdt);
+      this.hud.root.classList.toggle('listening', !!this.sim.keepers.speaker && !this.panelOpen() && !this.building() && !this.settings.highContrast);
+      this.keepers?.update(wdt, this.sim.clock.isNight());
       this.actors?.update(wdt);
       // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
@@ -8799,7 +8868,7 @@ export class Game {
         this.tidePhotoIntroQueued = false;
         this.startTidePhotoIntro();
       }
-      this.resting?.update(wdt);
+      if (!this.settings.reducedMotion) this.resting?.update(wdt);
       this.updateVisitors(wdt);
       if (!this.photoShot.open) this.photo.update(dt);
       this.updateBotZoom();
@@ -8819,22 +8888,24 @@ export class Game {
       // a Bloom Pulse waits for a cutscene; a conversation scene starts only once the pulse is over (the gate's
       // "waking") and clears its glow away (StoryScenes), so that never freezes it
       this.waymark.held = this.cineOn;
+      const exploring = !this.quietMoment && !this.building();
       // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
-      const shown = !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && !this.building() && (!this.settings.potter || marked);
+      const shown = exploring && !this.watching && !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
-      const canSeePatch = patchId && this.goal && this.bot.pose.roofId === GROUND
+      const canSeePatch = shown && patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'
         && Math.hypot(this.goal.x - this.bot.pose.x, this.goal.z - this.bot.pose.z) < 9
         && !this.cinematic && !this.photo.active && !this.building();
       this.storyWorld?.update(dt);
       this.waymark.update(dt, this.goal, shown && !canSeePatch, this.bot.pose, this.camera.entity.getPosition(), 1 - this.dayNight.light);
+      this.hud.objective.placeBeacon(shown && !canSeePatch ? this.waymark.projectBeam(this.camera.cam) : undefined);
       this.tileFx.showObjectiveTiles(canSeePatch && patchId
         ? [...this.sim.keepers.patchTiles(patchId)].filter(tile => tile.ground !== 'restored')
         : [], (tile) => this.overlays.framesTile(tile), camP);
       this.trail.reducedMotion = !!this.settings.reducedMotion;
-      this.trail.update(dt, !this.cinematic && !this.photo.active && !this.building(), this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
+      this.trail.update(dt, exploring, this.bot.pose, 1 - this.dayNight.light, this.camera.entity.getPosition());
       this.fountainMark.reducedMotion = !!this.settings.reducedMotion;
-      this.fountainMark.update(dt, !!this.oc && !this.cinematic && !this.photo.active && this.sim.fountain.marked(), 1 - this.dayNight.light);
+      this.fountainMark.update(dt, !!this.oc && shown && this.sim.fountain.marked(), 1 - this.dayNight.light);
       const [cx, cy, cz] = this.bot.world();
       this.drones.companion = { x: cx, y: cy, z: cz, facing: this.bot.pose.facing };
     }
