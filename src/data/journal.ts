@@ -36,7 +36,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-park-2',
     stage: 'arrival',
     title: 'A drawing of you',
-    text: 'A pencil drawing of a small round robot holding a watering can, with a sparrow sitting on its head. Underneath, in his hand: "Bloombot. The last one. This one listens."',
+    text: 'Under the heading “My last robot” he’s drawn you holding a watering can, with a sparrow perched on your head. A pencil note in the margin reads, "I gave you very good hearing, Bloombot. I had leaky pipes in mind at the time."',
   },
 
   // ── Ring 1: how the old city ran, and what it took ──
@@ -44,7 +44,7 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-mastRow-1',
     stage: 'ring1',
     title: 'The mast',
-    text: 'The mast told every machine in the city what to do, day and night. Pump more. Dig deeper. Burn what is left over. I keep wondering what the mast would say if it listened instead.',
+    text: 'Even at night I could hear the mast telling the machines to pump more water or dig a little deeper. I wonder what it would have heard if it had stopped to listen.',
   },
   {
     id: 'p-mastRow-2',
