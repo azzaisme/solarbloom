@@ -21,7 +21,7 @@ function market() {
 
 it('follows the newly opened way, finds a waking gift, then returns to the Keeper', () => {
   const sim = market();
-  expect(goalSpot(sim)).toMatchObject({ kind: 'keeper', name: 'Tally' });
+  expect(goalSpot(sim)).toMatchObject({ kind: 'keeper', name: 'the sleeping robot' });
   expect(objectiveSentence(sim).next).toContain('{pulse}');
   expect(sim.keepers.pulse('tally')).toBe(true);
   const supply = goalSpot(sim)!;

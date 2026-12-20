@@ -112,16 +112,17 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
   const robot = robotPastHedge(sim);
   if (robot) {
     const k = sim.keepers.def(robot.keeper);
-    const urgent = advice && URGENT.has(advice.topic) ? next : undefined;
     const stirred = !!sim.keepers.state(k.id).pulsed;
+    // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it, and the way
+    // leads to where that gift is found (a pile), then back to the robot once it's in the backpack
+    const follow = advice && (URGENT.has(advice.topic) || (stirred && next.where)) ? next : undefined;
     return {
       text: W.wakeRobot,
       why: W.wakeRobotWhy(regionIn(robot), hedgeSide(robot)),
-      // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it
-      next: urgent?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
-      topic: urgent?.topic ?? 'keeper',
-      where: urgent?.where ?? { kind: 'focus', x: k.x, z: k.z },
-      place: urgent ? urgent.place : { kind: 'keeper', name: 'the sleeping robot' },
+      next: follow?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
+      topic: follow?.topic ?? 'keeper',
+      where: follow?.where ?? { kind: 'focus', x: k.x, z: k.z },
+      place: follow ? follow.place : { kind: 'keeper', name: 'the sleeping robot' },
     };
   }
   const parts = fountainParts(sim);

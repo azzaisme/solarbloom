@@ -269,7 +269,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       day: "A swallow borrowed a strand of my twine. Best use I've found for it.",
       night: "From up here, every lit window looks like a little room for one.",
       rain: "I know which roof slate is loose now. Hear that little plink?",
-      snow: "You can see every paw that crossed the roof last night.",
+      snow: "You can see every little footprint that crossed the roof last night.",
     },
   },
   fern: {
