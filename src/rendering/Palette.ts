@@ -1080,7 +1080,7 @@ export const PALETTE = {
   /** The Clock Tower's broken glass (MachineVisuals clockGlass): pale pieces in the rim, dark cracks, bits on the steps. */
   clockGlass: { pieces: '#bfe0e8', cracks: '#2f2926', fallen: '#cfe8ee' },
   /** #981: the Great Greenhouse's hinged side panes (GreenhouseVents): cream frames, pale glass, the lit inside through the gap */
-  greenhouseVent: { frame: '#efe4c8', glass: '#a9d3d6', inside: '#ffcf7a' },
+  greenhouseVent: { frame: '#efe4c8', glass: '#a9d3d6', insideTop: '#1c3833', insideFoot: '#27492c', leaf: '#3f7a37', leafLight: '#79b052' },
   /** #981: the Heart Seed's tin (HeartSeedTin): old brass, a painted green band, a pale leaf on the lid */
   heartSeedTin: { brass: '#c9a35c', brassDark: '#8f6f37', band: '#4f7f5a', leaf: '#e9e0bd', seed: '#7a5232' },
   /**

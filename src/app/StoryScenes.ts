@@ -19,7 +19,7 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { FERN_FRAME, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -30,7 +30,7 @@ import { INTRO_PANELS_ID, INTRO_WORLD_ID } from '../data/scenesIntro';
 import { FIRST_PAGE } from '../data/journal';
 import { IntroScreen } from '../ui/IntroScreen';
 import { FOUNTAIN_MID, gatherSpots, nearBy, pickGuide } from '../story/SceneCast';
-import { nearestTurn, sceneShot, type SceneShot, type ShotPoint } from '../story/SceneCamera';
+import { nearestTurn, sceneShot, type SceneShot, type ShotOptions, type ShotPoint } from '../story/SceneCamera';
 import { ITEM_SHOT, itemView } from '../data/sceneItems';
 
 /** #981: is a look the scene's landmark (kept in frame up its height)? */
@@ -49,6 +49,9 @@ export const MEET_STOP_TILES = 0.4;
  * the far side of the nursery beds is about 10 squares from Fern's cold frame
  */
 export const MEET_REACH_TILES = 12;
+
+/** #981: a Keeper is at a scene's meeting spot within this many tiles of it (on a square beside it) */
+export const MEET_BESIDE_TILES = 2;
 
 /** #982: how steeply a beat's wide shot looks down (degrees): over a whole basin; and a look at a spot alone */
 export const SCENE_WIDE_PITCH = 34;
@@ -300,7 +303,8 @@ export class StoryScenes {
   /**
    * #981: a Keeper's patch and landmark lie out past where it wanders. When one of those scenes waits only because
    * its Keeper is far off, and Bloombot is in that Keeper's region, the Keeper hurries over to Bloombot and the
-   * scene plays where it happened. Once it has played (or Bloombot leaves the region) the Keeper strolls home.
+   * scene plays where it happened. Once it has played (or Bloombot leaves the region) the Keeper strolls home. Any
+   * scene that meets at a spot (Fern's friends scene, by the cold frame at the beds) calls its Keeper over there too.
    */
   private callOver() {
     const k = this.host.sim.keepers;
@@ -310,15 +314,17 @@ export class StoryScenes {
     // meanwhile, so the scene can start soon after)
     const s = w?.blocker === 'far' || w?.blocker === 'restoring' || w?.blocker === 'cinematic' ? this.runner.def(w.id) : undefined;
     const b = this.host.bot.pose;
-    if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke') && b.roofId === GROUND) {
+    if (s && (s.trigger.on === 'keeper.patch' || s.trigger.on === 'landmark.woke' || !!s.frame.meet) && b.roofId === GROUND) {
       for (const id of sceneKeepers(s)) {
         if (!k.visible(id) || regionOfCell(Math.floor(b.x), Math.floor(b.z))?.id !== k.def(id).region) continue;
         const p = k.pose(id);
         if (Math.hypot(p.x - b.x, p.z - b.z) > KEEPER_HELP.visitReach) continue;
         want.add(id);
         const meet = this.meetAt(s);
-        // (meeting at a spot: on the square beside it across from Bloombot, so it stands between them in the shot)
-        const side = meet && this.meetSide(meet, b);
+        // (meeting at a spot: on the square the scene names, else beside it across from Bloombot, so it stands between
+        // them in the shot)
+        const named = meet && s.frame.meetKeeper ? this.where(s.frame.meetKeeper, s) : undefined;
+        const side = named ?? (meet && this.meetSide(meet, b));
         if (side) k.comeTo(id, side, MEET_STOP_TILES);
         else k.comeTo(id, { x: b.x, z: b.z });
       }
@@ -401,7 +407,9 @@ export class StoryScenes {
       // #981: hurrying over: the scene starts once it is beside Bloombot, not as it comes into reach
       if (this.host.sim.keepers.onTheWay(id)) return false;
       const p = this.host.sim.keepers.pose(id);
-      const from = ring ? FOUNTAIN_MID : (meet ?? b);
+      // (meeting at a spot: there beside it, not only near it: it was called over from home)
+      if (meet) return Math.hypot(p.x - meet.x, p.z - meet.z) <= MEET_BESIDE_TILES;
+      const from = ring ? FOUNTAIN_MID : b;
       return Math.hypot(p.x - from.x, p.z - from.z) <= SCENE_NEAR_TILES;
     });
   }
@@ -509,6 +517,14 @@ export class StoryScenes {
       if (a.spot === 'overlook' && keeper === GABLE_OVERLOOK.keeper) return { x: GABLE_OVERLOOK.x + 0.5, z: GABLE_OVERLOOK.z + 0.5 };
       // #981: Fern's cold frame, beside them (the pane Bloombot taps, where the bee gets in): its square's middle
       if (a.spot === 'coldframe' && keeper === FERN_FRAME.keeper) return { x: FERN_FRAME.x + 0.5, z: FERN_FRAME.z + 0.5 };
+      // (and the bed square on its far side, west, where Fern stands in their friends scene: the beds round them)
+      if (a.spot === 'bedside' && keeper === FERN_FRAME.keeper) return { x: FERN_FRAME.x - 0.5, z: FERN_FRAME.z + 0.5 };
+      // (and on its east side, where Bloombot stands to lift the terrarium's lid: nothing between it and the camera)
+      if (a.spot === 'frameEast' && keeper === FERN_FRAME.keeper) return { x: FERN_FRAME.x + 1.5, z: FERN_FRAME.z + 0.5 };
+      // #981: the lawn below the Great Greenhouse, where its scene plays (on the plinth at its door Fern is half hidden)
+      if (a.spot === 'lawn' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.x + 0.5, z: FERN_LAWN.z + 0.5 };
+      if (a.spot === 'lawnFern' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.fern[0] + 0.5, z: FERN_LAWN.fern[1] + 0.5 };
+      if (a.spot === 'lawnBloombot' && keeper === FERN_LAWN.keeper) return { x: FERN_LAWN.bloombot[0] + 0.5, z: FERN_LAWN.bloombot[1] + 0.5 };
       // #981: the Keeper's pond nearest its landmark, within POND_NEAR tiles (Moss's "little pond over there", where the
       // shears went): its middle; none that near, no spot (the look stays on the speaker)
       if (a.spot === 'pond' && keeper) {
@@ -517,6 +533,13 @@ export class StoryScenes {
         const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
         const near = (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - l.x, p.z - l.z) - Math.hypot(q.x - l.x, q.z - l.z))[0];
         return near && Math.hypot(near.x - l.x, near.z - l.z) <= POND_NEAR ? near : undefined;
+      }
+      // #981: the Keeper's garden pond, the one nearest its home (Fern's, by their garden): its middle
+      if (a.spot === 'garden' && keeper) {
+        const r = this.host.sim.keepers.region(keeper);
+        const d = this.host.sim.keepers.def(keeper);
+        const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
+        return (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - d.x, p.z - d.z) - Math.hypot(q.x - d.x, q.z - d.z))[0];
       }
       return undefined;
     }
@@ -560,7 +583,7 @@ export class StoryScenes {
   }
 
   /** the last shot the scene camera was asked for, with its target in world space (for tests and the debug panel) */
-  lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number } };
+  lastShot?: SceneShot & { world: { x: number; y: number; z: number }; band: { top: number; bottom: number }; trace?: ShotOptions['trace'] };
 
   private started(s: SceneDef, replay = false) {
     const h = this.host;
@@ -730,7 +753,10 @@ export class StoryScenes {
    */
   private frameItem(dt: number) {
     const s = this.runner.scene;
-    const it = s && this.framing && !this.shotOnly ? this.host.heldItem?.() : undefined;
+    // (#981: a beat's own shot of a place or of one actor (Bloombot lifting the terrarium's lid, the greenhouse up
+    // behind) is what that beat shows: the close look at the keepsake waits until it is over)
+    const placeShot = !!this.beatShot && (!!this.beatShot.wide || !!this.beatShot.alone);
+    const it = s && this.framing && !this.shotOnly && !placeShot ? this.host.heldItem?.() : undefined;
     if (!it) {
       if (this.itemOn === undefined) return;
       this.itemOn = undefined;
@@ -879,6 +905,7 @@ export class StoryScenes {
     // each speaker's feet over Bloombot's (#981: a Keeper beside it but up a ramp or a step, its head higher in the frame)
     const feet = (q: { a: (typeof s.frame.actors)[number]; p: ShotPoint }): ShotPoint =>
       q.a === 'bloombot' ? q.p : { ...q.p, y: (cam.ground?.(q.p.x + ox, q.p.z + oz) ?? by) - by };
+    const trace: NonNullable<Parameters<typeof sceneShot>[1]['trace']> = [];
     const shot = sceneShot(
       framed.map(feet),
       {
@@ -891,13 +918,14 @@ export class StoryScenes {
         maxZoom: cam.maxZoom,
         solid,
         blocked,
+        trace,
       },
     );
     // the shot's height is over their feet
     const x = shot.x + ox;
     const y = by + shot.y;
     const z = shot.z + oz;
-    this.lastShot = { ...shot, world: { x, y, z }, band };
+    this.lastShot = { ...shot, world: { x, y, z }, band, trace };
     cam.glide(x, y, z, shot.zoom);
     cam.turnTo(shot.yaw, rm);
     cam.pitchGoal = shot.pitch;

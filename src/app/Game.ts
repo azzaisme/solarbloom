@@ -8001,8 +8001,9 @@ export class Game {
         return c && { x: c.x - 0.5, z: c.z - 0.5 };
       },
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
-      (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
+      (name, at, stand) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at), cellOf(stand)),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
+      () => bot.walking,
     ));
     // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
     // first, on ahead of Bloombot, and Bloombot trills

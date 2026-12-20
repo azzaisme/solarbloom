@@ -73,7 +73,7 @@ export class StoryMoves {
   }
 
   /** Plays a move toward `at` (a ground cell's middle, for the moves that go somewhere). Returns its seconds. */
-  play(name: StoryMoveName, at?: { x: number; z: number }): number {
+  play(name: StoryMoveName, at?: { x: number; z: number }, stand?: { x: number; z: number }): number {
     const b = this.bot;
     const p = b.pose;
     if (p.roofId !== GROUND || b.riding) return 0;
@@ -123,8 +123,19 @@ export class StoryMoves {
           face();
           return 0.3;
         }
-        // the open squares beside it on its own level, nearest first: the first it can find a way to
+        // the open squares beside it on its own level, nearest first: the first it can find a way to (#981: or the one
+        // the scene names, when it is open)
         const lv = this.level(tx, tz);
+        if (stand) {
+          const sx = Math.floor(stand.x);
+          const sz = Math.floor(stand.z);
+          if (sx === here.x && sz === here.z) {
+            face();
+            return 0.3;
+          }
+          if (this.standable(sx, sz) && this.level(sx, sz) === lv && b.goToCell(GROUND, sx, sz, { x: at.x, z: at.z }, face, true))
+            return (Math.hypot(sx - here.x, sz - here.z) * M.walkUp.roundabout) / M.walkSpeed + 0.3;
+        }
         const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]]
           .map(([dx, dz]) => ({ x: tx + dx, z: tz + dz }))
           .filter((c) => this.standable(c.x, c.z) && this.level(c.x, c.z) === lv)

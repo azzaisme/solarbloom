@@ -1,13 +1,14 @@
 import * as pc from 'playcanvas';
 import { mat, PALETTE } from './Materials';
+import { lin, petalTris, triMesh, type V3 } from './PlazaFlower';
 import { shape } from './Shapes';
 
 /**
  * #981 (script 43, the owner's pick B1): the Great Greenhouse's side panes, on hinges. Fern says "I opened every pane
  * this morning", so the panes in the glass walls of its four wings swing open as it wakes and stay open; bees fly in
  * through them (StoryWorld). The greenhouse is one solid model (assets/raw/models/final/great-greenhouse.glb), so the
- * panes are drawn over its walls: each a cream frame round pale glass, hung on a hinge at one side, with the warm,
- * lit inside showing through the gap once it opens.
+ * panes are drawn over its walls: each a cream frame round pale glass, hung on a hinge at one side, with the shady,
+ * leafy inside showing through the gap once it opens (an opening, not a lit block: insideTris).
  *
  * Every number here is in the model's own units (the model stands 6.5 tall, 8 by 6.2 across; MachineVisuals draws it
  * at half size). Its walls (measured off the model's triangles): the wings' glass runs from the stone sill at 1.03 up
@@ -102,6 +103,45 @@ export function paneOpen(k: number, i: number, n: number): number {
   return t * t * (3 - 2 * t);
 }
 
+type Tri = { p: V3; c: V3 }[];
+
+/**
+ * What is seen through an open pane, on a 1 × 1 panel (x across, y up, facing +z): the greenhouse's shady inside, darker
+ * up under the glass roof, and the leaves of the plants growing up behind the glass, lighter at their tips.
+ */
+export function insideTris(): Tri[] {
+  const P = PALETTE.greenhouseVent;
+  const top = lin(P.insideTop);
+  const foot = lin(P.insideFoot);
+  const tris: Tri[] = [
+    [{ p: [0, 0, 0], c: foot }, { p: [1, 0, 0], c: foot }, { p: [1, 1, 0], c: top }],
+    [{ p: [0, 0, 0], c: foot }, { p: [1, 1, 0], c: top }, { p: [0, 1, 0], c: top }],
+  ];
+  // leaves from the foot, fanned and leaning, a little in front of the panel
+  const leaves: [number, number, number, number][] = [
+    // x, length, width, lean (radians)
+    [0.12, 0.62, 0.2, 0.35],
+    [0.3, 0.8, 0.22, 0.12],
+    [0.5, 0.55, 0.2, -0.25],
+    [0.66, 0.74, 0.22, 0.2],
+    [0.86, 0.6, 0.2, -0.38],
+    [0.42, 0.42, 0.18, 0.6],
+  ];
+  // (kept to the panel: a leaf leaning out past its side or top is squared off at its edge)
+  const cut = (v: number) => Math.min(1, Math.max(0, v));
+  const dark = lin(P.leaf);
+  const light = lin(P.leafLight);
+  leaves.forEach(([x, len, w, lean], i) => {
+    const c = Math.cos(lean);
+    const s = Math.sin(lean);
+    for (const t of petalTris(len, w, 0, dark, dark, light))
+      tris.push(t.map((q) => ({ p: [cut(x + q.p[0] * c - q.p[1] * s), cut(q.p[0] * s + q.p[1] * c), 0.004 + i * 0.0005] as V3, c: q.c })));
+  });
+  return tris;
+}
+
+let insideMesh: pc.Mesh | undefined;
+
 /** The panes' world openings (for the bees): each gap's middle, and the way out of it. */
 export interface VentOpening {
   x: number;
@@ -119,7 +159,7 @@ export class GreenhouseVents {
   readonly root = new pc.Entity('greenhouse-vents');
   private readonly panes = ventPanes();
   private readonly pivots: pc.Entity[] = [];
-  /** the lit inside, seen through each gap once its pane opens */
+  /** the shady inside, seen through each gap once its pane opens */
   private readonly insides: pc.Entity[] = [];
   /** how far through opening they all are (0 shut .. 1 open) */
   level = 0;
@@ -127,7 +167,14 @@ export class GreenhouseVents {
   constructor(model: pc.Entity) {
     const frame = mat(PALETTE.greenhouseVent.frame, { gloss: 0.5 });
     const glass = mat(PALETTE.greenhouseVent.glass, { gloss: 0.92, opacity: 0.55, doubleSided: true });
-    const lit = mat(PALETTE.greenhouseVent.inside, { emissive: PALETTE.greenhouseVent.inside, emissiveIntensity: 0.9, gloss: 0.2 });
+    const device = pc.Application.getApplication()?.graphicsDevice;
+    insideMesh ??= device ? triMesh(device, insideTris()) : undefined;
+    const shade = new pc.StandardMaterial();
+    shade.diffuseVertexColor = true;
+    shade.gloss = 0.15;
+    shade.useMetalness = true;
+    shade.metalness = 0;
+    shade.update();
     const V = VENT;
     for (const p of this.panes) {
       // the wall's own frame: x along the wall from the hinge, z out of it, y up
@@ -136,8 +183,12 @@ export class GreenhouseVents {
       wall.setLocalPosition(p.hinge[0], 0, p.hinge[1]);
       wall.setLocalEulerAngles(0, yaw, 0);
       this.root.addChild(wall);
-      // the lit inside, just in front of the wall's glass (behind the shut pane)
-      const inside = shape(wall, 'box', lit, { pos: [p.width / 2, V.y0 + V.height / 2, V.out * 0.35], scale: [p.width - 0.02, V.height - 0.02, 0.008], name: 'inside' });
+      // the shady, leafy inside, just in front of the wall's glass (behind the shut pane)
+      const inside = new pc.Entity('inside');
+      if (insideMesh) inside.addComponent('render', { meshInstances: [new pc.MeshInstance(insideMesh, shade)], castShadows: false, receiveShadows: true });
+      inside.setLocalPosition(0.01, V.y0 + 0.01, V.out * 0.35);
+      inside.setLocalScale(p.width - 0.02, V.height - 0.02, 1);
+      wall.addChild(inside);
       inside.enabled = false;
       this.insides.push(inside);
       // the pane on its hinge

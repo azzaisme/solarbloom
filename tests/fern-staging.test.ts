@@ -12,6 +12,7 @@ import { paneOpen, VENT, ventPanes } from '../src/rendering/GreenhouseVents';
 import { TIN, tinTris } from '../src/rendering/HeartSeedTin';
 import { splitLid } from '../src/rendering/LidSplit';
 import type { ActStep, ReplyStep, SayStep } from '../src/story/SceneTypes';
+import { MemorySceneMemory, SCENE_TIMING, SceneRunner, type SceneRunnerHost } from '../src/story/SceneRunner';
 
 // #981, Glasshouse Gardens: what Fern's four scenes say is there on screen. The bee comes in through the cold frame's
 // cracked pane and the tomatoes set (A1), the Great Greenhouse's side panes swing open with bees going in (B1), the
@@ -115,10 +116,13 @@ describe('#981 scene 43: the Heart Seed is a small round tin', () => {
 });
 
 describe('#981 scenes 41 and 42 (A1): the cold frame, its cracked pane, the bee and the tomatoes', () => {
-  it('stands on a square beside Fern (its corner, behind it from the garden, so it never stands between them and the camera)', () => {
+  it('stands at the nursery beds\' edge (just outside them, beside a bed), a few squares from Fern', () => {
     const fern = KEEPERS.find((k) => k.id === 'fern')!;
-    expect(Math.max(Math.abs(FERN_FRAME.x - fern.x), Math.abs(FERN_FRAME.z - fern.z))).toBe(1);
-    expect(FERN_FRAME.z).toBeLessThan(fern.z);
+    const beds = REGIONS.find((r) => r.id === fern.region)!.patch;
+    const inside = (x: number, z: number) => x >= beds.x && x < beds.x + beds.w && z >= beds.z && z < beds.z + beds.d;
+    expect(inside(FERN_FRAME.x, FERN_FRAME.z)).toBe(false);
+    expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => inside(FERN_FRAME.x + dx, FERN_FRAME.z + dz))).toBe(true);
+    expect(Math.hypot(FERN_FRAME.x - fern.x, FERN_FRAME.z - fern.z)).toBeLessThanOrEqual(5);
     expect(FERN_FRAME.keeper).toBe('fern');
   });
 
@@ -242,5 +246,45 @@ describe('#981: the close shot of a keepsake held low keeps the holder\'s head i
     expect(v).toBeGreaterThan(ITEM_SHOT.view);
     // the top of the frame over the thing: half the frame less the share the thing sits over the middle
     expect(v * (0.5 - ITEM_SHOT.above)).toBeCloseTo(0.75 + ITEM_SHOT.headRoom, 6);
+  });
+});
+
+describe('#981 a scene waits for Bloombot to get where it walks', () => {
+  // Fern's friends scene opens with Bloombot walking over to the cold frame: the line after is said once it is there
+  const run = (walking: () => boolean) => {
+    const host: SceneRunnerHost = {
+      memory: new MemorySceneMemory(),
+      performer: { perform: () => 1, moving: walking },
+      fill: (t) => t,
+      textSpeed: () => 0,
+      reducedMotion: () => true,
+      blocker: () => undefined,
+    };
+    const runner = new SceneRunner([FRIENDS_FERN], host);
+    runner.replay(FRIENDS_FERN.id, {}, { anywhere: true });
+    runner.update(1);
+    // past the framing, on the walk over
+    for (let i = 0; i < 40 && runner.playing && runner.view.kind !== 'act'; i++) runner.update(0.1);
+    return runner;
+  };
+
+  it('the act holds past its length while Bloombot is still walking, and a press waits too', () => {
+    let walking = true;
+    const runner = run(() => walking);
+    expect(runner.view.kind).toBe('act');
+    runner.update(2);
+    expect(runner.view.kind).toBe('act');
+    runner.advance();
+    expect(runner.view.kind).toBe('act');
+    walking = false;
+    runner.update(0.05);
+    expect(runner.view.kind).toBe('line');
+  });
+
+  it('a walk that never gets there holds it no longer than SCENE_TIMING.walkMore', () => {
+    const runner = run(() => true);
+    expect(runner.view.kind).toBe('act');
+    for (let t = 0; t < 1 + SCENE_TIMING.walkMore + 0.5; t += 0.25) runner.update(0.25);
+    expect(runner.view.kind).toBe('line');
   });
 });

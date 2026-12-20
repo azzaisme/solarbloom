@@ -17,7 +17,7 @@ export type PerformerLookAt = string | { spot: string } | { x: number; z: number
 export interface PerformerAct {
   chirp?: string;
   times?: number;
-  gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
+  gestures?: { name: string; at?: PerformerLookAt; item?: string; stand?: PerformerLookAt }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
   visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
@@ -53,9 +53,11 @@ export class StoryPerformer {
      * #982: plays one of Bloombot's moves (SceneTypes.MOVES: float, hoverOut, climbPost, glideHop, walkToward) toward
      * `at`, really moving it; returns its seconds. Without one, a move is skipped like any gesture nobody animates.
      */
-    private moves?: (name: string, at?: PerformerLookAt) => number,
+    private moves?: (name: string, at?: PerformerLookAt, stand?: PerformerLookAt) => number,
     /** #982: an animal comes to Bloombot for a beat (SceneTypes Act.visitor); returns the seconds it comes and stays */
     private visitor?: (v: NonNullable<PerformerAct['visitor']>) => number,
+    /** #981: is Bloombot walking now (a scene's walk over to a spot) */
+    private walking?: () => boolean,
   ) {}
 
   begin(scene: PerformerScene) {
@@ -71,6 +73,11 @@ export class StoryPerformer {
   }
 
   /** One beat. Returns its seconds (Bloombot's whole part, in order; a Keeper's pose). */
+  /** #981: Bloombot still walking for an act (StoryMoves' walk over to a spot) */
+  moving(): boolean {
+    return !!this.walking?.();
+  }
+
   perform(actor: string, act: PerformerAct): number {
     if (actor === 'bloombot') {
       const comes = act.visitor ? (this.visitor?.(act.visitor) ?? 0) : 0;
@@ -78,7 +85,7 @@ export class StoryPerformer {
       // #982: a move (it goes somewhere) plays by itself, its chirp and eyes with it
       const move = act.gestures?.find((g) => MOVE_NAMES.has(g.name));
       if (move) {
-        const secs = this.moves?.(move.name, move.at) ?? 0;
+        const secs = this.moves?.(move.name, move.at, move.stand) ?? 0;
         const rest = this.cues({ ...act, gestures: act.gestures!.filter((g) => g !== move) });
         // #981: what it does after the move (walking up to the cold frame, then tapping its pane) waits for the move
         const after = act.gestures!.indexOf(move) < act.gestures!.length - 1;

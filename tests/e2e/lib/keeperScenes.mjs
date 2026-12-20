@@ -228,7 +228,7 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit }, text, keeper) {
+async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit, facing, bees }, text, keeper) {
   // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
   if (wait) await t.settle(wait);
   const r = await t.run(([spot, keeper]) => {
@@ -286,7 +286,10 @@ async function thingThere(t, label, { spot, pending, name, open, wait, bee, frui
       }
       if (hidden && who.by) hiddenBy = who.by;
     }
-    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}), ...(cf ? { bee: cf.beeState, fruit: +cf.level.toFixed(2) } : {}) };
+    // (#981: the camera's heading against the shot's, and the angles it tried: for a landmark not seen)
+    const ls = g.story.lastShot;
+    const why = spot === 'landmark' && ls ? { heading: Math.round(g.camera.heading), yaw: ls.yaw, pitch: ls.pitch, tried: (ls.trace ?? []).map((tr) => `${Math.round(tr.yaw)}/${tr.pitch}:${tr.hidden}${tr.look ? '+' : ''}${tr.lookHit ? '[' + tr.lookHit + ']' : ''}`).join(' '), hits: ls.trace?.[0]?.hits, bot: [+g.bot.pose.x.toFixed(1), +g.bot.pose.z.toFixed(1)], walking: g.bot.walking, keeper: keeper ? [+g.sim.keepers.pose(keeper).x.toFixed(1), +g.sim.keepers.pose(keeper).z.toFixed(1)] : null } : undefined;
+    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(why ? { why } : {}), ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}), ...(cf ? { bee: cf.beeState, fruit: +cf.level.toFixed(2) } : {}) };
   }, [spot, keeper]);
   if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
   t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
@@ -294,6 +297,34 @@ async function thingThere(t, label, { spot, pending, name, open, wait, bee, frui
   t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
   if (open) t.expect(r.shown === true && r.open >= open[0] && r.open <= open[1], `${label}: the ${spot} should be there, ${open[0]} to ${open[1]} open (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
   // #981: the cold frame's bee (flying in, or inside) and its tomatoes (how far set) as the line says
+  // #981: the Great Greenhouse's bees going in at its open panes, on screen over the box
+  if (bees) {
+    const b = await t.run(() => {
+      const g = window.solarbloom;
+      const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+      const all = g.storyWorld.greenhouseBees?.positions() ?? [];
+      const seen = all.map((p) => g.camera.onScreen(p, 0)).filter((q) => q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top);
+      return { flying: all.length, seen: seen.length };
+    });
+    t.log(`${label}: bees at "${text.slice(0, 30)}": ${JSON.stringify(b)}`);
+    t.expect(b.seen >= bees, `${label}: at least ${bees} bee(s) going in should be on screen (${JSON.stringify(b)})`);
+  }
+  // #981: both speakers turned at least side-on to the camera, never their backs to it ("I opened every pane")
+  if (facing) {
+    const f = await t.run((K) => {
+      const g = window.solarbloom;
+      const c = g.camera.entity.getPosition();
+      const off = (face, x, z) => {
+        const want = Math.atan2(c.x - x, c.z - z);
+        return Math.round(Math.abs((Math.atan2(Math.sin(face - want), Math.cos(face - want)) * 180) / Math.PI));
+      };
+      const [bx, , bz] = g.bot.world();
+      const kh = g.keepers.headWorld(K);
+      return { bloombot: off(g.bot.pose.facing, bx, bz), keeper: kh ? off(g.keepers.faceOf(K), kh.x, kh.z) : null };
+    }, keeper);
+    t.log(`${label}: degrees each faces off the camera at "${text.slice(0, 30)}": ${JSON.stringify(f)}`);
+    t.expect(f.bloombot <= facing && f.keeper !== null && f.keeper <= facing, `${label}: both should face the camera at least side-on, not turned away (${JSON.stringify(f)} over ${facing}°)`);
+  }
   if (bee) t.expect(bee.includes(r.bee), `${label}: the bee should be ${bee.join(' or ')} (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
   if (fruit) t.expect(r.fruit >= fruit[0] && r.fruit <= fruit[1], `${label}: the tomatoes should be ${fruit[0]} to ${fruit[1]} set (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
 }
@@ -356,7 +387,9 @@ async function cameOver(t, K, before, t0, label, sceneId, during) {
     const d = Math.hypot(k.x - meet.x, k.z - meet.z);
     t.log(`${label}: ${K} met at (${meet.x}, ${meet.z}), ${d.toFixed(1)} tiles from it`);
     t.expect(d <= 1.6, `${label}: the scene should start with ${K} beside its meeting spot (${d.toFixed(1)} tiles from it)`);
-    t.expect(w.apart <= 6, `${label}: and Bloombot near enough to walk over (${w.apart.toFixed(1)} tiles)`);
+    // (StoryScenes MEET_REACH_TILES: the scene waits till Bloombot is this near the spot; Fern's lawn is down from the
+    // greenhouse door, 8 or 9 tiles off)
+    t.expect(w.apart <= 12, `${label}: and Bloombot near enough to walk over (${w.apart.toFixed(1)} tiles)`);
   } else t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
   t.expect(played <= 10, `${label}: ${K} should be there in about ten seconds of play (${played.toFixed(1)} s; ${there.toFixed(1)} s on the wall clock)`);
   return waits;
@@ -463,12 +496,15 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
         }
       }
     }
-    if (n.kind === 'act')
-      for (const a of acts)
-        if (!watched.has(a) && a.after.test(seen.at(-1) ?? '')) {
-          watched.add(a);
-          await a.run(t, label);
-        }
+    if (n.kind === 'act') {
+      const a = acts.find((x) => !watched.has(x) && x.after.test(seen.at(-1) ?? ''));
+      if (a) {
+        watched.add(a);
+        await a.run(t, label);
+        // (the scene went on meanwhile: look again before pressing anything)
+        continue;
+      }
+    }
     if (n.kind === 'reply') {
       await t.settle(600); // read the replies first: a press as they appear picks nothing
       for (let k = 0; k < pick; k++) await t.page.keyboard.press('ArrowDown');

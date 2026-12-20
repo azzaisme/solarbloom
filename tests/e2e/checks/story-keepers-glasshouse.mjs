@@ -87,6 +87,29 @@ export default keeperRegion({
           t.log(`${label}: the lid set down: ${JSON.stringify(down)}`);
           await t.shot(`${label}-lid-off`);
           t.expect(!!down?.lid && Math.abs(down.lid.up) < 0.12 && down.lid.out > 0.2, `${label}: the lid should be set down on the ground beside Bloombot (${JSON.stringify(down)})`);
+          // and where it is (D1): Fern's garden pond behind Bloombot, the Great Greenhouse up on the terrace beyond
+          const place = await t.run(() => {
+            const g = window.solarbloom;
+            const Vec3 = g.camera.entity.getPosition().constructor;
+            // (a shot of a place: the box has stepped out of the way, so the whole picture between the bars counts)
+            const bar = innerHeight * 0.09;
+            const top = g.story.runner.view.place ? innerHeight - bar : (document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight);
+            const at = (x, y, z) => {
+              const q = g.camera.onScreen(new Vec3(x, y, z), 0);
+              return q ? { x: Math.round(q.x), y: Math.round(q.y), seen: q.x > 0 && q.x < innerWidth && q.y > bar && q.y < top } : { seen: false };
+            };
+            const on = (name, up) => {
+              const c = g.story.spot(name);
+              return c ? at(c.x, (g.camera.ground(c.x, c.z) ?? 0) + up, c.z) : null;
+            };
+            const [bx, by, bz] = g.bot.world();
+            const ls = g.story.lastShot;
+            const k = g.sim.keepers.pose('fern');
+            return { pond: on('garden', 0), greenhouse: on('landmark', 2), botFeet: at(bx, by, bz), botHead: at(bx, by + 0.9, bz), shot: ls && { yaw: Math.round(ls.yaw), pitch: ls.pitch, tried: (ls.trace ?? []).map((tr) => `${Math.round(tr.yaw)}/${tr.pitch}:${tr.hidden}`).join(' ') }, cam: { heading: Math.round(g.camera.heading), pitch: Math.round(g.camera.pitch ?? -1), at: [g.camera.entity.getPosition().x, g.camera.entity.getPosition().z].map((v) => +v.toFixed(1)), item: g.story.itemShotOn, beat: g.story.runner.scene && g.story.runner.beat?.kind }, bot: [+g.bot.pose.x.toFixed(1), +g.bot.pose.z.toFixed(1)], fern: [+k.x.toFixed(1), +k.z.toFixed(1)] };
+          });
+          t.log(`${label}: as the lid comes off: ${JSON.stringify(place)}`);
+          t.expect(!!place.pond?.seen && !!place.greenhouse?.seen, `${label}: the garden pond and the Great Greenhouse should both be in the shot (${JSON.stringify(place)})`);
+          t.expect(!!place.botFeet?.seen && !!place.botHead?.seen, `${label}: Bloombot should be in the shot head to feet, lifting the lid (${JSON.stringify(place)})`);
         },
       },
     ],
@@ -142,7 +165,7 @@ export default keeperRegion({
       { at: /^A bee got in!/, spot: 'coldframe', name: 'tomatoes-setting', wait: 2500, bee: ['inside'], fruit: [0.3, 1] },
       { at: /^The Great Greenhouse, the big one/, spot: 'landmark', name: 'greenhouse-line' },
     ],
-    landmark: [{ at: /^I opened every pane/, spot: 'landmark', name: 'panes-open' }],
+    landmark: [{ at: /^I opened every pane/, spot: 'landmark', name: 'panes-open', facing: 100, bees: 1 }],
     friends: [{ at: /^Oh, a present/, spot: 'landmark', name: 'greenhouse-lit' }],
   },
   shot: 'patch',

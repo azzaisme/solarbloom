@@ -138,6 +138,11 @@ export const TEXT_SPEEDS = { slow: 25, normal: 50, fast: 100, instant: 0 } as co
 export type TextSpeed = keyof typeof TEXT_SPEEDS;
 
 export const SCENE_TIMING = {
+  /**
+   * #981: seconds an act holds on past its length while Bloombot is still walking there (then it moves on anyway; a
+   * walk that is stuck gives up by itself well before)
+   */
+  walkMore: 15,
   /** a press within this long of a scene starting is ignored (the press that woke the Keeper never skips a line) */
   startGuard: 0.3,
   /**
@@ -330,7 +335,7 @@ export class SceneRunner {
     }
     p.t += dt;
     const b = p.beat;
-    if (b?.kind === 'act' && p.t >= p.dur) this.nextBeat();
+    if (b?.kind === 'act' && p.t >= p.dur && (p.t >= p.dur + SCENE_TIMING.walkMore || !this.host.performer.moving?.())) this.nextBeat();
     else if (b?.kind === 'say' && b.step.narrated) this.narrate(p, b.step, dt);
   }
 
@@ -515,6 +520,9 @@ export class SceneRunner {
     }
     const b = p.beat;
     if (b?.kind === 'reply') return this.replyGuarded(p) || this.choose(p.focus);
+    // #981: Bloombot still walking over for an act (to the cold frame, onto the lawn): a press waits for it to get
+    // there (as the act itself does, up to SCENE_TIMING.walkMore past its length), so the line is said once it is there
+    if (b?.kind === 'act' && p.t < p.dur + SCENE_TIMING.walkMore && this.host.performer.moving?.()) return true;
     if (b?.kind === 'say' && b.step.narrated) {
       // #980: on to the next narrated line at once; what this one had still to show in the world shows now
       this.flushCues(p);

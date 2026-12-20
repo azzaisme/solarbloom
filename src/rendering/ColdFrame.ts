@@ -18,20 +18,23 @@ export const COLD_FRAME = {
   /** across (x) and front to back (z) */
   length: 0.95,
   depth: 0.6,
-  /** the back's and the front's height (the lid slopes down to the front) */
+  /**
+   * the back's and the front's height (the lid slopes down to the front). #981: the front kept low, under the
+   * tomatoes, so from a scene's eye-level camera they show through the glass, not hidden behind the front board
+   */
   back: 0.4,
-  front: 0.22,
+  front: 0.12,
   /** the timber's thickness, and the lid's bars' width */
   wall: 0.035,
   bar: 0.035,
   /** the gap in the right pane's front corner, the bee's door: how far it runs along the front and up the side */
-  gapAlong: 0.15,
-  gapUp: 0.12,
+  gapAlong: 0.22,
+  gapUp: 0.17,
   /** the plants: where they stand across, how tall */
   plants: [-0.29, 0, 0.29] as readonly number[],
   stem: 0.27,
   /** a tomato's radius when ripe */
-  fruit: 0.042,
+  fruit: 0.056,
   /** seconds the bee takes to fly in from outside to above the gap, and then through it */
   beeIn: 2.4,
   beeThrough: 0.7,
@@ -130,7 +133,7 @@ export class ColdFrame {
       return m;
     };
     const solid = vmat();
-    const glass = vmat({ opacity: 0.16, gloss: 0.92 });
+    const glass = vmat({ opacity: 0.12, gloss: 0.92 });
     const draw = (name: string, tris: Tri[], into: pc.Entity, material = solid, shadows = true) => {
       const e = new pc.Entity(name);
       e.addComponent('render', { meshInstances: [new pc.MeshInstance(triMesh(device, tris), material)], castShadows: shadows, receiveShadows: true });
@@ -177,25 +180,29 @@ export class ColdFrame {
     draw('glass', [[gp(-L / 2 + b, z1), gp(-b / 2, z1), gp(-b / 2, z2)], [gp(-L / 2 + b, z1), gp(-b / 2, z2), gp(-L / 2 + b, z2)], ...fan], this.lid, glass, false);
     // dark cracks running back across the right pane from the gap
     const crack = lin(P.crack);
-    const line = (ax: number, az: number, bx: number, bz: number, wdt = 0.006): Tri[] => {
+    const glint = lin(P.glass, 0.6);
+    const line = (ax: number, az: number, bx: number, bz: number, wdt = 0.011): Tri[] => {
       const dx = bx - ax;
       const dz = bz - az;
       const l = Math.hypot(dx, dz) || 1;
       const nx = (-dz / l) * wdt;
       const nz = (dx / l) * wdt;
-      const c = (x: number, z: number) => ({ p: [x, 0.018, z] as V3, c: crack });
+      const c = (x: number, z: number, col: V3 = crack) => ({ p: [x, 0.018, z] as V3, c: col });
+      // the dark crack, and a pale glint along one side of it
       return [
         [c(ax - nx, az - nz), c(bx - nx, bz - nz), c(bx + nx, bz + nz)],
         [c(ax - nx, az - nz), c(bx + nx, bz + nz), c(ax + nx, az + nz)],
+        [c(ax + nx, az + nz, glint), c(bx + nx, bz + nz, glint), c(bx + nx * 2.4, bz + nz * 2.4, glint)],
+        [c(ax + nx, az + nz, glint), c(bx + nx * 2.4, bz + nz * 2.4, glint), c(ax + nx * 2.4, az + nz * 2.4, glint)],
       ];
     };
     const tipX = x2 - C.gapAlong * 0.4;
     const tipZ = z2 - C.gapUp * 0.42;
     draw('cracks', [
-      ...line(tipX, tipZ, tipX - 0.11, tipZ - 0.16),
-      ...line(tipX - 0.11, tipZ - 0.16, tipX - 0.15, tipZ - 0.27, 0.004),
-      ...line(tipX, tipZ, tipX + 0.05, tipZ - 0.2),
-      ...line(tipX, tipZ, tipX - 0.17, tipZ - 0.02, 0.005),
+      ...line(tipX, tipZ, tipX - 0.13, tipZ - 0.18),
+      ...line(tipX - 0.13, tipZ - 0.18, tipX - 0.18, tipZ - 0.32, 0.008),
+      ...line(tipX, tipZ, tipX + 0.06, tipZ - 0.24),
+      ...line(tipX, tipZ, tipX - 0.2, tipZ - 0.03, 0.009),
     ], this.lid, solid, false);
     this.lid.syncHierarchy();
     // the gap's middle, in the frame's own space (the lid's local point, through its pose)
@@ -228,9 +235,9 @@ export class ColdFrame {
         const leaf = draw('blade', petalTris(0.15 - j * 0.015, 0.08, 0.012, leafD, leafL, leafL), pivot, solid, false);
         leaf.setLocalEulerAngles(-58 - j * 4, 0, 0);
       }
-      for (let j = 0; j < 3; j++) {
-        const a = (j / 3) * Math.PI * 2 + i;
-        const pos: V3 = [Math.cos(a) * 0.05, 0.12 + j * 0.04, Math.sin(a) * 0.05];
+      for (let j = 0; j < 4; j++) {
+        const a = (j / 4) * Math.PI * 2 + i;
+        const pos: V3 = [Math.cos(a) * 0.065, 0.11 + (j % 2) * 0.05 + j * 0.012, Math.sin(a) * 0.065];
         const fl = draw('flower', [[{ p: [-0.02, 0, 0], c: flower }, { p: [0.02, 0, 0], c: flower }, { p: [0, 0.02, 0.02], c: flower }], [{ p: [0, 0, -0.02], c: flower }, { p: [0, 0.02, 0.02], c: flower }, { p: [0.02, 0, 0], c: flower }]], plant, solid, false);
         fl.setLocalPosition(pos[0], pos[1] + 0.02, pos[2]);
         this.flowers.push(fl);

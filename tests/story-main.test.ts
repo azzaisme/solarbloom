@@ -446,6 +446,21 @@ describe("#982 Bloombot's moves", () => {
     expect(stepToward(0, 0, 1, 0, 3)).toEqual({ x: 1, z: 0 });
   });
 
+  it('#981: walkUp to a square the scene names stands there, beside the spot, facing it; a blocked one falls back to the nearest', () => {
+    let b = fakeBot(9.5, 8.5);
+    // the cold frame at 14,8: on its far (east) side, 15,8, not the near one
+    new StoryMoves(b, () => true).play('walkUp', { x: 14.5, z: 8.5 }, { x: 15.5, z: 8.5 });
+    expect(b.log).toEqual(['walk 15,8', 'face 14.5,8.5']);
+    // stood there already: it only turns
+    b = fakeBot(15.5, 8.5);
+    expect(new StoryMoves(b, () => true).play('walkUp', { x: 14.5, z: 8.5 }, { x: 15.5, z: 8.5 })).toBeCloseTo(0.3);
+    expect(b.log).toEqual(['face 14.5,8.5']);
+    // that square shut: the open side nearest
+    b = fakeBot(9.5, 8.5);
+    new StoryMoves(b, (x, z) => !(x === 15 && z === 8)).play('walkUp', { x: 14.5, z: 8.5 }, { x: 15.5, z: 8.5 });
+    expect(b.log[0]).toBe('walk 13,8');
+  });
+
   it('a move off the ground (a roof) or mid-trip does nothing', () => {
     const b = fakeBot();
     b.pose.roofId = 'r1';

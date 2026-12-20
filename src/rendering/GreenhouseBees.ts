@@ -10,7 +10,9 @@ import { PALETTE } from './Palette';
  * moment, then the next comes (another pane each time). Only near the camera (it never runs far off).
  */
 export const GREENHOUSE_BEES = {
-  count: 4,
+  count: 6,
+  /** a trip goes to one of this many open panes, the nearest of those facing the camera (the bees seen going in) */
+  facing: 6,
   /** seconds to fly up to the pane from outside, to slip in, and gone inside before the next trip */
   approach: 3.2,
   enter: 0.7,
@@ -79,8 +81,8 @@ export class GreenhouseBees {
     holder.addChild(body);
     holder.enabled = false;
     this.parent.addChild(holder);
-    const bee: Bee = { holder, t: -i * 1.4, pane: 0, start: new pc.Vec3() };
-    void this.critters?.make('bumblebee', { length: 0.1, start: 'move', shadows: false }).then((c) => {
+    const bee: Bee = { holder, t: -i * 0.9, pane: 0, start: new pc.Vec3() };
+    void this.critters?.make('bumblebee', { length: 0.14, start: 'move', shadows: false }).then((c) => {
       if (!c || !holder.parent) return c?.holder.destroy();
       body.enabled = false;
       holder.addChild(c.holder);
@@ -90,10 +92,23 @@ export class GreenhouseBees {
     return bee;
   }
 
-  /** A new trip for the bee: the next pane round, from out in the garden in front of it. */
-  private setOff(b: Bee, open: VentOpening[]) {
+  /** where each bee on its way in is now (world; for tests and review) */
+  positions(): pc.Vec3[] {
+    return this.bees.filter((b) => b.holder.enabled).map((b) => b.holder.getPosition().clone());
+  }
+
+  /**
+   * A new trip for the bee, from out in the garden in front of a pane: one of the panes facing the camera (`eye`), the
+   * nearest few in turn, so the bees going in are the ones seen; any pane round when none faces it.
+   */
+  private setOff(b: Bee, open: VentOpening[], eye: pc.Vec3) {
     const B = GREENHOUSE_BEES;
-    b.pane = (this.trips * 7 + 3) % open.length;
+    const toward = open
+      .map((o, i) => ({ i, d: Math.hypot(eye.x - o.x, eye.z - o.z), faces: (eye.x - o.x) * o.nx + (eye.z - o.z) * o.nz > 0 }))
+      .filter((p) => p.faces)
+      .sort((p, q) => p.d - q.d)
+      .slice(0, B.facing);
+    b.pane = toward.length ? toward[this.trips % toward.length].i : (this.trips * 7 + 3) % open.length;
     this.trips++;
     const o = open[b.pane];
     const side = ((this.trips * 37) % 11) / 11 - 0.5;
@@ -113,7 +128,7 @@ export class GreenhouseBees {
     for (const b of this.bees) {
       b.t += dt;
       if (b.t < 0) continue;
-      if (b.t > B.approach + B.enter + B.inside || b.pane >= open.length || b.start.lengthSq() === 0) this.setOff(b, open);
+      if (b.t > B.approach + B.enter + B.inside || b.pane >= open.length || b.start.lengthSq() === 0) this.setOff(b, open, eye!);
       const at = beeTrip(b.t, b.start, open[b.pane]);
       b.holder.enabled = !!at;
       if (!at) continue;
