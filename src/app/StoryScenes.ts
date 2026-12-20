@@ -19,7 +19,8 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { faceDir, liftDoor, ROOF_TOWER } from '../data/spireTowers';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -563,6 +564,26 @@ export class StoryScenes {
         const d = this.host.sim.keepers.def(keeper);
         const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
         return (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - d.x, p.z - d.z) - Math.hypot(q.x - d.x, q.z - d.z))[0];
+      }
+      // #981: Atlas's yard on the avenue (data/scenes ATLAS_YARD): the fallen block, the kerb and the old bench
+      if (keeper === ATLAS_YARD.keeper) {
+        const Y = ATLAS_YARD;
+        const mid = (c: { x: number; z: number }) => ({ x: c.x + 0.5, z: c.z + 0.5 });
+        if (a.spot === 'block') return mid(Y.block);
+        if (a.spot === 'kerb') return { ...Y.kerb.seat };
+        if (a.spot === 'kerbFront') return mid(Y.kerb.front);
+        if (a.spot === 'bench') return { x: Y.bench.x + 0.5, z: (Y.bench.z0 + Y.bench.z1 + 1) / 2 };
+        if (a.spot === 'benchAtlas') return mid(Y.bench.atlasFront);
+        if (a.spot === 'benchAtlasSeat') return { ...Y.bench.atlas };
+        if (a.spot === 'benchBot') return { ...Y.bench.bot };
+        if (a.spot === 'benchBotFront') return mid(Y.bench.botFront);
+        // Spire Heights' towers (data/spireTowers): the Glass Tower, the one Bloombot can ride up; and its lift's door
+        if (a.spot === 'towers') return { x: ROOF_TOWER.x + ROOF_TOWER.w / 2, z: ROOF_TOWER.z + ROOF_TOWER.d / 2 };
+        if (a.spot === 'lift') {
+          const door = liftDoor(ROOF_TOWER);
+          const f = faceDir(ROOF_TOWER);
+          return { x: door.x + f.x * 1.2, z: door.z + f.z * 1.2 };
+        }
       }
       return undefined;
     }

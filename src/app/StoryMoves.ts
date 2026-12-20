@@ -23,6 +23,9 @@ export interface StoryMoveBot {
   faceToward(x: number, z: number): void;
   readonly riding: boolean;
   readonly walking: boolean;
+  /** #981: sits on a seat (BotController.sitOn: a step back onto it from in front, then `down`) */
+  sitOn?(seat: { x: number; y: number; z: number; facing: number; step?: number }, down: () => void): void;
+  world?(): number[];
 }
 
 /** The moves' sizes and lengths (seconds; arcs in tiles). */
@@ -37,9 +40,11 @@ export const STORY_MOVES = {
   walkUp: { roundabout: 1.35 },
   /** Bloombot strolls at about this many tiles a second (the time a walk is given) */
   walkSpeed: 2,
+  /** #981: sitting onto a seat: how far in front of it it steps up before sitting back (as on a bench, REST.onto), and the seconds it takes to step up and sit down */
+  sitOn: { step: 0.25, down: 2.4 },
 };
 
-export type StoryMoveName = 'float' | 'hoverOut' | 'climbPost' | 'glideHop' | 'walkToward' | 'walkUp';
+export type StoryMoveName = 'float' | 'hoverOut' | 'climbPost' | 'glideHop' | 'walkToward' | 'walkUp' | 'sitOn';
 
 /** A cell `tiles` from (x, z) toward (tx, tz), never past it. */
 export function stepToward(x: number, z: number, tx: number, tz: number, tiles: number): { x: number; z: number } {
@@ -58,6 +63,8 @@ export class StoryMoves {
     private standable: (x: number, z: number) => boolean,
     /** the ground's level at a cell (the island's terraces): a walk keeps to Bloombot's own (left out: all level) */
     private level: (x: number, z: number) => number | undefined = () => 0,
+    /** #981: once it's on a seat this high: its sitting pose (and the scene knows it sat, to stand it up after) */
+    private seated: (height: number) => void = () => {},
   ) {}
 
   /** a few steps' straight walk from `a` to `b` without going up or down a level (no long way round by a ramp) */
@@ -73,7 +80,7 @@ export class StoryMoves {
   }
 
   /** Plays a move toward `at` (a ground cell's middle, for the moves that go somewhere). Returns its seconds. */
-  play(name: StoryMoveName, at?: { x: number; z: number }, stand?: { x: number; z: number }): number {
+  play(name: StoryMoveName, at?: { x: number; z: number }, stand?: { x: number; z: number }, seat = 0): number {
     const b = this.bot;
     const p = b.pose;
     if (p.roofId !== GROUND || b.riding) return 0;
@@ -145,6 +152,20 @@ export class StoryMoves {
             // (a way round is longer than the straight line: about a third more)
             return (Math.hypot(c.x - here.x, c.z - here.z) * M.walkUp.roundabout) / M.walkSpeed + 0.3;
         return this.play('walkToward', at);
+      }
+      case 'sitOn': {
+        // #981: onto a seat at `at` (a point: the kerb by Atlas, the old bench) from the square in front of it, `stand`:
+        // it walks there, faces the seat, steps back onto it and sits, facing out
+        if (!at || !stand || !b.sitOn || !b.world) return 0;
+        const front = { x: Math.floor(stand.x), z: Math.floor(stand.z) };
+        const facing = Math.atan2(front.x + 0.5 - at.x, front.z + 0.5 - at.z);
+        const sit = () => {
+          const y = b.world!()[1];
+          b.sitOn!({ x: at.x, y, z: at.z, facing, step: M.sitOn.step }, () => this.seated(seat));
+        };
+        const walk = Math.abs(front.x - here.x) + Math.abs(front.z - here.z);
+        if (walk === 0 || !b.goToCell(GROUND, front.x, front.z, { x: at.x, z: at.z }, sit, true)) sit();
+        return (walk * M.walkUp.roundabout) / M.walkSpeed + M.sitOn.down;
       }
       case 'walkToward': {
         if (!at) return 0;

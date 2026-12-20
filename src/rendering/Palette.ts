@@ -1092,6 +1092,24 @@ export const PALETTE = {
   // #981: the Star Lens (rendering/StarLens): pale ground glass in a brass ring, wrapped in a cream cloth
   starLens: { glass: '#b9dde6', glint: '#f4fbff', brass: '#c9a35c', brassDark: '#8f6f37', cloth: '#ece2cc', clothFold: '#cdbf9f' },
   /**
+   * #981: Spire Heights' towers (SpireTowers): weathered concrete floor bands and piers, dusty blue-grey glass (a few
+   * panes gone dark), a steel lift shaft with a cream-and-brass car whose lamp lights once the lifts run; terracotta
+   * planters on the balconies, dry earth and dead stalks until Atlas has the Clay, then green and in flower; swallows.
+   */
+  spireTower: {
+    concrete: '#b9b2a6', concreteShade: '#948d82', grime: '#7d776d',
+    glass: '#5d7180', glassDust: '#7a8a93', glassDark: '#2b343b', mullion: '#a49c90',
+    steel: '#59606a', car: '#efe3c6', carShade: '#c9b68c', brass: '#c9a35c', lamp: '#ffd98a',
+    planter: '#b86a45', planterShade: '#8e4f33', earth: '#6e5640', stalk: '#8c7a58',
+    leaf: '#5f9a48', leafDark: '#467a37', bloom: ['#e8607a', '#f2c94c', '#f4f1e8', '#b98ad6'],
+    swallow: '#24345a', swallowBelly: '#f1ece2', swallowThroat: '#b5473a',
+  },
+  /**
+   * #981: Atlas's yard on the avenue (AtlasYard): a worn granite kerb, the fallen block (a squared stone off the
+   * skybridge, its broken face lighter), an old bench of weathered slats on iron ends
+   */
+  atlasYard: { kerb: '#a8a39a', kerbShade: '#86817a', block: '#b5ad9e', blockShade: '#8e877a', blockBroken: '#d2cabb', slat: '#9a7a55', slatShade: '#7a5f41', iron: '#3f4347' },
+  /**
    * #981: Fern's cold frame (ColdFrame): white-painted timber gone grey at the edges, misty glass with one cracked pane,
    * tomato plants inside (yellow flowers, then the fruit: green, ripening red)
    */

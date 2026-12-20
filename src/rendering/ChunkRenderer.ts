@@ -1774,6 +1774,9 @@ export class ChunkRenderer {
       if (t.x !== x0 || t.z !== z0) return true;
       const name = GATE_MODELS[g.kind];
       const model = oldCityModel(name);
+      // #981: a climb gate's fallen skybridge lies where it was placed (Atlas asleep under its south end)
+      const sb = g.skybridge;
+      if (sb && model && this.batch?.add(model, sb.x, y, sb.z, (sb.turn * Math.PI) / 180, sb.scale, sb.scale, sb.scale, false)) return true;
       const spanX = x1 - x0 + 1;
       const spanZ = z1 - z0 + 1;
       const alongX = spanX >= spanZ;
@@ -1788,6 +1791,8 @@ export class ChunkRenderer {
       return true;
     }
     if (prop.startsWith('keeper:')) return true;
+    // #981: a tower of Spire Heights: drawn whole by SpireTowers (StoryWorld)
+    if (prop.startsWith('tower:')) return true;
     if (prop.startsWith('ruin:')) {
       this.ruin(b, t, prop, x, y, z);
       return true;

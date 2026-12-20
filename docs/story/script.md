@@ -1186,7 +1186,7 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 **Trigger:** the third gift Atlas likes (pumpkins, gears, or a tomato).
 
-**In frame:** a bench in Spire Square.
+**In frame:** a bench by Atlas's kerb, below the towers.
 
 **ATLAS:** A present? ...Thank you. Budge up, this bench is smaller than it looks.
 

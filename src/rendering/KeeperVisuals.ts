@@ -23,6 +23,11 @@ const STAND_IN_SCALE = 0.95; // bloombot's own holder scale (its rig root carrie
 /** The Keepers' own models share bloombot's rig layout (an Armature at 0.01) and stand 1.0 m (bloombot 0.85 m). */
 const MODEL_SCALE = 0.95;
 /**
+ * #981: Keepers asleep with their prop across their shoulders (KeeperVisuals.propAcross): its model's length (its own
+ * units, up its height), and how far behind the neck and above it it lies
+ */
+const PROP_ACROSS: Record<string, { length: number; back: number; up: number }> = { atlas: { length: 2.6, back: 0.07, up: -0.03 } };
+/**
  * The sleep clip lowers into a seated doze with nothing underneath: a dozing Keeper sits on a stone block `height`
  * tall (the Keeper is lifted that much). `scale` is the block's width; its height is fitted to `height`.
  */
@@ -237,6 +242,32 @@ export class KeeperVisuals {
       const v = this.views.get(keeperId);
       if (v) v.waveUntil = this.clock + 2.2;
     });
+  }
+
+  /**
+   * #981 (script 49): a Keeper asleep with its prop laid across its shoulders (Atlas, the lamp post: "asleep under the
+   * fallen skybridge with a lamp post across their shoulders"), centred on its neck, a little behind it; awake, the
+   * prop is back at its side.
+   */
+  private propAcross(v: KeeperView, id: string, asleep: boolean) {
+    const p = v.prop;
+    if (!p || !PROP_ACROSS[id]) return;
+    const neck = asleep && v.rig ? boneOf(v.rig, 'neck') : undefined;
+    if (!neck) {
+      if (p.getLocalEulerAngles().z !== 0) {
+        p.setLocalPosition(0.32, 0, 0.1);
+        p.setLocalEulerAngles(0, 0, 0);
+      }
+      return;
+    }
+    const n = neck.getPosition();
+    const right = v.root.right;
+    const back = v.root.forward;
+    const len = PROP_ACROSS[id].length * p.getScale().y;
+    const A = PROP_ACROSS[id];
+    p.setPosition(n.x + (right.x * len) / 2 + back.x * A.back, n.y + A.up, n.z + (right.z * len) / 2 + back.z * A.back);
+    const q = new pc.Quat().setFromEulerAngles(0, 0, 90);
+    p.setRotation(v.root.getRotation().clone().mul(q));
   }
 
   /** World position of a Keeper's head (for its speech bubble). */
@@ -470,6 +501,7 @@ export class KeeperVisuals {
       }
       if (v.prop) v.prop.enabled = true;
       v.root.setPosition(v.x, this.y(v.x, v.z), v.z);
+      this.propAcross(v, def.id, step === 'asleep' && !v.standIn);
       // #978: in a story scene (awake): turned to Bloombot, looking at it, in its scene pose
       const sh = step !== 'asleep' ? this.scene.get(def.id) : undefined;
       if (sh) {

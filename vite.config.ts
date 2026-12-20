@@ -149,6 +149,7 @@ const QUICK = [
   'fern-staging',
   // #981: Vega's glow-worms at dusk, the observatory's dome and telescope, the buried boxes, the orrery's spin
   'observatory-staging',
+  'spire-staging',
   // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
   'story-intro',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows

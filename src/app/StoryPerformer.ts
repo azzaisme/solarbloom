@@ -1,4 +1,6 @@
 import type { StoryActors } from './StoryActors';
+import { REST } from '../data/rest';
+import { ROOF_TOWER } from '../data/spireTowers';
 import { keeperById, regionById } from '../core/OldCityLayout';
 import { heldItemModel } from '../data/sceneItems';
 import { CHIRPS, GESTURES, KEEPER_POSES, type ChirpId, type Cue, type GestureFace, type GestureId, type KeeperPoseId, type LookTarget } from '../data/storyGestures';
@@ -17,7 +19,7 @@ export type PerformerLookAt = string | { spot: string } | { x: number; z: number
 export interface PerformerAct {
   chirp?: string;
   times?: number;
-  gestures?: { name: string; at?: PerformerLookAt; item?: string; stand?: PerformerLookAt }[];
+  gestures?: { name: string; at?: PerformerLookAt; item?: string; stand?: PerformerLookAt; seat?: number }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
   visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
@@ -27,6 +29,9 @@ export interface PerformerScene {
 }
 
 /** #982: Bloombot's moves (SceneTypes.MOVES): they move it, through `moves`, never as a gesture */
+/** #981: the Keeper whose towers 'towers' names */
+const ROOF_KEEPER = 'atlas';
+
 const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp']);
 
 /** the runner's gesture names that aren't ids of the set, and the gesture each is */
@@ -53,7 +58,7 @@ export class StoryPerformer {
      * #982: plays one of Bloombot's moves (SceneTypes.MOVES: float, hoverOut, climbPost, glideHop, walkToward) toward
      * `at`, really moving it; returns its seconds. Without one, a move is skipped like any gesture nobody animates.
      */
-    private moves?: (name: string, at?: PerformerLookAt, stand?: PerformerLookAt) => number,
+    private moves?: (name: string, at?: PerformerLookAt, stand?: PerformerLookAt, seat?: number) => number,
     /** #982: an animal comes to Bloombot for a beat (SceneTypes Act.visitor); returns the seconds it comes and stays */
     private visitor?: (v: NonNullable<PerformerAct['visitor']>) => number,
     /** #981: is Bloombot walking now (a scene's walk over to a spot) */
@@ -83,9 +88,16 @@ export class StoryPerformer {
       const comes = act.visitor ? (this.visitor?.(act.visitor) ?? 0) : 0;
       if (comes) return Math.max(comes, this.actors.play(this.cues(act)));
       // #982: a move (it goes somewhere) plays by itself, its chirp and eyes with it
-      const move = act.gestures?.find((g) => MOVE_NAMES.has(g.name));
+      const move = act.gestures?.find((g) => MOVE_NAMES.has(g.name) || (g.name === 'sit' && g.seat !== undefined));
       if (move) {
-        const secs = this.moves?.(move.name, move.at, move.stand) ?? 0;
+        // #981: sitting onto a seat (the kerb by Atlas, the old bench): the walk to its front and back onto it is the
+        // move (it sits in the seat's pose there), with what it holds in its lap (the lift dial)
+        const onto = move.name === 'sit';
+        if (onto && move.item) {
+          const model = heldItemModel(move.item);
+          if (model) this.actors.holdItem(model);
+        }
+        const secs = this.moves?.(onto ? 'sitOn' : move.name, move.at, move.stand, move.seat) ?? 0;
         const rest = this.cues({ ...act, gestures: act.gestures!.filter((g) => g !== move) });
         // #981: what it does after the move (walking up to the cold frame, then tapping its pane) waits for the move
         const after = act.gestures!.indexOf(move) < act.gestures!.length - 1;
@@ -102,6 +114,11 @@ export class StoryPerformer {
         if (at) this.actors.perform(actor, { at });
         // #981: a look with nowhere given is up at the sky, the head tipped right back (Vega waking)
         else if (g.name === 'look') longest = Math.max(longest, this.actors.perform(actor, { pose: 'lookUp' }));
+        continue;
+      }
+      // #981: a Keeper sitting on a bench seat (Atlas on the old bench, scene 52)
+      if (g.name === 'sit' && at && typeof at === 'object' && 'x' in at) {
+        longest = Math.max(longest, this.actors.sitKeeper(actor, at, g.seat ?? REST.benchSeat));
         continue;
       }
       const pose = (g.name in KEEPER_POSES ? g.name : KEEPER_ALIASES[g.name]) as KeeperPoseId | undefined;
@@ -132,7 +149,9 @@ export class StoryPerformer {
       const id = (g.name in GESTURES ? g.name : ALIASES[g.name]) as GestureId | undefined;
       if (!id) continue;
       const cue: Cue = { gesture: id };
-      if (g.at !== undefined) cue.at = this.target(g.at);
+      // (#981: sitting onto a seat faces away from it, as the walk onto it left it: no turning to it)
+      if (g.at !== undefined && g.seat === undefined) cue.at = this.target(g.at);
+      if (g.seat !== undefined) Object.assign(cue, { seat: g.seat, hold: true });
       // turning on the spot with nowhere given: all the way round to what is behind it
       if (g.name === 'turn' && g.at === undefined) cue.at = 'away';
       if (face) cue.face = face;
@@ -148,6 +167,8 @@ export class StoryPerformer {
 
   /** `landmark`: the scene's Keeper's region landmark (the Signal Mast for Pylon), up its height */
   private landmark(name: string): { x: number; z: number; y: number } | undefined {
+    // #981: Spire Heights' towers, up their height (Atlas pointing up at them from the avenue)
+    if (name === 'towers' && this.keepers.includes(ROOF_KEEPER)) return { x: ROOF_TOWER.x + ROOF_TOWER.w / 2, z: ROOF_TOWER.z + ROOF_TOWER.d / 2, y: LANDMARK_LOOK_UP };
     if (name !== 'landmark') return undefined;
     const k = this.keepers.map((id) => keeperById(id)).find(Boolean);
     const l = k ? regionById(k.region)?.landmark : undefined;

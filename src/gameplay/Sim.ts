@@ -1,4 +1,6 @@
 import { GROUND, machinesStamp } from '../core/GameState';
+import { openTowerRoof } from './TowerRoof';
+import { SPIRE_TOWERS } from '../data/spireTowers';
 import { decorCellsOf, decorOccupant } from '../core/Decor';
 import { EventBus } from '../app/EventBus';
 import { Grid } from '../core/Grid';
@@ -201,6 +203,7 @@ export class Sim {
     settleMovedPiles(state); // before the pond check marks this save as checked
     dryOccupiedPonds(state); // before any tile is generated
     skipOccupiedDigSpots(state); // #925: likewise
+    skipOccupiedTowers(state); // #981: likewise
     holdDigSpots(state); // and none stand while the fountain sleeps
     this.grid = new Grid(state.seed, state.layers);
     this.transitions = new Transitions(this);
@@ -257,6 +260,7 @@ export class Sim {
     this.wildlife = new WildlifeSystem(this);
     this.buried = new BuriedSystem(this);
     this.landmarks = new LandmarkSystem(this);
+    openTowerRoof(this); // #981: a save that woke the Solar Spire before its tower roof came gets it now
     this.clock = new Clock(this);
     this.trees = new TreeGrowth(this);
     this.nightFinds = new NightFinds(this);
@@ -457,6 +461,23 @@ export function skipOccupiedDigSpots(state: GameState) {
   const taken = playerCells(state, ground.id);
   const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
   if (skip.length) ground.digSkip = [...(ground.digSkip ?? []), ...skip]; // (a moved pile may be listed already)
+}
+
+/**
+ * #981: Spire Heights' towers (data/spireTowers) came after some games began. On a save's first load since then (never
+ * again), a tower whose squares already hold something the player made (a machine, a decoration, a laid square) is left
+ * out of that save (`towerSkip`), so nothing they made ends up inside a tower.
+ */
+export function skipOccupiedTowers(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || ground.towersChecked) return;
+  ground.towersChecked = true;
+  const taken = playerCells(state, ground.id);
+  const skip = SPIRE_TOWERS.filter((t) => {
+    for (let dz = 0; dz < t.d; dz++) for (let dx = 0; dx < t.w; dx++) if (taken.has(`${t.x + dx},${t.z + dz}`)) return true;
+    return false;
+  }).map((t) => t.id);
+  if (skip.length) ground.towerSkip = skip;
 }
 
 /**
