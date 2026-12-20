@@ -145,9 +145,9 @@ export default {
       await t.run(() => {
         const g = window.solarbloom;
         g.bot.cancelWalk();
-        // the shed's front wall beside its door (the old drone's lamp, by the door itself, answers there while it sleeps)
-        g.bot.teleport('g', 3.5, 5.5);
-        g.bot.faceToward(3.5, 4);
+        // at the shed's door, with the old drone still asleep on its lamp beside it: the door's own prompt wins
+        g.bot.teleport('g', 4.5, 5.9);
+        g.bot.faceToward(4.5, 4.5);
       });
       await t.page.waitForFunction(() => window.solarbloom.interactTarget()?.id === 'note:shed', null, { timeout: 10_000 }).catch(() => {});
       await t.settle(1500);
