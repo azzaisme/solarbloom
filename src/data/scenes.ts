@@ -1168,7 +1168,7 @@ export const MEET_VEGA: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'vega',
-      text: "Take these plans: big solar arrays and big batteries, for lots of power. The sun's a star too, you know. The nearest one. People forget. ...Oh, the hilltop's all grey round here. Could you pulse it green? Then I'd have something to look at besides the sky.",
+      text: "Take these plans for charcoal brick pinwheels. They're for paving, and they go round like the sky does. The sun's a star too, you know. The nearest one. People forget. ...Oh, and the hilltop's all grey, up by the dome. Could you pulse it green? Then I'd have something to look at besides the sky.",
       act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
     },
   ],
@@ -1199,7 +1199,7 @@ export const PATCH_VEGA: SceneDef = {
       kind: 'say',
       id: 'dome',
       speaker: 'vega',
-      text: "To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A Solar Panel right beside it, I think, or a power pole from one. I think that's right.",
+      text: "To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A lot of power, about six Solar Panels' worth, joined to it with Power poles, I think. I think that's right.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
       // the observatory in the shot, up the summit behind them, as Vega tells Bloombot how to wake it
       shot: { look: { spot: 'landmark' } },

@@ -1071,7 +1071,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Card:** "Vega wants 20 Glass, from the Old Market."
 
-**VEGA:** Take these plans: big solar arrays and big batteries, for lots of power. The sun's a star too, you know. The nearest one. People forget. ...Oh, the hilltop's all grey round here. Could you pulse it green? Then I'd have something to look at besides the sky.
+**VEGA:** Take these plans for charcoal brick pinwheels. They're for paving, and they go round like the sky does. The sun's a star too, you know. The nearest one. People forget. ...Oh, and the hilltop's all grey, up by the dome. Could you pulse it green? Then I'd have something to look at besides the sky.
 
 ### 46. The hilltop comes back
 
@@ -1085,9 +1085,9 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 *Bloombot: crouches nose to the grass. Soft coo.*
 
-**VEGA:** To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A Solar Panel right beside it, I think, or a power pole from one. I think that's right.
+**VEGA:** To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A lot of power, about six Solar Panels' worth, joined to it with Power poles, I think. I think that's right.
 
-**Card:** "Sky Observatory: bring 40 Sunstone, 30 Copper and 20 Gears. First power the dome's motor, with a Solar Panel beside it or a power pole from one."
+**Card:** "Sky Observatory: bring 40 Sunstone, 30 Copper and 20 Gears. First power the dome's motor with about six Solar Panels, joined to it with Power poles."
 
 ### 47. The Sky Observatory wakes
 
