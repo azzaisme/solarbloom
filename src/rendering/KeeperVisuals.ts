@@ -230,8 +230,9 @@ export class KeeperVisuals {
       v.root.enabled = true;
       const step = k.step(def.id);
       const seat = this.seatOf(v);
-      const dozing = step === 'asleep' || (step === 'settled' && night);
-      if (seat) seat.enabled = dozing && !v.standIn;
+      const sleeping = night && k.speaker !== def.id;
+      const dozing = step === 'asleep' || (step === 'settled' && sleeping);
+      if (seat) seat.enabled = false;
       // E23.2.3: on a bench beside bloombot (handled first, so its own clip choice below doesn't fight the sitting)
       const b = this.beside?.id === def.id ? this.beside : undefined;
       if (b) {
@@ -271,6 +272,8 @@ export class KeeperVisuals {
         if (v.prop) v.prop.enabled = false;
         continue;
       } else v.bench = undefined;
+      // Sleeping blocks belong at home, never underneath a friend on a shared bench.
+      if (seat) seat.enabled = dozing && !v.standIn;
       if (step === 'asleep') {
         // the real model dozes on its seat; the stand-in slumps forward, visor dark
         if (v.standIn) v.body.setLocalEulerAngles(28, 0, 8);
@@ -291,14 +294,14 @@ export class KeeperVisuals {
         v.x = p.x;
         v.z = p.z;
         v.facing = p.facing;
-        if (!waving && !(step === 'settled' && night)) {
+        if (!waving && !(step === 'settled' && sleeping)) {
           if (p.doing === 'walk') this.play(v, 'walk');
           else if (p.doing === 'tend') {
             // tending: leaning over its tile, working the soil (a bob on top of whatever clip it has)
             this.play(v, this.reducedMotion ? 'idle' : 'interact');
             if (!this.reducedMotion) v.body.setLocalEulerAngles(KEEPER_HELP.tendLean + Math.sin(this.clock * 6) * KEEPER_HELP.tendBob, 0, 0);
           } else this.play(v, 'idle');
-        } else if (step === 'settled' && night && !waving) this.play(v, 'sleep');
+        } else if (step === 'settled' && sleeping && !waving) this.play(v, 'sleep');
         else this.play(v, waving ? 'wave' : 'idle', waving ? 'interact' : 'idle');
       }
       if (v.prop) v.prop.enabled = true;

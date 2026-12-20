@@ -2,6 +2,7 @@ import type { MaterialId } from '../core/types';
 import { MATERIALS, MATERIAL_IDS, tierGives, visibleMaterials } from '../data/salvage';
 import { giftLabel } from '../gameplay/KeeperSystem';
 import type { Sim } from '../gameplay/Sim';
+import { readSecs } from './Toasts';
 import { iconize } from './Icons';
 import { materialIcon } from './MaterialIcons';
 import { type BarItem, barHtml, fillGlyphs, icon, wireBar } from './PanelShell';
@@ -272,13 +273,13 @@ export class SpeechBubble {
   private until = 0;
   /** a second bubble from the same speaker, shown once this one has been read */
   private next?: { name: string; lines: string[] };
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, private messageScale = () => 1) {
     this.el = document.createElement('div');
     this.el.className = 'oc-bubble';
     this.el.hidden = true;
     root.appendChild(this.el);
   }
-  say(name: string, lines: string[], secs = 3 + lines.length * 1.6, then?: string[], now = performance.now()) {
+  say(name: string, lines: string[], secs = Math.max(3 + lines.length * 1.6, readSecs(lines.join(' '))) * this.messageScale(), then?: string[], now = performance.now()) {
     this.next = then?.length ? { name, lines: then } : undefined;
     this.el.innerHTML = iconize(`<b>${escHtml(name)}</b>${lines.map((l) => `<p>${escHtml(l)}</p>`).join('')}`);
     this.el.hidden = false;
@@ -294,11 +295,12 @@ export class SpeechBubble {
       const n = this.next;
       this.say(n.name, n.lines, undefined, undefined, now);
     }
-    if (this.el.hidden) return;
-    if (!at || now > this.until) {
+    // A camera turn may take the speaker out of view for just a frame.
+    if (!this.until || !at || now > this.until) {
       this.el.hidden = true;
       return;
     }
+    this.el.hidden = false;
     // #610: kept whole on screen (a speaker near an edge used to squeeze it to a word a line, or push it off)
     const half = this.el.offsetWidth / 2;
     const room = this.el.offsetParent?.clientWidth ?? innerWidth;

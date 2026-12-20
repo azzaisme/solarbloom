@@ -49,6 +49,8 @@ export interface KeeperPose {
 }
 
 export class KeeperSystem {
+  /** A nearby conversation only lasts while the game shows the words. Never saved. */
+  speaker?: string;
   private poses = new Map<string, KeeperPose>();
   /** settled Keepers whose time to tend has come (waiting while bloombot talks to them) */
   private due = new Set<string>();
@@ -290,6 +292,12 @@ export class KeeperSystem {
       const step = this.step(k.id);
       if (step === 'asleep') continue;
       const p = this.pose(k.id);
+      const listener = this.sim.bot;
+      if (this.speaker === k.id && listener?.roofId === GROUND && Math.hypot(listener.x - p.x, listener.z - p.z) < 2.5) {
+        p.facing = Math.atan2(listener.x - p.x, listener.z - p.z);
+        p.doing = 'still';
+        continue;
+      }
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;
@@ -493,7 +501,12 @@ export class KeeperSystem {
     }
     const n = st.chats ?? 0;
     this.set(id, { ...st, chats: n + 1 });
-    this.say(id, [story.chatter[n % story.chatter.length]]);
+    // Keep the first stories in order. On return visits, weave in what the two can see and hear.
+    const count = story.chatter.length;
+    const turn = (n - count) % (count + 1);
+    const sky = this.sim.weather.kind();
+    const moment = sky === 'snow' ? 'snow' : sky === 'rain' || sky === 'storm' ? 'rain' : this.sim.clock.isNight() ? 'night' : 'day';
+    this.say(id, [n < count ? story.chatter[n] : turn === 0 ? story.observations[moment] : story.chatter[turn - 1]]);
     return 'talked';
   }
 

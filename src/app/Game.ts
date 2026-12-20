@@ -198,6 +198,7 @@ import { ControlsTable } from '../ui/ControlsTable';
 import { crateName } from '../ui/CratePanel';
 import { materialIcon } from '../ui/MaterialIcons';
 import { AUTOMATION } from '../data/automation';
+import { giftLabel } from '../gameplay/KeeperSystem';
 import { itemDef, isComponent, isMaterial } from '../data/items';
 import { STASHES, VAULTS } from '../data/moveSpots';
 import { pinNext } from '../ui/BackpackModel';
@@ -2578,8 +2579,13 @@ export class Game {
   private ideaAt = -Infinity;
   /** the idea whose line is showing: it fades early once its moment passes, or the player has done it */
   private ideaShowing?: Idea;
+  /** Leave the landing tutorial and explicit directions alone. */
+  private get watching() {
+    return this.bot?.watching && this.sim.fountain.tier > 0 && !this.wayMark && !this.building() && !this.settings.highContrast;
+  }
+
   private get quietMoment() {
-    return !!this.resting?.active || !!this.photo?.active || this.cinematic;
+    return !!this.resting?.active || !!this.photo?.active || this.cinematic || !!this.sim.keepers.speaker;
   }
 
   /** Draw the machines at work, leaving out the extra rings, arcs and jingles. */
@@ -2629,7 +2635,7 @@ export class Game {
    */
   private glintAt = 0;
   private updatePileGlints() {
-    if (this.resting?.active || this.settings.potter || this.settings.reducedMotion) return;
+    if (this.quietEffects || this.watching || this.settings.reducedMotion) return;
     const now = performance.now();
     if (now - this.glintAt < PILE_GLINT_MS || !this.bot || this.cinematic || this.photo.active || this.paused) return;
     this.glintAt = now;
@@ -3535,7 +3541,13 @@ export class Game {
     const pile = s.salvage.pileAt(f.x, f.z);
     if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: pile.model === 'crate' ? 'crate' : MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
-    if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
+    if (keeper && s.keepers.visible(keeper.id)) {
+      const trade = keeper.id === 'tally' && s.landmarks.canTrade();
+      const gift = !trade && keeper.id !== 'tide' && s.keepers.giftFor(keeper.id);
+      const verb = trade ? 'Trade with' : gift ? 'Give a gift to' : 'Talk to';
+      const name = gift ? `${keeper.name} · 1 ${giftLabel(gift).name}` : keeper.name;
+      out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb, name, distance: fd, at: front, run });
+    }
     const page = s.journal.pageAt(f.x, f.z);
     if (page) out.push({ kind: 'cache', id: `page:${page}`, verb: 'Read', name: s.journal.found(page) ? 'the page again' : 'the page', distance: fd, at: front, run });
     const sp = setPieceAt(f.x, f.z);
@@ -3657,6 +3669,14 @@ export class Game {
     const piece = this.pieceInFront();
     if (piece && this.sim.house.movable(piece)) pulse = { glyph: this.glyph('pulse'), text: `Move ${piece.name}` };
     if (!target) return pulse ? { glyph: pulse.glyph, text: pulse.text } : undefined;
+    // Pulse already lets a friend chat without handing over the item in the backpack.
+    if (target.id.startsWith('keeper:')) {
+      const id = target.id.slice('keeper:'.length);
+      if (this.sim.keepers.step(id) === 'settled') {
+        const offersChoice = id === 'tide' || (id === 'tally' && this.sim.landmarks.canTrade()) || this.sim.keepers.giftFor(id);
+        pulse = offersChoice ? { glyph: this.glyph('pulse'), text: 'Chat' } : undefined;
+      }
+    }
     const hold = holdFor(target, this.settings.holdToAct !== false) || (target.ocHold && this.settings.holdToAct !== false ? target.ocHold : 0);
     const h = this.holding;
     return {
@@ -3736,7 +3756,8 @@ export class Game {
       },
       talkToTide: (talk: () => void) => {
         const keepers = this.sim.keepers;
-        const talkLabel = keepers.giftFor('tide') ? 'Give Tide a gift'
+        const gift = keepers.giftFor('tide');
+        const talkLabel = gift ? `Give Tide 1 ${giftLabel(gift).name}`
           : keepers.step('tide') === 'request1' ? 'About your request' : 'Talk with Tide';
         const firstPhoto = this.sim.state.tidePhoto?.introPending ? () => this.startTidePhotoIntro() : undefined;
         this.tideBook()?.open(talk, talkLabel, firstPhoto);
@@ -3963,9 +3984,12 @@ export class Game {
       this.botPreviewKey = '';
       return;
     }
-    if (this.resting?.active) {
+    const speaker = this.sim.keepers.speaker;
+    const front = this.bot.front();
+    const listening = speaker && this.sim.keepers.at(front.x, front.z)?.id === speaker;
+    if (this.resting?.active || ((listening || this.watching) && !this.building() && !this.holding && !this.megaHold)) {
       this.holding = undefined;
-      this.hud.prompt.show(this.resting.prompt());
+      this.hud.prompt.show(this.resting?.active ? this.resting.prompt() : listening ? undefined : this.promptModel(this.interactTarget()));
       this.overlays.hideFrame();
       this.overlays.hideRadius();
       this.overlays.hideGhost();
@@ -8311,7 +8335,8 @@ export class Game {
       this.updateExploreCamera(wdt);
       this.updateMouseCapture();
       this.oc?.update(wdt);
-      this.keepers?.update(wdt);
+      this.hud.root.classList.toggle('listening', !!this.sim.keepers.speaker && !this.panelOpen() && !this.building() && !this.settings.highContrast);
+      this.keepers?.update(wdt, this.sim.clock.isNight());
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
           !this.paused && !this.cinematic) {
         this.tidePhotoIntroQueued = false;
@@ -8336,7 +8361,7 @@ export class Game {
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
       this.waymark.held = this.cinematic;
       const exploring = !this.quietMoment && !this.building();
-      const shown = exploring && (!this.settings.potter || marked);
+      const shown = exploring && !this.watching && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
       const canSeePatch = shown && patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'

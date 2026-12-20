@@ -153,3 +153,30 @@ describe('#662: a Keeper talking holds Bloombot\'s moment', () => {
     expect(b.speaking(2000 + 4100)).toBe(false);
   });
 });
+
+it('keeps both parts of a conversation readable and recovers from a brief camera turn', async () => {
+  const el = { hidden: true, innerHTML: '', style: {}, offsetWidth: 180, offsetHeight: 90, offsetParent: { clientWidth: 1200 } };
+  const old = globalThis.document;
+  try {
+    (globalThis as { document?: unknown }).document = { createElement: () => el };
+    const { SpeechBubble } = await import('../src/ui/OldCityPanel');
+    const b = new SpeechBubble({ appendChild: () => {} } as unknown as HTMLElement, () => 2);
+    const on = { x: 400, y: 300 };
+    b.place(on, 0);
+    expect(el.hidden).toBe(true);
+    b.say('Tide', ['A sketch.'], undefined, ['For you.'], 0);
+    b.place(undefined, 500);
+    expect(el.hidden).toBe(true);
+    b.place(on, 9000);
+    expect(el.hidden).toBe(false);
+    expect(el.innerHTML).toContain('A sketch.');
+    b.place(on, 10100);
+    b.place(on, 19100);
+    expect(el.hidden).toBe(false);
+    expect(el.innerHTML).toContain('For you.');
+    b.place(on, 20500);
+    expect(el.hidden).toBe(true);
+  } finally {
+    globalThis.document = old;
+  }
+});

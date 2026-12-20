@@ -70,7 +70,7 @@ export class OldCityController {
 
   constructor(private host: OldCityHost) {
     this.panel = new OldCityPanel(host.hud.root);
-    this.bubble = new SpeechBubble(host.hud.root);
+    this.bubble = new SpeechBubble(host.hud.root, () => host.hud.messageScale);
     host.sim.bus.on('keeper.said', ({ keeperId, lines, then }) => {
       this.speaker = keeperId;
       // #610: a Keeper's name is learned when it wakes and says it; until then it's just a sleeping robot
@@ -201,6 +201,9 @@ export class OldCityController {
     const p = this.host.bot.pose;
     this.sim.bot = { roofId: p.roofId, x: p.x, z: p.z };
     this.bubble.place(this.speaker ? this.host.keeperScreen(this.speaker) : undefined);
+    // Resume normal play as soon as Bloombot walks away, even if the words are still in view.
+    const who = !this.bubble.el.hidden && this.speaker ? this.sim.keepers.pose(this.speaker) : undefined;
+    this.sim.keepers.speaker = who && p.roofId === GROUND && Math.hypot(p.x - who.x, p.z - who.z) < 2.5 ? this.speaker : undefined;
     this.advanceHold(performance.now());
   }
 

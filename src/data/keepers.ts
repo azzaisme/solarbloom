@@ -32,6 +32,7 @@ export interface KeeperStory {
   giftBack: MaterialCost;
   /** what it says when talked to as a friend (one line, in turn) */
   chatter: string[];
+  observations: Record<'day' | 'night' | 'rain' | 'snow', string>;
 }
 
 /** Starting values for friendship. */
@@ -86,6 +87,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You cooked this? For me? I'll tell everyone. Quietly, I mean.",
     giftBack: { gears: 5 },
     chatter: ['The swallows are back on the wires. I counted eleven!', 'Wind from the sea today. Rain by evening, I think.', 'I don\'t miss the orders. I thought I would.'],
+    observations: {
+      day: "I used to pass messages down the wire. Today I watched a spider walk the whole length of it.",
+      night: "When the lights come on, I like to imagine each one is somebody saying hello.",
+      rain: "Hear that hum between the drops? That's the longest wire singing.",
+      snow: "Snow on the wires! Look how neatly it sits.",
+    },
   },
   tally: {
     personality: 'Fussy and exact, counts everything. Learning that some things are worth more given away.',
@@ -100,6 +107,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Home-cooked. That's worth more than I can count.",
     giftBack: { copper: 5 },
     chatter: ['A sparrow took a crumb off my counter today. I let it.', 'Three bees, two butterflies, one beetle. Business is good.', 'The ledger balances. First time in years.'],
+    observations: {
+      day: "I saved the smallest pear for myself. It fits perfectly in my hand.",
+      night: "I leave one stall open for the moths. They're very good company.",
+      rain: "The awning's full of water. Stand on this side with me.",
+      snow: "Two sets of tracks by the stalls. Mine and a very small customer's.",
+    },
   },
   tide: {
     personality: 'Slow and calm, says very little. Learning to let the water come and go.',
@@ -114,6 +127,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Warm. Like the shallows at noon. Thank you.",
     giftBack: { glass: 5 },
     chatter: ['Low tide. Good for crabs.', 'The gulls came back. Loud. I don\'t mind.', 'Rain upriver. It will reach us.'],
+    observations: {
+      day: "Hold still a second. I'm trying to get the curl of your leaves right.",
+      night: "I left a strip of blank paper down the middle of the sea. There's my moonlight.",
+      rain: "The rain's putting little rings all over my sketch. I think I'll keep them.",
+      snow: "I brought a white pencil all the way down here. Should've brought dark paper too.",
+    },
   },
   moss: {
     personality: 'Sleepy and gentle. Learning that waiting can be a kind of work.',
@@ -128,6 +147,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Mm, still warm. I'll eat it slowly, little one.",
     giftBack: { timber: 5 },
     chatter: ['A hedgehog sleeps under the roots. Shh.', 'The tree said good morning. In its way.', 'Mm. Mushrooms after the rain.'],
+    observations: {
+      day: "There's a root under my foot. Every year I have to stand a little further over.",
+      night: "Sometimes I put my ear to the bark. Little feet, all the way up.",
+      rain: "Wait here a moment. That smell only comes out when the earth gets wet.",
+      snow: "Under all that white, the moss is still green.",
+    },
   },
   sluice: {
     personality: 'Anxious and exact. Learning that water comes back if you let it.',
@@ -142,6 +167,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You made this yourself? Perfect. Is that right? Yes, perfect. Thank you.",
     giftBack: { copper: 5 },
     chatter: ['The frogs are back. Very loud. Very good.', 'The level\'s fine. I checked. Twice.', 'Rain tomorrow, maybe. I hope so.'],
+    observations: {
+      day: "A leaf made it all the way through the sluice. I went round to see it come out.",
+      night: "I can tell how full the basin is by the sound. Almost.",
+      rain: "I used to count every drop. I got as far as seven today.",
+      snow: "I keep a little gap in the ice. The water needs to breathe too.",
+    },
   },
   tock: {
     personality: 'Punctual and fussy, always in a hurry. Learning to keep time with the seasons.',
@@ -156,6 +187,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Cooked and still hot. Perfect timing!",
     giftBack: { glass: 5 },
     chatter: ['The bees are early today. Good for them.', 'Sunset at about… whenever it likes.', 'I wound the clock and forgot to look at it. Lovely.'],
+    observations: {
+      day: "See that shadow moving? The first clock I ever met.",
+      night: "A cricket's keeping time out there. I'm letting it take my shift.",
+      rain: "Listen. The rain keeps changing the beat.",
+      snow: "The snow's muffled the bell. I quite like the softer chime.",
+    },
   },
   gable: {
     personality: 'Cheerful and busy, always building. Learning to leave some roofs to the birds.',
@@ -170,6 +207,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Ha! Home cooking! That's how you build a friend.",
     giftBack: { seeds: 5 },
     chatter: ['Twelve swallow nests and counting!', 'The north roofs went wild. I love them.', 'You can see the sea from every roof. Did you know?'],
+    observations: {
+      day: "A swallow borrowed a strand of my twine. Best use I've found for it.",
+      night: "From up here, every lit window looks like a little room for one.",
+      rain: "I know which roof slate is loose now. Hear that little plink?",
+      snow: "You can see every paw that crossed the roof last night.",
+    },
   },
   fern: {
     personality: 'Shy and careful. Learning to open the glass and let the world in.',
@@ -184,6 +227,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "You cooked? For me? It smells like the glasshouse in spring. Thank you.",
     giftBack: { seeds: 5 },
     chatter: ['The lavender\'s out. The bees are very happy about it.', 'I left a window open for the moths.', 'The seedlings are hardier now. So am I.'],
+    observations: {
+      day: "I turn the pots a little each morning. The seedlings turn them back.",
+      night: "A moth landed on my finger once. I stood there till morning.",
+      rain: "I opened the roof a crack. The ferns can have a shower.",
+      snow: "I drew a flower in the mist on the glass. Just till spring.",
+    },
   },
   vega: {
     personality: 'Dreamy and far away. Learning to look at what is right here.',
@@ -198,6 +247,12 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "Something warm, from right here. I'll remember this one.",
     giftBack: { copper: 5 },
     chatter: ['A comet tonight, maybe. Or a moth. Both are nice.', 'The owls are back on the hill.', 'I used to look for lights out there. Now I count the stars, and the fireflies.'],
+    observations: {
+      day: "I found a tiny feather in the telescope. Someone else has been looking through it.",
+      night: "There's a little patch of sky I always come back to. Want to see?",
+      rain: "Clouds all the way across. We could watch the drops race down the lens instead.",
+      snow: "For a second I thought the stars were coming down.",
+    },
   },
   atlas: {
     personality: 'Big, proud and tired. Learning to set things down and rest.',
@@ -212,5 +267,11 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     mealThanks: "A hot meal. I'll sit down for this one. Thank you.",
     giftBack: { sunstone: 5 },
     chatter: ['Swallows on the forty-first floor. No rent.', 'I took the stairs today. Slowly. Nice view.', 'The causeway is down there, under the bay. Waiting.'],
+    observations: {
+      day: "I know every step down to the bay. I keep finding new things on the way.",
+      night: "The dark makes the island sound bigger, doesn't it?",
+      rain: "The steps down to the bay have turned into a hundred little waterfalls.",
+      snow: "I used to clear the whole stair. Now I leave one side for footprints.",
+    },
   },
 };

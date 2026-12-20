@@ -66,6 +66,11 @@ export class BotController {
   private lastPace = 0;
   private lastGround?: number;
   private stillFor = 0;
+
+  /** Long enough to be watching the world. Movement and camera input both end the pause. */
+  get watching(): boolean {
+    return this.stillFor >= 12;
+  }
   private held = new Set<string>();
   private padPrev: boolean[] = [];
   private walk?: Walk;
