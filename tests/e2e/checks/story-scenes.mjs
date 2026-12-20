@@ -526,6 +526,67 @@ export function storyScenes(o) {
         await t.page.keyboard.press('Escape');
         await t.settle(300);
       },
+      // #985: never mid-something: building, photo mode and sitting on a bench each hold a scene back, named as the
+      // reason, and it plays once Bloombot is free again
+      'a scene never starts mid-something: building, photo mode or sitting on a bench holds it until Bloombot is free': async (t) => {
+        // each hold on, then off again, in the page
+        const hold = (why, on) =>
+          t.run(([why, on]) => {
+            const g = window.solarbloom;
+            if (why === 'building') return g.selectTool(on ? 'solar' : 'inspect');
+            if (why === 'photo') return on ? g.photo.enter() : g.photo.exit();
+            if (!on) return g.resting.stand();
+            const b = g.sim.rest.benchAt(10, 6);
+            const mended = (g.sim.state.rest ??= { mended: [] }).mended;
+            if (!mended.includes(b.id)) mended.push(b.id);
+            g.bot.teleport('g', 10.5, 7.5); // in front of the bench, so it sits straight down
+            g.resting.sitBench(b);
+          }, [why, on]);
+        for (const why of ['building', 'photo', 'resting']) {
+          await ready(t);
+          await hold(why, true);
+          await t.settle(400);
+          await t.run(() => window.solarbloom.sim.keepers.interact('pylon'));
+          await t.settle(1500);
+          const m = await t.run(() => {
+            const g = window.solarbloom;
+            const def = g.story.runner.scenes.get('meet-pylon');
+            return { playing: g.story.playing, blocker: g.story.blocker(def) ?? null, pending: g.story.memory.pending().map((p) => p.id) };
+          });
+          t.expect(!m.playing && m.pending.includes('meet-pylon') && m.blocker === why, `${why}: the scene should wait, queued, with ${why} named as the reason (${JSON.stringify(m)})`);
+          await hold(why, false);
+          // back beside Pylon (sitting took Bloombot to the bench)
+          await t.run((near) => window.solarbloom.bot.teleport('g', near.x, near.z), NEAR_PYLON);
+          await t.page.waitForFunction(() => window.solarbloom.story.playing, null, { timeout: 15_000 }).catch(() => {});
+          const p = await t.run(() => ({ playing: window.solarbloom.story.playing, blocker: window.solarbloom.story.blocker(window.solarbloom.story.runner.scenes.get('meet-pylon')) ?? null }));
+          t.expect(p.playing, `${why}: the scene should play once Bloombot is free (${JSON.stringify(p)})`);
+          await t.page.keyboard.press('Escape');
+          await t.settle(300);
+          await backToPlay(t, `after waiting on ${why}`);
+        }
+      },
+      // #985: quit to the title mid-scene, then Continue: the scene plays again from its first line
+      'quit to the title mid-scene: Continue plays the scene again from its start, then the game is back in play': async (t) => {
+        await ready(t);
+        await wake(t);
+        const before = await now(t);
+        t.expect(before.playing, 'the meeting should be playing before quitting');
+        await t.run(() => window.solarbloom.quitToTitle());
+        // (it saves first, then leaves for the title screen)
+        await t.page.waitForFunction(() => !window.solarbloom?.onScreen || document.body.classList.contains('loading-on'), null, { timeout: 30_000 }).catch(() => {});
+        await t.settle(1500);
+        // the same garden opened again, as Continue does
+        await t.page.goto(t.page.url().replace(/[?&]new=1/, ''), { waitUntil: 'domcontentloaded' });
+        await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
+        await t.page.waitForFunction(() => window.solarbloom.story?.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
+        await t.settle(400);
+        const again = await now(t);
+        t.expect(again.playing && /^Signal! Signal! Five pieces of Scrap/.test(again.text), `after quitting mid-scene the scene should play again from its first line (${JSON.stringify({ playing: again.playing, text: again.text.slice(0, 50) })})`);
+        await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Enter'), 'after quitting');
+        const r = await t.run(() => ({ played: window.solarbloom.story.memory.hasPlayed('meet-pylon'), waiting: window.solarbloom.story.memory.pending().length, pylon: window.solarbloom.sim.keepers.step('pylon') }));
+        t.expect(r.played && r.waiting === 0 && r.pylon === 'request1', `played to its end it counts as played, waits no more, and Pylon stays awake (${JSON.stringify(r)})`);
+        await backToPlay(t, 'after quitting');
+      },
       'long lines: Pylon\'s plans speech is read in pages, the same again in Watch again': async (t) => {
         await ready(t);
         await wake(t);

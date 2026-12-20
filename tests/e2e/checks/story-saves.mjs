@@ -205,7 +205,17 @@ export default {
       await t.page.click('#bpmoment-meet-tally');
       await t.settle(300);
       await t.shot('story-saves-4-older-garden');
-      await t.run(() => window.solarbloom.hud.backpack.close());
+      // #985: a moment an older garden passed before the story existed plays again from the journal like any other
+      const before = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      await t.page.click('#bp-watch');
+      await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
+      const watching = await t.run(() => ({ open: window.solarbloom.hud.backpack.isOpen, playing: window.solarbloom.story.playing, text: document.querySelector('#scene .sc-text')?.getAttribute('aria-label') ?? '' }));
+      t.expect(!watching.open && watching.playing && watching.text.length > 0, `Meeting Tally, passed in the older garden, should play again from the journal (${JSON.stringify(watching)})`);
+      await t.shot('story-saves-5-older-garden-watch-again');
+      await playThrough(t, 0, 'Watch again (older garden)');
+      const after = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      t.expect(after === before, 'watching it again changes nothing the older garden remembers');
+      await t.run(() => window.solarbloom.hud.backpack.isOpen && window.solarbloom.hud.backpack.close());
     },
   },
 };
