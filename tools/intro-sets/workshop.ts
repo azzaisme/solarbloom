@@ -245,14 +245,15 @@ function chair(app: pc.AppBase, parent: pc.Entity, wood: pc.Material): pc.Entity
  * The folded cloth over Bloombot: a sheet draped over its body from the shoulders to the feet (the head stays out,
  * resting on a folded pad), tenting over it, lying flat on the bench and hanging over the bench's front edge.
  */
-function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: number, front: number, m: pc.Material, headAtMinX: boolean): pc.Entity {
+function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, pts: number[], top: number, front: number, m: pc.Material, headAtMinX: boolean): pc.Entity {
   const N = 72;
   const len = body.halfExtents.x * 2;
   const neck = headAtMinX ? body.getMin().x + len * 0.5 : body.getMax().x - len * 0.5;
   const x0 = headAtMinX ? neck : body.getMin().x - 0.28;
   const x1 = headAtMinX ? body.getMax().x + 0.26 : neck;
   const z0 = body.getMin().z - 0.3;
-  const hang = 0.42;
+  // a short, neat fold over the bench's front edge (a long fall read as legs under a sheet)
+  const hang = 0.13;
   const z1 = front + hang;
   // body as an ellipsoid on the bench
   const c = body.center;
@@ -272,6 +273,26 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
       const q = ((x - bodyMid) / rx) ** 2 + ((z - c.z) / rz) ** 2;
       // a flattened dome: level over the body, falling away at its edges
       hgt[j].push(q < 1 ? top + (bodyTop - top) * Math.sqrt(1 - q * q) : top);
+    }
+  }
+  // and never lower than Bloombot's own body under it (its vertices past the neck, the head left out), so no part of
+  // it pokes through the cloth
+  {
+    const cx = (x1 - x0) / N;
+    const cz = (z1 - z0) / N;
+    for (let k = 0; k < pts.length; k += 3) {
+      const x = pts[k];
+      // the neck end is left to the tent: the propped-up head's collar stands tall there
+      if (headAtMinX ? x < neck + 0.1 : x > neck - 0.1) continue;
+      const i0 = Math.round((x - x0) / cx);
+      const j0 = Math.round((pts[k + 2] - z0) / cz);
+      for (let dj = -2; dj <= 2; dj++)
+        for (let di = -2; di <= 2; di++) {
+          const i = i0 + di;
+          const j = j0 + dj;
+          if (i < 0 || j < 0 || i > N || j > N) continue;
+          hgt[j][i] = Math.max(hgt[j][i], Math.min(pts[k + 1] + 0.04, bodyTop + 0.03));
+        }
     }
   }
   // tent it: the cloth spans from the body's top out to the bench, so blur upwards a few times
@@ -294,14 +315,15 @@ function cloth(app: pc.AppBase, parent: pc.Entity, body: pc.BoundingBox, top: nu
       const z = z0 + ((z1 - z0) * j) / N;
       let wrinkle = 0;
       for (const f of folds) wrinkle += f.a * Math.sin((x + z * f.dir) * f.f + f.p);
-      let y = hgt[j][i] + 0.006 + wrinkle * (hgt[j][i] > top + 0.02 ? 1 : 0.5);
+      // on the bench it lies just above the boards, wrinkles and all (a wrinkle below the top let the wood show through)
+      let y = Math.max(top + 0.008, hgt[j][i] + 0.006 + wrinkle * (hgt[j][i] > top + 0.02 ? 1 : 0.5));
       let zz = z;
       let xx = x;
       if (z > front) {
         // over the edge: the cloth falls, swinging a little and gathering in soft folds
         const d = z - front;
-        zz = front + 0.02 + Math.sin(d * 3.5) * 0.015 + wrinkle * 1.6;
-        y = top - d * 1.02 + wrinkle * 0.5;
+        zz = front + 0.012 + Math.max(0, wrinkle) * 0.6;
+        y = Math.min(top + 0.008, top + 0.008 - d * 1.0 + wrinkle * 0.3);
         xx = x + Math.sin(d * 4 + x * 2) * 0.01;
       }
       // a folded hem at the shoulder end: lift the edge row so it reads as a fold
@@ -341,6 +363,27 @@ function clothTexture(app: pc.AppBase): pc.Texture {
     g.fillStyle = '#e6dcc6';
     g.fillRect(0.135 * w, 0, 0.01 * w, h);
   });
+}
+
+/**
+ * Bloombot's vertices below the head (x, y, z triples): the head is a ball between its Head and head_end bones, and
+ * every vertex inside that ball (with a margin) is left out, so the cloth drapes the body only.
+ */
+function bodyPoints(model: pc.Entity): number[] {
+  const all = surfacePoints(model);
+  const a = model.findByName('Head')?.getPosition();
+  const b = model.findByName('head_end')?.getPosition();
+  if (!a || !b) return all;
+  const c = a.clone().add(b).mulScalar(0.5);
+  const r = a.distance(b) * 0.62 + 0.04;
+  const out: number[] = [];
+  for (let k = 0; k < all.length; k += 3) {
+    const dx = all[k] - c.x;
+    const dy = all[k + 1] - c.y;
+    const dz = all[k + 2] - c.z;
+    if (dx * dx + dy * dy + dz * dz > r * r) out.push(all[k], all[k + 1], all[k + 2]);
+  }
+  return out;
 }
 
 export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
@@ -542,7 +585,7 @@ export const buildWorkshop: SetBuilder = async (app, root, camera, frame) => {
   // a soft folded pillow (a squashed sphere), its top where the head rests
   prim(app, subject, 'sphere', padMat, [body.getMin().x + 0.2, benchTop + padH * 0.42, body.center.z + 0.02], [0.5, padH * 1.2, 0.44], [0, 6, 0]);
   const benchFront = benchB.getMax().z - 0.04;
-  if (Q.get('cloth') !== '0') cloth(app, subject, body, benchTop, benchFront, clothMat, true);
+  if (Q.get('cloth') !== '0') cloth(app, subject, body, bodyPoints(bi.model!), benchTop, benchFront, clothMat, true);
 
   // ---- the lamp, the page and the pencil on the bench to Bloombot's right; the chair pushed back, foreground left
   // the desk lamp at the bench's left end, in front of the plaster beside the window (lit wall behind it, so it reads
