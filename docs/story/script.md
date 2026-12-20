@@ -1050,7 +1050,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Trigger:** Bloombot hands Vega five of the same thing from the backpack ({gift}).
 
-**In frame:** Vega staring up at the sky, a small dish beside them. The dome shut.
+**In frame:** Vega staring up at the sky, a small dish beside them.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **VEGA** *(sleepy)***:** …is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…
 
