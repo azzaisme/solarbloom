@@ -428,7 +428,7 @@ describe('#984: the scene\'s sound follows the scene', () => {
     const sc = scene('water-returns', { on: 'fountain.step', step: 1 });
     s.begin(sc);
     s.end(sc);
-    expect(log).toEqual(['inner begin', 'sting wonder', `piece ${SCENE_PIECES.wonder}`, 'inner end', 'voice stop', 'piece end']);
+    expect(log).toEqual(['inner begin', 'voice stop', 'sting wonder', `piece ${SCENE_PIECES.wonder}`, 'inner end', 'voice stop', 'piece end']);
   });
 
   it('the runner tells the sound when a line is over: on the next beat, on a skip and at the end', async () => {
