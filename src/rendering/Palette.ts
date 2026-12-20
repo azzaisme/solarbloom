@@ -1046,6 +1046,8 @@ export const PALETTE = {
   islandTones,
   ...families,
   /** E23.7.1.3: night finds: a glowing plant's stems and buds, night salvage's scraps and its glint */
+  /** #984: the maker's notes in the park (the fountain's tag, the workbench, the shed door): old paper, his ink, the string */
+  makerNote: { paper: '#efe3c4', tag: '#d9b878', ink: '#3b352e', string: '#7a5a3a' },
   /**
    * #782: Bloombot's house, level by level (the patched Shed, the Cottage, the two-storey House, the Home) and its
    * inside: warm planks and plaster, a tin, tile or slate roof, painted doors and shutters, glass that glows at dusk.

@@ -27,7 +27,10 @@ export default {
       const s = await bench(t);
       t.expect(s.walk === false, 'its square is walkable');
     },
-    'in front of the workbench the prompt says "Use the workbench" with the key': async (t) => {
+    'in front of the workbench the prompt says "Use the workbench" with the key (once his note on it is read)': async (t) => {
+      // #984: a new garden's bench carries the maker's note: the prompt reads it first
+      const first = await promptAtBench(t, { noteRead: false });
+      t.expect(/Read the note on the workbench/.test(first) && !/\{/.test(first), `before the note is read, the prompt: "${first}"`);
       const prompt = await promptAtBench(t);
       t.expect(/Use the workbench/.test(prompt) && !/\{/.test(prompt), `the prompt: "${prompt}"`);
       await t.shot('new-garden-prompt');
@@ -141,16 +144,18 @@ async function lookAtBench(t, off) {
 }
 
 /** Bloombot on the workbench's front square, facing it, until Interact would use it. Returns the prompt as shown. */
-async function promptAtBench(t) {
-  await t.run(() => {
+async function promptAtBench(t, { noteRead = true } = {}) {
+  await t.run((noteRead) => {
     const g = window.solarbloom;
+    if (noteRead) g.sim.journal.readNote('workbench'); // #984: his note on the bench is read first (story-notes checks that)
     const b = g.sim.bench.at;
     const f = g.sim.bench.front();
     g.bot.teleport('g', f.x + 0.5, f.z + 0.5);
     g.bot.faceToward(b.x + 0.5, b.z + 0.5);
-  });
+  }, noteRead);
   await t.page.waitForFunction(() => window.solarbloom.interactTarget()?.id === 'craft:bench', null, { timeout: 10_000, polling: 50 }).catch(() => {});
-  await t.page.waitForFunction(() => /Use the workbench/.test(document.getElementById('prompt')?.innerText ?? ''), null, { timeout: 5_000 }).catch(() => {});
+  if (!noteRead) await t.settle(500);
+  else await t.page.waitForFunction(() => /Use the workbench/.test(document.getElementById('prompt')?.innerText ?? ''), null, { timeout: 5_000 }).catch(() => {});
   return t.run(() => document.getElementById('prompt')?.innerText.replace(/\s+/g, ' ').trim() ?? '');
 }
 

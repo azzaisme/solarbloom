@@ -1830,6 +1830,12 @@ export class ChunkRenderer {
         if (house >= HOUSE_GARDEN.level) drawGardenFence(b as HouseSink, HOUSE_GARDEN, y); // the garden is on the house's own terrace
         return true;
       }
+      // #984: the maker's note on the ruined shed's door (V33), facing the fountain; gone once the shed is mended
+      const N = PALETTE.makerNote;
+      const [ddx, ddz] = sh.door;
+      b.add('box', N.paper, [ddx + 0.62, y + 0.98, ddz - 0.1], [0.2, 0.26, 0.01]);
+      for (const [up, w] of [[1.05, 0.14], [1.01, 0.12], [0.97, 0.14], [0.93, 0.08]] as const) b.add('box', N.ink, [ddx + 0.62 - (0.14 - w) / 2, y + up, ddz - 0.094], [w, 0.008, 0.004]);
+      b.add('box', N.string, [ddx + 0.62, y + 1.09, ddz - 0.093], [0.025, 0.025, 0.012]);
       // Keep the camera envelope inside the plot, clear of the doorway and adjoining paths.
       SOLID_SINK.current?.prim([cx, y + .84, cz], [2.78, 1.68, 2.78]);
       this.unsolid(() => this.solidSink().addGeo(parkGeo('shed'), cx, y, cz, 0, 1));
@@ -1848,11 +1854,16 @@ export class ChunkRenderer {
    */
   private workbench(b: Sink, x: number, y: number, z: number, [dx, dz]: [number, number]) {
     const rot = Math.atan2(dx, dz); // the model's front is its +Z
-    if (this.batch?.add('workbench', x, y, z, rot, WORKBENCH_SCALE)) return;
-    const P = PALETTE.workbench;
     // local (across, along the front) → world: `a` runs across the front, `f` toward it
     const at = (a: number, f: number, up: number): [number, number, number] => [x + a * dz + f * dx, y + up, z - a * dx + f * dz];
     const size = (w: number, hgt: number, d: number): [number, number, number] => (dx ? [d, hgt, w] : [w, hgt, d]);
+    // #984: the maker's note, pinned to the front of the bench where Bloombot walks up to it (V32)
+    const N = PALETTE.makerNote;
+    b.add('box', N.paper, at(-0.2, 0.305, 0.42), size(0.2, 0.25, 0.008));
+    for (const [up, w] of [[0.5, 0.14], [0.46, 0.12], [0.42, 0.14], [0.38, 0.09]] as const) b.add('box', N.ink, at(-0.2 - (0.14 - w) / 2, 0.31, up), size(w, 0.008, 0.004));
+    b.add('box', N.string, at(-0.2, 0.31, 0.535), size(0.025, 0.025, 0.012)); // the pin
+    if (this.batch?.add('workbench', x, y, z, rot, WORKBENCH_SCALE)) return;
+    const P = PALETTE.workbench;
     b.add('box', P.top, at(0, 0, 0.56), size(0.92, 0.06, 0.56));
     b.add('box', P.edge, at(0, 0.27, 0.51), size(0.92, 0.05, 0.03));
     for (const a of [-0.4, 0.4]) for (const f of [-0.22, 0.22]) {

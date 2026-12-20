@@ -88,5 +88,20 @@ export function makerClips(line: string): { clips: string[]; gap: number } {
 
 /** The recording a journal page is read with, if it has one. */
 export function pageVoice(page: string): string | undefined {
-  return PAGE_VOICE[page];
+  const note = noteOf(page);
+  return note ? PARK_NOTES[note].voice : PAGE_VOICE[page];
+}
+
+/** His notes in the park, in the order they're met: the fountain's tag (and its back, once it wakes), the workbench, the shed. */
+export const NOTE_IDS: readonly ParkNoteId[] = ['fountain', 'fountainAwake', 'workbench', 'shed'];
+
+/** A note's id in the Journal ("note:workbench"), beside the pages' own ids. */
+export function noteKey(id: ParkNoteId): string {
+  return `note:${id}`;
+}
+
+/** The note a Journal id names, if it is one of his notes. */
+export function noteOf(key: string): ParkNoteId | undefined {
+  const id = key.startsWith('note:') ? (key.slice(5) as ParkNoteId) : undefined;
+  return id && id in PARK_NOTES ? id : undefined;
 }

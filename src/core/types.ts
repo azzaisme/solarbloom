@@ -466,6 +466,8 @@ export interface SalvageState {
   caches: string[];
   /** E21.10: journal pages found, by id */
   pages: string[];
+  /** #984: the maker's notes in the park read (data/makerVoice PARK_NOTES: 'fountain', 'workbench', 'shed'), by id */
+  notes?: string[];
   /** E21.10: blueprints found, by id */
   blueprints: string[];
   /** E21.11: the house's level (0 = the ruined shed) */

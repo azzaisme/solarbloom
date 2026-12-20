@@ -31,7 +31,7 @@ import type { DroneRole, ItemId, LaidKind, LayerData, MachineData, MaterialId, T
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
 import { FIRST_PAGE, LAST_PAGE } from '../data/journal';
-import { pageVoice } from '../data/makerVoice';
+import { noteKey, pageVoice, type ParkNoteId } from '../data/makerVoice';
 import { REPLAY_BUSY, REPLAY_GIFT } from '../data/storyScenes';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
@@ -2678,6 +2678,21 @@ export class Game {
     this.readFirstPage();
   }
 
+  /**
+   * #984: one of the maker's notes in the park (the fountain's tag, the workbench, the shed door): kept in the Journal,
+   * which opens at it while he reads it aloud, as a page read from its post does.
+   */
+  private readNote(id: ParkNoteId) {
+    const first = this.sim.journal.readNote(id);
+    this.sfx.click();
+    if (first) this.sfx.sting('page');
+    this.bot?.visuals.play('interact');
+    this.oc?.panel.close();
+    this.hud.backpack.openPage(noteKey(id));
+    this.syncPanelPause();
+    this.save();
+  }
+
   /** Bloombot holds his first page up and reads it; the page's scene (or the Journal) opens once it has. */
   private readFirstPage() {
     this.sim.journal.read(FIRST_PAGE);
@@ -3618,12 +3633,18 @@ export class Game {
     const atDoor = (f.x === sh.door[0] && f.z === sh.door[1]) || (f.x === sh.door[0] && f.z === sh.door[1] - 1);
     const wall = f.x >= sh.x && f.x < sh.x + sh.size && f.z >= sh.z && f.z < sh.z + sh.size;
     const houseName = hs.current() ? `the ${hs.current()!.name.toLowerCase()}` : 'the house';
-    if (hs.hasInside() && atDoor) out.push({ kind: 'door', id: 'house:enter', verb: 'Go inside', name: houseName, distance: fd, at: front, run: () => this.enterHouse() });
+    // #984: his note on the ruined shed's door (V33): read first, from the door or any wall, until the shed is mended
+    if (!hs.hasInside() && (wall || atDoor) && !s.journal.noteFound('shed'))
+      out.push({ kind: 'door', id: 'note:shed', verb: 'Read', name: 'the note on the shed door', distance: fd, at: front, frame: { roofId: GROUND, x: sh.x, z: sh.z, size: sh.size }, run: () => this.readNote('shed') });
+    else if (hs.hasInside() && atDoor) out.push({ kind: 'door', id: 'house:enter', verb: 'Go inside', name: houseName, distance: fd, at: front, run: () => this.enterHouse() });
     else if (hs.next() && (wall || (atDoor && !hs.hasInside() && f.z !== sh.door[1])))
       out.push({ kind: 'door', id: 'house:grow', verb: hs.hasInside() ? 'Grow' : 'Mend', name: houseName, distance: fd, at: front, frame: { roofId: GROUND, x: sh.x, z: sh.z, size: sh.size }, run: () => oc.openHouse() });
     // #783: the workbench stands outside beside the house from the start: walk up to it and Interact opens crafting.
     // The house is a home only (its radio by day, its bed from dusk).
-    if (s.bench.isAt(GROUND, f.x, f.z))
+    // #984: his note is pinned to the workbench: the first press reads it (V32), and the bench is used from then on
+    if (s.bench.isAt(GROUND, f.x, f.z) && !s.journal.noteFound('workbench'))
+      out.push({ kind: 'machine', id: 'craft:bench', verb: 'Read', name: 'the note on the workbench', distance: fd, at: front, frame: { roofId: GROUND, x: f.x, z: f.z, size: 1 }, run: () => this.readNote('workbench') });
+    else if (s.bench.isAt(GROUND, f.x, f.z))
       out.push({
         kind: 'machine', id: 'craft:bench', verb: 'Use', name: 'the workbench', distance: fd, at: front, frame: { roofId: GROUND, x: f.x, z: f.z, size: 1 },
         run: () => {
@@ -3662,7 +3683,18 @@ export class Game {
     // #958: the fountain's prompt reaches all round it (within FOUNTAIN_REACH of its footprint), whichever way Bloombot
     // faces; "Bring things to" while there is something to hand in, "Look at" (its panel says what it wants) otherwise
     const fountain = s.fountain.near(b.pose);
-    if (fountain) {
+    // #984: before it wakes, his tag hangs on the fountain's rim: the first press reads it (script section 4, V30)
+    if (fountain && s.fountain.tier === 0 && !s.journal.noteFound('fountain')) {
+      const m = fountain.machine;
+      out.push({
+        kind: 'landmark', id: `fountain:${m.id}`, verb: 'Read', name: 'the tag on the fountain', distance: fountain.distance, at: front,
+        frame: { roofId: m.roofId, x: m.x, z: m.z, size: m.size },
+        run: () => {
+          b.turnTo(Math.atan2(m.x + m.size / 2 - b.pose.x, m.z + m.size / 2 - b.pose.z));
+          this.readNote('fountain');
+        },
+      });
+    } else if (fountain) {
       const m = fountain.machine;
       out.push({
         kind: 'landmark', id: `fountain:${m.id}`, verb: s.fountain.canGive() ? 'Bring things to' : 'Look at', name: 'the fountain', distance: fountain.distance, at: front,
