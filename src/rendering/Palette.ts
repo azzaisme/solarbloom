@@ -1098,7 +1098,7 @@ export const PALETTE = {
    */
   spireTower: {
     concrete: '#b9b2a6', concreteShade: '#948d82', grime: '#7d776d',
-    glass: '#5d7180', glassDust: '#7a8a93', glassDark: '#2b343b', mullion: '#a49c90',
+    glass: '#8aa6b4', glassDust: '#a3b1b3', glassDark: '#45535b', mullion: '#a49c90',
     steel: '#59606a', car: '#efe3c6', carShade: '#c9b68c', brass: '#c9a35c', lamp: '#ffd98a',
     planter: '#b86a45', planterShade: '#8e4f33', earth: '#6e5640', stalk: '#8c7a58',
     leaf: '#5f9a48', leafDark: '#467a37', bloom: ['#e8607a', '#f2c94c', '#f4f1e8', '#b98ad6'],

@@ -39,6 +39,16 @@ export const TOWERS_LOOK = {
   swallowRadius: 1.9,
   swallowSpeed: 0.85,
   swallowIn: 4.5,
+  /** a swallow's size (its model is about a real swallow's, 0.34 across the wings: drawn this much bigger, to read as a bird from the street) */
+  swallowSize: 2.2,
+  /**
+   * #981 ("The swallows have the top floors now"): a tower's swallows dipping down to wheel in front of its lift for a
+   * while (`swoop`): how long they stay down, how long they take to drop and climb back, how far out from its face they
+   * wheel, how wide, between which heights, and how steeply they bank there (degrees); down there their circle is
+   * squashed into an oval this much longer across the face and this much shallower out from it, so they fly across the
+   * street's view of the lift (head-on, a swallow is a dash)
+   */
+  swoop: { seconds: 14, ease: 1.4, out: 1.7, radius: 1.3, low: 1.6, high: 3.2, bank: 65, across: 1.7, deep: 0.3 },
   /** the planters growing in, seconds */
   plantSeconds: 1.6,
   /** how far down inside its planter the green starts (under the planter's rim) */
@@ -46,6 +56,10 @@ export const TOWERS_LOOK = {
 } as const;
 
 type Tri = { p: V3; c: V3 }[];
+
+/** scratch rotations for the swallows' turn and bank */
+const YAW = new pc.Quat();
+const ROLL = new pc.Quat();
 
 /** a box from (x0, y0, z0) to (x1, y1, z1): `top` on its top, `side` on its four sides, `bottom` underneath (left out: none) */
 export function boxTris(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, top: V3, side: V3, bottom?: V3): Tri[] {
@@ -112,7 +126,12 @@ interface TowerView {
   /** the car's top stop, and where its time runs from (each tower out of step with the next) */
   top: number;
   phase: number;
-  swallows: { e: pc.Entity; wings: pc.Entity[]; r: number; y: number; a: number; speed: number; flap: number }[];
+  swallows: { e: pc.Entity; wings: pc.Entity[]; r: number; y: number; a: number; speed: number; flap: number; low: number }[];
+  /** its face (the lift's side), out from its middle in its own frame */
+  front: number;
+  /** the swallows down in front of its lift: seconds left, and how far down they are (0 up top .. 1 down) */
+  swoopFor: number;
+  dip: number;
 }
 
 export class SpireTowers {
@@ -360,12 +379,13 @@ export class SpireTowers {
           e.addChild(w);
           wings.push(w);
         }
+        e.setLocalScale(L.swallowSize, L.swallowSize, L.swallowSize);
         root.addChild(e);
         e.enabled = false;
-        swallows.push({ e, wings, r: L.swallowRadius + hash(s, 21) * 0.9, y: H - 1.2 + hash(s, 22) * 1.8, a: hash(s, 23) * Math.PI * 2, speed: L.swallowSpeed * (0.8 + hash(s, 24) * 0.5) * (hash(s, 25) < 0.5 ? -1 : 1), flap: hash(s, 26) * 10 });
+        swallows.push({ e, wings, r: L.swallowRadius + hash(s, 21) * 0.9, y: H - 1.2 + hash(s, 22) * 1.8, a: hash(s, 23) * Math.PI * 2, speed: L.swallowSpeed * (0.8 + hash(s, 24) * 0.5) * (hash(s, 25) < 0.5 ? -1 : 1), flap: hash(s, 26) * 10, low: L.swoop.low + (L.swoop.high - L.swoop.low) * (s / Math.max(1, L.swallows - 1)) });
       }
       const top = (floors - 1) * TOWER_FLOOR;
-      this.views.push({ def, root, car, lamp, top, phase: hash(SPIRE_TOWERS.indexOf(def), 31) * 9, swallows });
+      this.views.push({ def, root, car, lamp, top, phase: hash(SPIRE_TOWERS.indexOf(def), 31) * 9, swallows, front: D / 2, swoopFor: 0, dip: 0 });
     }
     draw('bare', bareTris, this.bare, solid, false);
     draw('planted', plantTris, this.planted, solid, false);
@@ -412,6 +432,22 @@ export class SpireTowers {
     return Object.fromEntries(this.views.map((v) => [v.def.id, v.car.getLocalPosition().y - 0.06]));
   }
 
+  /**
+   * #981: a tower's swallows come down from its top floors and wheel in front of its lift for `seconds`, then climb back
+   * up ("Ride one up if you like. The swallows have the top floors now": they're in the shot of the lift as it's said).
+   */
+  swoop(id: string, seconds: number = TOWERS_LOOK.swoop.seconds) {
+    const v = this.views.find((q) => q.def.id === id);
+    if (!v) return;
+    v.swoopFor = seconds;
+    if (this.reducedMotion) v.dip = 1;
+  }
+
+  /** how far down a tower's swallows are (0 up top .. 1 down in front of its lift), for tests */
+  dipOf(id: string): number {
+    return this.views.find((q) => q.def.id === id)?.dip ?? 0;
+  }
+
   /** where the swallows are now, in world space (for tests) */
   swallowsAt(): pc.Vec3[] {
     return this.views.flatMap((v) => v.swallows.filter((s) => s.e.enabled).map((s) => s.e.getPosition().clone()));
@@ -451,8 +487,14 @@ export class SpireTowers {
       const y = this.reducedMotion ? v.top : carHeight(v.top, this.runFor + v.phase);
       const p = v.car.getLocalPosition();
       v.car.setLocalPosition(0, 0.06 + y, p.z);
-      // in from far out, then round and round the top floors
+      // in from far out, then round and round the top floors; or for a while, down in front of its lift (`swoop`)
       const ease = 1 - Math.pow(1 - this.arrive, 2);
+      const W = TOWERS_LOOK.swoop;
+      v.swoopFor = Math.max(0, v.swoopFor - dt);
+      const goal = v.swoopFor > 0 ? 1 : 0;
+      if (this.reducedMotion) v.dip = goal;
+      else v.dip = goal > v.dip ? Math.min(goal, v.dip + dt / W.ease) : Math.max(goal, v.dip - dt / W.ease);
+      const k = v.dip * v.dip * (3 - 2 * v.dip);
       for (const s of v.swallows) {
         if (!this.reducedMotion) {
           s.a += s.speed * dt;
@@ -460,10 +502,23 @@ export class SpireTowers {
         }
         const r = s.r * (1 + (1 - ease) * 6);
         const y = s.y + (1 - ease) * 3 + Math.sin(s.a * 2) * 0.25;
-        s.e.setLocalPosition(Math.cos(s.a) * r, y, Math.sin(s.a) * r);
-        // facing along its way round (a tangent), banked a little into the turn
+        const lr = W.radius * (0.75 + 0.25 * Math.cos(s.a * 0.5));
+        const ly = s.low + Math.sin(s.a * 2) * 0.2;
+        s.e.setLocalPosition(
+          Math.cos(s.a) * (r * (1 - k) + lr * W.across * k),
+          y * (1 - k) + ly * k,
+          Math.sin(s.a) * (r * (1 - k) + lr * W.deep * k) + (v.front + W.out) * k,
+        );
+        // facing along its way round (a tangent), banked into the turn: a little up top; steeply down in front of the
+        // lift, in a tight turn, its wings and forked tail turned to the street (seen from the side they'd be a dash)
         const dir = Math.sign(s.speed);
-        s.e.setLocalEulerAngles(0, (Math.atan2(-Math.sin(s.a) * dir, Math.cos(s.a) * dir) * 180) / Math.PI, 18 * dir);
+        // (the roll about its own forward axis, after it turns: an Euler roll would spin it about the tower's axis instead)
+        // (its way round: the circle up top, squashed in front of the lift into a long oval across the face)
+        const tx = -Math.sin(s.a) * (r * (1 - k) + lr * W.across * k);
+        const tz = Math.cos(s.a) * (r * (1 - k) + lr * W.deep * k);
+        YAW.setFromEulerAngles(0, (Math.atan2(tx * dir, tz * dir) * 180) / Math.PI, 0);
+        ROLL.setFromEulerAngles(0, 0, (18 + (W.bank - 18) * k) * dir);
+        s.e.setLocalRotation(YAW.mul(ROLL));
         const beat = this.reducedMotion ? 0 : Math.sin(s.flap) * 35;
         s.wings[0].setLocalEulerAngles(0, 0, beat);
         s.wings[1].setLocalEulerAngles(0, 0, -beat);

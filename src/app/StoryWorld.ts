@@ -18,6 +18,7 @@ import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
 import { AtlasYard, yardSolid } from '../rendering/AtlasYard';
 import { SpireTowers } from '../rendering/SpireTowers';
+import { ROOF_TOWER } from '../data/spireTowers';
 import { ATLAS_YARD } from '../data/scenes';
 import type { SceneDef } from '../story/SceneTypes';
 
@@ -246,6 +247,9 @@ export class StoryWorld {
       if (replay || !this.flower.shown) this.flower.set(true, 0);
       if (!replay) this.cued.add(cue);
       this.flower.open();
+    } else if (cue === 'swallows-down') {
+      // #981: the Glass Tower's swallows come down to wheel in front of its lift as Atlas names them (scene 51)
+      this.towers.swoop(ROOF_TOWER.id);
     } else if (cue === 'bee-in') {
       // the bee flies in through the cracked pane, and the tomatoes set (watched again: from flowers again)
       if (!replay) this.cued.add(cue);

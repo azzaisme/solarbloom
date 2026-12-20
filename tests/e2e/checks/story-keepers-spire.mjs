@@ -47,16 +47,19 @@ const region = keeperRegion({
   // the Spire waking: its lifts start and the swallows fly in round the tops
   atWake: async (t) => {
     await t.settle(2500);
+    const a = await towers(t);
+    await t.settle(1200);
     const w = await towers(t);
+    t.expect(JSON.stringify(a.cars) !== JSON.stringify(w.cars), `landmark: the lift cars should be moving (${JSON.stringify(a.cars)}, then ${JSON.stringify(w.cars)})`);
     t.log(`landmark: the towers as the Spire wakes: ${JSON.stringify(w)}`);
     t.expect(w.running && w.swallows >= 8, `landmark: the lifts should run and the swallows come (${JSON.stringify(w)})`);
     await t.shot('landmark-lifts-start');
   },
   acts: {
     meet: [
-      // asleep under the skybridge: the towers dark, their planters bare, their lifts still
+      // (as Bloombot shrugs at the plans) the towers dark, their planters bare, their lifts still
       {
-        after: /^Five /,
+        after: /^These plans are yours/,
         run: async (t, label) => {
           const w = await towers(t);
           t.log(`${label}: the towers at the meeting: ${JSON.stringify(w)}`);
@@ -65,11 +68,12 @@ const region = keeperRegion({
           await t.shot(`${label}-towers-dark`);
         },
       },
-      // the reply: Bloombot sits on the kerb and pats the space beside it
+      // the reply: Bloombot sits on the kerb and pats the space beside it (its act follows the line the reply answers)
       {
-        after: /^Sit\? I haven't sat/,
+        after: /^There was no room left/,
         run: async (t, label) => {
-          await t.settle(600);
+          await t.page.waitForFunction(() => !!window.solarbloom.bot.seat, null, { timeout: 8000 }).catch(() => {});
+          await t.settle(900);
           const s = await seated(t);
           t.log(`${label}: Bloombot on the kerb: ${JSON.stringify(s)}`);
           t.expect(!!s.seat, `${label}: Bloombot should be sat on the kerb (${JSON.stringify(s)})`);
@@ -86,19 +90,6 @@ const region = keeperRegion({
           const w = await towers(t);
           t.log(`${label}: the towers once Atlas has the Clay: ${JSON.stringify(w)}`);
           t.expect(w.planted === 1, `${label}: the balcony planters should be planted (${JSON.stringify(w)})`);
-        },
-      },
-    ],
-    landmark: [
-      {
-        after: /^Hear that\?/,
-        run: async (t, label) => {
-          const a = await towers(t);
-          await t.settle(1200);
-          const b = await towers(t);
-          t.log(`${label}: the lift cars ${JSON.stringify(a.cars)} then ${JSON.stringify(b.cars)}; swallows on screen ${b.seen}`);
-          t.expect(JSON.stringify(a.cars) !== JSON.stringify(b.cars), `${label}: the lift cars should be moving`);
-          await t.shot(`${label}-lifts-running`);
         },
       },
     ],
@@ -124,7 +115,10 @@ const region = keeperRegion({
   },
   things: {
     patch: [{ at: /^The Solar Spire, the tallest/, spot: 'landmark', name: 'spire-line' }],
-    landmark: [{ at: /^Ride one up/, spot: 'lift', name: 'ride-line' }],
+    landmark: [
+      { at: /^Hear that\?/, spot: 'towers', name: 'towers-line' },
+      { at: /^Ride one up/, spot: 'lift', name: 'ride-line', wait: 1800, swallows: 3 },
+    ],
   },
   shot: 'meet',
   firstLine: {

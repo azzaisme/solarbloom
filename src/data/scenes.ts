@@ -1062,7 +1062,8 @@ export const LANDMARK_FERN: SceneDef = {
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
       // (#981: a shot of the greenhouse itself for this line, from the lawn in front of it and up over the stumps: its
       // open side panes and the bees going in through them plain to see)
-      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 1.4 } },
+      // (its height over the greenhouse's own ground, which stands 1.2 up on its plinth over the lawn)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 0.2 } },
     },
     {
       kind: 'say',
@@ -1390,7 +1391,8 @@ export const PATCH_ATLAS: SceneDef = {
       speaker: 'atlas',
       text: 'The Solar Spire, the tallest tower, could wake too, if you bring 40 Glass, 30 Gears and 20 Sunstone. But the lift gear at its foot is caked in dust. Build a Drone Hub near the Spire and give its drones the Gardener job, the one where they carry water. They\'ll wash the gear clean.',
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
-      shot: { look: { spot: 'landmark' } },
+      // (#981: the Spire stands up on its terrace behind the square's walls: a shot of it alone, from the south, up its height)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 6, close: { pitch: 12, lens: 50, height: 1.1 } },
     },
   ],
 };
@@ -1415,7 +1417,9 @@ export const LANDMARK_ATLAS: SceneDef = {
       speaker: 'atlas',
       text: 'Hear that? The lifts are running again, going up with nothing in them.',
       act: { gestures: [{ name: 'look', at: { spot: 'towers' } }] },
-      shot: { look: { spot: 'towers' } },
+      // (#981: the towers stand back from the Spire's foot: a shot of the Glass Tower alone, from out in front of its lift
+      // (near enough that the Twins aren't between), its car running)
+      shot: { look: { spot: 'towers' }, alone: true, from: 90, closer: 7, close: { pitch: 12, lens: 70, height: 1.5 } },
     },
     { kind: 'callback', id: 'sit', from: { scene: 'meet-atlas', reply: 'stone' } },
     {
@@ -1423,9 +1427,11 @@ export const LANDMARK_ATLAS: SceneDef = {
       id: 'ride',
       speaker: 'atlas',
       text: 'Ride one up if you like. The swallows have the top floors now, so knock.',
+      // (#981: the Glass Tower's swallows dip down to wheel in front of its lift, in the shot, as they're named)
+      cue: 'swallows-down',
       act: { gestures: [{ name: 'point', at: { spot: 'lift' } }] },
-      // the lift at the foot of the Glass Tower, its car waiting, and the swallows round the top
-      shot: { look: { spot: 'lift' } },
+      // (#981: the lift at the foot of the Glass Tower alone, from out in front of its face: the shaft, its car running)
+      shot: { look: { spot: 'lift' }, alone: true, from: 90, closer: 9, close: { pitch: 12, lens: 55, height: 0.8 } },
     },
   ],
 };

@@ -15,6 +15,8 @@ import { openTowerRoof } from '../src/gameplay/TowerRoof';
 import { yardSolid } from '../src/rendering/AtlasYard';
 import { balconies, carHeight, TOWERS_LOOK } from '../src/rendering/SpireTowers';
 import type { MachineData } from '../src/core/types';
+import { EXPLORE } from '../src/rendering/CameraController';
+import type { BeatShot } from '../src/story/SceneTypes';
 
 // #981, Spire Heights: what Atlas's four scenes say is there is there. Towers stand round Spire Square (planters bare
 // until the Clay comes, lifts running once the Spire wakes, swallows round the tops), one of them rideable up to a roof
@@ -228,5 +230,44 @@ describe('#981 script 50: "They\'ll wash the gear clean": Gardener drones go to 
     const { sim, hub } = withHub();
     sim.state.areas.spireHeights = { fog: 'cleared', revealedAt: 0 };
     expect(sim.roles.washTarget(hub)).toBeUndefined();
+  });
+});
+
+describe('#981: a shot of a spot alone frames it from its own ground, not Bloombot\'s', () => {
+  /** StoryScenes' place shot with a stand-in camera: Bloombot on a terrace at 14.4 up, the spot on ground at 12 */
+  function framed(shot: BeatShot, again?: { botY: number }) {
+    const glides: number[][] = [];
+    let botY = 14.4;
+    const fake = {
+      floorY: 0,
+      where: () => ({ x: -58.7, z: -58 }),
+      host: {
+        settings: () => ({}),
+        bot: { pose: { x: -50, z: -63 }, world: () => [-50, botY, -63] },
+        camera: { minZoom: 10, maxZoom: 100, heading: 0, pitchGoal: 0, ground: (x: number) => (x < -55 ? 12 : 14.4), glide: (...a: number[]) => glides.push(a), turnTo() {}, target: { set() {} }, jumpZoom() {} },
+      },
+    };
+    const wide = (StoryScenes.prototype as never as { wideShot: (sh: BeatShot, sc: unknown, again?: boolean) => void }).wideShot;
+    wide.call(fake, shot, MEET_ATLAS);
+    if (again) {
+      botY = again.botY;
+      wide.call(fake, shot, MEET_ATLAS, true);
+    }
+    return glides.map((g) => +g[1].toFixed(3));
+  }
+
+  it('a close look at a spot on a lower level aims at its height over that spot\'s ground', () => {
+    const [y] = framed({ look: { spot: 'lift' }, alone: true, from: 90, close: { pitch: 12, lens: 55, height: 2 } });
+    expect(y).toBeCloseTo(12 + 2 - EXPLORE.pivot, 3);
+  });
+
+  it('a look at a spot alone with no close height aims at that spot\'s ground', () => {
+    const [y] = framed({ look: { spot: 'lift' }, alone: true });
+    expect(y).toBeCloseTo(12, 3);
+  });
+
+  it('a close shot of Bloombot keeps the floor it stood on as it began, put back mid-move (a glide down off a terrace)', () => {
+    const ys = framed({ look: 'bloombot', alone: true, close: { pitch: 10, lens: 50, height: 0.75 } }, { botY: 13 });
+    expect(ys).toEqual([+(14.4 + 0.75 - EXPLORE.pivot).toFixed(3), +(14.4 + 0.75 - EXPLORE.pivot).toFixed(3)]);
   });
 });

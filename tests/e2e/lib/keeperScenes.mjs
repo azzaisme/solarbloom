@@ -234,7 +234,7 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit, facing, bees }, text, keeper) {
+async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit, facing, bees, swallows }, text, keeper) {
   // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
   if (wait) await t.settle(wait);
   const r = await t.run(([spot, keeper]) => {
@@ -316,6 +316,29 @@ async function thingThere(t, label, { spot, pending, name, open, wait, bee, frui
     });
     t.log(`${label}: bees at "${text.slice(0, 30)}": ${JSON.stringify(b)}`);
     t.expect(b.seen >= bees, `${label}: at least ${bees} bee(s) going in should be on screen (${JSON.stringify(b)})`);
+  }
+  // #981: Spire Heights' swallows ("The swallows have the top floors now"): on screen over the box, each big enough to
+  // read as a bird (its wings at least 14 px across)
+  if (swallows) {
+    const b = await t.run(() => {
+      const g = window.solarbloom;
+      const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+      const right = g.camera.entity.right;
+      const span = 0.34 * 2.2;
+      const seen = g.storyWorld.towers
+        .swallowsAt()
+        .map((p) => {
+          const a = g.camera.onScreen(p, 0);
+          const e = g.camera.onScreen(p.clone().add(right.clone().mulScalar(span)), 0);
+          return a && e ? { x: a.x, y: a.y, px: Math.hypot(e.x - a.x, e.y - a.y) } : null;
+        })
+        .filter((q) => q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top);
+      const c = g.camera;
+      const e = c.entity.getPosition();
+      return { seen: seen.length, big: seen.filter((q) => q.px >= 14).length, px: seen.map((q) => Math.round(q.px)), cam: { heading: Math.round(c.heading), pitch: +(c.pitch ?? NaN).toFixed?.(1), goal: c.pitchGoal, zoom: +c.zoomTarget.toFixed(2), at: [e.x, e.y, e.z].map((v) => +v.toFixed(1)), place: g.story.runner.view.place } };
+    });
+    t.log(`${label}: swallows at "${text.slice(0, 30)}": ${JSON.stringify(b)}`);
+    t.expect(b.big >= swallows, `${label}: at least ${swallows} swallows should be on screen, big enough to read as birds (${JSON.stringify(b)})`);
   }
   // #981: both speakers turned at least side-on to the camera, never their backs to it ("I opened every pane")
   if (facing) {

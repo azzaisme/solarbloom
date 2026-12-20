@@ -582,7 +582,8 @@ export class StoryScenes {
         if (a.spot === 'lift') {
           const door = liftDoor(ROOF_TOWER);
           const f = faceDir(ROOF_TOWER);
-          return { x: door.x + f.x * 1.2, z: door.z + f.z * 1.2 };
+          // (just out from its door: the foot of the shaft, where the car comes down)
+          return { x: door.x + f.x * 0.3, z: door.z + f.z * 0.3 };
         }
       }
       return undefined;
@@ -727,7 +728,10 @@ export class StoryScenes {
     cam.fovOverride = fov ?? this.lensBefore;
   }
 
-  /** #982: the height Bloombot stood at when a close shot began (it follows it across, not up and down) */
+  /**
+   * #982: the floor a place shot frames from: the ground at the spot it frames (#981), or for a shot of Bloombot, the
+   * height it stood at when the shot began (it follows it across, not up and down)
+   */
   private floorY = 0;
 
   /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
@@ -768,9 +772,11 @@ export class StoryScenes {
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
     // a close shot looks at a height over where Bloombot stands (the boom's pivot already lifts the look point)
     const c = shot.alone ? shot.close : undefined;
-    // (put back mid-move, the shot keeps the height Bloombot stood at when it began)
-    if (!again) this.floorY = by;
-    const ty = c ? this.floorY + c.height - EXPLORE.pivot : by;
+    // the height it frames from: the ground at what it frames (#981: a spot on another level than Bloombot, the
+    // Glass Tower's lift below the Spire's terrace, is framed on its own ground, not Bloombot's); a shot of Bloombot
+    // itself keeps the floor it stood on (put back mid-move, a climb or a glide is framed from where it began)
+    if (!again) this.floorY = shot.look === 'bloombot' ? by : (cam.ground?.(tx + ox, tz + oz) ?? by);
+    const ty = this.floorY + (c ? c.height - EXPLORE.pivot : 0);
     cam.glide(tx + ox, ty, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
     cam.pitchGoal = c ? c.pitch : shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;
