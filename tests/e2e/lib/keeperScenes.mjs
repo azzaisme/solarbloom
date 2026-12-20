@@ -42,6 +42,12 @@ async function waitFor(t, id, label, timeout = 30_000) {
 
 /** Both of them above the box and under the top bar, on screen, big enough to read. */
 async function framed(t, keeper, label) {
+  // (#981: a line with its own shot of a place, Fern's open panes: the place is the shot, not the two of them; the
+  // lines after are checked for both of them clear of the box)
+  if (await t.run(() => !!window.solarbloom.story.placeShotOn)) {
+    t.log(`${label}: the first line has its own shot of the place: no two-shot to check on it`);
+    return;
+  }
   const f = await t.run((id) => {
     const g = window.solarbloom;
     const top = document.querySelector('#scene .sc-box').getBoundingClientRect().top;
@@ -304,7 +310,9 @@ async function thingThere(t, label, { spot, pending, name, open, wait, bee, frui
       const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
       const all = g.storyWorld.greenhouseBees?.positions() ?? [];
       const seen = all.map((p) => g.camera.onScreen(p, 0)).filter((q) => q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top);
-      return { flying: all.length, seen: seen.length };
+      const c = g.camera;
+      const e = c.entity.getPosition();
+      return { flying: all.length, seen: seen.length, cam: { heading: Math.round(c.heading), pitch: +(c.pitch ?? NaN).toFixed?.(1), goal: c.pitchGoal, zoom: +c.zoomTarget.toFixed(2), at: [e.x, e.y, e.z].map((v) => +v.toFixed(1)), place: g.story.runner.view.place } };
     });
     t.log(`${label}: bees at "${text.slice(0, 30)}": ${JSON.stringify(b)}`);
     t.expect(b.seen >= bees, `${label}: at least ${bees} bee(s) going in should be on screen (${JSON.stringify(b)})`);
@@ -483,7 +491,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [
         t.log(`${label}: in close on the keepsake at "${n.text.slice(0, 40)}": ${JSON.stringify(s)}`);
         await t.shot(`${label}-keepsake-${pages.length}`);
         t.expect(!!s && (s.item ?? -1) >= 0 && s.itemAcross && s.head, `${label}: the keepsake should be on screen over the box, and its holder's head with it (${JSON.stringify(s)})`);
-      } else if (keeper) {
+      } else if (keeper && !(await t.run(() => !!window.solarbloom.story.placeShotOn))) {
         // the whole page shown (the box at its full height for it), then: both still clear of the box
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
@@ -745,7 +753,8 @@ export function keeperRegion(o) {
         const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'), o.atWake);
         const still = await t.run((region) => window.solarbloom.transitions.waving(region), o.region);
         t.expect(!still, `the region's clearing should have finished rolling out before the first line (waited on ${waits.join(', ')})`);
-        await waitFor(t, scene('landmark'), 'landmark', 10_000);
+        // (Fern's lawn is a walk of some 9 squares down from the greenhouse door: the line waits for Bloombot to get there)
+        await waitFor(t, scene('landmark'), 'landmark', 30_000);
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);

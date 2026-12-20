@@ -739,6 +739,11 @@ export class StoryScenes {
   /** #971: who holds the keepsake the camera came in on (undefined: no close look at one) */
   private itemOn?: string;
 
+  /** #981: is the camera on a beat's own shot of a place (Fern's open panes), not on the speakers (tests) */
+  get placeShotOn(): boolean {
+    return !!this.beatShot && (!!this.beatShot.wide || !!this.beatShot.alone);
+  }
+
   /** #971: is the camera in close on a keepsake being handed over (tests and review shots)? */
   get itemShotOn(): boolean {
     return this.itemOn !== undefined;

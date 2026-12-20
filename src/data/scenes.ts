@@ -1059,6 +1059,9 @@ export const LANDMARK_FERN: SceneDef = {
       speaker: 'fern',
       text: 'I opened every pane this morning. All of them. I had to sit down after.',
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // (#981: a shot of the greenhouse itself for this line, from the lawn in front of it and up over the stumps: its
+      // open side panes and the bees going in through them plain to see)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 1.4 } },
     },
     {
       kind: 'say',

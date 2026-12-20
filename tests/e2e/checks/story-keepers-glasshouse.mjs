@@ -76,13 +76,31 @@ export default keeperRegion({
               const [bx, by, bz] = g.bot.world();
               return h ? { model: h.model, holder: h.holder, lid: h.lid ? { up: +(h.lid.y - by).toFixed(2), out: +Math.hypot(h.lid.x - bx, h.lid.z - bz).toFixed(2) } : null, body: { up: +(h.at.y - by).toFixed(2) } } : null;
             });
-          await t.settle(1250);
+          // (by what the hands are doing, not by the clock: a slow headless frame can put the act ahead of the hook)
+          const when = (up) =>
+            t.page
+              .waitForFunction(
+                (lifted) => {
+                  const g = window.solarbloom;
+                  const h = g.actors.heldItem;
+                  const by = g.bot.world()[1];
+                  // (put away already: no use waiting; not lifted yet: wait on)
+                  if (!h) return true;
+                  if (!h.lid) return false;
+                  return lifted ? h.lid.y - by > h.at.y - by + 0.18 : Math.abs(h.lid.y - by) < 0.12;
+                },
+                up,
+                { timeout: 3000 },
+              )
+              .catch(() => {});
+          await when(true);
           const lifted = await lid();
           t.log(`${label}: the lid lifting off: ${JSON.stringify(lifted)}`);
           await t.shot(`${label}-lid-lifting`);
           t.expect(lifted?.model === 'keepsake-terrarium' && lifted.holder === 'bloombot' && !!lifted.lid, `${label}: Bloombot should hold the terrarium, its lid off in the other hand (${JSON.stringify(lifted)})`);
           t.expect(!!lifted?.lid && lifted.lid.up > lifted.body.up, `${label}: the lid should be lifted up off it (${JSON.stringify(lifted)})`);
-          await t.settle(1100);
+          await when(false);
+          await t.settle(150);
           const down = await lid();
           t.log(`${label}: the lid set down: ${JSON.stringify(down)}`);
           await t.shot(`${label}-lid-off`);
@@ -165,7 +183,8 @@ export default keeperRegion({
       { at: /^A bee got in!/, spot: 'coldframe', name: 'tomatoes-setting', wait: 2500, bee: ['inside'], fruit: [0.3, 1] },
       { at: /^The Great Greenhouse, the big one/, spot: 'landmark', name: 'greenhouse-line' },
     ],
-    landmark: [{ at: /^I opened every pane/, spot: 'landmark', name: 'panes-open', facing: 100, bees: 1 }],
+    // (the line's own shot of the greenhouse: Fern at the edge of it or off it, the open panes and the bees going in plain)
+    landmark: [{ at: /^I opened every pane/, spot: 'landmark', name: 'panes-open', wait: 1800, bees: 2 }],
     friends: [{ at: /^Oh, a present/, spot: 'landmark', name: 'greenhouse-lit' }],
   },
   shot: 'patch',
