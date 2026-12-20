@@ -38,3 +38,8 @@ Checked 2026-11-23, on the source pages themselves (OpenGameArt licence box; arc
   `assets/audio/` is.
 - **Rejected during sourcing** (licence turned out to be CC-BY/BY-SA, generated, or unverifiable): see the
   Phase 8 report, `docs/audio/AUDIO_QA_RESULTS.md`.
+- **The maker's voice (#984).** `voice/maker/V08`–`V33` are not found recordings: they are the game's own script
+  (`docs/story/script.md`, the words in `assets/raw/audio/voice/maker-take1/lines.txt`) read by an ElevenLabs
+  text-to-speech voice (voice ID `0lp4RIz96WD1RUtvEu3Q`, model `eleven_multilingual_v2`), made on the owner's
+  account and approved by the owner on 17 Dec 2026. Commercial use is covered: the owner confirmed on 18 Dec 2026 that the
+  ElevenLabs plan the takes were made on covers commercial use, and the manifest marks it so.

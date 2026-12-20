@@ -54,6 +54,10 @@ SOURCES = {
                                                   human='Musopen commissioned studio recording (2012 Kickstarter)'),
     'music/schubert-d664-andante-piano.mp3': dict(title='Franz Schubert: Piano Sonata in A D. 664, II. Andante', creator='Franz Schubert (composer); Paul Pitman (piano); Musopen', url='https://archive.org/details/MusopenKickstarterRecordings', lic=CC0,
                                                   human='Musopen commissioned studio recording (performer in the file tag)'),
+    # #984: the maker's voice. Not a recording of a person: a text-to-speech voice the owner chose and approved.
+    'voice/maker-take1': dict(title="The maker's lines V08 to V33 (words: docs/story/script.md)", creator='Solarbloom (words); ElevenLabs text to speech (voice)',
+                              url='https://elevenlabs.io', lic='Made for Solarbloom with ElevenLabs text to speech (the owner\'s account)', verified='yes (the owner\'s ElevenLabs plan covers commercial use; confirmed 18 Dec 2026)',
+                              made='synthetic voice: ElevenLabs voice 0lp4RIz96WD1RUtvEu3Q; model eleven_multilingual_v2; chosen and approved by the owner on 17 Dec 2026; the words are in assets/raw/audio/voice/maker-take1/lines.txt'),
     # story #980: the maker's narration. Not a recording of a person: a generated voice, so it carries its own notes
     # (`made`). Its commercial terms are the owner's ElevenLabs plan: the owner confirmed on 18 Dec 2026 that the plan
     # covers commercial use (docs/audio/LICENCE_EVIDENCE.md).
@@ -76,7 +80,7 @@ def category(asset):
 
 
 def main():
-    rep = json.load(open(REPORT))
+    rep = json.load(open(REPORT, encoding='utf-8'))
     rows = []
     missing = []
     for asset, r in sorted(rep.items()):
@@ -89,7 +93,7 @@ def main():
         rows.append(dict(
             asset_id=asset,
             category=category(asset),
-            filename=r['file'].replace('assets/audio/', ''),
+            filename=r['file'].replace(os.sep, '/').replace('assets/audio/', ''),
             creator=s['creator'],
             source_url=s['url'],
             license=s['lic'],
@@ -108,7 +112,7 @@ def main():
         sys.exit(1)
     cols = ['asset_id', 'category', 'filename', 'creator', 'source_url', 'license', 'commercial_use_verified', 'attribution_required', 'attribution_text',
             'proof_location', 'raw_duration_seconds', 'loopable', 'loop_start_seconds', 'loop_end_seconds', 'notes']
-    with open(CSV, 'w', newline='') as f:
+    with open(CSV, 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
         for row in rows:
@@ -117,8 +121,10 @@ def main():
     # credits: one line per source, with what it became
     used = {}
     for row in rows:
+        if row['asset_id'].startswith('voice/'):
+            continue  # the maker's voice has its own line under the table
         used.setdefault((row['attribution_text'], row['source_url'], row['license']), []).append(row['asset_id'])
-    with open(CREDITS, 'w') as f:
+    with open(CREDITS, 'w', encoding='utf-8', newline='\n') as f:
         f.write('# Solarbloom — audio credits\n\n')
         f.write('Every recorded sound and piece of music in the game is the work of these people. All are CC0 or in the public\n')
         f.write('domain, so no attribution is required; we credit them gladly. Generated from `docs/audio/ASSET_MANIFEST.csv`\n')
@@ -129,7 +135,7 @@ def main():
             f.write(f"| {who} | {url} | {lic.split(' (')[0]} | {', '.join(f'`{s}`' for s in short)} |\n")
         f.write("\nThe maker's voice is a generated voice (ElevenLabs), made for Solarbloom from the game's own script.\n")
         f.write('\nMusic: performances by Ina Zdorovetchi (harp), Paul Pitman (piano) and the Musopen String Quartet, released to the public domain.\n')
-    print(f'{len(rows)} rows → {os.path.relpath(CSV, ROOT)}, {os.path.relpath(CREDITS, ROOT)}')
+    print(f'{len(rows)} rows -> {os.path.relpath(CSV, ROOT)}, {os.path.relpath(CREDITS, ROOT)}')
 
 
 if __name__ == '__main__':

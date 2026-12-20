@@ -63,49 +63,57 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-mastRow-1',
     stage: 'ring1',
     title: 'The mast',
-    text: 'The mast told every machine in the city what to do, day and night. Pump more. Dig deeper. Burn what is left over. I keep wondering what the mast would say if it listened instead.',
+    // V09: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "The Signal Mast, the tall mast at the top of this street, told every machine in the city what to do, all day and half the night. Pump more, dig deeper. I keep wondering what the mast would say if it ever stopped and listened.",
   },
   {
     id: 'p-mastRow-2',
     stage: 'ring1',
     title: 'About Pylon',
-    text: 'Pylon passed the mast\'s orders down the line and never once asked where they came from. Pylon is a good robot, and only ever did what the mast said. Be patient.',
+    // V10: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Pylon, the Keeper who looks after this street, passed the Signal Mast's orders down to the city for years and never once asked where they came from. Pylon's a good robot, just loud. Be patient with them.",
   },
   {
     id: 'p-oldMarket-1',
     stage: 'ring1',
     title: 'The price board',
-    text: 'Water by the jar, soil by the sack, shade by the hour. Everything here had a price, and when something ran out we fetched more from further away. I would like to try growing it here instead.',
+    // V11: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Water was sold by the jar here, and shade by the hour. Everything in this market had a price on it, and when something ran out we just fetched more from further off. I'd like to try growing our own for once, right here in the market.",
   },
   {
     id: 'p-oldMarket-2',
     stage: 'ring1',
     title: 'Tally\'s ledger',
-    text: 'Tally counted everything the market ever sold. Today I drew a new column in Tally’s ledger, for what we give back. Empty for now, but not for long.',
+    // V12: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Tally, the Keeper who looks after this market, wrote down everything it ever sold, in a big account book. Today I ruled a new column in Tally's account book, for the things we give away. Tally pretended not to notice.",
   },
   {
     id: 'p-saltwind-1',
     stage: 'ring1',
     title: 'The tide table',
-    text: 'The Sea Lock kept the canals full. We pumped the fresh water inland faster than the rain could bring it back, and every year the beach grew a little wider and a little quieter.',
+    // V13: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "The Sea Lock, the big gates at the end of the boardwalk, kept the sea out of the canals. We pumped the fresh water inland faster than the rain could bring it back, and every year the beach got a bit wider, and quieter.",
   },
   {
     id: 'p-saltwind-2',
     stage: 'ring1',
     title: 'Under the jetty',
-    text: 'I found a crab under the jetty today, the first in years. I left the crab alone. I think that was most of what it wanted.',
+    // V14: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Found a crab under the jetty today. First one in years! I left the crab be, and off it went sideways, looking very busy.",
   },
   {
     id: 'p-elderGrove-1',
     stage: 'ring1',
     title: 'The Elder Tree',
-    text: 'The grove was cut back a little every year to make room. The Elder Tree is all that is left, and the old tree is still alive. Trees are patient. I am trying to learn that from them.',
+    // V15: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Moss, the Keeper who looks after this wood, cut the grove back a little every year, to make room for the city. The Elder Tree, up on its hill in the middle, is the last tree here with any life in it, somehow. Trees are patient. I'm trying to learn that off them, with mixed results.",
   },
   {
     id: 'p-elderGrove-2',
     stage: 'ring1',
     title: 'Moss\'s list',
-    text: 'Moss wrote this in big square letters and pinned the note to the tree: "Water the stumps. Talk to the tree. Wait." I could not have put it better.',
+    // V16: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Moss, the Keeper here, pinned a note to the Elder Tree, in big square letters. Water the stumps. Talk to the tree. Wait. Don't cut anything. I've added 'eat breakfast' at the bottom, because Moss forgets.",
   },
 
   // ── Ring 2: how the fog came, and how everyone faded away ──
@@ -119,31 +127,36 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-cistern-2',
     stage: 'ring2',
     title: 'Sluice\'s map',
-    text: 'Sluice drew me every pipe under the city. They all run the same way, out of the ground and into the machines. Tomorrow we are going to draw one that runs the other way.',
+    // V18: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Sluice, the Keeper who looks after this basin, drew me a map of every pipe under the city, which took most of a week. They all run the same way, up out of the ground and into the city's machines. Tomorrow we'll draw one pipe that runs the other way, back into the ground.",
   },
   {
     id: 'p-clockPlaza-1',
     stage: 'ring2',
     title: 'Twenty past four',
-    text: 'The clock stopped at twenty past four, the day the fog reached the plaza. After that, people left a few at a time, for somewhere that still had water. Fewer came back each year, and then no one did.',
+    // V19: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "The clock stopped at twenty past four, the day the fog got to the plaza. People started leaving after that, a few at a time, for anywhere that still had water. Fewer came back each year. Then nobody did.",
   },
   {
     id: 'p-clockPlaza-2',
     stage: 'ring2',
     title: 'Tock keeps time',
-    text: 'Tock still winds the clock every Sunday, though the hands have not moved in years. I asked Tock why. Someone ought to keep the time, Tock said, until the time is worth keeping again.',
+    // V20: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Tock, the Keeper who looks after this plaza and its clock, still winds the clock every Sunday, though the hands haven't moved in years. I asked why. 'Somebody has to,' Tock said, and wouldn't say any more.",
   },
   {
     id: 'p-terraces-1',
     stage: 'ring2',
     title: 'The roof gardens',
-    text: 'Beans on the south roofs, herbs on the north. The roof gardens were the last green things in the city. When everyone had gone, Gable and I watered them for as long as the tanks held out.',
+    // V21: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "The roof gardens were the last green things in the city. After everyone had gone, Gable, the Keeper who looks after these rooftops, and I kept watering them as long as the water tanks up here held out. Then a bit longer, with a bucket.",
   },
   {
     id: 'p-terraces-2',
     stage: 'ring2',
     title: 'From the roofs',
-    text: 'From up here I can see how far the fog goes. Not an ending, I think: the world is only closing its eyes for a while, and will open them again if we are gentle.',
+    // V22: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "From up here you can see how far the fog goes, right out past the coast and on. Looks to me like the whole world's having a long sleep. We'll just have to be gentle when we wake it.",
   },
 
   // ── Ring 3: his plan for the Great Bloom, and what he never finished ──
@@ -151,37 +164,43 @@ export const JOURNAL: JournalPage[] = [
     id: 'p-glasshouse-1',
     stage: 'ring3',
     title: 'The Heart Seed',
-    text: 'Fern and I saved one seed of every plant the island ever grew and kept them warm under the glass. The Heart Seed. When the fountain is ready, it goes into the water, and the whole island remembers how to bloom.',
+    // V23: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Fern, the Keeper of these glasshouses, and I have saved a seed from every plant this island ever grew, and we keep them warm under the glass, in one little tin. Fern calls the lot the Heart Seed. Once every landmark on the island is awake, the Heart Seed goes into the fountain in the park, and the island should remember how to bloom.",
   },
   {
     id: 'p-glasshouse-2',
     stage: 'ring3',
     title: 'The bridge, half done',
-    text: 'A drawing of the glasshouse bridge with its middle missing. The timber is stacked by the bank. In the margin: "For the hedgehogs. Finish before winter." Underneath, later, in a shakier hand: "Next winter, then."',
+    // V24: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "The little bridge over the glasshouse stream is for the hedgehogs. Finish it before winter.\n\nNext winter, then.",
   },
   {
     id: 'p-observatory-1',
     stage: 'ring3',
     title: 'The Star Lens',
-    text: 'Vega helped me grind the Star Lens, which gathers the morning sun into one bright point. With the Heart Seed and the Lens together, the fountain could wake the whole island at once. I have worked out everything but the time.',
+    // V25: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Vega, the Keeper of this hill, helped me grind the Star Lens. Two winters, and most of my patience. The lens takes the morning sun and puts all that light on one bright point, and with the Heart Seed (the tin of seeds Fern keeps in the Glasshouse Gardens) tipped into the fountain, that should wake the whole island at once. I've worked out everything except when.",
   },
   {
     id: 'p-observatory-2',
     stage: 'ring3',
     title: 'No lights tonight',
-    text: 'No lights on the mainland again tonight. The fog lies over the whole coast like snow. One island first, and then the next: that is how this will have to go.',
+    // V26: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "No lights on the mainland again tonight. The fog's lying over the whole coast like snow. One island at a time, then. That's how this will have to go.",
   },
   {
     id: 'p-spireHeights-1',
     stage: 'ring3',
     title: 'Things I did not finish',
-    text: 'The glasshouse bridge. The lifts on the Spire. The nesting boxes for the swallows. The old causeway. Saying a proper goodbye to the Keepers. I am leaving them to you, little one. Take your time. There is no hurry any more.',
+    // V27: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "Things I didn't finish. The little bridge to the glasshouses. The lifts on the Spire. Nesting boxes for the swallows. The old causeway, the road across the bay to the mainland, sunk under the water. A proper goodbye to the Keepers. I'm leaving the lot to you, little one. No hurry.",
   },
   {
     id: 'p-spireHeights-2',
     stage: 'ring3',
     title: 'The causeway',
-    text: 'From the top of the Spire you can just see the old causeway, sunk under the bay. When the island blooms, the causeway will rise. Where the road leads after that, I never got to see. You will.',
+    // V28: the recorded words (assets/raw/audio/voice/maker-take1/lines.txt); tests/maker-voice.test.ts keeps them the same
+    text: "From the top of the Spire you can just make out the old causeway, the stone road that used to run across the bay, lying under the water now. When the Heart Seed and the Star Lens wake the island, the causeway should come up again. The road runs straight to my workshop door on the mainland, and on past the workshop to places I never got round to seeing.",
   },
 
   // ── The Great Bloom: his last message ──

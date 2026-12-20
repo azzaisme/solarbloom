@@ -1,8 +1,11 @@
 import { AudioDirector, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
 import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, pickVariant, type Surface } from './AudioMath';
+import { MakerVoice } from './MakerVoice';
 import { MusicDirector } from './MusicDirector';
 import { chirpNotes, type ChirpHow, type ChirpId } from '../data/storyGestures';
+import { type KeeperMood, keeperVoiceNotes } from '../data/keeperVoices';
+import type { StingId } from '../data/sceneSound';
 import { type Perch, SoundscapeDirector } from './SoundscapeDirector';
 
 export type { V3 };
@@ -94,6 +97,8 @@ export class Sfx {
   readonly director = new AudioDirector();
   readonly soundscape = new SoundscapeDirector(this.director);
   readonly music = new MusicDirector(this.director);
+  /** #984: the maker reading his pages and notes aloud */
+  readonly maker = new MakerVoice(this.director);
   /** Legacy fields Game sets every frame: layers 0..3 and the world's life 0..1. */
   layers = 0;
   life = 0;
@@ -161,11 +166,12 @@ export class Sfx {
   }
 
   /** Volumes 0..1 from Settings (and quiet while the page is hidden, see volumesFor). */
-  setVolumes(v: { sfx: number; music: number; master?: number; ambience?: number; ui?: number }) {
+  setVolumes(v: { sfx: number; music: number; master?: number; ambience?: number; ui?: number; voice?: number }) {
     const m: Partial<MixSettings> = { sfx: v.sfx, music: v.music };
     if (v.master !== undefined) m.master = v.master;
     if (v.ambience !== undefined) m.ambience = v.ambience;
     if (v.ui !== undefined) m.ui = v.ui;
+    if (v.voice !== undefined) m.voice = v.voice;
     // going quiet for a hidden page is quick; coming back is a gentle fade-in
     const back = (v.master ?? 1) > (this.director.mix.master ?? 1);
     this.director.setMix(m, back ? 1.2 : 0.15);
@@ -247,7 +253,7 @@ export class Sfx {
   // ───────────────────────── voices ─────────────────────────
 
   private busFor(fam: Family): BusId {
-    return fam === 'ui' ? 'ui' : 'sfx';
+    return fam === 'ui' ? 'ui' : fam === 'keeper' ? 'voice' : 'sfx';
   }
 
   /** The output for a voice: a 3D panner when at() placed it, else its bus. */
@@ -565,6 +571,89 @@ export class Sfx {
     }
   }
 
+  // ───────────────────────── #984: the Keepers' voices, stings, a scene's music ─────────────────────────
+
+  /** the last line a Keeper's sound was played for (the debug HUD and tests read it) */
+  lastKeeperVoice?: { keeper: string; mood: KeeperMood; at: number };
+
+  /**
+   * #984: a Keeper's voice sound (data/keeperVoices), once as its line appears. `soft`: quieter and lower, a Keeper
+   * talking in their sleep. Each time a touch higher or lower, so two lines running never sound stamped out.
+   * Returns whether it played (false: no such Keeper, or sound is locked).
+   */
+  keeperVoice(keeper: string, mood: KeeperMood = 'hello', o: { soft?: boolean } = {}): boolean {
+    const notes = keeperVoiceNotes(keeper, mood, Math.random() * 2 - 1);
+    if (!notes.length || !this.admit('keeper')) return false;
+    const k = o.soft ? 0.55 : 1;
+    for (const n of notes) {
+      const f = o.soft ? n.f * 0.94 : n.f;
+      if (n.breath) this.hiss('keeper', n.dur, 0.055 * (n.vol ?? 1) * k, f, f * (n.glide ?? 1), { attack: n.attack ?? 0.02, delay: n.delay, q: n.q ?? 0.8 });
+      else this.tone('keeper', f, n.dur, { vol: 0.075 * (n.vol ?? 1) * k, type: n.type, glide: n.glide, delay: n.delay, attack: n.attack ?? 0.008, mallet: n.mallet, cutoff: o.soft ? Math.min(n.cutoff ?? 1e9, Math.max(500, f * 2.2)) : n.cutoff });
+    }
+    this.lastKeeperVoice = { keeper, mood, at: this.director.now() };
+    return true;
+  }
+
+  /** the last sting played (tests read it) */
+  lastSting?: StingId;
+  private stingAt: Partial<Record<StingId, number>> = {};
+
+  /**
+   * #984: a story scene's sting (data/sceneSound): a few soft mallet notes and a pad as the scene opens, in the same
+   * palette as every designed sound. They sit under the score, which dips a little for them, never over it.
+   */
+  sting(id: StingId) {
+    // a sting is its scene's opening: another event's cooldown never drops it, only its own (no doubles)
+    const now = this.director.now();
+    if (!this.director.ctx || now - (this.stingAt[id] ?? -9) < 1.5) return;
+    this.stingAt[id] = now;
+    this.lastSting = id;
+    switch (id) {
+      case 'page':
+        // a page turned over: paper, and three notes going gently up
+        this.hiss('event', 0.28, 0.03, 2400, 900, { attack: 0.04, q: 0.7 });
+        [0, 2, 4].forEach((st, i) => this.tone('event', this.note(st), 1.1, { vol: 0.06, mallet: true, delay: 0.18 + i * 0.17 }));
+        break;
+      case 'wake':
+        // a light coming on: a low note, then a small phrase climbing out of it
+        this.tone('event', this.note(0, 196), 1.8, { vol: 0.05, attack: 0.3, type: 'triangle', cutoff: 1200 });
+        [0, 2, 4, 7].forEach((st, i) => this.tone('event', this.note(st), 0.9, { vol: 0.065, mallet: true, delay: 0.25 + i * 0.12 }));
+        this.director.duck(-2, 1.6);
+        break;
+      case 'friends':
+        // a warm chord that settles: three pad notes and the same three, one by one, coming down
+        for (const st of [0, 2, 4]) this.tone('event', this.note(st, 196), 3, { vol: 0.05, attack: 0.7, type: 'triangle', cutoff: 1400 });
+        [7, 4, 2, 0].forEach((st, i) => this.tone('event', this.note(st), 1.5, { vol: 0.06, mallet: true, delay: 0.4 + i * 0.22 }));
+        this.director.duck(-2.5, 2.6);
+        break;
+      case 'wonder':
+        // a phrase that opens upward over a held note, and air
+        this.tone('event', 98, 3, { vol: 0.06, attack: 0.7, cutoff: 500 });
+        for (const st of [0, 4]) this.tone('event', this.note(st, 196), 2.8, { vol: 0.045, attack: 0.8, type: 'triangle', cutoff: 1400 });
+        [0, 2, 4, 7, 9].forEach((st, i) => this.tone('event', this.note(st), 1.3, { vol: 0.07, mallet: true, delay: 0.5 + i * 0.15 }));
+        this.hiss('event', 2.4, 0.025, 500, 2800, { attack: 1 });
+        this.director.duck(-2.5, 2.8);
+        break;
+      case 'hush':
+        // the fog's story: two low notes falling, and a breath of air going down
+        this.tone('event', this.note(4, 98), 2.6, { vol: 0.07, attack: 0.4, cutoff: 600 });
+        this.tone('event', this.note(2, 98), 3, { vol: 0.07, attack: 0.5, delay: 1.1, cutoff: 560 });
+        this.hiss('event', 2.6, 0.03, 900, 300, { attack: 0.9 });
+        this.director.duck(-3, 3);
+        break;
+    }
+  }
+
+  /** #984: a story scene asks for its piece of the score (data/sceneSound SCENE_PIECES); see MusicDirector.cue. */
+  sceneMusic(track: string): boolean {
+    return this.music.cue(track);
+  }
+
+  /** #984: the scene is over: the score goes back to following the world. */
+  sceneMusicEnd() {
+    this.music.releaseCue();
+  }
+
   // ───────────────────────── drones and machines ─────────────────────────
 
   /** A drone sets off on a job: each role a quiet chirp of its own, at most one per role every 0.4 s. */
@@ -666,6 +755,11 @@ export class Sfx {
       ducking: this.director.ducking,
       wildlife: sc.log,
       restoredOnce: this.sense.restoredOnce,
+      // #984: the story's sound
+      maker: { reading: this.maker.current, started: [...this.maker.started], missing: [...this.maker.missing], under: this.director.voiceOver },
+      keeperVoice: this.lastKeeperVoice,
+      sting: this.lastSting,
+      scenePiece: this.music.cued ? this.music.playing : undefined,
     };
   }
 }

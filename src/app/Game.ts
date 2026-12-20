@@ -30,7 +30,8 @@ import { distToFootprint } from '../core/Grid';
 import type { DroneRole, ItemId, LaidKind, LayerData, MachineData, MaterialId, TileData } from '../core/types';
 import { MACHINES, machineIcon, machineName } from '../data/machines';
 import { MATERIALS, TIERS, fountainStepNews } from '../data/salvage';
-import { FIRST_PAGE } from '../data/journal';
+import { FIRST_PAGE, LAST_PAGE } from '../data/journal';
+import { pageVoice } from '../data/makerVoice';
 import { REPLAY_BUSY, REPLAY_GIFT } from '../data/storyScenes';
 import { actForVerb } from '../data/botActs';
 import { MAINLAND_CLOSED } from '../data/mainland';
@@ -164,6 +165,7 @@ import { KeeperVisuals } from '../rendering/KeeperVisuals';
 import { ShowerStream } from '../rendering/ShowerStream';
 import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
+import { StorySound } from './StorySound';
 import { StoryWorld } from './StoryWorld';
 import { IntroWorld } from './IntroWorld';
 import { Narration } from '../audio/Narration';
@@ -766,6 +768,17 @@ export class Game {
         glyph: (a) => this.glyph(a),
         showWhere: () => this.showWhere(),
         replayScene: (id) => this.replayScene(id),
+        // #984: the maker reads a journal page aloud (found at its post, or Listen in the Journal)
+        pageVoice: {
+          has: (page) => !!pageVoice(page) && this.sfx.maker.has(pageVoice(page)!),
+          read: (page, done, lead) => {
+            const line = pageVoice(page);
+            if (!line) return false;
+            this.narration.stop(); // (#980's voice, in a scene: one of him at a time)
+            return this.sfx.maker.play(line, done, lead);
+          },
+          stop: () => this.sfx.maker.stop(),
+        },
         pointTo: (at) => {
           this.syncPanelPause();
           this.pointTo({ roofId: at.roofId, cell: { x: at.x, z: at.z }, x: at.x + 0.5, z: at.z + 0.5, kind: 'spot', name: at.name });
@@ -1326,7 +1339,7 @@ export class Game {
     this.sfx.footstep(surface, { x, y, z }, bot.speed / 2.6);
   }
 
-  private setVolume(k: 'sfxVolume' | 'musicVolume' | 'masterVolume' | 'ambienceVolume' | 'uiVolume', v: number) {
+  private setVolume(k: 'sfxVolume' | 'musicVolume' | 'masterVolume' | 'ambienceVolume' | 'uiVolume' | 'voiceVolume', v: number) {
     this.settings[k] = Math.max(0, Math.min(100, v));
     this.setSetting('sound', this.settings.sound);
   }
@@ -1703,7 +1716,7 @@ export class Game {
       this.settings.speed = this.speed;
       return;
     }
-    if (k === 'sfxVolume' || k === 'musicVolume' || k === 'masterVolume' || k === 'ambienceVolume' || k === 'uiVolume') return this.setVolume(k, Number(v));
+    if (k === 'sfxVolume' || k === 'musicVolume' || k === 'masterVolume' || k === 'ambienceVolume' || k === 'uiVolume' || k === 'voiceVolume') return this.setVolume(k, Number(v));
     if (k === 'gfx') {
       this.setGraphics(v as GfxSetting);
       this.settingsUi.refresh(); // the Glow row says when a tier has no glow (#633)
@@ -7994,6 +8007,10 @@ export class Game {
       if (gateId !== BRIDGE_GATE || !this.bot) return;
       performer.perform('bloombot', { chirp: 'trill', eyes: 'happy', visitor: { kind: 'hedgehog', perch: 'passBy', seconds: 0, from: 'behind' } });
     });
+    // #984: a page found gets its small sting (his last page comes inside the Great Bloom's scene, which has its own)
+    this.sim.bus.on('journal.page', ({ id }) => {
+      if (id !== LAST_PAGE) this.sfx.sting('page');
+    });
     this.story = new StoryScenes(
       {
         sim: this.sim,
@@ -8027,7 +8044,8 @@ export class Game {
         heldItem: () => this.actors?.heldItem,
       },
       this.sim.storyLog, // #977: the memory kept in the save
-      performer,
+      // #984: the scene's sound over its acting: the maker's voice, each Keeper's sound, stings and the scene's piece
+      new StorySound(performer, this.sfx),
     );
     this.introWorld = new IntroWorld({
       sim: this.sim,

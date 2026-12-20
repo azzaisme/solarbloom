@@ -127,9 +127,9 @@ describe('#673: the sound plays on through a pause', () => {
       const pause = new Pause();
       pause.set(r);
       expect(pause.paused).toBe(true);
-      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, master: 1 });
+      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, voice: 1, master: 1 });
     }
-    expect(volumesFor({}, new Pause())).toEqual({ sfx: 1, music: 1, ambience: 1, ui: 1, master: 1 });
+    expect(volumesFor({}, new Pause())).toEqual({ sfx: 1, music: 1, ambience: 1, ui: 1, voice: 1, master: 1 });
   });
 
   it('only a hidden page or a sleeping device goes quiet, and the sound comes back on return', () => {
@@ -140,7 +140,7 @@ describe('#673: the sound plays on through a pause', () => {
       // Phase 8: the master goes quiet (every bus with it), the player's own levels are kept for the return
       expect(volumesFor(SET, pause), r).toMatchObject({ master: 0 });
       pause.clear(r);
-      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, master: 1 });
+      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, voice: 1, master: 1 });
     }
   });
 

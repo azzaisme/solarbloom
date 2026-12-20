@@ -43,7 +43,21 @@ export interface BackpackHost {
   replayScene?(id: string): void;
   /** #982: the player's own keys in a page's words ({interact}: the maker's pages say which button to press) */
   keys?(text: string): string;
+  /** #984: the maker reading a journal page aloud (his recording of it) */
+  voice?: PageVoice;
 }
+
+/** #984: the maker's voice for the journal's pages, as the game plays it. */
+export interface PageVoice {
+  /** is there a recording of this page to hear? */
+  has(page: string): boolean;
+  /** reads the page aloud (after `lead` seconds); `done` is called when he finishes or is stopped */
+  read(page: string, done: () => void, lead?: number): boolean;
+  stop(): void;
+}
+
+/** #984: a page just found is read after its small sting, not over it (seconds) */
+const FOUND_LEAD = 1;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -211,6 +225,47 @@ export class Backpack {
     this.selPage = id;
     this.journalOn = 'page';
     this.open('journal');
+    // #984: he reads the page aloud as it's found (and when its post is read again)
+    this.readAloud(id, FOUND_LEAD);
+  }
+
+  /** #984: the page the maker is reading aloud from the Journal now, if any */
+  private voicePage?: string;
+
+  /** #984: the maker reads a page aloud; its Listen button says Stop until he's done. */
+  private readAloud(id: string, lead?: number) {
+    const v = this.host.voice;
+    if (!v?.has(id)) return;
+    const on = v.read(
+      id,
+      () => {
+        if (this.voicePage === id) this.voicePage = undefined;
+        this.listenButton();
+      },
+      lead,
+    );
+    this.voicePage = on ? id : undefined;
+    this.listenButton();
+  }
+
+  /** #984: stops his reading when the page he reads is no longer the one on screen (another page, tab, or closed). */
+  private hushVoice(force = false) {
+    if (!this.voicePage) return;
+    if (!force && this.isOpen && this.current === 'journal' && this.journalOn === 'page' && this.selPage === this.voicePage) return;
+    this.voicePage = undefined;
+    this.host.voice?.stop();
+  }
+
+  /** #984: Listen, or Stop while he reads the page showing (only the button changes: the focus stays where it is). */
+  private listenLabel(id: string): string {
+    return this.voicePage === id ? `${icon('close', 's')}Stop` : `${icon('book', 's')}Listen`;
+  }
+
+  private listenButton() {
+    const b = this.body.querySelector<HTMLElement>('#bp-listen');
+    if (!b?.dataset.listen) return;
+    b.innerHTML = this.listenLabel(b.dataset.listen);
+    b.setAttribute('aria-pressed', String(this.voicePage === b.dataset.listen));
   }
 
   back() {
@@ -231,6 +286,7 @@ export class Backpack {
     this.selectedSketch = undefined;
     this.selectedPhoto = undefined;
     if (!this.isOpen) return;
+    this.hushVoice(true);
     this.botView?.(undefined, undefined);
     this.el.hidden = true;
     this.el.classList.remove('open');
@@ -245,6 +301,7 @@ export class Backpack {
   show(tab: TabId, focusTab = false) {
     if (tab !== 'collection') this.selectedSketch = this.selectedPhoto = undefined;
     this.current = tab;
+    this.hushVoice();
     for (const b of this.tabs.querySelectorAll<HTMLElement>('[data-tab]')) {
       const on = b.dataset.tab === tab;
       b.setAttribute('aria-selected', String(on));
@@ -357,6 +414,7 @@ export class Backpack {
     for (const b of this.body.querySelectorAll<HTMLElement>('[data-bb]')) b.setAttribute('aria-selected', String(b.dataset.bb === this.selBot));
     const d = this.body.querySelector<HTMLElement>('#bpDetail');
     if (d) d.innerHTML = this.current === 'journal' ? this.pageText() : this.current === 'bloombot' ? this.botDetail() : this.detail();
+    this.hushVoice();
     if (d && this.current === 'bloombot') d.scrollTop = 0; // #629: a new row's detail starts from its top
     if (this.current === 'bloombot') this.syncView();
     this.fitDetail();
@@ -496,7 +554,7 @@ export class Backpack {
   private pageText(): string {
     if (this.journalOn === 'moment') return this.momentText();
     const p = journalPages(this.host.sim).find((x) => x.id === this.selPage);
-    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture && pagePicture(p.picture) ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>` : '';
+    return p ? `<h3><span class="pn-badge">${icon('book')}</span>Page ${p.n}: ${esc(p.title)}</h3>${p.picture && pagePicture(p.picture) ? `<img class="bp-pic" src="${pagePicture(p.picture)}" alt="His pencil drawing on the page">` : ''}<p class="bp-prose">${esc(this.host.keys?.(p.text) ?? p.text)}</p>${p.found && this.host.voice?.has(p.id) ? `<button class="pn-btn bp-listen" id="bp-listen" data-listen="${p.id}" aria-pressed="${this.voicePage === p.id}">${this.listenLabel(p.id)}</button>` : ''}` : '';
   }
 
   /** #977: a moment's detail: its name, the part of the story it's from, and Watch again. */
@@ -588,6 +646,15 @@ export class Backpack {
       this.selectedSketch = this.savedSketches?.().find((page) => page.seed === Number(sketch.dataset.sketch));
       this.show('collection');
       this.body.querySelector<HTMLElement>('[data-sketch-back]')?.focus();
+      return;
+    }
+    // #984: Listen: he reads the page aloud; Stop while he does
+    const listen = t.closest<HTMLElement>('[data-listen]');
+    if (listen) {
+      const id = listen.dataset.listen!;
+      if (this.voicePage === id) this.hushVoice(true);
+      else this.readAloud(id);
+      this.listenButton();
       return;
     }
     // #977: Watch again: the backpack closes and the moment plays
