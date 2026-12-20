@@ -3514,8 +3514,12 @@ export class Game {
         out.push({ kind: 'gate', id: `seal:${sealed}`, verb: 'Look at', name: 'the hedge', distance: fd, at: front, refused: this.sim.areas.sealText(sealed).replace(/<[^>]*>/g, ''), run: () => {} });
     }
     // #989: the old drone asleep on its lamp: its prompt reaches all round the lamp (as the fountain's does round the
-    // basin), so wherever Show me where's trail ends beside the lamp, Interact wakes the drone
-    const lamp = this.building() ? undefined : this.sim.drones.nearSleepingLamp(b.pose);
+    // basin), so wherever Show me where's trail ends beside the lamp, Interact wakes the drone. Its lamp stands by the
+    // house's door, so a door Bloombot is facing keeps its own prompt (go inside, the radio, the maker's note on it):
+    // the reach round the lamp gives way to it, unless the goal card is sending the player to the drone (its trail
+    // ends by the door). Facing the lamp itself always wakes the drone (the lamp's own candidate).
+    let lamp = this.building() ? undefined : this.sim.drones.nearSleepingLamp(b.pose);
+    if (lamp && out.some((c) => c.kind === 'door') && !this.cardSendsToDrone()) lamp = undefined;
     if (lamp) {
       const m = lamp.machine;
       out.push({
@@ -6826,6 +6830,14 @@ export class Game {
   }
 
   /** E18: what a drone of this role is doing, in words. */
+  /** Is the goal card's Show me where leading to the old drone asleep on its lamp? (#989, its trail's end) */
+  private cardSendsToDrone(): boolean {
+    const act = this.sim.advisor.suggest()?.action;
+    const home = this.sim.drones.oldHomeId();
+    const lamp = home ? this.sim.machine(home) : undefined;
+    return !!lamp && act?.kind === 'focus' && act.x === lamp.x && act.z === lamp.z;
+  }
+
   /** Interact at the lamp: wake the old drone (a new garden starts with it asleep). */
   private wakeOldDrone() {
     if (this.sim.drones.wakeOld()) this.bot?.visuals.play('interact');
