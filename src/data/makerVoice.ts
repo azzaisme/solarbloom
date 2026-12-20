@@ -3,8 +3,10 @@
 // maker" · V01–V33); the words of each are in assets/raw/audio/voice/maker-take1/lines.txt, and
 // tests/maker-voice.test.ts keeps every page's text the same as its recording, word for word.
 //
-// V01–V06 (the intro's narration) and V07 (the first page, read at the jetty) belong to the intro (#980): they are
-// not baked here. A line with no recording in the build is simply silent, so a scene can name one before it exists.
+// V01–V06 (the intro's narration) and V07 (the first page, read at the jetty) belong to the intro (#980): they come
+// from its own take (assets/raw/audio/voice/maker/), and the Journal reads V07 from it when the first page is read
+// again. In a scene, the maker's lines are played by the runner's voice (#980's Narration); this is the Journal's.
+// A line with no recording in the build is simply silent, so a scene can name one before it exists.
 
 import { FIRST_PAGE } from './journal';
 
@@ -81,7 +83,7 @@ export const MAKER_TAKES: Record<string, { takes: string[]; gap: number }> = {
 /** The audio assets a recording plays, in order (ids under assets/audio), and the pause between them. */
 export function makerClips(line: string): { clips: string[]; gap: number } {
   const t = MAKER_TAKES[line];
-  return { clips: (t?.takes ?? [line]).map((c) => `voice/maker/${c.toLowerCase()}`), gap: t?.gap ?? 0 };
+  return { clips: (t?.takes ?? [line]).map((c) => `voice/maker/${c}`), gap: t?.gap ?? 0 };
 }
 
 /** The recording a journal page is read with, if it has one. */

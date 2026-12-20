@@ -215,16 +215,23 @@ export default {
       }
       const v = await scene(t);
       t.expect(v.speaker === 'maker' && /^You did it, little one/.test(v.text), `the scene should reach his tag, its words on screen (${JSON.stringify(v)})`);
-      await t.page.waitForFunction(() => window.solarbloom.sfx.debug().maker.started.at(-1) === 'V31', null, { polling: 100, timeout: 15_000 }).catch(() => {});
+      // a scene's lines are read by the runner's voice (#980's Narration); the Journal's player stays quiet, so he is heard once
+      const said = () => t.run(() => window.solarbloom.narration.state() ?? null);
+      await t.page.waitForFunction(() => window.solarbloom.narration.state()?.id === 'V31', null, { polling: 100, timeout: 15_000 }).catch(() => {});
+      const n31 = await said();
       s = await sound(t);
-      t.expect(s.maker.reading === 'V31', `he should be reading his tag, V31 (${JSON.stringify(s.maker)})`);
-      await t.settle(1500);
+      t.expect(n31?.id === 'V31', `he should be reading his tag, V31 (${JSON.stringify(n31)})`);
+      t.expect(!s.maker.reading, `the Journal's voice should not read it as well (${JSON.stringify(s.maker)})`);
+      t.expect((await t.run(() => window.solarbloom.narration.log.filter((l) => l.id === 'V31').length)) === 1, 'V31 should start once');
+      await t.settle(1200);
+      const later = await said();
+      t.expect(later?.id === 'V31' && later.at > (n31?.at ?? 0), `his tag should be playing on (${JSON.stringify(later)})`);
       await t.shot('story-sound-3-his-tag-read-aloud');
       await t.page.keyboard.press('Escape');
       await t.settle(500);
       s = await sound(t);
       t.expect(!(await scene(t)).playing, 'Skip should end the scene');
-      t.expect(!s.maker.reading && !s.maker.under, `a skip should stop his voice at once (${JSON.stringify(s.maker)})`);
+      t.expect(!(await said()) && !s.maker.reading && !s.maker.under, `a skip should stop his voice at once (${JSON.stringify({ narration: await said(), maker: s.maker })})`);
       t.expect(!s.scenePiece, `the score should be the world's again after the scene (${s.scenePiece})`);
     },
     'for listening: the first five Keepers\' four sounds are recorded': (t) => recordKeepers(t, KEEPERS.slice(0, 5)),

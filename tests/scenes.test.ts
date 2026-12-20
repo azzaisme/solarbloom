@@ -535,6 +535,77 @@ describe('#976 the scene camera', () => {
       }
     }
   });
+  it('#981: a Keeper up a ramp or a step from Bloombot (its feet higher) still stands wholly between the bar and the box', () => {
+    for (const sc of SCREENS) {
+      for (const up of [0.5, 0.8, -0.5]) {
+        const bot = { x: 0, z: 0 };
+        const keeper = { x: 1, z: 0.2, y: up };
+        const s = sceneShot([bot, keeper], { heading: 45, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        [
+          { p: bot, y: 0, h: HEIGHTS[0] },
+          { p: keeper, y: up, h: HEIGHTS[1] },
+        ].forEach(({ p, y, h }, i) => {
+          const at = `${sc.name}, speaker ${i}, the Keeper ${up} up`;
+          expect(project(s, sc.aspect, { x: p.x, y, z: p.z }).down, at).toBeLessThanOrEqual(sc.band.bottom + 1e-3);
+          expect(project(s, sc.aspect, { x: p.x, y: y + h, z: p.z }).down, at).toBeGreaterThanOrEqual(sc.band.top - 1e-3);
+        });
+      }
+    }
+  });
+  it("#981: a landmark looked at up its height (the Clock Tower's face) is kept in the frame when a clear angle shows it", () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const inFrame = (s: ReturnType<typeof sceneShot>, l: { x: number; y: number; z: number }) => {
+      const p = project(s, sc.aspect, l);
+      return p.depth > 0.5 && p.across > SHOT.lookMargin && p.across < 1 - SHOT.lookMargin && p.down > sc.band.top && p.down < sc.band.bottom;
+    };
+    // the same shot as before where that already showed it; another clear angle where it did not but one can
+    let turned = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const look = { x: 0.8 + Math.sin(a) * 3.5, z: 0.2 + Math.cos(a) * 3.5, y: 2.6 };
+      const flat = sceneShot([bot, keeper], { look: { x: look.x, z: look.z }, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      const up = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      if (inFrame(flat, look)) expect(up.yaw, String(i)).toBeCloseTo(flat.yaw, 6);
+      else if (inFrame(up, look)) turned++;
+    }
+    expect(turned).toBeGreaterThan(0);
+  });
+  it('#981: a tall landmark close by (the Elder Tree) is never fitted in at the cost of the Keeper: it stays big enough to read', () => {
+    for (const sc of SCREENS) {
+      const bot = { x: 0, z: 0 };
+      const keeper = { x: 1.6, z: 0.4 };
+      const band = sc.band.bottom - sc.band.top;
+      const tall = (s: ReturnType<typeof sceneShot>) =>
+        project(s, sc.aspect, { x: keeper.x, y: 0, z: keeper.z }).down - project(s, sc.aspect, { x: keeper.x, y: HEIGHTS[1], z: keeper.z }).down;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        // a canopy far up, close by: fitting it in would stand the camera right back
+        const look = { x: 0.8 + Math.sin(a) * 3, z: 0.2 + Math.cos(a) * 3, y: 4 };
+        const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        expect(tall(s), `${sc.name} ${i}`).toBeGreaterThan(0.3 * band);
+      }
+    }
+  });
+  it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const look = { x: 0.8, z: -5, y: 2.6 };
+    const open = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity });
+    expect(project(open, sc.aspect, look).depth).toBeGreaterThan(0.5);
+    // a tall wall across the line from that camera to the landmark, half way along (not over the speakers)
+    const yr = (open.yaw * Math.PI) / 180;
+    const pr = (open.pitch * Math.PI) / 180;
+    const cx = open.x + open.boom * Math.cos(pr) * Math.sin(yr);
+    const cz = open.z + open.boom * Math.cos(pr) * Math.cos(yr);
+    const wx = cx + (look.x - cx) * 0.5;
+    const wz = cz + (look.z - cz) * 0.5;
+    const wall = (x: number, z: number) => (Math.hypot(x - wx, z - wz) < 0.9 ? 30 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: wall });
+    expect(s.yaw).not.toBeCloseTo(open.yaw, 3);
+  });
   it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
     for (const sc of SCREENS) {
       const bot = { x: 10, z: -2 };

@@ -219,8 +219,7 @@ describe('Phase 8 A01/A08: shipped audio', () => {
       expect(row, f).toBeTruthy();
       const cols = row!.split(',');
       expect(cols[3], `${f} creator`).not.toBe('');
-      // (#984: the maker's voice is made for the game, not a found recording)
-      expect(row, `${f} licence`).toMatch(/CC0|Public Domain|designed in-house|Made for Solarbloom/i);
+      expect(row, `${f} licence`).toMatch(/CC0|Public Domain|designed in-house|Made for Solarbloom/i); // (the maker's voice, #980 and #984, is made for the game)
     }
   });
 

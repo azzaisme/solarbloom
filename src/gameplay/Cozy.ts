@@ -144,6 +144,7 @@ export class Cozy {
     if ('parkStage' in u) return this.sim.progression.parkStage() >= u.parkStage;
     if ('cat' in u) return false; // E23.12.2: only a Lucky Cat gives these (data/crafting's `{ cat }` recipes)
     if ('house' in u) return false; // #852: earned by its recipe (data/crafting), never by a cozy milestone
+    if ('keeper' in u) return false; // #981: the same: a Keeper's plans, made at the workbench
     if ('find' in u) return !!this.sim.state.salvage?.caches.includes(u.find);
     // E23.6.2's research (`sim.research`); until it lands, research-only styles stay locked
     if ('research' in u) return !!(this.sim as unknown as { research?: { done?: (id: string) => boolean } }).research?.done?.(u.research);
@@ -159,6 +160,7 @@ export class Cozy {
     if ('start' in u) return '';
     if ('cat' in u) return 'it turns up somewhere'; // never names what leaves it (epic rule 8)
     if ('house' in u) return 'the house grows';
+    if ('keeper' in u) return 'you wake its Keeper';
     if ('parkStage' in u) return ['', 'the park’s paths are swept', 'the park’s benches are mended', 'the park’s lamps are lit', 'the fountain wakes'][u.parkStage] ?? 'the park grows';
     if ('find' in u) return 'you dig it out of a buried box';
     if ('research' in u) return 'you work it out at the workbench beside the house';
@@ -399,7 +401,7 @@ export class Cozy {
     if (!t) return 'Nothing to stand it on here';
     if (t.feature === 'water' && !t.blocked) return 'Not in the water';
     const why = this.sim.build.footprintProblem(roofId, x, z, 1, ['restored']);
-    if (why) return why === 'Needs green or mossy ground: press {pulse} on it first' ? 'Press {pulse} to turn the ground here green first' : why;
+    if (why) return why;
     if (this.plotUnder(roofId, x, z, 1)) return 'A plot is chosen here: clear it first';
     if (this.atHouseDoor(roofId, x, z)) return 'Keep the door of the house clear';
     // #782 × #783: the square in front of the workbench is where Bloombot stands to use it

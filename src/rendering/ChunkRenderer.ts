@@ -40,7 +40,7 @@ import { PALETTE } from './Materials';
 import { darkerHex, flowerAt, grassTone, lawnDrift } from './Palette';
 import { exposedSlab, lowGeometry, vertexColourMaterial, type VPrim } from './Shapes';
 import { plotsInChunk, type PlotSpot } from '../core/Plots';
-import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
+import { ISLAND_GEN, inSurfBand, moveLandAt, onJetty, pileById, pondCell, regionOfCell, regionPond, regionWater, seaCell, setPieceAt, shallowSea, surfCell } from '../core/OldCityLayout';
 import { addGrassTop, emptyGrassTopGeo, GRASS_TOP_LIFT, grassCells, grassPaintsNow, grassTopMesh, laidGrassStyle, type GrassTopGeo } from './GrassTop';
 import { addGroundFan, addGroundQuad, addGroundStrip, emptyGroundTexGeo, GROUND_TEXTURES, groundTexFor, groundTexMaterial, groundTexMesh, type GroundTexGeo, type GroundTexName } from './GroundTex';
 import { oldCityModel } from './Models';
@@ -69,7 +69,7 @@ import { pointsBox, SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solid
 import { WATER } from './Water';
 import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
-import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
+import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, jettySolids, JETTY_DECK_MODEL, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
 import { alongRun, bankHeight, bankPoint, bankSize, bankStrip, leanGeo, runLength, shoreHash, shoreRuns, waterlineAt, type BankColours, type BankGeo, type ShoreRoom } from './Shore';
 import { encodeWater, WATER_CLARITY, WATER_ENC, waterMaterial } from './WaterSurface';
 import { TrMeshBuilder } from './transitions/TrMeshBuilder';
@@ -634,7 +634,7 @@ interface Tower {
 /** How see-through a skyscraper gets when it stands between the camera and the cursor or the view's focus. */
 const TOWER_FADE = { opacity: 0.1, speed: 9 };
 /** Height of the jetty model's deck above its base, in model metres (measured from its upward faces) */
-const JETTY_DECK = 1.7;
+const JETTY_DECK = JETTY_DECK_MODEL;
 
 let towerMat: pc.StandardMaterial | undefined;
 /** The chunk material with dithered opacity (no sorting, still writes depth): each tower sets its own opacity. */
@@ -706,6 +706,16 @@ export function wallRuns(x: number, z: number, dx: number, dz: number, weir: (x:
     return !rampAt(nx, nz, gen) && levelAt(nx, nz, gen) === levelAt(x, z, gen) && wallDrop(nx, nz, dx, dz, gen) !== undefined && !weir(nx, nz, dx, dz);
   };
   return [runs(-1), runs(1)];
+}
+
+/**
+ * Does water pour over cell (x, z)'s edge facing (dx, dz) instead of a wall standing there (a canal dropping a
+ * level)? Water on both sides, and neither side a Keeper's garden pond: a pond is still water drawn on its own
+ * level, so where one straddles a terrace step the wall stays (a weir there drew only a faint curtain of foam,
+ * and the sky showed through the missing wall).
+ */
+export function weirEdge(feature: (x: number, z: number) => string | undefined, x: number, z: number, dx: number, dz: number): boolean {
+  return feature(x, z) === 'water' && feature(x + dx, z + dz) === 'water' && !regionPond(x, z) && !regionPond(x + dx, z + dz);
 }
 
 /** #923: a tile and its four neighbours. */
@@ -1270,7 +1280,7 @@ export class ChunkRenderer {
 
   /** A canal dropping a level over this edge: its water falls over it instead of a wall. */
   private weir = (x: number, z: number, dx: number, dz: number): boolean =>
-    this.sim.grid.peek(GROUND, x, z)?.feature === 'water' && this.sim.grid.peek(GROUND, x + dx, z + dz)?.feature === 'water';
+    weirEdge((u, v) => this.sim.grid.peek(GROUND, u, v)?.feature, x, z, dx, dz);
 
   /**
    * E25 (#626): the places the level II moves reach, dressed so they read as places, not plinths. The ruins' roofs
@@ -3376,7 +3386,17 @@ export class ChunkRenderer {
         const under = surfCell(t.x, t.z, this.sim.areas.map.gen) || !seaCell(t.x, t.z + 1, this.sim.areas.map.gen) ? PALETTE.ground.shallows : PALETTE.ground.sea;
         this.slab(b, under[t.variant % under.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
         // its deck is 1.7 m up the model (the rope posts rise above it), so that height goes at the beach, not the top
-        if (t.x === J.x && t.z === J.z) this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+        if (t.x === J.x && t.z === J.z) {
+          // (its solids are its rope posts and ropes, not its whole bounds: a look over the planks is clear)
+          const sink = SOLID_SINK.current;
+          try {
+            SOLID_SINK.current = undefined;
+            this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+          } finally {
+            SOLID_SINK.current = sink;
+          }
+          for (const box of jettySolids(h + 0.08)) sink?.box(box);
+        }
         this.deckMeetsWater(b, t, h, jettyPosts(true), jettyLandEnd(true), h + 0.08);
         this.feedJetty(t, true);
         return;

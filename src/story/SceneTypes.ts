@@ -106,12 +106,14 @@ export type GestureName =
   /** hops off where it stands toward `at` and drifts a little way, arms out, before landing */
   | 'glideHop'
   /** walks a few steps toward `at` */
-  | 'walkToward';
+  | 'walkToward'
+  /** #981: walks up beside a spot, the way round if it must (over to the plaza's flower) */
+  | 'walkUp';
 
-export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
+export const GESTURES: readonly GestureName[] = ['nod', 'shake', 'tilt', 'look', 'point', 'wave', 'hop', 'shrug', 'sit', 'pat', 'holdOut', 'leanIn', 'stepBack', 'bow', 'hug', 'still', 'turn', 'offerHand', 'crouch', 'holdUp', 'heave', 'tap', 'peek', 'pushAway', 'takeHands', 'freeze', 'lookSelf', 'droop', 'float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** #982: the gestures that move Bloombot from where it stands (the scene's moves, never a Keeper's) */
-export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward'];
+export const MOVES: readonly GestureName[] = ['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp'];
 
 /** Bloombot's eyes: curved up when happy, drooping when sleepy (the battery mood still wins when low). */
 export type Eyes = 'happy' | 'sleepy' | 'worried';
@@ -141,9 +143,12 @@ export interface Act {
    * #982: an animal comes to Bloombot for the beat (the sparrow that lands on its head in scene 5, the hedgehog at the
    * broken bridge), the resting visitors' own animals: `kind` a visitor id (data/wildlife), `perch` where it settles,
    * `seconds` how long it stays before it goes again; `from` the way it comes (`side`: along beside Bloombot, as on a
-   * river bank; `behind`: from behind it, so a passer-by goes on ahead of it, across the mended bridge)
+   * river bank; `behind`: from behind it, so a passer-by goes on ahead of it, across the mended bridge).
+   * #981: `count` animals come at once (side by side); `beat: 'arrive'` ends the beat as they land, so they stay on
+   * while the scene goes on (the butterflies Tally counts, the swallows at the tram stop). Any actor's act may bring
+   * one: the animal always comes to Bloombot. Look or point at them with { spot: 'visitors' }.
    */
-  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
 }
 
 interface StepBase {
@@ -171,8 +176,48 @@ export interface SayStep extends StepBase {
   manner?: string;
   /** what the speaker does as they say it (a Keeper's pose or facing, #978) */
   act?: Act;
-  /** the maker's recording number (V01–V33), for #984's voice lines */
+  /** #981: the camera eases to show this for the line (the Rooftop Core behind Gable as they say how to wake it), then
+   * goes back to the scene's frame on the next beat, as an act's shot does */
+  shot?: BeatShot;
+  /** the maker's recording number (V01–V33): the line is said aloud as it shows (`SceneVoice` plays it) */
   voice?: string;
+  /** #981: something in the world happens as the line is said (the plaza's flower starts to open), as ActStep.cue */
+  cue?: string;
+  /**
+   * #980: narration, said over the picture (the intro). It shows as subtitles at the bottom of the screen, a couple of
+   * lines at a time, each on screen for its share of the recording's real length, and the scene moves on by itself
+   * when the recording ends. A press moves on to the next line at once.
+   */
+  narrated?: boolean;
+  /** #980: the painted panel on screen while this is said (the script's panel number, 1–4) */
+  panel?: number;
+  /** #980: things that happen in the world while this is said (a narrated line only), in order */
+  cues?: LineCue[];
+}
+
+/**
+ * #980: a world cue inside a narrated line. `at` is the words it happens on, copied from the line ("It's all dry"):
+ * it plays as he reaches them, placed by where they come in the line and the recording's real length. Left out: as
+ * the line starts.
+ */
+export interface LineCue {
+  cue: string;
+  at?: string;
+}
+
+/**
+ * #980: the maker's recorded lines (audio/Narration plays them). The runner starts a line's recording and reads how
+ * far through it is, so subtitles keep the recording's own time and never a table's.
+ */
+export interface SceneVoice {
+  /** starts a recording (and stops any other) */
+  play(id: string): void;
+  stop(): void;
+  /**
+   * the recording asked for last: `at` seconds in, and its real `length` once the file has said how long it is
+   * (undefined while it loads). `ended`: it has played out. Undefined: nothing was asked for, or it has no recording
+   */
+  state(): { id: string; at: number; length?: number; ended: boolean } | undefined;
 }
 
 /** A beat with no words: Bloombot (or a Keeper) acts something out. */
@@ -188,6 +233,8 @@ export interface ActStep extends StepBase {
    * world as it should be; the cue only shows it happening (again, in a replay).
    */
   cue?: string;
+  /** #980: the beat lasts at least this long, seconds (a shot with no words: the boat coming in over the sea) */
+  seconds?: number;
 }
 
 /**
@@ -233,7 +280,7 @@ export interface ReplyChoice {
   /** the Keeper's answer, straight away */
   answer: SayStep[];
   /** the matching line a later scene plays (that scene has a `callback` step pointing back here) */
-  later?: { scene: string; speaker: Speaker; text: string };
+  later?: { scene: string; speaker: Speaker; text: string; /** #981: how the speaker says it (an animal it brings) */ act?: Act };
 }
 
 /** The player picks one of two or three replies. */
@@ -290,6 +337,11 @@ export interface SceneFrame {
   look?: LookAt;
   /** the script's "in frame" note, word for word (for reviewers; never shown) */
   note?: string;
+  /**
+   * #981: where a patch or landmark scene meets, if not round Bloombot: the Keeper hurries to this spot instead (the
+   * plaza's flower, which Tock is bent over in scene 30), and the scene plays there once Bloombot is near it
+   */
+  meet?: { spot: string };
 }
 
 export interface SceneDef {
@@ -312,6 +364,11 @@ export interface SceneDef {
    * walk home after.
    */
   gather?: 'walkUp' | 'ring';
+  /**
+   * #980: part of the intro (the painted panels, the boat's arrival). A press moves on to the next line; a held press
+   * skips the whole intro and goes straight to the first page (app/StoryScenes). The camera is the shots' own.
+   */
+  intro?: boolean;
 }
 
 /** Words the game fills in at play time (`{gift}`), besides the player's keys. */

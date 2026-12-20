@@ -20,8 +20,9 @@ const ASLEEP = /asleep|in (their|its) sleep|muffled/i;
  *
  * - a scene opens with its sting and, for the big scenes, asks the score for its piece (data/sceneSound);
  * - each line a Keeper says plays that Keeper's voice sound once, in the mood of the line (data/keeperVoices);
- * - each line of the maker's that has a recording is read aloud in his voice (data/makerVoice);
- * - when the player moves on, skips, or the scene ends, the voice stops: nothing plays over the next line.
+ * - the maker's lines in a scene are read by the scene runner's own voice (#980's Narration, which times the words by
+ *   the recording); a page the Journal was reading when the scene began stops, so he is never heard twice at once;
+ * - when the player moves on, skips, or the scene ends, the Journal's voice stops: nothing plays over the next line.
  *
  * The words are always on screen: the scene box shows every line whether or not it sounds.
  */
@@ -33,6 +34,7 @@ export class StorySound implements ScenePerformer {
 
   begin(scene: SceneDef) {
     this.inner.begin?.(scene);
+    this.sfx.maker.stop();
     const s = sceneSound(scene);
     if (s.sting) this.sfx.sting(s.sting);
     if (s.music) this.sfx.sceneMusic(s.music);
@@ -44,11 +46,7 @@ export class StorySound implements ScenePerformer {
 
   said(speaker: Speaker, line?: SayStep) {
     this.inner.said?.(speaker, line);
-    if (speaker === 'maker') {
-      if (line?.voice) this.sfx.maker.play(line.voice);
-      return;
-    }
-    if (!(speaker in KEEPER_VOICES)) return;
+    if (!(speaker in KEEPER_VOICES)) return; // (the maker's recording is the runner's: SceneHost.voice)
     this.sfx.keeperVoice(speaker, line ? keeperMood(line) : 'hello', { soft: ASLEEP.test(line?.manner ?? '') });
   }
 

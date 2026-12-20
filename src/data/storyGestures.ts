@@ -444,7 +444,7 @@ export function bearingTo(from: { x: number; y: number; z: number }, facing: num
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the Keepers' poses â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-export type KeeperPoseId = 'talk' | 'nod' | 'shake' | 'tilt' | 'point' | 'lookUp' | 'shrug' | 'give' | 'wave' | 'count';
+export type KeeperPoseId = 'talk' | 'nod' | 'shake' | 'tilt' | 'point' | 'lookUp' | 'shrug' | 'give' | 'wave' | 'count' | 'bend';
 
 /**
  * The Keepers' scene poses. A Keeper turns to face Bloombot as the scene starts and talks with a small gesture while
@@ -477,6 +477,14 @@ export const KEEPER_POSES: Record<KeeperPoseId, GestureDef> = {
     says: 'waves',
     keys: k([0, REST], [0.25, { rOut: 140, rRaise: 24, rElbow: 20 }], [0.45, { rOut: 140, rRaise: 24, rElbow: 50 }], [0.65, { rOut: 140, rRaise: 24, rElbow: 16 }], [0.85, { rOut: 140, rRaise: 24, rElbow: 50 }], [1.25, REST]),
     still: 0.25,
+  },
+  // #981: bent right over something on the ground, hands on its knees, looking down at it (Tock over the plaza's flower);
+  // held until its next pose (the whole line it says bent over it)
+  bend: {
+    says: 'bends over it',
+    keys: k([0, REST], [0.6, { lean: 34, knee: 8, headPitch: 26, lRaise: 18, rRaise: 18, lElbow: 34, rElbow: 34, lOut: 10, rOut: 10 }], [1.6, { lean: 36, knee: 8, headPitch: 30, headRoll: 6, lRaise: 18, rRaise: 18, lElbow: 34, rElbow: 34, lOut: 10, rOut: 10 }]),
+    hold: true,
+    still: 1.2,
   },
   // one finger up, counting (Tally and the butterflies), the head following
   count: {
@@ -539,12 +547,16 @@ export interface Cue {
   hold?: boolean;
   /** sit on a seat this high (world units) rather than the ground */
   seat?: number;
+  /** #971: the model of what it takes into its hands for this gesture (a keepsake: data/sceneItems), put away after */
+  item?: string;
 }
 
 /** A Keeper's beat: a pose (or just turning to face something) while its line shows. */
 export interface KeeperCue {
   pose?: KeeperPoseId;
   at?: LookTarget;
+  /** #971: the model of what it holds in its hands (a keepsake it gives), the pose kept until Bloombot takes it */
+  item?: string;
 }
 
 /**

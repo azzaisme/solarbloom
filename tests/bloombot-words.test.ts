@@ -108,7 +108,7 @@ describe('E22.10: plain words', () => {
         expect(s, s).not.toMatch(/\btier\b/i);
         expect(bannedIn(s), s).toEqual([]);
       }
-  });
+  }, 30_000); // the first dynamic import of Crafting and BuildCatalog can take longer than the default 5 s
 
   it('#610: refusals and statuses bloombot shows use none of the banned words', async () => {
     const { bannedIn } = await import('../src/ui/words');
@@ -233,7 +233,7 @@ describe('Text pass: plain words everywhere a player reads', () => {
     // the old rule banned every tap; the new one lets through only Bloombot (or a Keeper) tapping a thing in the
     // world. Each string it lets through is listed here, so a new one has to be looked at before it ships.
     // (#984: Gable's voice sound is a hammer's tap, as the script names it)
-    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass', "Um. The valves are the big taps at the bottom of the basin that let the water in, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry."].sort();
+    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass', "Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry."].sort();
     const through: string[] = [];
     for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
       // (words.ts holds the rule's own pattern pieces)

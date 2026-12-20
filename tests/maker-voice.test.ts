@@ -81,12 +81,12 @@ describe('#984: the maker reads what the page says', () => {
     expect(n).toBeGreaterThanOrEqual(4);
   });
 
-  it('V08 to V33 are baked and in the manifest; the intro lines (V01 to V07) are not this ticket\'s', () => {
-    const shipped = readdirSync('assets/audio/voice/maker').sort();
+  it('V08 to V33 are baked and in the manifest, named as the intro\'s V01 to V07 are (one name for one line)', () => {
     const want = MAKER_LINES.flatMap((l) => makerClips(l).clips.map((c) => `${c.split('/').pop()}.ogg`)).sort();
-    expect(shipped).toEqual(want);
-    expect(shipped.length).toBe(27);
-    expect(shipped.some((f) => /^v0[1-7]\b/.test(f))).toBe(false);
+    const intro = ['V01', 'V02', 'V03', 'V04', 'V05', 'V06', 'V07'].map((v) => `${v}.ogg`);
+    const shipped = readdirSync('assets/audio/voice/maker').sort();
+    expect(shipped).toEqual([...intro, ...want].sort());
+    expect(want.length).toBe(27);
     const manifest = readFileSync('docs/audio/ASSET_MANIFEST.csv', 'utf8');
     for (const f of shipped) expect(manifest, f).toContain(`voice/maker/${f}`);
     // the masters the bake reads are in the repo too
@@ -94,14 +94,17 @@ describe('#984: the maker reads what the page says', () => {
   });
 
   it('the bridge page is two takes with his pause between them', () => {
-    expect(makerClips('V24')).toEqual({ clips: ['voice/maker/v24a', 'voice/maker/v24b'], gap: MAKER_TAKES.V24.gap });
+    expect(makerClips('V24')).toEqual({ clips: ['voice/maker/V24a', 'voice/maker/V24b'], gap: MAKER_TAKES.V24.gap });
     expect(MAKER_TAKES.V24.gap).toBeGreaterThan(1);
-    expect(makerClips('V17')).toEqual({ clips: ['voice/maker/v17'], gap: 0 });
+    expect(makerClips('V17')).toEqual({ clips: ['voice/maker/V17'], gap: 0 });
+    // the same id the intro's Narration plays a scene line by (#980: voice/maker/V08 in the drawing's scene)
+    expect(makerClips('V08').clips[0]).toBe('voice/maker/V08');
   });
 
   it('voice stays a sensible download: every clip mono speech, the lot under 5 MB, none fetched up front', () => {
     const report = JSON.parse(readFileSync('docs/audio/bake-report.json', 'utf8')) as Record<string, { bytes: number; seconds: number; lufs?: number }>;
-    const clips = Object.entries(report).filter(([k]) => k.startsWith('voice/maker/'));
+    const mine = new Set(MAKER_LINES.flatMap((l) => makerClips(l).clips));
+    const clips = Object.entries(report).filter(([k]) => mine.has(k));
     expect(clips.length).toBe(27);
     expect(clips.reduce((a, [, r]) => a + r.bytes, 0)).toBeLessThan(5 * 1024 * 1024);
     for (const [k, r] of clips) {
@@ -210,14 +213,15 @@ describe('#984: the maker\'s voice plays one line at a time', () => {
     expect(f.made[1].start! - f.made[0].start!).toBeCloseTo(5 + MAKER_TAKES.V24.gap);
   });
 
-  it('a line with no recording is silent and says so (the intro\'s lines until #980 adds them)', () => {
+  it('a line with no recording is silent and says so', () => {
     const f = fakeAudio();
     const v = new MakerVoice(f.director);
-    expect(v.has('V07')).toBe(false);
-    expect(v.play('V07')).toBe(false);
+    expect(v.has('V99')).toBe(false);
+    expect(v.play('V99')).toBe(false);
     expect(v.current).toBeUndefined();
     expect(f.under).toEqual([]);
-    expect([...v.missing]).toEqual(['V07']);
+    expect([...v.missing]).toEqual(['V99']);
+    expect(v.has('V07'), 'the first page, read again from the Journal, uses the intro\'s V07').toBe(true);
     for (const l of MAKER_LINES) expect(v.has(l), l).toBe(true);
   });
 });
@@ -404,10 +408,10 @@ describe('#984: the scene\'s sound follows the scene', () => {
     s.said('tally', say('tally', 'Five Seeds, handed over just like that?'));
     expect(s.perform('bloombot', { chirp: 'hello' })).toBe(1.5);
     s.said('tide', say('tide', '…the fountain up in the park\'s stopped…', { manner: 'asleep, slow, muffled' }));
-    expect(log).toEqual(['inner begin', 'sting wake', 'inner said tally', 'tally thinking', 'inner said tide', 'tide sleepy soft']);
+    expect(log).toEqual(['inner begin', 'voice stop', 'sting wake', 'inner said tally', 'tally thinking', 'inner said tide', 'tide sleepy soft']);
   });
 
-  it('the maker\'s line is read in his voice, and stops when the player moves on, skips or the scene ends', () => {
+  it('a scene\'s maker lines are left to the runner\'s voice (#980), and the Journal\'s reading stops for the scene', () => {
     const { log, s } = rig();
     s.begin(scene('the-drawing', { on: 'page.read', page: 'p-park-2' }));
     s.said('maker', say('maker', 'Bloombot, the last robot…', { voice: 'V08', page: 'p-park-2' }));
@@ -415,7 +419,8 @@ describe('#984: the scene\'s sound follows the scene', () => {
     s.said('maker', say('maker', 'A line with no recording'));
     s.stop();
     s.end(scene('the-drawing', { on: 'page.read', page: 'p-park-2' }));
-    expect(log).toEqual(['inner begin', 'inner said maker', 'read V08', 'voice stop', 'inner said maker', 'inner stop', 'voice stop', 'inner end', 'voice stop', 'piece end']);
+    // no 'read V08': the runner plays it through SceneHost.voice, so he is never heard twice
+    expect(log).toEqual(['inner begin', 'voice stop', 'inner said maker', 'voice stop', 'inner said maker', 'inner stop', 'voice stop', 'inner end', 'voice stop', 'piece end']);
   });
 
   it('a big scene asks for its piece as it opens and gives it back as it ends', () => {
@@ -478,7 +483,7 @@ describe('#984: voices have their own volume', () => {
     expect(UNDER_VOICE.ambience).toBeLessThan(1);
   });
 
-  it('the first page is the intro\'s (V07): this ticket ships no recording for it', () => {
+  it('the first page is the intro\'s (V07): this ticket bakes no recording for it', () => {
     expect(pageVoice(FIRST_PAGE)).toBe('V07');
     expect(MAKER_LINES).not.toContain('V07');
     expect(MAKER_LINES[0]).toBe('V08');

@@ -17,6 +17,7 @@ import { BIRD_VOICES, Sfx } from '../audio/Sfx';
 import { AudioDebugHUD } from '../audio/AudioDebugHUD';
 import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
+import { orchardBox } from '../rendering/OldMarket';
 import { DECIDUOUS, orchardGeo, treeGeo } from '../rendering/TreeGen';
 import { PARK } from '../core/Areas';
 import { newGarden } from './NewGarden';
@@ -42,7 +43,7 @@ import { FRUITS, isFruit } from '../data/fruit';
 import { fruitShort, fruitTip } from '../ui/FruitWords';
 import { BUILD_VIEW, EXPLORE } from '../rendering/CameraController';
 import { recentreStep } from '../rendering/Recentre';
-import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
+import { furnitureAt, HOUSE, HOUSE_GROWTH, HOUSE_INSIDE, KEEPERS, KEEPSAKES, LANDING, OLD_CITY, PARK_SET, REGIONS, type HouseFurniture } from '../data/oldcity';
 import { HouseInterior } from '../rendering/HouseInterior';
 
 /** #782: saved once the player has been told the house can be mended (presentation: `salvage.seen`). */
@@ -166,10 +167,13 @@ import { StoryActors } from './StoryActors';
 import { StoryPerformer, type PerformerLookAt } from './StoryPerformer';
 import { StorySound } from './StorySound';
 import { StoryWorld } from './StoryWorld';
+import { IntroWorld } from './IntroWorld';
+import { Narration } from '../audio/Narration';
+import { INTRO_PANELS_ID, INTRO_SEEN_KEY, INTRO_VOICE, INTRO_WORLD_ID, isIntroScene } from '../data/scenesIntro';
 import { BRIDGE_GATE } from '../data/scenesMain';
 import { StoryMoves, visitFrom, type StoryMoveName } from './StoryMoves';
 import { Visitors } from '../rendering/Visitors';
-import { VISIT, VISITORS, type Perch } from '../data/wildlife';
+import { VISIT, VISITOR_LOOK, VISITORS, type Perch } from '../data/wildlife';
 import type { Visit } from '../gameplay/Wildlife';
 import { Cozy, type DecorGift } from '../gameplay/Cozy';
 import { decorAnchor, DECOR_GEN, DECOR_OPTION, DECOR_OPTIONS, decorSize, PLOT_OPTIONS, PLOT_WORK_TUNING, type DecorOption } from '../data/cozy';
@@ -501,6 +505,15 @@ export class Game {
   private story?: StoryScenes;
   /** #982: the bits of the world the main scenes change (Cistern Basin's fog, a glowing page post) */
   private storyWorld?: StoryWorld;
+  /** #980: the intro's shots in the world, and the boat at the jetty */
+  introWorld?: IntroWorld;
+  /** #980: the maker's recorded lines */
+  readonly narration = new Narration(this.sfx.director);
+  /**
+   * #980: a new garden's intro: true plays it, false skips it (it counts as played, so the journal can show it);
+   * undefined for a garden that was loaded, or started by a tool or a test (no intro).
+   */
+  private introAsked?: boolean;
   private specialtyToasted = new Set<string>();
   private cinematicEnd?: () => void;
   private meowTimer = 35;
@@ -512,7 +525,7 @@ export class Game {
   private fastFor = 0;
   private maxDpr = 2;
 
-  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean } = {}) {
+  constructor(canvas: HTMLCanvasElement, lr: LoadResult = new SaveService().loadResult(), opts: { slot?: Slot; device?: 'keys' | 'pad'; realClock?: boolean; intro?: boolean } = {}) {
     if (lr.layoutBlocked) throw new Error('A compatible map is required to open this garden');
     this.saver = new SaveService(undefined, opts.slot ?? 1);
     this.saver.headerExtra = () => ({ region: this.regionName() });
@@ -520,6 +533,7 @@ export class Game {
     this.settings = loadSettings();
     this.titleRealClock = this.settings.realClock;
     const loaded = lr.state;
+    this.introAsked = !loaded ? opts.intro : undefined;
     const state = loaded ?? newGarden();
     if (state.tidePhoto?.introPending && this.saver.sketches().some((page) => page.photo === 'first')) {
       state.tidePhoto.introPending = false;
@@ -665,8 +679,12 @@ export class Game {
     this.warmup.linkInParallel();
     // Look 3.19: the hand-built models load in the background; until then (or with ?models=classic) everything keeps
     // its procedural look. Once they're in, what was already drawn is rebuilt with them.
-    const models = createModels(this.app);
+    const models = createModels(this.app, !loaded);
     this.models = models;
+    models.onFailure = file => {
+      this.recordAction('model failed ' + file);
+      this.showModelWarning();
+    };
     models.onReady = () => {
       this.chunks.markAll();
       this.machines.rebuildAll();
@@ -755,7 +773,9 @@ export class Game {
           has: (page) => !!pageVoice(page) && this.sfx.maker.has(pageVoice(page)!),
           read: (page, done, lead) => {
             const line = pageVoice(page);
-            return !!line && this.sfx.maker.play(line, done, lead);
+            if (!line) return false;
+            this.narration.stop(); // (#980's voice, in a scene: one of him at a time)
+            return this.sfx.maker.play(line, done, lead);
           },
           stop: () => this.sfx.maker.stop(),
         },
@@ -940,6 +960,14 @@ export class Game {
       });
       this.sim.bus.on('pile.salvaged', (e) => {
         collectTile(e.x, e.z, e.material, e.got);
+        if (e.pileId === 'sw-s1' && !e.left && this.settings.hints !== false && !this.settings.potter) {
+          this.ideaShowing = undefined;
+          this.ideaAt = performance.now();
+          const move = this.glyphs.style === 'keys'
+            ? (['up', 'left', 'down', 'right'] as const).map(a => this.glyph(a)).join(' ')
+            : 'the left stick';
+          this.hud.guide.show(`Move with ${move} to explore the shore.`);
+        }
         if (e.clay) collectTile(e.x, e.z, 'clay', e.clay);
       });
       this.sim.bus.on('buried.dug', (e) => collectTile(e.x, e.z, e.material, e.n));
@@ -1046,7 +1074,10 @@ export class Game {
       },
     });
     this.wireKeys();
-    const unlock = () => this.sfx.unlock();
+    const unlock = () => {
+      this.sfx.unlock();
+      this.narration.gesture(); // #980: a line the browser held back joins in
+    };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     // The Steam Deck build may start its sound straight away (no key or mouse press there: the controller is the only
@@ -1077,10 +1108,17 @@ export class Game {
       this.menu.note('The controller was disconnected');
     });
     desktopApi()?.onPower?.((s) => this.pause.set('sleep', s === 'suspend'));
+    this.recordAction('garden opening');
+    this.sim.bus.on('pile.salvaged', () => this.recordAction('salvaged'));
+    this.sim.bus.on('machine.built', () => this.recordAction('built'));
+    window.addEventListener('resize', () => this.recordAction('resize'));
     this.pause.onChange = (p) => {
+      this.recordAction(p ? 'paused ' + this.pause.list().join(',') : 'resumed');
+      if (p) this.cancelInteraction();
       document.body.classList.toggle('paused', p);
       // model animations (bloombot, the Keepers) run on the engine's own clock: it stops too
       this.app.timeScale = p ? 0 : 1;
+      this.narration.pause(p); // #980: his voice waits with the game
     };
     // #673: the sound only changes when the player is away (page hidden, device asleep), not for a pause or a menu
     this.pause.onReasons = () => this.applyVolumes();
@@ -1090,8 +1128,13 @@ export class Game {
     // Stability: what escapes a frame saves the garden and keeps a report (Crash.ts)
     setCrashHooks({
       save: () => this.crashSave(),
-      log: () => this.sim.log.entries.slice(-60).map((e) => JSON.stringify(e)),
-      counts: () => ({ ...this.guard.counts }),
+      log: () => [...this.sim.log.entries.slice(-30).map((e) => JSON.stringify(e)), ...this.recentActions],
+      counts: () => ({
+        ...this.guard.counts,
+        flashesLive: this.tileFx.flashPool.live,
+        flashesPeak: this.tileFx.flashPool.peak,
+        flashesSkipped: this.tileFx.flashPool.skipped,
+      }),
       halt: () => {
         this.app.timeScale = 0;
         this.sfx.director.ctx?.suspend().catch(() => {});
@@ -1547,6 +1590,20 @@ export class Game {
    */
   /** #782: the loading screen has faded (`shown`): gifts and hints wait for it, so none plays behind it unseen */
   private onScreen = false;
+  private readonly recentActions: string[] = [];
+  private recordAction(action: string) {
+    this.recentActions.push(Math.round(performance.now()) + 'ms ' + action);
+    if (this.recentActions.length > 30) this.recentActions.shift();
+  }
+
+  private modelWarning = false;
+  private showModelWarning() {
+    if (!this.onScreen || this.modelWarning || !this.models || !useModels()) return;
+    if (this.models.failed.size) {
+      this.modelWarning = true;
+      this.hud.toast('Some models could not load after a retry.<small>Using simpler shapes. Reopen your garden to try again.</small>', '', 9);
+    }
+  }
   /**
    * #960: when the loading screen faded (`shown`), and how long after it shaders still link in parallel (ms): at
    * least 10 s, then until no chunk is waiting to be built, 30 s at most. In those first seconds the water's reflection
@@ -1554,6 +1611,7 @@ export class Game {
    * ground queues again; linked on the spot, those froze the game for 2-6 s just after the fade.
    */
   private shownAt = 0;
+  private dockOrigin?: number[];
   static PARALLEL_AFTER_FADE = { least: 10_000, most: 30_000 };
   /** Notes for the player that wait until the loading screen has faded (`shown`), so none expires unseen. */
   private openingNotes: (() => void)[] = [];
@@ -1561,7 +1619,12 @@ export class Game {
   /** E23.1.1: the loading screen has faded and the world is on screen: show the waiting notes. */
   shown() {
     this.onScreen = true;
+    this.recordAction('garden visible');
+    this.showModelWarning();
+    if (this.models && useModels() && !this.models.ready && !this.modelWarning)
+      this.hud.toast('Some models are still loading.<small>Simpler shapes may appear for a while.</small>', '', 7);
     this.shownAt = performance.now();
+    if (this.bot) this.dockOrigin = [...this.bot.world()];
     // The goal card already says what to do first, so the first guide line waits the usual gap after the fade:
     // a player who follows the card never sees the same words twice, and one who is stuck still gets the line.
     this.ideaAt = this.shownAt;
@@ -1571,7 +1634,7 @@ export class Game {
 
   loadSteps(): LoadSteps {
     const m = this.models;
-    const total = Math.max(1, ModelLibrary.names().length);
+    const total = Math.max(1, m?.startupCount ?? 0);
     // #567: wait for every model still arriving, however slow (a second game in the same browser is slower); stop
     // waiting only when none is needed (?models=classic) or the rest are stuck (nothing has finished for a while)
     const modelsDone = !m || !useModels() || m.waitOver();
@@ -1902,9 +1965,9 @@ export class Game {
     if (b && this.sim.house.isInside(b.pose.roofId)) return `Home: the ${this.sim.house.current()?.name.toLowerCase() ?? 'house'}`; // #782
     if (b && b.pose.roofId !== GROUND) return 'On a rooftop';
     const id = this.sim.areas.areaOf({ roofId: GROUND, x: Math.floor(at[0]), z: Math.floor(at[2]) });
-    if (!id) return 'The city';
+    if (!id) return 'The island';
     const info = this.sim.areas.info(id);
-    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The city'; // E21: a region by its own name
+    if (info.region) return this.sim.gates.regionById(info.region)?.name ?? 'The island'; // E21: a region by its own name
     return id === PARK ? 'The park' : AREA_TYPES[info.type].name;
   }
 
@@ -2279,11 +2342,14 @@ export class Game {
   private wireKeys() {
     window.addEventListener('keyup', (e) => {
       this.heldKeys.delete(e.code);
+      if (this.holding && this.bindings.keys.interact.includes(e.code) && !this.interactHeld())
+        this.updateHold(this.interactTarget(), e.timeStamp);
       this.endMegaHold(e.code);
       this.endDrag(e.code);
     });
     window.addEventListener('blur', () => {
       this.heldKeys.clear();
+      this.cancelInteraction();
       this.clearMegaHold();
       this.cancelDrag();
     });
@@ -2375,6 +2441,7 @@ export class Game {
         if (a === 'pulse' && this.beginMegaHold(e.code)) return;
         if ((a === 'pulse' || a === 'place') && this.beginDrag(e.code)) return; // build mode: held, it lays a run
         this.doAction(a);
+        if (a === 'interact' && this.holding) this.holding.began = e.timeStamp;
         return;
       }
       const k = e.key.toLowerCase();
@@ -2544,7 +2611,7 @@ export class Game {
    * bloombot. When nothing walkable gets there yet, the trail goes as close as it can and a note says why. False
    * with nowhere to go. `to`: a spot other than the goal's (the review shots use it).
    */
-  private wayMark?: { roofId: string; x: number; z: number; until: number; from: number };
+  private wayMark?: { pile?: GoalSpot; roofId: string; x: number; z: number; until: number; from: number };
   private showWhere(to?: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const spot = to ?? goalSpot(this.sim, this.hud.objective.current);
@@ -2570,12 +2637,16 @@ export class Game {
   private pointTo(spot: GoalSpot): boolean {
     if (!this.bot || this.cinematic || this.photo.active) return false;
     const now = performance.now();
-    this.wayMark = { roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
+    this.wayMark = { pile: spot.kind === 'pile' ? spot : undefined, roofId: spot.roofId, x: spot.cell.x, z: spot.cell.z, until: now + WAY_MARK_MS, from: now };
     // #632: a trail on the ground along the walkable way there; the camera stays with bloombot
     const route = trailRoute(this.sim, this.bot.walker, this.bot.pose, spot);
     // already there: a few leaves still fall between bloombot and the spot, so the key never seems to do nothing
     if (route.reached && route.points.length < 2) route.points.push({ x: spot.x, z: spot.z });
     this.trail.show(route);
+    if (spot.kind === 'pile') {
+      this.goalT = 0;
+      this.hud.objective.routeLabel(`Follow the gold leaves to ${spot.name}.`);
+    }
     if (!route.reached && route.why) this.hud.toast(`${WORDS.trail.stops}<small>${route.why}</small>`, '', 4);
     return true;
   }
@@ -2603,9 +2674,14 @@ export class Game {
     if (this.firstPageOpenAt || away) return;
     if (document.body.classList.contains('loading-on')) return;
     if (!this.sim.journal.firstPageDue(b.pose.roofId, b.pose.x, b.pose.z)) return;
+    this.readFirstPage();
+  }
+
+  /** Bloombot holds his first page up and reads it; the page's scene (or the Journal) opens once it has. */
+  private readFirstPage() {
     this.sim.journal.read(FIRST_PAGE);
     this.sfx.click();
-    b.visuals.startAct('read');
+    this.bot?.visuals.startAct('read');
     this.firstPageOpenAt = performance.now() + FIRST_PAGE_READ_MS;
     this.save();
   }
@@ -2641,7 +2717,9 @@ export class Game {
     markShown(this.sim, idea.id);
     this.ideaAt = now;
     this.ideaShowing = idea;
-    this.hud.guide.show(idea.text((a) => this.guideKey(a), this.sim));
+    const line = idea.text((a) => this.guideKey(a), this.sim);
+    if (idea.id === 'salvage' && this.settings.holdToAct === false) return;
+    this.hud.guide.show(line);
   }
 
   /** #607: an action's key or button in a guide line: its glyph (keys or the pad in hand), or "Click" for the left mouse button. */
@@ -2876,7 +2954,7 @@ export class Game {
     if (!this.lookHinted && this.bot && this.walkedFor > 1.5 && !this.hud.guide.text && this.mayCapture() && !this.mouseCaptured() && this.bot.lastInput === 'keys' && typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: fine)').matches) {
       this.lookHinted = true;
       // say what the player will see: the pointer hides, the camera turns, the pointer comes back
-      if (this.mouseMode() === 'capture') this.hud.toast('Press a mouse button on the world, then move the mouse to turn the camera<small>The pointer comes back by itself when a menu opens, or press Esc. You can change this in Settings.</small>', '', 6);
+      if (this.mouseMode() === 'capture') this.hud.toast('Press the left mouse button on the world to look around.<small>Move the mouse to turn. Esc frees the pointer.</small>', '', 6);
       else this.hud.toast('Hold the right mouse button and move the mouse to turn the camera<small>Let go and your mouse pointer comes back, ready for the menus.</small>', '', 6);
     }
   }
@@ -3321,7 +3399,7 @@ export class Game {
     // keep Interact down and the next hold starts as this one finishes (scrap, greens, fruit, …)
     this.holdRepeat = holdsOn && (hold > 0 || !!t.ocHold);
     if (hold) {
-      this.holding = { id: t.id, t: 0, need: hold };
+      this.holding = { id: t.id, began: performance.now(), t: 0, need: hold };
       return;
     }
     t.run();
@@ -3331,7 +3409,7 @@ export class Game {
   }
 
   /** E22.2: a hold under way (Interact kept down on the same target until `need` seconds pass). */
-  private holding?: { id: string; t: number; need: number };
+  private holding?: { id: string; began: number; t: number; need: number };
   /** keys held down right now (for holds) */
   private heldKeys = new Set<string>();
 
@@ -3359,15 +3437,22 @@ export class Game {
     this.botInteract();
   }
 
-  private updateHold(dt: number, target: InteractTarget | undefined) {
-    this.repeatHold(target);
+  private cancelInteraction() {
+    this.holding = undefined;
+    this.holdRepeat = false;
+    this.oc?.cancelHold();
+  }
+
+  private updateHold(target: InteractTarget | undefined, releasedAt?: number) {
+    if (releasedAt === undefined) this.repeatHold(target);
     const h = this.holding;
     if (!h) return;
-    if (!target || target.id !== h.id || !this.interactHeld() || this.paused) {
+    if (!target || target.id !== h.id || (releasedAt === undefined && !this.interactHeld()) || this.paused || document.hidden) {
       this.holding = undefined;
       return;
     }
-    h.t += dt;
+    h.t = Math.max(0, (releasedAt ?? performance.now()) - h.began) / 1000;
+    if (releasedAt !== undefined) this.holding = undefined;
     if (h.t >= h.need) {
       this.holding = undefined;
       target.run();
@@ -3551,7 +3636,7 @@ export class Game {
     if (!hs.hasInside() && this.atHouse(f) && !s.clock.canSleep()) out.push({ kind: 'door', id: 'house:radio', verb: 'Listen to', name: 'the radio', distance: fd, at: front, run: () => this.listenToRadio() });
     if (!hs.hasInside() && this.atHouse(f) && s.clock.canSleep()) out.push({ kind: 'door', id: 'house:sleep', verb: 'Sleep', name: 'until morning', distance: fd, at: front, run: () => this.sleep() });
     const pile = s.salvage.pileAt(f.x, f.z);
-    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
+    if (pile) out.push({ kind: 'salvage', id: `pile:${pile.id}`, verb: pile.dig ? 'Dig' : 'Salvage', name: pile.model === 'crate' ? 'crate' : MATERIALS[pile.material].name, distance: fd, at: front, ocHold: s.upgrades.salvageHold, refused: s.salvage.problem(pile.id), run });
     const keeper = s.keepers.at(f.x, f.z);
     if (keeper && s.keepers.visible(keeper.id)) out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb: keeper.id === 'tally' && s.landmarks.canTrade() ? 'Trade with' : keeper.id !== 'tide' && s.keepers.giftFor(keeper.id) ? 'Give a gift to' : 'Talk to', name: keeper.name, distance: fd, at: front, run });
     const page = s.journal.pageAt(f.x, f.z);
@@ -3972,6 +4057,8 @@ export class Game {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
+      // #980: the outline on the square in front of Bloombot is for playing, not for a scene's close shots
+      if (this.cinematic) this.overlays.hideFrame();
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
@@ -3986,7 +4073,7 @@ export class Game {
     if (this.updateMegaHold()) return;
     // E22.2: one prompt, every frame (the hold ring fills smoothly); the target gets a soft outline.
     const target = this.interactTarget();
-    this.updateHold(this.frameDt, target);
+    this.updateHold(target);
     this.hud.prompt.show(this.promptModel(target));
     if (this.updateBuildPreview()) return; // E19.2: build mode aims the hologram itself
     if (this.pointerRecent()) return;
@@ -4670,7 +4757,7 @@ export class Game {
       this.hud.showTip(
         x,
         y,
-        `<b>${def.icon} ${def.name}</b>${def.blurb}<br>${chk.ok ? `<span class="ok">${this.press('E')} to build</span>` : `<span class="bad">${chk.reason}</span>`}`,
+        `<b>${def.icon} ${def.name}</b>${chk.ok ? `${def.blurb}<br><span class="ok">${this.press('E')} to build</span>` : `<span class="bad">${chk.reason}</span>`}`,
       );
       return;
     }
@@ -6982,7 +7069,13 @@ export class Game {
     b.on('tree.grew', ({ tile, from, to }) => this.chunks.treeGrew(tile, from, to));
     // the waymark's Bloom Pulse: the game's own deeds finish the goal it stands on (never just the goal moving on)
     // a pile stays the goal until it is dug out: only its last dig blooms
-    b.on('pile.salvaged', ({ x, z, left }) => left === 0 && this.waymark.done(['pile'], { x, z }));
+    b.on('pile.salvaged', ({ x, z, left }) => {
+      if (left !== 0) return;
+      this.waymark.done(['pile'], { x, z });
+      if (this.wayMark?.pile && this.wayMark.x === x && this.wayMark.z === z) this.wayMark = undefined;
+      this.hud.objective.invalidate();
+      this.goalT = 0;
+    });
     b.on('gate.opened', () => this.waymark.done(['gate']));
     b.on('gate.opened', () => this.hedgeLine.sync()); // #hedge-line: its forcefield and hedge wither away (a plug too)
     b.on('fountain.delivered', () => this.waymark.done(['fountain']));
@@ -7877,22 +7970,36 @@ export class Game {
     });
     // #978: Bloombot's chirps and gestures, the Keepers facing it; spots are the runner's
     // #982: Bloombot's moves in a scene (hover, climb, glide, a few steps), through its own trips and walks
-    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
+    // (#981: never onto a square a Keeper stands on: walking up beside Tock at the plaza's flower)
+    const keeperOn = (x: number, z: number) =>
+      KEEPERS.some((k) => {
+        if (!this.sim.keepers.visible(k.id)) return false;
+        const p = this.sim.keepers.pose(k.id);
+        return Math.floor(p.x) === x && Math.floor(p.z) === z;
+      });
+    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z) && !keeperOn(x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
     const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
       if (at === undefined) return undefined;
       if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
       if ('spot' in at) {
+        // (a spot is a point already: the patch's middle, the plaza's flower)
         const c = this.story?.spot(at.spot);
-        return c && { x: c.x + 0.5, z: c.z + 0.5 };
+        return c && { x: c.x, z: c.z };
       }
       return { x: at.x + 0.5, z: at.z + 0.5 };
     };
     const performer = (this.performer = new StoryPerformer(
       this.actors!,
-      (n) => this.story?.spot(n),
+      // #981: { spot: 'visitors' } is where the scene's animals are now (the middle of them; a cell, as a spot is). The
+      // runner's spots are points (the patch's middle, the plaza's flower): the cell they sit in the middle of
+      (n) => {
+        if (n === 'visitors') return this.sceneVisitorsAt();
+        const c = this.story?.spot(n);
+        return c && { x: c.x - 0.5, z: c.z - 0.5 };
+      },
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
       (name, at) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at)),
-      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from),
+      (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
     ));
     // #982, scene 40: when the bridge to the Glasshouse Gardens is mended, the hedgehog that turned back at it crosses
     // first, on ahead of Bloombot, and Bloombot trills
@@ -7921,15 +8028,66 @@ export class Game {
         quietEffects: () => this.waymark.quiet(),
         clearing: (region) => this.transitions.waving(region),
         solidAt: (x, y, z) => this.solidAt(x, y, z),
+        boxedAt: (cx, cz) => {
+          const t = this.sim.grid.peek(GROUND, cx, cz);
+          if (!t) return false;
+          const area = this.sim.areas.map.areaOfCell(cx, cz);
+          if (area === 'oldMarket' && orchardBox(t)) return true;
+          return !!treeSpot(t, this.sim.areas.info(area).type, treeWorldOf(this.sim))?.planter;
+        },
         gate: () => this.sceneGate(),
         ended: () => this.save(),
-        cue: (c, s, replay) => this.storyWorld?.cue(c, s, replay),
-        settle: (s) => this.storyWorld?.settle(s),
+        cue: (c, s, replay) => (isIntroScene(s.id) ? this.introWorld?.cue(c, replay) : this.storyWorld?.cue(c, s, replay)),
+        settle: (s) => (isIntroScene(s.id) ? this.introWorld?.settle() : this.storyWorld?.settle(s)),
+        voice: this.narration,
+        introOver: () => this.introOver(),
+        heldItem: () => this.actors?.heldItem,
       },
       this.sim.storyLog, // #977: the memory kept in the save
       // #984: the scene's sound over its acting: the maker's voice, each Keeper's sound, stings and the scene's piece
       new StorySound(performer, this.sfx),
     );
+    this.introWorld = new IntroWorld({
+      sim: this.sim,
+      parent: this.scene.world,
+      device: this.app.graphicsDevice,
+      bot,
+      camera: this.camera,
+      critters: this.critters,
+      model: (name) => this.models?.instantiate(name),
+      seaY: () => this.chunks?.seaY,
+      reducedMotion: () => !!this.settings.reducedMotion,
+      knock: () => this.sfx.at(this.introWorld?.boatWorld, (s) => s.stage('thud')),
+    });
+    this.startIntro();
+  }
+
+  /**
+   * #980: a new garden opens on the intro (the panels, the boat's arrival, the first page) when the title asked for
+   * it; one that skips it counts it as played, so the journal can still show it. A garden left in the middle of the
+   * intro plays it again from the start. The first panel covers the screen from now, under the loading screen.
+   */
+  private startIntro() {
+    const st = this.story;
+    const log = this.sim.storyLog;
+    if (!st) return;
+    if (this.introAsked === true) st.runner.queue(INTRO_PANELS_ID);
+    else if (this.introAsked === false) for (const id of [INTRO_PANELS_ID, INTRO_WORLD_ID]) log.markPlayed(id);
+    const due = (id: string) => st.due(id);
+    if (!due(INTRO_PANELS_ID) && !due(INTRO_WORLD_ID)) return;
+    this.narration.preload(INTRO_VOICE);
+    st.coverIntro();
+    this.introWorld?.prepare();
+  }
+
+  /** #980: the intro is over (played or skipped): this device has seen it, and Bloombot reads the page it carried. */
+  private introOver() {
+    try {
+      localStorage.setItem(INTRO_SEEN_KEY, '1');
+    } catch {
+      /* no storage: the title asks nothing next time */
+    }
+    if (!this.sim.journal.found(FIRST_PAGE)) this.readFirstPage();
   }
 
   /**
@@ -7986,7 +8144,8 @@ export class Game {
     const id = this.sim.areas.areaOf(m)!;
     // E21.9: a landmark is woken by bloombot's own delivery, by hand (the fountain by its tiers)
     if (id === PARK) this.oc?.openFountain();
-    else if (this.sim.landmarks.interact(id) === 'woke') this.sfx.fanfare();
+    // #981: the Clock Tower rings its bell as its hands start to move (script 31)
+    else if (this.sim.landmarks.interact(id) === 'woke') this.sfx.fanfare(this.sim.gates.regionById(id)?.landmark?.kind === 'clock');
   }
 
   private landmarkHtml(m: MachineData): string {
@@ -8195,13 +8354,37 @@ export class Game {
    */
   private sceneVisits: Visit[] = [];
   private sceneVisitNow = 0;
-  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind'): number {
+  private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind', count = 1, beat?: 'arrive'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;
     const stay = perch === 'passBy' ? VISIT.passSeconds : seconds;
-    this.sceneVisits.push({ id: kind, perch, slot: 0, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
-    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on)
-    return VISIT.approach + stay;
+    // #981: several on one perch sit side by side (a slot each, past those still there)
+    const taken = this.sceneVisits.filter((v) => v.perch === perch && now < (v.leave ?? 0)).length;
+    for (let i = 0; i < count; i++)
+      this.sceneVisits.push({ id: kind, perch, slot: taken + i, from: visitFrom(this.bot?.pose.facing ?? 0, way), start: now, arrive: now + VISIT.approach, leave: now + VISIT.approach + stay });
+    // the beat lasts while it comes and stays ("the sparrow stays a few seconds and flies off" as the scene goes on);
+    // #981: or only while it comes, when it stays on through the lines after (beat: 'arrive')
+    return beat === 'arrive' ? VISIT.approach : VISIT.approach + stay;
+  }
+
+  /** #981: the scene's animals now, where they are drawn and whether they have landed (the e2e reads it). */
+  sceneVisitorsNow(): { kind: string; perch: string; landed: boolean; x: number; y: number; z: number; length: number }[] {
+    const now = this.sceneVisitNow;
+    return this.sceneVisits
+      .filter((v) => now < (v.leave ?? 0))
+      .map((v) => {
+        const p = this.visitors?.where(v);
+        return { kind: v.id, perch: v.perch, landed: now >= v.arrive, x: p?.x ?? NaN, y: p?.y ?? NaN, z: p?.z ?? NaN, length: VISITOR_LOOK[v.id]?.length ?? 0.2 };
+      })
+      .filter((v) => Number.isFinite(v.x));
+  }
+
+  /** #981: the middle of the scene's animals (as a ground cell with a height, like a spot), or none. */
+  private sceneVisitorsAt(): { x: number; z: number; y: number } | undefined {
+    const vs = this.sceneVisitorsNow();
+    if (!vs.length) return undefined;
+    const m = (k: 'x' | 'y' | 'z') => vs.reduce((s, v) => s + v[k], 0) / vs.length;
+    return { x: m('x') - 0.5, z: m('z') - 0.5, y: m('y') };
   }
 
   /** E23.2.4.2: places the animals visiting bloombot (they ride its rig while it sits). */
@@ -8451,6 +8634,14 @@ export class Game {
     const walker = this.bot && !this.cinematic && !this.vfx.reducedMotion ? this.walkerAt : undefined;
     if (this.bot) {
       const [x, y, z] = this.bot.world();
+      // Prefetch before reaching the park, or immediately if building from the dock.
+      if (this.dockOrigin && (this.hud.trayOpen || Math.hypot(x - this.dockOrigin[0], z - this.dockOrigin[2]) > 1)) {
+        this.dockOrigin = undefined;
+        this.models?.prefetchLater(names => {
+          this.machines.rebuildAll(names);
+          this.tillers.rebuildAll();
+        });
+      }
       this.grassContact.update(wdt, x, y, z, !!walker);
       this.vfx.pickupTarget.set(x, y + 0.54, z);
       walker?.set(x, y, z);
@@ -8517,6 +8708,8 @@ export class Game {
       this.updateMouseCapture();
       this.oc?.update(wdt);
       if (!this.pause.paused) this.story?.update(dt);
+      if (!this.pause.paused) this.narration.update(dt);
+      this.introWorld?.update(wdt);
       this.keepers?.update(wdt);
       this.actors?.update(wdt);
       // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
@@ -8532,17 +8725,19 @@ export class Game {
       this.updateBotPreview();
       // E24 (#609): the way to the goal spot (the one #605's card and Show me where use), on the map and in the world.
       // The potter-about pace never nudges: the map keeps its pin, and the world stays unmarked unless asked.
+      const marked = this.wayMarked();
+      const pinned = this.wayMark?.pile;
+      this.hud.root.classList.toggle('following-pile', !!pinned && !this.building());
       this.goalT -= dt;
       if (this.goalT <= 0) {
         this.goalT = WAYMARK.every;
-        this.goal = goalSpot(this.sim, this.hud.objective.current);
+        this.goal = pinned ?? goalSpot(this.sim, this.hud.objective.current);
       }
       this.minimap?.update(dt, this.bot.pose, this.goal);
       this.waymark.reducedMotion = !!this.settings.reducedMotion;
       // a Bloom Pulse waits for a cutscene; a conversation scene starts only once the pulse is over (the gate's
       // "waking") and clears its glow away (StoryScenes), so that never freezes it
       this.waymark.held = this.cineOn;
-      const marked = this.wayMarked();
       // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
       const shown = !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && !this.building() && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;

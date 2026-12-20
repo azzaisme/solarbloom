@@ -17,6 +17,7 @@ Checked 2026-11-23, on the source pages themselves (OpenGameArt licence box; arc
 | archive.org `aporee_58287_66859` (dlee, aspen leaves) | `licenseurl` = https://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
 | archive.org `aporee_50824_57983` (G. C. Voisin, Cévennes night) | `licenseurl` = http://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
 | archive.org `aporee_51993_59367` (P. Desperes, Simpson Lake Shore) | `licenseurl` = http://creativecommons.org/publicdomain/mark/1.0/ | **Public Domain Mark** |
+| ElevenLabs, the maker's voice (`voice/maker/V01`–`V07`, story #980) | the owner's ElevenLabs plan; confirmed by the owner 2026-12-18 | **Commercial use covered by the owner's plan** |
 
 ## Notes and residual risks
 
@@ -37,7 +38,7 @@ Checked 2026-11-23, on the source pages themselves (OpenGameArt licence box; arc
   `assets/audio/` is.
 - **Rejected during sourcing** (licence turned out to be CC-BY/BY-SA, generated, or unverifiable): see the
   Phase 8 report, `docs/audio/AUDIO_QA_RESULTS.md`.
-- **The maker's voice (#984).** `voice/maker/v08`–`v33` are not found recordings: they are the game's own script
+- **The maker's voice (#984).** `voice/maker/V08`–`V33` are not found recordings: they are the game's own script
   (`docs/story/script.md`, the words in `assets/raw/audio/voice/maker-take1/lines.txt`) read by an ElevenLabs
   text-to-speech voice (voice ID `0lp4RIz96WD1RUtvEu3Q`, model `eleven_multilingual_v2`), made on the owner's
   account and approved by the owner on 17 Dec 2026. Commercial use is covered: the owner confirmed on 18 Dec 2026 that the

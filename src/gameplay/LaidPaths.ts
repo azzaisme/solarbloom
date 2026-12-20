@@ -6,6 +6,7 @@ import type { KeeperStep, LaidKind, TileData } from '../core/types';
 import { AREA_TYPES, type AreaType, type TileFeature } from '../data/city';
 import { KEEPERS, REGIONS } from '../data/oldcity';
 import { DEFAULT_STYLE, GROUND_FEATURE, groundStyle, isGroundStyle, type GroundStyle } from '../data/ground';
+import { restoredGreen } from '../rendering/RestoredGround';
 import type { Sim } from './Sim';
 
 /** A Keeper's story in order (data/ground keeper unlocks open at a step and stay open after it). */
@@ -300,12 +301,17 @@ export class LaidPaths {
     // what the seed made this square (a laid square shows what was laid, not what is under it)
     const f = (t.laid ? generateTile(s.grid.seed, s.grid.layer(GROUND)!, x, z)?.feature : t.feature) ?? 'lawn';
     if (f === 'water') return 'Not in the water';
+    // a restored Keeper patch, courtyard or wall verge is drawn as grass over its paving or road (RestoredGround owns
+    // the rules): the words follow what is on screen, not the tile under it. Only restored ground is drawn green
+    // (courtyard() does not check the ground itself; a dead court is drawn as parking or a dead orchard)
+    const grassy = t.ground === 'restored' && (f === 'paving' || f === 'road') && restoredGreen(t, (px, pz) => s.grid.peek(GROUND, px, pz))?.type === 'grass';
     if (green) {
       if (f === 'lawn') return 'Grass already grows here';
-      if (f === 'road') return 'The city’s roads stay';
+      if (f === 'road') return grassy ? 'Grass already grows here' : 'The city’s roads stay';
       if (onJetty(x, z)) return 'Not on the jetty';
       if (t.blocked || !GRASSABLE.has(f)) return 'Something is in the way';
     } else {
+      if (grassy) return 'This grass stays';
       if (f === 'paving' || f === 'road') return 'This ground is already paved';
       if (t.blocked || !NATURAL.has(f)) return 'Something is in the way';
     }

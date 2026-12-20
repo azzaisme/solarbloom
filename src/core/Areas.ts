@@ -314,6 +314,10 @@ export class AreaMap {
     const t = ROOF_TEMPLATES[this.templateOf(id)];
     const ox = Math.min(Math.max(off[0], t.core[0]), CHUNK - t.width + t.core[0]);
     const oz = Math.min(Math.max(off[1], t.core[1]), CHUNK - t.depth + t.core[1]);
+    // Keep both lanes of a border gate clear, with room to route around the roof.
+    const left = ox - t.core[0];
+    const top = oz - t.core[1];
+    if (Math.min(left, top, CHUNK - left - t.width, CHUNK - top - t.depth) < 2) return false;
     const x0 = lcx * CHUNK + ox - t.core[0];
     const z0 = lcz * CHUNK + oz - t.core[1];
     const runs = arterialsInChunk(this.seed, lcx, lcz);

@@ -411,7 +411,7 @@ export const TUNING = {
    * Drones: a hub whose reach covers it. The works are checked every `checkSeconds`.
    */
   works: {
-    power: { mastRow: 2, saltwind: 6, cistern: 8, terraces: 18, observatory: 28 } as Record<string, number>,
+    power: { mastRow: 2, saltwind: 6, cistern: 8, terraces: 19, observatory: 28 } as Record<string, number>,
     condenserReach: 4,
     pipeReach: 1,
     checkSeconds: 0.5,

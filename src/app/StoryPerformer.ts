@@ -1,5 +1,6 @@
 import type { StoryActors } from './StoryActors';
 import { keeperById, regionById } from '../core/OldCityLayout';
+import { heldItemModel } from '../data/sceneItems';
 import { CHIRPS, GESTURES, KEEPER_POSES, type ChirpId, type Cue, type GestureFace, type GestureId, type KeeperPoseId, type LookTarget } from '../data/storyGestures';
 
 /**
@@ -19,19 +20,19 @@ export interface PerformerAct {
   gestures?: { name: string; at?: PerformerLookAt; item?: string }[];
   eyes?: 'happy' | 'sleepy' | 'worried';
   note?: string;
-  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind' };
+  visitor?: { kind: string; perch: string; seconds: number; from?: 'side' | 'behind'; count?: number; beat?: 'arrive' };
 }
 export interface PerformerScene {
   frame: { actors: string[] };
 }
 
 /** #982: Bloombot's moves (SceneTypes.MOVES): they move it, through `moves`, never as a gesture */
-const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward']);
+const MOVE_NAMES = new Set(['float', 'hoverOut', 'climbPost', 'glideHop', 'walkToward', 'walkUp']);
 
 /** the runner's gesture names that aren't ids of the set, and the gesture each is */
 const ALIASES: Record<string, GestureId> = { still: 'freeze', turn: 'look' };
 /** the Keepers' gestures (the runner's names) and the pose each is */
-const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point' };
+const KEEPER_ALIASES: Record<string, KeeperPoseId> = { holdOut: 'give', hug: 'give', bow: 'nod', leanIn: 'tilt', point: 'point', crouch: 'bend' };
 const EYES: Record<NonNullable<PerformerAct['eyes']>, GestureFace> = { happy: 'happy', sleepy: 'tired', worried: 'sad' };
 
 /** how high up a landmark is looked at (metres above Bloombot's feet): its top half, a mast or a tower */
@@ -83,7 +84,8 @@ export class StoryPerformer {
       }
       return this.actors.play(this.cues(act));
     }
-    let longest = 0;
+    // #981: a Keeper's line may bring an animal too (it comes to Bloombot, as ever)
+    let longest = act.visitor ? (this.visitor?.(act.visitor) ?? 0) : 0;
     for (const g of act.gestures ?? []) {
       const at = g.at !== undefined ? this.target(g.at) : undefined;
       if (g.name === 'look' || g.name === 'turn') {
@@ -91,7 +93,9 @@ export class StoryPerformer {
         continue;
       }
       const pose = (g.name in KEEPER_POSES ? g.name : KEEPER_ALIASES[g.name]) as KeeperPoseId | undefined;
-      if (pose) longest = Math.max(longest, this.actors.perform(actor, { pose, at }));
+      // #971: a keepsake it gives is in its hands (one with no model of its own: empty hands, as before)
+      const item = heldItemModel(g.item);
+      if (pose) longest = Math.max(longest, this.actors.perform(actor, { pose, at, ...(item ? { item } : {}) }));
     }
     return longest;
   }
@@ -120,6 +124,9 @@ export class StoryPerformer {
       // turning on the spot with nowhere given: all the way round to what is behind it
       if (g.name === 'turn' && g.at === undefined) cue.at = 'away';
       if (face) cue.face = face;
+      // #971: a keepsake taken into its hands for this gesture (the one the Keeper held out)
+      const item = heldItemModel(g.item);
+      if (item) cue.item = item;
       out.push(cue);
     }
     if (!out.length && (chirp || face)) out.push({ face });

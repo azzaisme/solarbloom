@@ -11,9 +11,15 @@ export const STREAM = {
   /** dries away over the shower's last this-many seconds */
   drySeconds: 8,
   /** across, at full (world units: a thin stream, narrower than the flume's own flow) */
-  width: 0.42,
+  width: 0.55,
   /** lifted this far over the ground (clear of the turf, as the flume's water sits on its bed) */
   lift: 0.045,
+  /**
+   * (conductor, 17 Dec: it read thin and pale against the grass) white water every this-many tiles along it, so it
+   * reads at a glance: the same churning foam as the pond's, a little narrower than the stream
+   */
+  foamEvery: 1.25,
+  foamSize: 0.8,
 };
 
 /**
@@ -102,8 +108,14 @@ export function streamSpots(course: readonly (readonly [number, number])[], k: n
       d: 0,
     });
   }
+  // white water along it, every STREAM.foamEvery tiles (the turns and the falls catch it), then where it meets the pond
+  const sheets = out.slice();
+  for (const sh of sheets) {
+    for (let d = STREAM.foamEvery / 2; d < (sh.reach ?? 0); d += STREAM.foamEvery)
+      out.push({ ...sh, kind: 'foam', x: sh.x + Math.cos(sh.yaw) * d, z: sh.z - Math.sin(sh.yaw) * d, size: STREAM.foamSize * k, reach: undefined, range: 0, phase: sh.phase + d });
+  }
   const [ex, ez] = course[course.length - 1];
-  const last = out.at(-1);
+  const last = sheets.at(-1);
   if (last) out.push({ ...last, kind: 'foam', x: ex + 0.5, z: ez + 0.5, size: STREAM.width * 1.4 * k, reach: undefined, range: 0 });
   return out;
 }

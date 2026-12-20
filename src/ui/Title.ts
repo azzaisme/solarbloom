@@ -31,7 +31,9 @@ import { PadFocus } from './PadFocus';
 export interface TitleHost {
   slots(): Promise<(SlotHeader | undefined)[]>;
   /** start a slot (fresh: clear it first) */
-  start(slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock?: boolean): void;
+  start(slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock?: boolean, intro?: boolean): void;
+  /** #980: the opening story has been seen (or skipped) on this device: a new garden asks before playing it again */
+  introSeen?(): boolean;
   /** E23.1.1: the slot's save is from an earlier version (its header can be current), so loading it starts fresh */
   earlierVersion?(slot: Slot): Promise<boolean>;
   /** E23.7.1.2: Settings' "Follow my clock" on the title: the new-game question offers it first */
@@ -51,6 +53,14 @@ export interface TitleHost {
   quit?: () => void;
   reducedMotion: boolean;
 }
+
+/** #980: what a new garden asks once the opening story has been seen on this device. */
+export const INTRO_QUESTION = {
+  text: 'Skip the opening story?',
+  detail: "You've seen how Bloombot got to the island. Skip it and this garden starts at the jetty. You can watch it later in the Journal.",
+  skip: 'Skip it',
+  play: 'Watch it again',
+};
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -79,6 +89,7 @@ export function factsLine(h: SlotHeader): string {
 const picClass = (h: SlotHeader) => `t-pic p${Math.max(0, Math.min(TIERS.length, h.old ? 0 : (h.steps ?? 0)))}`;
 
 interface Ask {
+  returnTo?: string;
   text: string;
   yes: string;
   then: () => void;
@@ -245,7 +256,7 @@ export class Title {
           return (
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
             `<div class="t-badge sun big" aria-hidden="true">${ICON.seed}</div>` +
-            `<h3>Start a new garden</h3><p class="t-soft">You'll pick how the days go before you begin.</p>` +
+            `<h3>Garden ${slot}</h3><p class="t-soft">Start a new garden and choose how the days go.</p>` +
             `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
           );
         if (h.layoutBlocked)
@@ -353,8 +364,7 @@ export class Title {
         return a?.then();
       }
       case 'no':
-        this.confirm = undefined;
-        return this.render();
+        return this.back();
     }
   }
 
@@ -432,15 +442,32 @@ export class Title {
    * (only the sky, the light and solar follow it). Settings can switch it later.
    */
   private askClock(slot: Slot, why?: string) {
-    const own = { label: "The game's own day", then: () => this.host.start(slot, true, this.device, false) };
-    const real = { label: 'Follow my clock', then: () => this.host.start(slot, true, this.device, true) };
+    const own = { label: "The game's own day", then: () => this.askStory(slot, false) };
+    const real = { label: 'Follow my clock', then: () => this.askStory(slot, true) };
     const [first, second] = this.host.preferRealClock?.() ? [real, own] : [own, real];
     this.confirm = {
+      returnTo: this.el.querySelector(`#tStart${slot}`) ? `tStart${slot}` : `tLoad${slot}`,
       text: 'How should the days go?',
-      detail: `${why ? `${why} ` : ''}The game's own day lasts 48 minutes of play. Following your clock, the sky and the sun keep your local time. Everything grows at the same pace either way, and Settings can switch it later.`,
+      detail: `${why ? `${why} ` : ''}Choose a 48-minute day or follow your local time. Plants grow at the same speed either way. You can switch in Settings.`,
       yes: first.label,
       then: first.then,
       alt: second,
+    };
+    this.render();
+  }
+
+  /**
+   * #980: a new garden opens with the story of how Bloombot got to the island. The first one on this device plays
+   * it; after that the title asks, so a second garden can go straight to the jetty.
+   */
+  private askStory(slot: Slot, realClock: boolean) {
+    if (!this.host.introSeen?.()) return this.host.start(slot, true, this.device, realClock, true);
+    this.confirm = {
+      text: INTRO_QUESTION.text,
+      detail: INTRO_QUESTION.detail,
+      yes: INTRO_QUESTION.skip,
+      then: () => this.host.start(slot, true, this.device, realClock, false),
+      alt: { label: INTRO_QUESTION.play, then: () => this.host.start(slot, true, this.device, realClock, true) },
     };
     this.render();
   }
@@ -455,8 +482,9 @@ export class Title {
     if (this.host.settingsOpen()) return this.host.closeSettings();
     if (this.hold?.open) return this.hold.cancel();
     if (this.confirm) {
+      const target = this.confirm.returnTo;
       this.confirm = undefined;
-      return this.render();
+      return this.render(target);
     }
     if (this.view === 'play' && this.renaming) {
       const s = this.renaming;

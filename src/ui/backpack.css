@@ -156,3 +156,11 @@ svg.mi-unknown .mi-line { stroke: var(--text-strong); }
   .bp-list, .bp-pages, .bp-groups, .bp-group ul, .bb-rows { grid-template-columns: 1fr; }
   .bp-read { width: 320px; }
 }
+
+/* Use the available height for the selected material's storage instructions. */
+.bp-body, .bp-detail { scrollbar-width: auto; scrollbar-color: var(--leaf) var(--paper-2); }
+@media (max-height: 700px) {
+  .bp-body .bp-detail:not(.bb-detail) { gap: 6px; padding: 12px; }
+  .bp-detail h4 { margin: 0; }
+  .bp-detail .pn-tile { width: 44px; height: 44px; }
+}

@@ -55,7 +55,7 @@ export interface HudCallbacks {
   chooseRole(key: string): void;
   /** E20.2 (#285): the key or pad button bound to an action, as the player last used them (for hint text). */
   keyFor(a: Action): string;
-  /** E23.11: a shortcut dock button was clicked: open the backpack, the map or the pause menu (as its button does). */
+  /** E23.11: a shortcut dock button was clicked: open Build, the backpack, the map or the pause menu (as its button does). */
   dock(a: DockAction): void;
   /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a view, Fill, Remove,
    *  the build menu, Back). */
@@ -254,7 +254,7 @@ export class Hud {
     this.wire();
     this.prompt = new Prompt(this.root);
     setPromptKeys((t) => this.keys(t));
-    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at), keys: (t) => this.keys(t), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}), ...(this.cb.pageVoice ? { voice: this.cb.pageVoice } : {}) });
+    this.backpack = new Backpack(this.root, { sim: this.sim, buildKey: () => this.cb.keyFor('buildMenu'), showWhere: (at) => this.cb.pointTo(at), keys: (t) => this.keys(t), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}), ...(this.cb.pageVoice ? { voice: this.cb.pageVoice } : {}) });
     this.craft = new CraftTable(this.root, { sim: this.sim });
     this.crate = new CratePanel(this.root, { sim: this.sim });
   }
@@ -298,6 +298,7 @@ export class Hud {
   /** Text pass: "{pulse}" → the player's own key or pad button, in every message the game shows. */
   keys(text: string): string {
     // a mouse button reads as one in a sentence (fillKeys): "press the left mouse button", not "press Left mouse"
+    if (this.settings.holdToAct === false) text = text.replace(/Hold \{interact\}/g, 'Press {interact}');
     return fillKeys(text, (a) => this.cb.keyFor(a as Action), (a) => a in ACTION);
   }
   showTip(x: number, y: number, html: string) {
@@ -406,6 +407,7 @@ export class Hud {
   setUiScale(percent: number) {
     const pct = percent === 125 || percent === 150 ? percent : 100;
     ui.scale = pct / 100;
+    this.root.dataset.scale = String(pct);
     this.root.style.zoom = pct === 100 ? '' : String(ui.scale);
     // viewport units inside a zoomed HUD are zoomed too: panels divide by this to stay on screen
     this.root.style.setProperty('--ui-zoom', String(ui.scale));

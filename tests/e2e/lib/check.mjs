@@ -11,6 +11,7 @@
 //     query: 'cursor=1',                         // added to the game's URL
 //     settings: { showNumbers: true },           // solarbloom.settings before the game reads them
 //     quiet: true,                               // hide toasts (clean shots)
+//     intro: true,                               // with start: 'title': the new garden plays its intro (#980)
 //     storyPlayed: true,                         // the main story's scenes (#982: the first page, the fountain's
 //                                                //   steps, the basin...) count as played, for a topic that stages the
 //                                                //   park and isn't about the story
@@ -76,7 +77,7 @@ export function makeT({ page, base, topic, out, errors, state }) {
 export async function startTopic(page, base, topic, t) {
   const start = topic.start ?? 'game';
   if (start === 'game') await startGame(page, base, { query: topic.query ?? '', settings: topic.settings, fresh: topic.fresh ?? true, slot: topic.slot ?? 1 });
-  else if (start === 'title') await startGameFromTitle(page, base, { query: topic.query ?? '', slot: topic.slot ?? 1, clock: topic.clock ?? 'game' });
+  else if (start === 'title') await startGameFromTitle(page, base, { query: topic.query ?? '', slot: topic.slot ?? 1, clock: topic.clock ?? 'game', intro: !!topic.intro });
   if (topic.quiet && start !== 'none') await page.addStyleTag({ content: QUIET_CSS });
   if (topic.storyPlayed) await mainStoryPlayed(page);
   await topic.setup?.(t);

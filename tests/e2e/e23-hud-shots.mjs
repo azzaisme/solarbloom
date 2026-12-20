@@ -119,7 +119,7 @@ try {
       check(!!parts.obj && /Charge 100%/.test(parts.charge ?? ''), `${tag} keys: the objective and Charge 100%`);
       check(/^\d\d:\d\d( · \w+)?$/.test(parts.rim ?? ''), `${tag} keys: the clock and the weather on the minimap's rim (${parts.rim})`);
       check(toast === '+3 Copper', `${tag} keys: the pick-up toast (${toast})`);
-      check(parts.dock.length === 3 && /key$/.test(parts.keyGlyph ?? ''), `${tag} keys: the dock's three buttons with key pictures (${parts.dock.join(', ')})`);
+      check(parts.dock.length === 4 && /key$/.test(parts.keyGlyph ?? ''), `${tag} keys: the dock's four buttons with key pictures (${parts.dock.join(', ')})`);
       const small = await smallText(page, 16);
       check(small.length === 0, `${tag} keys: the walking HUD's text is 16 px or more ${small.slice(0, 6).join(', ')}`);
       for (const scale of [100, 125, 150]) {

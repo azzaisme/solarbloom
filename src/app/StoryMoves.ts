@@ -8,6 +8,8 @@
  * - `climbPost`: walks up beside a lamp post, climbs halfway up it, looks out, and comes back down.
  * - `glideHop`: hops off toward a cell and drifts a little way, arms out, before it lands.
  * - `walkToward`: walks a few steps toward a cell.
+ * - `walkUp` (#981): walks up beside a cell, the way round if it must (over to the plaza's flower), on the cell's own
+ *   level; with no way there, a few steps toward it as `walkToward`.
  *
  * Each returns the seconds it takes, so the scene waits for it (a press moves the scene on, and the move finishes
  * by itself). Reduced motion: BotController shortens every trip to half a second.
@@ -31,11 +33,13 @@ export const STORY_MOVES = {
   climbPost: { dur: 2.6, arc: 0.6, hug: 0.27 },
   glideHop: { dur: 1.4, arc: 0.7, tiles: 2.5 },
   walkToward: { tiles: 3 },
+  /** how much longer than the straight line a walk round things takes, about (for the time it is given) */
+  walkUp: { roundabout: 1.35 },
   /** Bloombot strolls at about this many tiles a second (the time a walk is given) */
   walkSpeed: 2,
 };
 
-export type StoryMoveName = 'float' | 'hoverOut' | 'climbPost' | 'glideHop' | 'walkToward';
+export type StoryMoveName = 'float' | 'hoverOut' | 'climbPost' | 'glideHop' | 'walkToward' | 'walkUp';
 
 /** A cell `tiles` from (x, z) toward (tx, tz), never past it. */
 export function stepToward(x: number, z: number, tx: number, tz: number, tiles: number): { x: number; z: number } {
@@ -110,6 +114,27 @@ export class StoryMoves {
         b.travel(land.x, land.z, 'glide', M.glideHop.dur, M.glideHop.arc);
         return M.glideHop.dur;
       }
+      case 'walkUp': {
+        if (!at) return 0;
+        const tx = Math.floor(at.x);
+        const tz = Math.floor(at.z);
+        const face = () => b.faceToward(at.x, at.z);
+        if (Math.abs(here.x - tx) + Math.abs(here.z - tz) === 1) {
+          face();
+          return 0.3;
+        }
+        // the open squares beside it on its own level, nearest first: the first it can find a way to
+        const lv = this.level(tx, tz);
+        const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+          .map(([dx, dz]) => ({ x: tx + dx, z: tz + dz }))
+          .filter((c) => this.standable(c.x, c.z) && this.level(c.x, c.z) === lv)
+          .sort((p, q) => Math.hypot(p.x - here.x, p.z - here.z) - Math.hypot(q.x - here.x, q.z - here.z));
+        for (const c of sides)
+          if (b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, face, true))
+            // (a way round is longer than the straight line: about a third more)
+            return (Math.hypot(c.x - here.x, c.z - here.z) * M.walkUp.roundabout) / M.walkSpeed + 0.3;
+        return this.play('walkToward', at);
+      }
       case 'walkToward': {
         if (!at) return 0;
         // the furthest cell on the way, up to a few steps, in a straight walk on its own level: straight at it, or
@@ -119,6 +144,8 @@ export class StoryMoves {
           ways.sort((a, c) => Math.hypot(a.x + 0.5 - at.x, a.z + 0.5 - at.z) - Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z));
           for (const c of ways) {
             if (c.x === here.x && c.z === here.z) continue;
+            // (up beside what it walks toward, never onto it: the plaza's flower, #981)
+            if (c.x === Math.floor(at.x) && c.z === Math.floor(at.z)) continue;
             if (Math.hypot(c.x + 0.5 - at.x, c.z + 0.5 - at.z) >= Math.hypot(here.x + 0.5 - at.x, here.z + 0.5 - at.z)) continue;
             if (this.flat(here, c) && b.goToCell(GROUND, c.x, c.z, { x: at.x, z: at.z }, () => b.faceToward(at.x, at.z), true)) {
               return Math.hypot(c.x - here.x, c.z - here.z) / M.walkSpeed + 0.3;

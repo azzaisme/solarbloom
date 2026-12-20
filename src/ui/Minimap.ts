@@ -134,7 +134,7 @@ export class Minimap {
     const el = document.createElement('div');
     el.id = 'minimap';
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'Map around bloombot, north up');
+    el.setAttribute('aria-label', 'Map around Bloombot, north up');
     const px = M * RES;
     el.innerHTML =
       `<div class="mm-disc"><canvas class="mm-map" width="${px}" height="${px}" style="width:${(M * CELL_CSS).toFixed(2)}px;height:${(M * CELL_CSS).toFixed(2)}px"></canvas>` +
@@ -498,7 +498,7 @@ export class Minimap {
     const name = at ? goal!.name : '';
     if (name !== this.pinName) {
       this.pinName = name;
-      this.el.setAttribute('aria-label', name ? `Map around bloombot, north up. The pin marks ${name}.` : 'Map around bloombot, north up');
+      this.el.setAttribute('aria-label', name ? `Map around Bloombot, north up. The pin marks ${name}.` : 'Map around Bloombot, north up');
     }
     if (!at) return;
     pin.classList.toggle('edge', at.edge);

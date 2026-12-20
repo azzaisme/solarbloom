@@ -56,8 +56,13 @@ SOURCES = {
                                                   human='Musopen commissioned studio recording (performer in the file tag)'),
     # #984: the maker's voice. Not a recording of a person: a text-to-speech voice the owner chose and approved.
     'voice/maker-take1': dict(title="The maker's lines V08 to V33 (words: docs/story/script.md)", creator='Solarbloom (words); ElevenLabs text to speech (voice)',
-                              url='https://elevenlabs.io', lic='Made for Solarbloom with ElevenLabs text to speech (the owner\'s account)', commercial='yes (the owner\'s ElevenLabs plan covers commercial use; confirmed 18 Dec 2026)',
+                              url='https://elevenlabs.io', lic='Made for Solarbloom with ElevenLabs text to speech (the owner\'s account)', verified='yes (the owner\'s ElevenLabs plan covers commercial use; confirmed 18 Dec 2026)',
                               made='synthetic voice: ElevenLabs voice 0lp4RIz96WD1RUtvEu3Q; model eleven_multilingual_v2; chosen and approved by the owner on 17 Dec 2026; the words are in assets/raw/audio/voice/maker-take1/lines.txt'),
+    # story #980: the maker's narration. Not a recording of a person: a generated voice, so it carries its own notes
+    # (`made`). Its commercial terms are the owner's ElevenLabs plan: the owner confirmed on 18 Dec 2026 that the plan
+    # covers commercial use (docs/audio/LICENCE_EVIDENCE.md).
+    'voice/maker': dict(title="The maker's voice (take 1; approved by the owner 17 Dec 2026)", creator='Solarbloom (voiced with ElevenLabs)', url='https://elevenlabs.io', lic='Made for Solarbloom (generated voice)',
+                        made="generated voice (ElevenLabs): the approved script's lines word for word (assets/raw/audio/voice/maker/lines.txt)"),
 }
 
 
@@ -92,7 +97,7 @@ def main():
             creator=s['creator'],
             source_url=s['url'],
             license=s['lic'],
-            commercial_use_verified=s.get('commercial', 'yes'),
+            commercial_use_verified=s.get('verified', 'yes'),
             attribution_required='no',
             attribution_text=f"{s['title']} by {s['creator']}",
             proof_location=PROOF,
@@ -128,7 +133,7 @@ def main():
         for (who, url, lic), ids in sorted(used.items(), key=lambda x: (not x[1][0].startswith('music'), x[0][0])):
             short = sorted({i.rsplit('-', 1)[0] if i[-3] == '-' and i[-2:].isdigit() else i for i in ids})
             f.write(f"| {who} | {url} | {lic.split(' (')[0]} | {', '.join(f'`{s}`' for s in short)} |\n")
-        f.write("\nThe maker's voice (`voice/maker/…`) is a text-to-speech voice made for Solarbloom with ElevenLabs, reading the game's own script.\n")
+        f.write("\nThe maker's voice is a generated voice (ElevenLabs), made for Solarbloom from the game's own script.\n")
         f.write('\nMusic: performances by Ina Zdorovetchi (harp), Paul Pitman (piano) and the Musopen String Quartet, released to the public domain.\n')
     print(f'{len(rows)} rows -> {os.path.relpath(CSV, ROOT)}, {os.path.relpath(CREDITS, ROOT)}')
 

@@ -9,12 +9,12 @@ import { MODEL_STALL_MS, ModelLibrary } from '../src/rendering/Models';
  */
 type Cb = (err: string | null, asset?: pc.Asset) => void;
 
-function library() {
+function library(fresh = false) {
   let t = 0;
   const calls: { url: string; cb: Cb }[] = [];
   const app = { assets: { loadFromUrl: (url: string, _type: string, cb: Cb) => calls.push({ url, cb }) } } as unknown as pc.AppBase;
   const lib = new ModelLibrary(app, () => t);
-  lib.load();
+  lib.load(fresh);
   const ok = (i: number) => calls[i].cb(null, { resource: { materials: [], instantiateRenderEntity: () => ({ syncHierarchy() {}, children: [], destroy() {} }) } } as unknown as pc.Asset);
   const fail = (i: number) => calls[i].cb('404');
   return { lib, calls, ok, fail, at: (ms: number) => (t = ms) };
@@ -39,11 +39,17 @@ describe('the loading screen waits for the models (#567)', () => {
 
   it('gives up only on files that truly failed: they are counted, and the rest still load', () => {
     const { lib, calls, ok, fail, at } = library();
+    const n = calls.length;
     fail(0);
     fail(1);
+    expect(lib.failed.size).toBe(0);
+    expect(calls[n].url).toContain('retry=1');
+    fail(n);
+    fail(n + 1);
+    expect(calls.length).toBe(n + 2);
     at(5000);
     expect(lib.waitOver()).toBe(false); // a failure doesn't end the wait for the others
-    for (let i = 2; i < calls.length; i++) ok(i);
+    for (let i = 2; i < n; i++) ok(i);
     expect(lib.waitOver()).toBe(true);
     expect(lib.failed.size).toBe(2);
     expect(lib.loaded.size).toBeGreaterThan(0);
@@ -81,4 +87,38 @@ describe('a model asked for before it has loaded', () => {
     expect(m!.merged[0]).toBeUndefined(); // nothing kept: the first call after it lands merges the real parts
     expect(m!.merged[1]).toBeUndefined();
   });
+});
+
+it('loads the dock first and fetches each deferred LOD once, with four requests in flight', () => {
+  const all = library();
+  const { lib, calls, ok } = library(true);
+  const first = calls.length;
+  expect(first).toBeLessThan(all.calls.length);
+  calls.forEach((_, i) => ok(i));
+  expect(lib.ready).toBe(true);
+  expect(lib.has('crate')).toBe(true);
+  expect(lib.loaded.size).toBe(lib.startupCount);
+  for (const name of ['cultivator', 'great-greenhouse', 'house-home', 'crop-tomato']) expect(lib.has(name)).toBe(false);
+  let finished = 0;
+  const complete = () => { finished++; };
+  lib.prefetchLater(complete);
+  lib.prefetchLater(complete);
+  expect(calls.length).toBe(first + 4);
+  for (let i = first; i < calls.length; i++) {
+    expect(calls.length - i).toBeLessThanOrEqual(4);
+    ok(i);
+  }
+  expect(finished).toBe(1);
+  expect(lib.has('great-greenhouse')).toBe(true);
+  expect(calls.map(c => c.url).sort()).toEqual(all.calls.map(c => c.url).sort());
+});
+
+it('recovers a transient model error without reporting a degraded model', () => {
+  const { lib, calls, ok, fail } = library();
+  const n = calls.length;
+  fail(0);
+  for (let i = 1; i <= n; i++) ok(i);
+  expect(lib.ready).toBe(true);
+  expect(lib.failed.size).toBe(0);
+  expect(lib.loaded.size).toBe(lib.startupCount);
 });

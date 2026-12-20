@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { KEEPERS } from '../src/data/oldcity';
 import { PAGES } from '../src/data/journal';
-import { SCENES } from '../src/data/scenes';
+import { PATCH_GABLE, SCENES } from '../src/data/scenes';
 import { BASIN, BRIDGE, BRIDGE_GATE, BROKEN_BRIDGE, FOG_BASIN_FILLS, FOG_DRY_BASIN, GARDEN_CLIMBS, LIGHT_ON_ROOFS, MAIN_SCENE_HINTS, MAIN_SCENES, MAIN_SPOTS, PARK_LAMPS, PUMP_TURNS, RING1_KEEPERS, THE_DRAWING } from '../src/data/scenesMain';
 import { PARK_LAYOUT } from '../src/data/city';
 import { STORY_SCENES } from '../src/data/storyScenes';
@@ -233,6 +233,28 @@ describe('#982 a camera shot for one beat', () => {
     expect(t.shots).toEqual([undefined, { look: { x: 56, z: 48 }, wide: true }, undefined]);
   });
 
+  it('#981: a spoken line can carry a shot too (the Rooftop Core behind Gable), and the next beat goes back to the frame', () => {
+    const s: SceneDef = {
+      id: 'say-shot',
+      num: 't',
+      title: 'Say shot',
+      trigger: { on: 'manual' },
+      frame: { actors: ['bloombot'] },
+      steps: [
+        { kind: 'say', id: 'a', speaker: 'maker', text: 'Look over there.', shot: { look: { spot: 'landmark' } } },
+        { kind: 'say', id: 'b', speaker: 'maker', text: 'Hello.' },
+      ],
+    };
+    const t = rig([s]);
+    t.runner.queue('say-shot');
+    t.runner.update(0);
+    playThrough(t.runner);
+    expect(t.shots).toEqual([{ look: { spot: 'landmark' } }, undefined]);
+    // Gable's core line asks for it
+    const core = PATCH_GABLE.steps.find((st) => st.id === 'core');
+    expect(core?.kind === 'say' && core.shot).toEqual({ look: { spot: 'landmark' } });
+  });
+
   it('a beat that shows a place (wide or alone) tells the box to step out of the way; other acts keep the last line', () => {
     const s: SceneDef = {
       id: 'place',
@@ -405,6 +427,22 @@ describe("#982 Bloombot's moves", () => {
     new StoryMoves(b, () => true, (x, z) => (x === 9 && z === 8 ? 3 : 2)).play('walkToward', { x: 20.5, z: 12.5 });
     expect(b.log).toEqual([]);
     expect(stepToward(0, 0, 10, 0, 3)).toEqual({ x: 3, z: 0 });
+  });
+
+  it('#981: walkUp walks the way round to the open square beside a spot on its level, nearest first; beside it already, it only turns', () => {
+    let b = fakeBot(9.5, 8.5);
+    // the flower at 14,8; the square this side of it (13,8) is a planter: it walks round beside it
+    const m = new StoryMoves(b, (x, z) => !(x === 13 && z === 8) && !(x === 14 && z === 8));
+    const secs = m.play('walkUp', { x: 14.5, z: 8.5 });
+    expect(b.log[0]).toMatch(/^walk 14,[79]$/); // (either side round, the same way off)
+    expect(secs).toBeGreaterThan(Math.hypot(5, 1) / STORY_MOVES.walkSpeed);
+    // never onto a square on another level
+    b = fakeBot(9.5, 8.5);
+    new StoryMoves(b, () => true, (x, z) => (x === 13 && z === 8 ? 3 : 2)).play('walkUp', { x: 14.5, z: 8.5 });
+    expect(b.log[0]).not.toBe('walk 13,8');
+    b = fakeBot(13.5, 8.5);
+    expect(new StoryMoves(b, () => true).play('walkUp', { x: 14.5, z: 8.5 })).toBeCloseTo(0.3);
+    expect(b.log).toEqual(['face 14.5,8.5']);
     expect(stepToward(0, 0, 1, 0, 3)).toEqual({ x: 1, z: 0 });
   });
 

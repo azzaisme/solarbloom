@@ -181,7 +181,7 @@ export default {
       }
       // Sluice's own scene for the Old Cistern (#981, the script's 27) plays first; this one follows it straight on
       const own = await playing(t, 'landmark-sluice', 30_000);
-      t.expect(own.text === "Listen. The basin's filling. You can hear the water right from the bottom.", `Sluice's own scene first (${own.text})`);
+      t.expect(own.text === "Listen. The basin's filling. You can hear the water coming up under the stones.", `Sluice's own scene first (${own.text})`);
       // pressed on to its end (not readThrough: that would read on into the next scene too)
       for (let i = 0; i < 20 && (await t.run(() => window.solarbloom.story.runner.scene?.id)) === 'landmark-sluice'; i++) {
         await t.page.keyboard.press('Enter');

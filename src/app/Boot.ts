@@ -1,3 +1,4 @@
+import { StartupWatch } from './StartupWatch';
 import { Bindings, migrateBindings } from './Bindings';
 import { MAINLAND } from '../data/mainland';
 import { desktopApi, Game } from './Game';
@@ -14,6 +15,7 @@ import { SettingsScreen } from '../ui/SettingsScreen';
 import { Title } from '../ui/Title';
 import { buildId, crash, showCrashCard } from './Crash';
 import { testHooks } from './release';
+import { INTRO_SEEN_KEY } from '../data/scenesIntro';
 
 /**
  * E22.12 (#350): how the game opens. Splash (up to 2 s) → title (Continue · New game · Load game · Settings ·
@@ -97,7 +99,10 @@ export async function boot(canvas: HTMLCanvasElement) {
   let title: Title | undefined;
   let starting = false;
 
-  const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false) => {
+  // #980: a new garden's intro. A test build can force it (`intro=1`) or leave it out (`intro=0`); a garden opened
+  // straight from the URL (`?slot=N&new=1`, the tools' and tests' way in) has none unless it asks.
+  const introQ = testHooks ? q.get('intro') : null;
+  const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false, intro?: boolean) => {
     if (starting) return;
     starting = true;
     // Check before opening or replacing a slot. Leave the title GPU-free until Play.
@@ -124,7 +129,7 @@ export async function boot(canvas: HTMLCanvasElement) {
       await loading.show();
       title?.destroy();
       title = undefined;
-      await openGame(loading, slot, fresh, device, realClock);
+      await openGame(loading, slot, fresh, device, realClock, introQ === '1' ? fresh || undefined : introQ === '0' ? undefined : intro);
     } catch (err) {
       // Stability: a game that fails to start says so, instead of leaving the loading screen up
       console.error('[solarbloom] the game could not start:', err);
@@ -134,7 +139,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     }
   };
 
-  const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean) => {
+  const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean, intro?: boolean) => {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
     const lr = await saver.loadResultAsync();
@@ -152,17 +157,37 @@ export async function boot(canvas: HTMLCanvasElement) {
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
     await frame(); // the loading screen is on screen before the world is built
     await frame();
-    const game = new Game(canvas, lr, { slot, device, realClock: fresh && realClock });
+    const game = new Game(canvas, lr, { slot, device, realClock: fresh && realClock, intro });
     if (testHooks) (window as unknown as { solarbloom: Game }).solarbloom = game;
     // Debug tools (Phase 4 E00.5) exist only on the dev server; production builds drop this branch.
     if (import.meta.env.DEV) void import('./DevTools').then((m) => m.installDevTools(game));
     document.getElementById('boot')?.classList.add('gone');
     // The game fades in only when the ground, models and textures round bloombot are ready.
-    for (;;) {
-      const s = game.loadSteps();
-      loading.progress(s);
-      if (done(s)) break;
-      await frame();
+    const watch = new StartupWatch();
+    let steps = game.loadSteps();
+    const check = () => watch.check(steps, performance.now(), document.hidden);
+    // A hidden tab may receive no animation frames at all.
+    document.addEventListener('visibilitychange', check);
+    try {
+      for (;;) {
+        steps = game.loadSteps();
+        check();
+        loading.progress(steps);
+        if (done(steps)) break;
+        // Keep the watchdog ticking if the browser stops delivering animation frames.
+        await new Promise<void>(resolve => {
+          const id = requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve();
+          });
+          const timer = setTimeout(() => {
+            cancelAnimationFrame(id);
+            resolve();
+          }, 1000);
+        });
+      }
+    } finally {
+      document.removeEventListener('visibilitychange', check);
     }
     await loading.done(500);
     game.shown();
@@ -185,7 +210,15 @@ export async function boot(canvas: HTMLCanvasElement) {
   const padStyle = (): PadStyle => (settings.glyphs === 'ps' || settings.glyphs === 'deck' || settings.glyphs === 'xbox' ? settings.glyphs : desktopApi()?.deck ? 'deck' : 'xbox');
   title = new Title({
     slots: () => store.slots(),
-    start: (slot, fresh, device, realClock) => void start(slot, fresh, device, realClock),
+    start: (slot, fresh, device, realClock, intro) => void start(slot, fresh, device, realClock, intro),
+    introSeen: () => {
+      try {
+        // (a test build that says how the intro goes is asked nothing)
+        return introQ === null && localStorage.getItem(INTRO_SEEN_KEY) === '1';
+      } catch {
+        return false;
+      }
+    },
     rename: (slot, name) => void new SaveService(undefined, slot).rename(name),
     remove: (slot) => {
       new SaveService(undefined, slot).deleteSlot();

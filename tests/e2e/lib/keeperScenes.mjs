@@ -75,6 +75,80 @@ async function framed(t, keeper, label) {
 }
 
 /**
+ * #981: at a line that names animals ("two butterflies", "swallows", "bees!"), at least `n` of `kind` have come to
+ * Bloombot in the scene and landed, and each is on screen, clear of the line's box, and big enough there to make
+ * out (ANIMAL_PX across at the least), with nothing solid between it and the camera. They take a moment to fly in
+ * (a line can bring its own), so this waits a little for them.
+ */
+/** #981: how many screen pixels across a named animal must be, at the least, to count as seen (a speck is not) */
+const ANIMAL_PX = 10;
+
+/** #1058: Bloombot's head as the check sees it: a ball this far under its top (head_end), this big (world units) */
+const BOT_HEAD = { below: 0.24, r: 0.22 };
+async function animalsThere(t, label, { kind, n }, text) {
+  let r;
+  for (let i = 0; i < 24; i++) {
+    r = await t.run(({ kind, minPx, BOT_HEAD }) => {
+      const g = window.solarbloom;
+      const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+      const Vec3 = g.camera.entity.getPosition().constructor;
+      const all = g.sceneVisitorsNow().filter((v) => v.kind === kind);
+      const landed = all.filter((v) => v.landed);
+      const right = g.camera.entity.right;
+      const px = [];
+      const at = [];
+      let hidden = 0;
+      // Bloombot's own round head hides what sits behind it (BOT_HEAD: its middle under the top, and its radius)
+      const [bx0, , bz0] = g.bot.world();
+      const tops = g.app.root.find((n) => n.name === 'head_end').map((n) => n.getPosition()).filter((p) => Math.hypot(p.x - bx0, p.z - bz0) < 0.6);
+      const head = tops.length ? { x: tops[0].x, y: tops[0].y - BOT_HEAD.below, z: tops[0].z } : undefined;
+      const seen = landed.filter((v) => {
+        // (#981: its middle, half its length up, where the bird is drawn, not the point its feet stand on: a bird on
+        // Bloombot's arm low in the frame has its body clear of the box, its feet right at the box's edge)
+        const vy = v.y + v.length * 0.5;
+        const p = g.camera.onScreen(new Vec3(v.x, vy, v.z), 0);
+        const q = g.camera.onScreen(new Vec3(v.x + right.x * v.length, vy + right.y * v.length, v.z + right.z * v.length), 0);
+        const across = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+        px.push(Math.round(across));
+        // and nothing solid between the camera and it (a tree's trunk, a planter's rim): sampled along the sight line
+        const c = g.camera.entity.getPosition();
+        let hid = false;
+        // (to its middle, half its length up, and stopping two body lengths short of it: not the ground it stands on)
+        const my = v.y + v.length * 0.5;
+        const d = Math.hypot(v.x - c.x, my - c.y, v.z - c.z);
+        const end = Math.max(0, 1 - (2 * v.length) / d);
+        for (let k = 1; k <= 24 && !hid; k++) {
+          const f = (k / 24) * end;
+          hid = g.solidAt(c.x + (v.x - c.x) * f, c.y + (my - c.y) * f, c.z + (v.z - c.z) * f);
+        }
+        // (and behind Bloombot's head: the sight line passes through it before it reaches the animal)
+        if (!hid && head) {
+          const ux = v.x - c.x, uy = my - c.y, uz = v.z - c.z;
+          const L2 = ux * ux + uy * uy + uz * uz;
+          const k = Math.max(0, Math.min(1, ((head.x - c.x) * ux + (head.y - c.y) * uy + (head.z - c.z) * uz) / L2));
+          const near = Math.hypot(c.x + ux * k - head.x, c.y + uy * k - head.y, c.z + uz * k - head.z);
+          hid = near < BOT_HEAD.r && k < 1 - v.length / Math.sqrt(L2);
+        }
+        if (hid) hidden++;
+        if (p) at.push({ x: p.x, y: p.y, w: across });
+        return !hid && p && p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < top && across >= minPx;
+      });
+      // apart: no two closer on screen than the smaller of them is across (so each can be told from the others)
+      let gap = Infinity;
+      for (let i = 0; i < at.length; i++)
+        for (let j = i + 1; j < at.length; j++) gap = Math.min(gap, Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) / Math.min(at[i].w, at[j].w));
+      return { coming: all.length, landed: landed.length, seen: seen.length, px, hidden, at: at.map((a) => [Math.round(a.x), Math.round(a.y)]), top: Math.round(top), w: innerWidth, apart: Number.isFinite(gap) ? Math.round(gap * 100) / 100 : null };
+    }, { kind, minPx: ANIMAL_PX, BOT_HEAD });
+    if (r.landed >= n && r.seen >= n && (r.apart === null || r.apart >= 1)) break;
+    await t.settle(250);
+  }
+  t.log(`${label}: at "${text.slice(0, 36)}": ${r.landed} ${kind} landed, ${r.seen} on screen (${r.px.join(', ')} px across, apart ${r.apart ?? '-'}× the smaller)`);
+  await t.shot(`${label}-${kind}-${n}`); // for review: the animals the line names, in the shot
+  t.expect(r.apart === null || r.apart >= 1, `${label}: the ${kind} should sit apart, each clear of the others (${JSON.stringify(r)})`);
+  t.expect(r.landed >= n && r.seen >= n, `${label}: ${n} ${kind} should be there, on screen, as the line says them (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+}
+
+/**
  * #981 (conductor, 17 Dec): how far the Keeper's face points from Bloombot (degrees): its body's facing plus its
  * head's turn (KeeperVisuals.faceOf), against the bearing from the Keeper to Bloombot. Waits a moment for it to turn
  * (it turns to Bloombot as the scene starts, a little each frame).
@@ -149,6 +223,74 @@ async function showerPassed(t) {
   t.expect(!after.done?.now && after.done?.done?.length === 1, `the shower is kept as fallen, once (${JSON.stringify(after.done)})`);
 }
 
+/**
+ * #981: at a line that names a place ("the little pond over there"), the scene's spot for it (`game.story.spot`) is on
+ * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
+ * logged as waiting on it, not failed; once the spot exists it must be in the shot.
+ */
+async function thingThere(t, label, { spot, pending, name, open, wait }, text, keeper) {
+  // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
+  if (wait) await t.settle(wait);
+  const r = await t.run(([spot, keeper]) => {
+    const g = window.solarbloom;
+    const c = g.story.spot(spot);
+    if (!c) return { spot: null };
+    const top = document.querySelector('#scene .sc-box')?.getBoundingClientRect().top ?? innerHeight;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const p = g.camera.onScreen(new Vec3(c.x, g.camera.ground(c.x, c.z) ?? 0, c.z), 0);
+    // #981: the plaza's flower: there, and how far open (0 a bud .. 1 open)
+    // (its head, up its stem, is what is seen: on screen above the box)
+    const f = spot === 'flower' ? g.storyWorld?.flower : undefined;
+    const hw = f?.head?.getPosition();
+    const h = hw ? g.camera.onScreen(hw, 0) : undefined;
+    const q = f ? h : p;
+    // #981: a landmark is seen, not only on screen: nothing solid (a wall, a terrace) between the camera and its body,
+    // a couple of metres up it, sampled along the sight line and stopping short of it (it is solid itself), with neither
+    // a prop nor the ground (a terrace above) in the way
+    let hidden = false;
+    let hiddenBy;
+    if (spot === 'landmark' && p) {
+      const cam = g.camera.entity.getPosition();
+      const y = (g.camera.ground(c.x, c.z) ?? 0) + 2;
+      const d = Math.hypot(c.x - cam.x, y - cam.y, c.z - cam.z);
+      const end = Math.max(0, 1 - 1.6 / d);
+      for (let k = 1; k <= 32 && !hidden; k++) {
+        const f2 = (k / 32) * end;
+        const sx = cam.x + (c.x - cam.x) * f2;
+        const sy = cam.y + (y - cam.y) * f2;
+        const sz = cam.z + (c.z - cam.z) * f2;
+        // (a prop, or the ground itself: a terrace's wall between them)
+        hidden = g.solidAt(sx, sy, sz) || (g.camera.ground(sx, sz) ?? -Infinity) >= sy;
+      }
+      // nor a speaker standing in front of it (Gable before the Rooftop Core): its body, a metre and a half up, inside
+      // Bloombot's or the Keeper's box on screen, with them the nearer
+      const mid = new Vec3(c.x, (g.camera.ground(c.x, c.z) ?? 0) + 1.5, c.z);
+      const m = g.camera.onScreen(mid, 0);
+      const far = Math.hypot(mid.x - cam.x, mid.z - cam.z);
+      const [bx, by, bz] = g.bot.world();
+      const kp = keeper ? g.keepers.headWorld(keeper) : undefined;
+      const who = [{ x: bx, y: by, z: bz, h: 0.9 }, ...(kp ? [{ x: kp.x, y: kp.y - 1.15, z: kp.z, h: 1.15 }] : [])];
+      for (const a of who) {
+        if (hidden || !m) break;
+        if (Math.hypot(a.x - cam.x, a.z - cam.z) >= far) continue;
+        const ft = g.camera.onScreen(new Vec3(a.x, a.y, a.z), 0);
+        const hd = g.camera.onScreen(new Vec3(a.x, a.y + a.h, a.z), 0);
+        if (!ft || !hd) continue;
+        const half = Math.max(12, (ft.y - hd.y) * 0.4);
+        hidden = Math.abs(m.x - ft.x) < half && m.y > hd.y && m.y < ft.y;
+        if (hidden) who.by = a === who[0] ? 'Bloombot' : keeper;
+      }
+      if (hidden && who.by) hiddenBy = who.by;
+    }
+    return { spot: c, x: q ? Math.round(q.x) : null, y: q ? Math.round(q.y) : null, hidden, ...(hiddenBy ? { hiddenBy } : {}), seen: !hidden && !!q && q.x > 0 && q.x < innerWidth && q.y > 0 && q.y < top, ...(f ? { shown: f.shown, open: +f.level.toFixed(2), head: hw && [+hw.x.toFixed(2), +hw.y.toFixed(2), +hw.z.toFixed(2)] } : {}) };
+  }, [spot, keeper]);
+  if (!r.spot && pending) return t.log(`${label}: at "${text.slice(0, 36)}": no ${spot} yet (pending: ${pending})`);
+  t.log(`${label}: at "${text.slice(0, 36)}": the ${spot} at ${JSON.stringify(r)}`);
+  await t.shot(`${label}-${name ?? spot}`);
+  t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+  if (open) t.expect(r.shown === true && r.open >= open[0] && r.open <= open[1], `${label}: the ${spot} should be there, ${open[0]} to ${open[1]} open (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+}
+
 /** How far the Keeper stands from Bloombot, and from its home. */
 const where = (t, K) =>
   t.run((K) => {
@@ -162,11 +304,17 @@ const where = (t, K) =>
  * The owner's pick (A, 14 Dec 2026): for its patch and landmark scenes a Keeper hurries over from far off, about ten
  * seconds at most, and the scene starts with it beside Bloombot. `t0` is when the moment happened.
  */
-async function cameOver(t, K, before, t0, label, sceneId) {
+async function cameOver(t, K, before, t0, label, sceneId, during) {
   // records what the scene waits on, from the moment on (the Keeper on its way, the change still showing)
   // and when the Keeper arrives, on the game's own clock (the seconds the game played: a player's seconds; the
   // headless browser draws fewer frames than real time, so the wall clock reads longer than play does)
-  await t.run((K) => {
+  // #981: a scene that meets at a spot (Tock at the plaza's flower): the Keeper hurries there, not to Bloombot
+  const meet = await t.run((id) => {
+    const g = window.solarbloom;
+    const s = g.story.runner.def(id);
+    return (s && g.story.meetAt(s)) ?? null;
+  }, sceneId);
+  await t.run(([K, meet]) => {
     const g = window.solarbloom;
     window.__sceneWaits = [];
     window.__simT0 = g.sim.time;
@@ -176,15 +324,18 @@ async function cameOver(t, K, before, t0, label, sceneId) {
       const w = g.story.runner.waitingOn;
       if (w && window.__sceneWaits.at(-1) !== w.blocker) window.__sceneWaits.push(w.blocker);
       const k = g.sim.keepers.pose(K);
-      if (window.__simThere === undefined && Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5) window.__simThere = g.sim.time - window.__simT0;
+      const to = meet ?? g.bot.pose;
+      if (window.__simThere === undefined && Math.hypot(k.x - to.x, k.z - to.z) <= 2.5) window.__simThere = g.sim.time - window.__simT0;
       if (g.story.playing) clearInterval(window.__sceneWaitsTimer);
     }, 30);
-  }, K);
-  await t.page.waitForFunction((K) => {
+  }, [K, meet]);
+  if (during) await during(t);
+  await t.page.waitForFunction(([K, meet]) => {
     const g = window.solarbloom;
     const k = g.sim.keepers.pose(K);
-    return Math.hypot(k.x - g.bot.pose.x, k.z - g.bot.pose.z) <= 2.5;
-  }, K, { timeout: 30_000 }).catch(() => {});
+    const to = meet ?? g.bot.pose;
+    return Math.hypot(k.x - to.x, k.z - to.z) <= 2.5;
+  }, [K, meet], { timeout: 30_000 }).catch(() => {});
   const there = (Date.now() - t0) / 1000;
   await t.page.waitForFunction((want) => window.solarbloom.story.runner.scene?.id === want, sceneId, { timeout: 60_000 }).catch(() => {});
   const secs = (Date.now() - t0) / 1000;
@@ -193,7 +344,13 @@ async function cameOver(t, K, before, t0, label, sceneId) {
   const played = await t.run(() => window.__simThere ?? Infinity);
   t.log(`${label}: ${K} came ${before.toFixed(1)} tiles in ${played.toFixed(1)} s of play (${there.toFixed(1)} s on the wall clock); the scene started ${secs.toFixed(1)} s after the moment (waited on ${waits.join(', ') || 'nothing'}), ${w.apart.toFixed(1)} tiles from Bloombot`);
   t.expect(before > 6, `${label}: ${K} should start out of the scene's reach, so it has to come over (${before.toFixed(1)} tiles)`);
-  t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
+  if (meet) {
+    const k = await t.run((K) => window.solarbloom.sim.keepers.pose(K), K);
+    const d = Math.hypot(k.x - meet.x, k.z - meet.z);
+    t.log(`${label}: ${K} met at (${meet.x}, ${meet.z}), ${d.toFixed(1)} tiles from it`);
+    t.expect(d <= 1.6, `${label}: the scene should start with ${K} beside its meeting spot (${d.toFixed(1)} tiles from it)`);
+    t.expect(w.apart <= 6, `${label}: and Bloombot near enough to walk over (${w.apart.toFixed(1)} tiles)`);
+  } else t.expect(w.apart <= 2.5, `${label}: the scene should start with ${K} beside Bloombot (${w.apart.toFixed(1)} tiles)`);
   t.expect(played <= 10, `${label}: ${K} should be there in about ten seconds of play (${played.toFixed(1)} s; ${there.toFixed(1)} s on the wall clock)`);
   return waits;
 }
@@ -225,13 +382,34 @@ const clearOfBox = (t, K) =>
     return { bot: bot ? Math.round(box.top - bot.y) : null, keeper: k ? Math.round(box.top - k.y) : null };
   }, K);
 
-async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
+/**
+ * #971: the camera in close on a keepsake being handed over (the tram sign Pylon holds out as it says what the sign
+ * says): what matters on that line is the keepsake, so it must be on screen and clear of the box (px; positive: clear),
+ * and its holder's head on screen. Null when the camera is not on a keepsake.
+ */
+const keepsakeClear = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const it = g.story.itemShotOn ? g.actors?.heldItem : undefined;
+    const box = document.querySelector('#scene .sc-box')?.getBoundingClientRect();
+    if (!it || !box) return null;
+    const Vec3 = g.camera.entity.getPosition().constructor;
+    const p = g.camera.onScreen(new Vec3(it.at.x, it.at.y, it.at.z), 0);
+    const head = it.holder === 'bloombot' ? g.bot.visuals.eyeWorld(new Vec3()) : g.keepers.headWorld(it.holder);
+    const h = head && g.camera.onScreen(head, 0);
+    const across = (q) => !!q && q.x > 0 && q.x < innerWidth && q.y > 0;
+    return { holder: it.holder, model: it.model, item: p ? Math.round(box.top - p.y) : null, itemAcross: across(p), head: across(h) };
+  });
+
+async function playOut(t, pick, label, { knackAfter = false, keeper, animals = [], things = [] } = {}) {
   // the lines as said (a long line's pages joined back up), and the pages as shown
   const seen = [];
   const pages = [];
   let bubble = false;
   let worst = Infinity;
   let more = false;
+  /** #971: the first keepsake the camera came in close on */
+  let keepsake;
   let faceWorst = 0;
   for (let i = 0; i < 90; i++) {
     const n = await view(t);
@@ -246,10 +424,21 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
         await t.page.keyboard.press('KeyE'); // typed out whole (a press on a shown page would turn it)
         await t.settle(150);
       }
+      // #981: a line that names animals is said with them there: landed by Bloombot, and on screen
+      for (const a of animals) if (a.at.test(n.text)) await animalsThere(t, label, a, n.text);
+      // and a place it names (Moss's pond) is in the shot
+      for (const th of things) if (th.at.test(n.text)) await thingThere(t, label, th, n.text, keeper);
       const w = await view(t);
       t.expect(w.fits, `${label}: every page should fit the box ("${n.text.slice(0, 40)}")`);
       t.expect(w.moreMark === w.more, `${label}: the more mark should show just when another page follows ("${n.text.slice(0, 40)}", more ${w.more})`);
-      if (keeper) {
+      // #971: a keepsake held out as the line is said: the camera comes in close on it (once it has got there)
+      if (await t.run(() => window.solarbloom.story.itemShotOn)) {
+        await t.settle(1500);
+        const s = await keepsakeClear(t);
+        keepsake ??= s;
+        t.log(`${label}: in close on the keepsake at "${n.text.slice(0, 40)}": ${JSON.stringify(s)}`);
+        t.expect(!!s && (s.item ?? -1) >= 0 && s.itemAcross && s.head, `${label}: the keepsake should be on screen over the box, and its holder's head with it (${JSON.stringify(s)})`);
+      } else if (keeper) {
         // the whole page shown (the box at its full height for it), then: both still clear of the box
         const c = await clearOfBox(t, keeper);
         if (c) worst = Math.min(worst, c.bot ?? -999, c.keeper ?? -999);
@@ -281,6 +470,7 @@ async function playOut(t, pick, label, { knackAfter = false, keeper } = {}) {
   if (knackAfter) t.expect(!after || after.includes(knackAfter), `${label}: only the knack's bubble should come after it (${after})`);
   else t.expect(!after, `${label}: and no bubble should pop up after it (the scene said it all): ${after}`);
   seen.pages = pages;
+  seen.keepsake = keepsake;
   return seen;
 }
 
@@ -451,16 +641,24 @@ export function keeperRegion(o) {
         await waitFor(t, scene('patch'), 'patch', 10_000);
         const v = await view(t);
         t.expect(v.text.startsWith(o.firstLine.patch), `the first line should be the script's (${v.text.slice(0, 80)})`);
+        if (o.meet) {
+          // #981: it met at a spot (Tock at the flower): by the first line Bloombot has walked over beside them
+          const w = await where(t, K);
+          t.log(`patch: at the first line Bloombot is ${w.apart.toFixed(1)} tiles from ${K}`);
+          t.expect(w.apart <= 2.5, `patch: Bloombot should have walked over beside ${K} by the first line (${w.apart.toFixed(1)} tiles)`);
+        }
         await framed(t, K, 'patch');
         // #981 (owner's pick A): a patch with a shower (Sluice's spillway): at the first line rain is falling in the shot
         // and the stream is running down the green spillway, on screen above the box
         if (o.shower) await showerShown(t, o.shower);
         if (o.shot === 'patch') await t.shot(`${o.topic}-patch`);
-        const seen = await playOut(t, 0, 'patch', { keeper: K });
+        const seen = await playOut(t, 0, 'patch', { keeper: K, animals: o.animals?.patch, things: o.things?.patch });
         t.expect(seen.includes(o.later) === (o.laterIn === 'patch'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         if (o.laterIn === 'patch') await t.log(`later line: ${o.later}`);
         const keys = await fillers(t);
         t.expect(!seen.some((l) => /\{\w+\}/.test(l)), `no {placeholders} left in the words (${JSON.stringify(keys)})`);
+        // (a region's own look after the scene: the plaza's flower, open)
+        if (o.afterPatch) await o.afterPatch(t);
         // and it strolls home again after
         await wentHome(t, K, 'patch');
         // and the shower passes: the stream dries away and the day's own weather carries on
@@ -486,14 +684,15 @@ export function keeperRegion(o) {
         const t0 = Date.now();
         const r = await t.run((region) => window.solarbloom.sim.landmarks.interact(region), o.region);
         t.expect(r === 'woke', `the landmark should wake (${r})`);
-        const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'));
+        // (a region's own look as it wakes, while the Keeper comes over: the Clock Tower's hands running on from 4:20)
+        const waits = await cameOver(t, K, before, t0, 'landmark', scene('landmark'), o.atWake);
         const still = await t.run((region) => window.solarbloom.transitions.waving(region), o.region);
         t.expect(!still, `the region's clearing should have finished rolling out before the first line (waited on ${waits.join(', ')})`);
         await waitFor(t, scene('landmark'), 'landmark', 10_000);
         await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
         await framed(t, K, 'landmark');
         if (o.shot === 'landmark') await t.shot(`${o.topic}-landmark`);
-        const seen = await playOut(t, 0, 'landmark', { keeper: K });
+        const seen = await playOut(t, 0, 'landmark', { keeper: K, animals: o.animals?.landmark, things: o.things?.landmark });
         t.expect(seen[0]?.startsWith(o.firstLine.landmark), `the first line should be the script's (${seen[0]?.slice(0, 80)})`);
         t.expect(seen.includes(o.later) === (o.laterIn === 'landmark'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         await wentHome(t, K, 'landmark');
@@ -574,10 +773,15 @@ export function keeperRegion(o) {
         t.expect(v.text.startsWith(o.firstLine.friends), `the first line should be the script's (${v.text.slice(0, 80)})`);
         await framed(t, K, 'friends');
         if (o.shot === 'friends') await t.shot(`${o.topic}-friends`);
-        const seen = await playOut(t, 0, 'friends', { keeper: K });
+        const seen = await playOut(t, 0, 'friends', { keeper: K, animals: o.animals?.friends, things: o.things?.friends });
         t.expect(seen.includes(o.later) === (o.laterIn === 'friends'), `the later line should play here only if the script puts it here (${o.laterIn})`);
         const got = await t.run((ks) => window.solarbloom.sim.state.salvage.items?.includes(ks), o.keepsake);
         t.expect(got, `the keepsake should be Bloombot's (${o.keepsake})`);
+        // #971: the keepsake was drawn in the Keeper's hands as it was held out (its own model, the camera in close
+        // on it), and nothing is left in anyone's hands, or floating, once the scene is over
+        t.expect(!!seen.keepsake, `friends: the camera should come in close on the keepsake as ${o.name} holds it out`);
+        const left = await t.run(() => ({ held: window.solarbloom.actors?.heldItem ?? null, drawn: window.solarbloom.app.root.find((e) => e.name?.startsWith?.('held-')).length }));
+        t.expect(!left.held && left.drawn === 0, `friends: the keepsake should be put away after the scene (${JSON.stringify(left)})`);
       },
     },
   };

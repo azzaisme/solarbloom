@@ -24,6 +24,7 @@ import { cultivatorDock } from './CultivatorVisuals';
 import { batBoxBody, beehiveBody, birdBoxBody, butterflyGardenBody, compostBinBody, digesterBody, fishPondBody, hedgehogHouseBody, mushroomLogBody, orchardBody, wormBinBody } from './FarmBodies';
 import { plantId, tankId } from '../gameplay/WaterPipes';
 import { oldCityModel, MODELS } from './Models';
+import { brokenGlass, CLOCK_FACE, CLOCK_KEEPER, CLOCK_WAKE_SECONDS, clockGlassBroken, dialTime, fallenGlass, handTurn, LOCK_OPEN_SECONDS, lockLeafAngle, lockOpenFor, lockOpens } from './LandmarkPose';
 
 /** The views that turn machines into holograms (one colour each). */
 export type HoloView = 'power' | 'water';
@@ -86,6 +87,15 @@ interface MachineView {
   elderStage?: (stage: GiantStage) => void;
   collectors?: pc.Entity[];
   dial?: { hand: pc.GraphNode; minute: boolean; nx: number; nz: number }[];
+  /** the Clock Tower's hands while it wakes: 0 at twenty past four, 1 on the game clock (unset: by its state) */
+  dialWake?: number;
+  /** the Clock Tower's smashed glass (on its faces and on the ground round it), there until Tock's Glass mends it */
+  glass?: pc.Entity;
+  /** the Sea Lock's two doors (the model's hinged leaves) and its winding gear */
+  lockLeaves?: { node: pc.GraphNode; side: 'left' | 'right' }[];
+  lockGear?: pc.GraphNode;
+  /** how open the Sea Lock's doors are while they swing (unset: by its state, open when awake) */
+  lockOpen?: number;
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
   treeLift?: number;
@@ -361,6 +371,56 @@ function fallsGeometry(n: number, r0: number, r1: number, drop: number): pc.Geom
       }
       if (j < S) indices.push(base + j * 2, base + j * 2 + 1, base + j * 2 + 2, base + j * 2 + 1, base + j * 2 + 3, base + j * 2 + 2);
     }
+  }
+  const g = new pc.Geometry();
+  g.positions = positions;
+  g.normals = normals;
+  g.indices = indices;
+  return g;
+}
+
+/** The clock-tower model's four faces: each one's outward normal (x, z) and its rightward direction (x, z). */
+const CLOCK_FACES: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+
+/**
+ * The Clock Tower's smashed glass, in the model's own units, for all four faces in one mesh: `pieces` the jagged
+ * bits still in the rims (LandmarkPose.brokenGlass), `cracks` the dark lines across them, `fallen` the bits on the
+ * ground at the tower's foot (LandmarkPose.fallenGlass).
+ */
+function clockGlassGeometry(which: 'pieces' | 'cracks' | 'fallen'): pc.Geometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  const tri = (pts: number[][], n: number[]) => {
+    const base = positions.length / 3;
+    for (const p of pts) positions.push(p[0], p[1], p[2]), normals.push(n[0], n[1], n[2]);
+    indices.push(base, base + 1, base + 2);
+  };
+  if (which === 'fallen') {
+    for (const t of fallenGlass()) tri(t.map(([x, z], j) => [x, 0.025 + j * 0.006, z]), [0, 1, 0]);
+  } else {
+    CLOCK_FACES.forEach(([nx, nz], face) => {
+      const out = which === 'pieces' ? CLOCK_FACE.glassOut : CLOCK_FACE.crackOut;
+      // a point on this face: `u` along its rightward direction (nz, -nx), `v` up
+      const at = (u: number, v: number) => [nx * out + nz * u, CLOCK_FACE.centreY + v, nz * out - nx * u];
+      const n = [nx, 0, nz];
+      const glass = brokenGlass(face);
+      if (which === 'pieces') {
+        for (const t of glass.shards) tri(t.map(([u, v]) => at(u, v)), n);
+        return;
+      }
+      const half = 0.007;
+      for (const line of glass.cracks) {
+        for (let k = 1; k < line.length; k++) {
+          const [pu, pv] = line[k - 1], [qu, qv] = line[k];
+          const len = Math.hypot(qu - pu, qv - pv) || 1;
+          const du = (-(qv - pv) / len) * half, dv = ((qu - pu) / len) * half;
+          const a = at(pu - du, pv - dv), b = at(qu - du, qv - dv), c = at(qu + du, qv + dv), d = at(pu + du, pv + dv);
+          tri([a, b, c], n);
+          tri([a, c, d], n);
+        }
+      }
+    });
   }
   const g = new pc.Geometry();
   g.positions = positions;
@@ -687,17 +747,21 @@ export class MachineVisuals {
   }
 
   /** Look 3.19: rebuild every machine (the hand-built models have loaded). */
-  rebuildAll() {
+  rebuildAll(only?: ReadonlySet<string>) {
     // landmarks keep their state (a fountain that already flows must not come back as its dry model)
     const states = new Map<string, 'ready' | 'awake'>();
     const loaded: MachineData[] = [];
     for (const [id, v] of this.views) {
+      if (only) {
+        const model = v.m.type === 'core' ? LANDMARK_MODELS[this.landmarkKind(v.m)] : MACHINE_MODELS[v.m.type];
+        if (!model || !only.has(model[0])) continue;
+      }
       if (v.root.tags.has('awake')) states.set(id, 'awake');
       else if (v.root.tags.has('ready')) states.set(id, 'ready');
       loaded.push(v.m);
       v.root.destroy();
     }
-    this.views.clear();
+    for (const m of loaded) this.views.delete(m.id);
     for (const m of loaded) this.add(m, false); // only the models that exist (in the city, those near the view)
     for (const [id, state] of states) this.setLandmarkState(id, state, true);
   }
@@ -1372,7 +1436,9 @@ export class MachineVisuals {
     const pick = v.m.type === 'core' ? LANDMARK_MODELS[this.landmarkKind(v.m)] : MACHINE_MODELS[v.m.type];
     if (!pick) return;
     const name = oldCityModel(pick[0]) ?? pick[0];
-    const e = name === 'clock-tower' ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
+    // the Sea Lock's doors and the clock's hands move, so those models keep their named parts
+    const seaLock = name === 'lock-gate' && v.m.type === 'core' && lockOpens(this.landmarkKind(v.m));
+    const e = name === 'clock-tower' || seaLock ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
     if (!e) return;
     if (name === 'solar-spire' || name === 'signal-mast') {
       v.collectors = [];
@@ -1392,6 +1458,18 @@ export class MachineVisuals {
           if (hand) v.dial.push({ hand, minute: kind === 'minute', nx, nz });
         }
       }
+      this.poseDial(v); // asleep, every face reads twenty past four from the first frame
+      v.glass = this.clockGlass(e);
+      this.poseGlass(v); // smashed until Tock has the Glass to mend it (an old save shows whichever is true for it)
+    }
+    if (seaLock) {
+      v.lockLeaves = [];
+      for (const side of ['left', 'right'] as const) {
+        const node = e.findByName('leaf_' + side);
+        if (node) v.lockLeaves.push({ node, side });
+      }
+      v.lockGear = e.findByName('gear') ?? undefined;
+      this.poseLock(v); // a lock that is already awake (a loaded save, or its model arriving late) stands open
     }
     if (v.fountain) {
       // The park fountain: the hand-built model is its dry look; the flowing three-tier fountain replaces it on waking.
@@ -1427,6 +1505,60 @@ export class MachineVisuals {
     e.setLocalScale(pick[1], pick[1], pick[1]);
     v.body.addChild(e);
     v.model = e;
+  }
+
+  /** The landmark's state, as its tags say. */
+  private coreStateOf(v: MachineView): 'dormant' | 'ready' | 'awake' {
+    return v.root.tags.has('awake') ? 'awake' : v.root.tags.has('ready') ? 'ready' : 'dormant';
+  }
+
+  /**
+   * The Clock Tower's hands, on all four faces: twenty past four while it sleeps, the game clock once awake (and
+   * running forward from one to the other as it wakes).
+   */
+  private poseDial(v: MachineView) {
+    if (!v.dial) return;
+    const wake = v.dialWake ?? (this.coreStateOf(v) === 'awake' ? 1 : 0);
+    const time = dialTime(wake, this.sim.clock.hour(), this.sim.clock.minute());
+    for (const { hand, minute, nx, nz } of v.dial) {
+      // the model's hands are built at ten past ten; turn from there about each face's outward normal
+      const turn = handTurn(minute, time);
+      hand.setLocalEulerAngles(turn * nx, 0, turn * nz);
+    }
+  }
+
+  /**
+   * The Clock Tower's broken glass, in the model's own units under the model: jagged pieces left in each face's rim
+   * round a hole, dark cracks across them, and bits of glass on the ground at its foot. Tock's "The clock face is
+   * shattered" is true of what the player sees.
+   */
+  private clockGlass(model: pc.Entity): pc.Entity {
+    const dev = this.device();
+    const root = new pc.Entity('broken-glass');
+    meshShape(root, fxMesh(dev, 'clock-glass-pieces', () => clockGlassGeometry('pieces')),
+      mat(PALETTE.clockGlass.pieces, { gloss: 0.92, metal: 0.25, opacity: 0.72, doubleSided: true }), { name: 'glass-pieces' });
+    meshShape(root, fxMesh(dev, 'clock-glass-cracks', () => clockGlassGeometry('cracks')),
+      mat(PALETTE.clockGlass.cracks, { gloss: 0.3, doubleSided: true }), { name: 'glass-cracks' });
+    meshShape(root, fxMesh(dev, 'clock-glass-fallen', () => clockGlassGeometry('fallen')),
+      mat(PALETTE.clockGlass.fallen, { gloss: 0.95, metal: 0.4, doubleSided: true }), { name: 'glass-fallen' });
+    model.addChild(root);
+    return root;
+  }
+
+  /** The broken glass shows until Tock has been given the Glass to mend it, and never once the tower is awake. */
+  private poseGlass(v: MachineView) {
+    if (!v.glass) return;
+    const step = CLOCK_KEEPER ? this.sim.state.salvage?.keepers[CLOCK_KEEPER]?.step : undefined;
+    const broken = clockGlassBroken(step, this.coreStateOf(v));
+    if (v.glass.enabled !== broken) v.glass.enabled = broken;
+  }
+
+  /** The Sea Lock's doors: shut while it sleeps, swung open once awake (the winding gear turns as they move). */
+  private poseLock(v: MachineView) {
+    if (!v.lockLeaves) return;
+    const open = v.lockOpen ?? lockOpenFor(this.coreStateOf(v));
+    for (const { node, side } of v.lockLeaves) node.setLocalEulerAngles(0, lockLeafAngle(side, open), 0);
+    v.lockGear?.setLocalEulerAngles(-720 * open, 0, 0);
   }
 
   /**
@@ -2285,8 +2417,20 @@ export class MachineVisuals {
   private coreLook(v: MachineView, state: 'dormant' | 'ready' | 'awake', instant: boolean) {
     if (!v.coreMat || !v.coreBase) return;
     if (v.root.tags.has('awake') && state !== 'awake') return;
+    const was = this.coreStateOf(v);
     v.root.tags.remove('ready', 'awake', 'dormant');
     v.root.tags.add(state);
+    if (state === 'awake' && was !== 'awake') {
+      const still = instant || this.reducedMotion;
+      if (v.lockLeaves) {
+        // the Sea Lock's doors swing open as it wakes, and stay open
+        v.lockOpen = still ? undefined : 0;
+        if (!still) this.tweens.add(LOCK_OPEN_SECONDS, (k) => ((v.lockOpen = k), this.poseLock(v)), { ease: ease.inOutCubic, delay: 0.3 });
+        this.poseLock(v);
+      }
+      // the Clock Tower's hands run on from twenty past four to the time (update poses them every frame)
+      if (v.dial && !still) this.tweens.add(CLOCK_WAKE_SECONDS, (k) => (v.dialWake = k), { ease: ease.inOutCubic });
+    }
     if (state === 'awake' && v.fountain) {
       // Stone washes clean to cream, the rims turn gold, water rises and spills, the sprout lifts and glows, beds bloom.
       const f = v.fountain;
@@ -2622,16 +2766,8 @@ export class MachineVisuals {
             panel.enabled = awake;
             if (awake) this.faceSun(panel);
           }
-          if (awake && v.dial) {
-            // The GLB's hands are modelled at 10:10. Rotate relative to
-            // those resting angles about each face's outward normal.
-            const minutes = this.sim.clock.minute();
-            const hours = this.sim.clock.hour() % 12 + minutes / 60;
-            for (const {hand, minute, nx, nz} of v.dial) {
-              const turn = minute ? 60 - minutes * 6 : -55 - hours * 30;
-              hand.setLocalEulerAngles(turn * nx, 0, turn * nz);
-            }
-          }
+          if (v.dial) this.poseDial(v); // twenty past four asleep, the game clock awake
+          if (v.glass) this.poseGlass(v); // the smashed glass goes once Tock has the Glass to mend it
           // the leaf emblem sways and floats once it stirs (it faces the viewer, so it never spins round)
           if (!rm) v.spin[0].setLocalEulerAngles(0, awake ? Math.sin(t * 0.7) * 22 : ready ? Math.sin(t * 1.5) * 6 : 0, 0);
           v.spin[0].setLocalPosition(0, 0.8 + (!rm && (awake || ready) ? Math.sin(t * 2) * 0.05 : 0), 0);

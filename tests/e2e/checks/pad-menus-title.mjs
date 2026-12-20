@@ -23,12 +23,12 @@ export default {
   setup: async (t) => {
     const { page, base } = t;
     await usePad(page);
-    await page.goto(`${base}/?title=1`);
+    await page.goto(`${base}/?title=1&intro=0`);
     await page.evaluate(() => {
       localStorage.clear();
       localStorage.setItem('solarbloom.settings', JSON.stringify({ uiScale: 150 }));
     });
-    await page.goto(`${base}/?title=1`);
+    await page.goto(`${base}/?title=1&intro=0`);
     await page.waitForSelector('#tPress, #tPlay', { timeout: 60_000 });
     await t.settle(800);
     if (await page.$('#tPress')) await padPress(page, BTN.A, 3);

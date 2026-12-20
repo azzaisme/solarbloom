@@ -7,6 +7,7 @@
 
 import type { SceneDef } from '../story/SceneTypes';
 import { MAIN_SCENES } from './scenesMain';
+import { INTRO_SCENES } from './scenesIntro';
 
 /** Script scene 7, "Meeting Pylon" (#976's sample scene: it proves the scene system end to end). */
 export const MEET_PYLON: SceneDef = {
@@ -39,7 +40,7 @@ export const MEET_PYLON: SceneDef = {
           label: 'Ask why',
           act: { chirp: 'question', gestures: [{ name: 'tilt' }, { name: 'look', at: { spot: 'landmark' } }], note: 'Head tilt, question chirp, looks up at the mast.' },
           answer: [{ kind: 'say', id: 'why-ask', speaker: 'pylon', text: "Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it." }],
-          later: { scene: 'landmark-pylon', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer." },
+          later: { scene: 'landmark-pylon', speaker: 'pylon', text: "Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the robins happy, so they've got somewhere to sit! That's my answer." },
         },
         {
           id: 'pat',
@@ -53,7 +54,13 @@ export const MEET_PYLON: SceneDef = {
           label: 'Listen to the street',
           act: { gestures: [{ name: 'turn', at: { spot: 'street' } }, { name: 'still' }], note: 'Turns and looks down the empty street. Stands very still.' },
           answer: [{ kind: 'say', id: 'why-listen', speaker: 'pylon', text: "...It's quiet, isn't it? This street used to be so noisy. It never used to be this quiet." }],
-          later: { scene: 'patch-pylon', speaker: 'pylon', text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!' },
+          later: {
+            scene: 'patch-pylon',
+            speaker: 'pylon',
+            text: 'Remember how quiet the street was when you woke me? Listen now. No, really listen... bees!',
+            // #981: and a bumblebee comes to Bloombot as he says it
+            act: { gestures: [{ name: 'look', at: { spot: 'visitors' } }], visitor: { kind: 'bumblebee', perch: 'landOn', seconds: 14, beat: 'arrive' } },
+          },
         },
       ],
     },
@@ -62,7 +69,7 @@ export const MEET_PYLON: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'pylon',
-      text: "And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the dead ground round it till every bit of it's green, would you?",
+      text: "And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop up the street, the busiest spot on it! Pulse the dead ground round it till every bit of it's green, would you?",
     },
     { kind: 'act', id: 'wires', actor: 'bloombot', act: { gestures: [{ name: 'nod' }, { name: 'look', at: { spot: 'wires' } }], note: 'Bloombot: nods, then looks up at the wires, following one from pole to pole.' } },
   ],
@@ -77,17 +84,20 @@ export const PATCH_PYLON: SceneDef = {
   frame: {
     actors: ['bloombot', 'pylon'],
     look: { spot: 'patch' },
-    note: 'the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.',
+    note: 'the tram stop, green. Pylon turning on the spot. A pair of robins landing on Bloombot.',
   },
   steps: [
     { kind: 'say', id: 'green', speaker: 'pylon', text: "Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!", act: { gestures: [{ name: 'turn', at: { spot: 'patch' } }] } },
     { kind: 'callback', id: 'listen', from: { scene: 'meet-pylon', reply: 'why' } },
-    { kind: 'act', id: 'swallows', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'patch' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the swallows.' } },
+    // #981: the robins are really there: one on Bloombot's shoulder, one on its arm, apart (it points at them)
+    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'shoulderL', seconds: 30, beat: 'arrive' }, note: 'A robin flutters down onto Bloombot\'s shoulder.' } },
+    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'landOn', seconds: 28, beat: 'arrive' }, note: 'And a second onto its arm.' } },
+    { kind: 'act', id: 'robins', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: happy trill, points at the robins.' } },
     {
       kind: 'say',
       id: 'mast',
       speaker: 'pylon',
-      text: "And swallows on the wire, ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
+      text: "And look, robins! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -119,7 +129,7 @@ export const FRIENDS_PYLON: SceneDef = {
   num: '10',
   title: 'Friends with Pylon',
   trigger: { on: 'keeper.friend', keeper: 'pylon' },
-  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post. Swallows on the wires.' },
+  frame: { actors: ['bloombot', 'pylon'], note: 'Pylon and Bloombot under the lamp post.' },
   steps: [
     { kind: 'say', id: 'present', speaker: 'pylon', text: "Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on." },
     { kind: 'callback', id: 'pat', from: { scene: 'meet-pylon', reply: 'why' } },
@@ -139,13 +149,13 @@ export const MEET_TALLY: SceneDef = {
   frame: {
     actors: ['bloombot', 'tally'],
     look: { spot: 'landmark' },
-    note: 'Tally behind a broken stall with a lantern. The shut Market Hall behind. A price board with the prices half rubbed off.',
+    note: 'Tally behind a broken stall with a lantern. The shut Market Hall behind.',
   },
   steps: [
     { kind: 'say', id: 'paying', speaker: 'tally', text: "Five {gift}, handed over just like that? And who's paying for them? ...Oh. I'm Tally, the Keeper of the Old Market. I keep the market's account books. Well, I kept them, back when there was a market." },
     { kind: 'say', id: 'owes', speaker: 'tally', text: "The maker built you? He still owes me for nine jars of water, your maker. Well, I suppose you'll do instead." },
-    { kind: 'act', id: 'board', actor: 'bloombot', act: { gestures: [{ name: 'look', at: 'tally' }, { name: 'tilt' }], note: 'Bloombot: looks at the price board. Head tilt.' } },
-    { kind: 'say', id: 'prices', speaker: 'tally', text: "That's the old price board. Everything in this market had a price on it, even water, which was four coins a jar by the end. When the island ran dry we bought water from the mainland, until the mainland ran dry too." },
+    { kind: 'act', id: 'square', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { spot: 'patch' } }, { name: 'tilt' }], note: 'Bloombot: looks round the market square. Head tilt.' } },
+    { kind: 'say', id: 'prices', speaker: 'tally', text: "Everything in this market had a price on it, even water, which was four coins a jar by the end. When the island ran dry we bought water from the mainland, until the mainland ran dry too." },
     {
       kind: 'say',
       id: 'stalls',
@@ -172,7 +182,7 @@ export const MEET_TALLY: SceneDef = {
         },
       ],
     },
-    { kind: 'say', id: 'lamps', speaker: 'tally', text: "Here, these are yours too: plans for street lamps, so the market isn't dark at night, and Solar Panels to power them. Don't ask me what they cost, I've stopped counting. Mostly.", act: { gestures: [{ name: 'holdOut' }] } },
+    { kind: 'say', id: 'lamps', speaker: 'tally', text: "Here, these are yours too: plans for street lamps, so the market isn't dark at night. Don't ask me what they cost, I've stopped counting. Mostly.", act: { gestures: [{ name: 'holdOut' }] } },
   ],
 };
 
@@ -182,15 +192,23 @@ export const PATCH_TALLY: SceneDef = {
   num: '12',
   title: 'The market square comes back',
   trigger: { on: 'keeper.patch', keeper: 'tally' },
-  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies over it. Tally counting them with one finger.' },
+  frame: { actors: ['bloombot', 'tally'], look: { spot: 'patch' }, note: 'the square, green. Butterflies coming, one by one. Tally counting them with one finger.' },
   steps: [
-    { kind: 'say', id: 'count', speaker: 'tally', text: 'Thirty-one butterflies. Thirty-two. Hold still, you... thirty-two butterflies.', act: { gestures: [{ name: 'point', at: { spot: 'patch' } }], note: 'Tally counting them with one finger.' } },
-    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: 'tally' }], eyes: 'happy', note: "Bloombot: happy trill. A butterfly lands on Tally's finger." } },
+    // #981: the butterflies Tally counts are really there: one lands, a second as Tally counts, a third before "Three!"
+    { kind: 'act', id: 'flutter', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'butterfly', perch: 'head', seconds: 40, beat: 'arrive' }, note: 'A butterfly flutters down and lands on top of Bloombot\'s head. Bloombot holds still.' } },
+    {
+      kind: 'say',
+      id: 'count',
+      speaker: 'tally',
+      text: 'One butterfly. Two. Hold still, you... two butterflies.',
+      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }], visitor: { kind: 'butterfly', perch: 'airNear', seconds: 36, beat: 'arrive' }, note: 'A second butterfly hovers in the air in front of Bloombot. Tally counting them with one finger.' },
+    },
+    { kind: 'act', id: 'butterfly', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'look', at: { spot: 'visitors' } }], eyes: 'happy', visitor: { kind: 'butterfly', perch: 'airFar', seconds: 30, beat: 'arrive' }, note: 'Bloombot: happy trill, looks at the butterflies as a third hovers a little further out, toward Tally.' } },
     {
       kind: 'say',
       id: 'hall',
       speaker: 'tally',
-      text: "Thirty-three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.",
+      text: "Three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -204,7 +222,7 @@ export const LANDMARK_TALLY: SceneDef = {
   trigger: { on: 'landmark.woke', keeper: 'tally' },
   frame: { actors: ['bloombot', 'tally'], look: { spot: 'landmark' }, note: "the hall's doors swinging open. Sparrows flying in under the roof. The fog lifting off the Old Market." },
   steps: [
-    { kind: 'say', id: 'given', speaker: 'tally', text: 'Look at my account book. I\'ve started a new column for the things we give away, and I\'ve called it "Given". Eleven entries already, and it isn\'t even lunchtime.', act: { gestures: [{ name: 'holdOut' }] } },
+    { kind: 'say', id: 'given', speaker: 'tally', text: 'Look at my account book. I\'ve started a new column for the things we give away, and I\'ve called it "Given". Eleven entries already, and the ink\'s hardly dry on the heading.', act: { gestures: [{ name: 'holdOut' }] } },
     { kind: 'callback', id: 'free', from: { scene: 'meet-tally', reply: 'price' } },
     { kind: 'act', id: 'ledger', actor: 'bloombot', act: { gestures: [{ name: 'leanIn' }, { name: 'nod' }], note: "Bloombot: looks over Tally's shoulder at the ledger. Nod." } },
     { kind: 'say', id: 'trade', speaker: 'tally', text: "And if you're ever short of something, come and see me. Bring me three of anything, and I'll swap them for one of whatever you need. I still like a trade." },
@@ -268,7 +286,7 @@ export const MEET_TIDE: SceneDef = {
           label: 'Point at the sea',
           act: { chirp: 'question', gestures: [{ name: 'point', at: TIDE_SEA }], note: 'Points out to sea. Question chirp.' },
           answer: [{ kind: 'say', id: 'sea-point', speaker: 'tide', text: "The sea's still there. ...Waiting to come back in." }],
-          later: { scene: 'landmark-tide', speaker: 'tide', text: "You pointed at the sea the day you woke me. Look at it now. The water's coming back in." },
+          later: { scene: 'landmark-tide', speaker: 'tide', text: "You pointed at the sea the day you woke me. Look. The gates are open to it now." },
         },
       ],
     },
@@ -282,7 +300,7 @@ export const MEET_TIDE: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'tide',
-      text: "These are for you. Plans for wind turbines, which make power from the wind, and there's always wind here. And chests, to keep your things in. ...And the boardwalk out to the lock. It's all grey. Pulse it green for me, would you. So the beach can be walked again.",
+      text: "These are for you. Plans for wind turbines. They make power on windy days, and nowhere on the island gets the wind like this beach. And chests, to keep your things in. ...And the boardwalk out to the lock. It's all dead and dry. Pulse it green for me, would you. So the beach can be walked again.",
       act: { gestures: [{ name: 'holdOut' }] },
     },
     { kind: 'say', id: 'picture', speaker: 'tide', text: "Will you stay a while? Stand by the water with me and I'll draw a picture of us." },
@@ -303,7 +321,7 @@ export const PATCH_TIDE: SceneDef = {
       kind: 'say',
       id: 'winch',
       speaker: 'tide',
-      text: 'Now the Sea Lock itself. Bring 20 Timber and 10 Copper to the lock gates to wake it. ...But the winch, the big wheel beside the gates that opens them, is too heavy for me to turn now. Give it power first... a Solar Panel or a wind turbine next to it, or a power pole from one.',
+      text: 'Now the Sea Lock itself. Bring 20 Timber and 10 Copper to the lock gates to wake it. ...But the winch, the big wheel beside the gates that opens them, is too heavy for me to turn now. Give it power first... two Solar Panels side by side, touching it. Or a wind turbine beside it, when the wind\'s up.',
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -315,11 +333,11 @@ export const LANDMARK_TIDE: SceneDef = {
   num: '17',
   title: 'The Sea Lock wakes',
   trigger: { on: 'landmark.woke', keeper: 'tide' },
-  frame: { actors: ['bloombot', 'tide'], look: { spot: 'landmark' }, note: 'the lock gates easing open. Seawater running into the canals. The lock bridge to Clock Plaza rising.' },
+  frame: { actors: ['bloombot', 'tide'], look: { spot: 'landmark' }, note: 'the lock gates easing open. The lock bridge to Clock Plaza rising.' },
   steps: [
     { kind: 'say', id: 'open', speaker: 'tide', text: 'The lock gates are open. The water can do what it likes now.', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] } },
     { kind: 'callback', id: 'point', from: { scene: 'meet-tide', reply: 'sea' } },
-    { kind: 'act', id: 'watch', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'look', at: { spot: 'landmark' } }], note: 'Bloombot: watches the water run in. Soft coo.' } },
+    { kind: 'act', id: 'watch', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'look', at: { spot: 'landmark' } }], note: 'Bloombot: watches the gates open. Soft coo.' } },
     { kind: 'say', id: 'bridge', speaker: 'tide', text: "The bridge over the canal is up now. Cross it and you'll reach Clock Plaza, where Tock looks after the big clock. ...Mind, Tock shouts when you wake them." },
   ],
 };
@@ -358,7 +376,7 @@ export const MEET_MOSS: SceneDef = {
       kind: 'say',
       id: 'grove',
       speaker: 'moss',
-      text: "I cut the grove back every spring, to make room for the city, and every spring the city wanted a bit more room, so I cut a bit more, and... well. There's the Elder Tree, the big one in the middle. That's all that's left of the grove.",
+      text: "I cut the grove back every spring, to make room for the city, and every spring the city wanted a bit more room, so I cut a bit more, and... well. There's the Elder Tree, up on the hill in the middle. It's the last one with any life in it.",
       act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
     },
     {
@@ -370,14 +388,14 @@ export const MEET_MOSS: SceneDef = {
           label: 'Yawn with Moss',
           act: { chirp: 'sleepy', eyes: 'sleepy', note: 'Eyes droop. Sleepy beep.' },
           answer: [{ kind: 'say', id: 'morning-yawn', speaker: 'moss', text: "Ha. You're sleepy too? We'll get on." }],
-          later: { scene: 'patch-moss', speaker: 'moss', text: "You yawned at me, that first morning. I've been yawning at the old tree stumps ever since. It seems to work." },
+          later: { scene: 'patch-moss', speaker: 'moss', text: "You yawned at me, the day you woke me. I've been yawning at the old tree stumps ever since. It seems to work." },
         },
         {
           id: 'green',
           label: 'Show Moss the green',
           act: { gestures: [{ name: 'hop' }, { name: 'turn' }, { name: 'point' }], note: 'Hops, turns and points back at the green ground on the way in.' },
           answer: [{ kind: 'say', id: 'morning-green', speaker: 'moss', text: "You've woken the ground already? You've been busy. I've been... not busy." }],
-          later: { scene: 'landmark-moss', speaker: 'moss', text: "You showed me the green ground that first morning. I've watched it creep up the path ever since. Slowly. My kind of speed." },
+          later: { scene: 'landmark-moss', speaker: 'moss', text: "You showed me the green ground, the first time we met. I've watched it creep up the path ever since. Slowly. My kind of speed." },
         },
       ],
     },
@@ -391,7 +409,7 @@ export const MEET_MOSS: SceneDef = {
       kind: 'say',
       id: 'plans',
       speaker: 'moss',
-      text: "And these are for you: plans for new crops, fruit trees for an orchard, and beehives. Put the hives out and the bees will find them on their own. They always do. ...Oh, and the old stumps, in a ring round the tree. That's where the grove began. They're grey. If you pulse the ground there green... mm, they might remember.",
+      text: "And these are for you: plans for new crops, fruit trees for an orchard, and beehives. Put the hives out and the bees will find them on their own. They always do. ...Oh, and the ring of old stumps, down the hill from the tree. That's where the grove began. They've been dead for years. If you pulse the ground there green... mm, they might remember.",
       act: { gestures: [{ name: 'holdOut' }] },
     },
     { kind: 'act', id: 'tree', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }, { name: 'tilt' }], note: 'Bloombot: looks up into the bare tree. Head tilt.' } },
@@ -427,7 +445,7 @@ export const LANDMARK_MOSS: SceneDef = {
   trigger: { on: 'landmark.woke', keeper: 'moss' },
   frame: { actors: ['bloombot', 'moss'], look: { spot: 'landmark' }, note: 'the Elder Tree leafing out branch by branch. A hedgehog under the roots. Fog drifting off the grove.' },
   steps: [
-    { kind: 'say', id: 'shears', speaker: 'moss', text: "I've thrown my old cutting shears in the little pond over there, so I can't cut anything ever again. Don't let me fish them out." },
+    { kind: 'say', id: 'shears', speaker: 'moss', text: "I've thrown my old cutting shears in the little pond over there, so I can't cut anything ever again. Don't let me fish them out.", act: { gestures: [{ name: 'point', at: { spot: 'pond' } }], note: 'Moss points at the little pond near the Elder Tree.' } },
     { kind: 'callback', id: 'green', from: { scene: 'meet-moss', reply: 'morning' } },
     {
       kind: 'act',
@@ -473,14 +491,14 @@ export const MEET_SLUICE: SceneDef = {
   frame: {
     actors: ['bloombot', 'sluice'],
     look: { spot: 'landmark' },
-    note: 'Sluice on the rim of the dry basin, holding a dry drain cover.',
+    note: 'Sluice at the edge of the dry basin, holding a dry drain cover.',
   },
   steps: [
     {
       kind: 'say',
       id: 'rain',
       speaker: 'sluice',
-      text: "Was that rain? Did you hear rain? No. There's never any rain. ...Oh, five {gift}, for me? Thank you. I'm Sluice. I look after Cistern Basin, this big empty bowl that used to hold the city's water.",
+      text: "Was that rain? Did you hear rain? No. There's never any rain. ...Oh, five {gift}, for me? Thank you. I'm Sluice. I look after Cistern Basin, this big dry basin that used to hold the city's water.",
     },
     { kind: 'say', id: 'maker', speaker: 'sluice', text: "Oh! I know you. The maker drew you on the back of my map of the city's pipes. I didn't... I didn't know you were real." },
     {
@@ -528,13 +546,13 @@ export const MEET_SLUICE: SceneDef = {
       kind: 'say',
       id: 'gears',
       speaker: 'sluice',
-      text: "Um. The valves are the big taps at the bottom of the basin that let the water in, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry.",
+      text: "Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry.",
     },
     {
       kind: 'say',
       id: 'plans',
       speaker: 'sluice',
-      text: "Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its dead ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?",
+      text: "Oh, and these are for you: plans for pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the strip of dry ground out on the basin floor, where the rain used to run in. Pulse its dead ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?",
       act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
     },
     { kind: 'act', id: 'turn-plans', actor: 'bloombot', act: { gestures: [{ name: 'holdUp' }, { name: 'tilt' }], note: 'Bloombot: holds the pipe plans up and turns them the right way round.' } },
@@ -562,7 +580,7 @@ export const PATCH_SLUICE: SceneDef = {
       kind: 'say',
       id: 'cistern',
       speaker: 'sluice',
-      text: "Now the Old Cistern itself could wake. That's the big stone tank at the bottom of this basin. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs at the bottom are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it. I checked. I checked twice.",
+      text: "Now the Old Cistern itself could wake. That's the little stone house with the dome, out on the basin floor. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs under it are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it on a windy day. I checked. I checked twice.",
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
     },
   ],
@@ -574,9 +592,9 @@ export const LANDMARK_SLUICE: SceneDef = {
   num: '27',
   title: 'The Old Cistern wakes',
   trigger: { on: 'landmark.woke', keeper: 'sluice' },
-  frame: { actors: ['bloombot', 'sluice'], look: { spot: 'landmark' }, note: 'the springs opening at the bottom of the bowl.' },
+  frame: { actors: ['bloombot', 'sluice'], look: { spot: 'landmark' }, note: 'the springs opening under the Old Cistern.' },
   steps: [
-    { kind: 'say', id: 'filling', speaker: 'sluice', text: "Listen. The basin's filling. You can hear the water right from the bottom.", act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] } },
+    { kind: 'say', id: 'filling', speaker: 'sluice', text: "Listen. The basin's filling. You can hear the water coming up under the stones.", act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] } },
     { kind: 'callback', id: 'nod', from: { scene: 'meet-sluice', reply: 'told' } },
   ],
 };
@@ -607,5 +625,296 @@ export const FRIENDS_SLUICE: SceneDef = {
   ],
 };
 
+/**
+ * #981 (the owner's pick A1): the flower in the middle of Clock Plaza that "took all morning to open" (script 30) and
+ * that Tock shows Bloombot once they are friends (script 32): one ground cell, on the green beside the road through
+ * the plaza's middle (the patch is x 60..67, z 12..15; the road runs down x 63..64). rendering/PlazaFlower draws it.
+ */
+export const TOCK_FLOWER = { keeper: 'tock', x: 65, z: 13 } as const;
+
+/** Script scene 29, "Meeting Tock". */
+export const MEET_TOCK: SceneDef = {
+  id: 'meet-tock',
+  num: '29',
+  title: 'Meeting Tock',
+  trigger: { on: 'keeper.woke', keeper: 'tock' },
+  frame: {
+    actors: ['bloombot', 'tock'],
+    look: { spot: 'landmark' },
+    note: "Tock frozen mid-step by the lock bridge. Across the plaza, the Clock Tower's face is smashed, stopped at twenty past four.",
+  },
+  steps: [
+    {
+      kind: 'say',
+      id: 'present',
+      speaker: 'tock',
+      text: "You're late! But five {gift}, all present and correct, so I'll let it go. I'm Tock, keeper of Clock Plaza and its clock. What time is it? Never mind, the clock's stopped at twenty past four, as it has been for years.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'tock', text: 'So you\'re the maker\'s robot. He promised me you\'d come, and never said when, which was very like him. Very.' },
+    {
+      kind: 'say',
+      id: 'minute',
+      speaker: 'tock',
+      text: 'I ran this city to the minute. Trams, shifts, the six o\'clock whistle, the tea breaks, and every year the Signal Mast up on Mast Row, which gave the whole city its orders, wanted everything a minute faster, so I gave it its minute.',
+    },
+    {
+      kind: 'reply',
+      id: 'late',
+      choices: [
+        {
+          id: 'sorry',
+          label: 'Say sorry for being late',
+          act: { chirp: 'warble', gestures: [{ name: 'bow' }], note: 'Bows low. Worried warble.' },
+          answer: [{ kind: 'say', id: 'late-sorry', speaker: 'tock', text: "Accepted. Don't do it again." }],
+          later: { scene: 'landmark-tock', speaker: 'tock', text: "You said sorry for being late. You weren't late. The clock was wrong, for years." },
+        },
+        {
+          id: 'hurry',
+          label: "What's the hurry?",
+          act: { chirp: 'hello', gestures: [{ name: 'shrug' }], note: 'Shrugs. Cheery hello chirp.' },
+          answer: [{ kind: 'say', id: 'late-hurry', speaker: 'tock', text: "What's the... well. Hm. I'll think about it. Quickly." }],
+          later: { scene: 'patch-tock', speaker: 'tock', text: "You asked me what the hurry was. I've been thinking. Slowly, as it happens." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'glass',
+      speaker: 'tock',
+      text: "Now. The clock's glass face is smashed to bits at the foot of the tower, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'tock',
+      text: "Here are some plans for you: batteries, to keep power for later, and a Bio Digester, which turns Greens into power, day or night. Saves time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+  ],
+};
+
+/** Script scene 30, "The plaza comes back". */
+export const PATCH_TOCK: SceneDef = {
+  id: 'patch-tock',
+  num: '30',
+  title: 'The plaza comes back',
+  trigger: { on: 'keeper.patch', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'one flower opening very slowly in the middle of the plaza. Tock bent over it.', meet: { spot: 'flower' } },
+  steps: [
+    // (Tock is already at the flower: Bloombot comes over beside them to look)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'flower' } }], note: 'Bloombot walks over to the flower.' } },
+    {
+      kind: 'say',
+      id: 'morning',
+      speaker: 'tock',
+      text: "That flower took all morning to open. All morning! I didn't move once.",
+      // bent right over it as it opens, slowly, through the scene (StoryWorld's plaza flower)
+      act: { gestures: [{ name: 'crouch', at: { spot: 'flower' } }], note: 'Tock bent over the flower.' },
+      cue: 'flower-opens',
+    },
+    { kind: 'callback', id: 'hurry', from: { scene: 'meet-tock', reply: 'late' } },
+    { kind: 'act', id: 'watch', actor: 'bloombot', act: { gestures: [{ name: 'sit', at: { spot: 'flower' } }], note: 'Bloombot: sits down beside the flower to watch too.' } },
+    {
+      kind: 'say',
+      id: 'tower',
+      speaker: 'tock',
+      text: 'Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, with a Solar Panel beside the hub so the drones can fly. Don\'t dawdle.',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+  ],
+};
+
+/** Script scene 31, "The Clock Tower wakes". */
+export const LANDMARK_TOCK: SceneDef = {
+  id: 'landmark-tock',
+  num: '31',
+  title: 'The Clock Tower wakes',
+  trigger: { on: 'landmark.woke', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'landmark' }, note: 'the hands moving off twenty past four for the first time. A bell. Fog off the plaza.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'sun',
+      speaker: 'tock',
+      text: "I've set the clock by the sun. If the clock says noon, that's because the sun says noon, and if the clock's ten minutes out I don't care. I don't.",
+      act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }] },
+    },
+    { kind: 'callback', id: 'sorry', from: { scene: 'meet-tock', reply: 'late' } },
+    { kind: 'act', id: 'face', actor: 'bloombot', act: { gestures: [{ name: 'look', at: { spot: 'landmark' } }], eyes: 'happy', note: 'Bloombot: looks up at the clock face. Eyes curve.' } },
+  ],
+};
+
+/** Script scene 32, "Friends with Tock". */
+export const FRIENDS_TOCK: SceneDef = {
+  id: 'friends-tock',
+  num: '32',
+  title: 'Friends with Tock',
+  trigger: { on: 'keeper.friend', keeper: 'tock' },
+  frame: { actors: ['bloombot', 'tock'], look: { spot: 'flower' }, note: 'the plaza in late afternoon.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'early',
+      speaker: 'tock',
+      text: "You're early. Good. Stay a bit, then, and I'll show you the flower in the middle of the plaza, which has had a very busy week. No, stay. We've got time.",
+      act: { gestures: [{ name: 'point', at: { spot: 'flower' } }] },
+    },
+    {
+      kind: 'say',
+      id: 'cuckoo',
+      speaker: 'tock',
+      text: "Have my cuckoo clock. It runs four minutes slow. I've never fixed it, and I'm not going to.",
+      act: { gestures: [{ name: 'holdOut', item: 'ks-clock' }], note: 'Tock holds out the cuckoo clock.' },
+    },
+    {
+      kind: 'act',
+      id: 'listen',
+      actor: 'bloombot',
+      act: { chirp: 'trill', gestures: [{ name: 'holdUp', item: 'ks-clock' }], eyes: 'happy', note: 'Bloombot: holds the clock up to its ear. The cuckoo pops out, late. Happy trill.' },
+    },
+  ],
+};
+
+/**
+ * #981: where Gable's roof garden scene (script 34) is played: the garden's top edge, on the upper terrace. The garden
+ * spans a step between two terraces; from its low side the step's wall hides the Rooftop Core, which stands on the
+ * upper terrace west of it. From its top edge the green garden is below them and the core in view across the roof.
+ */
+export const GABLE_OVERLOOK = { keeper: 'gable', x: 19, z: -46 } as const;
+
+/** Script scene 33, "Meeting Gable". */
+export const MEET_GABLE: SceneDef = {
+  id: 'meet-gable',
+  num: '33',
+  title: 'Meeting Gable',
+  trigger: { on: 'keeper.woke', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], note: 'Gable against a chimney, a planter trough beside them. Rooftops. The long drop to the street.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'hello',
+      speaker: 'gable',
+      text: "Mind the edge! And thanks for the five {gift}, they'll come in handy. I'm Gable, and I look after The Terraces, all these rooftops. Hello, hello!",
+      act: { gestures: [{ name: 'wave' }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'gable', text: "So you're the robot the maker built! He always reckoned you'd make it up here one day, and I said, on those little legs? Shows what I know." },
+    {
+      kind: 'say',
+      id: 'tired',
+      speaker: 'gable',
+      text: "We built on every roof in the city and ran heaters under the garden beds all year so we'd have beans in January, and the roofs got so tired the tiles went soft. Soft! Tiles!",
+    },
+    {
+      kind: 'reply',
+      id: 'edge',
+      choices: [
+        {
+          id: 'peek',
+          label: 'Peek over the edge',
+          act: { chirp: 'gasp', gestures: [{ name: 'peek' }], note: 'Leans over and looks down. A tiny gasp of a beep.' },
+          answer: [{ kind: 'say', id: 'edge-peek', speaker: 'gable', text: 'Ha! See that? Best view in the city.' }],
+          later: { scene: 'friends-gable', speaker: 'gable', text: 'You looked straight over the edge the first day. I nearly dropped my hammer.' },
+        },
+        {
+          id: 'back',
+          label: 'Step back from the edge',
+          act: { gestures: [{ name: 'stepBack' }, { name: 'nod' }], note: 'Steps back. Nod.' },
+          answer: [{ kind: 'say', id: 'edge-back', speaker: 'gable', text: "Good. Careful. Careful's good, I like careful." }],
+          later: { scene: 'landmark-gable', speaker: 'gable', text: "You stepped back from the edge when we met. The birds have the edges now. They don't mind a drop at all." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'clay',
+      speaker: 'gable',
+      text: "So! The garden beds on these roofs are down to bare boards, and they need 15 Clay, good wet clay. Cistern Basin's your spot, the big round bowl past the canal, south-east of the park! Its floor is covered in glinting Clay piles you can dig, then just bring it up here!",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'gable',
+      text: "Plans for you, too! Garden terracotta, for paving your paths the colour of a good warm roof. Oh, and the roof garden, just over there, north-east of here! Pulse its dead ground till it's green, and mind the edge while you do!",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+  ],
+};
+
+/** Script scene 34, "The roof garden comes back". */
+export const PATCH_GABLE: SceneDef = {
+  id: 'patch-gable',
+  num: '34',
+  title: 'The roof garden comes back',
+  trigger: { on: 'keeper.patch', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], look: { spot: 'patch' }, note: 'the roof garden, green. Two little birds fluttering down onto Bloombot.', meet: { spot: 'overlook' } },
+  steps: [
+    // (Gable is already at the garden's top edge: Bloombot comes up beside them)
+    { kind: 'act', id: 'come', actor: 'bloombot', act: { gestures: [{ name: 'walkUp', at: { spot: 'overlook' } }], note: 'Bloombot walks up to the top of the garden.' } },
+    // #981 (owner's pick A2): the birds really come, as Mast Row's robins do: one onto Bloombot's shoulder, one onto
+    // its arm, landing as Gable sees them
+    { kind: 'act', id: 'landing', actor: 'bloombot', act: { gestures: [{ name: 'freeze' }], visitor: { kind: 'songbird', perch: 'shoulderL', seconds: 30, beat: 'arrive' }, note: 'A little bird flutters down onto Bloombot\'s shoulder.' } },
+    { kind: 'act', id: 'landing-2', actor: 'bloombot', act: { visitor: { kind: 'songbird', perch: 'landOn', seconds: 28, beat: 'arrive' }, note: 'And a second onto its arm.' } },
+    {
+      kind: 'say',
+      id: 'birds',
+      speaker: 'gable',
+      text: "Birds! Look at them! I didn't build them anything, they just... moved in.",
+      act: { gestures: [{ name: 'point', at: { spot: 'visitors' } }] },
+    },
+    { kind: 'act', id: 'point', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'point', at: { spot: 'visitors' } }], eyes: 'happy', note: 'Bloombot: points at the birds on it. Happy trill.' } },
+    {
+      kind: 'say',
+      id: 'core',
+      speaker: 'gable',
+      text: "Now, the Rooftop Core, the tall white arch up on the terrace above the garden, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // the Rooftop Core in the shot, across the roof behind them, as Gable tells Bloombot how to wake it
+      shot: { look: { spot: 'landmark' } },
+    },
+  ],
+};
+
+/** Script scene 35, "The Rooftop Core wakes". */
+export const LANDMARK_GABLE: SceneDef = {
+  id: 'landmark-gable',
+  num: '35',
+  title: 'The Rooftop Core wakes',
+  trigger: { on: 'landmark.woke', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], look: { spot: 'landmark' }, note: 'the core glowing. Fog sliding off the roofs. Half the roofs in rows of beans, half left wild.' },
+  steps: [
+    { kind: 'say', id: 'beans', speaker: 'gable', text: "Beans on this side, and that side's for whoever turns up. Mostly pigeons so far.", act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] } },
+    { kind: 'callback', id: 'back', from: { scene: 'meet-gable', reply: 'edge' } },
+    { kind: 'act', id: 'wave', actor: 'bloombot', act: { gestures: [{ name: 'wave' }], note: 'Bloombot: waves across the roofs.' } },
+  ],
+};
+
+/** Script scene 36, "Friends with Gable". */
+export const FRIENDS_GABLE: SceneDef = {
+  id: 'friends-gable',
+  num: '36',
+  title: 'Friends with Gable',
+  trigger: { on: 'keeper.friend', keeper: 'gable' },
+  frame: { actors: ['bloombot', 'gable'], note: "the roof's edge, the sea beyond." },
+  steps: [
+    { kind: 'say', id: 'look', speaker: 'gable', text: "Oh, you didn't have to! Come and look off this side. Not there, there's a nail." },
+    { kind: 'callback', id: 'peek', from: { scene: 'meet-gable', reply: 'edge' } },
+    {
+      kind: 'say',
+      id: 'weathercock',
+      speaker: 'gable',
+      text: 'This is for you: the weathercock off the tallest chimney. I took it down this morning and nearly went with it.',
+      act: { gestures: [{ name: 'holdOut', item: 'ks-roofs' }], note: 'Gable holds out the weathercock.' },
+    },
+    {
+      kind: 'act',
+      id: 'spin',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'holdUp', item: 'ks-roofs' }, { name: 'look', at: 'sea' }], note: 'Bloombot: holds the weathercock up. It spins and points out to sea. Bloombot looks the same way.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, ...MAIN_SCENES];

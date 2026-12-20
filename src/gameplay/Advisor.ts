@@ -294,7 +294,14 @@ export class Advisor {
     const them = carried.length > 1 ? 'them' : 'it';
     const take = (): Suggestion => ({ topic: 'keeper', text: `Take the ${listNames(carried)} to the fountain and press {interact} to hand ${them} over.`, label: '⛲ Show me', action: { kind: 'focus', x: fx, z: fz }, place: { kind: 'fountain', name: 'the fountain' } });
     if (carried.length && (enough || !pile)) return take();
-    if (pile) return { topic: 'keeper', text: pile.dig ? `Dig ${MATERIALS[pile.material].name} out of a glinting pile: hold {interact} beside one.` : `Salvage ${MATERIALS[pile.material].name} from a glinting pile: hold {interact} beside one.`, label: `${MATERIALS[pile.material].icon} Show me where`, action: { kind: 'focus', x: pile.x, z: pile.z }, place: { kind: 'pile', name: `a ${MATERIALS[pile.material].name} pile` } };
+    if (pile) {
+      const material = MATERIALS[pile.material];
+      const crate = pile.model === 'crate';
+      const text = crate ? `Hold {interact} to salvage the glowing crate.`
+        : pile.dig ? `Hold {interact} to dig for ${material.name}.`
+        : `Hold {interact} to salvage ${material.name} from a glinting pile.`;
+      return { topic: 'keeper', text, label: `${material.icon} Show me where`, action: { kind: 'focus', x: pile.x, z: pile.z }, place: { kind: 'pile', name: crate ? 'the glowing crate' : `a ${material.name} pile` } };
+    }
     // #609: what it still wants lies only past a way bloombot can open now: open it
     if (missing.length && !pile) {
       const r = REGIONS.find((q) => {
@@ -345,7 +352,7 @@ export class Advisor {
     const edge = (goal ? s.areas.entryTiles(goal).find((t) => s.restoration.checkPulse(t).ok) : undefined) ?? this.parkTile();
     if (!edge) return undefined;
     const where = goal && s.areas.areaOf(edge) === goal ? `the ${AREA_TYPES[s.areas.info(goal).type].name.toLowerCase()}` : 'the park';
-    return { topic: 'restore', text: `Press {pulse} on the bare ground in ${where}: each green patch pushes the fog back.`, label: '🌱 Show me where', action: { kind: 'focus', x: edge.x, z: edge.z }, place: { kind: where === 'the park' ? 'park' : 'spot', name: where } };
+    return { topic: 'restore', text: `Press {pulse} on the bare ground in ${where}: each patch you wake pushes the fog back.`, label: '🌱 Show me where', action: { kind: 'focus', x: edge.x, z: edge.z }, place: { kind: where === 'the park' ? 'park' : 'spot', name: where } };
   }
 
   private explore(): Suggestion {
