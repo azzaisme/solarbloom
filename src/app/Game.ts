@@ -4028,6 +4028,16 @@ export class Game {
     } else this.hud.toast(m.roofId !== b.pose.roofId ? `Ride the lift up to that rooftop first, then Bloombot can wake ${what}` : "Bloombot can't find a way there yet", '', 3);
   }
 
+  /** #981: the tower roof a click on the overview lands on (on the roof, or on its tower's squares), once it can be reached */
+  private towerRoofAt(roofId: string, tile: TileData): LayerData | undefined {
+    const g = this.sim.grid;
+    const r = g.layer(roofId);
+    if (r?.tower) return g.isPlayable(r.id) ? r : undefined;
+    const id = roofId === GROUND && tile.prop?.startsWith('tower:') ? tile.prop.slice(6) : undefined;
+    const roof = id ? g.clusterRoofs.find((l) => l.tower === id) : undefined;
+    return roof && g.isPlayable(roof.id) ? roof : undefined;
+  }
+
   /** G.12: is this landmark awake (its area cleared), so bloombot can travel to it from the overview? */
   private landmarkWoken(m: MachineData): boolean {
     const id = this.sim.areas.areaOf(m);
@@ -4078,6 +4088,17 @@ export class Game {
       return;
     }
     const occ = this.sim.occupant(p.tile);
+    // #981: from the overview, the Glass Tower's roof (its lift runs once the Solar Spire wakes) is a travel stop too:
+    // the roof itself, or the tower under it
+    const towerRoof = this.overviewOn ? this.towerRoofAt(p.roofId, p.tile) : undefined;
+    if (towerRoof) {
+      b.teleport(towerRoof.id, towerRoof.width / 2, towerRoof.depth / 2);
+      const [tx, ty, tz] = b.world();
+      this.overviewOn = false;
+      this.camera.glide(tx, ty - SLAB_TOP, tz, BOT_ZOOM);
+      b.visuals.play('cheer');
+      return;
+    }
     // G.12: from the overview, a woken landmark is a travel stop: bloombot hops there and the view comes back.
     if (this.overviewOn && occ?.type === 'core' && this.landmarkWoken(occ)) {
       b.teleport(occ.roofId, occ.x + occ.size / 2, occ.z + occ.size + 0.6);
@@ -8093,7 +8114,16 @@ export class Game {
         const p = this.sim.keepers.pose(k.id);
         return Math.floor(p.x) === x && Math.floor(p.z) === z;
       });
-    const moves = new StoryMoves(bot, (x, z) => bot.walker.walkable(GROUND, x, z) && !keeperOn(x, z), (x, z) => this.sim.grid.get(GROUND, x, z)?.level);
+    const moves = new StoryMoves(
+      bot,
+      (x, z) => bot.walker.walkable(GROUND, x, z) && !keeperOn(x, z),
+      (x, z) => this.sim.grid.get(GROUND, x, z)?.level,
+      // #981: sat on the kerb by Atlas or the old bench: its sitting pose (as on a bench, Resting.sitBench), up as the scene ends
+      (height) => {
+        bot.visuals.setPose('sit', height + REST.seat.raise);
+        this.actors?.satBot();
+      },
+    );
     const cellOf = (at: PerformerLookAt | undefined): { x: number; z: number } | undefined => {
       if (at === undefined) return undefined;
       if (typeof at === 'string') return at === 'bloombot' ? bot.pose : this.sim.keepers.pose(at);
@@ -8114,7 +8144,7 @@ export class Game {
         return c && { x: c.x - 0.5, z: c.z - 0.5 };
       },
       // (the climb goes up the nearest post standing: in an older save one may have given way, gameplay/ParkLamps)
-      (name, at, stand) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at), cellOf(stand)),
+      (name, at, stand, seat) => moves.play(name as StoryMoveName, name === 'climbPost' ? this.sim.parkLamps.post(cellOf(at)) : cellOf(at), cellOf(stand), seat),
       (v) => this.sceneVisitor(v.kind, v.perch as Perch, v.seconds, v.from, v.count, v.beat),
       () => bot.walking,
     ));

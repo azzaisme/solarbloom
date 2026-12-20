@@ -3,6 +3,7 @@ import { GROUND } from '../core/GameState';
 import { distToFootprint } from '../core/Grid';
 import type { DroneData, DroneRole, MachineData, TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
+import { WORKS } from '../data/works';
 import { tierOf } from '../data/machines';
 import { HOME } from './ProgressionSystem';
 import type { Sim } from './Sim';
@@ -193,7 +194,9 @@ export class DroneRoles {
     switch (role) {
       case 'gardener':
         // E23.4.1: a Gardener only waters where there is real water nearby and draws it (see complete); no counter
-        return this.startTile(d, this.gardenTarget(d, hub), role);
+        // #981 (script 50, "They'll wash the gear clean"): first a region's works its Gardeners wash (Spire Heights' lift
+        // gear), while its landmark still sleeps: the drone flies to it and pours its water over it
+        return this.startTile(d, this.washTarget(hub) ?? this.gardenTarget(d, hub), role);
       case 'scout':
         return this.startTile(d, this.scoutTarget(d, hub), role);
       case 'harvester':
@@ -234,7 +237,13 @@ export class DroneRoles {
     let done = false;
     if (role === 'gardener') {
       const t = job.tileId ? s.grid.byTileId(job.tileId) : undefined;
-      if (t && this.growable(t)) {
+      const washed = t ? WORKS.find((w) => 'job' in w.need && w.need.job === 'gardener' && t.roofId === GROUND && t.x === w.x && t.z === w.z) : undefined;
+      if (washed) {
+        // #981: it poured its water over the gear (the works itself turns once a Gardener drone is in reach: RegionWorks)
+        tileIds.push(t!.id);
+        s.bus.emit('works.washed', { region: washed.region });
+        done = true;
+      } else if (t && this.growable(t)) {
         // One watering, one chain: the target grows as any drone nurture does (it can set a chain off); its
         // neighbours grow with it but don't each start a chain of their own (otherwise every visit was three
         // automation chains, and automation started more big chains than the player: docs/E18_AUDIT.md).
@@ -304,6 +313,22 @@ export class DroneRoles {
   }
 
   /** Restored tiles below Radiant: full bloom first, then Radiant (today's nurture score); "Keep blooming" first. */
+  /**
+   * #981: a works a Gardener washes (data/works `need.job: 'gardener'`: Spire Heights' lift gear) within this hub's reach,
+   * while its region's landmark still sleeps and no other drone is on its way to it: its square.
+   */
+  washTarget(hub: MachineData): TileData | undefined {
+    const s = this.sim;
+    if (hub.roofId !== GROUND) return undefined;
+    for (const w of WORKS) {
+      if (!('job' in w.need) || w.need.job !== 'gardener' || s.areas.fog(w.region) === 'cleared') continue;
+      if (distToFootprint(w.x, w.z, hub.x, hub.z, hub.size) > s.drones.radius(hub)) continue;
+      const t = s.grid.get(GROUND, w.x, w.z);
+      if (t && !s.drones.isReserved(t.id)) return t;
+    }
+    return undefined;
+  }
+
   private gardenTarget(d: DroneData, hub: MachineData): TileData | undefined {
     const s = this.sim;
     const intel = s.upgrades.chainIntel(hub);

@@ -57,7 +57,7 @@ export function generateTile(seed: number, layer: LayerData, x: number, z: numbe
  * E21 (generation 5): the Old City's set pieces stamped over generated ground: salvage piles, Keepers, gates and
  * the ruined shed stand on their tile (blocked, with a prop the renderer draws). Pure: the layout never changes.
  */
-export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
+export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen' | 'towerSkip'>): TileData {
   // E21.24: the terrace height (every Old City tile has one)
   t.level = tileLevel(t.x, t.z, dig?.gen);
   if (rampAt(t.x, t.z, dig?.gen)) t.ramp = true;
@@ -92,12 +92,20 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
     if (g.kind === 'hedge') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `gate:${g.id}` });
     if (g.kind === 'water' || g.kind === 'lockBridge') return Object.assign(t, { blocked: false, feature: 'water', prop: `gate:${g.id}` });
     if (g.kind === 'bridge') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `gate:${g.id}` });
+    // #981: the fallen skybridge over a climb gate (GateSystem keeps it shut until Bloombot can climb)
+    if (g.kind === 'climb') return Object.assign(t, { prop: `gate:${g.id}` });
+  }
+  // #981: a tower of Spire Heights (data/spireTowers): solid, drawn whole by rendering/SpireTowers; one this save left
+  // out (something the player made stood on its squares when the towers came, Sim.skipOccupiedTowers) isn't there
+  if (p.kind === 'tower') {
+    if (dig?.towerSkip?.includes(p.tower.id)) return t;
+    return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `tower:${p.tower.id}` });
   }
   return t;
 }
 
 /** The hand-made starting park: lawns, a round plaza about the fountain, winding paths, benches, a bandstand, a lamp. */
-function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
+function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen' | 'towerSkip'>): TileData {
   const L = PARK_LAYOUT;
   const prop = L.props.find((p) => p.at[0] === x && p.at[1] === z)?.prop;
   const path = parkPath(x, z);

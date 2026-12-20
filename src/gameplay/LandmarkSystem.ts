@@ -1,4 +1,5 @@
 import { GROUND } from '../core/GameState';
+import { openTowerRoof } from './TowerRoof';
 import type { MaterialId } from '../core/types';
 import { regionById } from '../core/OldCityLayout';
 import { REGIONS, type RegionDef, type RewardId } from '../data/oldcity';
@@ -113,6 +114,8 @@ export class LandmarkSystem {
     sv.rewards.push(id);
     if (id === 'heartSeed' || id === 'starLens') (sv.items ??= []).includes(id) || sv.items.push(id);
     if (id === 'energyCap') this.sim.power.invalidate();
+    // #981: the lifts run: the Glass Tower's roof can be ridden up to
+    if (id === 'lifts') openTowerRoof(this.sim);
   }
 
   /** Clock Plaza's reward: helpers (drones, Cultivators) work 25% faster. */

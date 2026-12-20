@@ -46,6 +46,12 @@ export interface GateDef {
    * dead first (a hedge's lock: a third of the park, say). GateSystem.aliveArea says which area that is.
    */
   needs: { ability?: AbilityId; landmark?: RegionId; repair?: MaterialCost; alive?: number };
+  /**
+   * #981: a climb gate's fallen skybridge (the skybridge-collapsed model), placed by hand: its middle (world x, z, the
+   * rubble on the gate's squares), its turn about the vertical (degrees: 0 lays its length along x) and its scale (1:
+   * 12 m long). Atlas sleeps under its south end (script 49).
+   */
+  skybridge?: { x: number; z: number; turn: number; scale: number };
   /** what the prompt says while it is shut: what is in the way, in a few words */
   blocked: string;
   /**
@@ -615,7 +621,7 @@ export const REGIONS: RegionDef[] = [
     // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
     ponds: [{ x: 7, z: -40, w: 2, d: 3 }],
     seam: { name: 'the Sunvein', x: -10, z: -60 },
-    gate: { id: 'g-terraces', kind: 'climb', cells: [[8, -33]], needs: { ability: 'climb' }, blocked: 'Only the roofs go on from here.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
+    gate: { id: 'g-terraces', kind: 'climb', cells: [[8, -33]], skybridge: { x: 8.5, z: -32.5, turn: 0, scale: 0.6 }, needs: { ability: 'climb' }, blocked: 'Only the roofs go on from here.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
     patch: { name: 'The roof garden', x: 18, z: -46, w: 4, d: 4 },
     caches: [
       { id: 'c-terraces-1', x: -15, z: -63 },
@@ -811,7 +817,7 @@ export const REGIONS: RegionDef[] = [
     // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
     ponds: [{ x: -27, z: -40, w: 2, d: 3 }],
     seam: { name: 'the Foundry Vaults', x: -70, z: -50 },
-    gate: { id: 'g-spireHeights', kind: 'climb', cells: [[-24, -33], [-23, -33]], needs: { ability: 'climb' }, blocked: 'A fallen skybridge blocks the avenue.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
+    gate: { id: 'g-spireHeights', kind: 'climb', cells: [[-24, -33], [-23, -33]], skybridge: { x: -23, z: -33, turn: 90, scale: 0.75 }, needs: { ability: 'climb' }, blocked: 'A fallen skybridge blocks the avenue.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
     patch: { name: 'Spire Square', x: -54, z: -58, w: 8, d: 4 },
     caches: [
       { id: 'c-spireHeights-1', x: -79, z: -90 },
@@ -1159,12 +1165,13 @@ export const KEEPERS: KeeperDef[] = [
     request1: { clay: 20 }, landmark: { glass: 40, gears: 30, sunstone: 20 }, reward: 'lifts', rewardText: 'Every tower lift runs; the Spire\'s top becomes a travel point',
     say: {
       asleep: ['Tall, and asleep under a fallen skybridge. Stand close and press {pulse} to stir them.'],
-      stirred: ['Floors… so many floors. Who\'s that?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's sleepy line (scene 49); the how-to after it stays
+      stirred: ['…heavy… so heavy… five of the same thing from your backpack… five Scrap, five Stone… any one kind… and I\'ll stand up…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Atlas, keeper of Spire Heights. I ran the lifts.'],
       request1: ['The planters on the terraces are bare. 20 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the square at the foot of the towers green again.'],
       landmark: ['Bring 40 Glass, 30 Gears and 20 Sunstone to the solar spire to wake it.'],
-      settled: ['Every lift runs again. Step into one to ride right to the top.'],
+      settled: ['Every lift runs again. Step into one to ride to the top.'],
     },
   },
 ];

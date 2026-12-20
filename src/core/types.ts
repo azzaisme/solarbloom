@@ -173,6 +173,15 @@ export interface LayerData {
   template?: string;
   /** City 12.1: the city area whose rooftop cluster this is (such roofs are not part of the rooftop campaign). */
   cluster?: string;
+  /** #981: this rooftop is one of Spire Heights' towers' (data/spireTowers): SpireTowers draws the tower under it */
+  tower?: string;
+  /**
+   * #981: Spire Heights' towers left out of this save: something the player made already stood on a tower's squares
+   * when the towers came (Sim.skipOccupiedTowers), so nothing they made ends up inside one.
+   */
+  towerSkip?: string[];
+  /** #981: the check above has run for this save (once, on the first load after the towers came; never again) */
+  towersChecked?: boolean;
   /**
    * #782: the inside of Bloombot's house: a room of floorboards, not a rooftop (nothing grows, no machines, no fog;
    * drawn by rendering/HouseInterior and shown only while Bloombot is inside).

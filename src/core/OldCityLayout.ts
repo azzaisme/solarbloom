@@ -3,6 +3,7 @@ import { chunkPiles, chunkRuins, isMainlandCell, mainlandPileById, mainlandShore
 import { ARRIVAL_PAGES, COAST, DIG_SPOTS, KEEPERS, LANDING, OLD_CITY, PARK_SET, REGIONS, type GateDef, type KeeperDef, type PileDef, type RegionDef, type RegionId, type WaterRect } from '../data/oldcity';
 import { MOVE_LAND, STASHES, VAULTS, type MoveLandDef, type StashDef, type VaultDef } from '../data/moveSpots';
 import { WORKS, type WorksDef } from '../data/works';
+import { SPIRE_TOWERS, type TowerDef } from '../data/spireTowers';
 
 /**
  * E21: the Old City's fixed layout as lookups, built once from data/oldcity (pure, no seed: the Old City is the
@@ -23,7 +24,9 @@ export type SetPiece =
   | { kind: 'vault'; vault: VaultDef }
   | { kind: 'stash'; stash: StashDef }
   /** #787: a region's works (a dark machine, a dry channel, seized machinery) its landmark waits on */
-  | { kind: 'works'; works: WorksDef };
+  | { kind: 'works'; works: WorksDef }
+  /** #981: one of Spire Heights' towers (data/spireTowers), on every square of its footprint */
+  | { kind: 'tower'; tower: TowerDef };
 
 const key = (x: number, z: number) => `${x},${z}`;
 
@@ -60,6 +63,7 @@ function build() {
   for (const v of VAULTS) put(v.x, v.z, { kind: 'vault', vault: v });
   for (const st of STASHES) put(st.x, st.z, { kind: 'stash', stash: st });
   for (const w of WORKS) put(w.x, w.z, { kind: 'works', works: w });
+  for (const t of SPIRE_TOWERS) for (let dz = 0; dz < t.d; dz++) for (let dx = 0; dx < t.w; dx++) put(t.x + dx, t.z + dz, { kind: 'tower', tower: t });
 }
 
 /** E25 (#626): the new ground a level II move reaches (a sandbar, a sea stack, a ruin's roof), if this cell is on it. */

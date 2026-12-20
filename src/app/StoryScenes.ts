@@ -19,7 +19,8 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { faceDir, liftDoor, ROOF_TOWER } from '../data/spireTowers';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
 import { pagePicture } from '../ui/pagePictures';
@@ -564,6 +565,27 @@ export class StoryScenes {
         const mid = (p: { x: number; z: number; w: number; d: number }) => ({ x: p.x + p.w / 2, z: p.z + p.d / 2 });
         return (r.ponds ?? []).map(mid).sort((p, q) => Math.hypot(p.x - d.x, p.z - d.z) - Math.hypot(q.x - d.x, q.z - d.z))[0];
       }
+      // #981: Atlas's yard on the avenue (data/scenes ATLAS_YARD): the fallen block, the kerb and the old bench
+      if (keeper === ATLAS_YARD.keeper) {
+        const Y = ATLAS_YARD;
+        const mid = (c: { x: number; z: number }) => ({ x: c.x + 0.5, z: c.z + 0.5 });
+        if (a.spot === 'block') return mid(Y.block);
+        if (a.spot === 'kerb') return { ...Y.kerb.seat };
+        if (a.spot === 'kerbFront') return mid(Y.kerb.front);
+        if (a.spot === 'bench') return { x: Y.bench.x + 0.5, z: (Y.bench.z0 + Y.bench.z1 + 1) / 2 };
+        if (a.spot === 'benchAtlas') return mid(Y.bench.atlasFront);
+        if (a.spot === 'benchAtlasSeat') return { ...Y.bench.atlas };
+        if (a.spot === 'benchBot') return { ...Y.bench.bot };
+        if (a.spot === 'benchBotFront') return mid(Y.bench.botFront);
+        // Spire Heights' towers (data/spireTowers): the Glass Tower, the one Bloombot can ride up; and its lift's door
+        if (a.spot === 'towers') return { x: ROOF_TOWER.x + ROOF_TOWER.w / 2, z: ROOF_TOWER.z + ROOF_TOWER.d / 2 };
+        if (a.spot === 'lift') {
+          const door = liftDoor(ROOF_TOWER);
+          const f = faceDir(ROOF_TOWER);
+          // (just out from its door: the foot of the shaft, where the car comes down)
+          return { x: door.x + f.x * 0.3, z: door.z + f.z * 0.3 };
+        }
+      }
       return undefined;
     }
     return { x: a.x + 0.5, z: a.z + 0.5 };
@@ -706,7 +728,10 @@ export class StoryScenes {
     cam.fovOverride = fov ?? this.lensBefore;
   }
 
-  /** #982: the height Bloombot stood at when a close shot began (it follows it across, not up and down) */
+  /**
+   * #982: the floor a place shot frames from: the ground at the spot it frames (#981), or for a shot of Bloombot, the
+   * height it stood at when the shot began (it follows it across, not up and down)
+   */
   private floorY = 0;
 
   /** #982: a close shot that follows Bloombot keeps it in the middle as it moves (a frame behind, like a hand-held camera) */
@@ -747,9 +772,11 @@ export class StoryScenes {
     const zoom = shot.wide ? cam.minZoom : Math.min(cam.maxZoom, cam.minZoom * (shot.closer ?? 1.6));
     // a close shot looks at a height over where Bloombot stands (the boom's pivot already lifts the look point)
     const c = shot.alone ? shot.close : undefined;
-    // (put back mid-move, the shot keeps the height Bloombot stood at when it began)
-    if (!again) this.floorY = by;
-    const ty = c ? this.floorY + c.height - EXPLORE.pivot : by;
+    // the height it frames from: the ground at what it frames (#981: a spot on another level than Bloombot, the
+    // Glass Tower's lift below the Spire's terrace, is framed on its own ground, not Bloombot's); a shot of Bloombot
+    // itself keeps the floor it stood on (put back mid-move, a climb or a glide is framed from where it began)
+    if (!again) this.floorY = shot.look === 'bloombot' ? by : (cam.ground?.(tx + ox, tz + oz) ?? by);
+    const ty = this.floorY + (c ? c.height - EXPLORE.pivot : 0);
     cam.glide(tx + ox, ty, tz + oz, zoom);
     cam.turnTo(nearestTurn(cam.heading, yaw), rm);
     cam.pitchGoal = c ? c.pitch : shot.wide ? SCENE_WIDE_PITCH : SCENE_ALONE_PITCH;

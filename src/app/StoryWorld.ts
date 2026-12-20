@@ -16,6 +16,10 @@ import { IvyPosts } from '../rendering/IvyPosts';
 import { PlazaFlower } from '../rendering/PlazaFlower';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
+import { AtlasYard, yardSolid } from '../rendering/AtlasYard';
+import { SpireTowers } from '../rendering/SpireTowers';
+import { ROOF_TOWER } from '../data/spireTowers';
+import { ATLAS_YARD } from '../data/scenes';
 import type { SceneDef } from '../story/SceneTypes';
 
 /** #981: the Keeper whose patch the glow-worms live in (Vega's hilltop, script 46). */
@@ -71,6 +75,11 @@ export interface BloomShow {
  *   are there too once Fern is a friend, whichever comes first. The frame is solid (nobody walks through it).
  * - #981: once the Great Greenhouse is awake, bees go in at its open side panes (MachineVisuals swings them open).
  * - #981: once Observatory Hill's hilltop is green, glow-worms light up in its grass from dusk until dawn (script 46).
+ * - #981: Spire Heights' towers stand round Spire Square once the region is out of the clouds (scripts 49–51): their
+ *   balcony planters bare until Atlas has the 20 Clay, then planted; their lifts still until the Solar Spire wakes,
+ *   then running, with swallows round the top floors (rendering/SpireTowers).
+ * - #981: Atlas's yard on the avenue: the kerb, the fallen block and the old bench (rendering/AtlasYard); the block and
+ *   the bench are solid.
  */
 export class StoryWorld {
   readonly fog: BasinFog;
@@ -85,6 +94,10 @@ export class StoryWorld {
   /** #981: the glow-worms in the hilltop's grass (Vega's patch) */
   readonly glowWorms: GlowWorms;
   private glowAge = Infinity;
+  /** #981: Spire Heights' towers, and Atlas's yard */
+  readonly towers: SpireTowers;
+  readonly yard: AtlasYard;
+  private towersAge = Infinity;
   /** the greenhouse's open panes, looked up twice a second */
   private openings: VentOpening[] = [];
   private openingsAge = Infinity;
@@ -111,6 +124,9 @@ export class StoryWorld {
         if (y !== undefined) cells.push({ x, y, z });
       }
     this.glowWorms = new GlowWorms(host.parent, cells);
+    const ground = host.sim.state.layers.find((l) => l.kind === 'ground');
+    this.towers = new SpireTowers(host.parent, host.device, (t) => this.groundAt(t.x + 0.5, t.z + 0.5) ?? 0, (t) => !ground?.towerSkip?.includes(t.id));
+    this.yard = new AtlasYard(host.parent, host.device, (x, z) => this.groundAt(x, z) ?? 0);
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -162,9 +178,25 @@ export class StoryWorld {
     return this.host.sim.clock.dusky() && this.hilltopGreen();
   }
 
-  /** #981: is this cell solid with something the story stands there (Fern's cold frame)? Nobody walks through it. */
+  /** #981: Spire Heights' towers stand out of the clouds once the region is (they're seen from Atlas's yard below) */
+  towersShown(): boolean {
+    return this.host.sim.areas.fog('spireHeights') !== 'hidden';
+  }
+
+  /** #981: the towers' balcony planters are planted once Atlas has the 20 Clay (their first request is in) */
+  plantersWanted(): boolean {
+    const step = this.host.sim.keepers.step(ATLAS_YARD.keeper);
+    return step !== 'asleep' && step !== 'request1';
+  }
+
+  /** #981: the towers' lifts run once the Solar Spire is awake (its reward, `lifts`) */
+  liftsWanted(): boolean {
+    return !!this.host.sim.state.salvage?.rewards?.includes('lifts');
+  }
+
+  /** #981: is this cell solid with something the story stands there (Fern's cold frame, Atlas's block and bench)? Nobody walks through it. */
   solidAt(roofId: string, cx: number, cz: number): boolean {
-    return roofId === GROUND && cx === FERN_FRAME.x && cz === FERN_FRAME.z;
+    return roofId === GROUND && ((cx === FERN_FRAME.x && cz === FERN_FRAME.z) || yardSolid(cx, cz));
   }
 
   /** the page post that should glow now, if any */
@@ -192,6 +224,9 @@ export class StoryWorld {
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
     this.glowWorms.set(this.glowWormsWanted());
+    this.towers.root.enabled = this.towersShown();
+    this.towers.setPlanted(this.plantersWanted());
+    this.towers.setRunning(this.liftsWanted());
   }
 
   /** A scene's world cue: show the change happening. In a replay the old look comes back first, then it plays. */
@@ -212,6 +247,9 @@ export class StoryWorld {
       if (replay || !this.flower.shown) this.flower.set(true, 0);
       if (!replay) this.cued.add(cue);
       this.flower.open();
+    } else if (cue === 'swallows-down') {
+      // #981: the Glass Tower's swallows come down to wheel in front of its lift as Atlas names them (scene 51)
+      this.towers.swoop(ROOF_TOWER.id);
     } else if (cue === 'bee-in') {
       // the bee flies in through the cracked pane, and the tomatoes set (watched again: from flowers again)
       if (!replay) this.cued.add(cue);
@@ -272,6 +310,19 @@ export class StoryWorld {
       this.glowWorms.want = this.glowWormsWanted();
     }
     this.glowWorms.update(dt);
+    // #981: the towers come out of the clouds with their region; the planters grow in as Atlas takes the Clay; the
+    // lifts start and the swallows fly in as the Spire wakes
+    this.towers.reducedMotion = rm;
+    this.towersAge += dt;
+    if (this.towersAge > 0.5) {
+      this.towersAge = 0;
+      this.towers.root.enabled = this.towersShown();
+      const planted = this.plantersWanted();
+      if (planted !== this.towers.planting > 0) this.towers.setPlanted(planted, true);
+      const lifts = this.liftsWanted();
+      if (lifts !== this.towers.liftsRunning) this.towers.setRunning(lifts, true);
+    }
+    this.towers.update(dt);
     this.glow.update(dt);
   }
 }

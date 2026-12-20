@@ -44,6 +44,8 @@ const AIM = { upAhead: 4, upHigh: 7, downAhead: 1.1, awayDist: 6 };
 const LEVEL = 0.6;
 /** when a gesture with no chirp time of its own says its cue's chirp (seconds in) */
 const CHIRP_AT = 0.12;
+/** #981: how long a Keeper takes to sit down on a bench in a scene (its sitting-down clip) */
+const KEEPER_SIT_SECONDS = 1.2;
 
 interface Playing {
   cue: Cue;
@@ -183,6 +185,11 @@ export class StoryActors {
    * #971: `who` takes the keepsake drawn with `model` into its hands: from whoever holds it now (a Keeper holding it
    * out lets go of its pose), or out of nowhere for the first holder. False when its model isn't there (nothing drawn).
    */
+  /** #981: Bloombot takes a keepsake into its hands by itself (the lift dial, as it sits down with it in its lap) */
+  holdItem(model: string): boolean {
+    return this.hold('bloombot', model);
+  }
+
   private hold(who: Actor, model: string): boolean {
     const rm = this.h.reducedMotion();
     const it = this.item;
@@ -271,6 +278,28 @@ export class StoryActors {
     this.h.bot.visuals.endGesture();
   }
 
+  /** #981: the Keeper sat on a seat in this scene (Atlas on the old bench), and Bloombot sat on one (the kerb, the bench) */
+  private keeperSat?: string;
+  private botSat = false;
+
+  /** #981: Bloombot sat down on a seat for the scene (StoryMoves' sitOn): it gets up as the scene ends. */
+  satBot() {
+    this.botSat = true;
+  }
+
+  /**
+   * #981: a Keeper sits on a bench seat at `at` (world x, z), facing away from it toward where it stands now (it walked
+   * up to the bench's front first): KeeperVisuals' bench sitting, as a friend sits beside Bloombot (E23.2.3).
+   */
+  sitKeeper(keeper: string, at: { x: number; z: number }, seat: number): number {
+    const k = this.h.sim.keepers.pose(keeper);
+    const facing = Math.atan2(k.x - at.x, k.z - at.z);
+    const y = (this.h.keepers.headWorld(keeper)?.y ?? 1.15) - 1.15;
+    this.h.keepers.beside = { id: keeper, x: at.x, y, z: at.z, facing, seat };
+    this.keeperSat = keeper;
+    return KEEPER_SIT_SECONDS;
+  }
+
   /** The scene ends: Bloombot lets go of any held pose, the Keepers turn back and carry on. */
   end() {
     this.queue.length = 0;
@@ -280,6 +309,14 @@ export class StoryActors {
     this.h.bot.visuals.endGesture();
     for (const id of this.keepersIn) this.h.keepers.sceneLeave(id);
     this.keepersIn.clear();
+    // #981: whoever sat down in the scene (Atlas on the bench, Bloombot on the kerb or the bench) gets up as it ends
+    if (this.keeperSat && this.h.keepers.beside?.id === this.keeperSat) this.h.keepers.beside = undefined;
+    this.keeperSat = undefined;
+    if (this.botSat && this.h.bot.seat) {
+      this.h.bot.leaveSeat();
+      this.h.bot.visuals.setPose(undefined);
+    }
+    this.botSat = false;
     this.keeperLooks.clear();
     this.keeperPoints.clear();
     this.speaker = undefined;

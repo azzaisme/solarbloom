@@ -135,6 +135,12 @@ export interface Gesture {
    * has Bloombot on the cold frame's east side, so the frame is never between it and the camera
    */
   stand?: LookAt;
+  /**
+   * #981: sit: onto a seat this high (world units) at `at` (a point: the kerb by Atlas, the bench), walking to `stand`
+   * first and sitting back onto it, facing away from it; left out, it sits on the ground where it stands. A Keeper
+   * sitting at a point sits there on a bench seat (Atlas, scene 52).
+   */
+  seat?: number;
 }
 
 /**

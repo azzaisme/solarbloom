@@ -8,6 +8,7 @@
 import type { SceneDef } from '../story/SceneTypes';
 import { MAIN_SCENES } from './scenesMain';
 import { INTRO_SCENES } from './scenesIntro';
+import { REST } from './rest';
 
 /** Script scene 7, "Meeting Pylon" (#976's sample scene: it proves the scene system end to end). */
 export const MEET_PYLON: SceneDef = {
@@ -1061,7 +1062,8 @@ export const LANDMARK_FERN: SceneDef = {
       act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
       // (#981: a shot of the greenhouse itself for this line, from the lawn in front of it and up over the stumps: its
       // open side panes and the bees going in through them plain to see)
-      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 1.4 } },
+      // (its height over the greenhouse's own ground, which stands 1.2 up on its plinth over the lawn)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 9, close: { pitch: 8, lens: 44, height: 0.2 } },
     },
     {
       kind: 'say',
@@ -1268,5 +1270,204 @@ export const FRIENDS_VEGA: SceneDef = {
   ],
 };
 
+/**
+ * #981: Atlas's yard on the avenue into Spire Heights (scripts 49 and 52, the owner's pick Q2 A): where Atlas sleeps
+ * (-24, -36), under the fallen skybridge, a kerb runs along the avenue's west edge with Atlas's spot beside it; a fallen
+ * block lies on the east side (the one Bloombot tries to lift, still there after); an old bench stands by the kerb, where
+ * the friends scene sits. StoryWorld draws them (rendering/AtlasYard); the block and the bench are solid.
+ */
+export const ATLAS_YARD = {
+  keeper: 'atlas',
+  /**
+   * the kerb: a low stone edge along the avenue's west side (x = -24), from z0 to z1; Bloombot sits on it at `seat`,
+   * its feet on the avenue's square `front` (beside Atlas, who sleeps on the avenue at (-24, -36))
+   */
+  kerb: { x: -24, z0: -37, z1: -32, height: 0.14, seat: { x: -24.12, z: -34.5 }, front: { x: -24, z: -35 } },
+  /** the fallen block's square (solid) */
+  block: { x: -21, z: -35 },
+  /**
+   * the old bench: on the two squares x, z0..z1 (solid), its seat along z facing east onto the avenue (`facing`, radians
+   * as Bloombot's: 0 is +z); Atlas sits at `atlas` (walking over to `atlasFront` first), Bloombot at `bot` (from
+   * `botFront`)
+   */
+  bench: {
+    x: -26,
+    z0: -35,
+    z1: -34,
+    facing: Math.PI / 2,
+    atlas: { x: -25.42, z: -34.47 },
+    atlasFront: { x: -25, z: -35 },
+    bot: { x: -25.42, z: -33.55 },
+    botFront: { x: -25, z: -34 },
+  },
+} as const;
+
+/** Script scene 49, "Meeting Atlas". */
+export const MEET_ATLAS: SceneDef = {
+  id: 'meet-atlas',
+  num: '49',
+  title: 'Meeting Atlas',
+  trigger: { on: 'keeper.woke', keeper: 'atlas' },
+  // (#981: under the fallen skybridge, the lamp post across their shoulders as they slept; the towers up behind)
+  frame: { actors: ['bloombot', 'atlas'], note: 'Atlas, very tall, asleep under the fallen skybridge with a lamp post across their shoulders. The dark towers above.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'five',
+      speaker: 'atlas',
+      text: "Five {gift}. Thank you. I'm Atlas, of Spire Heights. I ran the lifts in these towers.",
+      act: { gestures: [{ name: 'point', at: { spot: 'towers' } }] },
+      // the towers up the avenue behind them, as Atlas names them
+      shot: { look: { spot: 'towers' } },
+    },
+    { kind: 'say', id: 'smaller', speaker: 'atlas', text: "So you're the maker's robot. You're smaller than he said." },
+    {
+      kind: 'say',
+      id: 'carried',
+      speaker: 'atlas',
+      text: 'There was no room left on the ground, so the people built up, and every floor went up those lifts on my back, girders and glass and beds and the people asleep in the beds, and I never put any of it down. Not once.',
+    },
+    {
+      kind: 'reply',
+      id: 'stone',
+      choices: [
+        {
+          id: 'lift',
+          label: 'Try to lift a stone',
+          // (the fallen block across the avenue: Bloombot walks up to it, grabs it and heaves)
+          act: { chirp: 'puff', gestures: [{ name: 'walkUp', at: { spot: 'block' } }, { name: 'heave', at: { spot: 'block' } }], note: "Grabs a fallen block, heaves, can't budge it. Puffs." },
+          answer: [{ kind: 'say', id: 'stone-lift', speaker: 'atlas', text: 'Leave that. ...No, really, leave that block there.' }],
+          later: { scene: 'friends-atlas', speaker: 'atlas', text: "The first day, you tried to lift that block. It's still there. Nobody's going to move it now." },
+        },
+        {
+          id: 'sit',
+          label: 'Sit down, and make room',
+          // (on the kerb beside Atlas)
+          act: { gestures: [{ name: 'sit', at: { spot: 'kerb' }, stand: { spot: 'kerbFront' }, seat: ATLAS_YARD.kerb.height }, { name: 'pat', at: 'atlas' }], note: 'Sits on the kerb and pats the space beside it.' },
+          answer: [{ kind: 'say', id: 'stone-sit', speaker: 'atlas', text: "Sit? I haven't sat down in... oh. Oh, that's nice." }],
+          later: { scene: 'landmark-atlas', speaker: 'atlas', text: "You patted the kerb for me, the day you woke me. I've sat on that kerb every day since." },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'planters',
+      speaker: 'atlas',
+      text: "The planters on the towers' balconies here are bare. They need 20 Clay... you'll find plenty in the Clay piles in Cistern Basin, the big bowl that held the city's water.",
+      act: { gestures: [{ name: 'point', at: { spot: 'towers' } }] },
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'atlas',
+      text: "These plans are yours now: the Assembler, a machine that builds parts by itself, and the big water tanks, and the big wind turbines. Your drones from the Drone Hub can carry things between them, for a change. ...And the square at the foot of the towers. It's grey. Pulse it green.",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+    { kind: 'act', id: 'shrug', actor: 'bloombot', act: { gestures: [{ name: 'look', at: 'atlas' }, { name: 'shrug' }], note: 'Bloombot: looks at the pile of plans, then up at Atlas. Shrug.' } },
+  ],
+};
+
+/** Script scene 50, "Spire Square comes back". */
+export const PATCH_ATLAS: SceneDef = {
+  id: 'patch-atlas',
+  num: '50',
+  title: 'Spire Square comes back',
+  trigger: { on: 'keeper.patch', keeper: 'atlas' },
+  frame: { actors: ['bloombot', 'atlas'], look: { spot: 'patch' }, note: 'the square green at the foot of the towers. Atlas looking down at it.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'green',
+      speaker: 'atlas',
+      text: "The square's green again, and I didn't lift a thing.",
+      act: { gestures: [{ name: 'look', at: { spot: 'patch' } }] },
+      // the green square with the towers standing over it
+      shot: { look: { spot: 'patch' } },
+    },
+    { kind: 'act', id: 'hop', actor: 'bloombot', act: { chirp: 'trill', gestures: [{ name: 'hop' }], note: 'Bloombot: hop. Happy trill.' } },
+    {
+      kind: 'say',
+      id: 'spire',
+      speaker: 'atlas',
+      text: 'The Solar Spire, the tallest tower, could wake too, if you bring 40 Glass, 30 Gears and 20 Sunstone. But the lift gear at its foot is caked in dust. Build a Drone Hub near the Spire and give its drones the Gardener job, the one where they carry water. They\'ll wash the gear clean.',
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // (#981: the Spire stands up on its terrace behind the square's walls: a shot of it alone, from the south, up its height)
+      shot: { look: { spot: 'landmark' }, alone: true, from: 0, closer: 6, close: { pitch: 12, lens: 50, height: 1.1 } },
+    },
+  ],
+};
+
+/** Script scene 51, "The Solar Spire wakes". */
+export const LANDMARK_ATLAS: SceneDef = {
+  id: 'landmark-atlas',
+  num: '51',
+  title: 'The Solar Spire wakes',
+  trigger: { on: 'landmark.woke', keeper: 'atlas' },
+  // (#981: as the Spire wakes, the lift cars start up and down the towers' faces and swallows come round their tops:
+  // rendering/SpireTowers)
+  frame: {
+    actors: ['bloombot', 'atlas'],
+    look: { spot: 'towers' },
+    note: 'the lifts running up the towers. Swallows round the top floors. Fog off Spire Heights. From the top, far out in the bay, the old causeway lies under the water.',
+  },
+  steps: [
+    {
+      kind: 'say',
+      id: 'hear',
+      speaker: 'atlas',
+      text: 'Hear that? The lifts are running again, going up with nothing in them.',
+      act: { gestures: [{ name: 'look', at: { spot: 'towers' } }] },
+      // (#981: the towers stand back from the Spire's foot: a shot of the Glass Tower alone, from out in front of its lift
+      // (near enough that the Twins aren't between), its car running)
+      shot: { look: { spot: 'towers' }, alone: true, from: 90, closer: 7, close: { pitch: 12, lens: 70, height: 1.5 } },
+    },
+    { kind: 'callback', id: 'sit', from: { scene: 'meet-atlas', reply: 'stone' } },
+    {
+      kind: 'say',
+      id: 'ride',
+      speaker: 'atlas',
+      text: 'Ride one up if you like. The swallows have the top floors now, so knock.',
+      // (#981: the Glass Tower's swallows dip down to wheel in front of its lift, in the shot, as they're named)
+      cue: 'swallows-down',
+      act: { gestures: [{ name: 'point', at: { spot: 'lift' } }] },
+      // (#981: the lift at the foot of the Glass Tower alone, from out in front of its face: the shaft, its car running)
+      shot: { look: { spot: 'lift' }, alone: true, from: 90, closer: 9, close: { pitch: 12, lens: 55, height: 0.8 } },
+    },
+  ],
+};
+
+/** Script scene 52, "Friends with Atlas". */
+export const FRIENDS_ATLAS: SceneDef = {
+  id: 'friends-atlas',
+  num: '52',
+  title: 'Friends with Atlas',
+  trigger: { on: 'keeper.friend', keeper: 'atlas' },
+  // (#981, the owner's pick Q2 A: the old bench by Atlas's kerb, where the gift is handed over; Atlas meets Bloombot at it)
+  frame: { actors: ['bloombot', 'atlas'], note: "a bench by Atlas's kerb, below the towers.", meet: { spot: 'bench' }, meetKeeper: { spot: 'benchAtlas' } },
+  steps: [
+    {
+      kind: 'say',
+      id: 'present',
+      speaker: 'atlas',
+      text: 'A present? ...Thank you. Budge up, this bench is smaller than it looks.',
+      act: { gestures: [{ name: 'sit', at: { spot: 'benchAtlasSeat' } }] },
+    },
+    { kind: 'callback', id: 'lift', from: { scene: 'meet-atlas', reply: 'stone' } },
+    {
+      kind: 'say',
+      id: 'dial',
+      speaker: 'atlas',
+      text: "Have this. It's the dial from the old lifts, the one that showed which floor you were on. I'm not going up anywhere now, so you keep it.",
+      act: { gestures: [{ name: 'holdOut', item: 'ks-spire' }], note: 'Atlas unscrews the old lift dial from the arm of the bench and hands it over.' },
+    },
+    {
+      kind: 'act',
+      id: 'bench',
+      actor: 'bloombot',
+      act: { gestures: [{ name: 'sit', at: { spot: 'benchBot' }, stand: { spot: 'benchBotFront' }, seat: REST.benchSeat, item: 'ks-spire' }], note: 'Bloombot: sits on the bench beside Atlas, the lift dial in its lap.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, MEET_FERN, PATCH_FERN, LANDMARK_FERN, FRIENDS_FERN, MEET_VEGA, PATCH_VEGA, LANDMARK_VEGA, FRIENDS_VEGA, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, MEET_FERN, PATCH_FERN, LANDMARK_FERN, FRIENDS_FERN, MEET_VEGA, PATCH_VEGA, LANDMARK_VEGA, FRIENDS_VEGA, MEET_ATLAS, PATCH_ATLAS, LANDMARK_ATLAS, FRIENDS_ATLAS, ...MAIN_SCENES];
