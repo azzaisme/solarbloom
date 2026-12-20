@@ -17,7 +17,7 @@ describe('#610: lines for a first-time player', () => {
   it('a sleeping Keeper says how to stir it, and a stirred one says exactly what wakes it', () => {
     for (const k of KEEPERS) {
       expect(k.say.asleep.join(' '), k.id).toMatch(/Stand close and press \{pulse\} to stir them\.$/);
-      expect(k.say.stirred.join(' '), k.id).toMatch(/Bring me 5 of any one thing, like Scrap or Seeds, then press \{interact\} to talk to me again\.$/);
+      expect(k.say.stirred.join(' '), k.id).toMatch(/Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press \{interact\} to talk to me again\.$/);
       for (const line of [...k.say.asleep, ...k.say.stirred]) expect(line, k.id).not.toContain(k.name); // not met yet
     }
   });
@@ -40,7 +40,7 @@ describe('#610: lines for a first-time player', () => {
     const id = KEEPERS[0].id;
     expect(sim.keepers.hint(id)).toBe('A robot is asleep here. Stand close and press {pulse} to stir them.');
     sim.state.salvage!.keepers[id] = { step: 'asleep', pulsed: true };
-    expect(sim.keepers.hint(id)).toBe('A robot is stirring. Bring 5 of any one thing, like Scrap or Seeds, then press {interact} to say hello.');
+    expect(sim.keepers.hint(id)).toBe('A robot is stirring. Bring 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to say hello.');
     sim.state.salvage!.keepers[id] = { step: 'request1' };
     expect(sim.keepers.hint(id)).toBe(`Bring ${KEEPERS[0].name} 8 Seeds.`);
   });

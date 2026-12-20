@@ -437,7 +437,7 @@ export class KeeperSystem {
       }
       const m = this.giftMaterial();
       if (!m || !s.inventory.pay({ [m]: WAKE_GIFT })) {
-        s.bus.emit('action.failed', { reason: `Waking a robot takes ${WAKE_GIFT} of any one thing, like Scrap or Seeds. The glinting piles have plenty.` });
+        s.bus.emit('action.failed', { reason: `Waking a robot takes ${WAKE_GIFT} of the same thing from your backpack, like ${WAKE_GIFT} Scrap or ${WAKE_GIFT} Seeds. Dig some out of the glinting piles.` });
         this.say(id, d.say.stirred);
         return 'stirs';
       }
@@ -823,12 +823,16 @@ export class KeeperSystem {
     const st = this.state(id);
     switch (st.step) {
       case 'asleep':
-        return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of any one thing, like Scrap or Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
+        return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of the same thing from your backpack, like ${WAKE_GIFT} Scrap or ${WAKE_GIFT} Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
       case 'request1':
         return `Bring ${d.name} ${costText(this.wants(id) ?? {})}.`;
       case 'request2': {
+        // #985: the script's card (section 4, audit 14): "Press {pulse} to bring the market square back to life · 24
+        // patches left" (a name like "Spire Square" keeps its capitals)
         const p = this.patch(id);
-        return `Press {pulse} to turn ${this.region(id).patch.name.toLowerCase()} green for ${d.name}: ${p.restored} of ${p.total}.`;
+        const name = this.region(id).patch.name.replace(/^The /, 'the ');
+        const left = Math.max(0, p.total - p.restored);
+        return `Press {pulse} to bring ${name} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`;
       }
       case 'landmark': {
         // #787: a gated region's landmark waits on its works first: what is wrong, and what to build where
