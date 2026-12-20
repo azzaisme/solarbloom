@@ -197,6 +197,21 @@ function seen(sim: Sim, m: MaterialId): boolean {
 
 // ───────────── the fountain's delivery panel (E21.6) ─────────────
 
+/**
+ * #985: the fountain panel's why, word for word from the approved script (section 4, "Handing things in"): a line at
+ * the top of the dry fountain's first step, the Seeds row's reason, and what each thing it brings is.
+ */
+export const FOUNTAIN_WHY = {
+  top: "The fountain's pipes are cracked and its bowl is dry. Once the fountain is mended, water reaches every patch you've woken.",
+  seeds: 'The fountain carries the seeds out to the park with its water.',
+  water: 'Water for the park',
+  gives: {
+    Prune: 'Prune: Bloombot can cut a way through the dead hedges',
+    'Water Condenser': 'Water Condenser: a machine you can build that pulls water out of the air for your plants',
+    'The house plot': 'The house plot: a patch of ground by the park where you can build a home',
+  } as Record<string, string>,
+};
+
 /** HTML of the fountain panel: the next step's name, each material given of needed ("6 of 10"), what it brings. */
 export function fountainHtml(sim: Sim): string {
   const f = sim.fountain;
@@ -213,18 +228,23 @@ export function fountainHtml(sim: Sim): string {
       const got = f.given(m);
       const have = sim.inventory.available(m);
       const left = f.remaining(m);
-      return `<li class="oc-need${left ? '' : ' done'}">${materialIcon(m, 28)}<span class="grow">${MATERIALS[m].name}<small>${left ? `You have ${have}` : 'All given'}</small></span><span class="pn-chip ${left ? 'need' : 'ok'}">${left ? '' : icon('check', 's')}${Math.min(got, need)} of ${need}</span></li>`;
+      // #985 (script section 4): on the first step, the Seeds row says where its seeds go
+      const why = t.tier === 1 && m === 'seeds' ? `<small class="oc-why">${FOUNTAIN_WHY.seeds}</small>` : '';
+      return `<li class="oc-need${left ? '' : ' done'}">${materialIcon(m, 28)}<span class="grow">${MATERIALS[m].name}<small>${left ? `You have ${have}` : 'All given'}</small>${why}</span><span class="pn-chip ${left ? 'need' : 'ok'}">${left ? '' : icon('check', 's')}${Math.min(got, need)} of ${need}</span></li>`;
     })
     .join('');
   const c = f.condition(t);
   const canGive = f.canGive();
   // #958: with nothing it wants to hand in, the panel says so in plain words (and what to do instead)
   const none = f.nothingToGive();
+  // #985: the first step brings water for the park before anything else it gives
+  const gives = t.tier === 1 ? [FOUNTAIN_WHY.water, ...tierGives(t)] : tierGives(t);
   return (
     cardHead({ icon: '⛲', title: 'The fountain', mood: `Step ${t.tier}: ${t.name}`, badge: 'sky', choose: 'Give' }) +
-    `<div class="oc-content"><h3 class="pn-label">Bring</h3><ul class="oc-needs">${rows}` +
+    // #985 (script section 4): the dry fountain's first step opens on why it matters, before what to bring
+    `<div class="oc-content">${t.tier === 1 ? `<p class="oc-why">${escHtml(FOUNTAIN_WHY.top)}</p>` : ''}<h3 class="pn-label">Bring</h3><ul class="oc-needs">${rows}` +
     `<li class="oc-need${c.done ? ' done' : ''}">${icon('sprout')}<span class="grow">${escHtml(c.label)}</span><span class="pn-chip ${c.done ? 'ok' : 'need'}">${c.done ? icon('check', 's') : ''}${Math.min(c.have, c.need)} of ${c.need}</span></li></ul>` +
-    `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${tierGives(t).map((g) => `<li>${icon('spark', 's')}${escHtml(g)}</li>`).join('')}</ul>` +
+    `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${gives.map((g) => `<li>${icon('spark', 's')}${escHtml(FOUNTAIN_WHY.gives[g] ?? g)}</li>`).join('')}</ul>` +
     (none ? `<p class="oc-nothing" role="status">${escHtml(none)}</p>` : '') +
     `<div class="oc-row"><button class="pn-btn primary" data-act="giveAll" ${canGive ? '' : 'disabled'}>Give all I have</button><button class="pn-btn" data-act="storage">${icon('pack', 's')}Storage</button></div></div>`
   );
