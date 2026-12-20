@@ -1222,7 +1222,7 @@ export class Game {
         } else if (t.feature !== 'water' || t.blocked || t.ground !== 'restored') continue;
         const d = Math.hypot(tx + 0.5 - f.x, tz + 0.5 - f.z);
         if (d >= R) continue;
-        const flow = spill || spring || channel ? this.sim.water.flow!.depth(tx, tz) : 1;
+        const flow = spill || spring || channel ? (this.sim.water.flow?.depth(tx, tz) ?? 0) : 1; // (#985: the sea in through the Sea Lock is no brook)
         const k = (1 - d / R) ** 2 * flow;
         if (island) y += k * this.sim.grid.surfaceY(GROUND, tx + .5, tz + .5);
         w += k;

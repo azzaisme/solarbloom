@@ -9,6 +9,8 @@ export default keeperRegion({
   name: 'Sluice',
   place: 'Cistern Basin',
   region: 'cistern',
+  // #985: "The rain's going back into the basin": the spillway's shower falls as Sluice says it, over the green spillway
+  things: { patch: [{ at: /rain's going back into the basin/, spot: 'patch', name: 'spillway-rain', rain: 'spillway' }] },
   gates: ['g-cistern'],
   tier: 2,
   patchName: 'the spillway',

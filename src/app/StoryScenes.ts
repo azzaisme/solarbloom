@@ -19,7 +19,7 @@ import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
 import { KEEPER_CARDS, KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
-import { ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
+import { ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TIDE_WATER, TOCK_FLOWER } from '../data/scenes';
 import { faceDir, liftDoor, ROOF_TOWER } from '../data/spireTowers';
 import { MAIN_SCENE_HINTS } from '../data/scenesMain';
 import { PAGES } from '../data/journal';
@@ -524,6 +524,8 @@ export class StoryScenes {
       }
       // #981: the flower in the middle of Clock Plaza (Tock's, scenes 30 and 32): its cell's middle
       if (a.spot === 'flower' && keeper === TOCK_FLOWER.keeper) return { x: TOCK_FLOWER.x + 0.5, z: TOCK_FLOWER.z + 0.5 };
+      // #985: the channel beside the Sea Lock's gates, where the sea comes in (Tide's "The water can do what it likes now")
+      if (a.spot === 'lockWater' && keeper === TIDE_WATER.keeper) return { x: TIDE_WATER.x + 0.5, z: TIDE_WATER.z + 0.5 };
       if (a.spot === 'overlook' && keeper === GABLE_OVERLOOK.keeper) return { x: GABLE_OVERLOOK.x + 0.5, z: GABLE_OVERLOOK.z + 0.5 };
       // #981: Fern's cold frame, beside them (the pane Bloombot taps, where the bee gets in): its square's middle
       if (a.spot === 'coldframe' && keeper === FERN_FRAME.keeper) return { x: FERN_FRAME.x + 0.5, z: FERN_FRAME.z + 0.5 };

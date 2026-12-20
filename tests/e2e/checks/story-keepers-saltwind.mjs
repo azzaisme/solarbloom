@@ -1,6 +1,7 @@
 // #981, Saltwind Beach: Tide's four scenes (the script's 15–18). Tide is woken with {interact}, as a player does, and
 // Tide's first sketch (photo mode) opens only after the meeting. The meeting reply picked is "Point at the sea", whose
-// later line belongs to the Sea Lock scene. Review shots of the meeting.
+// later line belongs to the Sea Lock scene. Review shots of the meeting. #985: as the gates open the sea comes in
+// through them, so the water Tide names is there beside the gates when the line plays.
 import { keeperRegion } from '../lib/keeperScenes.mjs';
 
 export default keeperRegion({
@@ -21,6 +22,8 @@ export default keeperRegion({
   likes: 'timber',
   keepsake: 'ks-beach',
   propSquare: true,
+  // #985: "The water can do what it likes now": the sea is in through the open gates, beside them, in the shot
+  things: { landmark: [{ at: /water can do what it likes/, spot: 'lockWater', name: 'sea-in', wet: true, wait: 1500 }] },
   shot: 'meet',
   photoAfterMeet: true,
   firstLine: {

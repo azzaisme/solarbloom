@@ -234,7 +234,7 @@ async function showerPassed(t) {
  * screen, clear of the box. `pending`: the place isn't in the world yet (another branch builds it), so a missing spot is
  * logged as waiting on it, not failed; once the spot exists it must be in the shot.
  */
-async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit, facing, bees, swallows }, text, keeper) {
+async function thingThere(t, label, { spot, pending, name, open, wait, bee, fruit, facing, bees, swallows, wet, rain }, text, keeper) {
   // (`wait`: ms of play first, so a shot catches the thing part way through changing: the flower opening)
   if (wait) await t.settle(wait);
   const r = await t.run(([spot, keeper]) => {
@@ -302,6 +302,26 @@ async function thingThere(t, label, { spot, pending, name, open, wait, bee, frui
   await t.shot(`${label}-${name ?? spot}`);
   t.expect(!!r.spot && r.seen, `${label}: the ${spot} the line names should be in the shot (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
   if (open) t.expect(r.shown === true && r.open >= open[0] && r.open <= open[1], `${label}: the ${spot} should be there, ${open[0]} to ${open[1]} open (${JSON.stringify(r)} at "${text.slice(0, 40)}")`);
+  // #985: water the line names (the sea in through the Sea Lock's open gates): the spot's cell is under water, as drawn
+  if (wet) {
+    const w = await t.run((spot) => {
+      const g = window.solarbloom;
+      const c = g.story.spot(spot);
+      const tile = c && g.sim.grid.peek('g', Math.floor(c.x), Math.floor(c.z));
+      return { water: tile?.feature === 'water', covered: !!tile && g.sim.water.covered(tile), bared: tile ? +g.sim.water.bared(tile).toFixed(2) : null };
+    }, spot);
+    t.log(`${label}: the water at the ${spot}: ${JSON.stringify(w)}`);
+    t.expect(w.water && w.covered, `${label}: the ${spot} the line names should be under water (${JSON.stringify(w)} at "${text.slice(0, 40)}")`);
+  }
+  // #985: rain the line names (Sluice's spillway): the story's shower is falling, and the weather is rain
+  if (rain) {
+    const w = await t.run(() => {
+      const wx = window.solarbloom.sim.weather;
+      return { kind: wx.kind(), shower: wx.shower()?.id ?? null, rain: +wx.rain().toFixed(2) };
+    });
+    t.log(`${label}: the weather at "${text.slice(0, 36)}": ${JSON.stringify(w)}`);
+    t.expect(w.kind === 'rain' && w.shower === rain && w.rain > 0, `${label}: the ${rain} shower the line names should be falling (${JSON.stringify(w)} at "${text.slice(0, 40)}")`);
+  }
   // #981: the cold frame's bee (flying in, or inside) and its tomatoes (how far set) as the line says
   // #981: the Great Greenhouse's bees going in at its open panes, on screen over the box
   if (bees) {
