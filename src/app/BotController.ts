@@ -639,5 +639,6 @@ export class BotController {
     this.drawnOff = undefined;
     this.stride.stop();
     this.following = true;
+    this.stillFor = 0; // somewhere new: not a quiet moment of watching (yet)
   }
 }

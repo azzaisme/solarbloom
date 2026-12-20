@@ -207,6 +207,9 @@ function domeMeshes(mesh: pc.Mesh, dir: { x: number; z: number }): { rest: pc.Me
         return m;
       };
       out = { rest: make(parts.rest), left: make(parts.left), right: make(parts.right) };
+      // the cache holds them too: a view taken down (its mesh instances destroyed) must not destroy meshes the next
+      // observatory drawn reuses
+      for (const m of [out.rest, out.left, out.right]) m.incRefCount();
     }
   } catch {
     out = null;
