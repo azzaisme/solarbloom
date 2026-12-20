@@ -1,3 +1,4 @@
+import { keeperMotion } from './KeeperMotion';
 import { finishKeeper } from './KeeperFinish';
 import * as pc from 'playcanvas';
 import { benchClip, benchMode, benchOffset, SEAT_CLIPS } from './KeeperSeat';
@@ -334,14 +335,24 @@ export class KeeperVisuals {
       if (!own) this.tint(e, def.tint);
       else finishKeeper(e, this.app.graphicsDevice);
       e.addComponent('anim', { activate: true });
+      let idle: pc.AnimTrack | undefined;
       for (const a of res.animations) {
         const track = a.resource as pc.AnimTrack;
+        if (track.name === 'idle') idle = track;
         const loop = track.name === 'idle' || track.name === 'sleep' || track.name === 'walk' || track.name === SEAT_CLIPS.sit;
         e.anim!.assignAnimation(track.name, track, undefined, 1, loop);
         v.lens.set(track.name, track.duration);
       }
+      if (own && idle && (!v.lens.has('walk') || !v.lens.has('interact'))) {
+        for (const track of keeperMotion(idle, sc)) {
+          if (v.lens.has(track.name)) continue;
+          e.anim!.assignAnimation(track.name, track, undefined, 1, true);
+          v.lens.set(track.name, track.duration);
+        }
+      }
       v.rig = e;
-      v.clip = undefined;
+      // The asynchronous loader can complete between update and the first draw.
+      this.play(v, this.sim.keepers.step(def.id) === 'asleep' ? 'sleep' : 'idle');
     });
     // its stone block to doze on is added by seatOf() once the block's model has loaded
     // the Keeper's prop (its own model once it lands; stand-in models until then)
@@ -375,8 +386,8 @@ export class KeeperVisuals {
     if (!anim) return;
     const want = anim.baseLayer?.states.includes(clip) ? clip : fallback;
     if (v.clip === want) return;
+    anim.baseLayer?.transition(want, v.clip ? 0.25 : 0);
     v.clip = want;
-    anim.baseLayer?.transition(want, 0.25);
   }
 
   /** Per frame. `night`: settled Keepers doze (E21.20's day and night tells the game when). */
@@ -394,9 +405,10 @@ export class KeeperVisuals {
       v.root.enabled = true;
       const step = k.step(def.id);
       const seat = this.seatOf(v);
-      // #978: a settled Keeper in a story scene is up for it, even at night
-      const dozing = step === 'asleep' || (step === 'settled' && night && !this.scene.has(def.id));
-      if (seat) seat.enabled = dozing && !v.standIn;
+      // #978: a settled Keeper in a story scene is up for it, even at night; so is one talking with Bloombot
+      const sleeping = night && k.speaker !== def.id && !this.scene.has(def.id);
+      const dozing = step === 'asleep' || (step === 'settled' && sleeping);
+      if (seat) seat.enabled = false;
       // E23.2.3: on a bench beside bloombot (handled first, so its own clip choice below doesn't fight the sitting)
       const b = this.beside?.id === def.id ? this.beside : undefined;
       if (b) {
@@ -436,6 +448,8 @@ export class KeeperVisuals {
         if (v.prop) v.prop.enabled = false;
         continue;
       } else v.bench = undefined;
+      // Sleeping blocks belong at home, never underneath a friend on a shared bench.
+      if (seat) seat.enabled = dozing && !v.standIn;
       if (step === 'asleep') {
         // the real model dozes on its seat; the stand-in slumps forward, visor dark
         if (v.standIn) v.body.setLocalEulerAngles(28, 0, 8);
@@ -458,14 +472,14 @@ export class KeeperVisuals {
         v.facing = p.facing;
         const held = this.scene.get(def.id);
         if (held) this.play(v, 'idle');
-        else if (!waving && !(step === 'settled' && night)) {
+        else if (!waving && !(step === 'settled' && sleeping)) {
           if (p.doing === 'walk') this.play(v, 'walk');
           else if (p.doing === 'tend') {
             // tending: leaning over its tile, working the soil (a bob on top of whatever clip it has)
-            this.play(v, 'interact', 'idle');
+            this.play(v, this.reducedMotion ? 'idle' : 'interact');
             if (!this.reducedMotion) v.body.setLocalEulerAngles(KEEPER_HELP.tendLean + Math.sin(this.clock * 6) * KEEPER_HELP.tendBob, 0, 0);
           } else this.play(v, 'idle');
-        } else if (step === 'settled' && night && !waving) this.play(v, 'sleep');
+        } else if (step === 'settled' && sleeping && !waving) this.play(v, 'sleep');
         else this.play(v, waving ? 'wave' : 'idle', waving ? 'interact' : 'idle');
       }
       if (v.prop) v.prop.enabled = true;

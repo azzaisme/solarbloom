@@ -1,4 +1,7 @@
-import { StartupWatch } from './StartupWatch';
+import { Sfx } from '../audio/Sfx';
+import { Pause, volumesFor } from './Pause';
+import { watchRuntime } from './RuntimeWatch';
+import { StartupWatch, waitForStartup } from './StartupWatch';
 import { Bindings, migrateBindings } from './Bindings';
 import { MAINLAND } from '../data/mainland';
 import { desktopApi, Game } from './Game';
@@ -9,11 +12,11 @@ import { ControlsTable } from '../ui/ControlsTable';
 import type { PadStyle } from '../ui/Glyphs';
 import type { Settings } from '../ui/Hud';
 import { installIconDefs } from '../ui/Icons';
-import { Loading, preloadLoadingBot, type LoadSteps } from '../ui/Loading';
+import { Loading, loadComplete, preloadLoadingBot } from '../ui/Loading';
 import { settingsRows } from '../ui/SettingsRows';
 import { SettingsScreen } from '../ui/SettingsScreen';
 import { Title } from '../ui/Title';
-import { buildId, crash, showCrashCard } from './Crash';
+import { buildId, crash, crashed, installCrashHandlers, showCrashCard } from './Crash';
 import { testHooks } from './release';
 import { INTRO_SEEN_KEY } from '../data/scenesIntro';
 
@@ -85,9 +88,31 @@ function showSlotBusy() {
     ],
   });
 }
-const done = (s: LoadSteps) => s.models >= 1 && s.world >= 1 && s.view >= 1 && s.shaders >= 1;
+
+// A touch may produce both pointerdown and touchend, even seconds apart. Retry audio
+// permission on release, but never play another click for the same press.
+export function titleCue(sfx: Pick<Sfx, 'unlock' | 'click' | 'ctx'>) {
+  let touchPressed = false;
+  return (event: Event) => {
+    if (event.type === 'touchcancel') {
+      touchPressed = false;
+      return;
+    }
+    if (event.type === 'keydown') {
+      const key = event as KeyboardEvent;
+      if (key.repeat || !['Enter', 'Space', 'Escape'].includes(key.code)) return;
+    }
+    const release = event.type === 'touchend' && touchPressed;
+    if (event.type === 'touchend') touchPressed = false;
+    if (event.type === 'pointerdown' && (event as PointerEvent).pointerType === 'touch') touchPressed = true;
+    const ready = !!sfx.ctx;
+    sfx.unlock(); // Sfx itself clicks when creating a context.
+    if (ready && !release) sfx.click();
+  };
+}
 
 export async function boot(canvas: HTMLCanvasElement) {
+  installCrashHandlers();
   const q = new URLSearchParams(location.search);
   // island release: the mainland is closed (a future update). ?mainland=1 opens it for development only: in the dev
   // server, or a build made with VITE_MAINLAND_QUERY=1 (the mainland e2e and perf scripts); never for players.
@@ -97,36 +122,54 @@ export async function boot(canvas: HTMLCanvasElement) {
   installIconDefs();
   void preloadLoadingBot();
   let title: Title | undefined;
+  // Use the original Play gesture, before async loading consumes browser activation.
+  const sfx = new Sfx();
+  const titleAudio = new AbortController();
+  const menuPause = new Pause();
+  const mix = () => {
+    menuPause.set('hidden', document.hidden);
+    sfx.setMuted(!settings.sound);
+    sfx.setMusic(settings.music);
+    sfx.setVolumes(volumesFor(settings, menuPause));
+  };
+  const cue = titleCue(sfx);
+  mix();
+  for (const name of ['pointerdown', 'keydown', 'touchend', 'touchcancel'])
+    window.addEventListener(name, cue, { capture: true, passive: true, signal: titleAudio.signal });
+  document.addEventListener('visibilitychange', mix, { signal: titleAudio.signal });
   let starting = false;
 
   // #980: a new garden's intro. A test build can force it (`intro=1`) or leave it out (`intro=0`); a garden opened
   // straight from the URL (`?slot=N&new=1`, the tools' and tests' way in) has none unless it asks.
   const introQ = testHooks ? q.get('intro') : null;
   const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false, intro?: boolean) => {
-    if (starting) return;
+    if (starting || crashed()) return;
     starting = true;
-    // Check before opening or replacing a slot. Leave the title GPU-free until Play.
-    const probe = document.createElement('canvas').getContext('webgl2');
-    if (!probe) {
-      document.getElementById('boot')?.classList.add('gone');
-      showCrashCard('start', { message: 'WebGL 2 unavailable', source: 'graphics', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
-        title: 'Solarbloom needs WebGL 2',
-        body: 'Turn on graphics acceleration in your browser and restart it, or try another browser. Your garden is untouched.',
-        buttons: [{ label: 'Try again', run: () => location.reload(), primary: true }],
-      });
-      return;
-    }
-    probe.getExtension('WEBGL_lose_context')?.loseContext();
-    // Stability: one tab per garden (two would each overwrite the other's saves)
-    if (!(await holdSlot(slot))) {
-      starting = false;
-      showSlotBusy();
-      return;
-    }
     let loading: Loading | undefined;
     try {
+      // Check before opening or replacing a slot. Leave the title GPU-free until Play.
+      const probe = document.createElement('canvas').getContext('webgl2');
+      if (!probe) {
+        document.getElementById('boot')?.classList.add('gone');
+        showCrashCard('start', { message: 'WebGL 2 unavailable', source: 'graphics', build: buildId(), at: new Date().toISOString(), saved: false, counts: {}, log: [] }, {
+          title: 'Solarbloom needs WebGL 2',
+          body: 'Turn on graphics acceleration in your browser and restart it, or try another browser. Your garden is untouched.',
+          buttons: [{ label: 'Try again', run: () => location.reload(), primary: true }],
+        });
+        return;
+      }
+      probe.getExtension('WEBGL_lose_context')?.loseContext();
+      // Stability: one tab per garden (two would each overwrite the other's saves)
+      const acquired = await holdSlot(slot);
+      if (crashed()) return;
+      if (!acquired) {
+        starting = false;
+        showSlotBusy();
+        return;
+      }
       loading = new Loading(!!settings.reducedMotion);
       await loading.show();
+      if (crashed()) return; // never clear a slot after a terminal fault
       title?.destroy();
       title = undefined;
       await openGame(loading, slot, fresh, device, realClock, introQ === '1' ? fresh || undefined : introQ === '0' ? undefined : intro);
@@ -142,7 +185,7 @@ export async function boot(canvas: HTMLCanvasElement) {
   const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean, intro?: boolean) => {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
-    const lr = await saver.loadResultAsync();
+    const lr = await waitForStartup('garden save', saver.loadResultAsync());
     if (lr.layoutBlocked) {
       document.getElementById('boot')?.classList.add('gone');
       loading.el.hidden = true;
@@ -153,11 +196,13 @@ export async function boot(canvas: HTMLCanvasElement) {
       });
       return;
     }
-    await saver.loadSketches(); // Tide's pages, from IndexedDB (moving any from localStorage first)
+    await waitForStartup('sketchbook', saver.loadSketches()); // Tide's pages, from IndexedDB (moving any from localStorage first)
     loading.progress({ models: 0, world: 0, view: 0, shaders: 0 });
-    await frame(); // the loading screen is on screen before the world is built
-    await frame();
-    const game = new Game(canvas, lr, { slot, device, realClock: fresh && realClock, intro });
+    await waitForStartup('loading screen', frame().then(frame));
+    if (crashed()) return;
+    titleAudio.abort();
+    const game = new Game(canvas, lr, { sfx, slot, device, realClock: fresh && realClock, intro });
+    const markVisible = watchRuntime(game);
     if (testHooks) (window as unknown as { solarbloom: Game }).solarbloom = game;
     // Debug tools (Phase 4 E00.5) exist only on the dev server; production builds drop this branch.
     if (import.meta.env.DEV) void import('./DevTools').then((m) => m.installDevTools(game));
@@ -165,15 +210,20 @@ export async function boot(canvas: HTMLCanvasElement) {
     // The game fades in only when the ground, models and textures round bloombot are ready.
     const watch = new StartupWatch();
     let steps = game.loadSteps();
-    const check = () => watch.check(steps, performance.now(), document.hidden);
+    // RuntimeWatch owns the deadline during a device loss. Give startup a fresh
+    // interval on restore even when the interruption began near its deadline.
+    const check = () => watch.check(steps, performance.now(), document.hidden || game.pause.has('graphics'));
     // A hidden tab may receive no animation frames at all.
     document.addEventListener('visibilitychange', check);
     try {
       for (;;) {
+        if (crashed()) return;
         steps = game.loadSteps();
         check();
-        loading.progress(steps);
-        if (done(steps)) break;
+        if (!game.pause.has('graphics')) {
+          loading.progress(steps);
+          if (loadComplete(steps)) break;
+        }
         // Keep the watchdog ticking if the browser stops delivering animation frames.
         await new Promise<void>(resolve => {
           const id = requestAnimationFrame(() => {
@@ -190,7 +240,9 @@ export async function boot(canvas: HTMLCanvasElement) {
       document.removeEventListener('visibilitychange', check);
     }
     await loading.done(500);
+    if (crashed()) return;
     game.shown();
+    markVisible();
   };
 
   // a test hook: released builds always open on the title (release.ts)
@@ -209,7 +261,7 @@ export async function boot(canvas: HTMLCanvasElement) {
   };
   const padStyle = (): PadStyle => (settings.glyphs === 'ps' || settings.glyphs === 'deck' || settings.glyphs === 'xbox' ? settings.glyphs : desktopApi()?.deck ? 'deck' : 'xbox');
   title = new Title({
-    slots: () => store.slots(),
+    slots: () => waitForStartup('garden list', store.slots()),
     start: (slot, fresh, device, realClock, intro) => void start(slot, fresh, device, realClock, intro),
     introSeen: () => {
       try {
@@ -245,6 +297,7 @@ export async function boot(canvas: HTMLCanvasElement) {
         set: (k, v) => {
           (settings as unknown as Record<string, unknown>)[k] = v;
           persist(settings);
+          mix();
           applyTitleLook(settings, title?.el);
           if (k === 'debug' || k === 'gfx') screen?.refresh();
         },

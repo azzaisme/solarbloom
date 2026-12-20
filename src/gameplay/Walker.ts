@@ -5,6 +5,7 @@ import { DECOR_OPTION } from '../data/cozy';
 import { LANDING } from '../data/oldcity';
 import { canStep, connected } from '../core/Height';
 import { mainlandClosedAt } from '../core/Mainland';
+import { Cozy } from './Cozy';
 import type { Sim } from './Sim';
 
 /**
@@ -55,7 +56,12 @@ const STEPS: readonly [number, number][] = [
 ];
 
 export class Walker {
-  constructor(private sim: Sim) {}
+  constructor(private sim: Sim) {
+    // The same plot rules apply to the player, Keeper paths and guide searches,
+    // including saved poses checked before the game has created any visuals.
+    const cozy = new Cozy(sim);
+    this.solid = (layer, x, z) => cozy.solidAt(layer, x, z);
+  }
 
   /** E19 (#235): extra solid cells the game knows about (a chosen solid plot option). */
   solid?: (roofId: string, cx: number, cz: number) => boolean;
@@ -156,13 +162,32 @@ export class Walker {
     const x0 = p.x;
     const z0 = p.z;
     const ok = (x: number, z: number) => this.fits(p.roofId, x, z) && this.stepOk(p.roofId, Math.floor(p.x), Math.floor(p.z), Math.floor(x), Math.floor(z));
+    // Keep the clear part of a blocked step. Dropping it entirely leaves a
+    // frame-rate-dependent gap of up to 0.3 cells, even on a straight approach.
+    const slide = (x: number, z: number) => {
+      if (!x && !z) return;
+      let free = 1;
+      if (!ok(p.x + x, p.z + z)) {
+        free = 0;
+        let blocked = 1;
+        for (let j = 0; j < 8; j++) {
+          const mid = (free + blocked) / 2;
+          if (ok(p.x + x * mid, p.z + z * mid)) free = mid;
+          else blocked = mid;
+        }
+      }
+      p.x += x * free;
+      p.z += z * free;
+    };
     for (let i = 0; i < n; i++) {
       if (ok(p.x + sx, p.z + sz)) {
         p.x += sx;
         p.z += sz;
       } else {
-        if (ok(p.x + sx, p.z)) p.x += sx;
-        if (ok(p.x, p.z + sz)) p.z += sz;
+        const px = p.x, pz = p.z;
+        slide(sx, 0);
+        slide(0, sz);
+        if (px === p.x && pz === p.z) break;
       }
     }
     return Math.hypot(p.x - x0, p.z - z0);

@@ -209,6 +209,11 @@ export class Resting {
     return { glyph: this.h.glyph('interact'), text: 'Stand up', pulse: { glyph: this.h.glyph('pulse'), text: fast ? 'Back to normal time' : 'Let time run faster' } };
   }
 
+  /** Once the player frames a view, leave it there until they stand. */
+  holdView() {
+    if (this.active) this.still = true;
+  }
+
   /** Each frame: the calm view turns slowly while sitting. */
   update(dt: number) {
     if (!this.active || !this.before || this.still) return;

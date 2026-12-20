@@ -171,7 +171,7 @@ describe('#696: the decks, the pier and the walls in the real chunk builder', ()
     buildGround(v: unknown): Generator<void>;
   };
   const make = () => {
-    const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+    const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'bridges' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
     r.band = 2;
     r.detail = 'high';
     return r;

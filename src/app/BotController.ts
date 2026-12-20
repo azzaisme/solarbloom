@@ -1,3 +1,4 @@
+import { readGamepads } from './Gamepads';
 import type { CameraController } from '../rendering/CameraController';
 import type { BloombotVisuals } from '../rendering/BloombotVisuals';
 import { SLAB_TOP } from '../core/Picking';
@@ -67,6 +68,11 @@ export class BotController {
   private lastPace = 0;
   private lastGround?: number;
   private stillFor = 0;
+
+  /** Long enough to be watching the world. Movement and camera input both end the pause. */
+  get watching(): boolean {
+    return this.stillFor >= 12;
+  }
   private held = new Set<string>();
   private padPrev: boolean[] = [];
   private walk?: Walk;
@@ -326,7 +332,7 @@ export class BotController {
   }
 
   private readPad(): { x: number; y: number; sprint: boolean; zoom: number; turn: number; rx: number; ry: number } | undefined {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     const gp = [...pads].find((p) => p && p.connected);
     if (!gp) return undefined;
     const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));

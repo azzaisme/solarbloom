@@ -283,13 +283,13 @@ export const DAY_LIGHT = {
   seaWarm: 0.55,
   /** the moon: elevation, colour and the share of the sun's intensity it gives */
   moonElevation: 42,
-  /** E23.7.5: night is lit, not dimmed: a strong blue moon as the key light (it throws soft shadows) */
-  moonColour: '#6d92ff',
+  /** Pale moonlight keeps wood, stone and leaves distinct against the cooler fill. */
+  moonColour: '#9cbdf2',
   /**
    * E27.1 (#679): night's own light strengths, not shares of the day's: the day's sun, fill and ambient can be
-   * retuned without touching the approved moonlit night. (These are the strengths E23.7.5 tuned night to.)
+   * retuned without changing the moonlit night.
    */
-  moonIntensity: 1.02,
+  moonIntensity: 0.86,
   /** how fast the key light swings from the sun's side to the moon's as daylight goes (higher = later, quicker) */
   moonBlend: 1.6,
   /**
@@ -305,15 +305,15 @@ export const DAY_LIGHT = {
   /** the sun's colour when low (dawn and dusk) */
   lowSunColour: '#ffb27a',
   /** night's fill light and ambient environment strengths */
-  fillNight: 0.36,
-  envNight: 0.805,
-  fillNightColour: '#4f70e0',
+  fillNight: 0.34,
+  envNight: 0.73,
+  fillNightColour: '#647cc7',
   /**
    * E23.7.5: the ambient environment by night (LOOK.env's three colours by day): cool blue from the sky, the
    * horizon and the ground, so faces the moon misses stay readable and blue. The environment is re-baked in
    * `envSteps` steps through dusk and dawn. Night keeps LOOK's exposure: it is built from light and colour.
    */
-  envNightColours: { zenith: '#4268d8', horizon: '#3350b0', ground: '#1c2c66' },
+  envNightColours: { zenith: '#5375be', horizon: '#4662a2', ground: '#352f66' },
   envSteps: 16,
   /** the unlit clouds' tint at night (linear 0–1 multipliers) */
   cloudNight: [0.3, 0.34, 0.48] as [number, number, number],

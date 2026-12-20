@@ -5,7 +5,7 @@ import { $, HudPart } from './HudPart';
 /**
  * E23.2.1 (#371) / E23.11: bloombot's charge, the only meter on screen. A paper card top right
  * (docs/art/ui-sunlit-glass/Walk.dc.html): a sun badge with a battery, "Charge", the percentage and a sun bar. Calm
- * when full (it fades after a few seconds unchanged); low, it gets an amber ring, reads "Low · 18%", the bar turns
+ * when full (its shadow fades after a few seconds unchanged); low, it gets an amber ring, reads "Low · 18%", the bar turns
  * orange and, when something edible is carried, the Eat button's picture shows under it (WalkPad.dc.html). At zero
  * the badge goes grey. #784: while anything charges it (a bench, the fountain, a Charger, a snack) it glows.
  */
@@ -60,7 +60,7 @@ export class ChargeMeter extends HudPart {
       this.glyphAt = this.hud.keyMapVersion;
       $(el, '.ch-g').innerHTML = actionGlyph(this.hud.bindings, 'eat', this.hud.glyphStyle);
     }
-    // calm when full: fades after 5 s unchanged, back the moment it changes
+    // calm when full: shadow fades after 5 s unchanged, back the moment it changes
     const v = c.value();
     this.still = Math.abs(v - this.lastV) < 1e-6 ? this.still + dt : 0;
     this.lastV = v;

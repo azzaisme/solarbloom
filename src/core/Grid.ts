@@ -61,6 +61,8 @@ export class Grid {
   private layers = new Map<string, LayerData>();
   private chunks = new Map<string, Chunk>();
   private boundedTiles = new Map<string, TileData[]>();
+  /** Invalidate cached walks after a machine, decoration or plot changes its footprint. */
+  footprintVersion = 0;
   /** machine ids by chunk key, for every chunk a footprint touches */
   private machineIndex = new Map<string, MachineData[]>();
   /** Called once per newly generated chunk (Sim uses it to apply saved deltas and occupancy). */
@@ -271,6 +273,7 @@ export class Grid {
   }
 
   indexMachine(m: MachineData) {
+    this.footprintVersion++;
     for (const k of this.footprintChunks(m)) {
       const list = this.machineIndex.get(k);
       if (list) {
@@ -285,6 +288,7 @@ export class Grid {
   }
 
   unindexMachine(m: MachineData) {
+    this.footprintVersion++;
     for (const k of this.footprintChunks(m)) {
       const list = this.machineIndex.get(k);
       if (list) this.machineIndex.set(k, list.filter((x) => x !== m));
@@ -301,6 +305,7 @@ export class Grid {
    * whichever loads stamps its squares. `value` is its saved value (`bench@1`); without it, its own chunk only.
    */
   indexDecor(key: string, value?: string) {
+    this.footprintVersion++;
     for (const ck of value ? decorChunkKeys(key, value) : [decorChunkKey(key)]) {
       if (!ck) continue;
       const list = this.decorIndex.get(ck);
@@ -311,6 +316,7 @@ export class Grid {
 
   /** Drops a decoration from every chunk it was indexed under. */
   unindexDecor(key: string) {
+    this.footprintVersion++;
     for (const [ck, list] of this.decorIndex) {
       if (!list.includes(key)) continue;
       const next = list.filter((k) => k !== key);

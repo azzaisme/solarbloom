@@ -78,8 +78,8 @@ export class ControlsTable {
       }).join('') +
       `</div><div class="ctl-resets"><button class="pn-btn" id="ctlResetKeys">Reset keyboard and mouse to defaults</button><button class="pn-btn" id="ctlResetPad">Reset gamepad to defaults</button></div>`;
     this.body.querySelectorAll<HTMLButtonElement>('.ctl-key').forEach((btn) => btn.addEventListener('click', () => this.choose(btn)));
-    this.body.querySelector('#ctlResetKeys')!.addEventListener('click', () => this.reset('keys'));
-    this.body.querySelector('#ctlResetPad')!.addEventListener('click', () => this.reset('pad'));
+    this.body.querySelector('#ctlResetKeys')!.addEventListener('click', () => this.askReset('keys'));
+    this.body.querySelector('#ctlResetPad')!.addEventListener('click', () => this.askReset('pad'));
     this.body.querySelector('#ctlSwap')?.addEventListener('click', () => this.answer(true));
     this.body.querySelector('#ctlCancel')?.addEventListener('click', () => this.answer(false));
     const f = focusId ? this.body.querySelector<HTMLElement>(`#${focusId}`) : p ? this.body.querySelector<HTMLElement>('#ctlSwap') : undefined;
@@ -157,6 +157,19 @@ export class ControlsTable {
     this.note = bindMessage(r, p.action);
     if (r.ok) this.host.changed();
     this.render(id);
+  }
+
+  private askReset(column: 'keys' | 'pad') {
+    const buttons = this.body.querySelector<HTMLElement>('.ctl-resets')!;
+    const keys = column === 'keys';
+    buttons.innerHTML =
+      `<div class="ctl-ask" role="group" aria-labelledby="ctlResetText" data-pad-trap>` +
+      `<span id="ctlResetText">Replace your ${keys ? 'keyboard and mouse' : 'gamepad'} controls with the defaults?</span>` +
+      `<button class="pn-btn" id="ctlKeep">Keep controls</button><button class="pn-btn danger" id="ctlReset">Reset controls</button></div>`;
+    const keep = buttons.querySelector<HTMLButtonElement>('#ctlKeep')!;
+    keep.addEventListener('click', () => this.render(keys ? 'ctlResetKeys' : 'ctlResetPad'));
+    buttons.querySelector('#ctlReset')!.addEventListener('click', () => this.reset(column));
+    keep.focus({ focusVisible: true } as FocusOptions);
   }
 
   private reset(column: 'keys' | 'pad') {

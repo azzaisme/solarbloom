@@ -2,6 +2,7 @@ import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import { DAY_LIGHT, TWILIGHT } from '../data/sky';
 import { color } from './Materials';
+import { paintSkyFace, SKY_FACE_SIZE } from './SkyIrradiance';
 import { waterLayer, worldLightLayers } from './WaterSurface';
 import type { Tweens } from './Tween';
 
@@ -21,6 +22,7 @@ export class SceneBuilder {
   readonly world: pc.Entity;
   sun!: pc.Entity;
   fill!: pc.Entity;
+  private envCube?: pc.Texture;
   private envSource?: pc.Texture;
   private envAtlas?: pc.Texture;
 
@@ -102,7 +104,7 @@ export class SceneBuilder {
   buildEnvironment() {
     const device = this.app.graphicsDevice;
     const E = LOOK.env;
-    const N = 32;
+    const N = SKY_FACE_SIZE;
     const NC = DAY_LIGHT.envNightColours;
     const n = this.envNight;
     const zen = new pc.Color().lerp(color(E.zenith).linear(), color(NC.zenith).linear(), n);
@@ -115,59 +117,29 @@ export class SceneBuilder {
       hor.lerp(hor, color(TE.horizon).linear(), tw);
       gnd.lerp(gnd, color(TE.ground).linear(), tw);
     }
-    const levels: Uint8Array[] = [];
-    const dir = new pc.Vec3();
-    const mix = (a: pc.Color, b: pc.Color, t: number, k: number) => [a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t].map((v) => v * k);
-    for (let face = 0; face < 6; face++) {
-      const px = new Uint8Array(N * N * 4);
-      for (let y = 0; y < N; y++)
-        for (let x = 0; x < N; x++) {
-          const u = ((x + 0.5) / N) * 2 - 1;
-          const v = ((y + 0.5) / N) * 2 - 1;
-          // Cubemap face orientation (+X, −X, +Y, −Y, +Z, −Z), WebGL convention.
-          switch (face) {
-            case 0: dir.set(1, -v, -u); break;
-            case 1: dir.set(-1, -v, u); break;
-            case 2: dir.set(u, 1, v); break;
-            case 3: dir.set(u, -1, -v); break;
-            case 4: dir.set(u, -v, 1); break;
-            default: dir.set(-u, -v, -1);
-          }
-          dir.normalize();
-          const up = dir.y;
-          // Sky: horizon → zenith quickly; ground: a darker warm bounce, a little lighter near the horizon.
-          const c = up >= 0 ? mix(hor, zen, Math.pow(up, 0.6), 1) : mix(hor, gnd, Math.pow(-up, 0.35), 0.85);
-          const i = (y * N + x) * 4;
-          // Stored linear, scaled into 8 bits (the environment is ≤ 1 by construction).
-          px[i] = Math.round(Math.min(1, c[0]) * 255);
-          px[i + 1] = Math.round(Math.min(1, c[1]) * 255);
-          px[i + 2] = Math.round(Math.min(1, c[2]) * 255);
-          px[i + 3] = 255;
-        }
-      levels.push(px);
-    }
-    const keep = this.envAtlas ? this.app.scene.skyboxIntensity : undefined; // DayNight's, on a re-bake
-    this.envSource?.destroy();
-    this.envAtlas?.destroy();
-    const cube = new pc.Texture(device, {
+    // Keep the three textures across twilight steps. Locking each face marks
+    // the pixels dirty even when the GPU resource survived a context restore.
+    const first = !this.envAtlas;
+    const cube = this.envCube ??= new pc.Texture(device, {
       name: 'look-sky-ground',
       cubemap: true,
       width: N,
       height: N,
       format: pc.PIXELFORMAT_RGBA8,
       mipmaps: false,
-      levels: [levels],
     });
-    const lighting = pc.EnvLighting.generateLightingSource(cube, { size: 32 });
-    cube.destroy();
-    this.envSource = lighting;
+    for (let face = 0; face < 6; face++) {
+      paintSkyFace(cube.lock({ face }) as Uint8Array, face, zen, hor, gnd);
+      cube.unlock();
+    }
+    this.envSource = pc.EnvLighting.generateLightingSource(cube, { size: N, target: this.envSource });
     // 512: the size PlayCanvas lays the atlas out for. Smaller, its roughest reflection levels shrink to a few
     // pixels with a fraction of a pixel of seam padding, and the reflection map's wrap seam bleeds into a
     // lighter band down the middle of the screen whenever the camera looks along a world axis.
-    this.envAtlas = pc.EnvLighting.generateAtlas(lighting, { size: 512 });
+    this.envAtlas = pc.EnvLighting.generateAtlas(this.envSource, { size: 512, target: this.envAtlas });
     const scene = this.app.scene;
     scene.envAtlas = this.envAtlas;
-    if (keep === undefined) scene.skyboxIntensity = E.intensity;
+    if (first) scene.skyboxIntensity = E.intensity;
     // Ambient comes from the environment now; the old flat ambient stays black so it doesn't add on top.
     scene.ambientLight = new pc.Color(0, 0, 0);
   }

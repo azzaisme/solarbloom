@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import { inspectModel } from './model-audit.mjs';
 
 const dir = 'dist/assets/';
 const files = readdirSync(dir);
@@ -18,6 +19,8 @@ for (const name of files) {
     assert.equal(bytes.readUInt32LE(8), bytes.length, name);
     assert.equal(bytes.toString('ascii', 16, 20), 'JSON', name);
     const json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+    const model = inspectModel(name, bytes, json);
+    if (process.argv.includes('--models')) console.log(JSON.stringify(model));
     for (const ref of [...(json.buffers ?? []), ...(json.images ?? [])]) {
       assert(!ref.uri || ref.uri.startsWith('data:'), name + ' requires ' + ref.uri);
     }

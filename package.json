@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:opengame": "npm run build -- --mode opengame && node scripts/opengame-receipt.mjs write",
+    "verify:opengame": "node scripts/opengame-receipt.mjs verify",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

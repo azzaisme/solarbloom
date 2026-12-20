@@ -1,3 +1,4 @@
+import { testHooks } from '../app/release';
 import type { Sfx } from './Sfx';
 
 /**
@@ -10,6 +11,7 @@ export class AudioDebugHUD {
   private t = 0;
 
   constructor(private readonly sfx: Sfx) {
+    if (!testHooks) return;
     (window as unknown as { __audio?: () => unknown }).__audio = () => sfx.debug();
     if (new URLSearchParams(location.search).has('audiodebug')) this.toggle();
     window.addEventListener('keydown', (e) => {
@@ -42,6 +44,7 @@ export class AudioDebugHUD {
     const bar = (x: number) => '▮'.repeat(Math.round(Math.min(1, x / 0.35) * 10)).padEnd(10, '·');
     const lines = [
       `AUDIO  ${d.state}  voices ${d.voices}  out ${d.out.rms.toFixed(0)} dB rms  limiter ${d.reduction.toFixed(1)} dB${d.ducking ? '  DUCK' : ''}`,
+      `refusals  context ${d.contextRefusals}  music ${d.musicRefusals}  layers ${d.refusedLayers}  stolen ${d.stolen}`,
       `buses  ${Object.entries(d.buses).map(([k, v]) => `${k} ${v.toFixed(2)}`).join('  ')}`,
       `stage  ${d.stage}   life ${pct(d.area.life)}  veg ${pct(d.area.vegetation)}  canopy ${pct(d.area.canopy)}  water ${pct(d.area.water)}`,
       ...Object.entries(d.beds).map(([k, v]) => `  ${k.padEnd(7)} ${bar(v)} ${v.toFixed(3)}`),

@@ -89,7 +89,7 @@ export interface TileData {
   growthRemainingSec: number;
   growSource?: RestoreSource;
   bloom: number; // 0 until restored, then 1..3 (grass → flowers → shrubs)
-  /** When restored ground last began going without care, in simulation seconds. Saved. */
+  /** When restored ground last began going without care, in upkeep seconds. Saved. */
   drySince?: number;
   /** Reservoir Overflow: biomass bonus on this tile until this sim time. */
   lushUntil?: number;
@@ -712,7 +712,7 @@ export interface GameState {
   /** #915: ground styles opened in this garden and not laid yet, marked New in the build menu (style ids). */
   groundNew?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
-  rest?: { mended: string[] };
+  rest?: { mended: string[]; seatedSeconds?: number };
   /**
    * E23.2.4: times bloombot has sat down (seeds who visits), and the visitor log: each kind that came, the sim time
    * it first did, the areas it was seen in and how often. Optional.

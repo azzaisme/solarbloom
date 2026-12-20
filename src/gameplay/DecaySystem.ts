@@ -6,11 +6,16 @@ const CHECK_SECONDS = 5;
 const WILT_SECONDS = 120;
 const DEATH_SECONDS = 240;
 
-/** Upkeep for restored ground. Time here follows the running simulation, including away from the camera. */
+/** Upkeep for restored ground. Keep checking for rain and water even while the upkeep clock is still. */
 export class DecaySystem {
   private restored = new Map<string, TileData>();
   private initialized = false;
   private lastCheck = 0;
+  private lastUpkeep = 0;
+
+  private get upkeepTime() {
+    return this.sim.time - (this.sim.state.rest?.seatedSeconds ?? 0);
+  }
   private cozy = false;
 
   constructor(private sim: Sim) {
@@ -55,7 +60,7 @@ export class DecaySystem {
   }
 
   private dryFor(t: TileData, seconds: number): boolean {
-    return t.drySince !== undefined && this.sim.time - t.drySince >= seconds;
+    return t.drySince !== undefined && this.upkeepTime - t.drySince >= seconds;
   }
 
   irrigate(t: TileData): boolean {
@@ -75,7 +80,9 @@ export class DecaySystem {
     const { sim } = this;
     if (this.cozy || sim.fountain.tier === 0 || sim.time - this.lastCheck < CHECK_SECONDS) return;
     if (!this.initialized) this.trackSaved();
-    const previous = this.lastCheck;
+    const previous = this.lastUpkeep;
+    const now = this.upkeepTime;
+    this.lastUpkeep = now;
     this.lastCheck = sim.time;
     const raining = sim.weather.rain() > 0;
     for (const t of this.restored.values()) {
@@ -83,12 +90,13 @@ export class DecaySystem {
         this.tend(t);
         continue;
       }
+      if (sim.rest.sitting) continue;
       if (t.drySince === undefined) {
-        t.drySince = sim.time;
+        t.drySince = now;
         sim.grid.touch(t);
         continue;
       }
-      if (sim.time - t.drySince >= DEATH_SECONDS) {
+      if (now - t.drySince >= DEATH_SECONDS) {
         t.ground = 'polluted';
         t.pollution = 25;
         t.bloom = 0;

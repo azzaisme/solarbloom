@@ -250,6 +250,7 @@ export class BloombotVisuals {
     anim.baseLayer?.transition('idle', 0);
   }
 
+  private shell?: pc.StandardMaterial;
   /**
    * #631: Bloombot's glowing trim (material `bloombot_glow`, the chest light, the ear lights, the seams) in its own
    * cyan. One shared material for every part that glows.
@@ -259,6 +260,18 @@ export class BloombotVisuals {
     for (const r of rig.findComponents('render') as pc.RenderComponent[])
       for (const mi of r.meshInstances) {
         const old = mi.material as pc.StandardMaterial;
+        // Keep the ceramic legible in shadow without lighting the surroundings before the lantern unlock.
+        if (old?.name === 'bloombot_shell') {
+          if (!this.shell) {
+            this.shell = old.clone();
+            this.shell.name = old.name;
+            this.shell.emissive.set(1, .79, .52);
+            this.shell.emissiveIntensity = 0;
+            this.shell.update();
+          }
+          mi.material = this.shell;
+          continue;
+        }
         if (old?.name !== 'bloombot_glow') continue;
         if (!trim) {
           trim = old.clone();
@@ -308,6 +321,10 @@ export class BloombotVisuals {
    * `share` the scene's light share (the Power view dims it with everything else). It fades in with the dusk.
    */
   setLantern(reach: number, dark: number, share = 1, intensity = 0.55) {
+    if (this.shell && this.shell.emissiveIntensity !== .13 * dark * share) {
+      this.shell.emissiveIntensity = .13 * dark * share;
+      this.shell.update();
+    }
     const on = reach > 0 && dark > 0.03;
     if (!on) {
       if (this.lantern) this.lantern.enabled = false;
@@ -1366,6 +1383,7 @@ export class BloombotVisuals {
   destroy() {
     this.destroyed = true;
     this.root.destroy();
+    this.shell?.destroy();
     this.asset?.unload();
     if (this.asset) this.app.assets.remove(this.asset);
   }

@@ -8,6 +8,7 @@ import { JAM, jammed } from '../gameplay/IslandFlow';
 import { hub, driftwood, millWheel, millFall, wheelTurn } from './IslandMill';
 import { salvageGeo } from './SalvageArt';
 import { districtDetail, repeater } from './IslandDistricts';
+import { drinkingFountain } from './DrinkingFountain';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { millInset, millShoulder, spillway, springWall, springBank, springFlow } from './IslandFalls';
 import { millGarden } from './MillGarden';
@@ -1945,7 +1946,17 @@ export class ChunkRenderer {
         break;
       }
       case 'fountain': {
-        // a stone drinking fountain: a round basin on a short column, a spout; dry until water reaches it
+        if (b instanceof MeshBuilder || b instanceof TrMeshBuilder) {
+          // Preserve the stepped sight bounds. A single solid enclosing the
+          // turned mesh would block the view beside the column and tap.
+          SOLID_SINK.current?.prim([x, y + .08, z], [.8, .16, .8]);
+          SOLID_SINK.current?.prim([x, y + .3, z], [.3, .3, .3]);
+          SOLID_SINK.current?.prim([x, y + .5, z], [.62, .14, .62]);
+          SOLID_SINK.current?.prim([x, y + .75, z], [.08, .36, .08]);
+          this.unsolid(() => b.addGeo(drinkingFountain(on), x, y, z, 0, 1));
+          break;
+        }
+        // Primitive-only sinks retain the compact stand-in.
         b.add('cylinder', PALETTE.stone.light, [x, y + 0.08, z], [0.8, 0.16, 0.8]);
         b.add('cylinder', PALETTE.stone.warm, [x, y + 0.3, z], [0.3, 0.3, 0.3]);
         b.add('cylinder', PALETTE.stone.light, [x, y + 0.5, z], [0.62, 0.14, 0.62]);

@@ -72,6 +72,11 @@ body.contrast .oc-tile, body.contrast .oc-need, body.contrast .oc-store tbody th
 .oc-fly { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font: 700 16px var(--font-display); color: var(--gold-hi); text-shadow: var(--shadow-sm); animation: oc-fly 1.4s ease-out forwards; z-index: 8; white-space: nowrap; }
 @keyframes oc-fly { from { opacity: 0; margin-top: 0; } 15% { opacity: 1; } to { opacity: 0; margin-top: -48px; } }
 
+/* Give the speaker space. The charge meter and controls stay available. */
+#hud.listening > :is(#obj, #guide, #minimap) { opacity: 0; pointer-events: none; }
+#hud.listening .oc-bubble { background: var(--paper); border-radius: 20px 20px 20px 6px; padding: 14px 18px; }
+#hud.listening .oc-bubble b { margin-bottom: 4px; }
+
 /* E21.8: Keeper speech bubbles */
 .oc-bubble { position: absolute; transform: translate(-50%, -100%); width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--paper-a); border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink); font: 700 16px/1.4 var(--font-ui); pointer-events: none; z-index: 7; }
 .oc-bubble b { display: block; font: 900 16px var(--font-ui); color: var(--leaf-ink); margin-bottom: 2px; }
@@ -85,6 +90,13 @@ body.contrast .oc-tile, body.contrast .oc-need, body.contrast .oc-store tbody th
 body.resting #hud > :not(#prompt):not(#toasts):not(#cine):not(#res):not(#tally) { opacity: 0 !important; pointer-events: none !important; }
 /* #784: sitting, the Charge meter stays (and the "Charging up" chip), so the player sees it fill; the rest goes */
 body.resting #res > :not(#chargeRow) { opacity: 0 !important; pointer-events: none !important; }
+
+/* Keep the controls legible without covering the seat. Once full, let the meter recede. */
+body.resting:not(.contrast) #chargeRow[aria-valuenow="100"]:not(.charging) { opacity: 0; transition: opacity 1.2s 2s; }
+@media (min-width: 800px) {
+  body.resting #hud #prompt { flex-flow: row wrap; justify-content: center; width: max-content; max-width: 90%; }
+  body.resting #prompt .pr-main { min-height: 40px; font-size: 16px; padding: 4px 16px 4px 7px; }
+}
 
 /* #874: the stove: each recipe named beside its meal's icon */
 .oc-cook-name { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 800 18px/1.25 var(--font-ui); color: var(--ink); }

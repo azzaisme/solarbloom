@@ -82,6 +82,17 @@ describe('HUD text contrast on glass (Look 5.11)', () => {
   it('also in high contrast mode', () => {
     expect(audit(TC, ['glass', 'glass-strong'])).toEqual([]);
   });
+  it('keeps charge, low charge, objective and hold progress distinct from their tracks', () => {
+    for (const t of [T, TC]) {
+      for (const fill of ['sun-bar', 'low-bar', 'leaf-bar']) {
+        const stops = t[fill].match(/#[0-9a-f]{6}/gi)!;
+        expect(stops).toHaveLength(2);
+        for (const stop of stops)
+          expect(ratio(parse(stop, t), parse(t['meter-track'], t)), fill).toBeGreaterThanOrEqual(3);
+      }
+      expect(ratio(parse(t['leaf-ink'], t), parse(t['paper-3'], t))).toBeGreaterThanOrEqual(3);
+    }
+  });
   it('button labels are AA on their fills', () => {
     // E23.11 Sunlit Glass: dark ink on sun buttons, white on the deep leaf of the main button.
     const sun = [parse('#ffd65c', T), parse('#f3b22a', T)];

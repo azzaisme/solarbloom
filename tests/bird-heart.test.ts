@@ -1,5 +1,6 @@
 // #689 (E27.5): at the Great Bloom a flock flies in from both sides of the screen and makes a heart in the sky.
 import * as pc from 'playcanvas';
+new pc.AppBase({ id: 'bird-heart' } as HTMLCanvasElement);
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BIRD_HEART } from '../src/data/birdHeart';
 import { TIERS } from '../src/data/salvage';

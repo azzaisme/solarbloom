@@ -111,6 +111,7 @@
   /* The walking HUD (src/ui/hud.css): card light, low charge, the hold ring */
   --card-lift: 0 10px 28px rgba(70, 50, 10, .2), 0 2px 6px rgba(70, 50, 10, .1), inset 0 1px 0 rgba(255, 255, 255, .9);
   --well: inset 0 1px 2px rgba(70, 50, 10, .15);
+  --meter-track: #293825;
   --sun-bar: linear-gradient(90deg, #f0a21a, #ffd65a);
   --leaf-bar: linear-gradient(90deg, #3d9a3a, #8fdc5f);
   --low-bar: linear-gradient(90deg, #e9772a, #f7a542);

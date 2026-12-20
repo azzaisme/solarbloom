@@ -33,6 +33,16 @@ it('changes the primary marker with the action and keeps it above restored pavin
     overlays.update(0.1);
     expect(frameMi.mesh).toBe(tileMarkerMesh(device, 'restore', 2));
     expect(shimmer.enabled).toBe(false);
+    const marker = frameMi.material as pc.StandardMaterial;
+    overlays.update(.1, undefined, 1, true);
+    expect(marker.opacity).toBeCloseTo(.36);
+    overlays.update(.1, undefined, 0, true);
+    expect(marker.opacity).toBe(1);
+    overlays.update(.1, undefined, 1, false);
+    expect(marker.opacity).toBe(1);
+    overlays.showFrame(tile.roofId, tile.x, tile.z, 1, 'bad');
+    overlays.update(.1, undefined, 1, true);
+    expect(marker.opacity).toBe(1);
   } finally {
     destroy();
   }

@@ -159,14 +159,14 @@ export class MusicDirector {
     this.rest -= dt;
     this.status = `rest ${Math.max(0, this.rest).toFixed(0)} s (${mood})`;
     if (this.rest > 0) return;
-    const t = pickTrack(this.tracks, mood, this.last);
+    const t = pickTrack(this.tracks.filter(t => !this.a.missing.has(t.id)), mood, this.last);
     if (t) this.begin(t, mood);
     else this.rest = 30;
   }
 
   /** Is there a track that suits `mood` better than the one playing? */
   private better(mood: Mood) {
-    return this.tracks.some((t) => t.moods.includes(mood));
+    return this.tracks.some((t) => !this.a.missing.has(t.id) && t.moods.includes(mood));
   }
 
   private level(t: MusicTrack) {
@@ -190,6 +190,7 @@ export class MusicDirector {
       ctx.createMediaElementSource(el).connect(gain).connect(into);
       gain.gain.setTargetAtTime(this.level(track), ctx.currentTime, fade / 3);
       const p: Playing = { track, el, gain, mood };
+      el.addEventListener('error', () => this.failed(p));
       el.addEventListener('ended', () => {
         if (this.cur === p) {
           this.cur = undefined;
@@ -201,25 +202,36 @@ export class MusicDirector {
       this.cur = p;
       this.last = track.id;
     } catch {
+      this.a.missing.add(track.id);
       this.rest = 30;
     }
+  }
+
+  /** A media error cannot be resolved by more user gestures. Move on to another piece. */
+  private failed(p: Playing) {
+    if (this.cur !== p) return;
+    this.cur = undefined;
+    this.a.missing.add(p.track.id);
+    this.release(p);
+    this.rest = 3;
   }
 
   /** Asks the element to play; a refusal is counted and the piece waits for the next gesture (gesture()). */
   private start(p: Playing) {
     p.refused = false;
-    p.el.play().catch(() => {
+    p.el.play().catch((error) => {
       // a piece already let go (stopped, ended) is not retried
       if (this.cur !== p) return;
+      if (p.el.error || error?.name === 'NotSupportedError') return this.failed(p);
       this.refusals++;
       p.refused = true;
     });
   }
 
-  /** A user gesture happened: a piece the browser refused gets one more try. */
+  /** A gesture or return to the tab can also recover an element paused by the operating system. */
   gesture() {
     const p = this.cur;
-    if (p?.refused) this.start(p);
+    if (p && !p.el.ended && (p.refused || p.el.paused)) this.start(p);
   }
 
   /** Fades the playing piece out over `fade` s; `soon`: the next begins after a short breath instead of a rest. */

@@ -23,7 +23,7 @@
 #hud .sg-badge.clay { background: var(--clay-soft); color: var(--clay-ink); }
 #hud .sg-badge.sm { width: 32px; height: 32px; }
 /* a bar: a paper well with a rounded fill */
-#hud .sg-bar { position: relative; display: block; height: 12px; border-radius: 999px; background: var(--paper-3); overflow: hidden; box-shadow: var(--well); }
+#hud .sg-bar { position: relative; display: block; height: 12px; border-radius: 999px; background: var(--meter-track); overflow: hidden; box-shadow: var(--well); }
 #hud .sg-bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: var(--leaf-bar); transition: width .3s; }
 
 /* ── stroke icons drawn as masks, coloured by currentColor ── */
@@ -102,7 +102,7 @@ body.photo #tally { display: none; }
 
 /* ── 2. charge (top right): the only meter. Calm when full, amber ring when low, grey at zero ── */
 #res { position: absolute; top: calc(18px + var(--safe-t)); right: calc(18px + var(--safe-r)); width: 248px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
-#chargeRow { width: 100%; padding: 10px 14px 12px; cursor: default; transition: opacity .6s, box-shadow .3s; }
+#chargeRow { width: 100%; padding: 10px 14px 12px; cursor: default; transition: box-shadow .6s; }
 #chargeRow .ch-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 #chargeRow .nm { flex: 1; font: 800 17px var(--font-ui); color: var(--ink); }
 #chargeRow .pct { font: 800 16px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -118,7 +118,7 @@ body.photo #tally { display: none; }
 #chargeRow.empty .sg-badge { background: var(--paper-3); color: var(--ink-2); }
 #chargeRow.empty .pct { color: var(--ink-2); }
 #chargeRow.eating .sg-bar > i { background: var(--leaf-bar); }
-#chargeRow.calm { opacity: .86; }
+#chargeRow.calm:not(.charging) { box-shadow: var(--shadow-sm); }
 /* #784: charging from anything: a green glow round the card, the badge breathing and a soft shine along the bar */
 #chargeRow.charging { box-shadow: var(--glow-green), var(--card-lift); }
 #chargeRow.charging .sg-badge { animation: charge-up 1.2s ease-in-out infinite; }
@@ -129,7 +129,7 @@ body.reduced #chargeRow.charging .sg-badge { animation: none; }
 /* the pulse load chip under the charge ("Seeds loaded"), unless the load is nothing */
 #loadChip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 8px; border-radius: 999px; background: var(--paper-a); box-shadow: var(--shadow-sm); font: 800 16px var(--font-ui); color: var(--ink); white-space: nowrap; }
 #loadChip[hidden] { display: none; }
-#loadChip.out { opacity: .6; }
+#loadChip.out { background: var(--paper-2); color: var(--ink-2); }
 #loadChip .lc-ic { display: inline-grid; place-items: center; }
 #loadChip .lc-ic .icon { width: 20px; height: 20px; }
 
@@ -188,8 +188,8 @@ body.contrast #minimap .mm-season { color: var(--ink); }
 #prompt .pr-glyph svg.glyph { width: 40px; height: 30px; }
 /* a hold: the picture sits in a ring that fills leaf green while the button is held */
 #prompt .pr-glyph.pr-hold { width: 44px; min-width: 44px; height: 44px; border-radius: 50%; }
-#prompt .pr-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--leaf) calc(var(--p, 0) * 360deg), var(--paper-3) 0); }
-#prompt .pr-ring::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--paper); }
+#prompt .pr-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--leaf-ink) calc(var(--p, 0) * 360deg), #dfc791 0); box-shadow: inset 0 0 0 1px #76542c; }
+#prompt .pr-ring::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--paper); }
 #prompt .pr-hold svg.glyph { position: relative; width: 32px; height: 24px; }
 #prompt .pr-hold kbd { position: relative; }
 /* refused: clay, and the reason after the verb */
@@ -226,7 +226,7 @@ body.photo #prompt { display: none; }
 #loadWheel .lw-ic { display: grid; place-items: center; line-height: 1; }
 #loadWheel .lw-ic .icon { width: 26px; height: 26px; }
 #loadWheel .lw-opt.on { font-weight: 900; box-shadow: var(--focus-ring); z-index: 1; }
-#loadWheel .lw-opt.out { opacity: .55; }
+#loadWheel .lw-opt.out { background: var(--paper-2); color: var(--ink-2); }
 @keyframes lw-in { from { opacity: 0; } }
 
 /* ── 7. the shortcut dock (bottom right): a reminder of the buttons, clickable too ── */
@@ -351,3 +351,32 @@ body.paused #hud .sg-card { backdrop-filter: none; -webkit-backdrop-filter: none
   #hud[data-scale="150"] #minimap.tuck { transform: scale(.57); }
   #hud[data-scale="150"] #res { width: 185px; }
 }
+
+/* A light, recessed bed reads as empty even before the first unit is earned. */
+#hud #obj .sg-bar, #hud .region-progress .sg-bar, #hud #tally .sg-bar { background: var(--paper-3); }
+#hud #obj .sg-bar > i, #hud .region-progress .sg-bar > i, #hud #tally .sg-bar > i {
+  background: linear-gradient(90deg, var(--leaf-ink), var(--leaf-btn));
+}
+body.paused #hud :is(#guide, #tally, #prompt, #dock, #chargeRow) { visibility: hidden; }
+
+/* Leave the base of distant beacons in view below the objective at laptop heights. */
+@media (min-width: 960px) and (min-height: 640px) {
+  #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext p { flex: 1 1 180px; }
+  #hud:not([data-scale="125"], [data-scale="150"]) #obj .onext .owhere { max-width: 132px; }
+}
+
+/* Carry the shaft through the card's lower edge without painting over the text. */
+#objBeacon {
+  position: absolute; top: 100%; transform: translate(-50%, -22%);
+  width: 28px; height: 28px; display: grid; place-items: center;
+  pointer-events: none; border-radius: 50%; border: 2px solid #ecfff7;
+  color: #173e36; background: #92ffe6;
+  box-shadow: 0 1px 4px #10242588, 0 0 12px #74ffec;
+}
+#objBeacon[hidden], body.paused #objBeacon { display: none; }
+#objBeacon .sg-ic { width: 17px; height: 17px; }

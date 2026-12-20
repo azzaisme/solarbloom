@@ -136,7 +136,7 @@ const QUICK = [
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
-  'stability', 'interaction-clock',
+  'stability', 'runtime-watch', 'opengame-release', 'lamp-pool', 'keeper-guidance', 'interaction-clock',
   // #981: every Keeper's four scenes, word for word from the script, at their moments
   'keeper-scenes',
   // #983: the goal card says why each task matters
@@ -158,10 +158,18 @@ const QUICK = [
 export default defineConfig(({ mode }) => ({
   base: './',
   server: { host: true },
-  define: { __APP_VERSION__: JSON.stringify(VERSION), __BUILD_ID__: JSON.stringify(commit()) },
+  define: {
+    __APP_VERSION__: JSON.stringify(VERSION),
+    __BUILD_ID__: JSON.stringify(commit()),
+    // OpenGame publishes dist directly. Override local diagnostic flags even if inherited from the shell.
+    ...(mode === 'opengame' ? {
+      'import.meta.env.VITE_RELEASE': JSON.stringify('1'),
+      'import.meta.env.VITE_MAINLAND_QUERY': JSON.stringify('0'),
+    } : {}),
+  },
   // Stability: source maps are written but not linked from the code (players never download them). The release
   // workflows move them out of dist/ and keep them with the run, so a crash report's stack can be read later.
-  build: { target: 'es2022', chunkSizeWarningLimit: 2500, sourcemap: 'hidden' },
+  build: { target: 'es2022', chunkSizeWarningLimit: 2500, sourcemap: mode === 'opengame' ? false : 'hidden' },
   // Benchmarks (tests/perf/*.perf.ts) run separately with `npm run test:perf`.
   // The soak (tests/soak/*.soak.ts) runs with `npm run test:soak`.
   test: {

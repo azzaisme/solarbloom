@@ -66,6 +66,8 @@ export function hurryFor(tiles: number): number {
 }
 
 export class KeeperSystem {
+  /** A nearby conversation only lasts while the game shows the words. Never saved. */
+  speaker?: string;
   private poses = new Map<string, KeeperPose>();
   /** settled Keepers whose time to tend has come (waiting while bloombot talks to them) */
   private due = new Set<string>();
@@ -541,6 +543,12 @@ export class KeeperSystem {
       }
       // #981: on its way over to Bloombot for a scene, or home again after
       if (this.moveAway(k.id, p, dt)) continue;
+      const listener = this.sim.bot;
+      if (this.speaker === k.id && listener?.roofId === GROUND && Math.hypot(listener.x - p.x, listener.z - p.z) < 2.5) {
+        p.facing = Math.atan2(listener.x - p.x, listener.z - p.z);
+        p.doing = 'still';
+        continue;
+      }
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;
@@ -751,9 +759,14 @@ export class KeeperSystem {
     }
     const n = st.chats ?? 0;
     this.set(id, { ...st, chats: n + 1 });
-    // #977: chatter about a reply Bloombot gave joins the turn once that reply was picked
+    // #977: chatter about a reply Bloombot gave joins the turn once that reply was picked. The first stories keep
+    // their order; on return visits, what the two can see and hear is woven in.
     const lines = [...story.chatter, ...this.sim.storyLog.pick(story.replyChatter ?? [])];
-    this.say(id, [lines[n % lines.length]]);
+    const count = lines.length;
+    const turn = (n - count) % (count + 1);
+    const sky = this.sim.weather.kind();
+    const moment = sky === 'snow' ? 'snow' : sky === 'rain' || sky === 'storm' ? 'rain' : this.sim.clock.isNight() ? 'night' : 'day';
+    this.say(id, [n < count ? lines[n] : turn === 0 ? story.observations[moment] : lines[turn - 1]]);
     return 'talked';
   }
 

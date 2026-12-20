@@ -74,16 +74,17 @@ export class InputController {
       if (this.locked) document.exitPointerLock?.();
       this.h.holdLookEnd?.();
     };
-    window.addEventListener('mouseup', release);
+    window.addEventListener('mouseup', release, true);
     // the lock was lost some other way (Esc, the window lost focus): the hold is over
     document.addEventListener('pointerlockchange', () => {
-      if (!this.locked && this.claimedMouse.size) this.cancelClaim();
-      if (!this.locked && this.holdButton !== undefined) {
-        this.holdButton = undefined;
-        this.h.holdLookEnd?.();
-      }
+      if (!this.locked) this.cancelMouse();
     });
-    window.addEventListener('blur', this.cancelClaim);
+    window.addEventListener('blur', () => {
+      this.cancelMouse();
+      this.pointers.clear();
+      this.pinchStart = undefined;
+      this.dragging = this.suppressClick = false;
+    });
   }
 
   private local(e: PointerEvent | WheelEvent) {
@@ -204,13 +205,24 @@ export class InputController {
   };
 
   private cancel = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && this.claimedMouse.size) this.cancelClaim();
+    if (e.pointerType === 'mouse') this.cancelMouse();
+    this.pinchStart = undefined;
     this.pointers.delete(e.pointerId);
     if (!this.pointers.size) {
       this.dragging = false;
       this.suppressClick = false;
     }
   };
+
+  private cancelMouse() {
+    this.swallowUp = false;
+    if (this.claimedMouse.size) this.cancelClaim();
+    if (this.holdButton !== undefined) {
+      this.holdButton = undefined;
+      if (this.locked) document.exitPointerLock?.();
+      this.h.holdLookEnd?.();
+    }
+  }
 
   private cancelClaim = () => {
     this.claimedMouse.clear();

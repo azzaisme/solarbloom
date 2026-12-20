@@ -33,6 +33,13 @@ describe('#960: the loading bar, weighted by how long each step takes', () => {
     expect(loadFraction(steps(2, 2, 2, 2))).toBeCloseTo(1, 6);
   });
 
+  it('reserves 100 for a complete view and can recover after a non-finite sample', () => {
+    const meter = new LoadProgress();
+    expect(meter.update(steps(1, 1, 0.99)).pct).toBe(99);
+    expect(meter.update(steps(1, 1, Number.NaN)).pct).toBe(99);
+    expect(meter.update(steps(1, 1, 1)).pct).toBe(100);
+  });
+
   it('never goes backwards when the ground slips back a ring (cold start went 73% to 66%)', () => {
     const m = new LoadProgress();
     const a = m.update(steps(1, 0.9, 0.5));
