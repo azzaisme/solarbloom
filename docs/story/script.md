@@ -1111,7 +1111,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Trigger:** the third gift Vega likes (moonflowers, glass, or a tomato).
 
-**In frame:** the hilltop at night.
+**In frame:** Vega's home below the observatory, the small dish beside them.
 
 **VEGA:** A present? I'm putting this on my list of good things. The real list, I mean, not the planets.
 

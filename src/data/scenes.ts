@@ -1248,7 +1248,7 @@ export const FRIENDS_VEGA: SceneDef = {
   title: 'Friends with Vega',
   trigger: { on: 'keeper.friend', keeper: 'vega' },
   // (#981: it plays as the gift is handed over, by Vega on the hill; at night if it's night)
-  frame: { actors: ['bloombot', 'vega'], note: 'the hilltop at night.' },
+  frame: { actors: ['bloombot', 'vega'], note: "Vega's home below the observatory, the small dish beside them." },
   steps: [
     { kind: 'say', id: 'present', speaker: 'vega', text: "A present? I'm putting this on my list of good things. The real list, I mean, not the planets." },
     {
