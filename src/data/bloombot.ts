@@ -21,7 +21,7 @@ export interface ParkGrowthDef {
 export const PARK_GROWTH: readonly ParkGrowthDef[] = [
   { step: 1, id: 'spill', tiles: 20, name: 'Spreading pulse', does: 'A pulse on dry ground wakes the patch beside it too.', part: 'bud' },
   { step: 2, id: 'thrift', tiles: 40, name: 'Steady charge', does: 'Pulses, moves and running use a tenth less charge.', part: 'collar' },
-  { step: 3, id: 'quick', tiles: 60, name: 'Nimble hands', does: 'Digging things out of a glinting pile takes a quarter less time.', part: 'cuffs' },
+  { step: 3, id: 'quick', tiles: 60, name: 'Nimble hands', does: 'Digging a glinting pile takes a quarter less time.', part: 'cuffs' },
 ];
 
 export const PARK_GROWTH_TUNING = {

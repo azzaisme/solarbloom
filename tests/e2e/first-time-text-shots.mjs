@@ -111,7 +111,7 @@ try {
   await page.evaluate(() => window.solarbloom.chunks.onParkStage(1, 0));
   await page.waitForTimeout(700);
   const park = await page.evaluate(() => document.querySelector('#toasts > *')?.innerText.replace(/\n+/g, ' / ') ?? '');
-  check(/A quarter of the way there \/ Keep pulsing the ground around the fountain to wake it\.$/.test(park), `the park toast reads "${park}"`);
+  check(/A quarter of the way there \/ A sparrow has landed on the fountain's rim to wait for water\.$/.test(park), `the park toast reads "${park}"`);
   await page.screenshot({ path: `${dir}/toast-park1.png` });
   await clearToasts(page);
 

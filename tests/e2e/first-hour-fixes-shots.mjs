@@ -110,7 +110,7 @@ try {
   await greenPark(0.15);
   await stand();
   const notYet = await prompt();
-  check(/Elder Grove is overgrown\. The hedge won't give yet\. Bring a third of the park back to life first \(\d+% so far\)\./.test(notYet) && !/Wake the fountain/.test(notYet), `the hedge before the park is green enough: "${notYet}"`);
+  check(/Elder Grove is overgrown\. The hedge's roots reach under the park\. Green a third of the park and the roots will let go \(\d+% so far\)\./.test(notYet) && !/Wake the fountain/.test(notYet), `the hedge before the park is green enough: "${notYet}"`);
   await page.screenshot({ path: `${dir}/990-hedge-not-green-enough.png` });
   // press E: the refusal says the same
   await page.keyboard.press('e');

@@ -16,7 +16,9 @@ describe('#610: lines for a first-time player', () => {
 
   it('a sleeping Keeper says how to stir it, and a stirred one says exactly what wakes it', () => {
     for (const k of KEEPERS) {
-      expect(k.say.asleep.join(' '), k.id).toMatch(/Stand close and press \{pulse\} to stir them\.$/);
+      // #985 (script section 4, audit 9): Tide's is the script's caption; the prompt says how to stir every sleeping robot
+      if (k.id === 'tide') expect(k.say.asleep).toEqual(['A robot lies half buried in the sand, facing the sea.']);
+      else expect(k.say.asleep.join(' '), k.id).toMatch(/Stand close and press \{pulse\} to stir them\.$/);
       expect(k.say.stirred.join(' '), k.id).toMatch(/Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press \{interact\} to talk to me again\.$/);
       for (const line of [...k.say.asleep, ...k.say.stirred]) expect(line, k.id).not.toContain(k.name); // not met yet
     }

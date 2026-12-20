@@ -91,7 +91,8 @@ export function shareWords(k: number): string {
 
 /** #hedge-line: what a hedge's lock says while the ground on Bloombot's side is still too dead. */
 export function aliveText(need: number, have: number, place: string): string {
-  return `The hedge won't give yet. Bring ${shareWords(need)} of ${place} back to life first (${Math.round(have * 100)}% so far).`;
+  // #985: the script's reason (section 4): the hedge's roots reach under the ground it waits on
+  return `The hedge's roots reach under ${place}. Green ${shareWords(need)} of ${place} and the roots will let go (${Math.round(have * 100)}% so far).`;
 }
 
 /** #hedge-line (owner, 27 Nov 2026): a hedge's lock opens once this share of the ground on Bloombot's side is alive. */
@@ -1068,7 +1069,7 @@ export const KEEPERS: KeeperDef[] = [
     id: 'tide', name: 'Tide', region: 'saltwind', x: 10, z: 19, tint: '#5f9ec0', prop: 'barrel',
     request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
     say: {
-      asleep: ['Half buried in the sand, facing the sea. Stand close and press {pulse} to stir them.'],
+      asleep: ['A robot lies half buried in the sand, facing the sea.'],
       // #981: the script's stirred line (scene 15); the how-to sentence after it stays
       stirred: ['…stiff… so stiff… five of the same thing, from your backpack… five Scrap… or five Seeds… any one kind… would loosen my joints…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Tide, keeper of Saltwind Beach. I kept the Sea Lock.'],

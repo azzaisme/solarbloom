@@ -52,7 +52,7 @@ import { HouseInterior } from '../rendering/HouseInterior';
 const HOUSE_HINT = 'house:canMend';
 /** #782: seconds the house's hint waits after the gift's toast, so the two never crowd the toast queue together */
 const HOUSE_HINT_WAIT = 20;
-import { ISLAND_GEN, allPiles, seaCell, setPieceAt } from '../core/OldCityLayout';
+import { ISLAND_GEN, allPiles, pileById, seaCell, setPieceAt } from '../core/OldCityLayout';
 import { TUNING } from '../data/tuning';
 import { LOAD_WHEEL, RIPPLE } from '../data/pulse';
 import { REST } from '../data/rest';
@@ -631,9 +631,9 @@ export class Game {
     // City 05.2: the park cheers up in stages as you restore it.
     this.chunks.onParkStage = (stage) => {
       const lines: Record<number, string> = {
-        1: '🧹 A quarter of the way there<small>Keep pulsing the ground around the fountain to wake it.</small>',
-        2: '🪑 Halfway there<small>Keep pulsing the ground around the fountain. The birds will want to sit here again.</small>',
-        3: '💡 Three quarters of the way there<small>The lamps are lit again. A little more green around the fountain and it wakes.</small>',
+        1: "🧹 A quarter of the way there<small>A sparrow has landed on the fountain's rim to wait for water.</small>",
+        2: '🪑 Halfway there<small>Rabbits have moved in under the hedge, for the clover.</small>',
+        3: '💡 Three quarters of the way there<small>The lamps are lit again and the moths have found them. A little more green and the fountain can wake.</small>',
       };
       if (lines[stage]) this.hud.toast(lines[stage], 'gold', 4);
       this.vfx.ring(new pc.Vec3(8, 0.3, 8), PALETTE.gold, 6, 1.0);
@@ -3694,8 +3694,10 @@ export class Game {
     if (keeper && s.keepers.visible(keeper.id)) {
       const trade = keeper.id === 'tally' && s.landmarks.canTrade();
       const gift = !trade && keeper.id !== 'tide' && s.keepers.giftFor(keeper.id);
-      const verb = trade ? 'Trade with' : gift ? 'Give a gift to' : 'Talk to';
-      const name = gift ? `${keeper.name} · 1 ${giftLabel(gift).name}` : keeper.name;
+      // #985 (script section 4, audit 9): until a Keeper is woken, its prompt never names it
+      const asleep = s.keepers.step(keeper.id) === 'asleep';
+      const verb = asleep ? 'Look at' : trade ? 'Trade with' : gift ? 'Give a gift to' : 'Talk to';
+      const name = asleep ? 'the sleeping robot' : gift ? `${keeper.name} · 1 ${giftLabel(gift).name}` : keeper.name;
       out.push({ kind: 'keeper', id: `keeper:${keeper.id}`, verb, name, distance: fd, at: front, run });
     }
     const page = s.journal.pageAt(f.x, f.z);
@@ -3836,6 +3838,8 @@ export class Game {
     // Pulse already lets a friend chat without handing over the item in the backpack.
     if (target.id.startsWith('keeper:')) {
       const id = target.id.slice('keeper:'.length);
+      // #985 (script section 4): a sleeping robot's prompt says how to stir it, and once stirred, what wakes it
+      if (this.sim.keepers.step(id) === 'asleep') pulse = { glyph: '', text: this.sim.keepers.state(id).pulsed ? this.sim.keepers.hint(id) : 'Stand close and press {pulse} to stir them' };
       if (this.sim.keepers.step(id) === 'settled') {
         const offersChoice = id === 'tide' || (id === 'tally' && this.sim.landmarks.canTrade()) || this.sim.keepers.giftFor(id);
         pulse = offersChoice ? { glyph: this.glyph('pulse'), text: 'Chat' } : undefined;
@@ -6598,7 +6602,7 @@ export class Game {
   private checkCozyUnlocks() {
     if (this.clock < this.cozyCheckAt) return;
     this.cozyCheckAt = this.clock + 1;
-    for (const o of this.cozy.checkUnlocks()) this.gardenNews.push(`${o.icon} New plot option: ${o.name}<small>${o.blurb} Grow it in an empty plot on green ground.</small>`);
+    for (const o of this.cozy.checkUnlocks()) this.gardenNews.push(`${o.icon} New plot option: ${o.name}<small>You can grow it now in an empty plot on green ground.</small>`);
     // #782: the fountain's first step gives the first decoration (a save already past it, once)
     const gift = this.onScreen ? this.cozy.giveFirstDecor() : undefined;
     if (gift) {
@@ -7516,7 +7520,7 @@ export class Game {
       this.drones.wake(droneId);
       this.sfx.at(p, (q) => q.powerUp());
       this.tweens.add(0.01, () => {}, { delay: 0.45, done: () => this.sfx.at(p, (q) => q.drone('restorer')) });
-      this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! The drone follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
+      this.hud.toast('🛸 The old drone wakes up<small>The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby.</small>', 'gold', 5);
       this.save();
     });
     b.on('drone.jobStarted', ({ droneId }) => {
@@ -7562,11 +7566,38 @@ export class Game {
     });
     b.on('cat.goldenRelay', () => this.machines.refreshUpgrades());
     // E23.2.1: the charge is a new concept: one short introduction the first time it runs out, then the meter shows it
+    // #985 (script section 4): the first-hour lines that say why, each once, when its thing first comes up
+    const once = (id: string, html: string, secs = 7) => {
+      const f = s.state.stats.firsts;
+      if (f[id] !== undefined) return;
+      f[id] = Math.round(s.time);
+      this.hud.toast(html, '', secs);
+    };
+    // pulsing has just taken Charge below half, the first time: what the meter is and how to top it up
+    b.on('pulse.fired', () => {
+      if (s.charge.share < 0.5) once('chargeHalf', `Pulsing uses Bloombot's Charge, the meter that's running down on screen now.<small>To top it up, press ${this.hudKeys('eat')} to eat Greens from your backpack, or press ${this.hudKeys('interact')} beside a mended bench to sit for a while.</small>`, 8);
+    });
+    // the first dig spot dug: what its Sand and Stone are for
+    b.on('pile.salvaged', ({ pileId }) => {
+      if (pileById(pileId)?.dig) once('digSpot', "Sand becomes Glass at the maker's workbench in the park, and Stone makes paths you can lay from the Build menu.<small>A dig spot fills up again after a while.</small>");
+    });
+    // the first Water Condenser, planter and compost bin placed
+    b.on('machine.built', ({ machine }) => {
+      if (machine.type === 'condenser') once('condenser', 'A Water Condenser pulls water out of the air.<small>Anything planted near it gets a drink.</small>');
+      else if (machine.type === 'planter') once('planter', 'Food you grow keeps Bloombot charged, and the Keepers love it as a gift.');
+      else if (machine.type === 'compostBin') once('compostBin', 'Put old Greens and leftover food in the compost bin, and they turn into Compost that helps your planters grow.');
+    });
+    // the first mended bench
+    b.on('bench.mended', () => once('benchMended', 'Sitting on a bench makes the day go by faster, and animals come closer while Bloombot is still.'));
+    // after the first meeting scene of the game (the scene holds toasts back till it ends)
+    b.on('story.played', ({ sceneId }) => {
+      if (sceneId.startsWith('meet-')) once('gifts', `Keepers like gifts.<small>Press ${this.hudKeys('interact')} beside a Keeper while you carry something they'd like. Every Keeper loves a tomato, and you can grow tomatoes in a planter.</small>`, 9);
+    });
     b.on('charge.empty', () => {
       const f = s.state.stats.firsts;
       if (f.chargeEmpty !== undefined) return;
       f.chargeEmpty = Math.round(s.time);
-      this.hud.toast(`Bloombot is out of Charge<small>Bloombot walks slowly and can't pulse. Press ${this.hudKeys('eat')} for a snack of Greens or Food, or sit on a bench to rest.</small>`, '', 6);
+      this.hud.toast(`Bloombot is out of Charge<small>Bloombot runs on sunlight and a little green. Press ${this.hudKeys('eat')} to eat Greens or food from your backpack, or walk slowly to a bench and press ${this.hudKeys('interact')} to sit and rest.</small>`, '', 6);
     });
     // E23.2.2.1: the load wheel is a new concept: one short introduction the first time bloombot carries something
     // to load (the ring shows with it); after that the wheel and the chip show it
@@ -7577,7 +7608,7 @@ export class Game {
       if (s.fountain.tier === 0 || this.panelOpen()) return;
       s.pulseLoad.introduced();
       this.hud.loadWheel.show(LOAD_WHEEL.introSeconds);
-      this.hud.toast(`Bloombot can choose what its pulse grows<small>Press ${this.hudKeys('loadNext')} or ${this.hudKeys('loadPrev')} to pick from the ring of cards on screen. Each pulse uses one.</small>`, '', LOAD_WHEEL.introSeconds);
+      this.hud.toast(`Bloombot can choose what its pulse grows<small>Press ${this.hudKeys('loadNext')} or ${this.hudKeys('loadPrev')} to pick a card from the ring on screen: grass, flowers, crops and more. Each pulse uses one card.</small>`, '', LOAD_WHEEL.introSeconds);
     };
     b.on('pack.changed', introWheel);
     introWheel();

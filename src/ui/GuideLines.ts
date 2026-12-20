@@ -77,7 +77,8 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'pulse',
-    text: (k) => `Press ${btn(k, 'pulse')} to turn the bare ground around Bloombot green.`,
+    // #985: the script's line (section 4), with the owner's "dead ground" (17 Dec) for "bare"
+    text: (k) => `Press ${btn(k, 'pulse')} to wake the dead ground around Bloombot. Birds and bees only stop where the ground is green.`,
     comes: (sim) => salvaged(sim) && inPark(sim),
     known: (sim) => (sim.state.stats.pulses ?? 0) > 0,
   },
@@ -111,8 +112,9 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'build',
-    text: (k) => `You can build things now. Press ${btn(k, 'buildMenu')} to see what you can make.`,
-    comes: (sim) => (sv(sim)?.tier ?? 0) >= 1,
+    // #985 (script section 4): after the first hedge is pruned, not in the fountain's minute, and with the reason
+    text: (k) => `The fountain's running, so there's water for new things. Press ${btn(k, 'buildMenu')} to see what you can build.`,
+    comes: (sim) => (sv(sim)?.tier ?? 0) >= 1 && pruned(sim),
     known: built,
   },
   {
