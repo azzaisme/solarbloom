@@ -208,7 +208,7 @@ export class StoryActors {
    * #971: the keepsake in someone's hands now (the scene camera comes in on it): who holds it, where it is (`at`; on its
    * way across while it is handed over), where it ends up in their hands (`rest`), and the way they face.
    */
-  get heldItem(): { holder: Actor; model: string; at: V; rest: V; front: { x: number; z: number }; head?: V; lid?: V } | undefined {
+  get heldItem(): { holder: Actor; model: string; at: V; rest: V; front: { x: number; z: number }; head?: V; lid?: V; spun?: number } | undefined {
     const it = this.item;
     const at = it && !it.away ? it.at : undefined;
     if (!it || !at) return undefined;
@@ -219,7 +219,7 @@ export class StoryActors {
     const lid = it.lidAt;
     // #981: a Keeper's head (the top of it), for the close shot to keep in frame over what it holds
     const head = it.holder === 'bloombot' ? undefined : this.h.keepers.headWorld(it.holder);
-    return { holder: it.holder, model: it.model, at: { x: at.x, y: at.y, z: at.z }, rest: { x: rest.x, y: rest.y, z: rest.z }, front: { x: hands.front.x, z: hands.front.z }, ...(head ? { head: { x: head.x, y: head.y, z: head.z } } : {}), ...(lid ? { lid: { x: lid.x, y: lid.y, z: lid.z } } : {}) };
+    return { holder: it.holder, model: it.model, at: { x: at.x, y: at.y, z: at.z }, rest: { x: rest.x, y: rest.y, z: rest.z }, front: { x: hands.front.x, z: hands.front.z }, ...(head ? { head: { x: head.x, y: head.y, z: head.z } } : {}), ...(lid ? { lid: { x: lid.x, y: lid.y, z: lid.z } } : {}), ...(it.spun !== undefined ? { spun: it.spun } : {}) };
   }
 
   private handsOf(who: Actor) {
@@ -352,6 +352,8 @@ export class StoryActors {
       if (c.item) this.hold('bloombot', c.item);
       // #981: lifting the lid off the thing it holds (the terrarium), in time with the gesture
       if (c.gesture === 'lidOff') this.item?.liftLid();
+      // (and setting its top spinning: the orrery)
+      if (c.gesture === 'spin') this.item?.setSpinning();
       // a sit or a pat beside someone: turn to them first
       if (n.aim && !d?.aim) this.faceTo(n.aim, n);
     } else if (c.act) {

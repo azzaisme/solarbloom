@@ -423,6 +423,7 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
     ['waking', "the gold Bloom Pulse still flashing as a Keeper wakes"],
     ['talking', "a Keeper's bubble"],
     ['indoors', 'inside the house'],
+    ['daylight', 'daylight, for a scene that plays at dusk'],
     ['far', 'its speakers far away'],
     ['restoring', 'the ground it talks about still turning green'],
   ];

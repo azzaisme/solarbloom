@@ -51,6 +51,8 @@ export interface SceneGateState {
   talking: boolean;
   /** Bloombot is inside the house */
   indoors: boolean;
+  /** #981: a scene that plays at dusk (Vega's glow-worms) while it is still daylight */
+  daylight: boolean;
   /** the scene's speakers are not all close to Bloombot (or not in the world) */
   far: boolean;
   /**
@@ -63,7 +65,7 @@ export interface SceneGateState {
 
 export type SceneBlocker = keyof SceneGateState;
 
-export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'far', 'restoring'];
+export const GATE_ORDER: readonly SceneBlocker[] = ['loading', 'paused', 'panel', 'modal', 'building', 'photo', 'resting', 'cinematic', 'holding', 'map', 'page', 'waking', 'talking', 'indoors', 'daylight', 'far', 'restoring'];
 
 /** The first thing keeping a scene from starting now, or undefined when it may start. */
 export function sceneBlocker(s: Partial<SceneGateState>): SceneBlocker | undefined {

@@ -25,6 +25,7 @@ import { batBoxBody, beehiveBody, birdBoxBody, butterflyGardenBody, compostBinBo
 import { plantId, tankId } from '../gameplay/WaterPipes';
 import { oldCityModel, MODELS } from './Models';
 import { GreenhouseVents, VENT, type VentOpening } from './GreenhouseVents';
+import { DOME, ObservatoryDome } from './ObservatoryDome';
 import { brokenGlass, CLOCK_FACE, CLOCK_KEEPER, CLOCK_WAKE_SECONDS, clockGlassBroken, dialTime, fallenGlass, handTurn, LOCK_OPEN_SECONDS, lockLeafAngle, lockOpenFor, lockOpens } from './LandmarkPose';
 
 /** The views that turn machines into holograms (one colour each). */
@@ -100,6 +101,9 @@ interface MachineView {
   /** #981: the Great Greenhouse's hinged side panes (drawn over its model), and how open they are while they swing (unset: by its state) */
   vents?: GreenhouseVents;
   ventOpen?: number;
+  /** #981: the Sky Observatory's dome and telescope (drawn apart from its model), and how far open while it wakes */
+  dome?: ObservatoryDome;
+  domeOpen?: number;
   /** Mother Tree: its procedural planter ring (the collar model replaces it), and how far the tree was raised to stand in the collar */
   planter?: pc.Entity;
   treeLift?: number;
@@ -1443,7 +1447,9 @@ export class MachineVisuals {
     const name = oldCityModel(pick[0]) ?? pick[0];
     // the Sea Lock's doors and the clock's hands move, so those models keep their named parts
     const seaLock = name === 'lock-gate' && v.m.type === 'core' && lockOpens(this.landmarkKind(v.m));
-    const e = name === 'clock-tower' || seaLock ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
+    // (#981: and the Sky Observatory's dome rolls open, so its model is drawn apart: not merged into one)
+    const observatory = name === 'sky-observatory' && v.m.type === 'core';
+    const e = name === 'clock-tower' || seaLock || observatory ? MODELS.instantiate(name) : MODELS.instantiateMerged(name); // E21: a new model, or its stand-in
     if (!e) return;
     if (name === 'solar-spire' || name === 'signal-mast') {
       v.collectors = [];
@@ -1475,6 +1481,14 @@ export class MachineVisuals {
       }
       v.lockGear = e.findByName('gear') ?? undefined;
       this.poseLock(v); // a lock that is already awake (a loaded save, or its model arriving late) stands open
+    }
+    if (observatory) {
+      // #981: the dome's halves and the telescope, turned toward the island's middle (the park), in the model's units
+      const inv = v.root.getRotation().clone().invert();
+      const way = inv.transformVector(new pc.Vec3(-v.m.x, 0, -v.m.z));
+      v.dome = new ObservatoryDome(e, { x: way.x, z: way.z });
+      this.domeView = v;
+      this.poseDome(v); // an observatory already awake stands open, its telescope on the island
     }
     if (name === 'great-greenhouse' && v.m.type === 'core') {
       v.vents = new GreenhouseVents(e);
@@ -1575,6 +1589,20 @@ export class MachineVisuals {
     if (!v?.vents || v.root.parent === null || this.views.get(v.m.id) !== v || !v.model?.enabled) return [];
     return v.vents.openings();
   }
+
+  /** #981: the Sky Observatory's dome: shut while it sleeps, rolled open with the telescope on the island once awake. */
+  private poseDome(v: MachineView) {
+    if (!v.dome) return;
+    v.dome.pose(v.domeOpen ?? (this.coreStateOf(v) === 'awake' ? 1 : 0));
+  }
+
+  /** #981: the Sky Observatory's dome and telescope, once drawn (for tests) */
+  get observatoryDome(): ObservatoryDome | undefined {
+    const v = this.domeView;
+    return v && this.views.get(v.m.id) === v ? v.dome : undefined;
+  }
+
+  private domeView?: MachineView;
 
   /** #981: the Great Greenhouse's view once its panes are drawn (the bees look up its open panes) */
   private ventView?: MachineView;
@@ -2475,6 +2503,12 @@ export class MachineVisuals {
         v.ventOpen = still ? undefined : 0;
         if (!still) this.tweens.add(VENT.seconds, (k) => ((v.ventOpen = k), this.poseVents(v)), { delay: 0.4, ease: (k) => k, done: () => ((v.ventOpen = undefined), this.poseVents(v)) });
         this.poseVents(v);
+      }
+      if (v.dome) {
+        // #981: the Sky Observatory's dome rolls open and its telescope swings down onto the island, and stays so
+        v.domeOpen = still ? undefined : 0;
+        if (!still) this.tweens.add(DOME.seconds, (k) => ((v.domeOpen = k), this.poseDome(v)), { delay: 0.4, ease: (k) => k, done: () => ((v.domeOpen = undefined), this.poseDome(v)) });
+        this.poseDome(v);
       }
       // the Clock Tower's hands run on from twenty past four to the time (update poses them every frame)
       if (v.dial && !still) this.tweens.add(CLOCK_WAKE_SECONDS, (k) => (v.dialWake = k), { ease: ease.inOutCubic });

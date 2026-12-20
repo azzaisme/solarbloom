@@ -348,6 +348,19 @@ export class OldCityController {
       }
       return true;
     }
+    // #981: a buried box: hold to dig it up, like a rubble pile (Vega marks them all on the map)
+    const box = onGround ? this.sim.moves.boxAt(front.x, front.z) : undefined;
+    if (box) {
+      this.startHold('dig', this.sim.upgrades.salvageHold, () => {
+        const found = this.sim.moves.digBox(box.id);
+        if (!found) return;
+        this.host.sound('deliver');
+        this.host.markTile(box.x, box.z);
+        this.host.bot.visuals.play('interact');
+        this.host.hud.toast(`You dug up a buried box${found.length ? `<small>Inside: ${found.join(', ')}</small>` : ''}`, 'gold', 4);
+      });
+      return true;
+    }
     const trip = onGround ? this.tripAhead(front) : undefined;
     if (trip) {
       this.takeTrip(trip, front);

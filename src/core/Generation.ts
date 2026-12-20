@@ -81,6 +81,8 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
   // #787: a region's works: a machine-sized piece on its own cell (machines are built round it)
   if (p.kind === 'works') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `works:${p.works.region}` });
   if (p.kind === 'stash') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `stash:${p.stash.id}` });
+  // #981: a buried box (E21.10's caches), under a mound of turned earth: dug up with a held press, like a rubble pile
+  if (p.kind === 'cache') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `cache:${p.id}` });
   // E21.24: a lookout: a bench and a telescope on a terrace's edge
   if (p.kind === 'lookout') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `lookout:${p.id}` });
   // E23.9.1: a page of the maker's journal, pinned to a post

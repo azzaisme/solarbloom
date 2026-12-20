@@ -1,12 +1,13 @@
 import * as pc from 'playcanvas';
-import { HELD_ITEM, HELD_LID, HELD_TALL, PROCEDURAL_ITEMS } from '../data/sceneItems';
-import { LID_OFF } from '../data/storyGestures';
+import { HELD_ITEM, HELD_LID, HELD_SPIN, HELD_TALL, PROCEDURAL_ITEMS } from '../data/sceneItems';
+import { LID_OFF, SPIN } from '../data/storyGestures';
 import { heartSeedTin } from './HeartSeedTin';
+import { starLens } from './StarLens';
 import { lidMeshes } from './LidSplit';
 import type { ModelLibrary } from './Models';
 
 /** #981: the models made in code (the Heart Seed's tin), by name */
-const MADE: Record<string, (device: pc.GraphicsDevice) => { entity: pc.Entity; bounds: { y0: number; y1: number } }> = { 'heart-seed-tin': heartSeedTin };
+const MADE: Record<string, (device: pc.GraphicsDevice) => { entity: pc.Entity; bounds: { y0: number; y1: number } }> = { 'heart-seed-tin': heartSeedTin, 'star-lens': starLens };
 
 /** #981: is this one of the items whose model is made in code (always there)? */
 export function madeInCode(model: string): boolean {
@@ -67,6 +68,11 @@ export class HeldItem {
   private lidFrom: pc.Vec3[] = [];
   private lidRest: pc.Vec3[] = [];
   private lidRot = new pc.Quat();
+  /** #981: the top that spins on its base (the orrery's planets), if it has one */
+  private readonly tops: pc.Entity[] = [];
+  /** seconds into Bloombot's `spin` gesture (unset: not spun yet); the top's turn so far (degrees) */
+  private spinT?: number;
+  private spinDeg = 0;
 
   private constructor(
     readonly model: string,
@@ -90,6 +96,21 @@ export class HeldItem {
           lid.addComponent('render', { meshInstances: [new pc.MeshInstance(parts.lid, mi.material!)], castShadows: true, receiveShadows: true });
           r.entity.addChild(lid);
           this.lids.push(lid);
+        }
+      }
+    }
+    // #981: the top drawn apart from its base, so it can be set spinning (the orrery's planets)
+    const top = HELD_SPIN[model];
+    if (top !== undefined) {
+      for (const r of entity.findComponents('render') as pc.RenderComponent[]) {
+        for (const mi of r.meshInstances) {
+          const parts = mi.mesh && mi.material ? lidMeshes(mi.mesh, top) : null;
+          if (!parts) continue;
+          mi.mesh = parts.body;
+          const t = new pc.Entity('top');
+          t.addComponent('render', { meshInstances: [new pc.MeshInstance(parts.lid, mi.material!)], castShadows: true, receiveShadows: true });
+          r.entity.addChild(t);
+          this.tops.push(t);
         }
       }
     }
@@ -155,6 +176,33 @@ export class HeldItem {
     return true;
   }
 
+  /** #981: has it a top that spins? */
+  get hasTop(): boolean {
+    return this.tops.length > 0;
+  }
+
+  /** #981: how far its top has turned (degrees), for tests (undefined: it has none) */
+  get spun(): number | undefined {
+    return this.tops.length ? this.spinDeg : undefined;
+  }
+
+  /** #981: set spinning now, in time with Bloombot's `spin` gesture (false: it has no top). */
+  setSpinning(): boolean {
+    if (!this.tops.length || this.spinT !== undefined) return false;
+    this.spinT = 0;
+    return true;
+  }
+
+  /**
+   * #981: how fast the top turns `t` seconds into the spin (turns a second): still until the finger flicks it, then
+   * running down from SPIN.turns to a stop over SPIN.slow seconds.
+   */
+  static spinSpeed(t: number): number {
+    if (t < SPIN.flick) return 0;
+    const k = Math.min(1, (t - SPIN.flick) / SPIN.slow);
+    return SPIN.turns * (1 - k) * (1 - k);
+  }
+
   /** Put away: it shrinks into the hands and goes (reduced motion: at once). */
   putAway(reduced: boolean) {
     this.going = true;
@@ -193,6 +241,15 @@ export class HeldItem {
     this.root.enabled = true;
     this.placed = true;
     if (this.lidT !== undefined && was !== undefined) this.moveLid(was, l, r, floor, s);
+    // #981: the top running down after its flick (reduced motion: a quarter turn, then still)
+    if (this.spinT !== undefined) {
+      if (reduced) this.spinDeg = 90;
+      else {
+        this.spinDeg += HeldItem.spinSpeed(this.spinT) * 360 * dt;
+        this.spinT += dt;
+      }
+      for (const t of this.tops) t.setLocalEulerAngles(0, this.spinDeg, 0);
+    }
   }
 
   /**

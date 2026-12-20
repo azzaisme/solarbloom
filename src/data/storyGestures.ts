@@ -160,7 +160,8 @@ export type GestureId =
   | 'freeze'
   | 'lookSelf'
   | 'droop'
-  | 'lidOff';
+  | 'lidOff'
+  | 'spin';
 
 /**
  * A pose in time: the channels (degrees; botActs.ts says which way each turns) and, for a few gestures, `lift` (the
@@ -207,6 +208,11 @@ export interface GestureDef {
  * over the ground beside it (seconds in); `drop` the seconds the lid takes to settle (rendering/HeldItem).
  */
 export const LID_OFF = { pick: 0.75, set: 1.9, drop: 0.35, lift: 0.3, out: 0.48 } as const;
+/**
+ * #981 (script 48): in Bloombot's `spin` gesture, when the right hand's finger flicks the thing's top round (seconds
+ * in), how fast it then turns (turns a second) and how long it takes to run down to a stop (rendering/HeldItem).
+ */
+export const SPIN = { flick: 0.7, turns: 0.9, slow: 4.5 } as const;
 const LID_OFF_KEYS = LID_OFF;
 /** both hands out in front, holding a thing to look at (the lid's gesture starts and ends here) */
 const HOLD_FRONT: GesturePose = { lRaise: 66, rRaise: 66, lElbow: 34, rElbow: 34, lOut: 4, rOut: 4, lean: 4, headPitch: 14 };
@@ -389,6 +395,24 @@ export const GESTURES: Record<GestureId, GestureDef> = {
       [2.95, REST],
     ),
     still: 2.35,
+  },
+  // #981 (script 48): holding a thing out in front, the right hand comes over its top and flicks it round, then both
+  // hands hold it still while the head leans in to watch it turn; the top's beat is SPIN
+  spin: {
+    says: 'sets it spinning and watches it',
+    keys: k(
+      [0, REST],
+      [0.4, { ...HOLD_FRONT }],
+      [0.58, { ...HOLD_FRONT, rRaise: 84, rElbow: 52, rOut: 26, headPitch: 18 }],
+      [SPIN.flick, { ...HOLD_FRONT, rRaise: 80, rElbow: 46, rOut: -6, headPitch: 18 }],
+      [1.0, { ...HOLD_FRONT, headPitch: 20, lean: 8 }],
+      [1.8, { ...HOLD_FRONT, headPitch: 20, lean: 8, headRoll: 10 }],
+      [2.4, { ...HOLD_FRONT, headPitch: 18, lean: 6, headRoll: -8 }],
+      [2.9, { ...HOLD_FRONT, headPitch: 18, lean: 6 }],
+    ),
+    hold: true,
+    still: 1.0,
+    face: 'happy',
   },
 };
 
@@ -609,7 +633,8 @@ export const SCRIPT_WORDS: readonly { words: RegExp; gesture?: GestureId; act?: 
   { words: /\bsteps? back\b/i, gesture: 'stepBack' },
   { words: /\bbows?\b/i, gesture: 'bow' },
   { words: /\bcrouch(?:es)?\b|\bdips the jug\b/i, gesture: 'crouch' },
-  { words: /\bholds? (?:the |it |them |up |the \w+ up|\w+ up)|\bholds the (?:lens|clock|weathercock|pipe plans|tin|scales)\b|\bholds up\b|\bheld it up\b|\bturns the lid over\b|\brings the\b|\bsets the orrery\b/i, gesture: 'holdUp' },
+  { words: /\bholds? (?:the |it |them |up |the \w+ up|\w+ up)|\bholds the (?:lens|clock|weathercock|pipe plans|tin|scales)\b|\bholds up\b|\bheld it up\b|\bturns the lid over\b|\brings the\b/i, gesture: 'holdUp' },
+  { words: /\bsets the orrery spinning\b/i, gesture: 'spin' },
   { words: /\blifts the lid off\b/i, gesture: 'lidOff' },
   { words: /\bto (?:its|the) chest\b|\bhugs?\b/i, gesture: 'hug' },
   { words: /\bheaves?\b|\bgrabs\b/i, gesture: 'heave' },
