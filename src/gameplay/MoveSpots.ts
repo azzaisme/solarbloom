@@ -1,4 +1,5 @@
 import type { AbilityId, ItemId } from '../core/types';
+import { BURIED_BOXES, boxFinds, boxOn, type BuriedBox } from '../data/buriedBoxes';
 import { inRect, moveLandAt, setPieceAt } from '../core/OldCityLayout';
 import { levelAt } from '../core/Height';
 import { MOVE_TRIPS, STASHES, VAULTS, type MoveTripDef, type StashDef, type VaultDef } from '../data/moveSpots';
@@ -78,6 +79,23 @@ export class MoveSpots {
     const s = STASHES.find((q) => q.id === id);
     if (!s || this.opened(s.id)) return undefined;
     return this.take(s.id, s.x, s.z, s.gives);
+  }
+
+  /** #981: the buried box on a cell, if there is one still in the ground (data/buriedBoxes). */
+  boxAt(x: number, z: number): BuriedBox | undefined {
+    const b = boxOn(x, z);
+    return b && !this.opened(b.id) ? b : undefined;
+  }
+
+  /**
+   * #981: digs up a buried box (after the hold), once: what is in it is what the game keys to its id (plans, old tech;
+   * the farm adds its region's seed packet on `cache.opened`). Returns what was found, in words, or undefined.
+   */
+  digBox(id: string): string[] | undefined {
+    const b = BURIED_BOXES.find((q) => q.id === id);
+    if (!b || this.opened(b.id)) return undefined;
+    this.take(b.id, b.x, b.z, {});
+    return boxFinds(b.id);
   }
 
   /** Gives a vault's or stash's things (anything over a full stack goes to the store), once. */

@@ -9,6 +9,7 @@ import { BasinFog } from '../rendering/BasinFog';
 import { BasinWater } from '../rendering/BasinWater';
 import { ColdFrame } from '../rendering/ColdFrame';
 import type { CritterModels } from '../rendering/CritterModels';
+import { GlowWorms } from '../rendering/GlowWorms';
 import { GreenhouseBees } from '../rendering/GreenhouseBees';
 import type { VentOpening } from '../rendering/GreenhouseVents';
 import { IvyPosts } from '../rendering/IvyPosts';
@@ -16,6 +17,9 @@ import { PlazaFlower } from '../rendering/PlazaFlower';
 import { PostGlow } from '../rendering/PostGlow';
 import { SLAB_TOP } from '../rendering/SceneBuilder';
 import type { SceneDef } from '../story/SceneTypes';
+
+/** #981: the Keeper whose patch the glow-worms live in (Vega's hilltop, script 46). */
+const GLOW_KEEPER = 'vega';
 
 /** The page whose post glows after scene 24 (the start of the fog's story, in his voice). */
 export const BASIN_PAGE = 'p-cistern-1';
@@ -66,6 +70,7 @@ export interface BloomShow {
  *   in through the crack and the tomatoes inside set fruit; the bee lives in there after, and the fruit stays. Both
  *   are there too once Fern is a friend, whichever comes first. The frame is solid (nobody walks through it).
  * - #981: once the Great Greenhouse is awake, bees go in at its open side panes (MachineVisuals swings them open).
+ * - #981: once Observatory Hill's hilltop is green, glow-worms light up in its grass from dusk until dawn (script 46).
  */
 export class StoryWorld {
   readonly fog: BasinFog;
@@ -77,6 +82,9 @@ export class StoryWorld {
   readonly flower: PlazaFlower;
   readonly coldFrame: ColdFrame;
   readonly greenhouseBees: GreenhouseBees;
+  /** #981: the glow-worms in the hilltop's grass (Vega's patch) */
+  readonly glowWorms: GlowWorms;
+  private glowAge = Infinity;
   /** the greenhouse's open panes, looked up twice a second */
   private openings: VentOpening[] = [];
   private openingsAge = Infinity;
@@ -95,6 +103,14 @@ export class StoryWorld {
     const c = { x: FERN_FRAME.x + 0.5, z: FERN_FRAME.z + 0.5 };
     this.coldFrame = new ColdFrame(host.parent, host.device, { ...c, y: this.groundAt(c.x, c.z) ?? 0 }, host.critters);
     this.greenhouseBees = new GreenhouseBees(host.parent, host.critters);
+    const hill = REGIONS.find((r) => r.keeper === GLOW_KEEPER)!.patch;
+    const cells: { x: number; y: number; z: number }[] = [];
+    for (let z = hill.z; z < hill.z + hill.d; z++)
+      for (let x = hill.x; x < hill.x + hill.w; x++) {
+        const y = this.groundAt(x + 0.5, z + 0.5);
+        if (y !== undefined) cells.push({ x, y, z });
+      }
+    this.glowWorms = new GlowWorms(host.parent, cells);
     this.glow = new PostGlow(host.parent, host.device);
     this.glow.eye = () => host.eye();
     this.settleAll();
@@ -134,6 +150,18 @@ export class StoryWorld {
     return this.cued.has('bee-in') || this.host.played('patch-fern') || this.host.sim.keepers.isFriend(FERN_FRAME.keeper);
   }
 
+  /** #981: is the hilltop green (Vega's patch: every square of it restored, or its scene played)? */
+  hilltopGreen(): boolean {
+    if (this.host.played('patch-vega')) return true;
+    const p = this.host.sim.keepers.patch(GLOW_KEEPER);
+    return p.total > 0 && p.restored >= p.total;
+  }
+
+  /** #981: whether the glow-worms should be lit now: the hilltop green, and dusk or night */
+  glowWormsWanted(): boolean {
+    return this.host.sim.clock.dusky() && this.hilltopGreen();
+  }
+
   /** #981: is this cell solid with something the story stands there (Fern's cold frame)? Nobody walks through it. */
   solidAt(roofId: string, cx: number, cz: number): boolean {
     return roofId === GROUND && cx === FERN_FRAME.x && cz === FERN_FRAME.z;
@@ -163,6 +191,7 @@ export class StoryWorld {
     if (!this.coldFrame.setting && (this.fruitWanted() ? 1 : 0) !== this.coldFrame.level) this.coldFrame.set(this.fruitWanted() ? 1 : 0);
     const page = this.glowWanted();
     this.glow.show(page, page ? this.glowAt(page) : undefined);
+    this.glowWorms.set(this.glowWormsWanted());
   }
 
   /** A scene's world cue: show the change happening. In a replay the old look comes back first, then it plays. */
@@ -236,6 +265,13 @@ export class StoryWorld {
       this.openings = this.host.greenhouseOpenings?.() ?? [];
     }
     this.greenhouseBees.update(dt, this.openings, this.host.eye());
+    this.glowWorms.reducedMotion = rm;
+    this.glowAge += dt;
+    if (this.glowAge > 0.5) {
+      this.glowAge = 0;
+      this.glowWorms.want = this.glowWormsWanted();
+    }
+    this.glowWorms.update(dt);
     this.glow.update(dt);
   }
 }

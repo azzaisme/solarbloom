@@ -1085,6 +1085,12 @@ export const PALETTE = {
   greenhouseVent: { frame: '#efe4c8', glass: '#a9d3d6', insideTop: '#1c3833', insideFoot: '#27492c', leaf: '#3f7a37', leafLight: '#79b052' },
   /** #981: the Heart Seed's tin (HeartSeedTin): old brass, a painted green band, a pale leaf on the lid */
   heartSeedTin: { brass: '#c9a35c', brassDark: '#8f6f37', band: '#4f7f5a', leaf: '#e9e0bd', seed: '#7a5232' },
+  // #981: the Sky Observatory's telescope (rendering/ObservatoryDome): an old brass tube, dark bands, pale glass
+  observatoryScope: { brass: '#c9a35c', dark: '#4a4038', glass: '#a8d4e0' },
+  // #981: Vega's glow-worms in the grass on Observatory Hill (rendering/GlowWorms)
+  glowWorm: '#c8ff6a',
+  // #981: the Star Lens (rendering/StarLens): pale ground glass in a brass ring, wrapped in a cream cloth
+  starLens: { glass: '#b9dde6', glint: '#f4fbff', brass: '#c9a35c', brassDark: '#8f6f37', cloth: '#ece2cc', clothFold: '#cdbf9f' },
   /**
    * #981: Fern's cold frame (ColdFrame): white-painted timber gone grey at the edges, misty glass with one cracked pane,
    * tomato plants inside (yellow flowers, then the fruit: green, ripening red)

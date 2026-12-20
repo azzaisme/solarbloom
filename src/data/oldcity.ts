@@ -1146,7 +1146,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 20 }, landmark: { sunstone: 40, copper: 30, gears: 20 }, reward: 'starLens', rewardText: 'The Star Lens; buried boxes show on the map',
     say: {
       asleep: ['Staring at the sky, not moving. Stand close and press {pulse} to stir them.'],
-      stirred: ['Someone down there? I\'ll look down. For once.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ["…is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…", 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
       woke: ['Vega, keeper of Observatory Hill.'],
       request1: ['The telescope needs lenses. 20 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the hilltop green again.'],

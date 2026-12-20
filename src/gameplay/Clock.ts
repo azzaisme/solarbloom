@@ -135,6 +135,11 @@ export class Clock {
 
   /** Bloombot may sleep from dusk until dawn. */
   canSleep(): boolean {
+    return this.dusky();
+  }
+
+  /** #981: dusk or night: from the start of the evening's twilight until dawn (Vega's glow-worms light up then). */
+  dusky(): boolean {
     return this.dayFraction() >= DAY.dayShare - DAY.twilight;
   }
 

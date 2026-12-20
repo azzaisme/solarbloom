@@ -255,7 +255,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       tender: ['The telescope points down the hill now as often as up. There is plenty to see.'],
       friend: ['Of everything I charted, the best thing I found was here. You, and this hill.', 'Take the orrery. It shows where we are. Here is enough.'],
     },
-    likes: ['moonflower', 'glass'],
+    // (#981: script 48's trigger: "moonflowers, glass, or a tomato")
+    likes: ['moonflower', 'glass', 'tomato'],
     thanks: 'For me? How lovely. Thank you.',
     mealThanks: "Something warm, from right here. I'll remember this one.",
     giftBack: { copper: 5 },

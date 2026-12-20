@@ -1118,5 +1118,155 @@ export const FRIENDS_FERN: SceneDef = {
   ],
 };
 
+/** Script scene 45, "Meeting Vega". */
+export const MEET_VEGA: SceneDef = {
+  id: 'meet-vega',
+  num: '45',
+  title: 'Meeting Vega',
+  trigger: { on: 'keeper.woke', keeper: 'vega' },
+  // (#981: the dome is up on the summit, out of sight from where Vega sleeps by the cliff, so the frame is them and the dish)
+  frame: { actors: ['bloombot', 'vega'], note: 'Vega staring up at the sky, a small dish beside them.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'day',
+      speaker: 'vega',
+      text: "Is it day already? I lost count of the nights. ...And five {gift}, for me. Thank you. I'm Vega. I look after Observatory Hill, and the telescope in the dome up here. Hello.",
+      // (staring up at the sky as they wake: their head tipped right back)
+      act: { gestures: [{ name: 'look' }] },
+    },
+    { kind: 'say', id: 'maker', speaker: 'vega', text: "You must be the maker's little robot. He told me I'd see you coming, but I was looking the wrong way. Up at the sky, I mean." },
+    { kind: 'say', id: 'list', speaker: 'vega', text: 'I spent years looking for somewhere better than this island, a planet, or a moon with water on it, and I had a list of forty-one of them.' },
+    {
+      kind: 'reply',
+      id: 'sky',
+      choices: [
+        {
+          id: 'up',
+          label: 'Look up with Vega',
+          act: { chirp: 'trill', gestures: [{ name: 'look' }], eyes: 'happy', note: 'Tips its head right back. Happy trill.' },
+          answer: [{ kind: 'say', id: 'sky-up', speaker: 'vega', text: "Yes! Look, there's... no, there... oh, you can't see the stars in daylight. I always forget." }],
+          later: { scene: 'patch-vega', speaker: 'vega', text: 'We looked up at the sky together, the day you woke me. Now look down, at the grass. Go on.' },
+        },
+        {
+          id: 'down',
+          label: 'Look down at the grass',
+          // (the ground at Vega's feet)
+          act: { gestures: [{ name: 'look', at: { spot: 'feet' } }, { name: 'tilt' }], note: "Looks down at the ground by Vega's feet. Head tilt." },
+          answer: [{ kind: 'say', id: 'sky-down', speaker: 'vega', text: "Down? There's nothing down there. ...Is there?" }],
+          later: { scene: 'landmark-vega', speaker: 'vega', text: 'You looked at the ground when we met. I thought you were being shy.' },
+        },
+      ],
+    },
+    {
+      kind: 'say',
+      id: 'glass',
+      speaker: 'vega',
+      text: "The telescope has lost its lenses, and new ones need 20 Glass. Where does glass come from? The market? The market, then. (Or the workbench in the park, I'm told.)",
+    },
+    {
+      kind: 'say',
+      id: 'plans',
+      speaker: 'vega',
+      text: "Take these plans: big solar arrays and big batteries, for lots of power. The sun's a star too, you know. The nearest one. People forget. ...Oh, the hilltop's all grey round here. Could you pulse it green? Then I'd have something to look at besides the sky.",
+      act: { gestures: [{ name: 'holdOut' }, { name: 'point', at: { spot: 'patch' } }] },
+    },
+  ],
+};
+
+/** Script scene 46, "The hilltop comes back". */
+export const PATCH_VEGA: SceneDef = {
+  id: 'patch-vega',
+  num: '46',
+  title: 'The hilltop comes back',
+  trigger: { on: 'keeper.patch', keeper: 'vega' },
+  // #981: it plays at dusk (waiting through the day if the hilltop turns green in daylight), when the glow-worms that
+  // came back with the grass light up in it (rendering/GlowWorms)
+  frame: { actors: ['bloombot', 'vega'], look: { spot: 'patch' }, note: 'glow-worms lighting the grass.', dusk: true },
+  steps: [
+    {
+      kind: 'say',
+      id: 'glowworms',
+      speaker: 'vega',
+      text: 'There are glow-worms in the grass. Right here. How long have they been here?',
+      act: { gestures: [{ name: 'crouch', at: { spot: 'patch' } }] },
+      // (in close on the grass by them, the glow-worms lit in it, seen from behind Bloombot over Vega bent to it)
+      shot: { look: { spot: 'grass' }, alone: true, seconds: 3.4, closer: 16, close: { pitch: 16, lens: 46, height: 0.4 } },
+    },
+    { kind: 'callback', id: 'up', from: { scene: 'meet-vega', reply: 'sky' } },
+    { kind: 'act', id: 'nose', actor: 'bloombot', act: { chirp: 'coo', gestures: [{ name: 'crouch' }], note: 'Bloombot: crouches nose to the grass. Soft coo.' } },
+    {
+      kind: 'say',
+      id: 'dome',
+      speaker: 'vega',
+      text: "To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A Solar Panel right beside it, I think, or a power pole from one. I think that's right.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+      // the observatory in the shot, up the summit behind them, as Vega tells Bloombot how to wake it
+      shot: { look: { spot: 'landmark' } },
+    },
+  ],
+};
+
+/** Script scene 47, "The Sky Observatory wakes". */
+export const LANDMARK_VEGA: SceneDef = {
+  id: 'landmark-vega',
+  num: '47',
+  title: 'The Sky Observatory wakes',
+  trigger: { on: 'landmark.woke', keeper: 'vega' },
+  // (#981: as it wakes its dome rolls open and a brass telescope swings down out of it to point at the island:
+  // rendering/ObservatoryDome)
+  frame: { actors: ['bloombot', 'vega'], look: { spot: 'landmark' }, note: 'the dome rolling open. The telescope swinging down to point at the island. Fog off the hill.' },
+  steps: [
+    {
+      kind: 'say',
+      id: 'market',
+      speaker: 'vega',
+      text: "I've had the telescope on the Old Market all morning. Tally, the Keeper who runs the market, is counting something. I can't tell what.",
+      act: { gestures: [{ name: 'point', at: { spot: 'landmark' } }] },
+    },
+    { kind: 'callback', id: 'down', from: { scene: 'meet-vega', reply: 'sky' } },
+    {
+      kind: 'say',
+      id: 'lens',
+      speaker: 'vega',
+      text: "This is the Star Lens. The maker and I ground the glass ourselves, and it took two winters. The lens catches the morning sun in one bright point. He meant it for the fountain in the park: once every landmark's awake, you hold it up there with the Heart Seed, the tin of seeds Fern keeps in the Glasshouse Gardens. ...Oh, and with the telescope working I can see boxes buried all over the island. I've marked them on your map, so go and dig them up, the same way you dig a rubble pile.",
+      act: { gestures: [{ name: 'holdOut', item: 'starLens' }], note: "Vega lifts a lens out of the telescope's side, wrapped in cloth." },
+    },
+    {
+      kind: 'act',
+      id: 'squint',
+      actor: 'bloombot',
+      act: { chirp: 'trill', gestures: [{ name: 'holdUp', item: 'starLens' }, { name: 'look', at: 'vega' }], eyes: 'happy', note: 'Bloombot: holds the lens up and squints through it at Vega. Happy trill.' },
+    },
+  ],
+};
+
+/** Script scene 48, "Friends with Vega". */
+export const FRIENDS_VEGA: SceneDef = {
+  id: 'friends-vega',
+  num: '48',
+  title: 'Friends with Vega',
+  trigger: { on: 'keeper.friend', keeper: 'vega' },
+  // (#981: it plays as the gift is handed over, by Vega on the hill; at night if it's night)
+  frame: { actors: ['bloombot', 'vega'], note: 'the hilltop at night.' },
+  steps: [
+    { kind: 'say', id: 'present', speaker: 'vega', text: "A present? I'm putting this on my list of good things. The real list, I mean, not the planets." },
+    {
+      kind: 'say',
+      id: 'orrery',
+      speaker: 'vega',
+      text: "Take my orrery, this little brass model of the sky. That's us, the little ball on the end. Give it a spin.",
+      act: { gestures: [{ name: 'holdOut', item: 'ks-observatory' }], note: 'Vega holds out the orrery.' },
+    },
+    {
+      kind: 'act',
+      id: 'spin',
+      actor: 'bloombot',
+      // #981: its ring of planets turns on its base while Bloombot holds it (rendering/HeldItem)
+      act: { gestures: [{ name: 'spin', item: 'ks-observatory' }], eyes: 'happy', note: 'Bloombot: sets the orrery spinning. Watches it. Eyes curve.' },
+    },
+  ],
+};
+
 /** Every scene in the game: each Keeper's four together (meet, patch, landmark, friends), then the main story's (#982, data/scenesMain). */
-export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, MEET_FERN, PATCH_FERN, LANDMARK_FERN, FRIENDS_FERN, ...MAIN_SCENES];
+export const SCENES: readonly SceneDef[] = [...INTRO_SCENES, MEET_PYLON, PATCH_PYLON, LANDMARK_PYLON, FRIENDS_PYLON, MEET_TALLY, PATCH_TALLY, LANDMARK_TALLY, FRIENDS_TALLY, MEET_TIDE, PATCH_TIDE, LANDMARK_TIDE, FRIENDS_TIDE, MEET_MOSS, PATCH_MOSS, LANDMARK_MOSS, FRIENDS_MOSS, MEET_SLUICE, PATCH_SLUICE, LANDMARK_SLUICE, FRIENDS_SLUICE, MEET_TOCK, PATCH_TOCK, LANDMARK_TOCK, FRIENDS_TOCK, MEET_GABLE, PATCH_GABLE, LANDMARK_GABLE, FRIENDS_GABLE, MEET_FERN, PATCH_FERN, LANDMARK_FERN, FRIENDS_FERN, MEET_VEGA, PATCH_VEGA, LANDMARK_VEGA, FRIENDS_VEGA, ...MAIN_SCENES];
