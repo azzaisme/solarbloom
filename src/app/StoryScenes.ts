@@ -17,7 +17,7 @@ import type { SpeechBubble } from '../ui/OldCityPanel';
 import { GROUND } from '../core/GameState';
 import { regionOfCell } from '../core/OldCityLayout';
 import { trActive } from '../gameplay/Transitions';
-import { KEEPER_HELP } from '../data/keepers';
+import { KEEPER_CARDS, KEEPER_HELP } from '../data/keepers';
 import { MATERIALS } from '../data/salvage';
 import { ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, SCENES, TOCK_FLOWER } from '../data/scenes';
 import { faceDir, liftDoor, ROOF_TOWER } from '../data/spireTowers';
@@ -1009,6 +1009,9 @@ export class StoryScenes {
     // #982: the script's "hint, once" after a main scene (the toasts were held till now, so it comes after them)
     const hint = MAIN_SCENE_HINTS[s.id];
     if (hint && how !== 'aborted' && !replay) h.hud.toast(hint.body ? `${hint.title}<small>${hint.body}</small>` : hint.title, hint.gold ? 'gold' : '', hint.seconds ?? 8);
+    // #985: a Keeper's landmark scene ends on its card, the script's word for word: what the landmark's waking gave
+    const woke = s.trigger.on === 'landmark.woke' && s.trigger.keeper ? KEEPER_CARDS[s.trigger.keeper]?.awake : undefined;
+    if (woke && how !== 'aborted' && !replay) h.hud.toast(woke, 'gold', 8);
     h.ended?.(s, how);
   }
 

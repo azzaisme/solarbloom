@@ -44,7 +44,10 @@ describe('#610: lines for a first-time player', () => {
     sim.state.salvage!.keepers[id] = { step: 'asleep', pulsed: true };
     expect(sim.keepers.hint(id)).toBe('A robot is stirring. Bring 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to say hello.');
     sim.state.salvage!.keepers[id] = { step: 'request1' };
-    expect(sim.keepers.hint(id)).toBe(`Bring ${KEEPERS[0].name} 8 Seeds.`);
+    expect(sim.keepers.hint(id)).toBe('Pylon wants 8 Seeds, from the broken pots round the fountain.'); // #985: the script's card
+    // once part of it is in, the card counts what is left
+    sim.state.salvage!.keepers[id] = { step: 'request1', given: { seeds: 3 } };
+    expect(sim.keepers.hint(id)).toBe(`Bring ${KEEPERS[0].name} 5 Seeds.`);
   });
 
   it('a fountain step toast says what is new, in sentences (the move it teaches has its own toast)', () => {

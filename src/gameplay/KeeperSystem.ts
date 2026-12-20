@@ -3,7 +3,7 @@ import { canStep } from '../core/Height';
 import { TUNING } from '../data/tuning';
 import { inRect, keeperById, regionById } from '../core/OldCityLayout';
 import type { KeeperState, KeeperStep, MaterialId } from '../core/types';
-import { FRIENDSHIP, KEEPER_HELP, KEEPER_STORIES, type ArcBeat, type KeeperStory } from '../data/keepers';
+import { FRIENDSHIP, KEEPER_CARDS, KEEPER_HELP, KEEPER_STORIES, type ArcBeat, type KeeperStory } from '../data/keepers';
 import { KEEPERS, KEEPSAKES, type KeeperDef, type RegionDef, type RegionId } from '../data/oldcity';
 import { CROPS, type CropId } from '../data/crops';
 import { isMeal, MEAL_IDS } from '../data/cooking';
@@ -825,6 +825,8 @@ export class KeeperSystem {
       case 'asleep':
         return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of the same thing from your backpack, like ${WAKE_GIFT} Scrap or ${WAKE_GIFT} Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
       case 'request1':
+        // #985: the script's card for the ask, while the whole of it is still to bring
+        if (KEEPER_CARDS[id] && !Object.keys(st.given ?? {}).length) return KEEPER_CARDS[id].request;
         return `Bring ${d.name} ${costText(this.wants(id) ?? {})}.`;
       case 'request2': {
         // #985: the script's card (section 4, audit 14): "Press {pulse} to bring the market square back to life · 24
@@ -837,7 +839,11 @@ export class KeeperSystem {
       case 'landmark': {
         // #787: a gated region's landmark waits on its works first: what is wrong, and what to build where
         const w = this.sim.works?.def(d.region);
-        if (w && !this.sim.works.running(d.region)) return `${w.dark} ${w.how}`;
+        // #985: the script's card, which names the works with the delivery, while the works wait; a landmark with no
+        // works has its card throughout
+        const card = KEEPER_CARDS[id];
+        if (w && !this.sim.works.running(d.region)) return card?.works ? card.landmark : `${w.dark} ${w.how}`;
+        if (card && !card.works) return card.landmark;
         return `Bring ${costText(this.wants(id) ?? {})} to the ${this.region(id).landmark.name} to wake it.`;
       }
       default: {

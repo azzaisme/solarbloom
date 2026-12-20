@@ -3,7 +3,8 @@ import { DECOR_OPTION, DECOR_OPTIONS, decorSet, type DecorSet } from '../data/co
 import { LIGHTS, ROOM_LIGHTS } from '../data/lights';
 import type { Unlock } from '../data/crafting';
 import { BUILDABLE, MACHINES } from '../data/machines';
-import { KEEPERS } from '../data/oldcity';
+import { KEEPERS, type RegionId } from '../data/oldcity';
+import { WORKS } from '../data/works';
 import { WATER_NET } from '../data/water';
 import { POWER } from '../data/power';
 import { decorOpen } from '../gameplay/Cozy';
@@ -214,6 +215,41 @@ export interface BuildItem {
   ground?: { type: GroundMenuType; group?: string };
   /** a decoration's group in the build menu */
   group?: Exclude<DecorGroupId, 'all'>;
+  /** #985: a Keeper waiting on this piece for its landmark's works ("Tally needs one by the drinking fountain.") */
+  keeper?: string;
+}
+
+/**
+ * #985: the build pieces each landmark's works wait on, and where they go, in the numbers the Keeper's card asks for
+ * ("two Solar Panels side by side touching it"). `{n}` is the Keeper's name; `{w}` is the works' name.
+ */
+const WORKS_PIECES: Record<RegionId, Partial<Record<string, string>>> = {
+  mastRow: { solar: '{n} needs one by {w}.' },
+  oldMarket: { condenser: '{n} needs one by {w}.' },
+  saltwind: { solar: '{n} needs two side by side, touching {w}.', windTurbine: '{n} needs one beside {w}.' },
+  elderGrove: {},
+  cistern: { solar: '{n} needs two or three side by side, touching {w}.', windTurbine: '{n} needs one beside {w}.' },
+  clockPlaza: { droneHub: '{n} needs one near the Clock Tower.', solar: '{n} needs one beside the Drone Hub by the Clock Tower.' },
+  terraces: { solar: '{n} needs four joined to {w}.' },
+  glasshouse: { pump: "{n} needs one on her pond's bank.", pipe: '{n} needs Pipe from her pond to {w}.' },
+  observatory: { solar: '{n} needs about six joined to {w}.' },
+  spireHeights: { droneHub: '{n} needs one near the lift.' },
+};
+
+/**
+ * #985 (script section 4, "The Build menu opens up"): when a Keeper's landmark is waiting on its works, the matching
+ * piece in the build menu carries a small note with that Keeper's name: "Tally needs one by the drinking fountain."
+ */
+export function keeperNote(sim: Sim, tool: string): string | undefined {
+  const notes: string[] = [];
+  for (const w of WORKS) {
+    const line = WORKS_PIECES[w.region]?.[tool];
+    if (!line || sim.works.running(w.region)) continue;
+    const k = KEEPERS.find((q) => q.region === w.region);
+    if (!k || sim.keepers.step(k.id) !== 'landmark') continue;
+    notes.push(line.replace('{n}', k.name).replace('{w}', w.name));
+  }
+  return notes.length ? notes.join(' ') : undefined;
 }
 
 /** #847: the heading over each set of decorations in the build menu. */
@@ -258,6 +294,7 @@ function machineItem(sim: Sim, t: BuildableType): BuildItem | undefined {
     lockText: locked ? (cr ? unlockText(cr.unlock) : 'Not known yet') : undefined,
     cost,
     affordable: !locked && sim.build.affordable(t),
+    keeper: locked ? undefined : keeperNote(sim, t),
   };
 }
 
@@ -277,6 +314,7 @@ function pipeItem(sim: Sim): BuildItem {
     lockText: locked ? `Wake ${k?.name ?? 'the Keeper'}` : undefined,
     cost,
     affordable: !locked && sim.inventory.canPay(WATER_NET.pipe.cost as never),
+    keeper: locked ? undefined : keeperNote(sim, 'pipe'),
   };
 }
 

@@ -94,6 +94,79 @@ export const KEEPER_HELP = {
   tendBob: 7,
 };
 
+/**
+ * #985: each Keeper's Card lines, word for word from the approved script (docs/story/script.md, the "**Card:**" line
+ * under each of its scenes): what the goal card says once the Keeper has asked for something, so a player who skipped
+ * the scene has it too, and the toast once its landmark wakes.
+ *
+ * - `request`: the meeting's ask (step request1), shown while nothing of it has been handed in yet (the counts are
+ *   the whole ask: part handed in, the card counts what is left instead).
+ * - `landmark`: the patch scene's ask (step landmark). With `works`, it names the works the landmark waits on (power,
+ *   a machine beside it), so it shows only while those still wait; once they run, the card just counts what to bring.
+ * - `awake`: the landmark scene's card, a toast once the scene ends (or is skipped). Fern's has none: the Heart Seed is
+ *   handed over in the scene itself.
+ */
+export const KEEPER_CARDS: Record<string, { request: string; landmark: string; works?: true; awake?: string }> = {
+  pylon: {
+    request: 'Pylon wants 8 Seeds, from the broken pots round the fountain.',
+    landmark: 'Signal Mast: bring 20 Copper and 10 Scrap. Power its junction box first, with a Solar Panel touching it or a pole carrying power from one.',
+    works: true,
+    awake: 'Every big landmark now shows a light on your map ({map}).',
+  },
+  tally: {
+    request: 'Tally wants 10 Timber. Dig it out of the driftwood piles on Saltwind Beach.',
+    landmark: 'Market Hall: build a Water Condenser beside the drinking fountain, then bring 20 Glass and 10 Timber to the hall.',
+    works: true,
+    awake: 'Tally trades now: press {interact} beside Tally to swap 3 of anything for 1 of what you need.',
+  },
+  tide: {
+    request: 'Tide wants 10 Copper, from the glinting piles on Mast Row, north of the park.',
+    landmark: 'Sea Lock: bring 20 Timber and 10 Copper. First power the winch beside the gates: two Solar Panels side by side touching it, or a wind turbine beside it on a windy day.',
+    works: true,
+    awake: 'The lock bridge is up. Cross it to reach Clock Plaza.',
+  },
+  moss: {
+    request: "Moss wants 10 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench.",
+    landmark: 'Elder Tree: bring 20 Seeds and 40 Greens (gather Greens from woken ground, or grow them in a planter).',
+    awake: 'The Elder Tree is awake. Broken flower pots give twice as many Seeds now.',
+  },
+  sluice: {
+    request: 'Sluice wants 12 Gears. Dig them from the glinting piles in Clock Plaza, east past the Old Market.',
+    landmark: 'Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with two or three Solar Panels side by side touching it, or a wind turbine next to it.',
+    works: true,
+    awake: 'The Old Cistern is awake. Water Condensers pull water out of the air twice as fast now.',
+  },
+  tock: {
+    request: "Tock wants 12 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench.",
+    landmark: 'Clock Tower: bring 30 Gears (from the piles in Clock Plaza) and 15 Glass. First build a Drone Hub (Build menu) near the tower, with a Solar Panel beside it, and its drones will free the clockwork.',
+    works: true,
+    awake: "The Clock Tower is awake. Your drones, and the Cultivators you'll build later, work faster now.",
+  },
+  gable: {
+    request: 'Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin.',
+    landmark: 'Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles.',
+    works: true,
+    awake: "The Rooftop Core is awake. Batteries, which store your panels' power for later, hold twice as much now.",
+  },
+  fern: {
+    request: "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces' roofs.",
+    landmark: "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First pulse Fern's pond green, put a Pump on its bank with a Solar Panel beside it, and lay Pipe from it to the dry channel.",
+    works: true,
+  },
+  vega: {
+    request: 'Vega wants 20 Glass, from the Old Market.',
+    landmark: "Sky Observatory: bring 40 Sunstone, 30 Copper and 20 Gears. First power the dome's motor with about six Solar Panels, joined to it with Power poles.",
+    works: true,
+    awake: 'Buried boxes now show on your map.',
+  },
+  atlas: {
+    request: 'Atlas wants 20 Clay, from Cistern Basin.',
+    landmark: 'Solar Spire: bring 40 Glass, 30 Gears and 20 Sunstone. Build a Drone Hub nearby and give its drones the Gardener job, so they wash the lift gear clean.',
+    works: true,
+    awake: 'Every lift runs again. Step into one to ride to the top.',
+  },
+};
+
 export const KEEPER_STORIES: Record<string, KeeperStory> = {
   pylon: {
     personality: 'Eager and loyal, a little loud. Learning to listen instead of passing on orders.',
