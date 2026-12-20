@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, surfaceSheets, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
+import { sandstoneNormal, finishSandstone, cellLayers, layoutUv, registerSurfaceLayout, SurfaceBuild, surfaceCell, surfaceLayer, surfaceLayersUsed, styleNormalUrl, surfacePatch, surfaceRun, styleTextureUrls, SURFACE_FILES, SURFACE_NONE, SURFACE_FILL, fillLayers, holdSurfaceLayers, pushSurfaceFan, setSurfaceClock, SURFACE_ARRAY_CAP, SURFACE_MEMORY_BUDGET, surfaceLookLayer, surfaceMemoryWorstCase, surfaceSheets, isSurfaceFlat, surfaceRoomForFlat, SURFACE_FLAT, type SurfaceCells, type SurfaceSolidSink, type SurfaceStyle, type XZ } from '../src/rendering/GroundSurface';
 import { PAVING_916, laidSurface, restoredSurface, setRestoredPaving } from '../src/rendering/SurfaceStyles';
 import { DEFAULT_STYLE, GROUND_STYLES, groundStyle, isGroundStyle, variantAt } from '../src/data/ground';
 import { RESTORED_PAVING } from '../src/data/restoredPaving';
@@ -278,8 +278,10 @@ describe('paving styles (#916)', () => {
       expect(s.type).toBe('paving');
       expect(s.textures, id).toHaveLength(3);
       expect(styleTextureUrls(s), id).toHaveLength(3);
-      // the start style, or restoring its Old City region
+      // the start style, or restoring its Old City region (but terracotta and basketweave brick, which a Keeper step
+      // gives since the Terraces and the Observatory came back in softer stone, owner 16 Dec)
       if (id === DEFAULT_STYLE.paving) expect(s.unlock).toEqual({ start: true });
+      else if (id === 'terracotta-tiles' || id === 'basketweave-brick') expect(Object.keys(s.unlock)).toEqual(['keeper', 'step']);
       else expect(Object.keys(s.unlock)).toEqual(['restore']);
     }
     expect(PAVING_916).toHaveLength(10);
@@ -386,12 +388,19 @@ describe('relief: normal maps for the styles that have it', () => {
 
   it('a relief style takes a normal layer the first time it is used; a smooth one never does', () => {
     const before = surfaceLayersUsed().paving?.normal ?? 0;
-    surfaceLayer(groundStyle('garden-slabs'), 40, 40);
+    surfaceLayer(groundStyle('terracotta-tiles'), 40, 40);
     expect(surfaceLayersUsed().paving.normal).toBe(before);
     // a relief style no other test has drawn yet; all its looks share its one normal map
     for (let x = 0; x < 6; x++) surfaceLayer(groundStyle('timber-decking'), x, 90);
     expect(surfaceLayersUsed().paving.normal).toBe(before + 1);
   });
+});
+
+it('shares the generated relief for repeated sandstone tiles', () => {
+  const style = groundStyle('garden-slabs');
+  const before = surfaceLayersUsed().paving?.normal ?? 0;
+  for (let x = 0; x < 60; x++) surfaceLayer(style, x, 25);
+  expect(surfaceLayersUsed().paving.normal).toBe(before + 3);
 });
 
 describe('ground files the game ships', () => {
@@ -703,4 +712,27 @@ describe('texture memory (#916 review)', () => {
       setSurfaceClock(() => performance.now());
     }
   });
+});
+
+it('warms sandstone and deepens the joints consistently across reloads', () => {
+  const paint = () => {
+    const px = new Uint8Array([225, 212, 195, 255, 180, 160, 144, 170]);
+    finishSandstone(px, 2);
+    return px;
+  };
+  const px = paint();
+  expect(px).toEqual(paint());
+  expect(px[0] - px[2]).toBeGreaterThan(30);
+  expect(px[1] - px[5]).toBeGreaterThan(52);
+  expect([px[3], px[7]]).toEqual([255, 170]);
+});
+
+it('gives sandstone joints opposing bevels across a repeating edge and leaves broad faces flat', () => {
+  const px = new Uint8Array(5 * 5 * 4).fill(220);
+  for (let y = 0; y < 5; y++) px[y * 20 + 1] = 140;
+  sandstoneNormal(px, 5);
+  expect(px[4]).toBeLessThan(100);
+  expect(px[16]).toBeGreaterThan(156);
+  expect(Array.from(px.slice(8, 12))).toEqual([128, 128, 255, 255]);
+  expect(px[5]).toBe(128);
 });

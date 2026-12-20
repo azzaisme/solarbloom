@@ -5,6 +5,7 @@
 // the park grew); the moment when it grows (the first points to the page, later ones don't); and waking Tide, which
 // teaches its knack. Converted from bloombot-page.e2e.mjs.
 import { clearToasts, until } from '../lib/bot.mjs';
+import { readThrough } from '../lib/storyMain.mjs';
 
 /** The two screens the layout is checked on: [width, height, interface size %, label]. */
 const SIZES = [
@@ -17,6 +18,7 @@ export default {
   about: "Bloombot's page in the backpack, what Bloombot wears as it grows, and the moments that say it grew.",
   areas: ['bot', 'ui', 'story'],
   query: 'gfx=deck',
+  storyPlayed: true,
   setup: async (t) => {
     await t.page.waitForFunction(() => window.solarbloom?.bot?.visuals?.loaded);
     await t.run(() => {
@@ -302,7 +304,9 @@ export default {
     },
     'Tide teaches the knack in its own words, then asks for its first request': async (t) => {
       const w = await wakeTide(t);
-      t.expect(/^TideThe sea always brings things back\. The piles you dig will fill up again sooner than you think\.The lock's hinges are gone\./.test(w.said), `#625: Tide says "${w.said}"`);
+      t.expect(/^TideThe sea always brings things back\. The piles you dig will fill up again sooner than you think\./.test(w.said), `#625: Tide says "${w.said}"`);
+      // the first request is the meeting scene's (#981, the script's scene 15)
+      t.expect(w.meeting.some((l) => /^tide: .*New hinges need 10 Copper/i.test(l)), `the meeting should ask for the first request (${w.meeting.map((l) => l.slice(0, 50)).join(' | ')})`);
     },
   },
 };
@@ -459,9 +463,12 @@ async function wakeTide(t) {
   });
   await t.settle(300);
   const woke = await t.run(() => window.solarbloom.sim.keepers.interact('tide'));
-  // #662: while Tide talks, its moment waits, so nothing lands under the bubble
+  // #662: while Tide talks, its moment waits, so nothing lands under the bubble (or the meeting scene)
   await t.settle(1500);
   const under = await t.run(() => [...document.querySelectorAll('#toasts .toast')].some((e) => /taught Bloombot/.test(e.textContent)));
+  // #976/#981: waking Tide plays its meeting scene in place of the wake bubbles; read on through it as a player does
+  // (it asks for the first request), then the knack comes in a bubble of its own
+  const meeting = await readThrough(t);
   // Tide's bubbles run on the clock a reader needs (real time)
   await t.page.waitForFunction(() => !document.querySelector('.oc-bubble:not([hidden])'), null, { timeout: 40_000 }).catch(() => {});
   const k = await t.page
@@ -477,6 +484,6 @@ async function wakeTide(t) {
     .catch(() => t.run(() => document.querySelector('.oc-bubble')?.textContent ?? ''));
   await t.settle(400);
   await t.shot('11-knack-said');
-  t.state.tide = { woke, under, knack, beads, said };
+  t.state.tide = { woke, under, knack, beads, said, meeting };
   return t.state.tide;
 }

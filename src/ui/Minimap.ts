@@ -1,3 +1,7 @@
+import { islandRoutes, uphill } from './IslandRoutes';
+import { canal, riverFront, riverWet, eastFront, onSpillway } from '../core/IslandRiver';
+import { ISLAND_GEN } from "../core/OldCityLayout";
+import { rampAt } from "../core/Height";
 import { SEASON_WORDS, seasonLine } from '../data/seasons';
 import { iconize } from './Icons';
 import { PARK_SET, REGIONS, type RegionDef } from '../data/oldcity';
@@ -130,7 +134,7 @@ export class Minimap {
     const el = document.createElement('div');
     el.id = 'minimap';
     el.setAttribute('role', 'img');
-    el.setAttribute('aria-label', 'Map around bloombot, north up');
+    el.setAttribute('aria-label', 'Map around Bloombot, north up');
     const px = M * RES;
     el.innerHTML =
       `<div class="mm-disc"><canvas class="mm-map" width="${px}" height="${px}" style="width:${(M * CELL_CSS).toFixed(2)}px;height:${(M * CELL_CSS).toFixed(2)}px"></canvas>` +
@@ -243,6 +247,8 @@ export class Minimap {
     const g = this.sim.grid;
     const areas = this.sim.areas;
     const ground = roofId === GROUND;
+    const front = ground && areas.map.gen === ISLAND_GEN ? riverFront(this.sim) : undefined;
+    let eastern: number | undefined;
     const fogOf = new Map<string, string>();
     // E24 (#609): the regions still shut behind their gates show through the fog from the start
     const shut = new Set<string>(ground ? shutRegions(this.sim).filter((r) => r.gate.opensRegion !== false).map((r) => r.id) : []);
@@ -268,14 +274,15 @@ export class Minimap {
         } else if (!g.inBounds(roofId, cx, cz)) hidden = true;
         // peek, not get: the map must never generate chunks.
         const t = hidden ? undefined : g.peek(roofId, cx, cz);
-        const k = this.kind(t, hidden, frontier, sealed);
+        const dry = front !== undefined && t?.feature === 'water' && canal(cx, cz) && !riverWet(this.sim, cx, cz);
+        const k = dry ? K.Dead : this.kind(t, hidden, frontier, sealed);
         if (k === K.Sealed) anySealed = true;
         const n = j * M + i;
         kinds[n] = k;
         tiles[n] = t;
         const c = this.baseColour(k);
         // E21.24: terraces shade by level (higher is lighter)
-        const shade = t?.level === undefined ? 1 : 0.86 + 0.07 * t.level;
+        const shade = t?.level === undefined ? 1 : areas.map.gen === ISLAND_GEN ? 0.83 + 0.026 * t.level : 0.86 + 0.07 * t.level;
         const q = n * 4;
         d[q] = Math.min(255, c[0] * shade);
         d[q + 1] = Math.min(255, c[1] * shade);
@@ -419,7 +426,33 @@ export class Minimap {
       }
     ctx.stroke();
 
-    // the paper grain
+    // Keep a walkable flume distinct from open water. Only read the
+    // Cistern once the actual channel has come into view.
+    if (front !== undefined) for (const t of tiles) {
+      if (!t || !onSpillway(t.x, t.z)) continue;
+      eastern ??= eastFront(this.sim);
+      ctx.fillStyle = t.x <= eastern ? p.water : p.cliff;
+      ctx.fillRect((t.x - x0) * RES, (t.z - z0 + 0.32) * RES, RES, RES * 0.36);
+    }
+    // Place one uphill chevron per grade. Only use tiles visible on the map.
+    if (ground && areas.map.gen === ISLAND_GEN) {
+      ctx.strokeStyle = p['gate-ink'];
+      ctx.lineWidth = 1.5;
+      for (const t of tiles) {
+        if (!t?.ramp) continue;
+        const r = rampAt(t.x, t.z, ISLAND_GEN)?.ramp;
+        if (!r || r.x !== t.x || r.z !== t.z) continue;
+        ctx.save();
+        ctx.translate((t.x - x0 + r.w / 2) * RES, (t.z - z0 + r.d / 2) * RES);
+        ctx.rotate(uphill(r) * Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(-RES * .55, RES * .3);
+        ctx.lineTo(0, -RES * .35);
+        ctx.lineTo(RES * .55, RES * .3);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     ctx.globalCompositeOperation = 'multiply';
     ctx.globalAlpha = 0.16;
     ctx.drawImage(this.grainTexture(W), 0, 0);
@@ -465,7 +498,7 @@ export class Minimap {
     const name = at ? goal!.name : '';
     if (name !== this.pinName) {
       this.pinName = name;
-      this.el.setAttribute('aria-label', name ? `Map around bloombot, north up. The pin marks ${name}.` : 'Map around bloombot, north up');
+      this.el.setAttribute('aria-label', name ? `Map around Bloombot, north up. The pin marks ${name}.` : 'Map around Bloombot, north up');
     }
     if (!at) return;
     pin.classList.toggle('edge', at.edge);
@@ -523,6 +556,16 @@ export class Minimap {
         if (!inside(gx0 + gw / 2, gz0 + gd / 2)) continue;
         this.barricade(ctx, (gx0 + gw / 2) * RES, (gz0 + gd / 2) * RES, gw >= gd);
       }
+    if (roofId === GROUND) for (const {x,z,bridge} of islandRoutes(this.sim)) {
+      if (!bridge || !inside(x-x0,z-z0)) continue;
+      ctx.save();
+      ctx.translate((x-x0)*RES,(z-z0)*RES);
+      ctx.fillStyle = p['gate-ink'];
+      ctx.fillRect(-7,-4,14,8);
+      ctx.fillStyle = p.gate;
+      for (let i=-6;i<=4;i+=3) ctx.fillRect(i,-3,2,6);
+      ctx.restore();
+    }
     // E21.9: Mast Row's reward shows every Old City landmark beacon (amber), Observatory Hill's every cache
     if (this.sim.landmarks.has('beacons') && roofId === GROUND)
       for (const r of REGIONS) {
@@ -626,8 +669,9 @@ export class Minimap {
    */
   private rim() {
     const c = this.sim.clock;
-    const w = this.sim.weather.label();
     const kind = this.sim.weather.kind();
+    // no sun at night: a sunny night is a clear one
+    const w = kind === 'sunny' && c.isNight() ? 'Clear' : this.sim.weather.label();
     const time = `${String(c.hour()).padStart(2, '0')}:${String(c.minute()).padStart(2, '0')}`;
     const text = w ? `${time} · ${w}` : time;
     if (this.time.textContent !== text) {

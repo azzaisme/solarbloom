@@ -106,10 +106,14 @@ describe('more paving (#923)', () => {
     expect([...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1])).toEqual(MORE_PAVING.map((s) => s.id));
   });
 
-  it('the rest open by restoring the Old Market or growing the house', () => {
+  it('the rest open by restoring their region (the Old Market, and the softened Terraces and Observatory) or growing the house', () => {
     const other = MORE_PAVING.filter((s) => !('keeper' in s.unlock));
+    // owner, 16 Dec: the Terraces and the Observatory come back in rose flagstones and bluestone, which their
+    // restoration now unlocks (terracotta and basketweave brick took over the Keeper steps these two had)
     expect(other.map((s) => [s.id, s.unlock])).toEqual([
       ['market-slabs', { restore: 'oldMarket' }],
+      ['rose-flagstones', { restore: 'terraces' }],
+      ['blue-flagstones', { restore: 'observatory' }],
       ['cream-soldier-bond', { house: 2 }],
     ]);
     expect(REGIONS.some((r) => r.id === 'oldMarket')).toBe(true);

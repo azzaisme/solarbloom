@@ -1,5 +1,6 @@
 import { PARK_LAYOUT } from '../data/city';
 import { Rng } from './Rng';
+import { newStory } from './StoryMigration';
 import type { GameState, LayerData, MachineData, SalvageState, TileData } from './types';
 
 /**
@@ -26,7 +27,7 @@ export function groundLayer(playable = true, gen = GROUND_GEN): LayerData {
 
 /** E21: a new Old City's salvage state (nothing carried, nothing found). */
 export function newSalvage(): SalvageState {
-  return { pack: {}, store: {}, piles: {}, opened: [], tier: 0, delivered: {}, abilities: [], keepers: {}, caches: [], pages: [], blueprints: [], house: 0, clockOffset: 0 };
+  return { pack: {}, store: {}, piles: {}, opened: [], tier: 0, delivered: {}, abilities: [], keepers: {}, caches: [], pages: [], blueprints: [], house: 0, clockOffset: 0, lampsMoved: true };
 }
 
 /** Adds a fixed structure (Core, starter panel). Tile occupancy is derived from machines by the world. */
@@ -50,6 +51,7 @@ export function createInitialState(seed = (Math.random() * 2 ** 32) >>> 0): Game
     layers: [groundLayer(true, OLD_CITY_GEN)],
     machines: holder.machines,
     drones: [],
+    story: newStory(), // #977: nothing played, nothing chosen
     oldDroneAwake: false, // the old drone sleeps on its lamp until the player wakes it
     upgrades: {},
     buffs: [],

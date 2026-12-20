@@ -1,6 +1,5 @@
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
-import { lowGeometry } from './Shapes';
 
 /** A small deterministic generator, so atmosphere never disturbs Math.random sequences elsewhere. */
 function rng(seed: number) {
@@ -42,6 +41,27 @@ interface Shaft {
  * motion freezes the shafts.
  */
 export class Atmosphere {
+  private acrossView = new pc.Vec3();
+  private upView = new pc.Vec3();
+  private moteTint = new pc.Color().fromString(LOOK.atmosphere.moteColor);
+  private shaftTint = new pc.Color().fromString(LOOK.atmosphere.shaftColor);
+  private scatter = new pc.Color();
+
+  /** The air scatters the current directional light. A heavily obscured
+   * source leaves very little shaft contrast, even when pollen is visible. */
+  setLight(key: Pick<pc.LightComponent, 'color' | 'intensity'>) {
+    if (!this.moteMI.visible && !this.shaftMI.visible) return;
+    const strength = Math.min(1, Math.max(0, key.intensity / Math.max(.001, LOOK.sun.intensity)));
+    const mote = this.moteMI.material as pc.StandardMaterial;
+    const shaft = this.shaftMI.material as pc.StandardMaterial;
+    mote.emissive = this.scatter.lerp(this.moteTint, key.color, .68);
+    shaft.emissive = this.scatter.lerp(this.shaftTint, key.color, .8);
+    mote.emissiveIntensity = LOOK.atmosphere.moteGlow * strength;
+    shaft.emissiveIntensity = LOOK.atmosphere.shaftGlow * strength * strength;
+    mote.update();
+    shaft.update();
+  }
+
   private motes: Mote[] = [];
   private shafts: Shaft[] = [];
   private moteMI: pc.MeshInstance;
@@ -63,17 +83,19 @@ export class Atmosphere {
     const moteMat = new pc.StandardMaterial();
     moteMat.useLighting = false;
     moteMat.diffuse = new pc.Color(0, 0, 0);
-    moteMat.emissive = new pc.Color().fromString(LOOK.atmosphere.moteColor);
+    moteMat.emissive = this.moteTint;
     moteMat.emissiveIntensity = LOOK.atmosphere.moteGlow;
-    moteMat.blendType = pc.BLEND_ADDITIVE;
+    moteMat.opacityVertexColor = true;
+    moteMat.opacityVertexColorChannel = 'a';
+    moteMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    moteMat.cull = pc.CULLFACE_NONE;
     moteMat.depthWrite = false;
     moteMat.update();
-    const sphere = pc.Mesh.fromGeometry(device, lowGeometry('sphere'));
-    this.moteMI = new pc.MeshInstance(sphere, moteMat);
+    this.moteMI = new pc.MeshInstance(this.moteMesh(), moteMat);
     const shaftMat = new pc.StandardMaterial();
     shaftMat.useLighting = false;
     shaftMat.diffuse = new pc.Color(0, 0, 0);
-    shaftMat.emissive = new pc.Color().fromString(LOOK.atmosphere.shaftColor);
+    shaftMat.emissive = this.shaftTint;
     shaftMat.emissiveIntensity = LOOK.atmosphere.shaftGlow;
     shaftMat.opacityVertexColor = true;
     shaftMat.opacityVertexColorChannel = 'a';
@@ -93,17 +115,39 @@ export class Atmosphere {
     this.setCounts(0, 0);
   }
 
+  /** A pin of sunlight, a four-point glint and a faint halo on one instanced card.
+   * Vertex alpha supplies the falloff even without screen bloom. */
+  private moteMesh(): pc.Mesh {
+    const pos = [0, 0, 0];
+    const col = [255, 255, 255, 255];
+    const idx: number[] = [];
+    const segments = 12;
+    for (let i = 0; i < segments; i++) {
+      const a = i * Math.PI * 2 / segments;
+      const ray = i % 3 === 0;
+      for (const r of [0.26, ray ? 1.15 : 0.52, 2.1]) pos.push(Math.cos(a) * r, Math.sin(a) * r, 0);
+      col.push(255, 255, 255, 218, 255, 255, 255, ray ? 36 : 20, 255, 255, 255, 0);
+      const j = 1 + i * 3;
+      const k = 1 + ((i + 1) % segments) * 3;
+      idx.push(0, j, k);
+      for (let r = 0; r < 2; r++) idx.push(j + r, j + r + 1, k + r, k + r, j + r + 1, k + r + 1);
+    }
+    return this.cardMesh(pos, col, idx);
+  }
+
   /** A unit card (x −0.5…0.5, y 0…1 toward the sun) whose vertex alpha fades to the edges and both ends. */
   private shaftMesh(): pc.Mesh {
-    const xs = [-0.5, 0, 0.5];
+    // A soft fan split by foliage. The strands converge toward the sun.
+    const xs = [-0.76, -0.61, -0.52, -0.36, -0.25, -0.16, 0.04, 0.21, 0.32, 0.41, 0.64];
+    const light = [0, 0.33, 0.04, 0.72, 0.12, 0.19, 0.93, 0.08, 0.5, 0.12, 0];
     const ys = [0, 0.18, 0.6, 1];
     const fadeY = [0, 1, 0.7, 0];
     const pos: number[] = [];
     const col: number[] = [];
     for (let j = 0; j < ys.length; j++)
       for (let i = 0; i < xs.length; i++) {
-        pos.push(xs[i], ys[j], 0);
-        col.push(255, 255, 255, Math.round((i === 1 ? 1 : 0) * fadeY[j] * 255));
+        pos.push(xs[i] * (1.3 - ys[j] * 0.7), ys[j], 0);
+        col.push(255, 255, 255, Math.round(light[i] * fadeY[j] * 255));
       }
     const idx: number[] = [];
     for (let j = 0; j < ys.length - 1; j++)
@@ -111,6 +155,10 @@ export class Atmosphere {
         const a = j * xs.length + i;
         idx.push(a, a + 1, a + xs.length, a + 1, a + xs.length + 1, a + xs.length);
       }
+    return this.cardMesh(pos, col, idx);
+  }
+
+  private cardMesh(pos: number[], col: number[], idx: number[]): pc.Mesh {
     const m = new pc.Mesh(this.device);
     m.setPositions(pos);
     // the shader asks for normals even unlit (a console error every frame without them): flat, facing the card
@@ -163,12 +211,19 @@ export class Atmosphere {
    * @param radius how far around the focus to fill (world units)
    * @param toSun unit vector toward the sun
    * @param viewDir the camera's forward vector
+   * @param eye the camera position, for fading glints that cross the lens
    */
-  update(dt: number, focus: pc.Vec3, radius: number, toSun: pc.Vec3, viewDir: pc.Vec3) {
+  update(dt: number, focus: pc.Vec3, radius: number, toSun: pc.Vec3, viewDir: pc.Vec3, eye: pc.Vec3) {
+    if (!this.motes.length && !this.shafts.length) return;
     this.time += dt;
     const A = LOOK.atmosphere;
     const t = this.time;
     // Motes: drift on slow, smooth noise, rise a little, fade in and out over a few seconds, then respawn.
+    // One billboard basis for the whole cloud, including straight-down build views.
+    const ax = this.acrossView.cross(viewDir, pc.Vec3.UP);
+    if (ax.lengthSq() < 1e-6) ax.set(1, 0, 0);
+    ax.normalize();
+    const az = this.upView.cross(ax, viewDir).normalize();
     const md = this.moteData;
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
@@ -188,12 +243,20 @@ export class Atmosphere {
       m.z += Math.cos(t * 0.29 + m.phase * 1.3) * 0.12 * dt;
       m.y += (0.05 + Math.sin(t * 0.8 + m.phase) * 0.06) * dt;
       const k = Math.min(1, m.age / 1.2, (m.life - m.age) / 1.2);
-      const s = m.size * Math.max(0, k) * (0.8 + 0.2 * Math.sin(t * 3 + m.phase * 2));
+      const depth = (m.x - eye.x) * viewDir.x + (m.y - eye.y) * viewDir.y + (m.z - eye.z) * viewDir.z;
+      const lensFade = Math.max(0, Math.min(1, (depth - 0.35) / 1.65));
+      const s = m.size * lensFade * Math.max(0, k) * (0.8 + 0.2 * Math.sin(t * 3 + m.phase * 2));
       const o = i * 16;
       md.fill(0, o, o + 16);
-      md[o] = s;
-      md[o + 5] = s;
-      md[o + 10] = s;
+      md[o] = ax.x * s;
+      md[o + 1] = ax.y * s;
+      md[o + 2] = ax.z * s;
+      md[o + 4] = az.x * s;
+      md[o + 5] = az.y * s;
+      md[o + 6] = az.z * s;
+      md[o + 8] = -viewDir.x;
+      md[o + 9] = -viewDir.y;
+      md[o + 10] = -viewDir.z;
       md[o + 12] = m.x;
       md[o + 13] = m.y;
       md[o + 14] = m.z;
@@ -205,8 +268,6 @@ export class Atmosphere {
     // They breathe slowly in and out; seen along the light they would read as smears, so they fade there.
     const sd = this.shaftData;
     const across = 1 - Math.abs(toSun.dot(viewDir));
-    const ax = new pc.Vec3();
-    const az = new pc.Vec3();
     for (let i = 0; i < this.shafts.length; i++) {
       const sh = this.shafts[i];
       if (!this.reducedMotion) sh.age += dt;

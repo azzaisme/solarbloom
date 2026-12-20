@@ -154,7 +154,7 @@ The panels dissolve into the real game, in the same dawn colours. Bloombot's mod
 | Shot | Camera | What happens | Length |
 |---|---|---|---|
 | A | Low over the sea, fog on the water, following the boat's lantern | The fog thins ahead. The island's outline comes out of it: the Signal Mast, the Clock Tower, the Solar Spire, all dark. | 7 s |
-| B | Rising over Saltwind Beach and up the stone steps into the park | Grey ground, dead hedges all round, the dry fountain in the middle. A sparrow lands on the fountain's rim, finds no water, and flies off. | 7 s |
+| B | Rising over Saltwind Beach and up the stone steps into the park | Dead orange-red ground, dead hedges all round, the dry fountain in the middle. A sparrow lands on the fountain's rim, finds no water, and flies off. | 7 s |
 | C | Back down the beach to the jetty | The boat bumps against the jetty and stops. The lantern goes out. | 4 s |
 | D | Close on Bloombot in the boat | Eyes flicker on. *Sleepy beep.* Bloombot sits up, looks round at the sea, the beach and the fog, then climbs onto the jetty. | 5 s |
 | E | Close, over Bloombot's shoulder | Bloombot notices the folded page under its arm. *Question chirp, head tilt.* Unfolds it. The page opens on screen and he reads it (scene 3). | 60 s |
@@ -162,7 +162,7 @@ The panels dissolve into the real game, in the same dawn colours. Bloombot's mod
 
 Over shots A and B, as the island comes out of the fog and the sparrow leaves the dry fountain:
 
-**Voice: the maker** · V05 · "There's the island. It's all grey now, and very quiet, but the ground there still remembers how to grow. You'll see."
+**Voice: the maker** · V05 · "There's the island. It's all dry and dead now, and very quiet, but the ground there still remembers how to grow. You'll see."
 
 Over shots C and D, as the boat bumps the jetty and Bloombot's eyes come on:
 
@@ -182,13 +182,13 @@ This is `p-park-1`, reworded for where Bloombot stands, for what comes next, and
 >
 > Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each.
 >
-> The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.
+> The fountain also needs the dead ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there.
 
 *Bloombot closes the page and holds it to its chest for a moment. Soft coo. Looks up the beach to the steps.*
 
 First hint after control (today's line, unchanged): "You've landed! Hold {interact} beside the pile in front of you to dig through it 🧱" °
 
-A first-time player learns where to go (up the steps to the park), what is there (the fountain), what is wrong with it (broken pipes), what to do first (dig the rubble in front of them and keep what comes out), how to find out the rest (walk up to the fountain and look at it, and it shows a list), and that the grey ground around it matters too.
+A first-time player learns where to go (up the steps to the park), what is there (the fountain), what is wrong with it (broken pipes), what to do first (dig the rubble in front of them and keep what comes out), how to find out the rest (walk up to the fountain and look at it, and it shows a list), and that the dead ground around it matters too.
 
 ---
 
@@ -207,10 +207,10 @@ The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026)
 | The goal card, fountain step 1 (audit 1) | Why line: "Bloombot learns to prune through the dead hedges" ° | "The fountain waters the whole park. Mend the fountain and the park can grow again." The hedge waits for its own moment (scene 6). |
 | Digging the first rubble pile (audit 1) | "Hold {interact} beside a glinting pile to dig out what the fountain needs." ° | No new line. The first page (V07) has just said the fountain's pipes are broken and to bring what Bloombot digs out of the rubble. |
 | The first pulse (audit 3) | "Press {pulse} to turn the bare ground around Bloombot green." °, shown on the beach, where a pulse doesn't count | Hold the line until Bloombot is on park ground at the top of the steps, and give it the why: "Press {pulse} to wake the bare ground around Bloombot. Birds and bees only stop where the ground is green." A sparrow or a bee lands on the first green patch for a moment. The pulse-choice toast waits until after the fountain wakes, and says what the choice is: "Bloombot can choose what its pulse grows / Press {loadNext} or {loadPrev} to pick a card from the ring on screen: grass, flowers, crops and more. Each pulse uses one card." |
-| The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim. You'll dig both out of the glinting piles of rubble and broken flower pots around the park. Press {interact} beside the fountain to see how many it needs and to hand them in. Then wake up the grey ground all around it until it's green, and the water will run again." |
+| The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim. You'll dig both out of the glinting piles of rubble and broken flower pots around the park. Press {interact} beside the fountain to see how many it needs and to hand them in. Then wake up the dead ground all around it until it's green, and the water will run again." |
 | Seeds from the broken pots (audit 4) | "Dig Seeds out of a glinting pile: hold E beside one." ° and three seed-packet toasts ("Lettuce seeds / Plant them in a planter or in farm soil.") | The tag (V30) gives the reason. The fountain panel's Seeds row adds: "The fountain carries the seeds out to the park with its water." Seed packets go quietly into the backpack, with no toasts, until the farm opens. |
 | Handing things in: the fountain's panel (audit 5) | "The fountain / Step 1: Water returns / BRING … / THIS BRINGS / Prune / Water Condenser / The house plot" ° | One line at the top of the panel, before Bring: "The fountain's pipes are cracked and its bowl is dry. Once the fountain is mended, water reaches every patch you've woken." "This brings" says what each thing is: "Water for the park", "Prune: Bloombot can cut a way through the dead hedges", "Water Condenser: a machine you can build that pulls water out of the air for your plants", "The house plot: a patch of ground by the park where you can build a home". The fountain coughs a little water with each hand-in. |
-| Greening the park round the fountain, 60 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Press {pulse} to wake the grey ground around the fountain, so the birds and bees have somewhere to land (12 of 60 patches green)." Each milestone names something that came back. A quarter: "A sparrow has landed on the fountain's rim to wait for water." Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the moths have found them. A little more green and the fountain can wake." The upgrade and new-crop toasts wait until after the fountain wakes, and say what they give: "New plot option: {crop} / You can grow it now in an empty plot on green ground." and "The park helped Bloombot grow: {upgrade}" with the upgrade's own line (for Nimble hands: "Digging a glinting pile takes a quarter less time."). |
+| Greening the park round the fountain, 30 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green)." Each milestone names something that came back. A quarter: "A sparrow has landed on the fountain's rim to wait for water." Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the moths have found them. A little more green and the fountain can wake." The upgrade and new-crop toasts wait until after the fountain wakes, and say what they give: "New plot option: {crop} / You can grow it now in an empty plot on green ground." and "The park helped Bloombot grow: {upgrade}" with the upgrade's own line (for Nimble hands: "Digging a glinting pile takes a quarter less time."). |
 | The old drone on the lamp (audit 7) | "The old drone wakes up! / You have a little buddy! The drone follows Bloombot…" ° | "The old drone wakes up / The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby." |
 | Charge drops below half, the first time | (only the meter) | Once: "Pulsing uses Bloombot's Charge, the meter that's running down on screen now. To top it up, press {eat} to eat Greens from your backpack, or press {interact} beside a mended bench to sit for a while." |
 | Out of charge (audit 18) | "Bloombot is out of Charge / Bloombot walks slowly and can't pulse. Press F for a snack of Greens or Food, or sit on a bench to rest." ° | "Bloombot is out of Charge / Bloombot runs on sunlight and a little green. Press {eat} to eat Greens or food from your backpack, or walk slowly to a bench and press {interact} to sit and rest." ({eat} stands for the snack key, F today.) |
@@ -220,7 +220,7 @@ The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026)
 | The Build menu opens up (audit 17) | "You can build things now. Press Q to see what you can make." ° | Shown after the first hedge is pruned, not in the fountain's minute: "The fountain's running, so there's water for new things. Press {buildMenu} to see what you can build." When a Keeper's landmark is waiting on its works, the matching piece in the menu carries a small note with that Keeper's name, for example "Tally needs one by the drinking fountain." |
 | The Water Condenser | (build card blurb) ° | First one placed: "A Water Condenser pulls water out of the air. Anything planted near it gets a drink." |
 | The old shed (audit 16) | "The old shed can be mended now / Walk up to the front wall, beside the door, and press E to see what the shed needs." ° (in the same minute as the fountain) | Shown after the first hedge is pruned: "The maker's old shed in the park can be mended now / Walk up to the front wall, beside the door, and press {interact} to see what the shed needs." **His note on the shed door:** **Voice: the maker** · V33 · "This is my old shed. I slept in here when I worked late, which was most nights. If you patch it up with Scrap from the rubble piles, and Timber from the driftwood piles down on the beach, you'll have a roof over your head and somewhere to sleep at night." (His workshop is on the mainland, panel 3. The shed is where he stayed on the island.) |
-| The workbench | (bench prompt) | **His note on the workbench:** **Voice: the maker** · V32 · "This is my workbench, for making the things you can't dig up. Dig Sand out of the sandy dig spots on the beach, bring it here, and you can turn it into Glass. Mind your fingers." |
+| The workbench | (bench prompt) | **His note on the workbench:** **Voice: the maker** · V32 · "This is my workbench, for making the things you can't dig up. Once the fountain's running, look for sandy dig spots on the beach. Dig Sand out of them, bring it here, and you can turn it into Glass. Mind your fingers." |
 | Digging Stone and Sand | (dig spot prompt) | Once, on the first dig spot: "Sand becomes Glass at the maker's workbench in the park, and Stone makes paths you can lay from the Build menu. A dig spot fills up again after a while." |
 | Planters, watering can, compost bin | (build card blurbs) | First planter: "Food you grow keeps Bloombot charged, and the Keepers love it as a gift." First compost bin: "Put old Greens and leftover food in the compost bin, and they turn into Compost that helps your planters grow." |
 | The hedge won't give yet (audit 11) | "The hedge won't give yet. Bring a third of the park back to life first (28% so far)." ° | "The hedge's roots reach under the park. Green a third of the park and the roots will let go (28% so far)." The card's why line stays as it is, the best on the card all hour: "Another robot like Bloombot is asleep on the other side" °. |
@@ -266,7 +266,7 @@ The page shows his pencil drawing of a small round robot holding a watering can,
 
 *The page closes. Bloombot looks down at its own hands, then up at the top of its own head. Head tilt. A sparrow flutters down and lands on Bloombot's head. Bloombot freezes, eyes curving up, and lets out a tiny happy trill. The sparrow stays a few seconds and flies off.*
 
-One toast, once: "The maker's pages are scattered through the old city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
+One toast, once: "The maker's pages are scattered through the city. Each page you find goes in the journal." (Then the journal key or button, the way the game names it.)
 
 ## 6. Water returns (ring 1 opens)
 
@@ -319,7 +319,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 | Choice | Bloombot | Pylon, now | Pylon, later |
 |---|---|---|---|
-| Ask why | *Head tilt, question chirp, looks up at the mast.* | Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it. | **Landmark scene:** Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the swallows happy, so they've got somewhere to sit! That's my answer. |
+| Ask why | *Head tilt, question chirp, looks up at the mast.* | Why? ...Huh. Nobody's ever asked me that before. Give me a few days to think about it. | **Landmark scene:** Hey, the day you woke me up, you asked me why I passed on the mast's orders. I've got an answer now! I'll pass on whatever keeps the robins happy, so they've got somewhere to sit! That's my answer. |
 | Pat Pylon's arm | *Reaches up and pats Pylon's arm. Soft coo.* | Ha, thanks! I'm fine, just a bit rusty in the elbow after all that standing. | **Friends scene:** You patted my arm the day you woke me up, and I've been patting everybody since. Tally, the Keeper down at the market, hates it. |
 | Listen to the street | *Turns and looks down the empty street. Stands very still.* | ...It's quiet, isn't it? This street used to be so noisy. It never used to be this quiet. | **Patch scene:** Remember how quiet the street was when you woke me? Listen now. No, really listen... bees! |
 
@@ -327,7 +327,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Card:** "Pylon wants 8 Seeds, from the broken pots round the fountain."
 
-**PYLON:** And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop right here, the busiest spot on the street! Pulse the grey ground round it till every bit of it's green, would you?
+**PYLON:** And these are for you! They're plans for power poles and wire. Build a Solar Panel (open Build with {buildMenu} and look under Power), and the poles carry its power to anything that needs it. Every street in the city had them once, and I knew each one by its hum! Oh, and the old tram stop up the street, the busiest spot on it! Pulse the dead ground round it till every bit of it's green, would you?
 
 *Bloombot: nods, then looks up at the wires, following one from pole to pole.*
 
@@ -335,15 +335,15 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Trigger:** the last patch of the tram stop turns green (Pylon's second request done).
 
-**In frame:** the tram stop, green. Pylon turning on the spot. A pair of swallows landing on the overhead wire.
+**In frame:** the tram stop, green. Pylon turning on the spot. A pair of robins landing on Bloombot.
 
 **PYLON:** Look, the tram stop's all green again! Who ordered that? Nobody ordered that, it just grew!
 
-*(Reply line here if the player chose "Listen to the street".)*
+*(Reply line here if the player chose "Listen to the street". A bumblebee comes to Bloombot as Pylon says it.)*
 
-*Bloombot: happy trill, points at the swallows.*
+*A robin flutters down onto Bloombot's shoulder, and a second onto its arm. Bloombot: happy trill, points at the robins.*
 
-**PYLON:** And swallows on the wire, ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.
+**PYLON:** And look, robins! Ha! Right. Next I'd love to wake up the Signal Mast, and it needs 20 Copper and 10 Scrap brought to its foot. There's Copper in the glinting piles all along this street! But the little junction box at the bottom has no power, so first you'll have to get power to it. Build a Solar Panel right next to the box, or run a power pole to it from a panel.
 
 **Card:** "Signal Mast: bring 20 Copper and 10 Scrap. Power its junction box first, with a Solar Panel touching it or a pole carrying power from one."
 
@@ -369,7 +369,7 @@ Eager and loyal, a little loud. Learning to listen. Their landmark is the Signal
 
 **Trigger:** the third gift Pylon likes (sunflowers, copper, or a tomato).
 
-**In frame:** Pylon and Bloombot under the lamp post. Swallows on the wires.
+**In frame:** Pylon and Bloombot under the lamp post.
 
 **PYLON:** Is that present for me? For me! Hang on, I've got something for you too. Somewhere. Hang on.
 
@@ -389,7 +389,7 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **Trigger:** Bloombot hands Tally five of the same thing from the backpack ({gift}).
 
-**In frame:** Tally behind a broken stall with a lantern. The shut Market Hall behind. A price board with the prices half rubbed off.
+**In frame:** Tally behind a broken stall with a lantern. The shut Market Hall behind.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **TALLY** *(sleepy)***:** …stock's low… the market's low on everything… five of the same thing from your backpack, that's my price… five Scrap, say, or five Seeds… any one kind…
 
@@ -397,9 +397,9 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **TALLY:** The maker built you? He still owes me for nine jars of water, your maker. Well, I suppose you'll do instead.
 
-*Bloombot: looks at the price board. Head tilt.*
+*Bloombot: looks round the market square. Head tilt.*
 
-**TALLY:** That's the old price board. Everything in this market had a price on it, even water, which was four coins a jar by the end. When the island ran dry we bought water from the mainland, until the mainland ran dry too.
+**TALLY:** Everything in this market had a price on it, even water, which was four coins a jar by the end. When the island ran dry we bought water from the mainland, until the mainland ran dry too.
 
 **TALLY:** Now, the market stalls are falling apart, and I'd like them mended. It's not for selling. Sparrows used to nest under the stall roofs and I'd like them back... don't tell anyone. I need 10 Timber. Hold {interact} beside the driftwood piles on Saltwind Beach, south of the park, and they come apart into Timber. I'll write it in my book as something I owe you.
 
@@ -412,23 +412,25 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 | No charge | *Shakes head, two quick chirps, pushes the idea away with both hands.* | You'll do it for nothing? That's not... no. That's not how a market works. I'm writing it in my book anyway. | **Landmark scene:** That first job you did for me, mending the stalls, you wouldn't let me pay for. I wrote it in my new column. It was the very first entry. |
 | Shake on it | *Holds out a hand to shake. Nod.* | A deal, then. Good. Though I can't for the life of me work out what you're getting out of it. | **Friends scene:** I worked out what you got from our deal, by the way. Nothing at all! I've checked my sums four times. |
 
-**TALLY:** Here, these are yours too: plans for street lamps, so the market isn't dark at night, and Solar Panels to power them. Don't ask me what they cost, I've stopped counting. Mostly.
+**TALLY:** Here, these are yours too: plans for street lamps, so the market isn't dark at night. Don't ask me what they cost, I've stopped counting. Mostly.
 
 *When the Timber is handed in:*
 
-**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the bare grey ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
+**TALLY:** Thank you. Now, could you bring the market square back to life? Pulse the dead ground until it's green. I'd like to count bees there. I counted customers for forty years, so bees should be easy.
 
 ### 12. The market square comes back
 
 **Trigger:** the last patch of the market square turns green.
 
-**In frame:** the square, green. Butterflies over it. Tally counting them with one finger.
+**In frame:** the square, green. Butterflies coming, one by one. Tally counting them with one finger.
 
-**TALLY:** Thirty-one butterflies. Thirty-two. Hold still, you... thirty-two butterflies.
+*A butterfly flutters down and lands on top of Bloombot's head. Bloombot holds still.*
 
-*Bloombot: happy trill. A butterfly lands on Tally's finger.*
+**TALLY:** One butterfly. Two. Hold still, you... two butterflies.
 
-**TALLY:** Thirty-three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.
+*A second hovers in the air in front of Bloombot as Tally counts. Bloombot: happy trill, looks at the butterflies as a third hovers a little further out, toward Tally.*
+
+**TALLY:** Three! Now, the Market Hall, that big building at the end of the square, could open its doors again. But nobody stops at a market without water, and the drinking fountain outside the hall has been dry for years. Build a Water Condenser next to the drinking fountain (it's in the Build menu, {buildMenu}) and it'll pull water out of the air to fill it. Then bring 20 Glass and 10 Timber to the hall's doors to wake it. There's Glass in the glinting piles round this market, or you can make it from Sand at the maker's workbench.
 
 **Card:** "Market Hall: build a Water Condenser beside the drinking fountain, then bring 20 Glass and 10 Timber to the hall."
 
@@ -438,7 +440,7 @@ Fussy and exact, counts everything. Learning that some things are worth more giv
 
 **In frame:** the hall's doors swinging open. Sparrows flying in under the roof. The fog lifting off the Old Market.
 
-**TALLY:** Look at my account book. I've started a new column for the things we give away, and I've called it "Given". Eleven entries already, and it isn't even lunchtime.
+**TALLY:** Look at my account book. I've started a new column for the things we give away, and I've called it "Given". Eleven entries already, and the ink's hardly dry on the heading.
 
 *(Reply line here if the player chose "No charge".)*
 
@@ -487,13 +489,13 @@ Slow and calm, says very little. Learning to let the water come and go. Their la
 | Choice | Bloombot | Tide, now | Tide, later |
 |---|---|---|---|
 | Sit beside Tide | *Sits down in the sand next to Tide. Says nothing.* | ...Yes. Like that. | **Friends scene:** The first day, you sat down here beside me. Same spot. You didn't make a sound. |
-| Point at the sea | *Points out to sea. Question chirp.* | The sea's still there. ...Waiting to come back in. | **Landmark scene:** You pointed at the sea the day you woke me. Look at it now. The water's coming back in. |
+| Point at the sea | *Points out to sea. Question chirp.* | The sea's still there. ...Waiting to come back in. | **Landmark scene:** You pointed at the sea the day you woke me. Look. The gates are open to it now. |
 
 **TIDE:** The crabs can't get past the lock any more, because its gate hinges have rusted away. New hinges need 10 Copper... there's copper in the glinting piles on Mast Row, the street with the tall mast, north of the park. ...Bring it here to me.
 
 **Card:** "Tide wants 10 Copper, from the glinting piles on Mast Row, north of the park."
 
-**TIDE:** These are for you. Plans for wind turbines, which make power from the wind, and there's always wind here. And chests, to keep your things in. ...And the boardwalk out to the lock. It's all grey. Pulse it green for me, would you. So the beach can be walked again.
+**TIDE:** These are for you. Plans for wind turbines. They make power on windy days, and nowhere on the island gets the wind like this beach. And chests, to keep your things in. ...And the boardwalk out to the lock. It's all dead and dry. Pulse it green for me, would you. So the beach can be walked again.
 
 **TIDE:** Will you stay a while? Stand by the water with me and I'll draw a picture of us.
 
@@ -509,21 +511,21 @@ Slow and calm, says very little. Learning to let the water come and go. Their la
 
 *Bloombot: crouches to look at the crab. Hello chirp. The crab waves a claw.*
 
-**TIDE:** Now the Sea Lock itself. Bring 20 Timber and 10 Copper to the lock gates to wake it. ...But the winch, the big wheel beside the gates that opens them, is too heavy for me to turn now. Give it power first... a Solar Panel or a wind turbine next to it, or a power pole from one.
+**TIDE:** Now the Sea Lock itself. Bring 20 Timber and 10 Copper to the lock gates to wake it. ...But the winch, the big wheel beside the gates that opens them, is too heavy for me to turn now. Give it power first... two Solar Panels side by side, touching it. Or a wind turbine beside it, when the wind's up.
 
-**Card:** "Sea Lock: bring 20 Timber and 10 Copper. First power the winch beside the gates, with a Solar Panel or wind turbine next to it, or a power pole from one."
+**Card:** "Sea Lock: bring 20 Timber and 10 Copper. First power the winch beside the gates: two Solar Panels side by side touching it, or a wind turbine beside it on a windy day."
 
 ### 17. The Sea Lock wakes
 
 **Trigger:** the Sea Lock wakes.
 
-**In frame:** the lock gates easing open. Seawater running into the canals. The lock bridge to Clock Plaza rising.
+**In frame:** the lock gates easing open. The lock bridge to Clock Plaza rising.
 
 **TIDE:** The lock gates are open. The water can do what it likes now.
 
 *(Reply line here if the player chose "Point at the sea".)*
 
-*Bloombot: watches the water run in. Soft coo.*
+*Bloombot: watches the gates open. Soft coo.*
 
 **TIDE:** The bridge over the canal is up now. Cross it and you'll reach Clock Plaza, where Tock looks after the big clock. ...Mind, Tock shouts when you wake them.
 
@@ -563,20 +565,20 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 **MOSS:** You're the robot the maker built, aren't you? He always said you'd take your time. From him, that was a compliment.
 
-**MOSS:** I cut the grove back every spring, to make room for the city, and every spring the city wanted a bit more room, so I cut a bit more, and... well. There's the Elder Tree, the big one in the middle. That's all that's left of the grove.
+**MOSS:** I cut the grove back every spring, to make room for the city, and every spring the city wanted a bit more room, so I cut a bit more, and... well. There's the Elder Tree, up on the hill in the middle. It's the last one with any life in it.
 
 **Reply**
 
 | Choice | Bloombot | Moss, now | Moss, later |
 |---|---|---|---|
-| Yawn with Moss | *Eyes droop. Sleepy beep.* | Ha. You're sleepy too? We'll get on. | **Patch scene:** You yawned at me, that first morning. I've been yawning at the old tree stumps ever since. It seems to work. |
-| Show Moss the green | *Hops, turns and points back at the green ground on the way in.* | You've woken the ground already? You've been busy. I've been... not busy. | **Landmark scene:** You showed me the green ground that first morning. I've watched it creep up the path ever since. Slowly. My kind of speed. |
+| Yawn with Moss | *Eyes droop. Sleepy beep.* | Ha. You're sleepy too? We'll get on. | **Patch scene:** You yawned at me, the day you woke me. I've been yawning at the old tree stumps ever since. It seems to work. |
+| Show Moss the green | *Hops, turns and points back at the green ground on the way in.* | You've woken the ground already? You've been busy. I've been... not busy. | **Landmark scene:** You showed me the green ground, the first time we met. I've watched it creep up the path ever since. Slowly. My kind of speed. |
 
 **MOSS:** My seedlings get cold at night, and little glass covers would keep them warm. I'd need 10 Glass for those. You can dig Sand on the beach and make it into Glass at the maker's workbench in the park... or there's glass in the glinting piles at the Old Market, east of the park.
 
 **Card:** "Moss wants 10 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench."
 
-**MOSS:** And these are for you: plans for new crops, fruit trees for an orchard, and beehives. Put the hives out and the bees will find them on their own. They always do. ...Oh, and the old stumps, in a ring round the tree. That's where the grove began. They're grey. If you pulse the ground there green... mm, they might remember.
+**MOSS:** And these are for you: plans for new crops, fruit trees for an orchard, and beehives. Put the hives out and the bees will find them on their own. They always do. ...Oh, and the ring of old stumps, down the hill from the tree. That's where the grove began. They've been dead for years. If you pulse the ground there green... mm, they might remember.
 
 *Bloombot: looks up into the bare tree. Head tilt.*
 
@@ -645,7 +647,7 @@ Sleepy and gentle. Learning that waiting can be a kind of work. Their landmark i
 
 *Camera: a slow turn south-east toward Cistern Basin, a grey wall of fog over it.*
 
-Hint, once: "Bloombot can hover over deep water now. Just walk out onto it. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
+Hint, once: "Bloombot can hover over deep water now. Walk up to the water's edge and press {interact} to hover across. Cross the canal south-east of the park to reach Cistern Basin, where another Keeper is asleep."
 
 The card's why line for this step (from the audit): "The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water."
 
@@ -659,7 +661,7 @@ The card's why line for this step (from the audit): "The old pump under the foun
 
 The page post nearby (`p-cistern-1`, "The dry basin") glows. Reading it here tells the start of the fog's story, in his voice (V17):
 
-> This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?
+> This basin held the last of the city's water. The week it ran dry, fog came up off the empty basin and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?
 
 ## Sluice, Cistern Basin
 
@@ -671,11 +673,11 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 **Trigger:** Bloombot hands Sluice five of the same thing from the backpack ({gift}).
 
-**In frame:** Sluice on the rim of the dry basin, holding a dry drain cover.
+**In frame:** Sluice at the edge of the dry basin, holding a dry drain cover.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **SLUICE** *(sleepy)***:** …dry… it's all dry… could you bring me five of the same thing from your backpack? Five Scrap, or five Seeds? Any one kind… sorry…
 
-**SLUICE:** Was that rain? Did you hear rain? No. There's never any rain. ...Oh, five {gift}, for me? Thank you. I'm Sluice. I look after Cistern Basin, this big empty bowl that used to hold the city's water.
+**SLUICE:** Was that rain? Did you hear rain? No. There's never any rain. ...Oh, five {gift}, for me? Thank you. I'm Sluice. I look after Cistern Basin, this big dry basin that used to hold the city's water.
 
 **SLUICE:** Oh! I know you. The maker drew you on the back of my map of the city's pipes. I didn't... I didn't know you were real.
 
@@ -689,11 +691,11 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 | Look up for rain | *Looks up at the sky. Question chirp.* | You think it'll rain? It won't. ...Will it? | **Patch scene:** You looked up for rain that first day! And it rained! It really rained. |
 | Hold Sluice's hand | *Takes one of Sluice's hands in both of its own.* | Oh. Oh, thank you. Sorry, my hand shakes. That's from years of turning the basin's rusty old valves, not me. Mostly. | **Friends scene:** Look at my hand. It hardly shakes now. You held it once, and I've... anyway. Look. |
 
-**SLUICE:** Um. The valves are the big taps at the bottom of the basin that let the water in, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry.
+**SLUICE:** Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry.
 
 **Card:** "Sluice wants 12 Gears. Dig them from the glinting piles in Clock Plaza, east past the Old Market."
 
-**SLUICE:** Oh, and these are for you: plans for pipes, pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the stone slope down into the basin where the rain used to run in. Pulse its grey ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?
+**SLUICE:** Oh, and these are for you: plans for pumps and water tanks, so you can send water wherever it's needed. ...And, um, could you wake the spillway? That's the strip of dry ground out on the basin floor, where the rain used to run in. Pulse its dead ground until it's green, so the water has somewhere to go. Is that all right? Is that too much?
 
 *Bloombot: holds the pipe plans up and turns them the right way round.*
 
@@ -709,17 +711,17 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 *Bloombot: holds out a hand to catch raindrops. Happy trill.*
 
-**SLUICE:** Now the Old Cistern itself could wake. That's the big stone tank at the bottom of this basin. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs at the bottom are stuck and the pump that pushes them is dead, so give the pump power first: a Solar Panel next to it, or a power pole from one. I checked. I checked twice.
+**SLUICE:** Now the Old Cistern itself could wake. That's the little stone house with the dome, out on the basin floor. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs under it are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it on a windy day. I checked. I checked twice.
 
-**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with a Solar Panel next to it or a power pole from one."
+**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with two or three Solar Panels side by side touching it, or a wind turbine next to it."
 
 ### 27. The Old Cistern wakes
 
 **Trigger:** the Old Cistern wakes. This scene leads straight into scene 37, the second half of the fog's story.
 
-**In frame:** the springs opening at the bottom of the bowl.
+**In frame:** the springs opening under the Old Cistern.
 
-**SLUICE:** Listen. The basin's filling. You can hear the water right from the bottom.
+**SLUICE:** Listen. The basin's filling. You can hear the water coming up under the stones.
 
 *(Reply line here if the player chose "Nod: you were told to".)*
 
@@ -751,7 +753,7 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 **Trigger:** Bloombot hands Tock five of the same thing from the backpack ({gift}).
 
-**In frame:** Tock frozen mid-step at the foot of the tower stair. The clock face above, cracked, stopped at twenty past four.
+**In frame:** Tock frozen mid-step by the lock bridge. Across the plaza, the Clock Tower's face is smashed, stopped at twenty past four.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **TOCK** *(sleepy)***:** …tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…
 
@@ -768,11 +770,11 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 | Say sorry for being late | *Bows low. Worried warble.* | Accepted. Don't do it again. | **Landmark scene:** You said sorry for being late. You weren't late. The clock was wrong, for years. |
 | What's the hurry? | *Shrugs. Cheery hello chirp.* | What's the... well. Hm. I'll think about it. Quickly. | **Patch scene:** You asked me what the hurry was. I've been thinking. Slowly, as it happens. |
 
-**TOCK:** Now. The clock's glass face is smashed to bits on the steps, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.
+**TOCK:** Now. The clock's glass face is smashed to bits at the foot of the tower, and I need 12 Glass to mend it. Dig it out of the glinting piles in the Old Market, or make it from Sand at the maker's workbench in the park. Off you go.
 
 **Card:** "Tock wants 12 Glass. Dig it from the piles in the Old Market, or make it from Sand at the maker's workbench."
 
-**TOCK:** Here are some plans for you: motors, batteries to store power for later, and a Drone Hub, a little landing pad where delivery drones live and fetch and carry things for you. They save time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the bare grey ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
+**TOCK:** Here are some plans for you: batteries, to keep power for later, and a Bio Digester, which turns Greens into power, day or night. Saves time. Not that I'm... no, I am counting. Old habits. ...Next, the plaza. Pulse the dead ground round the tower until it's green. Promptly. ...Or whatever speed the grass likes.
 
 ### 30. The plaza comes back
 
@@ -786,9 +788,9 @@ Punctual and fussy, always in a hurry. Learning to keep time with the seasons. T
 
 *Bloombot: sits down beside the flower to watch too.*
 
-**TOCK:** Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, from the plans I gave you. Don't dawdle.
+**TOCK:** Next, the Clock Tower. Bring 30 Gears, from the glinting piles round this plaza, and 15 Glass to its door to wake it. But the clockwork inside has rusted solid, and only drones fit in there to clean it, so first build a Drone Hub near the tower, with a Solar Panel beside the hub so the drones can fly. Don't dawdle.
 
-**Card:** "Clock Tower: bring 30 Gears (from the piles in Clock Plaza) and 15 Glass. First build a Drone Hub (Build menu) near the tower, and its drones will free the clockwork."
+**Card:** "Clock Tower: bring 30 Gears (from the piles in Clock Plaza) and 15 Glass. First build a Drone Hub (Build menu) near the tower, with a Solar Panel beside it, and its drones will free the clockwork."
 
 ### 31. The Clock Tower wakes
 
@@ -847,21 +849,21 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Card:** "Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin."
 
-**GABLE:** Plans for you, too! Sprinklers, roof gardens and a hopper for compost, and you can build all of them now. You'd be amazed what a roof can hold. Oh, and the roof garden, this flat roof here with the beds on it! Pulse its bare grey ground till it's green, and mind the edge while you do!
+**GABLE:** Plans for you, too! Garden terracotta, for paving your paths the colour of a good warm roof. Oh, and the roof garden, just over there, north-east of here! Pulse its dead ground till it's green, and mind the edge while you do!
 
 ### 34. The roof garden comes back
 
 **Trigger:** the last patch of the roof garden turns green.
 
-**In frame:** swallows darting in under the eaves.
+**In frame:** the roof garden, green. Two little birds fluttering down onto Bloombot.
 
-**GABLE:** Swallows! Under the eaves! I didn't build them anything, they just... moved in.
+**GABLE:** Birds! Look at them! I didn't build them anything, they just... moved in.
 
-*Bloombot: points at a nest. Happy trill.*
+*Bloombot: points at the birds on it. Happy trill.*
 
-**GABLE:** Now, the Rooftop Core, the big round machine on the highest roof, has been cold since its power feed broke. Put a Solar Panel right next to it, or run power poles up to it from one, and then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.
+**GABLE:** Now, the Rooftop Core, the tall white arch up on the terrace above the garden, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.
 
-**Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power it with a Solar Panel next to it or a power pole from one."
+**Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles."
 
 ### 35. The Rooftop Core wakes
 
@@ -873,7 +875,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 *(Reply line here if the player chose "Step back from the edge".)*
 
-*Bloombot: waves at a pigeon. The pigeon ignores it.*
+*Bloombot: waves across the roofs.*
 
 **Card:** "The Rooftop Core is awake. Batteries, which store your panels' power for later, hold twice as much now."
 
@@ -881,7 +883,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **Trigger:** the third gift Gable likes (beans, sunstone, peaches, or a tomato).
 
-**In frame:** the highest roof, the sea beyond.
+**In frame:** the roof's edge, the sea beyond.
 
 **GABLE:** Oh, you didn't have to! Come and look off this side. Not there, there's a nail.
 
@@ -926,6 +928,8 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 | Tide | ...You're climbing now. | The roofs are open to you. The Terraces... north, past Mast Row. Then the tall towers, Spire Heights, to the north-west... past the walkway that fell across the road. Nobody's been up there for years. |
 | Moss | Look at you, up the post like ivy. I used to climb trees. ...No, I didn't. | You'll get onto the roofs now. The Terraces, they're called, north of Mast Row. And onto the tall towers of Spire Heights, past the walkway that fell across the road out north-west. The lifts in those towers stopped years ago, so nobody's been up there since. |
 
+The card's why line for this step (#983): "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs."
+
 Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces' roofs are up the ladder north of Mast Row."
 
 ## 39. Light on the roofs (the cliff)
@@ -938,12 +942,14 @@ Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and
 
 | Keeper | Line |
 |---|---|
-| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs and walk off the east edge, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
-| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, walk off the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
-| Tide | ...You can glide now. Climb up on the Terraces' roofs... and walk off the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
-| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Walk off the edge of those roofs and you'll float across. Nobody's been up there in years. Go on, then. |
+| Pylon | Gliding! You're gliding. Climb up onto the Terraces' roofs, go to the east edge and give it a go, and you'd glide right across to Observatory Hill! There's an old observatory up there, a big dome with a telescope, and a Keeper asleep beside it! If the wind's right and you don't look down. Try it! |
+| Tally | You're gliding now. Right. Climb onto the Terraces' roofs, stand at the east edge, and you could glide across to Observatory Hill. That's the cliff with the old observatory on it, the domed building with a telescope inside. Thirty metres, give or take. |
+| Tide | ...You can glide now. Climb up on the Terraces' roofs... stand at the east edge... and you'll glide across to Observatory Hill... the cliff with the domed observatory on top. |
+| Moss | You came down like a seed! There's an old observatory, a domed building with a telescope, up on the cliff east of the Terraces' roofs. Stand at the edge of those roofs, have a go, and you'll float across. Nobody's been up there in years. Go on, then. |
 
-Hint, once: "Bloombot can glide now. Walk off a high edge and Bloombot glides down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
+The card's why line for this step (#983): "The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk."
+
+Hint, once: "Bloombot can glide now. Walk up to a high edge and press {interact} to glide down and across. To reach Observatory Hill, climb onto the Terraces' roofs and glide from their east edge."
 
 ## 40. The broken bridge
 
@@ -967,7 +973,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** Bloombot hands Fern five of the same thing from the backpack ({gift}).
 
-**In frame:** Fern among cracked glass, a planter bed beside them. The Great Greenhouse fogged white inside.
+**In frame:** Fern among cracked glass, a planter bed beside them, and their cold frame of tomato plants, one pane of its lid cracked.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **FERN** *(sleepy)***:** …oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…
 
@@ -988,7 +994,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Card:** "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces' roofs."
 
-**FERN:** I've got some plans for you to build: greenhouses, mushroom logs for growing mushrooms in the shade, a seed drill that plants seeds in rows for you, and harvester drones that pick your crops for you. They're very tidy. ...And the nursery beds, out the front, are grey. Could you pulse them green? If it's not... if you've got time.
+**FERN:** I've got some plans for you to build: mushroom logs, for growing mushrooms in the shade, and terracotta hexagons, for paving. They're very tidy. ...And the nursery beds, just up the bank to the west, are grey. Could you pulse them green? If it's not... if you've got time.
 
 *Bloombot: peers through the fogged glass at the plants inside. Head tilt.*
 
@@ -996,21 +1002,21 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** the last patch of the nursery beds turns green.
 
-**In frame:** a bee coming through a broken pane. Tomatoes setting fruit.
+**In frame:** Fern's cold frame: a bee coming in through its broken pane, the tomatoes inside setting fruit.
 
 **FERN:** A bee got in! Through the broken pane. And now look, the tomatoes have set. Did they need the bee? Nobody told me.
 
 *(Reply line here if the player chose "Tap the broken glass".)*
 
-**FERN:** The Great Greenhouse, the big one, could wake up too, if you bring it 40 Glass, 40 Seeds and 20 Clay. (Its water channel, the stone gutter down its side, is cracked and dry, by the way. So first build a pipe right alongside it, from the pipe plans Sluice gave you, and run water into the pipe from a Water Condenser or a pump.)
+**FERN:** The Great Greenhouse, the big one, could wake up too, if you bring it 40 Glass, 40 Seeds and 20 Clay. (Its water channel, the stone gutter down its side, is cracked and dry, by the way. So first pulse my pond green, build a Pump on its bank with a Solar Panel beside it, and lay Pipe from the Pump right up alongside the channel. Sluice gave you the Pump plans.)
 
-**Card:** "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First build a pipe beside its dry channel and run water into it from a Water Condenser or a pump."
+**Card:** "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First pulse Fern's pond green, put a Pump on its bank with a Solar Panel beside it, and lay Pipe from it to the dry channel."
 
 ### 43. The Great Greenhouse wakes
 
 **Trigger:** the Great Greenhouse wakes.
 
-**In frame:** every pane swinging open. Bees in, seedlings out. Fog lifting off the gardens.
+**In frame:** every side pane swinging open on its hinges. Bees going in. Fog lifting off the gardens.
 
 **FERN:** I opened every pane this morning. All of them. I had to sit down after.
 
@@ -1024,7 +1030,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **Trigger:** the third gift Fern likes (flowers, herbs, glass, or a tomato).
 
-**In frame:** inside the open greenhouse.
+**In frame:** Fern's garden by the pond, the Great Greenhouse lit up on the terrace above.
 
 **FERN:** Oh, a present. Oh, that's... I'll put it by the ferns, on the shelf where the light comes in first, because they like a bit of company in the mornings.
 
@@ -1044,7 +1050,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Trigger:** Bloombot hands Vega five of the same thing from the backpack ({gift}).
 
-**In frame:** Vega staring up at the sky, a small dish beside them. The dome shut.
+**In frame:** Vega staring up at the sky, a small dish beside them.
 
 **Stirred** (Bloombot pulses beside them. This replaces today's stirred line, and the how-to sentence after it stays): **VEGA** *(sleepy)***:** …is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…
 
@@ -1065,7 +1071,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Card:** "Vega wants 20 Glass, from the Old Market."
 
-**VEGA:** Take these plans: big solar arrays and big batteries, for lots of power. The sun's a star too, you know. The nearest one. People forget. ...Oh, the hilltop's all grey round here. Could you pulse it green? Then I'd have something to look at besides the sky.
+**VEGA:** Take these plans for charcoal brick pinwheels. They're for paving, and they go round like the sky does. The sun's a star too, you know. The nearest one. People forget. ...Oh, and the hilltop's all grey, up by the dome. Could you pulse it green? Then I'd have something to look at besides the sky.
 
 ### 46. The hilltop comes back
 
@@ -1079,9 +1085,9 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 *Bloombot: crouches nose to the grass. Soft coo.*
 
-**VEGA:** To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A Solar Panel right beside it, I think, or a power pole from one. I think that's right.
+**VEGA:** To wake the observatory, bring 40 Sunstone (the yellow stones that glint up here and on the roofs), 30 Copper and 20 Gears to the dome. Is the dome meant to turn? I think it's meant to turn. The motor at its base is dead, anyway... so it needs power first. A lot of power, about six Solar Panels' worth, joined to it with Power poles, I think. I think that's right.
 
-**Card:** "Sky Observatory: bring 40 Sunstone, 30 Copper and 20 Gears. First power the dome's motor, with a Solar Panel beside it or a power pole from one."
+**Card:** "Sky Observatory: bring 40 Sunstone, 30 Copper and 20 Gears. First power the dome's motor with about six Solar Panels, joined to it with Power poles."
 
 ### 47. The Sky Observatory wakes
 
@@ -1105,7 +1111,7 @@ Dreamy and far away. Learning to look at what's right here. Their landmark is th
 
 **Trigger:** the third gift Vega likes (moonflowers, glass, or a tomato).
 
-**In frame:** the hilltop at night.
+**In frame:** Vega's home below the observatory, the small dish beside them.
 
 **VEGA:** A present? I'm putting this on my list of good things. The real list, I mean, not the planets.
 
@@ -1180,7 +1186,7 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 
 **Trigger:** the third gift Atlas likes (pumpkins, gears, or a tomato).
 
-**In frame:** a bench in Spire Square.
+**In frame:** a bench by Atlas's kerb, below the towers.
 
 **ATLAS:** A present? ...Thank you. Budge up, this bench is smaller than it looks.
 
@@ -1199,6 +1205,8 @@ Big, proud and tired. Learning to set things down and rest. Their landmark is th
 ## 53. The Great Bloom, and his last page
 
 **Trigger:** fountain step 5 ("The Great Bloom") is delivered: every landmark awake, and Bloombot brings the Heart Seed and the Star Lens.
+
+The card's why line for this step, while it's still being gathered (#983): "The maker planned this before he left: the whole island comes back into flower at once."
 
 **In frame:** all ten Keepers round the fountain at dawn. Bloombot on the rim.
 
@@ -1253,7 +1261,7 @@ In the second pass every page was rewritten as a man talking: contractions, the 
 
 ## Arrival: the park
 
-**Voice: the maker** · V07 · `p-park-1` "Start with the park" · read at the jetty (scene 3) · "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good. Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each. The fountain also needs the grey ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there."
+**Voice: the maker** · V07 · `p-park-1` "Start with the park" · read at the jetty (scene 3) · "Good morning, little one. If you're reading this, you've woken up and the boat has brought you to the island's jetty. Good. Climb the stone steps at the top of the beach and you'll come to the old park. In the middle of the park there's a fountain. Its pipes are broken, and it needs mending before anything here can grow. Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and press {interact} beside it, and it will show you a list of everything it needs, and how many of each. The fountain also needs the dead ground around it brought back to life, one patch at a time. You'll learn how to do that once you're up there."
 
 Changed: reworded for the jetty (scene 3). "The ground still remembers how to grow" moved into the intro (V05) so it isn't said twice.
 
@@ -1287,7 +1295,7 @@ Changed: contractions and plainer words.
 
 Changed: "I think that was most of what it wanted" summed up the crab. Now he just watches it go.
 
-**Voice: the maker** · V15 · `p-elderGrove-1` "The Elder Tree" · Elder Grove · "Moss, the Keeper who looks after this wood, cut the grove back a little every year, to make room for the city. The Elder Tree, the big old one in the middle, is all that's left of the grove, and it's still alive, somehow. Trees are patient. I'm trying to learn that off them, with mixed results."
+**Voice: the maker** · V15 · `p-elderGrove-1` "The Elder Tree" · Elder Grove · "Moss, the Keeper who looks after this wood, cut the grove back a little every year, to make room for the city. The Elder Tree, up on its hill in the middle, is the last tree here with any life in it, somehow. Trees are patient. I'm trying to learn that off them, with mixed results."
 
 Changed: "The grove was cut back" now says who cut it. Contractions, and a joke at his own expense at the end.
 
@@ -1297,7 +1305,7 @@ Changed: the list of three is four now, with his own addition, and "I could not 
 
 ## Ring 2: how the fog came, and how everyone faded away
 
-**Voice: the maker** · V17 · `p-cistern-1` "The dry basin" · Cistern Basin (scene 24) · "This basin held the last of the city's water. The week it ran dry, fog came up out of the empty bowl and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"
+**Voice: the maker** · V17 · `p-cistern-1` "The dry basin" · Cistern Basin (scene 24) · "This basin held the last of the city's water. The week it ran dry, fog came up off the empty basin and sat there, and hasn't lifted since. The ground's worn out, I think. Can you blame it?"
 
 Changed: "I do not think the fog was angry. I think the land was tired." was a not-this-but-that pair. Now he just says what he thinks.
 
@@ -1407,7 +1415,7 @@ Every other line the game has now for these moments is replaced by the second an
 | 31 | Tock | The clock runs again, but I've set it by the sun and the seasons. No more hurrying. · And your drones and Cultivators work faster now. |
 | 32 | Tock | Time with a friend never runs short. I've checked. Take as long as you like. · Here, the cuckoo clock. It's always a little late. I like that now. |
 | 33 | Gable | Gable, keeper of The Terraces! Mind the edge. · We built over every roof and forced the gardens with heaters, winter and summer. The roofs never rested. · The roof beds need clay. 15 Clay, please, from the dry basin by the water. |
-| 34 | Gable | Swallows are nesting under the eaves. They didn't ask. They just came. · Bring 30 Sunstone and 15 Gears to the core on the roof to wake it. |
+| 34 | Gable | Birds! Look at them! I didn't build them anything, they just... moved in. · Bring 30 Sunstone and 15 Gears to the core on the roof to wake it. |
 | 35 | Gable | Half the roofs for beans, half left wild for the birds. The sun does the heating. · Your batteries hold twice as much now. |
 | 36 | Gable | Best view in the city, and the best company. Come up any time, friend. · Take the weathercock. It always knows where the wind is going. |
 | 41 | Fern | Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello. · I kept every plant under glass, safe from the weather and the bugs. Safe from everything. · The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs. |
@@ -1548,7 +1556,7 @@ That's 129 fewer short sentences. The number of sentences of 10 to 19 words went
 
 **Asks.** Every ask says what, how many, where to find it and why, out loud, even though the card shows the amounts too. The rule "numbers don't go in anyone's mouth" is gone. Before (Tally): "The stalls want mending. Not for selling. The sparrows used to nest under the awnings and I'd like them back... don't tell anyone. I'll put the timber on your account." After: "Now, the market stalls are falling apart, and I'd like them mended. It's not for selling. Sparrows used to nest under the stall roofs and I'd like them back... don't tell anyone. I need 10 Timber, and the driftwood on the beach will do. I'll write it in my book as something I owe you."
 
-**Gifts of plans.** Every Keeper who hands over plans says what they let Bloombot build. Before (Tide): "These." After: "These are for you. Plans for wind turbines, which make power from the wind, and there's always wind here. And chests, to keep your things in."
+**Gifts of plans.** Every Keeper who hands over plans says what they let Bloombot build. Before (Tide): "These." After: "These are for you. Plans for wind turbines. They make power on windy days, and nowhere on the island gets the wind like this beach. And chests, to keep your things in."
 
 **Landmarks.** Every landmark ask names the landmark, says what it is, what to bring and what must be built first. Before (Tock): "The clockwork up in the tower's rusted solid, you know. Drones could clean it out, a Drone Hub's worth. Don't dawdle." After: "Next, the Clock Tower. Bring 30 Gears and 15 Glass to wake it. But the clockwork inside has rusted solid, and only drones can clean it, so build a Drone Hub near the tower first. Don't dawdle."
 
@@ -1562,7 +1570,7 @@ That's 129 fewer short sentences. The number of sentences of 10 to 19 words went
 
 **The intro.** Each line now says plainly where we are and what's happening. Before (V01): "See that island? There used to be a city there. The city ran all night, every night, and drank the ground dry." After: "See that island? There used to be a city there, and it ran all night, every night, pumping water up out of the ground until the ground had none left." Before (V06): "Little one? Wake up. You're there." After: "Little one? Wake up. You've reached the island."
 
-**The first page** (V07) was the owner's own example. Before: "There's an old fountain in the middle with broken pipes, so bring whatever you can dig out of the rubble... the fountain will show you what else it needs." How? After: "Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and look at it closely, and it will show you a list of everything it needs. The fountain also needs the grey ground around it brought back to life. You'll learn how to do that once you're up there." The page is now about 140 words, about a minute read aloud, and shot E of the intro is 60 seconds to match.
+**The first page** (V07) was the owner's own example. Before: "There's an old fountain in the middle with broken pipes, so bring whatever you can dig out of the rubble... the fountain will show you what else it needs." How? After: "Start by digging through the piles of rubble you find (there's one right in front of you) and keep what you dig up. Then walk up to the fountain and look at it closely, and it will show you a list of everything it needs. The fountain also needs the dead ground around it brought back to life. You'll learn how to do that once you're up there." The page is now about 140 words, about a minute read aloud, and shot E of the intro is 60 seconds to match.
 
 **His notes in the park** (V30–V33) each say what the thing is before what it needs. Before (V30): "Fountain. She wants scrap for her pipes and seeds for the beds round the rim." After: "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim." V31 now says who the Keepers are: "robots who used to look after this city, one for each part of it".
 
@@ -1592,7 +1600,7 @@ The owner's note on the third pass was "WHAT ARE THE FIVE THINGS". The owner kep
 
 Three fresh readers, who had not written any of it, went through the whole script in play order as someone who has never played. Each flagged any count, item, material, place, building, person or action a new player couldn't name from what's on screen or what an earlier scene told them. They flagged about 120 lines between them. Where a fix needed a fact (where a material is dug, which way a region lies, how a works is done), the fact was checked in the game's data first. 113 lines were rewritten and two hints added. What kept failing, with an example of each:
 
-- **Keepers never asked for their patch.** Nine of the ten patch scenes play when the Keeper's patch turns green, but only Tally ever asked for it. Every Keeper now asks, in their own voice, straight after handing over their plans. Tide: "...And the boardwalk out to the lock. It's all grey. Pulse it green for me, would you. So the beach can be walked again."
+- **Keepers never asked for their patch.** Nine of the ten patch scenes play when the Keeper's patch turns green, but only Tally ever asked for it. Every Keeper now asks, in their own voice, straight after handing over their plans. Tide: "...And the boardwalk out to the lock. It's all dead and dry. Pulse it green for me, would you. So the beach can be walked again."
 - **Materials with no source.** Copper, Timber, Glass, Sand, Clay, Gears, Sunstone and Greens were asked for without saying where they come from. Each ask now says where. Before (Sluice): "You'll find Gears in Clock Plaza, the square with the big clock... if Tock lets you." After: "Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market."
 - **Works with no how.** "Power the winch first", "Drones from a Drone Hub must free the clockwork first", "Gardener drones must wash the lift gear first". Each now says what the thing is and how to do it. Before (Atlas): "its lift gear is caked in dust, and gardener drones would have to wash it clean first." After: "Build a Drone Hub near the Spire and give its drones the Gardener job, the one where they carry water. They'll wash the gear clean."
 - **Places named before they're explained.** The canal, the roofs, the towers, the skybridge, the observatory and the causeway now come with what they are and which way they lie. Ring 2 and ring 3 now open with a hint saying how to climb and how to glide, like the hover hint ring 2 already had.

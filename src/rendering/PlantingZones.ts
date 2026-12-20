@@ -34,6 +34,7 @@ export const ZONE_DENSITY: Record<PlantingZone, 'calm' | 'moderate' | 'dense'> =
 
 /** What zoneAt needs to know about the world. A chunk renderer's DressCtx satisfies it. */
 export interface ZoneCtx {
+  gen?: number;
   /** A generated tile (undefined: not generated yet, read as plain ground). */
   peek(x: number, z: number): Pick<TileData, 'feature' | 'blocked' | 'occupantId' | 'level'> | undefined;
   /** The area id a cell belongs to. */
@@ -114,7 +115,7 @@ function landmarkDist(x: number, z: number, lm: readonly [number, number] | unde
 /** Open sea or surf (not a canal or pond): an Old City water cell the coast generates. */
 function seaward(x: number, z: number, ctx: ZoneCtx) {
   const n = ctx.peek(x, z);
-  return !!n && featureOf(n) === 'water' && (seaCell(x, z) || surfCell(x, z));
+  return !!n && featureOf(n) === 'water' && (seaCell(x, z, ctx.gen) || surfCell(x, z, ctx.gen));
 }
 
 /**

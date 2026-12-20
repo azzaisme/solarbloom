@@ -3,12 +3,12 @@ import { arterialsInChunk, runCovers } from './Arterials';
 import { CHUNK, hashString, tileRandom } from './Hash';
 import { ROOF_TEMPLATES } from '../data/templates';
 import { OLD_CITY } from '../data/oldcity';
-import { inOldCity, isSeaChunk, regionById, regionOfChunk } from './OldCityLayout';
+import { inOldCity, isSeaChunk, regionById, regionOfCell, regionOfChunk, ISLAND_GEN } from './OldCityLayout';
 import { isMainlandArea, isMainlandChunk, mainlandAreaOfChunk, mainlandChunks, mainlandType } from './Mainland';
 
 /**
  * Static area layout of the endless ground: a pure function of the seed, so every area's shape, neighbours
- * and landmark are known without saving them. Areas are made of whole 16×16 chunks: a jittered Voronoi over
+ * and landmark are known without saving them. Generation 4 is made of whole 16×16 chunks: a jittered Voronoi over
  * "super-cells" of SUPER×SUPER chunks, each holding one or two seed points. The park is always chunk (0, 0).
  */
 export const SUPER = 2;
@@ -16,9 +16,9 @@ export const PARK = 'park';
 
 export interface AreaInfo {
   id: string;
-  /** chunk coordinates [cx, cz] */
+  /** Streaming chunks touching this area. Mixed chunks occur in multiple lists. */
   chunks: [number, number][];
-  /** neighbouring area ids (share a chunk edge) */
+  /** neighbouring area ids (share a tile edge) */
   neighbours: string[];
   /** distance band from the park, in chunks (centre to centre) */
   distance: number;
@@ -53,8 +53,8 @@ export interface RooftopPlan {
   core: [number, number];
 }
 
-/** Generations with their own area layout: 4 (the city generator: roads, landmarks clear of arterials) and 5 (E21: the Old City). */
-export const genKey = (gen: number) => (gen >= 5 ? 5 : 4); // E23.1.1: generations 2–3 went with the old saves
+/** Generations with their own area layout: 4 (city), 5 (Old City), 6 (tile borders). */
+export const genKey = (gen: number) => (gen === ISLAND_GEN ? ISLAND_GEN : gen >= 5 ? 5 : 4); // E23.1.1: generations 2–3 went with the old saves
 
 /** Shared map per seed and ground generation (generation and the area system use the same cache). */
 const MAPS = new Map<string, AreaMap>();
@@ -63,7 +63,7 @@ export function areaMapFor(seed: number, gen = 4): AreaMap {
   let m = MAPS.get(key);
   if (!m) {
     if (MAPS.size > 8) MAPS.clear();
-    m = genKey(gen) === 5 ? new OldCityMap(seed) : new AreaMap(seed, gen);
+    m = genKey(gen) >= 5 ? new OldCityMap(seed, genKey(gen)) : new AreaMap(seed, gen);
     MAPS.set(key, m);
   }
   return m;
@@ -208,6 +208,11 @@ export class AreaMap {
     return this.areaOfChunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
   }
 
+  /** All owners in a streaming chunk. areaOfChunk alone is only a chunk-level default. */
+  areasInChunk(cx: number, cz: number): readonly string[] {
+    return [this.areaOfChunk(cx, cz)];
+  }
+
   /** Full info for an area (its chunks, neighbours, landmark). */
   info(id: string): AreaInfo {
     const hit = this.infos.get(id);
@@ -309,6 +314,10 @@ export class AreaMap {
     const t = ROOF_TEMPLATES[this.templateOf(id)];
     const ox = Math.min(Math.max(off[0], t.core[0]), CHUNK - t.width + t.core[0]);
     const oz = Math.min(Math.max(off[1], t.core[1]), CHUNK - t.depth + t.core[1]);
+    // Keep both lanes of a border gate clear, with room to route around the roof.
+    const left = ox - t.core[0];
+    const top = oz - t.core[1];
+    if (Math.min(left, top, CHUNK - left - t.width, CHUNK - top - t.depth) < 2) return false;
     const x0 = lcx * CHUNK + ox - t.core[0];
     const z0 = lcz * CHUNK + oz - t.core[1];
     const runs = arterialsInChunk(this.seed, lcx, lcz);
@@ -400,15 +409,58 @@ export class AreaMap {
 export const SEA = 'sea';
 
 /**
- * E21.4 (generation 5): the Old City's fixed map. Chunks −6…6 hold the park (0, 0), the nine regions from
+ * The Old City. Chunks −6…6 hold the park (0, 0), the ten regions from
  * data/oldcity, the sea (z ≥ 3, x ≤ 1) and backstreets (every other land chunk, one area each). Beyond, behind the
  * hedge line: one-chunk areas that stay hidden until the finale. The same for every seed.
  */
 export class OldCityMap extends AreaMap {
   private oc = new Map<string, AreaInfo>();
+  private readonly owners = new Map<string, string[]>();
+  private readonly coverage = new Map<string, [number, number][]>();
+  private readonly adjacent = new Map<string, Set<string>>();
 
-  constructor(seed: number) {
-    super(seed, 5);
+  constructor(seed: number, gen = 5) {
+    super(seed, gen);
+    if (gen === ISLAND_GEN) this.indexIsland();
+  }
+
+  override areaOfCell(x: number, z: number): string {
+    if (this.gen === ISLAND_GEN) {
+      const r = regionOfCell(x, z, this.gen);
+      if (r) return r.id;
+    }
+    return super.areaOfCell(x, z);
+  }
+
+  override areasInChunk(cx: number, cz: number): readonly string[] {
+    return this.owners.get(`${cx},${cz}`) ?? super.areasInChunk(cx, cz);
+  }
+
+  /** Build both indexes from the same cell lookup before any chunk can stream in. */
+  private indexIsland() {
+    for (let cz = OLD_CITY.min; cz <= OLD_CITY.max; cz++) {
+      for (let cx = OLD_CITY.min; cx <= OLD_CITY.max; cx++) {
+        if (!regionOfChunk(cx, cz)) continue; // only named districts trade tiles
+        const ids = new Set<string>();
+        for (let z = cz * CHUNK; z < (cz + 1) * CHUNK; z++) {
+          for (let x = cx * CHUNK; x < (cx + 1) * CHUNK; x++) {
+            const id = this.areaOfCell(x, z);
+            ids.add(id);
+            let neighbours = this.adjacent.get(id);
+            if (!neighbours) this.adjacent.set(id, neighbours = new Set());
+            for (const other of [this.areaOfCell(x - 1, z), this.areaOfCell(x + 1, z), this.areaOfCell(x, z - 1), this.areaOfCell(x, z + 1)]) {
+              if (other !== id) neighbours.add(other);
+            }
+          }
+        }
+        this.owners.set(`${cx},${cz}`, [...ids].sort());
+        for (const id of ids) {
+          let chunks = this.coverage.get(id);
+          if (!chunks) this.coverage.set(id, chunks = []);
+          chunks.push([cx, cz]);
+        }
+      }
+    }
   }
 
   areaOfChunk(cx: number, cz: number): string {
@@ -441,13 +493,15 @@ export class OldCityMap extends AreaMap {
   info(id: string): AreaInfo {
     const hit = this.oc.get(id);
     if (hit) return hit;
-    const chunks = this.chunksOf(id);
-    const nb = new Set<string>();
-    for (const [cx, cz] of chunks)
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const o = this.areaOfChunk(cx + dx, cz + dz);
-        if (o !== id) nb.add(o);
-      }
+    const chunks = this.coverage.get(id) ?? this.chunksOf(id);
+    const nb = this.adjacent.get(id) ?? new Set<string>();
+    if (!this.adjacent.has(id)) {
+      for (const [cx, cz] of chunks)
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const o = this.areaOfChunk(cx + dx, cz + dz);
+          if (o !== id) nb.add(o);
+        }
+    }
     const r = regionById(id);
     const mx = chunks.reduce((a, [cx]) => a + cx + 0.5, 0) / chunks.length;
     const mz = chunks.reduce((a, [, cz]) => a + cz + 0.5, 0) / chunks.length;

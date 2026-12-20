@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8" /><link rel="icon" href="data:," /><title>Solarbloom · Summit cliffs</title>
+<style>
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+</style>
+<canvas width="1200" height="720"></canvas>
+<script type="module">
+  import * as pc from 'playcanvas';
+  import { initLowPoly } from '/src/rendering/Shapes.ts';
+  import { ChunkRenderer } from '/src/rendering/ChunkRenderer.ts';
+  import { createInitialState, GROUND } from '/src/core/GameState.ts';
+  import { Sim } from '/src/gameplay/Sim.ts';
+  import { openIsland } from '/tests/helpers.ts';
+  import { ISLAND_GEN } from '/src/core/OldCityLayout.ts';
+  const app = new pc.Application(document.querySelector('canvas'), {
+    graphicsDeviceOptions: { preserveDrawingBuffer: true },
+  });
+  initLowPoly(app.graphicsDevice);
+  app.scene.ambientLight = new pc.Color(0.54, 0.57, 0.67);
+  const sunlight = new pc.Entity();
+  sunlight.addComponent('light', {
+    type: 'directional',
+    castShadows: true,
+    shadowResolution: 2048,
+    shadowDistance: 55,
+    normalOffsetBias: 0.025,
+    shadowBias: 0.15,
+    intensity: 1.5,
+    color: new pc.Color(1, 0.88, 0.7),
+  });
+  app.root.addChild(sunlight);
+  sunlight.setEulerAngles(-46, 148, 0);
+  const cam = new pc.Entity();
+  cam.addComponent('camera', { clearColor: new pc.Color(0.68, 0.81, 0.9), fov: 38, farClip: 90, nearClip: 0.1 });
+  app.root.addChild(cam);
+  const state = createInitialState(7);
+  state.layers[0].gen = ISLAND_GEN;
+  const sim = openIsland(new Sim(state));
+  const chunks = new ChunkRenderer(sim, app.root, app.graphicsDevice);
+  const params = new URLSearchParams(location.search);
+  const far = params.has('far');
+  chunks.farFrom = far ? 0 : Infinity;
+  chunks.band = 2;
+  const views = [];
+  for (let cx = 2; cx <= 4; cx++)
+    for (let cz = -5; cz <= -3; cz++) {
+      views.push({ cx, cz, key: cx + ',' + cz });
+      if (params.has('restored'))
+        for (const t of sim.grid.chunkAt(GROUND, cx, cz).tiles) {
+          if (!t || t.blocked || t.feature === 'water' || t.occupantId) continue;
+          t.ground = 'restored';
+          t.bloom = 2;
+          t.pollution = 0;
+        }
+    }
+  for (const v of views) {
+    // Force the seam at z = -64 for a mixed-detail inspection.
+    if (params.has('mixed')) chunks.farFrom = v.cz < -4 ? 0 : Infinity;
+    for (const _ of chunks.buildGround(v)) {}
+  }
+  const x = +params.get('x') || 52,
+    z = +params.get('z') || -60,
+    y = +params.get('y') || 16;
+  const d = far ? 2.25 : 1;
+  cam.setPosition(x - 5 * d, y + 4 * d, z + 8 * d);
+  cam.lookAt(x, y, z);
+  app.root.syncHierarchy();
+  app.render();
+  window.high = () => {
+    cam.setPosition(x - 2, y + 16, z + 4);
+    cam.lookAt(x, y, z);
+    app.root.syncHierarchy();
+    app.render();
+  };
+  window.side = () => {
+    cam.setPosition(47, 17, -54);
+    cam.lookAt(56, 15, -58);
+    app.root.syncHierarchy();
+    app.render();
+  };
+  window.ready = true;
+</script>

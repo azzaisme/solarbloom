@@ -4,6 +4,7 @@ import type { TileData } from '../src/core/types';
 import { PARK_SET, REGIONS } from '../src/data/oldcity';
 import { CHARGE as CHARGE_DATA } from '../src/data/charge';
 import { TUNING } from '../src/data/tuning';
+import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
 import { BOT, spawnPose, Walker, type BotPose } from '../src/gameplay/Walker';
 import { SALVAGE } from '../src/data/salvage';
@@ -46,6 +47,9 @@ export interface OldCityBotReport {
 }
 
 export interface OldCityBotOptions {
+  generation?: number;
+  /** Player behaviour only. Never changes the simulation or its action costs. */
+  pace?: { think: number; sprintAfter: number; preferPrepared: boolean };
   /** called once on the new game before the bot plays (e.g. to switch a sim mode on) */
   setup?: (sim: Sim) => void;
   /** called once per simulated second, after that second's ticks (measurements, or what the HUD does each second) */
@@ -58,9 +62,20 @@ const ACT = { salvage: SALVAGE.holdSeconds + 0.5, pulse: 0.7, interact: 0.6, bui
  * `until`: stop at fountain tier 1, at the first Keeper awake, or (the default) run the opening with early power.
  */
 export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'keeper' | 'intro' = 'intro', opts: OldCityBotOptions = {}): OldCityBotReport {
-  const sim = new Sim(createInitialState(seed));
+  const pace = opts.pace ?? { think: ACT.think, sprintAfter: 8, preferPrepared: true };
+  const initial = createInitialState(seed);
+  if (opts.generation !== undefined) initial.layers[0].gen = opts.generation;
+  const sim = new Sim(initial);
   opts.setup?.(sim);
   const w = new Walker(sim);
+  // Keep the opening route reproducible while the player changes plot choices
+  // mid-walk. Avoid the park's two reserved footprints as soon as they're
+  // restored, even while empty, so every variant takes the same legal route.
+  const cozy = new Cozy(sim);
+  const plots = cozy.spots(PARK);
+  const solid = w.solid;
+  w.solid = (layer, x, z) => !!solid?.(layer, x, z) || (layer === GROUND && plots.some(p =>
+    x >= p.x && x < p.x + p.size && z >= p.z && z < p.z + p.size && cozy.ready(p)));
   const pose: BotPose = spawnPose(sim, w);
   const firsts: Record<string, number> = {};
   const hints: string[] = [];
@@ -123,7 +138,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       pz = p.z;
     }
     // E23.2.1: a long walk is sprinted while there is charge for it; at zero, the low-power walk
-    const sprint = len > 8 && sim.charge.use('sprint', len / BOT.sprint);
+    const sprint = len > pace.sprintAfter && sim.charge.use('sprint', len / BOT.sprint);
     const secs = len / (sprint ? BOT.sprint : BOT.walk * (sim.charge.empty ? CHARGE_DATA.lowPowerWalk : 1));
     walked += secs;
     pass(secs);
@@ -154,13 +169,13 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       if (sim.charge.empty) {
         walkTo(fountain.x, fountain.z, 2);
         restedAtHome++;
-        while (sim.charge.share < 0.6) pass(1);
+        while (sim.time < end && sim.charge.share < 0.6) pass(1);
         continue;
       }
     }
     if (until === 'intro' && tier === 0 && firsts.charger === undefined && sim.state.stats.tilesRestored >= 4) {
       if (buildEarlyPower()) {
-        pass(ACT.think);
+        pass(pace.think);
         continue;
       }
     }
@@ -179,7 +194,16 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
     if (!did && tier >= 1) {
       if (firsts.gate === undefined) {
         const gates = REGIONS.filter((r) => r.ring === 1 && r.gate.kind === 'hedge' && r.gate.opensRegion !== false).sort((a, b) => dist(a.gate.cells[0][0], a.gate.cells[0][1]) - dist(b.gate.cells[0][0], b.gate.cells[0][1]));
-        for (const r of gates) if ((did = pry(r))) break;
+        // Tier one unlocks Prune, but the park must also have enough living ground.
+        if (gates.length && gates.every(r => sim.gates.aliveShare(r.gate) < (r.gate.needs.alive ?? 0))) {
+          const tile = nearestPulse();
+          if (tile && walkTo(tile.x, tile.z)) {
+            pass(ACT.pulse);
+            did = !!sim.restoration.pulse(tile.id);
+          }
+        } else {
+          for (const r of gates) if (!sim.gates.problem(r.gate) && (did = pry(r))) break;
+        }
       } else if (firsts.keeper === undefined) {
         did = wake(REGIONS.find((q) => sim.gates.isOpen(q.gate.id) && q.gate.opensRegion !== false)!);
       }
@@ -189,8 +213,9 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       const pile = allPiles
         .filter((p) => sim.salvage.left(p.id) > 0 && !sim.salvage.problem(p.id) && (tier >= 1 || sim.fountain.remaining(p.material) > sim.inventory.count(p.material)))
         .sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0];
-      // pulse first when the park still needs tiles and a pulse is affordable right here; salvage otherwise
-      if (pile && (tier >= 1 || sim.areas.counts(PARK).restored >= 60 || !affordableNear())) {
+      // Profiled players take the first pile as prompted. Keep the park-first
+      // route for the existing campaign comparison.
+      if (pile && ((opts.pace && firsts.salvage === undefined) || tier >= 1 || sim.areas.counts(PARK).restored >= 60 || !affordableNear())) {
         if (walkTo(pile.x, pile.z)) {
           while (sim.salvage.left(pile.id) > 0 && !sim.salvage.problem(pile.id)) {
             pass(ACT.salvage);
@@ -212,7 +237,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       // nothing to do right now: out of charge, eat something carried (E23.1.4: charge is all a pulse costs), else wait
       const ate = sim.charge.empty ? sim.charge.eat() : 'none';
       if (ate !== 'none' && ate !== 'full' && ate !== 'busy') {
-        pass(ACT.think);
+        pass(pace.think);
       } else {
         pass(1);
         idle += 1;
@@ -221,7 +246,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       }
     }
     idle = 0;
-    pass(ACT.think);
+    pass(pace.think);
   }
   record();
   const solar = sim.state.machines.find((m) => m.type === 'solar' && !m.starter);
@@ -270,7 +295,7 @@ export function runOldCityBot(seed: number, maxMinutes = 20, until: 'tier1' | 'k
       if (t.ground === 'restored' || t.ground === 'growing') continue;
       if (!sim.restoration.checkPulse(t).ok) continue;
       // prefer tiles whose pulse footprint restores the most, then the nearest
-      const d = dist(t.x, t.z) - (t.ground === 'prepared' ? 3 : 0);
+      const d = dist(t.x, t.z) - (pace.preferPrepared && t.ground === 'prepared' ? 3 : 0);
       if (d < bd) {
         bd = d;
         best = t;

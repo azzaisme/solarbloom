@@ -122,7 +122,16 @@ export class CraftBench {
     const t = this.sim.grid.get(GROUND, x, z);
     if (!t || t.blocked || t.prop || t.feature === 'water' || t.feature === 'building' || t.ramp) return false;
     if (t.occupantId && !isBenchOccupant(t.occupantId)) return false;
-    if (setPieceAt(x, z) || rampAt(x, z)) return false;
-    return (t.level ?? PARK_SET.level) === PARK_SET.level;
+    if (setPieceAt(x, z) || rampAt(x, z, this.sim.areas.map.gen)) return false;
+    return (t.level ?? PARK_SET.level) === this.houseLevel();
+  }
+
+  /**
+   * The terrace the house stands on. PARK_SET.level in the classic ground; the generation 6 island (#1019) raises the
+   * park to its own height, so the house's square says which (#984: a new garden had no workbench at all).
+   */
+  private houseLevel(): number {
+    const sh = PARK_SET.shed;
+    return this.sim.grid.get(GROUND, sh.door[0], sh.door[1])?.level ?? PARK_SET.level;
   }
 }

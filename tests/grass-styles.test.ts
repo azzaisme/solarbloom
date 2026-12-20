@@ -14,8 +14,9 @@ import type { TileData } from '../src/core/types';
 const grass = stylesOfType('grass');
 
 describe('grass styles (#919)', () => {
-  it('ten of them, the park lawn first and there from the start', () => {
-    expect(grass.length).toBe(10);
+  it('eleven of them (dune grass, 16 Dec, the last), the park lawn first and there from the start', () => {
+    expect(grass.length).toBe(11);
+    expect(grass[grass.length - 1].id).toBe('dune-grass');
     expect(grass[0].id).toBe(DEFAULT_STYLE.grass);
     expect(grass[0].unlock).toEqual({ start: true });
   });

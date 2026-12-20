@@ -2,8 +2,16 @@ import { GROUND, machinesStamp } from '../core/GameState';
 import { distToFootprint } from '../core/Grid';
 import type { DroneData, DroneRole, MachineData, TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
+import { footprintGap } from './FountainSystem';
 import type { BotAt } from './Inventory';
 import type { Sim } from './Sim';
+
+/**
+ * #989: how far (squares, from the edge of its lamp) the sleeping old drone's prompt reaches, whichever way Bloombot
+ * faces. Show me where's trail stops within WAYMARK.trail.reach (2) of the lamp's middle, which is never more than
+ * this from its edge, so wherever the trail ends the prompt is the drone's.
+ */
+export const OLD_LAMP_REACH = 1.5;
 
 /** E23.6.3: 'docked' = its hub is short of power, water or biomass; it waits at home and starts again by itself. */
 export type DroneStatus = 'working' | 'napping' | 'waitingEnergy' | 'travelling' | 'docked' | 'asleep' | 'following';
@@ -78,6 +86,18 @@ export class DroneSystem {
   /** The lamp the old drone sleeps on (and works from), if any. */
   oldHomeId(): string | undefined {
     return this.oldHome()?.id;
+  }
+
+  /**
+   * #989: the lamp the old drone sleeps on, when Bloombot stands within OLD_LAMP_REACH of it (any way it faces), with
+   * its distance from the lamp's edge (measured as the fountain's prompt is, so the two compare fairly).
+   */
+  nearSleepingLamp(at: { roofId: string; x: number; z: number } | undefined = this.sim.bot): { machine: MachineData; distance: number } | undefined {
+    if (!at || !this.oldAsleep) return undefined;
+    const machine = this.oldHome()!;
+    if (at.roofId !== machine.roofId) return undefined;
+    const distance = footprintGap(at.x, at.z, machine);
+    return distance <= OLD_LAMP_REACH ? { machine, distance } : undefined;
   }
 
   /** Wakes the old drone: it leaves its lamp to keep Bloombot company. True if it was asleep. */

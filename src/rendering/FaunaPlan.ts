@@ -28,6 +28,15 @@ export function idHash(id: string): number {
   return h >>> 0;
 }
 
+/**
+ * Does this tile get one of the animals that live one per `every` matching tiles? Decided by the tile alone (a hash
+ * of where it is and `salt`), never by its place in a list sorted around the view: a pick that hung on the view
+ * centre changed whenever the camera moved, and the pooled animal then jumped to its new tile (it "teleported").
+ */
+export function pickTile(x: number, z: number, salt: number, every: number): boolean {
+  return every <= 1 || hash01(x, z, salt, 0x51ed) * every < 1;
+}
+
 export interface Rect {
   x0: number;
   x1: number;
@@ -201,8 +210,9 @@ export function localHabitat(species: LocalSpecies, t: TileData, nearWater: () =
 
 /**
  * E19.3.1 (#257): animal slots in view. Only areas whose fog is cleared get their area type's cast
- * (`TUNING.ecosystem.locals`); one animal per `localsEvery` matching tiles, nearest the view centre first. Pure
- * and seeded by tile: the same world and view give the same slots. Reads the simulation, never writes it.
+ * (`TUNING.ecosystem.locals`); about one animal per `localsEvery` matching tiles (pickTile: chosen by the tile, so
+ * moving the view never moves an animal), nearest the view centre first. Pure and seeded by tile: the same world
+ * and view give the same slots. Reads the simulation, never writes it.
  */
 export function localSlots(sim: Sim, rect: Rect): LocalSlot[] {
   const E = TUNING.ecosystem;
@@ -221,13 +231,12 @@ export function localSlots(sim: Sim, rect: Rect): LocalSlot[] {
   };
   const tiles = tilesIn(sim, rect, (t) => t.ground === 'restored' && cast(t).length > 0, 600, 18);
   tiles.sort((a, b) => Math.hypot(a.x - cx, a.z - cz) - Math.hypot(b.x - cx, b.z - cz));
-  const seen: Record<LocalSpecies, number> = { rabbits: 0, pigeons: 0, ducks: 0, frogs: 0, squirrels: 0 };
   const out: LocalSlot[] = [];
   for (const t of tiles) {
     const nearWater = () => sim.grid.neighbors(t).some((n) => n.feature === 'water');
     for (const sp of cast(t)) {
+      if (!pickTile(t.x, t.z, LOCAL_SPECIES.indexOf(sp) + 1, E.localsEvery)) continue;
       if (!localHabitat(sp, t, nearWater)) continue;
-      if (seen[sp]++ % E.localsEvery !== 0) continue;
       out.push({ species: sp, key: `${sp}:${t.x}:${t.z}`, home: { x: t.x + 0.5, z: t.z + 0.5 }, water: t.feature === 'water' });
     }
   }
@@ -342,4 +351,27 @@ function waterBeside(sim: Sim, x: number, z: number, size: number, pick: number)
       if (t && t.feature === 'water' && t.ground === 'restored') cells.push({ x: t.x + 0.5, z: t.z + 0.5 });
     }
   return cells.length ? cells[pick % cells.length] : undefined;
+}
+
+/** A short step away from a visitor. Probe the whole leg so a narrow bank, wall
+ * or terrace edge cannot be crossed just because the endpoint is clear. */
+export function sidestep(
+  at: { x: number; z: number },
+  walker: { x: number; z: number },
+  home: { x: number; z: number },
+  radius: number,
+  clear: (x: number, z: number) => boolean,
+) {
+  const away = Math.atan2(at.z - walker.z, at.x - walker.x);
+  for (const turn of [0, 0.68, -0.68, 1.18, -1.18]) {
+    const dx = Math.cos(away + turn), dz = Math.sin(away + turn);
+    let last;
+    for (let i = 1; i <= 10; i++) {
+      const x = at.x + dx * i * 0.1, z = at.z + dz * i * 0.1;
+      if (Math.hypot(x - home.x, z - home.z) > radius + 0.45 || !clear(Math.floor(x), Math.floor(z))) break;
+      if (i >= 5) last = { x, z };
+    }
+    if (last) return last;
+  }
+  return undefined;
 }

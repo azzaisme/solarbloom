@@ -10,7 +10,7 @@ export const WAYMARK = {
   /** and this much further in straight north or south, clear of the N badge and the clock on the rim */
   rimBadges: 10,
   /** the light in the world: a tall mint shaft of light standing on the spot (a bright white core in a soft glow), a
-   * gold ribbon winding up it from the emblem at its foot, and glowing leaves drifting up through it */
+   * gold ribbon winding up it from the motes at its foot, and glowing leaves drifting up through it */
   beam: {
     /** height of the shaft (world units): tall enough to stand over the trees and the skyline from across the park */
     height: 26,
@@ -20,8 +20,6 @@ export const WAYMARK = {
     /** the bright core's half width at the foot and at the top */
     coreFoot: 0.13,
     coreTop: 0.24,
-    /** the glowing ring on the ground: its radius */
-    ring: 0.75,
     /** how bright it glows by day and at night (the bloom pass multiplies glows of 1 and more) */
     glow: 1.6,
     nightGlow: 1.9,
@@ -30,7 +28,7 @@ export const WAYMARK = {
     breathDepth: 0.22,
     /** how long it takes to fade in or out (s) */
     fade: 0.6,
-    /** the shaft fades out as bloombot walks in: whole from `far` cells, gone by `close` (the emblem stays) */
+    /** the shaft fades out as bloombot walks in: whole from `far` cells, gone by `close` */
     far: 6,
     close: 3,
     /** the gold ribbon: turns, from the emblem up to this height, its width and how fast it turns (degrees/s) */
@@ -43,44 +41,19 @@ export const WAYMARK = {
     leafRise: 5,
     leafTop: 9,
   },
-  /** the emblem, the Solarbloom lotus: what the goal is for. Raised at the beam's foot from afar, sitting on the spot
-   * once bloombot is there (sizes are its height to the centre petal's tip, near enough; world units) */
-  emblem: {
-    size: 0.6,
-    /** where its base stands from afar, and once it has settled on the spot */
-    lift: 0.12,
-    sealLift: 0.03,
-    sealSize: 0.8,
-    /** its petals open from this share (a bud) as it fades in */
-    closed: 0.35,
-    /** how solid its painted gold body is by day, and at night (where the lotus is all light) */
-    backing: 1,
-    nightBacking: 0.25,
-    /** how brightly the lotus glows by day, as a share of the night's (over its gold body, so it reads gold) */
-    dayLight: 0.12,
-  },
-  /** the Bloom Pulse when the goal is done, then the soft glow it leaves behind */
+  /** The Bloom Pulse when the goal is done. */
   pulse: {
     /** counted done when the goal moves on while bloombot is this close (cells; a machine's middle can be 2 or 3 in) */
     reach: 4.5,
-    /** the emblem draws in for `gather` s, then lets go */
+    /** delay before the chime and wave (seconds) */
     gather: 0.35,
-    /** how far the petals snap open, and how long it takes them to settle back (s) */
-    pop: 1.4,
-    settle: 0.9,
-    /** how bright it flashes, then glows softly afterwards */
+    /** Peak light of the outward wave. */
     flash: 3.2,
-    soft: 0.9,
     /** the ring of light racing out across the ground: how far (world units) and how fast (s) */
     wave: 5.5,
     waveTime: 1.0,
     /** how hard the grass and flowers lean as the ring passes */
     sway: 1,
-    /** the soft glow stays this long (s), then sinks away over `fadeOut` s */
-    linger: 30,
-    fadeOut: 2,
-    /** #976: a conversation scene clears the soft glow away this fast (s), so the speakers' faces are clear */
-    quiet: 0.5,
     /** the next goal's beam waits this long after the pulse starts (s), so the two never compete */
     wait: 1.6,
   },

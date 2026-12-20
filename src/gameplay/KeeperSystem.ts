@@ -48,7 +48,26 @@ export interface KeeperPose {
   doing: 'still' | 'walk' | 'tend' | 'home';
 }
 
+/** #981: the length of the way a Keeper has left to walk (to its next cell, then along its path), in tiles */
+function pathLength(p: KeeperPose): number {
+  let len = 0;
+  let at = { x: p.x, z: p.z };
+  for (const c of [...(p.to ? [p.to] : []), ...p.path]) {
+    len += Math.hypot(c.x - at.x, c.z - at.z);
+    at = c;
+  }
+  return len;
+}
+
+/** #981: how fast a Keeper hurries over a way this long: its hurry when near, faster from far off (up to hurryMax) */
+export function hurryFor(tiles: number): number {
+  const H = KEEPER_HELP;
+  return Math.min(H.hurryMax, Math.max(H.hurrySpeed, tiles / H.visitSeconds));
+}
+
 export class KeeperSystem {
+  /** A nearby conversation only lasts while the game shows the words. Never saved. */
+  speaker?: string;
   private poses = new Map<string, KeeperPose>();
   /** settled Keepers whose time to tend has come (waiting while bloombot talks to them) */
   private due = new Set<string>();
@@ -119,6 +138,226 @@ export class KeeperSystem {
     return p;
   }
 
+  /** #978: Keepers in a story scene right now: they stand where they are (no wandering, no walking off to tend). */
+  private inScene = new Set<string>();
+
+  /**
+   * #978: holds a Keeper still for a story scene (`on`), or lets it go back to what it was doing: a walk carries on
+   * from where it stopped, and a tile it was tending blooms once it is back at it. Not saved (a scene never outlives
+   * a load).
+   */
+  holdForScene(id: string, on: boolean) {
+    if (on) this.inScene.add(id);
+    else this.inScene.delete(id);
+  }
+
+  /**
+   * #982: Keepers visiting the fountain for a story scene: where each stands, and the gap in the park's hedge it
+   * leaves by. Not saved (a scene waiting after a reload sends them again).
+   */
+  private parkVisits = new Map<string, { to: { x: number; z: number }; exit: { x: number; z: number }; leaving?: boolean }>();
+
+  /**
+   * #982: a Keeper comes to stand on the cell `stand` for a scene: it is put at `start` (a gap in the park's hedge, or
+   * already on `stand`) and walks there, then waits facing Bloombot. `exit` is where it leaves by (`leave`).
+   */
+  visit(id: string, stand: { x: number; z: number }, start: { x: number; z: number }, exit: { x: number; z: number }) {
+    if (this.step(id) === 'asleep') return;
+    const p = this.pose(id);
+    p.x = start.x + 0.5;
+    p.z = start.z + 0.5;
+    p.path = [];
+    p.to = undefined;
+    p.doing = 'still';
+    this.parkVisits.set(id, { to: stand, exit });
+  }
+
+  /** #982: the scene is over: the Keeper walks back out through its gap and is home again. */
+  leave(id: string) {
+    const v = this.parkVisits.get(id);
+    if (!v || v.leaving) return;
+    const p = this.pose(id);
+    p.path = [];
+    p.to = undefined;
+    this.parkVisits.set(id, { to: v.exit, exit: v.exit, leaving: true });
+  }
+
+  /** #982: has a visiting Keeper got to its spot (and is waiting there for the scene)? */
+  arrived(id: string): boolean {
+    const v = this.parkVisits.get(id);
+    if (!v || v.leaving) return false;
+    const p = this.pose(id);
+    return Math.hypot(p.x - (v.to.x + 0.5), p.z - (v.to.z + 0.5)) < 0.01;
+  }
+
+  /** #982: a visiting Keeper's walk: straight to its spot (the park is open lawn), or back out and home. */
+  private moveVisit(id: string, p: KeeperPose, dt: number) {
+    const v = this.parkVisits.get(id)!;
+    const gx = v.to.x + 0.5;
+    const gz = v.to.z + 0.5;
+    const dx = gx - p.x;
+    const dz = gz - p.z;
+    const dist = Math.hypot(dx, dz);
+    // it hurries a little, to see what the fountain is doing
+    const sp = KEEPER_HELP.walkSpeed * KEEPER_HELP.visitHurry * dt;
+    if (dist > Math.max(sp, KEEPER_HELP.arriveTiles)) {
+      p.x += (dx / dist) * sp;
+      p.z += (dz / dist) * sp;
+      p.facing = Math.atan2(dx, dz);
+      p.doing = 'walk';
+      return;
+    }
+    p.x = gx;
+    p.z = gz;
+    if (v.leaving) {
+      // out through the hedge: home, where it was before (it walks back to what it was doing from there)
+      const d = this.def(id);
+      p.x = d.x + 0.5;
+      p.z = d.z + 0.5;
+      p.facing = Math.PI;
+      p.doing = 'still';
+      this.parkVisits.delete(id);
+      return;
+    }
+    const bot = this.sim.bot;
+    if (bot) p.facing = Math.atan2(bot.x - p.x, bot.z - p.z);
+    p.doing = 'home';
+  }
+
+  /** #978: is the Keeper held for a scene? */
+  inSceneNow(id: string): boolean {
+    return this.inScene.has(id);
+  }
+
+  /**
+   * #981: Keepers on their way to Bloombot for a scene (their patch turned green, their landmark woke, out past where
+   * they wander), where they are headed, and Keepers walking home again after. Not saved: after a load a Keeper
+   * starts at home, and a scene still waiting calls it over again.
+   */
+  private visits = new Map<string, { x: number; z: number; speed: number; stop?: number }>();
+  private returning = new Set<string>();
+
+  /**
+   * #981: a Keeper hurries over to stand beside a cell (Bloombot, at the Keeper's patch or landmark) for a scene, or,
+   * with `to` undefined, stops coming and strolls home. It walks Bloombot's ways, faster than its stroll; if there
+   * is no way there it steps in from beside the cell.
+   */
+  /** (#981: `stop`, how near it comes before it stops: right up beside a spot it meets Bloombot at, the plaza's flower) */
+  comeTo(id: string, to: { x: number; z: number } | undefined, stop?: number) {
+    const p = this.pose(id);
+    if (!to) {
+      if (!this.visits.delete(id)) return;
+      // home along Bloombot's ways (it may be out past where it wanders), then its usual day
+      const d = this.def(id);
+      this.returning.add(id);
+      this.walkPath(p, this.pathTo(id, p, { x: d.x, z: d.z }) ?? []);
+      return;
+    }
+    const was = this.visits.get(id);
+    const visit = { x: to.x, z: to.z, speed: was?.speed ?? KEEPER_HELP.hurrySpeed, stop };
+    this.visits.set(id, visit);
+    this.returning.delete(id);
+    if (this.near(p, visit)) return;
+    // set off (again when Bloombot has moved a good way off where it was headed)
+    if (!was || Math.hypot(was.x - to.x, was.z - to.z) > 2 || !p.to) {
+      // (#981: one that stops right on its square walks onto it, not up beside it)
+      const path = this.pathTo(id, p, to, (stop ?? KEEPER_HELP.visitStopTiles) < 1);
+      if (path) {
+        this.walkPath(p, path);
+        // from far off it hurries faster: there in about visitSeconds, up to hurryMax
+        visit.speed = hurryFor(pathLength(p));
+      } else this.stepIn(p, to);
+    }
+  }
+
+  /**
+   * #981: is the Keeper on its way over for a scene (or there, waiting for it)? #982: or visiting the fountain for one
+   * (on its way there, there, or on its way back out of the park)
+   */
+  visiting(id: string): boolean {
+    return this.visits.has(id) || this.parkVisits.has(id);
+  }
+
+  /** #981: on its way over for a scene and not there yet (the scene waits for it to arrive, not just come close) */
+  onTheWay(id: string): boolean {
+    const v = this.visits.get(id);
+    return !!v && !this.near(this.pose(id), v);
+  }
+
+  /** close enough to talk: beside Bloombot, inside the scene's reach */
+  private near(p: KeeperPose, to: { x: number; z: number; stop?: number }): boolean {
+    if (Math.hypot(p.x - to.x, p.z - to.z) > (to.stop ?? KEEPER_HELP.visitStopTiles)) return false;
+    // #981: and on its ground level (half a level either way: a ramp between): close by on a terrace above, over a wall,
+    // it is not beside Bloombot yet while it still has a way to walk (Tock, coming to the plaza along the Clock Tower's
+    // terrace); at the end of its way it is as near as it gets (a bridge's deck, over water, has the water's level)
+    if (p.to || p.path.length) {
+      const level = (x: number, z: number) => this.sim.grid.peek(GROUND, Math.floor(x), Math.floor(z))?.level ?? 0;
+      return Math.abs(level(p.x, p.z) - level(to.x, to.z)) <= 0.5;
+    }
+    return true;
+  }
+
+  private walkPath(p: KeeperPose, cells: { x: number; z: number }[]) {
+    p.path = cells.map((c) => ({ x: Math.floor(c.x) + 0.5, z: Math.floor(c.z) + 0.5 }));
+    p.to = p.path.shift();
+  }
+
+  /** No way over: it steps in from a cell beside the one it was headed to, facing it. */
+  private stepIn(p: KeeperPose, to: { x: number; z: number }) {
+    const tx = Math.floor(to.x);
+    const tz = Math.floor(to.z);
+    for (const [dx, dz] of [[0, 2], [2, 0], [0, -2], [-2, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [0, 1], [1, 0], [0, -1], [-1, 0]] as const) {
+      const t = this.sim.grid.peek(GROUND, tx + dx, tz + dz);
+      if (!t || t.blocked || t.occupantId || t.feature === 'water') continue;
+      p.x = tx + dx + 0.5;
+      p.z = tz + dz + 0.5;
+      p.to = undefined;
+      p.path = [];
+      p.facing = Math.atan2(to.x - p.x, to.z - p.z);
+      return;
+    }
+    // nowhere to stand nearby: right beside it
+    p.x = to.x;
+    p.z = to.z + 1;
+    p.to = undefined;
+    p.path = [];
+  }
+
+  /** a visit's or a walk home's step: false when there is none (the Keeper's day goes on as usual) */
+  private moveAway(id: string, p: KeeperPose, dt: number): boolean {
+    const visit = this.visits.get(id);
+    if (!visit && !this.returning.has(id)) return false;
+    if (visit && this.near(p, visit)) {
+      p.to = undefined;
+      p.path = [];
+      const bot = this.sim.bot;
+      if (bot) p.facing = Math.atan2(bot.x - p.x, bot.z - p.z);
+      p.doing = 'home';
+      return true;
+    }
+    if (!p.to) {
+      // home (or stuck): the usual day again
+      if (!visit) this.returning.delete(id);
+      else this.stepIn(p, visit);
+      return !!visit;
+    }
+    const sp = (visit ? visit.speed : KEEPER_HELP.walkSpeed) * dt;
+    const dx = p.to.x - p.x;
+    const dz = p.to.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= Math.max(sp, KEEPER_HELP.arriveTiles)) {
+      p.x = p.to.x;
+      p.z = p.to.z;
+      p.to = p.path.shift();
+    } else {
+      p.x += (dx / dist) * sp;
+      p.z += (dz / dist) * sp;
+      p.facing = Math.atan2(dx, dz);
+    }
+    p.doing = 'walk';
+    return true;
+  }
+
   /** Can bloombot reach the Keeper (its region is open)? A Keeper is never shown or met in fog. */
   visible(id: string): boolean {
     return this.sim.areas.fog(this.def(id).region) !== 'hidden';
@@ -144,6 +383,9 @@ export class KeeperSystem {
 
   private go(id: string, step: KeeperStep) {
     this.set(id, { step });
+    // #981: its patch has just turned green: a Keeper with a shower (Sluice's spillway) has it start now, before
+    // anything hears of the step, so its scene opens in the rain
+    if (step === 'landmark') this.sim.weather.showerFor(id);
     this.sim.bus.emit('keeper.step', { keeperId: id, step });
   }
 
@@ -292,6 +534,21 @@ export class KeeperSystem {
       const step = this.step(k.id);
       if (step === 'asleep') continue;
       const p = this.pose(k.id);
+      // #978: in a scene it stands where it is; it picks up where it left off afterwards
+      if (this.inScene.has(k.id)) continue;
+      // #982: visiting the fountain for a scene: nothing else until it's home again
+      if (this.parkVisits.has(k.id)) {
+        this.moveVisit(k.id, p, dt);
+        continue;
+      }
+      // #981: on its way over to Bloombot for a scene, or home again after
+      if (this.moveAway(k.id, p, dt)) continue;
+      const listener = this.sim.bot;
+      if (this.speaker === k.id && listener?.roofId === GROUND && Math.hypot(listener.x - p.x, listener.z - p.z) < 2.5) {
+        p.facing = Math.atan2(listener.x - p.x, listener.z - p.z);
+        p.doing = 'still';
+        continue;
+      }
       if (step === 'settled' && night) {
         p.doing = 'still';
         continue;
@@ -322,7 +579,20 @@ export class KeeperSystem {
     const bot = this.sim.bot;
     const near = !!bot && Math.hypot(bot.x - (d.x + 0.5), bot.z - (d.z + 0.5)) < KEEPER_HELP.comeHomeTiles;
     const goal = tend ?? (near ? { x: d.x, z: d.z } : undefined);
-    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) this.route(id, p, goal);
+    // A build or decay can close a route between steps. Never cut across
+    // the obstruction or finish a job remotely when its approach disappears.
+    if (p.to && !keeperCanStand(this.sim, id, Math.floor(p.to.x), Math.floor(p.to.z))) {
+      p.path = [];
+      p.to = undefined;
+    }
+    if (!p.to && goal && (Math.floor(p.x) !== goal.x || Math.floor(p.z) !== goal.z)) {
+      this.route(id, p, goal);
+      if (!p.to) {
+        if (tend) this.set(id, { ...st, tending: undefined });
+        p.doing = 'still';
+        return;
+      }
+    }
     if (p.to) {
       const dx = p.to.x - p.x;
       const dz = p.to.z - p.z;
@@ -370,17 +640,17 @@ export class KeeperSystem {
     for (const [dx, dz] of N4) {
       const x = cx + dx;
       const z = cz + dz;
-      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z)) continue;
+      if (!keeperCanStand(this.sim, id, x, z) || !canStep(cx, cz, x, z, this.sim.areas.map.gen)) continue;
       opts.push({ x: x + 0.5, z: z + 0.5 });
     }
     if (!opts.length) return undefined;
     return opts[Math.floor((Math.sin(this.sim.time * 12.9898 + this.def(id).x * 78.233) * 0.5 + 0.5) * opts.length) % opts.length];
   }
 
-  /** Sets a Keeper walking to a cell along ground it can stand on (straight there if there is no such way). */
+  /** Sets a Keeper walking to a cell along ground it can stand on. */
   private route(id: string, p: KeeperPose, to: { x: number; z: number }) {
     const from = { x: Math.floor(p.x), z: Math.floor(p.z) };
-    const cells = keeperPath(this.sim, id, from, to) ?? [from, to];
+    const cells = keeperPath(this.sim, id, from, to) ?? [];
     p.path = cells.slice(1).map((c) => ({ x: c.x + 0.5, z: c.z + 0.5 }));
     p.to = p.path.shift();
   }
@@ -420,11 +690,18 @@ export class KeeperSystem {
    * so a friend walks over to sit rather than appearing. Cell centres, the start left out; [] when already beside it;
    * undefined when there is no way within bloombot's search budget.
    */
-  pathTo(id: string, from: { x: number; z: number }, to: { x: number; z: number }): { x: number; z: number }[] | undefined {
+  pathTo(id: string, from: { x: number; z: number }, to: { x: number; z: number }, onto = false): { x: number; z: number }[] | undefined {
     if (!keeperById(id)) return undefined;
     const tx = Math.floor(to.x);
     const tz = Math.floor(to.z);
-    return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz), { x: tx, z: tz });
+    if (onto) return new Walker(this.sim).path(GROUND, from.x, from.z, (x, z) => x === tx && z === tz, { x: tx, z: tz });
+    const beside = (x: number, z: number) => Math.abs(x - tx) + Math.abs(z - tz) <= 1 && !(x === tx && z === tz);
+    // (#981: a square beside it on its own level first, not one on a terrace above it, over a wall; failing that, any
+    // square beside it: on a bridge's deck the ground's level is the water's under it)
+    const level = (x: number, z: number) => this.sim.grid.peek(GROUND, x, z)?.level ?? 0;
+    const at = level(tx, tz);
+    const w = new Walker(this.sim);
+    return w.path(GROUND, from.x, from.z, (x, z) => beside(x, z) && Math.abs(level(x, z) - at) <= 0.5, { x: tx, z: tz }) ?? w.path(GROUND, from.x, from.z, beside, { x: tx, z: tz });
   }
 
   /** Where a Keeper is off to tend, or tending now (undefined: nowhere). */
@@ -482,7 +759,14 @@ export class KeeperSystem {
     }
     const n = st.chats ?? 0;
     this.set(id, { ...st, chats: n + 1 });
-    this.say(id, [story.chatter[n % story.chatter.length]]);
+    // #977: chatter about a reply Bloombot gave joins the turn once that reply was picked. The first stories keep
+    // their order; on return visits, what the two can see and hear is woven in.
+    const lines = [...story.chatter, ...this.sim.storyLog.pick(story.replyChatter ?? [])];
+    const count = lines.length;
+    const turn = (n - count) % (count + 1);
+    const sky = this.sim.weather.kind();
+    const moment = sky === 'snow' ? 'snow' : sky === 'rain' || sky === 'storm' ? 'rain' : this.sim.clock.isNight() ? 'night' : 'day';
+    this.say(id, [n < count ? lines[n] : turn === 0 ? story.observations[moment] : lines[turn - 1]]);
     return 'talked';
   }
 
@@ -580,10 +864,7 @@ export function keeperCanStand(sim: Sim, id: string, x: number, z: number): bool
   const d = keeperById(id)!;
   if (x === d.x && z === d.z) return true;
   if (Math.abs(x - d.x) + Math.abs(z - d.z) > KEEPER_HELP.radius) return false;
-  const r = regionById(d.region)!;
-  const cx = Math.floor(x / 16);
-  const cz = Math.floor(z / 16);
-  if (cx < r.chunks.x0 || cx > r.chunks.x1 || cz < r.chunks.z0 || cz > r.chunks.z1) return false;
+  if (!sim.areas.map.contains(d.region, x, z)) return false;
   const t = sim.grid.peek(GROUND, x, z);
   return !!t && !t.blocked && !t.occupantId && t.ground === 'restored' && t.feature !== 'water';
 }
@@ -603,7 +884,7 @@ export function keeperReach(sim: Sim, id: string): { x: number; z: number; steps
         const x = c.x + dx;
         const z = c.z + dz;
         const k = `${x},${z}`;
-        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (seen.has(k) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         seen.add(k);
         const n = { x, z, steps: c.steps + 1 };
         out.push(n);
@@ -625,7 +906,7 @@ export function keeperPath(sim: Sim, id: string, from: { x: number; z: number },
       for (const [dx, dz] of N4) {
         const x = c.x + dx;
         const z = c.z + dz;
-        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z)) continue;
+        if (prev.has(key(x, z)) || !keeperCanStand(sim, id, x, z) || !canStep(c.x, c.z, x, z, sim.areas.map.gen)) continue;
         prev.set(key(x, z), key(c.x, c.z));
         next.push({ x, z });
       }

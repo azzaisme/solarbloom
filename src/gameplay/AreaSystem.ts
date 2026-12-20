@@ -84,7 +84,7 @@ export class AreaSystem {
    */
   sealText(id: string): string {
     const r = regionById(id);
-    if (r) return `${r.name} is overgrown. ${r.gate.how}`;
+    if (r) return `${r.name} is overgrown. ${this.sim.gates.wayText(r.gate)}`; // #990: what holds it shut now
     return 'Brambles block this street. Turn the ground green in the place next to it, and they will die back.';
   }
 
@@ -100,7 +100,8 @@ export class AreaSystem {
     const out: TileData[] = [];
     for (const [cx, cz] of this.info(id).chunks) {
       const c = this.sim.grid.chunkAt(GROUND, cx, cz);
-      if (c) for (const t of c.tiles) if (t) out.push(t);
+      const mixed = this.map.areasInChunk(cx, cz).length > 1;
+      if (c) for (const t of c.tiles) if (t && (!mixed || this.map.contains(id, t.x, t.z))) out.push(t);
     }
     return out;
   }

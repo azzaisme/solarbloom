@@ -1,0 +1,44 @@
+/* Keep the same lotus and paper as the title. Use the available height after UI zoom. */
+#menu { container-type: size; }
+#menu .menu-head .pn-badge {
+  width: 58px;
+  height: 58px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+#menu .menu-head svg { width: 48px; }
+#menu .menu-head > div { min-width: 0; }
+#menu .pn-label { color: var(--leaf-ink); }
+#menu .menu-where {
+  background: var(--sun-soft);
+  border-inline-start: 4px solid var(--sun-edge);
+  overflow-wrap: anywhere;
+}
+#menu .menu-region { display: flex; align-items: center; gap: 6px; font-weight: 900; }
+#menu .menu-region .pn-ic { color: var(--sun-ink); }
+#menu .menu-list .pn-btn { gap: 14px; }
+#menu .menu-list .pn-btn:not(.primary) .pn-ic { color: var(--menu-icon, var(--leaf-ink)); }
+#menu :is(#menu-title, #menu-desktop) {
+  --menu-icon: var(--clay-ink);
+  color: var(--clay-ink);
+  background: var(--paper);
+}
+#menu .menu-list :is(#menu-title, #menu-desktop):hover {
+  background: var(--clay-soft);
+  border-color: var(--clay);
+}
+#menu .menu-saved:empty { min-height: 0; }
+#menu .pn-acts { border-top: 1px solid var(--line-2); padding-top: 8px; }
+@container (min-height: 650px) {
+  #menu-resume, #menu-save { margin-bottom: 6px; }
+}
+@container (max-height: 649px) {
+  #menu .menu-card { gap: 10px; padding-block: calc(12px + var(--safe-t)) calc(12px + var(--safe-b)); }
+  #menu .menu-list { gap: 6px; }
+  #menu .menu-list .pn-btn { min-height: 44px; }
+  #menu .menu-where { padding-block: 6px; }
+}
+@container (max-width: 400px) {
+  #menu .menu-card { padding-inline: calc(16px + var(--safe-l)) 16px; }
+}
+body.contrast #menu .menu-where { background: var(--paper); border-color: var(--ink); }

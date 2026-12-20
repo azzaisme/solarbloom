@@ -147,3 +147,50 @@ it('keeps ground alive only while its piped water supply is connected', () => {
   pass(sim, 250);
   expect(far.ground).toBe('polluted');
 });
+
+function takeSeat(sim: Sim) {
+  sim.state.cozy = { decor: { [`${GROUND}|2|12`]: 'bench@1' } };
+  expect(sim.rest.sitOnBench(sim.rest.benchAt(2, 12)!)).toBe(true);
+}
+
+it('lets a gardener enjoy ten minutes on a bench, preserving earlier thirst across a save', () => {
+  const sim = garden();
+  sim.state.salvage.tier = 1;
+  const tile = restore(sim);
+  pass(sim, 105);
+  takeSeat(sim);
+  const fresh = restore(sim, 26, 21);
+  pass(sim, 600);
+  expect(sim.time).toBe(705);
+  expect(sim.rest.sitting?.kind).toBe('bench');
+  expect(sim.decay.thirsty(fresh)).toBe(false);
+  expect(tile.ground).toBe('restored');
+  expect(sim.decay.wilting(tile)).toBe(false);
+
+  const saver = new SaveService();
+  const back = new Sim(saver.deserialize(saver.serialize(sim.state))!);
+  back.weather.forceForTest('sunny', Infinity);
+  const loaded = back.grid.get(GROUND, tile.x, tile.z)!;
+  pass(back, 20);
+  expect(back.decay.wilting(loaded)).toBe(true);
+  pass(back, 120);
+  expect(loaded.ground).toBe('polluted');
+});
+
+it('still welcomes rain during a fast rest and resumes upkeep on standing', () => {
+  const sim = garden();
+  sim.state.salvage.tier = 1;
+  const tile = restore(sim);
+  pass(sim, 125);
+  takeSeat(sim);
+  sim.rest.fast = true;
+  pass(sim, 400);
+  expect(sim.decay.wilting(tile)).toBe(true);
+  sim.weather.forceForTest('rain', Infinity);
+  pass(sim, 10);
+  expect(sim.decay.thirsty(tile)).toBe(false);
+  sim.rest.stand();
+  sim.weather.forceForTest('sunny', Infinity);
+  pass(sim, 125);
+  expect(sim.decay.wilting(tile)).toBe(true);
+});

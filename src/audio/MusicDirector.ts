@@ -37,6 +37,8 @@ export const REST = { min: 35, max: 90, first: 6 };
 export const XFADE = 5;
 /** A new mood must hold this long before the playing piece gives way to it. */
 export const MOOD_HOLD = 40;
+/** #984: the fade when a story scene asks for its piece (seconds): quicker than a mood's, a scene is short. */
+export const SCENE_XFADE = 3;
 
 const BORROW: Record<Mood, Mood[]> = { quiet: ['quiet', 'night', 'garden'], garden: ['garden', 'water', 'quiet'], water: ['water', 'garden'], night: ['night', 'quiet', 'garden'] };
 
@@ -57,6 +59,8 @@ interface Playing {
   el: HTMLAudioElement;
   gain: GainNode;
   mood: Mood;
+  /** the browser refused play() (no gesture yet, or a media policy): retried on the next gesture */
+  refused?: boolean;
 }
 
 /**
@@ -76,6 +80,8 @@ export class MusicDirector {
   intensity = 0.6;
   /** for the debug HUD */
   status = 'waiting';
+  /** how many times the browser refused to start a piece (the debug HUD and the audio e2e read it) */
+  refusals = 0;
 
   constructor(
     private readonly a: AudioDirector,
@@ -86,9 +92,51 @@ export class MusicDirector {
     return this.cur?.track.title;
   }
 
+  /** #984: a story scene asked for the piece playing: moods leave it be until the scene lets go */
+  private held = false;
+  /** a scene's piece asked for while sound was still locked: it starts once sound is unlocked */
+  private waiting?: string;
+
+  /**
+   * #984: a story scene asks for one of the score's pieces. Still one piece at a time: if it is the one playing
+   * nothing changes, else the playing piece fades out as this one fades in. It plays even before anything has been
+   * restored (the intro). Asked for before sound is unlocked (a new game's intro starts before any press), it
+   * starts on the first update after the press. False when the piece is not in the score.
+   */
+  cue(id: string): boolean {
+    const t = this.tracks.find((x) => x.id === id);
+    if (!t) return false;
+    this.held = true;
+    if (!this.a.ready) {
+      this.waiting = id;
+      return true;
+    }
+    this.waiting = undefined;
+    if (this.cur?.track.id === id) return true;
+    if (this.cur) this.stop(SCENE_XFADE);
+    this.begin(t, this.moodNow ?? t.moods[0], SCENE_XFADE);
+    return this.cur?.track.id === id;
+  }
+
+  /**
+   * #984: the scene is over. In a living world the piece plays through to its end, like any other; where nothing
+   * has been restored yet it fades back to silence after a few seconds.
+   */
+  releaseCue() {
+    this.waiting = undefined;
+    if (!this.held) return;
+    this.held = false;
+    this.moodFor = 0;
+  }
+
+  get cued(): boolean {
+    return this.held;
+  }
+
   /** `mood`: undefined while the world waits in silence (nothing restored yet). Call a few times a second. */
   update(dt: number, mood: Mood | undefined) {
     if (!this.a.ready) return;
+    if (this.waiting) this.cue(this.waiting);
     if (mood !== this.moodNow) {
       this.moodNow = mood;
       this.moodFor = 0;
@@ -97,8 +145,10 @@ export class MusicDirector {
     if (cur) {
       cur.gain.gain.setTargetAtTime(this.level(cur.track), this.a.now(), 2);
       const suits = mood && cur.track.moods.includes(mood);
-      if (!mood && this.moodFor > 4) this.stop(XFADE * 2); // back to the beginning: hush
+      if (this.held) this.status = `${cur.track.title}: a scene's piece (${Math.floor(cur.el.currentTime)} s)`;
+      else if (!mood && this.moodFor > 4) this.stop(XFADE * 2); // back to the beginning: hush
       else if (mood && !suits && this.moodFor > MOOD_HOLD && this.better(mood)) this.stop(XFADE, true);
+      else if (cur.refused) this.status = `${cur.track.title}: refused by the browser, waiting for a press (${this.refusals} refused)`;
       else this.status = `${cur.track.title} (${Math.floor(cur.el.currentTime)}/${Math.floor(cur.el.duration || 0)} s)`;
       return;
     }
@@ -109,14 +159,14 @@ export class MusicDirector {
     this.rest -= dt;
     this.status = `rest ${Math.max(0, this.rest).toFixed(0)} s (${mood})`;
     if (this.rest > 0) return;
-    const t = pickTrack(this.tracks, mood, this.last);
+    const t = pickTrack(this.tracks.filter(t => !this.a.missing.has(t.id)), mood, this.last);
     if (t) this.begin(t, mood);
     else this.rest = 30;
   }
 
   /** Is there a track that suits `mood` better than the one playing? */
   private better(mood: Mood) {
-    return this.tracks.some((t) => t.moods.includes(mood));
+    return this.tracks.some((t) => !this.a.missing.has(t.id) && t.moods.includes(mood));
   }
 
   private level(t: MusicTrack) {
@@ -140,6 +190,7 @@ export class MusicDirector {
       ctx.createMediaElementSource(el).connect(gain).connect(into);
       gain.gain.setTargetAtTime(this.level(track), ctx.currentTime, fade / 3);
       const p: Playing = { track, el, gain, mood };
+      el.addEventListener('error', () => this.failed(p));
       el.addEventListener('ended', () => {
         if (this.cur === p) {
           this.cur = undefined;
@@ -147,12 +198,40 @@ export class MusicDirector {
         }
         this.release(p);
       });
-      void el.play().catch(() => {});
+      this.start(p);
       this.cur = p;
       this.last = track.id;
     } catch {
+      this.a.missing.add(track.id);
       this.rest = 30;
     }
+  }
+
+  /** A media error cannot be resolved by more user gestures. Move on to another piece. */
+  private failed(p: Playing) {
+    if (this.cur !== p) return;
+    this.cur = undefined;
+    this.a.missing.add(p.track.id);
+    this.release(p);
+    this.rest = 3;
+  }
+
+  /** Asks the element to play; a refusal is counted and the piece waits for the next gesture (gesture()). */
+  private start(p: Playing) {
+    p.refused = false;
+    p.el.play().catch((error) => {
+      // a piece already let go (stopped, ended) is not retried
+      if (this.cur !== p) return;
+      if (p.el.error || error?.name === 'NotSupportedError') return this.failed(p);
+      this.refusals++;
+      p.refused = true;
+    });
+  }
+
+  /** A gesture or return to the tab can also recover an element paused by the operating system. */
+  gesture() {
+    const p = this.cur;
+    if (p && !p.el.ended && (p.refused || p.el.paused)) this.start(p);
   }
 
   /** Fades the playing piece out over `fade` s; `soon`: the next begins after a short breath instead of a rest. */

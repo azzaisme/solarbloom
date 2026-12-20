@@ -14,6 +14,8 @@ import { ChunkRenderer } from '../src/rendering/ChunkRenderer';
 import type { SurfaceBuild, SurfaceCells, SurfaceStyle } from '../src/rendering/GroundSurface';
 
 type R = {
+  propFloor(t: TileData): TileData | undefined;
+  paintedGround(t: TileData): string | undefined;
   styleFor(t: TileData | undefined, cached?: boolean): SurfaceStyle | undefined;
   surfaceCells(): SurfaceCells;
   surfaceCell(surf: SurfaceBuild, t: TileData, th: number, b: { grey: number }, fb: { grey: number }, dress: undefined, dens: number): void;
@@ -26,7 +28,7 @@ type R = {
 function setup() {
   const sim = new Sim(createInitialState(7));
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'ground-surface-chunks' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
   // an open square of the cleared park's lawn: nothing on it, not a pond, not a slope
   sim.areas.clear(PARK, true);
   // #925: laying paving costs Stone (what it costs isn't what these tests are about)
@@ -126,5 +128,42 @@ describe('a square on a chunk edge rebuilds the chunks round it (#916 review)', 
     const t = { ...sim.grid.get(GROUND, x, z)!, roofId: GROUND, x, z, laid: 'paving', laidStyle: DEFAULT_STYLE.paving } as TileData;
     r.markTile(t);
     expect([...r.views.values()].filter((v) => v.dirty).map((v) => v.key)).toEqual([chunkKey(GROUND, 0, 2)]);
+  });
+});
+
+describe('ground beneath blocked props', () => {
+  function driftwood() {
+    const { sim, r } = setup();
+    const pile = sim.grid.get(GROUND, 3, 43)!;
+    Object.assign(pile, { blocked: true, prop: 'pile:sw-t2', feature: 'obstacle', ground: 'polluted', level: 0 });
+    const neighbours = [[4, 43], [2, 43], [3, 42], [3, 44]].map(([x, z]) =>
+      Object.assign(sim.grid.get(GROUND, x, z)!, { blocked: false, level: 0, feature: 'sand', ground: 'polluted' }));
+    return { r, pile, neighbours };
+  }
+
+  it('continues restored sand without repainting the dead overlay or changing the salvage tile', () => {
+    const { r, pile, neighbours } = driftwood();
+    const original = { ...pile };
+    neighbours[0].ground = 'restored';
+    expect(r.propFloor(pile)).toMatchObject({ ground: 'restored', feature: 'sand', blocked: false });
+    expect(r.paintedGround(pile)).toBeUndefined();
+    expect(pile).toEqual(original);
+  });
+
+  it('keeps a dead beach until adjacent land at the same height blooms', () => {
+    const { r, pile, neighbours } = driftwood();
+    Object.assign(neighbours[1], { ground: 'restored', level: 1 });
+    Object.assign(neighbours[2], { ground: 'restored', feature: 'water' });
+    expect(r.propFloor(pile)).toBeUndefined();
+    expect(r.paintedGround(pile)).toBe('sand');
+  });
+
+  it('refreshes a blocked prop across a chunk boundary when its neighbouring lawn changes', () => {
+    const { sim, r } = setup();
+    const key = chunkKey(GROUND, 1, 0);
+    r.views.set(key, { key });
+    Object.assign(sim.grid.get(GROUND, CHUNK, 5)!, { blocked: true, prop: 'stall' });
+    r.markTile({ ...sim.grid.get(GROUND, CHUNK - 1, 5)!, feature: 'lawn', laid: undefined });
+    expect(r.views.get(key)?.dirty).toBe(true);
   });
 });

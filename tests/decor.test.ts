@@ -10,6 +10,7 @@ import { DECOR_IN_WAY } from '../src/gameplay/BuildSystem';
 import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
 import { Walker } from '../src/gameplay/Walker';
+import { WALL_PIECE } from '../src/data/wallDecor';
 import { DECOR_ART, drawDecor } from '../src/rendering/DecorArt';
 import { runOldCityBot } from './oldcity-bot';
 import { fill, makeSim, PAD, rich } from './helpers';
@@ -175,6 +176,11 @@ describe('E19.2.2 decoration set and unlocks', () => {
     expect(DECOR_OPTIONS.some((o) => 'cat' in o.unlock)).toBe(true);
     expect(DECOR_OPTIONS.some((o) => o.solid) && DECOR_OPTIONS.some((o) => !o.solid)).toBe(true);
     for (const o of DECOR_OPTIONS) {
+      if (o.wall) {
+        // WallArt renders these pieces. house-walls.test.ts draws every entry.
+        expect(WALL_PIECE[o.id], o.id).toBeDefined();
+        continue;
+      }
       expect(DECOR_ART, o.id).toContain(o.id);
       for (const rot of [0, 1, 2, 3])
         for (const far of [false, true]) {

@@ -156,6 +156,7 @@ export class DayNight {
     const day = daylightAt(f);
     this.light = day * (1 - oc * 0.35);
     this.daylight = day;
+    this.app.graphicsDevice?.scope.resolve('cottageDusk').setValue((1 - day) ** 2 * this.lightKeep);
     const h = sunHeightAt(f);
     // The sun's path (low in the east, up to noon, low in the west; under the ground back east by night) and the
     // moon's (across the other side by night, back under by day). The key light blends from one to the other by
@@ -205,6 +206,8 @@ export class DayNight {
     if (this.dim > 0) this.tmp.lerp(this.tmp, this.viewLight, this.dim);
     sunLight.color = this.tmp.clone();
     // under cloud the sun all but goes: soft, shadowless light from the sky instead
+    // Warm bounce in shade under clear skies. Let cloud cover diffuse the remaining shadow.
+    sunLight.shadowIntensity = 1 - day * (0.105 + oc * 0.44);
     const sunI = lerp(L.moonIntensity, LOOK.sun.intensity, day) * (1 - oc * 0.88);
     const keep = this.lightKeep;
     sunLight.intensity = (sunI * (1 - tw * (1 - TWILIGHT.lightKeep)) + (m.flash ?? 0) * LOOK.sun.intensity * 0.8) * keep;
@@ -222,7 +225,9 @@ export class DayNight {
     // the rim's share of LOOK.rim.intensity: night's own strength by night
     this.rim = lerp(lerp(L.rimNight / Math.max(1e-6, LOOK.rim.intensity), 1, day), TWILIGHT.rimShare, tw) * (1 - oc * 0.5);
     // E23.7.5: night keeps the day's exposure: it is a blue moonlit look made of light and colour, not a darker picture
-    this.app.scene.exposure = LOOK.exposure * (1 - oc * 0.22) * (1 + (m.flash ?? 0) * 0.5) * this.exposureKeep * this.exposureGain;
+    // Lightning already strikes the key. Keep the meter steady so self-lit
+    // bulbs and overlays don't flash along with the terrain.
+    this.app.scene.exposure = LOOK.exposure * (1 - oc * 0.22) * this.exposureKeep * this.exposureGain;
     // the sky: night, the warm band at dawn and dusk, and the weather's cloud
     this.sky.night = 1 - day;
     const edge = Math.min(Math.abs(f - DAY.dayShare), f, 1 - f); // distance to the nearer horizon

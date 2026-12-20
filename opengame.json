@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Solarbloom",
+  "tagline": "auto",
+  "description": "auto",
+  "genre": "auto",
+  "kind": "game",
+  "build": {
+    "command": "npm run build:opengame",
+    "output": "dist"
+  },
+  "controls": "auto",
+  "players": "auto"
+}

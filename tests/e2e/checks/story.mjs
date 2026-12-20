@@ -37,6 +37,11 @@ export default {
         const g = window.solarbloom;
         g.sim.journal.read('p-park-1');
         g.sim.journal.read('p-park-2');
+        // #982: their scenes over (topic story-main), so the pages open in the Journal
+        for (const id of ['first-page', 'the-drawing']) {
+          g.story.memory.markPlayed(id);
+          g.story.memory.dequeue(id);
+        }
         g.hud.backpack.openPage('p-park-2');
       });
       await t.page.waitForFunction(() => /A drawing of you/.test(document.querySelector('#bpDetail')?.textContent ?? ''), null, { timeout: 5_000 }).catch(() => {});
@@ -238,7 +243,14 @@ async function stand(t, x, z, facing) {
 
 /** Bloombot on the sand just north of his first page's post (6, 44), facing it, the page already read. */
 async function standAtFirstPage(t) {
-  await t.run(() => window.solarbloom.sim.journal.read('p-park-1'));
+  // read at the jetty already, and its scene (#982, topic story-main) over: a page read again opens the Journal
+  await t.run(() => {
+    const g = window.solarbloom;
+    g.sim.journal.read('p-park-1');
+    g.story.runner.skip();
+    g.story.memory.markPlayed('first-page');
+    g.story.memory.dequeue('first-page');
+  });
   await closeBackpack(t);
   await stand(t, 6.5, 43.4, 0);
 }
@@ -267,8 +279,24 @@ async function getUp(t) {
 
 const closeBackpack = (t) => t.run(() => window.solarbloom.hud.backpack?.isOpen && window.solarbloom.hud.backpack.close());
 
+/**
+ * #981: the Keepers' own scenes (meeting, patch, landmark, friends) counted as played. These checks set a Keeper's
+ * step straight to settled or a friend, which would start that scene, and a scene holds the HUD back and catches every
+ * click until it is read (a player reads it first: the topics story-keepers-* play them). Safe to call again.
+ */
+const keeperScenesPlayed = (t) =>
+  t.run(() => {
+    const st = window.solarbloom.story;
+    for (const sc of st.runner.all())
+      if (/^(meet|patch|landmark|friends)-/.test(sc.id)) {
+        st.memory.markPlayed(sc.id);
+        st.memory.dequeue(sc.id);
+      }
+  });
+
 /** Mast Row open, its patch round Pylon restored (Pylon's step is left to the check). Safe to call again. */
 async function mastRow(t) {
+  await keeperScenesPlayed(t);
   await t.run(() => {
     const s = window.solarbloom.sim;
     const sv = s.state.salvage;
@@ -294,6 +322,9 @@ async function settled(t) {
     if (s.keepers.step('pylon') !== 'settled') {
       s.state.salvage.keepers.pylon = { step: 'landmark' };
       s.keepers.settle('pylon');
+      // its settling words, said by this setup, are not what these checks are about: while the Keeper Bloombot faces
+      // is talking, the Interact prompt steps aside (testing's 7fe6c6a1), so they go before Bloombot stands there
+      window.solarbloom.oc.bubble.hush();
     }
     if (s.inventory.count('copper') < 3) s.inventory.add('copper', 6);
   });
@@ -365,6 +396,7 @@ async function tallyPanel(t) {
       s.state.salvage.keepers.tally = { step: 'landmark' };
       s.landmarks.reward('trade');
       s.keepers.settle('tally');
+      window.solarbloom.oc.bubble.hush(); // (as in settled: her settling words would keep the prompt aside)
     }
     const n = s.inventory.count('glass');
     if (n < 5) s.inventory.add('glass', 5 - n);
@@ -388,6 +420,7 @@ const tally = (t) =>
  */
 async function greatBloom(t) {
   if (await t.run(() => window.solarbloom.sim.state.salvage.tier >= 5)) return;
+  await keeperScenesPlayed(t);
   await t.run(() => {
     const g = window.solarbloom;
     const s = g.sim;
@@ -413,6 +446,8 @@ async function greatBloom(t) {
   await stand(t, 8.5, 12.5, Math.PI);
   await t.run(() => {
     const s = window.solarbloom.sim;
+    // (the Great Bloom's story scene, #982, has its own topic, story-bloom: here the causeway and the page are as after it)
+    window.solarbloom.story.memory.markPlayed('great-bloom');
     s.state.salvage.tier = 5;
     s.bus.emit('fountain.tier', { tier: 5 });
   });

@@ -66,13 +66,13 @@ export class Trail {
   show(route: TrailRoute) {
     this.clear();
     const layer = this.sim.grid.layer(route.roofId);
-    const dots = trailDots(route.points);
+    const dots = trailDots(route.points, undefined, undefined, route.open);
     if (!layer || !dots.length) return;
     const terraced = this.sim.grid.terraced(route.roofId);
     const surface = (x: number, z: number) => {
       const tile = this.sim.grid.peek(route.roofId, Math.floor(x), Math.floor(z));
       return layer.origin[1] + layer.height + SLAB_TOP + pavingOverlayLift(this.sim.grid, tile) +
-        (terraced ? levelY(heightAt(x, z)) : 0);
+        (terraced ? levelY(heightAt(x, z, layer.gen)) : 0);
     };
     this.route = route;
     this.leaves = dots.map((dot, index) => ({
@@ -86,7 +86,7 @@ export class Trail {
       phase: index * 2.399963,
       launch: randomLeafLaunch(),
     }));
-    this.light.show(trailDots(route.points, WAYMARK.trail.spacing / 4, WAYMARK.trail.max * 4).map(dot => ({
+    this.light.show(trailDots(route.points, WAYMARK.trail.spacing / 4, WAYMARK.trail.max * 4, route.open).map(dot => ({
       x: layer.origin[0] + dot.x,
       y: surface(dot.x, dot.z) + BLOOMBOT_EYE_HEIGHT,
       z: layer.origin[2] + dot.z,

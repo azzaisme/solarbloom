@@ -1,3 +1,4 @@
+import { FlashPool } from './FlashPool';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import type { TileData } from '../core/types';
@@ -137,6 +138,7 @@ export class TileFx {
   private glowMat: pc.StandardMaterial;
   private glowKey = '';
   private flashes: Flash[] = [];
+  readonly flashPool = new FlashPool(this.flashes, 8);
   private quad: pc.Mesh;
   private tileMesh: pc.Mesh;
   private time = 0;
@@ -228,10 +230,6 @@ export class TileFx {
     this.glow.addComponent('render', { meshInstances: [new pc.MeshInstance(this.quadMesh(cells, 0.86), this.glowMat)], castShadows: false, receiveShadows: false });
   }
 
-  private take(): Flash {
-    return this.flashes.find((f) => !f.active) ?? this.flashes.find((f) => !f.hold && !f.target) ?? this.flashes.find((f) => !f.hold) ?? this.flashes[0];
-  }
-
   private place(f: Flash, t: TileData, color: string, lift: number) {
     f.m.emissive = hex(color);
     f.m.opacity = 0;
@@ -243,7 +241,8 @@ export class TileFx {
 
   /** Brief glowing outline on a tile (chain wave, neighbour softening). */
   flash(t: TileData, color: string, peak = 0.55, dur = 0.6, delay = 0) {
-    const f = this.take();
+    const f = this.flashPool.take();
+    if (!f) return;
     f.active = true;
     f.hold = false;
     f.target = false;
@@ -300,7 +299,8 @@ export class TileFx {
 
   /** Persistent gold outline on the tile that started a chain, until released. */
   hold(key: string, t: TileData, color = PALETTE.trim.amber) {
-    const f = this.take();
+    const f = this.flashes.find(x => x.hold && x.key === key) ?? this.flashPool.take(true);
+    if (!f) return;
     f.active = true;
     f.hold = true;
     f.target = false;
@@ -322,7 +322,8 @@ export class TileFx {
   /** Look 3.14: a restore target. Glows neon green while the tile grows (until `landed`, or a safety timeout). */
   target(t: TileData) {
     const key = `grow:${t.id}`;
-    const f = this.flashes.find((x) => x.target && x.key === key) ?? this.take();
+    const f = this.flashes.find((x) => x.target && x.key === key) ?? this.flashPool.take(true);
+    if (!f) return;
     f.active = true;
     f.hold = false;
     f.target = true;
@@ -338,7 +339,8 @@ export class TileFx {
     const key = `grow:${t.id}`;
     let f = this.flashes.find((x) => x.target && x.key === key);
     if (!f) {
-      f = this.take();
+      f = this.flashPool.take();
+      if (!f) return;
       this.place(f, t, NEON, 0.008);
     }
     f.active = true;

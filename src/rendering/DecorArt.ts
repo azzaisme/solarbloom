@@ -1,7 +1,7 @@
 /**
  * E19.2.2 (#254): how each decoration looks on its tile. Like plots (PlotArt), everything goes into the chunk's
  * own merged meshes or its model batch, so decorations cost no extra draw calls (#255). Existing hand-built prop
- * models are used where one fits (bench, lantern, planter pot and trough, lamp post, banner pole, crate, barrel,
+ * models are used where one fits (bench, planter pot and trough, banner pole, crate, barrel,
  * Lucky Cat); without them (models off or still loading) the same decoration falls back to primitives.
  *
  * A decoration turns in quarter turns (`rot`, clockwise seen from above): every offset and footprint below is
@@ -9,6 +9,7 @@
  * primitives in the decoration's main colour.
  */
 import type { PlotHost } from './PlotArt';
+import { lampBody, lampOffset, lampShade } from './LampArt';
 import { PALETTE } from './Palette';
 import type { VPrim } from './Shapes';
 import { houseplantGeo } from './TreeGen';
@@ -89,19 +90,46 @@ function flowersRing(a: At, r: number, n: number, dy = 0.12, size = 0.12) {
   }
 }
 
+/** Use the same fittings and shade in the placement hologram as on the wire. */
+function hangingSample(a: At, id: 'paperlanterns' | 'glasslanterns') {
+  put(a,'box',P.metal.dark,0,.9,0,[.7,.02,.02]);
+  if (a.far) return put(a,'sphere',L.bulbOff,0,.735,0,.21);
+  for (const geo of [lampBody(id),lampShade(id)]) {
+    if (a.h.addGeo) a.h.addGeo(geo,a.x,a.y+.735,a.z,0,1);
+    else a.h.foliage(geo,a.x,a.y+.735,a.z,0,1);
+  }
+}
+
+function fixture(a: At, id: string) {
+  if (!a.far) {
+    const geo = lampBody(id);
+    const yaw = -a.rot * Math.PI / 2;
+    if (a.h.addGeo) a.h.addGeo(geo, a.x, a.y, a.z, yaw, 1);
+    else a.h.foliage(geo, a.x, a.y, a.z, yaw, 1);
+    return;
+  }
+  const [x,y,z] = lampOffset(id);
+  const base = id === 'tablelamp' ? .38 : id === 'tablelight' ? .44 : 0;
+  if (id !== 'uplight') put(a,'cylinder', F.iron, x,(base+y)/2,z,[.05,y-base,.05]);
+  put(a,'sphere', F.shade,x,y,z,id === 'floorlamp' ? .27 : .14);
+}
+
+function sunCell(a: At, y: number, width: number) {
+  put(a,'box',P.metal.dark,0,y+.009,0,[width,.018,width*.8]);
+  for (const s of [-1,1]) for (const t of [-1,1])
+    put(a,'box',P.solar.panel,s*width*.235,y+.02,t*width*.187,[width*.44,.007,width*.345]);
+}
+
+function streetLamp(a: At, solar: boolean) {
+  put(a,'cylinder',P.stone.mid,0,.023,0,[.284,.046,.284]);
+  fixture(a,solar ? 'solarlamppost' : 'lamppost');
+  if (solar && !a.far) sunCell(a,1.2,.331);
+}
+
 const ART: Record<string, (a: At) => void> = {
   bench: (a) => {
     if (model(a, 'bench', 0, 0, 0.55)) return;
-    put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
-    put(a, 'box', P.props.benchWood, 0, 0.46, -0.12, [0.78, 0.2, 0.05]);
-    if (!a.far) for (const s of [-1, 1]) put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
-  },
-  lantern: (a) => {
-    if (model(a, 'lantern', 0, 0, 0.5)) return;
-    put(a, 'box', P.metal.dark, 0, 0.04, 0, [0.22, 0.08, 0.22]);
-    put(a, 'box', L.bulbOff, 0, 0.2, 0, [0.16, 0.22, 0.16]); // E23.3.5: lit by LightVisuals at dusk
-    put(a, 'cone', P.metal.dark, 0, 0.36, 0, [0.24, 0.1, 0.24]);
-    if (!a.far) put(a, 'box', P.solar.panel, 0, 0.42, 0, [0.14, 0.02, 0.14]); // its sun cell
+    benchFrame(a);
   },
   pot: (a) => {
     if (!model(a, 'planter-pot', 0, 0, 0.5)) put(a, 'cylinder', C.kerb, 0, 0.16, 0, [0.4, 0.32, 0.4]);
@@ -131,72 +159,57 @@ const ART: Record<string, (a: At) => void> = {
     put(a, 'cylinder', C.waterShallow, 0, 0.525, 0, [0.46, 0.02, 0.46]);
     if (!a.far) put(a, 'sphere', P.fauna.birds[0], 0.18, 0.6, 0.05, [0.1, 0.08, 0.14]);
   },
-  lamppost: (a) => {
-    if (model(a, 'lamp-post', 0, 0, 0.48)) return;
-    put(a, 'cylinder', P.metal.dark, 0, 0.47, 0, [0.07, 0.94, 0.07]);
-    put(a, 'sphere', L.bulbOff, 0, 1.02, 0, 0.2); // E23.3.5: lit by LightVisuals at dusk (data/lights bulbY)
-  },
-  solarlamppost: (a) => {
-    if (!model(a, 'lamp-post', 0, 0, 0.48)) {
-      put(a, 'cylinder', P.metal.dark, 0, 0.47, 0, [0.07, 0.94, 0.07]);
-      put(a, 'sphere', L.bulbOff, 0, 1.02, 0, 0.2);
-    }
-    if (a.far) return;
-    // its own little sun panel, tilted on a short arm above the lamp
-    put(a, 'box', P.metal.dark, 0, 1.3, 0, [0.03, 0.2, 0.03]);
-    put(a, 'box', P.metal.dark, 0, 1.4, 0, [0.3, 0.015, 0.24]);
-    put(a, 'box', P.solar.panel, 0, 1.41, 0, [0.27, 0.015, 0.21]);
-  },
-  // ───── E23.3.5 night lights (data/lights.ts). The glowing parts are LightVisuals', drawn dark here. ─────
+  lamppost: (a) => streetLamp(a, false),
+  solarlamppost: (a) => streetLamp(a, true),
   pathlight: (a) => {
-    if (model(a, 'bollard', 0, 0, 0.42)) return;
-    put(a, 'cylinder', P.metal.dark, 0, 0.16, 0, [0.14, 0.32, 0.14]);
-    put(a, 'cylinder', L.bulbOff, 0, 0.36, 0, [0.12, 0.08, 0.12]);
-    put(a, 'cylinder', P.metal.dark, 0, 0.42, 0, [0.16, 0.03, 0.16]);
+    put(a, 'cylinder', P.metal.dark, 0, .018, 0, [.21,.036,.21]);
+    fixture(a, 'pathlight');
+  },
+  lantern: (a) => {
+    put(a, 'cylinder', P.metal.dark, 0,.023,0,[.28,.046,.28]);
+    fixture(a, 'lantern');
+    if (!a.far) sunCell(a, .38, .115);
   },
   solarstake: (a) => {
-    put(a, 'cylinder', P.metal.dark, 0, 0.14, 0, [0.03, 0.28, 0.03]);
-    put(a, 'sphere', L.bulbOff, 0, 0.3, 0, 0.09);
-    if (a.far) return;
-    put(a, 'box', P.solar.panel, 0, 0.36, 0, [0.12, 0.015, 0.12]);
-    put(a, 'box', P.metal.dark, 0, 0.35, 0, [0.14, 0.01, 0.14]);
+    put(a, 'cylinder', P.metal.dark, 0,.022,0,[.075,.044,.075]);
+    fixture(a, 'solarstake');
+    if (!a.far) sunCell(a,.354,.13);
   },
   uplight: (a) => {
-    put(a, 'cylinder', P.stone.light, 0, 0.03, 0, [0.22, 0.06, 0.22]);
-    put(a, 'cylinder', L.bulbOff, 0, 0.07, 0, [0.14, 0.02, 0.14]);
+    put(a, 'cylinder', P.stone.light, 0,.017,0,[.35,.034,.35]);
+    fixture(a, 'uplight');
   },
   porchlight: (a) => {
-    put(a, 'box', P.stone.light, 0, 0.5, -0.32, [0.26, 1.0, 0.16]);
+    put(a,'box', P.stone.light, 0,.51,-.32,[.236,1.02,.17]);
+    fixture(a,'porchlight');
     if (a.far) return;
-    put(a, 'box', P.metal.dark, 0, 1.12, -0.18, [0.04, 0.04, 0.2]);
-    put(a, 'box', L.bulbOff, 0, 1.03, -0.1, [0.12, 0.14, 0.12]);
-    put(a, 'cone', P.metal.dark, 0, 1.13, -0.1, [0.16, 0.06, 0.16]);
+    put(a,'box', P.stone.mid, 0,.06,-.32,[.31,.12,.265]);
+    put(a,'box', P.stone.mid, 0,1.028,-.32,[.29,.056,.235]);
+    put(a,'box', P.brass, 0,.971,-.32,[.248,.018,.183]);
+    put(a,'box', F.rugTeal, 0,.586,-.231,[.106,.656,.014]);
+    for (const h of [.258,.914]) put(a,'sphere',P.brass,0,h,-.22,.043);
   },
   tablelight: (a) => {
-    put(a, 'cylinder', P.wood.mid, 0, 0.42, 0, [0.6, 0.04, 0.6]);
-    put(a, 'cylinder', P.wood.mid, 0, 0.2, 0, [0.06, 0.4, 0.06]);
+    if (a.far) put(a,'cylinder', P.wood.mid, 0,.42,0,[.6,.04,.6]);
+    if (a.far) put(a,'cylinder', F.rugTeal, 0,.2,0,[.072,.4,.072]);
+    fixture(a,'tablelight');
     if (a.far) return;
-    put(a, 'cylinder', P.wood.mid, 0, 0.02, 0, [0.3, 0.03, 0.3]);
-    put(a, 'cylinder', P.metal.dark, 0.08, 0.5, 0.04, [0.04, 0.12, 0.04]);
-    put(a, 'cone', L.bulbOff, 0.08, 0.62, 0.04, [0.18, 0.12, 0.18]);
+    put(a,'cylinder', P.wood.dark, 0,.022,0,[.31,.044,.31]);
+    put(a,'cylinder', F.brass, 0,.062,0,[.115,.042,.115]);
+    put(a,'cylinder', F.rugGreen, -.069,.442,0,[.3,.006,.3]);
+    put(a,'cylinder', F.plate, -.101,.451,.059,[.12,.014,.12]);
+    put(a,'cylinder', F.potWhite, -.101,.487,.059,[.073,.065,.073]);
+    put(a,'cylinder', P.wood.deep, -.101,.52,.059,[.061,.003,.061]);
   },
   glowpod: (a) => {
-    put(a, 'cylinder', C.bedSoil, 0, 0.02, 0, [0.5, 0.04, 0.5]);
-    if (a.far) return put(a, 'sphere', P.leaf.mid, 0, 0.18, 0, 0.3);
-    for (let i = 0; i < 5; i++) {
-      const ang = (i / 5) * Math.PI * 2;
-      put(a, 'cylinder', P.leaf.mid, Math.cos(ang) * 0.12, 0.12, Math.sin(ang) * 0.12, [0.03, 0.22, 0.03]);
-      put(a, 'sphere', P.leaf.shrub[0], Math.cos(ang) * 0.12, 0.25, Math.sin(ang) * 0.12, 0.08);
-    }
+    put(a,'cylinder',C.bedSoil,0,.02,0,[.42,.04,.42]);
+    fixture(a,'glowpod');
   },
   // Line lights hang on a pole's lines (never on a tile): this is only their look in hand (the hologram).
   festoon: (a) => lineSample(a, L.bulbOff, 0.09, 5),
   fairylights: (a) => lineSample(a, L.bulbOff, 0.04, 11),
-  paperlanterns: (a) => lineSample(a, L.lamps.rose, 0.16, 3),
-  glasslanterns: (a) => {
-    put(a, 'box', P.metal.dark, 0, 0.9, 0, [0.7, 0.02, 0.02]);
-    if (!model(a, 'lantern', 0, 0, 0.4, 0, 0.5)) put(a, 'box', L.bulbOff, 0, 0.7, 0, [0.14, 0.2, 0.14]);
-  },
+  paperlanterns: (a) => hangingSample(a, 'paperlanterns'),
+  glasslanterns: (a) => hangingSample(a, 'glasslanterns'),
   bunting: (a) => {
     if (model(a, 'banner-pole', 0, 0, 0.5)) return;
     put(a, 'cylinder', P.wood.post, 0, 0.7, 0, [0.06, 1.4, 0.06]);
@@ -235,11 +248,9 @@ const ART: Record<string, (a: At) => void> = {
   },
   // E23.12.2 (#529): cat-only decorations, left by Lucky Cats
   catbench: (a) => {
-    put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
-    put(a, 'box', P.props.benchWood, 0, 0.46, -0.12, [0.78, 0.2, 0.05]);
+    benchFrame(a);
     if (a.far) return;
     for (const s of [-1, 1]) {
-      put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
       put(a, 'cone', P.props.benchWood, s * 0.26, 0.62, -0.12, [0.1, 0.12, 0.04]); // the ears on its back
     }
   },
@@ -259,10 +270,9 @@ const ART: Record<string, (a: At) => void> = {
     for (const [x, z] of [[-0.2, -0.14], [-0.07, -0.24], [0.07, -0.24], [0.2, -0.14]]) put(a, 'cylinder', P.stone.light, x, 0.02, z, [0.12, 0.04, 0.12]);
   },
   goldlantern: (a) => {
-    put(a, 'box', P.stone.light, 0, 0.04, 0, [0.26, 0.08, 0.26]);
-    put(a, 'box', P.glow.gold, 0, 0.22, 0, [0.17, 0.24, 0.17], 1);
-    put(a, 'cone', P.glow.gold, 0, 0.4, 0, [0.26, 0.12, 0.26]);
-    if (!a.far) for (const s of [-1, 1]) put(a, 'cone', P.glow.gold, s * 0.07, 0.49, 0, [0.06, 0.08, 0.05]); // cat ears
+    put(a,'cylinder',P.stone.light,0,.028,0,[.31,.056,.31]);
+    put(a,'sphereHi',P.glow.gold,0,.225,0,.246,.66);
+    if (!a.far) fixture(a,'goldlantern');
   },
   rainbowbunting: (a) => {
     put(a, 'cylinder', P.wood.post, 0, 0.7, 0, [0.06, 1.4, 0.06]);
@@ -384,22 +394,18 @@ const ART: Record<string, (a: At) => void> = {
       }
   },
   floorlamp: (a) => {
-    put(a, 'cylinder', F.iron, 0, 0.02, 0, [0.32, 0.04, 0.32]);
-    put(a, 'cylinder', F.brass, 0, 0.5, 0, [0.04, 0.96, 0.04]);
-    put(a, 'cylinder', F.shade, 0, 1.08, 0, [0.34, 0.24, 0.34]); // its shade: LightVisuals glows it at night
-    if (a.far) return;
-    put(a, 'cylinder', F.brass, 0, 0.94, 0, [0.08, 0.04, 0.08]);
-    put(a, 'cylinder', F.brass, 0, 1.21, 0, [0.06, 0.03, 0.06]);
+    put(a,'cylinder',F.iron,0,.018,0,[.304,.036,.304]);
+    fixture(a,'floorlamp');
   },
   tablelamp: (a) => {
-    put(a, 'cylinder', H.desk, 0, 0.36, 0, [0.42, 0.05, 0.42]);
-    put(a, 'cylinder', H.desk, 0, 0.18, 0, [0.06, 0.34, 0.06]);
-    put(a, 'cylinder', F.shade, 0.06, 0.66, -0.04, [0.22, 0.16, 0.22]); // its shade: LightVisuals glows it at night
+    if (a.far) put(a,'cylinder',H.desk,0,.36,0,[.42,.05,.42]);
+    if (a.far) put(a,'cylinder',H.desk,0,.18,0,[.06,.34,.06]);
+    fixture(a,'tablelamp');
     if (a.far) return;
-    put(a, 'cylinder', H.desk, 0, 0.02, 0, [0.26, 0.04, 0.26]);
-    put(a, 'sphere', F.potWhite, 0.06, 0.45, -0.04, [0.12, 0.12, 0.12]); // the lamp's round base
-    put(a, 'cylinder', F.brass, 0.06, 0.54, -0.04, [0.02, 0.12, 0.02]);
-    put(a, 'box', H.book[2], -0.1, 0.4, 0.08, [0.16, 0.04, 0.12]); // a book beside it
+    put(a,'cylinder',H.desk,0,.02,0,[.26,.04,.26]);
+    put(a,'box',H.book[2],-.1,.401,.08,[.16,.032,.12]);
+    put(a,'box',F.cloth,-.1,.403,.085,[.154,.02,.115]);
+    put(a,'box',F.rugRed,-.073,.404,.147,[.017,.005,.042]);
   },
   houseplant: (a) => {
     put(a, 'cylinder', F.pot, 0, 0.12, 0, [0.3, 0.24, 0.3]);
@@ -449,4 +455,11 @@ export const DECOR_ART = Object.keys(ART);
  */
 export function drawDecor(h: PlotHost, kind: string, x: number, y: number, z: number, rot: number, far: boolean, seed = 0) {
   (ART[kind] ?? ART.pot)({ h, x, y, z, rot: rot & 3, far, seed });
+}
+
+// Preserve both supports in distant views and connect the backrest to the seat.
+function benchFrame(a: At) {
+  put(a, 'box', P.props.benchWood, 0, 0.26, 0, [0.78, 0.06, 0.28]);
+  put(a, 'box', P.props.benchWood, 0, 0.42, -0.12, [0.78, 0.28, 0.05]);
+  for (const s of [-1, 1]) put(a, 'box', P.props.benchFrame, s * 0.32, 0.13, 0, [0.06, 0.26, 0.26]);
 }

@@ -5,8 +5,8 @@ import { ON_BOT, type Perch } from '../data/wildlife';
  * each have `idle`, `follow` (travelling: a walk, or a flight for the fliers), `sit` and `climb` (a one-shot hop up
  * onto a perch); other names are matched too, so a model from elsewhere still finds its walk or its flight.
  *
- * - on the way in or out: `follow`
- * - the last moment of the way in to a perch on bloombot (its head, shoulders, lap...): `climb`, once
+ * - on the way in or out: `fly` for flying visitors with a separate flight clip, otherwise `follow`
+ * - the last moment of the way in to a perch on bloombot or a nearby landing: `climb`, once
  * - settled on bloombot, or beside it on the seat or the ground: `sit`
  * - settled anywhere else (sniffing in front, perched nearby): `idle`
  *
@@ -23,8 +23,11 @@ export const PHASE_CLIPS: Record<VisitorPhase, readonly string[]> = {
   idle: ['idle', 'breathe', 'stand', 'look'],
 };
 
-/** The perches where a visitor sits rather than stands about: all of those on bloombot, and beside it. */
-export const SITTING: readonly Perch[] = [...ON_BOT, 'beside'];
+/**
+ * The perches where a visitor sits rather than stands about: all of those on bloombot, and beside it. #1058: and a
+ * scene's butterflies held in the air before it, wings up (their side-on shape; flat wings read as a line from a low shot).
+ */
+export const SITTING: readonly Perch[] = [...ON_BOT, 'beside', 'airNear', 'airFar'];
 
 /** The first of `want` among `names` (exact, then a `...|name` track path, then any name containing it). */
 export function pickClip(names: readonly string[], want: readonly string[]): string | undefined {
@@ -41,9 +44,10 @@ export function pickClip(names: readonly string[], want: readonly string[]): str
 }
 
 /** A model's clip for each phase, with the fallbacks; all undefined if it has no clips. */
-export function clipsFor(names: readonly string[]): Record<VisitorPhase, string | undefined> {
+export function clipsFor(names: readonly string[], flying = false): Record<VisitorPhase, string | undefined> {
   const idle = pickClip(names, PHASE_CLIPS.idle) ?? names[0];
-  const move = pickClip(names, PHASE_CLIPS.move) ?? idle;
+  const flight = flying ? pickClip(names, ['fly', 'flying']) : undefined;
+  const move = flight ?? pickClip(names, PHASE_CLIPS.move) ?? idle;
   return {
     idle,
     move,
@@ -61,7 +65,7 @@ export function loops(clip: string, clips: Record<VisitorPhase, string | undefin
  * What a visitor is doing now: `moving` on its way in or out (`leaving` on the way out), `toGo` seconds before it
  * arrives at `perch`, and `climbFor` seconds of climb it has (0 for none).
  */
-export function visitorPhase(o: { moving: boolean; leaving: boolean; perch: Perch; toGo: number; climbFor: number }): VisitorPhase {
-  if (o.moving) return !o.leaving && o.climbFor > 0 && ON_BOT.includes(o.perch) && o.toGo <= o.climbFor ? 'climb' : 'move';
+export function visitorPhase(o: { moving: boolean; leaving: boolean; perch: Perch; toGo: number; climbFor: number; flies?: boolean }): VisitorPhase {
+  if (o.moving) return !o.leaving && o.climbFor > 0 && (ON_BOT.includes(o.perch) || (o.flies && o.perch === 'perchNear')) && o.toGo <= o.climbFor ? 'climb' : 'move';
   return SITTING.includes(o.perch) ? 'sit' : 'idle';
 }

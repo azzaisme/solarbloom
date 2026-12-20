@@ -84,10 +84,17 @@ export class LookController {
     sun.shadowResolution = Math.min(this.shadowCap ?? Infinity, this.lowVfx ? Math.min(1024, T.shadowRes) : T.shadowRes);
     sun.numCascades = this.lowVfx ? 1 : T.shadowCascades;
     sun.cascadeDistribution = LOOK.cascadeDistribution;
+    // PlayCanvas also uses this for the fade to full light on single-map tiers.
+    sun.cascadeBlend = LOOK.shadowFade;
     sun.shadowType = T.softShadows ? pc.SHADOW_PCF5_32F : pc.SHADOW_PCF3_32F;
     // E19.4.1 (#260): photo mode brings depth of field back (Phase 6 set it aside for play) where post runs.
     this.post.apply(this.photoDof ? { ...T, dof: true } : T, this.app.scene.fog.color);
     this.applyAtmosphere();
+  }
+
+  /** Shadow coverage beyond the follow target, including on Fewer Effects. */
+  shadowReach(): number {
+    return this.lowVfx ? LOOK.reducedShadowReach : LOOK.shadowReach[this.tier];
   }
 
   /** E19.4.1: depth of field for photo mode (tiers with post-processing only; Low has no post stack). */
@@ -122,7 +129,6 @@ export class LookController {
     this.scene.applyLights();
     this.app.scene.exposure = LOOK.exposure;
     this.rimColour = color(LOOK.rim.color);
-    this.scene.sunDirection(this.toSun).mulScalar(-1);
     this.app.scene.fog.color = color(LOOK.haze.color);
     this.setTier(this.tier);
     for (const f of this.onApply) f();
@@ -143,9 +149,14 @@ export class LookController {
     const pv = this.photoVignette !== undefined ? { ...PHOTO_LENS.vignette, intensity: this.photoVignette * PHOTO_LENS.vignette.intensity } : undefined;
     if (this.highContrast) this.post.grade(G.contrast, G.contrast, 0, pv?.intensity ?? 0, pv);
     else this.post.grade(G.dead, G.warm, this.mood, pv?.intensity ?? LOOK.vignette.intensity, pv);
-    this.atmosphere.update(dt, g, Math.max(6, cam.viewHeight * 1.2), this.toSun, fwd);
+    // DayNight rotates the directional light throughout the day.
+    this.toSun.copy(this.scene.sun.up);
+    this.atmosphere.setLight(this.scene.sun.light!);
+    this.atmosphere.update(dt, g, Math.max(6, cam.viewHeight * 1.2), this.toSun, fwd, p);
     const R = LOOK.rim;
-    this.rimNow.lerp(this.rimColour, this.rimTwilight, Math.min(1, Math.max(0, this.twilight)));
+    // Follow the blue key at night, preserving a pale edge on dark silhouettes.
+    this.rimNow.lerp(this.rimColour, this.scene.sun.light!.color, .82 * this.night);
+    this.rimNow.lerp(this.rimNow, this.rimTwilight, Math.min(1, Math.max(0, this.twilight)));
     setLookRim(this.app.graphicsDevice, this.rimNow, LOOK.tiers[this.tier].rim ? R.intensity * this.rimShare : 0, R.power, this.toSun, this.camera.entity.getPosition(), LOOK.emissive.vertexGlow);
     // E27.1: the haze thickens toward the horizon from where the depth fog starts to partway into it
     const H = LOOK.horizon;

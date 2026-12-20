@@ -13,6 +13,28 @@
  */
 const phrase = (...words: string[]) => words.join(' ');
 
+/**
+ * #978 (owner, 7 Dec 2026): "tap" is a banned input verb only as an input instruction: next to a key, button, screen,
+ * mouse or click word, a single-letter key ("tap E"), a key placeholder ("tap {interact}"), "to continue" or
+ * "anywhere". Bloombot tapping something in the world ("Tap the broken glass") is plain words. Case matters for the
+ * single-letter key, so "Tap a cracked pane" is not read as a key (nor "A tap of a hammer", nor "I tap").
+ */
+const TAP = /\b[Tt]ap(?:s|ped|ping)?\b/.source;
+/** a key, button or screen word, a single-letter key (not "A" or "I"), or a key placeholder ({interact}) */
+const INPUT = /(?:\b(?:[Kk]eys?|[Bb]uttons?|[Ss]creens?|[Mm]ouse|[Tt]riggers?|[Cc]lick(?:s|ed|ing)?|[Tt]ouch(?:pad|screen)?|[Ss]ticks?)\b|\b[B-HJ-Z]\b(?!['’])|\{[A-Za-z]+\})/.source;
+/** the little words between a verb and its thing ("tap on the button", "tap the A button") */
+const FILLER = /(?:[\s,]+(?:the|a|an|on|your|any|or|and|with|at|of|again|[A-Z])\b)*[\s,]+/.source;
+export const TAP_INPUT = new RegExp(
+  [
+    // tap, then the input ("tap E", "tap the button", "taps on the screen", "tap {pulse}")
+    `${TAP}${FILLER}${INPUT}`,
+    // the input, then tap ("the screen, tap", "{interact} or tap", "E, tap")
+    `${INPUT}${FILLER}(?:\\w+[\\s,]+){0,1}${TAP}`,
+    // tap to go on, tap anywhere
+    `${TAP}\\s+(?:to\\s+(?:continue|skip|start|open|close|go on)|anywhere)\\b`,
+  ].join('|'),
+);
+
 /** Words (and patterns) never on screen, each with what to say instead where there is one. */
 export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] = [
   { word: 'rate', re: /\brates?\b/i },
@@ -56,7 +78,8 @@ export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] =
   { word: 'role', re: /\broles?\b/i, instead: 'job' },
   { word: phrase('in', 'range'), re: /\b(in|out of) range\b/i, instead: 'nearby' },
   { word: 'recharge', re: /\brecharg(e|es|ed|ing)\b/i, instead: 'rests for a moment' },
-  { word: 'click', re: /\b(click|clicks|clicked|clicking|tap|taps|tapped|tapping)\b/i, instead: 'press' },
+  { word: 'click', re: /\b(click|clicks|clicked|clicking)\b/i, instead: 'press' },
+  { word: 'tap', re: TAP_INPUT, instead: 'press' },
   { word: 'N s', re: /\b\d+(\.\d+)?\s?s\b/, instead: 'a few seconds' },
   { word: 'Interact', re: /\bInteract\b/, instead: '{interact}' },
   { word: phrase('as', 'usual'), re: /\bas usual\b/i },
@@ -94,7 +117,13 @@ export const RESOURCE_NAME = { energy: 'Energy', water: 'Water', biomass: 'Green
  * A line that names a control as `{interact}` (an Action in braces), filled with the player's own key or button.
  * The goal card and the hint line use it, so a card line can say what to press without knowing the device.
  */
-export const withKeys = (text: string, keyFor: (a: never) => string) => text.replace(/\{(\w+)\}/g, (_, a: string) => keyFor(a as never));
+export const withKeys = (text: string, keyFor: (a: never) => string) => text.replace(/\{(\w+)\}/g, (_, a: string) => keyInWords(keyFor(a as never)));
+
+/**
+ * #991: a key's name as it reads in a sentence. A mouse button is named as one ("press the left mouse button"), never
+ * by its key label ("press Left mouse"); keys and pad buttons keep their own names.
+ */
+export const keyInWords = (label: string) => label.replace(/^(Left|Right|Middle) mouse$/, (_, b: string) => `the ${b.toLowerCase()} mouse button`);
 
 /**
  * Text pass (the golden rule: say which key, and what the player will see): any string from anywhere (a Keeper's
@@ -102,7 +131,7 @@ export const withKeys = (text: string, keyFor: (a: never) => string) => text.rep
  * key or pad button as it draws. Only real action names are replaced, so other braces pass through untouched.
  */
 export function fillKeys(text: string, keyFor: (a: string) => string, isAction: (a: string) => boolean): string {
-  return text.indexOf('{') < 0 ? text : text.replace(/\{(\w+)\}/g, (m, a: string) => (isAction(a) ? keyFor(a) : m));
+  return text.indexOf('{') < 0 ? text : text.replace(/\{(\w+)\}/g, (m, a: string) => (isAction(a) ? keyInWords(keyFor(a)) : m));
 }
 
 /** Old-city strings: the objective card, the gauges, the prompt's refusals, the menu and the loading tips. */
@@ -128,7 +157,7 @@ export const WORDS = {
     wakeFountain: 'Wake the fountain',
     wake: (landmark: string, region: string) => `Wake the ${landmark} in the ${region}`,
     clear: (region: string) => `Bring the ${region} back to life`,
-    explore: 'Walk out into the city and see what wakes next',
+    explore: 'The island is yours to explore',
     /**
      * #605: the fountain's next step as the goal: step 1 wakes it; later steps go by their own name, the one the
      * fountain's panel shows ("Light on the roofs"), always one line. `nextLead` says what that name is.
@@ -138,15 +167,29 @@ export const WORDS = {
     nextLead: "The fountain's next step.",
     /** #605: the goal when everything it wants is there */
     fountainReady: (step: number) => (step === 1 ? 'The fountain has everything now. Walk up and press {interact} to wake it.' : 'The fountain has everything now. Walk up and press {interact}.'),
-    /** #605: what the step brings, in a few plain words */
+    /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
+    /**
+     * #983 (script section 4): why each fountain step matters, then the move it teaches. Step 1's is about the park
+     * (the hedge waits for its own moment, scene 6); steps 3 to 5 were approved with #983.
+     */
     why: {
-      prune: 'Bloombot learns to prune through the dead hedges',
-      hover: 'Bloombot learns to hover over deep water',
-      climb: 'Bloombot learns to climb onto the roofs',
-      glide: 'Bloombot learns to glide off the roofs',
-      bloom: 'The whole city comes back into flower',
+      prune: 'The fountain waters the whole park. Mend the fountain and the park can grow again.',
+      hover: 'The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.',
+      climb: "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
+      glide: 'The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk.',
+      bloom: 'The maker planned this before he left: the whole island comes back into flower at once.',
     },
+    /** #983 (audit 6): the card's step while the park greens towards the fountain's first step */
+    greenPark: (have: number, need: number) => `Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,
+    /** #983 (audit 14): a Keeper's patch, restored by hand */
+    patchLeft: (patch: string, left: number) => `Press {pulse} to bring ${patch} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`,
+    /** #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past the hedge */
+    wakeRobot: 'Wake the robot past the hedge',
+    wakeRobotWhy: (where: string, side: string) => `Another robot like Bloombot is asleep in ${where}, past the hedge on the ${side} side of the park`,
+    wakeRobotNext: 'Stand close to the sleeping robot and press {pulse} to stir them.',
+    /** #983 (audit 8): the early Solar Panel, under the fountain's step, never in place of it */
+    earlySolar: 'You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot recharge anywhere in the sun. Open Build with {buildMenu} and look under Power.',
     /** #605: after the fountain wakes, until the first prune: the goal is the hedge nearest bloombot */
     /** the region's name isn't known yet: the hedge is what the player can see */
     prune: 'Prune through the hedge',
@@ -239,24 +282,24 @@ export const WORDS = {
 
 /** E22.12: one plain line under the loading bar, from these twenty. `{pulse}` and the like become the player's own keys (Loading.ts). */
 export const TIPS: readonly string[] = [
-  'Walk up to something and press {interact}: use a machine, open a chest or say hello.',
+  'Glowing crates contain Scrap. Look for the salvage prompt when you get close.',
   'The words at the bottom of the screen show what {interact} will do right now.',
-  'Press {pulse} on grey ground to bring it back to life.',
+  'Press {pulse} on dead ground to turn it green.',
   'Press {pulse} on green ground again and it bursts into flower.',
   'Press {backpack} to open your backpack: what you carry, your requests and your journal.',
   'Press {map} to see every place you have woken.',
-  'Energy and water fill up again on their own.',
+  'Running low on Charge? Stand still by the fountain for a moment and it fills up again.',
   'When your Charge runs low, press {eat} for a snack.',
   'Choose a request in your backpack and it stays at the top of the screen.',
   'Press {buildMenu} to open the build menu: machines, storage and decorations.',
   'While you build, press {rotate} to turn a piece before you put it down.',
-  'Walk up to a landmark that hums and wake it.',
-  'Little drones keep tending the ground you have turned green.',
-  'Hold {interact} beside a pile of old things to dig through it.',
+  'Each place has a landmark to wake. Its Keeper will tell you what it needs.',
+  'Wake the old drone on the lamp in the park. It follows Bloombot and helps turn the ground green.',
+  'Hold {interact} beside a glinting pile to dig out what is inside.',
   'The game pauses while the menu or the backpack is open.',
   'Every key and button can be changed in Settings.',
   'Settings can make the text bigger and the colours stronger.',
   'Photo mode is in the menu.',
-  'Wake the landmark in each part of the city, and everything around it wakes too.',
-  'There is no rush: the city waits for you.',
+  'Wake a landmark and the places next to it come into view.',
+  'There is no rush: the island waits for you.',
 ];

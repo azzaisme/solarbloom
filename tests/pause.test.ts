@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createInitialState } from '../src/core/GameState';
 import { Sim } from '../src/gameplay/Sim';
 import { SaveService } from '../src/app/SaveService';
-import { Pause, type PauseReason, runSimFrame, volumesFor } from '../src/app/Pause';
+import { drawTime, Pause, type PauseReason, runSimFrame, volumesFor } from '../src/app/Pause';
 import { playedText } from '../src/ui/Menu';
 import { settingsRows } from '../src/ui/SettingsRows';
 import { SETTINGS_TABS } from '../src/ui/SettingsScreen';
@@ -127,9 +127,9 @@ describe('#673: the sound plays on through a pause', () => {
       const pause = new Pause();
       pause.set(r);
       expect(pause.paused).toBe(true);
-      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, master: 1 });
+      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, voice: 1, master: 1 });
     }
-    expect(volumesFor({}, new Pause())).toEqual({ sfx: 1, music: 1, ambience: 1, ui: 1, master: 1 });
+    expect(volumesFor({}, new Pause())).toEqual({ sfx: 1, music: 1, ambience: 1, ui: 1, voice: 1, master: 1 });
   });
 
   it('only a hidden page or a sleeping device goes quiet, and the sound comes back on return', () => {
@@ -140,7 +140,7 @@ describe('#673: the sound plays on through a pause', () => {
       // Phase 8: the master goes quiet (every bus with it), the player's own levels are kept for the return
       expect(volumesFor(SET, pause), r).toMatchObject({ master: 0 });
       pause.clear(r);
-      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, master: 1 });
+      expect(volumesFor(SET, pause), r).toEqual({ sfx: 0.7, music: 0.4, ambience: 1, ui: 1, voice: 1, master: 1 });
     }
   });
 
@@ -167,5 +167,30 @@ describe('#673: the sound plays on through a pause', () => {
     const sfx = readFileSync('src/audio/Sfx.ts', 'utf8');
     expect(sfx).not.toMatch(/ctx\.suspend\(/);
     expect(game).not.toMatch(/sfx\.setMusic\(false\)|sfx\.setMuted\(true\)/);
+  });
+});
+
+describe('drawTime: things drawn from sim time move every frame, not every tick', () => {
+  it('moves on each 60 fps frame between ticks, never past the next tick, and stands still while paused', () => {
+    const sim = new Sim(createInitialState(3));
+    const clock = { acc: 0 };
+    const step = TUNING.simStep;
+    let last = drawTime(sim.time, clock, step);
+    let simSteps = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = sim.time;
+      runSimFrame(sim, clock, 1 / 60, { step, budgetMs: 1e9, now: () => 0 });
+      if (sim.time !== before) simSteps++;
+      const now = drawTime(sim.time, clock, step);
+      expect(now).toBeGreaterThan(last); // every frame
+      expect(now).toBeLessThanOrEqual(sim.time + step);
+      expect(now - last).toBeCloseTo(1 / 60, 6); // evenly: a frame's worth each frame
+      last = now;
+    }
+    expect(simSteps).toBeLessThanOrEqual(21); // the sim itself only ticks ten times a second
+    const pause = new Pause();
+    pause.set('menu', true);
+    for (let i = 0; i < 10; i++) runSimFrame(sim, clock, 1 / 60, { pause, step, budgetMs: 1e9, now: () => 0 });
+    expect(drawTime(sim.time, clock, step)).toBe(last);
   });
 });

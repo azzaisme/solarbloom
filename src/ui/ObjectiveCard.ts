@@ -1,3 +1,4 @@
+import { beaconEdge } from './BeaconEdge';
 import type { WorksDef } from '../data/works';
 import { $, esc, HudPart } from './HudPart';
 import type { Sim } from '../gameplay/Sim';
@@ -10,6 +11,7 @@ import { itemDef } from '../data/items';
 import type { ItemId, MaterialId } from '../core/types';
 import { earlyPowerHint, oldCityHint } from './OldCityGuide';
 import { ITEMS, REGIONS, shareWords, type RegionDef } from '../data/oldcity';
+import { FOUNTAIN_MID } from '../story/SceneCast';
 
 /**
  * E22.10 (#348) / E22.5 (#342): the objective card (top left). #605 (E24): the goal stays on top for as long as the
@@ -24,7 +26,7 @@ export interface Objective {
   why?: string;
   /** #620: a few words before `why` that the card drops first when room is short ("The fountain's next step.") */
   lead?: string;
-  /** #605: every part of the goal, each counted ("Scrap 4 of 20", "Park 12 of 60") */
+  /** #605: every part of the goal, each counted ("Scrap 4 of 20", "Park 12 of 30") */
   parts?: ObjectivePart[];
   /** "12 of 20", only for things done by hand (a goal with no parts) */
   count?: string;
@@ -106,6 +108,23 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
       place: urgent ? urgent.place : { kind: 'gate', name: `the hedge into ${hedge.name}` },
     };
   }
+  // #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past that hedge
+  const robot = robotPastHedge(sim);
+  if (robot) {
+    const k = sim.keepers.def(robot.keeper);
+    const stirred = !!sim.keepers.state(k.id).pulsed;
+    // once stirred, the Keeper's own ask (five of the same thing) is the step: the advisor says it, and the way
+    // leads to where that gift is found (a pile), then back to the robot once it's in the backpack
+    const follow = advice && (URGENT.has(advice.topic) || (stirred && next.where)) ? next : undefined;
+    return {
+      text: W.wakeRobot,
+      why: W.wakeRobotWhy(regionIn(robot), hedgeSide(robot)),
+      next: follow?.next ?? (stirred && advice ? advice.text : W.wakeRobotNext),
+      topic: follow?.topic ?? 'keeper',
+      where: follow?.where ?? { kind: 'focus', x: k.x, z: k.z },
+      place: follow ? follow.place : { kind: 'keeper', name: 'the sleeping robot' },
+    };
+  }
   const parts = fountainParts(sim);
   const progress = parts.reduce((a, p) => a + (p.need > 0 ? p.have / p.need : 1), 0) / Math.max(1, parts.length);
   return {
@@ -118,6 +137,37 @@ export function objectiveSentence(sim: Sim, advice: Suggestion | undefined = sim
     // everything is in: say so under the goal (unless something urgent is there)
     ...(f.canAdvance() && !(advice && URGENT.has(advice.topic)) ? { next: W.fountainReady(t.tier) } : {}),
   };
+}
+
+/** #983: the region a robot sleeps in, as the card says it ("the Old Market", "Mast Row") */
+const WITH_THE = new Set(['oldMarket']);
+function regionIn(r: RegionDef): string {
+  return WITH_THE.has(r.id) ? `the ${r.name}` : r.name;
+}
+
+/** #983: which side of the park a hedge stands on, seen from the fountain (north is -z) */
+export function hedgeSide(r: RegionDef): 'north' | 'east' | 'south' | 'west' {
+  const cells = r.gate.cells;
+  const x = cells.reduce((a, c) => a + c[0], 0) / cells.length - FOUNTAIN_MID.x;
+  const z = cells.reduce((a, c) => a + c[1], 0) / cells.length - FOUNTAIN_MID.z;
+  if (Math.abs(x) > Math.abs(z)) return x > 0 ? 'east' : 'west';
+  return z > 0 ? 'south' : 'north';
+}
+
+/**
+ * #983 (audit 13): a hedge into a Keeper's region is pruned through and no Keeper is awake yet: the region past the
+ * pruned hedge nearest Bloombot (the robot the card leads to). Undefined once any Keeper wakes, or before any prune.
+ */
+export function robotPastHedge(sim: Sim): RegionDef | undefined {
+  const sv = sim.state.salvage;
+  if (!sv?.abilities.includes('prune')) return undefined;
+  if (REGIONS.some((r) => sim.keepers.step(r.keeper) !== 'asleep')) return undefined;
+  const open = REGIONS.filter((r) => r.gate.needs.ability === 'prune' && r.gate.opensRegion !== false && sim.gates.isOpen(r.gate.id));
+  if (!open.length) return undefined;
+  return nearestByFoot(sim, open, (r) => {
+    const k = sim.keepers.def(r.keeper);
+    return { x: k.x, z: k.z };
+  });
 }
 
 /**
@@ -158,7 +208,7 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
       const patch = sim.keepers.region(pinned.id).patch;
       const left = total - restored;
       return {
-        next: `Restore ${patch.name.toLowerCase()} · ${left} ${left === 1 ? 'tile' : 'tiles'} left`,
+        next: WORDS.objective.patchLeft(patch.name.toLowerCase(), left),
         topic: 'keeper',
         where: { kind: 'focus', x: patch.x + Math.floor(patch.w / 2), z: patch.z + Math.floor(patch.d / 2) },
         place: { kind: 'spot', name: patch.name },
@@ -168,10 +218,12 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
     // #787: the landmark waits on its works: the card, the arrow and the beam lead to the dark piece, not the Keeper
     const w = step === 'landmark' ? worksWaiting(sim, pinned.id) : undefined;
     if (w) return { next: w.goal, topic: 'keeper', where: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
+    const delivery = sim.advisor.deliveryStep(pinned.id);
+    if (delivery) return { next: delivery.text, topic: delivery.topic, where: delivery.action, place: delivery.place };
     const k = sim.keepers.def(pinned.id);
     return { next: pinned.text, topic: 'keeper', where: { kind: 'focus', x: k.x, z: k.z }, place: { kind: 'keeper', name: k.name } };
   }
-  const step = sim.advisor.fountainStep() ?? advice;
+  const step = sim.advisor.sleepingKeeper() ?? sim.advisor.fountainStep() ?? advice;
   return step ? { next: step.text, topic: step.topic, where: step.action, place: step.place } : {};
 }
 
@@ -195,10 +247,31 @@ export class ObjectiveCard extends HudPart {
   private hintTarget = '';
   private adviceAt = -Infinity;
 
+  invalidate() {
+    this.adviceAt = -Infinity;
+  }
+
+  routeLabel(text: string) {
+    $(this.root, '#objRoute').textContent = text;
+  }
+
+  private beacon?: HTMLElement;
+
+  placeBeacon(ray?: { base: { x: number; y: number; z: number }; above: { x: number; y: number; z: number } }) {
+    const el = this.beacon ??= $(this.root, '#objBeacon');
+    const x = ray && beaconEdge(ray.base, ray.above, el.parentElement!.getBoundingClientRect());
+    if (el.hidden !== (x === undefined)) el.hidden = x === undefined;
+    if (x !== undefined) {
+      const left = (100 * x).toFixed(1) + '%';
+      if (el.style.left !== left) el.style.left = left;
+    }
+  }
+
   static template(): string {
     return `<div id="obj" class="sg-card" role="region" aria-label="Objective">
+      <span id="objBeacon" hidden aria-hidden="true"><span class="sg-ic i-pin"></span></span>
       <span class="sg-badge" id="objBadge" aria-hidden="true"><span class="sg-ic i-pin"></span></span>
-      <div class="otx">
+      <span id="objRoute"></span><div class="otx">
         <h3 id="objTitle">Wake the fountain</h3>
         <p class="owhy" id="objWhy" hidden></p>
         <ul class="oparts" id="objParts" aria-label="What it needs" hidden></ul>
@@ -237,10 +310,17 @@ export class ObjectiveCard extends HudPart {
       this.advice = s.advisor.suggest();
       this.hintTarget = oldCityHint(s, s.state.progression.tutorialStep, (a) => this.cb.keyFor(a)).target ?? '';
     }
-    const o = objectiveSentence(s, this.advice);
-    this.current = o;
+    const goal = objectiveSentence(s, this.advice);
+    this.current = goal;
+    // A map pin and an explicit request for directions still use the full goal.
+    const o = this.settings.potter ? { ...goal, next: undefined, text: s.fountain.next() ? goal.text : WORDS.objective.explore } : goal;
+    if (this.settings.holdToAct === false) {
+      const single = (s: string) => s.replaceAll('Hold {interact}', 'Press {interact}');
+      o.text = single(o.text);
+      if (o.next) o.next = single(o.next);
+    }
     const r = this.root;
-    this.set('objTitle', $(r, '#objTitle'), 'text', o.text);
+    this.set('objTitle', $(r, '#objTitle'), 'text', withKeys(o.text, (a) => this.cb.keyFor(a))); // #991: an advisor line can be the title
     // #605: what the goal brings, and every part of it, counted from the start
     const why = $(r, '#objWhy');
     if (why.hidden !== !o.why) why.hidden = !o.why;
@@ -253,7 +333,7 @@ export class ObjectiveCard extends HudPart {
         parts,
         'html',
         o.parts
-          .map((p) => `<li class="${p.have >= p.need ? 'done' : ''}" data-part="${esc(p.label)}"><span class="oi" aria-hidden="true">${p.have >= p.need ? '✓' : (p.icon ?? '')}</span>${esc(p.label)} <b>${WORDS.objective.count(p.have, p.need)}</b></li>`)
+          .map((p) => `<li class="${p.have >= p.need ? 'done' : ''}" data-part="${esc(p.label)}"><span class="oi" aria-hidden="true">${p.have >= p.need ? '✓' : (p.icon ?? '')}</span>${esc(p.label)} <b>${this.settings.uiScale === 150 ? `${p.have}/${p.need}` : WORDS.objective.count(p.have, p.need)}</b></li>`)
           .join(''),
       );
     // the thin bar: the whole goal (its parts), or the one count a goal without parts has

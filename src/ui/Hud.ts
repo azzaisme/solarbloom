@@ -12,7 +12,7 @@ import { GuideLine } from './GuideLine';
 import { BuildBar, Hotbar } from './Hotbar';
 import { Toasts } from './Toasts';
 import { Panels } from './Panels';
-import { Backpack } from './Backpack';
+import { Backpack, type PageVoice } from './Backpack';
 import { CraftTable } from './CraftTable';
 import { ChargeMeter } from './ChargeMeter';
 import { CratePanel } from './CratePanel';
@@ -55,7 +55,7 @@ export interface HudCallbacks {
   chooseRole(key: string): void;
   /** E20.2 (#285): the key or pad button bound to an action, as the player last used them (for hint text). */
   keyFor(a: Action): string;
-  /** E23.11: a shortcut dock button was clicked: open the backpack, the map or the pause menu (as its button does). */
+  /** E23.11: a shortcut dock button was clicked: open Build, the backpack, the map or the pause menu (as its button does). */
   dock(a: DockAction): void;
   /** E23.11: a build dock or build menu button was clicked: the action its button stands for (a view, Fill, Remove,
    *  the build menu, Back). */
@@ -76,6 +76,10 @@ export interface HudCallbacks {
   showWhere(): boolean;
   /** #620: point the way to a place (the Bloombot page's Show me where) */
   pointTo(at: { roofId: string; x: number; z: number; name: string }): void;
+  /** #977: play a story scene again from the journal (the scene runner's replay; absent: no Watch again) */
+  replayScene?(id: string): void;
+  /** #984: the maker reading a journal page aloud */
+  pageVoice?: PageVoice;
   /** E18.5: open a machine's panel (the advisor's role hint). */
   inspectAt(machineId: string): void;
 }
@@ -99,6 +103,8 @@ export interface Settings {
   masterVolume?: number;
   ambienceVolume?: number;
   uiVolume?: number;
+  /** #984: the maker's voice and the Keepers' voice sounds, 0..100 */
+  voiceVolume?: number;
   /** Phase 8: fewer repeated sounds (sparser wildlife, longer cooldowns on chains, drones and clicks) */
   reducedRepetitive?: boolean;
   /** Phase 4 E11.5: stronger outlines and text contrast. */
@@ -248,7 +254,7 @@ export class Hud {
     this.wire();
     this.prompt = new Prompt(this.root);
     setPromptKeys((t) => this.keys(t));
-    this.backpack = new Backpack(this.root, { sim: this.sim, showWhere: (at) => this.cb.pointTo(at) });
+    this.backpack = new Backpack(this.root, { sim: this.sim, buildKey: () => this.cb.keyFor('buildMenu'), showWhere: (at) => this.cb.pointTo(at), keys: (t) => this.keys(t), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}), ...(this.cb.pageVoice ? { voice: this.cb.pageVoice } : {}) });
     this.craft = new CraftTable(this.root, { sim: this.sim });
     this.crate = new CratePanel(this.root, { sim: this.sim });
   }
@@ -291,9 +297,9 @@ export class Hud {
   // ───────── the parts' doors (the game calls these) ─────────
   /** Text pass: "{pulse}" → the player's own key or pad button, in every message the game shows. */
   keys(text: string): string {
-    // a mouse button reads as one in a sentence: "press the left mouse button", not "press Left mouse"
-    const name = (a: string) => this.cb.keyFor(a as Action).replace(/^(Left|Right|Middle) mouse$/, (_, b: string) => `the ${b.toLowerCase()} mouse button`);
-    return fillKeys(text, name, (a) => a in ACTION);
+    // a mouse button reads as one in a sentence (fillKeys): "press the left mouse button", not "press Left mouse"
+    if (this.settings.holdToAct === false) text = text.replace(/Hold \{interact\}/g, 'Press {interact}');
+    return fillKeys(text, (a) => this.cb.keyFor(a as Action), (a) => a in ACTION);
   }
   showTip(x: number, y: number, html: string) {
     this.panels.showTip(x, y, this.keys(html));
@@ -401,6 +407,7 @@ export class Hud {
   setUiScale(percent: number) {
     const pct = percent === 125 || percent === 150 ? percent : 100;
     ui.scale = pct / 100;
+    this.root.dataset.scale = String(pct);
     this.root.style.zoom = pct === 100 ? '' : String(ui.scale);
     // viewport units inside a zoomed HUD are zoomed too: panels divide by this to stay on screen
     this.root.style.setProperty('--ui-zoom', String(ui.scale));

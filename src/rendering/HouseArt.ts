@@ -470,6 +470,9 @@ function furniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes:
     b.add('cylinder', H.ironDark, [x0 + lx, y + 0.02, z0 + lz], [0.26, 0.04, 0.26]);
     b.add('cylinder', P.brass, [x0 + lx, y + 0.72, z0 + lz], [0.03, 1.4, 0.03]);
     b.add('cylinder', P.shade, [x0 + lx, y + 1.45, z0 + lz], [0.36, 0.26, 0.36], 0.5);
+    for (const h of [1.322, 1.578]) b.add('cylinder', P.brass, [x0+lx, y+h, z0+lz], [.371,.016,.371]);
+    b.add('cylinder', P.brass, [x0+lx+.114,y+1.244,z0+lz], [.006,.174,.006]);
+    b.add('sphere', P.brass, [x0+lx+.114,y+1.154,z0+lz], .031);
     b.add('sphere', H.lamp, [x0 + lx, y + 1.36, z0 + lz], 0.09, 1);
     return;
   }
@@ -480,6 +483,9 @@ function furniture(b: HouseSink, f: HouseFurniture, o: V3, y: number, keepsakes:
   b.add('box', H.book[0], [cx + 0.02, y + 0.455, cz], [0.34, 0.015, 0.02]);
   b.add('box', H.book[1], [cx - 0.18, y + 0.5, cz - 0.28], [0.18, 0.1, 0.12]);
   b.add('cylinder', H.beam, [cx - 0.18, y + 0.56, cz + 0.3], [0.02, 0.22, 0.02]);
+  b.add('cylinder', PALETTE.brass, [cx-.18,y+.463,cz+.3], [.132,.026,.132]);
+  b.add('sphereHi', PALETTE.furnish.rugGreen, [cx-.18,y+.724,cz+.3], [.198,.096,.157]);
+  b.add('cylinder', PALETTE.brass, [cx-.18,y+.689,cz+.3], [.165,.011,.165]);
   b.add('sphere', H.lamp, [cx - 0.18, y + 0.68, cz + 0.3], 0.08, 0.9);
 }
 
@@ -565,6 +571,9 @@ export function drawRoom(b: HouseSink, p: RoomPlan) {
   // the main room's moved out of the kitchen's corner once there is a kitchen
   for (const [lx, lz] of houseWallLamps(p.rooms)) {
     tbox(b, 'wood', H.beam, [ox + lx, y + 1.75, oz + lz], [0.12, 0.2, 0.08]);
+    b.add('box', PALETTE.brass, [ox+lx,y+1.84,oz+lz+.055], [.075,.029,.124]);
+    b.add('sphereHi', PALETTE.furnish.rugTeal, [ox+lx,y+1.96,oz+lz+.07], [.174,.077,.146]);
+    b.add('cylinder', PALETTE.brass, [ox+lx,y+1.937,oz+lz+.07], [.16,.012,.16]);
     b.add('sphere', H.lamp, [ox + lx, y + 1.9, oz + lz + 0.07], 0.1, 1);
   }
   // #860: skirting along both faces of each inner wall (the walls themselves are drawn apart: they sink for the camera)

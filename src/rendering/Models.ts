@@ -1,3 +1,4 @@
+import { fixBuildingNormals } from './BuildingNormals';
 import type { WarmupSample } from './ShaderWarmup';
 import * as pc from 'playcanvas';
 import { SOLID_SINK, type GeoBounds } from '../core/Solids';
@@ -15,13 +16,7 @@ import { MODEL_NAMES } from '../data/oldcity';
  * - `ModelLibrary.instantiate`: one entity, for landmarks, machines and the cat (moving parts stay their own nodes).
  * Until a model has loaded (or with `?models=classic`), callers keep their procedural look.
  */
-/**
- * Every file here is fetched before the loading screen ends, so only what the game draws lives in `final`. Models made
- * but not drawn yet wait in assets/raw/models/pending (committed, never fetched) until their system wires them in:
- * move the file here and add its MACHINE_MODELS entry in the same change. The Keepers are left out: KeeperVisuals
- * loads each one's own rigged file when that Keeper is first shown (and only the near version), so they are not
- * fetched twice.
- */
+// Vite resolves the URLs here. ModelLibrary chooses when to fetch each near/far pair.
 const URLS = import.meta.glob(['../../assets/raw/models/final/*.glb', '!../../assets/raw/models/final/keeper-*.glb'], { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 export const useModels = () => typeof location === 'undefined' || new URLSearchParams(location.search).get('models') !== 'classic';
@@ -63,7 +58,7 @@ function texId(t: pc.Texture | null | undefined): string {
  * gloss in the vertex colour's red, metalness in its green) with one material. Parts that glow, are tinted, or have
  * an unexpected vertex layout stay as they are.
  */
-function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] {
+export function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] {
   const out: ModelPart[] = [];
   const groups = new Map<string, ModelPart[]>();
   for (const part of parts) {
@@ -71,7 +66,8 @@ function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] 
     const vb = part.mesh.vertexBuffer;
     const els = vb?.format.elements ?? [];
     const float = (name: string, n: number) => els.some((e) => e.name === name && e.numComponents === n && e.dataType === pc.TYPE_FLOAT32);
-    const ok = plain(m) && !!vb?.storage && float(pc.SEMANTIC_POSITION, 3) && float(pc.SEMANTIC_NORMAL, 3) && float(pc.SEMANTIC_TEXCOORD0, 2) && part.mesh.primitive[0]?.type === pc.PRIMITIVE_TRIANGLES;
+    // The packed finish uses the colour stream. Preserve any authored vertex tints.
+    const ok = plain(m) && !els.some(e => e.name === pc.SEMANTIC_COLOR) && !!vb?.storage && float(pc.SEMANTIC_POSITION, 3) && float(pc.SEMANTIC_NORMAL, 3) && float(pc.SEMANTIC_TEXCOORD0, 2) && part.mesh.primitive[0]?.type === pc.PRIMITIVE_TRIANGLES;
     if (!ok) {
       out.push(part);
       continue;
@@ -83,6 +79,7 @@ function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] 
     g.push(part);
   }
   const v = new pc.Vec3();
+  const normal = new pc.Mat3();
   for (const g of groups.values()) {
     if (g.length < 2) {
       out.push(...g);
@@ -106,13 +103,15 @@ function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] 
       const m = part.material as pc.StandardMaterial;
       const gloss = Math.round(pc.math.clamp(m.gloss, 0, 1) * 255);
       const metal = Math.round(pc.math.clamp(m.metalness, 0, 1) * 255);
+      // Under non-uniform scale the model matrix would tilt normals away from their faces.
+      normal.invertMat4(part.local).transpose();
       const base = pos.length / 3;
       for (let i = 0; i < vb.numVertices; i++) {
         v.set(f32[i * P.stride + P.off], f32[i * P.stride + P.off + 1], f32[i * P.stride + P.off + 2]);
         part.local.transformPoint(v, v);
         pos.push(v.x, v.y, v.z);
         v.set(f32[i * N.stride + N.off], f32[i * N.stride + N.off + 1], f32[i * N.stride + N.off + 2]);
-        part.local.transformVector(v, v).normalize();
+        normal.transformVector(v, v).normalize();
         nrm.push(v.x, v.y, v.z);
         uv.push(f32[i * T.stride + T.off], f32[i * T.stride + T.off + 1]);
         col.push(gloss, metal, 0, 255);
@@ -145,6 +144,18 @@ function mergeParts(device: pc.GraphicsDevice, parts: ModelPart[]): ModelPart[] 
   return out;
 }
 
+/**
+ * PlayCanvas imports scalar glTF roughness as inverted gloss. Convert it once, before
+ * packing a batch or dimming a neglected material. Roughness maps need the inversion
+ * after sampling and keep the engine's original channel convention.
+ */
+export function normalizeModelGloss(m: pc.StandardMaterial): boolean {
+  if (!m.glossInvert || m.glossMap || m.glossVertexColor) return false;
+  m.gloss = pc.math.clamp(1 - m.gloss, 0.03, 1);
+  m.glossInvert = false;
+  return true;
+}
+
 const MAP_SLOTS = ['diffuseMap', 'normalMap', 'aoMap', 'emissiveMap', 'glossMap', 'metalnessMap', 'opacityMap', 'specularMap'] as const;
 
 /**
@@ -152,13 +163,13 @@ const MAP_SLOTS = ['diffuseMap', 'normalMap', 'aoMap', 'emissiveMap', 'glossMap'
  * GPU (the pollinator garden held 14 copies of two 1024² images). Points every material at the first copy of each
  * image and frees the rest: across the model set that was about 700 MB of video memory.
  */
-function shareTextures(container: pc.ContainerResource) {
+function prepareMaterials(container: pc.ContainerResource) {
   const kept = new Map<string, pc.Texture>();
   const spare = new Set<pc.Texture>();
   for (const asset of container.materials ?? []) {
     const m = asset.resource as pc.StandardMaterial | undefined;
     if (!m) continue;
-    let changed = false;
+    let changed = normalizeModelGloss(m);
     for (const slot of MAP_SLOTS) {
       const t = m[slot];
       if (!t) continue;
@@ -195,12 +206,26 @@ function partsOf(container: pc.ContainerResource): ModelPart[] {
 /** #567: the loading screen stops waiting for models only after this long with no file finishing (stuck requests). */
 export const MODEL_STALL_MS = 45000;
 
+// Only defer assets absent from a fresh dock. Keep scenery, salvage and their LODs together.
+// Returning gardens can contain any of these, including a machine under the camera.
+const later = /^(crop-|keepsake-|house-|cultivator$|great-greenhouse$|sky-observatory$|solar-spire$|bio-digester$|compost-bin$|drone-hub$|reservoir-basin$|bloom-relay$|water-condenser$|pollinator-garden$|planter-bed$)/;
+const modelFiles = Object.entries(URLS).map(([path, url]) => {
+  const file = path.split('/').pop()!.replace(/\.glb$/, '');
+  const name = file.replace(/\.lod1$/, '');
+  return { file, url, name, far: file !== name };
+});
+type ModelFile = typeof modelFiles[number];
+
 export class ModelLibrary {
+  private deferred: ModelFile[] = [];
+  startupCount = 0;
+  private started = false;
   private models = new Map<string, Loaded>();
   /** every model that finished loading (near version at least) */
   readonly loaded = new Set<string>();
   /** called once, when every model has loaded or failed */
   onReady?: () => void;
+  onFailure?: (file: string) => void;
   ready = false;
   /** #567: files that failed to load (the game keeps the procedural look for these) */
   readonly failed = new Set<string>();
@@ -231,42 +256,79 @@ export class ModelLibrary {
       .sort();
   }
 
-  load() {
-    if (!useModels()) return;
-    const files = Object.entries(URLS);
+  load(fresh = false) {
+    if (!useModels() || this.started) return;
+    this.started = true;
+    const files = fresh ? modelFiles.filter(f => !later.test(f.name)) : modelFiles;
+    if (fresh) this.deferred = modelFiles.filter(f => later.test(f.name));
+    this.startupCount = files.filter(f => !f.far).length;
     let pending = files.length;
     this.lastProgress = this.now();
-    const done = () => {
+    for (const f of files) this.fetchModel(f, () => {
       this.lastProgress = this.now();
       if (--pending > 0) return;
       this.ready = true;
       this.onReady?.();
-    };
-    for (const [path, url] of files) {
-      const file = path.split('/').pop()!.replace(/\.glb$/, '');
-      const far = file.endsWith('.lod1');
-      const name = far ? file.slice(0, -5) : file;
-      this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
-        if (err || !asset) {
-          console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
-          this.failed.add(file);
-        } else {
-          const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
-          const res = asset.resource as pc.ContainerResource;
-          shareTextures(res);
-          if (far) {
-            m.far = res;
-            m.parts[1] = partsOf(res);
-          } else {
-            m.near = res;
-            m.parts[0] = partsOf(res);
-            this.loaded.add(name);
-          }
-          this.models.set(name, m);
-        }
-        done();
+    });
+  }
+
+  /** Limit optional downloads to four in flight. Never reset the loading screen's progress. */
+  prefetchLater(complete: (names: Set<string>) => void) {
+    if (!this.deferred.length) return;
+    const queue = this.deferred;
+    this.deferred = [];
+    const names = new Set(queue.map(f => f.name));
+    let pending = queue.length;
+    const next = () => {
+      const entry = queue.shift();
+      if (entry) this.fetchModel(entry, () => {
+        if (--pending === 0) complete(names);
+        else next();
       });
-    }
+    };
+    for (let i = 0; i < 4; i++) next();
+  }
+
+  private fetchModel(entry: ModelFile, done: () => void, retry = 0) {
+    const { file, name, far } = entry;
+    // PlayCanvas caches failures by URL. Use a fresh key on each bounded attempt.
+    const url = retry ? entry.url + (entry.url.includes('?') ? '&' : '?') + `retry=${retry}` : entry.url;
+    this.app.assets.loadFromUrl(url, 'container', (err, asset) => {
+      if (err || !asset?.resource) {
+        if (asset && !asset.resource) this.app.assets.remove(asset);
+        if (!retry) return this.fetchModel(entry, done, 1);
+        // A repeated 404 is a missing file. Spread further retries of transient
+        // network failures across time instead of resending the whole queue at once.
+        if (retry < 3 && !/\b404\b/.test(String(err))) {
+          const delay = 400 * 2 ** (retry - 1) + Math.random() * 200;
+          setTimeout(() => this.fetchModel(entry, done, retry + 1), delay);
+          return;
+        }
+        console.warn(`Model ${file} failed to load; keeping the procedural look.`, err);
+        this.failed.add(file);
+        this.onFailure?.(file);
+      } else {
+        const m: Loaded = this.models.get(name) ?? { parts: [[], []], merged: [undefined, undefined] };
+        const res = asset.resource as pc.ContainerResource;
+        prepareMaterials(res);
+        if (name === 'house-home' || name === 'solar-spire') {
+          for (const render of res.renders ?? []) {
+            const meshes = render.resource?.meshes;
+            if (meshes?.length === 1 && meshes[0]) fixBuildingNormals(meshes[0]);
+          }
+        }
+        if (far) {
+          m.far = res;
+          m.parts[1] = partsOf(res);
+        } else {
+          m.near = res;
+          m.parts[0] = partsOf(res);
+          this.loaded.add(name);
+        }
+        this.models.set(name, m);
+      }
+      done();
+    });
   }
 
   has(name: string): boolean {
@@ -379,13 +441,15 @@ export class ModelLibrary {
  */
 export const NEGLECT = { tint: [0.62, 0.58, 0.53] as const, gloss: 0.55 };
 const neglectCache = new Map<pc.Material, pc.Material>();
-function neglectedMaterial(src: pc.Material): pc.Material {
+export function neglectedMaterial(src: pc.Material): pc.Material {
   let m = neglectCache.get(src);
   if (m) return m;
   const s = (src as pc.StandardMaterial).clone();
   s.name = `${src.name}+neglected`;
   s.diffuse = new pc.Color(s.diffuse.r * NEGLECT.tint[0], s.diffuse.g * NEGLECT.tint[1], s.diffuse.b * NEGLECT.tint[2]);
-  if (!s.glossVertexColor) s.gloss *= NEGLECT.gloss;
+  // The constant multiplies the packed gloss of each part. Multiplying an
+  // inverted roughness map instead would polish it, so preserve mapped finishes.
+  if (!s.glossInvert) s.gloss *= NEGLECT.gloss;
   s.emissive = new pc.Color(0, 0, 0);
   s.emissiveMap = null;
   s.emissiveIntensity = 0;
@@ -405,9 +469,9 @@ export function oldCityModel(name: string): string | undefined {
   const s = MODEL_NAMES[name]?.standIn;
   return s && s !== 'procedural' && MODELS?.has(s) ? s : undefined;
 }
-export function createModels(app: pc.AppBase): ModelLibrary {
+export function createModels(app: pc.AppBase, fresh = false): ModelLibrary {
   MODELS = new ModelLibrary(app);
-  MODELS.load();
+  MODELS.load(fresh);
   return MODELS;
 }
 

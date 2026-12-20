@@ -1,7 +1,8 @@
+import { cascadeGeo, shadeCascade, shadeSpray } from './Cascade';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import { setWaterDisturbers, type WaterDisturber } from './WaterDisturbance';
-import { waterFade, waterWaves } from './WaterSurface';
+import { WAVES_ANCHOR, waterFade, waterWaves } from './WaterSurface';
 
 /**
  * E28.W04 (#697): life in the water: lily pads (and their flowers) on restored fresh water, small fish in clear
@@ -18,6 +19,8 @@ export type LifeKind = 'pad0' | 'pad1' | 'flower' | 'leaf0' | 'leaf1' | 'fish' |
 export const LIFE_KINDS: readonly LifeKind[] = ['pad0', 'pad1', 'flower', 'leaf0', 'leaf1', 'fish', 'fleck', 'plant', 'fall', 'foam', 'spray', 'outlet', 'sheet'];
 
 export interface LifeSpot {
+  /** Live downstream flux for foam carried by the island river. */
+  current?: { discharge: number };
   kind: LifeKind;
   /** where it rests (fish: the middle of its loop; leaves: of their orbit; flecks: where they set off) */
   x: number;
@@ -55,6 +58,8 @@ export interface LifeTile {
   y: number;
   /** pools, ponds and canals (not the sea or its surf) */
   fresh: boolean;
+  /** The restored starting garden has ornamental water lilies. */
+  garden?: boolean;
   /** restored, clear water (a dead or murky tile, or the open sea, has none) */
   living: boolean;
   /** how far its shore has bloomed, 0 … 4 */
@@ -122,7 +127,7 @@ export function lifeForTile(t: LifeTile): LifeSpot[] {
     d: t.d,
   });
   // lily pads and their flowers: fresh water only, in patches along the banks (none out in open water)
-  if (t.fresh && lilyPatch(t.x + 0.5, t.z + 0.5) > 1 - L.pads.patches) {
+  if (t.fresh && lilyPatch(t.x + 0.5, t.z + 0.5) > 1 - L.pads.patches - (t.garden ? 0.13 : 0)) {
     const n = L.pads.perTile - (rnd() < 0.35 ? 1 : 0) + (bloom >= L.pads.crowdFrom ? 1 : 0);
     let first = true;
     for (let i = 0; i < n; i++) {
@@ -132,7 +137,7 @@ export function lifeForTile(t: LifeTile): LifeSpot[] {
       if (dp < size * 0.5 || dp > L.pads.reach) continue;
       const pad = spot(i % 2 ? 'pad1' : 'pad0', p.x, p.z, size, 0);
       out.push(pad);
-      if (first && bloom >= L.pads.flowerFrom) out.push({ ...pad, kind: 'flower', size: size * 0.55 });
+      if (first && (bloom >= L.pads.flowerFrom || (t.garden && bloom >= 1))) out.push({ ...pad, kind: 'flower', size: size * 0.55 });
       first = false;
     }
     // an arrowhead clump in the shallows by a bank
@@ -211,25 +216,24 @@ export function fallTop(range: number): number {
 }
 
 /**
- * Where a fish is at time `t`: a slow loop (two sines at different rates) round its spot, never further out than its
- * range, heading the way it swims. Its shoal-mates (`yaw` holds each one's place) follow the same loop a little behind.
+ * A shoal sweeps a slowly turning oval. Forward speed varies with a gentle
+ * kick/coast rhythm. The derivative includes the turn of the oval so there
+ * are no instant reversals, even as the lead fish rounds a tight bend.
  */
 export function fishAt(s: LifeSpot, t: number): { x: number; z: number; yaw: number } {
-  const L = LOOK.waterLife.fish;
-  const r = Math.max(0.05, s.range);
-  const w = L.speed / r;
-  const tt = t - s.yaw * 0.6;
-  const a = tt * w + s.phase;
-  const b = tt * w * 0.63 + s.phase * 1.7;
-  // 0.68 a side keeps the whole loop (corners too) inside its range
-  const x = s.x + r * Math.sin(a) * 0.68;
-  const z = s.z + r * Math.sin(b) * 0.68;
-  const vx = r * w * Math.cos(a);
-  const vz = r * w * 0.63 * Math.cos(b);
-  // a shoal-mate sits a body length or so to the side of the leader's path
-  const side = s.yaw ? (s.yaw > 1.5 ? -1 : 1) * 0.12 : 0;
-  const len = Math.hypot(vx, vz) || 1;
-  return { x: x - (vz / len) * side, z: z + (vx / len) * side, yaw: Math.atan2(-vz, vx) };
+  const clock = t * LOOK.waterLife.fish.speed / Math.max(.05, s.range);
+  const kick = clock * 2.1 + s.phase - s.yaw * .24;
+  const a = clock + .12 * Math.sin(kick) + s.phase - s.yaw * .34;
+  const speed = 1 + .252 * Math.cos(kick);
+  const r = s.range * (s.yaw === 0 ? .76 : s.yaw > 1.5 ? .9 : .61);
+  const u = r * Math.cos(a);
+  const v = .68 * r * Math.sin(a);
+  const turn = .18;
+  const angle = clock * turn + s.phase;
+  const c = Math.cos(angle), sn = Math.sin(angle);
+  const du = -r * Math.sin(a) * speed - turn * v;
+  const dv = .68 * u * speed + turn * u;
+  return { x: s.x + c * u - sn * v, z: s.z + sn * u + c * v, yaw: Math.atan2(-dv, du) - angle };
 }
 
 /** A leaf's slow orbit round its spot, turning as it goes. */
@@ -242,6 +246,11 @@ export function leafAt(s: LifeSpot, t: number): { x: number; z: number; yaw: num
 /** A fleck drifting off from its spot for its life, fading in and out (scale 0 … 1), then setting off again. */
 export function fleckAt(s: LifeSpot, t: number): { x: number; z: number; k: number } {
   const L = LOOK.waterLife.flecks;
+  if (s.current) {
+    const progress = (t / 2.2 + s.phase / TAU) % 1;
+    return { x: s.x + .045 * Math.sin(progress * TAU), z: s.z + progress * s.range,
+      k: Math.sin(progress * Math.PI) * Math.min(1, s.current.discharge * 4) };
+  }
   const cyc = (t / L.life + s.phase / TAU) % 1;
   const n = Math.floor(t / L.life + s.phase / TAU);
   // each life sets off a new way (a fixed turn per life, so it wanders round its spot over time)
@@ -367,45 +376,48 @@ function face(g: Geo, pts: V3[], c: [number, number, number], out: V3) {
   for (let i = 1; i < pts.length - 1; i++) g.idx.push(first, first + i, first + i + 1);
 }
 
-/** A lily pad: a disc half a unit round with a notch cut to its middle, lighter toward its centre. */
+/** Pads scale in xz only. Keep the rolled rim a few millimetres above the water. */
 export function padGeo(colour: string, vein: string): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const mid = vert(g, 0, 0.002, 0, rgb(vein));
-  const n = 16;
-  const notch = 0.42;
-  const ring: number[] = [];
+  const mid = vert(g, 0, 0.001, 0, rgb(colour, 0.45));
+  const n = 24;
+  const notch = 0.36;
   for (let i = 0; i <= n; i++) {
     const a = notch / 2 + (i / n) * (TAU - notch);
-    const r = 0.5 * (0.96 + 0.04 * Math.cos(i * 2.7));
-    ring.push(vert(g, Math.cos(a) * r, 0, Math.sin(a) * r, rgb(colour, 0.94 + 0.06 * (i % 2))));
+    const r = 0.48 + 0.018 * Math.cos(a * 5);
+    const x = Math.cos(a), z = Math.sin(a);
+    const j = vert(g, x * r * 0.78, 0, z * r * 0.78, i % 3 === 0 ? rgb(vein, 0.8) : rgb(colour, 0.8));
+    vert(g, x * r, 0.003 + 0.002 * Math.cos(a * 7), z * r, rgb(vein, 0.95));
+    if (i > 0) g.idx.push(mid, j, j - 2, j - 2, j, j + 1, j - 2, j + 1, j - 1);
   }
-  for (let i = 0; i < n; i++) g.idx.push(mid, ring[i + 1], ring[i]);
   return g;
 }
 
-/** A water-lily flower: two rings of pointed petals round a gold heart, a unit across. */
+/** Staggered whorls of cupped petals. A low central crease catches the light differently on each side. */
 export function flowerGeo(petal: string, heart: string): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const P = rgb(petal);
-  const Pl = rgb(petal, 1.12);
-  for (const [n, r, h, off] of [
-    [8, 0.5, 0.22, 0],
-    [6, 0.32, 0.36, 0.4],
-  ] as const)
+  const root = rgb(petal, 0.54);
+  const blush = rgb(petal);
+  const tip = rgb(petal, 1.4);
+  for (const [n, r, h, off] of [[9, 0.5, 0.22, 0], [7, 0.34, 0.39, 0.4]] as const) {
     for (let i = 0; i < n; i++) {
       const a = off + (i / n) * TAU;
-      const w = (TAU / n) * 0.42;
-      const b = vert(g, 0, 0.02, 0, P);
-      const l = vert(g, Math.cos(a - w) * r * 0.45, h * 0.35, Math.sin(a - w) * r * 0.45, P);
-      const tip = vert(g, Math.cos(a) * r, h, Math.sin(a) * r, Pl);
-      const rr = vert(g, Math.cos(a + w) * r * 0.45, h * 0.35, Math.sin(a + w) * r * 0.45, P);
-      g.idx.push(b, tip, l, b, rr, tip);
+      const w = (TAU / n) * 0.44;
+      const b = vert(g, 0, 0.02, 0, root);
+      const l = vert(g, Math.cos(a - w) * r * 0.62, h * 0.53, Math.sin(a - w) * r * 0.62, blush);
+      const m = vert(g, Math.cos(a) * r * 0.6, h * 0.34, Math.sin(a) * r * 0.6, blush);
+      const end = vert(g, Math.cos(a) * r, h, Math.sin(a) * r, tip);
+      const rr = vert(g, Math.cos(a + w) * r * 0.62, h * 0.53, Math.sin(a + w) * r * 0.62, blush);
+      g.idx.push(b, m, l, m, end, l, b, rr, m, rr, end, m);
     }
-  const H = rgb(heart);
-  const c = vert(g, 0, 0.3, 0, H);
-  const ring: number[] = [];
-  for (let i = 0; i < 6; i++) ring.push(vert(g, Math.cos((i / 6) * TAU) * 0.12, 0.24, Math.sin((i / 6) * TAU) * 0.12, H));
-  for (let i = 0; i < 6; i++) g.idx.push(c, ring[(i + 1) % 6], ring[i]);
+  }
+  const c = vert(g, 0, 0.32, 0, rgb(heart, 1.28));
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8;
+    vert(g, Math.cos(a) * 0.135, 0.21, Math.sin(a) * 0.135, rgb(heart));
+    g.idx.push(c, c + 1 + (i + 1) % 8, c + 1 + i);
+  }
+  g.nrm = pc.calculateNormals(g.pos, g.idx);
   return g;
 }
 
@@ -435,30 +447,61 @@ export function leafGeo(colour: string): Geo {
   return g;
 }
 
-/** A fish seen from above: a rounded head at +x, the body narrowing to a forked tail, a unit long. */
+/** Pairs of half-body strips let each section flex across the spine.
+ * Narrow the waist before widening again into two forked tail lobes. */
 export function fishGeo(): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
-  const c: [number, number, number] = [255, 255, 255];
-  const outline: [number, number][] = [
-    [0.5, 0],
-    [0.44, 0.07],
-    [0.3, 0.11],
-    [0.1, 0.11],
-    [-0.12, 0.07],
-    [-0.28, 0.03],
-    [-0.5, 0.13],
-    [-0.44, 0],
-    [-0.5, -0.13],
-    [-0.28, -0.03],
-    [-0.12, -0.07],
-    [0.1, -0.11],
-    [0.3, -0.11],
-    [0.44, -0.07],
+  const c: V3 = [255, 255, 255];
+  const stations = [
+    [.5, 0], [.47, .047], [.41, .085], [.31, .106], [.21, .112], [.1, .107],
+    [0, .094], [-.1, .073], [-.18, .049], [-.25, .032], [-.30, .026], [-.36, .058],
+    [-.41, .093], [-.5, .13],
   ];
-  const mid = vert(g, 0.05, 0, 0, c);
-  const ring = outline.map(([x, z]) => vert(g, x, 0, z, c));
-  for (let i = 0; i < ring.length; i++) g.idx.push(mid, ring[i], ring[(i + 1) % ring.length]);
+  for (let i = 0; i < stations.length; i++) {
+    const [x, w] = stations[i];
+    const l = vert(g, x, 0, -w, c);
+    const mid = vert(g, i === stations.length - 1 ? -.43 : x, 0, 0, c);
+    const r = vert(g, x, 0, w, c);
+    if (!i) continue;
+    g.idx.push(l - 3, l, mid, mid - 3, mid, r);
+    if (i > 1) g.idx.push(l - 3, mid, mid - 3, mid - 3, r, r - 3);
+  }
+  // Paired pectoral fans start at the flank and trail back from the gills.
+  for (const side of [-1, 1]) {
+    const a = vert(g, .21, 0, side * .112, c);
+    const b = vert(g, .06, 0, side * .196, c);
+    const d = vert(g, .016, 0, side * .168, c);
+    const e = vert(g, .10, 0, side * .107, c);
+    if (side > 0) g.idx.push(a, e, d, a, d, b);
+    else g.idx.push(a, d, e, a, b, d);
+  }
   return g;
+}
+
+/** Bend each shoal silhouette within the existing instanced draw. The
+ * fish mesh is flat, leaving its Y scale free to carry an individual phase. */
+function shadeFish(device: pc.GraphicsDevice, mat: pc.StandardMaterial) {
+  if (device.isWebGPU) return;
+  const transform = pc.ShaderChunks.get(device, pc.SHADERLANGUAGE_GLSL).get('transformVS');
+  if (!transform?.includes(WAVES_ANCHOR)) return;
+  const swim = /* glsl */ `
+    float seed = modelMatrix[1].y;
+    float beat = uFishTime * (11. + 1.5 * sin(seed)) + seed;
+    float drive = .83 + .17 * sin(uFishTime * 2.6 + seed);
+    float aft = clamp((.2 - localPos.x) / .70, 0., 1.);
+    float wave = sin(beat - 4.6 * aft);
+    float sweep = drive * (.004 + .143 * aft * aft) * wave;
+    // The tail shortens in projection as it flexes off the centre line.
+    localPos.x += .043 * aft * wave * wave * drive;
+    localPos.z += sweep;
+    if (abs(localPos.z) > .12 && localPos.x > 0.)
+      localPos.z += sign(localPos.z) * .021 * cos(.5 * beat);
+  `;
+  mat.getShaderChunks(pc.SHADERLANGUAGE_GLSL).set(
+    'transformVS', 'uniform float uFishTime;\n' + transform.replace(WAVES_ANCHOR, swim + WAVES_ANCHOR),
+  );
+  mat.setParameter('uFishTime', 0);
+  mat.update();
 }
 
 /** A fleck: a small soft disc, a unit across. */
@@ -588,7 +631,7 @@ export function foamGeo(): Geo {
 }
 
 /** Spray at a stream's foot: three soft upright puffs crossed round the middle, a unit across and a unit tall. */
-export function sprayGeo(): Geo {
+export function sprayGeo(droplets = true): Geo {
   const g: Geo = { pos: [], col: [], idx: [] };
   const c: [number, number, number] = [255, 255, 255];
   const n = 10;
@@ -606,6 +649,17 @@ export function sprayGeo(): Geo {
       ring.push(vert(g, ax * s, h, az * s, c, 0));
     }
     for (let i = 0; i < n; i++) g.idx.push(mid, ring[(i + 1) % n], ring[i]);
+  }
+  if (!droplets) return g;
+  for (let i = 0; i < 42; i++) {
+    const seed: [number,number,number] = [(i*83)%254, (i*157)%255, (i*103)%255];
+    const r = .005 + .007 * (1-seed[2]/255);
+    const a = vert(g,0,1.6*r,0,seed), b = vert(g,0,-r,0,seed);
+    for (let j=0;j<4;j++) vert(g, Math.sin(j*Math.PI/2)*r,0,Math.cos(j*Math.PI/2)*r,seed);
+    for (let j=0;j<4;j++) {
+      const u=b+1+j, v=b+1+(j+1)%4;
+      g.idx.push(a,u,v,b,v,u);
+    }
   }
   return g;
 }
@@ -823,10 +877,13 @@ export class WaterLife {
     fm.opacityMapChannel = 'a';
     fm.update();
     this.fallMat = fm;
+    const cascade = device.isWebGPU ? fm : fm.clone();
+    shadeCascade(device, cascade);
     const foamMat = water(L.falls.opacity * 0.85);
     foamMat.update();
     const sprayMat = water(L.falls.opacity * 0.6);
     sprayMat.update();
+    shadeSpray(device, sprayMat);
     this.splash = [fm, foamMat, sprayMat];
     // the culvert: stone, solid, but the wet stain round it fades into the wall (its vertex alpha)
     const culvertMat = lit(pc.CULLFACE_NONE);
@@ -846,11 +903,12 @@ export class WaterLife {
       plant: [plantGeo(L.plants.stalk, L.plants.leaf), lit(pc.CULLFACE_NONE)],
       fall: [fallGeo(), this.fallMat],
       foam: [foamGeo(), foamMat],
-      spray: [sprayGeo(), sprayMat],
+      spray: [sprayGeo(!device.isWebGPU), sprayMat],
       outlet: [outletGeo(L.falls.stone, L.falls.mouth), culvertMat],
       // P7-E30: the showcase fall and its rill: the streams' own sheets and streaks, at any size
-      sheet: [fallGeo(), this.fallMat],
+      sheet: [device.isWebGPU ? fallGeo() : cascadeGeo(), cascade],
     };
+    shadeFish(device, geos.fish[1]);
     const fmt = pc.VertexFormat.getDefaultInstancingFormat(device);
     for (const k of LIFE_KINDS) {
       const [g, mat] = geos[k];
@@ -904,6 +962,11 @@ export class WaterLife {
       }
     }
     const t = f.time;
+    const cascade = this.slots.get('sheet')!.mat;
+    cascade.setParameter('uCascadeTime', t);
+    this.slots.get('fish')!.mat.setParameter('uFishTime', t);
+    this.slots.get('spray')!.mat.setParameter('uSprayTime', t);
+    cascade.setParameter('uCascadeNight', night);
     // the streams' streaks run down
     if (this.slots.get('fall')!.spots.length || this.slots.get('sheet')!.spots.length) {
       // the streaks run down the sheet (its v grows downward): the engine flips a map's v offset (it stores
@@ -917,7 +980,7 @@ export class WaterLife {
     const rises: WaterDisturber[] = [];
     let key = '';
     for (const [k, slot] of this.slots) {
-      if (k === 'fleck' && !this.particles) {
+      if ((k === 'fleck' || k === 'spray') && !this.particles) {
         slot.mi.instancingCount = 0;
         slot.mi.visible = false;
         continue;
@@ -980,13 +1043,13 @@ export class WaterLife {
           ] as const) {
             if (n >= slot.cap) break;
             const b = 0.92 + 0.08 * Math.sin(t * 2.3 * k3 + s.x * 3.1);
-            placeMatrix(m, n * 16, x, s.y + 0.006 + (k3 < 1 ? 0.002 : 0), z, s.yaw + t * turn, s.size * k3 * b * grow, 1, s.size * k3 * b * grow);
+            placeMatrix(m, n * 16, x, s.y + .012 + waterWaves(x, z, t, .55) + (k3 < 1 ? .004 : 0), z, s.yaw + t * turn, s.size * k3 * b * grow, 1, s.size * k3 * b * grow);
             n++;
           }
           continue;
         } else if (k === 'spray') {
           const b = 0.85 + 0.15 * Math.sin(t * 5.1 + s.z * 2.3);
-          placeMatrix(m, n * 16, x, s.y, z, t * 0.4, s.size * grow, s.size * 0.8 * b * grow, s.size * grow);
+          placeMatrix(m, n * 16, x, s.y, z, t * 0.4, s.size * grow, s.size * 1.04 * b * grow, s.size * grow);
           n++;
           continue;
         }
@@ -996,7 +1059,8 @@ export class WaterLife {
         // fish show just under the surface's own height (drawn over it, seen through it); the rest sit on it
         const y = s.y + lift + (k === 'fish' ? 0.004 : k === 'fleck' ? 0.006 : k === 'flower' ? 0.012 : 0.008);
         const sz = s.size * k2;
-        placeMatrix(m, n * 16, x, y, z, yaw, sz, k === 'plant' || k === 'flower' ? sz : 1, sz);
+        const sy = k === 'fish' ? 1 + s.phase + s.yaw * 2 : k === 'plant' || k === 'flower' ? sz : 1;
+        placeMatrix(m, n * 16, x, y, z, yaw, sz, sy, sz);
         n++;
       }
       slot.mi.instancingCount = n;
@@ -1010,6 +1074,8 @@ export class WaterLife {
   }
 
   destroy() {
+    const cascade = this.slots.get('sheet')!.mat;
+    if (cascade !== this.fallMat) cascade.destroy();
     for (const s of this.slots.values()) {
       s.vb?.destroy();
       s.mi.mesh?.destroy();

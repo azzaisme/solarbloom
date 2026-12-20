@@ -30,6 +30,8 @@ export class WeatherVisuals {
   private pos: Float32Array;
   private drops: { x: number; y: number; z: number; s: number }[] = [];
   private rainA = 0;
+  /** Sample the actual streaks crossing the ground, not a separate particle clock. */
+  onRainHit?: (x: number, z: number) => void;
   private overcastNow = 0;
   private viewNow = 1;
   private windNow = 0;
@@ -110,6 +112,14 @@ export class WeatherVisuals {
   /** flakes drawn last frame (the rest are parked below the world and need no update) */
   private lastShown = FLAKES;
 
+  /** #981: how much rain is falling now, 0 … 2 (a storm), eased; and whether its drops are drawn (the e2e reads them). */
+  get rain(): number {
+    return this.rainA;
+  }
+  get rainDrawn(): boolean {
+    return this.entity.enabled;
+  }
+
   /** #830: how much snow is falling now, 0 … 1, eased (the e2e reads it). */
   get snow(): number {
     return this.snowA;
@@ -183,6 +193,9 @@ export class WeatherVisuals {
       d.y -= fall * d.s;
       d.x += fall * d.s * slant;
       if (d.y < 0) {
+        if (i % 64 === 0 && dt > 0 && !this.lowTier && !this.lowVfx) {
+          this.onRainHit?.(around.x + d.x + d.y * slant, around.z + d.z);
+        }
         d.y += TOP;
         d.x = ((d.x + BOX / 2) % BOX) - BOX / 2;
       }

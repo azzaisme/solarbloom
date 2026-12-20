@@ -14,10 +14,12 @@ import type { GroundStyle } from './ground';
  * Glass for every 4 squares, by what the style is made of.
  */
 
-const tex = (id: string, n = 4, prefix = ''): string[] => Array.from({ length: n }, (_, i) => `assets/raw/textures/ground/${id}/${prefix}${i}.png`);
+// Logical keys into GroundSurface's Vite texture map. Only resolved URLs are fetched.
+const textureKey = (id: string, name: string) => `assets/raw/textures/ground/${id}/${name}.png`;
+const tex = (id: string, n = 4, prefix = ''): string[] => Array.from({ length: n }, (_, i) => textureKey(id, `${prefix}${i}`));
 /** The style's one normal map, made from its klad height map by assets/tools/klad_height_to_normal.py (glazed and
  * polished styles have none: they lie flat). */
-const nrm = (id: string): string[] => [`assets/raw/textures/ground/${id}/normal.png`];
+const nrm = (id: string): string[] => [textureKey(id, 'normal')];
 // #925's rates, as LAY_COST in data/ground (not imported: ground.ts loads this file before it has made LAY_COST)
 const STONE = { item: 'stone', per: 4 } as const;
 const CLAY = { item: 'clay', per: 4 } as const;
@@ -28,8 +30,8 @@ export const MORE_PAVING: GroundStyle[] = [
   // Stone
   { id: 'market-slabs', type: 'paving', group: 'Stone', name: 'Market slabs', textures: tex('market-slabs'), normals: nrm('market-slabs'), scale: 2, edge: 'kerb', mapColour: '#e3dccc', cost: STONE, unlock: { restore: 'oldMarket' } },
   { id: 'grey-flagstones', type: 'paving', group: 'Stone', name: 'Grey flagstones', textures: tex('grey-flagstones'), normals: nrm('grey-flagstones'), scale: 2, edge: 'soft', mapColour: '#a8a49c', cost: STONE, unlock: { keeper: 'clockPlaza', step: 'request1' } },
-  { id: 'rose-flagstones', type: 'paving', group: 'Stone', name: 'Rose flagstones', textures: tex('rose-flagstones'), normals: nrm('rose-flagstones'), scale: 2, edge: 'soft', mapColour: '#bc998c', cost: STONE, unlock: { keeper: 'terraces', step: 'landmark' } },
-  { id: 'blue-flagstones', type: 'paving', group: 'Stone', name: 'Bluestone slabs', textures: tex('blue-flagstones'), normals: nrm('blue-flagstones'), scale: 2, edge: 'soft', mapColour: '#8a9194', cost: STONE, unlock: { keeper: 'cistern', step: 'request1' } },
+  { id: 'rose-flagstones', type: 'paving', group: 'Stone', name: 'Rose flagstones', textures: tex('rose-flagstones'), normals: nrm('rose-flagstones'), scale: 2, edge: 'soft', mapColour: '#bc998c', cost: STONE, unlock: { restore: 'terraces' } },
+  { id: 'blue-flagstones', type: 'paving', group: 'Stone', name: 'Bluestone slabs', textures: tex('blue-flagstones'), normals: nrm('blue-flagstones'), scale: 2, edge: 'soft', mapColour: '#8a9194', cost: STONE, unlock: { restore: 'observatory' } },
   { id: 'worn-limestone', type: 'paving', group: 'Stone', name: 'Worn limestone', textures: tex('worn-limestone'), normals: nrm('worn-limestone'), scale: 2, edge: 'soft', mapColour: '#cec6b4', cost: STONE, unlock: { keeper: 'clockPlaza', step: 'landmark' } },
   { id: 'mossy-flags', type: 'paving', group: 'Stone', name: 'Mossy slabs', textures: tex('mossy-flags'), normals: nrm('mossy-flags'), scale: 2, edge: 'soft', mapColour: '#9b9b8a', cost: STONE, unlock: { keeper: 'elderGrove', step: 'friend' } },
   { id: 'river-mosaic', type: 'paving', group: 'Stone', name: 'River stone mosaic', textures: tex('river-mosaic'), normals: nrm('river-mosaic'), scale: 2, edge: 'kerb', mapColour: '#675f55', cost: STONE, unlock: { keeper: 'saltwind', step: 'landmark' } },
@@ -57,10 +59,10 @@ export const MORE_PAVING: GroundStyle[] = [
   // Mixed
   { id: 'stepping-moss', type: 'paving', group: 'Mixed', name: 'Stepping stones in moss', textures: tex('stepping-moss'), normals: nrm('stepping-moss'), scale: 4, edge: 'soft', mapColour: '#6d7948', cost: STONE, unlock: { keeper: 'elderGrove', step: 'landmark' } },
   { id: 'stones-in-grass', type: 'paving', group: 'Mixed', name: 'Stones in grass', textures: tex('stones-in-grass'), normals: nrm('stones-in-grass'), scale: 4, edge: 'soft', mapColour: '#758c46', cost: STONE, unlock: { keeper: 'glasshouse', step: 'landmark' } },
-  { id: 'brick-edged-gravel', type: 'paving', group: 'Mixed', name: 'Gravel with a brick edge', textures: tex('brick-edged-gravel'), normals: nrm('brick-edged-gravel'), scale: 2, edge: 'kerb', mapColour: '#a7947a', cost: STONE, kerb: { textures: tex('brick-edged-gravel', 4, 'edge-'), normal: 'assets/raw/textures/ground/brick-edged-gravel/edge-normal.png', width: 0.22, colour: '#a95b43' }, unlock: { keeper: 'spireHeights', step: 'landmark' } },
-  { id: 'striped-setts', type: 'paving', group: 'Mixed', name: 'Cobbles with a brick stripe', textures: tex('striped-setts'), normals: nrm('striped-setts'), scale: 2, edge: 'kerb', mapColour: '#b7b1a4', cost: STONE, strip: { textures: tex('striped-setts', 4, 'stripe-'), normal: 'assets/raw/textures/ground/striped-setts/stripe-normal.png' }, layout: 'strip', unlock: { keeper: 'oldMarket', step: 'landmark' } },
+  { id: 'brick-edged-gravel', type: 'paving', group: 'Mixed', name: 'Gravel with a brick edge', textures: tex('brick-edged-gravel'), normals: nrm('brick-edged-gravel'), scale: 2, edge: 'kerb', mapColour: '#a7947a', cost: STONE, kerb: { textures: tex('brick-edged-gravel', 4, 'edge-'), normal: textureKey('brick-edged-gravel', 'edge-normal'), width: 0.22, colour: '#a95b43' }, unlock: { keeper: 'spireHeights', step: 'landmark' } },
+  { id: 'striped-setts', type: 'paving', group: 'Mixed', name: 'Cobbles with a brick stripe', textures: tex('striped-setts'), normals: nrm('striped-setts'), scale: 2, edge: 'kerb', mapColour: '#b7b1a4', cost: STONE, strip: { textures: tex('striped-setts', 4, 'stripe-'), normal: textureKey('striped-setts', 'stripe-normal') }, layout: 'strip', unlock: { keeper: 'oldMarket', step: 'landmark' } },
   // Patterns laid over a whole patch
-  { id: 'stone-rosette', type: 'paving', group: 'Patterns', name: 'Stone rosette', textures: tex('stone-rosette'), normals: nrm('stone-rosette'), scale: 2, edge: 'kerb', mapColour: '#b9ac8f', cost: STONE, rings: { centre: 'assets/raw/textures/ground/stone-rosette/centre.png', centreNormal: 'assets/raw/textures/ground/stone-rosette/centre-normal.png', rows: 8 }, layout: 'rings', unlock: { keeper: 'clockPlaza', step: 'friend' } },
-  { id: 'brick-circles', type: 'paving', group: 'Patterns', name: 'Brick circles', textures: tex('brick-circles'), normals: nrm('brick-circles'), scale: 2, edge: 'kerb', mapColour: '#b0745e', cost: CLAY, rings: { centre: 'assets/raw/textures/ground/brick-circles/centre.png', centreNormal: 'assets/raw/textures/ground/brick-circles/centre-normal.png', rows: 16 }, layout: 'rings', unlock: { keeper: 'spireHeights', step: 'friend' } },
+  { id: 'stone-rosette', type: 'paving', group: 'Patterns', name: 'Stone rosette', textures: tex('stone-rosette'), normals: nrm('stone-rosette'), scale: 2, edge: 'kerb', mapColour: '#b9ac8f', cost: STONE, rings: { centre: textureKey('stone-rosette', 'centre'), centreNormal: textureKey('stone-rosette', 'centre-normal'), rows: 8 }, layout: 'rings', unlock: { keeper: 'clockPlaza', step: 'friend' } },
+  { id: 'brick-circles', type: 'paving', group: 'Patterns', name: 'Brick circles', textures: tex('brick-circles'), normals: nrm('brick-circles'), scale: 2, edge: 'kerb', mapColour: '#b0745e', cost: CLAY, rings: { centre: textureKey('brick-circles', 'centre'), centreNormal: textureKey('brick-circles', 'centre-normal'), rows: 16 }, layout: 'rings', unlock: { keeper: 'spireHeights', step: 'friend' } },
   { id: 'cobble-fans', type: 'paving', group: 'Patterns', name: 'Cobble fans', textures: tex('cobble-fans'), normals: nrm('cobble-fans'), scale: 4, edge: 'kerb', mapColour: '#908a80', cost: STONE, unlock: { keeper: 'oldMarket', step: 'friend' } },
 ];

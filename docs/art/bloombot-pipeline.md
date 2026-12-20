@@ -1,4 +1,18 @@
-# Bloombot: the Meshy → Blender → game pipeline
+# Bloombot · Ceramic model
+
+The shipped `assets/raw/bloombot/bloombot.glb` combines the original animation rig with new procedural panels. Edit `assets/raw/bloombot/ceramic.py` for shape, proportions, materials and attachment points. The existing Blender scene describes the earlier body. The ceramic pass reads the checked-in GLB as its rig source and replaces its mesh and material data in place. It expects the original joint order and material slots. Keep the visor and glass grids identical because they share an index buffer.
+
+With NumPy and Playwright Chromium installed, rebuild from the repository root.
+
+```sh
+python assets/raw/bloombot/ceramic.py
+node tools/bot-sprite/review.mjs
+node tools/bot-sprite/make.mjs
+```
+
+The review script replaces only the new captures in the [comparison gallery](../review/bloombot-ceramic/README.md). Set `CHROMIUM_PATH` to use a system Chromium for review. The sprite script updates the loading screen. The game reads the finished GLB directly.
+
+## Original Meshy and Blender workflow
 
 How the player character goes from the owner's character sheet to the game (#264, #236). The same route works
 for any future rigged character.

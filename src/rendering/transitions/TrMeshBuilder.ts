@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
-import { lowGeometry, type VPrim } from '../Shapes';
-import { LEAF_CARD_VERTICES, type TreeGeo, type TreeStage } from '../TreeGen';
+import { LOOK } from '../../data/look';
+import { exposedSlab, lowGeometry, type VPrim } from '../Shapes';
+import { LEAF_CARD_VERTICES, type Shoot, type TreeGeo, type TreeStage } from '../TreeGen';
 import { SEM_A, SEM_B, SEM_C, SEM_LEAF } from './TransitionMaterial';
 
 interface Template {
@@ -78,6 +79,21 @@ class Grow<T extends Float32Array | Uint8Array | Uint32Array> {
   }
 }
 
+export interface PulseFront { x: number; z: number; radius: number; seconds: number }
+
+/** Invert the expanding wash to find when it reaches this root. The growth
+ * window includes the spring settling, even at the far edge of a mega pulse. */
+export function shootWindow(front: PulseFront, x: number, z: number, duration: number, flower: boolean) {
+  const { r0, ease } = LOOK.pulseFx.front;
+  const dist = Math.hypot(x - front.x, z - front.z);
+  const reach = Math.max(0, Math.min(1, (dist - r0) / Math.max(0.001, front.radius - r0)));
+  const arrival = (1 - (1 - reach) ** (1 / ease)) * front.seconds / duration;
+  const seed = hash2(x, z);
+  const delay = 0.05 + 0.21 * Math.min(1, dist / Math.max(0.001, front.radius)) + 0.13 * seed;
+  const start = Math.min(0.72, Math.max(arrival, delay) + (flower ? 0.15 : 0));
+  return { start, end: Math.min(0.99, start + (flower ? 0.45 : 0.32) + seed * 0.09), seed };
+}
+
 /**
  * What the next primitives are: how they move (mode), when (t0, duration and the in/out windows) and around what.
  * See TransitionMaterial for the meaning of each number.
@@ -147,6 +163,7 @@ export class TrMeshBuilder {
   /** tip colour (the chunk builder shades tuft tips); transition props draw in their base colour for a few seconds */
   tip = '';
   pen: Pen = { t0: -1e6, d: 1, mode: 0, inA: 0, inB: 0, outA: 2, outB: 3, groundY: 0 };
+  pulseFront?: PulseFront;
   /** surface data for the next slab(s) (mode 3) */
   surf?: SurfaceData;
   verts = 0;
@@ -205,12 +222,13 @@ export class TrMeshBuilder {
 
   /** One primitive at `p`, scaled by `s`. Its anchor is the ground point under it (pieces grow up from the ground). */
   /** `_glow` is accepted for the Sink interface but unused: the transition material has its own emission chunk. */
-  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, _glow = 0) {
+  add(type: VPrim, hex: string, p: [number, number, number], s: [number, number, number] | number, _glow = 0, hiddenSides = 0) {
     const t = template(type);
+    const indices = hiddenSides ? exposedSlab(t, hiddenSides) : t.idx;
     const [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s;
     const [R, G, B] = this.colour(hex);
     const nv = t.pos.length / 3;
-    this.reserve(nv, t.idx.length);
+    this.reserve(nv, indices.length);
     const base = this.pos.n / 3;
     const P = this.pos.a, N = this.nrm.a, C = this.col.a;
     let o = this.pos.n, c = this.col.n;
@@ -233,7 +251,7 @@ export class TrMeshBuilder {
     this.col.n = c;
     let k = this.idx.n;
     const I = this.idx.a;
-    for (let i = 0; i < t.idx.length; i++) I[k++] = base + t.idx[i];
+    for (let i = 0; i < indices.length; i++) I[k++] = base + indices[i];
     this.idx.n = k;
     this.verts += nv;
   }
@@ -299,6 +317,11 @@ export class TrMeshBuilder {
     let o = this.pos.n, c = this.col.n;
     const seed = hash2(x, z);
     const grey = this.grey;
+    const front = !morph && g.shoots ? this.pulseFront : undefined;
+    let shootIndex = 0;
+    let ax = x, ay = y, az = z;
+    let window: ReturnType<typeof shootWindow> | undefined;
+    let bud: Shoot['bud'];
     const attachments = g.attachments ?? [];
     let attachment = 0;
     let pivot = [0, 0, 0];
@@ -327,7 +350,27 @@ export class TrMeshBuilder {
       C[c] = r; C[c + 1] = gg; C[c + 2] = b; C[c + 3] = 255;
       const flex = g.pos[i * 4 + 3];
       W[c + 3] = flex; // with its LEAF_FLAG and SEASON_FLAG (the transition shader takes them off)
-      if (morph) {
+      if (front && g.shoots?.[shootIndex]?.first === i) {
+        const shoot = g.shoots[shootIndex++];
+        const [rx, ry, rz] = shoot.root;
+        ax = x + (rx * cs - rz * sn) * scale;
+        ay = y + ry * scale;
+        az = z + (rx * sn + rz * cs) * scale;
+        bud = shoot.bud;
+        window = shootWindow(front, ax, az, this.pen.d, !!bud);
+      }
+      if (window) {
+        const petal = bud && i >= bud.first;
+        if (bud && petal) {
+          const dx = px - bud.centre[0], dz = pz - bud.centre[2];
+          W[c] = (dx * cs - dz * sn) * scale;
+          W[c + 1] = (py - bud.centre[1]) * scale;
+          W[c + 2] = (dx * sn + dz * cs) * scale;
+        }
+        this.a.push4(this.pen.t0, this.pen.d, 6, window.seed);
+        this.b.push4(window.start, window.end, bud ? 1 : 0, petal ? 1 : 0);
+        this.c.push4(ax, ay, az, 0);
+      } else if (morph) {
         if (attachments[attachment]?.first === i) pivot = attachments[attachment++].at;
         const [ax, ay, az] = pivot;
         const j = i * 4;

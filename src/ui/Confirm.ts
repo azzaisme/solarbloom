@@ -1,3 +1,4 @@
+import { readGamepads } from '../app/Gamepads';
 import { keyGlyph, padGlyph, type PadStyle } from './Glyphs';
 import './confirm.css';
 
@@ -199,7 +200,7 @@ export class Confirm {
     const dt = Math.min(250, now - this.last);
     this.last = now;
     // the pad's A: a fresh press while the destructive button has the focus
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     const gp = [...pads].find((p) => p?.connected);
     const a = !!gp?.buttons[0]?.pressed;
     if (a && !this.padA && document.activeElement === this.goBtn) this.held.pad = true;

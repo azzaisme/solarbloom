@@ -21,7 +21,7 @@ import {
   shortWords,
 } from './BuildCatalog';
 import { actionGlyph, keyGlyph, padGlyph, type GlyphStyle } from './Glyphs';
-import { ICONS } from './Icons';
+import { ICONS, vectorIcon } from './Icons';
 import { $, esc, HudPart } from './HudPart';
 import type { Tool } from './Hud';
 import { materialIcon } from './MaterialIcons';
@@ -82,7 +82,7 @@ export class BuildMenu extends HudPart {
     el.innerHTML =
       `<div class="bm-veil" data-back></div>` +
       `<div class="bm-stack">` +
-      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span>Build</h2><div class="bm-list" id="bmKinds"></div>${KEYS}</section>` +
+      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${vectorIcon('build')}</span>Build</h2><div class="bm-list" id="bmKinds"></div>${KEYS}</section>` +
       `<section class="bm-col bm-groups" id="bmGroups" aria-label="Kinds of decoration" hidden></section>` +
       `<section class="bm-col bm-pieces" id="bmPieces" hidden></section>` +
       `</div>` +
@@ -363,7 +363,7 @@ export class BuildMenu extends HudPart {
 
   private renderKinds() {
     this.kinds.innerHTML = buildTabs(this.items)
-      .map((k) => this.row('data-kind', k.id, k.label, ICONS[k.icon], k.id === this.kind, this.items.filter((i) => i.tab === k.id && this.isNew(i.tool)).length))
+      .map((k) => this.row('data-kind', k.id, k.label, vectorIcon(k.icon), k.id === this.kind, this.items.filter((i) => i.tab === k.id && this.isNew(i.tool)).length))
       .join('');
   }
 

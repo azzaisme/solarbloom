@@ -1,3 +1,4 @@
+import { readGamepads } from './Gamepads';
 import type { CameraSnapshot } from '../rendering/CameraController';
 import { DAY } from '../data/time';
 import type { WeatherKind } from '../data/weather';
@@ -771,7 +772,7 @@ export class PhotoMode {
 
 /** The first pad's left stick (x right, y up), with a dead zone; undefined without a pad. */
 export function padStick(): { x: number; y: number } | undefined {
-  const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = readGamepads();
   const gp = [...pads].find((q) => q && q.connected);
   if (!gp) return undefined;
   const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82);

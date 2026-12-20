@@ -1,9 +1,11 @@
 import { GROUND } from '../core/GameState';
-import { regionById, setPieceAt } from '../core/OldCityLayout';
+import { MAINLAND } from '../data/mainland';
+import { ISLAND_GEN, regionById, setPieceAt } from '../core/OldCityLayout';
 import type { GateDef, RegionDef } from '../data/oldcity';
 import { REGIONS, aliveText, gateText } from '../data/oldcity';
 import { PARK } from '../core/Areas';
 import { itemDef } from '../data/items';
+import { WORDS } from '../ui/words';
 import type { Sim } from './Sim';
 
 /**
@@ -58,6 +60,16 @@ export class GateSystem {
     // E23.2.1: abilities cost charge; at zero bloombot can't use them (it walks on, nothing is lost)
     if (n.ability && !this.sim.charge.canUse(n.ability as 'prune')) return 'Out of Charge: press {eat} for a snack, or stand still by the fountain for a while.';
     return undefined;
+  }
+
+  /**
+   * #990: what to do about a shut gate now, for the words beside its region's clouds and in the guide. A hedge says
+   * "Wake the fountain…" only until Bloombot can prune; after that, what really holds it shut (the park's share so
+   * far, or Charge), or how to prune it once nothing does. Other gates keep their own `how`.
+   */
+  wayText(g: GateDef): string {
+    if (g.kind !== 'hedge' || (g.needs.ability && !this.has(g.needs.ability))) return g.how;
+    return this.problem(g) ?? WORDS.objective.pruneNext;
   }
 
   /**
@@ -128,21 +140,33 @@ export class GateSystem {
 
   /** A region opens: its seal lifts, and so does every backstreet beside it. */
   openRegion(id: string) {
+    this.unseal(id);
+    for (const nb of this.sim.areas.info(id).neighbours) if (nb.startsWith('bs_')) this.unseal(nb);
+    if (id === 'clockPlaza') this.syncCausewayApproach();
+  }
+
+  // The final strip is two backstreets from Clock Plaza. Also repair
+  // island saves where the lock bridge was raised before this connection.
+  syncCausewayApproach() {
+    const map = this.sim.areas.map;
+    if (map.gen !== ISLAND_GEN || !this.isOpen('g-clockPlaza')) return;
+    const { x0, z0 } = MAINLAND.causeway;
+    const id = map.areaOfCell(x0 - 1, z0);
+    if (id.startsWith('bs_')) this.unseal(id);
+  }
+
+  private unseal(aid: string) {
     const s = this.sim;
     const a = s.areas;
-    const unseal = (aid: string) => {
-      const st = s.state.areas[aid];
-      if (st && !st.sealed) return;
-      if (st) {
-        st.sealed = undefined;
-        st.unlockedAt = s.time;
-        st.revealedAt = s.time;
-      } else s.state.areas[aid] = { fog: 'frontier', revealedAt: s.time, unlockedAt: s.time };
-      a.afterUnseal(aid);
-      s.bus.emit('area.unlocked', { areaId: aid });
-    };
-    unseal(id);
-    for (const nb of a.info(id).neighbours) if (nb.startsWith('bs_')) unseal(nb);
+    const st = s.state.areas[aid];
+    if (st && !st.sealed) return;
+    if (st) {
+      st.sealed = undefined;
+      st.unlockedAt = s.time;
+      st.revealedAt = s.time;
+    } else s.state.areas[aid] = { fog: 'frontier', revealedAt: s.time, unlockedAt: s.time };
+    a.afterUnseal(aid);
+    s.bus.emit('area.unlocked', { areaId: aid });
   }
 
   regionById = regionById;

@@ -4,6 +4,21 @@ How Solarbloom turns palette hex values into pixels, so palette and asset work (
 the final output, not against raw hex. All numbers live in `src/data/look.ts`; run-time code is in
 `src/rendering/LookController.ts`, `SceneBuilder.ts` (lights) and `LookShaders.ts`.
 
+## Island review targets
+
+Use the [opening dock](../review/opengame/after.png) for composition and the
+[walking HUD boards](ui-sunlit-glass.md) for hierarchy. The dock image predates
+the meter contrast and prop finish changes. Check a new frame at the same size
+before signing off on those changes.
+
+| Layer | Live source | Check at walking distance |
+| --- | --- | --- |
+| Lens | `CameraController.ts` | The normal follow view uses 62° vertical at 16° down. The build view uses 40° vertical at 70° down. Read the active camera during transitions. |
+| Props | `Models.ts` | A dusty prop has a softer highlight than its restored copy at both detail levels. The scalar gloss multiplier is 0.55. Inverted roughness textures keep their authored variation. |
+| Island surfaces | `Palette.ts` | Shells, wood, glass and the visor are dielectric. Gold trim, coated solar cells and rust use mixed metalness of 0.55, 0.2 and 0.4 respectively. Unmapped glTF roughness stops at 0.97. |
+| Shore and foliage | `LOOK.water` and `Foliage.ts` | The bank stays fixed as waves recede. Leaves stay attached to their crowns during a slow turn. Check the same turn on Low and High. |
+| HUD | `styles.css` and `hud.css` | Charge stays readable after five seconds at full power. Meter fills and the hold arc clear 3:1 against their tracks. Text clears 4.5:1 on the active cards. |
+
 ## Colour pipeline (Look 1.4)
 
 1. **Authoring:** colours are sRGB hex (`PALETTE` in `Materials.ts`, tree and foliage generators).
@@ -35,9 +50,9 @@ pipeline, none do.
 
 | Light | Colour | Intensity | Notes |
 | --- | --- | --- | --- |
-| Sun (key) | `#fff0d6` (P7-E27; was `#ffdcaa`) | 2.1 | Follows the day's arc (`DayNight`, 8° at the horizon to 50° at noon); light travels toward world (−0.25, 0.97) at its middle, so shadows fall to the lower left of the default view. PCF shadows, cascaded per tier. |
-| Fill | `#d0dcf0` | 0.45 | A soft sky blue from the side opposite the sun, from above; no shadows. |
-| Sky and ground | zenith `#82aae0`, horizon `#dde3ea`, ground `#a08a62` | 0.7 | A 32² cubemap prefiltered into `scene.envAtlas`. It provides all ambient light (the flat ambient is black) and the reflections on glossy materials. The ground's warm bounce keeps the shade side of ivory stone warm. Rebuilt after a lost WebGL context. |
+| Sun (key) | `#ffebcd` | 2.1 | Follows the day's arc (`DayNight`, 8° at the horizon to 50° at noon); light travels toward world (−0.25, 0.97) at its middle, so shadows fall to the lower left of the default view. PCF shadows, cascaded per tier. |
+| Fill | `#d6e1fa` | 0.50 | A soft sky blue from the side opposite the sun, from above; no shadows. |
+| Sky and ground | zenith `#82aae0`, horizon `#dde3ea`, ground `#c3987b` | 0.81 | A 32² cubemap prefiltered into `scene.envAtlas`. It provides all ambient light (the flat ambient is black) and the reflections on glossy materials. The ground's warm bounce keeps the shade side of ivory stone warm. Rebuilt after a lost WebGL context. |
 | Rim | `#ffd35c` | 1.2, power 2.2 | A view-dependent term added to the standard emissive chunk for lit materials, tinted by the surface albedo, stronger on the sun side. |
 
 **E27.1 (#679), sunlit not washed out.** By E26 the lights had crept up to a 3.4 sun, a 1.15 environment with a
@@ -309,12 +324,13 @@ the URL forces a tier for a session (tests, perf runs, support).
 
 | | Low | Medium | High |
 | --- | --- | --- | --- |
-| Post-processing (CameraFrame) | off: the camera tone-maps | on, 2× MSAA | on, 4× MSAA |
+| Post-processing (CameraFrame) | off: the camera tone-maps | on, 4× MSAA | on, 4× MSAA |
 | Bloom, grading, vignette | — | yes | yes |
-| SSAO, depth of field | — | — | yes |
-| Sun shadows | 1024², PCF3 | 2048², PCF3 | 2048², PCF5 (softer) |
+| SSAO | — | — | yes |
+| Depth of field during play | — | — | — |
+| Sun shadows | 1024², PCF3 | 2048², PCF3 | 4096², PCF5 (softer) |
 | Rim light | yes | yes | yes |
-| Motes / shafts | 0 / 0 | 50 / 3 | 90 / 5 |
+| Motes / shafts | 0 / 0 | 16 / 0 | 28 / 1 |
 | Fauna caps (E16, `TUNING.ecosystem.caps`) | low | medium | high |
 
 *Fewer particles* also caps the sun's shadow map at 1024² and turns the motes and shafts off; reduced motion turns
@@ -326,4 +342,12 @@ cores and 6+ GB start Medium), tablets Medium, computers High (Medium with 2 cor
 existing adaptive pixel ratio drops resolution first when frames run slower than 40 fps; once it is at 1× and frames
 are still slow for 3 s, Auto steps down one tier. Choosing Auto again re-detects.
 
-Foliage density per tier (Look 3) is not wired yet: there is no density knob to switch until Look 3 adds one.
+Foliage tiers tune dapple and leaf detail in `Foliage.ts`. Low skips per-leaf lighting.
+
+## Island silhouettes
+
+Start natural features with one continuous silhouette or a few distinct masses. For example, Saltwind’s arch follows a single eroded opening through the sandstone. Vary its depth, taper and undercuts before adding stone colour or plants. A line of repeated round primitives reads as stacked objects even when the colours match.
+
+Apply the same check to riverbanks, cliff faces, tree crowns and architectural spans. Follow the shape with seams, ledges and rooted foliage. Reserve visible repetition for deliberate construction details such as planks, teeth on a gear and courses of laid masonry. Check the bare form from both approaches at walking height, then from above and at distant detail. Restoration should bring the same form to life.
+
+Use smooth shading for weathered stone, soft moss and other rounded natural surfaces. Keep sharp transitions where a ledge breaks or a material changes. At the spring, sample tangents from the underlying shape on both sides of a tile edge and interpolate colour across shared vertices. Check that the same edge catches the same light when adjoining chunks use different detail levels.

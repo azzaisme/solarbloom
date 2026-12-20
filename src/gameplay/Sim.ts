@@ -1,9 +1,11 @@
 import { GROUND, machinesStamp } from '../core/GameState';
+import { openTowerRoof } from './TowerRoof';
+import { SPIRE_TOWERS } from '../data/spireTowers';
 import { decorCellsOf, decorOccupant } from '../core/Decor';
 import { EventBus } from '../app/EventBus';
 import { Grid } from '../core/Grid';
-import { inRect } from '../core/OldCityLayout';
 import { DIG_SPOTS, REGIONS } from '../data/oldcity';
+import { pileById } from '../core/OldCityLayout';
 import { hasGrowth, unpackChunk } from '../core/TilePack';
 import { Rng } from '../core/Rng';
 import type { GameState, MachineData, TileData } from '../core/types';
@@ -30,7 +32,7 @@ import { TUNING } from '../data/tuning';
 import { Transitions } from './Transitions';
 import { CultivatorSystem } from './CultivatorSystem';
 import { Inventory, type BotAt } from './Inventory';
-import { SalvageSystem } from './SalvageSystem';
+import { playerCells, SalvageSystem } from './SalvageSystem';
 import { GateSystem } from './GateSystem';
 import { MoveSpots } from './MoveSpots';
 import { FountainSystem } from './FountainSystem';
@@ -39,6 +41,7 @@ import { JournalSystem } from './JournalSystem';
 import { KeeperSystem } from './KeeperSystem';
 import { Cooking } from './Cooking';
 import { MainlandSystem } from './MainlandSystem';
+import { ParkLamps } from './ParkLamps';
 import { RegionWorks } from './RegionWorks';
 import { LandmarkSystem } from './LandmarkSystem';
 import { WaterSystem } from './WaterSystem';
@@ -66,6 +69,7 @@ import { Weather } from './Weather';
 import { Seasons } from './Seasons';
 import { DecaySystem } from './DecaySystem';
 import { LaidPaths } from './LaidPaths';
+import { StoryLog } from './StoryLog';
 import { Edging } from './Edging';
 import { GroundCost } from './GroundCost';
 
@@ -124,8 +128,12 @@ export class Sim {
   readonly cooking: Cooking;
   /** E23.8.3: the causeway and the endless mainland. */
   readonly mainland: MainlandSystem;
+  /** #982: the park's old lamp posts round the plaza */
+  readonly parkLamps: ParkLamps;
   /** E23.9.1: the maker's journal (pages on posts, his last page at the Great Bloom). */
   readonly journal: JournalSystem;
+  /** #977: the story's memory: scenes played, replies picked. */
+  readonly storyLog: StoryLog;
   /** E21.9: waking landmarks and their lasting rewards. */
   readonly landmarks: LandmarkSystem;
   /** #787: each region's works (power, water or drones) its landmark waits on. */
@@ -192,8 +200,11 @@ export class Sim {
     readonly state: GameState,
     readonly bus: EventBus = new EventBus(),
   ) {
+    settleMovedPiles(state); // before the pond check marks this save as checked
     dryOccupiedPonds(state); // before any tile is generated
     skipOccupiedDigSpots(state); // #925: likewise
+    skipOccupiedTowers(state); // #981: likewise
+    holdDigSpots(state); // and none stand while the fountain sleeps
     this.grid = new Grid(state.seed, state.layers);
     this.transitions = new Transitions(this);
     // Saved tile deltas are applied as each chunk is generated; occupancy is rebuilt from the machines.
@@ -219,6 +230,12 @@ export class Sim {
       // #783: the workbench's square, then world giants: their trunk cells are solid, as a decoration's tile
       if (c.layer === GROUND) stampBench(this.state, c.tiles);
       if (c.layer === GROUND) stampGiants(this, c.tiles);
+      if (c.layer === GROUND) this.parkLamps?.settle(); // #982: a new post gives way to what an older save has there
+      // Late-loaded chunks bypass touch(). Register saved growth after stamping.
+      if (p) for (const t of c.tiles) if (t) {
+        this.decay?.track(t);
+        if (t.treeAt !== undefined) this.trees?.track(t);
+      }
       this.paths?.stampChunk(c); // laid footpaths and roads are the ground itself
     };
     // The world travels with the state (for saving) but is never part of its JSON.
@@ -243,6 +260,7 @@ export class Sim {
     this.wildlife = new WildlifeSystem(this);
     this.buried = new BuriedSystem(this);
     this.landmarks = new LandmarkSystem(this);
+    openTowerRoof(this); // #981: a save that woke the Solar Spire before its tower roof came gets it now
     this.clock = new Clock(this);
     this.trees = new TreeGrowth(this);
     this.nightFinds = new NightFinds(this);
@@ -263,6 +281,7 @@ export class Sim {
     this.droneFuel = new DroneFuel(this);
     this.mainland = new MainlandSystem(this);
     this.journal = new JournalSystem(this);
+    this.storyLog = new StoryLog(this);
     this.gather = new GatherSystem(this);
     this.plotWork = new PlotWork(this);
     this.farm = new FarmSystem(this);
@@ -294,12 +313,20 @@ export class Sim {
     this.metrics = new Metrics(this);
     this.log = new DebugLog(this);
     this.restoration.adoptGrowing();
-    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t?.tr) this.transitions.adopt(t);
+    for (const c of this.grid.loadedChunks()) for (const t of c.tiles) if (t) {
+      if (t.tr) this.transitions.adopt(t);
+      this.decay.track(t);
+      if (t.treeAt !== undefined) this.trees.track(t);
+    }
     this.mainland.wire(); // E23.8.3.2: after every system (the grid and water network) is built
+    // #982: the park's new lamp posts give way to whatever an older save already has on their squares
+    this.parkLamps = new ParkLamps(this);
+    this.parkLamps.settle();
     // #783: the workbench beside the house (a new game, or an older save's first load), once machines, decorations
     // and pipes are all in place so it only takes a free square
     this.bench = new CraftBench(this);
     this.bench.ensure();
+    this.gates.syncCausewayApproach();
   }
 
   get time() {
@@ -377,6 +404,11 @@ export class Sim {
   tick(dt: number = TUNING.simStep) {
     const s = this.state;
     s.time += dt;
+    // Time passes on the island while sitting, but taking a break never counts as neglect.
+    if (this.rest.sitting) {
+      const rest = (s.rest ??= { mended: [] });
+      rest.seatedSeconds = (rest.seatedSeconds ?? 0) + dt;
+    }
     s.buffs = s.buffs.filter((b) => b.until > s.time);
     this.lights.tick(dt);
     this.power.tick(dt);
@@ -431,26 +463,89 @@ export function skipOccupiedDigSpots(state: GameState) {
   const ground = state.layers.find((l) => l.kind === 'ground');
   if (!ground || ground.digChecked) return;
   ground.digChecked = true;
-  const taken = new Set<string>();
-  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) taken.add(`${m.x + dx},${m.z + dz}`);
-  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) taken.add(`${at.x},${at.z}`);
-  for (const list of Object.values(state.laid ?? {})) for (const k of list ?? []) taken.add(k);
+  const taken = playerCells(state, ground.id);
   const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
-  if (skip.length) ground.digSkip = skip;
+  if (skip.length) ground.digSkip = [...(ground.digSkip ?? []), ...skip]; // (a moved pile may be listed already)
+}
+
+/**
+ * #981: Spire Heights' towers (data/spireTowers) came after some games began. On a save's first load since then (never
+ * again), a tower whose squares already hold something the player made (a machine, a decoration, a laid square) is left
+ * out of that save (`towerSkip`), so nothing they made ends up inside a tower.
+ */
+export function skipOccupiedTowers(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || ground.towersChecked) return;
+  ground.towersChecked = true;
+  const taken = playerCells(state, ground.id);
+  const skip = SPIRE_TOWERS.filter((t) => {
+    for (let dz = 0; dz < t.d; dz++) for (let dx = 0; dx < t.w; dx++) if (taken.has(`${t.x + dx},${t.z + dz}`)) return true;
+    return false;
+  }).map((t) => t.id);
+  if (skip.length) ground.towerSkip = skip;
+}
+
+/**
+ * Owner, 9 Dec 2026: no dig spot stands while the fountain sleeps (a Sand mound beside the first Scrap piles drew new
+ * players off the card). Each load of a save whose fountain sleeps holds them all back (`digLater`); once it wakes,
+ * SalvageSystem stands each one as its cell comes free.
+ */
+export function holdDigSpots(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground || !state.salvage || state.salvage.tier >= 1) return;
+  const later = DIG_SPOTS.filter((p) => !ground.digSkip?.includes(p.id)).map((p) => p.id);
+  if (later.length) ground.digLater = later;
 }
 
 /**
  * E23.5.4.6: the Keeper ponds came after some games began. On a save's first load since then (never again), a pond
- * whose spot already holds something the player built (a machine or a decoration) stays dry land in that save (`dryPonds` on the ground layer), and its Keeper's garden is
+ * whose spot already holds something the player built (a machine, a decoration, a laid square or a pipe) stays dry land in that save (`dryPonds` on the ground layer), and its Keeper's garden is
  * watered by rain or pipes as any other. Nothing the player made ends up under water.
  */
 /**
  * The Keeper ponds' layout version (data/oldcity `ponds`), stored in the ground layer's `pondsChecked` once a save has
- * been checked against it. Bump it when a pond moves, and list the moved regions under the new version.
+ * been checked against it. Bump it when a pond moves or a region gets one, and list those regions under the new version.
  */
-export const PONDS_LAYOUT = 2;
-/** Regions whose pond moved in each layout version (#763: Tide's rock pool left the foot of the park's beach steps). */
-export const PONDS_MOVED: Record<number, string[]> = { 2: ['saltwind'] };
+export const PONDS_LAYOUT = 3;
+/**
+ * Regions whose pond moved or is new in each layout version (#763: Tide's rock pool left the foot of the park's beach
+ * steps; 3: Moss's little pond by the Elder Tree, which Moss's line at the waking tree speaks of).
+ */
+export const PONDS_MOVED: Record<number, string[]> = { 2: ['saltwind'], 3: ['elderGrove'] };
+/**
+ * Salvage piles that moved with a pond layout version (3: the broken pots on the bank of Moss's pond, eg-e5, went to
+ * the grove's north-west corner, so nothing stands between the Elder Tree and the water).
+ */
+export const PILES_MOVED: Record<number, string[]> = { 3: ['eg-e5'] };
+
+/**
+ * On a save's first load since a pile moved (the same once-only check as the ponds, so call it before
+ * `dryOccupiedPonds`): a moved pile whose new cell already holds something the player built, placed, laid or piped is
+ * left out of that save (`digSkip`, as a dig spot would be), so nothing they made ends up under it. One the save had
+ * emptied at its old spot stands full at its new one (an empty pile has no tile of its own to wait on there).
+ */
+export function settleMovedPiles(state: GameState) {
+  const ground = state.layers.find((l) => l.kind === 'ground');
+  if (!ground) return;
+  const done = ground.pondsChecked === true ? 1 : (ground.pondsChecked || 0);
+  const ids: string[] = [];
+  for (let v = done + 1; v <= PONDS_LAYOUT; v++) ids.push(...(PILES_MOVED[v] ?? []));
+  if (!ids.length) return;
+  const taken = playerCells(state, ground.id);
+  for (const k of state.water?.pipes ?? []) taken.add(k);
+  const sv = state.salvage;
+  for (const id of ids) {
+    const p = pileById(id);
+    if (!p) continue;
+    const skip = taken.has(`${p.x},${p.z}`);
+    if (skip && !ground.digSkip?.includes(id)) (ground.digSkip ??= []).push(id);
+    if (sv && (skip || (sv.piles[id] ?? 1) <= 0)) {
+      delete sv.piles[id];
+      if (sv.since) delete sv.since[id];
+      if (sv.since && !Object.keys(sv.since).length) delete sv.since;
+    }
+  }
+}
 
 export function dryOccupiedPonds(state: GameState) {
   const ground = state.layers.find((l) => l.kind === 'ground');
@@ -459,16 +554,23 @@ export function dryOccupiedPonds(state: GameState) {
   const done = ground.pondsChecked === true ? 1 : (ground.pondsChecked || 0);
   if (done >= PONDS_LAYOUT) return;
   ground.pondsChecked = PONDS_LAYOUT;
-  // a region whose pond moved since this save was checked is judged afresh at its new spot (its old spot is plain land now)
+  // a region whose pond moved (or came) since this save was checked is judged afresh at its new spot (its old spot is
+  // plain land now); every other region keeps what the earlier check found
+  const again = new Set<string>();
   if (done) {
-    for (let v = done + 1; v <= PONDS_LAYOUT; v++) for (const id of PONDS_MOVED[v] ?? []) ground.dryPonds = ground.dryPonds?.filter((r) => r !== id);
+    for (let v = done + 1; v <= PONDS_LAYOUT; v++) for (const id of PONDS_MOVED[v] ?? []) again.add(id);
+    ground.dryPonds = ground.dryPonds?.filter((r) => !again.has(r));
     if (ground.dryPonds && !ground.dryPonds.length) delete ground.dryPonds;
   }
-  const cells: { x: number; z: number }[] = [];
-  for (const m of state.machines) if (m.roofId === ground.id) for (let dx = 0; dx < m.size; dx++) for (let dz = 0; dz < m.size; dz++) cells.push({ x: m.x + dx, z: m.z + dz });
-  for (const [k, v] of Object.entries(state.cozy?.decor ?? {})) for (const at of decorCellsOf(k, v)) if (at.roofId === ground.id) cells.push(at);
+  // what the player built, placed or laid (machines, decorations, laid squares), and the pipes they ran
+  const taken = playerCells(state, ground.id);
+  for (const k of state.water?.pipes ?? []) taken.add(k);
+  const built = (q: { x: number; z: number; w: number; d: number }) => {
+    for (let x = q.x; x < q.x + q.w; x++) for (let z = q.z; z < q.z + q.d; z++) if (taken.has(`${x},${z}`)) return true;
+    return false;
+  };
   for (const r of REGIONS) {
-    if (ground.dryPonds?.includes(r.id)) continue;
-    if (r.ponds?.some((q) => cells.some((c) => inRect(q, c.x, c.z)))) (ground.dryPonds ??= []).push(r.id);
+    if (ground.dryPonds?.includes(r.id) || (done && !again.has(r.id))) continue;
+    if (r.ponds?.some(built)) (ground.dryPonds ??= []).push(r.id);
   }
 }

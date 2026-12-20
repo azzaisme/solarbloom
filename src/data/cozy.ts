@@ -5,6 +5,7 @@ import { WALL_PIECES } from './wallDecor';
 // PLOT_WORK (end of file): Bloombot gathering from or pruning a plant plot, on the existing clipping economy.
 
 import type { AreaType } from './city';
+import type { RegionId } from './oldcity';
 
 /**
  * What unlocks an option (never bought): from the start, once the park reaches a look stage (1–4, see
@@ -22,7 +23,9 @@ export type CozyUnlock =
   /** E23.3.5: a research project finished (E23.6.2, `sim.research.done`) */
   | { research: string }
   /** #852: a piece for a room, earned through the house (data/crafting's recipes say how: a level, a Keeper, the table) */
-  | { house: true };
+  | { house: true }
+  /** #981: plans a Keeper hands over on waking (the street lamps, from Tally); made at the workbench */
+  | { keeper: RegionId };
 
 export interface PlotOption {
   id: string;

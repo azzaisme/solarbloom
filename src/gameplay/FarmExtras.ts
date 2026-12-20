@@ -217,7 +217,7 @@ export class FarmExtras {
   /** Game days until the fruit is ripe (0 when it is), at the tree's own pace (fertile soil is quicker). */
   daysToRipe(m: MachineData): number {
     if (this.fruitReady(m)) return 0;
-    const pace = machineStrengthAt('orchard', m.x, m.z);
+    const pace = machineStrengthAt('orchard', m.x, m.z, this.sim.areas.map.gen);
     return Math.max(0, ORCHARD.fruitDays - (this.st(m).growing ?? 0)) / Math.max(1e-6, pace);
   }
 
@@ -282,10 +282,10 @@ export class FarmExtras {
     const st = { ...this.st(m) };
     const was = { look: this.fruitLook(m), over: this.overgrown(m) };
     st.age = (st.age ?? 0) + days;
-    st.sincePrune = (st.sincePrune ?? 0) + days;
+    if (!this.sim.rest.sitting) st.sincePrune = (st.sincePrune ?? 0) + days;
     if ((st.ready ?? 0) < 1 && !this.seasonRule(m).ripens) st.growing = 0; // out of season: unripe fruit drops, nothing sets
     else if ((st.ready ?? 0) < 1) {
-      st.growing = (st.growing ?? 0) + days * machineStrengthAt('orchard', m.x, m.z); // E23.8.1: fertile soil
+      st.growing = (st.growing ?? 0) + days * machineStrengthAt('orchard', m.x, m.z, this.sim.areas.map.gen); // E23.8.1: fertile soil
       if (st.growing >= ORCHARD.fruitDays) {
         st.ready = 1;
         st.growing = 0;
@@ -330,7 +330,7 @@ export class FarmExtras {
   logGrowing(m: MachineData): boolean {
     const st = this.st(m);
     // E23.8.1: under shelter (Glasshouse Gardens) it is always dim and damp enough
-    const sheltered = machineStrengthAt('mushroomLog', m.x, m.z) > 1;
+    const sheltered = machineStrengthAt('mushroomLog', m.x, m.z, this.sim.areas.map.gen) > 1;
     return (st.flushes ?? 0) > 0 && (st.ready ?? 0) < 1 && this.logShaded(m) && (sheltered || this.isNight() || this.foggy());
   }
 
@@ -592,7 +592,7 @@ export class FarmExtras {
     if (!this.hiveSettled(m)) return;
     const st = { ...this.st(m) };
     if ((st.ready ?? 0) >= BEEHIVE.honeyCapacity) return;
-    st.growing = (st.growing ?? 0) + days * machineStrengthAt('beehive', m.x, m.z); // E23.8.1: fertile soil
+    st.growing = (st.growing ?? 0) + days * machineStrengthAt('beehive', m.x, m.z, this.sim.areas.map.gen); // E23.8.1: fertile soil
     if (st.growing >= BEEHIVE.honeyDays) {
       st.growing -= BEEHIVE.honeyDays;
       st.ready = (st.ready ?? 0) + 1;

@@ -89,7 +89,7 @@ export interface TileData {
   growthRemainingSec: number;
   growSource?: RestoreSource;
   bloom: number; // 0 until restored, then 1..3 (grass → flowers → shrubs)
-  /** When restored ground last began going without care, in simulation seconds. Saved. */
+  /** When restored ground last began going without care, in upkeep seconds. Saved. */
   drySince?: number;
   /** Reservoir Overflow: biomass bonus on this tile until this sim time. */
   lushUntil?: number;
@@ -147,7 +147,7 @@ export interface LayerData {
   origin: [number, number, number];
   unlocked: boolean;
   preview: boolean; // visible but not yet playable
-  /** Ground generation version: 4 the city generator's ground, 5 the Old City (every game since E23.1.1). */
+  /** Ground generation version: 4 the city generator's ground, 5 the Old City, 6 the island study. */
   gen?: number;
   /**
    * E23.5.4.6: regions whose Keeper pond stays dry land in this save: something the player built already stood on
@@ -159,14 +159,29 @@ export interface LayerData {
   /**
    * #925: dig spots (data/oldcity DIG_SPOTS) left out of this save: something the player built or laid already stood
    * on the spot's cell when the dig spots came (`Sim.skipOccupiedDigSpots`), so nothing they made is buried under one.
+   * Also salvage piles that moved onto something the player made (`Sim.settleMovedPiles`), left out the same way.
    */
   digSkip?: string[];
   /** #925: the check above has run for this save (once, on the first load after the dig spots came; never again) */
   digChecked?: boolean;
+  /**
+   * Dig spots still to come (owner, 9 Dec 2026): none stand while the fountain sleeps, so the first minutes show only
+   * what the card asks for. Once it wakes each one stands as soon as its cell is free (`SalvageSystem.standDigSpots`).
+   */
+  digLater?: string[];
   /** City 12.1: a generated rooftop uses this template's layout and look ('seed', 'reservoir' or 'canopy'). */
   template?: string;
   /** City 12.1: the city area whose rooftop cluster this is (such roofs are not part of the rooftop campaign). */
   cluster?: string;
+  /** #981: this rooftop is one of Spire Heights' towers' (data/spireTowers): SpireTowers draws the tower under it */
+  tower?: string;
+  /**
+   * #981: Spire Heights' towers left out of this save: something the player made already stood on a tower's squares
+   * when the towers came (Sim.skipOccupiedTowers), so nothing they made ends up inside one.
+   */
+  towerSkip?: string[];
+  /** #981: the check above has run for this save (once, on the first load after the towers came; never again) */
+  towersChecked?: boolean;
   /**
    * #782: the inside of Bloombot's house: a room of floorboards, not a rooftop (nothing grows, no machines, no fog;
    * drawn by rendering/HouseInterior and shown only while Bloombot is inside).
@@ -460,6 +475,8 @@ export interface SalvageState {
   caches: string[];
   /** E21.10: journal pages found, by id */
   pages: string[];
+  /** #984: the maker's notes in the park read (data/makerVoice PARK_NOTES: 'fountain', 'workbench', 'shed'), by id */
+  notes?: string[];
   /** E21.10: blueprints found, by id */
   blueprints: string[];
   /** E21.11: the house's level (0 = the ruined shed) */
@@ -526,6 +543,13 @@ export interface SalvageState {
   gardens?: Record<string, number>;
   /** E23.5.4.6: machine recipes handed over by Keeper gardens */
   recipes?: string[];
+  /**
+   * #981: recipes this save knew before their unlock moved (the street lamps went from Mast Row's buried box to
+   * waking Tally, the festoon bulbs from the start to that box), so it keeps them. Set once (SaveMigrations).
+   */
+  kept?: string[];
+  /** #981: the move above is done for this save (a new game starts with it done) */
+  lampsMoved?: true;
 }
 
 /** E23.5.4: the state of one tended thing (each kind uses the fields it needs; progress in game days). */
@@ -586,8 +610,31 @@ export interface PlanterState {
   flooded?: boolean;
 }
 
+/**
+ * #977: what the story remembers. Scene ids and reply ids are data/storyScenes'. Words only: nothing here touches the
+ * economy, so it never needs SAVE_VERSION (which would scrap every older save); `v` is the story part's own version.
+ */
+export interface StoryState {
+  v: number;
+  /** scenes that have played, in the order they first played (a scene plays on its own once) */
+  played: string[];
+  /** the reply chosen at each reply step, by `sceneId/replyId` → choice id (fixed once its scene has played) */
+  replies: Record<string, string>;
+  /**
+   * scenes triggered but not finished yet, oldest first, with the words they fill in (`{gift}`): a quit or reload
+   * before one ends plays it again
+   */
+  pending?: { id: string; vars: Record<string, string> }[];
+  /** the words each scene filled in when it was triggered (`{gift}`), by scene id, so a replay reads the same */
+  vars?: Record<string, Record<string, string>>;
+  /** scenes counted as played when an older save was loaded (they played before the story could remember) */
+  carried?: string[];
+}
+
 export interface GameState {
   version: number;
+  /** Generation and seed used to pack this settlement. Absent on earlier v8 saves. */
+  layoutKey?: string;
   /** E21: the Old City's own state (E23.1.1: every game has it: one rule set). */
   salvage: SalvageState;
   seed: number;
@@ -606,8 +653,18 @@ export interface GameState {
    * the lamp). false: asleep. Unset (gardens saved before it could sleep) counts as awake, so no drone falls asleep.
    */
   oldDroneAwake?: boolean;
+  /**
+   * #977: the story's memory (gameplay/StoryLog): which scenes have played and the replies the player chose. Unset only
+   * in a save from before the story epic: loading one works out what it has already passed (core/StoryMigration).
+   */
+  story?: StoryState;
   /** Tide's Photo Mode introduction and the number of eligible shots since the last sketch. */
   tidePhoto?: { introPending: boolean; misses: number };
+  /**
+   * #981: a story's shower (data/weather SHOWERS): the ones that have fallen (each falls once in a save), and the one
+   * falling now, till when (sim time). Weather reads it; once it is over the day's own weather carries on.
+   */
+  showers?: { done: string[]; now?: { id: string; until: number } };
   upgrades: Record<string, number>;
   buffs: Buff[];
   /** City areas that have been revealed (frontier or further). Static area data comes from the seed. */
@@ -634,6 +691,8 @@ export interface GameState {
   cozy?: CozyState;
   /** E23.4.1: water levels (share of capacity) of bodies that have changed, by body id `x,z`. Optional. */
   water?: {
+    /** Volumes along the island canal, Sea Lock and eastern flume. */
+    watershed?: number[];
     levels: Record<string, number>;
     /** E23.4.2.2: pipe tiles on the ground, `x,z`, sorted */
     pipes?: string[];
@@ -662,7 +721,7 @@ export interface GameState {
   /** #915: ground styles opened in this garden and not laid yet, marked New in the build menu (style ids). */
   groundNew?: string[];
   /** E23.2.3: old park benches mended, by id (`bench:x:z`). Optional, so no save version change. */
-  rest?: { mended: string[] };
+  rest?: { mended: string[]; seatedSeconds?: number };
   /**
    * E23.2.4: times bloombot has sat down (seeds who visits), and the visitor log: each kind that came, the sim time
    * it first did, the areas it was seen in and how often. Optional.

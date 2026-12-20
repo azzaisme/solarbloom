@@ -1,10 +1,11 @@
 import * as pc from 'playcanvas';
+import { stridePlan, travel, turnDelta } from './WildlifeMotion';
 import { GROUND } from '../core/GameState';
 import type { TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
 import { WATER } from './Water';
-import { catSpots, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, supersIn, tilesIn, visitorSlots, wanderStop, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
+import { catSpots, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, pickTile, supersIn, tilesIn, visitorSlots, wanderStop, sidestep, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
 import { mat, PALETTE } from './Materials';
 import { assignBatch, group, shape, vshape } from './Shapes';
 import { playClip, type Critter, type CritterKind, type CritterModels } from './CritterModels';
@@ -43,12 +44,21 @@ interface Actor {
   t: number;
   dur: number;
   rest: number;
+  waryUntil?: number;
+  heading: number;
+  cadence: number;
+  stride?: number;
   key: string;
   phase: number;
   y: number;
   /** its Tripo model, once loaded (the placeholder is hidden then) */
   model?: Critter;
+  /** 0..1 while it grows in on a new slot (GROW_IN seconds) */
+  grow: number;
 }
+
+/** Seconds an animal takes to grow in where it first appears. */
+const GROW_IN = 0.45;
 
 /** Which model each animal kind draws with; the koi pool mixes in the golden carp and rainbow minnow. */
 const MODEL_OF: Partial<Record<Kind, (i: number) => CritterKind>> = {
@@ -69,6 +79,7 @@ export interface FaunaOptions {
   fireflies: boolean;
   /** E23.7.2: fog is down: pale mist moths drift over open ground (fog-only fauna) */
   fog?: boolean;
+  walker?: pc.Vec3;
 }
 
 /** Placeholder scales: songbirds read at gameplay zoom; a sleeping cat stays well under a Lucky Cat's height. */
@@ -89,6 +100,7 @@ export class Fauna {
   private time = 0;
   private replanIn = 0;
   private seed: number;
+  private walker?: pc.Vec3;
   /** actors in use, per kind (perf readout) */
   readonly active: Record<Kind, number> = perKind(() => 0);
 
@@ -129,22 +141,29 @@ export class Fauna {
     const root = group(this.root, 'robot');
     const body = group(root, 'body');
     body.setLocalScale(ROBOT_S, ROBOT_S, ROBOT_S);
-    vshape(body, 'capsule', PALETTE.plastic.cream, { pos: [0, 0.11, 0], scale: [0.13, 0.15, 0.11] });
-    vshape(body, 'box', PALETTE.trim.brass, { pos: [0, 0.1, 0], scale: [0.135, 0.02, 0.115] }); // brass belt
-    const head = group(body, 'head', [0, 0.215, 0]);
-    vshape(head, 'sphere', PALETTE.plastic.warm, { scale: [0.11, 0.08, 0.1] });
-    vshape(head, 'box', PALETTE.plastic.visor, { pos: [0, 0.005, 0.045], scale: [0.07, 0.03, 0.02] }); // visor
-    vshape(head, 'sphere', PALETTE.glow.eyeSoft, { pos: [-0.015, 0.006, 0.056], scale: 0.014 });
-    vshape(head, 'sphere', PALETTE.glow.eyeSoft, { pos: [0.015, 0.006, 0.056], scale: 0.014 });
+    const gold = PALETTE.trim.brass;
+    const shell = PALETTE.plastic.cream;
+    vshape(body, 'sphereHi', shell, { pos: [0, .11, 0], scale: [.143, .148, .132] });
+    vshape(body, 'disc', gold, { pos: [0, .087, 0], scale: [.14, .013, .131] });
+    vshape(body, 'disc', PALETTE.fauna.wheel, { pos: [0, .17, 0], scale: [.077,.045,.077] });
+    const head = group(body, 'head', [0, 0.209, 0]);
+    vshape(head, 'sphereHi', PALETTE.plastic.warm, { scale: [0.13, 0.086, 0.11] });
+    vshape(head, 'box', PALETTE.plastic.visor, { pos: [0, 0.005, 0.052], scale: [0.07, 0.03, 0.02] }); // visor
+    vshape(head, 'sphereHi', PALETTE.glow.eyeSoft, { pos: [-0.015, 0.006, 0.064], scale: 0.014 });
+    vshape(head, 'sphereHi', PALETTE.glow.eyeSoft, { pos: [0.015, 0.006, 0.064], scale: 0.014 });
     vshape(head, 'cylinder', PALETTE.trim.brass, { pos: [0, 0.06, 0], scale: [0.006, 0.05, 0.006] });
-    vshape(head, 'sphere', i % 2 ? PALETTE.leaf.lime : PALETTE.pink, { pos: [0, 0.09, 0], scale: 0.022 }); // a leaf bud or a flower
-    // a little watering can in one hand
-    const arm = group(body, 'arm', [0.075, 0.12, 0]);
-    vshape(arm, 'cylinder', PALETTE.fauna.helperArm, { pos: [0.02, -0.04, 0.02], scale: [0.04, 0.045, 0.04] });
-    vshape(arm, 'cylinder', PALETTE.fauna.helperArm, { pos: [0.02, -0.03, 0.06], scale: [0.008, 0.05, 0.008], rot: [60, 0, 0] });
-    const wheels = [-1, 1].map((s) => {
-      const w = group(body, 'wheel', [s * 0.06, 0.03, 0]);
-      vshape(w, 'cylinder', PALETTE.fauna.wheel, { scale: [0.05, 0.02, 0.05], rot: [0, 0, 90] });
+    vshape(head, 'sphereHi', i % 2 ? PALETTE.leaf.lime : PALETTE.pink, { pos: [0, 0.09, 0], scale: 0.022 }); // a leaf bud or a flower
+    // The can moves with the existing watering pivot.
+    const arm = group(body, 'arm', [.075,.12,0]);
+    vshape(arm,'sphereHi',gold,{pos:[0,0,0],scale:.042});
+    vshape(arm,'disc',PALETTE.fauna.helperArm,{pos:[.021,-.033,.022],scale:[.058,.058,.058]});
+    vshape(arm,'disc',gold,{pos:[.021,-.004,.022],scale:[.061,.006,.061]});
+    vshape(arm,'cylinder',PALETTE.fauna.helperArm,{pos:[.021,-.025,.067],scale:[.012,.065,.012],rot:[56,0,0]});
+    vshape(arm,'disc',gold,{pos:[.021,-.007,.094],scale:[.026,.01,.026],rot:[56,0,0]});
+    const wheels = [-1,1].map(s=>{
+      const w=group(body,'wheel',[s*.054,.036,0]);
+      vshape(w,'disc',PALETTE.fauna.wheel,{scale:[.072,.029,.072],rot:[0,0,90]});
+      vshape(w,'disc',gold,{pos:[s*.015,0,0],scale:[.046,.006,.046],rot:[0,0,90]});
       return w;
     });
     return this.actor(root, [head, arm, ...wheels], 'robots');
@@ -302,7 +321,7 @@ export class Fauna {
     root.setLocalScale(0, 0, 0);
     const id = this.batchFor(kind);
     if (id >= 0) assignBatch(root, id);
-    const a: Actor = { root, parts, used: false, home: { x: 0, z: 0 }, from: new pc.Vec3(), to: new pc.Vec3(), leg: 0, t: 1, dur: 1, rest: 0, key: '', phase: 0, y: 0 };
+    const a: Actor = { root, parts, used: false, heading: 0, cadence: 1, home: { x: 0, z: 0 }, from: new pc.Vec3(), to: new pc.Vec3(), leg: 0, t: 1, dur: 1, rest: 0, key: '', phase: 0, y: 0, grow: 1 };
     const which = MODEL_OF[kind]?.(this.pools[kind].length);
     if (which && this.models)
       void this.models.make(which, { start: kind === 'koi' ? 'move' : 'idle' }).then((m) => {
@@ -318,8 +337,8 @@ export class Fauna {
   /** A modelled animal's clip: its walk (hop, swim) while it moves, its idle at rest; held still with reduced motion. */
   private clip(a: Actor, moving: boolean, rm: boolean) {
     const m = a.model!;
-    playClip(m, moving ? 'move' : 'idle');
-    if (m.entity.anim) m.entity.anim.speed = rm ? 0 : 1;
+    playClip(m, moving ? 'move' : 'idle', moving ? .075 : .13);
+    if (m.entity.anim) m.entity.anim.speed = rm ? 0 : moving ? a.cadence : 1 + .07 * Math.sin(a.phase);
   }
 
   private pool(kind: Kind, n: number): Actor[] {
@@ -336,13 +355,17 @@ export class Fauna {
   // ─────────────── planning (once a second) ───────────────
 
   private assign(kind: Kind, slots: { key: string; home: { x: number; z: number }; y: number; rot?: number }[], opts: FaunaOptions) {
-    const cap = TUNING.ecosystem.caps[opts.quality][kind];
+    const cap = TUNING.ecosystem.caps[opts.quality][kind] ?? Infinity;
     // E21.24: every animal stands on its terrace (the offset is 0 on flat ground)
     const g = this.sim.grid;
-    const want = slots.slice(0, cap).map((s) => ({ ...s, y: s.y + g.groundOffset(GROUND, Math.floor(s.home.x), Math.floor(s.home.z)) }));
-    const pool = want.length ? this.pool(kind, want.length) : this.pools[kind];
-    // Keep actors on the slot they already have (no popping between replans).
-    const byKey = new Map(pool.filter((a) => a.used).map((a) => [a.key, a]));
+    // Keep actors on the slot they already have (no popping between replans). Slots arrive nearest the view first;
+    // an animal already out keeps its place under the cap even when a nearer slot turns up as the camera moves,
+    // or the farthest one would vanish and pop up on the new slot. New slots take whatever room is left.
+    const held = this.pools[kind];
+    const byKey = new Map(held.filter((a) => a.used).map((a) => [a.key, a]));
+    const kept = slots.filter((s) => byKey.has(s.key)).slice(0, cap);
+    const want = [...kept, ...slots.filter((s) => !byKey.has(s.key)).slice(0, cap - kept.length)].map((s) => ({ ...s, y: s.y + g.groundOffset(GROUND, Math.floor(s.home.x), Math.floor(s.home.z)) }));
+    const pool = want.length ? this.pool(kind, want.length) : held;
     const keep = new Set<Actor>();
     const fresh: typeof want = [];
     for (const s of want) {
@@ -357,6 +380,7 @@ export class Fauna {
       keep.add(a);
       a.used = true;
       a.key = s.key;
+      a.waryUntil = 0;
       a.home = s.home;
       a.y = s.y;
       a.leg = idHash(s.key) % 1000;
@@ -366,8 +390,13 @@ export class Fauna {
       a.dur = 1;
       a.rest = 0.3 + hash01(this.seed, a.leg, 3) * 2;
       a.root.setPosition(a.from);
-      a.root.setEulerAngles(0, s.rot ?? hash01(this.seed, a.leg, 4) * 360, 0);
-      a.root.setLocalScale(1, 1, 1);
+      a.heading = (s.rot ?? hash01(this.seed, a.leg, 4) * 360) * Math.PI / 180;
+      a.cadence = 1;
+      a.stride = undefined;
+      a.root.setEulerAngles(0, a.heading * 180 / Math.PI, 0);
+      // it grows in where it appears (update) rather than blinking into being; at once with reduced motion
+      a.grow = opts.reducedMotion ? 1 : 0;
+      a.root.setLocalScale(a.grow, a.grow, a.grow);
       if (a.model) a.model.holder.enabled = true;
     }
     this.active[kind] = keep.size;
@@ -395,13 +424,14 @@ export class Fauna {
     // Koi: a few circle the flowing fountain; the rest swim the restored water tiles in view.
     const koi: { key: string; home: { x: number; z: number }; y: number }[] = [];
     const pond = eco.has('koi') ? fountainPond(s) : undefined;
-    this.showPond(pond, y);
+    this.showPond(pond, pond ? s.grid.surfaceY(GROUND, pond.x, pond.z) : y);
     if (eco.has('koi')) {
       if (pond && pond.x > rect.x0 - 2 && pond.x < rect.x1 + 2 && pond.z > rect.z0 - 2 && pond.z < rect.z1 + 2)
-        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y + 0.012 });
+        for (let i = 0; i < 4; i++) koi.push({ key: `pond:${i}`, home: pond, y: y + Fauna.POND_Y - .11 });
       // only where the water still is: as a pond drains, its koi gather in the deeper middle (E23.4.1)
-      const water = tilesIn(s, rect, (t) => t.ground === 'restored' && t.feature === 'water' && s.water.covered(t), 200).sort(near);
-      for (let i = 0; i < water.length; i += 3) koi.push({ key: `w:${water[i].x}:${water[i].z}`, home: { x: water[i].x + 0.5, z: water[i].z + 0.5 }, y: y - WATER.drop + 0.012 });
+      // one koi per about three water tiles, chosen by the tile (pickTile), so moving the camera never moves a fish
+      const water = tilesIn(s, rect, (t) => t.ground === 'restored' && t.feature === 'water' && s.water.covered(t) && pickTile(t.x, t.z, 11, 3), 200).sort(near);
+      for (const w of water) koi.push({ key: `w:${w.x}:${w.z}`, home: { x: w.x + 0.5, z: w.z + 0.5 }, y: y - WATER.drop - .135 });
     }
     this.assign('koi', koi, opts);
 
@@ -415,8 +445,8 @@ export class Fauna {
     // Songbirds: hopping on blooming lawns near the middle of the view.
     const birds: { key: string; home: { x: number; z: number }; y: number }[] = [];
     if (eco.has('birds')) {
-      const lawn = tilesIn(s, rect, (t) => t.ground === 'restored' && s.water.bloomShown(t) >= 2 && !t.occupantId && !t.blocked && (t.feature ?? 'lawn') === 'lawn', 120).sort(near);
-      for (let i = 0; i < lawn.length; i += 5) birds.push({ key: `b:${lawn[i].x}:${lawn[i].z}`, home: { x: lawn[i].x + 0.5, z: lawn[i].z + 0.5 }, y });
+      const lawn = tilesIn(s, rect, (t) => t.ground === 'restored' && s.water.bloomShown(t) >= 2 && !t.occupantId && !t.blocked && (t.feature ?? 'lawn') === 'lawn' && pickTile(t.x, t.z, 12, 5), 120).sort(near);
+      for (const l of lawn) birds.push({ key: `b:${l.x}:${l.z}`, home: { x: l.x + 0.5, z: l.z + 0.5 }, y });
     }
     this.assign('groundBirds', [...vis('groundBirds'), ...birds], opts);
 
@@ -433,16 +463,16 @@ export class Fauna {
     // the lighting epic's bloom picks them up; scene light and grading are left to that epic.
     const flies: { key: string; home: { x: number; z: number }; y: number }[] = [];
     if (opts.fireflies && !opts.reducedMotion) {
-      const lush = tilesIn(s, rect, (t) => t.ground === 'restored' && s.water.bloomShown(t) >= 3 && t.feature !== 'water', 160).sort(near); // E23.4.4: faded by low water
-      for (let i = 0; i < lush.length; i += 4) flies.push({ key: `f:${lush[i].x}:${lush[i].z}`, home: { x: lush[i].x + 0.5, z: lush[i].z + 0.5 }, y: y + 0.35 });
+      const lush = tilesIn(s, rect, (t) => t.ground === 'restored' && s.water.bloomShown(t) >= 3 && t.feature !== 'water' && pickTile(t.x, t.z, 13, 4), 160).sort(near); // E23.4.4: faded by low water
+      for (const l of lush) flies.push({ key: `f:${l.x}:${l.z}`, home: { x: l.x + 0.5, z: l.z + 0.5 }, y: y + 0.35 });
     }
     this.assign('fireflies', flies, opts);
 
     // E23.7.2: in fog, pale mist moths drift low over any open ground, restored or not (fog-only fauna)
     const moths: { key: string; home: { x: number; z: number }; y: number }[] = [];
     if (opts.fog && !opts.reducedMotion) {
-      const open = tilesIn(s, rect, (t) => !t.blocked && !t.occupantId && t.feature !== 'water', 200).sort(near);
-      for (let i = 0; i < open.length; i += 7) moths.push({ key: `m:${open[i].x}:${open[i].z}`, home: { x: open[i].x + 0.5, z: open[i].z + 0.5 }, y: y + 0.55 });
+      const open = tilesIn(s, rect, (t) => !t.blocked && !t.occupantId && t.feature !== 'water' && pickTile(t.x, t.z, 14, 7), 200).sort(near);
+      for (const o of open) moths.push({ key: `m:${o.x}:${o.z}`, home: { x: o.x + 0.5, z: o.z + 0.5 }, y: y + 0.55 });
     }
     this.assign('mistMoths', moths, opts);
 
@@ -459,6 +489,7 @@ export class Fauna {
   // ─────────────── per frame ───────────────
 
   update(dt: number, rect: Rect | undefined, opts: FaunaOptions) {
+    this.walker = opts.walker;
     this.time += dt;
     if (!rect) return;
     this.replanIn -= dt;
@@ -468,22 +499,42 @@ export class Fauna {
     }
     const rm = opts.reducedMotion;
     const t = this.time;
-    const okWater = (x: number, z: number) => this.tile(x, z)?.ground === 'restored' && this.tile(x, z)?.feature === 'water';
+    for (const k of KINDS)
+      for (const a of this.pools[k])
+        if (a.used && a.grow < 1) {
+          a.grow = rm ? 1 : Math.min(1, a.grow + dt / GROW_IN);
+          if (k !== 'fireflies') a.root.setLocalScale(a.grow, a.grow, a.grow); // (a firefly's glow scales it below)
+        }
+    const okWater = (x: number, z: number) => {
+      const tile = this.tile(x, z);
+      return tile?.ground === 'restored' && tile.feature === 'water' && this.sim.water.covered(tile);
+    };
     const okWalk = (x: number, z: number) => {
       const tl = this.tile(x, z);
       return !!tl && tl.ground === 'restored' && !tl.blocked && !tl.occupantId && tl.feature !== 'water';
     };
     for (const a of this.pools.koi) {
       if (!a.used) continue;
+      let cruising = true;
       if (a.key.startsWith('pond:')) {
         // circle the fountain basin at different radii and speeds
         const i = Number(a.key.slice(5));
-        const r = 0.64 + 0.03 * i; // the open water between the falls (0.6) and the basin rim (0.79)
-        const ang = rm ? i * 1.6 : t * (0.35 + 0.08 * i) * (i % 2 ? -1 : 1) + i * 1.6;
+        const r = .655 + .026 * i + (rm ? 0 : .014 * Math.sin(t * .81 + a.phase)); // the open water between the falls (0.6) and the basin rim (0.79)
+        const ang = rm ? i * 1.6 : (t * (.35 + .08 * i) + .085 * Math.sin(t * .93 + a.phase)) * (i % 2 ? -1 : 1) + i * 1.6;
         a.root.setPosition(a.home.x + Math.cos(ang) * r, a.y, a.home.z + Math.sin(ang) * r);
         a.root.setEulerAngles(0, (-ang * 180) / Math.PI + (i % 2 ? 180 : 0), 0);
-      } else if (!rm) this.walk(a, dt, 0.35, 2, okWater, 0.6);
-      if (a.model) this.clip(a, true, rm); // always swimming
+      } else if (!rm) cruising = this.walk(a, dt, .35, 2, okWater, .6, true);
+      if (!rm) {
+        const p = a.root.getPosition();
+        a.root.setPosition(p.x, a.y + .016 * Math.sin(t * 1.21 + a.phase), p.z);
+        a.cadence = 1 + .08 * Math.sin(t * .81 + a.phase);
+      }
+      if (a.model) {
+        // The fountain's shallow ring fits smaller fish. A pooled fish may switch habitats.
+        const size = a.key.startsWith('pond:') ? .86 : 1.28;
+        a.model.holder.setLocalScale(size, size, size);
+        this.clip(a, cruising, rm);
+      }
       else if (!rm) a.parts[0].setLocalEulerAngles(0, Math.sin(t * 7 + a.phase) * 25, 0);
     }
     for (const a of this.pools.robots) {
@@ -540,7 +591,7 @@ export class Fauna {
       const z = a.home.z + Math.cos(t * 0.4 + k * 3) * 0.4;
       const yy = a.y + Math.sin(t * 0.9 + k) * 0.15;
       a.root.setPosition(x, yy, z);
-      const glow = 0.6 + 0.4 * Math.max(0, Math.sin(t * 2.2 + k * 1.7));
+      const glow = (0.6 + 0.4 * Math.max(0, Math.sin(t * 2.2 + k * 1.7))) * a.grow;
       a.root.setLocalScale(glow, glow, glow);
     }
   }
@@ -551,7 +602,7 @@ export class Fauna {
       for (const a of this.pools[sp]) {
         if (!a.used) continue;
         if (sp === 'ducks') {
-          const moving = this.walk(a, dt, 0.3, 2, okWater, 3);
+          const moving = this.walk(a, dt, 0.3, 2, okWater, 3, true);
           const p = a.root.getPosition();
           a.root.setPosition(p.x, a.y + Math.sin(t * 2 + a.phase) * 0.006, p.z);
           if (a.model) {
@@ -586,7 +637,23 @@ export class Fauna {
    * Seeded wander: rest, then move to the route's next stop (FaunaPlan.wanderStop), and so on. True while
    * moving. `speed` tiles/s, `radius` tiles around home, `restMax` seconds.
    */
-  private walk(a: Actor, dt: number, speed: number, radius: number, ok: (x: number, z: number) => boolean, restMax: number): boolean {
+  private walk(a: Actor, dt: number, speed: number, radius: number, ok: (x: number, z: number) => boolean, restMax: number, swimming = false): boolean {
+    const visitor = this.walker;
+    if (visitor && dt > 0 && a.grow >= 1 && this.time >= (a.waryUntil ?? 0) && !a.key.startsWith('r:')) {
+      const p = a.root.getPosition();
+      if (Math.abs(p.y - visitor.y) < 0.55 && Math.hypot(p.x - visitor.x, p.z - visitor.z) < 0.93) {
+        const level = this.tile(Math.floor(p.x), Math.floor(p.z))?.level;
+        const stop = sidestep(p, visitor, a.home, radius, (x, z) => ok(x, z) && this.tile(x, z)?.level === level);
+        a.waryUntil = this.time + 1.8 + hash01(this.seed, a.leg, 11);
+        if (stop) {
+          a.from.set(p.x, a.y, p.z);
+          a.to.set(stop.x, a.y, stop.z);
+          a.dur = Math.max(0.36, a.from.distance(a.to) / (speed * 1.6 + 0.45));
+          a.t = a.rest = 0;
+          a.stride = undefined;
+        }
+      }
+    }
     if (a.rest > 0) {
       a.rest -= dt;
       if (a.rest > 0) return false;
@@ -598,10 +665,28 @@ export class Fauna {
       const d = a.from.distance(a.to);
       a.dur = Math.max(0.2, d / speed);
       a.t = 0;
-      if (d > 0.01) a.root.setEulerAngles(0, (Math.atan2(a.to.x - a.from.x, a.to.z - a.from.z) * 180) / Math.PI, 0);
+      a.stride = undefined;
     }
+    const dx = a.to.x - a.from.x, dz = a.to.z - a.from.z;
+    if (Math.hypot(dx, dz) > .01) {
+      const delta = turnDelta(a.heading, Math.atan2(dx, dz));
+      const turn = Math.min(Math.abs(delta), dt * (swimming ? 3.7 : 10));
+      a.heading += Math.sign(delta) * turn;
+      const bank = swimming ? -Math.sin(delta) * 8 : 0;
+      a.root.setEulerAngles(0, a.heading * 180 / Math.PI, bank);
+      // Pivot before pushing off. No sideways drift when a new route doubles back.
+      if (a.t === 0 && Math.abs(delta) - turn > .34) return false;
+    }
+    if (a.stride === undefined) {
+      const plan = stridePlan(a.dur, swimming ? 0 : a.model?.moveDuration ?? 0);
+      a.dur = plan.duration;
+      a.stride = plan.rate;
+    }
+    const prev = a.t;
     a.t = Math.min(1, a.t + dt / a.dur);
-    const k = a.t * a.t * (3 - 2 * a.t);
+    const k = travel(a.t);
+    if (a.t > prev) a.cadence = a.stride * (k - travel(prev)) / (a.t - prev);
+
     a.root.setPosition(a.from.x + (a.to.x - a.from.x) * k, a.y, a.from.z + (a.to.z - a.from.z) * k);
     if (a.t >= 1) {
       a.rest = 0.5 + hash01(this.seed, idHash(a.key), a.leg, 9) * restMax;

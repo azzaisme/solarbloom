@@ -21,7 +21,9 @@ export const SKY = {
   glow: ['#6695c7', '#579ae3'],
   /** the horizon and the distance (scene fog colour; as seen) */
   // P7-E27: cool pale blue haze (atmospheric perspective), not cream: the distance fades blue and the near scene stays clean
-  haze: ['#c8d6e0', '#d6e4ee'],
+  // look review (8 Dec 2026, owner's pick): toward the sky's lower blue (was #c8d6e0 / #d6e4ee, which read paler and
+  // greyer than the sky behind it)
+  haze: ['#b4c6d6', '#a9c2dc'],
   /** extra warmth in the sky toward the sun (on screen a soft warm ivory near the sun only) */
   sunGlow: ['#c9ccc4', '#ffe0af'],
   /** #painted-clouds: warm ivory where the clouds face the sun (on screen #f2f0ea fogged, #fff6e6 clear) */
@@ -47,12 +49,12 @@ export const SKY_BANDS_NIGHT = { glow: 4, upper: 25, zenith: 90 };
  */
 export const CLOUDS = {
   /** where the cloud starts in the field (higher: less cloud) and how soft its edges are */
-  cover: 0.56,
+  cover: 0.485,
   softness: 0.15,
   /** how much more of the sky heavy cloud covers (overcast 1) */
   overcastCover: 0.32,
   /** the field's scale on the sky's ceiling (higher: smaller formations) and how far they are drawn out along the wind */
-  scale: 0.42,
+  scale: 0.82,
   stretch: 2.1,
   /** how far the ceiling bends down to the horizon: higher keeps far formations broad instead of crowding into
    * slivers (the follow camera sees mostly the lowest 25° of sky) */
@@ -81,7 +83,9 @@ export const CLOUDS = {
 export const HAZE = {
   // P7-E27.5: the haze starts and completes further out (was 8/6 → 56/76), so the playable island near the camera stays
   // crisp and only the distance fades
-  start: [12, 10],
+  // look review (8 Dec 2026): starts about 27 m from the camera (was 12/10, about 14 m), so the jetty and the near
+  // beach stay clear
+  start: [23, 23],
   end: [64, 88],
 };
 
@@ -98,8 +102,9 @@ export const CLOSE_VIEW_REACH: Record<'high' | 'medium' | 'low', number> = { hig
  */
 export const NIGHT_SKY = {
   dusk: { haze: '#e8b994', glow: '#f2a477', upper: '#c9a3b8', zenith: '#5d6f9c', sun: '#ff9a5c', cloud: '#f0b8a0' },
-  // E23.7.5: a moonlit night: a clear deep blue all the way down, never grey and never black
-  night: { haze: '#33487c', glow: '#3a5290', upper: '#27407c', zenith: '#16265a', sun: '#6f8fd8', cloud: '#4a5f96' },
+  // E23.7.5: a moonlit night: a clear deep blue all the way down, never grey and never black. Look review (8 Dec 2026):
+  // the haze sits under the glow band (was #33487c), so the fogged distance is never brighter than the sky behind it
+  night: { haze: '#2a3f74', glow: '#3a5290', upper: '#27407c', zenith: '#16265a', sun: '#6f8fd8', cloud: '#4a5f96' },
 } as const;
 
 /**
@@ -278,13 +283,13 @@ export const DAY_LIGHT = {
   seaWarm: 0.55,
   /** the moon: elevation, colour and the share of the sun's intensity it gives */
   moonElevation: 42,
-  /** E23.7.5: night is lit, not dimmed: a strong blue moon as the key light (it throws soft shadows) */
-  moonColour: '#6d92ff',
+  /** Pale moonlight keeps wood, stone and leaves distinct against the cooler fill. */
+  moonColour: '#9cbdf2',
   /**
    * E27.1 (#679): night's own light strengths, not shares of the day's: the day's sun, fill and ambient can be
-   * retuned without touching the approved moonlit night. (These are the strengths E23.7.5 tuned night to.)
+   * retuned without changing the moonlit night.
    */
-  moonIntensity: 1.02,
+  moonIntensity: 0.86,
   /** how fast the key light swings from the sun's side to the moon's as daylight goes (higher = later, quicker) */
   moonBlend: 1.6,
   /**
@@ -300,15 +305,15 @@ export const DAY_LIGHT = {
   /** the sun's colour when low (dawn and dusk) */
   lowSunColour: '#ffb27a',
   /** night's fill light and ambient environment strengths */
-  fillNight: 0.36,
-  envNight: 0.805,
-  fillNightColour: '#4f70e0',
+  fillNight: 0.34,
+  envNight: 0.73,
+  fillNightColour: '#647cc7',
   /**
    * E23.7.5: the ambient environment by night (LOOK.env's three colours by day): cool blue from the sky, the
    * horizon and the ground, so faces the moon misses stay readable and blue. The environment is re-baked in
    * `envSteps` steps through dusk and dawn. Night keeps LOOK's exposure: it is built from light and colour.
    */
-  envNightColours: { zenith: '#4268d8', horizon: '#3350b0', ground: '#1c2c66' },
+  envNightColours: { zenith: '#5375be', horizon: '#4662a2', ground: '#352f66' },
   envSteps: 16,
   /** the unlit clouds' tint at night (linear 0–1 multipliers) */
   cloudNight: [0.3, 0.34, 0.48] as [number, number, number],

@@ -19,6 +19,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
     viewport,
     query,
     settings: { uiScale: pct },
+    storyPlayed: true,
     setup: async (t) => {
       await t.run((pct) => window.solarbloom.hud.setUiScale(pct), pct);
       await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 30_000 }).catch(() => {});
@@ -28,11 +29,11 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       // ── a new game ──
       'the card shows the goal and what it brings': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.title === 'Wake the fountain' && c.why === 'Bloombot learns to prune through the dead hedges', `"${c.title}" · "${c.why}"`);
+        t.expect(c.title === 'Wake the fountain' && c.why === 'The fountain waters the whole park. Mend the fountain and the park can grow again.', `"${c.title}" · "${c.why}"`);
       },
       'every part of the goal is counted from the start': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.parts.length === 3 && /Scrap.*0 of 20/.test(c.parts[0]) && /Seeds.*0 of 6/.test(c.parts[1]) && /Park.*of 60/.test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
+        t.expect(c.parts.length === 3 && /Scrap.*0 of 12/.test(c.parts[0]) && /Seeds.*0 of 4/.test(c.parts[1]) && /Park.*of 30/.test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
       },
       'the next step sits under the goal, with Show me where': async (t) => {
         const c = await t.run(cardNow);
@@ -41,15 +42,18 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       'the card names the key to press': async (t) => {
         // the owner's test: the card says what to press, with the player's own key (never a {placeholder})
         const c = await t.run(cardNow);
-        t.expect(/hold \S+ beside one/.test(c.next) && !/[{}]/.test(c.next), `"${c.next}"`);
+        t.expect(/Hold \S+ to salvage the glowing crate/.test(c.next) && !/[{}]/.test(c.next), `"${c.next}"`);
       },
       "a new game hasn't pulsed yet, so its pulse line is still to come": async (t) => {
         const s = await t.run(() => ({ pulses: window.solarbloom.sim.state.stats.pulses ?? 0, ideas: [...(window.solarbloom.sim.state.progression.ideas ?? [])] }));
         t.expect(s.pulses === 0 && !s.ideas.includes('pulse') && !s.ideas.includes('park'), JSON.stringify(s));
       },
-      'the first guide line says where to dig': async (t) => {
+      'only an early release explains the ring': async (t) => {
+        t.expect(!await t.run(() => window.solarbloom.hud.guide.lastText), 'No duplicate ring tip before input');
+        await t.page.keyboard.press('e');
+        await t.page.waitForFunction(() => !!window.solarbloom.hud.guide.lastText, null, { timeout: 16_000 }).catch(() => {});
         const g = await t.run(() => window.solarbloom.hud.guide.lastText);
-        t.expect(/^Hold .+ beside a glinting pile to dig out what the fountain needs\.$/.test(g ?? ''), `"${g}"`);
+        t.expect(/^Fill the ring around the button\.$/.test(g ?? ''), `"${g}"`);
       },
       "the waymark's spot is the first pile": async (t) => {
         // #609: the waymark stands on the goal spot (Game.goal, looked up twice a second)
@@ -129,12 +133,12 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       // ── greening the park ──
       "greening the park shows the park's count": async (t) => {
         const tally = await green(t);
-        t.expect(new RegExp(`^Park ${tally.have} of 60$`).test(tally.text ?? ''), `"${tally.text}" with ${tally.have} greened`);
+        t.expect(new RegExp(`^Park ${tally.have} of 30$`).test(tally.text ?? ''), `"${tally.text}" with ${tally.have} greened`);
       },
       'the card counts the park too': async (t) => {
         const tally = await green(t);
         const c = await t.run(cardNow);
-        t.expect(c.parts.some((p) => new RegExp(`Park.*${tally.have} of 60`).test(p)), `the card's park line: "${c.parts[2]}", ${tally.have} greened`);
+        t.expect(c.parts.some((p) => new RegExp(`Park.*${tally.have} of 30`).test(p)), `the card's park line: "${c.parts[2]}", ${tally.have} greened`);
       },
       "the park's count sits clear of everything": async (t) => {
         await green(t);
@@ -193,6 +197,17 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
         await fountainAwake(t);
         await clear(t, 'the card');
         await t.shot('5b-pry-goal');
+      },
+
+      // ── #983: a hedge pruned, no Keeper awake yet ──
+      'once a hedge is pruned, the robot past it is the goal, and the card says where': async (t) => {
+        const c = await robotAsleep(t);
+        t.expect(c.title === 'Wake the robot past the hedge' && c.why === 'Another robot like Bloombot is asleep in Mast Row, past the hedge on the north side of the park' && /Show me where/.test(c.where), `"${c.title}" · "${c.why}" · "${c.next}"`);
+      },
+      'the robot card sits clear of everything': async (t) => {
+        await robotAsleep(t);
+        await clear(t, 'the card');
+        await t.shot('5c-robot-goal');
       },
 
       // ── a Keeper's request ──
@@ -413,6 +428,20 @@ async function fountainAwake(t) {
   });
   await freshAdvice(t);
   await t.page.waitForFunction(() => /^Prune through the hedge/.test(document.querySelector('#objTitle')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
+  await laidOut(t);
+  return t.run(cardNow);
+}
+
+/** #983: the Mast Row's hedge pruned and every Keeper still asleep. Returns the card once it moves on. */
+async function robotAsleep(t) {
+  await fountainAwake(t);
+  await t.run(() => {
+    const sv = window.solarbloom.sim.state.salvage;
+    if (!sv.opened.includes('g-mastRow')) sv.opened.push('g-mastRow');
+    for (const id of Object.keys(sv.keepers)) sv.keepers[id] = { step: 'asleep' };
+  });
+  await freshAdvice(t);
+  await t.page.waitForFunction(() => (document.querySelector('#objTitle')?.textContent ?? '') === 'Wake the robot past the hedge', null, { timeout: 10_000 }).catch(() => {});
   await laidOut(t);
   return t.run(cardNow);
 }

@@ -173,9 +173,13 @@ export function drawWallPiece(b: WallSink, kind: string, o: V3, pl: WallPlace, s
       }
       for (let i = 1; i < n; i++) {
         const [u, yy] = pts[i];
-        const p = f.at(u, yy - 0.035, 0.03);
-        if (b.bulb) b.bulb(p, 0.04);
-        else b.add('sphere', W.bulb, p, 0.08);
+        const drop = i % 2 ? .035 : .068;
+        const r = i % 2 ? .026 : .034;
+        box(W.wire, u, yy - drop/2, .023, .009, drop, .009);
+        b.add('cylinder', W.brass, f.at(u, yy - drop + .009, .023), [.037,.021,.037]);
+        const p = f.at(u, yy - drop - r + .003, .023);
+        if (b.bulb) b.bulb(p, r);
+        else b.add('sphere', W.bulb, p, 2*r);
       }
       return;
     }

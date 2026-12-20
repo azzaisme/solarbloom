@@ -1,9 +1,10 @@
+import { underArch } from '../core/IslandShore';
 import type { BuildableType, GroundState, MachineData } from '../core/types';
 import { MACHINES, machineName } from '../data/machines';
 import { AREA_TYPES, type AreaType } from '../data/city';
 import { GROUND, machinesRemoved } from '../core/GameState';
 import { MATERIALS, STORE, type MaterialCost } from '../data/salvage';
-import { regionById, regionOfCell, regionPond } from '../core/OldCityLayout';
+import { ISLAND_GEN, regionById, regionPond } from '../core/OldCityLayout';
 import { isMainlandCell } from '../core/Mainland';
 import type { ItemId, MaterialId } from '../core/types';
 import { isMaterial, itemDef } from '../data/items';
@@ -13,6 +14,8 @@ import type { Sim } from './Sim';
 
 /** E19.2: what building over a decoration says (a decoration is free and instant to remove). */
 export const DECOR_IN_WAY = 'A decoration is here: remove it first';
+
+export const NEEDS_GREEN = 'Needs green or mossy ground. Stop building with {cancel}, press {pulse} to turn the ground here green, then reopen Build with {buildMenu}.';
 
 /** Refund the old components for machines built before the early power recipes. */
 const LEGACY_POWER_COST: Partial<Record<BuildableType, MaterialCost>> = {
@@ -83,11 +86,12 @@ export class BuildSystem {
     const s = this.sim;
     const cells = s.grid.footprint(roofId, x, z, size);
     if (cells.some((c) => !c)) return 'Too close to the edge';
+    if (roofId === GROUND && s.areas.map.gen === ISLAND_GEN && cells.some(c => c && underArch(c.x, c.z))) return 'Keep the sea cave clear';
     // E21.24: every tile of a footprint on one terrace, none on a ramp or stair
     if (cells.some((c) => c!.ramp || c!.level !== cells[0]!.level)) return 'Needs level ground';
     for (const c of cells) {
       if (!c) continue;
-      if (!s.areas.isClear(c) && !s.areas.canTouch(c)) return 'Hidden in the fog. Press {pulse} on the ground next to it to push the fog back';
+      if (!s.areas.isClear(c) && !s.areas.canTouch(c)) return 'Stop building with {cancel}. Press {pulse} beside the fog to push it back, then reopen Build with {buildMenu}.';
       if (c.blocked) return 'A rusty vent is in the way';
       // E23.5.4.6: a Keeper's pond is water (silted or restored): build beside it, never in it
       if (c.roofId === GROUND && regionPond(c.x, c.z, s.state.layers.find((l) => l.kind === 'ground')?.dryPonds)) return 'That’s a Keeper’s pond: build beside it';
@@ -97,7 +101,7 @@ export class BuildSystem {
       }
       if (s.drones.isReserved(c.id)) return 'Your drone is about to work here';
       if (c.ground === 'growing') return 'Let it finish growing first';
-      if (!allowed.includes(c.ground)) return 'Needs green or mossy ground: press {pulse} on it first';
+      if (!allowed.includes(c.ground)) return NEEDS_GREEN;
     }
     return undefined;
   }
@@ -181,7 +185,7 @@ export class BuildSystem {
       if (!def.areaTypes.includes(t.type)) return fail(`Only grows in a ${def.areaTypes.map((a) => AREA_TYPES[a as AreaType].name.toLowerCase()).join(' or ')} area`);
     }
     // giant trees grow only in their region (the woodland), every cell of them
-    if (def.regions && (roofId !== GROUND || ![0, def.size - 1].every((d) => def.regions!.includes(regionOfCell(x + d, z + d)?.id ?? '')))) {
+    if (def.regions && (roofId !== GROUND || !s.grid.footprint(roofId, x, z, def.size).every((t) => t && def.regions!.includes(s.areas.map.areaOfCell(t.x, t.z))))) {
       const names = def.regions.map((id) => regionById(id)?.name ?? id).join(' or ');
       return fail(`${def.name}: only grows in ${names}`);
     }

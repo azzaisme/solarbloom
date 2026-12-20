@@ -45,14 +45,17 @@ export class Tweens {
     const cur = this.list;
     this.list = []; // tweens added from callbacks land here
     for (const tw of cur) {
+      let step = dt;
       if (tw.delay > 0) {
         tw.delay -= dt;
         if (tw.delay > 0) {
           this.list.push(tw);
           continue;
         }
+        step = -tw.delay;
+        tw.delay = 0;
       }
-      tw.t += dt;
+      tw.t += step;
       const k = Math.min(1, tw.t / tw.dur);
       tw.fn(tw.ease(k));
       if (k >= 1) tw.done?.();

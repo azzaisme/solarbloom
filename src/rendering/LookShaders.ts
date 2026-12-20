@@ -16,19 +16,40 @@ uniform vec4 look_rim;
 uniform vec3 look_rimDir;
 uniform vec3 look_camPos;
 uniform float look_vcGlow;
+#ifdef COTTAGE_WINDOWS
+uniform float cottageDusk;
+#endif
 void addLookRim() {
 #if defined(LOOK_VC_GLOW) && defined(STD_DIFFUSE_VERTEX)
 	// Look 1.9: the shared vertex-colour material glows where the vertex alpha is below 1.
+	#ifdef COTTAGE_WINDOWS
+	if (abs(vVertexColor.a - .2) < .002) {
+		float light = cottageDusk * (.88 + .12 * sin(floor(vPositionW.x + vPositionW.z) * 3.1));
+		dEmission += vec3(2.25, .93, .21) * light;
+	} else
+	#endif
 	dEmission += dAlbedo * (1.0 - vVertexColor.a) * look_vcGlow;
 #endif
 #if defined(LIT_NEEDS_NORMAL) && defined(FORWARD_PASS)
+	#ifdef LAMP_SHADE
+	// Keep a warm edge on the diffuser so the brass ribs and folds stay visible.
+	float facing = max(0.0, dot(dNormalW, dViewDirW));
+	dEmission *= mix(vec3(.54,.46,.38), vec3(1.32,1.39,1.54), facing * facing);
+	#endif
+	#ifdef FESTOON_GLASS
+	// Opal glass scatters a cream centre into a honey-coloured rim.
+	float facing = max(0.0, dot(dNormalW, dViewDirW));
+	dEmission *= mix(vec3(.54, .38, .26), vec3(1.42, 1.58, 2.12), facing * facing);
+	#endif
 	vec3 v = normalize(look_camPos - vPositionW);
 	// Phase 6: a golden edge light, like the reference. Only surfaces that really turn edge-on to the camera catch
 	// it (flat ground seen from above stays clear), it is strongest on the side facing the sun, and it carries its
 	// own gold as well as the surface's colour, so leaves, stone and machines all get a warm yellow edge.
 	float edge = pow(smoothstep(0.5, 1.0, 1.0 - clamp(dot(dNormalW, v), 0.0, 1.0)), look_rim.a);
 	float sun = clamp(dot(dNormalW, look_rimDir) * 0.5 + 0.5, 0.0, 1.0);
-	float side = 0.12 + 0.88 * sun * sun;
+	// Thin, backlit silhouettes catch more warm light than faces looking into the camera.
+	float backlight = smoothstep(0.0, 0.85, dot(-v, look_rimDir));
+	float side = 0.12 + 0.88 * sun * sun + 0.46 * backlight * sun;
 	dEmission += look_rim.rgb * (dAlbedo * 0.55 + 0.16) * edge * side;
 #endif
 }

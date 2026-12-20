@@ -33,7 +33,7 @@ export class Overlays {
   private frameTone: FrameTone = 'hover';
   private frameAt?: { roofId: string; x: number; z: number };
   private frameMat = glowMaterial(PALETTE.pure.white, 1.25);
-  private shimmerMat = glowMaterial(PALETTE.pure.white, 1.35);
+  private shimmerMat = glowMaterial(PALETTE.pure.white, 2.6);
   private shimmer: pc.Entity;
   reducedMotion = false;
   private device: pc.GraphicsDevice;
@@ -116,6 +116,7 @@ export class Overlays {
     const [w, d] = footDims(size);
     if (this.frameTone !== tone || this.frameSize !== w || this.frameDepth !== d) {
       this.frameTone = tone;
+      this.frameMat.emissiveIntensity = tone === 'restore' ? 2.4 : 1.25;
       this.frameSize = w;
       this.frameDepth = d;
       this.frameMi.mesh = tileMarkerMesh(this.device, FRAME[tone], w, d);
@@ -296,17 +297,21 @@ export class Overlays {
     return this.drag.filter((d) => d.e.enabled).length + this.path.shown;
   }
 
-  update(dt: number, view?: MarkerView) {
+  update(dt: number, view?: MarkerView, night = 0, findingSalvage = false) {
     this.time += dt;
     this.holo.update(dt);
     if (this.frame.enabled) {
       if (view && this.frameTone === 'restore') faceTileMarker(this.frame, view);
-      this.frameMat.opacity = this.frameTone === 'info' && !this.reducedMotion ? 0.91 + 0.09 * Math.sin(this.time * 3.2) : 1;
+      if (this.frameTone === 'restore') this.frameMat.emissiveIntensity = 2.4 - 1.36 * night;
+      // Keep Pulse available while the gold light leads the eye to salvage.
+      // Never dim placement, refusal or high-contrast feedback.
+      const presence = findingSalvage && this.frameTone === 'restore' ? 1 - .64 * Math.min(1, Math.max(0, night)) : 1;
+      this.frameMat.opacity = this.frameTone === 'info' && !this.reducedMotion ? 0.91 + 0.09 * Math.sin(this.time * 3.2) : presence;
       this.frameMat.update();
       this.shimmer.enabled = this.frameTone === 'restore' && !this.reducedMotion;
       if (this.shimmer.enabled) {
         this.shimmer.setLocalPosition(0, 0.02 + 0.021 * Math.sin(this.time * 2.2), 0);
-        this.shimmerMat.opacity = 0.65 + 0.22 * Math.sin(this.time * 2.2);
+        this.shimmerMat.opacity = presence * (0.65 + 0.22 * Math.sin(this.time * 2.2));
         this.shimmerMat.update();
       }
     }

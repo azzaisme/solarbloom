@@ -8,7 +8,7 @@ import { Sim } from '../src/gameplay/Sim';
 import { textCps } from '../src/app/StoryScenes';
 import { GATE_ORDER, MemorySceneMemory, QuietPerformer, SCENE_TIMING, SceneRunner, sceneBlocker, TEXT_SPEEDS, type SceneBlocker, type SceneGateState, type SceneRunnerHost } from '../src/story/SceneRunner';
 import { nearestTurn, sceneShot, SHOT } from '../src/story/SceneCamera';
-import { glowFade, pulseFlashing } from '../src/rendering/Emblem';
+import { pulseFlashing } from '../src/rendering/Emblem';
 import { WAYMARK } from '../src/data/waymark';
 import { CHIRPS, GESTURES, giftWords, type Act, type ActorId, type SceneDef } from '../src/story/SceneTypes';
 import { ACTION } from '../src/app/Bindings';
@@ -106,6 +106,7 @@ describe('#976 the scene runner', () => {
     expect(line(t.runner)).toBe('(bloombot)'); // Bloombot's beat: no words
     t.runner.update(5); // an act moves on by itself once it has played
     expect(line(t.runner)).toBe('?Ask why|Pat');
+    t.runner.update(SCENE_TIMING.replyGuard); // the replies have been up a moment
     t.runner.advance(); // A / Interact picks the one in focus
     expect(t.acted.at(-1)?.act.chirp).toBe('question'); // Bloombot acts the pick out
     t.runner.advance(); // past the act
@@ -193,6 +194,53 @@ describe('#976 the scene runner', () => {
     expect(t.memory.reply('meet-test', 'why')).toBe('pat');
     t.runner.advance();
     expect(line(t.runner)).toBe('Thanks!');
+  });
+
+  it('#977: a quick press as the replies appear picks nothing; a press once they have been up a moment picks the one in focus', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance(); // past the first line
+    t.runner.advance(); // past Bloombot's shrug: the replies appear now
+    expect(line(t.runner)).toBe('?Ask why|Pat');
+    // a tap meant for the line before lands as the replies appear: nothing is picked or saved
+    expect(t.runner.advance()).toBe(true);
+    expect(t.runner.chooseByKey(1)).toBe(true);
+    t.runner.update(SCENE_TIMING.replyGuard - 0.05);
+    expect(t.runner.advance()).toBe(true);
+    expect(line(t.runner)).toBe('?Ask why|Pat');
+    expect(t.memory.reply('meet-test', 'why')).toBeUndefined();
+    // the arrows still move the focus meanwhile
+    expect(t.runner.focus(1)).toBe(true);
+    // once they have been up the guard's length, the press picks the one in focus
+    t.runner.update(0.05);
+    t.runner.advance();
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+    expect(t.acted.at(-1)?.act.gestures?.[0]?.name).toBe('pat');
+  });
+
+  it('#977: a click on a reply picks it at once, guard or not; a number key waits out the guard like any press', () => {
+    const t = rig();
+    t.runner.queue('meet-test');
+    t.runner.update(0);
+    settle(t.runner);
+    t.runner.advance();
+    t.runner.advance();
+    expect(t.runner.choose(1)).toBe(true); // the mouse on a reply the player can see
+    expect(t.memory.reply('meet-test', 'why')).toBe('pat');
+    const u = rig();
+    u.runner.queue('meet-test');
+    u.runner.update(0);
+    settle(u.runner);
+    u.runner.advance();
+    u.runner.advance();
+    u.runner.chooseByKey(0);
+    expect(u.memory.reply('meet-test', 'why')).toBeUndefined();
+    u.runner.update(SCENE_TIMING.replyGuard);
+    expect(u.runner.chooseByKey(0)).toBe(true);
+    expect(u.memory.reply('meet-test', 'why')).toBe('ask');
+    expect(u.runner.chooseByKey(0)).toBe(false); // the reply is over: no reply to pick
   });
 
   it("a later scene plays the reply's later line, or nothing when no reply was picked", () => {
@@ -375,7 +423,9 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
     ['waking', "the gold Bloom Pulse still flashing as a Keeper wakes"],
     ['talking', "a Keeper's bubble"],
     ['indoors', 'inside the house'],
+    ['daylight', 'daylight, for a scene that plays at dusk'],
     ['far', 'its speakers far away'],
+    ['restoring', 'the ground it talks about still turning green'],
   ];
   it('every gate case is covered here', () => {
     expect(CASES.map((c) => c[0]).sort()).toEqual([...GATE_ORDER].sort());
@@ -402,20 +452,14 @@ describe('#976 never in the middle of something: a waiting scene waits, then pla
 describe('#976 a scene after a wake waits for the Bloom Pulse, then clears its glow', () => {
   it('the pulse flashes for under two seconds; the gate waits that long and no longer', () => {
     const P = WAYMARK.pulse;
-    const end = P.gather + P.settle * 1.6;
+    const end = P.gather + P.waveTime;
     expect(pulseFlashing(0)).toBe(true);
     expect(pulseFlashing(end - 0.01)).toBe(true);
     expect(pulseFlashing(end + 0.01)).toBe(false);
-    expect(end).toBeLessThan(2); // short: not a fixed delay, and never the 30 s the soft glow lingers
+    expect(end).toBeLessThan(2); // short: not a fixed delay
   });
-  it('a scene clears the soft glow in half a second, where it would linger half a minute', () => {
-    const P = WAYMARK.pulse;
-    expect(glowFade(10)).toBe(1); // lingering
-    expect(glowFade(P.linger + P.fadeOut + 0.01)).toBe(0);
-    expect(glowFade(2, 2)).toBe(1);
-    expect(glowFade(2 + P.quiet / 2, 2)).toBeCloseTo(0.5);
-    expect(glowFade(2 + P.quiet, 2)).toBe(0);
-    expect(P.quiet).toBeLessThanOrEqual(SCENE_TIMING.frameSeconds); // gone before the first line, while the camera moves
+  it('nothing of the pulse lingers on the spot once its wave is over, so there is no glow left to clear', () => {
+    expect('linger' in WAYMARK.pulse).toBe(false);
   });
   it('the runner: a scene queued as the pulse flashes starts as soon as it is over', () => {
     const t = rig();
@@ -492,6 +536,104 @@ describe('#976 the scene camera', () => {
       }
     }
   });
+  it('#981: a Keeper up a ramp or a step from Bloombot (its feet higher) still stands wholly between the bar and the box', () => {
+    for (const sc of SCREENS) {
+      for (const up of [0.5, 0.8, -0.5]) {
+        const bot = { x: 0, z: 0 };
+        const keeper = { x: 1, z: 0.2, y: up };
+        const s = sceneShot([bot, keeper], { heading: 45, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        [
+          { p: bot, y: 0, h: HEIGHTS[0] },
+          { p: keeper, y: up, h: HEIGHTS[1] },
+        ].forEach(({ p, y, h }, i) => {
+          const at = `${sc.name}, speaker ${i}, the Keeper ${up} up`;
+          expect(project(s, sc.aspect, { x: p.x, y, z: p.z }).down, at).toBeLessThanOrEqual(sc.band.bottom + 1e-3);
+          expect(project(s, sc.aspect, { x: p.x, y: y + h, z: p.z }).down, at).toBeGreaterThanOrEqual(sc.band.top - 1e-3);
+        });
+      }
+    }
+  });
+  it("#981: a landmark looked at up its height (the Clock Tower's face) is kept in the frame when a clear angle shows it", () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const inFrame = (s: ReturnType<typeof sceneShot>, l: { x: number; y: number; z: number }) => {
+      const p = project(s, sc.aspect, l);
+      return p.depth > 0.5 && p.across > SHOT.lookMargin && p.across < 1 - SHOT.lookMargin && p.down > sc.band.top && p.down < sc.band.bottom;
+    };
+    // the same shot as before where that already showed it; another clear angle where it did not but one can
+    let turned = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const look = { x: 0.8 + Math.sin(a) * 3.5, z: 0.2 + Math.cos(a) * 3.5, y: 2.6 };
+      const flat = sceneShot([bot, keeper], { look: { x: look.x, z: look.z }, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      const up = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+      if (inFrame(flat, look)) expect(up.yaw, String(i)).toBeCloseTo(flat.yaw, 6);
+      else if (inFrame(up, look)) turned++;
+    }
+    expect(turned).toBeGreaterThan(0);
+  });
+  it('#981: a tall landmark close by (the Elder Tree) is never fitted in at the cost of the Keeper: it stays big enough to read', () => {
+    for (const sc of SCREENS) {
+      const bot = { x: 0, z: 0 };
+      const keeper = { x: 1.6, z: 0.4 };
+      const band = sc.band.bottom - sc.band.top;
+      const tall = (s: ReturnType<typeof sceneShot>) =>
+        project(s, sc.aspect, { x: keeper.x, y: 0, z: keeper.z }).down - project(s, sc.aspect, { x: keeper.x, y: HEIGHTS[1], z: keeper.z }).down;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        // a canopy far up, close by: fitting it in would stand the camera right back
+        const look = { x: 0.8 + Math.sin(a) * 3, z: 0.2 + Math.cos(a) * 3, y: 4 };
+        const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band });
+        expect(tall(s), `${sc.name} ${i}`).toBeGreaterThan(0.3 * band);
+      }
+    }
+  });
+  it('#981: a tall landmark no angle can fit whole (the Great Greenhouse up on its plinth) is put where it nearly fits', () => {
+    const sc = SCREENS[0];
+    // side by side east to west; the landmark up to the north-east, its look point too high for any angle's band; a
+    // wall along the south-east takes away the angles from that side
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: -1.8, z: 0 };
+    const look = { x: 5.5, z: -7, y: 4 };
+    const solid = (x: number, z: number) => (x > 1.5 && z > 1 ? 9 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid });
+    const p = project(s, sc.aspect, look);
+    expect(p.depth).toBeGreaterThan(0.5);
+    expect(p.across).toBeGreaterThan(SHOT.lookMargin);
+    expect(p.across).toBeLessThan(1 - SHOT.lookMargin);
+  });
+  it('#981: a prop between the speakers and the camera, filling the middle of the frame (a mossy pillar), turns the shot', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 3, z: 0 };
+    const free = sceneShot([bot, keeper], { heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity, blocked: () => false });
+    const { c } = cameraOf(free);
+    // a pillar taller than Bloombot a third of the way from the camera to the middle of them, clear of their own looks
+    const px = c.x + (1.5 - c.x) * 0.35;
+    const pz = c.z + (0 - c.z) * 0.35;
+    const blocked = (x: number, y: number, z: number) => Math.hypot(x - px, z - pz) < 0.2 && y < 1.5;
+    const s = sceneShot([bot, keeper], { heading: 0, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity, blocked });
+    expect(s.yaw).not.toBeCloseTo(free.yaw, 3);
+  });
+  it('#981: a landmark kept in frame is seen, not hidden: an angle with a wall between the camera and it is passed over', () => {
+    const sc = SCREENS[0];
+    const bot = { x: 0, z: 0 };
+    const keeper = { x: 1.6, z: 0.4 };
+    const look = { x: 0.8, z: -5, y: 2.6 };
+    const open = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: () => -Infinity });
+    expect(project(open, sc.aspect, look).depth).toBeGreaterThan(0.5);
+    // a tall wall across the line from that camera to the landmark, half way along (not over the speakers)
+    const yr = (open.yaw * Math.PI) / 180;
+    const pr = (open.pitch * Math.PI) / 180;
+    const cx = open.x + open.boom * Math.cos(pr) * Math.sin(yr);
+    const cz = open.z + open.boom * Math.cos(pr) * Math.cos(yr);
+    const wx = cx + (look.x - cx) * 0.5;
+    const wz = cz + (look.z - cz) * 0.5;
+    const wall = (x: number, z: number) => (Math.hypot(x - wx, z - wz) < 0.9 ? 30 : -Infinity);
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: sc.aspect, heights: HEIGHTS, band: sc.band, solid: wall });
+    expect(s.yaw).not.toBeCloseTo(open.yaw, 3);
+  });
   it('a two-shot: a Keeper beside Bloombot fills most of the room above the box (its face readable)', () => {
     for (const sc of SCREENS) {
       const bot = { x: 10, z: -2 };
@@ -526,6 +668,30 @@ describe('#976 the scene camera', () => {
       expect(head.across).toBeGreaterThan(0);
       expect(head.across).toBeLessThan(1);
     });
+  });
+  it('#981: a prop between the camera and a speaker (a planter in front of the Keeper) turns the shot aside', () => {
+    const bot = { x: 10, z: -2 };
+    const keeper = { x: 12, z: -2 };
+    const look = { x: 11, z: -20 };
+    const free = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS });
+    const fc = cameraOf(free).c;
+    // a waist-high planter on the line from that camera to the Keeper, a little in front of the Keeper
+    const px = keeper.x + (fc.x - keeper.x) * 0.25;
+    const pz = keeper.z + (fc.z - keeper.z) * 0.25;
+    const planter = (x: number, y: number, z: number) => Math.abs(x - px) < 0.4 && Math.abs(z - pz) < 0.4 && y < 0.8;
+    const s = sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS, blocked: planter });
+    expect(s.yaw).not.toBeCloseTo(free.yaw, 1);
+    const { c } = cameraOf(s);
+    // nothing of the planter on the way to either speaker's middle or head
+    [bot, keeper].forEach((p, i) => {
+      for (const f of [0.5, 0.95])
+        for (let t = 0; t < 0.9; t += 0.02) {
+          const y = c.y + (HEIGHTS[i] * f - c.y) * t;
+          expect(planter(c.x + (p.x - c.x) * t, y, c.z + (p.z - c.z) * t)).toBe(false);
+        }
+    });
+    // and nothing in the way: the same shot as with no planter
+    expect(sceneShot([bot, keeper], { look, heading: 200, aspect: 16 / 9, heights: HEIGHTS, blocked: () => false }).yaw).toBe(free.yaw);
   });
   it('a landmark ends up behind the speakers, and the camera sits on Bloombot side', () => {
     const bot = { x: 10, z: -2 };
@@ -562,7 +728,8 @@ describe('#976 the scene data', () => {
       const steps = new Set<string>();
       const acts: Act[] = [];
       const texts: string[] = [];
-      for (const a of s.frame.actors) expect(a === 'bloombot' || keepers.has(a), a).toBe(true);
+      // #982: `guide` stands for the scene's guide Keeper (a scene with a guide list)
+      for (const a of s.frame.actors) expect(a === 'bloombot' || keepers.has(a) || (a === 'guide' && !!s.guide), a).toBe(true);
       for (const st of s.steps) {
         expect(steps.has(st.id), `${s.id}/${st.id}`).toBe(false);
         steps.add(st.id);

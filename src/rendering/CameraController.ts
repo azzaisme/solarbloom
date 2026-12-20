@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { SLAB_TOP } from '../core/Picking';
 import { color, PALETTE } from './Materials';
 import { ease, type Tweens } from './Tween';
 import { boomSolid, solidBoom, solidClip } from './CameraSolids';
@@ -98,7 +99,32 @@ export const EXPLORE = {
   boomOut: 0.45,
   /** #957: the camera stays this far (along the boom) short of a wall, hedge, forcefield or building */
   solidGap: 0.35,
+  /** a wall or hedge that would pull the boom in shorter than this share lifts the camera over it instead */
+  liftBelow: 0.7,
+  /** degrees at a time the camera tries rising over a wall, and seconds it takes to get there */
+  liftStep: 6,
+  liftUp: 0.12,
 };
+
+/**
+ * How many degrees over `pitch` the camera rises so a wall or hedge right behind Bloombot doesn't pull the boom in
+ * shorter than `EXPLORE.liftBelow` (0 when it doesn't). `share(deg)` is how much of the boom is clear at that pitch.
+ * Tries a step at a time up to `max`; if nothing clears, the pitch where the most of the boom is clear.
+ */
+export function solidLift(pitch: number, max: number, share: (deg: number) => number): number {
+  if (share(pitch) >= EXPLORE.liftBelow) return 0;
+  let best = 0;
+  let bestShare = -1;
+  for (let d = EXPLORE.liftStep; pitch + d <= max + 1e-6; d += EXPLORE.liftStep) {
+    const k = share(pitch + d);
+    if (k >= EXPLORE.liftBelow) return d;
+    if (k > bestShare + 0.05) {
+      bestShare = k;
+      best = d;
+    }
+  }
+  return best;
+}
 
 /**
  * Build mode is a top-down builder: with something in hand to build, the camera lifts off the boom to look down on
@@ -211,6 +237,8 @@ export class CameraController {
   bounds = { minX: -3, maxX: 18, minZ: -6, maxZ: 12 };
   private shakeT = 0;
   private shakeAmp = 0;
+  private shakePhase = 0;
+  private readonly shakeOffset = new pc.Vec3();
   reducedMotion = false;
   private cinematic = false;
   /**
@@ -227,6 +255,30 @@ export class CameraController {
   fovOverride?: number;
   /** #photo-2: photo mode leans the horizon: degrees about the line of sight (positive: clockwise). Zero in play. */
   roll = 0;
+  /**
+   * #980: a story shot's own camera (the intro's shots over the sea and the beach): where it stands, what it looks
+   * at and its lens. While one is set nothing else places the view; the view's own target rides along under what it
+   * looks at, so the haze, the ground that streams in and the sound all follow the shot, and the play camera glides
+   * back from there once it is let go (`setRail()`).
+   */
+  private rail?: { eye: pc.Vec3; look: pc.Vec3; fov: number };
+  get onRail(): boolean {
+    return !!this.rail;
+  }
+  setRail(eye?: { x: number; y: number; z: number }, look?: { x: number; y: number; z: number }, fov = EXPLORE.fov) {
+    if (!eye || !look) {
+      this.rail = undefined;
+      return;
+    }
+    this.rail ??= { eye: new pc.Vec3(), look: new pc.Vec3(), fov };
+    this.rail.eye.set(eye.x, eye.y, eye.z);
+    this.rail.look.set(look.x, look.y, look.z);
+    this.rail.fov = fov;
+    this.target.set(look.x, look.y - EXPLORE.pivot, look.z);
+    this.goal.copy(this.target);
+    this.anchor = undefined;
+    this.apply();
+  }
   /** E21.22: the exploration camera is on (bloombot play): pitch is the player's, not the zoom's */
   explore = false;
   /** E21.22: the pitch the view eases to (degrees, EXPLORE.pitchMin–pitchMax) */
@@ -251,6 +303,8 @@ export class CameraController {
   }
   /** E21.22: the ground's height under a point (world y), so the camera never ends below it */
   ground?: (x: number, z: number) => number;
+  /** On the island, a steep ramp can hide the selected ground even with a clear boom. */
+  clearFooting = false;
   /** Giant trees: trunks the boom pulls in short of, canopies it stays under */
   blockers?: CameraBlockers;
   /**
@@ -262,6 +316,9 @@ export class CameraController {
   private boomShown = 1;
   /** the share of the boom clear of trunks in the last placement */
   private boomFree = 1;
+  /** degrees the camera rises over a wall or hedge Bloombot backs into (eased toward `liftGoal`) */
+  private lift = 0;
+  private liftGoal = 0;
 
   constructor(
     private app: pc.AppBase,
@@ -307,8 +364,8 @@ export class CameraController {
   hazeEnd = 44;
 
   /** Shadow reach from the camera: the whole view around the target, not the far city. */
-  shadowDistance(): number {
-    return this.dist + Math.max(5, this.viewHeight * 0.9);
+  shadowDistance(reach: number): number {
+    return this.dist + Math.max(reach, this.viewHeight * 0.9);
   }
 
   /** World units per CSS pixel at the target. */
@@ -478,7 +535,11 @@ export class CameraController {
     this.follow = 12;
     this.tracking = false;
     this.anchor = undefined;
+    // Photo mode follows the island terraces without snapping vertically at each tread.
+    const terrain = this.held && this.explore && this.clearFooting && this.ground;
+    const yBefore = this.target.y;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
     const from = { x: this.goal.x, z: this.goal.z };
     const a = x !== undefined && y !== undefined ? this.groundAt(x - dxPx, y - dyPx) : undefined;
@@ -496,7 +557,9 @@ export class CameraController {
       this.goal.z += -right.z * dxPx * wpp + (fwd.z * dyPx * wpp) / Math.sin(pr);
     }
     this.clamp(from);
+    if (terrain) this.goal.y = terrain(this.goal.x, this.goal.z) - SLAB_TOP;
     this.target.copy(this.goal);
+    if (terrain && !this.reducedMotion) this.target.y = yBefore;
     this.apply();
   }
 
@@ -621,7 +684,8 @@ export class CameraController {
 
   shake(amount: number) {
     if (this.reducedMotion) return;
-    this.shakeAmp = Math.max(this.shakeAmp, amount);
+    // A small pulse should never restart the maximum force of a previous Mega Pulse.
+    this.shakeAmp = Math.max(this.shakeAmp * (this.shakeT / 0.4) ** 2, amount);
     this.shakeT = 0.4;
   }
 
@@ -637,6 +701,8 @@ export class CameraController {
       this.buildDistNow += (this.buildDist - this.buildDistNow) * be;
       // past a trunk, the boom swings back out smoothly (it pulled in at once, in `apply`)
       this.boomShown = this.boomFree <= this.boomShown || this.reducedMotion ? this.boomFree : this.boomShown + (this.boomFree - this.boomShown) * (1 - Math.exp(-dt / EXPLORE.boomOut));
+      // over a wall Bloombot backs into: up briskly, down gently
+      this.lift = this.reducedMotion ? this.liftGoal : this.lift + (this.liftGoal - this.lift) * (1 - Math.exp(-dt / (this.liftGoal > this.lift ? EXPLORE.liftUp : EXPLORE.boomOut)));
     }
     if (!this.cinematic) {
       const k = 1 - Math.exp(-dt * this.follow);
@@ -662,10 +728,21 @@ export class CameraController {
     }
     this.apply();
     if (this.shakeT > 0) {
-      this.shakeT -= dt;
-      const a = this.shakeAmp * Math.max(0, this.shakeT / 0.4);
+      this.shakeT = this.reducedMotion || this.held ? 0 : Math.max(0, this.shakeT - dt);
+      if (this.shakeT === 0) {
+        this.shakeAmp = this.shakePhase = 0;
+        return;
+      }
+      // Sample continuous motion at elapsed time. Holding a charge refreshes its force, never its phase.
+      const t = this.shakePhase += dt;
+      const a = 0.5 * this.shakeAmp * (this.shakeT / 0.4) ** 2;
+      this.shakeOffset.set(
+        a * (0.65 * Math.sin(61 * t) + 0.35 * Math.sin(83 * t)),
+        a * (0.65 * Math.sin(73 * t) + 0.35 * Math.sin(47 * t)),
+        a * (0.65 * Math.sin(53 * t) + 0.35 * Math.sin(79 * t)),
+      );
       const p = this.entity.getPosition();
-      this.entity.setPosition(p.x + (Math.random() - 0.5) * a, p.y + (Math.random() - 0.5) * a, p.z + (Math.random() - 0.5) * a);
+      this.entity.setPosition(p.x + this.shakeOffset.x, p.y + this.shakeOffset.y, p.z + this.shakeOffset.z);
       this.markDirty();
     }
   }
@@ -693,6 +770,22 @@ export class CameraController {
   }
 
   private apply() {
+    const r = this.rail;
+    if (r) {
+      const c = this.cam;
+      this.fov = r.fov;
+      this.dist = Math.max(0.5, r.eye.distance(r.look));
+      this.viewHeight = this.dist * Math.tan((this.fov * Math.PI) / 360);
+      c.fov = this.fov;
+      c.nearClip = 0.12;
+      c.farClip = this.dist + this.hazeEnd + 10;
+      this.boomFree = this.boomShown = 1;
+      this.lift = this.liftGoal = 0;
+      this.entity.setPosition(r.eye);
+      this.entity.lookAt(r.look);
+      this.markDirty();
+      return;
+    }
     const n = this.nearness();
     const k = smooth(pc.math.clamp((this.zoom - VIEW.nearZoom) / (VIEW.closeZoom - VIEW.nearZoom), 0, 1));
     this.pitch = VIEW.farPitch + (VIEW.nearPitch - VIEW.farPitch) * n + (VIEW.closePitch - VIEW.nearPitch) * k;
@@ -742,21 +835,26 @@ export class CameraController {
     const sh = this.shoulder * ch * (1 - bk);
     const ld = ch * (1 - bk); // no look-ahead from above: the ground stays still under the pointer
     const t = this.explore ? new pc.Vec3(this.target.x + this.lead.x * ld + Math.cos(yr) * sh, this.target.y + pivot, this.target.z + this.lead.z * ld - Math.sin(yr) * sh) : this.target;
-    const pr = (this.pitch * Math.PI) / 180;
-    let x = t.x + this.dist * Math.cos(pr) * Math.sin(yr);
-    let z = t.z + this.dist * Math.cos(pr) * Math.cos(yr);
-    let y = t.y + this.dist * Math.sin(pr);
-    if (this.explore && this.ground) {
-      // The camera never ends below the ground: looking up, or over a rise, the boom shortens toward the pivot
-      // until it clears it (the way a chase camera slides along the ground), and never goes under it.
-      for (let i = 0; i < 12 && y < this.ground(x, z) + EXPLORE.clearance; i++) {
-        x = t.x + (x - t.x) * 0.8;
-        z = t.z + (z - t.z) * 0.8;
-        y = t.y + (y - t.y) * 0.8;
+    const at = (deg: number) => {
+      const pr = (deg * Math.PI) / 180;
+      let x = t.x + this.dist * Math.cos(pr) * Math.sin(yr);
+      let z = t.z + this.dist * Math.cos(pr) * Math.cos(yr);
+      let y = t.y + this.dist * Math.sin(pr);
+      if (this.explore && this.ground) {
+        // The camera never ends below the ground: looking up, or over a rise, the boom shortens toward the pivot
+        // until it clears it (the way a chase camera slides along the ground), and never goes under it.
+        for (let i = 0; i < 12 && y < this.ground(x, z) + EXPLORE.clearance; i++) {
+          x = t.x + (x - t.x) * 0.8;
+          z = t.z + (z - t.z) * 0.8;
+          y = t.y + (y - t.y) * 0.8;
+        }
+        y = Math.max(y, this.ground(x, z) + EXPLORE.clearance);
       }
-      y = Math.max(y, this.ground(x, z) + EXPLORE.clearance);
-    }
-    if (this.explore && this.blockers && ch > 0.5 && bk < 0.5) {
+      return { x, y, z };
+    };
+    const tracked = this.explore && !!this.blockers && ch > 0.5 && bk < 0.5;
+    let { x, y, z } = at(tracked ? Math.min(EXPLORE.pitchMax, this.pitch + this.lift) : this.pitch);
+    if (tracked && this.blockers) {
       // Giant trees: the boom pulls in short of a trunk between bloombot and the camera (at once, so it never shows
       // the inside of the bark; it swings back out in `update`), and the camera keeps under the canopy
       const B = this.blockers;
@@ -764,6 +862,24 @@ export class CameraController {
       this.boomFree = Math.max(EXPLORE.minBoom, boomClear(t, { x, z }, B.trunks(t.x, t.z, reach + 1)));
       // #957: and short of walls, hedges, forcefields, buildings and tall rubble (a march along the boom)
       const L = Math.hypot(x - t.x, y - t.y, z - t.z);
+      // backed up against a wall or a hedge, the boom would pull in until the camera sits in it: the camera rises
+      // over it instead, as little as it takes (eased in `update`), and comes back down once Bloombot steps away
+      if (B.solid && this.tracking) this.liftGoal = solidLift(this.pitch, EXPLORE.pitchMax, (deg) => {
+        const q = at(deg);
+        // Check the sightline to the feet separately from the higher camera pivot.
+        // Use the unmodified target so shoulder offset and look-ahead don't move the test.
+        if (this.clearFooting && this.ground) {
+          const foot = this.target.y + SLAB_TOP;
+          const dx = q.x - this.target.x, dz = q.z - this.target.z;
+          const steps = Math.ceil(Math.hypot(dx, dz) / 0.08);
+          for (let i = 1; i < steps; i++) {
+            const f = i / steps;
+            if (this.ground(this.target.x + dx * f, this.target.z + dz * f) > foot + (q.y - foot) * f) return 0;
+          }
+        }
+        return solidBoom(boomSolid(t, q, B.solid!), Math.hypot(q.x - t.x, q.y - t.y, q.z - t.z), EXPLORE.solidGap, 0);
+      });
+      else this.liftGoal = 0;
       const span = B.solid && this.tracking ? boomSolid(t, { x, y, z }, B.solid) : undefined;
       this.boomFree = Math.min(this.boomFree, solidBoom(span, L, EXPLORE.solidGap, EXPLORE.minBoom));
       const k = Math.min(this.boomShown, this.boomFree);
@@ -779,7 +895,19 @@ export class CameraController {
       // lowered, not pulled in: the view keeps its distance and looks along under the leaves
       const top = ceilingFor(t, { x, z }, B.ceiling);
       if (y > top) y = Math.max(top, this.ground ? this.ground(x, z) + EXPLORE.clearance : top);
-    } else this.boomFree = this.boomShown = 1;
+      // A pier or a market stall can compress the boom against the player.
+      // Tilt toward the feet only as far as needed to keep the tile in shot.
+      if (this.clearFooting && k < 1) {
+        const run = Math.hypot(x - t.x, z - t.z);
+        const footAngle = Math.atan2(y - this.target.y - SLAB_TOP, run);
+        const lowerLimit = footAngle - .35 * c.fov * Math.PI / 180;
+        if (lowerLimit > 0) t.y = Math.min(t.y, y - run * Math.tan(lowerLimit));
+      }
+    } else {
+      this.boomFree = this.boomShown = 1;
+      this.lift = this.liftGoal = 0;
+    }
+    this.shakeOffset.set(0, 0, 0);
     this.entity.setPosition(x, y, z);
     this.entity.lookAt(t);
     if (this.roll) this.entity.rotateLocal(0, 0, -this.roll);
@@ -791,7 +919,8 @@ export class CameraController {
     const o = this.cam.screenToWorld(x, y, this.cam.nearClip);
     const e = this.cam.screenToWorld(x, y, this.cam.farClip);
     const d = e.sub(o).normalize();
-    return { o, d };
+    // Shake translates the rendered camera without changing the targeted tile.
+    return { o: o.sub(this.shakeOffset), d };
   }
 
   toScreen(p: pc.Vec3): pc.Vec3 {

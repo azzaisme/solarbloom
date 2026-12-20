@@ -4,7 +4,7 @@
  * carries on behind the corner tile on both sides. `arc` = segments per rounded corner. Clean water gets a surface
  * mesh of `grid`×`grid` cells a tile, coloured by how far it is from the bank (deep at `deepAt` tiles).
  */
-export const WATER = { drop: 0.13, fillet: 0.42, wide: 0.78, arc: 7, grid: 4, deepAt: 1.15 };
+export const WATER = { drop: 0.13, pondDepth: .26, seaDepth: .34, fillet: 0.42, wide: 0.78, arc: 7, grid: 4, deepAt: 1.15 };
 
 // E28.W01 (#694): the water's surface, its shader and its reflections are WaterSurface and WaterReflection now (one
 // surface for the sea, the surf and restored pools); this file keeps the basin's shape and the sea slabs' colours.

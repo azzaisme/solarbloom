@@ -296,7 +296,7 @@ export const TUNING = {
 
   park: {
     /** #959: green park tiles the fountain asks for before it wakes (its first tier; the guide, card and map all count to this) */
-    fountainTiles: 60,
+    fountainTiles: 30, // owner 9 Dec 2026: was 60 (with 20 Scrap, 6 Seeds); the first step now wakes in about 5-6 minutes
     /** the whole park, the map's goal once the fountain is awake */
     restoredTiles: 130,
     fullBloomTiles: 52,
@@ -411,7 +411,7 @@ export const TUNING = {
    * Drones: a hub whose reach covers it. The works are checked every `checkSeconds`.
    */
   works: {
-    power: { mastRow: 2, saltwind: 6, cistern: 8, terraces: 18, observatory: 28 } as Record<string, number>,
+    power: { mastRow: 2, saltwind: 6, cistern: 8, terraces: 19, observatory: 28 } as Record<string, number>,
     condenserReach: 4,
     pipeReach: 1,
     checkSeconds: 0.5,

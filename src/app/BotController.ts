@@ -1,9 +1,9 @@
+import { readGamepads } from './Gamepads';
 import type { CameraController } from '../rendering/CameraController';
 import type { BloombotVisuals } from '../rendering/BloombotVisuals';
 import { SLAB_TOP } from '../core/Picking';
 import type { Sim } from '../gameplay/Sim';
 import { BOT, type BotPose, spawnPose, Walker } from '../gameplay/Walker';
-import { heightAt, levelY } from '../core/Height';
 import { TurnBack } from '../gameplay/TurnBack';
 import { MAINLAND_CLOSED } from '../data/mainland';
 import { GROUND } from '../core/GameState';
@@ -18,8 +18,8 @@ import { REST, seatFeet } from '../data/rest';
  * Bloombot (#234): input, movement and the camera follow (G.2, G.3, G.11, G.12). The game owns what an action
  * does; this owns where bloombot is and when it gets there. Docs: docs/BLOOMBOT_EPIC.md.
  *
- * Moving: WASD / arrows or the left stick, relative to where the camera is looking; once the Hover upgrade is
- * bought, Shift or the right trigger hovers (bloombot's sprint: faster, a little off the ground). The game can
+ * Moving: WASD / arrows or the left stick, relative to the camera. After waking the fountain,
+ * hold the sprint input to skim faster over land. The game can
  * still set a walk target (`goTo`: a wake button, the map's travel): bloombot paths there and runs `arrive`.
  * The camera follows bloombot unless something else moved it (a drag, a fly-to, Home, the overview's travel);
  * it picks bloombot up again as soon as bloombot moves.
@@ -42,6 +42,8 @@ interface Walk {
   facingFor?: number;
   arrive?: () => void;
   stuckFor: number;
+  /** #982: a story scene sent it (walkToward): it walks on while the scene holds everything else still */
+  scene?: boolean;
 }
 
 /** Where bloombot sits (its feet; E23.2.3), facing out along `facing`; `step`: see BotController.seat. */
@@ -66,13 +68,18 @@ export class BotController {
   private lastPace = 0;
   private lastGround?: number;
   private stillFor = 0;
+
+  /** Long enough to be watching the world. Movement and camera input both end the pause. */
+  get watching(): boolean {
+    return this.stillFor >= 12;
+  }
   private held = new Set<string>();
   private padPrev: boolean[] = [];
   private walk?: Walk;
   /** G.13: riding a rooftop lift: rising (or sinking) in place, then stepping off on the other layer */
   private lift?: { roofId: string; x: number; z: number; fromY: number; toY: number; t: number; dur: number };
   /** E25 (#626): a hover, climb or glide across to another cell (MoveSpots), over water or up a wall */
-  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void };
+  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void; back?: boolean };
   /** world speed this frame */
   speed = 0;
   sprinting = false;
@@ -193,11 +200,11 @@ export class BotController {
     const l = this.sim.grid.layer(this.pose.roofId)!;
     const sink = this.walker.wading(this.pose) ? 0.07 : 0;
     // E21.24: on the Old City's terraces bloombot stands at the ground's height (sloping on ramps)
-    const lift = this.sim.grid.terraced(this.pose.roofId) ? levelY(heightAt(this.pose.x, this.pose.z)) : 0;
+    const surface = this.sim.grid.surfaceY(this.pose.roofId, this.pose.x, this.pose.z);
     // #920: stepping over one course of edging, bloombot rises over it; inside a raised bed it stands on the soil
     const ed = this.sim.edging;
     const hop = this.pose.roofId === GROUND ? Math.max(ed.hop(this.pose.x, this.pose.z), ed.bedHeight(Math.floor(this.pose.x), Math.floor(this.pose.z))) : 0;
-    let y = l.origin[1] + l.height + SLAB_TOP - sink + lift + hop;
+    let y = surface - sink + hop;
     if (this.trip) {
       const tr = this.trip;
       const k = Math.min(1, tr.t / tr.dur);
@@ -251,18 +258,18 @@ export class BotController {
   /**
    * E25 (#626): a level II move's trip to the cell (x, z) on the ground: across the water, up or down a wall, over
    * a gap. Bloombot travels there over `dur` seconds (rising `arc` tiles over the line between), then stands on
-   * the cell; `done` runs when it lands.
+   * the cell; `done` runs when it lands. #982 `back`: out to the cell and back again in the one trip, landing where
+   * it started (a story scene's hover out over the fountain's basin, where it can't stand).
    */
-  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void) {
+  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void, back = false) {
     if (this.lift || this.trip) return;
     this.walk = undefined;
     const p = this.pose;
     const fy = this.world()[1];
-    const l = this.sim.grid.layer(p.roofId)!;
-    const ty = l.origin[1] + l.height + SLAB_TOP + (this.sim.grid.terraced(p.roofId) ? levelY(heightAt(x + 0.5, z + 0.5)) : 0);
+    const ty = this.sim.grid.surfaceY(p.roofId, x + 0.5, z + 0.5);
     this.turner.faceTo(p.x, p.z, x + 0.5, z + 0.5);
     this.stride.stop();
-    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done };
+    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty: back ? fy : ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done, back };
     this.following = true;
   }
 
@@ -307,11 +314,11 @@ export class BotController {
    * Walk to the cell (cx, cz), then face the cell `face` and run `arrive` (getting to the front of a bench to sit on
    * it). False when there is no way there.
    */
-  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void): boolean {
+  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void, scene = false): boolean {
     if (roofId !== this.pose.roofId) return false;
     const path = this.walker.path(roofId, this.pose.x, this.pose.z, (x, z) => x === cx && z === cz, { x: cx, z: cz });
     if (!path) return false;
-    this.walk = { path, face, arrive, stuckFor: 0 };
+    this.walk = { path, face, arrive, stuckFor: 0, scene };
     this.following = true;
     return true;
   }
@@ -325,7 +332,7 @@ export class BotController {
   }
 
   private readPad(): { x: number; y: number; sprint: boolean; zoom: number; turn: number; rx: number; ry: number } | undefined {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pads = readGamepads();
     const gp = [...pads].find((p) => p && p.connected);
     if (!gp) return undefined;
     const dz = (v: number) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
@@ -373,7 +380,7 @@ export class BotController {
       tr.t += dt;
       const k = Math.min(1, tr.t / tr.dur);
       // a climb goes up before it goes over; the others move evenly
-      const kx = tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
+      const kx = tr.back ? Math.sin(Math.PI * k) : tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
       const p = this.pose;
       const was = [p.x, p.z];
       p.x = tr.fx + (tr.tx - tr.fx) * kx;
@@ -388,7 +395,8 @@ export class BotController {
       this.follow(x, y, z);
       if (k >= 1) {
         this.trip = undefined;
-        this.teleport(p.roofId, tr.tx, tr.tz);
+        if (tr.back) this.teleport(p.roofId, tr.fx, tr.fz);
+        else this.teleport(p.roofId, tr.tx, tr.tz);
         this.visuals.land(1); // #671: a crouch and a little hop as it lands
         tr.done?.();
       }
@@ -463,11 +471,9 @@ export class BotController {
     }
     const frozen = this.frozen();
     if (mag < 0.01 && !this.walk) this.sprintLatched = false; // a toggled sprint ends when bloombot stops
-    // Sprinting is the Hover upgrade: until it is bought the sprint inputs do nothing.
-    const canHover = (this.sim.state.upgrades.hover ?? 0) > 0 || !!this.sim.state.salvage?.abilities.includes('hover'); // E23.1.5: the fountain's tier-2 ability
     // E23.2.1: sprinting costs charge; at zero, a low-power walk (slower, never stranded)
     const flat = this.sim.charge.empty;
-    this.sprinting = !frozen && canHover && !flat && (this.bindings.isDown('sprint', this.held) || !!pad?.sprint || this.sprintLatched);
+    this.sprinting = !frozen && this.sim.upgrades.canSprint && !flat && (this.bindings.isDown('sprint', this.held) || !!pad?.sprint || this.sprintLatched);
     const p = this.pose;
     const w = this.walker;
     const wade = w.wading(p) ? BOT.wade : 1;
@@ -496,7 +502,8 @@ export class BotController {
       dirX = (rx * ix + fx * iy) / l;
       dirZ = (rz * ix + fz * iy) / l;
       want = top * mag;
-    } else if (!frozen && this.walk) {
+    } else if (this.walk && (!frozen || this.walk.scene)) {
+      // (a scene holds Bloombot still, but not on the few steps the scene itself asked for)
       const next = this.walk.path[0];
       if (!next) {
         // #670: arrived: turn to face what it came for, then act (it doesn't act with its back to it)
@@ -632,5 +639,6 @@ export class BotController {
     this.drawnOff = undefined;
     this.stride.stop();
     this.following = true;
+    this.stillFor = 0; // somewhere new: not a quiet moment of watching (yet)
   }
 }

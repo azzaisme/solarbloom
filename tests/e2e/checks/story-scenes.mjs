@@ -112,6 +112,16 @@ const now = (t) =>
       text: el?.querySelector('.sc-text')?.getAttribute('aria-label') ?? '',
       replies: [...(el?.querySelectorAll('.sc-reply') ?? [])].map((b) => b.textContent),
       focus: v.kind === 'reply' ? v.focus : -1,
+      // #981: a page of a long line: another follows (the runner), its mark (the box), its words inside the box
+      more: !!v.more,
+      done: !!v.done,
+      shownChars: v.kind === 'line' ? v.shown : 0,
+      moreMark: !!el?.querySelector('.sc-more'),
+      fits: (() => {
+        const p = el?.querySelector('.sc-text');
+        return !p || p.scrollHeight <= p.clientHeight + 1;
+      })(),
+      repliesUp: !!el && !el.querySelector('.sc-replies').hidden,
       hudBack: document.querySelector('#hud')?.classList.contains('scene-on') ?? false,
       shown: !!el && !el.hidden,
       box: box ? { left: box.left, right: box.right, top: box.top, bottom: box.bottom } : null,
@@ -148,10 +158,75 @@ async function checkFraming(t, label) {
   t.expect(framed.pitch <= 16.5, `${label}: the camera should look at them nearly level, the horizon in the picture, not down from above (${framed.pitch.toFixed(1)}°)`);
   const pylonTall = framed.pylon.feet && framed.pylon.head ? framed.pylon.feet.y - framed.pylon.head.y : 0;
   const botTall = framed.bot.feet && framed.bot.head ? framed.bot.feet.y - framed.bot.head.y : 0;
-  t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box (screen ${framed.h}px)`);
-  t.expect(pylonTall >= 0.4 * band, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(band)}px)`);
-  t.expect(botTall >= 0.28 * band, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(band)}px)`);
+  // #981: the shot is framed for the room left when the box is at its tallest (a full page: longer lines are read in
+  // pages), so both stay clear of it on every page; "fills the room" is measured against that room
+  const framedBand = framed.shot?.band ? (framed.shot.band.bottom - framed.shot.band.top) * framed.h : band;
+  t.log(`${label}: Pylon ${pylonTall}px, Bloombot ${botTall}px tall, in a band of ${Math.round(band)}px above the box now, ${Math.round(framedBand)}px at its tallest (screen ${framed.h}px)`);
+  t.expect(pylonTall >= 0.4 * framedBand, `${label}: Pylon should fill the room above the box, a two-shot, not a far-off pair (${pylonTall}px of ${Math.round(framedBand)}px)`);
+  t.expect(botTall >= 0.28 * framedBand, `${label}: Bloombot should be big in the shot too (${botTall}px of ${Math.round(framedBand)}px)`);
 }
+
+/**
+ * #978: how Pylon stands. `off` is how far (radians) Pylon's drawn facing is from Bloombot during a scene, or from
+ * the sim's own facing after it; `held`/`drawn` are the sim's scene hold and the scene look on its body.
+ */
+const pylonFacing = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    const bot = g.bot.visuals.root.getPosition();
+    const k = g.sim.keepers.pose('pylon');
+    const f = g.keepers.facingOf('pylon');
+    const gap = (a) => Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f)));
+    return {
+      toBot: gap(Math.atan2(bot.x - k.x, bot.z - k.z)),
+      toOwn: gap(k.facing),
+      held: g.sim.keepers.inSceneNow('pylon'),
+      drawn: g.keepers.inScene('pylon'),
+    };
+  });
+
+/** #978: during the scene Pylon is held and faces Bloombot. */
+async function pylonFacesBot(t, label) {
+  const p = await pylonFacing(t);
+  t.expect(p.held && p.drawn, `${label}: Pylon should be held in the scene (${JSON.stringify(p)})`);
+  t.expect(p.toBot < 0.2, `${label}: Pylon should face Bloombot while they talk (${p.toBot.toFixed(2)} rad off)`);
+}
+
+/** #978: after the scene Pylon is let go and faces where the sim has it again (it turns back over about a second). */
+async function pylonLetGo(t, label) {
+  await t.page
+    .waitForFunction(
+      () => {
+        const g = window.solarbloom;
+        const f = g.keepers.facingOf('pylon');
+        const s = g.sim.keepers.pose('pylon').facing;
+        return !g.keepers.inScene('pylon') && Math.abs(Math.atan2(Math.sin(s - f), Math.cos(s - f))) < 0.05;
+      },
+      null,
+      { timeout: 6_000 },
+    )
+    .catch(() => {});
+  const p = await pylonFacing(t);
+  t.expect(!p.held && !p.drawn, `${label}: Pylon should be let go after the scene (${JSON.stringify(p)})`);
+  t.expect(p.toOwn < 0.05, `${label}: Pylon should turn back to what it was doing (${p.toOwn.toFixed(2)} rad off its own facing)`);
+}
+
+/** #978: records the gestures Bloombot plays from now on (`window.__gestures`). */
+const recordGestures = (t) =>
+  t.run(() => {
+    const g = window.solarbloom;
+    window.__gestures = [];
+    clearInterval(window.__gesturesTimer);
+    window.__gesturesTimer = setInterval(() => {
+      const id = g.bot.visuals.gesturing;
+      if (id && window.__gestures.at(-1) !== id) window.__gestures.push(id);
+    }, 30);
+  });
+const gesturesSeen = (t) =>
+  t.run(() => {
+    clearInterval(window.__gesturesTimer);
+    return window.__gestures ?? [];
+  });
 
 /** The toasts on screen now (their words). */
 const toastsShown = (t) =>
@@ -169,17 +244,76 @@ const world = (t) =>
   });
 
 /** Plays the scene to its end with `press` (one press moves on once), picking the reply with `pick`. */
+/**
+ * #981: Pylon's plans speech ("Doesn't matter! See the tall mast...") is too long for the box, so it is read in pages:
+ * each page types out from its start, a press shows it whole, the next press turns to the next page; every page fits
+ * the box, the more mark shows on all but the last, the replies come only after the last, and the pages joined are
+ * the script's line word for word. Space and Enter move on, as they do a line. Returns the pages.
+ */
+async function readPlans(t, label, shot) {
+  const want = await t.run(() => window.solarbloom.story.runner.def('meet-pylon').steps.find((s) => s.kind === 'say' && s.text.startsWith("Doesn't matter!")).text);
+  let n = await now(t);
+  for (let i = 0; i < 30 && n.playing && !(n.kind === 'line' && want.startsWith(n.text) && n.text.startsWith("Doesn't matter!")); i++) {
+    await t.page.keyboard.press('Space');
+    await t.settle(120);
+    n = await now(t);
+  }
+  t.expect(n.kind === 'line' && n.text.startsWith("Doesn't matter!"), `${label}: the plans speech should come (${n.text.slice(0, 50)})`);
+  const pages = [];
+  const tops = [];
+  for (let i = 0; i < 12 && n.kind === 'line'; i++) {
+    const page = n.text;
+    t.expect(!n.done && n.shownChars < page.length, `${label}: page ${i + 1} should type out from its start (${n.shownChars} of ${page.length})`);
+    await t.page.keyboard.press(i % 2 ? 'Enter' : 'Space'); // the whole page at once
+    await t.settle(150);
+    n = await now(t);
+    t.expect(n.text === page && n.done, `${label}: a press while page ${i + 1} types should show it whole, not turn it`);
+    t.expect(n.fits, `${label}: page ${i + 1} should fit the box ("${page.slice(0, 40)}")`);
+    t.expect(n.moreMark === n.more, `${label}: the more mark should show just when another page follows (page ${i + 1}, more ${n.more})`);
+    t.expect(!n.repliesUp, `${label}: the replies should wait for the last page (page ${i + 1})`);
+    tops.push(Math.round(n.box.top));
+    pages.push(page);
+    if (i === 0 && shot) {
+      await checkFraming(t, `${label} plans`);
+      await t.shot(shot);
+    }
+    const last = !n.more;
+    await t.page.keyboard.press(i % 2 ? 'Space' : 'Enter'); // the next page (or what follows the line)
+    await t.settle(150);
+    n = await now(t);
+    if (last) break;
+  }
+  t.log(`${label}: the plans speech in ${pages.length} pages; the box's top at ${tops.join(', ')}px`);
+  t.expect(pages.length >= 2, `${label}: the plans speech should be too long for one page (${pages.length})`);
+  t.expect(pages.join(' ') === want, `${label}: the pages joined should be the script's line word for word (${pages.join(' | ')})`);
+  const shot0 = await t.run(() => window.solarbloom.story.lastShot?.band);
+  if (shot0) for (const top of tops) t.expect(top >= shot0.bottom * (await now(t)).win.h, `${label}: a full page should stay inside the room the shot left for the box (${top} vs ${JSON.stringify(shot0)})`);
+  t.expect(n.kind === 'reply' || n.kind === 'act', `${label}: what follows the last page is the reply (${n.kind})`);
+  return pages;
+}
+
 async function playThrough(t, press, pick, label) {
   const seen = [];
   /** the world as it was at the last look while the scene still played */
   seen.world = undefined;
-  for (let i = 0; i < 40; i++) {
+  let page = '';
+  let more = false;
+  for (let i = 0; i < 50; i++) {
     const n = await now(t);
     if (!n.playing) break;
     seen.world = await world(t);
-    if (n.kind === 'line' && seen.at(-1) !== n.text) seen.push(n.text);
-    if (n.kind === 'reply') await pick(n);
-    else await press();
+    if (n.kind === 'line' && page !== n.text) {
+      // a long line's pages, joined back into the line
+      if (more) seen[seen.length - 1] += ` ${n.text}`;
+      else seen.push(n.text);
+      page = n.text;
+      more = n.more;
+    }
+    if (n.kind === 'reply') {
+      // read the replies first: a press as they appear picks nothing (#977's reply guard)
+      await t.settle(600);
+      await pick(n);
+    } else await press();
     await t.settle(250);
   }
   t.expect(!(await now(t)).playing, `${label}: the scene should end after its last line`);
@@ -251,6 +385,7 @@ export function storyScenes(o) {
         const w0 = await world(t);
         await t.settle(1200);
         await checkFraming(t, `${o.viewport?.width ?? 1280}×${o.viewport?.height ?? 720}`);
+        await pylonFacesBot(t, 'first line');
         await t.shot(`${o.topic}-1-first-line`);
         // the waking E press never skips; E moves on a line at a time
         await t.page.keyboard.press('KeyE'); // shows the whole line if it is still appearing
@@ -272,10 +407,16 @@ export function storyScenes(o) {
             await t.settle(150);
             const f = await now(t);
             t.expect(f.focus === 1, `the arrow key should move to the second reply (${f.focus})`);
+            await pylonFacesBot(t, 'the reply');
+            await recordGestures(t);
             await t.page.keyboard.press('Enter');
           },
           'keyboard',
         );
+        // #978: the picked reply (the pat) is acted out, Bloombot reaching to pat Pylon
+        const acted = await gesturesSeen(t);
+        t.log(`the pat reply played: ${acted.join(' → ') || 'nothing'}`);
+        t.expect(acted.includes('pat'), `Bloombot should act out the pat it picked (${acted.join(' → ') || 'no gesture'})`);
         const w1 = seen.world ?? (await world(t));
         t.expect(w1.time === w0.time, `the clock should not move during the scene (${w0.time} → ${w1.time})`);
         t.expect(w1.weather === w0.weather, 'the weather should not change during the scene');
@@ -286,6 +427,7 @@ export function storyScenes(o) {
         t.expect(m.played && m.reply === 'pat', `the scene should count as played with the pat remembered (${JSON.stringify(m)})`);
         await releaseGoal(t);
         await backToPlay(t, 'keyboard');
+        await pylonLetGo(t, 'keyboard');
         const bubble = await t.run(() => document.querySelector('.oc-bubble:not([hidden])')?.textContent ?? '');
         t.expect(/charger/.test(bubble), `Pylon's knack should follow the scene in a bubble (${bubble})`);
         await t.page.waitForFunction(() => [...document.querySelectorAll('#toasts > *')].some((e) => e.style.opacity !== '0' && /Mast Row is open/.test(e.textContent ?? '')), null, { timeout: 20_000 }).catch(() => {});
@@ -384,6 +526,22 @@ export function storyScenes(o) {
         await t.page.keyboard.press('Escape');
         await t.settle(300);
       },
+      'long lines: Pylon\'s plans speech is read in pages, the same again in Watch again': async (t) => {
+        await ready(t);
+        await wake(t);
+        const pct = o.settings?.uiScale ?? 100;
+        const pages = await readPlans(t, `${pct}%`, `${o.topic}-6-pages-${pct}`);
+        await t.page.keyboard.press('Escape');
+        await t.settle(800);
+        // Watch again, from the journal: the same pages
+        await t.run(() => window.solarbloom.replayScene('meet-pylon'));
+        await t.page.waitForFunction(() => window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 10_000 }).catch(() => {});
+        await t.settle(500);
+        const again = await readPlans(t, `${pct}% Watch again`);
+        t.expect(JSON.stringify(again) === JSON.stringify(pages), `Watch again should read the same pages (${again.length} vs ${pages.length})`);
+        await t.page.keyboard.press('Escape');
+        await t.settle(600);
+      },
       'every interface size: the box fits on screen and grows with the text': async (t) => {
         let last = 0;
         for (const pct of [100, 125, 150]) {
@@ -429,24 +587,28 @@ export function storyScenes(o) {
         await backToPlay(t, 'reduced motion');
         await t.run(() => window.solarbloom.setSetting('reducedMotion', false));
       },
-      'reload mid-scene: the game comes back in play, never stuck in the scene': async (t) => {
+      'reload mid-scene: the scene plays again from its start, then the game is back in play': async (t) => {
         await ready(t);
         await wake(t);
         await t.run(() => window.solarbloom.saveNow());
         // the same garden loaded again (the page's own address without "new")
         await t.page.goto(t.page.url().replace(/[?&]new=1/, ''), { waitUntil: 'domcontentloaded' });
         await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
-        await t.settle(1500);
-        const r = await t.run(() => ({
-          scene: !!document.querySelector('#hud')?.classList.contains('scene-on'),
-          cine: window.solarbloom.cinematic,
-          following: window.solarbloom.bot.following,
-          pylon: window.solarbloom.sim.keepers.step('pylon'),
-        }));
-        // (#977 keeps the cut-off scene in the save and it plays again here; until then it is forgotten)
-        t.expect(!r.cine && r.following, `after a reload Bloombot should be in play, not stuck in a scene (${JSON.stringify(r)})`);
-        t.expect(r.pylon === 'request1', `Pylon should still be awake after the reload (${r.pylon})`);
+        // #977: the save keeps the cut-off scene waiting, so it plays again from its first line, words and all
+        await t.page.waitForFunction(() => window.solarbloom.story?.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
+        await t.settle(400);
+        const again = await now(t);
+        t.expect(again.playing && /^Signal! Signal! Five pieces of Scrap/.test(again.text), `after a reload the cut-off scene should play again from its first line (${JSON.stringify({ playing: again.playing, text: again.text.slice(0, 50) })})`);
         await t.shot(`${o.topic}-7-after-reload`);
+        await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Enter'), 'after a reload');
+        const r = await t.run(() => ({
+          pylon: window.solarbloom.sim.keepers.step('pylon'),
+          played: window.solarbloom.story.memory.hasPlayed('meet-pylon'),
+          waiting: window.solarbloom.story.memory.pending().length,
+        }));
+        t.expect(r.played && r.waiting === 0, `played to its end it counts as played and waits no more (${JSON.stringify(r)})`);
+        await backToPlay(t, 'after a reload');
+        t.expect(r.pylon === 'request1', `Pylon should still be awake after the reload (${r.pylon})`);
         await t.run(() => {
           const s = window.solarbloom.sim;
           s.state.salvage.tier = 1;
@@ -461,7 +623,7 @@ export function storyScenes(o) {
 
 export default storyScenes({
   topic: 'story-scenes',
-  about: 'A conversation scene (Meeting Pylon) plays with the keyboard, the mouse and the pad, skips, waits for a panel, fits every interface size, cuts with reduced motion and survives a reload.',
+  about: 'A conversation scene (Meeting Pylon) plays with the keyboard, the mouse and the pad, skips, waits for a panel, fits every interface size, cuts with reduced motion and plays again after a reload.',
   viewport: { width: 1280, height: 720 },
   screens: [
     { width: 1440, height: 900 },

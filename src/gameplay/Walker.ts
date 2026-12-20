@@ -5,6 +5,7 @@ import { DECOR_OPTION } from '../data/cozy';
 import { LANDING } from '../data/oldcity';
 import { canStep, connected } from '../core/Height';
 import { mainlandClosedAt } from '../core/Mainland';
+import { Cozy } from './Cozy';
 import type { Sim } from './Sim';
 
 /**
@@ -55,7 +56,12 @@ const STEPS: readonly [number, number][] = [
 ];
 
 export class Walker {
-  constructor(private sim: Sim) {}
+  constructor(private sim: Sim) {
+    // The same plot rules apply to the player, Keeper paths and guide searches,
+    // including saved poses checked before the game has created any visuals.
+    const cozy = new Cozy(sim);
+    this.solid = (layer, x, z) => cozy.solidAt(layer, x, z);
+  }
 
   /** E19 (#235): extra solid cells the game knows about (a chosen solid plot option). */
   solid?: (roofId: string, cx: number, cz: number) => boolean;
@@ -96,7 +102,7 @@ export class Walker {
     for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++)
       for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) {
         if (!this.walkable(roofId, cx, cz)) return false;
-        if (terraced && !connected(ox, oz, cx, cz)) return false;
+        if (terraced && !connected(ox, oz, cx, cz, this.sim.areas.map.gen)) return false;
         if (house && !this.sim.house.connected(ox, oz, cx, cz)) return false;
         // #920: edging two courses high is a wall Bloombot can't reach across (one course it steps over)
         if (edged && !this.sim.edging.connected(ox, oz, cx, cz)) return false;
@@ -121,7 +127,7 @@ export class Walker {
   stepOk(roofId: string, ax: number, az: number, bx: number, bz: number): boolean {
     if (this.walled(roofId) && !this.sim.house.connected(ax, az, bx, bz)) return false;
     if (this.edged(roofId) && !this.sim.edging.connected(ax, az, bx, bz)) return false;
-    return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz);
+    return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz, this.sim.areas.map.gen);
   }
 
   /**
@@ -132,7 +138,7 @@ export class Walker {
     const nx = x + dx;
     const nz = z + dz;
     const open = (ax: number, az: number, bx: number, bz: number) =>
-      (!terraced || canStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
+      (!terraced || canStep(ax, az, bx, bz, this.sim.areas.map.gen)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
     if (!terraced && !house && !edged) return true;
     return dx && dz ? open(x, z, x + dx, z) && open(x + dx, z, nx, nz) && open(x, z, x, z + dz) && open(x, z + dz, nx, nz) : open(x, z, nx, nz);
   }
@@ -156,13 +162,32 @@ export class Walker {
     const x0 = p.x;
     const z0 = p.z;
     const ok = (x: number, z: number) => this.fits(p.roofId, x, z) && this.stepOk(p.roofId, Math.floor(p.x), Math.floor(p.z), Math.floor(x), Math.floor(z));
+    // Keep the clear part of a blocked step. Dropping it entirely leaves a
+    // frame-rate-dependent gap of up to 0.3 cells, even on a straight approach.
+    const slide = (x: number, z: number) => {
+      if (!x && !z) return;
+      let free = 1;
+      if (!ok(p.x + x, p.z + z)) {
+        free = 0;
+        let blocked = 1;
+        for (let j = 0; j < 8; j++) {
+          const mid = (free + blocked) / 2;
+          if (ok(p.x + x * mid, p.z + z * mid)) free = mid;
+          else blocked = mid;
+        }
+      }
+      p.x += x * free;
+      p.z += z * free;
+    };
     for (let i = 0; i < n; i++) {
       if (ok(p.x + sx, p.z + sz)) {
         p.x += sx;
         p.z += sz;
       } else {
-        if (ok(p.x + sx, p.z)) p.x += sx;
-        if (ok(p.x, p.z + sz)) p.z += sz;
+        const px = p.x, pz = p.z;
+        slide(sx, 0);
+        slide(0, sz);
+        if (px === p.x && pz === p.z) break;
       }
     }
     return Math.hypot(p.x - x0, p.z - z0);

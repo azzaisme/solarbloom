@@ -23,6 +23,7 @@ export default {
   topic: 'cat-rewards',
   about: 'Lucky Cats are found with Interact, each reward does what its words say, and their decorations can be placed.',
   areas: ['story', 'garden'],
+  storyPlayed: true,
   setup: async (t) => {
     await catHelpers(t);
   },

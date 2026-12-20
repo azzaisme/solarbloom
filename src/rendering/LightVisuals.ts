@@ -3,9 +3,14 @@ import type { LitLight } from '../gameplay/Lights';
 import type { PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
 import { LIGHTING } from '../data/lights';
-import { color, glow, PALETTE } from './Materials';
-import { ball } from './MachineParts';
-import { cableY } from './PowerLines';
+import { color, glow, mat, PALETTE } from './Materials';
+import { fairyIvyGeo } from './Flora';
+import { FoliageBuilder, foliageMaterial } from './Foliage';
+import { lampBody, lampOffset, lampShade, podSockets } from './LampArt';
+import { LampPool, type LampSource } from './LampPool';
+import { LampGlow } from './LampGlow';
+import { ball, latheAuto, part } from './MachineParts';
+import { bulbPosition, cablePath, cableY } from './PowerLines';
 import { SLAB_TOP } from './SceneBuilder';
 import { group } from './Shapes';
 import { worldLightLayers } from './WaterSurface';
@@ -16,6 +21,7 @@ const L = PALETTE.light;
 const STEPS = 8;
 
 interface View {
+  root: pc.Entity;
   light: LitLight;
   parts: pc.Entity[];
   /** where the glow sits (for insects) */
@@ -23,7 +29,7 @@ interface View {
   step: number;
   /** E23.7.5: where this light really shines from, how high that is above the ground, and a share of its glow (which
    * already includes the lamp's own brightness) */
-  casts: { pos: V3; h: number; power: number }[];
+  casts: (LampSource & { scale: number })[];
 }
 
 interface Insect {
@@ -41,7 +47,7 @@ interface Insect {
  * E23.7.5: lamps cast real light. Each lit lamp is a point light at its bulb (no shadows), so the ground, the
  * plants, machines and bloombot near it are lit from the lamp's side and the light falls off with distance, as a
  * lamp's does. PlayCanvas' clustered lighting draws them all in the one pass, so they add no draw calls; a pool of
- * LIGHTING.cast.max lights goes to the lit lamps nearest the view, and farther lamps keep their glowing bulbs.
+ * LIGHTING.cast.max lights goes to the strongest lamps at the camera, and other lamps keep their glowing bulbs.
  */
 export class LightVisuals {
   private root: pc.Entity;
@@ -49,7 +55,8 @@ export class LightVisuals {
   private sig = '';
   private mats = new Map<string, pc.StandardMaterial>();
   private pool: pc.Entity[] = [];
-  /** E28.W05 (#698): the lamps casting light now (nearest the view first when there are more than the pool): where
+  private bindings = new LampPool(LIGHTING.cast.max);
+  /** E28.W05 (#698): the lamps casting light now: where
    * each shines from, its colour (sRGB hex) and how strongly it glows (0 … 1). The water reflects these. */
   readonly shining: { x: number; y: number; z: number; tone: string; power: number }[] = [];
   private toneCol = new Map<string, pc.Color>();
@@ -64,6 +71,8 @@ export class LightVisuals {
   private glowOf(l: LitLight): number {
     return this.dark === undefined ? l.glow : this.sim.lights.glowAt(l.key, l.def, this.dark);
   }
+  private fittings?: pc.Entity;
+  private halos?: LampGlow;
   private bulbMesh = ball(8, 12);
   private group = -1;
   private insectGroup = -1;
@@ -79,6 +88,15 @@ export class LightVisuals {
     private batcher?: pc.BatchManager,
   ) {
     this.root = group(parent, 'lights');
+    // PlayCanvas skips zero intensity lights when building clusters.
+    while (this.pool.length < this.bindings.slots.length) {
+      const e = new pc.Entity('lamp-light');
+      e.addComponent('light', { type: 'omni', intensity: 0, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, affectSpecularity: false, layers: worldLightLayers() });
+      this.root.addChild(e);
+      this.pool.push(e);
+    }
+    const device = pc.AppBase.getApplication()?.graphicsDevice;
+    if (device && !device.isWebGPU) this.halos = new LampGlow(this.root, device);
     if (batcher) {
       this.group = batcher.addGroup('lights', true, 400).id;
       this.insectGroup = batcher.addGroup('lightInsects', true, 400).id;
@@ -99,17 +117,17 @@ export class LightVisuals {
   stats(): { lights: number; lit: number; insects: number; cast: number } {
     let lit = 0;
     for (const v of this.views.values()) if (v.step > 0) lit++;
-    return { lights: this.views.size, lit, insects: this.insects.filter((i) => i.e.enabled).length, cast: this.pool.filter((e) => e.enabled).length };
+    return { lights: this.views.size, lit, insects: this.insects.filter((i) => i.e.enabled).length, cast: this.shining.length };
   }
 
   /** One shared material per tone and brightness step. `firefly` / `moth` are the insects'. */
-  private mat(tone: string, step: number): pc.StandardMaterial {
-    const key = `${tone}|${step}`;
+  private mat(tone: string, step: number, shade = false): pc.StandardMaterial {
+    const key = `${tone}|${step}|${shade}`;
     let m = this.mats.get(key);
     if (m) return m;
     m = new pc.StandardMaterial();
-    const hex = tone === 'firefly' ? L.firefly : tone === 'moth' ? L.moth : L.lamps[tone as keyof typeof L.lamps];
-    m.useLighting = tone === 'moth';
+    const hex = tone === 'festoon' ? L.lamps.warm : tone === 'firefly' ? L.firefly : tone === 'moth' ? L.moth : L.lamps[tone as keyof typeof L.lamps];
+    m.useLighting = tone === 'moth' || tone === 'festoon';
     m.diffuse = tone === 'moth' ? color(hex) : new pc.Color(0, 0, 0);
     m.useFog = tone === 'moth';
     if (tone !== 'moth') {
@@ -117,6 +135,16 @@ export class LightVisuals {
       // bulbs are glows (into the bloom range); insects stay soft
       const [lo, hi] = LIGHTING.bulb.glow;
       m.emissiveIntensity = tone === 'firefly' ? 0.35 + step / STEPS : glow(lo + (hi - lo) * (step / STEPS));
+    }
+    if (shade) {
+      m.useLighting = true;
+      m.emissiveVertexColor = true;
+      m.emissiveIntensity = (tone === 'cream' ? 1.25 : 2.1) * step / STEPS;
+      m.setDefine('LAMP_SHADE', true);
+    }
+    if (tone === 'festoon') {
+      m.setDefine('FESTOON_GLASS', true);
+      m.emissiveIntensity = 2.4 * step / STEPS;
     }
     m.update();
     this.mats.set(key, m);
@@ -126,6 +154,27 @@ export class LightVisuals {
   private tileTop(roofId: string, x: number, z: number): V3 {
     const r = this.sim.grid.roof(roofId)!;
     return [r.origin[0] + x + 0.5, r.origin[1] + r.height + SLAB_TOP + this.sim.grid.groundOffset(roofId, x, z), r.origin[2] + z + 0.5];
+  }
+
+  private shades = new Map<string, pc.Mesh>();
+
+  /** Shared across every placement and brightness. Keep the same profile as
+   * the unlit diffuser, just outside it to avoid overlapping surfaces. */
+  private shade(parent: pc.Entity, id: string, at: V3) {
+    let mesh = this.shades.get(id);
+    if (!mesh) {
+      const g = lampShade(id);
+      const vertices = g.pos.filter((_, i) => i % 4 !== 3);
+      mesh = new pc.Mesh(pc.AppBase.getApplication()!.graphicsDevice);
+      mesh.setPositions(vertices);
+      mesh.setNormals(g.nrm);
+      mesh.setColors32(g.col);
+      mesh.setIndices(g.idx);
+      mesh.update();
+      mesh.incRefCount();
+      this.shades.set(id, mesh);
+    }
+    return this.part(parent, mesh, at, 1.018);
   }
 
   private part(parent: pc.Entity, mesh: pc.Mesh, pos: V3, scale: V3 | number): pc.Entity {
@@ -139,12 +188,43 @@ export class LightVisuals {
     return e;
   }
 
+  /** A turned brass socket and a pear-shaped glass shade. The stem reaches the
+   * cable even on the longer pendants. Keep the hardware visible in daylight. */
+  private pendant(parent: pc.Entity, pos: V3, long: boolean) {
+    const drop = long ? .088 : .043;
+    const socket = latheAuto(long ? 'fairy-long' : 'fairy-short', [
+      [0, 0], [.043, 0], [.043, .007], [.026, .016], [.018, .026],
+      [.007, .026], [.006, drop], [0, drop],
+    ], 12);
+    const shade = latheAuto('fairy-dew', [
+      [0, -.102], [.016, -.094], [.034, -.075], [.04, -.055],
+      [.037, -.036], [.024, -.013], [.023, 0], [0, 0],
+    ], 14);
+    const top: V3 = [pos[0], pos[1] - drop, pos[2]];
+    const cap = part(parent, socket, mat(PALETTE.brass, { metal: .45, gloss: .5 }), { pos: top });
+    if (this.group >= 0) cap.render!.batchGroupId = this.group;
+    return this.part(parent, shade, top, 1);
+  }
+
+  /** Ribbed brass ferrule and a round opal globe. Its origin is the light centre. */
+  private festoon(parent: pc.Entity, pos: V3) {
+    const socket = latheAuto('festoon-cap', [
+      [0, 0], [.045, 0], [.05, .005], [.05, .012], [.04, .016],
+      [.036, .03], [.039, .032], [.039, .037], [.032, .04],
+      [.032, .046], [.019, .054], [.009, .055], [.009, .078], [0, .078],
+    ], 20);
+    const cap = part(parent, socket, mat(PALETTE.brass, { metal: .52, gloss: .46 }),
+      { pos: [pos[0], pos[1] - .078, pos[2]] });
+    if (this.group >= 0) cap.render!.batchGroupId = this.group;
+    return this.part(parent, ball(18, 28), [pos[0], pos[1] - .148, pos[2]], .161);
+  }
+
   /** Builds the glowing parts of one light (hidden until it is on). */
-  private build(l: LitLight): View {
+  private build(l: LitLight, fittings: FoliageBuilder): View {
     const g = group(this.root, `light-${l.key}`);
     const def = l.def;
     const parts: pc.Entity[] = [];
-    const casts: View['casts'] = [];
+    const casts: { pos: V3; h: number; power: number }[] = [];
     const C = LIGHTING.cast;
     let at: V3;
     if (l.pole) {
@@ -154,57 +234,78 @@ export class LightVisuals {
       at = A;
       for (const o of this.sim.relays.linked(l.pole)) {
         const q = this.machineAt(o);
-        const B: V3 = [q[0], q[1] + cableY(o), q[2]];
-        const len = Math.hypot(B[0] - A[0], B[2] - A[2]);
-        const sag = Math.min(1.2, len * 0.08);
-        const mid: V3 = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - sag * 2, (A[2] + B[2]) / 2];
+        const { path, surface } = cablePath(this.sim, l.pole, o, p, q);
+        const len = Math.hypot(q[0] - p[0], q[2] - p[2]);
         const n = Math.max(1, Math.round(len / (def.spacing ?? 1) / 2));
+        const fairy = def.id === 'fairylights';
+        const festoon = def.id === 'festoon';
+        if (fairy || festoon) {
+          const start = path[0], end = path[path.length - 1];
+          const yaw = Math.atan2(end[2] - start[2], end[0] - start[0]);
+          const seed = l.x * 31 + l.z * 17 + o.x * 7 + o.z;
+          // Three turns per wider festoon interval keep the globe under an upward loop.
+          const turns = festoon ? n * 3 : n;
+          fittings.add(fairyIvyGeo(path, turns, seed, surface), start[0], start[1], start[2], yaw, 1, false);
+        }
         for (let i = 1; i <= n; i++) {
-          const t = (i / n) * 0.5;
-          const u = 1 - t;
-          // on the drop cable's curve (PowerLines), hanging a little below it
-          const pos: V3 = [u * u * A[0] + 2 * u * t * mid[0] + t * t * B[0], u * u * A[1] + 2 * u * t * mid[1] + t * t * B[1] - 0.08, u * u * A[2] + 2 * u * t * mid[2] + t * t * B[2]];
-          const size = def.id === 'fairylights' ? 0.06 : def.id === 'paperlanterns' ? 0.22 : def.id === 'glasslanterns' ? 0.16 : 0.11;
-          parts.push(this.part(g, this.bulbMesh, [pos[0], pos[1] - (def.id === 'glasslanterns' ? 0.18 : 0), pos[2]], size));
+          const pos = bulbPosition(path, i - 1, n, 0);
+          if (festoon) parts.push(this.festoon(g, pos));
+          else if (fairy) parts.push(this.pendant(g, pos, i % 3 === 1));
+          else {
+            const centre: V3 = [pos[0], pos[1] - .165, pos[2]];
+            fittings.add(lampBody(def.id), ...centre, 0, 1, false);
+            parts.push(this.shade(g, def.id, centre));
+          }
           // one real light for every `lineEvery` tiles of bulbs, standing in for the bulbs around it
           const every = Math.max(1, Math.round(C.lineEvery / (def.spacing ?? 1)));
-          if (i % every === Math.ceil(every / 2) % every) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
+          if ((i - 1) % every === Math.floor((Math.min(n, every) - 1) / 2)) casts.push({ pos: [pos[0], pos[1] - 0.15, pos[2]], h: Math.max(C.minHeight, pos[1] - 0.15 - p[1]), power: C.linePower });
         }
       }
     } else {
       const base = this.tileTop(l.roofId, l.x, l.z);
-      const [ox, oz] = def.bulbAt ? turn(l.rot, def.bulbAt[0], def.bulbAt[1]) : turn(l.rot, def.id === 'porchlight' ? 0 : def.id === 'tablelight' ? 0.08 : 0, def.id === 'porchlight' ? -0.1 : def.id === 'tablelight' ? 0.04 : 0);
-      at = [base[0] + ox, base[1] + def.bulbY, base[2] + oz];
-      const size = (def.id === 'lamppost' || def.id === 'solarlamppost' ? 0.2 : def.id === 'uplight' ? 0.14 : def.id === 'glowpod' ? 0.09 : 0.13) * LIGHTING.bulb.cover;
+      const [x,y,z] = lampOffset(def.id);
+      const [ox, oz] = turn(l.rot, x,z);
+      at = [base[0]+ox, base[1]+y, base[2]+oz];
       if (def.id === 'glowpod') {
-        // five little glowing pods on the plant's stems
-        for (let i = 0; i < 5; i++) {
-          const ang = (i / 5) * Math.PI * 2;
-          parts.push(this.part(g, this.bulbMesh, [base[0] + Math.cos(ang) * 0.12, base[1] + 0.25, base[2] + Math.sin(ang) * 0.12], size));
+        for (const [u,h,v] of podSockets) {
+          const [dx,dz] = turn(l.rot,u,v);
+          parts.push(this.shade(g,def.id,[at[0]+dx,at[1]+h,at[2]+dz]));
         }
-      } else if (def.bulbSize) {
-        // #851: a lamp's glowing shade, a little bigger than the cloth shade drawn under it (DecorArt)
-        const c = LIGHTING.bulb.cover;
-        parts.push(this.part(g, this.bulbMesh, at, [def.bulbSize[0] * c, def.bulbSize[1] * c, def.bulbSize[2] * c]));
-      } else parts.push(this.part(g, this.bulbMesh, at, def.id === 'uplight' ? [size, 0.03, size] : size));
+      } else parts.push(this.shade(g,def.id,at));
       // the light shines from the bulb; a very low one from a little above it, so its pool isn't a pinprick
       const h = Math.max(def.bulbY, C.minHeight);
       casts.push({ pos: [at[0], base[1] + h, at[2]], h, power: def.id === 'glowpod' ? C.glowPower : 1 });
     }
     for (const e of parts) e.enabled = false;
-    return { light: l, parts, at, step: 0, casts };
+    const fairy = def.id === 'fairylights';
+    return {
+      root: g, light: l, parts, at, step: -1,
+      // A rerouted cable may still belong to the same pole.
+      casts: casts.map(c => ({
+        ...c, id: `${l.key}:${c.pos.join(',')}`, scale: c.power,
+        tone: fairy ? 'amber' : def.tone, range: fairy ? 2.35 : C.range,
+      })),
+    };
   }
 
-  update(dt: number, cam?: pc.Vec3): void {
+  update(dt: number, cam?: pc.Vec3, viewDt = dt): void {
     this.time += dt;
     const lights = this.sim.lights.all();
+    // No decorations at a fresh landing. Still process the last removal
+    // and any pending light fades before skipping the pool and insects.
+    if (!lights.length && !this.views.size && !this.shining.length) return;
     // Rebuild only when the set of lights (or a pole's lines) changes.
     const sig = lights.map((l) => (l.pole ? `${l.key}:${l.def.id}:${this.sim.relays.linked(l.pole).map((o) => o.id).join('+')}` : `${l.key}:${l.def.id}@${l.rot}`)).join(';');
     if (sig !== this.sig) {
       this.sig = sig;
-      for (const v of this.views.values()) v.parts[0]?.parent?.destroy();
+      for (const v of this.views.values()) v.root.destroy();
       this.views.clear();
-      for (const l of lights) this.views.set(l.key, this.build(l));
+      this.fittings?.destroy();
+      const fittings = new FoliageBuilder();
+      for (const l of lights) this.views.set(l.key, this.build(l, fittings));
+      const device = pc.AppBase.getApplication()?.graphicsDevice;
+      const mesh = device && fittings.build(device);
+      this.fittings = mesh ? part(this.root, mesh, foliageMaterial(), { name: 'line-fittings' }) : undefined;
       this.dirty = true;
     }
     for (const l of lights) {
@@ -216,57 +317,70 @@ export class LightVisuals {
       if (step === v.step) continue;
       v.step = step;
       const on = step > 0;
-      const bulb = on ? this.mat(l.def.tone, step) : undefined;
+      const fairy = l.def.id === 'fairylights';
+      const festoon = l.def.id === 'festoon';
+      const tone = festoon ? 'festoon' : fairy ? 'warm' : l.def.tone;
+      const paper = l.def.id === 'paperlanterns';
+      const bulb = on ? this.mat(tone, step, !fairy && !festoon)
+        : paper ? mat(PALETTE.furnish.fabric) : mat(PALETTE.house.glass, { gloss: .62 });
       for (const e of v.parts) {
-        e.enabled = on;
-        if (bulb) e.render!.meshInstances[0].material = bulb;
+        e.enabled = on || !!l.def.line;
+        e.render!.meshInstances[0].material = bulb;
       }
       this.dirty = true;
     }
+    if (this.dirty && this.halos) {
+      for (const v of this.views.values()) {
+        if (!v.step) continue;
+        const def = v.light.def;
+        const fairy = def.id === 'fairylights';
+        const tint = color(fairy ? L.lamps.amber : L.lamps[def.tone as keyof typeof L.lamps]);
+        for (const e of v.parts) {
+          const centre = e.getPosition().clone();
+          if (fairy) centre.y -= .055;
+          const radius = fairy ? .29 : def.id === 'festoon' ? .55 : def.id === 'glowpod' ? .19
+            : def.id === 'solarstake' || def.id === 'uplight' ? .28 : def.id === 'floorlamp' ? .64 : .46;
+          this.halos.add(centre, radius, tint, v.step / STEPS);
+        }
+      }
+      this.halos.commit();
+    }
     if (this.dirty && this.batcher && this.group >= 0) this.batcher.markGroupDirty(this.group);
     this.dirty = false;
-    this.updateCast(cam);
+    this.updateCast(viewDt, cam);
     this.updateInsects(cam);
   }
 
-  /**
-   * E23.7.5: the real lights. The pool goes to the lit lamps nearest the view; each shines in its lamp's colour
-   * from the bulb, as strong as the lamp glows now (so they fade in at dusk and dim on a short grid), and falls
-   * off with the square of the distance. No shadows: the moon keeps those.
-   */
-  private updateCast(cam?: pc.Vec3) {
+  /** The same faded bulb power drives ground lighting and reflections. */
+  private updateCast(dt: number, cam?: pc.Vec3) {
     const C = LIGHTING.cast;
-    const want: { pos: V3; h: number; power: number; tone: string; d: number }[] = [];
+    const want: LampSource[] = [];
     for (const v of this.views.values()) {
       const glow = this.glowOf(v.light);
       if (glow < 0.02) continue;
-      for (const c of v.casts) want.push({ pos: c.pos, h: c.h, power: c.power * glow, tone: v.light.def.tone, d: cam ? dist2(c.pos, cam) : 0 });
+      for (const c of v.casts) {
+        c.power = c.scale * glow;
+        want.push(c);
+      }
     }
-    if (want.length > this.maxCast) want.sort((a, b) => a.d - b.d);
-    const n = Math.min(want.length, this.maxCast);
-    while (this.pool.length < n) {
-      const e = new pc.Entity('lamp-light');
-      e.addComponent('light', { type: 'omni', castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, affectSpecularity: false, layers: worldLightLayers() });
-      this.root.addChild(e);
-      this.pool.push(e);
-    }
-    // E28.W05 (#698): the lamps shining now, for the water to reflect (WaterSurface.setWaterLamps)
+    this.bindings.update(want, this.maxCast, dt, cam, pc.AppBase.getApplication()?.scene.fog);
     this.shining.length = 0;
-    for (let i = 0; i < n; i++) {
-      const w = want[i];
-      this.shining.push({ x: w.pos[0], y: w.pos[1], z: w.pos[2], tone: L.lamps[w.tone as keyof typeof L.lamps] ?? L.lamps.warm, power: w.power });
-    }
     this.pool.forEach((e, i) => {
-      const w = want[i];
-      e.enabled = i < n;
-      if (i >= n) return;
+      const { source: w, gain } = this.bindings.slots[i];
       const light = e.light!;
-      e.setLocalPosition(w.pos[0], w.pos[1], w.pos[2]);
+      if (!w) {
+        if (light.intensity) light.intensity = 0;
+        return;
+      }
+      const power = w.power * gain * this.share;
+      light.intensity = C.intensity * power;
+      if (gain === 0) e.setLocalPosition(...w.pos);
+      const tone = L.lamps[w.tone as keyof typeof L.lamps] ?? L.lamps.warm;
       let col = this.toneCol.get(w.tone);
-      if (!col) this.toneCol.set(w.tone, (col = color(L.lamps[w.tone as keyof typeof L.lamps])));
+      if (!col) this.toneCol.set(w.tone, (col = color(tone)));
       light.color = col;
-      light.range = C.range * (0.6 + 0.4 * Math.min(1, w.power)) + w.h;
-      light.intensity = C.intensity * w.power * this.share;
+      light.range = w.range * (0.6 + 0.4 * Math.min(1, w.power)) + w.h;
+      if (power > 0) this.shining.push({ x: w.pos[0], y: w.pos[1], z: w.pos[2], tone, power });
     });
   }
 
