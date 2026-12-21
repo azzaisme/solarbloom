@@ -16,7 +16,8 @@ var fx:=1.
 var world:=.8
 var sheltered:=.0
 var local_world
-var score:=preload("res://play/score.gd").new()
+const Score=preload("res://play/score.gd")
+var score:Score
 var hear:={}
 var smooth_beds:={}
 var variants:={}
@@ -147,6 +148,7 @@ func _exit_tree():
 
 func island(root):
 	local_world=root
+	score=Score.new()
 	add_child(score)
 	score.setup()
 	if not enabled: return
