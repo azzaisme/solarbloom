@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('..',import.meta.url)));
-const {outputFiles}=await build({
+const {outputFiles}=await build({absWorkingDir:process.cwd(),
   loader:{'.css':'empty'},entryPoints:['test/scenarios.ts'],define:{'import.meta.glob':'godotArtIndex'},
   banner:{js:'function godotArtIndex(){return {}}'},bundle:true,platform:'node',
   write:false,format:'esm',target:'es2022',sourcemap:'inline'

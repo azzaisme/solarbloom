@@ -7,11 +7,11 @@ import { spawnSync } from 'node:child_process';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 // Vite's three thumbnail glob calls don't exist in an embedded engine.
 // Only data helpers are imported. Godot loads the actual images as resources.
-const sim = await build({loader:{'.css':'empty'},define:{'import.meta.glob':'godotArtIndex'},banner:{js:'function godotArtIndex(){return {}}'},entryPoints:['sim/main.ts'], bundle:true, format:'iife', platform:'neutral', target:'es2022',
+const sim = await build({absWorkingDir:process.cwd(),loader:{'.css':'empty'},define:{'import.meta.glob':'godotArtIndex'},banner:{js:'function godotArtIndex(){return {}}'},entryPoints:['sim/main.ts'], bundle:true, format:'iife', platform:'neutral', target:'es2022',
   outfile:'sim/island.txt', legalComments:'none', metafile:true, minifyWhitespace:true});
 if(Object.keys(sim.metafile.inputs).some(x=>x.includes('node_modules/playcanvas'))) throw Error('Unexpected browser dependency');
 if(process.argv.includes('--sim')) process.exit(0);
-const bake = await build({entryPoints:['tools/atlas.ts'], bundle:true, platform:'node', format:'esm', target:'es2022', write:false});
+const bake = await build({absWorkingDir:process.cwd(),entryPoints:['tools/atlas.ts'], bundle:true, platform:'node', format:'esm', target:'es2022', write:false});
 const task = spawnSync(process.execPath,['--input-type=module'],{input:bake.outputFiles[0].contents, stdio:['pipe','inherit','inherit']});
 if(task.status!==0) throw Error('Island bake failed');
 const art='art/island';
