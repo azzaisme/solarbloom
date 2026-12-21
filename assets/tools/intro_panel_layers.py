@@ -25,7 +25,7 @@ SRC_W, SRC_H = 1280, 800
 K = W / SRC_W
 # how far a back layer reaches under the one in front: the near layer drifts up to about 1.3% of 108% of the width
 # against the sky (about 27 px at 1920), so 36 px leaves room
-INSET = 36
+INSET = 90
 DEPTHS = ["sky", "far", "middle", "subject", "near"]
 # the pixels next to a nearer layer that a layer gives up (see layers())
 RING = 5
