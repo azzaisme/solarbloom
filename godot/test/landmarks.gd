@@ -48,6 +48,21 @@ func begin():
 		expect(here.dial_minutes>260. and here.dial_minutes<980.,"Catching up")
 		advance(1.532)
 		expect(is_equal_approx(fposmod(here.dial_minutes,720.),fposmod(game.info.hour*60.+game.info.minute,720.)),"Right time")
+		if not draw:
+			var sounds:Array=game.sounds.clocks
+			var before:=sounds.size()
+			here.last_minute=-1
+			here.toll(game.t,720,1.)
+			here.toll(game.t,720,1.)
+			here.toll(game.t,840,1.)
+			here.toll(game.t,899,1.)
+			here.toll(game.t,900,.63)
+			expect(sounds.size()==before,"No chimes on load, pause, skipped time or while winding")
+			here.toll(game.t,1439,1.)
+			here.toll(game.t,0,1.)
+			here.toll(game.t,0,1.)
+			expect(sounds.size()==before+3,"Tock's answering bells ring once at midnight")
+			sounds.resize(before)
 		await frame("tick",Vector3(4.212,3.744,9.71),3.037)
 	if not draw or args.has("lock") or args.has("swing") or args.has("open-lock"):
 		reopen("repair-sealock")

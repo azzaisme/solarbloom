@@ -2,8 +2,9 @@ extends "res://world/frontage.gd"
 ## Old instruments and roadside furniture stay rooted in their solid cells.
 ## Group the moving parts into the same draw, even while they come to life.
 const Metal=preload("res://world/instruments.gd")
+const Horology=preload("res://world/timepieces.gd")
 const Stool=preload("res://world/stools.gd")
-const TYPES={"mastRow":"Radio","terraces":"Standpipe","elderGrove":"Coppice","glasshouse":"Graft"}
+const TYPES={"clockPlaza":"Timepiece","mastRow":"Radio","terraces":"Standpipe","elderGrove":"Coppice","glasshouse":"Graft"}
 const LIVING=["Coppice","Graft"]
 const Shoot=preload("res://plants/sprout.gd")
 var shoots:={}
@@ -21,7 +22,7 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	row.district=district
 	if not districts.has(district):districts[district]=[]
 	districts[district].append(key)
-	var variant:=paint%6 if row.type in LIVING else paint%3
+	var variant:=paint%6 if row.type in LIVING or row.type=="Timepiece" else paint%3
 	var design:String=row.type+str(variant)
 	if not designs.has(design):
 		if row.type in LIVING:
@@ -29,6 +30,7 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 			designs[design]=wood.log_model(variant,row.type=="Graft")
 			shoots[design]=[game.towns.kerbs.plants(wood.plants)]
 			if not wood.fungi.positions.is_empty():shoots[design].append(game.towns.kerbs.plants(wood.fungi))
+		elif row.type=="Timepiece":designs[design]=Horology.new().casework(variant)
 		else:designs[design]=Metal.new().build(row.type,variant)
 	var mat:ShaderMaterial=game.k.shader("world/street",{"seed":fposmod(at.x*.827+at.z*.518,TAU),"instrument":true})
 	var item:MeshInstance3D=game.k.mesh(game.towns,designs[design],at,mat)

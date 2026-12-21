@@ -54,10 +54,13 @@ for(let z=lo; z<hi; ++z) for(let x=lo; x<hi; ++x){
   cells.push(cell);
   if (area==='oldMarket'&&orchardBox(t)) orchards.push([x,z,t.variant]);
   const detail=verge(t,area,area==='elderGrove'&&!!sim.trees.hasTree(t));
-  if(detail)avenues.push([x,z,detail,t.variant]);
-  else if(!water&&!t.blocked&&!t.prop&&!ramp&&kind==='paving'
+  // On the astronomical dials a street tree keeps its planting hole.
+  // The enamel still runs beneath the edging, through the adjacent road.
+  const inlay=detail==='Clock face'||detail==='Star chart'||detail==='Moon flowers';
+  if((!detail||inlay)&&!water&&!t.blocked&&!t.prop&&!ramp&&kind==='paving'
     &&!(area==='oldMarket'&&orchardBox(t))
     &&treeSpot(t,'park',arboretum)?.planter)avenues.push([x,z,'Tree pit',t.variant]);
+  else if(detail)avenues.push([x,z,detail,t.variant]);
   if (t.prop) props.push([x,z,t.prop,t.variant]);
 }
 // Store the two sides of each bank separately. Opening one garden can

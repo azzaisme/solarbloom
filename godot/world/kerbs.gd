@@ -17,6 +17,7 @@ var pending:={}
 var watered:={}
 const Street=preload("res://world/verges.gd")
 const Forest=preload("res://world/forest_floor.gd")
+const INLAYS=["Clock face"]
 const GROVE=["Grove bridge","Grove path","Grove steps","Roots","Woodland"]
 const WILD=["Tree pit","Roots","Woodland"]
 var copse:=preload("res://world/copse.gd").new()
@@ -37,11 +38,11 @@ func setup(root):
 
 	for item in game.land.data.avenues:
 		var kind:String=item[2]
-		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD and kind not in GROVE:continue
+		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD and kind not in GROVE and kind not in INLAYS:continue
 		var key:=Vector2i(item[0],item[1])
 		var style:=int(item[3])%4
 		var tag:=kind+str(style)
-		if kind in ["Grove bridge","Grove path"]:tag+=str(key)
+		if kind in ["Grove bridge","Grove path"] or kind in INLAYS:tag+=str(key)
 		if not designs.has(tag):
 			var form:=Forest.new() if kind in GROVE else Street.new()
 			form.street(kind,key,style)

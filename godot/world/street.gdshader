@@ -3,6 +3,7 @@ render_mode cull_disabled;
 
 #include "res://water/noise.gdshaderinc"
 #include "res://world/hothouse.gdshaderinc"
+#include "res://world/clockwork.gdshaderinc"
 global uniform float garden_time;
 global uniform vec3 gardener;
 global uniform vec4 weather_outside;
@@ -45,6 +46,8 @@ void vertex(){
 		float high=max(.0,VERTEX.y);
 		VERTEX.x+=.111*k0*high*cos(dye_seed);
 		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>6.5){
+		mechanism(VERTEX,NORMAL,UV.y,live,garden_time);
 	}else if(instrument&&UV.y>=4.5){
 		vent(VERTEX,NORMAL,UV.y,live,seed);
 	} else if(instrument&&UV.y>3.5&&UV.y<4.5){
@@ -156,6 +159,14 @@ void fragment(){
 			ALBEDO*=1.174-line*.367;
 			ALBEDO=mix(ALBEDO,vec3(.189,.317,.051)*(.391+.91*speck),moss*live*.86);
 		}
+	}
+	if(tag==28.){
+		float wound=tock_clock.y;
+		float strike=1.-smoothstep(.0,2.51,mod(tock_clock.x,60.));
+		float glow=(.244+.081*sin(4.84*garden_time)+strike)*wound;
+		EMISSION=vec3(1.,.577,.149)*(.16*live+glow*(1.+lit));
+		ALBEDO=mix(vec3(.273,.169,.054),raw,live);
+		ROUGHNESS=.314;
 	}
 	if(tag==23.){
 		ALBEDO*=.79+.434*speck;

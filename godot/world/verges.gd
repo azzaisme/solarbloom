@@ -13,6 +13,7 @@ var plant:Plant
 func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(177*v+12654)
 	match kind:
+		"Clock face":clock_herbs(key,v)
 		"Tree pit":street_tree(v)
 		"Signal":signal_line(v)
 		"Furrow":furrow(v)
@@ -184,3 +185,30 @@ func street_tree(v:int):
 		if j%3==1:plant.rose(patch,.787+j*.017,plant.rand(.118,.203),Color("ffdea1" if v%2==0 else "fff1dd"))
 		if j%4==0:plant.fringe(patch+spin.z*.103+Y*.03,plant.rand(.13,.57),spin.z,spin.x)
 	rim(Y*.066,.421,.004,BRONZE,BRASS,I,24)
+
+func clock_herbs(key:Vector2i,v:int):
+	# A border of thyme picked out of the grout beside the minute marks.
+	var p:=Vector3(key.x+.5-65.,.0,key.y+.5-5.)
+	var out:=p.normalized()
+	var side:=out.cross(Y)
+	var r:=p.length()
+	var across:=clampf((5.168 if r>4.68 else 4.19)-r,-.419,.419)
+	var spot:=out*across
+	disk(spot+Y*.008,.076,.034,BRONZE,BRASS,I,12)
+	rim(spot+Y*.029,.071,.005,GOLD,BRASS,I,14)
+	disk(spot+Y*.022,.052,.009,paint_tone(v),ENAMEL,I,16)
+	for j in range(-2,3):
+		var pos:=spot+side*.116*j
+		if absf(pos.x)>.45 or absf(pos.z)>.45:continue
+		var t0:=.369+.273*float(absi(j))
+		var top:=pos+Y*plant.rand(.067,.114)
+		plant.stem([pos,top],.004,.002,Color("456218"),t0,.293,4,.0,.229)
+		for i in 12:
+			var d:=plant.radial(i*2.4+v)
+			var a:=pos.lerp(top,i/12.)
+			var c:=Color("66763a" if i%2 else "98ad42")
+			plant.blade(a,(d+Y*plant.rand(.035,.841))*.061,.022,c,t0+i*.031,.243,1,.166,.327,3)
+		if (j+v)%2==0 or j==0:
+			plant.daisy(top,t0+.286,.044,Color("fff9d1"),.23)
+
+func paint_tone(v:int)->String:return ["2d7976","9a5032","25566f","8c3c35"][v]

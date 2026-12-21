@@ -22,6 +22,10 @@ const VIEWS={
 	"cherry":["hall",17.5,17.5,.427,Vector3(-.742,.427,1.357)],
 	"tower":["clock",65.,5.,1.245,Vector3(4.27,6.87,6.44)],
 	"dial":["clock",65.,9.7,.362,Vector3(1.821,1.411,1.473)],
+	"chimes":["clock",67.5,.5,.829,Vector3(-.799,.333,1.437)],
+	"mantel":["clock",69.5,11.5,.8,Vector3(-.753,.477,1.638)],
+	"pendulum":["clock",58.5,10.5,.731,Vector3(-.719,.346,1.486)],
+	"meridian":["clock",65.,5.,1.419,Vector3(2.11,13.818,2.34)],
 	"dawn":["clock",58.5,14.5,.773,Vector3(-.83,.431,2.077)],
 	"hydro":["crystal",14.5,-41.5,.461,Vector3(.65,.44,1.6)],
 	"veg":["crystal",15.5,-45.45,.226,Vector3(-1.299,.667,.93)],
@@ -147,18 +151,44 @@ func moss():
 	garden.illuminate(game.t+.53,p+Vector3(20,4,3))
 	expect(not board.lamp.visible,"Lamps outside the camera range do no lighting work")
 
+func all_closed_clocks()->bool:
+	for row in game.towns.fittings.fixtures.values():
+		if row.type=="Timepiece" and row.open:return false
+	return true
+
+func clock_street():
+	reopen("green-clock")
+	var kinds:={}
+	var count:=0
+	var hours:=0
+	for row in game.towns.fittings.fixtures.values():
+		if row.type!="Timepiece":continue
+		expect(row.open and row.model.material_override.get_shader_parameter("instrument"),"Serviceable mechanisms")
+		if not kinds.has(row.model.mesh):
+			var uv:PackedVector2Array=row.model.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			var parts:={}
+			for tag in uv:parts[roundi(tag.y)]=true
+			if parts.has(7) and parts.has(8) and parts.has(10):hours+=1
+			else:expect(parts.has(9) and parts.has(11),"The bell has an escapement and a clapper")
+			kinds[row.model.mesh]=true
+		count+=1
+	expect(count==65 and kinds.size()==6 and hours==4,"Two chimes and four clock cases")
+	expect(not all_closed_clocks(),"The plaza is awake")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
 		population[row.type]=population.get(row.type,0)+1
 		expect(not row.open,"Dormant "+row.type)
+	expect(population.Timepiece==65,"Clock street cases")
+	expect(all_closed_clocks(),"Worn brass before the tower opens")
 	expect(population.Graft==95 and population.Coppice==52,"Two different traditions of keeping wood alive")
 	expect(population.Radio==13 and population.Standpipe==38,"Telegraph and terrace fixtures")
 	var allotments:={}
 	for row in game.towns.kerbs.rows.values():
 		allotments[row.kind]=allotments.get(row.kind,0)+1
 	expect(allotments.Signal==24 and allotments.Furrow==104 and allotments.Nursery==50,"Lane strips, furrows, frames")
-	expect(allotments["Tree pit"]==633,"Planting holes stay clear of obstacles and slopes")
+	expect(allotments["Clock face"]==18 and allotments["Tree pit"]==640,"Planting holes stay clear of obstacles and slopes")
 	reopen("green-mast")
 	roots_on_paving()
 	for row in game.towns.fittings.fixtures.values():
@@ -190,6 +220,7 @@ func furniture():
 			expect(row.parts.size()==2 and row.parts[0].visible and row.parts[1].visible,"Fern leaves inside the hollow and fungi outside")
 		if row.type=="Graft":expect(not row.open and not row.parts[0].visible,"Moving between saves resets the nursery")
 	expect(hollows==52,"Old wood returns to life, including the stumps against the cliff")
+	clock_street()
 	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 

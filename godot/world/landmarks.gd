@@ -24,6 +24,7 @@ var pieces:Node3D
 var door:=[]
 var bevel:Node3D
 var dial_minutes:=260.
+var last_minute:=-1
 var gust:Node3D
 var vanes:=[]
 var foliage:ShaderMaterial
@@ -179,6 +180,7 @@ func sync(data:Dictionary,loading:bool):
 	pieces.visible=data.brokenDial
 	if loading:
 		burst_at=-INF
+		last_minute=-1
 		weather=""
 		charge=-1
 	initialised=true
@@ -217,6 +219,23 @@ func release(d:Dictionary):
 		var h:Vector3=leaf_tips[(i*73)%leaf_tips.size()]
 		game.vfx.spark(p+h,game.t+i*.017,1.485,(O-h).normalized()*.813,.145,i%3==0)
 
+# The little bells answer the tower. Only ring on a normal passage
+# across the hour, never when a garden opens or the player sleeps.
+func toll(t:float,minute:int,wound:float):
+	var previous:=last_minute
+	last_minute=minute
+	if wound<.999 or previous<0 or minute==previous:return
+	var elapsed:=posmod(minute-previous,1440)
+	if elapsed>3 or posmod(minute,60)>=elapsed:return
+	if game.layer!="g" or game.house.inside:return
+	var distance:float=game.hero.position.distance_to(sites.clockPlaza.body.position)
+	if distance>=19.:return
+	var volume:= -14.-18.*smoothstep(4.,19.,distance)
+	var pitch:float=[.671,.751,.842,1.003][posmod(minute/60,4)]
+	game.sounds.clocks.append([t+.014,"seed",volume,pitch*.5])
+	game.sounds.clocks.append([t+.047,"copper",volume-6.,pitch])
+	game.sounds.clocks.append([t+.539,"seed",volume-5.,pitch*.75])
+
 func tick(t:float):
 	if not initialised: return
 	house.pose(t)
@@ -227,6 +246,8 @@ func tick(t:float):
 	var time:=hour*60.+minute
 	var wound:=smoothstep(.0,cfg.duration,t-sites.clockPlaza.since)
 	dial_minutes=cfg.stopped+fposmod(time-cfg.stopped,720.)*wound
+	RenderingServer.global_shader_parameter_set("tock_clock",Vector2(dial_minutes,wound))
+	toll(t,floori(time),wound)
 	for hand in hands:
 		var angle:=60.-dial_minutes*6. if hand[2] else -55.-dial_minutes*.5
 		hand[0].quaternion=Quaternion(hand[1],deg_to_rad(angle))

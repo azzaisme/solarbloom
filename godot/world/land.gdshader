@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 #include "res://world/damp.gdshaderinc"
+#include "res://world/orbits.gdshaderinc"
 global uniform float garden_time;
 #include "res://water/light.gdshaderinc"
 uniform sampler2D supply: filter_nearest,repeat_disable;
@@ -41,6 +42,7 @@ void fragment(){
 	float large=noise(q*.73);
 	float age=time-changes.x;
 	float radius=length(UV2-q);
+	float pixel=clamp(.68*length(fwidth(q)),.002,.13);
 	float live=max(green,changes.y*smoothstep(0.,.38,age-radius*.64+fleck*.111));
 	float bank=step(12.5,kind);
 	float splash=smoothstep(-4.05,-3.56,p.y);
@@ -138,10 +140,16 @@ void fragment(){
 				colour=vec3(tar,tar*.978,tar*.965);
 			} else colour=mix(colour,pavement,.97);
 		}
+		vec3 inlay=vec3(.0);
+		vec2 offset=q-vec2(65.,5.);
+		if(changes.z<.5 && face.y>.654 && abs(length(offset)-4.68)<.47){
+			float repaired=changes.y*smoothstep(.0,.786,age-radius*.639);
+			colour=plaza_dial(colour,offset,repaired,dry,pixel,inlay);
+		}
 		float water=max(changes.w,rain*.57);
 		colour*=1.-water*.19;
 		colour=mix(colour,vec3(.85,.907,.965),frost*smoothstep(.33,.57,dry*.41+large*.59));
-		EMISSION=vec3(.62,.43,.076)*exp(-16.*abs(age-.27-radius*.65))*live;
+		EMISSION=vec3(.62,.43,.076)*exp(-16.*abs(age-.27-radius*.65))*live+inlay*(1.-frost);
 	}
 	float rough;
 	ALBEDO=wet_surface(p.xz,colour,smoothstep(.34,.86,face.y),dry,large,VIEW,mat3(VIEW_MATRIX),garden_time,rough);

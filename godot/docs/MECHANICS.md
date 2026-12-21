@@ -13,7 +13,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
 | Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |
 | Saplings through mature trees | All 27 variants make new leaf clusters at every stage. A gust takes leaves from living twigs. Coastal stems lean inland, orchard cherries set paired fruit and the last pulse opens gold flowers amid new growth. | nursery |
-| Street trees | 633 planting holes replace bare roots on paving. Repair one to grow flowers over the rim. A path lifts out its edging, returning the roots to ground height. | avenues |
+| Street trees | 640 planting holes replace bare roots on paving. Repair one to grow flowers over the rim. A path lifts out its edging, returning the roots to ground height. | avenues |
 | Dry ground | A day without care has two visible warnings. The map can guide you to the oldest dry spot. A settled Keeper waters the patch you helped mend. | care, campaign |
 | Saving seed | Mature flowers carry dandelion heads. The silks drift away when you gather and a new head grows with the next crop. | care |
 | Harvest, scrap and seeds | Drops spring loose, land and curve into the pack. The stack thins as Bloombot takes from it. | jetty, workshop |
@@ -115,6 +115,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 | Mechanic | What changes in this version | Check in test/ |
 |---|---|---|
+| Tock’s timepieces | The clock stops at 4:20. Waking the tower sets 65 little mechanisms in motion and brings the dial in the road up to time. Gold marks the hour and blue the minute. Approach on the hour to hear the bells answer one another. | landmarks, avenues |
 | Mast Row | Repair an adjacent tile on the same level and the aerial telescopes up. Porcelain insulators, loops of cable, an answering chime and a pulse underfoot lead to the main mast. | avenues |
 | The Terraces | Water turns a dry channel blue. Once the plants flower, gather a tomato for the kitchen or a friend. Greens and tomatoes regrow together. The pipe still needs a supply. | avenues, repairs.ts |
 | Moss’s crossing | Listen for the change from stone to timber. Four acorn lanterns light the boards one corner at a time. On the upper landings vines trail down between the braces. Repairing the banks sends out new growth among 202 root systems and 228 pockets of woodland. | avenues |
