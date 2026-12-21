@@ -1,10 +1,18 @@
 import { expect, it } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
-import { levelAt } from '../src/core/Height';
+import { levelAt, levelY } from '../src/core/Height';
 import { ISLAND_GEN, seaCell } from '../src/core/OldCityLayout';
-import { EAST, eastFront, canal, downstream, riverFront, RIVER } from '../src/core/IslandRiver';
+import { EAST, eastFront, canal, downstream, riverFront, RIVER, MILL, millSupply, millBed } from '../src/core/IslandRiver';
 import { Sim } from '../src/gameplay/Sim';
 import { SaveService } from '../src/app/SaveService';
+import { LOOK } from '../src/data/look';
+// the rendering modules load with the file, not inside a test: under a full run's load, loading them took a test past
+// its 5 s by itself
+import { millShoulder, spillway, springFlow, springWall } from '../src/rendering/IslandFalls';
+import { hub, millFall, wheelTurn } from '../src/rendering/IslandMill';
+import { nearestLife, setWaterLife } from '../src/rendering/WaterLife';
+import { WATER } from '../src/rendering/Water';
+import { cascadeGeo } from '../src/rendering/Cascade';
 import { openIsland } from './helpers';
 function island() {
   const state = createInitialState(7);
@@ -67,7 +75,6 @@ it('holds both sides of the bridge dry then resumes the one-time rush after a re
 });
 
 it('keeps a dry spring free of water effects and spreads the restored fall across the pool', async () => {
-  const { springFlow } = await import('../src/rendering/IslandFalls');
   const mesh = { tri() {}, patch() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
   const dry = springFlow(mesh, 0, 0, () => false);
   expect(dry.life).toHaveLength(0);
@@ -83,7 +90,6 @@ it('keeps a dry spring free of water effects and spreads the restored fall acros
 });
 
 it('joins the spring wall and moss with continuous shading across detail levels', async () => {
-  const { springWall } = await import('../src/rendering/IslandFalls');
   function edge(x: number, far: boolean) {
     const patches: import('../src/rendering/Shore').BankGeo[] = [];
     const sink = {
@@ -131,7 +137,6 @@ it('runs the eastern flume downhill to the existing pond only while supplied', (
 });
 
 it('diverts a finite canal supply to the repaired mill beds through interruption and reload', async () => {
-  const { MILL, millSupply, millBed } = await import('../src/core/IslandRiver');
   const save = new SaveService(undefined);
   let sim = openIsland(island());
   const garden = () => sim.grid.get(GROUND, MILL.end, MILL.bend)!;
@@ -168,7 +173,6 @@ it('diverts a finite canal supply to the repaired mill beds through interruption
 });
 
 it('shelters the mill beds from decay only while the wheel has water or Cozy Mode is on', async () => {
-  const {MILL} = await import('../src/core/IslandRiver');
   const sim = openIsland(island());
   sim.state.salvage!.tier = 1;
   sim.weather.forceForTest('sunny', Infinity);
@@ -214,10 +218,6 @@ it('keeps the estuary dry if the lower basin is emptied independently', () => {
 });
 
 it('fills the rill before the drop and retains both cascades in the same view', async () => {
-  const { springFlow } = await import('../src/rendering/IslandFalls');
-  const { millFall } = await import('../src/rendering/IslandMill');
-  const { nearestLife, setWaterLife } = await import('../src/rendering/WaterLife');
-  const { LOOK } = await import('../src/data/look');
   const mesh = { tri() {}, patch() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
   const spring = (z: number) => springFlow(mesh, 0, 1, () => true, false, z).life;
   expect(spring(-1)).toHaveLength(0);
@@ -241,7 +241,6 @@ it('fills the rill before the drop and retains both cascades in the same view', 
 });
 
 it('drives the paddles downstream only under supply and shuts off spray at low flow', async () => {
-  const { millFall, hub, wheelTurn } = await import('../src/rendering/IslandMill');
   expect(millFall(0, 0, true)).toEqual([]);
   const low = millFall(0, .04, true);
   const full = millFall(0, 1, true);
@@ -258,7 +257,6 @@ it('drives the paddles downstream only under supply and shuts off spray at low f
 });
 
 it('brings the eastern flume past the rim and lands its spray inside the deep pond', async () => {
-  const { spillway } = await import('../src/rendering/IslandFalls');
   const mesh = { add() {} } as unknown as import('../src/rendering/ChunkRenderer').MeshBuilder;
   const sim = openIsland(island());
   const x = EAST.lip - 1;
@@ -275,10 +273,6 @@ it('brings the eastern flume past the rim and lands its spray inside the deep po
 });
 
 it('connects the moving water to both pool elevations and the wheel chute', async () => {
-  const { millFall, hub } = await import('../src/rendering/IslandMill');
-  const { WATER } = await import('../src/rendering/Water');
-  const { levelY } = await import('../src/core/Height');
-  const { cascadeGeo } = await import('../src/rendering/Cascade');
   const geo = cascadeGeo();
   expect(Math.max(...geo.idx)).toBeLessThan(geo.pos.length / 3);
   for (let i = 0; i < geo.pos.length; i += 3) {
@@ -305,7 +299,6 @@ it('connects the moving water to both pool elevations and the wheel chute', asyn
 });
 
 it('joins both mill verges across tile seams and leaves adjacent tile centres clear', async () => {
-  const { millShoulder } = await import('../src/rendering/IslandFalls');
   for (const centre of [-6, 2]) for (const side of [-1, 1]) {
     let previous: number[] = [];
     for (let z = 21; z < 24; z++) {

@@ -12,6 +12,9 @@ import { clearToasts } from '../lib/bot.mjs';
 
 /** The clear-path checks at one screen size and interface size. */
 export function clearPath({ topic, about, viewport, query = '', pct }) {
+  // a count on the card as drawn: "3 of 12", or at 150% the short "3/12" (owner, 19 Dec 2026: the counts are short at
+  // 150% so the card keeps to its corner on the Deck)
+  const of = (have, need) => (pct === 150 ? `${have}/${need}` : `${have} of ${need}`);
   return {
     topic,
     about,
@@ -32,7 +35,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       },
       'every part of the goal is counted from the start': async (t) => {
         const c = await t.run(cardNow);
-        t.expect(c.parts.length === 3 && /Scrap.*0 of 12/.test(c.parts[0]) && /Seeds.*0 of 4/.test(c.parts[1]) && /Park.*of 30/.test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
+        t.expect(c.parts.length === 3 && c.parts[0].includes(`Scrap ${of(0, 12)}`) && c.parts[1].includes(`Seeds ${of(0, 4)}`) && new RegExp(`^Park ${of('\\d+', 30)}$`).test(c.parts[2]), `the parts: ${c.parts.join(' | ')}`);
       },
       'the next step sits under the goal, with Show me where': async (t) => {
         const c = await t.run(cardNow);
@@ -137,7 +140,7 @@ export function clearPath({ topic, about, viewport, query = '', pct }) {
       'the card counts the park too': async (t) => {
         const tally = await green(t);
         const c = await t.run(cardNow);
-        t.expect(c.parts.some((p) => new RegExp(`Park.*${tally.have} of 30`).test(p)), `the card's park line: "${c.parts[2]}", ${tally.have} greened`);
+        t.expect(c.parts.some((p) => p.includes(`Park ${of(tally.have, 30)}`)),`the card's park line: "${c.parts[2]}", ${tally.have} greened`);
       },
       "the park's count sits clear of everything": async (t) => {
         await green(t);
