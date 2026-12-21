@@ -1,4 +1,6 @@
 import { garden, put, assert, face, Client, record } from './support';
+import { DAY_SECONDS } from '../../src/data/time';
+import { DIGESTER } from '../../src/data/compost';
 import { HAND_JOBS } from '../../src/data/automation';
 
 function shop() {
@@ -129,4 +131,74 @@ export function companion() {
   assert(!c.read().sim.drones.oldAsleep);
   assert(c.data.air.ships.some((d:any)=>d.old&&d.state!=='asleep'));
   console.log('Old drone • sleeping on the lamp, wake and persistent companionship passed');
+}
+
+export function generators(){
+  const g=garden(),c=new Client();
+  g.s.time=442;
+  const b=put(g,'bioDigester',6,11);
+  g.sv.pack={biomass:17};
+  face(g,b,{x:6,z:12});
+  const pick=(power:any[],id=b.id)=>power.find(n=>n.id===id);
+  const empty=pick(c.load(g,'empty-hopper').island.power);
+  assert.equal(empty.greens,0);
+  assert.equal(empty.wireLive,false);
+  c.use();
+  const fed=pick(c.choose('Feed Greens').island.power);
+  assert.equal(fed.greens,17/DIGESTER.capacity);
+  assert.equal(fed.working,0);
+  c.act('close');
+  const idle=c.read();
+  c.load(idle,'hopper-idle');
+  c.step(4);
+  const still=pick(c.data.networks.power);
+  assert.equal(still.working,0);
+  assert.equal(still.greens,fed.greens);
+  const pad=put(idle,'charger',7,11);
+  idle.s.charge={value:idle.sim.charge.max*.08};
+  face(idle,pad,{x:7,z:12});
+  c.load(idle,'feeding');
+  c.step(12);
+  const load=pick(c.data.networks.power);
+  assert(load.working>0&&load.wireLive&&load.greens<fed.greens,JSON.stringify(load));
+  const backup=put(idle,'solar',7,10);
+  put(idle,'solar',6,10);
+  c.load(idle,'green-backup');
+  c.step(12);
+  const spare=pick(c.data.networks.power);
+  assert(pick(c.data.networks.power,backup.id).output>0);
+  assert.equal(spare.working,0);
+  assert.equal(spare.greens,fed.greens);
+  console.log('Digester • fuel, charging, actual draw and daylight reserve');
+  const gardenWind=garden();
+  const mast=put(gardenWind,'windTurbine',6,11);
+  const first=put(gardenWind,'relay',6,12);
+  const other=put(gardenWind,'relay',11,12);
+  other.golden=true;
+  face(gardenWind,{x:7,z:12},{x:7,z:13});
+  const here=new Set<string>();
+  for(let day=1;day<200;day++){
+    const weather=gardenWind.sim.weather.kindOn(day);
+    if(here.has(weather)||(weather!=='wind'&&weather!=='sunny'))continue;
+    here.add(weather);
+    gardenWind.s.time=DAY_SECONDS*(day-1+.406);
+    gardenWind.s.clock={offset:0};
+    c.load(gardenWind,'mill-'+weather);
+    c.step(6);
+    const readings=c.data.networks.power;
+    assert.equal(pick(readings,mast.id).output>0,weather==='wind');
+    assert.equal(pick(readings,first.id).wireLive,weather==='wind');
+    if(weather!=='sunny')continue;
+    const logs:any[]=[];
+    logs.push(...c.act('pulse',{x:7,z:12}).events);
+    for(let i=0;i<27;i++)logs.push(...c.step(1,.12).events);
+    assert(logs.some(e=>e.kind==='relay.city'&&e.body.from===first.id&&e.body.to===other.id));
+  }
+  assert.equal(here.size,2);
+  const pair=garden();
+  put(pair,'windTurbine',6,11);
+  put(pair,'windTurbine',7,11);
+  face(pair,{x:7,z:11},{x:7,z:12});
+  c.load(pair,'adjacent-mills');
+  console.log('Power on the hill • windy, calm and a bloom crossing without power');
 }

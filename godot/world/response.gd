@@ -211,6 +211,7 @@ func handle(kind:String,body:Dictionary):
 		"chain.event": game.pollen.step(body.event,int(body.combo))
 		"chain.ended": game.pollen.finished(body)
 		"relay.city":
+			game.gridview.bloom_link(body)
 			game.pollen.step({"chainId":body.chainId,"source":body.from,"target":body.to,"cause":"relay","type":"RELAY"},0,body.travel)
 		"drone.woken":
 			voice.emit("event",-11.,1.29)

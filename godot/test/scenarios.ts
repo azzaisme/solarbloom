@@ -118,7 +118,7 @@ function hydraulics(){
   console.log('Water • opposing inlets, stagnation, stored amounts and last pulse passed');
 }
 
-import { assembly, courier, companion, capacitors } from './engines';
+import { assembly, courier, companion, capacitors, generators } from './engines';
 import { vegetables, allotment } from './farm';
 import { homestead, rooms } from './homestead';
 import { almanac } from './almanac';
@@ -138,6 +138,6 @@ import { campaign } from './campaign';
 import { care } from './care';
 import { pollen } from './pollen';
 import { presents } from './presents';
-const tests={presents,pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,distillation,capacitors,assembly,courier,companion};
+const tests={presents,pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,distillation,generators,capacitors,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

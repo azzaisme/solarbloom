@@ -25,6 +25,7 @@ import { eat, fountain, notebook, pack, wheel } from './garden';
 import { decorSize } from '../../src/data/cozy';
 import { channels } from './avenues';
 import { groundStyle, variantAt } from '../../src/data/ground';
+import { DIGESTER } from '../../src/data/compost';
 import { TUNING } from '../../src/data/tuning';
 import type { TileData } from '../../src/core/types';
 import { objectiveSentence } from '../../src/ui/ObjectiveCard';
@@ -210,7 +211,17 @@ function readings(g:Session){
   const {sim}=g;
   const pipes=sim.water.pipes;
   const flow=pipes.flow();
-  const nodes=sim.power.networks().flatMap(n=>n.members);
+  const networks=sim.power.networks();
+  const nodes=networks.flatMap(n=>n.members);
+  function extras(m:typeof nodes[number]){
+    const grid=sim.power.networkOf(m);
+    const wireLive=!!grid&&(grid.supply>1e-9||grid.stored>1e-9);
+    if(m.type==='bioDigester'){
+      const hopper=sim.machine(m.id);
+      if(hopper)return {wireLive,network:grid?.id,greens:sim.compost.fuel(hopper)/DIGESTER.capacity,working:sim.compost.supplying(hopper)};
+    }
+    return {wireLive,network:grid?.id};
+  }
   const dock=sim.chargers.docked()?.id;
   function meter(m:typeof nodes[number]){
     if(m.type==='charger')return m.id===dock?sim.charge.share:undefined;
@@ -241,7 +252,7 @@ function readings(g:Session){
       return {id:m.id,linked:tapped.has(m.id),pump:isPump,moving:isPump?pipes.moving(m):sim.water.desalinating.has(m.id)&&pipes.powered(m),
         source:isPump&&!!pipes.pumpSource(m),level:body?sim.water.levelOf(body.id):undefined};
     }),
-    meters:Object.fromEntries(sim.power.networks().map(({id,supply,demand,served,stored,capacity,batteryFlow})=>
+    meters:Object.fromEntries(networks.map(({id,supply,demand,served,stored,capacity,batteryFlow})=>
       [id,{supply,demand,served,stored,capacity,batteryFlow}])) ,
     pipes:pipes.keys().map(key=>{
       const [x,z]=key.split(',').map(Number);
@@ -249,7 +260,7 @@ function readings(g:Session){
     }),
     power:nodes.map(m=>({id:m.id,x:m.x,z:m.z,roofId:m.roofId,type:m.type,size:m.size,
       powered:sim.power.isPowered(m),battery:meter(m),share:sim.power.servedShare(m),output:sim.power.output(m),draw:sim.power.draw(m),
-      network:sim.power.networkOf(m)?.id,lamp:m.type==='relay'?sim.lights.onPole(sim.machine(m.id)):undefined})),
+      ...extras(m),lamp:m.type==='relay'?sim.lights.onPole(sim.machine(m.id)):undefined})),
     lamps:sim.lights.all().map(l=>({...l})),plazaIvy:sim.storyLog.hasPlayed('garden-climbs'),
   };
 }

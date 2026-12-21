@@ -132,6 +132,9 @@ export class Session {
     this.sim.bot=this.pose;
     this.walker.settle(this.pose);
     this.refreshRegion();
+    // The digester normally joins on the first clock tick. Reconnect a
+    // saved hopper before drawing its fuel gauge and the feed wires.
+    if(state.machines.some(m=>m.type==='bioDigester'))this.sim.compost.tick(0);
     // The same dirty hook that packs saves also wakes changed visuals,
     // including a helper doing its work while Bloombot is elsewhere.
     this.sim.grid.touchListeners.push(t=>this.changes.set(t.id,t));

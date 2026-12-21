@@ -127,11 +127,20 @@ func hedge():
 func solar():
 	var center:=Vector3(5.5,.0,5.5)
 	var foot:=kit.group(self,"Sun tracker",center)
-	kit.box(foot,UP*.053,Vector3(.8,.106,.756),"998264")
-	kit.box(foot,UP*.118,Vector3(.72,.103,.67),TILE)
-	kit.lathe(foot,Vector3.ZERO,[.265,.159,.266,.193,.231,.238,.157,.254,.115,.318,.085,.62,.113,.635],TILE,28)
-	kit.rod(foot,UP*.245,UP*.285,.29,BRASS)
-	kit.ball(foot,UP*.66,Vector3(.24,.24,.24),"584b43")
+	# A low, flared clutch leaves clearance for the far corner at dusk.
+	var verdigris:=kit.shader("world/patina",{"paint":Color("286962"),"running":.67})
+	var bronze:=kit.shader("world/patina",{"paint":Color("c77a3c"),"brass":.59,"running":.615})
+	kit.lathe(foot,Vector3.ZERO,[.0,.014,.356,.014,.393,.041,.395,.073,.366,.104,.273,.115,.235,.141,.193,.166,.193,.197,.0,.197],verdigris,16)
+	kit.lathe(foot,Vector3.ZERO,[.178,.182,.184,.242,.152,.279,.099,.316,.082,.522,.094,.597,.076,.653],TILE,28)
+	for band in [[.062,.397,.028,bronze],[.114,.295,.017,trim],[.183,.21,.032,bronze],[.232,.197,.028,verdigris],[.289,.143,.014,trim],[.46,.104,.052,verdigris],[.533,.105,.03,trim]]:
+		kit.rod(foot,UP*band[0],UP*(band[0]+band[2]),band[1],band[3])
+	for i in 8:
+		var v:=Vector3.RIGHT.rotated(UP,TAU*i/8.)
+		kit.rod(foot,v*.338+UP*.086,v*.338+UP*.119,.025,trim,false)
+		kit.rod(foot,v*.122+UP*.294,v*.084+UP*.515,.011,bronze,false)
+		if i%2==0:kit.rod(foot,v*.269+UP*.105,v*.181+UP*.221,.028,bronze)
+	kit.ball(foot,UP*.66,Vector3(.206,.206,.206),"584b43")
+	kit.instance_fittings(foot)
 	panel=kit.group(foot,"Photovoltaic panel",UP*.66)
 	# The hinges and heat sink are visible from beneath the arbor. The
 	# rotating assembly shares the cell's normal and clears the pedestal.

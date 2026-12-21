@@ -10,7 +10,7 @@ Extract the **whole archive**. Keep the executable, Solarbloom.pck and the islan
 - **Linux x64** — Run `./Solarbloom.x86_64` from the extracted folder. If your archive manager dropped the execute permission, run `chmod +x Solarbloom.x86_64` first.
 - **Steam Deck** — Add the Linux executable to Steam as a non-Steam game and choose the gamepad layout.
 
-The **Godot desktop downloads** run on GitHub has a link for each system. Choose a successful build of the review branch. You need to be signed in to GitHub to download its artifacts. GitHub removes them when their retention period ends.
+Choose a successful `main` build under [Godot desktop downloads](https://github.com/azzaisme/solarbloom/actions/workflows/godot.yml?query=branch%3Amain). The run summary has a link for each system. You need to be signed in to GitHub to download its artifacts. GitHub removes them when their retention period ends.
 
 ## First steps
 

@@ -12,7 +12,7 @@ var tracks:={}
 var motion:={}
 var power:={}
 var bounds:={}
-const HEIGHTS={"assembler":1.767,"solar":1.23,"droneHub":1.46,"windTurbine":2.592,"core":.0,"charger":.189,"relay":1.58,"reservoir":.81,"desalination":1.58,"condenser":1.291,"crate":.67,"chest":.657,"pump":1.047,"planter":.488,"gardenLamp":1.12}
+const HEIGHTS={"assembler":1.767,"solar":1.23,"droneHub":1.46,"windTurbine":3.191,"core":.0,"charger":.189,"relay":1.58,"reservoir":.81,"desalination":1.58,"condenser":1.291,"crate":.67,"chest":.657,"pump":1.047,"planter":.488,"gardenLamp":1.12}
 var cables:={}
 var gardens:={}
 var moving_drops:=[]
@@ -150,10 +150,9 @@ func device(node:Node3D,body:Dictionary,id:String,loading:bool):
 		motion[id]={"name":"Plunger","joint":node.get_node("Plunger"),"dial":node.get_node("Dial/Needle"),"spin":.0}
 	for part in ["Rotor","Swim"]:
 		var joint=node.find_child(part,true,false)
-		if joint: motion[id]={"name":part,"joint":joint,"start":joint.position,"spin":.0}
-	if kind=="relay":
-		var joint:=node.position+UP*1.41
-		k.ball(node,UP*1.399,Vector3.ONE*.136,forms.blue)
+		if joint: motion[id]={"name":part,"joint":joint,"start":joint.position,"spin":.0,"speed":.0}
+	if kind=="relay":motion[id]=forms.electrical.attach_flower(node,body.get("golden",false))
+	if kind=="bioDigester":motion[id]=forms.electrical.attach_hopper(node)
 	if body.get("project",{}).get("stage",3)<3:
 		for side in [-1.,1.]:
 			for face in [-1.,1.]:
@@ -191,6 +190,14 @@ func lamps_at(id:String,glow:float):
 	lamp_sources[id].light.light_energy=glow*1.481
 	lamp_sources[id].paint.emission_energy_multiplier=glow*3.491
 
+func bloom_link(body:Dictionary):
+	for id in [body.from,body.to]:
+		if motion.get(id,{}).get("name","")=="Relay":
+			motion[id].arrival=game.t+(.0 if id==body.from else body.travel)
+
+func live(entry:Dictionary)->bool:
+	return entry.get("wireLive",false) and entry.get("powered",false)
+
 func refresh(data:Dictionary,loading:bool):
 	all=data
 	var on_ground:bool=game.layer=="g"
@@ -200,6 +207,7 @@ func refresh(data:Dictionary,loading:bool):
 	if reset or loading: view("")
 	last_layer=game.layer
 	var needed:={}
+	var mills:={}
 	var attached:=[]
 	bounds.clear()
 	var previous:=power
@@ -207,7 +215,7 @@ func refresh(data:Dictionary,loading:bool):
 	for p in data.power:
 		power[p.id]=p
 		if p.has("lamp"): attached.append([p.id,p.lamp])
-		if previous.get(p.id,{}).get("powered",false)!=p.powered: last_wires=[]
+		if live(previous.get(p.id,{}))!=live(p): last_wires=[]
 	for m in data.machines:
 		if m.roofId!=game.layer or m.type=="core": continue
 		var top:float=position_of(m).y+HEIGHTS.get(m.type,1.062)
@@ -215,7 +223,8 @@ func refresh(data:Dictionary,loading:bool):
 			for iz in int(m.size): bounds[Vector2i(m.x+ix,m.z+iz)]=top
 		if m.get("starter",false) and m.type=="solar": continue
 		var id:String=m.id
-		var stage:=[m.type,m.size,m.get("tier",1.),m.get("project",{}).get("stage",3.),game.layer,m.x,m.z]
+		if m.type=="windTurbine":mills[Vector2i(m.x,m.z)]=id
+		var stage:=[m.type,m.size,m.get("tier",1.),m.get("project",{}).get("stage",3.),game.layer,m.x,m.z,m.get("golden",false)]
 		needed[id]=m
 		# The same machine id and tile can occur in two independent saves.
 		# Recreate its moving parts on load so a lid or float cannot inherit
@@ -226,6 +235,14 @@ func refresh(data:Dictionary,loading:bool):
 		device(part,m,id,loading)
 		constructed[id]=part
 		stages[id]=stage
+	# Fold in the tips if another mill is built close alongside this one.
+	# Removing one restores the full span without losing the rotor phase.
+	for p in mills:
+		var gap:=3
+		for dir in [Vector2i.LEFT,Vector2i.RIGHT]:
+			for step in range(1,3):
+				if mills.has(p+dir*step):gap=mini(gap,step)
+		motion[mills[p]].joint.scale=Vector3.ONE*minf(1.,.461*gap)
 	for d in data.rooms:
 		if d.roofId!=game.layer: continue
 		var id:String=d.key
@@ -265,7 +282,7 @@ func power_readings(data:Dictionary):
 		last_pipes=data.pipes
 		irrigation()
 	for entry in data.get("power",[]):
-		if power.get(entry.id,{}).get("powered",false)!=entry.powered: dirty=true
+		if live(power.get(entry.id,{}))!=live(entry): dirty=true
 		power[entry.id]=entry
 	if dirty: powerlines()
 	for lamp_state in data.get("lamps",[]):
@@ -345,7 +362,7 @@ func powerlines():
 		var start:=position_of(a)+UP*contact(a)
 		var end:=position_of(b)+UP*contact(b)
 		if start.distance_to(end)<.014: continue
-		var real:bool=power.get(pair[0],{}).get("powered",false) or power.get(pair[1],{}).get("powered",false)
+		var real:=live(power.get(pair[0],{})) and live(power.get(pair[1],{}))
 		var show_light:String=power.get(pair[0],{}).get("lamp",power.get(pair[1],{}).get("lamp",""))
 		var key:String=pair[0] if power.get(pair[0],{}).has("lamp") else pair[1]
 		var lead:=X if absf(start.x-end.x)<absf(start.z-end.z) else Z
@@ -390,7 +407,7 @@ func powerlines():
 	for m in grouped.values():
 		if not m.has("id") or m.get("type")=="core": continue
 		var p:=position_of(m)+UP*(contact(m)+.16)
-		k.ball(power_view,p,Vector3.ONE*.176,green if power.get(m.id,{}).get("powered",false) else red,false)
+		k.ball(power_view,p,Vector3.ONE*.176,green if live(power.get(m.id,{})) else red,false)
 	k.instance_fittings(lines,true)
 
 func contact(m:Dictionary)->float:
@@ -405,10 +422,9 @@ func tick(t:float,dt:float):
 		var item:Dictionary=motion[id]
 		var n:Node3D=item.joint
 		match item.name:
-			"Rotor":
-				var spin:float=game.info.get("weather",{}).get("wind",.0)
-				item.spin-=dt*spin*3.18
-				n.rotation.z=item.spin
+			"Rotor":forms.electrical.drive(item,game.info.get("weather",{}).get("wind",.0),dt,game.voyage.reduced)
+			"Relay":forms.electrical.unfold(item,power.get(id,{}),t,game.voyage.reduced)
+			"Hopper":forms.electrical.digest(item,power.get(id,{}),dt,game.voyage.reduced)
 			"Cells": forms.dispatch.meter(item,power.get(id,{}),game,t)
 			"Lid": forms.dispatch.update_crate(item,stores.get(id,{}),game,t,dt)
 			"Wind": forms.dispatch.wind(item,power.get(id,{}),game,t,dt)

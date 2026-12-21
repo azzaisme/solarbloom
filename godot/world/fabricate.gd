@@ -19,10 +19,11 @@ const X=Vector3.RIGHT
 const Z=Vector3.BACK
 const MODELS={
 	"condenser":["water-condenser",1.],"pollinator":["pollinator-garden",.512],
-	"cultivator":["cultivator",.943],"compostBin":["compost-bin",.936],"bioDigester":["bio-digester",.96],
-	"chest":["storage-chest",.96],"relay":["bloom-relay",.77],
+	"cultivator":["cultivator",.943],"compostBin":["compost-bin",.936],
+	"chest":["storage-chest",.96],
 	"bench":["bench",.846],"barrel":["barrel",1.],
 	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
+var electrical:=preload("res://world/powerhouse.gd").new()
 var hydraulic:=preload("res://world/waterworks.gd").new()
 var dispatch:=preload("res://world/dispatch.gd").new()
 var mementos:=preload("res://world/heirlooms.gd").new()
@@ -54,6 +55,7 @@ func setup(root):
 	mementos.setup(self)
 	dispatch.setup(self)
 	hydraulic.setup(self)
+	electrical.setup(self)
 
 func radial(angle:float)->Vector3:
 	return Vector3(cos(angle),.0,sin(angle))
@@ -81,7 +83,9 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 				var ref:Node3D=game.props.panel.get_parent().duplicate(0)
 				node.add_child(ref)
 				ref.position=Vector3.ZERO
-			"windTurbine": turbine(node)
+			"windTurbine": electrical.mill(node)
+			"relay": electrical.flower(node)
+			"bioDigester": electrical.digester(node)
 			"planter": cedar_box(node)
 			"charger": dispatch.charger(node)
 			"battery","gridBattery": dispatch.accumulator(node,id=="gridBattery")
@@ -118,6 +122,7 @@ func dispose():
 	mementos.f=null
 	dispatch.f=null
 	hydraulic.f=null
+	electrical.f=null
 	for item in cache.values(): item.free()
 	cache.clear()
 
@@ -226,24 +231,6 @@ func cedar_box(node:Node3D):
 				leaf.rotation.x=signf(ray.x)*s*.69
 	rounded_box(node,UP*.385,Vector3(.771,.072,.771),"5e3927",.035)
 	k.instance_fittings(node,false,true)
-
-func turbine(node):
-	disc(node,.0,.347,.132,IRON)
-	disc(node,.077,.313,.096,brass)
-	k.lathe(node,Vector3.ZERO,[.217,.13,.197,.308,.146,.397,.083,1.23,.044,2.06,.083,2.12,.088,2.2],WHITE,32)
-	for j in 3: disc(node,.319+j*.037,.164-j*.012,.016,brass)
-	k.ball(node,UP*2.142,Vector3(.236,.236,.48),IRON)
-	var wheel:=k.group(node,"Rotor",UP*2.142+Z*.25)
-	disc(wheel,.0,.117,.063,brass).rotation.x=PI*.5
-	k.ball(wheel,Z*.074,Vector3(.168,.168,.239),WHITE)
-	for i in 3:
-		var arm:=k.group(wheel,"Sail")
-		arm.rotation.z=TAU*i/3.
-		k.rod(arm,UP*.036,UP*.46,.018,brass)
-		var sail:=k.ball(arm,Vector3(-.058,.603,0.),Vector3(.108,1.02,.042),WHITE)
-		sail.rotation=Vector3(-.013,-.32,.133)
-		var tip:=k.ball(arm,Vector3(-.112,1.012,-.005),Vector3(.062,.232,.036),TURQUOISE)
-		tip.rotation=Vector3(-.013,-.32,.133)
 
 func small_basin(node):
 	var r:=.436
