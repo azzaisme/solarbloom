@@ -116,6 +116,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 | Mechanic | What changes in this version | Check in test/ |
 |---|---|---|
+| Vega’s star chart | Turn on the Star Lens and the 52 armillary spheres point at the nearest box to the dome. Touch an arrow to follow a trail. Each find puts a gold star into the paving. The moonflowers unfold at night. | discovery, avenues |
 | Spire Heights | Eight or ten solar petals deploy on each of 89 street collectors. A swivel follows the sun, then closes the leaves around a warm lamp after dusk. Both avenues have planted copper gutters. Up to five nearby fittings cast light at once. | avenues, almanac, landmarks |
 | Tock’s timepieces | The clock stops at 4:20. Waking the tower sets 65 little mechanisms in motion and brings the dial in the road up to time. Gold marks the hour and blue the minute. Approach on the hour to hear the bells answer one another. | landmarks, avenues |
 | Mast Row | Repair an adjacent tile on the same level and the aerial telescopes up. Porcelain insulators, loops of cable, an answering chime and a pulse underfoot lead to the main mast. | avenues |

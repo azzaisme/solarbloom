@@ -52,3 +52,56 @@ vec3 plaza_dial(vec3 paving,vec2 q,float active,float grit,float pixel,out vec3 
 	tile=mix(tile,paving,.158+.137*grit);
 	return mix(paving,tile,edge*mix(.622,1.,bright));
 }
+
+global uniform vec3 vega_chart;
+
+// Keep the complete ring on the summit. The eastern cliff cuts through
+// a circle of radius 3.35 so the dial narrows gently under that cornice.
+vec3 star_map(vec3 stone,vec2 q,float alive,float grit,float pixel,float time,out vec3 rays){
+	q.x+=.247*max(.0,q.x);
+	float r=length(q);
+	vec2 unit=q/max(.001,r);
+	float a=fract(atan(unit.x,-unit.y)/6.2831853);
+	float offset=r-3.35;
+	float u=abs(offset);
+	float fraction=a*20.+.5;
+	int id=int(floor(fraction))%20;
+	float across=(fract(fraction)-.5)*1.05243;
+	float x=abs(across);
+	float radius=length(vec2(across,u));
+	float bright=smoothstep(.024,.903,alive);
+	float edge=max(band(u,.194,pixel),band(radius,.273,pixel));
+	bool lens=vega_chart.x>=.0;
+	bool found=lens && (int(vega_chart.x)&(1<<id))!=0;
+	vec3 gold=mix(vec3(.369,.184,.081),vec3(.976,.658,.247),bright);
+	vec3 china=mix(vec3(.162,.189,.207),vec3(.045,.094,.216),bright);
+	vec3 tile=mix(china,vec3(.174,.283,.484),.37+.213*sin(61.*r+12.*a));
+	float fine=band(abs(u-.183),.012,pixel);
+	fine=max(fine,band(abs(u-.151),.007,pixel));
+	float bead=abs(fract(a*120.+.5)-.5)*.1754;
+	float ticks=band(bead,.011,pixel)*band(u,.113,pixel);
+	float track=band(abs(.079*sin(31.415926*a)-offset),.016,pixel);
+	tile=mix(tile,gold,max(ticks*.64,max(fine,track)));
+	tile=mix(tile,china,band(radius,.244,pixel));
+	float surround=max(band(abs(radius-.229),.031,pixel),band(abs(radius-.172),.008,pixel));
+	tile=mix(tile,gold,surround);
+	// Four long points with a second small cross behind them.
+	float flare=band(min(2.47*x+.8*u,2.47*u+.8*x),.149,pixel);
+	float diagonal=band(abs(x-u)*1.662+x+u,.147,pixel);
+	float star=max(flare,diagonal);
+	float gem=band(radius,.046,pixel);
+	float lit=bright*(lens?1.:.286);
+	float glimmer=.814+.186*sin(time*1.24+float(id)*1.65);
+	vec3 lit_star=found?vec3(1.,.547,.094):vec3(.239,.707,1.);
+	vec3 tint=mix(gold,lit_star,lit);
+	tile=mix(tile,tint,star);
+	tile=mix(tile,vec3(.997,.971,.787),gem);
+	float flash=pow(max(.0,1.-radius*3.81),2.);
+	vec3 signet=lit_star*(star*.84+flash*.93)+vec3(.94,.919,.724)*gem;
+	float night=1.-weather_outside.w;
+	float twinkle=1.-smoothstep(.0,.143,abs(fract(time*.056-a+.5)-.5));
+	rays=lit*(.43+.961*night)*glimmer*signet;
+	rays+=bright*night*(gold*.241*(surround+.5*fine)+lit_star*.331*track*twinkle);
+	tile=mix(tile,stone,.091+.184*grit);
+	return mix(stone,tile*(.88+.23*grit),edge*(.587+.413*bright));
+}

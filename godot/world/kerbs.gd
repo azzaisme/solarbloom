@@ -16,10 +16,10 @@ var occupied:={}
 var pending:={}
 var watered:={}
 const SkyBeds=preload("res://world/sky_gardens.gd")
-const CELESTIAL=["Sun rail"]
+const CELESTIAL=["Sun rail","Star chart","Moon flowers"]
 const Street=preload("res://world/verges.gd")
 const Forest=preload("res://world/forest_floor.gd")
-const INLAYS=["Clock face"]
+const INLAYS=["Clock face","Star chart"]
 const GROVE=["Grove bridge","Grove path","Grove steps","Roots","Woodland"]
 const WILD=["Tree pit","Roots","Woodland"]
 var copse:=preload("res://world/copse.gd").new()
@@ -63,6 +63,9 @@ func setup(root):
 		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
 		display(row,designs[tag])
 		row.finish.set_shader_parameter("instrument",true)
+		if kind=="Moon flowers":
+			row.dress.set_shader_parameter("moonflowers",true)
+			game.towns.pools.mount(row,.312,"9298ff",1.094,.407)
 		if kind=="Sun rail" and posmod(key.y,3)==0:
 			game.towns.pools.mount(row,.764,"ffb958",1.817,1.217)
 		if kind=="Grove bridge" and key.x in [-21,-17]:

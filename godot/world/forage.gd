@@ -15,6 +15,9 @@ var containers:={}
 var breaths:=[]
 var seen:=[]
 var last:=-INF
+var star_chart:=-2
+var nearest_star:=""
+var bearing:=Vector2.ZERO
 var cached:={}
 var palette:={}
 var glitter:ShaderMaterial
@@ -208,6 +211,14 @@ func reload(ready:Dictionary):
 	last=-INF
 	game.hero.listening_until=-INF
 
+# The light on the dial, the needle and the waypoint read the same snapshot.
+func survey(lens:Dictionary):
+	star_chart=int(lens.stars)
+	var target:Dictionary=lens.get("target",{})
+	nearest_star=target.get("id","")
+	bearing=Vector2.ZERO if target.is_empty() else Vector2(target.x+.5,target.z+.5)
+	RenderingServer.global_shader_parameter_set("vega_chart",Vector3(star_chart,bearing.x,bearing.y))
+
 func update_state(state:Dictionary,loading:bool):
 	if defs.is_empty(): return
 	var now:float=game.t
@@ -223,6 +234,8 @@ func update_state(state:Dictionary,loading:bool):
 		row.taken=now
 		breaths.append(row)
 	var opened:Array=state.opened
+	if loading or int(state.lens.stars)!=star_chart:
+		survey(state.lens)
 	if loading or opened!=seen:
 		for id in containers:
 			var entry:Dictionary=containers[id]

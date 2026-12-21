@@ -16,6 +16,7 @@ uniform float growth_stop = 1000000.;
 uniform float grew_at = -2000.;
 uniform float parched = 0.;
 uniform bool copse = false;
+uniform bool moonflowers = false;
 varying float wilt;
 uniform vec3 season_tint=vec3(1.);
 uniform float deciduous=0.;
@@ -110,6 +111,17 @@ void vertex() {
 		if(kind>7.5) grow=.73*smoothstep(.0,.402,age)+.27*open;
 		VERTEX = pivot+turn(unfold,hinge,roll)*grow;
 		NORMAL = turn(NORMAL,hinge,roll);
+	}
+	if(moonflowers && kind>1.5 && kind<2.5){
+		// Each cup closes on its own hinge at dawn. UV.y follows the blade
+		// out of the calyx so the six tips curl back towards one another.
+		vec3 delta=VERTEX-pivot;
+		float noon=smoothstep(.059,.429,weather_outside.w+.047*sin(36.*pivot.x+19.*pivot.z));
+		float pitch=atan(delta.y,max(.00001,length(delta.xz)));
+		float angle=noon*smoothstep(.0,.957,t)*(.937+.53*UV.y-pitch);
+		vec3 across=CUSTOM1.xyz*dot(CUSTOM1.xyz,delta);
+		VERTEX=pivot+turn(delta-.64*noon*across,CUSTOM1.xyz,angle);
+		NORMAL=turn(NORMAL,CUSTOM1.xyz,angle);
 	}
 	// The calyx, stalk and petals share one displacement at each node.
 	// A light, crooked tip straightens under the new flowers' weight.
@@ -230,4 +242,8 @@ void fragment(){
 	float back = 1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.);
 	EMISSION = tint*(.017+.145*translucence+.04*back)+vec3(.44,.31,.024)*vitality*vitality;
 	if(kind>4.5&&kind<8.5) EMISSION+=tint*(.076+.124*UV.y*UV.y);
+	if(moonflowers && kind>1.5 && kind<2.5){
+		float fringe=smoothstep(.74,1.,UV.y)+.27*abs(UV.x);
+		EMISSION+=tint*(.294+.381*fringe+midrib*.236)*(1.-smoothstep(.036,.447,weather_outside.w));
+	}
 }

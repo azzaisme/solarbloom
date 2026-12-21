@@ -21,6 +21,7 @@ func begin():
 		token.queue_free()
 	expect(ground.containers.size()==27,"Boxes, stashes and vaults")
 	expect(ground.things.is_empty(),"No free hints")
+	expect(ground.star_chart==-1 and ground.nearest_star=="","Lens hasn’t been found")
 	key(KEY_R)
 	expect(ground.last==game.t,"Echo")
 	var at:float=game.t
@@ -74,6 +75,7 @@ func begin():
 		if type=="box":
 			key(KEY_M)
 			expect(game.chart.finds.size()==20,"Vega marks the boxes")
+			expect(ground.star_chart==0,"No stars collected")
 			await photo("map-boxes")
 			game.chart.fold()
 		var origin:Vector3=row.node.position
@@ -88,6 +90,8 @@ func begin():
 			expect(not row.opened and row.node.lid.rotation.x==0.,"Releasing leaves it locked")
 		hold("use",float(game.action.get("hold",.0))+.06)
 		expect(row.opened and row.start>-INF,"Dig or open")
+		if type=="box":expect(ground.star_chart>0,"An opened box lights its star")
+		else:expect(ground.star_chart==0,"A different type of find is separate from the star map")
 		pour(.31)
 		await inspect(type+"-open",origin,Vector3(1.077,.832,1.569),.347)
 		pour(1.01)

@@ -35,6 +35,12 @@ const VIEWS={
 	"rows":["greenhouse",-48.311,-5.682,.512,Vector3(2.473,.631,1.423)],
 	"stump":["greenhouse",-46.5,-11.5,.428,Vector3(-.653,.261,1.375)],
 	"frame":["greenhouse",-49.014,-8.592,1.064,Vector3(-3.24,1.018,4.58)],
+	"celeste":["observatory",59.5,-51.5,.698,Vector3(-.941,.497,1.313)],
+	"globe":["observatory",59.5,-51.5,.849,Vector3(.491,.267,.73)],
+	"astrolabe":["observatory",57.5,-80.5,.673,Vector3(1.129,.409,-1.272)],
+	"map":["observatory",61.,-65.,.471,Vector3(-1.917,9.974,1.062)],
+	"starsign":["observatory",59.6,-62.02,.193,Vector3(1.131,1.281,1.271)],
+	"nocturne":["observatory",56.089,-66.91,.187,Vector3(-1.215,.718,.892)],
 	"sundial":["observatory",59.5,-51.5,.541,Vector3(-.751,.479,1.731)],
 	"stars":["observatory",61.,-65.,1.52,Vector3(-3.938,6.607,7.222)],
 	"floor":["observatory",61.,-61.53,.223,Vector3(-1.477,1.028,1.409)],
@@ -53,7 +59,7 @@ const VIEWS={
 
 func pictures():
 	if not draw:return
-	for kind in ["bare","green","night"]:
+	for kind in ["bare","green","night","gold"]:
 		var last:=""
 		for id in VIEWS:
 			var a:Array=VIEWS[id]
@@ -224,10 +230,39 @@ func sun_avenue():
 	expect(lights.lights[0].visible and lights.lights[0].position.distance_to(watch)<.5,"Warm spill under a lit collector")
 	lights.update(game.t+.4,watch,1.)
 	expect(lights.lights.all(func(l):return not l.visible),"No local lights at noon")
-	lights.update(game.t+.6,watch+Vector3(100.,0,0),.0)
+	lights.update(game.t+.6,watch+Vector3(100.,63.,0),.0)
 	expect(lights.lights.all(func(l):return not l.visible),"Lights released outside the avenue")
 	reopen("telescope-mastRow")
 	expect(not rail.awake and not rail.green.visible,"The next garden starts dry")
+
+func vega():
+	reopen("night-observatory")
+	var beds=game.towns.kerbs
+	var moon:=0
+	var stars:=0
+	var working:=0
+	for row in beds.rows.values():
+		if row.kind=="Moon flowers":
+			moon+=1
+			expect(row.dress.get_shader_parameter("moonflowers")==true,"A night-opening calyx")
+		elif row.kind=="Star chart":stars+=1
+	for row in game.towns.fittings.fixtures.values():
+		if row.type!="Orrery":continue
+		working+=1
+		expect(row.open and row.parts[0].visible,"Vega’s sky instruments")
+	expect(working==52 and moon==26 and stars==52,"Chart pins and night beds around the dome")
+	expect(game.forage.star_chart==0 and not game.forage.nearest_star.is_empty(),"A new star lens")
+	reopen("gold-observatory")
+	expect(game.forage.star_chart==0x55555,"Each box lights its own star")
+	reopen("survey-vega")
+	expect(game.action.get("id")=="vega:"+game.forage.nearest_star,"Waypoint and needle agree")
+	key(KEY_E)
+	pour(.34)
+	expect(game.info.get("trail",[]).size()>1,"Touch the pointer to draw a path")
+	reopen("survey-all-stars")
+	expect(game.forage.star_chart==(1<<20)-1 and game.forage.nearest_star.is_empty(),"Complete ring and parked arrows")
+	reopen("telescope-mastRow")
+	expect(game.forage.star_chart==-1 and game.forage.nearest_star.is_empty(),"No discovery hint before the Star Lens")
 
 func furniture():
 	var population:={}
@@ -276,6 +311,7 @@ func furniture():
 	expect(hollows==52,"Old wood returns to life, including the stumps against the cliff")
 	clock_street()
 	sun_avenue()
+	vega()
 	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 

@@ -8,6 +8,8 @@ func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(key.x*1491+key.y*653+13)
 	match kind:
 		"Sun rail":collector_box(key,v)
+		"Moon flowers":moon_bed(v)
+		"Star chart":inlaid(key,v)
 
 func collector_box(key:Vector2i,v:int):
 	var enamel:String=["236762","214c59","31634a","216372"][v]
@@ -52,3 +54,57 @@ func collector_box(key:Vector2i,v:int):
 		pin(b,c,.009,GOLD,BRASS,.007)
 		bead(b,Vector3(.044,.073,.018),enamel,ENAMEL,Basis(Y,i*TAU/6.)*Basis(Z,.39),7,5)
 	turn(l,[.029,.697,.06,.725,.035,.737,.0,.772],GOLD,BRASS,12)
+
+func inlaid(key:Vector2i,v:int):
+	# Brass star pins in the outer tiles. Leave the readout itself bare.
+	var centre:=Vector3(key.x+.5-61.,.0,key.y+.5+65.)
+	var d:=centre.normalized()
+	var radius:=Vector2(centre.x*1.247 if centre.x>0 else centre.x,centre.z).length()
+	var inward:float=-1. if radius<=3.35 else 1.
+	var seat:=d*.343*inward
+	var p:=seat+Y*.009
+	var a:=Basis(Y,atan2(d.x,d.z))
+	disk(p,.086,.023,BRONZE,BRASS,I,12)
+	disk(p+Y*.014,.072,.015,"203857",ENAMEL,I,12)
+	for i in 2:
+		board(p+Y*(.024+i*.004),Vector3(.019,.013,.117),GOLD,BRASS,a*Basis(Y,i*PI*.5))
+	bead(p+Y*.039,Vector3(.043,.026,.043),"85d9fc",BEACON,I,8,4)
+	for i in 5:
+		var q:=p+d.cross(Y)*(.079+i*.048)
+		if maxf(absf(q.x),absf(q.z))>.43:break
+		plant.grass(q,.3+.119*i,.062+.026*cos(v+i),5)
+		if i==2:
+			var top:=q+Y*.114
+			plant.stem([q,top],.004,.002,Color("478343"),.22,.337,4,.0,.46)
+			plant.daisy(top,.512,.049,Color("a9c0ec"),.46)
+
+func moon_bed(v:int):
+	# Tufts root in the joints rather than covering the whole walking tile.
+	for k in 4:
+		var a:float=v*.729+PI*k*.5
+		var start:=Z.rotated(Y,a)*plant.rand(.229,.343)
+		var t:=plant.rand(.087,.418)
+		disk(start-Y*.009,.103,.031,"536165",SLATE,I,9)
+		for j in 5:
+			var d:=Z.rotated(Y,a+j*2.4)
+			var boot:=start+d*.047
+			board(boot+Y*.011,Vector3(.021,.017,.034),BRONZE,BRASS,Basis(Y,a+j*2.4))
+			plant.blade(boot,d*plant.rand(.083,.184)+Y*plant.rand(.09,.224),.037,Color("367653" if j%2==0 else "94bf69"),t+.06*j,.44,1,.187,.412)
+		plant.grass(start,t,plant.rand(.082,.14),8)
+		for j in 2:
+			var dir:=plant.radial(j*2.74+a)
+			var high:=start+dir*plant.rand(.057,.144)+Y*plant.rand(.196,.419)
+			var stalk:=plant.arc(start,start+Y*.14,high+dir*.097-Y*.078,high,6)
+			var birth:=plant.stem(stalk,.007,.003,Color("3d7346"),t+j*.079,.481,5,.0,.519)
+			var tint:=Color(["c1cdff","93a0ff","edeaff","c09dec"][(v+k+j)%4])
+			for ring in 2:
+				for i in 6:
+					var out:=plant.radial(i*TAU/6.+.463*ring+a)
+					var width:=.051 if not ring else .034
+					var len:=.111 if not ring else .077
+					var petal:Vector3=out*len+Y*(.061 if not ring else .069)
+					plant.blade(high,petal,width,tint if not ring else tint.lightened(.312),birth+.073*ring,.674,2,-.113,.544,6,Vector3.ZERO,.519,.772)
+			for i in 4:
+				var stigma:=plant.radial(i*1.57)*.012+Y*.057
+				plant.blade(high,stigma,.013,Color("ffcf44"),birth+.147,.418,2,-.112,.51,3,Vector3.ZERO,.519,.716)
+			plant.leaflet(stalk[2],dir+Y*.264,t+.29,.134,.143)

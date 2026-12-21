@@ -4,6 +4,7 @@ import { DAY_SECONDS } from '../../src/data/time';
 import { TIERS } from '../../src/data/salvage';
 import { REGIONS } from '../../src/data/oldcity';
 import { WORKS,type WorksDef } from '../../src/data/works';
+import { BURIED_BOXES } from '../../src/data/buriedBoxes';
 import { PARK } from '../../src/core/Areas';
 
 export function abroad(){
@@ -238,6 +239,10 @@ export function repairs(){
     c.load(back,'green-'+r.landmark.kind);
     back.s.time=.865*DAY_SECONDS;
     c.load(back,'night-'+r.landmark.kind);
+    if(r.landmark.kind==='observatory'){
+      back.sv.caches.push(...BURIED_BOXES.filter((_,i)=>i%2===0).map(b=>b.id));
+      c.load(back,'gold-observatory');
+    }
     unlock(full,r.id);
     full.sim.works.start(r.id);
     full.sim.areas.clear(r.id,true);

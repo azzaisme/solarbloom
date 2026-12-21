@@ -2,10 +2,11 @@ extends "res://world/frontage.gd"
 ## Old instruments and roadside furniture stay rooted in their solid cells.
 ## Group the moving parts into the same draw, even while they come to life.
 const Metal=preload("res://world/instruments.gd")
+const Armillary=preload("res://world/star_finder.gd")
 const Collector=preload("res://world/heliostat.gd")
 const Horology=preload("res://world/timepieces.gd")
 const Stool=preload("res://world/stools.gd")
-const TYPES={"spireHeights":"Heliostat","clockPlaza":"Timepiece","mastRow":"Radio","terraces":"Standpipe","elderGrove":"Coppice","glasshouse":"Graft"}
+const TYPES={"observatory":"Orrery","spireHeights":"Heliostat","clockPlaza":"Timepiece","mastRow":"Radio","terraces":"Standpipe","elderGrove":"Coppice","glasshouse":"Graft"}
 const LIVING=["Coppice","Graft"]
 const Shoot=preload("res://plants/sprout.gd")
 var shoots:={}
@@ -23,7 +24,7 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	row.district=district
 	if not districts.has(district):districts[district]=[]
 	districts[district].append(key)
-	var variant:=paint%6 if row.type in LIVING or row.type in ["Timepiece","Heliostat"] else paint%3
+	var variant:=paint%6 if row.type in LIVING or row.type in ["Timepiece","Heliostat","Orrery"] else paint%3
 	var design:String=row.type+str(variant)
 	if not designs.has(design):
 		if row.type in LIVING:
@@ -31,6 +32,10 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 			designs[design]=wood.log_model(variant,row.type=="Graft")
 			shoots[design]=[game.towns.kerbs.plants(wood.plants)]
 			if not wood.fungi.positions.is_empty():shoots[design].append(game.towns.kerbs.plants(wood.fungi))
+		elif row.type=="Orrery":
+			var star:=Armillary.new()
+			designs[design]=star.make(variant)
+			shoots[design]=[game.towns.kerbs.plants(star.plants)]
 		elif row.type=="Heliostat":
 			var sun:=Collector.new()
 			designs[design]=sun.flower(variant)
@@ -48,6 +53,9 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	if row.type=="Heliostat":
 		item.extra_cull_margin=.49
 		game.towns.pools.mount(row,1.294,"ffbe66",2.483,1.573)
+	if row.type=="Orrery":
+		item.extra_cull_margin=.241
+		game.towns.pools.mount(row,.894,"8299fc",1.903,1.314)
 	if shoots.has(design):
 		row.dress=Shoot.growth(1e6,1.154)
 		row.parts=[]
@@ -70,6 +78,9 @@ func chime(row:Dictionary):
 	if row.type=="Heliostat":
 		game.sounds.clocks.append([game.t+.439,"copper",-19.,1.241])
 		game.sounds.clocks.append([game.t+1.266,"seed",-19.,1.641])
+	if row.type=="Orrery":
+		game.sounds.clocks.append([game.t+.347,"seed",-18.,1.326])
+		game.sounds.clocks.append([game.t+.745,"seed",-19.,1.722])
 	if row.type=="Radio":
 		game.sounds.clocks.append([game.t+.027,"copper",-18.,.683])
 		game.sounds.clocks.append([game.t+1.373,"copper",-16.,1.733])

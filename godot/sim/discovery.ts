@@ -21,7 +21,7 @@ function buried(g:Session){
 }
 
 export function groundFinds(g:Session) {
-  return {mounds:buried(g),evening:g.sim.nightFinds.out(),opened:g.sv.caches,pages:g.sv.pages,radius:g.sim.upgrades.rippleRadius};
+  return {lens:starReading(g),mounds:buried(g),evening:g.sim.nightFinds.out(),opened:g.sv.caches,pages:g.sv.pages,radius:g.sim.upgrades.rippleRadius};
 }
 
 export function listenForLife(g:Session) {
@@ -33,6 +33,25 @@ export function listenForLife(g:Session) {
 
 export function boxesMarked(g:Session) {
   return g.sim.keepers.step('vega')==='settled';
+}
+
+// All 52 armillaries sight the same box. Starting a trail here and
+// reading the needle in the world must choose exactly the same place.
+const dome=REGIONS.find(r=>r.id==='observatory')!.landmark;
+export function starReading(g:Session){
+  if(!boxesMarked(g))return {stars:-1};
+  let stars=0;
+  let target:typeof BURIED_BOXES[number]|undefined;
+  let nearest=Infinity;
+  BURIED_BOXES.forEach((b,i)=>{
+    if(g.sim.moves.opened(b.id)){
+      stars|=1<<i;
+      return;
+    }
+    const d=Math.hypot(b.x-dome.x-.5,b.z-dome.z-.5);
+    if(d<nearest){target=b;nearest=d;}
+  });
+  return {stars,target};
 }
 
 export function chartPins(g:Session){
@@ -65,6 +84,7 @@ export function findPage(g:Session){
   if(boxesMarked(g)){
     const left=BURIED_BOXES.filter(b=>!g.sim.moves.opened(b.id));
     rows.push(section('Boxes Vega saw   ·   '+(BURIED_BOXES.length-left.length)+' / '+BURIED_BOXES.length));
+    rows.push(line('Observatory Hill',left.length?'Touch a brass arrow for a trail to the box nearest the dome. Its star turns gold when you open it.':'All the stars around the dome are gold.'));
     for(const box of left)rows.push(follow(box,'Buried box',REGIONS.find(r=>r.id===box.region)?.name??'The island'));
   }
   g.show({id:'finds',name:'Underfoot',info:'Choose a find to follow the leaves.',rows});

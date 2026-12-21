@@ -12,6 +12,7 @@ import { REST } from '../../src/data/rest';
 import { MoveSpots } from '../../src/gameplay/MoveSpots';
 import { machineName } from '../../src/data/machines';
 import { shareTomato } from './avenues';
+import { starReading } from './discovery';
 import { clip,seedHeads } from './tending';
 import { TUNING } from '../../src/data/tuning';
 import { Session, dist, center, itemName, costs, type Action, type Point, type Input } from './session';
@@ -87,6 +88,15 @@ export function candidates(g:Session) {
       const loot=sim.moves.openStash(stash.id);
       if(loot)g.say(MoveSpots.words(loot));
     });
+    if(t?.prop==='bollard'&&sim.areas.map.areaOfCell(x,z)==='observatory'){
+      const lens=starReading(g);
+      if(lens.target){
+        const box=lens.target;
+        add('landmark','vega:'+box.id,'Follow','the brass arrow',()=>{
+          g.signal('waypoint',{x:box.x,z:box.z,name:'Buried box'});
+        },{hint:'Show the trail to a buried box.'});
+      }
+    }
     const box=sim.moves.boxAt(x,z);
     if(box)add('cache','box:'+box.id,'Dig up','the buried box',()=>{
       const items=sim.moves.digBox(box.id);

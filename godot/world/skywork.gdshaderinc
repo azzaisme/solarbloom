@@ -29,3 +29,24 @@ void track_sky(inout vec3 p,inout vec3 normal,float part,vec3 sun,float life,flo
 	p=centre+face_sky(crown,axis);
 	normal=face_sky(normal,axis);
 }
+
+global uniform vec3 vega_chart;
+void orbit(inout vec3 p,inout vec3 normal,float part,float life,float time,mat4 model,float seed,float began){
+	float start=smoothstep(.08,.818,life);
+	float theta=.39*sin(time*.359+seed);
+	if(part<15.5){
+		float speed=part<14.5?.331:-.673;
+		// Take the short way out of the parked pose. Wrap the initial
+		// phase once so the hoops do not spin faster late in the day.
+		float zero=began*speed+seed;
+		theta=atan(sin(zero),cos(zero))+(time-began)*speed;
+	}else if(vega_chart.x>=0. && dot(vega_chart.yz,vega_chart.yz)>.01){
+		vec2 target=vega_chart.yz-model[3].xz;
+		vec3 sight=transpose(mat3(model))*vec3(target.x,.0,target.y);
+		theta=atan(sight.x,sight.z);
+	}
+	theta*=start;
+	mat2 spin=mat2(vec2(cos(theta),-sin(theta)),vec2(sin(theta),cos(theta)));
+	p.xz=spin*p.xz;
+	normal.xz=spin*normal.xz;
+}

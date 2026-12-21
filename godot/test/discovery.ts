@@ -1,4 +1,5 @@
-import {assert, Client, garden, face, type Session} from './support';
+import {assert, Client, garden, face, Session} from './support';
+import {chartPins} from '../sim/discovery';
 import {BURIED_BOXES} from '../../src/data/buriedBoxes';
 import {DAY_SECONDS,NIGHT_FINDS} from '../../src/data/time';
 import {REGIONS} from '../../src/data/oldcity';
@@ -81,6 +82,37 @@ export function discovery(){
   treasures.sv.keepers.vega={step:'settled'};
   treasures.sv.abilities.push('prune');
   treasures.sv.research={done:['rb-pry2'],running:[],levels:{},analysed:[]};
+  const star=Session.read(treasures.save());
+  star.sim.gates.open(REGIONS.find(r=>r.id==='observatory')!.gate.id,true);
+  star.sim.gates.openRegion('observatory');
+  face(star,{x:59,z:-52});
+  const left=[...BURIED_BOXES];
+  const seen=new Set<string>();
+  let mask=0;
+  while(left.length){
+    const current=c.load(star,mask===0?'survey-vega':undefined);
+    const {stars,target}=current.discoveries.lens;
+    assert.equal(stars,mask);
+    assert(!seen.has(target.id));
+    assert.equal(current.action.id,'vega:'+target.id);
+    const pins=chartPins(star).filter(p=>p.type==='box');
+    assert.equal(pins.length,left.length);
+    assert(pins.some(p=>p.x===target.x+.5&&p.z===target.z+.5),'Needle agrees with the chart');
+    const arrow=c.use().native;
+    assert.equal(arrow.id,'waypoint');
+    assert.equal(arrow.data.x,target.x);
+    assert.equal(arrow.data.z,target.z);
+    const index=left.findIndex(b=>b.id===target.id);
+    assert(index>=0);
+    left.splice(index,1);
+    seen.add(target.id);
+    mask|=1<<BURIED_BOXES.findIndex(b=>b.id===target.id);
+    star.sv.caches.push(target.id);
+  }
+  const done=c.load(star,'survey-all-stars');
+  assert.equal(done.discoveries.lens.stars,(1<<BURIED_BOXES.length)-1);
+  assert(!done.discoveries.lens.target);
+  assert(!done.action?.id.startsWith('vega:'));
   for(const [kind,items] of [['box',BURIED_BOXES],['stash',STASHES],['vault',VAULTS]] as const){
     let tried=0;
     for(const target of items){
@@ -90,6 +122,7 @@ export function discovery(){
       c.load(treasures,'survey-'+kind);
       const taken=c.use();
       assert(taken.discoveries.opened.includes(target.id));
+      if(kind==='box')assert(taken.discoveries.lens.stars>0,'A star lights for a real opening');
       const reloaded=c.read().sim.moves;
       assert(reloaded.opened(target.id));
       assert(!reloaded.boxAt(target.x,target.z)&&!reloaded.stashAt(target.x,target.z)&&!reloaded.vaultAt(target.x,target.z));

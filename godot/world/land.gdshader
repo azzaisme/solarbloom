@@ -146,6 +146,11 @@ void fragment(){
 			float repaired=changes.y*smoothstep(.0,.786,age-radius*.639);
 			colour=plaza_dial(colour,offset,repaired,dry,pixel,inlay);
 		}
+		vec2 summit=q-vec2(61.,-65.);
+		if(changes.z<.5 && p.y>15.4 && face.y>.654 && abs(length(summit)-3.15)<.637){
+			float repaired=changes.y*smoothstep(.0,.786,age-radius*.639);
+			colour=star_map(colour,summit,repaired,dry,pixel,time,inlay);
+		}
 		float water=max(changes.w,rain*.57);
 		colour*=1.-water*.19;
 		colour=mix(colour,vec3(.85,.907,.965),frost*smoothstep(.33,.57,dry*.41+large*.59));

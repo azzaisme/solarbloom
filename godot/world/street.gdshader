@@ -47,6 +47,8 @@ void vertex(){
 		float high=max(.0,VERTEX.y);
 		VERTEX.x+=.111*k0*high*cos(dye_seed);
 		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>=13.98){
+		orbit(VERTEX,NORMAL,UV.y,live,garden_time,MODEL_MATRIX,seed,began);
 	}else if(instrument&&UV.y>=11.5){
 		vec3 ray=normalize(transpose(mat3(MODEL_MATRIX))*sun_bearing);
 		track_sky(VERTEX,NORMAL,UV.y,ray,live,sun);
@@ -170,6 +172,16 @@ void fragment(){
 		float phase=fract(garden_time*.419+abs(pos.z+65.)*.243);
 		float pulse=smoothstep(.0,.04,phase)*(1.-smoothstep(.057,.436,phase));
 		EMISSION=raw*smoothstep(.38,.817,live)*(.37+lit*.529+pulse*(1.546+.927*sunlight));
+	}
+	if(tag==34.||tag==35.){
+		float glow=smoothstep(.316,.91,live);
+		if(tag==35.)glow*=step(.0,vega_chart.x)*step(.01,dot(vega_chart.yz,vega_chart.yz));
+		float beat=.811+.153*sin(garden_time*2.614+dye_seed);
+		float edge=1.-abs(dot(NORMAL,VIEW));
+		vec3 blue=tag==34.?raw*vec3(.614,.777,.959):raw;
+		EMISSION=blue*glow*(.297+.476*edge*edge+lit*.147)*beat;
+		ALBEDO=mix(ALBEDO,blue,glow);
+		ROUGHNESS=.236;
 	}
 	if(tag==33.){
 		float dist=length(local.xz);
