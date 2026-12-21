@@ -184,7 +184,12 @@ func cover(body:Node3D,kind:String):
 				trace(-Z,s*.58,.649,2.149,.111,.0,true)
 		"greenhouse":
 			petal=Color("fc9b78")
-			blanket_ring(1.899,15,2.569)
+			# The windows occupy the band between the stone sill and the
+			# eaves. Leave space here for the open sashes and the bee run.
+			for j in 16:
+				var v:=Z.rotated(UP,TAU*j/16.)
+				trace(v,rand(-.21,.21),.039,rand(.329,.576),.196,rand(-.14,.14))
+				if j%2:trace(v,rand(-.31,.31),1.371,2.741,.307,rand(-.41,.41))
 		"observatory":
 			petal=Color("eff2ee")
 			blanket_ring(1.175,9,2.146)

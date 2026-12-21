@@ -16,6 +16,7 @@ var f
 var land
 var sites:={}
 var beacons:=preload("res://world/beacons.gd").new()
+var house:=preload("res://world/conservatory.gd").new()
 var hands:=[]
 var unbroken:Node3D
 var shards:Node3D
@@ -59,6 +60,7 @@ func setup(g):
 				row.vines.hide()
 		match region.landmark.kind:
 			"clock": make_clock(model)
+			"greenhouse": house.setup(g,row)
 			"sealock":
 				door=[model.find_child("leaf_left",true,false),model.find_child("leaf_right",true,false)]
 				bevel=model.find_child("gear",true,false)
@@ -217,6 +219,8 @@ func release(d:Dictionary):
 
 func tick(t:float):
 	if not initialised: return
+	house.pose(t)
+	house.pollinate(t)
 	var cfg:Dictionary=land.data.clock
 	var hour:float=game.info.get("hour",4)
 	var minute:float=game.info.get("minute",20)

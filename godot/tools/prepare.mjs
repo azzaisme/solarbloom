@@ -1,7 +1,8 @@
 // Reuse the checked-out Solarbloom art and TypeScript. Vite and PlayCanvas are not needed at runtime.
+import { openWindows } from './glazing.mjs';
 import { foley } from './weather.mjs';
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
@@ -20,6 +21,11 @@ mkdirSync(art,{recursive:true});
 foley();
 function copy(src,id){
   const dst=art+'/'+id;
+  if(id==='great-greenhouse.glb'){
+    const glass=openWindows(readFileSync(src),JSON.parse(readFileSync('sim/atlas.json','utf8')).vents);
+    if(!existsSync(dst)||!readFileSync(dst).equals(glass))writeFileSync(dst,glass);
+    return;
+  }
   if(!existsSync(dst)||!readFileSync(dst).equals(readFileSync(src))) copyFileSync(src,dst);
 }
 // The distant tower drops the dial hands and the distant lock drops its
