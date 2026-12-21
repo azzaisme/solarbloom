@@ -62,10 +62,12 @@ export interface Volumes {
   master: number;
   ambience: number;
   ui: number;
+  /** #984: the maker's voice and the Keepers' voice sounds */
+  voice: number;
 }
-export function volumesFor(settings: { sfxVolume?: number; musicVolume?: number; masterVolume?: number; ambienceVolume?: number; uiVolume?: number }, pause: Pause): Volumes {
+export function volumesFor(settings: { sfxVolume?: number; musicVolume?: number; masterVolume?: number; ambienceVolume?: number; uiVolume?: number; voiceVolume?: number }, pause: Pause): Volumes {
   const v = (x: number | undefined) => (x ?? 100) / 100;
-  const set = { sfx: v(settings.sfxVolume), music: v(settings.musicVolume), ambience: v(settings.ambienceVolume), ui: v(settings.uiVolume) };
+  const set = { sfx: v(settings.sfxVolume), music: v(settings.musicVolume), ambience: v(settings.ambienceVolume), ui: v(settings.uiVolume), voice: v(settings.voiceVolume) };
   // Phase 8: away, the master goes quiet (every bus with it) and fades back in on return
   if (pause.has('hidden') || pause.has('sleep') || pause.has('graphics')) return { ...set, master: 0 };
   return { ...set, master: v(settings.masterVolume) };

@@ -42,6 +42,8 @@ interface Walk {
   facingFor?: number;
   arrive?: () => void;
   stuckFor: number;
+  /** #982: a story scene sent it (walkToward): it walks on while the scene holds everything else still */
+  scene?: boolean;
 }
 
 /** Where bloombot sits (its feet; E23.2.3), facing out along `facing`; `step`: see BotController.seat. */
@@ -51,6 +53,8 @@ export interface Seat {
   z: number;
   facing: number;
   step?: number;
+  /** a seat that moves (the intro carrying Bloombot along the jetty): how fast it goes, so its legs walk */
+  pace?: number;
 }
 
 export class BotController {
@@ -77,7 +81,7 @@ export class BotController {
   /** G.13: riding a rooftop lift: rising (or sinking) in place, then stepping off on the other layer */
   private lift?: { roofId: string; x: number; z: number; fromY: number; toY: number; t: number; dur: number };
   /** E25 (#626): a hover, climb or glide across to another cell (MoveSpots), over water or up a wall */
-  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void };
+  private trip?: { fx: number; fz: number; fy: number; tx: number; tz: number; ty: number; t: number; dur: number; arc: number; style: 'hover' | 'climb' | 'glide'; done?: () => void; back?: boolean };
   /** world speed this frame */
   speed = 0;
   sprinting = false;
@@ -131,6 +135,7 @@ export class BotController {
     this.rising = undefined;
     this.drawnOff = undefined;
     this.seat = seat;
+    this.onVoice?.('sat');
     const to = seatFeet(seat, seat.step ?? 0, 0);
     if (!seat.step || Math.hypot(to.x - from.x, to.z - from.z) < 0.02) down();
     else this.seatWalk = { x: from.x, z: from.z, down };
@@ -166,6 +171,8 @@ export class BotController {
   onSeatMove?: () => void;
   /** true while input must not move bloombot (cinematics, open modal, paused) */
   frozen = () => false;
+  /** Something happened to it that it may chirp about (Game's BotVoice): a bump into a wall, a landing, sitting down. */
+  onVoice?: (o: 'bump' | 'landed' | 'sat') => void;
 
   constructor(
     private sim: Sim,
@@ -256,9 +263,10 @@ export class BotController {
   /**
    * E25 (#626): a level II move's trip to the cell (x, z) on the ground: across the water, up or down a wall, over
    * a gap. Bloombot travels there over `dur` seconds (rising `arc` tiles over the line between), then stands on
-   * the cell; `done` runs when it lands.
+   * the cell; `done` runs when it lands. #982 `back`: out to the cell and back again in the one trip, landing where
+   * it started (a story scene's hover out over the fountain's basin, where it can't stand).
    */
-  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void) {
+  travel(x: number, z: number, style: 'hover' | 'climb' | 'glide', dur: number, arc: number, done?: () => void, back = false) {
     if (this.lift || this.trip) return;
     this.walk = undefined;
     const p = this.pose;
@@ -266,7 +274,7 @@ export class BotController {
     const ty = this.sim.grid.surfaceY(p.roofId, x + 0.5, z + 0.5);
     this.turner.faceTo(p.x, p.z, x + 0.5, z + 0.5);
     this.stride.stop();
-    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done };
+    this.trip = { fx: p.x, fz: p.z, fy, tx: x + 0.5, tz: z + 0.5, ty: back ? fy : ty, t: 0, dur: this.visuals.reducedMotion ? Math.min(dur, 0.5) : dur, arc, style, done, back };
     this.following = true;
   }
 
@@ -311,11 +319,11 @@ export class BotController {
    * Walk to the cell (cx, cz), then face the cell `face` and run `arrive` (getting to the front of a bench to sit on
    * it). False when there is no way there.
    */
-  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void): boolean {
+  goToCell(roofId: string, cx: number, cz: number, face: { x: number; z: number }, arrive: () => void, scene = false): boolean {
     if (roofId !== this.pose.roofId) return false;
     const path = this.walker.path(roofId, this.pose.x, this.pose.z, (x, z) => x === cx && z === cz, { x: cx, z: cz });
     if (!path) return false;
-    this.walk = { path, face, arrive, stuckFor: 0 };
+    this.walk = { path, face, arrive, stuckFor: 0, scene };
     this.following = true;
     return true;
   }
@@ -377,7 +385,7 @@ export class BotController {
       tr.t += dt;
       const k = Math.min(1, tr.t / tr.dur);
       // a climb goes up before it goes over; the others move evenly
-      const kx = tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
+      const kx = tr.back ? Math.sin(Math.PI * k) : tr.style === 'climb' ? Math.max(0, (k - 0.4) / 0.6) : k * k * (3 - 2 * k);
       const p = this.pose;
       const was = [p.x, p.z];
       p.x = tr.fx + (tr.tx - tr.fx) * kx;
@@ -392,8 +400,10 @@ export class BotController {
       this.follow(x, y, z);
       if (k >= 1) {
         this.trip = undefined;
-        this.teleport(p.roofId, tr.tx, tr.tz);
+        if (tr.back) this.teleport(p.roofId, tr.fx, tr.fz);
+        else this.teleport(p.roofId, tr.tx, tr.tz);
         this.visuals.land(1); // #671: a crouch and a little hop as it lands
+        this.onVoice?.('landed');
         tr.done?.();
       }
       return;
@@ -449,6 +459,7 @@ export class BotController {
         // #670: it turns round onto the seat rather than snapping to face out; it comes back onto the seat (and
         // forward off it) only with the clip's hips (seatShare)
         this.turner.face(st.facing);
+        pace = st.pace ?? 0;
         const share = this.visuals.seatShare;
         at = seatFeet(st, st.step ?? 0, share);
         if (this.rising && share <= 0) {
@@ -498,7 +509,8 @@ export class BotController {
       dirX = (rx * ix + fx * iy) / l;
       dirZ = (rz * ix + fz * iy) / l;
       want = top * mag;
-    } else if (!frozen && this.walk) {
+    } else if (this.walk && (!frozen || this.walk.scene)) {
+      // (a scene holds Bloombot still, but not on the few steps the scene itself asked for)
       const next = this.walk.path[0];
       if (!next) {
         // #670: arrived: turn to face what it came for, then act (it doesn't act with its back to it)
@@ -567,7 +579,7 @@ export class BotController {
       // #671: steering head-on into a wall: a small recoil (once while it holds into it), then it stands there facing
       // the wall rather than running in place
       if (want > 0 && !this.walk && !this.stride.pivoting && moved < dist * 0.15) {
-        if (pace > 0.8) this.visuals.bump();
+        if (pace > 0.8 && this.visuals.bump()) this.onVoice?.('bump');
         this.stride.stop();
       }
     }
@@ -634,5 +646,6 @@ export class BotController {
     this.drawnOff = undefined;
     this.stride.stop();
     this.following = true;
+    this.stillFor = 0; // somewhere new: not a quiet moment of watching (yet)
   }
 }

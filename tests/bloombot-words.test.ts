@@ -11,6 +11,7 @@ import { unlockText } from '../src/ui/BuildCatalog';
 import { gateText, REGIONS } from '../src/data/oldcity';
 import { PARK } from '../src/core/Areas';
 import { MACHINE_RECIPES } from '../src/data/crafting';
+import { OWNER_OK } from './helpers/ownerOk';
 
 /**
  * E20.2 (#285): the game speaks bloombot. Player-facing text never asks to tap or click a tile: bloombot walks up
@@ -74,7 +75,7 @@ describe('E22.10: plain words', () => {
   it('words.ts holds no banned word and no rate', async () => {
     const all = [...strings(WORDS), ...TIPS];
     expect(TIPS.length).toBe(20);
-    const bad = all.filter((s) => bannedIn(s).length || RATE_SLASH.test(s)).map((s) => `${s} (${bannedIn(s).join(', ')})`);
+    const bad = all.filter((s) => (bannedIn(s).length && !OWNER_OK.has(s)) || RATE_SLASH.test(s)).map((s) => `${s} (${bannedIn(s).join(', ')})`);
     expect(bad).toEqual([]);
   });
 
@@ -109,7 +110,7 @@ describe('E22.10: plain words', () => {
         expect(s, s).not.toMatch(/\btier\b/i);
         expect(bannedIn(s), s).toEqual([]);
       }
-  });
+  }, 30_000); // the first dynamic import of Crafting and BuildCatalog can take longer than the default 5 s
 
   it('#610: refusals and statuses bloombot shows use none of the banned words', async () => {
     const bad: string[] = [];
@@ -129,7 +130,8 @@ describe('E22.10: plain words', () => {
     expect(bannedIn('Restore tiles 14/130 · reward at 20')).toEqual(['reward at', 'tile']);
     expect(bannedIn('+71/min')).toContain('/min');
     expect(bannedIn('Bloom Frenzy ×3 combo')).toEqual(expect.arrayContaining(['Frenzy', 'combo', '×N']));
-    expect(BANNED.length).toBe(44);
+    // #978: "click" and "tap" are two entries now (tap only as an input instruction)
+    expect(BANNED.length).toBe(45);
   });
 });
 
@@ -211,10 +213,62 @@ describe('Text pass: plain words everywhere a player reads', () => {
         s = s.replace(/<[^>]*>/g, ' ');
         // words a player reads: a space between two letters (code ids, events, classes and keys have none)
         if (!/[a-z] [a-z]/i.test(s) || /^[#.[]/.test(s.trim())) continue;
-        const b = bannedIn(s);
+        const b = OWNER_OK.has(lit) ? [] : bannedIn(s);
         if (b.length) bad.push(`${f}: ${s.trim().slice(0, 90)} (${b.join(', ')})`);
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('#978: every "tap" a player reads is either an input instruction (banned) or one of the world taps reviewed here', async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    // the old rule banned every tap; the new one lets through only Bloombot (or a Keeper) tapping a thing in the
+    // world. Each string it lets through is listed here, so a new one has to be looked at before it ships.
+    // #981: Fern's meeting reply (Bloombot taps the cold frame's cracked pane), its acting note, and Fern's later line about it
+    // (#984: Gable's voice sound is a hammer's tap, as the script names it)
+    const REVIEWED = ['A cheerful tap of a hammer', 'fern:Tap the broken glass', 'Tap the broken glass', 'Taps a cracked pane. Question chirp.', "You tapped that pane, remember? That's the one the bee came in through. So... thank you? I think?", "Um. The valves are the big taps that let the water into the basin, and they're rusted shut. I need 12 Gears to free them. Gears are little metal cogs, and you can dig them out of the glinting piles in Clock Plaza, the square with the big clock, east past the Old Market. Tock's the Keeper there, and... Tock might let you. Sorry."].sort();
+    const through: string[] = [];
+    for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
+      // (words.ts holds the rule's own pattern pieces)
+      if (DEV.test(f) || f.endsWith('/words.ts')) continue;
+      for (const lit of literals(stripComments(readFileSync(f, 'utf8')))) {
+        if (!/[a-z] [a-z]/i.test(lit) || !/\b(tap|taps|tapped|tapping)\b/i.test(lit)) continue;
+        if (!bannedIn(lit).includes('tap')) through.push(lit.trim());
+      }
+    }
+    expect(through.sort()).toEqual(REVIEWED);
+  });
+});
+
+describe('#978: "tap" is banned as an input instruction, not as something Bloombot does (owner, 7 Dec 2026)', () => {
+  it('input uses still fail', async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    for (const s of [
+      'Tap E to pick it up',
+      'tap the button to plant',
+      'Taps on the screen move Bloombot',
+      'Tap {interact} to wake them',
+      'Press {pulse}, or tap the screen',
+      'Tap anywhere to go on',
+      'Tap to continue',
+      'Tap a key to start',
+      'Tap the A button',
+      'tapping the mouse twice',
+      'On the screen, tap twice',
+      'Click the panel',
+    ])
+      expect(bannedIn(s), s).not.toEqual([]);
+  });
+
+  it("Bloombot tapping a thing in the world is plain words: Fern's reply and its later line", async () => {
+    const { bannedIn } = await import('../src/ui/words');
+    for (const s of [
+      'Tap the broken glass',
+      'Taps a cracked pane. Question chirp.',
+      "You tapped that pane, remember? That's the one the bee came in through. So... thank you? I think?",
+      'A cheerful tap of a hammer',
+      'I tap the glass',
+    ])
+      expect(bannedIn(s), s).toEqual([]);
   });
 });

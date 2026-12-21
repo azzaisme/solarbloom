@@ -6,7 +6,7 @@ import type { GoalKind } from '../gameplay/Advisor';
 import type { Sim } from '../gameplay/Sim';
 import { WAYMARK } from '../data/waymark';
 import type { GoalSpot } from '../ui/GoalSpot';
-import { doneHere, type Spot } from './Emblem';
+import { doneHere, pulseFlashing, type Spot } from './Emblem';
 import { setBloomWave } from './Foliage';
 import { PALETTE } from './Materials';
 import { SLAB_TOP } from './SceneBuilder';
@@ -244,6 +244,24 @@ export class Waymark {
   /** What the review shots and tests read: the beam's share (1 far … 0 arrived), the goal kind, glows left. */
   get state() {
     return { shown: this.shown, beam: this.beamShare, kind: this.at?.kind, glows: this.glows.length, pulsing: this.glows.some((g) => g.age < WAYMARK.pulse.waveTime + WAYMARK.pulse.gather) };
+  }
+
+  /** #976: a Bloom Pulse is still flashing (a conversation scene waits for it: the speakers' faces would be behind it). */
+  get blooming(): boolean {
+    return this.glows.some((g) => pulseFlashing(g.age));
+  }
+
+  /**
+   * #976: a conversation scene starts. A pulse leaves nothing behind once its wave is done, so there is only something
+   * to clear with reduced motion, where the first line comes straight away: then the pulse and the waymark go at once.
+   */
+  quiet() {
+    if (!this.reducedMotion) return;
+    for (const g of this.glows) this.dropGlow(g);
+    this.glows = [];
+    setBloomWave(0, 0, 0, 0);
+    this.shown = 0;
+    this.root.enabled = false;
   }
 
   private beamShare = 1;

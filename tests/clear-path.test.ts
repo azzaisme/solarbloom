@@ -53,7 +53,7 @@ describe('#605: the goal card says why and where', () => {
     const sim = new Sim(createInitialState(7));
     const o = objectiveSentence(sim);
     expect(o.text).toBe('Wake the fountain');
-    expect(o.why).toBe('Bloombot can prune hedges and sprint');
+    expect(o.why).toBe('The fountain waters the whole park. Mend the fountain and the park can grow again.');
     expect(o.parts?.map((p) => `${p.label} ${p.have} of ${p.need}`)).toEqual(['Scrap 0 of 12', 'Seeds 0 of 4', 'Park 0 of 30']);
     expect(o.progress).toBe(0);
     // the next step under it points somewhere (Show me where)
@@ -67,10 +67,10 @@ describe('#605: the goal card says why and where', () => {
     const o = objectiveSentence(sim);
     expect(o.text).toBe(TIERS[1].name);
     expect(o.lead).toBe("The fountain's next step.");
-    expect(o.why).toBe('Then Bloombot can hover over deep water');
+    expect(o.why).toBe('The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.');
     expect(o.parts?.map((p) => p.label)).toEqual(['Copper', 'Timber', 'Glass', 'Landmarks awake']);
     sim.state.salvage!.tier = 4;
-    expect(objectiveSentence(sim).why).toBe('Then the whole city comes back into flower');
+    expect(objectiveSentence(sim).why).toBe('The maker planned this before he left: the whole island comes back into flower at once.');
     // the Great Bloom's finds are named on the card
     expect(objectiveSentence(sim).parts?.map((p) => p.label)).toEqual(expect.arrayContaining(['Heart Seed', 'Star Lens']));
   });
@@ -254,9 +254,9 @@ describe('#609 / #613: one goal spot for Show me where, the arrow, the beam and 
     expect(goal!.cell.z).toBeGreaterThanOrEqual(patch.z);
     const tile = [...sim.keepers.patchTiles('tally')].find(tile => tile.ground !== 'restored')!;
     const { restored, total } = sim.keepers.patch('tally');
-    expect(objective.next).toContain(`${total - restored} tiles left`);
+    expect(objective.next).toBe(`Press {pulse} to bring the market square back to life · ${total - restored} patches left`);
     sim.restoration.complete(tile, 'pulse');
-    expect(objectiveSentence(sim).next).toContain(`${total - restored - 1} tiles left`);
+    expect(objectiveSentence(sim).next).toContain(`${total - restored - 1} patches left`);
   });
 
   it('the park part points at the park, and handing in points at the fountain', () => {
@@ -338,9 +338,12 @@ describe('#605: after the fountain wakes, the rubble is the goal until the first
     expect(o.next).toMatch(/running low/);
     expect(goalSpot(sim, o)!.kind).toBe('rest');
   });
-  it('once any rubble is pried, the fountain\'s next step is the goal again', () => {
+  it('once any rubble is pried, the robot past it is the goal (#983), and once a Keeper wakes, the fountain\'s next step', () => {
     const sim = woke();
-    sim.state.salvage!.opened.push(REGIONS.find((r) => r.gate.needs.ability === 'prune')!.gate.id);
+    const r = REGIONS.find((q) => q.gate.needs.ability === 'prune')!;
+    sim.state.salvage!.opened.push(r.gate.id);
+    expect(objectiveSentence(sim).text).toBe('Wake the robot past the hedge');
+    sim.state.salvage!.keepers[r.keeper] = { step: 'request1' };
     expect(objectiveSentence(sim).text).toBe(TIERS[1].name);
   });
 });
@@ -383,8 +386,8 @@ describe('#607 review: the guide names the input the way a player would', () => 
   it('the left mouse button is named, never "click"; a key or pad button is its glyph', () => {
     const sim = new Sim(createInitialState(7));
     const pulse = IDEAS.find((i) => i.id === 'pulse')!;
-    expect(pulse.text(() => CLICK, sim)).toBe('Press the left mouse button to turn the bare ground around Bloombot green.');
-    expect(pulse.text(() => '<svg>RB</svg>', sim)).toBe('Press <svg>RB</svg> to turn the bare ground around Bloombot green.');
+    expect(pulse.text(() => CLICK, sim)).toBe('Press the left mouse button to wake the dead ground around Bloombot. Birds and bees only stop where the ground is green.');
+    expect(pulse.text(() => '<svg>RB</svg>', sim)).toBe('Press <svg>RB</svg> to wake the dead ground around Bloombot. Birds and bees only stop where the ground is green.');
     const keepers = IDEAS.find((i) => i.id === 'keepers')!;
     expect(keepers.text((a) => (a === 'pulse' ? CLICK : 'E'), sim)).toBe('A robot sleeps past the hedge. Stand close and press the left mouse button to stir them, then press E to say hello.');
   });

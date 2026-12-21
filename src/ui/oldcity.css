@@ -28,6 +28,9 @@
 .oc-row { display: flex; gap: 10px; flex-wrap: wrap; }
 /* #958: the fountain's plain line when nothing it wants can be handed in */
 .oc-nothing { margin: 0 0 10px; color: var(--ink-2); line-height: 1.4; }
+/* #985: the fountain's why: a line at the top of its first step, and the Seeds row's reason under the count */
+p.oc-why { margin: 0 0 12px; color: var(--ink); line-height: 1.4; font-weight: 700; }
+.oc-need small.oc-why { font-weight: 600; line-height: 1.3; }
 .oc-row > .pn-btn { flex: 1 1 auto; }
 .oc-row.oc-col { flex-direction: column; }
 .oc-row.oc-col > .pn-btn { justify-content: flex-start; }

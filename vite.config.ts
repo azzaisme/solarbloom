@@ -49,6 +49,10 @@ const QUICK = [
   'ground-surface-chunks',
   // E21: the Old City
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'island-ownership', 'island-height', 'island-cliffs', 'pond-weirs', 'island-saves', 'island-routes', 'island-river', 'island-farm', 'island-shore', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
+  // #971: the world shows what the story says
+  'landmark-pose', 'elder-pond', 'park-green', 'laid-paths-restored-green', 'tram-sign-face', 'scene-items',
+  // #985: the script's cards, the park's milestone animals, the sea at the lock
+  'keeper-cards', 'park-cheer', 'sea-lock-tide',
   // E23: a living world
   'crafting', 'crafting-bench', 'research', 'drone-fuel', 'automation',
   // E23.7: time, weather and salvage
@@ -79,6 +83,15 @@ const QUICK = [
   // E24: a clear path (the goal card, the guide's lines, the goal spot)
   'clear-path', 'goal-reachable', 'bloombot-levels', 'bloombot-page', 'park-growth', 'knacks', 'charging-order', 'bloombot-new-upgrades', 'bloombot-parts', 'move-levels',
   'first-time-text',
+  'script-observations',
+  // #1086: every lamp the light system builds, the park's old posts too
+  'lamp-art',
+  // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
+  'scenes',
+  // #979: the intro's painted panels (shipped small, with their klad sources)
+  'intro-panels',
+  // #984: the maker's voice against the pages' words, the Keepers' voice sounds, a scene's sound
+  'maker-voice',
   // the load wheel takes the arrow keys and the d-pad (the Deck)
   'load-wheel-arrows',
   // E24 (#609): the way marked on the map and in the world
@@ -121,10 +134,39 @@ const QUICK = [
   'dig-spots', 'ground-cost', 'dig-balance',
   // #843: the pieces hung on the house's walls
   'house-walls', 'house-walls-aim', 'birds', 'house-walls-photos', 'house-inside',
+  // #977: the story's memory: scenes played, replies, older saves, journal replay
+  'story-saves',
+  // #978: Bloombot's chirps and gestures in story scenes, and the Keepers facing it
+  'story-gestures',
+  // #982: the main story's scenes, and the guide, beat shots, moves and gathering they need
+  'story-main',
   // #989-#991: the first hour's fixes (the old drone's lamp, the hedge's words, the mouse button's name)
   'mouse-words', 'drone-lamp',
   // stability (8 Dec 2026): the frame guard, crash reports, sketches out of localStorage, the previous save
   'stability', 'runtime-watch', 'opengame-release', 'lamp-pool', 'keeper-guidance', 'interaction-clock',
+  // #981: every Keeper's four scenes, word for word from the script, at their moments
+  'keeper-scenes',
+  // #983: the goal card says why each task matters
+  'goal-reasons',
+  // #981: the animals the Keepers' lines name are staged in their scenes
+  'scene-animals',
+  // #981: Sluice's spillway shower and its stream
+  'shower',
+  // #981: Fern's cold frame and its bee, the greenhouse's hinged panes, the Heart Seed's tin, the terrarium's lid
+  'fern-staging',
+  // #981: Vega's glow-worms at dusk, the observatory's dome and telescope, the buried boxes, the orrery's spin
+  'observatory-staging',
+  'spire-staging',
+  // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
+  'story-intro',
+  // Bloombot's chirps and noises: the takes, and when it speaks
+  'bot-voice',
+  // #980 follow-up: the boat arrival: Bloombot rides inside the boat, jumps out in an arc, and the shots are full of life
+  'intro-arrival',
+  // #980 follow-up: the park side of the hedges grows only once the fountain flows
+  'hedge-growth',
+  // #980 follow-up: the jetty's posts and ropes, not its whole bounds, stand in the way of a scene camera
+  'jetty-camera',
 ].map((name) => `tests/${name}.test.ts`);
 
 export default defineConfig(({ mode }) => ({

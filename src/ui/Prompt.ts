@@ -73,7 +73,8 @@ export function promptHtml(m: PromptModel): string {
     ? `<div class="pr-main pr-refused sg-card">${control}<span class="pr-body"><span class="pr-text">${words}</span><span class="pr-why">${fill(esc(m.refused))}</span></span></div>`
     : `<div class="pr-main sg-card">${control}<span class="pr-text">${words}</span></div>`;
   const chips = (m.chips ?? []).map((c) => `<span class="pr-chip ${c.ok ? 'ok' : 'need'}">${esc(c.text)}</span>`).join('');
-  const lead = m.pulse ? `<span class="pr-glyph">${m.pulse.glyph}</span><span class="pr-text">${fill(esc(m.pulse.text))}</span>` : '';
+  // (#985: a line with its key in its words, a sleeping robot's "Stand close and press X to stir them", has no glyph of its own)
+  const lead = m.pulse ? `${m.pulse.glyph ? `<span class="pr-glyph">${m.pulse.glyph}</span>` : ''}<span class="pr-text">${fill(esc(m.pulse.text))}</span>` : '';
   const pulse = lead || chips ? `<div class="pr-sub sg-card">${lead}${chips}</div>` : '';
   return main + pulse;
 }

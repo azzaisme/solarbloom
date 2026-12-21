@@ -1,5 +1,5 @@
 import { IslandFlow, jammed } from './IslandFlow';
-import { canal, WET, EAST, MILL, RIVER, millBed, millSupply } from '../core/IslandRiver';
+import { canal, WET, EAST, MILL, RIVER, millBed, millSupply, tideWet } from '../core/IslandRiver';
 import { GROUND } from '../core/GameState';
 import { ISLAND_GEN, regionById, regionOfCell, seaCell, surfCell, waterAnchor } from '../core/OldCityLayout';
 import { isUsable } from './Unlocks';
@@ -910,6 +910,8 @@ export class WaterSystem {
   bared(t: TileData | undefined): number {
     const b = this.bodyAt(t);
     if (!b) return 0;
+    // (#985: or the sea, in through the open Sea Lock: the channel below it is under water with or without the river)
+    if (t && canal(t.x, t.z) && tideWet(this.sim, t.x, t.z)) return 0;
     if (t && this.flow?.at(t.x, t.z) && canal(t.x, t.z)) return this.flow.depth(t.x, t.z) > WET ? 0 : 1;
     // in the renderer's steps, so the pads and koi agree with the bed drawn
     const empty = Math.round((1 - this.levelOf(b.id)) * WATER_NET.lookSteps) / WATER_NET.lookSteps;

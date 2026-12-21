@@ -5,7 +5,7 @@ import type { TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
 import { WATER } from './Water';
-import { catSpots, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, pickTile, supersIn, tilesIn, visitorSlots, wanderStop, sidestep, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
+import { catSpots, parkCheer, type CheerSlot, fountainPond, hash01, idHash, LOCAL_SPECIES, localSlots, pickTile, supersIn, tilesIn, visitorSlots, wanderStop, sidestep, type LocalSpecies, type Rect, type VisitorKind } from './FaunaPlan';
 import { mat, PALETTE } from './Materials';
 import { assignBatch, group, shape, vshape } from './Shapes';
 import { playClip, type Critter, type CritterKind, type CritterModels } from './CritterModels';
@@ -297,15 +297,27 @@ export class Fauna {
   }
 
   private mothMat?: pc.StandardMaterial;
-  /** E23.7.2: a mist moth: a pale body and two soft wings that flutter */
+  private mothWingMat?: pc.StandardMaterial;
+  /**
+   * E23.7.2: a mist moth: a small furry body and two soft wings a side, rounded like a moth's, that flutter.
+   * #1086: small and pale, lit by the light round it (a lamp's glass catches on its wings), with a faint warm glow of
+   * its own so it reads at night; never a flat card.
+   */
   private makeMoth(): Actor {
-    this.mothMat ??= mat(PALETTE.nightFind.moth, { emissive: PALETTE.nightFind.moth, emissiveIntensity: 0.35, doubleSided: true });
+    this.mothMat ??= mat(PALETTE.nightFind.mothBody, { emissive: PALETTE.nightFind.moth, emissiveIntensity: 0.12 });
+    this.mothWingMat ??= mat(PALETTE.nightFind.moth, { emissive: PALETTE.nightFind.glint, emissiveIntensity: 0.4, doubleSided: true });
     const root = group(this.root, 'moth');
-    shape(root, 'sphere', this.mothMat, { scale: [0.025, 0.025, 0.06] });
-    const l = group(root, 'wingL');
-    shape(l, 'box', this.mothMat, { pos: [0.045, 0, 0], scale: [0.08, 0.004, 0.06] });
-    const r = group(root, 'wingR');
-    shape(r, 'box', this.mothMat, { pos: [-0.045, 0, 0], scale: [0.08, 0.004, 0.06] });
+    shape(root, 'sphere', this.mothMat, { scale: [0.016, 0.016, 0.042] });
+    shape(root, 'sphere', this.mothMat, { pos: [0, 0.004, 0.022], scale: 0.014 }); // its head
+    const wings = (side: number) => {
+      const w = group(root, side > 0 ? 'wingL' : 'wingR');
+      // the forewing, swept back from the shoulder, and the smaller round hindwing under it
+      shape(w, 'sphere', this.mothWingMat!, { pos: [side * 0.03, 0, 0.004], scale: [0.058, 0.0035, 0.036], rot: [0, side * -18, 0] });
+      shape(w, 'sphere', this.mothWingMat!, { pos: [side * 0.022, -0.001, -0.016], scale: [0.04, 0.003, 0.03], rot: [0, side * 12, 0] });
+      return w;
+    };
+    const l = wings(1);
+    const r = wings(-1);
     return this.actor(root, [l, r], 'mistMoths');
   }
 
@@ -435,6 +447,11 @@ export class Fauna {
     }
     this.assign('koi', koi, opts);
 
+    // #985: the park's milestone animals (the sparrow on the fountain's rim, rabbits by the hedge, moths at the lamps)
+    const inView = (h: { x: number; z: number }) => h.x > rect.x0 - 2 && h.x < rect.x1 + 2 && h.z > rect.z0 - 2 && h.z < rect.z1 + 2;
+    const cheer = parkCheer(s);
+    const cheerOf = (list: CheerSlot[]) => list.filter((c) => inView(c.home)).map((c) => ({ key: c.key, home: c.home, y: y + c.lift, rot: c.rot }));
+
     // Robots: two around each finished superstructure in view.
     const robots: { key: string; home: { x: number; z: number }; y: number }[] = [];
     if (eco.has('robots'))
@@ -448,7 +465,7 @@ export class Fauna {
       const lawn = tilesIn(s, rect, (t) => t.ground === 'restored' && s.water.bloomShown(t) >= 2 && !t.occupantId && !t.blocked && (t.feature ?? 'lawn') === 'lawn' && pickTile(t.x, t.z, 12, 5), 120).sort(near);
       for (const l of lawn) birds.push({ key: `b:${l.x}:${l.z}`, home: { x: l.x + 0.5, z: l.z + 0.5 }, y });
     }
-    this.assign('groundBirds', [...vis('groundBirds'), ...birds], opts);
+    this.assign('groundBirds', [...cheerOf(cheer.sparrow), ...vis('groundBirds'), ...birds], opts);
 
     // Sleeping cats: curled up inside some machines' footprints (never where a Lucky Cat could be).
     const cap = TUNING.ecosystem.caps[opts.quality].cats;
@@ -474,14 +491,14 @@ export class Fauna {
       const open = tilesIn(s, rect, (t) => !t.blocked && !t.occupantId && t.feature !== 'water' && pickTile(t.x, t.z, 14, 7), 200).sort(near);
       for (const o of open) moths.push({ key: `m:${o.x}:${o.z}`, home: { x: o.x + 0.5, z: o.z + 0.5 }, y: y + 0.55 });
     }
-    this.assign('mistMoths', moths, opts);
+    this.assign('mistMoths', [...cheerOf(cheer.moths), ...moths], opts);
 
     // E19.3.1 (#257): animals that moved into cleared areas (by area type), nearest the view first.
     const locals = localSlots(s, rect);
     for (const sp of LOCAL_SPECIES)
       this.assign(
         sp,
-        [...vis(sp), ...locals.filter((l) => l.species === sp).map((l) => ({ key: l.key, home: l.home, y: l.water ? y - WATER.drop + 0.01 : y }))],
+        [...(sp === 'rabbits' ? cheerOf(cheer.rabbits) : []), ...vis(sp), ...locals.filter((l) => l.species === sp).map((l) => ({ key: l.key, home: l.home, y: l.water ? y - WATER.drop + 0.01 : y }))],
         opts,
       );
   }
@@ -547,6 +564,12 @@ export class Fauna {
     }
     for (const a of this.pools.groundBirds) {
       if (!a.used) continue;
+      if (a.key.startsWith('perch:')) {
+        // #985: the sparrow on the fountain's rim stays on it, looking about while it waits for water
+        if (a.model) this.clip(a, false, rm);
+        else if (!rm) a.parts[0].setLocalEulerAngles(0, Math.sin(t * 0.8 + a.phase) * 40 * Math.max(0, Math.sin(t * 0.37 + a.phase)), 0);
+        continue;
+      }
       if (a.model && rm) this.clip(a, false, rm);
       if (rm) continue;
       const moving = this.walk(a, dt, 0.9, 2, okWalk, 1.6);
@@ -576,6 +599,20 @@ export class Fauna {
     for (const a of this.pools.mistMoths) {
       if (!a.used) continue;
       const k = a.phase;
+      if (a.key.startsWith('lamp:')) {
+        // #985: moths round a relit lamp's lantern, close in and quick; held still beside it with reduced motion.
+        // #1086: each on its own ring round the glass (in and out, up and down), heading along it and banked in
+        const tt = rm ? 0 : t;
+        const dir = Math.sin(k * 7.3) > 0 ? 1 : -1;
+        const ang = dir * tt * (1.7 + 0.4 * Math.sin(k)) + k * 2.1;
+        const r = 0.17 + 0.045 * Math.sin(tt * 2.3 + k) + 0.02 * Math.sin(k * 5);
+        a.root.setPosition(a.home.x + Math.cos(ang) * r, a.y + 0.07 * Math.sin(k * 3.7) + 0.05 * Math.sin(tt * 3.1 + k), a.home.z + Math.sin(ang) * r);
+        a.root.setEulerAngles(10 * Math.sin(tt * 4 + k), (-ang * 180) / Math.PI - dir * 90, dir * 18);
+        const flap = rm ? 20 : Math.sin(t * 18 + k) * 55;
+        a.parts[0].setLocalEulerAngles(0, 0, flap);
+        a.parts[1].setLocalEulerAngles(0, 0, -flap);
+        continue;
+      }
       const x = a.home.x + Math.sin(t * 0.35 + k) * 0.9 + Math.sin(t * 0.9 + k * 2) * 0.2;
       const z = a.home.z + Math.cos(t * 0.3 + k * 3) * 0.9;
       a.root.setPosition(x, a.y + Math.sin(t * 0.7 + k) * 0.25, z);

@@ -12,7 +12,7 @@ import { GuideLine } from './GuideLine';
 import { BuildBar, Hotbar } from './Hotbar';
 import { Toasts } from './Toasts';
 import { Panels } from './Panels';
-import { Backpack } from './Backpack';
+import { Backpack, type PageVoice } from './Backpack';
 import { CraftTable } from './CraftTable';
 import { ChargeMeter } from './ChargeMeter';
 import { CratePanel } from './CratePanel';
@@ -76,6 +76,10 @@ export interface HudCallbacks {
   showWhere(): boolean;
   /** #620: point the way to a place (the Bloombot page's Show me where) */
   pointTo(at: { roofId: string; x: number; z: number; name: string }): void;
+  /** #977: play a story scene again from the journal (the scene runner's replay; absent: no Watch again) */
+  replayScene?(id: string): void;
+  /** #984: the maker reading a journal page aloud */
+  pageVoice?: PageVoice;
   /** E18.5: open a machine's panel (the advisor's role hint). */
   inspectAt(machineId: string): void;
 }
@@ -99,6 +103,8 @@ export interface Settings {
   masterVolume?: number;
   ambienceVolume?: number;
   uiVolume?: number;
+  /** #984: the maker's voice and the Keepers' voice sounds, 0..100 */
+  voiceVolume?: number;
   /** Phase 8: fewer repeated sounds (sparser wildlife, longer cooldowns on chains, drones and clicks) */
   reducedRepetitive?: boolean;
   /** Phase 4 E11.5: stronger outlines and text contrast. */
@@ -109,6 +115,8 @@ export interface Settings {
   uiScale?: number;
   /** How long messages stay on screen: 1 (long enough to read), 1.6 (longer) or 2.5 (much longer) */
   messageTime?: number;
+  /** #976: how fast a conversation's words appear (unset: normal) */
+  textSpeed?: 'slow' | 'normal' | 'fast' | 'instant';
   /** Phase 5 E16: fireflies over lush tiles (ambience only). */
   fireflies?: boolean;
   /** #633: the glow round lamps and lit windows (bloom): 0 Off, 0.5 Soft, 1 Normal (unset), 1.6 Strong. */
@@ -246,7 +254,7 @@ export class Hud {
     this.wire();
     this.prompt = new Prompt(this.root);
     setPromptKeys((t) => this.keys(t));
-    this.backpack = new Backpack(this.root, { sim: this.sim, buildKey: () => this.cb.keyFor('buildMenu'), showWhere: (at) => this.cb.pointTo(at) });
+    this.backpack = new Backpack(this.root, { sim: this.sim, buildKey: () => this.cb.keyFor('buildMenu'), showWhere: (at) => this.cb.pointTo(at), keys: (t) => this.keys(t), ...(this.cb.replayScene ? { replayScene: (id: string) => this.cb.replayScene!(id) } : {}), ...(this.cb.pageVoice ? { voice: this.cb.pageVoice } : {}) });
     this.craft = new CraftTable(this.root, { sim: this.sim });
     this.crate = new CratePanel(this.root, { sim: this.sim });
   }

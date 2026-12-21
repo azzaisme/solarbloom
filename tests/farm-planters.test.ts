@@ -4,7 +4,7 @@ import { createInitialState, GROUND } from '../src/core/GameState';
 import type { MachineData } from '../src/core/types';
 import { CROP_HOMES, CROP_IDS, CROPS, PLANTER, SEED_FINDS, STARTING_CROPS, type CropId, type Like } from '../src/data/crops';
 import { DAY, DAY_SECONDS, NIGHT_FINDS } from '../src/data/time';
-import { KEEPERS, PARK_SET, REGIONS } from '../src/data/oldcity';
+import { ARRIVAL_PAGES, KEEPERS, REGIONS } from '../src/data/oldcity';
 import { Sim } from '../src/gameplay/Sim';
 
 SaveService.clock = () => 0;
@@ -558,8 +558,8 @@ describe('E23.5.2.3: seeds from exploring', () => {
     const market = REGIONS.find((r) => r.id === 'oldMarket')!.pages[0];
     expect(sim.journal.read(market.id)).toBe(true);
     expect(seeds()).toBe(before + SEED_FINDS.cacheSeeds);
-    // the park's page holds a park packet
-    expect(sim.journal.read(PARK_SET.pages[0].id)).toBe(true);
+    // the first page (at the jetty, an arrival page) holds a park packet
+    expect(sim.journal.read(ARRIVAL_PAGES[0].id)).toBe(true);
     expect(sim.farm.knows('lettuce')).toBe(true);
   });
 

@@ -18,6 +18,7 @@ import { SettingsScreen } from '../ui/SettingsScreen';
 import { Title } from '../ui/Title';
 import { buildId, crash, crashed, installCrashHandlers, showCrashCard } from './Crash';
 import { testHooks } from './release';
+import { INTRO_SEEN_KEY } from '../data/scenesIntro';
 
 /**
  * E22.12 (#350): how the game opens. Splash (up to 2 s) → title (Continue · New game · Load game · Settings ·
@@ -138,7 +139,10 @@ export async function boot(canvas: HTMLCanvasElement) {
   document.addEventListener('visibilitychange', mix, { signal: titleAudio.signal });
   let starting = false;
 
-  const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false) => {
+  // #980: a new garden's intro. A test build can force it (`intro=1`) or leave it out (`intro=0`); a garden opened
+  // straight from the URL (`?slot=N&new=1`, the tools' and tests' way in) has none unless it asks.
+  const introQ = testHooks ? q.get('intro') : null;
+  const start = async (slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock = false, intro?: boolean) => {
     if (starting || crashed()) return;
     starting = true;
     let loading: Loading | undefined;
@@ -168,7 +172,7 @@ export async function boot(canvas: HTMLCanvasElement) {
       if (crashed()) return; // never clear a slot after a terminal fault
       title?.destroy();
       title = undefined;
-      await openGame(loading, slot, fresh, device, realClock);
+      await openGame(loading, slot, fresh, device, realClock, introQ === '1' ? fresh || undefined : introQ === '0' ? undefined : intro);
     } catch (err) {
       // Stability: a game that fails to start says so, instead of leaving the loading screen up
       console.error('[solarbloom] the game could not start:', err);
@@ -178,7 +182,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     }
   };
 
-  const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean) => {
+  const openGame = async (loading: Loading, slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock: boolean, intro?: boolean) => {
     const saver = new SaveService(undefined, slot);
     if (fresh) saver.clear();
     const lr = await waitForStartup('garden save', saver.loadResultAsync());
@@ -197,7 +201,7 @@ export async function boot(canvas: HTMLCanvasElement) {
     await waitForStartup('loading screen', frame().then(frame));
     if (crashed()) return;
     titleAudio.abort();
-    const game = new Game(canvas, lr, { sfx, slot, device, realClock: fresh && realClock });
+    const game = new Game(canvas, lr, { sfx, slot, device, realClock: fresh && realClock, intro });
     const markVisible = watchRuntime(game);
     if (testHooks) (window as unknown as { solarbloom: Game }).solarbloom = game;
     // Debug tools (Phase 4 E00.5) exist only on the dev server; production builds drop this branch.
@@ -258,7 +262,15 @@ export async function boot(canvas: HTMLCanvasElement) {
   const padStyle = (): PadStyle => (settings.glyphs === 'ps' || settings.glyphs === 'deck' || settings.glyphs === 'xbox' ? settings.glyphs : desktopApi()?.deck ? 'deck' : 'xbox');
   title = new Title({
     slots: () => waitForStartup('garden list', store.slots()),
-    start: (slot, fresh, device, realClock) => void start(slot, fresh, device, realClock),
+    start: (slot, fresh, device, realClock, intro) => void start(slot, fresh, device, realClock, intro),
+    introSeen: () => {
+      try {
+        // (a test build that says how the intro goes is asked nothing)
+        return introQ === null && localStorage.getItem(INTRO_SEEN_KEY) === '1';
+      } catch {
+        return false;
+      }
+    },
     rename: (slot, name) => void new SaveService(undefined, slot).rename(name),
     remove: (slot) => {
       new SaveService(undefined, slot).deleteSlot();

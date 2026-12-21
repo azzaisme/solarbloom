@@ -13,6 +13,7 @@ export default {
   topic: 'cat-sight',
   about: 'Before the first find, a cat behind a tree or a landmark is not seen.',
   areas: ['story', 'picking', 'camera'],
+  storyPlayed: true,
   setup: async (t) => {
     await catHelpers(t, { grow: false });
     t.state.pairs = await t.run(() => {

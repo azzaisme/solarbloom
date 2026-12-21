@@ -350,5 +350,718 @@
   "seconds": 0.796,
   "peak_dbfs": -7.51,
   "bytes": 10836
+ },
+ "voice/bloombot/chatter-01": {
+  "file": "assets/audio/voice/bloombot/chatter-01.ogg",
+  "src": "voice/bloombot/chatter-01.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -6.12,
+  "bytes": 7433
+ },
+ "voice/bloombot/chatter-02": {
+  "file": "assets/audio/voice/bloombot/chatter-02.ogg",
+  "src": "voice/bloombot/chatter-01.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -6.06,
+  "bytes": 7201
+ },
+ "voice/bloombot/chatter-03": {
+  "file": "assets/audio/voice/bloombot/chatter-03.ogg",
+  "src": "voice/bloombot/chatter-01.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -6.64,
+  "bytes": 7145
+ },
+ "voice/bloombot/chatter-04": {
+  "file": "assets/audio/voice/bloombot/chatter-04.ogg",
+  "src": "voice/bloombot/chatter-02.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -6.58,
+  "bytes": 8217
+ },
+ "voice/bloombot/chatter-05": {
+  "file": "assets/audio/voice/bloombot/chatter-05.ogg",
+  "src": "voice/bloombot/chatter-03.mp3",
+  "seconds": 1.18,
+  "peak_dbfs": -6.24,
+  "bytes": 13401
+ },
+ "voice/bloombot/chatter-06": {
+  "file": "assets/audio/voice/bloombot/chatter-06.ogg",
+  "src": "voice/bloombot/chatter-03.mp3",
+  "seconds": 0.636,
+  "peak_dbfs": -5.54,
+  "bytes": 8841
+ },
+ "voice/bloombot/chatter-07": {
+  "file": "assets/audio/voice/bloombot/chatter-07.ogg",
+  "src": "voice/bloombot/chatter-03.mp3",
+  "seconds": 0.63,
+  "peak_dbfs": -6.36,
+  "bytes": 8588
+ },
+ "voice/bloombot/chatter-08": {
+  "file": "assets/audio/voice/bloombot/chatter-08.ogg",
+  "src": "voice/bloombot/chatter-03.mp3",
+  "seconds": 0.636,
+  "peak_dbfs": -5.83,
+  "bytes": 9360
+ },
+ "voice/bloombot/chatter-09": {
+  "file": "assets/audio/voice/bloombot/chatter-09.ogg",
+  "src": "voice/bloombot/chatter-03.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -5.82,
+  "bytes": 7119
+ },
+ "voice/bloombot/chatter-10": {
+  "file": "assets/audio/voice/bloombot/chatter-10.ogg",
+  "src": "voice/bloombot/chatter-04.mp3",
+  "seconds": 0.416,
+  "peak_dbfs": -6.01,
+  "bytes": 7024
+ },
+ "voice/bloombot/coo-01": {
+  "file": "assets/audio/voice/bloombot/coo-01.ogg",
+  "src": "voice/bloombot/coo-01.mp3",
+  "seconds": 1.2,
+  "peak_dbfs": -4.94,
+  "bytes": 10847
+ },
+ "voice/bloombot/coo-02": {
+  "file": "assets/audio/voice/bloombot/coo-02.ogg",
+  "src": "voice/bloombot/coo-02.mp3",
+  "seconds": 1.2,
+  "peak_dbfs": -5.44,
+  "bytes": 11548
+ },
+ "voice/bloombot/coo-03": {
+  "file": "assets/audio/voice/bloombot/coo-03.ogg",
+  "src": "voice/bloombot/coo-03.mp3",
+  "seconds": 1.2,
+  "peak_dbfs": -5.16,
+  "bytes": 12018
+ },
+ "voice/bloombot/coo-04": {
+  "file": "assets/audio/voice/bloombot/coo-04.ogg",
+  "src": "voice/bloombot/coo-04.mp3",
+  "seconds": 1.2,
+  "peak_dbfs": -5.38,
+  "bytes": 10661
+ },
+ "voice/bloombot/coo-05": {
+  "file": "assets/audio/voice/bloombot/coo-05.ogg",
+  "src": "voice/bloombot/coo-05.mp3",
+  "seconds": 1.2,
+  "peak_dbfs": -5.05,
+  "bytes": 10167
+ },
+ "voice/bloombot/effort-01": {
+  "file": "assets/audio/voice/bloombot/effort-01.ogg",
+  "src": "voice/bloombot/effort-01.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -5.4,
+  "bytes": 9427
+ },
+ "voice/bloombot/effort-02": {
+  "file": "assets/audio/voice/bloombot/effort-02.ogg",
+  "src": "voice/bloombot/effort-02.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -5.3,
+  "bytes": 10745
+ },
+ "voice/bloombot/effort-03": {
+  "file": "assets/audio/voice/bloombot/effort-03.ogg",
+  "src": "voice/bloombot/effort-03.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -4.55,
+  "bytes": 10204
+ },
+ "voice/bloombot/effort-04": {
+  "file": "assets/audio/voice/bloombot/effort-04.ogg",
+  "src": "voice/bloombot/effort-04.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -4.92,
+  "bytes": 9115
+ },
+ "voice/bloombot/effort-05": {
+  "file": "assets/audio/voice/bloombot/effort-05.ogg",
+  "src": "voice/bloombot/effort-05.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -4.62,
+  "bytes": 10096
+ },
+ "voice/bloombot/effort-06": {
+  "file": "assets/audio/voice/bloombot/effort-06.ogg",
+  "src": "voice/bloombot/effort-06.mp3",
+  "seconds": 0.796,
+  "peak_dbfs": -4.91,
+  "bytes": 8693
+ },
+ "voice/bloombot/gasp-01": {
+  "file": "assets/audio/voice/bloombot/gasp-01.ogg",
+  "src": "voice/bloombot/gasp-01.mp3",
+  "seconds": 0.676,
+  "peak_dbfs": -5.07,
+  "bytes": 8713
+ },
+ "voice/bloombot/gasp-02": {
+  "file": "assets/audio/voice/bloombot/gasp-02.ogg",
+  "src": "voice/bloombot/gasp-02.mp3",
+  "seconds": 0.676,
+  "peak_dbfs": -4.64,
+  "bytes": 8650
+ },
+ "voice/bloombot/gasp-03": {
+  "file": "assets/audio/voice/bloombot/gasp-03.ogg",
+  "src": "voice/bloombot/gasp-03.mp3",
+  "seconds": 0.676,
+  "peak_dbfs": -4.97,
+  "bytes": 9186
+ },
+ "voice/bloombot/gasp-04": {
+  "file": "assets/audio/voice/bloombot/gasp-04.ogg",
+  "src": "voice/bloombot/gasp-04.mp3",
+  "seconds": 0.676,
+  "peak_dbfs": -4.71,
+  "bytes": 8267
+ },
+ "voice/bloombot/giggle-01": {
+  "file": "assets/audio/voice/bloombot/giggle-01.ogg",
+  "src": "voice/bloombot/giggle-01.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.39,
+  "bytes": 12651
+ },
+ "voice/bloombot/giggle-02": {
+  "file": "assets/audio/voice/bloombot/giggle-02.ogg",
+  "src": "voice/bloombot/giggle-02.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.72,
+  "bytes": 12526
+ },
+ "voice/bloombot/giggle-03": {
+  "file": "assets/audio/voice/bloombot/giggle-03.ogg",
+  "src": "voice/bloombot/giggle-03.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.0,
+  "bytes": 12888
+ },
+ "voice/bloombot/giggle-04": {
+  "file": "assets/audio/voice/bloombot/giggle-04.ogg",
+  "src": "voice/bloombot/giggle-04.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.01,
+  "bytes": 10843
+ },
+ "voice/bloombot/giggle-05": {
+  "file": "assets/audio/voice/bloombot/giggle-05.ogg",
+  "src": "voice/bloombot/giggle-05.mp3",
+  "seconds": 1.01,
+  "peak_dbfs": -5.31,
+  "bytes": 12314
+ },
+ "voice/bloombot/happy-01": {
+  "file": "assets/audio/voice/bloombot/happy-01.ogg",
+  "src": "voice/bloombot/happy-01.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.01,
+  "bytes": 8702
+ },
+ "voice/bloombot/happy-02": {
+  "file": "assets/audio/voice/bloombot/happy-02.ogg",
+  "src": "voice/bloombot/happy-02.mp3",
+  "seconds": 1.0,
+  "peak_dbfs": -5.27,
+  "bytes": 11334
+ },
+ "voice/bloombot/happy-03": {
+  "file": "assets/audio/voice/bloombot/happy-03.ogg",
+  "src": "voice/bloombot/happy-03.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.57,
+  "bytes": 11787
+ },
+ "voice/bloombot/happy-04": {
+  "file": "assets/audio/voice/bloombot/happy-04.ogg",
+  "src": "voice/bloombot/happy-04.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.93,
+  "bytes": 11194
+ },
+ "voice/bloombot/happy-05": {
+  "file": "assets/audio/voice/bloombot/happy-05.ogg",
+  "src": "voice/bloombot/happy-05.mp3",
+  "seconds": 1.0,
+  "peak_dbfs": -4.95,
+  "bytes": 10620
+ },
+ "voice/bloombot/happy-06": {
+  "file": "assets/audio/voice/bloombot/happy-06.ogg",
+  "src": "voice/bloombot/happy-06.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.49,
+  "bytes": 11697
+ },
+ "voice/bloombot/happy-07": {
+  "file": "assets/audio/voice/bloombot/happy-07.ogg",
+  "src": "voice/bloombot/happy-07.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.0,
+  "bytes": 11695
+ },
+ "voice/bloombot/happy-08": {
+  "file": "assets/audio/voice/bloombot/happy-08.ogg",
+  "src": "voice/bloombot/happy-08.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.66,
+  "bytes": 10353
+ },
+ "voice/bloombot/hello-01": {
+  "file": "assets/audio/voice/bloombot/hello-01.ogg",
+  "src": "voice/bloombot/hello-01.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -4.45,
+  "bytes": 10082
+ },
+ "voice/bloombot/hello-02": {
+  "file": "assets/audio/voice/bloombot/hello-02.ogg",
+  "src": "voice/bloombot/hello-02.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -4.97,
+  "bytes": 9764
+ },
+ "voice/bloombot/hello-03": {
+  "file": "assets/audio/voice/bloombot/hello-03.ogg",
+  "src": "voice/bloombot/hello-03.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.41,
+  "bytes": 9593
+ },
+ "voice/bloombot/hello-04": {
+  "file": "assets/audio/voice/bloombot/hello-04.ogg",
+  "src": "voice/bloombot/hello-04.mp3",
+  "seconds": 0.91,
+  "peak_dbfs": -4.75,
+  "bytes": 11129
+ },
+ "voice/bloombot/hello-05": {
+  "file": "assets/audio/voice/bloombot/hello-05.ogg",
+  "src": "voice/bloombot/hello-05.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.16,
+  "bytes": 10079
+ },
+ "voice/bloombot/question-01": {
+  "file": "assets/audio/voice/bloombot/question-01.ogg",
+  "src": "voice/bloombot/question-01.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.13,
+  "bytes": 8876
+ },
+ "voice/bloombot/question-02": {
+  "file": "assets/audio/voice/bloombot/question-02.ogg",
+  "src": "voice/bloombot/question-02.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -4.92,
+  "bytes": 10405
+ },
+ "voice/bloombot/question-03": {
+  "file": "assets/audio/voice/bloombot/question-03.ogg",
+  "src": "voice/bloombot/question-03.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.83,
+  "bytes": 9833
+ },
+ "voice/bloombot/question-04": {
+  "file": "assets/audio/voice/bloombot/question-04.ogg",
+  "src": "voice/bloombot/question-04.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.1,
+  "bytes": 9056
+ },
+ "voice/bloombot/question-05": {
+  "file": "assets/audio/voice/bloombot/question-05.ogg",
+  "src": "voice/bloombot/question-05.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -4.97,
+  "bytes": 10089
+ },
+ "voice/bloombot/question-06": {
+  "file": "assets/audio/voice/bloombot/question-06.ogg",
+  "src": "voice/bloombot/question-06.mp3",
+  "seconds": 0.876,
+  "peak_dbfs": -5.99,
+  "bytes": 9131
+ },
+ "voice/bloombot/sleepy-01": {
+  "file": "assets/audio/voice/bloombot/sleepy-01.ogg",
+  "src": "voice/bloombot/sleepy-01.mp3",
+  "seconds": 1.36,
+  "peak_dbfs": -4.92,
+  "bytes": 14114
+ },
+ "voice/bloombot/sleepy-02": {
+  "file": "assets/audio/voice/bloombot/sleepy-02.ogg",
+  "src": "voice/bloombot/sleepy-02.mp3",
+  "seconds": 1.36,
+  "peak_dbfs": -4.76,
+  "bytes": 14346
+ },
+ "voice/bloombot/sleepy-03": {
+  "file": "assets/audio/voice/bloombot/sleepy-03.ogg",
+  "src": "voice/bloombot/sleepy-03.mp3",
+  "seconds": 1.36,
+  "peak_dbfs": -4.98,
+  "bytes": 11573
+ },
+ "voice/bloombot/sleepy-04": {
+  "file": "assets/audio/voice/bloombot/sleepy-04.ogg",
+  "src": "voice/bloombot/sleepy-04.mp3",
+  "seconds": 1.36,
+  "peak_dbfs": -4.86,
+  "bytes": 15081
+ },
+ "voice/bloombot/trill-01": {
+  "file": "assets/audio/voice/bloombot/trill-01.ogg",
+  "src": "voice/bloombot/trill-01.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -5.52,
+  "bytes": 14693
+ },
+ "voice/bloombot/trill-02": {
+  "file": "assets/audio/voice/bloombot/trill-02.ogg",
+  "src": "voice/bloombot/trill-02.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -5.52,
+  "bytes": 14651
+ },
+ "voice/bloombot/trill-03": {
+  "file": "assets/audio/voice/bloombot/trill-03.ogg",
+  "src": "voice/bloombot/trill-03.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -5.99,
+  "bytes": 13601
+ },
+ "voice/bloombot/trill-04": {
+  "file": "assets/audio/voice/bloombot/trill-04.ogg",
+  "src": "voice/bloombot/trill-04.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -5.59,
+  "bytes": 15428
+ },
+ "voice/bloombot/trill-05": {
+  "file": "assets/audio/voice/bloombot/trill-05.ogg",
+  "src": "voice/bloombot/trill-05.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -4.76,
+  "bytes": 12934
+ },
+ "voice/bloombot/trill-06": {
+  "file": "assets/audio/voice/bloombot/trill-06.ogg",
+  "src": "voice/bloombot/trill-06.mp3",
+  "seconds": 1.28,
+  "peak_dbfs": -5.59,
+  "bytes": 12174
+ },
+ "voice/bloombot/worried-01": {
+  "file": "assets/audio/voice/bloombot/worried-01.ogg",
+  "src": "voice/bloombot/worried-01.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.44,
+  "bytes": 9606
+ },
+ "voice/bloombot/worried-02": {
+  "file": "assets/audio/voice/bloombot/worried-02.ogg",
+  "src": "voice/bloombot/worried-02.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.14,
+  "bytes": 12320
+ },
+ "voice/bloombot/worried-03": {
+  "file": "assets/audio/voice/bloombot/worried-03.ogg",
+  "src": "voice/bloombot/worried-03.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -4.27,
+  "bytes": 10480
+ },
+ "voice/bloombot/worried-04": {
+  "file": "assets/audio/voice/bloombot/worried-04.ogg",
+  "src": "voice/bloombot/worried-04.mp3",
+  "seconds": 0.996,
+  "peak_dbfs": -5.36,
+  "bytes": 10329
+ },
+ "voice/maker/V01": {
+  "file": "assets/audio/voice/maker/V01.ogg",
+  "src": "voice/maker/V01.mp3",
+  "seconds": 11.656,
+  "peak_dbfs": -2.88,
+  "bytes": 102571,
+  "lufs": -18.0
+ },
+ "voice/maker/V02": {
+  "file": "assets/audio/voice/maker/V02.ogg",
+  "src": "voice/maker/V02.mp3",
+  "seconds": 17.183,
+  "peak_dbfs": -1.37,
+  "bytes": 160817,
+  "lufs": -18.0
+ },
+ "voice/maker/V03": {
+  "file": "assets/audio/voice/maker/V03.ogg",
+  "src": "voice/maker/V03.mp3",
+  "seconds": 19.737,
+  "peak_dbfs": -1.94,
+  "bytes": 173271,
+  "lufs": -18.0
+ },
+ "voice/maker/V04": {
+  "file": "assets/audio/voice/maker/V04.ogg",
+  "src": "voice/maker/V04.mp3",
+  "seconds": 10.356,
+  "peak_dbfs": -2.39,
+  "bytes": 92190,
+  "lufs": -17.9
+ },
+ "voice/maker/V05": {
+  "file": "assets/audio/voice/maker/V05.ogg",
+  "src": "voice/maker/V05.mp3",
+  "seconds": 9.009,
+  "peak_dbfs": -2.51,
+  "bytes": 85451,
+  "lufs": -18.0
+ },
+ "voice/maker/V06": {
+  "file": "assets/audio/voice/maker/V06.ogg",
+  "src": "voice/maker/V06.mp3",
+  "seconds": 4.319,
+  "peak_dbfs": -3.27,
+  "bytes": 37172,
+  "lufs": -18.0
+ },
+ "voice/maker/V07": {
+  "file": "assets/audio/voice/maker/V07.ogg",
+  "src": "voice/maker/V07.mp3",
+  "seconds": 51.966,
+  "peak_dbfs": -2.17,
+  "bytes": 459085,
+  "lufs": -18.0
+ },
+ "voice/maker/V08": {
+  "file": "assets/audio/voice/maker/V08.ogg",
+  "src": "voice/maker-take1/V08.mp3",
+  "seconds": 7.908,
+  "peak_dbfs": -3.87,
+  "bytes": 63629,
+  "lufs": -19.0
+ },
+ "voice/maker/V09": {
+  "file": "assets/audio/voice/maker/V09.ogg",
+  "src": "voice/maker-take1/V09.mp3",
+  "seconds": 19.201,
+  "peak_dbfs": -2.85,
+  "bytes": 139659,
+  "lufs": -19.0
+ },
+ "voice/maker/V10": {
+  "file": "assets/audio/voice/maker/V10.ogg",
+  "src": "voice/maker-take1/V10.mp3",
+  "seconds": 18.029,
+  "peak_dbfs": -3.8,
+  "bytes": 131340,
+  "lufs": -19.0
+ },
+ "voice/maker/V11": {
+  "file": "assets/audio/voice/maker/V11.ogg",
+  "src": "voice/maker-take1/V11.mp3",
+  "seconds": 18.068,
+  "peak_dbfs": -3.93,
+  "bytes": 143715,
+  "lufs": -19.1
+ },
+ "voice/maker/V12": {
+  "file": "assets/audio/voice/maker/V12.ogg",
+  "src": "voice/maker-take1/V12.mp3",
+  "seconds": 19.398,
+  "peak_dbfs": -3.48,
+  "bytes": 140728,
+  "lufs": -19.0
+ },
+ "voice/maker/V13": {
+  "file": "assets/audio/voice/maker/V13.ogg",
+  "src": "voice/maker-take1/V13.mp3",
+  "seconds": 17.462,
+  "peak_dbfs": -3.42,
+  "bytes": 132641,
+  "lufs": -19.1
+ },
+ "voice/maker/V14": {
+  "file": "assets/audio/voice/maker/V14.ogg",
+  "src": "voice/maker-take1/V14.mp3",
+  "seconds": 9.73,
+  "peak_dbfs": -3.82,
+  "bytes": 78000,
+  "lufs": -19.1
+ },
+ "voice/maker/V15": {
+  "file": "assets/audio/voice/maker/V15.ogg",
+  "src": "voice/maker-take1/V15.mp3",
+  "seconds": 22.753,
+  "peak_dbfs": -2.22,
+  "bytes": 168352,
+  "lufs": -19.0
+ },
+ "voice/maker/V16": {
+  "file": "assets/audio/voice/maker/V16.ogg",
+  "src": "voice/maker-take1/V16.mp3",
+  "seconds": 16.738,
+  "peak_dbfs": -2.83,
+  "bytes": 129807,
+  "lufs": -19.1
+ },
+ "voice/maker/V17": {
+  "file": "assets/audio/voice/maker/V17.ogg",
+  "src": "voice/maker-take1/V17.mp3",
+  "seconds": 15.89,
+  "peak_dbfs": -2.96,
+  "bytes": 121637,
+  "lufs": -19.0
+ },
+ "voice/maker/V18": {
+  "file": "assets/audio/voice/maker/V18.ogg",
+  "src": "voice/maker-take1/V18.mp3",
+  "seconds": 22.985,
+  "peak_dbfs": -3.62,
+  "bytes": 162638,
+  "lufs": -19.0
+ },
+ "voice/maker/V19": {
+  "file": "assets/audio/voice/maker/V19.ogg",
+  "src": "voice/maker-take1/V19.mp3",
+  "seconds": 17.078,
+  "peak_dbfs": -2.73,
+  "bytes": 130359,
+  "lufs": -19.0
+ },
+ "voice/maker/V20": {
+  "file": "assets/audio/voice/maker/V20.ogg",
+  "src": "voice/maker-take1/V20.mp3",
+  "seconds": 17.19,
+  "peak_dbfs": -2.6,
+  "bytes": 121923,
+  "lufs": -19.1
+ },
+ "voice/maker/V21": {
+  "file": "assets/audio/voice/maker/V21.ogg",
+  "src": "voice/maker-take1/V21.mp3",
+  "seconds": 18.268,
+  "peak_dbfs": -3.17,
+  "bytes": 138412,
+  "lufs": -19.0
+ },
+ "voice/maker/V22": {
+  "file": "assets/audio/voice/maker/V22.ogg",
+  "src": "voice/maker-take1/V22.mp3",
+  "seconds": 14.624,
+  "peak_dbfs": -3.79,
+  "bytes": 112068,
+  "lufs": -19.0
+ },
+ "voice/maker/V23": {
+  "file": "assets/audio/voice/maker/V23.ogg",
+  "src": "voice/maker-take1/V23.mp3",
+  "seconds": 26.473,
+  "peak_dbfs": -3.34,
+  "bytes": 198282,
+  "lufs": -19.0
+ },
+ "voice/maker/V24a": {
+  "file": "assets/audio/voice/maker/V24a.ogg",
+  "src": "voice/maker-take1/V24a.mp3",
+  "seconds": 5.525,
+  "peak_dbfs": -2.82,
+  "bytes": 49201,
+  "lufs": -19.0
+ },
+ "voice/maker/V24b": {
+  "file": "assets/audio/voice/maker/V24b.ogg",
+  "src": "voice/maker-take1/V24b.mp3",
+  "seconds": 1.306,
+  "peak_dbfs": -5.72,
+  "bytes": 13094,
+  "lufs": -19.1
+ },
+ "voice/maker/V25": {
+  "file": "assets/audio/voice/maker/V25.ogg",
+  "src": "voice/maker-take1/V25.mp3",
+  "seconds": 28.97,
+  "peak_dbfs": -3.28,
+  "bytes": 210288,
+  "lufs": -19.1
+ },
+ "voice/maker/V26": {
+  "file": "assets/audio/voice/maker/V26.ogg",
+  "src": "voice/maker-take1/V26.mp3",
+  "seconds": 11.738,
+  "peak_dbfs": -3.65,
+  "bytes": 93073,
+  "lufs": -19.0
+ },
+ "voice/maker/V27": {
+  "file": "assets/audio/voice/maker/V27.ogg",
+  "src": "voice/maker-take1/V27.mp3",
+  "seconds": 23.547,
+  "peak_dbfs": -3.07,
+  "bytes": 173052,
+  "lufs": -19.0
+ },
+ "voice/maker/V28": {
+  "file": "assets/audio/voice/maker/V28.ogg",
+  "src": "voice/maker-take1/V28.mp3",
+  "seconds": 27.615,
+  "peak_dbfs": -3.35,
+  "bytes": 216617,
+  "lufs": -19.1
+ },
+ "voice/maker/V29": {
+  "file": "assets/audio/voice/maker/V29.ogg",
+  "src": "voice/maker-take1/V29.mp3",
+  "seconds": 28.593,
+  "peak_dbfs": -3.15,
+  "bytes": 207280,
+  "lufs": -19.1
+ },
+ "voice/maker/V30": {
+  "file": "assets/audio/voice/maker/V30.ogg",
+  "src": "voice/maker-take1/V30.mp3",
+  "seconds": 32.403,
+  "peak_dbfs": -3.04,
+  "bytes": 243270,
+  "lufs": -19.1
+ },
+ "voice/maker/V31": {
+  "file": "assets/audio/voice/maker/V31.ogg",
+  "src": "voice/maker-take1/V31.mp3",
+  "seconds": 30.855,
+  "peak_dbfs": -3.19,
+  "bytes": 233035,
+  "lufs": -19.1
+ },
+ "voice/maker/V32": {
+  "file": "assets/audio/voice/maker/V32.ogg",
+  "src": "voice/maker-take1/V32.mp3",
+  "seconds": 20.101,
+  "peak_dbfs": -3.19,
+  "bytes": 140751,
+  "lufs": -19.0
+ },
+ "voice/maker/V33": {
+  "file": "assets/audio/voice/maker/V33.ogg",
+  "src": "voice/maker-take1/V33.mp3",
+  "seconds": 18.987,
+  "peak_dbfs": -2.97,
+  "bytes": 147064,
+  "lufs": -19.0
  }
 }

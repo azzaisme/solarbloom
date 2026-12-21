@@ -9,6 +9,7 @@ import { POWER } from '../src/data/power';
 import { Cozy } from '../src/gameplay/Cozy';
 import { Sim } from '../src/gameplay/Sim';
 import type { WeatherKind } from '../src/data/weather';
+import { migrateSave } from '../src/core/SaveMigrations';
 
 SaveService.clock = () => 0;
 
@@ -74,19 +75,51 @@ describe('E23.3.5 night lighting', () => {
     sim.bot = { roofId: 'g', x: 8.5, z: 11.5 };
     const cozy = new Cozy(sim);
     const known = (id: string) => sim.crafting.unlocked(sim.crafting.decor(id)!.unlock);
+    expect(known('pathlight')).toBe(true);
+    // #981 (owner, 17 Dec): the festoon bulbs are in Mast Row's first buried box; the street lamps are Tally's plans
+    expect(known('festoon')).toBe(false);
+    sim.state.salvage!.caches.push('c-mastRow-1');
     expect(known('festoon')).toBe(true);
+    expect(known('lamppost')).toBe(false);
     expect(cozy.isDecorUnlocked(DECOR_OPTION.festoon)).toBe(false);
     sim.inventory.add('wire', 2);
     sim.inventory.add('glassPane', 1);
     expect(sim.crafting.makeDecor('festoon')).toBe(true);
     expect(cozy.checkDecorUnlocks().map((o) => o.id)).toContain('festoon');
-    expect(known('lamppost')).toBe(false);
-    sim.state.salvage!.caches.push('c-mastRow-1');
+    sim.state.salvage!.keepers['tally'] = { step: 'request1' } as never;
     expect(known('lamppost')).toBe(true);
+    expect(known('solarlamppost')).toBe(true);
     expect(cozy.isDecorUnlocked(DECOR_OPTION.lamppost)).toBe(false); // known, not made yet
     expect(known('uplight')).toBe(false);
     (sim as unknown as { research: unknown }).research = { done: (id: string) => id === 'dc-lights' };
     for (const id of ['uplight', 'fairylights', 'tablelight']) expect(known(id), id).toBe(true);
+  });
+
+  it('#981: a save from before the street lamps moved to Tally keeps what it knew (and a new game moves nothing)', () => {
+    const fresh = createInitialState(7);
+    expect(fresh.salvage!.lampsMoved).toBe(true);
+    const old = (dug: boolean) => {
+      const s = createInitialState(7);
+      delete s.salvage!.lampsMoved;
+      if (dug) s.salvage!.caches.push('c-mastRow-1');
+      return new Sim(migrateSave(s));
+    };
+    const known = (sim: Sim, id: string) => sim.crafting.unlocked(sim.crafting.decor(id)!.unlock);
+    // it dug Mast Row's first box: its lamps stay known, and the festoon bulbs it had from the start
+    const dug = old(true);
+    for (const id of ['lamppost', 'solarlamppost', 'festoon']) expect(known(dug, id), id).toBe(true);
+    expect(dug.state.salvage!.lampsMoved).toBe(true);
+    // it hadn't: only the festoon bulbs (from the start); the lamps wait for Tally like a new game's
+    const not = old(false);
+    expect(known(not, 'festoon')).toBe(true);
+    expect(known(not, 'lamppost')).toBe(false);
+    // once moved, digging the box later gives the festoon bulbs, not the lamps (the migration never runs again)
+    not.state.salvage!.caches.push('c-mastRow-1');
+    expect(known(new Sim(migrateSave(not.state)), 'lamppost')).toBe(false);
+    // a new game: neither until the box and Tally
+    const sim = new Sim(migrateSave(createInitialState(7)));
+    expect(known(sim, 'festoon')).toBe(false);
+    expect(known(sim, 'lamppost')).toBe(false);
   });
 
   it('grid lights come on by themselves at dusk, fading in, and go off at dawn', () => {

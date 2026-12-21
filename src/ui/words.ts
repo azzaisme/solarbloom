@@ -13,6 +13,28 @@
  */
 const phrase = (...words: string[]) => words.join(' ');
 
+/**
+ * #978 (owner, 7 Dec 2026): "tap" is a banned input verb only as an input instruction: next to a key, button, screen,
+ * mouse or click word, a single-letter key ("tap E"), a key placeholder ("tap {interact}"), "to continue" or
+ * "anywhere". Bloombot tapping something in the world ("Tap the broken glass") is plain words. Case matters for the
+ * single-letter key, so "Tap a cracked pane" is not read as a key (nor "A tap of a hammer", nor "I tap").
+ */
+const TAP = /\b[Tt]ap(?:s|ped|ping)?\b/.source;
+/** a key, button or screen word, a single-letter key (not "A" or "I"), or a key placeholder ({interact}) */
+const INPUT = /(?:\b(?:[Kk]eys?|[Bb]uttons?|[Ss]creens?|[Mm]ouse|[Tt]riggers?|[Cc]lick(?:s|ed|ing)?|[Tt]ouch(?:pad|screen)?|[Ss]ticks?)\b|\b[B-HJ-Z]\b(?!['’])|\{[A-Za-z]+\})/.source;
+/** the little words between a verb and its thing ("tap on the button", "tap the A button") */
+const FILLER = /(?:[\s,]+(?:the|a|an|on|your|any|or|and|with|at|of|again|[A-Z])\b)*[\s,]+/.source;
+export const TAP_INPUT = new RegExp(
+  [
+    // tap, then the input ("tap E", "tap the button", "taps on the screen", "tap {pulse}")
+    `${TAP}${FILLER}${INPUT}`,
+    // the input, then tap ("the screen, tap", "{interact} or tap", "E, tap")
+    `${INPUT}${FILLER}(?:\\w+[\\s,]+){0,1}${TAP}`,
+    // tap to go on, tap anywhere
+    `${TAP}\\s+(?:to\\s+(?:continue|skip|start|open|close|go on)|anywhere)\\b`,
+  ].join('|'),
+);
+
 /** Words (and patterns) never on screen, each with what to say instead where there is one. */
 export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] = [
   { word: 'rate', re: /\brates?\b/i },
@@ -56,7 +78,8 @@ export const BANNED: readonly { word: string; re: RegExp; instead?: string }[] =
   { word: 'role', re: /\broles?\b/i, instead: 'job' },
   { word: phrase('in', 'range'), re: /\b(in|out of) range\b/i, instead: 'nearby' },
   { word: 'recharge', re: /\brecharg(e|es|ed|ing)\b/i, instead: 'rests for a moment' },
-  { word: 'click', re: /\b(click|clicks|clicked|clicking|tap|taps|tapped|tapping)\b/i, instead: 'press' },
+  { word: 'click', re: /\b(click|clicks|clicked|clicking)\b/i, instead: 'press' },
+  { word: 'tap', re: TAP_INPUT, instead: 'press' },
   { word: 'N s', re: /\b\d+(\.\d+)?\s?s\b/, instead: 'a few seconds' },
   { word: 'Interact', re: /\bInteract\b/, instead: '{interact}' },
   { word: phrase('as', 'usual'), re: /\bas usual\b/i },
@@ -146,20 +169,34 @@ export const WORDS = {
     fountainReady: (step: number) => (step === 1 ? 'The fountain has everything now. Walk up and press {interact} to wake it.' : 'The fountain has everything now. Walk up and press {interact}.'),
     /** #605: what the step brings, in a few plain words (said as what comes after, so it never reads as a task) */
     /** #620: each step names the move it teaches (the verb the Bloombot page names it by) and what it's for */
+    /**
+     * #983 (script section 4): why each fountain step matters, then the move it teaches. Step 1's is about the park
+     * (the hedge waits for its own moment, scene 6); steps 3 to 5 were approved with #983.
+     */
     why: {
-      prune: 'Bloombot can prune hedges and sprint',
-      hover: 'Then Bloombot can hover over deep water',
-      climb: 'Then Bloombot can climb onto the roofs',
-      glide: 'Then Bloombot can glide off the roofs',
-      bloom: 'Then the whole city comes back into flower',
+      prune: 'The fountain waters the whole park. Mend the fountain and the park can grow again.',
+      hover: 'The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water.',
+      climb: "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs.",
+      glide: 'The fountain lights up gold. Bloombot learns to glide from the edge of a roof across gaps too wide to walk.',
+      bloom: 'The maker planned this before he left: the whole island comes back into flower at once.',
     },
+    /** #983 (audit 6): the card's step while the park greens towards the fountain's first step */
+    greenPark: (have: number, need: number) => `Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (${have} of ${need} patches green).`,
+    /** #983 (audit 14): a Keeper's patch, restored by hand */
+    patchLeft: (patch: string, left: number) => `Press {pulse} to bring ${patch} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`,
+    /** #983 (audit 13): after the first prune, until a Keeper is awake, the card stays on the robot past the hedge */
+    wakeRobot: 'Wake the robot past the hedge',
+    wakeRobotWhy: (where: string, side: string) => `Another robot like Bloombot is asleep in ${where}, past the hedge on the ${side} side of the park`,
+    wakeRobotNext: 'Stand close to the sleeping robot and press {pulse} to stir them.',
+    /** #983 (audit 8): the early Solar Panel, under the fountain's step, never in place of it */
+    earlySolar: 'You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot recharge anywhere in the sun. Open Build with {buildMenu} and look under Power.',
     /** #605: after the fountain wakes, until the first prune: the goal is the hedge nearest bloombot */
     /** the region's name isn't known yet: the hedge is what the player can see */
     prune: 'Prune through the hedge',
     pruneWhy: 'Another robot like Bloombot is asleep on the other side',
     pruneNext: 'Hold {interact} at the green glow in the hedge to prune a way through.',
     /** #hedge-line: the hedge's lock waits on the ground on Bloombot's side ('a third', 'the park') */
-    pruneGreen: (share: string, place: string) => `Bring ${share} of ${place} back to life, then hold {interact} at the green glow in the hedge.`,
+    pruneGreen: (share: string, place: string) => `Green ${share} of ${place}, then hold {interact} at the green glow in the hedge.`,
     /** #605 / #608: the park's part of a fountain step */
     park: 'Park',
     landmarks: 'Landmarks awake',
@@ -221,7 +258,7 @@ export const WORDS = {
   /** #782: the house grows */
   house: {
     /** the fountain's first step: the house can be mended now */
-    canMend: '🏡 The old shed can be mended now<small>Walk up to the front wall, beside the door, and press {interact} to see what the shed needs.</small>',
+    canMend: "🏡 The maker's old shed in the park can be mended now<small>Walk up to the front wall, beside the door, and press {interact} to see what the shed needs.</small>",
     /** Go home (the Home's gift): Bloombot is on its doorstep */
     home: '🏡 Home again<small>Bloombot is on its own doorstep.</small>',
     /** a level reached: its name, what it brings, and that there is an inside to go into */

@@ -6,6 +6,8 @@ import { decoration } from '../core/Decor';
 import { isBuilt } from '../data/machines';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
+import { PARK } from '../core/Areas';
+import { PARK_LAMP_CELLS } from '../gameplay/ParkLamps';
 
 /**
  * Phase 5 E16: where cosmetic fauna go. Pure planning with no PlayCanvas (so it is unit-tested): it only reads
@@ -177,6 +179,57 @@ export function fountainPond(sim: Sim): { x: number; z: number } | undefined {
   if (!sim.state.progression.coreActivated) return undefined;
   const m = sim.state.machines.find((x) => x.type === 'core' && x.roofId === GROUND && sim.areas.areaOf(x) === 'park');
   return m ? { x: m.x + m.size / 2, z: m.z + m.size / 2 } : undefined;
+}
+
+/** #985: where the park's milestone animals sit: the fountain's rim (its top, from the centre), a lamp's lantern. */
+export const PARK_CHEER = { rimR: 0.86, rimY: 0.4, lampY: 0.96, mothsPerLamp: 5, rabbits: 2 };
+
+export interface CheerSlot {
+  key: string;
+  home: { x: number; z: number };
+  /** height above the ground */
+  lift: number;
+  /** degrees: which way it faces (the sparrow looks into the basin) */
+  rot?: number;
+}
+
+/**
+ * #985: the park's milestone toasts say what has come, so it is there to see (the owner's rule: every line is true
+ * on screen when it plays). A quarter of the way: "A sparrow has landed on the fountain's rim to wait for water."
+ * Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the
+ * moths have found them." Each stays from its stage on. Pure: reads the simulation, never writes it.
+ */
+export function parkCheer(sim: Sim): { sparrow: CheerSlot[]; rabbits: CheerSlot[]; moths: CheerSlot[] } {
+  const out = { sparrow: [] as CheerSlot[], rabbits: [] as CheerSlot[], moths: [] as CheerSlot[] };
+  if (!sim.grid.isPlayable(GROUND)) return out;
+  const stage = sim.progression.parkStage();
+  if (stage < 1) return out;
+  const C = PARK_CHEER;
+  const fountain = sim.state.machines.find((m) => m.type === 'core' && m.roofId === GROUND && sim.areas.areaOf(m) === PARK);
+  if (fountain) {
+    // on the rim's south-east side, the side the camera looks from, facing in over the dry basin
+    const cx = fountain.x + fountain.size / 2;
+    const cz = fountain.z + fountain.size / 2;
+    const a = Math.PI / 4;
+    out.sparrow.push({ key: 'perch:fountain', home: { x: cx + Math.cos(a) * C.rimR, z: cz + Math.sin(a) * C.rimR }, lift: C.rimY, rot: 225 });
+  }
+  if (stage >= 2) {
+    // in the lawn along the foot of the park's hedge (its edge), clear of the gates' paths, nearest the fountain
+    const edge: TileData[] = [];
+    for (let i = 0; i < 16; i++)
+      for (const [x, z] of [[i, 0], [i, 15], [0, i], [15, i]] as [number, number][]) {
+        const t = sim.grid.peek(GROUND, x, z);
+        if (t && t.ground === 'restored' && !t.blocked && !t.occupantId && (t.feature ?? 'lawn') === 'lawn' && !edge.includes(t)) edge.push(t);
+      }
+    edge.sort((p, q) => hash01(sim.state.seed | 0, p.x, p.z, 31) - hash01(sim.state.seed | 0, q.x, q.z, 31));
+    for (const t of edge.slice(0, C.rabbits)) out.rabbits.push({ key: `cheer:rabbit:${t.x}:${t.z}`, home: { x: t.x + 0.5, z: t.z + 0.5 }, lift: 0 });
+  }
+  if (stage >= 3)
+    for (const { x, z } of PARK_LAMP_CELLS) {
+      if (sim.grid.peek(GROUND, x, z)?.prop !== 'lamp') continue;
+      for (let i = 0; i < C.mothsPerLamp; i++) out.moths.push({ key: `lamp:${x}:${z}:${i}`, home: { x: x + 0.5, z: z + 0.5 }, lift: C.lampY });
+    }
+  return out;
 }
 
 /** E19.3.1 (#257): the animals that move into cleared areas. */

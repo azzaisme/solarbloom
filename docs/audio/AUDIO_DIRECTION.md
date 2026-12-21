@@ -38,3 +38,8 @@
 Recorded ambience and foley are human field recordings (CC0 / public domain, provenance in
 `ASSET_MANIFEST.csv`). Music must be human-composed and human-performed. Designed sounds are written by hand in
 `src/audio/Sfx.ts` (no generator).
+
+One voice is not a person's: the maker's (#984). The owner chose to have him read his pages aloud with an
+ElevenLabs text-to-speech voice (approved 17 Dec 2026). He is the only recorded speech in the game. The Keepers'
+voice sounds and the story's stings are designed sounds like the rest (`src/data/keeperVoices.ts`,
+`docs/story/keeper-voices.md`), and a scene's music is always one of the score's own pieces.

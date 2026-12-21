@@ -12,7 +12,7 @@ import { drinkingFountain } from './DrinkingFountain';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { millInset, millShoulder, spillway, springWall, springBank, springFlow } from './IslandFalls';
 import { millGarden } from './MillGarden';
-import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
+import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER, tideFront } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { pathCourse } from './IslandPaths';
 import { islandGarden } from './IslandGardens';
@@ -70,7 +70,7 @@ import { pointsBox, SOLID_SINK, SolidCollector, SolidIndex } from '../core/Solid
 import { WATER } from './Water';
 import { FALL_ANCHOR, fallFlow, fallLip, rockyWall, showcaseFall, wasteland } from './Terrain';
 import { TERRAIN } from '../data/terrain';
-import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
+import { deckOf, deckShade, jettyDeck, jettyLandEnd, jettyPosts, jettySolids, JETTY_DECK_MODEL, plankBridgeTiles, plankPost, wetLine, type Post, type Rect } from './Bridges';
 import { alongRun, bankHeight, bankPoint, bankSize, bankStrip, leanGeo, runLength, shoreHash, shoreRuns, waterlineAt, type BankColours, type BankGeo, type ShoreRoom } from './Shore';
 import { encodeWater, WATER_CLARITY, WATER_ENC, waterMaterial } from './WaterSurface';
 import { TrMeshBuilder } from './transitions/TrMeshBuilder';
@@ -635,7 +635,7 @@ interface Tower {
 /** How see-through a skyscraper gets when it stands between the camera and the cursor or the view's focus. */
 const TOWER_FADE = { opacity: 0.1, speed: 9 };
 /** Height of the jetty model's deck above its base, in model metres (measured from its upward faces) */
-const JETTY_DECK = 1.7;
+const JETTY_DECK = JETTY_DECK_MODEL;
 
 let towerMat: pc.StandardMaterial | undefined;
 /** The chunk material with dithered opacity (no sorting, still writes depth): each tower sets its own opacity. */
@@ -738,6 +738,12 @@ function isGroveStair(x: number, z: number) {
  * fog mesh that hangs over fogged areas and recedes tile by tile as the player restores.
  */
 export class ChunkRenderer {
+  /**
+   * #982: the Great Bloom's story scene shows the causeway rising: until its beat, the risen middle is still drawn
+   * under the sea (it is already open ground; only the picture waits). Game sets it and redraws those cells.
+   */
+  causewayHeld = false;
+
   private front = -1;
   private nextBedCheck = 0;
   private eastState = -1;
@@ -754,6 +760,8 @@ export class ChunkRenderer {
     return true;
   }
   private flowRevision = -1;
+  /** #985: the top row the sea reached through the open Sea Lock at the last frame (RIVER.mouth: none) */
+  private tideRow = RIVER.mouth;
   private wetRows = new Map<number, number>();
   private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
@@ -997,8 +1005,15 @@ export class ChunkRenderer {
       const front = riverFront(this.sim);
       if (front !== this.front) this.waveRow = -1;
       const flow = this.sim.water.flow;
-      if (flow && this.flowRevision !== flow.revision) {
-        this.flowRevision = flow.revision;
+      // #985: the tide in through the open Sea Lock moves its edge a row at a time: the rows it crossed are drawn again
+      const tide = tideFront(this.sim);
+      const tideMoved = tide !== this.tideRow;
+      if (tideMoved) {
+        this.markRect(-5, Math.min(tide, this.tideRow) - 1, 1, Math.max(tide, this.tideRow));
+        this.tideRow = tide;
+      }
+      if ((flow && this.flowRevision !== flow.revision) || tideMoved) {
+        if (flow) this.flowRevision = flow.revision;
         for (let z = RIVER.lip; z < RIVER.mouth; z++) {
           let mask = 0;
           for (let x = -5; x <= 1; x++) if (riverWet(this.sim, x, z)) mask |= 1 << (x + 5);
@@ -1769,6 +1784,9 @@ export class ChunkRenderer {
       if (t.x !== x0 || t.z !== z0) return true;
       const name = GATE_MODELS[g.kind];
       const model = oldCityModel(name);
+      // #981: a climb gate's fallen skybridge lies where it was placed (Atlas asleep under its south end)
+      const sb = g.skybridge;
+      if (sb && model && this.batch?.add(model, sb.x, y, sb.z, (sb.turn * Math.PI) / 180, sb.scale, sb.scale, sb.scale, false)) return true;
       const spanX = x1 - x0 + 1;
       const spanZ = z1 - z0 + 1;
       const alongX = spanX >= spanZ;
@@ -1783,6 +1801,8 @@ export class ChunkRenderer {
       return true;
     }
     if (prop.startsWith('keeper:')) return true;
+    // #981: a tower of Spire Heights: drawn whole by SpireTowers (StoryWorld)
+    if (prop.startsWith('tower:')) return true;
     if (prop.startsWith('ruin:')) {
       this.ruin(b, t, prop, x, y, z);
       return true;
@@ -1809,6 +1829,10 @@ export class ChunkRenderer {
       this.moveSpot(b, t, prop, x, y, z);
       return true;
     }
+    if (prop.startsWith('cache:')) {
+      this.buriedBox(b, t, prop.slice(6), x, y, z);
+      return true;
+    }
     if (prop.startsWith('works:')) {
       this.works(b, prop.slice(6), x, y, z);
       return true;
@@ -1825,6 +1849,12 @@ export class ChunkRenderer {
         if (house >= HOUSE_GARDEN.level) drawGardenFence(b as HouseSink, HOUSE_GARDEN, y); // the garden is on the house's own terrace
         return true;
       }
+      // #984: the maker's note on the ruined shed's door (V33), facing the fountain; gone once the shed is mended
+      const N = PALETTE.makerNote;
+      const [ddx, ddz] = sh.door;
+      b.add('box', N.paper, [ddx + 0.62, y + 0.98, ddz - 0.1], [0.2, 0.26, 0.01]);
+      for (const [up, w] of [[1.05, 0.14], [1.01, 0.12], [0.97, 0.14], [0.93, 0.08]] as const) b.add('box', N.ink, [ddx + 0.62 - (0.14 - w) / 2, y + up, ddz - 0.094], [w, 0.008, 0.004]);
+      b.add('box', N.string, [ddx + 0.62, y + 1.09, ddz - 0.093], [0.025, 0.025, 0.012]);
       // Keep the camera envelope inside the plot, clear of the doorway and adjoining paths.
       SOLID_SINK.current?.prim([cx, y + .84, cz], [2.78, 1.68, 2.78]);
       this.unsolid(() => this.solidSink().addGeo(parkGeo('shed'), cx, y, cz, 0, 1));
@@ -1843,11 +1873,16 @@ export class ChunkRenderer {
    */
   private workbench(b: Sink, x: number, y: number, z: number, [dx, dz]: [number, number]) {
     const rot = Math.atan2(dx, dz); // the model's front is its +Z
-    if (this.batch?.add('workbench', x, y, z, rot, WORKBENCH_SCALE)) return;
-    const P = PALETTE.workbench;
     // local (across, along the front) → world: `a` runs across the front, `f` toward it
     const at = (a: number, f: number, up: number): [number, number, number] => [x + a * dz + f * dx, y + up, z - a * dx + f * dz];
     const size = (w: number, hgt: number, d: number): [number, number, number] => (dx ? [d, hgt, w] : [w, hgt, d]);
+    // #984: the maker's note, pinned to the front of the bench where Bloombot walks up to it (V32)
+    const N = PALETTE.makerNote;
+    b.add('box', N.paper, at(-0.2, 0.305, 0.42), size(0.2, 0.25, 0.008));
+    for (const [up, w] of [[0.5, 0.14], [0.46, 0.12], [0.42, 0.14], [0.38, 0.09]] as const) b.add('box', N.ink, at(-0.2 - (0.14 - w) / 2, 0.31, up), size(w, 0.008, 0.004));
+    b.add('box', N.string, at(-0.2, 0.31, 0.535), size(0.025, 0.025, 0.012)); // the pin
+    if (this.batch?.add('workbench', x, y, z, rot, WORKBENCH_SCALE)) return;
+    const P = PALETTE.workbench;
     b.add('box', P.top, at(0, 0, 0.56), size(0.92, 0.06, 0.56));
     b.add('box', P.edge, at(0, 0.27, 0.51), size(0.92, 0.05, 0.03));
     for (const a of [-0.4, 0.4]) for (const f of [-0.22, 0.22]) {
@@ -2080,6 +2115,30 @@ export class ChunkRenderer {
       b.add('box', PALETTE.props.vaultInside, [x, y + bh - 0.01, z], [sx - 0.06, 0.02, sz - 0.06]);
       b.add('box', PALETTE.wood.dark, [x - dx * (D / 2 + 0.03), y + bh + D / 2, z - dz * (D / 2 + 0.03)], [dx ? 0.05 : L + 0.03, D, dz ? 0.05 : L + 0.03]);
     }
+  }
+
+  /**
+   * #981: a buried box (data/buriedBoxes). In the ground: a low mound of turned earth with the corner of an old wooden
+   * box poking up out of it, an iron band round it. Dug up: a shallow dark hole, the box beside it with its lid back.
+   */
+  private buriedBox(b: Sink, t: TileData, id: string, x: number, y: number, z: number) {
+    const open = !!this.sim.state.salvage?.caches.includes(id);
+    const turn = dhash(t.x, t.z, 233) < 0.5 ? 1 : -1;
+    if (!open) {
+      b.add('sphere', PALETTE.soilDark, [x, y + 0.02, z], [0.78, 0.2, 0.7]);
+      b.add('sphere', PALETTE.soil, [x + 0.08 * turn, y + 0.05, z - 0.06], [0.55, 0.18, 0.5]);
+      for (const [ox, oz, s] of [[-0.3, 0.22, 0.12], [0.28, -0.24, 0.1], [0.05, 0.3, 0.08]] as const) b.add('sphere', PALETTE.soilDark, [x + ox * turn, y + 0.04, z + oz], [s, s * 0.7, s]);
+      // the box's corner up through the earth, and its iron band
+      b.add('box', PALETTE.wood.crate, [x - 0.06 * turn, y + 0.13, z + 0.04], [0.34, 0.16, 0.26]);
+      b.add('box', PALETTE.wood.dark, [x - 0.06 * turn, y + 0.215, z + 0.04], [0.36, 0.03, 0.28]);
+      b.add('box', PALETTE.props.stashBand, [x - 0.06 * turn, y + 0.14, z + 0.04], [0.05, 0.17, 0.27]);
+      return;
+    }
+    b.add('box', PALETTE.props.vaultInside, [x + 0.12 * turn, y + 0.005, z], [0.42, 0.02, 0.36]);
+    b.add('sphere', PALETTE.soilDark, [x + 0.12 * turn, y + 0.03, z + 0.24], [0.5, 0.12, 0.16]);
+    b.add('box', PALETTE.wood.crate, [x - 0.22 * turn, y + 0.09, z - 0.05], [0.34, 0.18, 0.26]);
+    b.add('box', PALETTE.props.vaultInside, [x - 0.22 * turn, y + 0.18, z - 0.05], [0.28, 0.01, 0.2]);
+    b.add('box', PALETTE.wood.dark, [x - 0.22 * turn, y + 0.3, z - 0.19], [0.36, 0.24, 0.03]);
   }
 
   /**
@@ -3391,7 +3450,17 @@ export class ChunkRenderer {
         const under = surfCell(t.x, t.z, this.sim.areas.map.gen) || !seaCell(t.x, t.z + 1, this.sim.areas.map.gen) ? PALETTE.ground.shallows : PALETTE.ground.sea;
         this.slab(b, under[t.variant % under.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
         // its deck is 1.7 m up the model (the rope posts rise above it), so that height goes at the beach, not the top
-        if (t.x === J.x && t.z === J.z) this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+        if (t.x === J.x && t.z === J.z) {
+          // (its solids are its rope posts and ropes, not its whole bounds: a look over the planks is clear)
+          const sink = SOLID_SINK.current;
+          try {
+            SOLID_SINK.current = undefined;
+            this.batch?.add('jetty', J.x + J.w / 2, h + 0.08 - JETTY_DECK * sc, J.z + J.d / 2, LANDING.jettyYaw, sc, sc, sc);
+          } finally {
+            SOLID_SINK.current = sink;
+          }
+          for (const box of jettySolids(h + 0.08)) sink?.box(box);
+        }
         this.deckMeetsWater(b, t, h, jettyPosts(true), jettyLandEnd(true), h + 0.08);
         this.feedJetty(t, true);
         return;
@@ -3418,7 +3487,7 @@ export class ChunkRenderer {
     }
     // E23.8.3.1: the Long Causeway's broken middle: its low deck under the sea, a few deck stones breaking the surface,
     // until the Great Bloom raises it (then it draws as the road it is)
-    if (t.blocked && t.prop === 'causeway-broken') {
+    if ((t.blocked || this.causewayHeld) && t.prop === 'causeway-broken') {
       const sea = PALETTE.ground.sea;
       this.slab(b, sea[t.variant % sea.length], [x, h + 0.04 - WATER.drop, z], [1, 0.08, 1]);
       if (t.variant % 3 === 0) b.add('box', PALETTE.stone.light, [x + r.range(-0.25, 0.25), h + 0.02 - WATER.drop, z + r.range(-0.25, 0.25)], [r.range(0.3, 0.55), 0.16, r.range(0.25, 0.45)]);
@@ -4002,7 +4071,7 @@ export class ChunkRenderer {
    * a pond, whose level falls and rises) or the Long Causeway's broken middle, its deck under the sea.
    */
   private standsInWater(n: TileData): boolean {
-    return (this.liveWater(n) !== undefined && !pondCell(n.x, n.z)) || (n.blocked && n.prop === 'causeway-broken');
+    return (this.liveWater(n) !== undefined && !pondCell(n.x, n.z)) || ((n.blocked || this.causewayHeld) && n.prop === 'causeway-broken');
   }
 
   /**
@@ -4323,7 +4392,7 @@ export class ChunkRenderer {
     if (ws.to < WATER_CLARITY.clear - 1e-6) return;
     if (this.advancing(t)) return;
     if (this.river(t) && t.z !== RIVER.mill - 1 && riverWet(this.sim, t.x, t.z + 1)) {
-      const current = this.sim.water.flow!.at(t.x, t.z);
+      const current = this.sim.water.flow?.at(t.x, t.z); // (#985: the tide below the Sea Lock is wet with no river yet)
       const phase = (t.x * 37 + t.z * 11) % 6;
       this.life.push({ kind: 'fleck', x: t.x + .5 + .22 * Math.cos(phase), y: th + .083 - WATER.drop,
         z: t.z + .08, phase, size: .055, edge: .45, range: 1.26, yaw: Math.PI / 2, t0: ws.t0, d: ws.d, current });

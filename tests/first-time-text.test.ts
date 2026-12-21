@@ -4,6 +4,7 @@ import { KEEPERS, REGIONS, gateThing } from '../src/data/oldcity';
 import { TIERS, fountainStepNews } from '../src/data/salvage';
 import { Sim } from '../src/gameplay/Sim';
 import { bannedIn } from '../src/ui/words';
+import { hedgeFirst } from '../src/ui/GuideLines';
 
 /**
  * #610: the owner's rule for every line: the player can see the screen but has no idea what they're doing. So a line
@@ -16,8 +17,10 @@ describe('#610: lines for a first-time player', () => {
 
   it('a sleeping Keeper says how to stir it, and a stirred one says exactly what wakes it', () => {
     for (const k of KEEPERS) {
-      expect(k.say.asleep.join(' '), k.id).toMatch(/Stand close and press \{pulse\} to stir them\.$/);
-      expect(k.say.stirred.join(' '), k.id).toMatch(/Bring me 5 of any one thing, like Scrap or Seeds, then press \{interact\} to talk to me again\.$/);
+      // #985 (script section 4, audit 9): Tide's is the script's caption; the prompt says how to stir every sleeping robot
+      if (k.id === 'tide') expect(k.say.asleep).toEqual(['A robot lies half buried in the sand, facing the sea.']);
+      else expect(k.say.asleep.join(' '), k.id).toMatch(/Stand close and press \{pulse\} to stir them\.$/);
+      expect(k.say.stirred.join(' '), k.id).toMatch(/Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press \{interact\} to talk to me again\.$/);
       for (const line of [...k.say.asleep, ...k.say.stirred]) expect(line, k.id).not.toContain(k.name); // not met yet
     }
   });
@@ -40,9 +43,12 @@ describe('#610: lines for a first-time player', () => {
     const id = KEEPERS[0].id;
     expect(sim.keepers.hint(id)).toBe('A robot is asleep here. Stand close and press {pulse} to stir them.');
     sim.state.salvage!.keepers[id] = { step: 'asleep', pulsed: true };
-    expect(sim.keepers.hint(id)).toBe('A robot is stirring. Bring 5 of any one thing, like Scrap or Seeds, then press {interact} to say hello.');
+    expect(sim.keepers.hint(id)).toBe('A robot is stirring. Bring 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to say hello.');
     sim.state.salvage!.keepers[id] = { step: 'request1' };
-    expect(sim.keepers.hint(id)).toBe(`Bring ${KEEPERS[0].name} 8 Seeds.`);
+    expect(sim.keepers.hint(id)).toBe('Pylon wants 8 Seeds, from the broken pots round the fountain.'); // #985: the script's card
+    // once part of it is in, the card counts what is left
+    sim.state.salvage!.keepers[id] = { step: 'request1', given: { seeds: 3 } };
+    expect(sim.keepers.hint(id)).toBe(`Bring ${KEEPERS[0].name} 5 Seeds.`);
   });
 
   it('a fountain step toast says what is new, in sentences (the move it teaches has its own toast)', () => {
@@ -56,5 +62,17 @@ describe('#610: lines for a first-time player', () => {
     expect(gateThing(REGIONS.find((r) => r.gate.kind === 'hedge')!.gate)).toBe('the hedge');
     for (const r of REGIONS) expect(gateThing(r.gate), r.id).toMatch(/^the /);
     for (const r of REGIONS) for (const p of places) expect(r.gate.how, r.id).not.toContain(p);
+  });
+
+  // #985 (script, "The fountain wakes"): the gift toast, the shed and Nimble hands wait for the first hedge
+  it("from the fountain's waking until the first hedge is pruned, the hedge comes first", () => {
+    const sim = new Sim(createInitialState(7));
+    const sv = sim.state.salvage!;
+    expect(hedgeFirst(sim)).toBe(false); // (before the fountain wakes, nothing waits on the hedge)
+    sv.tier = 1;
+    expect(hedgeFirst(sim)).toBe(true);
+    const hedge = REGIONS.find((r) => r.gate.needs.ability === 'prune')!;
+    sv.opened.push(hedge.gate.id);
+    expect(hedgeFirst(sim)).toBe(false);
   });
 });

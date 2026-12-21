@@ -2,7 +2,7 @@ import { parseDecorKey, decoration, decorValue } from '../core/Decor';
 import { GROUND } from '../core/GameState';
 import type { MachineData } from '../core/types';
 import { POWER } from '../data/power';
-import { LIGHT, LIGHTING, type LightDef } from '../data/lights';
+import { LIGHT, LIGHTING, PARK_LAMP_LIGHT, type LightDef } from '../data/lights';
 import type { PowerNode } from './PowerGrid';
 import type { Sim } from './Sim';
 
@@ -306,6 +306,11 @@ export class Lights {
       const def = LIGHT[kind];
       if (!pole || !def) continue;
       out.push({ key: `pole:${id}`, def, roofId: pole.roofId, x: pole.x, z: pole.z, rot: 0, pole, glow: this.glowNow(`pole:${id}`, def) });
+    }
+    // #982: the park's old lamp posts, lit at dusk by themselves
+    for (const { x, z } of this.sim.parkLamps?.standing() ?? []) {
+      const key = `park-lamp:${x}|${z}`;
+      out.push({ key, def: PARK_LAMP_LIGHT, roofId: GROUND, x, z, rot: 0, glow: this.glowNow(key, PARK_LAMP_LIGHT) });
     }
     return out;
   }

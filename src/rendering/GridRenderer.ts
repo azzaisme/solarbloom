@@ -196,7 +196,8 @@ export class GridRenderer {
     if (this.roofs.has(roof.id)) return;
     const g = group(this.parent, `tiles-${roof.id}`);
     this.roofs.set(roof.id, { tiles: g });
-    if (roof.cluster) this.clusterBuilding(roof);
+    // (#981: a tower's roof stands on its tower, which SpireTowers draws)
+    if (roof.cluster && !roof.tower) this.clusterBuilding(roof);
     for (const t of this.sim.grid.tilesOf(roof.id)) {
       if (t.blocked) continue;
       const [x, y, z] = this.sim.grid.tileWorld(t);

@@ -26,7 +26,39 @@ export function riverFront(sim: Sim) {
 
 export const WET = 0.025;
 export function riverWet(sim: Sim, x: number, z: number) {
-  return (sim.water.flow?.depth(x, z) ?? 0) > WET;
+  return (sim.water.flow?.depth(x, z) ?? 0) > WET || tideWet(sim, x, z);
+}
+
+/**
+ * #985 (script 17, Tide: "The lock gates are open. The water can do what it likes now."): once the Sea Lock is awake
+ * its gates stand open to the sea, and the sea comes in and goes out again through them. The channel below the lock
+ * (from its exit down to the mouth) floods from the bay up to the gates over `fill` seconds as the gates open, then
+ * the tide comes and goes: at low tide the top `low` rows by the gates run dry, at high tide the water is back at the
+ * gates, once every `period` seconds of play. It is the sea's water, so it is only seen: the river above the lock,
+ * what the ground counts as watered and what a pump can draw stay the river's own (WaterSystem, IslandFlow).
+ */
+export const TIDE = { fill: 6, period: 480, low: 3 };
+
+/** Is the Sea Lock awake, its gates open to the sea? (The same test the river uses for its lock.) */
+export function lockOpen(sim: Sim): boolean {
+  return sim.areas?.map.gen === ISLAND_GEN && sim.areas.fog('saltwind') === 'cleared' && sim.gates.isOpen('g-saltwind');
+}
+
+/** The top row the sea reaches in the channel below the lock right now (`RIVER.mouth`: none, the lock is shut). */
+export function tideFront(sim: Sim): number {
+  if (!lockOpen(sim)) return RIVER.mouth;
+  // (a save from before this has no wake time: its lock has long been open, its tide in, high)
+  const at = sim.state.areas.saltwind?.clearedAt;
+  const age = at === undefined ? TIDE.fill : sim.time - at;
+  const rows = RIVER.mouth - RIVER.lockExit;
+  if (age < TIDE.fill) return RIVER.mouth - Math.max(1, Math.ceil((rows * Math.max(0, age)) / TIDE.fill));
+  const ebb = (1 - Math.cos((2 * Math.PI * (age - TIDE.fill)) / TIDE.period)) / 2;
+  return RIVER.lockExit + Math.round(TIDE.low * ebb);
+}
+
+/** Is this channel cell under the sea's water (the tide in through the open lock)? */
+export function tideWet(sim: Sim, x: number, z: number): boolean {
+  return z >= RIVER.lockExit && z < RIVER.mouth && canal(x, z) && z >= tideFront(sim);
 }
 
 // The east spillway is a walkable stone flume feeding the existing deep pond.

@@ -28,7 +28,8 @@ export function outputCurve() {
 
 // ───────────────────────── mix buses ─────────────────────────
 
-export type BusId = 'music' | 'ambience' | 'sfx' | 'ui';
+export type BusId = 'music' | 'ambience' | 'sfx' | 'ui' | 'voice';
+export const BUS_IDS: readonly BusId[] = ['music', 'ambience', 'sfx', 'ui', 'voice'];
 
 /** The player's mix (0..1 each), from Settings. `sfxOn` / `musicOn` are the on/off checks. */
 export interface MixSettings {
@@ -37,6 +38,8 @@ export interface MixSettings {
   ambience: number;
   sfx: number;
   ui: number;
+  /** #984: the maker reading his pages and the Keepers' voice sounds (left out: full) */
+  voice?: number;
   sfxOn: boolean;
   musicOn: boolean;
 }
@@ -46,7 +49,13 @@ export interface MixSettings {
  * (tools/audio/bake.py: piano music lands at -19..-21 LUFS under its -1 dBFS ceiling, beds at -24..-26 LUFS), so these trims are the whole mix. With them the
  * restored exploration mix has the ambience roughly 8 dB under the music (docs/audio/AUDIO_MIX_NOTES.md).
  */
-export const BUS_TRIM: Record<BusId, number> = { music: 0.55, ambience: 1, sfx: 0.5, ui: 0.32 };
+export const BUS_TRIM: Record<BusId, number> = { music: 0.55, ambience: 1, sfx: 0.5, ui: 0.32, voice: 0.9 };
+
+/**
+ * #984: while the maker reads aloud, the score and the world step back under him (linear gains on their buses), so
+ * every word is heard; they come back when he stops.
+ */
+export const UNDER_VOICE = { music: 0.3, ambience: 0.5 } as const;
 
 /** The gain each bus should have now. A bus that is switched off is 0; the master scales them all. */
 export function busGains(m: MixSettings): Record<BusId, number> {
@@ -56,6 +65,8 @@ export function busGains(m: MixSettings): Record<BusId, number> {
     ambience: k * clamp01(m.ambience) * BUS_TRIM.ambience,
     sfx: m.sfxOn ? k * clamp01(m.sfx) * BUS_TRIM.sfx : 0,
     ui: m.sfxOn ? k * clamp01(m.ui) * BUS_TRIM.ui : 0,
+    // voices have no on/off switch: their slider at 0 is off
+    voice: k * clamp01(m.voice ?? 1) * BUS_TRIM.voice,
   };
 }
 
@@ -241,7 +252,7 @@ export function moodFor(s: SoundscapeInput, restoredOnce: boolean): Mood | undef
 // ───────────────────────── voices and repetition ─────────────────────────
 
 /** Sound families: each has its own concurrency cap, cooldown and priority. */
-export type Family = 'mega' | 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat';
+export type Family = 'mega' | 'restore' | 'chain' | 'stage' | 'build' | 'economy' | 'drone' | 'footstep' | 'wildlife' | 'ui' | 'event' | 'cat' | 'voice' | 'keeper';
 
 export interface FamilyRule {
   /** most voices of this family at once */
@@ -257,6 +268,10 @@ export const FAMILIES: Record<Family, FamilyRule> = {
   mega: { max: 5, gap: 0.5, priority: 5 },
   event: { max: 13, gap: 0.4, priority: 5 },
   cat: { max: 6, gap: 0.3, priority: 5 },
+  // #978: Bloombot's chirps in a story scene (its whole part in the conversation: never dropped)
+  voice: { max: 12, gap: 0.05, priority: 5 },
+  // #984: a Keeper's voice sound as its line appears (once per line: never dropped)
+  keeper: { max: 12, gap: 0.05, priority: 5 },
   ui: { max: 3, gap: 0.04, priority: 4 },
   build: { max: 4, gap: 0.08, priority: 4 },
   restore: { max: 6, gap: 0.06, priority: 4 },

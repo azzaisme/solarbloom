@@ -1,6 +1,7 @@
-import { CHUNK } from '../core/Hash';
+import { CHUNK, tileRandom } from '../core/Hash';
 import { inOldCity, inRect, onJetty, regionOfCell, setPieceAt } from '../core/OldCityLayout';
 import type { TileData } from '../core/types';
+import { parkPath } from '../data/city';
 import { groundStyle, type GroundStyle } from '../data/ground';
 import { REGIONS, type RegionDef, type RegionId } from '../data/oldcity';
 import { courtyard } from './Courtyards';
@@ -15,6 +16,8 @@ import { courtyard } from './Courtyards';
  *  - Green places turn to real grass in the region's own mix: every Keeper patch (its paving and the roads through it
  *    too; owner Q1 (b)), the courtyards (Courtyards.ts), and the verges at the foot of house fronts, ruins and terrace
  *    walls.
+ *  - The park's own paving (the round plaza about the fountain and its four walks) turns green too, as old stones
+ *    sunk in moss with clover creeping in from the lawn (PARK_GREEN): the park's goal counts its squares as green.
  *  - Natural ground (earth, grove litter, cistern clay, beach sand) keeps its zoned planting; the patches on it get
  *    their own dressing (PatchDressing.ts). Four grass styles in all (WORLD_GRASS), to fit the grass texture array.
  *
@@ -86,6 +89,8 @@ export function onPatchRim(r: RegionDef, x: number, z: number): boolean {
   return inRect(p, x, z) && (x === p.x || z === p.z || x === p.x + p.w - 1 || z === p.z + p.d - 1);
 }
 
+const SIDES: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
 /** Ground a restored tile can wear green on: open, not laid by the player, not a ramp, nothing standing on it. */
 const open = (t: TileData) => !t.blocked && !t.laid && !t.ramp && !t.occupantId && t.ground === 'restored';
 
@@ -106,10 +111,47 @@ export function patchGreen(t: TileData): GroundStyle | undefined {
   return groundStyle(id);
 }
 
+/**
+ * What the park's own paving turns to once restored (owner, 17 Dec: the park's goal counts every restored square as a
+ * patch gone green, so the plaza and walks must read as green, not as clean pale slabs). The walked middle is old
+ * stones sunk in moss (a paving style: it keeps a street's moss, grass and flowers at RESTORED_DRESS and still reads
+ * as somewhere to walk); clover with its daisies and low shrubs creeps in from the lawn along the edges. Both are
+ * styles the world already draws: nothing new for the texture arrays.
+ */
+export const PARK_GREEN = { stones: 'stepping-moss', creep: 'clover-lawn' } as const satisfies { stones: string; creep: (typeof WORLD_GRASS)[number] };
+
+/** How much of the paving's edge (squares with lawn beside them) the clover takes. */
+const PARK_CREEP = 0.34;
+
+/** A paved park cell the clover is sure to leave alone: its roll says stones, or no lawn lies beside it. */
+const keepsStones = (x: number, z: number) => tileRandom(17, 12, x, z) >= PARK_CREEP || !edged(x, z);
+
+/**
+ * The green a restored square of the park's plaza or walks wears, or undefined (dead paving keeps its worn look).
+ * Worked out from where the square is, so every save shows the same and nothing is stored.
+ */
+export function parkGreen(t: TileData): GroundStyle | undefined {
+  if (t.feature !== 'paving' || !open(t)) return undefined;
+  const { x, z } = t;
+  if (Math.floor(x / CHUNK) !== 0 || Math.floor(z / CHUNK) !== 0 || !parkPath(x, z)) return undefined;
+  if (!keepsStones(x, z)) {
+    // clover only if a square beside it keeps its stones, so a walk always has stones to follow
+    if (SIDES.some(([dx, dz]) => parkPath(x + dx, z + dz) && keepsStones(x + dx, z + dz))) return groundStyle(PARK_GREEN.creep);
+  }
+  return groundStyle(PARK_GREEN.stones);
+}
+
+/** Does this park cell have lawn (not paving) on one of its sides, inside the park? */
+function edged(x: number, z: number): boolean {
+  for (const [dx, dz] of SIDES) {
+    const nx = x + dx, nz = z + dz;
+    if (nx >= 0 && nz >= 0 && nx < CHUNK && nz < CHUNK && !parkPath(nx, nz)) return true;
+  }
+  return false;
+}
+
 /** What `vergeGreen` needs to know about the cells round a tile. */
 export type Peek = (x: number, z: number) => TileData | undefined;
-
-const SIDES: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** A wall a verge grows against: a house, a ruin, or the foot of a higher terrace. */
 function wallBeside(t: TileData, n: TileData | undefined): boolean {
@@ -144,11 +186,11 @@ export function vergeGreen(t: TileData, peek: Peek): GroundStyle | undefined {
 
 /**
  * The green a restored tile of the world's own paving or roads wears, or undefined where it stays paved: its Keeper
- * patch, a courtyard, a verge (with `peek`).
+ * patch, the park's plaza and walks, a courtyard, a verge (with `peek`).
  */
 export function restoredGreen(t: TileData, peek?: Peek): GroundStyle | undefined {
   if (onJetty(t.x, t.z)) return undefined; // the jetty is its wooden deck
-  return patchGreen(t) ?? courtyard(t) ?? (peek ? vergeGreen(t, peek) : undefined);
+  return patchGreen(t) ?? parkGreen(t) ?? courtyard(t) ?? (peek ? vergeGreen(t, peek) : undefined);
 }
 
 /** The region a patch-green tile belongs to (for its dressing), if it is one. */

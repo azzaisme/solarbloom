@@ -25,7 +25,7 @@ export class GuideLine extends HudPart {
   }
 
   /**
-   * #608: a count where the player is looking ("Park 42 of 60"), for a moment after each tile it counts: just above
+   * #608: a count where the player is looking ("Park 22 of 30"), for a moment after each tile it counts: just above
    * the prompt and the guide line.
    */
   tally(label: string, have: number, need: number, secs = 2.6) {

@@ -573,6 +573,7 @@ export function automationTopic(dev) {
   async function toBench(t) {
     await t.run(() => {
       const g = window.solarbloom;
+      g.sim.journal.readNote('workbench'); // #984: his note on the bench read first (story-notes)
       g.bot.cancelWalk();
       g.bot.teleport('g', 6.5, 3.5);
       g.bot.pose.facing = -Math.PI / 2;

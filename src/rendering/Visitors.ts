@@ -129,7 +129,7 @@ export interface VisitHost {
   reducedMotion: boolean;
 }
 
-const ON_BOT: readonly Perch[] = ['landOn', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
+const ON_BOT: readonly Perch[] = ['landOn', 'landOnR', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
 const ON_GROUND: readonly Perch[] = ['beside', 'sniff', 'perchNear'];
 /**
  * Settling an animal on bloombot onto its real shape (`points` of its vertices): its place looked for all round when
@@ -186,6 +186,11 @@ export class Visitors {
   }
 
   /** Whether a kind is drawn with its own model (loaded), for tests and the review shots. */
+  /** #981: where a visiting animal is drawn now (undefined before it is placed); a scene looks at it, the e2e checks it. */
+  where(v: Visit): pc.Vec3 | undefined {
+    return this.byVisit.get(v)?.root.getPosition();
+  }
+
   modelled(kind: string): boolean {
     return this.pool.some((a) => a.kind === kind && !!a.model);
   }

@@ -55,7 +55,7 @@ try {
   await page.waitForTimeout(1500);
   await clearToasts();
   const mouse = await card();
-  check(/Press the left mouse button on the bare ground around the fountain/.test(mouse) && !/Left mouse/.test(mouse), `the card on the mouse: "${mouse}"`);
+  check(/Press the left mouse button to wake the dead ground around the fountain/.test(mouse) && !/Left mouse/.test(mouse), `the card on the mouse: "${mouse}"`);
   await page.screenshot({ path: `${dir}/991-card-mouse.png` });
   await page.evaluate(() => {
     // a pad in hand (as the game reads it each frame from Bloombot's last input)
@@ -64,7 +64,7 @@ try {
   });
   await page.waitForTimeout(1500);
   const pad = await card();
-  check(/Press X on the bare ground around the fountain/.test(pad), `the card on a pad: "${pad}"`);
+  check(/Press X to wake the dead ground around the fountain/.test(pad), `the card on a pad: "${pad}"`);
   await page.screenshot({ path: `${dir}/991-card-pad.png` });
   await page.evaluate(() => {
     window.solarbloom.bot.lastInput = 'keys';
@@ -110,7 +110,7 @@ try {
   await greenPark(0.15);
   await stand();
   const notYet = await prompt();
-  check(/Elder Grove is overgrown\. The hedge won't give yet\. Bring a third of the park back to life first \(\d+% so far\)\./.test(notYet) && !/Wake the fountain/.test(notYet), `the hedge before the park is green enough: "${notYet}"`);
+  check(/Elder Grove is overgrown\. The hedge's roots reach under the park\. Green a third of the park and the roots will let go \(\d+% so far\)\./.test(notYet) && !/Wake the fountain/.test(notYet), `the hedge before the park is green enough: "${notYet}"`);
   await page.screenshot({ path: `${dir}/990-hedge-not-green-enough.png` });
   // press E: the refusal says the same
   await page.keyboard.press('e');

@@ -1,5 +1,5 @@
 import { audioUrl } from './AudioAssets';
-import { type BusId, busGains, dbToGain, type Family, gainToDb, type MixSettings, outputCurve, VoiceLimiter } from './AudioMath';
+import { BUS_IDS, type BusId, busGains, dbToGain, type Family, gainToDb, type MixSettings, outputCurve, UNDER_VOICE, VoiceLimiter } from './AudioMath';
 
 export type V3 = { x: number; y: number; z: number };
 
@@ -28,7 +28,8 @@ export interface LoopVoice {
  *   music voices → duck → nightFilter → music bus ┐
  *   ambience beds and 3D water          → ambience ├→ master → limiter → safety curve → speakers
  *   gameplay effects (3D)               → sfx      │
- *   interface sounds (centred)          → ui       ┘
+ *   interface sounds (centred)          → ui       │
+ *   the maker's voice, Keepers' sounds  → voice    ┘
  *
  * The limiter is a fast compressor just under full scale, so stacked rewards never clip. Nothing makes a sound
  * before the first user gesture (unlock()).
@@ -81,8 +82,8 @@ export class AudioDirector {
       this.output.connect(this.meter);
       this.masterGain = new GainNode(ctx, { gain: 1 });
       this.masterGain.connect(lim);
-      const g = busGains(this.mix);
-      for (const b of ['music', 'ambience', 'sfx', 'ui'] as BusId[]) {
+      const g = this.gains();
+      for (const b of BUS_IDS) {
         // A short UI or restoration cue can finish before a slow bed fade even begins.
         const bed = b === 'ambience' || b === 'music';
         const n = new GainNode(ctx, { gain: bed ? 0 : g[b] });
@@ -125,8 +126,34 @@ export class AudioDirector {
     this.mix = { ...this.mix, ...m };
     const ctx = this.ctx;
     if (!ctx) return;
-    const g = busGains(this.mix);
+    const g = this.gains();
     for (const b of Object.keys(g) as BusId[]) this.bus[b]?.gain.setTargetAtTime(g[b], ctx.currentTime, fade);
+  }
+
+  /** #984: the maker is reading aloud (see setUnderVoice) */
+  private underVoice = false;
+  /** The gain each bus has now: the player's mix, with the score and the world stepped back while the maker reads. */
+  private gains(): Record<BusId, number> {
+    const g = busGains(this.mix);
+    if (this.underVoice) {
+      g.music *= UNDER_VOICE.music;
+      g.ambience *= UNDER_VOICE.ambience;
+    }
+    return g;
+  }
+
+  /** #984: the maker starts or stops reading: the score and the world's sound ease back under him, and return. */
+  setUnderVoice(on: boolean) {
+    if (on === this.underVoice) return;
+    this.underVoice = on;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const g = this.gains();
+    for (const b of ['music', 'ambience'] as BusId[]) this.bus[b]?.gain.setTargetAtTime(g[b], ctx.currentTime, on ? 0.18 : 0.6);
+  }
+
+  get voiceOver() {
+    return this.underVoice;
   }
 
   /** Night softens the score (a gentle low-pass), it never swaps the piece: `night` 0..1. */

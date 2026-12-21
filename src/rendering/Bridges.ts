@@ -10,6 +10,7 @@
  *   - the mainland avenues over its canals: road on walls, the same.
  */
 import { LOOK } from '../data/look';
+import { JETTY_SOLID_CELL, JETTY_SOLID_RUNS } from '../data/jettySolids';
 import { LANDING } from '../data/oldcity';
 import { shoreHash } from './Shore';
 
@@ -32,6 +33,8 @@ export interface Rect {
 export const JETTY_MODEL_LENGTH = 8;
 /** The jetty model's deck, half its width across (metres, its own Z), measured from jetty.glb. */
 export const JETTY_MODEL_HALF_WIDTH = 2.59;
+/** The jetty model's deck height (metres up its own Y, from its posts' feet). */
+export const JETTY_DECK_MODEL = 1.7;
 /**
  * The jetty model's posts: where each stands (metres, the model's own x and z) and its radius, measured from the feet
  * of jetty.glb (each post runs straight up from there).
@@ -57,6 +60,41 @@ function jettyToWorld(mx: number, mz: number): [number, number] {
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   return [cx + (mx * c + mz * s) * sc, cz + (-mx * s + mz * c) * sc];
+}
+
+/** A box in the world (a solid, for the line of sight and the scene camera). */
+export interface WorldBox {
+  x0: number;
+  y0: number;
+  z0: number;
+  x1: number;
+  y1: number;
+  z1: number;
+}
+
+/**
+ * #980 follow-up: what of the jetty model stands in the way of a look, as boxes: everything above its deck (its rope
+ * posts, its ropes where they hang and where one lies on the planks, the coil), from tools/jetty-solids.py's cells,
+ * so a camera can look past them, and between them, over the planks. (The model's whole bounds as one box made the
+ * jetty one solid block: a scene shot on it found no clear angle and kept its first, through a post and its rope.)
+ * `deckY` is the deck's height in the world.
+ */
+export function jettySolids(deckY: number): WorldBox[] {
+  const { sc } = jettyPlacement();
+  const C = JETTY_SOLID_CELL;
+  return JETTY_SOLID_RUNS.map(([cx, cz, y0, y1]) => {
+    // the cell's corners in the world (the jetty is turned, so they may swap round)
+    const a = jettyToWorld(cx * C, cz * C);
+    const b = jettyToWorld((cx + 1) * C, (cz + 1) * C);
+    return {
+      x0: Math.min(a[0], b[0]),
+      x1: Math.max(a[0], b[0]),
+      z0: Math.min(a[1], b[1]),
+      z1: Math.max(a[1], b[1]),
+      y0: deckY + (y0 * C - JETTY_DECK_MODEL) * sc,
+      y1: deckY + ((y1 + 1) * C - JETTY_DECK_MODEL) * sc,
+    };
+  });
 }
 
 /** The jetty's posts in the world: the model's six, or the planks' posts down its two outer sides while it's missing. */

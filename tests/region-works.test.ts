@@ -20,6 +20,7 @@ import { bannedIn } from '../src/ui/words';
 import { regionProgress, regionProgressHtml } from '../src/ui/RegionProgress';
 import { objectiveSentence } from '../src/ui/ObjectiveCard';
 import { IDEAS } from '../src/ui/GuideLines';
+import { KEEPER_CARDS } from '../src/data/keepers';
 
 SaveService.clock = () => 0;
 const saver = new SaveService(undefined);
@@ -157,9 +158,12 @@ describe('#787: the landmark waits on its works', () => {
     expect(sim.areas.ready('mastRow')).toBe(false);
     expect(sim.landmarks.problem('mastRow')).toBe(`The Signal Mast can't wake yet. ${w.dark} ${w.how}`);
     expect(sim.works.problem('mastRow')).toBe(`${w.dark} ${w.how}`);
-    expect(sim.keepers.hint(k.id)).toBe(`${w.dark} ${w.how}`);
+    // #985: the Keeper's hint is the script's card, which gives the works and the delivery together
+    expect(sim.keepers.hint(k.id)).toBe(KEEPER_CARDS[k.id].landmark);
+    expect(KEEPER_CARDS[k.id].works).toBe(true);
+    // the goal card says the same card, and its arrow still leads to the dark box
     const card = objectiveSentence(sim);
-    expect(card.next).toBe(w.goal);
+    expect(card.next).toBe(KEEPER_CARDS[k.id].landmark);
     expect(card.where).toEqual({ kind: 'focus', x: w.x, z: w.z });
     expect(card.place).toEqual({ kind: 'machine', name: w.name });
     expect(regionProgressHtml(regionProgress(sim, 'mastRow'))).toContain('Needs power');
@@ -247,6 +251,33 @@ describe('#787: the landmark waits on its works', () => {
       expect(supply(panels.length)).toBeGreaterThanOrEqual(TUNING.works.power[id]);
       expect(supply(panels.length - 1)).toBeLessThan(TUNING.works.power[id]);
       expect(panels.length).toBeGreaterThanOrEqual(2);
+      // #981 (owner, 19 Dec): the Rooftop Core's feed takes four panels, as Gable, the card and the feed all say
+      if (id === 'terraces') {
+        expect(panels.length).toBe(4);
+        expect(w.how).toContain('four Solar Panels');
+      }
+    });
+  }
+
+  // #981 (owner, 19 Dec, E1): three joined panels never wake the Rooftop Core, even in full sun; four do, even in cloud
+  for (const [weather, solar, runs] of [
+    ['full sun', 1, [false, false, false, true]],
+    ['cloud', 0.8, [false, false, false, true]],
+  ] as const) {
+    it(`Terraces in ${weather}: three panels never wake the Rooftop Core's feed; the fourth does`, () => {
+      const sim = city(3, ['mastRow', 'saltwind', 'terraces']);
+      const sky = { ...sim.power.sky(), sun: 1, solar, wind: 0 };
+      sim.power.skyOverride = () => sky;
+      const w = def('terraces');
+      const panels: MachineData[] = [];
+      const cells = around(sim, w);
+      const next = () =>
+        cells.find(([x, z]) => !sim.grid.get(GROUND, x, z)!.occupantId && [w, ...panels].some((m) => Math.max(Math.abs(x - m.x), Math.abs(z - m.z)) <= 1))!;
+      for (const want of runs) {
+        panels.push(build(sim, 'solar', ...next()));
+        settle(sim);
+        expect(sim.works.running('terraces'), `${panels.length} panels in ${weather}`).toBe(want);
+      }
     });
   }
 
@@ -338,7 +369,7 @@ describe('#787: the landmark waits on its works', () => {
     sim.state.salvage!.keepers.tide = { step: 'landmark' };
     const w = def('saltwind');
     const step = sim.advisor.keeperStep()!;
-    expect(step.text).toBe(`${w.dark} ${w.how}`);
+    expect(step.text).toBe(KEEPER_CARDS.tide.landmark); // #985: the script's card for the Sea Lock
     expect(step.action).toEqual({ kind: 'focus', x: w.x, z: w.z });
     expect(step.place).toEqual({ kind: 'machine', name: w.name });
     sim.works.start('saltwind');

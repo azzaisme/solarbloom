@@ -7,7 +7,9 @@ For each entry in SPEC it decodes the master with ffmpeg (applying its EQ), then
               loops with no seam (no pop, no gap) as an AudioBuffer loop;
   - oneshot:  trims, fades in/out;
   - calls:    finds the `n` clearest events (bird calls) in a band and cuts each as a one-shot variation;
-  - split:    cuts several one-shots at given times (footstep takes).
+  - split:    cuts several one-shots at given times (footstep takes);
+  - voice:    a spoken line, kept whole at the take's own pace (nothing trimmed, so its length is the performance's);
+              with `trim`, the silence before and after it is cut (the journal pages, #984).
 It normalises loudness (integrated LUFS for beds and music, peak for one-shots), keeps peaks under -1 dBFS,
 encodes Ogg Vorbis, re-decodes the result and checks the loop seam, and writes docs/audio/bake-report.json
 (durations, loudness, peaks, seam jumps) for the manifest.
@@ -77,6 +79,29 @@ SPEC = [
     dict(id='music/dvorak-romanza-quartet', src='music/dvorak-op51-romanza-quartet.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=45'),
     dict(id='music/schubert-andante-piano', src='music/schubert-d664-andante-piano.mp3', kind='music', ch=2, sr=44100, q=4, lufs=-20, af='highpass=f=35'),
 ]
+
+# ── the maker's voice (story #980): the owner-approved take, one file a line. V01–V07 are the intro and the first
+# page; the journal pages and park notes (V08–V33, #984) are the next list, from their own take folder. Mono, rumble off, -18 LUFS so he
+# sits over the music at its usual level.
+MAKER_LINES = [f'V{n:02d}' for n in range(1, 8)]
+SPEC += [dict(id=f'voice/maker/{v}', src=f'voice/maker/{v}.mp3', kind='voice', ch=1, sr=44100, q=5, lufs=-18, af='highpass=f=70') for v in MAKER_LINES]
+# ── #984: the maker's voice (journal pages V08–V29, his four notes in the park V30–V33; V24 is two takes). Recorded
+# from the approved script (assets/raw/audio/voice/maker-take1/lines.txt has the words). Speech needs no more than
+# mono 32 kHz; -19 LUFS sits him clearly over the score, which ducks while he reads. Each is fetched when it plays.
+MAKER_TAKES = [f'V{n:02d}' for n in range(8, 24)] + ['V24a', 'V24b'] + [f'V{n:02d}' for n in range(25, 34)]
+SPEC += [dict(id=f'voice/maker/{t}', src=f'voice/maker-take1/{t}.mp3', kind='voice', trim=True, ch=1, sr=32000, q=4, lufs=-19, af='highpass=f=70') for t in MAKER_TAKES]
+
+# ── Bloombot's voice (21 Dec 2026): its chirps and noises, generated with ElevenLabs' sound effects on the owner's
+# plan (tools/audio/bloombot_voice.py has the prompts; src/data/botVoice.ts says when each kind plays). One take per
+# file for each kind; its chatter comes as long takes, cut into single chirps. Mono 32 kHz, rumble and fizz off.
+BOT_VOICE = dict(happy=1.0, trill=1.3, question=0.9, hello=0.9, effort=0.8, gasp=0.7, coo=1.2, sleepy=1.4, worried=1.0, giggle=1.0)
+BOT_RAW = os.path.join(RAW, 'voice', 'bloombot')
+def _bot_takes(name):
+    return sorted(f'voice/bloombot/{f}' for f in (os.listdir(BOT_RAW) if os.path.isdir(BOT_RAW) else []) if f.startswith(name + '-') and f.endswith('.mp3'))
+SPEC += [dict(id=f'voice/bloombot/{k}', kind='set', srcs=_bot_takes(k), max_len=d + 0.15, ch=1, sr=32000, q=4, af='highpass=f=160,lowpass=f=9500', peak=-5)
+         for k, d in BOT_VOICE.items()]
+SPEC += [dict(id='voice/bloombot/chatter', kind='callset', srcs=_bot_takes('chatter'), n=5, band=(900, 7000), min_len=0.25, max_len=1.0, ch=1, sr=32000, q=4,
+              af='highpass=f=160,lowpass=f=9500', peak=-6)]
 
 # footsteps and music are added from tools/audio/sources.json (written once the sources were chosen)
 EXTRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sources.json')
@@ -222,6 +247,8 @@ def normalise(y, sr, e):
 def bake(e, report):
     if e['kind'] == 'set':
         return bake_set(e, report)
+    if e['kind'] == 'callset':
+        return bake_callset(e, report)
     src = os.path.join(RAW, e['src'])
     if not os.path.exists(src):
         print(f"  skip {e['id']}: no master at {e['src']}")
@@ -242,6 +269,17 @@ def bake(e, report):
         a = int(e.get('start', 0) * sr)
         b = int(e['end'] * sr) if 'end' in e else len(x)
         y = normalise(fades(x[a:b].copy(), sr, e.get('fin', 0.5), e.get('fout', 3)), sr, e)
+        outs.append((e['id'], y))
+    elif e['kind'] == 'voice':
+        if e.get('trim'):
+            # the line from just before its first sound to just after its last (the takes carry a little room tone)
+            env = np.abs(x).max(axis=1)
+            loud = np.nonzero(env > env.max() * 0.02)[0]
+            a = max(0, int(loud[0]) - int(0.06 * sr))
+            b = min(len(x), int(loud[-1]) + int(0.25 * sr))
+            y = normalise(fades(x[a:b].copy(), sr, 0.02, 0.12), sr, e)
+        else:
+            y = normalise(fades(x.copy(), sr, 0.005, 0.05), sr, e)
         outs.append((e['id'], y))
     elif e['kind'] in ('calls', 'split'):
         if e['kind'] == 'calls':
@@ -273,13 +311,30 @@ def bake_set(e, report):
     write_outs(e, outs, sr, ch, report, src_of=lambda i: e['srcs'][i])
 
 
+def bake_callset(e, report):
+    """Several long takes, each cut into its `n` clearest events (as `calls` does), numbered on across the takes."""
+    sr, ch = e.get('sr', 44100), e.get('ch', 1)
+    outs, srcs = [], []
+    for rel in e['srcs']:
+        src = os.path.join(RAW, rel)
+        if not os.path.exists(src):
+            print(f"  skip {rel}")
+            continue
+        x = decode(src, sr, ch, e.get('af'))
+        for a, b in find_calls(x, sr, e['n'], e['band'], e['min_len'], e['max_len']):
+            y = normalise(fades(x[a:b].copy(), sr, 0.004, min(0.2, (b - a) / sr / 3)), sr, e)
+            outs.append((f"{e['id']}-{len(outs) + 1:02d}", y))
+            srcs.append(rel)
+    write_outs(e, outs, sr, ch, report, src_of=lambda i: srcs[i])
+
+
 def write_outs(e, outs, sr, ch, report, src_of=None):
     for i, (oid, y) in enumerate(outs):
         path = os.path.join(OUT, oid + '.ogg')
         encode(y, sr, path, e.get('q', 5))
         back = decode(path, sr, ch, None)  # what the browser will decode
-        rec = dict(file=os.path.relpath(path, ROOT), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
-        if e['kind'] in ('loop', 'music'):
+        rec = dict(file=os.path.relpath(path, ROOT).replace(os.sep, '/'), src=src_of(i) if src_of else e['src'], seconds=round(len(back) / sr, 3), peak_dbfs=round(peak_db(back), 2), bytes=os.path.getsize(path))
+        if e['kind'] in ('loop', 'music', 'voice'):
             rec['lufs'] = lufs(back, sr)
         if e['kind'] == 'loop':
             rec['seam'] = round(seam_jump(back), 2)
@@ -292,7 +347,7 @@ def main():
     only = sys.argv[1] if len(sys.argv) > 1 else ''
     report = {}
     if os.path.exists(REPORT):
-        with open(REPORT) as f:
+        with open(REPORT, encoding='utf-8') as f:
             report = json.load(f)
     for e in SPEC:
         if e['id'].startswith(only):
@@ -300,7 +355,7 @@ def main():
                 del report[k]
             bake(e, report)
     os.makedirs(os.path.dirname(REPORT), exist_ok=True)
-    with open(REPORT, 'w') as f:
+    with open(REPORT, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(dict(sorted(report.items())), f, indent=1)
 
 

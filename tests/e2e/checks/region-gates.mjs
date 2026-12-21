@@ -128,9 +128,11 @@ export default {
       await t.shot('1-mastrow-dark-prompt');
     },
 
-    "the objective card's next step names the same goal": async (t) => {
+    // #985: the card is Pylon's, in the script's words, and names the box and the Solar Panel (its arrow leads to the box)
+    "the objective card's next step is Pylon's card, naming the junction box and the Solar Panel": async (t) => {
       const next = await text(t, '#objNext');
-      t.expect(next.includes(t.state.works.goal), `the objective card's next step: "${next}", wanted "${t.state.works.goal}"`);
+      const want = 'Signal Mast: bring 20 Copper and 10 Scrap. Power its junction box first, with a Solar Panel touching it or a pole carrying power from one.';
+      t.expect(next.includes(want), `the objective card's next step: "${next}", wanted "${want}"`);
       const w = t.state.works;
       await frame(t, w.x + 0.5, w.z + 0.5, 1.6, 30);
       await t.shot('2-junction-dark');

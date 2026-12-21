@@ -1,0 +1,200 @@
+{
+ "dead-plaza": {
+  "drawCalls": 325,
+  "triangles": 862281,
+  "frames": 150,
+  "layers": {
+   "paving": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ },
+ "dead-walk": {
+  "drawCalls": 311,
+  "triangles": 829657,
+  "frames": 151,
+  "layers": {
+   "paving": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ },
+ "dead-north": {
+  "drawCalls": 254,
+  "triangles": 702750,
+  "frames": 150,
+  "layers": {
+   "paving": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ },
+ "restored-plaza": {
+  "drawCalls": 317,
+  "triangles": 1034252,
+  "frames": 149,
+  "layers": {
+   "paving": {
+    "colour": 7,
+    "normal": 4,
+    "bytes": 7689558
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 5,
+    "normal": 1,
+    "bytes": 3145729
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ },
+ "restored-walk": {
+  "drawCalls": 311,
+  "triangles": 1041895,
+  "frames": 149,
+  "layers": {
+   "paving": {
+    "colour": 7,
+    "normal": 4,
+    "bytes": 7689558
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 5,
+    "normal": 1,
+    "bytes": 3145729
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ },
+ "restored-north": {
+  "drawCalls": 260,
+  "triangles": 962629,
+  "frames": 151,
+  "layers": {
+   "paving": {
+    "colour": 7,
+    "normal": 4,
+    "bytes": 7689558
+   },
+   "soil": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "sand": {
+    "colour": 0,
+    "normal": 0,
+    "bytes": 0
+   },
+   "grass": {
+    "colour": 5,
+    "normal": 1,
+    "bytes": 3145729
+   }
+  },
+  "flat": {
+   "paving": [],
+   "soil": [],
+   "sand": [],
+   "grass": []
+  }
+ }
+}

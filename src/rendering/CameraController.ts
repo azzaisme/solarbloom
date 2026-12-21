@@ -255,6 +255,30 @@ export class CameraController {
   fovOverride?: number;
   /** #photo-2: photo mode leans the horizon: degrees about the line of sight (positive: clockwise). Zero in play. */
   roll = 0;
+  /**
+   * #980: a story shot's own camera (the intro's shots over the sea and the beach): where it stands, what it looks
+   * at and its lens. While one is set nothing else places the view; the view's own target rides along under what it
+   * looks at, so the haze, the ground that streams in and the sound all follow the shot, and the play camera glides
+   * back from there once it is let go (`setRail()`).
+   */
+  private rail?: { eye: pc.Vec3; look: pc.Vec3; fov: number };
+  get onRail(): boolean {
+    return !!this.rail;
+  }
+  setRail(eye?: { x: number; y: number; z: number }, look?: { x: number; y: number; z: number }, fov = EXPLORE.fov) {
+    if (!eye || !look) {
+      this.rail = undefined;
+      return;
+    }
+    this.rail ??= { eye: new pc.Vec3(), look: new pc.Vec3(), fov };
+    this.rail.eye.set(eye.x, eye.y, eye.z);
+    this.rail.look.set(look.x, look.y, look.z);
+    this.rail.fov = fov;
+    this.target.set(look.x, look.y - EXPLORE.pivot, look.z);
+    this.goal.copy(this.target);
+    this.anchor = undefined;
+    this.apply();
+  }
   /** E21.22: the exploration camera is on (bloombot play): pitch is the player's, not the zoom's */
   explore = false;
   /** E21.22: the pitch the view eases to (degrees, EXPLORE.pitchMin–pitchMax) */
@@ -746,6 +770,22 @@ export class CameraController {
   }
 
   private apply() {
+    const r = this.rail;
+    if (r) {
+      const c = this.cam;
+      this.fov = r.fov;
+      this.dist = Math.max(0.5, r.eye.distance(r.look));
+      this.viewHeight = this.dist * Math.tan((this.fov * Math.PI) / 360);
+      c.fov = this.fov;
+      c.nearClip = 0.12;
+      c.farClip = this.dist + this.hazeEnd + 10;
+      this.boomFree = this.boomShown = 1;
+      this.lift = this.liftGoal = 0;
+      this.entity.setPosition(r.eye);
+      this.entity.lookAt(r.look);
+      this.markDirty();
+      return;
+    }
     const n = this.nearness();
     const k = smooth(pc.math.clamp((this.zoom - VIEW.nearZoom) / (VIEW.closeZoom - VIEW.nearZoom), 0, 1));
     this.pitch = VIEW.farPitch + (VIEW.nearPitch - VIEW.farPitch) * n + (VIEW.closePitch - VIEW.nearPitch) * k;

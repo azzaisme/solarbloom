@@ -1,0 +1,88 @@
+/* ───────── Story #976: a conversation scene ───────── */
+/* Inside #hud, so it grows with the UI scale. Viewport units are divided by --ui-zoom (the HUD is CSS-zoomed). */
+
+/* the rest of the HUD steps back while a scene plays; toasts are held until it ends (Toasts.hold) */
+#hud.scene-on > *:not(#scene):not(#cine):not(#intro) { opacity: 0 !important; pointer-events: none !important; transition: opacity .35s; }
+
+#scene { position: absolute; inset: 0; z-index: 30; pointer-events: auto; cursor: pointer; }
+#scene[hidden] { display: none; }
+#scene .sc-bar { position: absolute; left: 0; right: 0; height: calc(9vh / var(--ui-zoom, 1)); background: var(--ink); transition: transform .45s ease-out; pointer-events: none; }
+#scene .sc-bar.t { top: 0; transform: translateY(-100%); }
+#scene .sc-bar.b { bottom: 0; transform: translateY(100%); }
+#scene.in .sc-bar { transform: none; }
+
+#scene .sc-box {
+  position: absolute; left: 50%; bottom: calc(9vh / var(--ui-zoom, 1) + 18px + var(--safe-b, 0px)); transform: translateX(-50%);
+  width: min(760px, calc(100vw / var(--ui-zoom, 1) - 40px)); box-sizing: border-box;
+  padding: 16px 22px 12px; border-radius: var(--r); background: var(--paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, .28);
+  color: var(--ink); font: 700 20px/1.42 var(--font-ui); transition: opacity .25s;
+}
+#scene .sc-box.empty { opacity: 0; pointer-events: none; }
+/* #982: Bloombot acting with nothing said yet, or a shot of a place: no card and no words, only Skip where it always is */
+#scene .sc-box.bare { background: transparent; box-shadow: none; pointer-events: none; }
+#scene .sc-box.bare .sc-name, #scene .sc-box.bare .sc-text, #scene .sc-box.bare .sc-pic { visibility: hidden; }
+#scene .sc-box.bare .sc-skip { pointer-events: auto; }
+#scene .sc-name { font: 900 18px var(--font-ui); color: var(--leaf-ink, #2c6e2a); letter-spacing: .01em; }
+#scene .sc-name i { font-weight: 700; font-style: italic; color: var(--ink-2); }
+/* #981: three lines at most (1.42 × 3); a longer line is read in pages (SceneBox.pages), so the box never grows past it */
+#scene .sc-text { margin: 4px 0 8px; min-height: 2.8em; max-height: 4.26em; overflow: hidden; }
+#scene .sc-rest { visibility: hidden; }
+#scene .sc-box.past .sc-text, #scene .sc-box.past .sc-name { opacity: .55; }
+/* at a reply the line above it has been read: only the name stays, so the box stays low and the speakers in view */
+#scene .sc-box.asking .sc-text, #scene .sc-box.asking .sc-name { display: none; }
+/* side by side while they fit (the box stays low, the speakers in view), wrapping when the words are long */
+#scene .sc-replies { display: flex; flex-flow: row wrap; gap: 8px; margin: 2px 0 8px; }
+#scene .sc-replies[hidden] { display: none; }
+#scene .sc-reply {
+  flex: 1 1 0; min-width: min(100%, 190px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px 6px 8px; text-align: left;
+  border-radius: 14px; border: 2px solid var(--line-2, #d8cfb8); background: var(--key-bg, #fff); color: var(--ink);
+  font: 800 19px var(--font-ui); cursor: pointer;
+}
+#scene .sc-reply.focus { border-color: var(--leaf-ink, #2c6e2a); background: var(--leaf-soft); box-shadow: var(--focus-ring); }
+#scene .sc-n { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--paper-3); font: 900 16px var(--font-ui); color: var(--ink-2); }
+#scene .sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+#scene .sc-next { display: inline-flex; align-items: center; gap: 8px; font: 800 16px var(--font-ui); color: var(--ink-2); }
+/* another page of the line follows */
+#scene .sc-more { font-size: 12px; color: var(--leaf-ink, #2c6e2a); animation: sc-more 1.1s ease-in-out infinite; }
+@keyframes sc-more { 50% { transform: translateY(3px); } }
+#scene.calm .sc-more { animation: none; }
+#scene .sc-skip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-left: auto; padding: 0 14px; border-radius: 999px;
+  border: 1px solid var(--line, #e2d9c3); background: var(--paper); color: var(--ink); font: 800 16px var(--font-ui); cursor: pointer;
+}
+#scene .sc-next svg.glyph, #scene .sc-skip svg.glyph { width: 30px; height: 22px; }
+#scene .icon { width: 1.2em; height: 1.2em; vertical-align: -.25em; }
+
+/* #982: the maker's words: a page from his journal, held up in the middle of the screen over a soft view of the world.
+   The journal's own paper and type; the heading is the page's title. Never a name tag: he is never seen. */
+#scene .sc-box.page {
+  bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(680px, calc(100vw / var(--ui-zoom, 1) - 40px));
+  max-height: calc(82vh / var(--ui-zoom, 1)); overflow: auto; padding: 26px 34px 14px; border-radius: 6px;
+  background: var(--paper); border: 1px solid var(--line-2, #d8cfb8); box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+  font: 700 19px/1.62 var(--font-ui); transform-origin: 50% 60%;
+}
+#scene .sc-box.page .sc-name { font: 600 25px var(--font-title, 'Fredoka', var(--font-ui)); color: var(--ink); margin-bottom: 6px; }
+#scene .sc-box.page .sc-text { min-height: 0; max-height: none; overflow: visible; white-space: pre-line; } /* his whole page, never in pages (the box scrolls if it must) */
+#scene .sc-pic { display: block; width: min(300px, 60%); margin: 4px auto 10px; mix-blend-mode: multiply; }
+#scene .sc-pic[hidden] { display: none; }
+#scene:has(.sc-box.page) .sc-bar { background: rgba(20, 18, 14, .55); }
+#scene:has(.sc-box.page)::before { content: ''; position: absolute; inset: 0; background: rgba(28, 24, 18, .32); backdrop-filter: blur(2px); pointer-events: none; }
+
+/* the same page open in the journal (read from its post): the page there is the line, so the box keeps only its keys,
+   low and out of the way, and the world isn't dimmed over the journal */
+#scene .sc-box.page.over-page {
+  top: auto; bottom: 24px; transform: translateX(-50%); width: auto; padding: 8px 12px; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, .25);
+}
+#scene .sc-box.over-page .sc-name, #scene .sc-box.over-page .sc-text, #scene .sc-box.over-page .sc-pic { display: none; }
+#scene .sc-box.over-page .sc-foot { gap: 16px; }
+#scene:has(.sc-box.over-page)::before { content: none; }
+
+/* reduced motion: no sliding or fading, everything cuts */
+#scene.calm .sc-bar, #scene.calm .sc-box, #hud.scene-calm > * { transition: none !important; }
+
+/* a narrow or short screen (the Steam Deck at 150%): a little tighter */
+@media (max-height: 620px) {
+  #scene .sc-box { padding: 10px 16px 8px; font-size: 18px; }
+  #scene .sc-reply { min-height: 42px; font-size: 17px; }
+}
