@@ -7,7 +7,8 @@ import { REST } from '../../src/data/rest';
 import { MoveSpots } from '../../src/gameplay/MoveSpots';
 import { machineName } from '../../src/data/machines';
 import { TUNING } from '../../src/data/tuning';
-import { Session, dist, center, title, itemName, costs, type Action, type Point, type Input } from './session';
+import { Session, dist, center, itemName, costs, type Action, type Point, type Input } from './session';
+import { inspect } from './devices';
 import { table } from './workroom';
 import { fountain, page, storage } from './garden';
 
@@ -117,15 +118,12 @@ export function candidates(g:Session) {
       const asleep=sim.keepers.step(k.id)==='asleep';
       add('keeper','keeper:'+k.id,asleep?'Look at':'Talk to',asleep?'the sleeping robot':k.name,()=>sim.keepers.interact(k.id));
     }
-    const lamp=sim.drones.oldAsleep&&sim.drones.oldHomeId();
+    const lamp=sim.drones.nearSleepingLamp();
     if(lamp) {
-      const m=sim.machine(lamp);
-      if(m){
-        const d=dist(center(m),g.p);
-        if(d<1.58||occ?.id===m.id) add('keeper','wake:'+lamp,'Wake','the old drone',()=>{
-          if(sim.drones.wakeOld())g.say('A little whirr. Someone’s coming with you.');
-        },{x:m.x,z:m.z,distance:d-.38});
-      }
+      const m=lamp.machine;
+      add('keeper','wake:'+m.id,'Wake','the old drone',()=>{
+        if(sim.drones.wakeOld()){g.say('A little whirr. Someone’s coming with you.');g.refreshWorld=true;}
+      },{x:m.x,z:m.z,distance:lamp.distance});
     }
     if(occ?.type==='core') {
       const r=sim.landmarks.regionAt(occ.x,occ.z);
@@ -140,9 +138,14 @@ export function candidates(g:Session) {
       if(n)g.say('+'+n+' Greens');
     },{hold:GATHER.holdSeconds,refused:sim.gather.problem(t)});
   }
-  if(occ&&occ.type!=='core')add('machine','machine:'+occ.id,'Inspect',machineName(occ),()=>{
-    g.say(machineName(occ)+'   ·   '+title(occ.type));
-  });
+  if(occ&&occ.type!=='core'&&occ.type!=='chest'&&!sim.bench.isAt(g.layer,x,z)){
+    const breaker=sim.power.isTripped(occ);
+    const box=occ.type==='crate';
+    add(box?'storage':'machine','machine:'+occ.id,breaker?'Reset':box?'Open':'Inspect',machineName(occ),()=>{
+      if(breaker&&sim.power.reset(occ)){g.say('Power restored.');g.refreshWorld=true;return;}
+      inspect(g,occ);
+    });
+  }
   return fountainFirst(list,sim.fountain.canGive());
 }
 

@@ -11,6 +11,8 @@ var constructed:={}
 var tracks:={}
 var motion:={}
 var power:={}
+var bounds:={}
+const HEIGHTS={"assembler":1.767,"solar":1.23,"droneHub":1.46,"windTurbine":2.592,"core":.0,"charger":.189,"relay":1.58,"reservoir":1.318,"condenser":1.291,"crate":.67,"chest":.657,"pump":.74,"planter":.268,"gardenLamp":1.12}
 var cables:={}
 var gardens:={}
 var moving_drops:=[]
@@ -44,6 +46,7 @@ var room:Node3D
 var relay_bulbs:=[]
 var networks:=[]
 var tank_levels:={}
+var assemblies:={}
 var red:Material
 var blue:Material
 var green:Material
@@ -91,6 +94,10 @@ func set_floor(key:Vector2i,row:Dictionary):
 	if row.get("row","x")=="z": sheet.rotate_object_local(UP,PI*.5)
 	sheet.set_meta("file",name_tag)
 	paint[key]=sheet
+
+func clearance(p:Vector3)->float:
+	var h:float=bounds.get(Vector2i(floori(p.x),floori(p.z)),-INF)
+	return h
 
 func position_of(p:Dictionary)->Vector3:
 	var x:float=p.x+p.get("size",1.)*.5
@@ -172,6 +179,7 @@ func refresh(data:Dictionary,loading:bool):
 	last_layer=game.layer
 	var needed:={}
 	var attached:=[]
+	bounds.clear()
 	var previous:=power
 	power={}
 	for p in data.power:
@@ -180,6 +188,9 @@ func refresh(data:Dictionary,loading:bool):
 		if previous.get(p.id,{}).get("powered",false)!=p.powered: last_wires=[]
 	for m in data.machines:
 		if m.roofId!=game.layer or m.type=="core": continue
+		var top:float=position_of(m).y+HEIGHTS.get(m.type,1.062)
+		for ix in int(m.size):
+			for iz in int(m.size): bounds[Vector2i(m.x+ix,m.z+iz)]=top
 		if m.get("starter",false) and m.type=="solar": continue
 		var id:String=m.id
 		var stage:=[m.type,m.size,m.get("tier",1.),m.get("project",{}).get("stage",3.),game.layer,m.x,m.z]
@@ -236,6 +247,8 @@ func power_readings(data:Dictionary):
 	if data.has("meters"): meters=data.meters
 	networks=data.lines
 	tank_levels={}
+	assemblies={}
+	for job in data.assemblies: assemblies[job.id]=job
 	for tank in data.vessels: tank_levels[tank.id]=tank
 
 func edging():
@@ -369,6 +382,8 @@ func tick(t:float,dt:float):
 				var stroke:=.079 if item.name=="Press" else .093
 				var speed:=3.37 if item.name=="Press" else 4.316
 				var active:bool=power.get(id,{}).get("powered",false)
+				if assemblies.has(id): active=assemblies[id].active
+				if tank_levels.has(id): active=tank_levels[id].moving
 				if active: item.spin+=dt*speed
 				n.position=item.start+UP*stroke*sin(item.spin)
 			"Swim": n.rotation.y=t*.795

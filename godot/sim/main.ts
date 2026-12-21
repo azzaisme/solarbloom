@@ -35,6 +35,10 @@ function fieldbook(g:Session){
     button('The maker’s pages','Notes, sketches and letters',()=>notebook(g)),
     button('The fountain',g.sim.fountain.next()?.name??'The Great Bloom',()=>fountain(g)),
     button('Pulse loads','Choose what the next pulse grows',()=>wheel(g)),
+    button('Power and water','Follow a line from the machine to its source.',()=>g.show({id:'networks',name:'Power and water',info:'Move around to read the nearest line. Close with Back.',rows:[
+      button('Power','Shows supply, demand and battery charge.',()=>{g.close();g.signal('network',{type:'power'});}),
+      button('Water','Shows direction, pumps and dry pipe.',()=>{g.close();g.signal('network',{type:'water'});}),
+    ]})),
     button('Things I promised','Choose a Keeper’s request to follow',()=>requests(g)),
     button('Map',g.label,()=>{g.close();g.signal('map');}),
     button('Point the way','Follow the floating leaves',()=>{g.close();guide(g);})
@@ -137,6 +141,16 @@ function tileView(g:Session,t:TileData){
     regrow:s.gather.regrowsAt(t),tree:stage,giant,species};
 }
 
+function parkWater(g:Session){
+  // Shallow pond cells become fresh water individually. A player may
+  // restore the bed before repairing the fountain, or drain it later.
+  let wet=0,total=0;
+  for(let z=10;z<14;z++)for(let x=1;x<=3;x++){
+    const body=g.sim.water.bodyAt(g.sim.grid.get('g',x,z));
+    if(body){wet++;total+=g.sim.water.levelOf(body.id);}
+  }
+  return {wet,level:wet?total/wet:g.sim.fountain.tier?1:0};
+}
 function readings(g:Session){
   const {sim}=g;
   const pipes=sim.water.pipes;
@@ -150,7 +164,8 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
-    lines,
+    lines,pond:parkWater(g),
+    assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
       const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
       const isPump=!!pipes.pumpSpec(m.type);
@@ -174,11 +189,25 @@ function utilities(g:Session){
   return {
     ...readings(g),
     wires:sim.power.networks().flatMap(n=>[...n.links,...n.feeds,...n.wires].map(([a,b])=>[a.id,b.id])),
-    wiresByHand:sim.wires.all(),
+    wiresByHand:sim.wires.all(),routes:sim.automation.routes(),
     edges:sim.edging.all(),
     rooms:g.cozy.decorations().map(d=>({...d,span:decorSize(d.kind,d.rot)})),
     walls:g.cozy.wallPieces(),
   };
+}
+function fleet(g:Session){
+  const {sim}=g;
+  const ships=g.s.drones.filter(d=>sim.drones.roofOf(d)===g.layer).map(d=>{
+    const hub=sim.machine(d.hubId);
+    const state=d.old&&sim.drones.oldAsleep?'asleep':sim.drones.statusOf(d);
+    const role=d.role??sim.roles.roleFor(d,hub);
+    const target=(d.targetMachineId?sim.machine(d.targetMachineId):undefined);
+    const tile=d.targetTileId?sim.grid.byTileId(d.targetTileId):undefined;
+    return {id:d.id,old:d.old,state,mode:d.mode,x:d.px,z:d.pz,role,cargo:d.cargo,
+      tx:target?target.x+target.size/2:tile?tile.x+.5:undefined,
+      tz:target?target.z+target.size/2:tile?tile.z+.5:undefined};
+  });
+  return {ships};
 }
 function world(g:Session) {
   const {sim,s,sv}=g;
@@ -234,17 +263,19 @@ function present(g:Session,r:Input){
     g.refresh=false;
     g.ageOfLastUpdate=g.local;
   }
-  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|landmark\.|clock\.|cache\.)/.test(e.kind));
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|clock\.|cache\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;
   const out={
+    air:full||s.time!==g.airTime?fleet(g):undefined,
     pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
     tiles:tiles.length?tiles:undefined,menu:action?(g.packBook()??null):undefined,feedback:g.message,cut:g.cut,
     info:full?status(g):undefined,focus:full||r.held?focusInfo(g,r):undefined,action:full?(g.action??null):undefined,
     island:redress?world(g):undefined,networks:!redress&&update?readings(g):undefined,events:g.bus.fifo.splice(0),native:g.native,
     intro:all&&!s.journal.found(FIRST_PAGE),
   };
+  g.airTime=s.time;
   g.message=undefined;g.cut=undefined;g.native=undefined;g.refreshWorld=false;
   return out;
 }

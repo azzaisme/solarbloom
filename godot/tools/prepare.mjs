@@ -32,6 +32,12 @@ for(const folder of ['final','visitors','fauna','ruins']){
   }
 }
 copy('../assets/raw/drone/drone-base.glb','drone.glb');
+for(const file of readdirSync('../assets/raw/drone/parts')){
+  if(file.endsWith('.fit.glb'))copy('../assets/raw/drone/parts/'+file,file.replace('.fit.glb','.glb'));
+}
+for(const file of readdirSync('../assets/raw/drone/eyes')){
+  if(file.endsWith('.png'))copy('../assets/raw/drone/eyes/'+file,file);
+}
 // Ground patterns are small. Copy their colour variants, preserving the game's
 // deterministic tile choice while leaving source height maps out of the build.
 const ground='../assets/raw/textures/ground';

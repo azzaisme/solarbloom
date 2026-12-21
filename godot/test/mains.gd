@@ -5,6 +5,7 @@ func begin():
 	game.cam.yaw=.0
 	game.cam.arm=6.4
 	pour(2.25)
+	expect(game.pond.water.visible and game.pond.water.position.y>-.12,"Pond feeds both pumps before fountain")
 	var grid=game.gridview
 	var forward:=false
 	var backward:=false
@@ -32,4 +33,13 @@ func begin():
 	key(KEY_ESCAPE)
 	pour(.16)
 	await photo("bank")
+	key(KEY_E)
+	expect(game.ledger.book.get("name","")=="Pump","Inspect pump")
+	await photo("inspect")
+	choose("Follow the water")
+	pour(.55)
+	expect(grid.current=="water" and not game.building,"Trace outside build")
+	await photo("follow")
+	key(KEY_ESCAPE)
+	expect(grid.current=="" and not game.frozen(),"Put away the meter")
 	finish("Water and grid")

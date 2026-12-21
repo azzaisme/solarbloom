@@ -114,6 +114,14 @@ func handle(kind:String,body:Dictionary):
 	var bot=game.hero
 	var voice=game.sounds
 	match kind:
+		"drone.woken":
+			voice.emit("event",-11.,1.29)
+			game.fleet.celebrate(body.droneId)
+		"drone.roleWork": game.fleet.celebrate(body.droneId)
+		"craft.done":
+			voice.emit("seed",-14.,1.27)
+		"research.done","research.upgraded":
+			voice.emit("event",-12.,1.24)
 		"bot.built":
 			bot.act("interact",t,.683)
 			voice.emit("event",-14.,1.17)
@@ -198,7 +206,11 @@ func take(data:Dictionary,loading:bool,dt:float):
 			bot.walk_distance=data.stride
 		game.layer=game.pose.roofId
 	if data.has("island"): world(data.island,loading)
+	if data.has("air"): game.fleet.sync(data.air)
 	if data.has("networks"): game.gridview.power_readings(data.networks)
+	var reading:Dictionary=data.get("networks",data.get("island",{}))
+	if reading.has("pond"):
+		game.pond.supply(reading.pond,game.t,game.awake,loading)
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()

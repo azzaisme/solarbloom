@@ -15,6 +15,11 @@ var roots:MeshInstance3D
 var bank:MeshInstance3D
 var school:=[]
 var began:=INF
+var primed:=false
+var level:=1.
+var start_level:=1.
+var target_level:=1.
+var shift:=-INF
 var ripples:=[Vector3(0,0,-10),Vector3(0,0,-10),Vector3(0,0,-10)]
 var last_splash:=-20.
 var splash_index:=0
@@ -155,10 +160,23 @@ func prime_line(from:float,arrival:float):
 		n.hide()
 		feed.append([n,lerpf(from,arrival,f)+rng.randf_range(.01,.29),v,velocity,rng.randf_range(.31,.62)])
 
+func supply(state:Dictionary,now:float,fed:bool,loading:bool):
+	var amount:float=clampf(state.level,.0,1.)
+	if not fed: amount*=smoothstep(-3.,12.,state.wet) if state.wet else .0
+	if began==INF and state.wet and amount>.001:
+		start(now-(30. if loading else .0),INF)
+	if loading: level=amount
+	if not is_equal_approx(target_level,amount) or loading:
+		start_level=level
+		shift=now
+		target_level=amount
+
 func start(t:float,pressure:float):
+	if pressure<INF and not primed:
+		prime_line(pressure,t)
+		primed=true
 	if began<INF: return
 	began=t
-	prime_line(pressure,t)
 	terrain.paint.set_shader_parameter("flood",t)
 	for g in [bank,roots]:
 		g.show()
@@ -195,9 +213,18 @@ func swim(i:int,t:float,now:float)->Vector3:
 		roam+=wake*(away.normalized()*.38-UP*.075)
 		roam.x=clampf(roam.x,1.49,3.51)
 		roam.z=clampf(roam.z,10.64,13.36)
-	roam.y=maxf(roam.y,Ground.level(roam.x,roam.z)+.084)
-	# Keep room for the largest koi and a small trough of the wave.
-	roam.y=minf(roam.y,SURFACE-.091*(1.37-.119*i)-.009)
+	# As the bank dries, turn into the deeper channel with room for
+	# the largest fish and the trough of a wave.
+	var top:=SURFACE-(1.-level)*.404
+	var high:=top-.091*(1.37-.119*i)-.009
+	if level<.999:
+		roam=POND.lerp(roam,.43+.57*level)
+		roam.y=top+(y-SURFACE)*(.72+.28*level)
+		for j in 9:
+			if Ground.level(roam.x,roam.z)+.075<=high: break
+			roam.x=lerpf(roam.x,WELL.x,.183)
+			roam.z=lerpf(roam.z,WELL.z,.183)
+	roam.y=minf(maxf(roam.y,Ground.level(roam.x,roam.z)+.078),high)
 	var source:=WELL+UP*.089+Bank.radial(i*2.4)*.066
 	var entry:=smoothstep(.0,1.85,t)
 	return source.lerp(roam,entry)+UP*.053*sin(entry*PI)
@@ -256,21 +283,25 @@ func seek(now:float,day:float,sun:Vector3):
 		d[0].position=d[2]+displacement
 		d[0].scale=Vector3.ONE*maxf(.001,(d[4]*.48)*sin(phase*PI))
 		d[0].show()
-	water.visible=t>0.
-	if not water.visible: return
-	water.position.y=lerpf(-.527,SURFACE,smoothstep(0.,RISE,t))
+	level=lerpf(start_level,target_level,smoothstep(.0,.91,now-shift))
+	water.visible=t>0. and level>.005
+	if began==INF: return
+	bank.visible=t>0. and level>.167
+	roots.visible=t>0. and level>.746
+	roots.position.y=-(1.-level)*.404
+	water.position.y=lerpf(-.527,SURFACE+roots.position.y,smoothstep(0.,RISE,t))
 	surface.set_shader_parameter("day",day)
 	surface.set_shader_parameter("sun_dir",sun)
 	for bubble in air:
 		var age:float=fposmod((t-bubble[1])/bubble[2],1.)
-		bubble[0].visible=t>.42 and t>bubble[1] and (bubble[1]<.18 or t<7.2)
+		bubble[0].visible=water.visible and t>.42 and t>bubble[1] and (bubble[1]<.18 or t<7.2)
 		if bubble[0].visible:
 			bubble[0].position=WELL+bubble[3]*(1.+sin(5.*age)*.32)+UP*(water.position.y-WELL.y)*age
 	if t>1.26 and t<4.1 and now-last_splash>.57: splash(WELL,now)
 	for i in school.size():
 		var fish:Node3D=school[i][0]
 		var clock:=t-1.68-i*.46
-		fish.visible=clock>0.
+		fish.visible=clock>0. and level>(.336+.041*i)
 		if not fish.visible: continue
 		var v:=swim(i,clock,now)
 		var d:=v.direction_to(swim(i,clock+.036,now+.036))
@@ -282,5 +313,10 @@ func seek(now:float,day:float,sun:Vector3):
 		var anim:AnimationPlayer=school[i][1]
 		anim.seek(fposmod(clock*(.81+i*.129)+.18*sin(clock*.94),anim.current_animation_length),true)
 		if now-last_splash>.56 and v.y<-.120 and v.y>-.19: splash(v+d*.066,now)
-	visit_pads(now)
+	if roots.visible:
+		visit_pads(now)
+		# visit_pads() may retain a pose during a pause on a pad.
+		if on_pad and now<launch_at: frog.position=frog_pads[seat]+UP*.003
+		frog.position.y+=roots.position.y
+	else: frog.hide()
 	for i in 3: surface.set_shader_parameter(["ripple_a","ripple_b","ripple_c"][i],ripples[i])

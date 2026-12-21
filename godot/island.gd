@@ -16,6 +16,7 @@ var ledger:=preload("res://ui/ledger.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
+var fleet:=preload("res://world/fleet.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
 var factory:=preload("res://world/fabricate.gd").new()
 var chart:=preload("res://ui/chart.gd").new()
@@ -112,6 +113,9 @@ func _ready():
 	factory.setup(self)
 	add_child(gridview)
 	gridview.setup(self)
+	cam.utilities=gridview
+	add_child(fleet)
+	fleet.setup(self)
 	add_child(plan)
 	plan.setup(self)
 	field.world=self
@@ -302,6 +306,9 @@ func control_ready():
 	initial=true
 	hero.active=false
 	intent.show()
+	# The island has its own slope-conforming focus mesh. Retire the
+	# park study's last hover left over from its initial sync.
+	for mark in vfx.focus: mark.hide()
 	vfx.show()
 	field.open_info(self)
 	ledger.close()
@@ -367,7 +374,10 @@ func native_command(cmd:Dictionary):
 		"trip":
 			hero.act("hover",t,.761)
 			sounds.emit("event",-12.,.79)
-		"tool": plan.equip(cmd.data)
+		"tool":
+			gridview.view("")
+			plan.equip(cmd.data)
+		"network": gridview.view(cmd.data.type)
 		"stowed": plan.end(false)
 		"map": control("map",true)
 		"chart": chart.show_map(cmd.data)
@@ -478,6 +488,9 @@ func control(id:String,down:bool):
 	if building:
 		plan.control(id,down)
 		return
+	if down and gridview.current!="" and id in ["pause","cancel","view"]:
+		gridview.view("")
+		return
 	if id=="use":
 		if down:
 			if use_started>=0.: return
@@ -575,6 +588,7 @@ func world_frame(dt:float):
 	vfx.seek(t,field.magic,hero.position,hero.facing(),props)
 	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
 	gridview.tick(t,dt)
+	fleet.tick(t,dt)
 	plan.tick(dt)
 	intent.update(focus_cell,field.magic,t,building or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
@@ -663,6 +677,10 @@ func test_island():
 	if not link.boot(): leave(1);return
 	new_game(0)
 	voyage.finish()
-	if not initial or action.is_empty(): leave(1);return
+	if not initial or action.get("id","")!="pile:sw-s1": leave(1);return
+	var saved:=link.call_sim({"op":"save"})
+	if not saved.has("text"): leave(1);return
+	var restored:=link.call_sim({"op":"load","save":saved.text})
+	if restored.get("action",{}).get("id","")!="pile:sw-s1": leave(1);return
 	print("Island ready at ",pose,"   ",action.id)
 	leave()

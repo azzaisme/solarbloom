@@ -1,0 +1,101 @@
+import { garden, put, assert, face, Client, record } from './support';
+import { HAND_JOBS } from '../../src/data/automation';
+
+function shop() {
+  const g=garden();
+  g.s.time=442;
+  const a=put(g,'crate',6,11),b=put(g,'crate',9,11);
+  put(g,'assembler',7,11,2);
+  put(g,'solar',7,10);
+  put(g,'solar',8,10);
+  const hub=put(g,'droneHub',7,13,2);
+  put(g,'solar',6,13);
+  g.sim.drones.spawn(hub);
+  g.sv.pack={copper:18,clay:20,biomass:15,timber:9};
+  g.sim.automation.put(a.id,'biomass',90);
+  g.sim.automation.did('craft',HAND_JOBS.craft.times);
+  g.sim.automation.did('carry',HAND_JOBS.carry.times);
+  for(let i=0;i<3;i++)g.sim.power.tick(.2);
+  face(g,a,{x:6,z:12});
+  return {g,a,b,hub};
+}
+
+export function assembly(){
+  const {g,a,b}=shop();
+  const c=new Client();
+  c.load(g,'supply');
+  c.use();
+  c.choose('Copper');
+  c.choose('Put in 10');
+  c.act('back');
+  c.choose('Clay');
+  c.choose('Put in 20');
+  const bench=c.read();
+  assert.equal(bench.sim.automation.count(a.id,'copper'),10);
+  face(bench,{x:7,z:12},{x:6,z:12});
+  c.load(bench,'assembly');
+  c.use();
+  c.choose('Take parts from');c.choose('Crate 1');
+  c.choose('Send finished pieces to');c.choose('Crate 2');
+  c.choose('Choose a recipe');c.choose(/^Pipe /);
+  c.act('close');
+  c.step(20);
+  const result=c.read();
+  assert.equal(result.sim.automation.count(b.id,'pipe'),4);
+  assert.equal(result.sim.automation.count(a.id,'pipe'),0);
+  assert.equal(result.sv.pack.copper,8);
+  assert.equal(result.sv.pack.pipe??0,0);
+  c.use();c.choose('Choose a recipe');c.choose('Stop assembly');
+  const paused=c.read();
+  assert.equal(paused.sim.automation.count(a.id,'copper'),9);
+  assert.equal(paused.sim.automation.count(a.id,'clay'),18);
+  console.log('Assembler • explicit input, output, completed batch and return of work in progress passed');
+}
+
+export function courier(){
+  const {g,a,b,hub}=shop();
+  const c=new Client();
+  c.load(g);
+  c.use();
+  c.choose('Copper');c.choose('Put in 10');c.act('back');
+  c.choose('Courier routes');c.choose('Crate 2');c.choose('Copper');
+  const boss=c.read();
+  assert.equal(boss.sim.automation.routes()[0]?.item,'copper');
+  face(boss,{x:hub.x+1,z:hub.z},{x:9,z:13});
+  c.load(boss,'jobs');
+  c.use();c.choose(/^Choose a job/);c.choose('Courier');
+  c.act('close');
+  record('courier',c.act('save').text);
+  const prices=c.data.info.pack.biomass;
+  let flying=false;
+  for(let i=0;i<48;i++){
+    c.step(1,.2);
+    const peek=c.data.air?.ships??[];
+    if(!peek.some((d:any)=>d.cargo))continue;
+    c.use();c.choose(/^Choose a job/);c.choose('Restorer');c.act('close');
+    flying=true;break;
+  }
+  c.step(32);
+  const result=c.read();
+  assert.equal(result.sim.automation.count(b.id,'copper'),10,JSON.stringify(result.s.drones));
+  assert.equal(result.sim.automation.count(a.id,'copper'),0);
+  assert(flying,'Courier in transit');
+  c.use();c.choose(/^Choose a job/);c.choose('Courier');c.act('close');
+  assert.equal(c.data.info.pack.biomass,prices);
+  console.log('Couriers • route, cargo in flight, finish after refit, no double charge passed');
+}
+
+export function companion() {
+  const g=garden(),c=new Client();
+  const lamp=g.sim.machine(g.sim.drones.oldHomeId()!)!;
+  face(g,lamp,{x:6,z:5});
+  c.load(g,'buddy');
+  c.step(2);
+  assert(c.data.air.ships.some((d:any)=>d.state==='asleep'));
+  assert.match(c.data.action.id,/^wake:/);
+  c.use();
+  c.step(6);
+  assert(!c.read().sim.drones.oldAsleep);
+  assert(c.data.air.ships.some((d:any)=>d.old&&d.state!=='asleep'));
+  console.log('Old drone • sleeping on the lamp, wake and persistent companionship passed');
+}

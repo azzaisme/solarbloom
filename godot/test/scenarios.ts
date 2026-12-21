@@ -77,6 +77,7 @@ function hydraulics(){
   console.log('Water • opposing inlets, stagnation and dry pipe passed');
 }
 
-const tests={workroom,hydraulics};
+import { assembly, courier, companion } from './engines';
+const tests={workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

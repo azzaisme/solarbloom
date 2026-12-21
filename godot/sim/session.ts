@@ -82,6 +82,7 @@ export class Session {
   refresh=true;
   local=0;
   moved=0;
+  airTime=-1;
   lastReading=-10;
   ageOfLastUpdate=-10;
   sinceAdvice=100;

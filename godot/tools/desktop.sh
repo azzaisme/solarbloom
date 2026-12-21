@@ -26,9 +26,21 @@ check_game() {
   grep -Eq '[1-9][0-9]* checks passed\. 0 failed\.' "$work/log"
 }
 
-run godot --headless --import
+check_island() {
+  run "$@" --headless --quit-after 240 -- --island-test
+  grep -q 'Island ready at .*pile:sw-s1' "$work/log"
+}
+test -s native/libisland.so && test -s native/island.dll
+test -s sim/atlas.json && test -s sim/island.txt
+run godot --headless --editor --import
+check_island godot
 check_game godot
 run godot --headless -s res://test/access.gd
+if [[ -n ${GARDEN_CASES:-} ]]; then
+  for suite in voyage sim jetty nursery chart workshop mains table buddy courier; do
+    run godot --headless -s "res://test/$suite.gd"
+  done
+fi
 
 for target in Linux Windows; do
   preset=Linux
@@ -47,17 +59,21 @@ for target in Linux Windows; do
   (
     cd "$folder"
     if [[ "$target" == Linux ]]; then
+      test -s libisland.so
       chmod +x "$file"
+      check_island "./$file"
       check_game "./$file"
     else
       file "$file" | grep 'PE32+.*x86-64'
-      check_game godot --main-pack "$folder/Solarbloom.pck"
+      test -s island.dll
+      file island.dll | grep 'PE32+.*x86-64'
     fi
     cd ..
     archive="Solarbloom-$target-x86_64.zip"
     zip -q -r "$work/$archive" Solarbloom
     unzip -tq "$work/$archive"
     mv "$work/$archive" "$out/$archive"
+    rm -rf "$folder"
   )
 done
 (cd "$out" && sha256sum Solarbloom-{Windows,Linux}-x86_64.zip)
