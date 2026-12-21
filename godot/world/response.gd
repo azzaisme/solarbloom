@@ -360,6 +360,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 		game.crossings.reading(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
 	game.landmarks.reading(reading)
+	game.river.sync(reading,loading)
 	if reading.has("sounds"): game.sounds.hear=reading.sounds
 	if reading.has("farm"): game.growing.sync(reading.farm,loading)
 	if reading.has("pond"):

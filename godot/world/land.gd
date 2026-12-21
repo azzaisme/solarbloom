@@ -22,6 +22,7 @@ var cells: Array
 var lo: int
 var hi: int
 var span: int
+var ledges:=preload("res://world/ledges.gd").new()
 var pigment: ShaderMaterial
 var soil_map: Image
 var soil: ImageTexture
@@ -31,6 +32,7 @@ var offsets := PackedVector2Array()
 var records: Dictionary = {}
 var beds: Dictionary = {}
 var trenches: Dictionary = {}
+var banks: Dictionary = {}
 var seen: Dictionary = {}
 var rooftops: Dictionary = {}
 var bodies: Dictionary = {}
@@ -90,16 +92,24 @@ func prepare_heights():
 		var z:=lo+i/span
 		if kind_id==OCEAN or kind_id==JETTY or (kind_id==CANAL and h<-3.5):
 			h=SEA-.58+.082*sin(x*1.52+.973*z)
-		elif kind_id==FRESH or kind_id==RIVER:
-			beds[Vector2i(x,z)]=h
-			h-=.164
+		elif kind_id==FRESH or kind_id==RIVER or kind_id==CANAL and trenches.has(Vector2i(x,z)):
+			if x<0 or z<0 or x>=16 or z>=16: beds[Vector2i(x,z)]=h
+			if kind_id!=CANAL:
+				h-=.164
+				if h>SEA+.615 and kind_id==FRESH: trenches[Vector2i(x,z)]=.172
 		heights[i]=h
+	# Keep the wet contour on solid ground even at a terraced pond.
+	for pt in beds:
+		for offset in TURN: banks[pt+offset]=true
 	# Shared corner positions. A cap and all meeting walls always use the same
 	# point, even where four unrelated districts have different heights.
 	for i in cells.size():
 		var x:=lo+i%span
 		var z:=lo+i/span
 		if x>=0 and x<=16 and z>=0 and z<=16: continue
+		if banks.has(Vector2i(x,z)):
+			offsets[i]=meander(x,z)
+			continue
 		if rooftops.has(Vector2i(x,z)) or rooftops.has(Vector2i(x-1,z)) or rooftops.has(Vector2i(x,z-1)) or rooftops.has(Vector2i(x-1,z-1)): continue
 		var a:=base(x-1,z-1)
 		var b:=base(x,z-1)
@@ -111,6 +121,27 @@ func prepare_heights():
 		var bend:=minf(1.,turn)*.213
 		var wav:=.082*sin(x*1.672+z*2.274)+.051*cos(z*3.71-x*2.49)
 		offsets[i]=slope.normalized()*(bend+wav+.094)
+
+# Round each bend using the four cells that meet there. Move the common
+# corner into the odd cell, leaving room for a controller at every centre.
+# Keep spillways and transport infrastructure pinned to their sockets.
+func meander(x:int,z:int)->Vector2:
+	var head:=at(x,z)
+	var count:=0
+	var sum:=Vector2.ZERO
+	if z in [16,22,36,38] and x>=-4 and x<=-1: return Vector2.ZERO
+	if x==64 and z in [47,48]: return Vector2.ZERO
+	for d in TURN:
+		var key:Vector2i=Vector2i(x,z)-d
+		var raw:=at(key.x,key.y)
+		if raw.size()>4 or raw[1] in [CANAL,JETTY,OCEAN] or absf(head[0]-raw[0])>.01: return Vector2.ZERO
+		if beds.has(key):
+			sum+=Vector2(.5,.5)-Vector2(d)
+			count+=1
+	var wave:=sin(.568*x+z*.923)+.341*sin(2.55*z+2.12*x)
+	if count==1: return sum*(.627+.074*wave)
+	if count==3: return -sum*(.598+.066*wave)
+	return sum*wave*.101
 
 func base(x:int,z:int)->float:
 	if x<lo or z<lo or x>=hi or z>=hi: return SEA-.62
@@ -142,12 +173,15 @@ func midpoint(x:int,z:int)->Vector3:
 	return Vector3(x+.5,level(x+.5,z+.5),z+.5)
 
 func build():
+	ledges.start(self)
 	for z in range(lo,hi,16):
 		for x in range(lo,hi,16): section(x,z)
+	ledges.finish()
 	dirty=true
 	sync()
 
 func section(cx:int,cz:int):
+	ledges.reset()
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count:=0
@@ -191,7 +225,9 @@ func section(cx:int,cz:int):
 				if maxf(p0.y,p1.y)<SEA-.151: continue
 				st.set_uv2(center)
 				var beach:=maxf(p0.y,p1.y)<SEA+.49
+				ledges.form(Vector2i(x,z),j,p0,p1,toe0,toe1)
 				count+=wall(st,p0,p1,toe0,toe1,Vector3(v.x,0,v.y),beach)
+	ledges.close()
 	if count==0: return
 	var mesh:=k.mesh(self,st.commit(),Vector3.ZERO,pigment)
 	mesh.name="Bank %d %d"%[cx,cz]
@@ -219,13 +255,9 @@ func wall(st:SurfaceTool,a:Vector3,b:Vector3,toe0:float,toe1:float,v:Vector3,bea
 			var top:=a if left else b
 			var foot_point:=p if left else q
 			var pos:=top.lerp(foot_point,t)
-			var bulge:=sin(t*PI)*minf(.118,depth*.113)
-			# Depend on world position at the two ends to avoid a separate seam per tile.
-			var corner:=Vector2(pos.x-roundf(pos.x),pos.z-roundf(pos.z))
-			if beach:
-				pos-=Vector3(corner.x,0,corner.y)*(.06+2.73*t)
-			else:
-				pos-=Vector3(corner.x,0,corner.y)*bulge*1.56
+			# Keep all shared corners welded even at a junction where
+			# two neighbouring walls end on different terraces. The
+			# sloping outer skin supplies the variation in silhouette.
 			var n:=n0 if left else n1
 			var crown:=.46 if s==0 and t==0. else -.05
 			if beach: crown=1.64

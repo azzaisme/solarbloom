@@ -1,4 +1,5 @@
 import { distToFootprint } from '../../src/core/Grid';
+import { waterways } from './watershed';
 import { chartPins } from './discovery';
 import { study } from './wildlife';
 import { AREA_SPECIALTY, areaPanelData } from '../../src/ui/AreaPanel';
@@ -72,6 +73,7 @@ export function district(g:Session,id:string,replace=false){
     }));
   }
   rows.push(button('Wildlife notebook','What grows here and who it brings.',()=>study(g,id)));
+  rows.push(...waterways(g,id));
   const share=sim.areas.shareTarget(id);
   const done=g.s.areas[id]?.byBot??0;
   if(share>0)rows.push(line('Ground I’ve mended myself',sim.areas.shareMet(id)?'My helpers can work here now.':'I’ll need to start the garden before the helpers join in.',

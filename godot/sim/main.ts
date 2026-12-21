@@ -10,6 +10,7 @@ import { sky, listen, steps, snowyVisit } from './climate';
 import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
 import { workshop } from './workshop';
+import { watershed } from './watershed';
 import { hedges } from './journeys';
 import { chart, district, pin, requests } from './regions';
 import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
@@ -183,7 +184,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
-    hedges:hedges(g),
+    river:watershed(g),hedges:hedges(g),
     elderCharge:sim.areas.landmark('elderGrove')?.charge??0,
     sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),

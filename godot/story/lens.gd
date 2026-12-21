@@ -125,9 +125,20 @@ func frame()->Dictionary:
 		if w:
 			range_to=maxf(range_to,15.2)
 			pitch=.547
-		if room.id=="fog-basin-fills" and w:
-			range_to=31.
-			centre=Vector3(56.,room.floor_at(Vector3(56.,0.,48.))+.743,48.)
+		if w and target.x>53. and target.x<58. and room.id in ["fog-basin-fills","fog-dry-basin"]:
+			# The live flume drops into the low eastern pool. Follow the
+			# advancing water and then rise to see the clearing fog.
+			var seconds:float=room.clock-change
+			var dry:bool=room.id=="fog-dry-basin"
+			var f:=1. if room.reduced else smoothstep(.0,4. if dry else 7.,seconds)
+			var entry:=1. if room.reduced else smoothstep(.11,2.817,seconds)
+			var at:=Vector3(62.34,-1.378,47.452).lerp(Vector3(65.267,-2.438,47.271),entry)
+			var eye:=Vector3(67.74,1.141,43.51).lerp(Vector3(72.928,-.354,45.246),entry)
+			eye+=Vector3(3.842,7.5,-4.45)*f
+			if dry:
+				at=Vector3(57.4,-.349,47.76).lerp(Vector3(60.682,-1.67,47.56),f)
+				eye=Vector3(43.283,4.58,41.736).lerp(Vector3(45.142,9.548,35.17),f)
+			return {"at":at,"eye":eye,"fov":48.4,"blur":false,"gift":false}
 		if target.x>112.:
 			# A sightline from the coast. That shore is beyond the
 			# playable island, and the camera stays on this side.

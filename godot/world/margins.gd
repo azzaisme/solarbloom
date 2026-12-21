@@ -179,6 +179,44 @@ func beach():
 			if j%3==1: grass(p+UP*.064,pick(.39,.84))
 	k.instance_fittings(steps,true)
 
+func shoals():
+	# Rock left behind by eddies. The same shingle is visible in the dry
+	# river and through the refracted water after the Cistern wakes.
+	for cell in ground.beds:
+		var pt:=ground.midpoint(cell.x,cell.y)
+		pt.y=ground.bed_level(cell.x,cell.y)
+		if pt.y<Land.SEA-.35: continue
+		var rim:=false
+		for d in Land.CARDINAL:
+			if not ground.beds.has(cell+d): rim=true
+		var v:=sin(cell.x*1.371+cell.y*.69)+cos(cell.y*2.161+sin(cell.x*2.18))
+		if v<-.811 and not rim: continue
+		var pos:=pt+radial(v*9.878)*pick(.192,.361)
+		for i in (7 if rim else 4):
+			var p:=pos+radial(i*2.399)*pick(.046,.236)
+			var w:=pick(.036,.153) if i==0 or i==3 else pick(.013,.066)
+			stone(p-UP*w*.094,w,w*pick(.37,.831),w*pick(.621,1.04),pick(.0,TAU))
+	for seedling in ground.ledges.seeds:
+		var under:Vector2i=seedling[1]
+		if not ground.beds.has(under): continue
+		var p:Vector3=seedling[2]
+		var outward:Vector3=seedling[3]
+		var rim:bool=seedling[5]
+		if not rim and not (seedling[4]>.62 and seedling[4]<3.): continue
+		if under.x in [-3,-2] and under.y in [16,22,26]: continue
+		if under.x==64 and under.y==47: continue
+		var h:=ground.bed_level(under.x,under.y)
+		if h<Land.SEA-.24: continue
+		var reach:=.076 if rim else .217
+		var w:=pick(.11,.217) if rim else pick(.183,.34)
+		var pt:=p+outward*reach
+		pt.y=h+.085
+		if rng.randf()<.81: stone(pt,w,pick(.68,1.19)*w,w*1.23,pick(.0,TAU))
+		for i in 4:
+			var small:=w*pick(.29,.77)
+			var q:=pt+outward.cross(UP)*pick(-.393,.415)+outward*pick(.048,.13)
+			stone(q-UP*.031,small,.77*small,small*1.13,pick(.0,TAU))
+
 func setup(land:Land,tools:Kit):
 	ground=land
 	k=tools
@@ -190,12 +228,16 @@ func setup(land:Land,tools:Kit):
 		for x in range(ground.lo,ground.hi):
 			var p:=ground.midpoint(x,z)
 			if p.y<Land.SEA+.01: continue
+			if ground.beds.has(Vector2i(x,z)): continue
+			# Here the stream cuts a continuous notch through the ledge.
+			if z==15 and x>=-7 and x<=1 or z==21 and x>=-5 and x<=-1 or x==63 and z>=46 and z<=48: continue
 			var under:=ground.at(x,z)
 			if ground.rooftops.has(Vector2i(x,z)): continue
 			if under.size()>4 or int(under[1])==Land.JETTY: continue
 			for d in Land.CARDINAL:
 				var down:=ground.base(x+d.x,z+d.y)
 				var drop:=p.y-down
+				if ground.beds.has(Vector2i(x+d.x,z+d.y)): continue
 				if drop<.62 or (z<16 and z>=0 and x<16 and x>=0 and x>=7 and x<=10 and z>=12): continue
 				var forward:=Vector3(d.x,0,d.y)
 				var right:=forward.cross(UP)
@@ -208,14 +250,14 @@ func setup(land:Land,tools:Kit):
 					stone(pt,w,pick(.132,.435),w*.74,angle)
 					if rng.randf()<.479 and down>Land.SEA+.138: grass(pt+forward*.194,pick(.34,.77))
 				if down>Land.SEA:
-					stone(edge-UP*.093,.567,.178,.273,angle)
-					if rng.randf()<.54: grass(edge-forward*.171,pick(.426,1.03))
+					if rng.randf()<.39: grass(edge-forward*.171,pick(.341,.91))
 				elif p.y<Land.SEA+.68:
 					for j in 4:
 						var pt:=edge+right*(j-1.5)*.231
 						var w:=pick(.117,.303)
 						stone(pt+forward*.118-UP*.134,w,pick(.089,.229),w,angle)
 	beach()
+	shoals()
 	for key in groups:
 		var positions:Array=groups[key]
 		var shared:=MultiMesh.new()

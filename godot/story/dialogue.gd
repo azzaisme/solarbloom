@@ -267,7 +267,7 @@ func signal_beat(c:Dictionary):
 		"end": leave(c)
 		"shot": lens.switch(c.get("shot",{}))
 		"say": speech(c)
-		"cue": stage_fx.cue(c.cue)
+		"cue": stage_fx.cue(c.cue,c)
 		"hush": silence()
 		"act":
 			if c.has("visitor"): stage_fx.visitors.cue(c.visitor,clock)

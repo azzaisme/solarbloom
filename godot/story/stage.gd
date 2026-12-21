@@ -19,6 +19,7 @@ var milk:Material
 func begin(owner):
 	story=owner
 	game=story.game
+	game.river.basin.enter(story.id)
 	k=game.k
 	set_root=story.set_pieces
 	set_root.add_child(visitors)
@@ -68,7 +69,7 @@ func animal(kind:String,where:Vector3,group:String,index:int):
 			animation.advance(index*.164)
 	animals.append({"obj":body,"anim":animation,"to":where,"n":index,"stage":group})
 
-func cue(id:String):
+func cue(id:String,data:Dictionary={}):
 	effects[id]=story.clock
 	match id:
 		"bee-in": animal("bumblebee",story.place({"spot":"coldframe"}),"bee-in",0)
@@ -98,10 +99,12 @@ func cue(id:String):
 					root.hide()
 					ivy.append([root,j*.066+at.x*.026])
 					prev=p
-		"basin-fills","causeway":
+		"basin-fills": game.river.basin.wake(data,story.clock)
+		"causeway":
 			game.story_cue.emit(id,story.replay)
 
 func tick(dt:float):
+	game.river.basin.seek(story.clock,dt)
 	visitors.tick(story.clock,dt)
 	for i in petals.size():
 		var t:float=story.clock-effects.get("flower-opens",INF)-.05*i
@@ -145,5 +148,6 @@ func tick(dt:float):
 		node.visible=t<(5. if wide else 2.35)
 		node.scale=Vector3.ONE*(.012+.042*(1.+cos(i*7.81+t*6.54)))*(.56 if story.reduced else 1.)
 func end():
+	game.river.basin.leave()
 	story=null
 	game=null

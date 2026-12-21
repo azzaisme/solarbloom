@@ -1,0 +1,64 @@
+shader_type spatial;
+render_mode cull_disabled;
+global uniform float garden_time;
+global uniform vec4 weather_outside;
+global uniform vec3 season_green;
+uniform sampler2D roots:filter_nearest,repeat_disable;
+uniform sampler2D supply:filter_nearest,repeat_disable;
+uniform sampler2D earth:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D turf:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform float origin;
+uniform float span;
+#include "res://water/noise.gdshaderinc"
+varying vec3 pos;
+varying vec3 outward;
+void vertex(){
+	pos=VERTEX;
+	outward=NORMAL;
+}
+void fragment(){
+	vec2 q=pos.xz;
+	float h=pos.y;
+	float down=COLOR.r;
+	float fold=COLOR.g;
+	vec3 n=normalize(outward);
+	float crown=smoothstep(.07,.74,n.y);
+	vec4 root=texture(roots,(UV-origin)/span);
+	vec4 wet=texture(supply,(UV2-origin)/span);
+	float active=root.y*smoothstep(.0,.647,garden_time-root.x);
+	float pool=smoothstep(.027,.725,wet.x)*wet.z;
+	float water=pool*(1.-smoothstep(1.02,3.389,length(q-UV2)));
+	vec2 uv=vec2(q.x+.936*q.y,h);
+	vec2 stone=uv+vec2(h*.16,.133*sin(uv.x*1.67)+.081*cos(uv.x*2.814));
+	stone.y+=q.y*.217-.241*q.x;
+	float beds=noise(stone*vec2(1.236,2.44));
+	float large=noise(stone*.88+.053*beds);
+	float edge=noise(stone*7.63+.76*beds);
+	float fine=noise(stone*38.93+.63*edge);
+	float grain=noise(stone*71.1);
+	vec3 loam=texture(earth,stone*.57).rgb;
+	float wrinkle=sin(10.51*stone.y+1.4*edge+2.6*beds);
+	float upper=1.-smoothstep(.0,.217+edge*.226,down);
+	float dark=1.-smoothstep(.11,.637,fold+.143*beds);
+	vec3 cut=mix(vec3(.421,.315,.283),vec3(.919,.71,.496),large*.28+.336*beds+.18*edge+.20*fold);
+	cut*=.933+.257*loam+.045*wrinkle+.084*fine;
+	cut=mix(cut,vec3(.844,.639,.426)*(.89+.154*grain+.151*edge),upper*.332+.42*COLOR.b);
+	cut*=.87+.13*upper;
+	cut*=1.-.155*dark;
+	float moss=max(water*.93,active);
+	float spray=moss*(.18+.389*crown+.408*upper)+water*(.637*large+.326*beds+.446*down);
+	float coat=smoothstep(.756,.995,spray+.337*edge+.163*grain-.236);
+	float speckle=sin(123.3*stone.x+4.513*fine+stone.y*62.1)*.038;
+	vec3 greenery=mix(vec3(.194,.277,.124),vec3(.618,.728,.212),.26*large+.332*edge+.128*grain+.211*crown+.18*fine);
+	greenery*=.753+.289*texture(turf,stone*.55).rgb+.213*fine+speckle;
+	greenery*=mix(vec3(1.),season_green,.61);
+	vec3 stone_wet=cut*mix(vec3(1.),vec3(.57,.694,.72),water*(.356+.54*down));
+	vec3 col=mix(stone_wet,greenery,coat);
+	float snow=weather_outside.z*smoothstep(.268,.69,n.y+.33*(fine-.5));
+	ALBEDO=mix(col,vec3(.873,.922,.986),snow);
+	float damp=max(water*down,weather_outside.x);
+	ROUGHNESS=mix(.938,.437,damp*(1.-coat*.83));
+	SPECULAR=.22+.22*damp;
+	vec3 normal=normalize(n+vec3((edge-.5)*.141,.076*wrinkle+.066*(grain-.45),(fine-.5)*.118));
+	NORMAL=normalize(mat3(VIEW_MATRIX)*normal);
+}

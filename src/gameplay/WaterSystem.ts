@@ -32,6 +32,7 @@ export type WaterUnlock = 'reservoir' | 'pump' | 'pipe' | 'gravityFeed' | 'desal
 /** E23.4.1: what a save keeps. Levels are shares of capacity (0…1), only for bodies that have changed. */
 export interface WaterSave {
   watershed?: number[];
+  cisternSurge?: boolean;
   levels: Record<string, number>;
 }
 
@@ -81,6 +82,35 @@ export class WaterSystem {
       this.watershed = new IslandFlow(bodies, bodies.map(b => this.levelOf(b.id)), this.save.watershed);
     }
     return this.watershed;
+  }
+
+  /**
+   * Let a cutscene watch the rest of the one-off Cistern surge while the
+   * island clock is paused. Only water still due is delivered. No other
+   * springs, pumps, fields or clocks get a head start. A memory runs a
+   * separate, initially dry reach and never writes back its volumes.
+   */
+  showCisternSurge(replay: boolean, frame: (flow: IslandFlow) => void) {
+    const water = this.flow;
+    if (!water) return;
+    const flow = replay ? new IslandFlow(water.bodies, [0, 0, 0]) : water;
+    const cleared = this.sim.state.areas.cistern?.clearedAt ?? -Infinity;
+    const age = Math.max(0, this.sim.time - cleared - this.acc);
+    const seconds = replay ? WATER_NET.wakeRush : this.save.cisternSurge ? 0 : Math.max(0, WATER_NET.wakeRush - age);
+    const [a, b, c] = flow.bodies;
+    const locked = replay || !this.sim.gates.isOpen('g-saltwind') || this.sim.areas.fog('saltwind') !== 'cleared';
+    const jam = replay || jammed(this.sim);
+    frame(flow);
+    for (let left = seconds; left > 0; left -= 1) {
+      const span = Math.min(left, 1);
+      const share = span / WATER_NET.wakeRush;
+      const levels = flow.advance(span, share * (a.capacity + b.capacity), share * c.capacity, locked, jam);
+      if (!replay) for (const [i, body] of flow.bodies.entries()) this.set(body.id, levels[i], false);
+      frame(flow);
+    }
+    if (replay || !seconds) return;
+    this.save.watershed = flow.snapshot();
+    this.save.cisternSurge = true;
   }
 
   private routeWater(flow: IslandFlow, span: number, rain: number, evap: number) {
@@ -1015,6 +1045,7 @@ export class WaterSystem {
     // For the new watershed, derive only this tick's overlap with the
     // persisted awakening interval. Reloading cannot grant another rush.
     if (this.sim.areas.map.gen === ISLAND_GEN && b.region === 'cistern' && !b.reservoir) {
+      if (this.save.cisternSurge && this.flow?.bodies.includes(b)) return 0;
       const age = this.sim.time - (this.sim.state.areas.cistern?.clearedAt ?? -Infinity);
       return Math.max(0, Math.min(age, WATER_NET.wakeRush) - Math.max(0, age - span)) / WATER_NET.wakeRush;
     }

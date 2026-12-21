@@ -693,6 +693,8 @@ export interface GameState {
   water?: {
     /** Volumes along the island canal, Sea Lock and eastern flume. */
     watershed?: number[];
+    /** The Cistern scene has already delivered the one-time spring surge. */
+    cisternSurge?: boolean;
     levels: Record<string, number>;
     /** E23.4.2.2: pipe tiles on the ground, `x,z`, sorted */
     pipes?: string[];

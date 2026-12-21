@@ -1,3 +1,4 @@
+import { fillBasin } from './watershed';
 import { preview } from './wildlife';
 import { SCENES, ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, TOCK_FLOWER, TIDE_WATER } from '../../src/data/scenes';
 import { MAIN_SCENE_HINTS, ALL_KEEPERS, MAIN_SPOTS } from '../../src/data/scenesMain';
@@ -112,7 +113,7 @@ export class Story {
         command('start',{id:s.id,title:s.title,people,frame:s.frame,spots:scenery(g,s),group:s.gather,replay,recall});
       },
       onShot:shot=>command('shot',{shot}),
-      onCue:(cue,_scene,replay)=>command('cue',{cue,replay}),
+      onCue:(cue,_scene,replay)=>command('cue',{cue,replay,...(cue==='basin-fills'?fillBasin(g,!!replay):{})}),
       onEnd:(s,how,vars,replay)=>{
         for(const id of sceneKeepers(s)){
           k.holdForScene(id,false);

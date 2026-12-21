@@ -225,7 +225,7 @@ func stroll(row:Dictionary,t:float,dt:float):
 
 func waterline(p:Vector3)->float:
 	if p.x>=0. and p.z>=0. and p.x<16. and p.z<16.: return -.043-(1.-game.pond.level)*.404
-	return game.land.level(p.x,p.z)
+	return game.river.height(Vector2i(floori(p.x),floori(p.z)))
 
 func orbit(row:Dictionary,t:float,dt:float):
 	var a:float=row.phase+t*row.speed

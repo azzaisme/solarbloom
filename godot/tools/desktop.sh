@@ -37,7 +37,7 @@ check_island godot
 check_game godot
 run godot --headless -s res://test/access.gd
 if [[ -n ${GARDEN_CASES:-} ]]; then
-  for suite in voyage sim jetty nursery chart workshop mains table buddy courier harvest allotment home almanac winter camera story keepers wildlife cats discovery habitat repairs landmarks routes gates; do
+  for suite in voyage sim jetty nursery chart workshop mains table buddy courier harvest allotment home almanac winter camera story keepers wildlife cats discovery habitat repairs landmarks routes gates river; do
     run godot --headless -s "res://test/$suite.gd"
   done
 fi

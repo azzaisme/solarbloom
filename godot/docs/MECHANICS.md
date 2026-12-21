@@ -112,6 +112,18 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Glide and Glide II | Fold four solar sails out from the backpack. Both ends of the Observatory flight and the return journey via the old pier have safe landing points. The cliff launch follows the new shoreline. | routes |
 | Changing gardens | Loading a save clears the old garden’s trees, wildflower targets, clocked effects and water. Saves mid-flight put Bloombot on land with the correct charge. | gates, routes |
 
+## Restoring the watershed
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| The dry bowl and Sluice’s memory | Low fog drifts over the old cistern. Watch the actual spring surge reach the lip, fill the eastern pool and blow the last mist out to sea. Replaying it uses a separate water supply. | river, watershed, story |
+| Channel and pond levels | Walk across cracked silt, see returning water refract the gravel and watch ripples spread from each foot. Wet cells share their surface heights and rounded banks. Pumps expose the shallows first. | river, watershed |
+| Waterfalls | The current controls the crest, flight and spray at each of the three drops. Follow the sound of running water to the next pool. Moss, irises, trailing plants and lily pads follow the water. | river |
+| The waterwheel | Pulse the sand by the axle. Four scoops seat in order, the sluice opens and the wheel spins with the current. A shallow gutter shows when the four mill beds have water. | river, watershed |
+| Driftwood | The map points to the blocked bank. A pulse dislodges five branches that bob, separate and wash downstream. | river, watershed |
+| Tides and the Sea Lock | A closed lock holds the water upstream. After the lock opens, the incoming tide travels up the channel and retreats to uncover the shingle. A tide cannot supply a freshwater pump. | river, watershed |
+| Garden ponds | Mended cells fill from each Keeper’s own pond. Floating leaves nod with the water while shore plants stay anchored on the bank. | river |
+
 ## Coverage still under review
 
 The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the rooftop gardens and the final bloom. The endless city is outside this port.

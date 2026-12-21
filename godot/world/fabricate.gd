@@ -613,3 +613,39 @@ func bulb(parent:Node3D,id:String,top:Vector3,lit:Material,index:int):
 		disc(parent,-.107,.107,.029,IRON,p)
 		disc(parent,.092,.116,.031,brass,p)
 	else: k.ball(parent,p,Vector3(s,1.136*s,s),lit,false)
+
+# Combine an assembly of opaque pieces under one moving joint. The shader
+# can work in the joint's space, so wood grain turns with the blades.
+# This accepts only plain solid finishes. Materials on complex models stay
+# intact, as do lights and other nodes outside this mount.
+func forge(mount:Node3D,paint:ShaderMaterial,radius:=48.)->MeshInstance3D:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count:=0
+	var inverse:=mount.global_transform.affine_inverse()
+	for part in mount.find_children("*","MeshInstance3D",true,false):
+		var mat:Material=part.material_override
+		if not mat is StandardMaterial3D or mat.albedo_color.a<.999: continue
+		var xf:Transform3D=inverse*part.global_transform
+		var n:=xf.basis.inverse().transposed()
+		st.set_color(mat.albedo_color)
+		st.set_uv(Vector2(mat.roughness,mat.metallic))
+		for s in part.mesh.get_surface_count():
+			var a:Array=part.mesh.surface_get_arrays(s)
+			var vertices:PackedVector3Array=xf*a[Mesh.ARRAY_VERTEX]
+			var normals:PackedVector3Array=a[Mesh.ARRAY_NORMAL]
+			for i in vertices.size():
+				st.set_normal((n*normals[i]).normalized())
+				st.add_vertex(vertices[i])
+			var indices:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+			if indices.is_empty():
+				for i in vertices.size(): st.add_index(i+count)
+			else:
+				for index in indices: st.add_index(index+count)
+			count+=vertices.size()
+		part.free()
+	if count==0: return null
+	var fixed:=k.mesh(mount,st.commit(),Vector3.ZERO,paint)
+	fixed.set_layer_mask_value(4,true)
+	fixed.visibility_range_end=radius
+	return fixed

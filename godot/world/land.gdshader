@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 #include "res://world/damp.gdshaderinc"
 global uniform float garden_time;
+#include "res://water/light.gdshaderinc"
+uniform sampler2D supply: filter_nearest,repeat_disable;
 uniform sampler2D roots: filter_nearest,repeat_disable;
 uniform sampler2D earth: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D brick: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -92,7 +94,12 @@ void fragment(){
 			colour=mix(wet,sand,shore)*(.8+.2*splash);
 			colour=mix(colour,lawn,live*shore*(.53+.47*sedge));
 		} else if(kind>=9.){
-			colour=bed*(.92+.15*dry);
+			vec4 stream=texture(supply,(UV2-origin)/span);
+			float deep=smoothstep(.012,.317,stream.r)*stream.b;
+			vec3 sandbed=mix(bed,sand*.862,.166+.32*large+.317*deep)*(.837+.168*dry+.178*fleck);
+			vec2 refract_pos=q+vec2(.018*cos(9.*q.y-time),.023*sin(q.x*6.7+time));
+			float caustic=caustic_net(refract_pos,time*1.08);
+			colour=mix(sandbed,(sandbed*vec3(.676,.88,.91)+vec3(.251,.34,.195)*caustic*weather_outside.w),deep);
 		} else if(kind==2. && q.x>=-16.&&q.x<16. && q.y>15. && q.y<45.){
 			// Splintered slats in the salt. Darker end grain, paired brass nails.
 			vec2 plank=vec2(q.x+mod(floor(q.y*5.),2.)*.5,q.y*5.);

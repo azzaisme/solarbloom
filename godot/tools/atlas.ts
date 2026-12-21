@@ -1,5 +1,8 @@
 // The same cell generator and coordinate space used by Walker, save packing and the browser renderer.
 // Bake the immutable part at build time. Changes during play come from the live Sim.
+import { courses } from '../sim/watershed';
+import { RIVER, MILL, EAST } from '../../src/core/IslandRiver';
+import { JAM } from '../../src/gameplay/IslandFlow';
 import { roofRise, launches } from '../sim/journeys';
 import { MOVE_LAND, MOVE_TRIPS } from '../../src/data/moveSpots';
 import { Sim } from '../../src/gameplay/Sim';
@@ -52,6 +55,9 @@ for(let z=lo+1;z<hi-1;z++)for(let x=lo+1;x<hi-1;x++){
     const next=cells[(z+dz-lo)*(hi-lo)+x+dx-lo];
     const outside=areas[next[2]];
     if(outside===inside||outside==='sea'||outside==='park'||next[1]>=8)continue;
+    // The cliff is its own barrier. Whips at its foot would pass through
+    // rock, and through the returning water at the two spillways.
+    if(Math.abs(next[0]-tile[0])>623)continue;
     const gate=REGIONS.find(r=>r.id===inside)?.gate;
     // A trailing whip reaches past the next cell. Leave room for the
     // glider to unfold at the far end of Observatory Hill's narrow cut.
@@ -69,5 +75,6 @@ const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,na
 writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},
+  water:{courses,river:RIVER,mill:MILL,east:EAST,jam:JAM},
   journeys:{launches,places:MOVE_LAND,trips:MOVE_TRIPS},jetty:LANDING.jetty,towers:SPIRE_TOWERS,works:WORKS}));
 console.log(`Island · ${cells.length} cells, ${props.length} prop cells, ${regions.length} Keeper districts`);

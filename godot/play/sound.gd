@@ -238,7 +238,13 @@ func landscape(t:float,dt:float,p:Vector3,walked:float,day:float):
 	bed("leaves",shade*levels.leaves,dt)
 	bed("meadow",shade*levels.meadow*1.368,dt)
 	bed("night-insects",shade*levels.night*1.263,dt)
-	bed("brook",shade*hear.brook*.581,dt,.841)
+	var wash:=.0
+	if not room:
+		for fall in game.river.spills:
+			var d:float=fall.landing.global_position.distance_to(p)
+			wash=maxf(wash,fall.discharge*(1.-smoothstep(.56,10.1,d)))
+	bed("brook",shade*maxf(wash*.92,hear.brook*.581),dt,.481)
+	ambience["brook"].pitch_scale=lerpf(ambience["brook"].pitch_scale,1.-wash*.281,1.-exp(-dt*2.316))
 	bed("shower",weather.rain*.136*(.68+.32*shade) if weather.kind!="snow" else .0,dt,.684)
 	var glow:=.0
 	if room and is_instance_valid(game.house.fire):
