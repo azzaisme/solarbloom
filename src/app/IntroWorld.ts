@@ -21,7 +21,8 @@ import type { Sim } from '../gameplay/Sim';
 import type { CameraController } from '../rendering/CameraController';
 import { playClip, type Critter, type CritterModels } from '../rendering/CritterModels';
 import type { BotController, Seat } from './BotController';
-import { IntroLife } from './IntroLife';
+import { INTRO_LIFE, IntroLife } from './IntroLife';
+import { jettyDeck, jettyLandEnd } from '../rendering/Bridges';
 
 export interface IntroWorldHost {
   sim: Sim;
@@ -65,11 +66,15 @@ export const INTRO_BOAT = {
   /** how deep the hull sits in the water (the model's keel is at its origin), metres */
   sink: 0.16,
   /**
-   * the hull's floor against the waterline, where Bloombot sits (metres), and how far astern of the middle its feet
-   * are: seated, its body sits back about 0.4 m behind its feet, so its feet go a little forward of the middle (the
-   * body then rides between the canopy's posts, well inside the stern; at +0.3 its back hung out over the water)
+   * where Bloombot's feet ride against the waterline (metres), and how far astern of the middle they are: seated, its
+   * body sits back about 0.4 m behind its feet, so its feet go a little forward of the middle (the body then rides
+   * between the canopy's posts, well inside the stern; at +0.3 its back hung out over the water). It rides high, as
+   * if on a bench: the rim (`rim`, above the keel) must cross it at the hips, never at the neck. Bloombot's neck is
+   * 0.41 m above its feet; at the old -0.04 the rim met it there and its head looked set on the boat's edge, cut off.
    */
-  deck: -0.04,
+  deck: 0.1,
+  /** the top of the hull's sides above the keel (metres: boat.glb's wall top, 1.1, at the 0.5 scale) */
+  rim: 0.55,
   astern: -0.22,
   /**
    * the lantern hanging from the canopy's bow post: the middle of its glass in the model's own metres (bow at −x),
@@ -189,6 +194,17 @@ export class IntroWorld {
         reducedMotion: () => host.reducedMotion(),
         sea: () => this.sea(),
         groundAt: (x, z) => this.groundY(x - o().x, z - o().z),
+        openWater: (x, z) => {
+          const cx = x - o().x;
+          const cz = z - o().z;
+          const j = jettyDeck(true);
+          const m = INTRO_LIFE.fish.clear;
+          if (cx > j.x0 - m && cx < j.x1 + m && cz > j.z0 - m && cz < j.z1 + m) return false;
+          // and seaward of the jetty's land end, clear of the beach (the ground here is one flat field: no height tells
+          // the sea from the sand)
+          const e = jettyLandEnd(true);
+          return (cx - e.x0) * e.nx + (cz - e.z0) * e.nz < -m;
+        },
         fountain: () => {
           const f = this.fountain();
           return this.at(f, this.groundY(f.x, f.z) + INTRO_RIM.up);

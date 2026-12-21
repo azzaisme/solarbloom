@@ -26,6 +26,8 @@ export interface IntroLifeHost {
   sea(): number;
   /** the ground's top at a world point (the sea's where there is none) */
   groundAt(x: number, z: number): number;
+  /** open water at a world point: not the jetty (and a little round it), the beach or any land */
+  openWater(x: number, z: number): boolean;
   /** the dry fountain's middle and its rim's height (world) */
   fountain(): Vec;
   /** where Bloombot stands once ashore (world, on the planks) */
@@ -40,7 +42,8 @@ export const INTRO_LIFE = {
   gulls: { count: 9, length: 0.42, speed: 3.2, radius: [3, 7.5] as const, height: [1.6, 5] as const, ahead: 14, park: 8, near: 4 },
   /** the two that stand on the jetty until the knock */
   standing: { count: 2, lift: 0.5, speed: 2.6 },
-  fish: { count: 6, length: 0.26, every: [0.4, 1.1] as const, near: [3, 11] as const, cone: 0.6, up: [0.3, 0.65] as const, seconds: [0.55, 0.85] as const },
+  // `clear`: how far (metres) every jump keeps from the jetty's planks
+  fish: { clear: 0.6, count: 6, length: 0.26, every: [0.4, 1.1] as const, near: [3, 11] as const, cone: 0.6, up: [0.3, 0.65] as const, seconds: [0.55, 0.85] as const },
   ripples: { count: 48, seconds: 1.8, grow: 1.4, lift: 0.07 },
   wake: { every: 0.16, size: 0.7 },
   mist: { count: 24, size: [2.4, 5] as const, drift: 0.35, opacity: 0.32, near: [4, 26] as const, cone: 0.9 },
@@ -272,14 +275,15 @@ export class IntroLife {
       this.root.addChild(root);
       const f: Flyer = { root, r: lerp(L.gulls.radius[0], L.gulls.radius[1], this.r()), h: lerp(L.gulls.height[0], L.gulls.height[1], this.r()), a: this.r() * 6.28, dir: this.r() < 0.5 ? 1 : -1, bank: 0 };
       this.gulls.push(f);
-      animal('pigeon', L.gulls.length, 'fly', f);
+      // the songbird: it has a flying clip (the pigeon has none, only a walk, so it walked on air)
+      animal('songbird', L.gulls.length, 'fly', f);
     }
     for (let i = 0; i < L.standing.count; i++) {
       const root = new pc.Entity('gull-standing');
       this.root.addChild(root);
       const s: Standing = { root, at: { x: 0, y: 0, z: 0 }, yaw: 0, off: -1, away: { x: 0, y: 0, z: 0 } };
       this.standing.push(s);
-      animal('pigeon', L.gulls.length * 0.8, 'idle', s);
+      animal('songbird', L.gulls.length * 0.8, 'idle', s);
     }
     for (let i = 0; i < L.fish.count; i++) {
       const root = new pc.Entity('fish');
@@ -497,8 +501,8 @@ export class IntroLife {
       const yaw = Math.atan2(-Math.sin(g.a) * g.dir, Math.cos(g.a) * g.dir);
       g.bank = lerp(g.bank, 18 * g.dir, Math.min(1, dt * 2));
       g.root.setEulerAngles(0, (yaw * 180) / Math.PI, -g.bank);
-      // they flap, then glide
-      playClip(g.model, Math.sin(this.clock * 0.7 + g.r * 3) > -0.2 ? 'fly' : 'move');
+      // always on the wing (never a walking clip in the air)
+      playClip(g.model, 'fly');
     }
   }
 
@@ -545,12 +549,21 @@ export class IntroLife {
         if (f.wait > 0) continue;
         // a jump somewhere round the boat, across the camera's view
         // in the picture, somewhere on the water ahead of the camera, jumping across its view
-        f.from = this.ahead(lerp(F.near[0], F.near[1], this.r()), (this.r() - 0.5) * 2 * F.cone);
-        if (Math.hypot(f.from.x - boat.x, f.from.z - boat.z) < 1) f.from.x += 1.5;
-        const a = Math.atan2(this.host.cameraForward().z, this.host.cameraForward().x);
-        const b = a + Math.PI / 2 + (this.r() < 0.5 ? Math.PI : 0) + (this.r() - 0.5);
-        const len = 0.5 + this.r() * 0.6;
-        f.to = { x: f.from.x + Math.cos(b) * len, y: this.host.sea(), z: f.from.z + Math.sin(b) * len };
+        // only in open water: never out of the jetty's planks, the boat or the beach (a few tries, else skip this one)
+        let ok = false;
+        for (let tries = 0; tries < 6 && !ok; tries++) {
+          f.from = this.ahead(lerp(F.near[0], F.near[1], this.r()), (this.r() - 0.5) * 2 * F.cone);
+          const a = Math.atan2(this.host.cameraForward().z, this.host.cameraForward().x);
+          const b = a + Math.PI / 2 + (this.r() < 0.5 ? Math.PI : 0) + (this.r() - 0.5);
+          const len = 0.5 + this.r() * 0.6;
+          f.to = { x: f.from.x + Math.cos(b) * len, y: this.host.sea(), z: f.from.z + Math.sin(b) * len };
+          const mid = { x: (f.from.x + f.to.x) / 2, z: (f.from.z + f.to.z) / 2 };
+          ok = [f.from, f.to, mid].every((q) => this.host.openWater(q.x, q.z) && Math.hypot(q.x - boat.x, q.z - boat.z) > 1.4);
+        }
+        if (!ok) {
+          f.wait = 0.3;
+          continue;
+        }
         f.up = lerp(F.up[0], F.up[1], this.r());
         f.len = lerp(F.seconds[0], F.seconds[1], this.r());
         f.t = 0;
