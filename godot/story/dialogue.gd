@@ -326,7 +326,7 @@ func signal_beat(c:Dictionary):
 		"cue": stage_fx.cue(c.cue,c)
 		"hush": silence()
 		"act":
-			if c.has("visitor"): stage_fx.visitors.cue(c.visitor,clock)
+			if c.has("visitor") and id!="broken-bridge": stage_fx.visitors.cue(c.visitor,clock)
 			if players.has(c.actor):
 				if c.actor=="bloombot":
 					lens.last_actor=c.actor

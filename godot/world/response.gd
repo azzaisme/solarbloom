@@ -272,6 +272,11 @@ func handle(kind:String,body:Dictionary):
 		"landmark.woken": game.landmarks.wake(body.region)
 		"canopy.burst": game.landmarks.release(body)
 		"works.running": game.works.start(body)
+		"journal.page":
+			if body.id!="p-bloom":
+				voice.emit("seed",-16.,.729)
+				voice.clocks.append([t+.149,"seed",-18.,.916])
+				voice.clocks.append([t+.321,"seed",-17.,1.086])
 		"gate.opened": game.crossings.celebrate(body.gateId)
 		"pack.full": game.notice("Your pack is full. There’s storage at the fountain.")
 		"charge.empty":

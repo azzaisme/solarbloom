@@ -49,6 +49,7 @@ func tick(t:float,dt:float):
 	hill.tick(dt)
 
 func enter(room):
+	if room.id=="broken-bridge":game.crossings.friend.enter(game)
 	if room.id=="patch-vega":hill.enter()
 	if room.id=="friends-atlas":yard.begin()
 	if room.id=="patch-tock":flower.enter()
@@ -57,12 +58,14 @@ func enter(room):
 	if room.id=="friends-tock":flower.visible=true
 
 func advance(room,dt:float):
+	if room.id=="broken-bridge":game.crossings.friend.approach(room.clock)
 	if room.id=="fog-dry-basin":game.towns.letters.tick(room.clock,room.reduced)
 	if room.id=="patch-vega":hill.tick(dt)
 	if room.id=="patch-tock":flower.read(room.clock)
 	if room.id=="patch-fern":frame.read(room.clock,dt)
 
 func leave(room,earned:bool):
+	if room.id=="broken-bridge":game.crossings.friend.leave()
 	if room.id=="fog-dry-basin":game.towns.letters.leave(earned)
 	if room.id=="patch-vega":
 		hill.healthy=earned or hill.healthy
@@ -72,6 +75,8 @@ func leave(room,earned:bool):
 	if room.id=="patch-fern":frame.leave(earned)
 
 func pose(room,who:String,from:Vector3)->Vector3:
+	if room.id=="broken-bridge":
+		return room.contact(game.crossings.gates["g-glasshouse"].node.global_position+Vector3(2.813,.0,-.408))
 	if room.id=="patch-vega":
 		return room.contact(hill.target+(Vector3(.593,.0,.091) if who=="bloombot" else Vector3(-.561,.0,.273)))
 	var spot:String=room.frame.get("meet",{}).get("spot","")
@@ -95,6 +100,7 @@ func pose(room,who:String,from:Vector3)->Vector3:
 	return from
 
 func shot(room)->Dictionary:
+	if room.id=="broken-bridge":return game.crossings.friend.shot(room)
 	if room.id=="fog-dry-basin":
 		var letters=game.towns.letters
 		var age:float=room.clock-letters.since

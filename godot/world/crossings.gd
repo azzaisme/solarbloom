@@ -19,6 +19,7 @@ var k:Kit
 var w
 var f
 var land
+var friend:=preload("res://world/bridge_friend.gd").new()
 var gates:={}
 var ripple:=[]
 
@@ -57,6 +58,7 @@ func setup(g):
 			piece.visibility_range_end=63.
 			piece.visibility_range_end_margin=3.
 			piece.set_layer_mask_value(4,true)
+		if gate.id=="g-glasshouse":friend.den(game,row)
 		pose(row,.0)
 		game.towns.things["gate:"+gate.id]=row.node
 
@@ -318,6 +320,7 @@ func reading(world:Dictionary):
 		flower_mark(gate,minf(1.,state.share/maxf(.001,state.target)))
 
 func sync(world:Dictionary,loading:bool):
+	if loading:friend.settle()
 	reading(world)
 	for row in gates.values():
 		var opened:bool=row.id in world.gates
@@ -346,6 +349,7 @@ func pose(row:Dictionary,u:float):
 			row.wreck.rotation.x=.311*u
 
 func celebrate(id:String):
+	if id=="g-glasshouse":friend.return_to_bank(game)
 	if not gates.has(id): return
 	var row:Dictionary=gates[id]
 	var p:Vector3=row.node.position
@@ -364,6 +368,7 @@ func celebrate(id:String):
 		_: game.sounds.emit("event",-9.,.94)
 
 func update(t:float):
+	friend.cross(t)
 	for row in gates.values():
 		if row.open: pose(row,clampf((t-row.opening)/row.duration,.0,1.))
 		if row.node.position.distance_squared_to(game.hero.position)>2025.: continue

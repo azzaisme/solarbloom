@@ -352,6 +352,8 @@ func enter(slot:int,state:Dictionary):
 	last_save=t
 	hero.face.emission_energy_multiplier=1.93
 	hero.idle_since=t
+	hero.smile_until=-1.
+	hero.listening_until=-1.
 	hero.play("idle",1.,true)
 	apply_reply(state,true,.0)
 	link.call_sim({"op":"holds","on":presses})

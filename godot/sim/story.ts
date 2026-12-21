@@ -62,7 +62,9 @@ function performance(act:Act){
   const gestures=(act.gestures??[]).map(a=>({...a,time:duration[a.name]??.814}));
   const seconds=Math.max(.61,(act.times??1)*.486,gestures.reduce((n,g)=>n+g.time,0));
   const visitor=preview(act);
-  return {gestures,visitor,seconds:Math.max(seconds,visitor?.beat==='arrive'?1.99:0),eyes:act.eyes,chirp:act.chirp,times:act.times??1};
+  // Let the hedgehog reach the broken end, sniff it and turn back.
+  const crossing=act.visitor?.kind==='hedgehog'&&act.visitor.perch==='sniff';
+  return {gestures,visitor,seconds:Math.max(seconds,crossing?3.87:visitor?.beat==='arrive'?1.99:0),eyes:act.eyes,chirp:act.chirp,times:act.times??1};
 }
 
 type Recording=ReturnType<SceneVoice['state']>;
@@ -227,7 +229,10 @@ export class Story {
   private check(){
     const g=this.g,k=g.sim.keepers,m=g.sim.storyLog;
     if(!g.ground||g.book||g.resting||g.build)return;
+    const mended=g.sim.gates.isOpen('g-glasshouse');
+    if(mended)m.dequeue('broken-bridge');
     for(const s of spatial){
+      if(mended&&s.id==='broken-bridge')continue;
       const t=s.trigger;
       if(t.on!=='near'||m.hasPlayed(s.id))continue;
       if(t.keeper&&(!k.visible(t.keeper)||t.asleep&&isAlive(g,t.keeper)))continue;

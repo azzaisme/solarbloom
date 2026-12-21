@@ -76,6 +76,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 | Encounter | What to look for | Check in test/ |
 | --- | --- | --- |
+| The Glasshouse bridge | A hedgehog sniffs the gap and turns back. It comes back when the repairs begin, waits for the last boards, trots across and glances back. Bloombot trills as it passes. | boardwalk |
 | Bloombot on the lamps | A hand grips the iron post. The ivy takes a winding path to the lantern and its flowers hang below the lamp. All four keep their leaves. | tending |
 | Tock’s flower | The stem straightens and the two rings of petals curl open at different times. The flower stays in the plaza. | tending |
 | Fern’s cold frame | The bee flies through a missing pane, brushes the blossoms and leaves six ripening tomatoes. | tending |
