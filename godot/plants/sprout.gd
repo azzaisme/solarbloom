@@ -1,0 +1,197 @@
+extends RefCounted
+## Indexed stems, blades and petals. Geometry and timing share one source of
+## truth. A stem's clock advances in metres travelled, even around corners.
+
+const SHADER = preload("res://plants/living.gdshader")
+const UP = Vector3.UP
+const STILL = -180.0
+# UV2 normally holds a sub-tile offset. A pendant raceme uses the unused
+# range above 8 for distance down its stalk and the clock at the attachment.
+const PENDANT = 8.
+var positions := PackedVector3Array()
+var normals := PackedVector3Array()
+var colors := PackedColorArray()
+var tex := PackedVector2Array()
+var sowing := PackedVector2Array()
+var seed_offset:=Vector2.ZERO
+var origin := PackedFloat32Array()
+var source := PackedFloat32Array()
+var traits := PackedFloat32Array()
+var indices := PackedInt32Array()
+var finish := 0.0
+var branches := 0
+var blades := 0
+var petals := 0
+var rng := RandomNumberGenerator.new()
+
+func _init(key:int=857):
+	rng.seed=key
+
+func rand(a:float,b:float)->float:
+	return rng.randf_range(a,b)
+
+func pick(a:Array):
+	return a[rng.randi()%a.size()]
+
+static func radial(a:float)->Vector3:
+	return Vector3(cos(a),0,sin(a))
+
+func add(pos:Vector3,n:Vector3,col:Color,uv:Vector2,base:Vector3,birth:float,axis:Vector3,span:float,kind:float,sway:float,life:float,thin:float):
+	positions.append(pos)
+	normals.append(n)
+	colors.append(col)
+	tex.append(uv)
+	sowing.append(seed_offset)
+	origin.append(base.x)
+	origin.append(base.y)
+	origin.append(base.z)
+	origin.append(birth)
+	source.append(axis.x)
+	source.append(axis.y)
+	source.append(axis.z)
+	source.append(span)
+	traits.append(kind)
+	traits.append(sway)
+	traits.append(life)
+	traits.append(thin)
+
+func quad(a:int,b:int,c:int,d:int):
+	indices.append(a)
+	indices.append(b)
+	indices.append(d)
+	indices.append(b)
+	indices.append(c)
+	indices.append(d)
+
+static func length_of(points:PackedVector3Array)->float:
+	var length:=0.
+	for i in range(1,points.size()): length+=points[i].distance_to(points[i-1])
+	return length
+
+static func arc(a:Vector3,b:Vector3,c:Vector3,d:Vector3,segments:int)->PackedVector3Array:
+	var out:=PackedVector3Array()
+	for i in segments+1: out.append(a.bezier_interpolate(b,c,d,float(i)/segments))
+	return out
+
+# Parallel transport keeps the seam of a tube from flipping at a bend.
+func stem(points:PackedVector3Array,r0:float,r1:float,col:Color,birth:float,speed:float,sides:int=6,sway:float=0.,end_sway:float=0.,light:float=1.)->float:
+	if points.size()<2: return birth
+	branches+=1
+	var start:=positions.size()
+	var dist:=0.
+	var total:=maxf(.0001,length_of(points))
+	var tangent:=points[0].direction_to(points[1])
+	var across:=tangent.cross(Vector3.RIGHT if absf(tangent.x)<.85 else Vector3.BACK).normalized()
+	var last:=points[0]
+	for i in points.size():
+		var p:=points[i]
+		var step:=p.distance_to(last)
+		dist+=step
+		var k:=dist/total
+		var dir:=points[maxi(0,i-1)].direction_to(points[mini(i+1,points.size()-1)])
+		across=(across-dir*dir.dot(across)).normalized()
+		var ortho:=dir.cross(across)
+		var radius:=lerpf(r0,r1,k)
+		var c:=col.lightened(.08*k) if birth>STILL else col
+		for j in sides:
+			var angle:=j*TAU/sides
+			var n:=across*cos(angle)+ortho*sin(angle)
+			var v:=start+i*sides+j
+			add(p+n*radius,n,c.darkened(.12*(1.-n.y)),Vector2(float(j)/sides,k),p,birth+dist/speed,last,maxf(.0001,step/speed),0.,lerpf(sway,end_sway,k),light,.23)
+			if i:
+				var next:=start+i*sides+(j+1)%sides
+				quad(v-sides,v,next,next-sides)
+		last=p
+	finish=maxf(finish,birth+total/speed+.45)
+	return birth+total/speed
+
+# Shape 1 is a leaf, 2 a rounded petal, 3 grass. Pads are built by Bank.
+# Shapes 5–7 are the standard, wings and keel of a pea flower.
+func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int=1,bend:float=.16,sway:float=1.,rows:int=4,axis:=Vector3.ZERO,base_sway:float=0.,light:float=1.):
+	var dir:=v.normalized()
+	var side:Vector3=dir.cross(UP) if axis==Vector3.ZERO else axis
+	if side.length_squared()<.00001: side=dir.cross(Vector3.RIGHT)
+	side=side.normalized()
+	var n:=side.cross(dir).normalized()
+	var petal:=kind==2 or kind>=5
+	if petal: petals+=1
+	else: blades+=1
+	var size:=v.length()
+	var start:=positions.size()
+	var half_steps:=3 if kind==5 else (2 if kind==6 else 1)
+	var stride:=2*half_steps+1
+	if kind==5: rows=8
+	if kind==6: rows=5
+	for i in rows+1:
+		var t:=float(i)/rows
+		# Shorter steps at the curved edge keep the silhouette of a bud
+		# round when it fills the close camera.
+		if kind>=5: t=.5-.5*cos(PI*t)
+		var breadth:=sin(PI*t)
+		if kind==5:
+			breadth=pow(maxf(breadth,0.),.43)*(.49+.94*t)
+		elif kind>=6:
+			breadth=pow(maxf(breadth,0.),.49)*(.8+.36*t)
+		elif kind==2:
+			breadth=pow(maxf(breadth,0.),.46)*(.5+.88*t)
+		elif kind==3:
+			breadth=(.75+.5*t)*(1.-t*t)
+		else:
+			breadth=sqrt(maxf(0.,breadth))*(1.17-.64*t)
+		var center:=p+v*t+n*size*bend*4.*t*(1.-t)
+		var ridge:=(n-dir*bend*4.*(1.-2.*t)).normalized()
+		var c:=col.darkened((.19 if petal else .33)*(1.-t)).lightened(.075*t)
+		for step in range(-half_steps,half_steps+1):
+			var j:=float(step)/half_steps
+			var inset:=absf(j)*w*breadth
+			var curl:=-.22 if petal else .22
+			if kind==5: curl=(-.57+.82*t)*absf(j)
+			if kind>=6: curl=-.5*absf(j)
+			var tip:=center+side*w*breadth*j-n*inset*curl
+			if kind==5:
+				# A shallow cleft in the standard and two soft folded lobes.
+				tip-=dir*size*.124*pow(1.-absf(j),3.)*smoothstep(.61,1.,t)
+				tip+=n*.079*w*sin(5.*j)*breadth*t
+			var normal:=(ridge+side*j*curl+UP*.22).normalized()
+			add(tip,normal,c if step!=0 else c.lightened(.038),Vector2(j,t),p,birth,side,span,kind,lerpf(base_sway,sway,t),light,1. if kind!=3 else .4)
+		if i:
+			for section in stride-1:
+				var a:=start+(i-1)*stride+section
+				quad(a,a+stride,a+stride+1,a+1)
+	finish=maxf(finish,birth+span+1.)
+
+func bake(parent:Node3D,label:String,material:ShaderMaterial,casts:=true)->MeshInstance3D:
+	if positions.is_empty(): return null
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=positions
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_TEX_UV]=tex
+	arrays[Mesh.ARRAY_TEX_UV2]=sowing
+	arrays[Mesh.ARRAY_CUSTOM0]=origin
+	arrays[Mesh.ARRAY_CUSTOM1]=source
+	arrays[Mesh.ARRAY_CUSTOM2]=traits
+	arrays[Mesh.ARRAY_INDEX]=indices
+	var mesh:=ArrayMesh.new()
+	var format:=(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},format)
+	var node:=MeshInstance3D.new()
+	node.name=label
+	node.mesh=mesh
+	node.material_override=material
+	node.extra_cull_margin=.25
+	node.set_meta("finish",finish)
+	node.set_meta("stems",branches)
+	node.set_meta("leaves",blades)
+	node.set_meta("petals",petals)
+	if not casts: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+static func growth(start:float=1000000.,rate:float=1.)->ShaderMaterial:
+	var m:=ShaderMaterial.new()
+	m.shader=SHADER
+	m.set_shader_parameter("planted",start)
+	m.set_shader_parameter("rate",rate)
+	return m

@@ -1,0 +1,12 @@
+.godot/
+*.tmp
+*.avi
+*.pck
+*.exe
+*.x86_64
+
+native/*.so
+native/*.dll
+sim/island.txt
+sim/atlas.json
+art/island/

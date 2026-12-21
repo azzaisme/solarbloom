@@ -1,0 +1,201 @@
+// Plain data crosses the native boundary. Commands re-evaluate targets in the
+// simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
+import { currentAction, pulse, perform, reach } from './interact';
+import { eat, fountain, notebook, pack, wheel } from './garden';
+import { TUNING } from '../../src/data/tuning';
+import type { TileData } from '../../src/core/types';
+import { objectiveSentence } from '../../src/ui/ObjectiveCard';
+import { goalSpot, type GoalSpot } from '../../src/ui/GoalSpot';
+import { trailRoute, smoothWay } from '../../src/gameplay/TrailRoute';
+import { REGIONS } from '../../src/data/oldcity';
+import { treeWorldOf, treeSpot, giantNear } from '../../src/rendering/TreePlacement';
+import { FIRST_PAGE } from '../../src/data/journal';
+
+function pause(g:Session){
+  const rows:Row[]=[
+    button('Keep playing',g.label,()=>g.close()),
+    button('Save garden','Keep a copy of this moment',()=>{g.close();g.signal('save');}),
+    button('Photograph the island','Hide the HUD and arrange a shot',()=>{g.close();g.signal('photo');}),
+    button('Listen to the crossing','Return here after the letter',()=>{g.close();g.signal('replay');}),
+    button('Options','Sound, picture, motion and controls',()=>g.signal('settings')),
+    button('Return to title','Save and return to the jetty menu',()=>g.signal('title')),
+    button('Save and quit','Close Solarbloom',()=>g.signal('quit'))
+  ];
+  g.show({id:'pause',name:'A quiet moment',info:'Time is paused.',rows});
+}
+
+function fieldbook(g:Session){
+  const rows:Row[]=[
+    button('Backpack','Supplies, storage and pulse loads',()=>pack(g)),
+    button('The maker’s pages','Notes, sketches and letters',()=>notebook(g)),
+    button('The fountain',g.sim.fountain.next()?.name??'The Great Bloom',()=>fountain(g)),
+    button('Pulse loads','Choose what the next pulse grows',()=>wheel(g)),
+    button('Map',g.label,()=>{g.close();g.signal('map');}),
+    button('Point the way','Follow the floating leaves',()=>{g.close();guide(g);})
+  ];
+  g.show({id:'field',name:'Field book',info:g.label,rows});
+}
+
+function guide(g:Session,pin?:Focus){
+  const spot:GoalSpot|undefined=pin ? {roofId:pin.roofId??g.layer,x:pin.x,z:pin.z,kind:'pile',cell:atCell(pin),name:pin.label??'Your pin'}:goalSpot(g.sim);
+  if(!spot){g.say('Open the field book to see what needs your help.');return;}
+  const route=trailRoute(g.sim,g.walker,g.p,spot);
+  g.pin={x:spot.x,z:spot.z,roofId:spot.roofId,label:spot.name};
+  g.trail=smoothWay(route.points,route.open);
+  g.guideAt={x:g.p.x,z:g.p.z};
+  if(route.why) g.say(route.why,6.);
+  else if(g.trail.length<2) g.say('You’re beside '+spot.name+'.');
+  else g.say('Follow the leaves to '+spot.name+'.');
+}
+
+function act(g:Session,r:Input){
+  if(typeof r.on==='boolean'&&r.op==='holds')g.presses=r.on;
+  if(g.book) {
+    if(r.op==='pick')g.pick(r.row??-1,r.version??-1);
+    if(r.op==='back')g.back();
+    if(r.op==='close')g.close();
+    return;
+  }
+  switch(r.op){
+    case 'step': g.step(r);break;
+    case 'intro': g.intro();break;
+    case 'use': perform(g,r);break;
+    case 'pulse': pulse(g,r);break;
+    case 'eat': eat(g);break;
+    case 'sniff': if(g.focus)g.sim.pulseLoad.sense(g.focus);break;
+    case 'sprint': g.sprintToggle=!g.sprintToggle;break;
+    case 'stand': g.sim.rest.stand();break;
+    case 'fast': if(g.resting)g.sim.rest.fast=!g.sim.rest.fast;break;
+    case 'wheel': wheel(g);break;
+    case 'nextLoad': g.sim.pulseLoad.step(r.on?1:-1);break;
+    case 'journal': notebook(g);break;
+    case 'bag': pack(g);break;
+    case 'field': fieldbook(g);break;
+    case 'pause': pause(g);break;
+    case 'guide':
+      if(r.x!==undefined&&r.z!==undefined) guide(g,{x:r.x,z:r.z,label:r.name});
+      else if(g.pin)g.resetTrail();else guide(g);break;
+    case 'cozy': g.sim.decay.setCozyMode(!!r.on);g.sim.seasons.setCozyMode(!!r.on);break;
+    case 'face': if(Number.isFinite(r.face))g.pose.facing=r.face!;break;
+  }
+}
+
+function tracking(g:Session){
+  if(!g.pin||!g.trail||!g.guideAt)return;
+  if(dist(g.p,g.pin)<1.24) {g.resetTrail();return;}
+  if(dist(g.p,g.guideAt)<1.88)return;
+  if(g.trail.every(pt=>dist(g.p,pt)>1.73)){
+    const msg=g.message;
+    guide(g,g.pin);
+    g.message=msg;
+  } else {
+    let near=0;
+    for(let i=1;i<g.trail.length;i++) if(dist(g.p,g.trail[i])<dist(g.p,g.trail[near])) near=i;
+    g.trail.splice(0,near);
+    g.guideAt={...g.p};
+  }
+}
+
+function focusInfo(g:Session,r:Input) {
+  const sel=reach(g,r.x!==undefined&&r.z!==undefined?{x:r.x,z:r.z}:undefined);
+  const t=g.tile(sel);
+  if(!t)return {x:sel.x,z:sel.z,ok:false};
+  const s=g.sim;
+  const keeper=g.ground&&s.keepers.at(sel.x,sel.z);
+  const check=s.restoration.checkPulse(t);
+  const strong=s.restoration.megaReady();
+  const targets=r.held && strong?s.restoration.megaTargets(t).map(({tile,depth})=>[tile.x,tile.z,depth]):[];
+  return {x:t.x,z:t.z,ok:!!keeper||check.ok,reason:check.reason,plant:t.plant,stage:t.bloom,
+    ready:s.restoration.pulseReady(),strong,targets,duration:TUNING.mega.holdSeconds,load:s.pulseLoad.next().id};
+}
+
+function tileView(g:Session,t:TileData){
+  const s=g.sim;
+  const tree=s.trees.hasTree(t);
+  const w=treeWorldOf(s);
+  const giant=tree==='giant'?giantNear(w,t.x,t.z):undefined;
+  const species=tree==='tree' ? treeSpot(t,'park',w) : undefined;
+  const stage=giant ? s.trees.giant(giant).stage : tree ? s.trees.stage(t):undefined;
+  return {x:t.x,z:t.z,layer:t.roofId,key:t.id,ground:t.ground,plant:t.plant,bloom:t.bloom,
+    feature:t.feature,prop:t.prop,variant:t.variant,path:t.laid,pattern:t.laidStyle,blocked:t.blocked,
+    lush:(t.lushUntil??0)>s.time,thirsty:s.decay.thirsty(t),wilt:s.decay.wilting(t),
+    regrow:s.gather.regrowsAt(t),tree:stage,giant,species};
+}
+
+function world(g:Session) {
+  const {sim,s,sv}=g;
+  return {
+    machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
+    mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,decor:s.cozy,oldDrone:sim.drones.oldAsleep,
+    sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
+    finds:sim.nightFinds.out(),house:sim.house.level,
+  };
+}
+
+function status(g:Session){
+  const {sim}=g;
+  const c=sim.clock;
+  if(!g.hint||g.sinceAdvice>3) {
+    g.hint=sim.advisor.suggest();
+    g.sinceAdvice=0;
+  }
+  tracking(g);
+  const objective=objectiveSentence(sim,g.hint);
+  const load=sim.pulseLoad.next();
+  return {objective,goal:goalSpot(sim,objective),hint:g.hint,label:g.label,charge:sim.charge.share,
+    hour:c.hour(),minute:c.minute(),day:c.gameDay(),night:c.isNight(),sun:c.daylight(),fraction:c.dayFraction(),
+    canSprint:sim.upgrades.canSprint,cozy:sim.decay.cozyMode,season:sim.seasons.label(),year:sim.seasons.year(),
+    weather:sim.weather.current(),forecast:sim.weather.forecast(),sky:sim.weather.label(),snow:sim.seasons.snowCover(),
+    pack:g.sv.pack,tier:sim.fountain.tier,load:load.id,stock:load.item?sim.pulseLoad.carried(load):0,
+    sleeping:g.resting,fast:sim.rest.fast,charging:sim.charge.chargingFrom,eating:sim.charge.eating?.name,
+    soak:sim.charge.soaking,pin:g.pin,trail:g.trail};
+}
+
+function present(g:Session,r:Input){
+  const s=g.sim;
+  const action=r.op!=='step';
+  const all=!!r.all||r.op==='new'||r.op==='load';
+  const full=action || g.refresh || g.local-g.ageOfLastUpdate>=.22 || g.bus.fifo.length>0;
+  const tiles:unknown[]=[];
+  if(all) {
+    for(const chunk of s.grid.loadedChunks()) for(const t of chunk.tiles) {
+      if(t&&(t.ground==='restored'||t.ground==='growing'||t.laid||t.drySince!==undefined||t.unblocked))
+        g.changes.set(t.id,t);
+    }
+  }
+  for(const tile of g.changes.values())tiles.push(tileView(g,tile));
+  g.changes.clear();
+  if(full) {
+    g.action=currentAction(g);
+    g.refresh=false;
+    g.ageOfLastUpdate=g.local;
+  }
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|landmark\.|clock\.|cache\.)/.test(e.kind));
+  const out={
+    pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
+    tiles:tiles.length?tiles:undefined,menu:action?(g.packBook()??null):undefined,feedback:g.message,cut:g.cut,
+    info:full?status(g):undefined,focus:full||r.held?focusInfo(g,r):undefined,action:full?(g.action??null):undefined,
+    island:all||significant?world(g):undefined,events:g.bus.fifo.splice(0),native:g.native,
+    intro:all&&!s.journal.found(FIRST_PAGE),
+  };
+  g.message=undefined;g.cut=undefined;g.native=undefined;
+  return out;
+}
+
+let live:Session|undefined;
+export function solarRequest(text:string):string{
+  try{
+    const input:Input=JSON.parse(text);
+    if(input.op==='new')live=new Session();
+    else if(input.op==='load')live=Session.read(input.save!);
+    else if(input.op==='header')return JSON.stringify(Session.read(input.save!).header());
+    else if(!live)throw Error('Open a garden first.');
+    if(input.op==='save')return JSON.stringify({text:live.save(),header:live.header()});
+    if(input.op!=='new' && input.op!=='load') act(live,input);
+    return JSON.stringify(present(live,input));
+  }catch(error){
+    return JSON.stringify({error:String(error),stack:(error as Error).stack});
+  }
+}
+Object.assign(globalThis,{solarRequest});

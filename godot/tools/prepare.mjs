@@ -1,0 +1,36 @@
+// Reuse the checked-out Solarbloom art and TypeScript. Vite and PlayCanvas are not needed at runtime.
+import { build } from 'esbuild';
+import { mkdirSync, readFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+process.chdir(fileURLToPath(new URL('..', import.meta.url)));
+const sim = await build({entryPoints:['sim/main.ts'], bundle:true, format:'iife', platform:'neutral', target:'es2022',
+  outfile:'sim/island.txt', legalComments:'none', metafile:true, minifyWhitespace:true});
+if(Object.keys(sim.metafile.inputs).some(x=>x.includes('node_modules/playcanvas'))) throw Error('Unexpected browser dependency');
+if(process.argv.includes('--sim')) process.exit(0);
+const bake = await build({entryPoints:['tools/atlas.ts'], bundle:true, platform:'node', format:'esm', target:'es2022', write:false});
+const task = spawnSync(process.execPath,['--input-type=module'],{input:bake.outputFiles[0].contents, stdio:['pipe','inherit','inherit']});
+if(task.status!==0) throw Error('Island bake failed');
+const art='art/island';
+mkdirSync(art,{recursive:true});
+function copy(src,id){
+  const dst=art+'/'+id;
+  if(!existsSync(dst)||!readFileSync(dst).equals(readFileSync(src))) copyFileSync(src,dst);
+}
+for(const folder of ['final','visitors','fauna','ruins']){
+  const dir='../assets/raw/models/'+folder;
+  for(const name of readdirSync(dir)){
+    if(!name.endsWith('.glb')||name.endsWith('.lod1.glb')) continue;
+    if(['art','art/visitors','art/intro'].some(p=>existsSync(p+'/'+name))) continue;
+    const lod=name.replace('.glb','.lod1.glb');
+    // Keep facial detail on the characters. Repeated small props use their authored LODs.
+    const small=folder==='final'&&!name.startsWith('keeper-')&&!name.startsWith('house-')&&existsSync(dir+'/'+lod);
+    copy(dir+'/'+(small?lod:name),name);
+  }
+}
+copy('../assets/raw/drone/drone-base.glb','drone.glb');
+const voice='../assets/audio/voice/maker';
+for(const name of readdirSync(voice)){
+  if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name))copy(voice+'/'+name,name);
+}

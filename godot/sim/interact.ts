@@ -1,0 +1,180 @@
+import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
+import { gateThing, PARK_SET } from '../../src/data/oldcity';
+import { setPieceAt } from '../../src/core/OldCityLayout';
+import { GATHER } from '../../src/data/farm';
+import { NIGHT_FIND_GIVES } from '../../src/data/time';
+import { REST } from '../../src/data/rest';
+import { MoveSpots } from '../../src/gameplay/MoveSpots';
+import { machineName } from '../../src/data/machines';
+import { TUNING } from '../../src/data/tuning';
+import { Session, dist, center, title, itemName, costs, type Action, type Point, type Input } from './session';
+import { fountain, page, storage } from './garden';
+
+export type Offer=(kind:TargetKind,id:string,verb:string,name:string,run:()=>void,extra?:Partial<Action>)=>void;
+
+export function candidates(g:Session) {
+  const sim=g.sim;
+  const f=g.front;
+  const {x,z}=f;
+  const t=g.focus;
+  const list:Action[]=[];
+  const add:Offer=(kind,id,verb,name,run,extra={})=>{
+    list.push({...f,kind,id,verb,name,distance:dist(center(f),g.p),run,...extra});
+  };
+  if(g.resting) {
+    add('bench','stand','Stand up','',()=>sim.rest.stand());
+    return list;
+  }
+  const occ=t?sim.occupant(t):undefined;
+  if(g.ground){
+    const shot=sim.nightFinds.at(x,z);
+    if(shot) {
+      const def=NIGHT_FIND_GIVES[shot.kind];
+      add('salvage','night:'+shot.id,def.verb,def.name,()=>{sim.nightFinds.take(shot.id);},{refused:sim.nightFinds.problem(shot.id)});
+    }
+    const pile=sim.salvage.pileAt(x,z);
+    if(pile) {
+      const left=sim.salvage.left(pile.id);
+      const item=itemName(pile.material);
+      add('salvage','pile:'+pile.id,pile.dig?'Dig':'Salvage',pile.model==='crate'?'the crate':item,()=>{
+        const take=sim.salvage.salvage(pile.id);
+        if(take>0) g.say('+'+take+' '+item+(take<left?'   ·   '+(left-take)+' left':''),2.24);
+      },{hint:item+' × '+left,refused:sim.salvage.problem(pile.id),hold:sim.upgrades.salvageHold});
+    }
+    const maker=sim.journal.pageAt(x,z);
+    if(maker) add('cache','page:'+maker,'Read',sim.journal.found(maker)?'the page again':'the page',()=>page(g,maker));
+    const hidden=sim.buried.known(x,z);
+    if(hidden) add('cache','dig:'+hidden.id,'Dig up',itemName(hidden.material),()=>{
+      const n=sim.buried.dig(x,z);
+      if(n) g.say('+'+n+' '+itemName(hidden.material));
+    },{hold:sim.upgrades.salvageHold});
+    const piece=setPieceAt(x,z);
+    if(piece?.kind==='lookout') add('gate','look:'+piece.id,'Look out','over the island',()=>{
+      sim.salvage.see('lookout:'+piece.id);
+      g.signal('vista',{x,z});
+    });
+    if(piece?.kind==='works' && sim.areas.fog(piece.works.region)!=='hidden'){
+      const w=piece.works;
+      add('gate','works:'+w.region,'Inspect',w.name,()=>g.say(sim.works.problem(w.region)??w.name+' is running.',6.8));
+    }
+    const gate=sim.gates.gateAt(x,z);
+    if(gate && !sim.gates.isOpen(gate.id)){
+      const hedge=gate.kind==='hedge';
+      const task=({cliff:'Climb',climb:'Climb',water:'Cross',lockBridge:'Raise',bridge:'Repair',hedge:'Prune'})[gate.kind];
+      add('gate','gate:'+gate.id,task,gateThing(gate),()=>{
+        if(sim.gates.open(gate.id))g.say('The way to '+sim.gates.regionOf(gate).name+' is open.');
+      },{refused:sim.gates.problem(gate),hold:hedge?sim.upgrades.pruneHold:undefined,hint:costs(gate.needs.repair)||sim.gates.wayText(gate)});
+    }
+    const vault=sim.moves.vaultAt(x,z);
+    if(vault)add('gate','vault:'+vault.id,'Pry open','the vault',()=>{
+      const loot=sim.moves.openVault(vault.id);
+      if(loot)g.say(MoveSpots.words(loot));
+    },{refused:sim.moves.vaultProblem(vault),hold:sim.upgrades.vaultHold});
+    const stash=sim.moves.stashAt(x,z);
+    if(stash)add('cache','stash:'+stash.id,'Open','the stash',()=>{
+      const loot=sim.moves.openStash(stash.id);
+      if(loot)g.say(MoveSpots.words(loot));
+    });
+    const box=sim.moves.boxAt(x,z);
+    if(box)add('cache','box:'+box.id,'Dig up','the buried box',()=>{
+      const items=sim.moves.digBox(box.id);
+      if(items)g.say('A buried box! '+items.join('  ·  '));
+    },{hold:sim.upgrades.salvageHold});
+    const trip=sim.moves.tripFrom([g.here.x,g.here.z],[x,z],(a,b)=>g.walker.walkable(g.layer,a,b));
+    if(trip)add('gate','trip:'+trip.id,trip.verb,trip.name,()=>{
+      if(!sim.moves.takeTrip(trip))return;
+      g.changeLayer(g.layer,trip.to[0]+.5,trip.to[1]+.5);
+      g.signal('trip',trip);
+    },{refused:sim.moves.tripProblem(trip)});
+    const tag=sim.fountain.near();
+    if(tag) {
+      const m=tag.machine;
+      const first=!sim.fountain.tier&&!sim.journal.noteFound('fountain');
+      add('landmark','fountain:'+m.id,first?'Read':sim.fountain.canGive()?'Bring supplies to':'Inspect',first?'the fountain tag':'the fountain',()=>{
+        g.p.facing=Math.atan2(m.x+m.size/2-g.p.x,m.z+m.size/2-g.p.z);
+        if(first)page(g,'fountain',true);
+        else fountain(g);
+      },{distance:tag.distance,x:m.x,z:m.z});
+    }
+    const bench=sim.rest.benchAt(x,z);
+    if(bench) {
+      const ready=sim.rest.usable(bench);
+      add('bench',bench.id,ready?'Sit':'Mend','the bench',()=>{
+        if(ready)sim.rest.sitOnBench(bench);
+        else g.say(sim.rest.mend(bench)??'Good as new. Take a seat.');
+      },{hint:ready?'Rest and watch the wildlife':costs(REST.mendCost)});
+    }
+    const sh=PARK_SET.shed;
+    if(x>=sh.x&&x<sh.x+sh.size&&z>=sh.z&&z<sh.z+sh.size&&!sim.journal.noteFound('shed'))
+      add('door','note:shed','Read','the note on the door',()=>page(g,'shed',true));
+    if(sim.bench.isAt(g.layer,x,z)&&!sim.journal.noteFound('workbench'))
+      add('machine','note:bench','Read','the workshop note',()=>page(g,'workbench',true));
+    const k=sim.keepers.at(x,z);
+    if(k&&sim.keepers.visible(k.id)) {
+      const asleep=sim.keepers.step(k.id)==='asleep';
+      add('keeper','keeper:'+k.id,asleep?'Look at':'Talk to',asleep?'the sleeping robot':k.name,()=>sim.keepers.interact(k.id));
+    }
+    const lamp=sim.drones.oldAsleep&&sim.drones.oldHomeId();
+    if(lamp) {
+      const m=sim.machine(lamp);
+      if(m){
+        const d=dist(center(m),g.p);
+        if(d<1.58||occ?.id===m.id) add('keeper','wake:'+lamp,'Wake','the old drone',()=>{
+          if(sim.drones.wakeOld())g.say('A little whirr. Someone’s coming with you.');
+        },{x:m.x,z:m.z,distance:d-.38});
+      }
+    }
+    if(occ?.type==='core') {
+      const r=sim.landmarks.regionAt(occ.x,occ.z);
+      if(r&&sim.areas.fog(r.id)!=='cleared') add('landmark','site:'+r.id,'Wake',r.landmark.name,()=>{
+        sim.landmarks.interact(r.id);
+      },{refused:sim.landmarks.problem(r.id)});
+      else if(r&&sim.inventory.nearStore()) add('storage','core:'+r.id,'Open','storage',()=>storage(g));
+    }
+    if(occ?.type==='chest') add('storage','chest:'+occ.id,'Open','the chest',()=>storage(g));
+    if(t&&!occ&&sim.gather.canGather(t)) add('salvage','gather:'+t.id,'Gather','Greens',()=>{
+      const n=sim.gather.gather(t);
+      if(n)g.say('+'+n+' Greens');
+    },{hold:GATHER.holdSeconds,refused:sim.gather.problem(t)});
+  }
+  if(occ&&occ.type!=='core')add('machine','machine:'+occ.id,'Inspect',machineName(occ),()=>{
+    g.say(machineName(occ)+'   ·   '+title(occ.type));
+  });
+  return fountainFirst(list,sim.fountain.canGive());
+}
+
+export const currentAction=(g:Session)=>pickTarget(candidates(g));
+
+export function perform(g:Session,input:Input){
+  const action=currentAction(g);
+  if(!action || (input.id && action.id!==input.id)) {g.say('Face the thing you want to reach.'); return;}
+  if(action.refused){g.say(action.refused,4.6);return;}
+  if(!g.presses && action.hold && (input.held??0)+.002<action.hold) {
+    g.say('Hold {interact} a little longer.');return;
+  }
+  g.bus.fifo.push({kind:'bot.act',body:{verb:action.verb,id:action.id,x:action.x,z:action.z}});
+  action.run();
+}
+
+export function reach(g:Session,point?:Point){
+  const face=g.front;
+  if(!point||!Number.isInteger(point.x)||!Number.isInteger(point.z)||dist(center(point),g.p)>1.87) return face;
+  if(!g.sim.grid.inBounds(g.layer,point.x,point.z))return face;
+  return point;
+}
+
+export function pulse(g:Session,input:Input){
+  const a=g.sim;
+  const point=reach(g,input.x===undefined||input.z===undefined?undefined:{x:input.x,z:input.z});
+  const t=g.tile(point);
+  if(!t||g.resting)return;
+  if(!a.restoration.pulseReady()){ g.say('Let the coils settle.',.64);return; }
+  const who=g.ground?a.keepers.at(t.x,t.z):undefined;
+  const full=(input.held??0)>=TUNING.mega.holdSeconds&&a.restoration.megaReady();
+  const cone=full?a.restoration.megaTargets(t):undefined;
+  const ok=who&&a.keepers.visible(who.id)?a.keepers.pulse(who.id):a.restoration.playerPulse(t.id,cone);
+  if(ok) {
+    g.bus.fifo.push({kind:'bot.pulse',body:{x:t.x,z:t.z,mega:full}});
+    g.sinceAdvice=20;
+  }
+}

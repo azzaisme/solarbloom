@@ -1,0 +1,37 @@
+shader_type spatial;
+render_mode cull_disabled,specular_disabled;
+global uniform float garden_time;
+global uniform vec3 gardener;
+uniform sampler2D state : filter_nearest, repeat_disable;
+varying float clock_age;
+varying float roll;
+
+void vertex(){
+	vec3 root=CUSTOM0.xyz;
+	vec4 planted=textureLod(state,root.xz/16.,0.);
+	vec2 where=fract(root.xz)-.5;
+	float age=garden_time-planted.r-.41*dot(where,planted.ba)-CUSTOM0.w*.32;
+	clock_age=age;
+	float k=UV.y;
+	vec3 d=VERTEX-root;
+	float wave=smoothstep(.0,.63+k*.21,age);
+	roll=wave;
+	float sway=sin(1.25*root.x+.48*root.z-1.76*garden_time);
+	float ripple=cos(4.81*root.x+.94*root.z-4.12*garden_time);
+	vec2 wind=vec2(.017,.006)*(.69*sway+.31*ripple);
+	vec2 step_aside=root.xz-gardener.xz;
+	float near_boot=1.-smoothstep(.091,.39,length(step_aside));
+	d.xz+=k*k*(wind+step_aside*near_boot*.57);
+	d.y-=near_boot*k*k*.018;
+	d.xz*=.34+.66*wave;
+	d.y*=min(1.,wave*1.32);
+	VERTEX=root+d*wave;
+}
+void fragment(){
+	if(clock_age<0.) discard;
+	vec3 leaf=COLOR.rgb;
+	ALBEDO=leaf;
+	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,.66));
+	EMISSION=leaf*(.022+.056*UV.y)+vec3(.21,.244,.034)*UV.y*(1.-roll);
+	ROUGHNESS=1.;
+}

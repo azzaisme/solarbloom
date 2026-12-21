@@ -1,0 +1,626 @@
+extends "res://garden.gd"
+
+const Coast=preload("res://coast/tide.gd")
+const Land=preload("res://world/land.gd")
+const Districts=preload("res://world/districts.gd")
+var land:=Land.new()
+var coast:=Coast.new()
+var towns:=Districts.new()
+var margins:=preload("res://world/margins.gd").new()
+var life:=preload("res://coast/life.gd").new()
+var voyage:=preload("res://story/voyage.gd").new()
+var link:=preload("res://sim/engine.gd").new()
+var archive:=preload("res://sim/archive.gd").new()
+var shelf:=preload("res://ui/shelf.gd").new()
+var ledger:=preload("res://ui/ledger.gd").new()
+var field:=preload("res://ui/field.gd").new()
+var bloom:=preload("res://world/bloom.gd").new()
+var guide:=preload("res://play/guide.gd").new()
+var intent:=preload("res://play/intent.gd").new()
+var live:=preload("res://world/response.gd").new()
+var paper:=preload("res://story/paper.gd").new()
+var keys:=preload("res://play/actions.gd").new()
+var config:=ConfigFile.new()
+var save_slot:=0
+var playing:=false
+var building:=false
+var presses:=false
+var running:=false
+var charging:=false
+var wading:=false
+var initial:=false
+var modal:=false
+var tool_label:=""
+var layer:="g"
+var pose:={}
+var info:={}
+var action:={}
+var focus_cell:={}
+var use_started:=-1.
+var pulse_started:=-1.
+var use_id:=""
+var release_duration:=.0
+var aiming:={}
+var hold_ended:=false
+var last_save:=.0
+var no_auto:=false
+var page_clock:=.0
+var page_pause:=.0
+var page_watch:=[]
+var memo:=""
+var memo_until:=-1.
+var wall_time:=.0
+var on_title:=false
+var cutscene:={}
+var built:=false
+signal island_ready
+
+func _ready():
+	full_island=true
+	can_input=false
+	var splash
+	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
+		splash=preload("res://ui/arrival.gd").new()
+		add_child(splash)
+		splash.label="Finding the island"
+		splash.stage=.07
+		await RenderingServer.frame_post_draw
+	await super._ready()
+	add_child(land)
+	land.load_plan(k)
+	land.build()
+	cam.far=259.
+	if splash:
+		splash.label="Following the tide"
+		splash.stage=.72
+		splash.queue_redraw()
+		await RenderingServer.frame_post_draw
+	add_child(coast)
+	coast.setup(k,cam,compact)
+	add_child(towns)
+	towns.setup(land,k)
+	add_child(margins)
+	margins.setup(land,k)
+	coast.reflect(hero)
+	cam.island=land
+	add_child(life)
+	life.setup(k,coast)
+	add_child(voyage)
+	voyage.setup(self)
+	voyage.finished.connect(moor)
+	voyage.maker.finished.connect(read_next)
+	vfx.island=self
+	harvest.island=self
+	config.load("user://options.cfg")
+	keys.bind(self)
+	shelf.setup(self)
+	ledger.world=self
+	add_child(field)
+	add_child(ledger)
+	add_child(paper)
+	add_child(intent)
+	add_child(guide)
+	guide.setup(self)
+	add_child(bloom)
+	bloom.setup(self)
+	field.world=self
+	field.hide()
+	paper.hide()
+	paper.z_index=42
+	ledger.hide()
+	ledger.z_index=27
+	ledger.picked.connect(picked)
+	ledger.back.connect(go_back)
+	intent.setup(self)
+	intent.hide()
+	live.setup(self)
+	apply_options()
+	cam.yaw=-.365
+	hero.position=Coast.ARRIVAL
+	hud.visible=false
+	vfx.hide()
+	sun.dawn=1.
+	built=true
+	can_input=true
+	if splash: splash.queue_free()
+	island_ready.emit()
+	if get_tree().current_scene==self:
+		var args=OS.get_cmdline_user_args()
+		if "--test" in args or "--park" in args or "--tour" in args:
+			study()
+		elif "--island-test" in args:
+			no_auto=true
+			call_deferred("test_island")
+		elif "--start" in args:
+			no_auto=true
+			new_game(0)
+		else: title()
+
+func stage(age:float):
+	t=age
+	sun.update(t,.0)
+	towns.update(t,cam.position)
+	coast.update_reflections(sun.dawn,sun.day,sun.direction)
+	RenderingServer.global_shader_parameter_set("garden_time",age)
+	RenderingServer.global_shader_parameter_set("gardener",hero.position)
+
+
+func option(key:String,fallback):
+	return config.get_value("Play",key,fallback)
+
+func set_option(key:String,value):
+	config.set_value("Play",key,value)
+	save_config()
+	apply_options()
+	if playing and key in ["press","cozy"]:
+		link.call_sim({"op":"holds" if key=="press" else "cozy","on":value})
+
+func save_config():
+	if not no_auto and config.save("user://options.cfg")!=OK: notice("Couldn’t save options.")
+
+func apply_options():
+	presses=option("press",false)
+	voyage.reduced=option("motion",false)
+	voyage.video.visible_subs=option("captions",true)
+	voyage.volume=option("fx",1.)
+	voyage.sea_volume=option("world",.8)
+	voyage.narrator=option("voice",1.)
+	voyage.music=option("music",.8)
+	voyage.video.paper.print_text=option("print",false)
+	paper.print_text=option("print",false)
+	paper.reduced=voyage.reduced
+	var low:bool=option("lite",false) or "--compact" in OS.get_cmdline_user_args()
+	if low!=compact: quality(low)
+	coast.lite=low
+	if DisplayServer.get_name()=="headless": return
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.00001,option("master",1.))))
+	var window_mode:=DisplayServer.window_get_mode()
+	if option("fullscreen",false) and window_mode==DisplayServer.WINDOW_MODE_WINDOWED: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif not option("fullscreen",false) and window_mode==DisplayServer.WINDOW_MODE_FULLSCREEN: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+func glyph(key:String)->String: return keys.glyph(key)
+func caption(value:String)->String: return keys.caption(value)
+func rebind(code:int): shelf.assign(code)
+
+func title():
+	playing=false
+	on_title=true
+	intent.hide()
+	vfx.hide()
+	ledger.open({"id":"title","name":"Solarbloom","info":"","rows":[]},true)
+	shelf.start()
+	if not voyage.shore.playing and DisplayServer.get_name()!="headless":
+		voyage.shore.volume_db=linear_to_db(.239*maxf(.0001,voyage.sea_volume))
+		voyage.shore.play()
+	if not link.instance and not link.boot(): notice(link.problem,60.)
+
+func title_scene(dt:float):
+	coast.sail(t,1.,.736)
+	sun.dawn=.86
+	sun.distance_fog=.942
+	life.sea_life(t,-1.,-1.,true)
+	var warm:=.0 if voyage.reduced else sin(t*.173)
+	hero.position=coast.keel+UP*.111+coast.bow*.088
+	hero.body.rotation.y=PI+.057
+	hero.play("doze",.6)
+	hero.update(t,dt,1.,.0)
+	hero.face.emission_energy_multiplier=.071
+	cam.place(Vector3(5.934+.086*warm,-2.99,44.222),Vector3(6.766,-3.174,46.923),31.)
+	stage(t+dt)
+
+func study():
+	if playing and not save_game(): return
+	playing=false
+	can_input=false
+	call_deferred("change_garden")
+
+func change_garden():
+	get_tree().change_scene_to_file("res://garden.tscn")
+
+func new_game(slot:int):
+	if not link.instance and not link.boot():
+		notice(link.problem,12.)
+		return
+	enter(slot,link.call_sim({"op":"new"}))
+
+func open_save(slot:int):
+	if not link.instance and not link.boot():
+		notice(link.problem,12.)
+		return
+	enter(slot,archive.reopen(slot,link))
+
+func enter(slot:int,state:Dictionary):
+	if state.has("error"): notice(state.error,9.);return
+	ledger.close()
+	on_title=false
+	playing=true
+	save_slot=slot
+	t=1.
+	last_save=t
+	hero.face.emission_energy_multiplier=1.93
+	hero.idle_since=t
+	hero.play("idle",1.,true)
+	apply_reply(state,true,.0)
+	link.call_sim({"op":"holds","on":presses})
+	if option("cozy",false)!=info.get("cozy",false):
+		var settings:=link.call_sim({"op":"cozy","on":option("cozy",false)})
+		if settings.has("info"): info=settings.info
+	cam.yaw=voyage.FOLLOW_YAW
+	cam.pitch=.414
+	cam.follow(hero.position,.0,true)
+	if state.get("intro",false):
+		begin_voyage(false)
+	else:
+		sun.dawn=dawn()
+		control_ready()
+		if archive.recovered: notice("I opened the last good copy of this garden.",5.)
+
+func begin_voyage(replay:bool):
+	release_all()
+	cutscene={"pos":hero.position,"body":hero.body.rotation,"clock":t,"arm":cam.arm,"pitch":cam.pitch,"yaw":cam.yaw,"dawn":sun.dawn,"day":sun.day}
+	field.hide()
+	vfx.hide()
+	intent.hide()
+	ledger.close()
+	tour.end(cam)
+	sun.day=1.
+	voyage.video.interact=glyph("use")
+	voyage.begin(replay)
+
+func moor():
+	if not playing: return
+	if voyage.replay and not cutscene.is_empty():
+		hero.position=cutscene.pos
+		hero.body.rotation=cutscene.body
+		t=cutscene.clock
+		hero.idle_since=t
+		cam.arm=cutscene.arm
+		cam.pitch=cutscene.pitch
+		cam.yaw=cutscene.yaw
+		sun.dawn=cutscene.dawn
+		sun.day=cutscene.day
+	else:
+		request({"op":"intro"})
+		save_game()
+	cutscene={}
+	cam.follow(hero.position,0.,true)
+	control_ready()
+
+func control_ready():
+	playing=true
+	initial=true
+	hero.active=false
+	intent.show()
+	vfx.show()
+	field.open_info(self)
+	ledger.close()
+	last_save=t
+	RenderingServer.global_shader_parameter_set("clear_view",true)
+
+func save_game()->bool:
+	if not playing or not initial and voyage.active or no_auto or save_slot<=0: return true
+	var data:=link.call_sim({"op":"save"})
+	if data.has("error"):
+		notice(data.error,6.8)
+		return false
+	if not archive.write(save_slot,data):
+		notice(archive.fault,6.8)
+		return false
+	last_save=t
+	return true
+
+func leave(status:int=0):
+	if leaving: return
+	if built and playing and status==0 and not save_game(): return
+	super.leave(status)
+
+func notice(value:String,span:=3.6):
+	memo=caption(value)
+	memo_until=wall_time+span
+	if ledger.content():
+		ledger.toast=memo
+		ledger.queue_redraw()
+	elif field.active: field.flash(memo,span)
+
+func picked(index:int,version:int):
+	if ledger.native: shelf.select(index)
+	else: request({"op":"pick","row":index,"version":version})
+
+func go_back():
+	if ledger.native: shelf.back()
+	else: request({"op":"back"})
+
+func layer_changed():
+	layer=pose.roofId
+	cam.shot=-1
+
+func native_command(cmd:Dictionary):
+	match cmd.id:
+		"save":
+			if save_game(): notice("Garden saved.",2.)
+		"quit": leave()
+		"title":
+			if save_game():
+				playing=false
+				can_input=false
+				get_tree().call_deferred("reload_current_scene")
+		"settings": shelf.settings()
+		"replay": begin_voyage(true)
+		"letter": read_letter(cmd.data)
+		"vista":
+			cam.arm=7.
+			cam.pitch=.93
+		"trip":
+			hero.act("hover",t,.761)
+			sounds.emit("event",-12.,.79)
+		"map": control("map",true)
+		"photo": control("photo",true)
+
+func read_letter(data:Dictionary):
+	paper.heading=data.name
+	paper.words=caption(data.text)
+	paper.highlight=-1
+	paper.amount=.06
+	paper.scroll=0.
+	paper.show()
+	page_clock=.0
+	page_watch=[]
+	page_pause=.0
+	if data.has("reading"):
+		page_watch=data.reading.clips.duplicate()
+		page_pause=data.reading.gap
+		read_next()
+
+func read_next():
+	if not paper.visible or page_watch.is_empty(): return
+	var id:String=page_watch.pop_front()
+	var path:="res://art/intro/"+id+".ogg"
+	if not ResourceLoader.exists(path): path="res://art/island/"+id+".ogg"
+	if not ResourceLoader.exists(path): return
+	voyage.maker.stream=load(path)
+	voyage.maker.volume_db=linear_to_db(maxf(.00001,voyage.narrator))
+	voyage.maker.play()
+
+func close_letter():
+	paper.hide()
+	page_watch=[]
+	voyage.maker.stop()
+	release_all()
+
+func request(command:Dictionary,dt:=.0):
+	if not playing: return
+	var data:=link.call_sim(command)
+	if data.has("error"):
+		notice(data.error,6.)
+		release_all()
+		return
+	apply_reply(data,false,dt)
+
+func apply_reply(data:Dictionary,loading:bool,dt:float):
+	running=data.get("sprint",false)
+	wading=data.get("wade",false)
+	live.take(data,loading,dt)
+	if data.has("menu") and not ledger.native:
+		if data.menu is Dictionary:
+			release_all()
+			ledger.gamepad=keys.use_pad
+			ledger.open(data.menu)
+		elif ledger.content(): ledger.close()
+	if data.has("native"): native_command(data.native)
+
+func surface(x:float,z:float)->float:
+	return land.foot(x,z)
+
+func indicator_lift(x:int,z:int)->float:
+	if x>=0 and x<16 and z>=0 and z<16: return .058
+	var a:=land.at(x,z)
+	return .073 if a.size()>4 else .038
+
+func dawn()->float:
+	var hour:=float(info.get("hour",7))+float(info.get("minute",0))*.016667
+	return clampf(1.-absf(6.8-hour)*.39,.0,1.)*.691
+
+func frozen()->bool:
+	return not playing or voyage.active or paper.visible or ledger.content() or modal or not built
+
+func orbit(offset:Vector2,zoom:=.0):
+	if frozen(): return
+	tour.end(cam)
+	cam.orbit(offset*Vector2(1.,-1. if option("invert",false) else 1.)*float(option("look",1.)),zoom)
+
+func release_all():
+	use_started=-1.
+	pulse_started=-1.
+	charging=false
+	field.magic=.0
+	use_id=""
+	aiming={}
+	hold_ended=false
+
+func hold_progress()->float:
+	if use_started<0. or action.is_empty(): return .0
+	return clampf((t-use_started)/maxf(.001,action.get("hold",1.)),.0,1.)
+
+func selected()->Dictionary:
+	if keys.pointer:
+		var p:=keys_mouse()
+		if Vector2(p.x+.5,p.y+.5).distance_to(Vector2(hero.position.x,hero.position.z))<=1.87:
+			return {"x":p.x,"z":p.y}
+	return {}
+
+func keys_mouse()->Vector2i: return intent.mouse
+
+func control(id:String,down:bool):
+	if id=="": return
+	if frozen(): return
+	if down and tour.showing:
+		tour.end(cam)
+		cam.close_focus(false)
+		if id in ["pause","cancel","watch"]: return
+	if id=="use":
+		if down:
+			if use_started>=0.: return
+			if action.get("hold",.0)>.0 and not presses and action.get("refused","")=="":
+				use_started=t
+				use_id=action.id
+				hero.act("interact",t,action.hold)
+			else:
+				request({"op":"use","id":action.get("id","")})
+		else:
+			if use_started>=0. and (t-use_started)<action.get("hold",.0): notice("Hold "+glyph("use")+" to finish.",1.45)
+			use_started=-1.
+		return
+	if id=="pulse":
+		if info.has("sleeping"):
+			if down: request({"op":"fast"})
+			return
+		if down and not charging:
+			charging=true
+			pulse_started=t
+			aiming=selected()
+		elif not down and charging:
+			var command:={"op":"pulse","held":maxf(.0,t-pulse_started)}
+			command.merge(aiming)
+			release_all()
+			request(command)
+		return
+	if not down: return
+	match id:
+		"pause","cancel": request({"op":"pause"})
+		"field": request({"op":"field"})
+		"watch":
+			if spring_flowing(): tour.follow_spring(fountain.began,pond.began)
+			elif props.clock<INF: tour.join_live(props.trellis,t,hero.position)
+			else: notice("Wake a vine by the pergola to follow its growth.")
+		"next","prev": request({"op":"nextLoad","on":id=="next"})
+		"sense": request({"op":"sniff"})
+		"hide": hidden=not hidden
+		"recentre": cam.yaw=hero.body.rotation.y-PI
+		"help": shelf.controls()
+		"zoom": orbit(Vector2.ZERO,.49 if cam.arm<6.88 else -5.)
+		"sprintToggle": request({"op":"sprint"})
+		"eat","journal","guide": request({"op":id})
+
+func step_controls(dt:float):
+	var axes:=keys.move()
+	var move:=Vector3(axes.x,.0,axes.y).rotated(UP,cam.yaw)
+	if axes.length_squared()>.0:
+		tour.end(cam)
+		keys.pointer=false
+		use_started=-1.
+	var command:={"op":"step","seconds":dt,"dx":move.x,"dz":move.z,"fast":keys.fast()}
+	command.merge(aiming if charging else selected())
+	if charging:
+		var held_for:=t-pulse_started
+		field.magic=clampf(held_for/1.6,.0,1.)
+		command.held=held_for
+	request(command,dt)
+	if use_started>=0.:
+		if action.is_empty() or action.get("id","")!=use_id:
+			use_started=-1.
+		elif hold_progress()>=1.:
+			var cmd:={"op":"use","id":use_id,"held":t-use_started}
+			use_started=-1.
+			request(cmd)
+
+func world_frame(dt:float):
+	t+=dt
+	step_controls(dt)
+	live.act(dt)
+	coast.sail(t,1.,.0)
+	life.sea_life(t,-1.,12.,hero.position.distance_to(Coast.ARRIVAL)<38.)
+	voyage.sea_sound(hero.position)
+	if tour.showing:
+		tour.aim(cam,t-tour.at)
+		cam.close_focus(not compact)
+	else:
+		cam.close_focus(false)
+		cam.follow(hero.position,dt)
+	sun.target=clampf(float(info.get("sun",1.)),.0,1.)
+	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
+	sun.update(t,dt)
+	stage(t)
+	land.sync()
+	planting.update(t)
+	bloom.update(t,hero.position)
+	props.update(t,sun.day,sun.direction)
+	fountain.seek(t,sun.day,sun.direction)
+	pond.seek(t,sun.day,sun.direction)
+	visitors.seek(t,dt,sun.day,pond)
+	harvest.update(t,hero)
+	guide.update(t,hidden or tour.showing)
+	vfx.seek(t,field.magic,hero.position,hero.facing(),props)
+	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
+	intent.update(focus_cell,field.magic,t,hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
+	field.quiet=hidden or tour.showing
+	field.gamepad=keys.use_pad
+	field.tick(dt)
+	if t-last_save>45. and not charging and use_started<0.:
+		if not save_game(): last_save=t-30.
+		elif no_auto: last_save=t
+
+func _process(dt:float):
+	if not built or leaving: return
+	wall_time+=dt
+	if ledger.toast!="" and wall_time>memo_until:
+		ledger.toast=""
+		ledger.queue_redraw()
+	if voyage.active:
+		voyage.advance(dt)
+		return
+	if paper.visible:
+		page_clock+=dt
+		paper.amount=smoothstep(.0,.37,page_clock)
+		paper.queue_redraw()
+		return
+	keys.process(dt)
+	if on_title: title_scene(dt)
+	elif not frozen(): world_frame(minf(.16,dt))
+	elif ledger.content(): ledger.gamepad=keys.use_pad
+
+func _input(event:InputEvent):
+	if not built or leaving or not can_input: return
+	var key:=event is InputEventKey
+	var button:=event is InputEventJoypadButton
+	var press:bool=key or button or event is InputEventMouseButton
+	if button: keys.use_pad=true
+	if key: keys.use_pad=false
+	if voyage.active:
+		if press and not (key and event.echo):
+			if (key and event.keycode==KEY_ESCAPE) or (button and event.button_index==JOY_BUTTON_START):
+				if event.pressed: voyage.toggle_pause(not voyage.paused)
+			elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				if event.pressed and voyage.video.paper.visible: voyage.video.paper.scroll=clampf(voyage.video.paper.scroll+(62. if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -62.),.0,voyage.video.paper.max_scroll)
+			else: voyage.press(event.pressed)
+		return
+	if paper.visible:
+		if press and event.pressed and not (key and event.echo):
+			if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
+				paper.scroll=clampf(paper.scroll+(58. if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -58.),.0,paper.max_scroll)
+			elif key and event.keycode in [KEY_UP,KEY_DOWN]:
+				paper.scroll=clampf(paper.scroll+(58. if event.keycode==KEY_DOWN else -58.),.0,paper.max_scroll)
+			elif key and event.keycode==KEY_ESCAPE: close_letter()
+			elif paper.scroll<paper.max_scroll-.5: paper.scroll=minf(paper.max_scroll,paper.scroll+291.)
+			else: close_letter()
+		return
+	if ledger.content():
+		if keys.waiting!="" and key: keys.input(event)
+		else: ledger.event(event)
+		return
+	keys.input(event)
+
+func _notification(what:int):
+	if not built: return
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		keys.reset()
+		if voyage.active: voyage.toggle_pause(true)
+		elif not frozen(): control("pause",true)
+	elif what==NOTIFICATION_APPLICATION_FOCUS_IN and voyage.active: voyage.toggle_pause(false)
+
+func test_island():
+	if not link.boot(): leave(1);return
+	new_game(0)
+	voyage.finish()
+	if not initial or action.is_empty(): leave(1);return
+	print("Island ready at ",pose,"   ",action.id)
+	leave()

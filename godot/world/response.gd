@@ -1,0 +1,222 @@
+extends RefCounted
+## Apply a committed simulation response to the world. The film, menus and
+## harvest animations all read this snapshot, including on a cold load.
+const Land=preload("res://world/land.gd")
+const Ground=preload("res://garden/terrain.gd")
+const UP=Vector3.UP
+var game
+var land:Land
+var towns
+var piles:={}
+var known:={}
+var beds:={}
+var restored:={}
+var target_pace:=.0
+var steps:=.0
+var clock_steps:=.0
+var footprints:=[]
+var seed:=RandomNumberGenerator.new()
+var area_changed:=-100.
+var last_layer:=""
+var sleeping:=false
+var next_thought:=.0
+
+func setup(root):
+	game=root
+	land=game.land
+	towns=game.towns
+	seed.seed=74871
+	for id in game.props.crates: piles[id]=game.props.crates[id]
+	for id in towns.crates:
+		var n:Node3D=towns.crates[id]
+		var data:Dictionary=land.data.piles[id]
+		var count:int={"small":6,"medium":12,"large":24}.get(data.size,6)
+		piles[id]={"p":n.position,"model":n,"remaining":count,"total":count,"id":id,"index":-1,"kind":data.material}
+
+func stack(id:String,count:int,animate:=false):
+	if not piles.has(id): return
+	var pile:Dictionary=piles[id]
+	var was:int=pile.remaining
+	pile.remaining=count
+	if was==count and not animate: return
+	var consumed:bool=count<=0 and not land.data.piles.get(id,{}).has("dig")
+	var model:Node3D=pile.model
+	model.visible=animate or not consumed
+	model.position=pile.p
+	if animate:
+		game.harvest.harvests.append([pile,game.t])
+	var ix:int=pile.index
+	if ix!=-1:
+		if consumed:
+			game.planting.blocked.erase(ix)
+			for j in range(game.props.obstacles.size()-1,-1,-1):
+				if game.props.obstacles[j].name==id: game.props.obstacles.remove_at(j)
+		else: game.planting.blocked[ix]=true
+	if consumed:
+		for mark in towns.glints:
+			if mark[2]=="pile:"+id: mark[0].hide()
+	elif count>0 and was==0:
+		for mark in towns.glints:
+			if mark[2]=="pile:"+id: mark[0].show()
+
+func world(next:Dictionary,loading:bool):
+	var old:Dictionary=known
+	known=next
+	for id in known.piles:
+		if loading or old.get("piles",{}).get(id,-1)!=known.piles[id] and known.piles[id]>0: stack(id,int(known.piles[id]))
+	for area in next.sites:
+		if not area.open: continue
+		for r in land.data.regions:
+			if r.id!=area.id: continue
+			for part in towns.screens.get(r.gate.id,[]):
+				if part.start==INF: part.start=game.t-(5. if loading else .0)
+	if game.info.get("tier",0)>0 and not game.awake:
+		game.wake(game.t-(54. if loading else .0),true)
+
+func patch(cell:Dictionary,loading:bool):
+	var x:=int(cell.x)
+	var z:=int(cell.z)
+	if cell.layer!="g": return
+	var key:=Vector2i(x,z)
+	var prev:Dictionary=beds.get(key,{})
+	beds[key]=cell
+	var live:bool=cell.ground in ["restored","growing"]
+	var scale_value:float=(.58 if cell.wilt else .86 if cell.thirsty else 1.) if live else .0
+	var age:float=game.t-(65. if loading else -.063)
+	var new_life:=live and not restored.has(key)
+	var was_green:=restored.has(key)
+	if live: restored[key]=int(cell.bloom)
+	else: restored.erase(key)
+	var path:float={"path":1.,"road":2.,"soil":3.,"grass":4.}.get(cell.get("path",""),0.)
+	land.update_tile(x,z,age,scale_value,path,1. if cell.lush else .0)
+	game.bloom.changed(cell,key,age,loading)
+	if x>=0 and x<16 and z>=0 and z<16:
+		var index:=x+z*16
+		if new_life:
+			if not cell.blocked: game.planting.blocked.erase(index)
+			game.restore(index,age,game.hero.position)
+		elif not live and was_green:
+			game.planting.fade(index)
+	if not loading and (new_life or (live and prev.get("bloom",0)<cell.bloom)):
+		var at:=land.midpoint(x,z)
+		if at.distance_to(game.hero.position)<12.:
+			for j in 10:
+				var d:=Vector3.RIGHT.rotated(UP,j*2.4)
+				game.vfx.spark(at+UP*.046+d*.23,age+.064*j,.78,d*.143+UP*seed.randf_range(.164,.497),seed.randf_range(.071,.162),j%3==0)
+	if new_life: game.ready_count=restored.size()
+
+func handle(kind:String,body:Dictionary):
+	var t:float=game.t
+	var bot=game.hero
+	var voice=game.sounds
+	match kind:
+		"bot.act":
+			bot.aim(Vector3(body.x+.5,bot.position.y,body.z+.5))
+			bot.act("interact",t,.54)
+			voice.emit("copper",-18.,1.12)
+		"bot.pulse":
+			var p:=land.midpoint(int(body.x),int(body.z))
+			p.y=game.surface(p.x,p.z)
+			bot.aim(p)
+			bot.act("pulse",t,1.14 if body.mega else .624)
+			game.vfx.fired(t,bot.position,p,2.87 if body.mega else 1.074)
+			voice.ping(t,body.mega)
+		"pile.salvaged","buried.dug":
+			var p:=land.midpoint(int(body.x),int(body.z))
+			if body.has("pileId"):
+				stack(body.pileId,int(body.left),true)
+			game.harvest.scatter(body.material,p,int(body.get("got",body.get("n",1))),t)
+			if body.get("clay",0)>0: game.harvest.scatter("clay",p,int(body.clay),t+.125)
+			voice.emit("copper",-10.,.87)
+			voice.clocks.append([t+.432,"step-stone-02",-12.,1.431])
+			voice.clocks.append([t+1.128,"seed",-14.,1.16])
+		"pile.refilled": stack(body.pileId,int(body.left))
+		"fountain.tier":
+			game.notice("The water’s running! You can sprint now." if body.tier==1 else "The fountain has grown again.",5.)
+			bot.act("cheer",t,1.72)
+			voice.concord(t)
+		"bench.mended":
+			bot.act("assemble",t,.82)
+			for j in 12:
+				game.vfx.spark(land.midpoint(body.x,body.z)+UP*.39,t+.036*j,.65,UP*.248+Vector3.FORWARD.rotated(UP,j)*.204,.112,true)
+		"gate.opened":
+			voice.emit("leaf-01",-6.,.59)
+			voice.clocks.append([t+.32,"leaf-03",-7.,.738])
+		"pack.full": game.notice("Your pack is full. There’s storage at the fountain.")
+		"charge.empty": game.notice("Low battery. A sunny spot or a bite to eat will help.")
+		"charge.eat": bot.act("interact",t,.82)
+		"rest.sat": bot.act("sit-down" if body.kind=="bench" else "meditate",t,.48)
+		"rest.stood": bot.act("stand-up",t,.48)
+		"season.changed": game.notice(str(body.season).capitalize()+" has arrived.",4.)
+		"clock.dawn": game.notice("Good morning, little one.",3.)
+		"keeper.said": game.notice("\n".join(body.lines),6.2)
+		"keeper.woke":
+			var keeper_key:String=body.keeperId
+			if towns.actors.has(keeper_key):
+				var actor=towns.actors[keeper_key]
+				actor.pose="idle"
+				if actor.anim: actor.anim.play("idle",.51)
+		"restored","charge.full","cache.opened": voice.emit("event",-14.,1.23)
+
+func take(data:Dictionary,loading:bool,dt:float):
+	if data.has("action"): game.action=data.action if data.action is Dictionary else {}
+	if data.has("focus"): game.focus_cell=data.focus
+	if data.has("info"):
+		game.info=data.info
+		game.guide.route_changed(game.info.get("trail",[]))
+		game.charge=clampf(game.info.charge,0.,1.)
+		game.field.charge=game.charge
+		if loading: game.field.displayed=game.charge
+	if data.has("pose"):
+		game.pose=data.pose
+		if last_layer!=game.pose.roofId:
+			last_layer=game.pose.roofId
+			game.layer_changed()
+		var bot=game.hero
+		var at:=Vector3(game.pose.x,game.surface(game.pose.x,game.pose.z),game.pose.z)
+		if loading:
+			bot.position=at
+			bot.body.rotation.y=game.pose.facing
+			bot.walk_distance=data.stride
+		else:
+			var gap:=at.distance_to(bot.position)
+			if gap<1.57: at.y=lerpf(bot.position.y,at.y,1.-exp(-36.*dt))
+			bot.position=at
+			bot.active=data.stride>bot.walk_distance+.00001
+			bot.walk_distance=data.stride
+		game.layer=game.pose.roofId
+	if data.has("island"): world(data.island,loading)
+	if data.has("tiles"):
+		for tile in data.tiles: patch(tile,loading)
+		if loading: game.ready_count=restored.size()
+	for item in data.get("events",[]): handle(item.kind,item.body)
+	if data.has("feedback"): game.notice(data.feedback.text,data.feedback.seconds)
+	if data.has("cut"): game.cam.follow(game.hero.position,.0,true)
+
+func act(dt:float):
+	var hero=game.hero
+	var info:Dictionary=game.info
+	var until:float=hero.locked_until-game.t
+	var seated=info.get("sleeping")
+	if seated:
+		if seated.kind=="bench":
+			var b=seated.bench
+			var seat:=land.midpoint(b.x,b.z)+Vector3(0,.112,.085).rotated(UP,b.facing)
+			hero.position=hero.position.lerp(seat,smoothstep(-.48,.0,-until))
+			hero.body.rotation.y=b.facing
+		if until<=0.: hero.play("sit" if seated.kind!="charger" else "meditate",1.)
+		hero.idle_since=game.t
+	elif hero.active:
+		hero.body.rotation.y=lerp_angle(hero.body.rotation.y,game.pose.facing,1.-exp(-18.*dt))
+		hero.play("hover" if game.running else "walk",1.54 if not game.running else 1.2)
+		hero.idle_since=game.t
+		hero.locked_until=-1.
+		if game.wading and game.t>clock_steps:
+			game.coast.ripple(hero.position,game.t)
+			clock_steps=game.t+.23
+	elif until<=.0:
+		if game.charging:
+			hero.play("meditate",1.)
+		else:
+			hero.play("doze" if game.t-hero.idle_since>38. else "idle",1.)
+	hero.update(game.t,dt,game.charge,maxf(game.field.magic,1.-smoothstep(.0,.83,game.t-game.vfx.last)))

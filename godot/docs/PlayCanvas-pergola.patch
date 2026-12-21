@@ -1,0 +1,11 @@
+--- a/src/rendering/ChunkRenderer.ts
++++ b/src/rendering/ChunkRenderer.ts
+@@ -2606,7 +2606,7 @@
+     v.surfEdge = this.setMesh(undefined, `ground-surface-edge-${v.key}`, sm.edge, surfaceEdgeMaterial(), false);
+     if (this.inPark && !v.far) {
+       b.grey = fb.grey = 0;
+-      for (const p of PARK_LAYOUT.pergolas) this.pergola(b, fb, p, h + 0.08);
++      for (const p of PARK_LAYOUT.pergolas) this.pergola(b, fb, p, s.grid.surfaceY(GROUND, p.x + 0.5, p.z + 0.5));
+     }
+     // Buildings (generation 2): grey and shuttered in the fog, white with roof gardens once the area is clear.
+     if ((s.grid.layer(GROUND)!.gen ?? 1) >= 2) {

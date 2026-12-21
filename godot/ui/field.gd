@@ -1,0 +1,217 @@
+extends "res://ui/cards.gd"
+## The objective, route and interaction prompts all describe the same target.
+const Paper=preload("res://story/paper.gd")
+const FOREST=Color("234c37")
+const SAGE=Color("eff2df")
+const COPPER=Color("a4502a")
+const SEA=Color("234e60")
+var world
+var time_left:=0.
+var messages:=[]
+var hit:=[]
+var options:={}
+var journal:=false
+var quiet:=false
+var displayed:=.0
+var last:=.0
+var active:=false
+var labels:={}
+var zoomed:=false
+var needle:=.0
+var low_motion:=false
+var field_note:=""
+signal tapped(id:String)
+
+func open_info(game):
+	world=game
+	show()
+	active=true
+	queue_redraw()
+
+func region(p:Vector2)->String:
+	if not visible: return ""
+	for tap in hit:
+		if tap[0].has_point(p): return tap[1]
+	return ""
+
+func flash(value:String,seconds:float):
+	memo=value
+	time_left=seconds
+	queue_redraw()
+
+func tick(dt:float):
+	if not active: return
+	if time_left>.0:
+		time_left-=dt
+		if time_left<=0.: memo=""
+	displayed=move_toward(displayed,charge,dt*1.34)
+	queue_redraw()
+
+func bind_key(code:String,x:float,y:float)->float:
+	var label:String=world.glyph(code)
+	var span:=maxf(31.,FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+15.)
+	keycap(label,x,y,span)
+	return span
+
+func action_button(code:String,verb:String,pos:Vector2,progress:=.0,c:=LIGHT)->float:
+	var w:float=maxf(31.,FACE.get_string_size(world.glyph(code),HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+15.)
+	var width:=BODY.get_string_size(verb,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44.+w
+	var r:=Rect2(pos.x-width*.5,pos.y-24.,width,48.)
+	box(r.position.x,r.position.y,width,r.size.y,c,24,true)
+	bind_key(code,r.position.x+14.,pos.y-12.)
+	text_at(verb,r.position.x+22.+w,pos.y+6.,17,INK)
+	if progress>0.:
+		var ext:=width-48.
+		box(r.position.x+24.,r.end.y-7.,ext,5.,STRAW,3)
+		box(r.position.x+24.,r.end.y-7.,maxf(4.,ext*progress),5.,Color("86c549"),3)
+	hit.append([r,code])
+	return width
+
+func mission(info:Dictionary):
+	var obj:Dictionary=info.objective
+	var more:String=world.caption(obj.get("next",""))
+	var parts:Array=obj.get("parts",[])
+	var top:=Paper.wrap_text(world.caption(obj.text),FACE,20,250.)
+	var follows:=Paper.wrap_text(more,BODY,16,287.) if not more.is_empty() else []
+	var goal_height:=24.*top.size()+31.
+	if follows.size()>0: goal_height+=follows.size()*21.+12.
+	if parts.size(): goal_height+=42.+30.*floorf((parts.size()-1)/3.)
+	elif obj.has("progress"): goal_height+=17.
+	var width:=324.
+	var rect:=Rect2(17.,17.,width,goal_height)
+	hit.append([rect,"guide"])
+	box(17,17,width,goal_height,LIGHT,19,true)
+	var warning:bool=obj.get("topic","")=="charge"
+	box(31,28,34,34,WHEAT if warning else MINT,14)
+	sprout(Vector2(48,46),COPPER if warning else FOREST,.88)
+	var y:=48.
+	for s in top:
+		text_at(s,75.,y,20,INK,true)
+		y+=24.
+	if parts.size():
+		y+=3.
+		for n in parts.size():
+			var x:=34.+(n%3)*97.
+			var part=parts[n]
+			var done:bool=part.have>=part.need
+			var caption:String=part.label+" "+str(int(part.have))+"/"+str(int(part.need))
+			var sz:=15
+			while BODY.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>87. and sz>11: sz-=1
+			box(x,y-12.,93.,24.,MINT if done else STRAW,12)
+			centered(caption,x+46.5,y+5.,sz,FOREST if done else INK)
+			if n%3==2 and n+1<parts.size(): y+=30.
+		y+=24.
+	if obj.has("progress"):
+		var ratio:=clampf(obj.progress,.0,1.)
+		var right:=width-34.
+		box(34,y-4.,right,8.,STRAW,4)
+		if ratio>.0: box(34,y-4.,maxf(4.,right*ratio),8.,LIME,4)
+		y+=17.
+	if follows.size():
+		y+=6.
+		for s in follows:
+			text_at(s,34.,y,16,FOREST)
+			y+=21.
+	var hint_code:="guide"
+	var name_tag:String=world.glyph(hint_code)
+	var key_width:float=maxf(31.,FACE.get_string_size(name_tag,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+15.)
+	var clear:=info.has("pin")
+	var end:String=world.caption(info.pin.get("label","")) if clear else "Show me where"
+	if end.length()>31: end=end.left(29)+"…"
+	var span:=maxf(151.,BODY.get_string_size(end,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+key_width+31.)
+	var a:=rect.end.y+9.
+	box(23.,a,span,34.,MINT if clear else LIGHT,17,true)
+	bind_key(hint_code,30.,a+5.)
+	text_at(end,39.+key_width,a+22.,15,FOREST)
+	hit.append([Rect2(23,a,span,34),hint_code])
+
+func battery(info:Dictionary):
+	var x:=size.x-211.
+	var c:=LIME if charge>.41 else WHEAT if charge>.178 else Color("f57943")
+	var charging:bool=info.has("charging") or info.get("soak",false)
+	box(x,17,194,66,LIGHT,18,true)
+	box(x+14,28,28,25,MINT if charging else Color("ffeab7"),12)
+	draw_rect(Rect2(x+21,37,12,7),GOLD,false,1.76)
+	draw_rect(Rect2(x+34,38,2,4),GOLD)
+	draw_line(Vector2(x+26,43),Vector2(x+28,38),GOLD,1.78,true)
+	text_at("Charging" if charging else "Charge",x+49,46,18,INK,true)
+	text_at(str(roundi(charge*100.))+"%",x+132,46,17,INK)
+	box(x+14,59,166,12,STRAW,6)
+	if displayed>.0: box(x+14,59,maxf(5.,166*displayed),12.,c,6)
+	if charge<.22:
+		action_button("eat","Eat",Vector2(x+129,119),.0,WHEAT)
+	elif info.get("load","none")!="none":
+		var s:String=info.load.capitalize()+"   × "+str(int(info.stock))
+		var span:=BODY.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+36.
+		box(size.x-19.-span,92,span,32,MINT,16,true)
+		centered(s,size.x-19.-span*.5,114.,16,FOREST)
+
+func prompt(info:Dictionary):
+	var p:=Vector2(size.x*.5,size.y-53.)
+	var action=world.action
+	if info.has("sleeping"):
+		action_button("use","Stand up",p+Vector2(-77.,0.))
+		action_button("pulse","Slow down" if info.fast else "Rest a while",p+Vector2(93.,0.))
+		return
+	if world.building:
+		action_button("use",world.tool_label,p,world.hold_progress())
+		return
+	if action:
+		var verb:String=action.verb+" "+action.name
+		if action.get("hold",.0)>.0 and not world.presses: verb="Hold to "+verb.to_lower()
+		var span:=action_button("use",verb,p,world.hold_progress(),WHEAT if action.get("refused","")!="" else LIGHT)
+		var extra:String=world.caption(action.get("refused",action.get("hint","")))
+		if extra!="" and memo=="":
+			var lines:=Paper.wrap_text(extra,BODY,16,406.)
+			var widest:=span
+			for s in lines: widest=maxf(widest,BODY.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+36.)
+			box(p.x-widest*.5,p.y-44.-lines.size()*21.,widest,lines.size()*21.+13.,FOREST,15)
+			for i in lines.size(): centered(lines[i],p.x,p.y-32.-(lines.size()-i-1)*21.,16,LIGHT)
+	elif world.focus_cell.get("ok",false):
+		var strong:bool=world.focus_cell.get("strong",false) and magic>.075
+		action_button("pulse","Mega pulse" if strong else "Pulse",p,magic,WHEAT if strong else LIGHT)
+	if field_note!="" and memo=="":
+		centered(field_note,size.x*.5,63.,18,LIGHT,true)
+
+func footer(info:Dictionary):
+	var x:=size.x-18.
+	for action in ["pause","map","field","build"]:
+		var label:String=({"pause":"Menu","map":"Map","field":"Pack","build":"Build"})[action]
+		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+32.
+		x-=w
+		box(x,size.y-88,w,37,LIGHT,18,true)
+		centered(label,x+w*.5,size.y-64,16,INK,true)
+		var cap:String=world.glyph(action)
+		if cap!="":
+			var width:=maxf(31.,FACE.get_string_size(cap,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+15.)
+			keycap(cap,x+(w-width)*.5,size.y-42.,width)
+		hit.append([Rect2(x,size.y-88,w,71),action])
+		x-=9.
+	var clock:="%02d:%02d  ·  %s"%[int(info.hour),int(info.minute),info.sky]
+	var span:=maxf(174.,FACE.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+27.)
+	var rect:=Rect2(18.,size.y-53,span,35)
+	box(rect.position.x,rect.position.y,span,35,LIGHT,17,true)
+	centered(clock,rect.get_center().x,rect.position.y+23,16,INK,true)
+	var name_tag:String=info.label
+	if name_tag!="":
+		var tag_span:=BODY.get_string_size(name_tag,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+27.
+		box(23,size.y-86,tag_span,29,FOREST,14)
+		centered(name_tag,23+tag_span*.5,size.y-66,15,LIGHT)
+
+func _draw():
+	hit.clear()
+	if not world or not active: return
+	if not quiet and world.info.has("objective"):
+		mission(world.info)
+		battery(world.info)
+		prompt(world.info)
+		footer(world.info)
+	if memo!="":
+		var lines:=Paper.wrap_text(world.caption(memo),BODY,17,minf(482.,size.x*.47))
+		var width:=108.
+		for msg in lines: width=maxf(width,BODY.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+46.)
+		var x:=size.x*.5
+		var y:=size.y-111.
+		box(x-width*.5,y-lines.size()*22.,width,lines.size()*22.+18.,Color("1c3e33f2"),18)
+		for i in lines.size():
+			centered(lines[i],x,y+3.-(lines.size()-i-1)*22.,17,LIGHT)
