@@ -252,7 +252,9 @@ func _draw():
 		keycap("B" if gamepad else "Esc",x+w-121,bottom+14,31 if gamepad else 41)
 		text_at("Back",x+w-70,bottom+31,16,DIM)
 	if book.has("tabs"):
-		centered("LB   /   RB     Switch" if gamepad else "Q   /   E     Switch",x+w*.5,bottom+31,15,FERN,true)
+		var tabs:String=world.glyph("prevTab")+" / "+world.glyph("nextTab")+"    Switch" if world else "← / →    Switch"
+		if BODY.get_string_size(tabs,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x>w-259.:tabs="← / →    Switch"
+		centered(tabs,x+w*.5,bottom+31,15,FERN,true)
 	if toast!="":
 		var wide:=minf(size.x-50.,BODY.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+36.)
 		box(size.x*.5-wide*.5,size.y-58.,wide,42.,FOREST,16,true)

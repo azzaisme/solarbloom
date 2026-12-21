@@ -177,6 +177,7 @@ func _ready():
 	ledger.z_index=27
 	ledger.picked.connect(picked)
 	ledger.back.connect(go_back)
+	ledger.tabbed.connect(turn_page)
 	intent.setup(self)
 	intent.hide()
 	live.setup(self)
@@ -268,7 +269,6 @@ func apply_options():
 
 func glyph(key:String)->String: return keys.glyph(key)
 func caption(value:String)->String: return keys.caption(value)
-func rebind(code:int): shelf.assign(code)
 
 func title():
 	climate.clear()
@@ -459,6 +459,10 @@ func notice(value:String,span:=3.6):
 func picked(index:int,version:int):
 	if ledger.native: shelf.select(index)
 	else: request({"op":"pick","row":index,"version":version})
+
+func turn_page(amount:int):
+	if ledger.native:shelf.turn_page(amount)
+	elif ledger.book.has("tabs"):request({"op":"browse","on":amount>0,"version":ledger.book.get("version",-1)})
 
 func go_back():
 	if ledger.native: shelf.back()
@@ -840,11 +844,22 @@ func _process(dt:float):
 
 func _input(event:InputEvent):
 	if not built or leaving or not can_input: return
+	if event is InputEventJoypadMotion:
+		keys.controller=event.device
+		if not studio.active and event.axis in [JOY_AXIS_TRIGGER_LEFT,JOY_AXIS_TRIGGER_RIGHT]:
+			event=keys.trigger(event)
+			if event==null:return
 	var key:=event is InputEventKey
 	var button:=event is InputEventJoypadButton
 	var press:bool=key or button or event is InputEventMouseButton
-	if button: keys.use_pad=true
-	if key: keys.use_pad=false
+	if button:
+		keys.use_pad=true
+		keys.controller=event.device
+	if key or event is InputEventMouseButton:keys.use_pad=false
+	if keys.waiting!="":
+		keys.capture(event)
+		return
+	if press and frozen():keys.release_blocked(event)
 	if vista.active:
 		vista.event(event)
 		return
@@ -876,8 +891,7 @@ func _input(event:InputEvent):
 		chart.event(event)
 		return
 	if ledger.content():
-		if keys.waiting!="" and key: keys.input(event)
-		else: ledger.event(event)
+		if not keys.panel_event(event):ledger.event(event)
 		return
 	keys.input(event)
 

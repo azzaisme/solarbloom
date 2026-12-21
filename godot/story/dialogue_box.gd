@@ -30,7 +30,7 @@ func lines_of(line:String,width:float)->Array:
 func hints():
 	var right:=size.x-24.
 	box(right-162,20,162,37,GLASS,18)
-	keycap("B" if gamepad else "Esc",right-153,26,37)
+	keycap(room.game.glyph("cancel"),right-153,26,37)
 	text_at("Skip scene",right-105,45,16,LIGHT)
 	hot.append([Rect2(right-162,20,162,37),-2])
 	if room.replay:

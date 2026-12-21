@@ -226,7 +226,7 @@ func event(e:InputEvent):
 		if not photo and code not in ["pause","left","up","down","right","pulse"] and e.keycode!=KEY_ESCAPE:return
 	elif e is InputEventJoypadButton:
 		if not e.pressed:return
-		photo=e.button_index==JOY_BUTTON_A
+		photo=game.keys.pad_for(e.button_index) in ["use","photo"]
 	else:return
 	if photo and age>.466:keep()
 	elif not photo:finish()
@@ -246,7 +246,7 @@ func _draw():
 		box(r.position.x,r.position.y,r.size.x,r.size.y,c,14,true)
 		centered(m[1],center.x,center.y+5.,15,INK,true)
 	var y:=size.y-47.
-	var cancel:String="B" if game.keys.use_pad else game.glyph("pause")
+	var cancel:String=game.glyph("cancel")
 	box(middle-158.,y-5.,316.,39.,Color("243734ea"),18,true)
 	centered(cancel+"   Return",middle-78.,y+20,15,LIGHT)
 	centered(game.glyph("use")+"   Photo mode",middle+69.,y+20,15,WHEAT)

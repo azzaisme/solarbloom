@@ -27,7 +27,7 @@ export type Row = {
   name: string; info?: string; why?: string; badge?: string; bar?: number;
   run?: () => void; focus?: Focus; icon?: string; section?: boolean;
 };
-export type Book = {id:string; name:string; info?:string; rows:Row[]; tab?:string; tabs?:string[]; picture?:string; refresh?:()=>Book; working?:boolean};
+export type Book = {id:string; name:string; info?:string; rows:Row[]; tab?:string; tabs?:string[]; browse?:(forward:boolean)=>void; picture?:string; refresh?:()=>Book; working?:boolean};
 export type Action = Candidate & Point & { hint?:string; run:()=>void };
 import { Eyes,type Sight } from './whiskers';
 

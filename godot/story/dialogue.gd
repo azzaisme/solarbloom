@@ -443,11 +443,11 @@ func input(e:InputEvent):
 			action="choose"
 			value=key-KEY_1
 	if e is InputEventJoypadButton:
-		match e.button_index:
-			JOY_BUTTON_B,JOY_BUTTON_START: action="skip"
-			JOY_BUTTON_A,JOY_BUTTON_X: action="advance"
-			JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT: action="focus";value=-1
-			JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT: action="focus";value=1
+		var binding:String=game.keys.pad_for(e.button_index)
+		if binding in ["use","pulse"]:action="advance"
+		elif binding in ["cancel","pause"]:action="skip"
+		elif e.button_index in [JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_LEFT]:action="focus";value=-1
+		elif e.button_index in [JOY_BUTTON_DPAD_DOWN,JOY_BUTTON_DPAD_RIGHT]:action="focus";value=1
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		value=screen.pick(e.position)
 		if value>=0: action="tap"

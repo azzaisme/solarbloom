@@ -4,8 +4,8 @@ const Actions=preload("res://play/actions.gd")
 var game
 var routes:={}
 var previous:Dictionary={}
-var prior_mode:=""
-var key_page:=false
+const INPUT_NAMES={"Keys":"Keyboard","Pad":"Controller","Mouse":"Mouse"}
+var binding_device:=Actions.KEYBOARD
 
 func setup(parent):
 	game=parent
@@ -83,7 +83,7 @@ func settings():
 		previous=game.ledger.book
 	routes.clear()
 	var rows:=[
-		item("Controls","See the keys and change the bindings",controls),
+		item("Controls","Keyboard, mouse and controller",controls),
 		opt("cozy",false,"Cozy mode","Leave a garden for as long as you like. Your plants will keep growing and never die."),
 		opt("real",false,"Follow my clock","Sunrise and sunset follow your local time. The island still grows while you play."),
 		opt("press",false,"Tap to interact","A single press completes a held action such as digging."),
@@ -108,48 +108,88 @@ func settings():
 
 func controls():
 	routes.clear()
-	var rows:=[]
-	var old:bool=game.keys.use_pad
-	game.keys.use_pad=false
-	var names:Dictionary={
-		"up":"Walk forward","down":"Walk back","left":"Walk left","right":"Walk right",
-		"sprint":"Sprint after the first repair","use":"Interact","pulse":"Pulse or hold for a mega pulse",
-		"recentre":"Face the camera forward","build":"Build","rotate":"Rotate while building","remove":"Take down","fill":"Fill a patch","water":"Water overlay","power":"Power overlay",
-		"field":"Field book","journal":"Read the maker’s pages","map":"Map","guide":"Show me where","sense":"Sense nearby finds",
-		"next":"Next load","prev":"Previous load","eat":"Eat","pin":"Next request","photo":"Photo mode","snow":"Roll, throw or sculpt snow","watch":"Follow growing plants or the spring","hide":"Hide the HUD"}
-	rows.append({"name":"Right drag to orbit. Roll the wheel to zoom.","info":"Left click sends a pulse. Hold it to see the area a mega pulse will reach."})
-	for id in names:
-		rows.append(item(names[id],Actions.PRINT.get(id,""),wait_for.bind(id),game.keys.glyph(id)))
-	rows.append(item("Restore keys","Use the original bindings again",defaults))
-	rows.append(item("Back","",settings))
-	game.keys.use_pad=old
-	open("keys","Controls","Choose an action and press its new key. Esc cancels.",rows)
+	var rows:=[
+		item("Keyboard","Walk with WASD or the arrows. Hold the pulse key for a bigger bloom.",bindings.bind(Actions.KEYBOARD)),
+		item("Mouse","Turn the camera, zoom and place pieces.",bindings.bind(Actions.MOUSE)),
+		item("Controller","Use the two sticks to walk and look. The right stick also moves your build cursor.",bindings.bind(Actions.GAMEPAD)),
+		item("Back","",settings)]
+	open("keys","Controls","Bindings are shared across your gardens. Esc and Menu always lead back.",rows)
 
-func wait_for(key:String):
-	game.keys.waiting=key
-	game.notice("Press a key for "+key+". Esc cancels.",20.)
+func bindings(kind:String):
+	routes.clear()
+	binding_device=kind
+	var rows:=[]
+	var keys=game.keys
+	for section in ["Around the island","While building","In the field book"]:
+		var group:int={"Around the island":Actions.WALK,"While building":Actions.BUILD,"In the field book":Actions.PANEL}[section]
+		rows.append({"name":section,"section":true})
+		for id in Actions.NAMES:
+			if not Actions.possible(kind,id):continue
+			var area:=Actions.context(id)
+			if group==Actions.WALK:
+				if not (area&Actions.WALK):continue
+			elif group!=area:continue
+			var caption:String=keys.label(kind,id)
+			if kind==Actions.GAMEPAD and id=="snow" and not keys.buttons.has("snow"):caption=keys.label(kind,"zoom")
+			rows.append(item(Actions.NAMES[id],"",wait_for.bind(id),caption))
+	rows.append(item("Restore defaults","Only for this device.",defaults))
+	rows.append(item("Back","",controls))
+	var detail:="Choose an action and press its new key. Arrow keys also move Bloombot."
+	if kind==Actions.GAMEPAD:detail="Press a button or a trigger. In snow the zoom button rolls a snowball unless you choose another."
+	if kind==Actions.MOUSE:detail="Choose an action and click a mouse button or turn the wheel. Left click always selects menu items."
+	game.ledger.open({"id":"bindings-"+kind,"name":INPUT_NAMES[kind],"info":detail,
+		"rows":rows,"tabs":INPUT_NAMES.values()},true)
+
+func turn_page(amount:int):
+	if not game.ledger.book.has("tabs"):return
+	var choices:=INPUT_NAMES.keys()
+	bindings(choices[posmod(choices.find(binding_device)+amount,choices.size())])
+
+func wait_for(id:String,message:=""):
+	game.keys.reset()
+	game.keys.device=binding_device
+	game.keys.waiting=id
+	var call_to_action:String={
+		Actions.KEYBOARD:"Press a key.",Actions.GAMEPAD:"Press a button or squeeze a trigger.",
+		Actions.MOUSE:"Click a mouse button or turn the wheel."}[binding_device]
+	var note:String="Esc or Menu cancels. Delete clears this binding."
+	var rows:=[{"name":"Current binding","badge":game.keys.label(binding_device,id),"info":note}]
+	if message!="":rows.append({"name":message})
+	open("bind-"+binding_device,Actions.NAMES[id],call_to_action,rows)
+
+func cancel_capture():
+	game.keys.waiting=""
+	bindings(binding_device)
 
 func assign(code:int):
 	var slot:String=game.keys.waiting
+	var changes:Dictionary=game.keys.proposal(binding_device,slot,code)
+	if changes.is_empty():
+		wait_for(slot,"That control is reserved or can’t be held. Try a different one.")
+		return
 	game.keys.waiting=""
-	if code!=KEY_ESCAPE and code!=KEY_NONE:
-		var build:=["rotate","remove","fill","water","power"]
-		for key in game.keys.map.keys():
-			if key==slot or game.keys.map[key]!=code: continue
-			if build.has(slot)!=build.has(key) and (slot in ["sense","next","eat"] or key in ["sense","next","eat"]): continue
-			game.keys.map[key]=game.keys.map[slot]
-			game.config.set_value("Keys",key,int(game.keys.map[key]))
-		game.keys.map[slot]=code
-		game.config.set_value("Keys",slot,code)
-		game.save_config()
-	game.notice("",.01)
-	controls()
+	if changes.size()==1:
+		apply_changes(changes)
+		return
+	routes.clear()
+	var rows:=[]
+	for id in changes:
+		var was:String=game.keys.label(binding_device,id)
+		var after:String=Actions.code_name(binding_device,changes[id])
+		rows.append({"name":Actions.NAMES[id],"badge":was+"  →  "+after})
+	rows.append(item("Keep the old controls","",bindings.bind(binding_device)))
+	rows.append(item("Apply changes","",apply_changes.bind(changes)))
+	open("confirm-binding","That control is in use","Check what will change on this device.",rows)
+
+func apply_changes(changes:Dictionary):
+	game.keys.store_changes(binding_device,changes,game.config)
+	game.save_config()
+	bindings(binding_device)
 
 func defaults():
-	game.keys.map=Actions.KEYS.duplicate()
-	if game.config.has_section("Keys"): game.config.erase_section("Keys")
+	game.keys.restore(binding_device,game.config)
 	game.save_config()
-	controls()
+	bindings(binding_device)
 
 func select(index:int):
 	if index<0 or index>=game.ledger.book.rows.size(): return
@@ -159,12 +199,14 @@ func select(index:int):
 	action.call()
 
 func back():
-	if game.keys.waiting!="": assign(KEY_ESCAPE);return
+	if game.keys.waiting!="": cancel_capture();return
 	match game.ledger.book.id:
 		"title": return
 		"title_confirm": slots()
 		"title_slots": start()
 		"keys": settings()
+		"bindings-Keys","bindings-Mouse","bindings-Pad": controls()
+		"confirm-binding","bind-Keys","bind-Pad","bind-Mouse":bindings(binding_device)
 		_:
 			if not game.playing: start()
 			elif not previous.is_empty():

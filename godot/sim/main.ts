@@ -96,6 +96,7 @@ export function act(g:Session,r:Input){
       g.sim.crafting.work(Math.min(.35,Math.max(0,r.seconds??0)));
       g.redraw();
     }
+    if(r.op==='browse'&&g.version===r.version)g.book.browse?.(!!r.on);
     if(r.op==='pick')g.pick(r.row??-1,r.version??-1);
     if(r.op==='back')g.back();
     if(r.op==='close')g.close();

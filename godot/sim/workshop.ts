@@ -48,7 +48,7 @@ function affordable(i:BuildItem){
   return Math.min(...i.cost.filter(c=>c.need>0).map(c=>Math.floor(c.have/c.need)));
 }
 
-export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup){
+export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup,replace=false){
   const list=buildItems(g.sim,g.sim.house.isInside(g.layer));
   const rows:Row[]=[];
   const tabs=buildTabs(list);
@@ -94,7 +94,16 @@ export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup){
       for(const it of subset)rows.push(entry(it));
     }
   }
-  g.show({id:'build',name,info:tab?'The number beside each piece is how many you can make.':'Choose what to put in Bloombot’s hands.',rows});
+  const siblings=group&&tab?kindGroups(list,tab):tabs;
+  const current=group??tab;
+  const browse=(forward:boolean)=>{
+    if(!siblings.length)return;
+    const i=siblings.findIndex(t=>t.id===current);
+    const index=i<0?(forward?0:siblings.length-1):(i+(forward?1:-1)+siblings.length)%siblings.length;
+    if(group&&tab)buildBook(g,tab,kindGroups(list,tab)[index].id,true);
+    else buildBook(g,tabs[index].id,undefined,!!tab);
+  };
+  g.show({id:'build',name,browse,tab:current,tabs:siblings.map(t=>t.label),info:tab?'The number beside each piece is how many you can make.':'Choose what to put in Bloombot’s hands.',rows},replace);
 }
 
 export function equip(g:Session,tool:Tool,rot=0){

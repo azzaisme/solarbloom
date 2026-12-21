@@ -61,9 +61,7 @@ func equip(data:Dictionary):
 		game.cam.arm=maxf(5.52,game.cam.arm)
 		game.cam.pitch=maxf(.589,game.cam.pitch)
 	game.building=true
-	game.release_all()
-	game.keys.pointer=false
-	game.keys.pending=""
+	game.keys.reset()
 	game.tool_label=data.name
 	origin=HERE
 	cursor=HERE

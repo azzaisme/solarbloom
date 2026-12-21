@@ -28,6 +28,10 @@ The **Godot desktop downloads** run on GitHub has a link for each system. Choose
 | Sense buried finds | R | Press the right stick |
 | Pause and change settings | Esc | Menu |
 
+Press **F1** or open **Options → Controls** to change keyboard, mouse or controller bindings. Choose a device and an action, then press its new button. If another action uses that button, you’ll see both changes before you commit. Delete clears a binding. Esc or Menu cancels. Restore defaults affects only the device on that page.
+
+Use **Q / E** or **LB / RB** to flip through Build categories and controls pages. Placing, turning and filling have their own bindings while building. You can keep the same button for a different job while exploring. Menu navigation stays on the arrows, Enter and Esc, or the D-pad, A and B.
+
 Look at the ground in front of Bloombot. Hold the pulse when a wider charge is available. Its light marks every square it can reach. Release to watch the stems uncurl. Open the field book for supplies, the maker’s notes and the next repair. Look for the floating leaves if you lose the trail.
 
 Choose **A snow day** on the title screen for a visit to the park in winter. It leaves the three garden slots untouched. In a regular garden, snow collects with the weather and melts as the season turns. Your recent tracks and snowbots save with the garden.
