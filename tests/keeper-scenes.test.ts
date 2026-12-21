@@ -497,7 +497,8 @@ describe('#981 a line too long for the box is read in pages', () => {
       performer: { perform: () => 0 },
       fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m),
       textSpeed: () => 50,
-      reducedMotion: () => true,
+      // (typing is for motion on: with reduced motion each line shows whole, the test below)
+      reducedMotion: () => false,
       blocker: () => undefined,
       pages: (t) => splitPages(t, upTo(120)),
     };
@@ -529,6 +530,36 @@ describe('#981 a line too long for the box is read in pages', () => {
     const pages = seen.slice(at, at + n);
     expect(pages.map((p) => p.text).join(' ')).toBe(plans);
     expect(pages.map((p) => p.more)).toEqual([...Array(n - 1).fill(true), false]);
+  });
+
+  it('#1086: with reduced motion on, each line appears whole at once, never typed out letter by letter', () => {
+    const memory = new MemorySceneMemory();
+    const host: SceneRunnerHost = {
+      memory,
+      performer: { perform: () => 0 },
+      fill: (t, v) => t.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m),
+      textSpeed: () => 50,
+      reducedMotion: () => true,
+      blocker: () => undefined,
+      pages: (t) => splitPages(t, upTo(120)),
+    };
+    const runner = new SceneRunner(SCENES, host);
+    runner.replay('meet-pylon', { gift: 'pieces of Scrap' }, { anywhere: true });
+    let lines = 0;
+    for (let i = 0; i < 400 && runner.playing; i++) {
+      const v = runner.view;
+      if (v.kind === 'reply') break;
+      if (v.kind === 'line') {
+        // the first frame of every page: all of it, done
+        expect(v.shown).toBe(v.text.length);
+        expect(v.done).toBe(true);
+        lines++;
+      }
+      runner.advance();
+      runner.update(0.01);
+    }
+    expect(lines).toBeGreaterThan(3);
+    expect(runner.view.kind).toBe('reply');
   });
 });
 

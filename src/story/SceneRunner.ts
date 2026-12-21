@@ -314,7 +314,7 @@ export class SceneRunner {
     const s = castScene(def, { ...(def.guide && !vars.guide ? this.host.cast?.(def) : {}), ...vars });
     const b = this.host.blocker(s);
     // `anywhere` (Watch again in the journal): the speakers may be far away ("far" is the gate's last check, so any
-    // other blocker still comes first); the camera then stays with Bloombot
+    // other blocker still comes first); it then plays as a memory beside them (StoryScenes.toMemory)
     if (b && !(o.anywhere && b === 'far')) return false;
     this.start(s, vars, true);
     return true;
@@ -496,7 +496,8 @@ export class SceneRunner {
 
   private shownChars(p: Playing): number {
     const cps = this.host.textSpeed();
-    if (!(cps > 0) || p.revealed) return p.text.length;
+    // #1086 (the owner's pick, 21 Dec 2026): with reduced motion on, each line appears whole, at once
+    if (!(cps > 0) || p.revealed || this.host.reducedMotion()) return p.text.length;
     // #980: a line he reads aloud (his page) shows as he reads it, a few words ahead of his voice
     const b = p.beat;
     const v = b?.kind === 'say' && b.step.voice && p.pages.length <= 1 ? this.host.voice?.state() : undefined;

@@ -20,6 +20,7 @@ import { bannedIn } from '../src/ui/words';
 import { regionProgress, regionProgressHtml } from '../src/ui/RegionProgress';
 import { objectiveSentence } from '../src/ui/ObjectiveCard';
 import { IDEAS } from '../src/ui/GuideLines';
+import { KEEPER_CARDS } from '../src/data/keepers';
 
 SaveService.clock = () => 0;
 const saver = new SaveService(undefined);
@@ -157,9 +158,12 @@ describe('#787: the landmark waits on its works', () => {
     expect(sim.areas.ready('mastRow')).toBe(false);
     expect(sim.landmarks.problem('mastRow')).toBe(`The Signal Mast can't wake yet. ${w.dark} ${w.how}`);
     expect(sim.works.problem('mastRow')).toBe(`${w.dark} ${w.how}`);
-    expect(sim.keepers.hint(k.id)).toBe(`${w.dark} ${w.how}`);
+    // #985: the Keeper's hint is the script's card, which gives the works and the delivery together
+    expect(sim.keepers.hint(k.id)).toBe(KEEPER_CARDS[k.id].landmark);
+    expect(KEEPER_CARDS[k.id].works).toBe(true);
+    // the goal card says the same card, and its arrow still leads to the dark box
     const card = objectiveSentence(sim);
-    expect(card.next).toBe(w.goal);
+    expect(card.next).toBe(KEEPER_CARDS[k.id].landmark);
     expect(card.where).toEqual({ kind: 'focus', x: w.x, z: w.z });
     expect(card.place).toEqual({ kind: 'machine', name: w.name });
     expect(regionProgressHtml(regionProgress(sim, 'mastRow'))).toContain('Needs power');
@@ -365,7 +369,7 @@ describe('#787: the landmark waits on its works', () => {
     sim.state.salvage!.keepers.tide = { step: 'landmark' };
     const w = def('saltwind');
     const step = sim.advisor.keeperStep()!;
-    expect(step.text).toBe(`${w.dark} ${w.how}`);
+    expect(step.text).toBe(KEEPER_CARDS.tide.landmark); // #985: the script's card for the Sea Lock
     expect(step.action).toEqual({ kind: 'focus', x: w.x, z: w.z });
     expect(step.place).toEqual({ kind: 'machine', name: w.name });
     sim.works.start('saltwind');

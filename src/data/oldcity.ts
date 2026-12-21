@@ -91,7 +91,8 @@ export function shareWords(k: number): string {
 
 /** #hedge-line: what a hedge's lock says while the ground on Bloombot's side is still too dead. */
 export function aliveText(need: number, have: number, place: string): string {
-  return `The hedge won't give yet. Bring ${shareWords(need)} of ${place} back to life first (${Math.round(have * 100)}% so far).`;
+  // #985: the script's reason (section 4): the hedge's roots reach under the ground it waits on
+  return `The hedge's roots reach under ${place}. Green ${shareWords(need)} of ${place} and the roots will let go (${Math.round(have * 100)}% so far).`;
 }
 
 /** #hedge-line (owner, 27 Nov 2026): a hedge's lock opens once this share of the ground on Bloombot's side is alive. */
@@ -1040,7 +1041,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Slumped against a lamp post. Stand close and press {pulse} to stir them.'],
       // #981: the script's stirred line (scene 7); the how-to sentence after it stays
-      stirred: ["…bzzt… signal's low… bring me five of the same thing from your backpack… five Scrap, or five Seeds… any one kind will do… and I'm up, I'm up…",'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ["…bzzt… signal's low… bring me five of the same thing from your backpack… five Scrap, or five Seeds… any one kind will do… and I'm up, I'm up…",'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Pylon, signal keeper of Mast Row! You woke me!'],
       request1: ["Could you bring me 8 Seeds? The broken pots round the fountain have them. I'd like to plant the verges."],
       request2: ['The old tram stop up the street was the busiest spot on it.', 'Press {pulse} on the ground around it until every bit is green.'],
@@ -1054,7 +1055,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Asleep behind a broken stall. Stand close and press {pulse} to stir them.'],
       // #981: the script's stirred line (scene 11); the how-to sentence after it stays
-      stirred: ["…stock's low… the market's low on everything… five of the same thing from your backpack, that's my price… five Scrap, say, or five Seeds… any one kind…", 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ["…stock's low… the market's low on everything… five of the same thing from your backpack, that's my price… five Scrap, say, or five Seeds… any one kind…", 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Tally, keeper of the Old Market. Everything here had a price.'],
       request1: ["The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."],
       // #981: the script's line when the Timber is handed in (scene 11), in two bubbles' worth of lines
@@ -1066,11 +1067,11 @@ export const KEEPERS: KeeperDef[] = [
   },
   {
     id: 'tide', name: 'Tide', region: 'saltwind', x: 10, z: 19, tint: '#5f9ec0', prop: 'barrel',
-    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
+    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The sea comes back into the canal below the lock, and the bridge goes up',
     say: {
-      asleep: ['Half buried in the sand, facing the sea. Stand close and press {pulse} to stir them.'],
+      asleep: ['A robot lies half buried in the sand, facing the sea.'],
       // #981: the script's stirred line (scene 15); the how-to sentence after it stays
-      stirred: ['…stiff… so stiff… five of the same thing, from your backpack… five Scrap… or five Seeds… any one kind… would loosen my joints…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…stiff… so stiff… five of the same thing, from your backpack… five Scrap… or five Seeds… any one kind… would loosen my joints…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Tide, keeper of Saltwind Beach. I kept the Sea Lock.'],
       request1: ["The lock's hinges are gone. 10 Copper, please. Try the street with the tall mast."],
       request2: ['Pulse the ground along the boardwalk green again, so the beach can be walked.'],
@@ -1084,7 +1085,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 10 }, landmark: { seeds: 20, biomass: 40 }, reward: 'seedsDouble', rewardText: 'Loose Seeds piles give double',
     say: {
       asleep: ['Curled up in the dead leaves. Stand close and press {pulse} to stir them.'],
-      stirred: ['…five of the same thing, for breakfast… from your backpack… five Seeds would be nice… or five Scrap… any one kind, really… is it breakfast…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…five of the same thing, for breakfast… from your backpack… five Seeds would be nice… or five Scrap… any one kind, really… is it breakfast…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Moss, keeper of Elder Grove. Mm. Good morning.'],
       request1: ['The seedlings need cloches. 10 Glass, if you would. The old market stalls have some.'],
       request2: ['Pulse the ring of stumps green again. That\'s where the grove began.'],
@@ -1098,7 +1099,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Asleep on the rim of a dry basin. Stand close and press {pulse} to stir them.'],
       // #981: the script's stirred line (scene 25); the how-to sentence after it stays
-      stirred: ['…dry… it\'s all dry… could you bring me five of the same thing from your backpack? Five Scrap, or five Seeds? Any one kind… sorry…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…dry… it\'s all dry… could you bring me five of the same thing from your backpack? Five Scrap, or five Seeds? Any one kind… sorry…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Sluice, keeper of Cistern Basin. Is that rain? There’s never any rain.'],
       request1: ['The valves are seized. 12 Gears, please, from the square with the big clock. Sorry. Please.'],
       request2: ['Pulse the spillway green again, so the water has somewhere to go.'],
@@ -1112,7 +1113,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Frozen mid-step by the bridge. Stand close and press {pulse} to stir them.'],
       // #981: the script's stirred line (scene 29); the how-to sentence after it stays
-      stirred: ['…tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ["Tock, keeper of Clock Plaza. You're late. The clock stopped at twenty past four."],
       request1: ['The clock face is shattered. 12 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the plaza round the tower green again.'],
@@ -1126,7 +1127,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Asleep against a chimney. Stand close and press {pulse} to stir them.'],
       // #981: the script's stirred line (scene 33); the how-to sentence after it stays
-      stirred: ["…someone up here?… hand us five of the same thing from your backpack… five Scrap, five Seeds, any one kind… and I'll get up… mind the edge…","Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      stirred: ["…someone up here?… hand us five of the same thing from your backpack… five Scrap, five Seeds, any one kind… and I'll get up… mind the edge…","Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again."],
       woke: ['Gable, keeper of The Terraces! Mind the edge.'],
       request1: ['The roof beds need clay. 15 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the roof garden green again.'],
@@ -1139,7 +1140,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { sunstone: 15 }, landmark: { glass: 40, seeds: 40, clay: 20 }, reward: 'heartSeed', rewardText: 'The Heart Seed',
     say: {
       asleep: ['Asleep among cracked glass. Stand close and press {pulse} to stir them.'],
-      stirred: ["…oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      stirred: ["…oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…", "Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again."],
       woke: ['Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello.'],
       request1: ['The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs.'],
       request2: ['Pulse the nursery beds green again.'],
@@ -1152,7 +1153,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 20 }, landmark: { sunstone: 40, copper: 30, gears: 20 }, reward: 'starLens', rewardText: 'The Star Lens; buried boxes show on the map',
     say: {
       asleep: ['Staring at the sky, not moving. Stand close and press {pulse} to stir them.'],
-      stirred: ["…is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…", 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ["…is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…", 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Vega, keeper of Observatory Hill.'],
       request1: ['The telescope needs lenses. 20 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the hilltop green again.'],
@@ -1166,7 +1167,7 @@ export const KEEPERS: KeeperDef[] = [
     say: {
       asleep: ['Tall, and asleep under a fallen skybridge. Stand close and press {pulse} to stir them.'],
       // #981: the script's sleepy line (scene 49); the how-to after it stays
-      stirred: ['…heavy… so heavy… five of the same thing from your backpack… five Scrap, five Stone… any one kind… and I\'ll stand up…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…heavy… so heavy… five of the same thing from your backpack… five Scrap, five Stone… any one kind… and I\'ll stand up…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Atlas, keeper of Spire Heights. I ran the lifts.'],
       request1: ['The planters on the terraces are bare. 20 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the square at the foot of the towers green again.'],

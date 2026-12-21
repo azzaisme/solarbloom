@@ -51,6 +51,8 @@ const QUICK = [
   'oldcity-data', 'oldcity-inventory', 'oldcity-salvage', 'oldcity-recipes', 'oldcity-map', 'island-ownership', 'island-height', 'island-cliffs', 'pond-weirs', 'island-saves', 'island-routes', 'island-river', 'island-farm', 'island-shore', 'oldcity-height', 'oldcity-island', 'oldcity-gates', 'oldcity-fountain', 'oldcity-panel', 'oldcity-models', 'oldcity-keepers', 'oldcity-bloombot-first',
   // #971: the world shows what the story says
   'landmark-pose', 'elder-pond', 'park-green', 'laid-paths-restored-green', 'tram-sign-face', 'scene-items',
+  // #985: the script's cards, the park's milestone animals, the sea at the lock
+  'keeper-cards', 'park-cheer', 'sea-lock-tide',
   // E23: a living world
   'crafting', 'crafting-bench', 'research', 'drone-fuel', 'automation',
   // E23.7: time, weather and salvage
@@ -81,6 +83,9 @@ const QUICK = [
   // E24: a clear path (the goal card, the guide's lines, the goal spot)
   'clear-path', 'goal-reachable', 'bloombot-levels', 'bloombot-page', 'park-growth', 'knacks', 'charging-order', 'bloombot-new-upgrades', 'bloombot-parts', 'move-levels',
   'first-time-text',
+  'script-observations',
+  // #1086: every lamp the light system builds, the park's old posts too
+  'lamp-art',
   // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
   'scenes',
   // #979: the intro's painted panels (shipped small, with their klad sources)

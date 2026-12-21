@@ -205,7 +205,50 @@ export default {
       await t.page.click('#bpmoment-meet-tally');
       await t.settle(300);
       await t.shot('story-saves-4-older-garden');
-      await t.run(() => window.solarbloom.hud.backpack.close());
+      // #985: a moment an older garden passed before the story existed plays again from the journal like any other.
+      // #1086: Bloombot is far from Tally here (in the park), so it plays as a memory: Bloombot beside Tally where it
+      // played, framed by the scene's camera, then back in the park where it stood
+      const from = await t.run(() => {
+        const g = window.solarbloom;
+        g.bot.teleport('g', 8.5, 12.5);
+        g.bot.turnTo(Math.PI / 2);
+        const p = g.bot.pose;
+        const k = g.sim.keepers.pose('tally');
+        return { roofId: p.roofId, x: p.x, z: p.z, fromTally: Math.hypot(k.x - p.x, k.z - p.z) };
+      });
+      t.expect(from.fromTally > 8, `Bloombot starts far from Tally, well past a scene's reach (${from.fromTally.toFixed(1)} squares)`);
+      await t.settle(1500);
+      const before = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      await t.page.click('#bp-watch');
+      await t.page.waitForFunction(() => window.solarbloom.story.playing && window.solarbloom.story.runner.view.kind === 'line', null, { timeout: 15_000 }).catch(() => {});
+      const watching = await t.run(() => ({ open: window.solarbloom.hud.backpack.isOpen, playing: window.solarbloom.story.playing, text: document.querySelector('#scene .sc-text')?.getAttribute('aria-label') ?? '' }));
+      t.expect(!watching.open && watching.playing && watching.text.length > 0, `Meeting Tally, passed in the older garden, should play again from the journal (${JSON.stringify(watching)})`);
+      await t.page.waitForFunction(() => !window.solarbloom.camera.moving?.(), null, { timeout: 3_000 }).catch(() => {});
+      await t.settle(1200);
+      const memory = await t.run(() => {
+        const g = window.solarbloom;
+        const p = g.bot.pose;
+        const k = g.sim.keepers.pose('tally');
+        const shot = g.story.lastShot?.world;
+        return { memory: !!g.story.memoryFrom, fromTally: Math.hypot(k.x - p.x, k.z - p.z), following: g.bot.following, shotFromTally: shot ? Math.hypot(shot.x - (k.x + g.bot.world()[0] - p.x), shot.z - (k.z + g.bot.world()[2] - p.z)) : null };
+      });
+      t.expect(memory.memory && memory.fromTally < 3, `as a memory, Bloombot is beside Tally (${JSON.stringify(memory)})`);
+      t.expect(!memory.following && memory.shotFromTally !== null && memory.shotFromTally < 3, `the scene's camera frames them there (${JSON.stringify(memory)})`);
+      await t.shot('story-saves-5-older-garden-watch-again');
+      await playThrough(t, 0, 'Watch again (older garden)');
+      await t.settle(600);
+      const back = await t.run(() => {
+        const g = window.solarbloom;
+        const p = g.bot.pose;
+        return { roofId: p.roofId, x: p.x, z: p.z, memory: !!g.story.memoryFrom, following: g.bot.following };
+      });
+      t.expect(back.roofId === from.roofId && Math.hypot(back.x - from.x, back.z - from.z) < 0.6 && !back.memory && back.following, `then Bloombot is back where it stood (${JSON.stringify({ from, back })})`);
+      // (what the load said, held through the scene, fades first: this shot is Bloombot back where it stood)
+      await t.page.waitForFunction(() => !document.querySelector('#toasts > *') && !window.solarbloom.hud.toasts?.waiting?.()?.length, null, { timeout: 30_000 }).catch(() => {});
+      await t.shot('story-saves-6-older-garden-back-after');
+      const after = await t.run(() => JSON.stringify(window.solarbloom.sim.state.story));
+      t.expect(after === before, 'watching it again changes nothing the older garden remembers');
+      await t.run(() => window.solarbloom.hud.backpack.isOpen && window.solarbloom.hud.backpack.close());
     },
   },
 };

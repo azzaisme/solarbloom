@@ -328,6 +328,12 @@ export const PATCH_TIDE: SceneDef = {
   ],
 };
 
+/**
+ * #985: the channel beside the Sea Lock's gates (scene 17, "The water can do what it likes now"): one cell of the
+ * channel below the lock, level with the gates, where the sea comes in once they open (core/IslandRiver `tideWet`).
+ */
+export const TIDE_WATER = { keeper: 'tide', x: -3, z: 40 } as const;
+
 /** Script scene 17, "The Sea Lock wakes". */
 export const LANDMARK_TIDE: SceneDef = {
   id: 'landmark-tide',

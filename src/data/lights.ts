@@ -87,6 +87,8 @@ export const LIGHT: Record<string, LightDef> = Object.fromEntries([...LIGHTS, ..
  * little smaller than a built lamp post (scale 0.44 against 0.48), so the bulb sits a little lower.
  */
 export const PARK_LAMP_LIGHT: LightDef = { ...LIGHT.lamppost, id: 'parklamp', name: 'Old lamp post', power: 'glow', bulbY: 0.94 };
+/** how much smaller the park's old posts are drawn than a built lamp post (0.44 against 0.48): their lit lantern too */
+export const PARK_LAMP_SCALE = 0.44 / 0.48;
 
 export const LIGHTING = {
   /**

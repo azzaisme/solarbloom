@@ -1,4 +1,4 @@
-import { LIGHT } from '../data/lights';
+import { LIGHT, PARK_LAMP_LIGHT, type LightDef } from '../data/lights';
 import { PALETTE as P } from './Palette';
 import { Buf, card, hex, norm, scaleC, tube, type TreeGeo, type V } from './TreeGen';
 
@@ -17,9 +17,21 @@ export const podSockets: V[] = Array.from({ length: 5 }, (_, i) => {
 });
 
 export function lampOffset(id: string): V {
-  const [x, z] = LIGHT[id].bulbAt ?? (id === 'porchlight' ? [0, -0.1] : id === 'tablelight' ? [0.08, 0.04] : [0, 0]);
-  return [x, LIGHT[id].bulbY, z];
+  const def = lampDef(id);
+  const [x, z] = def.bulbAt ?? (id === 'porchlight' ? [0, -0.1] : id === 'tablelight' ? [0.08, 0.04] : [0, 0]);
+  return [x, def.bulbY, z];
 }
+
+/**
+ * #1086: a lamp's light by id: the buildable ones (LIGHT) and the park's old lamp posts (PARK_LAMP_LIGHT, not
+ * something to build, so not in LIGHT). Without the park's, its lamps built no light and cast no pool at night.
+ */
+export function lampDef(id: string): LightDef {
+  return LIGHT[id] ?? (id === PARK_LAMP_LIGHT.id ? PARK_LAMP_LIGHT : LIGHT[id]);
+}
+
+/** the art a lamp's shade is turned from: the park's old posts have a lamp post's lantern */
+const artOf = (id: string) => (id === PARK_LAMP_LIGHT.id ? 'lamppost' : id);
 
 /** A turned part, with optional alternating flutes. Vertex tint keeps folds and
  * the edges of the glass visible even when the surface emits its own light. */
@@ -161,7 +173,8 @@ const shades: Record<string, Profile> = {
   ],
 };
 
-function shade(b: Buf, id: string, at: V, lit: boolean) {
+function shade(b: Buf, lamp: string, at: V, lit: boolean) {
+  const id = artOf(lamp);
   const pleats = id === 'floorlamp' || id === 'tablelamp';
   const sides = pleats ? 40 : id === 'lamppost' ? 6 : id === 'glasslanterns' ? 8 : 20;
   const tint = id === 'glowpod' ? P.leaf.lime : id === 'paperlanterns' ? P.furnish.fabric : P.furnish.shade;
@@ -211,7 +224,7 @@ export function lampBody(id: string): TreeGeo {
   const radial = (count: number, fn: (u: number, v: number) => void) => {
     for (let i = 0; i < count; i++) fn(Math.cos((i * tau) / count), Math.sin((i * tau) / count));
   };
-  if (id !== 'goldlantern' && id !== 'glowpod' && !LIGHT[id].line) shade(b, id, [x, y, z], false);
+  if (id !== 'goldlantern' && id !== 'glowpod' && !lampDef(id).line) shade(b, id, [x, y, z], false);
   switch (id) {
     case 'goldlantern':
       // A sleeping cat in a glazed pedestal, its tail curling about the base.

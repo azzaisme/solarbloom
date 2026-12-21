@@ -146,6 +146,9 @@ body.build-menu-open #hud #obj { visibility: hidden; }
 #buildMenu .bm-card.locked { color: var(--ink-3); background: var(--clay-soft); }
 #buildMenu .bm-card.locked .bm-ic { color: var(--clay-ink); }
 #buildMenu .bm-why { font-size: 16px; font-weight: 800; color: var(--clay-ink); }
+/* #985: a Keeper waiting on this piece for its landmark, by name: leaf, not clay, because it is a nudge, not a lock */
+#buildMenu .bm-why.bm-keeper { color: var(--leaf-ink); }
+#buildMenu p.bm-keeper { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.4; color: var(--leaf-ink); }
 #buildMenu .bm-card.t-power .bm-nm { color: var(--sun-ink); }
 #buildMenu .bm-card.t-water .bm-nm { color: var(--sky-ink); }
 #buildMenu .bm-card.t-farm .bm-nm, #buildMenu .bm-card.t-decorations .bm-nm { color: var(--leaf-ink); }

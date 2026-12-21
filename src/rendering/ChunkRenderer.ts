@@ -12,7 +12,7 @@ import { drinkingFountain } from './DrinkingFountain';
 import { activeApron, orchard, tradingBooth } from './OldMarket';
 import { millInset, millShoulder, spillway, springWall, springBank, springFlow } from './IslandFalls';
 import { millGarden } from './MillGarden';
-import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER } from '../core/IslandRiver';
+import { MILL, millRepaired, millSupply, millCurrent, riverWet, EAST, eastFront, onSpillway, canal, riverFront, RIVER, tideFront } from '../core/IslandRiver';
 import { elderGrove } from './ElderGrove';
 import { pathCourse } from './IslandPaths';
 import { islandGarden } from './IslandGardens';
@@ -760,6 +760,8 @@ export class ChunkRenderer {
     return true;
   }
   private flowRevision = -1;
+  /** #985: the top row the sea reached through the open Sea Lock at the last frame (RIVER.mouth: none) */
+  private tideRow = RIVER.mouth;
   private wetRows = new Map<number, number>();
   private wheelAngle = 0;
   private views = new Map<string, ChunkView>();
@@ -1003,8 +1005,15 @@ export class ChunkRenderer {
       const front = riverFront(this.sim);
       if (front !== this.front) this.waveRow = -1;
       const flow = this.sim.water.flow;
-      if (flow && this.flowRevision !== flow.revision) {
-        this.flowRevision = flow.revision;
+      // #985: the tide in through the open Sea Lock moves its edge a row at a time: the rows it crossed are drawn again
+      const tide = tideFront(this.sim);
+      const tideMoved = tide !== this.tideRow;
+      if (tideMoved) {
+        this.markRect(-5, Math.min(tide, this.tideRow) - 1, 1, Math.max(tide, this.tideRow));
+        this.tideRow = tide;
+      }
+      if ((flow && this.flowRevision !== flow.revision) || tideMoved) {
+        if (flow) this.flowRevision = flow.revision;
         for (let z = RIVER.lip; z < RIVER.mouth; z++) {
           let mask = 0;
           for (let x = -5; x <= 1; x++) if (riverWet(this.sim, x, z)) mask |= 1 << (x + 5);
@@ -4383,7 +4392,7 @@ export class ChunkRenderer {
     if (ws.to < WATER_CLARITY.clear - 1e-6) return;
     if (this.advancing(t)) return;
     if (this.river(t) && t.z !== RIVER.mill - 1 && riverWet(this.sim, t.x, t.z + 1)) {
-      const current = this.sim.water.flow!.at(t.x, t.z);
+      const current = this.sim.water.flow?.at(t.x, t.z); // (#985: the tide below the Sea Lock is wet with no river yet)
       const phase = (t.x * 37 + t.z * 11) % 6;
       this.life.push({ kind: 'fleck', x: t.x + .5 + .22 * Math.cos(phase), y: th + .083 - WATER.drop,
         z: t.z + .08, phase, size: .055, edge: .45, range: 1.26, yaw: Math.PI / 2, t0: ws.t0, d: ws.d, current });

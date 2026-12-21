@@ -3,7 +3,7 @@ import { canStep } from '../core/Height';
 import { TUNING } from '../data/tuning';
 import { inRect, keeperById, regionById } from '../core/OldCityLayout';
 import type { KeeperState, KeeperStep, MaterialId } from '../core/types';
-import { FRIENDSHIP, KEEPER_HELP, KEEPER_STORIES, type ArcBeat, type KeeperStory } from '../data/keepers';
+import { FRIENDSHIP, KEEPER_CARDS, KEEPER_HELP, KEEPER_STORIES, type ArcBeat, type KeeperStory } from '../data/keepers';
 import { KEEPERS, KEEPSAKES, type KeeperDef, type RegionDef, type RegionId } from '../data/oldcity';
 import { CROPS, type CropId } from '../data/crops';
 import { isMeal, MEAL_IDS } from '../data/cooking';
@@ -437,7 +437,7 @@ export class KeeperSystem {
       }
       const m = this.giftMaterial();
       if (!m || !s.inventory.pay({ [m]: WAKE_GIFT })) {
-        s.bus.emit('action.failed', { reason: `Waking a robot takes ${WAKE_GIFT} of any one thing, like Scrap or Seeds. The glinting piles have plenty.` });
+        s.bus.emit('action.failed', { reason: `Waking a robot takes ${WAKE_GIFT} of the same thing from your backpack, like ${WAKE_GIFT} Scrap or ${WAKE_GIFT} Seeds. Dig some out of the glinting piles.` });
         this.say(id, d.say.stirred);
         return 'stirs';
       }
@@ -823,17 +823,27 @@ export class KeeperSystem {
     const st = this.state(id);
     switch (st.step) {
       case 'asleep':
-        return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of any one thing, like Scrap or Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
+        return st.pulsed ? `A robot is stirring. Bring ${WAKE_GIFT} of the same thing from your backpack, like ${WAKE_GIFT} Scrap or ${WAKE_GIFT} Seeds, then press {interact} to say hello.` : 'A robot is asleep here. Stand close and press {pulse} to stir them.';
       case 'request1':
+        // #985: the script's card for the ask, while the whole of it is still to bring
+        if (KEEPER_CARDS[id] && !Object.keys(st.given ?? {}).length) return KEEPER_CARDS[id].request;
         return `Bring ${d.name} ${costText(this.wants(id) ?? {})}.`;
       case 'request2': {
+        // #985: the script's card (section 4, audit 14): "Press {pulse} to bring the market square back to life · 24
+        // patches left" (a name like "Spire Square" keeps its capitals)
         const p = this.patch(id);
-        return `Press {pulse} to turn ${this.region(id).patch.name.toLowerCase()} green for ${d.name}: ${p.restored} of ${p.total}.`;
+        const name = this.region(id).patch.name.replace(/^The /, 'the ');
+        const left = Math.max(0, p.total - p.restored);
+        return `Press {pulse} to bring ${name} back to life · ${left} ${left === 1 ? 'patch' : 'patches'} left`;
       }
       case 'landmark': {
         // #787: a gated region's landmark waits on its works first: what is wrong, and what to build where
         const w = this.sim.works?.def(d.region);
-        if (w && !this.sim.works.running(d.region)) return `${w.dark} ${w.how}`;
+        // #985: the script's card, which names the works with the delivery, while the works wait; a landmark with no
+        // works has its card throughout
+        const card = KEEPER_CARDS[id];
+        if (w && !this.sim.works.running(d.region)) return card?.works ? card.landmark : `${w.dark} ${w.how}`;
+        if (card && !card.works) return card.landmark;
         return `Bring ${costText(this.wants(id) ?? {})} to the ${this.region(id).landmark.name} to wake it.`;
       }
       default: {

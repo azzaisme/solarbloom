@@ -2,7 +2,7 @@ import * as pc from 'playcanvas';
 import type { LitLight } from '../gameplay/Lights';
 import type { PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
-import { LIGHTING } from '../data/lights';
+import { LIGHTING, PARK_LAMP_LIGHT, PARK_LAMP_SCALE } from '../data/lights';
 import { color, glow, mat, PALETTE } from './Materials';
 import { fairyIvyGeo } from './Flora';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
@@ -174,7 +174,8 @@ export class LightVisuals {
       mesh.incRefCount();
       this.shades.set(id, mesh);
     }
-    return this.part(parent, mesh, at, 1.018);
+    // (#1086: the park's old posts are drawn a little smaller than a built lamp post, data/lights PARK_LAMP_LIGHT)
+    return this.part(parent, mesh, at, id === PARK_LAMP_LIGHT.id ? 1.018 * PARK_LAMP_SCALE : 1.018);
   }
 
   private part(parent: pc.Entity, mesh: pc.Mesh, pos: V3, scale: V3 | number): pc.Entity {

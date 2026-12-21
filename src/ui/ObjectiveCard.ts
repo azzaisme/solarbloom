@@ -12,6 +12,7 @@ import type { ItemId, MaterialId } from '../core/types';
 import { earlyPowerHint, oldCityHint } from './OldCityGuide';
 import { ITEMS, REGIONS, shareWords, type RegionDef } from '../data/oldcity';
 import { FOUNTAIN_MID } from '../story/SceneCast';
+import { KEEPER_CARDS } from '../data/keepers';
 
 /**
  * E22.10 (#348) / E22.5 (#342): the objective card (top left). #605 (E24): the goal stays on top for as long as the
@@ -217,7 +218,8 @@ function nextStep(sim: Sim, advice: Suggestion | undefined): Pick<Objective, 'ne
     }
     // #787: the landmark waits on its works: the card, the arrow and the beam lead to the dark piece, not the Keeper
     const w = step === 'landmark' ? worksWaiting(sim, pinned.id) : undefined;
-    if (w) return { next: w.goal, topic: 'keeper', where: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
+    // #985: the words are the Keeper's card from the script, which names the works with the delivery
+    if (w) return { next: KEEPER_CARDS[pinned.id]?.works ? pinned.text : w.goal, topic: 'keeper', where: { kind: 'focus', x: w.x, z: w.z }, place: { kind: 'machine', name: w.name } };
     const delivery = sim.advisor.deliveryStep(pinned.id);
     if (delivery) return { next: delivery.text, topic: delivery.topic, where: delivery.action, place: delivery.place };
     const k = sim.keepers.def(pinned.id);

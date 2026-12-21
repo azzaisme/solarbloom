@@ -35,6 +35,18 @@ export class Turner {
     this.goal = wrapAngle(angle);
   }
 
+  /**
+   * #1086: faces an angle at once, with no turn: only for a cut, where Bloombot is put somewhere new (Watch again's
+   * memory, and back from it), never while it is seen moving.
+   */
+  snap(angle: number) {
+    const a = wrapAngle(angle);
+    this.pose.facing = a;
+    this.goal = a;
+    this.last = a;
+    this.vel = 0;
+  }
+
   /** Turn to face the point (x, z) from (fromX, fromZ). */
   faceTo(fromX: number, fromZ: number, x: number, z: number) {
     if (Math.abs(x - fromX) < 1e-6 && Math.abs(z - fromZ) < 1e-6) return;

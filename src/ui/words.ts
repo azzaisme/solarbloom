@@ -196,7 +196,7 @@ export const WORDS = {
     pruneWhy: 'Another robot like Bloombot is asleep on the other side',
     pruneNext: 'Hold {interact} at the green glow in the hedge to prune a way through.',
     /** #hedge-line: the hedge's lock waits on the ground on Bloombot's side ('a third', 'the park') */
-    pruneGreen: (share: string, place: string) => `Bring ${share} of ${place} back to life, then hold {interact} at the green glow in the hedge.`,
+    pruneGreen: (share: string, place: string) => `Green ${share} of ${place}, then hold {interact} at the green glow in the hedge.`,
     /** #605 / #608: the park's part of a fountain step */
     park: 'Park',
     landmarks: 'Landmarks awake',
@@ -258,7 +258,7 @@ export const WORDS = {
   /** #782: the house grows */
   house: {
     /** the fountain's first step: the house can be mended now */
-    canMend: '🏡 The old shed can be mended now<small>Walk up to the front wall, beside the door, and press {interact} to see what the shed needs.</small>',
+    canMend: "🏡 The maker's old shed in the park can be mended now<small>Walk up to the front wall, beside the door, and press {interact} to see what the shed needs.</small>",
     /** Go home (the Home's gift): Bloombot is on its doorstep */
     home: '🏡 Home again<small>Bloombot is on its own doorstep.</small>',
     /** a level reached: its name, what it brings, and that there is an inside to go into */
