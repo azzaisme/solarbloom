@@ -38,6 +38,21 @@ var initialised:=false
 var weather:=""
 var range_m:=3.
 
+# Fit the original models onto their two by two foundations. Keep the
+# clock and spire visible across the island. The brass work and detached
+# moving pieces share the same dimensions as their building.
+const FIT:={
+	"mast":Vector3(.76,1.,.792),
+	"hall":Vector3(.51,.818,.789),
+	"sealock":Vector3(.839,.92,.941),
+	"elder":Vector3(.851,1.,.851),
+	"cistern":Vector3(.619,.818,.589),
+	"clock":Vector3(.734,.868,.734),
+	"crystal":Vector3(.758,.918,.758),
+	"greenhouse":Vector3(.394,.61,.489),
+	"observatory":Vector3(.39,.516,.34),
+	"spire":Vector3(.518,.768,.514)}
+const ABOVE:={"mast":6.04,"hall":2.45,"sealock":1.94,"elder":4.3,"cistern":3.48,"clock":6.8,"crystal":2.71,"greenhouse":4.18,"observatory":6.2,"spire":9.58}
 func setup(g):
 	game=g
 	k=g.k
@@ -74,6 +89,15 @@ func setup(g):
 				collectors(row,1.112,1.06)
 			"spire": collectors(row,1.503,1.464)
 		beacons.install(row)
+		var kind:String=region.landmark.kind
+		var fit:Vector3=FIT[kind]
+		model.scale*=fit
+		bed.scale=fit
+		game.cam.shelter(model.position,Vector2.ONE*1.006,fit.y*ABOVE[kind])
+	for home in game.towns.homes.homes.values():
+		var at:Vector3=home.node.position
+		var size2:=Vector2(at.x-home.key.x,at.z-home.key.y)
+		game.cam.shelter(at,size2,home.high)
 
 func collectors(row:Dictionary,reach:float,front:float):
 	for side in [-1.,1.]:
@@ -261,7 +285,8 @@ func tick(t:float):
 		gust.rotation.y=wind*smoothstep(.0,1.267,t-sites.mastRow.since)
 	for row in sites.values():
 		if row.awake: beacons.step(row,t)
-	for panel in vanes: panel.quaternion=Quaternion(Y,game.sun.direction.normalized())
+	for panel in vanes:
+		panel.global_basis=Basis(Quaternion(Y,game.sun.direction.normalized())).scaled(Vector3.ONE*.425)
 	if weather!=game.bloom.season:
 		weather=game.bloom.season
 		game.bloom.dye(foliage,{},true)

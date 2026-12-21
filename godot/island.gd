@@ -384,6 +384,7 @@ func enter(slot:int,state:Dictionary):
 	if not house.inside:
 		cam.yaw=.184 if layer==spires.ID else voyage.FOLLOW_YAW
 		cam.pitch=.614 if layer==spires.ID else .414
+		if layer=="g" and not state.get("intro",false): cam.doorstep(hero.position)
 	cam.follow(hero.position,.0,true)
 	if state.get("intro",false):
 		begin_voyage(false)

@@ -28,6 +28,49 @@ var utilities:Node3D
 var world:Props
 var island:Node3D
 var focus:=Vector3.ZERO
+var walls:={}
+
+# Cache just the occupied cells. A camera ray never needs to visit the
+# hundreds of houses on the far side of the island.
+func shelter(at:Vector3,half:Vector2,h:float):
+	var box:=AABB(at-Vector3(half.x,.084,half.y),Vector3(half.x*2.,h+.125,half.y*2.)).grow(.036)
+	for x in range(floori(box.position.x),ceili(box.end.x)):
+		for z in range(floori(box.position.z),ceili(box.end.z)):
+			var key:=Vector2i(x,z)
+			if not walls.has(key):walls[key]=[]
+			walls[key].append(box)
+
+func inside_wall(p:Vector3)->bool:
+	var key:=Vector2i(floori(p.x),floori(p.z))
+	if not walls.has(key):return false
+	for box in walls[key]:
+		if box.has_point(p):return true
+	return false
+
+# When loading an outdoor save, prefer the open side of the doorstep.
+# Subsequent orbits belong entirely to the player.
+func doorstep(player:Vector3):
+	if walls.is_empty():return
+	var start:=player+UP*.435
+	var room:=.0
+	var best:=yaw
+	for turn in [0.,PI,PI*.5,-PI*.5,PI*.25,-PI*.25,PI*.75,-PI*.75]:
+		var angle:float=yaw+turn
+		var dir:=Vector3(0,sin(pitch),cos(pitch)).rotated(UP,angle)
+		var span:=.0
+		for j in range(1,25):
+			var pos:=start+dir*(arm*j/24.)
+			if not clear_to(pos):
+				# Leave the saved yaw alone on other terrain or when there
+				# is already plenty of room to watch the whole character.
+				if turn==.0 and (span>2.4 or not inside_wall(pos)):return
+				break
+			span=arm*j/24.
+		if span>room:
+			room=span
+			best=angle
+		if room>=arm-.001:break
+	yaw=best
 
 func from(i:int):
 	shot=i
@@ -51,6 +94,7 @@ func orbit(motion:Vector2,zoom:float=0.):
 	arm=clampf(arm+zoom,1.28,7.)
 
 func clear_to(p:Vector3)->bool:
+	if inside_wall(p):return false
 	if banks and banks.blocked(p): return false
 	if utilities and p.y<utilities.clearance(p)+.082: return false
 	if island:
@@ -70,14 +114,21 @@ func follow(player:Vector3,dt:float,snap:=false,on_bench:=false):
 	if shot>=0: return
 	var dir:=Vector3(0,sin(pitch),cos(pitch)).rotated(UP,yaw)
 	var safe:=arm
-	for j in range(3,49):
+	var wall_safe:=INF
+	for j in range(1,49):
 		var span:=j*arm/48.
 		if on_bench and span<.599: continue
 		if not clear_to(origin+dir*span):
+			if inside_wall(origin+dir*span):wall_safe=maxf(.034,span-.155)
 			safe=maxf(.81,span-.17)
 			break
 	current_arm=safe if snap or current_arm>safe else lerpf(current_arm,safe,1.-exp(-5.7*dt))
 	var pos:=origin+dir*current_arm
+	if wall_safe<current_arm:
+		# Keep the lens outside the wall even when the player backs up
+		# against it. The remaining distance lifts us over their sprout.
+		var side:=Vector3(dir.x,.0,dir.z)*wall_safe
+		pos=origin+side+UP*sqrt(maxf(.0,current_arm*current_arm-side.length_squared()))
 	pos.y=maxf(pos.y,(island.foot(pos.x,pos.z) if island else Ground.level(pos.x,pos.z))+.16)
 	place(pos,origin,lerpf(63.,49.,smoothstep(.84,2.174,current_arm)))
 
