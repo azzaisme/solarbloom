@@ -16,6 +16,7 @@ var tool:Kit
 var island:=false
 var dawn:=.0
 var distance_fog:=1.
+var draw_distance:=259.
 var drift:=false
 var view:Camera3D
 
@@ -141,6 +142,10 @@ func update(t:float,dt:float):
 		var beach:=smoothstep(14.,36.,view.position.z)
 		env.fog_depth_begin=(10.+altitude*.9+beach*4.)*distance_fog
 		env.fog_depth_end=(41.+altitude*1.36+beach*88.)*distance_fog
+		# Let the horizon recede for elevated shots. At ground level, fade
+		# to the sky before the far plane drops the distant districts.
+		view.far=minf(259.,draw_distance+altitude*2.4)
+		env.fog_depth_end=minf(view.far*.86,env.fog_depth_end)
 		env.fog_depth_curve=1.61
 		env.fog_density=.94
 		env.fog_light_color=env.fog_light_color.lerp(Color("d2a8ac"),dawn)

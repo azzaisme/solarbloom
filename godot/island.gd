@@ -226,6 +226,9 @@ func _ready():
 		var args=OS.get_cmdline_user_args()
 		if "--test" in args or "--park" in args or "--tour" in args:
 			study()
+		elif OS.has_feature("web") and JavaScriptBridge.get_interface("SolarIsland") and JavaScriptBridge.get_interface("SolarIsland").benchmark:
+			no_auto=true
+			call_deferred("benchmark")
 		elif "--island-test" in args:
 			no_auto=true
 			call_deferred("test_island")
@@ -257,6 +260,45 @@ func set_option(key:String,value):
 func save_config():
 	if not no_auto and config.save("user://options.cfg")!=OK: notice("Couldn’t save options.")
 
+const PRESETS=["Low","Balanced","High","Ultra"]
+const DETAILS=[
+	"Soft edges, contact shadows and fewer particles.",
+	"Reduced resolution with moving sun shadows.",
+	"Full resolution, water reflections and fine shadows.",
+	"Full resolution, longer shadows and smoother edges."
+]
+var applied_level:=-1
+
+func default_level()->int:
+	if OS.has_feature("web"):
+		var browser=JavaScriptBridge.get_interface("SolarIsland")
+		return 0 if browser and browser.software else 1
+	if option("lite",false):return 1
+	return 3
+
+func picture_level()->int:
+	return clampi(int(option("picture",default_level())),0,3)
+
+func fidelity(level:int):
+	if level==applied_level:return
+	applied_level=level
+	quality(level<2)
+	sun.draw_distance=[32.,55.,112.,259.][level]
+	coast.lite=compact
+	if coast.mirror:
+		coast.mirror.mesh_lod_threshold=4. if level<3 else 2.
+		coast.reflected_camera.far=45. if level<3 else 110.
+	if river.paint:river.paint.set_shader_parameter("reflect_bank",not compact)
+	var viewport:=get_viewport()
+	viewport.scaling_3d_scale=[.6,.81,1.,1.][level]
+	viewport.msaa_3d=[Viewport.MSAA_DISABLED,Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][level]
+	viewport.mesh_lod_threshold=[7.,4.,2.,1.][level]
+	sun.key.shadow_enabled=level>0
+	if level==1:sun.key.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
+	if level==2:sun.key.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.key.directional_shadow_max_distance=[15.,19.,28.,38.][level]
+	RenderingServer.directional_shadow_atlas_set_size([1024,1024,2048,4096][level],true)
+
 func apply_options():
 	presses=option("press",false)
 	get_window().content_scale_factor=clampf(option("scale",1.),1.,1.5)
@@ -280,11 +322,10 @@ func apply_options():
 	voyage.video.paper.print_text=option("print",false)
 	paper.print_text=option("print",false)
 	paper.reduced=voyage.reduced
-	var low:bool=option("lite",false) or "--compact" in OS.get_cmdline_user_args()
-	if low!=compact: quality(low)
-	coast.lite=low
+	fidelity(1 if "--compact" in OS.get_cmdline_user_args() else picture_level())
 	if DisplayServer.get_name()=="headless": return
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(.00001,option("master",1.))))
+	if OS.has_feature("web"):return
 	var window_mode:=DisplayServer.window_get_mode()
 	if option("fullscreen",false) and window_mode==DisplayServer.WINDOW_MODE_WINDOWED: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	elif not option("fullscreen",false) and window_mode==DisplayServer.WINDOW_MODE_FULLSCREEN: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
@@ -517,7 +558,9 @@ func native_command(cmd:Dictionary):
 		"save":
 			if visiting: notice("You’re visiting the snow park. Your gardens are safe at home.",3.)
 			elif save_game(): notice("Garden saved.",2.)
-		"quit": leave()
+		"quit":
+			if OS.has_feature("web"):native_command({"id":"title"})
+			else:leave()
 		"title":
 			if save_game():
 				playing=false
@@ -959,3 +1002,43 @@ func test_island():
 	if restored.get("action",{}).get("id","")!="pile:sw-s1": leave(1);return
 	print("Island ready at ",pose,"   ",action.id)
 	leave()
+
+# An opt-in run on the actual jetty. No garden slot, input or saved settings.
+func benchmark():
+	can_input=false
+	new_game(0)
+	if not voyage.active:
+		printerr("Benchmark could not start")
+		return
+	voyage.finish()
+	var bridge=JavaScriptBridge.get_interface("SolarIsland")
+	var stored:=link.call_sim({"op":"save"})
+	var restored:=link.call_sim({"op":"load","save":stored.text})
+	if restored.has("error") or restored.action.id!="pile:sw-s1":
+		printerr("Benchmark could not reopen Saltwind")
+		return
+	print("Saltwind ready ",restored.action.id)
+	set_process(false)
+	for level in 4:
+		fidelity(level)
+		bridge.start_level(PRESETS[level])
+		for warm in 4:
+			world_frame(1./30.)
+			await RenderingServer.frame_post_draw
+		var times:=[]
+		var before:=Time.get_ticks_usec()
+		var previous:=before
+		var sim_time:int=link.total_us
+		for frame in 16:
+			world_frame(1./30.)
+			await RenderingServer.frame_post_draw
+			var now:=Time.get_ticks_usec()
+			times.append((now-previous)*.001)
+			previous=now
+		var report:={"preset":PRESETS[level],"ms":times,"fps":16000000./(previous-before),"bridge_ms":(link.total_us-sim_time)/16000.,
+			"calls":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			"triangles":RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)}
+		print("BROWSER ",JSON.stringify(report))
+		bridge.record(JSON.stringify(report))
+	fidelity(picture_level())
+	bridge.finish()

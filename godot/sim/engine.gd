@@ -11,6 +11,11 @@ var high_us:=0
 var slow_calls:=0
 
 func boot()->bool:
+	if OS.has_feature("web"):
+		instance=JavaScriptBridge.get_interface("SolarIsland")
+		if not instance:
+			problem="The browser couldn’t load the island rules. Please reload the page."
+		return instance!=null
 	if not ClassDB.class_exists("SolarSimulation"):
 		problem="The island library could not load. Extract the entire archive before running Solarbloom."
 		return false

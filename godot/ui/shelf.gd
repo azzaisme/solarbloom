@@ -38,8 +38,14 @@ func start():
 	rows.append(item("Options","Sound, picture, controls and accessibility",settings))
 	rows.append(item("A snow day","Visit a snowy park and build a snowbot. This visit won’t save.",game.snow_day))
 	rows.append(item("The park study","Visit the original restoration experiment.",game.study))
-	rows.append(item("Quit","",game.leave))
+	if OS.has_feature("web"):
+		rows.append(item("Test graphics","Compare the four picture settings at the jetty. Your gardens stay untouched.",test_graphics))
+	else:rows.append(item("Quit","",game.leave))
 	open("title","Solarbloom","A little gardener and an island to mend",rows)
+
+func test_graphics():
+	var browser=JavaScriptBridge.get_interface("SolarIsland")
+	if browser:browser.run_test()
 
 func slots():
 	routes.clear()
@@ -140,14 +146,15 @@ func view_options():
 
 func art_options():
 	routes.clear()
-	open("art-options","Picture","Changes take effect straight away.",[
-		opt("fullscreen",false,"Full screen","Use the whole display."),
-		opt("lite",false,"Lightweight rendering","Simpler reflections, shadows and anti-aliasing."),
+	var rows:=[
+		item("Graphics",game.DETAILS[game.picture_level()],cycle.bind("picture",[0,1,2,3],game.default_level()),game.PRESETS[game.picture_level()]),
 		opt("still",false,"Fewer effects","Soften sparkles and hide the paths of pollen, water and sunlight."),
 		item("Light bloom","Adjust the glow around lanterns and windows.",cycle.bind("glow",[.0,.5,1.,1.6],1.),["Off","Soft","Normal","Strong"][[.0,.5,1.,1.6].find(game.option("glow",1.))]),
 		opt("clear",false,"Less mist","See further on hazy days."),
 		opt("fireflies",true,"Fireflies","Watch their lights come out over the flowers at dusk."),
-		item("Back","",settings)])
+		item("Back","",settings)]
+	if not OS.has_feature("web"):rows.push_front(opt("fullscreen",false,"Full screen","Use the whole display."))
+	open("art-options","Picture","Changes take effect straight away.",rows)
 
 func sound_options():
 	routes.clear()

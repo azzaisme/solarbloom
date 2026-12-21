@@ -38,6 +38,9 @@ func begin():
 	choose("Pause when I switch windows")
 	key(KEY_ESCAPE)
 	choose("Picture")
+	for level in 4:
+		choose("Graphics")
+		expect(game.applied_level==level,"Apply graphics preset "+str(level))
 	choose("Fireflies")
 	choose("Fewer effects")
 	choose("Less mist")

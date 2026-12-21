@@ -2,6 +2,8 @@
 
 The boat has brought you to Saltwind. The fountain in the park has run dry, and a good part of the garden has gone with it. You have two little hands and enough charge for a few pulses. Start small.
 
+[Try the separate WebGL 2 build, graphics presets and benchmark](docs/WEB.md)
+
 ## Play on desktop
 
 Extract the **whole archive**. Keep the executable, Solarbloom.pck and the island library together. The build runs offline and includes Godot.

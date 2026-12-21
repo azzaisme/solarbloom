@@ -403,11 +403,14 @@ func album_pick(command:String):
 				tell("Kept in the album.")
 			else: tell(album.fault)
 		"export","print":
-			if command=="export" and saved:
+			if command=="export" and saved and not OS.has_feature("web"):
 				OS.shell_open(ProjectSettings.globalize_path(album.last.get_base_dir()))
 				return
 			var shot:Image=photo if command=="export" else album.read(current())
-			if shot and album.export_png(shot,id if command=="export" else current().id):
+			if shot and OS.has_feature("web"):
+				JavaScriptBridge.download_buffer(shot.save_png_to_buffer(),"Solarbloom-"+str(id if command=="export" else current().id)+".png","image/png")
+				tell("Check your browser downloads.")
+			elif shot and album.export_png(shot,id if command=="export" else current().id):
 				saved=true
 				tell("Saved in the originals folder.")
 			else: tell(album.fault)
