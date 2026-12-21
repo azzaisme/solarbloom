@@ -160,6 +160,7 @@ func patch(cell:Dictionary,loading:bool):
 	beds[key]=cell
 	if not loading:
 		towns.shops.changed(key)
+		towns.fittings.changed(key)
 		if towns.homes.doors.has(key):
 			for id in towns.homes.doors[key]:towns.homes.dirty[id]=true
 		if towns.kerbs.rows.has(key):towns.kerbs.pending[key]=true
@@ -261,6 +262,8 @@ func handle(kind:String,body:Dictionary):
 			voice.emit("copper",-10.,.87)
 			voice.clocks.append([t+.432,"step-stone-02",-12.,1.431])
 			voice.clocks.append([t+1.128,"seed",-14.,1.16])
+		"tomato.picked":
+			game.harvest.scatter("tomato",land.midpoint(int(body.x),int(body.z)),1,t+.072,true,.189)
 		"heads.saved":
 			game.bloom.heads.pick(Vector2i(int(body.x),int(body.z)),t)
 			game.harvest.scatter("seeds",land.midpoint(int(body.x),int(body.z)),int(body.seeds),t+.14)
@@ -401,12 +404,14 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if reading.has("farm"):
 		game.growing.sync(reading.farm,loading)
 		towns.kerbs.plots(reading.farm)
+	if reading.has("channels"):towns.kerbs.irrigate(reading.channels)
 	if reading.has("pond"):
 		game.pond.supply(reading.pond,game.t,game.awake,loading)
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()
 	towns.shops.sync(loading)
+	towns.fittings.sync(loading)
 	towns.kerbs.sync(loading)
 	towns.homes.sync(loading)
 	if loading:

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://water/noise.gdshaderinc"
+#include "res://world/hothouse.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 uniform float began=-15.;
@@ -10,6 +11,9 @@ uniform float previous=0.;
 uniform float seed=0.;
 uniform bool garland=false;
 uniform bool home=false;
+uniform bool instrument=false;
+uniform bool irrigated=false;
+uniform float fed_since=-20.;
 varying float live;
 varying float facing;
 varying vec3 local;
@@ -26,7 +30,21 @@ void vertex(){
 	float k=UV.x;
 	seam=.0;
 	float kind=round(k);
-	if(kind==3.||kind==4.){
+	if(instrument&&UV.y>=4.5){
+		vent(VERTEX,NORMAL,UV.y,live,seed);
+	} else if(instrument&&UV.y>3.5&&UV.y<4.5){
+		float turn=6.28318*smoothstep(.017,.882,live);
+		mat2 valve=mat2(vec2(cos(turn),sin(turn)),vec2(-sin(turn),cos(turn)));
+		VERTEX.xz=valve*VERTEX.xz;
+		NORMAL.xz=valve*NORMAL.xz;
+	} else if(instrument&&UV.y>.5&&UV.y<3.5){
+		float extension=0.;
+		for(int i=1;i<=3;i++){
+			float step_up=clamp(live*3.8-float(i)+.68,0.,1.);
+			if(float(i)<=UV.y)extension+=1.-smoothstep(.0,1.,step_up);
+		}
+		VERTEX.y-=.342*extension;
+	} else if(kind==3.||kind==4.){
 		float u=UV2.x,v=UV2.y;
 		float fixed=smoothstep(.03+u*.27,.38+u*.32,live);
 		float mark=fract(u*9.+.001);
@@ -104,10 +122,43 @@ void fragment(){
 	c*=1.-rain*(.193+.066*top);
 	ALBEDO=mix(c,vec3(.913,.962,1.),.931*snow);
 	float lit=smoothstep(.255,.689,live-(garland?.161*fract(local.x*.277+local.z*.291):.0))*(.23+3.184*(1.-sunlight));
-	float fall=(garland||home)?.0:1.-smoothstep(.081,.697,length(local-vec3(-.313,1.121,.201)));
+	float fall=(garland||home||instrument)?.0:1.-smoothstep(.081,.697,length(local-vec3(-.313,1.121,.201)));
 	EMISSION=vec3(1.,.47,.138)*lit*(bulb+fall*fall*.123*c);
 	METALLIC=metal*(1.-snow)*(.57-.236*stain);
 	ROUGHNESS=clamp(.843-.39*metal-.23*fresh-.34*rain+.18*stain+.16*snow,.284,.919);
+	if(tag==19.||tag==20.){
+		vec3 pos=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		float level=smoothstep(.0,.928,garden_time-fed_since);
+		level*=smoothstep(.076,.8,live);
+		float wet=irrigated?level:0.;
+		if(tag==19.){
+			ALBEDO*=1.-.26*wet;
+			ROUGHNESS=.88-.25*wet;
+		}else{
+			float crest=noise(pos.xz*vec2(9.328,30.74)+vec2(garden_time*3.225,0.));
+			float ripple=smoothstep(.514,.914,crest+.173*sin(47.*pos.x+3.8*garden_time+sin(pos.z*50.)));
+			vec3 water=mix(vec3(.015,.23,.241),vec3(.45,.982,.927),ripple);
+			ALBEDO=mix(ALBEDO,water,wet*(1.-snow));
+			ROUGHNESS=mix(.48,.136,wet);
+			EMISSION=water*wet*(.086+ripple*.3)*sunlight;
+		}
+	}
+	if(tag==18.){
+		vec3 pos=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		float ping=fract(.51*garden_time+.12*pos.x);
+		float trace=smoothstep(.0,.055,ping)*(1.-smoothstep(.06,.26,ping));
+		float power=smoothstep(.41,.92,live);
+		EMISSION=raw*(.283+trace*1.93+.26*lit)*power;
+		ALBEDO=mix(vec3(.025,.047,.055),ALBEDO,power);
+	}
+	if(tag==17.){
+		float ping=fract(garden_time*.184-seed*.314-local.y*.053);
+		float wave=pow(max(0.,1.-ping*3.2),3.);
+		float on=smoothstep(.676,.949,live);
+		EMISSION=raw*(.6+1.26*wave+.53*lit)*on;
+		ALBEDO=mix(vec3(.027,.044,.043),ALBEDO,on);
+		ROUGHNESS=.263;
+	}
 	if(tag==8.){
 		vec3 n=normalize(NORMAL);
 		float rim=pow(1.-abs(dot(VIEW,n)),3.);

@@ -67,9 +67,40 @@ function landing(){
   assert.equal(JSON.stringify([g.sv.pack,g.s.machines]),before);
   assert(g.walker.walkable('g',-42,0));
 }
+function waterTheRows(c:Client){
+  const g=abroad();
+  const s=g.sim;
+  unlock(g,'terraces');
+  g.sv.pack.biomass=0;
+  mend(g,'terraces');
+  g.sv.keepers.sluice={step:'request1'};
+  const wide=()=>g.tile({x:17,z:-46})!;
+  face(g,wide(),{x:17,z:-45});
+  assert(!s.water.isWatered(wide()));
+  const tank=s.water.tank(put(g,'reservoir',13,-45).id)!;
+  for(let x=14;x<=20;x++)assert(s.water.pipes.lay('g',x,-45),s.water.pipes.layProblem('g',x,-45));
+  s.water.fill(tank.id,400);
+  s.water.tick(1);
+  assert(s.water.isWatered(wide()),'A full tank irrigates both sides of a line');
+  c.load(g,'terrace-fed');
+  c.step(6);
+  assert.equal(c.data.action.name,'Tomato and greens');
+  const picked=c.use();
+  assert(picked.events.some((e:any)=>e.kind==='tomato.picked'),JSON.stringify([picked.feedback,picked.action,picked.events]));
+  const save=c.read();
+  assert.equal(save.sv.basket?.tomato,1);
+  c.load(save,'tomato-basket');
+  c.step(4);
+  assert.notEqual(c.data.action?.name,'Tomato and greens','Clipping and fruit share the regrowth clock');
+  s.water.draw(tank.id,400);
+  s.water.tick(1);
+  assert(!s.water.isWatered(wide()),'A dry pipe is no use to tomatoes');
+  c.load(g,'terrace-dry');
+}
 export function repairs(){
   landing();
   const c=new Client();
+  waterTheRows(c);
   const square=abroad();
   unlock(square,'oldMarket');
   face(square,{x:30,z:13},{x:30,z:14});

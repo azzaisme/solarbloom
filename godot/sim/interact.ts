@@ -11,6 +11,7 @@ import { NIGHT_FIND_GIVES } from '../../src/data/time';
 import { REST } from '../../src/data/rest';
 import { MoveSpots } from '../../src/gameplay/MoveSpots';
 import { machineName } from '../../src/data/machines';
+import { shareTomato } from './avenues';
 import { clip,seedHeads } from './tending';
 import { TUNING } from '../../src/data/tuning';
 import { Session, dist, center, itemName, costs, type Action, type Point, type Input } from './session';
@@ -136,7 +137,7 @@ export function candidates(g:Session) {
     }
     if(occ?.type==='chest') add('storage','chest:'+occ.id,'Open','the chest',()=>storage(g));
     if(farmOffers(g,add,occ))return fountainFirst(list,sim.fountain.canGive());
-    if(t&&!occ&&sim.gather.canGather(t)) add('salvage','gather:'+t.id,'Gather',seedHeads(t)?'Greens and seeds':'Greens',
+    if(t&&!occ&&sim.gather.canGather(t)) add('salvage','gather:'+t.id,'Gather',shareTomato(sim,t)?'Tomato and greens':seedHeads(t)?'Greens and seeds':'Greens',
       ()=>clip(g,t),{hold:GATHER.holdSeconds,refused:sim.gather.problem(t)});
   }
   if(!g.ground&&occ&&farmOffers(g,add,occ))return list;

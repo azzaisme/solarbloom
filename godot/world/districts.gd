@@ -7,6 +7,7 @@ const UP=Vector3.UP
 const Walk=preload("res://world/stride.gd")
 var letters:=preload("res://world/notices.gd").new()
 var shops:=preload("res://world/shops.gd").new()
+var fittings:=preload("res://world/fittings.gd").new()
 var kerbs:=preload("res://world/kerbs.gd").new()
 var powder
 const ARCH={
@@ -62,6 +63,7 @@ func setup(root):
 	add_child(letters)
 	letters.setup(root)
 	shops.setup(root)
+	fittings.setup(root)
 	homes.setup(root)
 	kerbs.setup(root)
 	light=k.shader("world/glint")
@@ -127,8 +129,12 @@ func setup(root):
 				continue
 			_:
 				if not PROPS.has(parts[0]): continue
-				var style:Array=PROPS[parts[0]]
-				obj=model(style[0],point,style[1],yaw,52.)
+				var district:=ground.region(x,z)
+				if parts[0] in ["bollard","pillar","post","drain","stump"] and fittings.ready_for(district):
+					obj=fittings.place(key,point,district,int(row[3]),yaw)
+				else:
+					var style:Array=PROPS[parts[0]]
+					obj=model(style[0],point,style[1],yaw,52.)
 				if parts[0] in ["cache","lookout","stash"]: glint(point+UP*.73,prop,.16)
 		things[prop]=obj
 		index+=1

@@ -1,16 +1,7 @@
-extends RefCounted
-## Only walkable aprons on the same shelf can bring a shop back. A pulse
-## on top of a cliff mustn't open a canopy four metres below it.
+extends "res://world/frontage.gd"
 const Form=preload("res://world/market_stall.gd")
-const NEIGHBOURS=[Vector2i.LEFT,Vector2i.UP,Vector2i.RIGHT,Vector2i.DOWN]
-var game
-var designs:={}
-var stalls:={}
-var aprons:={}
-var dirty:={}
-
-func setup(root):
-	game=root
+var stalls:Dictionary:
+	get:return fixtures
 
 func model(parent:Node3D,at:Vector3,index:int,angle:float,stocked:bool)->MeshInstance3D:
 	if not designs.has(index):designs[index]=Form.new().make(index)
@@ -24,21 +15,8 @@ func model(parent:Node3D,at:Vector3,index:int,angle:float,stocked:bool)->MeshIns
 	return obj
 
 func place(key:Vector2i,at:Vector3,dye:int,tilt:float)->Node3D:
-	var row:={"key":key,"doors":[],"open":false,"since":-INF}
-	var best:=-INF
-	var yaw:=.0
-	for delta in NEIGHBOURS:
-		var n:Vector2i=key+delta
-		var c:Array=game.land.at(n.x,n.y)
-		if c.size()>4 or int(c[3])&1 or absf(game.land.base(n.x,n.y)-at.y)>.012: continue
-		row.doors.append(n)
-		if not aprons.has(n):aprons[n]=[]
-		aprons[n].append(row)
-		var score:float=(1. if c[1] in [0,2] else .0)+absf(delta.y)*.637+(1. if delta.y==signi(14-key.y) else .0)
-		if score>best:
-			best=score
-			yaw=atan2(float(delta.x),float(delta.y))
-	row.model=model(game.towns,at,dye%Form.TRADES.size(),yaw+tilt*.308,false)
+	var row:=register(key,at)
+	row.model=model(game.towns,at,dye%Form.TRADES.size(),row.yaw+tilt*.308,false)
 	var source:=OmniLight3D.new()
 	source.light_color=Color("ffad58")
 	source.omni_range=1.863
@@ -46,40 +24,14 @@ func place(key:Vector2i,at:Vector3,dye:int,tilt:float)->Node3D:
 	source.visible=false
 	game.k.put(row.model,source,Vector3(-.187,1.026,.347))
 	lamps.append([key,source])
-	stalls[key]=row
 	return row.model
 
-func changed(key:Vector2i):
-	if aprons.has(key):
-		for row in aprons[key]:dirty[row.key]=true
+func chime(_row:Dictionary):
+	game.sounds.clocks.append([game.t+.866,"seed",-13.,1.397])
+	game.sounds.clocks.append([game.t+1.092,"seed",-15.,1.756])
 
-func sync(loading:bool):
-	if dirty.is_empty() and not loading:return
-	var rang:=false
-	for key in (stalls if loading else dirty):
-		var row:Dictionary=stalls[key]
-		var awake:=false
-		for door in row.doors:
-			var cell:Dictionary=game.live.beds.get(door,{})
-			if cell.get("ground","")=="restored" and not cell.blocked:
-				awake=true
-				break
-		if awake==row.open and not loading:continue
-		var mat:ShaderMaterial=row.model.material_override
-		var age:float=clampf((game.t-row.since)/1.897,.0,1.)
-		var current:=lerpf(mat.get_shader_parameter("previous"),1. if row.open else .0,age)
-		game.land.update_tile(key.x,key.y,game.t-(12. if loading else .0),1. if awake else .0,.0,.0)
-		row.open=awake
-		row.since=-15. if loading else game.t
-		mat.set_shader_parameter("previous",current)
-		mat.set_shader_parameter("began",row.since)
-		mat.set_shader_parameter("mended",1. if awake else .0)
-		if not loading and not rang and awake and row.model.position.distance_to(game.hero.position)<9.:
-			game.sounds.clocks.append([game.t+.866,"seed",-13.,1.397])
-			game.sounds.clocks.append([game.t+1.092,"seed",-15.,1.756])
-			rang=true
+func complete(loading:bool):
 	light_strings(loading)
-	dirty.clear()
 
 # Stalls with at most two close neighbours can share a string. Keep the
 # wires on their own terrace, away from buildings and the repair crew.

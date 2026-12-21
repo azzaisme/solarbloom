@@ -2,6 +2,7 @@ extends RefCounted
 ## Public plantings stand on the actual tiles. They get out of the way
 ## when you build, change the paving or choose a garden plot.
 const Timber=preload("res://world/joinery.gd")
+const Shoot=preload("res://plants/sprout.gd")
 const Plant=preload("res://plants/meadow.gd")
 const X=Vector3.RIGHT
 const Y=Vector3.UP
@@ -13,6 +14,8 @@ var rows:={}
 var designs:={}
 var occupied:={}
 var pending:={}
+var watered:={}
+const Street=preload("res://world/verges.gd")
 
 func setup(root):
 	game=root
@@ -25,6 +28,31 @@ func setup(root):
 		var tag:="orchard-"+str(code)
 		if not designs.has(tag):designs[tag]=orchard(code)
 		display(row,designs[tag])
+
+	for item in game.land.data.avenues:
+		var kind:String=item[2]
+		if kind not in ["Signal","Furrow","Nursery"]:continue
+		var key:=Vector2i(item[0],item[1])
+		var row:=bed(key,kind)
+		var style:=int(item[3])%4
+		var tag:=kind+str(style)
+		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
+		if not designs.has(tag):
+			var form:=Street.new()
+			form.street(kind,key,style)
+			var meshes:=[form.take()]
+			if form.plant:meshes.append(plants(form.plant))
+			if form.produce:meshes.append(plants(form.produce))
+			if form.glass:designs[tag+"-pane"]=form.glass.take()
+			designs[tag]=meshes
+		display(row,designs[tag])
+		row.finish.set_shader_parameter("instrument",true)
+		if kind=="Nursery":
+			row.glazing=k.shader("world/panes",{"seed":row.node.position.x*.38})
+			var pane:MeshInstance3D=k.mesh(row.node,designs[tag+"-pane"],O,row.glazing,false)
+			pane.extra_cull_margin=.73
+			pane.visibility_range_end=26.
+			pane.set_layer_mask_value(4,true)
 
 func bed(key:Vector2i,kind:String)->Dictionary:
 	var p:Vector3=game.land.midpoint(key.x,key.y)
@@ -45,7 +73,15 @@ func display(row:Dictionary,pair:Array):
 	row.green.set_layer_mask_value(4,true)
 	row.green.visible=false
 
-func plants(g:Plant)->ArrayMesh:
+	if pair.size()<3:return
+	row.ripen=Plant.growth(1e6,1.093)
+	row.fruit=k.mesh(row.node,pair[2],O,row.ripen)
+	row.fruit.visibility_range_end=21.
+	row.fruit.visibility_range_end_margin=1.
+	row.fruit.set_layer_mask_value(4,true)
+	row.fruit.visible=false
+
+func plants(g:Shoot)->ArrayMesh:
 	var sample:=g.bake(game.towns,"Nurse bed",null)
 	var built:ArrayMesh=sample.mesh
 	sample.free()
@@ -86,6 +122,16 @@ func orchard(code:int)->Array:
 		if i%2==1:green.spire(root+d*.194,.221+.107*i,green.rand(.217,.367))
 	return [clay.take(),plants(green)]
 
+func irrigate(supplied:Array):
+	var next:={}
+	for pair in supplied:
+		var key:=Vector2i(pair[0],pair[1])
+		if rows.has(key):next[key]=bool(pair[2])
+	if next==watered:return
+	for key in watered:pending[key]=true
+	for key in next:pending[key]=true
+	watered=next
+
 func plots(data:Dictionary):
 	var next:={}
 	for plot in data.plots:
@@ -108,12 +154,25 @@ func sync(loading:bool):
 		var awake:bool=cell.get("ground","")=="restored"
 		if row.has("dress"):
 			row.dress.set_shader_parameter("parched",.76 if cell.get("wilt",false) else .37 if cell.get("thirsty",false) else .0)
+		var now:float=game.t-(22. if loading else .0)
+		if row.kind in ["Furrow","Nursery"]:
+			var feed:bool=awake and watered.has(key)
+			if loading or feed!=row.get("wet",false):
+				row.wet=feed
+				row.finish.set_shader_parameter("irrigated",feed)
+				row.finish.set_shader_parameter("fed_since",now)
+			if row.has("fruit"):
+				var ready:bool=feed and watered[key]
+				if loading or ready!=row.fruit.visible:
+					row.fruit.visible=ready
+					row.ripen.set_shader_parameter("planted",now)
 		if not loading and awake==row.awake:continue
 		row.awake=awake
-		var now:float=game.t-(22. if loading else .0)
 		row.finish.set_shader_parameter("previous",.0 if awake else 1.)
 		row.finish.set_shader_parameter("mended",1. if awake else .0)
 		row.finish.set_shader_parameter("began",now)
+		if row.has("glazing"):
+			for param in ["began","mended","previous"]:row.glazing.set_shader_parameter(param,row.finish.get_shader_parameter(param))
 		if row.has("dress"):
 			row.green.visible=awake
 			row.dress.set_shader_parameter("planted",now)

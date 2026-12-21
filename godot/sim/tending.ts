@@ -1,3 +1,4 @@
+import { shareTomato } from './avenues';
 import { DAY_SECONDS } from '../../src/data/time';
 import { REGIONS } from '../../src/data/oldcity';
 import { GROUND } from '../../src/core/GameState';
@@ -30,11 +31,17 @@ export function seedHeads(t:TileData){
 }
 export function clip(g:Session,t:TileData){
   const sim=g.sim;
+  const tomato=shareTomato(sim,t);
   const greens=sim.gather.gather(t);
   if(!greens)return;
+  if(tomato){
+    const basket=g.sv.basket??={};
+    basket.tomato=(basket.tomato??0)+1;
+    g.bus.fifo.push({kind:'tomato.picked',body:{x:t.x,z:t.z}});
+  }
   const count=seedHeads(t);
   const seeds=count?count-sim.inventory.add('seeds',count):0;
   if(seeds)g.bus.fifo.push({kind:'heads.saved',body:{x:t.x,z:t.z,seeds}});
   g.changes.set(t.id,t);
-  g.say('+'+greens+' Greens'+(seeds?'   +'+seeds+(seeds===1?' Seed':' Seeds'):''));
+  g.say('+'+greens+' Greens'+(seeds?'   +'+seeds+(seeds===1?' Seed':' Seeds'):'')+(tomato?'   +1 Tomato in the basket':''));
 }

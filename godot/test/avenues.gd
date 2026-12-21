@@ -1,0 +1,108 @@
+extends "res://test/borough.gd"
+## Save pairs of the same view before repair, in daylight and at night.
+const VIEWS={
+	"radio":["mast",14.5,-13.5,1.063,Vector3(1.404,.477,2.861)],
+	"poles":["mast",13.42,-13.5,.826,Vector3(-2.907,.592,3.222)],
+	"row":["mast",18.76,-25.16,.832,Vector3(4.14,1.765,3.92)],
+	"lane":["mast",21.28,-26.376,.177,Vector3(-1.321,.666,1.154)],
+	"salt":["sealock",-9.5,36.5,.427,Vector3(.617,.596,1.247)],
+	"harbour":["sealock",-8.,40.,1.138,Vector3(-3.123,1.096,4.097)],
+	"wet":["cistern",55.5,33.5,.318,Vector3(.617,.692,1.249)],
+	"ivy":["elder",-28.5,-.5,.42,Vector3(-.64,.392,1.237)],
+	"altar":["elder",-19.,7.8,.58,Vector3(.125,1.476,3.27)],
+	"wood":["elder",-18.29,.4,1.29,Vector3(-1.089,1.117,4.933)],
+	"tower":["clock",65.,5.,1.245,Vector3(4.27,6.87,6.44)],
+	"dial":["clock",65.,9.7,.362,Vector3(1.821,1.411,1.473)],
+	"dawn":["clock",58.5,14.5,.773,Vector3(-.83,.431,2.077)],
+	"hydro":["crystal",14.5,-41.5,.461,Vector3(.65,.44,1.6)],
+	"veg":["crystal",15.5,-45.45,.226,Vector3(-1.299,.667,.93)],
+	"farm":["crystal",14.479,-47.433,1.116,Vector3(3.501,5.087,5.413)],
+	"nursery":["greenhouse",-52.5,-1.71,.674,Vector3(.811,.194,1.432)],
+	"window":["greenhouse",-47.6,3.403,.835,Vector3(-1.938,.611,2.047)],
+	"rows":["greenhouse",-48.311,-5.682,.512,Vector3(2.473,.631,1.423)],
+	"stump":["greenhouse",-46.5,-11.5,.428,Vector3(-.653,.261,1.375)],
+	"frame":["greenhouse",-49.014,-8.592,1.064,Vector3(-3.24,1.018,4.58)],
+	"sundial":["observatory",59.5,-51.5,.541,Vector3(-.751,.479,1.731)],
+	"stars":["observatory",61.,-65.,1.52,Vector3(-3.938,6.607,7.222)],
+	"floor":["observatory",61.,-61.53,.223,Vector3(-1.477,1.028,1.409)],
+	"panel":["spire",-44.5,-57.5,.811,Vector3(1.364,.486,2.108)],
+	"edge":["spire",-45.5,-63.037,.427,Vector3(-1.321,.79,2.006)],
+	"strip":["spire",-50.,-64.,2.188,Vector3(-4.014,4.32,7.46)]
+}
+
+func pictures():
+	if not draw:return
+	for kind in ["bare","green","night"]:
+		var last:=""
+		for id in VIEWS:
+			var a:Array=VIEWS[id]
+			var tag:String=kind+"-"+id
+			if not args.has(tag):continue
+			var next:String=("telescope-mastRow" if kind=="bare" else kind+"-"+a[0])
+			if next!=last:
+				reopen(next)
+				last=next
+			await view(tag,a[1],a[2],a[3],a[4],48.)
+
+func catchment():
+	var gardens=game.towns.kerbs
+	var pos:=Vector2i(17,-46)
+	if draw and not (args.has("fed") or args.has("dry")):return
+	for stage in ["dry","fed","dry"]:
+		reopen("terrace-"+stage)
+		pour(4.73)
+		var row:Dictionary=gardens.rows[pos]
+		var wet:bool=stage=="fed"
+		expect(row.awake and row.green.visible and row.node.visible,"The row flowers in either case")
+		expect(gardens.watered.has(pos)==wet,"Water travels from the tank to the planted row")
+		expect(row.fruit.visible==wet and row.finish.get_shader_parameter("irrigated")==wet,"Only a supplied row fruits")
+		expect(not gardens.watered.has(Vector2i(18,-53)),"No water over the next hill")
+		print(stage," ",gardens.watered.size()," beds supplied")
+		await view(stage,17.46,-45.42,.213,Vector3(.795,.313,.831),48.)
+		if stage=="fed":
+			expect(game.action.name=="Tomato and greens","The harvest is visible before gathering")
+			hold("use",game.action.hold+.06)
+			pour(.286)
+			var basket:Dictionary=JSON.parse_string(game.link.call_sim({"op":"save"}).text).salvage.basket
+			expect(basket.tomato==1 and not row.fruit.visible,"Take the tomato off the vine")
+			expect(game.harvest.pieces.any(func(g):return g[5]=="tomato"),"The tomato drops to the ground")
+			await view("picked",17.46,-45.42,.293,Vector3(.814,.419,1.042))
+	if draw:return
+	gardens.plots({"plots":[{"size":2,"x":16,"z":-46}]})
+	gardens.sync(false)
+	expect(not gardens.rows[pos].node.visible,"A garden plot takes precedence")
+	gardens.plots({"plots":[]})
+	gardens.sync(false)
+	expect(gardens.rows[pos].node.visible,"Remove a garden plot and find the old furrow")
+
+func furniture():
+	var population:={}
+	for row in game.towns.fittings.fixtures.values():
+		population[row.type]=population.get(row.type,0)+1
+		expect(not row.open,"Dormant "+row.type)
+	expect(population.Radio==13 and population.Standpipe==38,"Telegraph and terrace fixtures")
+	var allotments:={}
+	for row in game.towns.kerbs.rows.values():
+		allotments[row.kind]=allotments.get(row.kind,0)+1
+	expect(allotments.Signal==24 and allotments.Furrow==104 and allotments.Nursery==50,"Lane strips, furrows, frames")
+	reopen("green-mast")
+	for row in game.towns.fittings.fixtures.values():
+		if row.type!="Radio":continue
+		if row.doors.any(func(d):return game.live.restored.has(d)):
+			expect(row.open and row.model.material_override.get_shader_parameter("mended")==1.,"An extended mast")
+	reopen("green-greenhouse")
+	var count:=0
+	for row in game.towns.kerbs.rows.values():
+		if row.kind!="Nursery" or not row.node.visible:continue
+		count+=1
+		expect(row.awake and row.green.visible,"The nursery flowers")
+		expect(row.glazing.get_shader_parameter("began")==row.finish.get_shader_parameter("began"),"Glass follows its frame")
+	expect(count>19,"Frames clear of tree trunks")
+	print("Appointments ",population," ",allotments)
+
+func begin():
+	await arrive("telescope-mastRow")
+	if not draw:furniture()
+	await pictures()
+	await catchment()
+	finish("Avenues")

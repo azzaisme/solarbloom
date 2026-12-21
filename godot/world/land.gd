@@ -180,6 +180,25 @@ func build():
 	dirty=true
 	sync()
 
+# A fixed prop occupies a cell but does not own a square of turf. Continue
+# the paving, soil or sand of the adjoining street under its foot.
+func backing(x:int,z:int,h:float)->int:
+	var thing:String=records.get(Vector2i(x,z),"")
+	if thing=="stall":return 0
+	if thing not in ["pillar","drain","bollard","stump","post"]:return 6
+	var votes:={}
+	for i in range(-1,2):
+		for j in range(-1,2):
+			if i==0 and j==0:continue
+			var a:=at(x+i,z+j)
+			var surface:=int(a[1])
+			if surface>5 or absf(base(x+i,z+j)-h)>.126:continue
+			votes[surface]=votes.get(surface,0)+(2 if i==0 or j==0 else 1)
+	var chosen:=6 if thing=="stump" else 0
+	for candidate in votes:
+		if votes[candidate]>votes.get(chosen,0):chosen=candidate
+	return chosen
+
 func section(cx:int,cz:int):
 	ledges.reset()
 	var st:=SurfaceTool.new()
@@ -200,7 +219,7 @@ func section(cx:int,cz:int):
 			var park:=x>=0 and x<16 and z>=0 and z<16
 			var on_sand:=z>=16 and z<49 and x>=-16 and x<16
 			var under:float=SAND if on_sand and (id==6 or id==5) else id
-			if id==6 and records.get(Vector2i(x,z))=="stall":under=.0
+			if id==6 and not on_sand:under=backing(x,z,h)
 			if not park:
 				st.set_uv2(center)
 				st.set_uv(Vector2(under,-1.))

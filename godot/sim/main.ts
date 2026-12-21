@@ -23,6 +23,7 @@ import { Session, type Input, type Focus, type Row, button, dist, atCell } from 
 import { currentAction, pulse, perform, reach } from './interact';
 import { eat, fountain, notebook, pack, wheel } from './garden';
 import { decorSize } from '../../src/data/cozy';
+import { channels } from './avenues';
 import { groundStyle, variantAt } from '../../src/data/ground';
 import { TUNING } from '../../src/data/tuning';
 import type { TileData } from '../../src/core/types';
@@ -201,7 +202,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
-    river:watershed(g),hedges:hedges(g),
+    river:watershed(g),hedges:hedges(g),channels:channels(sim),
     elderCharge:sim.areas.landmark('elderGrove')?.charge??0,
     sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
@@ -318,7 +319,7 @@ function present(g:Session,r:Input){
   }
   const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|journal\.page|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|canopy\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
-  const update=redress||g.local-g.lastReading>.72;
+  const update=redress||g.local-g.lastReading>.72||g.bus.fifo.some(e=>e.kind==='biomass.gathered');
   if(update) g.lastReading=g.local;
   const seasonal=all||g.local>=g.natureDue||g.bus.fifo.some(e=>e.kind==='fauna.unlocked'||e.kind==='cat.found');
   if(seasonal)g.natureDue=g.local+1.85;

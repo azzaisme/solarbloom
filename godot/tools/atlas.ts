@@ -1,5 +1,7 @@
 // The same cell generator and coordinate space used by Walker, save packing and the browser renderer.
 // Bake the immutable part at build time. Changes during play come from the live Sim.
+import { VENT, ventPanes } from '../../src/rendering/GreenhouseVents';
+import { verge } from '../sim/avenues';
 import { orchardBox } from '../../src/rendering/OldMarket';
 import { PAGES } from '../../src/data/journal';
 import { MAINLAND } from '../../src/data/mainland';
@@ -28,6 +30,7 @@ const g = sim.grid;
 const areas: string[] = [];
 const features = ['paving', 'lawn', 'road', 'sand', 'clay', 'litter', 'obstacle', 'building', 'jetty', 'fresh', 'river', 'canal', 'sea'];
 const cells: number[][] = [];
+const avenues:[number,number,string,number][]=[];
 const orchards: number[][] = [];
 const props: [number,number,string,number][] = [];
 const terrain = (x:number,z:number) => Math.round(1000 * (levelY(heightAt(x,z,ISLAND_GEN)) - 2.4));
@@ -48,6 +51,8 @@ for(let z=lo; z<hi; ++z) for(let x=lo; x<hi; ++x){
   if (ramp) cell.push(terrain(x+.99999,z+.5)-terrain(x+.00001,z+.5),terrain(x+.5,z+.99999)-terrain(x+.5,z+.00001), Number(ramp.ramp.kind==='stair'));
   cells.push(cell);
   if (area==='oldMarket'&&orchardBox(t)) orchards.push([x,z,t.variant]);
+  const detail=verge(t,area,area==='elderGrove'&&!!sim.trees.hasTree(t));
+  if(detail)avenues.push([x,z,detail,t.variant]);
   if (t.prop) props.push([x,z,t.prop,t.variant]);
 }
 // Store the two sides of each bank separately. Opening one garden can
@@ -78,7 +83,8 @@ const regions=REGIONS.map(({id,name,material,ring,landmark,patch,gate,keeper,sea
   ({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches}));
 const piles=Object.fromEntries(allPiles().map(p=>[p.id,p]));
 const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,name,region}]));
-writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
+writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,avenues,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
+  vents:{...VENT,panels:ventPanes()},
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},
   crossing:{road:MAINLAND.causeway,broken:MAINLAND.broken,ramps:MAINLAND.rampLength,house:MAKER_WORKSHOP},
