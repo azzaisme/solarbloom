@@ -13,6 +13,9 @@ const VIEWS={
 	"ivy":["elder",-28.5,-.5,.42,Vector3(-.64,.392,1.237)],
 	"altar":["elder",-19.,7.8,.58,Vector3(.125,1.476,3.27)],
 	"wood":["elder",-18.29,.4,1.29,Vector3(-1.089,1.117,4.933)],
+	"potted":["clock",46.5,18.5,.396,Vector3(-.62,.297,.977)],
+	"linden":["mast",1.5,-12.5,.463,Vector3(.967,.476,1.201)],
+	"cherry":["hall",17.5,17.5,.427,Vector3(-.742,.427,1.357)],
 	"tower":["clock",65.,5.,1.245,Vector3(4.27,6.87,6.44)],
 	"dial":["clock",65.,9.7,.362,Vector3(1.821,1.411,1.473)],
 	"dawn":["clock",58.5,14.5,.773,Vector3(-.83,.431,2.077)],
@@ -77,6 +80,37 @@ func catchment():
 	gardens.sync(false)
 	expect(gardens.rows[pos].node.visible,"Remove a garden plot and find the old furrow")
 
+func roots_on_paving():
+	var beds=game.towns.kerbs
+	var p:=Vector2i(1,-13)
+	var row:Dictionary=beds.rows[p]
+	var group:Dictionary=beds.copse.lots[row.batch]
+	var item:Dictionary=game.live.beds[p].duplicate(true)
+	var here:Vector3=row.transform.origin
+	game.bloom.update(game.t,here)
+	expect(row.kind=="Tree pit" and item.get("tree",0)>0,"Planter from the real street")
+	expect(row.awake and row.slot>=0 and row.growth_slot>=0,"The planter has foliage")
+	if not game.bloom.trees.has(p):
+		expect(false,"A young tree on Mast Row")
+		return
+	var tree:MeshInstance3D=game.bloom.trees[p]
+	var count_before:int=group.base.visible.size()
+	expect(absf(tree.position.y-here.y-.087)<.001,"The planting hole is above the paving")
+	var grass:=item.duplicate(true)
+	grass.path="grass"
+	game.live.patch(grass,false)
+	beds.sync(false)
+	expect(row.slot<0 and row.growth_slot<0 and not row.clear,"A new path removes one flower bed")
+	expect(absf(tree.position.y-here.y)<.001,"The tree has both feet in the grass")
+	expect(group.base.visible.size()==count_before-1,"Only one tile dropped out of the batch")
+	for other in group.base.visible:
+		var at:Vector3=group.base.mesh.get_instance_transform(other.slot).origin
+		expect(at.distance_to(other.transform.origin)<.002,"Other planters stay in place")
+	game.live.patch(item,false)
+	beds.sync(false)
+	expect(group.base.visible.size()==count_before and row.growth_slot>=0,"The edging and foliage return")
+	expect(absf(tree.position.y-here.y-.087)<.001,"A trodden path can become a raised bed again")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
@@ -88,7 +122,9 @@ func furniture():
 	for row in game.towns.kerbs.rows.values():
 		allotments[row.kind]=allotments.get(row.kind,0)+1
 	expect(allotments.Signal==24 and allotments.Furrow==104 and allotments.Nursery==50,"Lane strips, furrows, frames")
+	expect(allotments["Tree pit"]==633,"Planting holes stay clear of obstacles and slopes")
 	reopen("green-mast")
+	roots_on_paving()
 	for row in game.towns.fittings.fixtures.values():
 		if row.type!="Radio":continue
 		if row.doors.any(func(d):return game.live.restored.has(d)):

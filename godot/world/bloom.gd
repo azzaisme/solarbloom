@@ -81,7 +81,7 @@ func changed(cell:Dictionary,k:Vector2i,age:float,loading:bool):
 	var old:Dictionary=years.get(trunk,{})
 	if seed_value!=old.get("stage",0):
 		var age0:float=0. if old.is_empty() else phase(old,when)
-		var target:float=[.0,.171,.363,.559,1.][seed_value]
+		var target:float=Sapling.STAGES[seed_value]
 		var span:=maxf(.87,(target-age0)*5.97)*(1.39 if cell.has("giant") else 1.)
 		var then:=age if loading or seed_value>0 else when
 		years[trunk]={"start":then,"from":age0,"to":target,"stage":seed_value,"span":span}
@@ -202,6 +202,8 @@ func grow(k:Vector2i,c:Dictionary):
 	var p:Vector3=land.midpoint(k.x,k.y)
 	if c.layer==game.spires.ID: p.y=game.spires.top
 	if giant: p+=Vector3(.5,.0,.5)
+	elif game.towns.kerbs.potted(k):
+		p.y+=.087
 	var mesh:Mesh
 	var finish:float
 	if not nursery.has(rep):
@@ -209,12 +211,14 @@ func grow(k:Vector2i,c:Dictionary):
 		tree.radiant=true
 		tree.grow(Vector3.ZERO,name_of_tree,1.,0.,.0,form)
 		var body:=tree.bake(self,"Grove",null)
-		nursery[rep]=[body.mesh,tree.finish,tree.tips]
+		nursery[rep]=[body.mesh,tree.finish,tree.drop_origins()]
 		body.free()
 	mesh=nursery[rep][0]
 	finish=nursery[rep][1]
 	var n:MeshInstance3D=game.k.mesh(self,mesh,p,Seed.growth())
-	n.rotation.y=rot
+	# TreePlacement measures from +X towards +Z. A positive Godot Y turn
+	# goes the other way. The coastal crowns lean away from the sea.
+	n.rotation.y=-rot
 	n.scale=Vector3.ONE*size_value
 	n.extra_cull_margin=.25
 	n.set_meta("end",finish)
@@ -250,12 +254,16 @@ func load_ring():
 func blossom(k:Vector2i,t:float,burst:bool):
 	if not trees.has(k): return
 	var tree:MeshInstance3D=trees[k]
-	var tips:PackedVector3Array=nursery[tree.get_meta("type")][2]
+	var stage:int=years[k].stage
+	var fraction:=phase(years[k],t)
+	while stage>0 and fraction+.00001<Sapling.STAGES[stage]:stage-=1
+	var tips:PackedVector3Array=nursery[tree.get_meta("type")][2][stage]
+	if tips.is_empty():return
 	var n:=7 if burst else 1
 	if not burst and (years[k].stage<=2 or not tree.get_meta("drops")): return
 	for j in n:
 		var dir:=Vector3.RIGHT.rotated(UP,j*2.43)
-		var pos:Vector3=tree.transform*(tips[shed.randi()%tips.size()]*clampf(phase(years[k],t)*2.1,.34,1.))
+		var pos:Vector3=tree.transform*tips[shed.randi()%tips.size()]
 		if burst:
 			game.vfx.spark(pos,t+j*.012,.69,dir*.11+UP*.214,.104,j%2==0)
 		if detached.size()>=82 or (burst and j>2): continue

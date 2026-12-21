@@ -7,34 +7,7 @@ var green:Color
 var pigment:Color
 var kind:String
 var flowers:=0
-var fruit_count:=0
 var trained:=false
-
-# A tapered, ribbed surface for fruit, roots, seeds and flower centres. Axis
-# runs from the petiole towards the blossom end. Negative taper makes a pear.
-func fruit(p:Vector3,axis:Vector3,width:float,c:Color,birth:float,span:float,sway:float,taper:=.0,ribs:=.0):
-	fruit_count+=1
-	var dir:=axis.normalized()
-	var right:=dir.cross(X if absf(dir.x)<.81 else UP).normalized()
-	var depth:=dir.cross(right)
-	var sides:=32 if ribs>.0 else 14 if width>.027 else 8
-	var rings:=9 if width>.027 else 5
-	var base:=positions.size()
-	for j in rings+1:
-		var f:=float(j)/rings
-		var z:=.5-.5*cos(f*PI)
-		for i in sides:
-			var a:=TAU*i/sides
-			var out:=right*cos(a)+depth*sin(a)
-			var r:=maxf(.0,sin(f*PI))*(1.+(1.-2.*z)*taper)*(1.+ribs*cos(a*8.))
-			var at:=p+axis*z+out*r*width
-			var n:=(out*r+dir*(2.*z-1.)*width*2./axis.length()).normalized()
-			var blush:=c.lightened(.12*maxf(.0,n.y)).darkened(.26*maxf(.0,-n.y)+ribs*(1.-cos(8.*a)))
-			add(at,n,blush,Vector2(float(i)/sides,f),p,birth,dir,span,9.,sway,.09,.18)
-			if j:
-				var index:=base+j*sides+i
-				var next:=base+j*sides+(i+1)%sides
-				quad(index-sides,index,next,next-sides)
 
 func corolla(p:Vector3,normal:Vector3,r:float,c:Color,start:float,sway:float,count:=8):
 	flowers+=1

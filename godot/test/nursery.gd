@@ -12,7 +12,21 @@ func tray(m:String):
 	game.intent.hide()
 	await photo(m)
 
+func first_leaves():
+	var species:=["oak-standard","birch-standard","pine-standard","willow-standard","cherry-standard","oak-umbrella","oak-coastal","birch-columnar","cherry-fruit"]
+	for look in species:
+		for v in 3:
+			var tag:String=look.replace("-","")+str(v)
+			var tree:=preload("res://plants/sapling.gd").new(tag.hash()+491)
+			tree.radiant=true
+			tree.grow(Vector3.ZERO,look.split("-")[0],1.,.0,.0,look.split("-")[1])
+			var groups:=tree.drop_origins()
+			for i in range(1,5):
+				expect(groups[i].size()>groups[i-1].size(),"More living tips at stage "+str(i)+" for "+tag)
+			expect((tree.fruit_count>0)==(look=="cherry-fruit"),"Orchard cherry sets fruit")
+
 func begin():
+	if DisplayServer.get_name()=="headless":first_leaves()
 	if args.size() and DisplayServer.get_name()!="headless":
 		draw=true
 		folder=args[0]
@@ -74,6 +88,8 @@ func begin():
 	for file in DirAccess.get_files_at(dir): DirAccess.remove_absolute(dir.path_join(file))
 	DirAccess.remove_absolute(dir)
 	var prev:=.0
+	var twigs:=0
+	var leaves:Array=game.bloom.nursery[body.get_meta("type")][2]
 	for j in range(1,5):
 		var view:=bed.duplicate()
 		view.tree=j
@@ -84,6 +100,15 @@ func begin():
 		var next:float=body.material_override.get_shader_parameter("growth_stop")
 		expect(next>prev,"Branches keep growing")
 		prev=next
+		expect(leaves[j].size()>twigs,"More leaves from new forks at each pulse")
+		twigs=leaves[j].size()
+		game.bloom.blossom(KEY,game.t,true)
+		var start:Vector3=body.transform.affine_inverse()*game.bloom.detached.back()[1]
+		var attached:bool=false
+		for point in leaves[j]:
+			if point.distance_squared_to(start)<.00001:attached=true
+		expect(attached,"A falling leaf starts at a living tip")
+		print("Stage ",j," twigs ",twigs)
 		await tray("step"+str(j))
 	var dead:=bed.duplicate()
 	dead.ground="polluted"

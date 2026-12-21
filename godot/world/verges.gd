@@ -13,6 +13,7 @@ var plant:Plant
 func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(177*v+12654)
 	match kind:
+		"Tree pit":street_tree(v)
 		"Signal":signal_line(v)
 		"Furrow":furrow(v)
 		"Nursery":nursery(v)
@@ -149,3 +150,37 @@ func nursery(v:int):
 		var stamp:float=birth+plant.length_of(vine.slice(0,i+1))/.562
 		plant.leaflet(vine[i],plant.radial(i*2.41+v)+Y*.39,stamp,.135,.22)
 		if i in [9,15]:plant.raceme(vine[i],stamp+.127,plant.rand(.219,.319),dx*.029)
+
+func street_tree(v:int):
+	# Clinker rings on a low plinth. Keep the stones separate, with a
+	# narrow mortar joint, so light catches the worn edge of each stone.
+	var c:=["dcab78","e3c698","c98a6b","ce8962"]
+	var edge:=["eece93","ffdeb5","e9ab84","f8b776"]
+	disk(Y*.022,.399,.089,"765b4b",LIME,I,24)
+	disk(Y*.059,.316,.059,"84492b",DIRT,I,22)
+	for i in 26:
+		var p:=Z.rotated(Y,i*2.401+v*.331)*(.159+.124*sin(i*.617+v))+Y*.091
+		var c0:=["bb8d4f","8d4420","724229","d1ac76"]
+		board(p,Vector3(.017+.019*cos(i)*cos(i),.007,.011),c0[i%4],OAK,Basis(Y,i*1.72))
+	for j in 12:
+		var spin:=Basis(Y,(j+.5)*TAU/12.)
+		var p:=spin.z*.367+Y*.039
+		var light:=Color(c[v]).lightened(plant.rand(.0,.134))
+		var ring:=PackedVector2Array([Vector2(.305,-.02),Vector2(.421,-.02),Vector2(.421,.077),Vector2(.43,.086),Vector2(.43,.11),Vector2(.423,.119),Vector2(.308,.119),Vector2(.302,.11),Vector2(.302,.027)])
+		for side in range(ring.size()-1):
+			paint(light if side<2 else edge[v],LIME)
+			var a:=ring[side]
+			var b:=ring[side+1]
+			for l in 4:
+				var low:=spin.z.rotated(Y,(l-2)*.129)
+				var high:=spin.z.rotated(Y,(l-1)*.129)
+				quad(low*a.x+Y*a.y,low*b.x+Y*b.y,high*a.x+Y*a.y,high*b.x+Y*b.y)
+		if j%3==0:
+			var q:=p+spin.z*.062
+			board(q,Vector3(.044,.044,.01),["167879","29536e","67832c","439e8d"][v],ENAMEL,spin*Basis(Z,PI*.25))
+			board(q+spin.z*.004,Vector3(.019,.019,.009),GOLD,BRASS,spin*Basis(Z,PI*.25))
+		var patch:=spin.z*plant.rand(.228,.278)+Y*.083
+		plant.grass(patch,plant.rand(.047,.53),plant.rand(.087,.136),6)
+		if j%3==1:plant.rose(patch,.787+j*.017,plant.rand(.118,.203),Color("ffdea1" if v%2==0 else "fff1dd"))
+		if j%4==0:plant.fringe(patch+spin.z*.103+Y*.03,plant.rand(.13,.57),spin.z,spin.x)
+	rim(Y*.066,.421,.004,BRONZE,BRASS,I,24)

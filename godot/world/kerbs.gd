@@ -16,6 +16,8 @@ var occupied:={}
 var pending:={}
 var watered:={}
 const Street=preload("res://world/verges.gd")
+const WILD=["Tree pit"]
+var copse:=preload("res://world/copse.gd").new()
 
 func setup(root):
 	game=root
@@ -31,12 +33,10 @@ func setup(root):
 
 	for item in game.land.data.avenues:
 		var kind:String=item[2]
-		if kind not in ["Signal","Furrow","Nursery"]:continue
+		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD:continue
 		var key:=Vector2i(item[0],item[1])
-		var row:=bed(key,kind)
 		var style:=int(item[3])%4
 		var tag:=kind+str(style)
-		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
 		if not designs.has(tag):
 			var form:=Street.new()
 			form.street(kind,key,style)
@@ -45,6 +45,13 @@ func setup(root):
 			if form.produce:meshes.append(plants(form.produce))
 			if form.glass:designs[tag+"-pane"]=form.glass.take()
 			designs[tag]=meshes
+		if kind in WILD:
+			var p:Vector3=game.land.midpoint(key.x,key.y)
+			var spin:float=.0 if kind=="Tree pit" else item[3]*2.4
+			rows[key]=copse.register(key,kind,style,p,spin)
+			continue
+		var row:=bed(key,kind)
+		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
 		display(row,designs[tag])
 		row.finish.set_shader_parameter("instrument",true)
 		if kind=="Nursery":
@@ -53,6 +60,8 @@ func setup(root):
 			pane.extra_cull_margin=.73
 			pane.visibility_range_end=26.
 			pane.set_layer_mask_value(4,true)
+
+	copse.assemble(game,designs)
 
 func bed(key:Vector2i,kind:String)->Dictionary:
 	var p:Vector3=game.land.midpoint(key.x,key.y)
@@ -144,17 +153,27 @@ func plots(data:Dictionary):
 	for a in next:pending[a]=true
 	occupied=next
 
+func potted(key:Vector2i)->bool:
+	var row:Dictionary=rows.get(key,{})
+	return row.get("kind","")=="Tree pit" and row.clear
+
 func sync(loading:bool):
 	if not loading and pending.is_empty():return
 	for key in (rows if loading else pending):
 		var row:Dictionary=rows[key]
 		var cell:Dictionary=game.live.beds.get(key,{})
-		var clear:bool=not (occupied.has(key) or cell.get("occupied",false) or cell.has("path") or cell.get("tree",0)>0)
-		row.node.visible=clear
+		var clear:bool=not (occupied.has(key) or cell.get("occupied",false) or cell.has("path"))
 		var awake:bool=cell.get("ground","")=="restored"
+		var now:float=game.t-(22. if loading else .0)
+		if row.has("batch"):
+			copse.update(row,awake,clear,cell,now,loading)
+			if row.kind=="Tree pit" and game.bloom.trees.has(key):
+				game.bloom.trees[key].position.y=row.transform.origin.y+(.087 if clear else .0)
+			continue
+		clear=clear and cell.get("tree",0)<=0
+		row.node.visible=clear
 		if row.has("dress"):
 			row.dress.set_shader_parameter("parched",.76 if cell.get("wilt",false) else .37 if cell.get("thirsty",false) else .0)
-		var now:float=game.t-(22. if loading else .0)
 		if row.kind in ["Furrow","Nursery"]:
 			var feed:bool=awake and watered.has(key)
 			if loading or feed!=row.get("wet",false):

@@ -12,6 +12,8 @@ uniform float seed=0.;
 uniform bool garland=false;
 uniform bool home=false;
 uniform bool instrument=false;
+uniform bool copse=false;
+varying float dye_seed;
 uniform bool irrigated=false;
 uniform float fed_since=-20.;
 varying float live;
@@ -25,6 +27,13 @@ varying float seam;
 void vertex(){
 	float phase=clamp((garden_time-began)/1.897,0.,1.);
 	live=mix(previous,mended,phase);
+	dye_seed=seed;
+	if(copse){
+		dye_seed=INSTANCE_CUSTOM.w;
+		float elapsed=garden_time-(INSTANCE_CUSTOM.x*16.+INSTANCE_CUSTOM.y);
+		float step_up=clamp(elapsed/1.583,0.,1.);
+		live=INSTANCE_CUSTOM.z>.001?step_up:1.-step_up;
+	}
 	local=VERTEX;
 	float sun=weather_outside.w;
 	float k=UV.x;
@@ -82,15 +91,15 @@ void fragment(){
 	vec2 coord=local.xz+vec2(.476,-.86)*local.y;
 	vec2 wood=local.xz+vec2(.014,.537)*local.y;
 	float grain=noise(coord*118.);
-	float speck=noise(coord*23.7+seed);
-	float patina=noise(coord*3.94+seed);
+	float speck=noise(coord*23.7+dye_seed);
+	float patina=noise(coord*3.94+dye_seed);
 	float worn=smoothstep(.515,.661,.278*grain+.39*speck+.332*patina);
 	float metal=(tag==2.||tag==7.)?1.:0.;
 	float cloth=(tag==3.||tag==4.)?1.:0.;
 	float fresh=tag==6.?1.:0.;
 	float bulb=tag==5.?1.:0.;
 	float brass=tag==2.?1.:0.;
-	float shade=1.-smoothstep(.0,.277,local.y);
+	float shade=copse?(.647*(1.-smoothstep(.0,.098,local.y))):1.-smoothstep(.0,.277,local.y);
 	float stain=(.167+age*.86)*worn;
 	float wash=age*.661;
 	vec3 c=raw;
@@ -122,12 +131,12 @@ void fragment(){
 	c*=1.-rain*(.193+.066*top);
 	ALBEDO=mix(c,vec3(.913,.962,1.),.931*snow);
 	float lit=smoothstep(.255,.689,live-(garland?.161*fract(local.x*.277+local.z*.291):.0))*(.23+3.184*(1.-sunlight));
-	float fall=(garland||home||instrument)?.0:1.-smoothstep(.081,.697,length(local-vec3(-.313,1.121,.201)));
+	float fall=(garland||home||instrument||copse)?.0:1.-smoothstep(.081,.697,length(local-vec3(-.313,1.121,.201)));
 	EMISSION=vec3(1.,.47,.138)*lit*(bulb+fall*fall*.123*c);
 	METALLIC=metal*(1.-snow)*(.57-.236*stain);
 	ROUGHNESS=clamp(.843-.39*metal-.23*fresh-.34*rain+.18*stain+.16*snow,.284,.919);
 	if(tag==21.||tag==22.){
-		float a=UV2.x+seed*.04;
+		float a=UV2.x+dye_seed*.04;
 		float distance_in=UV2.y;
 		float moss=smoothstep(.417,.699,.54*speck+.281*patina+.179*grain+.13*shade);
 		if(tag==21.){
@@ -136,7 +145,7 @@ void fragment(){
 			ALBEDO*=1.06-.46*dark+.19*speck;
 			ALBEDO=mix(ALBEDO,vec3(.14,.25,.035)*(.42+.655*speck),moss*(1.-age)*.93);
 		}else{
-			float rings=distance_in*71.+sin(4.*a+seed)+.192*facing;
+			float rings=distance_in*71.+sin(4.*a+dye_seed)+.192*facing;
 			float line=smoothstep(.56,.997,cos(rings));
 			ALBEDO*=1.174-line*.367;
 			ALBEDO=mix(ALBEDO,vec3(.189,.317,.051)*(.391+.91*speck),moss*live*.86);
@@ -168,7 +177,7 @@ void fragment(){
 		ALBEDO=mix(vec3(.025,.047,.055),ALBEDO,power);
 	}
 	if(tag==17.){
-		float ping=fract(garden_time*.184-seed*.314-local.y*.053);
+		float ping=fract(garden_time*.184-dye_seed*.314-local.y*.053);
 		float wave=pow(max(0.,1.-ping*3.2),3.);
 		float on=smoothstep(.676,.949,live);
 		EMISSION=raw*(.6+1.26*wave+.53*lit)*on;
@@ -178,7 +187,7 @@ void fragment(){
 	if(tag==8.){
 		vec3 n=normalize(NORMAL);
 		float rim=pow(1.-abs(dot(VIEW,n)),3.);
-		float curtains=noise(local.xz * 11. + seed)+.18*noise(coord*31.);
+		float curtains=noise(local.xz * 11. + dye_seed)+.18*noise(coord*31.);
 		float hot=.247+.192*curtains+.073*grain+.317*rim;
 		float lit_side=.69+.31*smoothstep(.15,.429,patina);
 		float power=lit*hot*lit_side;

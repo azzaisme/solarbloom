@@ -12,7 +12,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Walk, look, sprint and wade | The chase camera adjusts for obstacles and measured terrain height. The first steps out of the boat use the same model. | jetty, sim |
 | Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
 | Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |
-| Saplings through mature trees | Branch growth, unfurling leaves and a settling bounce play at each stage. | nursery |
+| Saplings through mature trees | All 27 variants make new leaf clusters at every stage. A gust takes leaves from living twigs. Coastal stems lean inland, orchard cherries set paired fruit and the last pulse opens gold flowers amid new growth. | nursery |
+| Street trees | 633 planting holes replace bare roots on paving. Repair one to grow flowers over the rim. A path lifts out its edging, returning the roots to ground height. | avenues |
 | Dry ground | A day without care has two visible warnings. The map can guide you to the oldest dry spot. A settled Keeper waters the patch you helped mend. | care, campaign |
 | Saving seed | Mature flowers carry dandelion heads. The silks drift away when you gather and a new head grows with the next crop. | care |
 | Harvest, scrap and seeds | Drops spring loose, land and curve into the pack. The stack thins as Bloombot takes from it. | jetty, workshop |

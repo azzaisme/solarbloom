@@ -15,6 +15,8 @@ uniform float tree_duration=0.;
 uniform float growth_stop = 1000000.;
 uniform float grew_at = -2000.;
 uniform float parched = 0.;
+uniform bool copse = false;
+varying float wilt;
 uniform vec3 season_tint=vec3(1.);
 uniform float deciduous=0.;
 uniform vec3 landing = vec3(-1.,-1.,-2.);
@@ -34,7 +36,9 @@ vec3 turn(vec3 p, vec3 a, float angle) {
 }
 void vertex() {
 	bool hanging = UV2.x >= 7.9;
-	float clock = (garden_time-planted-(hanging ? 0. : .41*dot(UV2,pulse_dir)))*rate;
+	float born = copse ? INSTANCE_CUSTOM.x*16.+INSTANCE_CUSTOM.y : planted;
+	wilt = copse ? 1.-INSTANCE_CUSTOM.z : parched;
+	float clock = (garden_time-born-(hanging ? 0. : .41*dot(UV2,pulse_dir)))*rate;
 	float clock_raw=clock;
 	clock=min(clock,growth_stop);
 	float age = clock-CUSTOM0.w;
@@ -126,7 +130,7 @@ void vertex() {
 	// New leaf springs open once the stem stops. The previous rings remain anchored.
 	float pop=smoothstep(.0,.19,kick)*exp(-4.71*kick)*sin(14.7*kick);
 	VERTEX.y+=pop*.071*sway;
-	VERTEX.y-=.043*parched*sway;
+	VERTEX.y-=.043*wilt*sway;
 	vec3 w = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float gust = dot(w.xz,vec2(1.2,.7))-garden_time*1.8;
 	float wind = sin(gust)*.019+sin(gust*1.84+w.y*2.8)*.008;
@@ -172,7 +176,7 @@ void fragment(){
 	vec3 tint = COLOR.rgb;
 	if(kind>.5){
 		tint*=season_tint;
-		tint=mix(tint,vec3(.61,.292,.085)*(.69+.47*tint.g),parched);
+		tint=mix(tint,vec3(.61,.292,.085)*(.69+.47*tint.g),wilt);
 	}
 	float midrib = (1.-smoothstep(.012,.085,abs(UV.x)))*(1.-UV.y);
 	if(kind>.5 && kind<1.5){

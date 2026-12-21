@@ -2,6 +2,7 @@
 // Bake the immutable part at build time. Changes during play come from the live Sim.
 import { VENT, ventPanes } from '../../src/rendering/GreenhouseVents';
 import { verge } from '../sim/avenues';
+import { treeSpot, treeWorldOf } from '../../src/rendering/TreePlacement';
 import { orchardBox } from '../../src/rendering/OldMarket';
 import { PAGES } from '../../src/data/journal';
 import { MAINLAND } from '../../src/data/mainland';
@@ -27,6 +28,7 @@ import { writeFileSync } from 'node:fs';
 const seed = 4176460351;
 const sim = new Sim(newGarden(seed));
 const g = sim.grid;
+const arboretum = treeWorldOf(sim);
 const areas: string[] = [];
 const features = ['paving', 'lawn', 'road', 'sand', 'clay', 'litter', 'obstacle', 'building', 'jetty', 'fresh', 'river', 'canal', 'sea'];
 const cells: number[][] = [];
@@ -53,6 +55,9 @@ for(let z=lo; z<hi; ++z) for(let x=lo; x<hi; ++x){
   if (area==='oldMarket'&&orchardBox(t)) orchards.push([x,z,t.variant]);
   const detail=verge(t,area,area==='elderGrove'&&!!sim.trees.hasTree(t));
   if(detail)avenues.push([x,z,detail,t.variant]);
+  else if(!water&&!t.blocked&&!t.prop&&!ramp&&kind==='paving'
+    &&!(area==='oldMarket'&&orchardBox(t))
+    &&treeSpot(t,'park',arboretum)?.planter)avenues.push([x,z,'Tree pit',t.variant]);
   if (t.prop) props.push([x,z,t.prop,t.variant]);
 }
 // Store the two sides of each bank separately. Opening one garden can
