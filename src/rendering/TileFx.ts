@@ -1,3 +1,4 @@
+import { FlashPool } from './FlashPool';
 import * as pc from 'playcanvas';
 import { LOOK } from '../data/look';
 import type { TileData } from '../core/types';
@@ -6,7 +7,7 @@ import { SLAB_TOP } from './SceneBuilder';
 import { NEON } from './Vfx';
 import { pavingOverlayLift } from './PavingSurface';
 import { PALETTE } from './Palette';
-import { faceTileMarker, markerShimmerMesh, tileMarkerMesh, type MarkerView } from './TileMarker';
+import { faceTileMarker, markerSlope, markerShimmerMesh, tileMarkerMesh, type MarkerView } from './TileMarker';
 
 interface Flash {
   e: pc.Entity;
@@ -137,6 +138,7 @@ export class TileFx {
   private glowMat: pc.StandardMaterial;
   private glowKey = '';
   private flashes: Flash[] = [];
+  readonly flashPool = new FlashPool(this.flashes, 8);
   private quad: pc.Mesh;
   private tileMesh: pc.Mesh;
   private time = 0;
@@ -228,22 +230,21 @@ export class TileFx {
     this.glow.addComponent('render', { meshInstances: [new pc.MeshInstance(this.quadMesh(cells, 0.86), this.glowMat)], castShadows: false, receiveShadows: false });
   }
 
-  private take(): Flash {
-    return this.flashes.find((f) => !f.active) ?? this.flashes.find((f) => !f.hold && !f.target) ?? this.flashes.find((f) => !f.hold) ?? this.flashes[0];
-  }
-
   private place(f: Flash, t: TileData, color: string, lift: number) {
     f.m.emissive = hex(color);
     f.m.opacity = 0;
     f.m.update();
     const p = this.tilePos(t);
-    f.e.setPosition(p.x, p.y + lift, p.z);
+    const slope = markerSlope(this.sim.grid, t.roofId, t.x, t.z);
+    f.e.setPosition(p.x, p.y + lift + slope.lift, p.z);
+    faceTileMarker(f.e, undefined, slope);
     f.e.enabled = true;
   }
 
   /** Brief glowing outline on a tile (chain wave, neighbour softening). */
   flash(t: TileData, color: string, peak = 0.55, dur = 0.6, delay = 0) {
-    const f = this.take();
+    const f = this.flashPool.take();
+    if (!f) return;
     f.active = true;
     f.hold = false;
     f.target = false;
@@ -285,9 +286,11 @@ export class TileFx {
         this.root.addChild(frame);
         this.objectiveFrames.set(tile.id, frame);
       }
-      frame.setPosition(this.tilePos(tile));
+      const slope = markerSlope(this.sim.grid, tile.roofId, tile.x, tile.z);
+      const p = this.tilePos(tile);
+      frame.setPosition(p.x, p.y + slope.lift, p.z);
       frame.enabled = !focused?.(tile);
-      if (view && frame.enabled) faceTileMarker(frame, view);
+      if (frame.enabled) faceTileMarker(frame, view, slope);
       const shimmer = frame.children[0];
       shimmer.enabled = !this.reducedMotion;
       if (shimmer.enabled) shimmer.setLocalPosition(0, 0.035 + 0.032 * Math.sin(this.time * 1.8 + tile.variant), 0);
@@ -300,7 +303,8 @@ export class TileFx {
 
   /** Persistent gold outline on the tile that started a chain, until released. */
   hold(key: string, t: TileData, color = PALETTE.trim.amber) {
-    const f = this.take();
+    const f = this.flashes.find(x => x.hold && x.key === key) ?? this.flashPool.take(true);
+    if (!f) return;
     f.active = true;
     f.hold = true;
     f.target = false;
@@ -322,7 +326,8 @@ export class TileFx {
   /** Look 3.14: a restore target. Glows neon green while the tile grows (until `landed`, or a safety timeout). */
   target(t: TileData) {
     const key = `grow:${t.id}`;
-    const f = this.flashes.find((x) => x.target && x.key === key) ?? this.take();
+    const f = this.flashes.find((x) => x.target && x.key === key) ?? this.flashPool.take(true);
+    if (!f) return;
     f.active = true;
     f.hold = false;
     f.target = true;
@@ -338,7 +343,8 @@ export class TileFx {
     const key = `grow:${t.id}`;
     let f = this.flashes.find((x) => x.target && x.key === key);
     if (!f) {
-      f = this.take();
+      f = this.flashPool.take();
+      if (!f) return;
       this.place(f, t, NEON, 0.008);
     }
     f.active = true;

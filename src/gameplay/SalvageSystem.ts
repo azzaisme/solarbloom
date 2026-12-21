@@ -34,7 +34,7 @@ export class SalvageSystem {
   /** Units left in a pile. */
   left(id: string): number {
     const p = pileById(id);
-    if (!p) return 0;
+    if (!p || (!p.dig && this.skipped(p))) return 0; // a moved pile this save left out has nothing in it
     return this.sim.state.salvage!.piles[id] ?? this.size(p);
   }
 
@@ -47,12 +47,12 @@ export class SalvageSystem {
 
   /**
    * #925: a dig spot this save left out (something the player made already stood on its cell when dig spots came),
-   * or one still to come (none stand while the fountain sleeps: `digLater`).
+   * or one still to come (none stand while the fountain sleeps: `digLater`). Also a salvage pile that moved onto
+   * something the player made (Sim.settleMovedPiles), which is left out the same way.
    */
   skipped(p: PileDef): boolean {
-    if (!p.dig) return false;
     const g = this.sim.state.layers.find((l) => l.kind === 'ground');
-    return !!(g?.digSkip?.includes(p.id) || g?.digLater?.includes(p.id));
+    return !!(g?.digSkip?.includes(p.id) || (p.dig && g?.digLater?.includes(p.id)));
   }
 
   /**
@@ -293,6 +293,7 @@ export class SalvageSystem {
     }
     if (sp.kind === 'pile' && this.left(sp.pile.id) > 0) {
       const m = MATERIALS[sp.pile.material];
+      if (sp.pile.model === 'crate') return { title: `${m.icon} Salvage crate`, detail: `${this.left(sp.pile.id)} ${m.name} left. Hold {interact} to salvage the crate.` };
       return { title: `${m.icon} ${m.name} pile`, detail: `${this.left(sp.pile.id)} ${m.name} left. Hold {interact} to dig it out, 3 at a time.` };
     }
     if (sp.kind === 'gate' && !this.sim.gates.isOpen(sp.gate.id)) return { title: 'In the way', detail: gateText(sp.gate) };

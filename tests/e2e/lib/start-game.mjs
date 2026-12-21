@@ -6,6 +6,8 @@
 //   - Without `?slot`, the page shows the splash, then the title ("Press any button"), then Play, then the
 //     "Your gardens" slot cards (#tStartN on an empty slot, #tLoadN on a used one), then, for a new garden,
 //     "How should the days go?" (#tYes: the game's own day, #tAlt: follow my clock). `?title=1` skips the splash.
+//   - #980: a new garden started from the title opens on the intro (the painted panels, the boat's arrival). `intro=0`
+//     in the URL starts past it and `intro=1` plays it for a `?slot=N&new=1` garden too (which has none otherwise).
 //   - The game is ready once `window.solarbloom.bot` exists and `#loading` has the class `gone`.
 //
 // The build menu (src/ui/BuildMenu.ts) is `#buildMenu`, opened with Q / pad Y (class `open` while open): one panel at
@@ -73,8 +75,10 @@ export async function startGame(page, base, { slot = 1, fresh = true, query = ''
  * "Start" card, then the day question (`clock`: 'game' takes the game's own day, 'real' follows the clock).
  * The slot must be empty (clear localStorage first). `query` is added to `?title=1`.
  */
-export async function startGameFromTitle(page, base, { slot = 1, clock = 'game', query = '', timeout = 240_000 } = {}) {
-  const q = query.replace(/^[?&]+/, '');
+export async function startGameFromTitle(page, base, { slot = 1, clock = 'game', query = '', timeout = 240_000, intro = false } = {}) {
+  // #980: a new garden opens on the intro, which holds the game for a minute and a half. A topic that isn't about it
+  // starts past it (`intro=0`, a test build's switch: src/app/Boot.ts); `intro: true` plays it as a player gets it.
+  const q = [query.replace(/^[?&]+/, ''), intro || /(^|&)intro=/.test(query) ? '' : 'intro=0'].filter(Boolean).join('&');
   await page.goto(`${base.replace(/\/$/, '')}/?title=1${q ? `&${q}` : ''}`, { timeout });
   await page.waitForSelector('#tPress', { timeout: 60_000 });
   await page.keyboard.press('Space');
@@ -83,7 +87,9 @@ export async function startGameFromTitle(page, base, { slot = 1, clock = 'game',
   await page.waitForSelector(`#tStart${slot}`);
   await page.click(`#tStart${slot}`);
   await page.waitForSelector('#tYes');
-  await Promise.all([page.waitForNavigation({ timeout }).catch(() => {}), page.click(clock === 'real' ? '#tAlt' : '#tYes')]);
+  // (the title starts the game in the same page: there is no navigation to wait for, and waiting for one would sit
+  // out its whole timeout, and the intro with it)
+  await page.click(clock === 'real' ? '#tAlt' : '#tYes');
   await waitForGame(page, timeout);
   await page.evaluate(() => window.solarbloom.pause?.clear?.('blur'));
 }

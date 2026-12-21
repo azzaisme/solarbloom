@@ -70,7 +70,7 @@ describe('E22.2: the prompt', () => {
     expect(promptText({ verb: 'Salvage', name: '' })).toBe('Salvage');
     const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     expect(plain(promptHtml({ glyph: '<kbd>E</kbd>', text: 'Talk to Pylon' }))).toBe('E Talk to Pylon');
-    expect(plain(promptHtml({ glyph: '<kbd>E</kbd>', text: 'Pry', hold: true }))).toBe('E Hold Pry');
+    expect(plain(promptHtml({ glyph: '<kbd>E</kbd>', text: 'Pry', hold: true }))).toBe('Hold E Pry');
     expect(promptHtml({ glyph: '<kbd>E</kbd>', text: 'Pry', hold: true })).toContain('pr-ring');
   });
 

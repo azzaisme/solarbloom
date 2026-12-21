@@ -1,3 +1,4 @@
+import { onJetty } from '../core/OldCityLayout';
 import { outcrop } from './WeatheredStone';
 import { pathCourse } from './IslandPaths';
 import { islandTones as tones } from './Palette';
@@ -22,6 +23,7 @@ const flowers: Record<string, string> = {
 export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: string) {
   const { x, z, variant: v } = t;
   if (t.blocked || t.ramp || t.occupantId || t.prop || t.feature === 'water' || !flowers[area]) return;
+  if (onJetty(x, z)) return;
   const alive = t.ground === 'restored';
   const lane = islandPatch(x, z)?.lane;
   if (area === 'saltwind' && lane && z >= 16 && z < 45 && (z < 36 || z > 37)) {
@@ -57,15 +59,19 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
       );
     return;
   }
-  if (lane || t.feature === 'road' || v % 4 !== 0) return;
+  if (lane || t.feature === 'paving' || t.feature === 'road' || v % 4 !== 0) return;
   const cx = x + 0.23 + (v % 19) * 0.028,
     cz = z + 0.24 + (v % 13) * 0.039;
   const alpine = area === 'observatory';
   const cultivated = area === 'terraces' || area === 'oldMarket' || area === 'glasshouse';
   if (!alive) {
     if (area === 'saltwind') {
-      b.add('box', tones.oak24, [cx, y + 0.044, cz], [0.46, 0.083, 0.09]);
-      b.add('box', tones.cedar8, [cx + 0.12, y + 0.047, cz - 0.08], [0.06, 0.078, 0.22]);
+      // Sea oats root directly in sand. Only a few beach clumps shelter pebbles.
+      const phase = x * 19 + z * 7 + v;
+      if (Math.cos(phase) > 0.28) {
+        outcrop(b, cx + Math.sin(phase) * 0.1, y - 0.012, cz, 0.083, 0.056, 0.062, phase, true);
+        outcrop(b, cx - 0.06, y - 0.01, cz + 0.06, 0.046, 0.037, 0.032, phase + 1, true);
+      }
     } else if (cultivated) {
       for (let i = -1; i <= 1; i++) outcrop(b, x + 0.5, y, z + 0.5 + i * 0.17, 0.4, 0.055, 0.097, v + i, true, 'soil');
     } else if (area === 'clockPlaza' || area === 'spireHeights' || area === 'mastRow') {
@@ -73,9 +79,11 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
       b.add('box', tones.cedar18, [cx, y + 0.05, cz], [0.24, 0.11, 0.13]);
     } else outcrop(b, cx, y, cz, 0.16, 0.1, 0.11, v, true);
   }
-  const height = alpine ? 0.17 : area === 'saltwind' || area === 'mastRow' ? 0.42 : 0.29;
-  for (let j = 0; j < (alive ? 14 : 6); j++) {
-    const a = 2.4 * j + v,
+  const dune = area === 'saltwind' && !alive;
+  const phase = x * 2.73 + z * 1.56 + v;
+  const height = dune ? 0.26 + 0.09 * Math.cos(phase) : alpine ? 0.17 : area === 'saltwind' || area === 'mastRow' ? 0.42 : 0.29;
+  for (let j = 0; j < (alive ? 14 : dune ? 9 : 6); j++) {
+    const a = 2.4 * j + phase,
       dx = Math.cos(a),
       dz = Math.sin(a),
       r = 0.1 + (j % 4) * 0.038;
@@ -84,10 +92,22 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
       w = cz + 0.05 * dz;
     const leaf = alive ? [tones.leaf15, tones.moss27, tones.leaf13, tones.moss22][j % 4] : tones.sand12;
     // A folded blade bends away from its root, with a raised midrib.
-    const width = alive ? 0.043 : 0.021;
-    const base: Point = [u, y, w],
+    const width = alive ? 0.043 : dune ? 0.013 : 0.021;
+    const base: Point = [u, y - 0.014, w],
       tip: Point = [u + r * dx, y + h * 0.73, w + r * dz];
     const rib: Point = [u + 0.45 * r * dx, y + h * 0.78, w + 0.45 * r * dz];
+    if (dune) {
+      // The stiff stalks lean inland. A few keep their pale seed heads.
+      tip[0] += 0.067;
+      rib[0] += 0.029;
+      tip[1] += 0.05 * Math.cos(j + phase);
+      if (j % 4 === 0) {
+        const mid: Point = [tip[0] + 0.01, tip[1] + 0.028, tip[2]];
+        const end: Point = [mid[0] + 0.013, mid[1] + 0.034, mid[2]];
+        for (const sign of [-1, 1])
+          blade(b, tones.sand36, tip, [mid[0] + sign * 0.012, mid[1], mid[2] + 0.007], end);
+      }
+    }
     for (const side of [-1, 1]) {
       const flank: Point = [rib[0] + side * dz * width, rib[1] - 0.032, rib[2] - side * dx * width];
       const tint = side < 0 ? leaf : alive ? tones.leaf9 : tones.oak52;

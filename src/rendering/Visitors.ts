@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+import { approachArc, travel, turnDelta } from './WildlifeMotion';
 import { REST } from '../data/rest';
 import { VISIT, VISITOR_LOOK, VISITORS, type Perch } from '../data/wildlife';
 import type { Visit } from '../gameplay/Wildlife';
@@ -48,6 +49,7 @@ interface Actor {
     /** its clip for each phase (VisitorClips), and how long its climb onto a perch lasts (seconds; 0 for none) */
     clips: Record<VisitorPhase, string | undefined>;
     climbFor: number;
+    climbRate?: number;
     /** how long its sit clip lasts (seconds; 0 for none): its shape is taken across it (sittingShape) */
     sitFor: number;
     lift: number;
@@ -127,7 +129,7 @@ export interface VisitHost {
   reducedMotion: boolean;
 }
 
-const ON_BOT: readonly Perch[] = ['landOn', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
+const ON_BOT: readonly Perch[] = ['landOn', 'landOnR', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
 const ON_GROUND: readonly Perch[] = ['beside', 'sniff', 'perchNear'];
 /**
  * Settling an animal on bloombot onto its real shape (`points` of its vertices): its place looked for all round when
@@ -184,6 +186,11 @@ export class Visitors {
   }
 
   /** Whether a kind is drawn with its own model (loaded), for tests and the review shots. */
+  /** #981: where a visiting animal is drawn now (undefined before it is placed); a scene looks at it, the e2e checks it. */
+  where(v: Visit): pc.Vec3 | undefined {
+    return this.byVisit.get(v)?.root.getPosition();
+  }
+
   modelled(kind: string): boolean {
     return this.pool.some((a) => a.kind === kind && !!a.model);
   }
@@ -215,7 +222,7 @@ export class Visitors {
       if (look.turn) holder.setLocalEulerAngles(0, look.turn, 0);
       // its clips (B4: idle, follow, sit, climb), each to its phase (VisitorClips); only the climb plays once
       const tracks = (res.animations ?? []).map((an) => an.resource as pc.AnimTrack);
-      const clips = clipsFor(tracks.map((t) => t.name));
+      const clips = clipsFor(tracks.map((t) => t.name), a.flies);
       if (tracks.length) {
         e.addComponent('anim', { activate: true });
         for (const t of tracks) e.anim!.assignAnimation(t.name, t, undefined, 1, loops(t.name, clips));
@@ -224,7 +231,7 @@ export class Visitors {
       const sit = tracks.find((t) => t.name === clips.sit);
       a.root.addChild(holder);
       a.body.enabled = false;
-      a.model = { holder, entity: e, clips, climbFor: climb ? Math.min(climb.duration, VISIT.climbMax) : 0, sitFor: sit?.duration ?? 0, lift: look.lift ?? 0 };
+      a.model = { holder, entity: e, clips, climbFor: climb ? Math.min(climb.duration, VISIT.climbMax) : 0, climbRate: climb ? Math.max(1, climb.duration / VISIT.climbMax) : 1, sitFor: sit?.duration ?? 0, lift: look.lift ?? 0 };
       // centred over its feet; turned a quarter (look.turn), its sides swap
       const [hx, hz] = Math.abs(Math.sin(((look.turn ?? 0) * Math.PI) / 180)) > 0.7 ? [size.z * s, size.x * s] : [size.x * s, size.z * s];
       a.shape = undefined;
@@ -297,42 +304,70 @@ export class Visitors {
     const fx = target.x + Math.cos(v.from) * VISIT.from;
     const fz = target.z + Math.sin(v.from) * VISIT.from;
     this.from.set(fx, h.groundY(fx, fz) + (a.flies ? 1.4 : 0), fz);
-    let p: pc.Vec3;
-    let k = 1; // 0 far, 1 at the perch
-    let moving = false;
-    let heading = h.facing;
-    if (v.perch === 'passBy') {
-      // passes through the perch and on to the far side, never settling
-      const t = clamp01((now - v.start) / (v.arrive - v.start + VISIT.passSeconds));
-      const ox = target.x * 2 - this.from.x;
-      const oz = target.z * 2 - this.from.z;
-      const s = t * 2;
-      p = s <= 1 ? new pc.Vec3().lerp(this.from, target, smooth(s)) : new pc.Vec3().lerp(target, new pc.Vec3(ox, this.from.y, oz), smooth(s - 1));
-      p.y += Math.sin(t * Math.PI * 6) * 0.06;
-      heading = Math.atan2(ox - this.from.x, oz - this.from.z);
-      moving = true;
-    } else {
-      if (now < v.arrive) k = smooth(clamp01((now - v.start) / (v.arrive - v.start)));
-      if (v.leave !== undefined && now >= v.leave) k = 1 - smooth(clamp01((now - v.leave) / VISIT.leave));
-      moving = k < 1;
-      p = new pc.Vec3().lerp(this.from, target, k);
-      if (moving) {
-        // fliers swoop in on an arc, walkers hop along the ground
-        if (a.flies) p.y += Math.sin(k * Math.PI) * 0.5;
-        else p.y = Math.max(p.y, h.groundY(p.x, p.z)) + Math.abs(Math.sin(this.clock * 9)) * 0.04;
-        const out = v.leave !== undefined && now >= v.leave;
-        heading = out ? Math.atan2(this.from.x - target.x, this.from.z - target.z) : Math.atan2(target.x - this.from.x, target.z - this.from.z);
-      } else
-        // on the seat it sits facing out, like bloombot; on bloombot, turned as it found room
-        heading = v.perch === 'beside' && onSeat ? h.facing : this.settledFacing(v.perch, h.facing) + (ON_BOT.includes(v.perch) ? (this.rests.get(v)?.turn ?? 0) : 0);
-    }
-    a.root.setPosition(p);
-    a.root.setEulerAngles(0, (heading * 180) / Math.PI, 0);
     const leaving = v.leave !== undefined && now >= v.leave;
+    const facing = v.perch === 'beside' && onSeat ? h.facing :
+      this.settledFacing(v.perch, h.facing) + (ON_BOT.includes(v.perch) ? (this.rests.get(v)?.turn ?? 0) : 0);
+    const inbound = Math.atan2(target.x - fx, target.z - fz);
+    let heading = facing, roll = 0, pitch = 0, rate = 1;
+    const p = new pc.Vec3();
+    const pass = v.perch === 'passBy';
+    const moving = pass || leaving || now < v.arrive;
+    if (pass) {
+      // A continuous fly-by. Easing each half separately made butterflies stop in mid-air.
+      const t = clamp01((now - v.start) / (v.arrive - v.start + VISIT.passSeconds));
+      const wave = Math.PI * 4 * t;
+      const sideways = h.reducedMotion ? 0 : .19 * Math.sin(wave);
+      p.lerp(this.from, target, t * 2);
+      p.x += Math.cos(inbound) * sideways;
+      p.z -= Math.sin(inbound) * sideways;
+      p.y = target.y + (this.from.y - target.y) * (1 - 2 * t) ** 2;
+      heading = inbound;
+      if (!h.reducedMotion) {
+        p.y += .07 * Math.sin(1.5 * wave);
+        heading += Math.atan2(.19 * 4 * Math.PI * Math.cos(wave), 2 * VISIT.from);
+        roll = 13 * Math.sin(wave);
+      }
+    } else if (moving) {
+      // Visitors interrupted mid-approach reverse from their current point, never teleport to the perch.
+      const duration = v.arrive - v.start;
+      const progress = clamp01(((leaving ? v.leave! : now) - v.start) / duration);
+      const depart = leaving ? clamp01((now - v.leave!) / VISIT.leave) : 0;
+      const path = a.flies ? smooth : travel;
+      const k = path(progress) * (1 - path(depart));
+      p.lerp(this.from, target, k);
+      const turn = smooth(clamp01((leaving ? depart : 1 - progress) * (a.flies ? 4 : 7)));
+      let tangent = inbound + (leaving ? Math.PI : 0);
+      if (a.flies) {
+        const arc = approachArc(k, a.kind, v.from < Math.PI ? 1 : -1);
+        p.y += arc.lift;
+        if (!h.reducedMotion) {
+          p.x += Math.cos(inbound) * arc.lateral;
+          p.z -= Math.sin(inbound) * arc.lateral;
+          tangent += Math.atan2(arc.slope, VISIT.from);
+          roll = arc.bank * turn * (leaving ? -1 : 1);
+          pitch = (leaving ? -9 : 6) * Math.sin(Math.PI * k) * turn;
+        }
+      } else {
+        // Let planted feet follow the terrain. Only lift off during the final climb to a raised seat.
+        const ground = h.groundY(p.x, p.z);
+        const up = smooth(clamp01((k - .83) / .17));
+        p.y = ground + (target.y - ground) * up;
+        const elapsed = leaving ? depart : progress;
+        const speed = VISIT.from * Math.min(1, elapsed / .13, (1 - elapsed) / .13) / ((leaving ? VISIT.leave : duration) * .87);
+        rate = Math.min(1.55, Math.max(.55, speed / (a.kind === 'fox' || a.kind === 'fawn' ? 1.55 : 1.1)));
+      }
+      // If interrupted, begin the turn from the current approach heading.
+      const interrupted = leaving && progress < 1;
+      const incoming = smooth(clamp01((1 - progress) * (a.flies ? 4 : 7)));
+      const start = interrupted ? facing + turnDelta(facing, tangent - Math.PI) * incoming : facing;
+      heading = start + turnDelta(start, tangent) * turn;
+    } else p.copy(target);
+    a.root.setPosition(p);
+    a.root.setEulerAngles(pitch, (heading * 180) / Math.PI, roll);
     // (one that found no room on bloombot stands on the ground like the sniffers)
     const perch: Perch = ON_BOT.includes(v.perch) && this.rests.get(v)?.ground ? 'sniff' : v.perch;
-    const phase = visitorPhase({ moving, leaving, perch, toGo: v.arrive - now, climbFor: a.model?.climbFor ?? 0 });
-    this.animate(a, moving, h.reducedMotion, !moving && ON_BOT.includes(perch), phase);
+    const phase = visitorPhase({ moving, leaving, perch, flies: a.flies, toGo: v.arrive - now, climbFor: a.model?.climbFor ?? 0 });
+    this.animate(a, moving, h.reducedMotion, !moving && ON_BOT.includes(perch), phase, rate);
   }
 
   /** Where a visit settles: its perch, spread out a little when several share one. */
@@ -626,7 +661,7 @@ export class Visitors {
     return facing;
   }
 
-  private animate(a: Actor, moving: boolean, still: boolean, snug = false, phase: VisitorPhase = moving ? 'move' : 'idle') {
+  private animate(a: Actor, moving: boolean, still: boolean, snug = false, phase: VisitorPhase = moving ? 'move' : 'idle', rate = 1) {
     const t = this.clock;
     const m = a.model;
     if (m) {
@@ -634,10 +669,10 @@ export class Visitors {
       const want = m.clips[phase];
       const anim = m.entity.anim;
       if (anim && want && m.clip !== want) {
-        anim.baseLayer?.transition(want, phase === 'climb' ? 0.1 : 0.2);
+        anim.baseLayer?.transition(want, !m.clip ? 0 : phase === 'climb' ? .065 : .14);
         m.clip = want;
       }
-      if (anim) anim.speed = still ? 0 : 1;
+      if (anim) anim.speed = still ? 0 : phase === 'climb' ? m.climbRate ?? 1 : rate;
       const clipped = !!(anim && want);
       let y = m.lift;
       let pitch = 0;

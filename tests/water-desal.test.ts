@@ -45,6 +45,16 @@ function shore(sim: Sim) {
       for (let k = 1; k <= 8; k++) run.push([x, z - k]);
       const ok = run.every(([a, b]) => open(sim, sim.grid.get(GROUND, a, b)) && open(sim, sim.grid.get(GROUND, a + 1, b)) && !sim.water.onShore(sim.grid.get(GROUND, a + 1, b)!));
       if (!ok) continue;
+      // room round the plant for `panels` (up to 5 here), off the pipe's run: with #975's page post on the sand at
+      // the foot of the jetty, the first spot found had room for only four
+      let room = 0;
+      for (let dz = -1; dz <= 2; dz++)
+        for (let dx = -1; dx <= 2; dx++) {
+          if (dx >= 0 && dx < 2 && dz >= 0 && dz < 2) continue;
+          const t = sim.grid.get(GROUND, x + dx, z + dz);
+          if (land(t) && !run.some(([a, b]) => a === t.x && b === t.z)) room++;
+        }
+      if (room < 5) continue;
       for (const t of [...foot, ...run.flatMap(([a, b]) => [sim.grid.get(GROUND, a, b), sim.grid.get(GROUND, a + 1, b)])])
         Object.assign(t!, { ground: 'restored', pollution: 0 });
       return { x, z, run, farm: run.slice(2).map(([a, b]) => sim.grid.get(GROUND, a + 1, b)!) };

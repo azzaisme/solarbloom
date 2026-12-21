@@ -1,0 +1,62 @@
+{
+  "format": "klad/7",
+  "canvas": {
+    "width": 128,
+    "height": 128,
+    "background": "#ffffff"
+  },
+  "timeline": {
+    "fps": 12,
+    "frames": 1
+  },
+  "layers": [
+    {
+      "id": "l1",
+      "name": "paint 1",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c2",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "l3",
+      "name": "leaf",
+      "kind": "vector",
+      "cels": [
+        {
+          "id": "c4",
+          "frame": 0,
+          "nodes": [
+            {
+              "id": "leaf",
+              "type": "path",
+              "d": "M22 64 C 16 80, 26 98, 42 98 C 46 110, 64 114, 72 100 C 88 98, 106 80, 118 64 C 106 48, 88 30, 72 28 C 64 14, 46 18, 42 30 C 26 30, 16 48, 22 64 Z",
+              "fill": "#000000"
+            },
+            {
+              "id": "veins",
+              "type": "path",
+              "d": "M26 64 L 108 64 M 40 64 L 62 40 M 40 64 L 62 88",
+              "fill": "none",
+              "stroke": {
+                "paint": "#ffffff",
+                "width": 3.0,
+                "cap": "round",
+                "join": "round"
+              }
+            }
+          ]
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    }
+  ]
+}

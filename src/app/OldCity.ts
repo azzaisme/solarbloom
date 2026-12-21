@@ -1,3 +1,4 @@
+import { readGamepads } from './Gamepads';
 import type { Action, Bindings } from './Bindings';
 import type { BotController } from './BotController';
 import type { Sim } from '../gameplay/Sim';
@@ -63,12 +64,13 @@ export class OldCityController {
   readonly bubble: SpeechBubble;
   private speaker?: string;
   /** a held Interact in progress (salvage, prune, pry): what, how long so far, how long it needs */
-  private hold?: { kind: string; t: number; need: number; done: () => void; padHeld: boolean };
+  private hold?: { kind: string; began: number; t: number; need: number; done: () => void; padHeld: boolean };
+  private pressedAt?: number;
   private keysDown = new Set<string>();
 
   constructor(private host: OldCityHost) {
     this.panel = new OldCityPanel(host.hud.root);
-    this.bubble = new SpeechBubble(host.hud.root);
+    this.bubble = new SpeechBubble(host.hud.root, () => host.hud.messageScale);
     host.sim.bus.on('keeper.said', ({ keeperId, lines, then }) => {
       this.speaker = keeperId;
       // #610: a Keeper's name is learned when it wakes and says it; until then it's just a sleeping robot
@@ -81,9 +83,21 @@ export class OldCityController {
       const k = host.sim.keepers.def(keeperId);
       host.markTile(k.x, k.z);
     });
-    window.addEventListener('keydown', (e) => this.keysDown.add(e.code));
-    window.addEventListener('keyup', (e) => this.keysDown.delete(e.code));
-    window.addEventListener('blur', () => this.keysDown.clear());
+    window.addEventListener('keydown', (e) => {
+      this.keysDown.add(e.code);
+      if (!e.repeat && this.host.bindings.keys.interact.includes(e.code)) this.pressedAt = e.timeStamp;
+    });
+    window.addEventListener('keyup', (e) => {
+      const wasHeld = this.host.bindings.isDown('interact', this.keysDown);
+      this.keysDown.delete(e.code);
+      if (this.host.bindings.keys.interact.includes(e.code)) this.pressedAt = undefined;
+      // A slow frame can contain both press and release. Only credit time up to release.
+      if (wasHeld && this.hold?.padHeld && !this.interactHeld()) this.advanceHold(e.timeStamp, true);
+    });
+    window.addEventListener('blur', () => {
+      this.keysDown.clear();
+      this.cancelHold();
+    });
     host.sim.bus.on('pile.salvaged', (e) => {
       host.markTile(e.x, e.z);
       const sc = host.screenOf(e.x, e.z);
@@ -154,8 +168,8 @@ export class OldCityController {
     const b = this.host.bindings;
     if (b.isDown('interact' as Action, this.keysDown)) return true;
     const i = b.pad.interact;
-    if (i === undefined || typeof navigator === 'undefined' || !navigator.getGamepads) return false;
-    return [...navigator.getGamepads()].some((gp) => !!gp?.buttons[i]?.pressed);
+    if (i === undefined) return false;
+    return [...readGamepads()].some((gp) => !!gp?.buttons[i]?.pressed);
   }
 
   /** True while a panel is open or a hold is running (bloombot stands still). */
@@ -169,9 +183,13 @@ export class OldCityController {
    */
   /** E22.2: false turns holds into a single press (the hold then runs to the end without the button). */
   holdToAct = true;
+  /** A short press is the first time the landing tutorial needs to explain the ring. */
+  salvageReleasedEarly = false;
 
   startHold(kind: string, need: number, done: () => void, viaClick = false) {
-    this.hold = { kind, t: 0, need, done, padHeld: !viaClick && this.holdToAct };
+    const began = (!viaClick && this.holdToAct ? this.pressedAt : undefined) ?? performance.now();
+    this.pressedAt = undefined; // repeats always start a fresh clock
+    this.hold = { kind, began, t: 0, need, done, padHeld: !viaClick && this.holdToAct };
     // #628: Bloombot acts it out while it lasts (rummaging, heaving, picking)
     const act = HOLD_ACTS[kind];
     if (act) this.host.bot.visuals.startAct(act, true);
@@ -179,22 +197,39 @@ export class OldCityController {
   }
 
   /** Per frame: tells the sim where bloombot is, runs a hold. */
-  update(dt: number) {
+  update(_dt: number) {
     const p = this.host.bot.pose;
     this.sim.bot = { roofId: p.roofId, x: p.x, z: p.z };
     this.bubble.place(this.speaker ? this.host.keeperScreen(this.speaker) : undefined);
+    // Resume normal play as soon as Bloombot walks away, even if the words are still in view.
+    const who = !this.bubble.el.hidden && this.speaker ? this.sim.keepers.pose(this.speaker) : undefined;
+    this.sim.keepers.speaker = who && p.roofId === GROUND && Math.hypot(p.x - who.x, p.z - who.z) < 2.5 ? this.speaker : undefined;
+    this.advanceHold(performance.now());
+  }
+
+  cancelHold() {
+    this.pressedAt = undefined;
+    if (!this.hold) return;
+    this.hold = undefined;
+    this.host.bot.visuals.endAct(false);
+  }
+
+  private advanceHold(now: number, released = false) {
     const h = this.hold;
     if (!h) return;
-    if (h.padHeld && !this.interactHeld() && h.t > 0.12) {
-      this.hold = undefined;
-      this.host.bot.visuals.endAct(false);
-      return;
+    if (document.hidden) return this.cancelHold();
+    if (h.padHeld && !released && !this.interactHeld()) {
+      if (h.kind === 'salvage') this.salvageReleasedEarly = true;
+      return this.cancelHold();
     }
-    h.t += dt;
+    h.t = Math.max(0, now - h.began) / 1000;
     if (h.t >= h.need) {
       this.hold = undefined;
       this.host.bot.visuals.endAct(true);
       h.done();
+    } else if (released) {
+      if (h.kind === 'salvage') this.salvageReleasedEarly = true;
+      this.cancelHold();
     }
   }
 
@@ -311,6 +346,19 @@ export class OldCityController {
         this.host.bot.visuals.play('interact');
         this.host.hud.toast(`Someone left these here<small>${MoveSpots.words(got)}</small>`, 'gold', 4);
       }
+      return true;
+    }
+    // #981: a buried box: hold to dig it up, like a rubble pile (Vega marks them all on the map)
+    const box = onGround ? this.sim.moves.boxAt(front.x, front.z) : undefined;
+    if (box) {
+      this.startHold('dig', this.sim.upgrades.salvageHold, () => {
+        const found = this.sim.moves.digBox(box.id);
+        if (!found) return;
+        this.host.sound('deliver');
+        this.host.markTile(box.x, box.z);
+        this.host.bot.visuals.play('interact');
+        this.host.hud.toast(`You dug up a buried box${found.length ? `<small>Inside: ${found.join(', ')}</small>` : ''}`, 'gold', 4);
+      });
       return true;
     }
     const trip = onGround ? this.tripAhead(front) : undefined;
@@ -577,7 +625,7 @@ export class OldCityController {
   openFountain() {
     this.host.sound('click');
     this.panel.open(
-      () => fountainHtml(this.sim),
+      () => fountainHtml(this.sim, (t) => this.host.hud.keys(t)),
       (act) => {
         if (act === 'storage') return this.openStorage('Storage at the fountain');
         if (act === 'giveAll' && this.sim.fountain.giveAll() > 0) this.host.sound('deliver');

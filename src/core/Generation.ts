@@ -57,15 +57,16 @@ export function generateTile(seed: number, layer: LayerData, x: number, z: numbe
  * E21 (generation 5): the Old City's set pieces stamped over generated ground: salvage piles, Keepers, gates and
  * the ruined shed stand on their tile (blocked, with a prop the renderer draws). Pure: the layout never changes.
  */
-export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
+export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen' | 'towerSkip'>): TileData {
   // E21.24: the terrace height (every Old City tile has one)
   t.level = tileLevel(t.x, t.z, dig?.gen);
   if (rampAt(t.x, t.z, dig?.gen)) t.ramp = true;
   const p = setPieceAt(t.x, t.z);
   if (!p) return t;
   // #925: a dig spot this save left out (something the player made stands there) is the ground it would be, and so
-  // is one still to come (digLater: none stand until the fountain wakes)
-  if (p.kind === 'pile' && p.pile.dig && (dig?.digSkip?.includes(p.pile.id) || dig?.digLater?.includes(p.pile.id))) return t;
+  // is one still to come (digLater: none stand until the fountain wakes). A salvage pile that moved onto something the
+  // player made is left out the same way (Sim.settleMovedPiles).
+  if (p.kind === 'pile' && (dig?.digSkip?.includes(p.pile.id) || (p.pile.dig && dig?.digLater?.includes(p.pile.id)))) return t;
   if (p.kind === 'pile') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `pile:${p.pile.id}` });
   if (p.kind === 'keeper') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `keeper:${p.keeper.id}` });
   // E23.8.3.2: the industrial ruins round a steel field: frames and gantry legs block, stains are on the ground
@@ -80,6 +81,8 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
   // #787: a region's works: a machine-sized piece on its own cell (machines are built round it)
   if (p.kind === 'works') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `works:${p.works.region}` });
   if (p.kind === 'stash') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `stash:${p.stash.id}` });
+  // #981: a buried box (E21.10's caches), under a mound of turned earth: dug up with a held press, like a rubble pile
+  if (p.kind === 'cache') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `cache:${p.id}` });
   // E21.24: a lookout: a bench and a telescope on a terrace's edge
   if (p.kind === 'lookout') return Object.assign(t, { blocked: true, feature: t.feature === 'water' ? 'paving' : t.feature, prop: `lookout:${p.id}` });
   // E23.9.1: a page of the maker's journal, pinned to a post
@@ -89,12 +92,20 @@ export function stampOldCity(t: TileData, dig?: Pick<LayerData, 'digSkip' | 'dig
     if (g.kind === 'hedge') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `gate:${g.id}` });
     if (g.kind === 'water' || g.kind === 'lockBridge') return Object.assign(t, { blocked: false, feature: 'water', prop: `gate:${g.id}` });
     if (g.kind === 'bridge') return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `gate:${g.id}` });
+    // #981: the fallen skybridge over a climb gate (GateSystem keeps it shut until Bloombot can climb)
+    if (g.kind === 'climb') return Object.assign(t, { prop: `gate:${g.id}` });
+  }
+  // #981: a tower of Spire Heights (data/spireTowers): solid, drawn whole by rendering/SpireTowers; one this save left
+  // out (something the player made stood on its squares when the towers came, Sim.skipOccupiedTowers) isn't there
+  if (p.kind === 'tower') {
+    if (dig?.towerSkip?.includes(p.tower.id)) return t;
+    return Object.assign(t, { blocked: true, feature: 'obstacle', prop: `tower:${p.tower.id}` });
   }
   return t;
 }
 
 /** The hand-made starting park: lawns, a round plaza about the fountain, winding paths, benches, a bandstand, a lamp. */
-function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen'>): TileData {
+function generatePark(seed: number, lh: number, x: number, z: number, gen = GROUND_GEN_CLASSIC, dig?: Pick<LayerData, 'digSkip' | 'digLater' | 'gen' | 'towerSkip'>): TileData {
   const L = PARK_LAYOUT;
   const prop = L.props.find((p) => p.at[0] === x && p.at[1] === z)?.prop;
   const path = parkPath(x, z);

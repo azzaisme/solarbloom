@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { islandGarden } from '../src/rendering/IslandGardens';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { Sim } from '../src/gameplay/Sim';
@@ -79,4 +80,25 @@ it('keeps both ends of each curved rock ring joined in position, tint and lighti
         if (Math.abs(px - (x === 4 ? 5 : 12)) < 0.75) expect(py).toBeGreaterThan(2);
       }
     }
+});
+
+it('keeps sea oats off every jetty plank and roots dry grass without rectangular stands', () => {
+  const state = createInitialState(7);
+  state.layers[0].gen = ISLAND_GEN;
+  const sim = new Sim(state);
+  const pieces: string[] = [];
+  const mesh = {
+    add(kind: string) { pieces.push(kind); },
+    patch() { pieces.push('patch'); },
+    tri() { pieces.push('blade'); },
+  } as unknown as MeshBuilder;
+  for (const ground of ['restored', 'polluted'] as const)
+    for (let x = 7; x < 10; x++)
+      for (let z = 45; z < 49; z++)
+        islandGarden(mesh, { ...sim.grid.get(GROUND, x, z)!, variant: 4, ground }, 0, 'saltwind');
+  expect(pieces).toEqual([]);
+  for (let x = 1; x <= 7; x++)
+    islandGarden(mesh, { ...sim.grid.get(GROUND, x, 43)!, x, z: 43, variant: 4, feature: 'sand', ground: 'polluted', blocked: false, prop: undefined }, 0, 'saltwind');
+  expect(pieces).toContain('blade');
+  expect(pieces).not.toContain('box');
 });

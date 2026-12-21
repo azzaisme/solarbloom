@@ -2,7 +2,7 @@ import { PARK } from '../core/Areas';
 import { GROUND } from '../core/GameState';
 import { WATER_NET } from '../data/water';
 import { pileById, regionOfCell } from '../core/OldCityLayout';
-import { PARK_SET, REGIONS } from '../data/oldcity';
+import { ARRIVAL_PAGES, REGIONS } from '../data/oldcity';
 import type { MachineData, MachineType, PlanterState } from '../core/types';
 import { groundStyle, isGroundStyle } from '../data/ground';
 import type { WeatherKind } from '../data/weather';
@@ -591,7 +591,7 @@ export class FarmSystem {
   /** A journal page read for the first time: its post's region holds a packet, like a cache. */
   private onPage(id: string) {
     if (!this.on) return;
-    const region = PARK_SET.pages.some((p) => p.id === id) ? 'park' : REGIONS.find((r) => r.pages.some((p) => p.id === id))?.id;
+    const region = ARRIVAL_PAGES.some((p) => p.id === id) ? 'park' : REGIONS.find((r) => r.pages.some((p) => p.id === id))?.id;
     if (!region) return; // the last page comes with the Great Bloom, not from a post
     if (this.findIn(region)) return;
     const inv = this.sim.inventory;

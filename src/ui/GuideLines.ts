@@ -28,7 +28,7 @@ export interface Idea {
    * the line (HTML), naming the player's own key or button: `key` gives its glyph, or CLICK for the mouse's left
    * button (and, for some, what the game holds now)
    */
-  text: (key: (a: Action) => string, sim: Sim) => string;
+  text: (key: (a: Action) => string, sim: Sim, holdToAct?: boolean) => string;
   /** the idea has come up now */
   comes: (sim: Sim) => boolean;
   /** the player already knows it (has done it) */
@@ -38,7 +38,13 @@ export interface Idea {
 const sv = (sim: Sim) => sim.state.salvage;
 const salvaged = (sim: Sim) => Object.keys(sv(sim)?.piles ?? {}).length > 0;
 const handedIn = (sim: Sim) => Object.values(sv(sim)?.delivered ?? {}).some((n) => (n ?? 0) > 0) || (sv(sim)?.tier ?? 0) >= 1;
-const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
+/** A hedge pruned through (the first one ends the fountain's minute). */
+export const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
+/**
+ * #985 (script, "The fountain wakes"): from the fountain's waking until the first hedge is pruned, the build menu line,
+ * the gift toast, the shed and the "Nimble hands" toast wait (the hedge is the one thing to do in that minute).
+ */
+export const hedgeFirst = (sim: Sim) => (sv(sim)?.tier ?? 0) >= 1 && !pruned(sim);
 const keeperAwake = (sim: Sim) => Object.values(sv(sim)?.keepers ?? {}).some((k) => (k?.step ?? 'asleep') !== 'asleep');
 const built = (sim: Sim) => sim.state.machines.some((m) => !m.starter && m.type !== 'core');
 /**
@@ -69,13 +75,16 @@ const listWords = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', 
 export const IDEAS: readonly Idea[] = [
   {
     id: 'salvage',
-    text: (k) => `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
+    text: (k, sim) => sim.advisor.nearestPile(['scrap', 'seeds'])?.model === 'crate'
+      ? 'Fill the ring around the button.'
+      : `Hold ${btn(k, 'interact')} beside a glinting pile to dig out what the fountain needs.`,
     comes: () => true,
     known: salvaged,
   },
   {
     id: 'pulse',
-    text: (k) => `Press ${btn(k, 'pulse')} to turn the bare ground around Bloombot green.`,
+    // #985: the script's line (section 4), with the owner's "dead ground" (17 Dec) for "bare"
+    text: (k) => `Press ${btn(k, 'pulse')} to wake the dead ground around Bloombot. Birds and bees only stop where the ground is green.`,
     comes: (sim) => salvaged(sim) && inPark(sim),
     known: (sim) => (sim.state.stats.pulses ?? 0) > 0,
   },
@@ -95,10 +104,10 @@ export const IDEAS: readonly Idea[] = [
   {
     // #608: the park's part of the first step is done: say so, and what is left (the piles glint)
     id: 'parkDone',
-    text: (k, sim) => {
+    text: (k, sim, hold = true) => {
       const short = stillWanted(sim);
       return short.length
-        ? `The fountain still needs ${listWords(short)}. Hold ${btn(k, 'interact')} by the glinting piles to find them.`
+        ? `The fountain still needs ${listWords(short)}. ${hold ? 'Hold' : 'Press'} ${btn(k, 'interact')} by the glinting piles to find them.`
         : `The fountain has everything now. Walk up and press ${btn(k, 'interact')} to wake it.`;
     },
     comes: (sim) => {
@@ -109,13 +118,14 @@ export const IDEAS: readonly Idea[] = [
   },
   {
     id: 'build',
-    text: (k) => `You can build things now. Press ${btn(k, 'buildMenu')} to see what you can make.`,
-    comes: (sim) => (sv(sim)?.tier ?? 0) >= 1,
+    // #985 (script section 4): after the first hedge is pruned, not in the fountain's minute, and with the reason
+    text: (k) => `The fountain's running, so there's water for new things. Press ${btn(k, 'buildMenu')} to see what you can build.`,
+    comes: (sim) => (sv(sim)?.tier ?? 0) >= 1 && pruned(sim),
     known: built,
   },
   {
     id: 'prune',
-    text: (k) => `You can prune through the dead hedges now. Hold ${btn(k, 'interact')} at the green glow in a hedge round the park.`,
+    text: (k, _sim, hold = true) => `You can prune through the dead hedges now. ${hold ? 'Hold' : 'Press'} ${btn(k, 'interact')} at the green glow in a hedge round the park.`,
     comes: (sim) => !!sv(sim)?.abilities.includes('prune'),
     known: pruned,
   },

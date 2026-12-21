@@ -10,6 +10,7 @@ import {
   duckFor,
   followArea,
   moodFor,
+  outputCurve,
   pickVariant,
   sampleArea,
   stageOf,
@@ -17,6 +18,7 @@ import {
   type TileSound,
   VoiceLimiter,
 } from '../src/audio/AudioMath';
+import { audioIds } from '../src/audio/AudioAssets';
 import { MUSIC, pickTrack } from '../src/audio/MusicDirector';
 
 /** A world where tiles with x >= border are restored and lush, the rest dead. */
@@ -133,6 +135,16 @@ describe('Phase 8 A03: music', () => {
 });
 
 describe('Phase 8 A02/A06: mix and repetition', () => {
+  it('limits peaks without boosting the quiet mix or introducing a DC offset', () => {
+    const curve = outputCurve();
+    expect(curve[2048]).toBe(0);
+    expect(curve[3072]).toBe(0.5);
+    expect(curve[1024]).toBe(-0.5);
+    expect(Math.max(...curve)).toBeLessThan(10 ** (-2 / 20));
+    expect(Math.min(...curve)).toBe(-Math.max(...curve));
+    expect(curve.every((v, i) => Math.abs(v) <= Math.abs(i / 2048 - 1))).toBe(true);
+  });
+
   it('buses: off is silent, the master scales all, sliders are clamped', () => {
     const g = busGains({ master: 0.5, music: 1, ambience: 1, sfx: 2, ui: 1, sfxOn: false, musicOn: true });
     expect(g.sfx).toBe(0);
@@ -171,6 +183,27 @@ describe('Phase 8 A02/A06: mix and repetition', () => {
     expect(r.admit('drone', 0)).toBe(true);
     expect(r.admit('drone', 0.2)).toBe(false);
     expect(r.admit('drone', 0.31)).toBe(true);
+  });
+
+  it('long chains move down and back up instead of repeating the ceiling note', () => {
+    expect([10, 11, 12, 13, 14, 15, 16].map(n => chainTone(n, 5).step)).toEqual([10, 9, 8, 7, 8, 9, 10]);
+  });
+
+  it('steals only the quietest unprotected voice, then reclaims slots before late callbacks', () => {
+    const pool = new VoiceLimiter(undefined, 3);
+    const faded: string[] = [];
+    const layer = (fam: 'ui' | 'stage' | 'drone' | 'restore', level: number) =>
+      pool.schedule(fam, 0, 1, () => level, () => faded.push(fam));
+    layer('ui', 0.01);
+    layer('stage', 0.2);
+    const late = layer('drone', 0.1);
+    expect(layer('restore', 1)).toBeDefined();
+    expect(faded).toEqual(['drone']);
+    late!();
+    expect(pool.total).toBe(3);
+    pool.reclaim(1);
+    expect(pool.total).toBe(0);
+    expect(pool.stolen).toBe(1);
   });
 
   it('variations never repeat back to back', () => {
@@ -219,7 +252,7 @@ describe('Phase 8 A01/A08: shipped audio', () => {
       expect(row, f).toBeTruthy();
       const cols = row!.split(',');
       expect(cols[3], `${f} creator`).not.toBe('');
-      expect(row, `${f} licence`).toMatch(/CC0|Public Domain|designed in-house/i);
+      expect(row, `${f} licence`).toMatch(/CC0|Public Domain|designed in-house|Made for Solarbloom/i); // (the maker's voice, #980 and #984, is made for the game)
     }
   });
 
@@ -232,6 +265,8 @@ describe('Phase 8 A01/A08: shipped audio', () => {
 
   it('loops baked seamless and peaks under -1 dBFS (bake report)', () => {
     const rep = JSON.parse(readFileSync('docs/audio/bake-report.json', 'utf8')) as Record<string, { peak_dbfs: number; seam?: number }>;
+    expect(Object.keys(rep).sort()).toEqual(audioIds());
+    expect(audioIds()).toHaveLength(files.length);
     for (const [id, r] of Object.entries(rep)) {
       expect(r.peak_dbfs, id).toBeLessThanOrEqual(-0.9);
       if (r.seam !== undefined) expect(r.seam, id).toBeLessThan(3);

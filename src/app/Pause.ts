@@ -9,12 +9,13 @@
  *   closed, and nothing is paid back on return (E23.1: no idle catch-up).
  * - `blur`: the window lost focus while still showing (setting "Pause when the window is not in focus").
  * - `sleep`: the Steam Deck (or the computer) went to sleep.
+ * - `graphics`: the browser is restoring a lost graphics context.
  * - `padLost`: the pad in use disconnected (the menu opens; resuming clears it).
  *
  * #673: a pause stops the world, not the sound. Music and the world's ambient sound (sea, birds, wind, the brook)
  * play on at the player's volumes through the menu, Settings, the backpack and every other pause; see `volumesFor`.
  */
-export type PauseReason = 'menu' | 'panel' | 'hidden' | 'blur' | 'sleep' | 'padLost';
+export type PauseReason = 'menu' | 'panel' | 'hidden' | 'blur' | 'sleep' | 'padLost' | 'graphics';
 
 export class Pause {
   private reasons = new Set<PauseReason>();
@@ -61,12 +62,14 @@ export interface Volumes {
   master: number;
   ambience: number;
   ui: number;
+  /** #984: the maker's voice and the Keepers' voice sounds */
+  voice: number;
 }
-export function volumesFor(settings: { sfxVolume?: number; musicVolume?: number; masterVolume?: number; ambienceVolume?: number; uiVolume?: number }, pause: Pause): Volumes {
+export function volumesFor(settings: { sfxVolume?: number; musicVolume?: number; masterVolume?: number; ambienceVolume?: number; uiVolume?: number; voiceVolume?: number }, pause: Pause): Volumes {
   const v = (x: number | undefined) => (x ?? 100) / 100;
-  const set = { sfx: v(settings.sfxVolume), music: v(settings.musicVolume), ambience: v(settings.ambienceVolume), ui: v(settings.uiVolume) };
+  const set = { sfx: v(settings.sfxVolume), music: v(settings.musicVolume), ambience: v(settings.ambienceVolume), ui: v(settings.uiVolume), voice: v(settings.voiceVolume) };
   // Phase 8: away, the master goes quiet (every bus with it) and fades back in on return
-  if (pause.has('hidden') || pause.has('sleep')) return { ...set, master: 0 };
+  if (pause.has('hidden') || pause.has('sleep') || pause.has('graphics')) return { ...set, master: 0 };
   return { ...set, master: v(settings.masterVolume) };
 }
 

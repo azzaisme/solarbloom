@@ -46,6 +46,12 @@ export interface GateDef {
    * dead first (a hedge's lock: a third of the park, say). GateSystem.aliveArea says which area that is.
    */
   needs: { ability?: AbilityId; landmark?: RegionId; repair?: MaterialCost; alive?: number };
+  /**
+   * #981: a climb gate's fallen skybridge (the skybridge-collapsed model), placed by hand: its middle (world x, z, the
+   * rubble on the gate's squares), its turn about the vertical (degrees: 0 lays its length along x) and its scale (1:
+   * 12 m long). Atlas sleeps under its south end (script 49).
+   */
+  skybridge?: { x: number; z: number; turn: number; scale: number };
   /** what the prompt says while it is shut: what is in the way, in a few words */
   blocked: string;
   /**
@@ -85,7 +91,8 @@ export function shareWords(k: number): string {
 
 /** #hedge-line: what a hedge's lock says while the ground on Bloombot's side is still too dead. */
 export function aliveText(need: number, have: number, place: string): string {
-  return `The hedge won't give yet. Bring ${shareWords(need)} of ${place} back to life first (${Math.round(have * 100)}% so far).`;
+  // #985: the script's reason (section 4): the hedge's roots reach under the ground it waits on
+  return `The hedge's roots reach under ${place}. Green ${shareWords(need)} of ${place} and the roots will let go (${Math.round(have * 100)}% so far).`;
 }
 
 /** #hedge-line (owner, 27 Nov 2026): a hedge's lock opens once this share of the ground on Bloombot's side is alive. */
@@ -174,9 +181,11 @@ export interface RegionDef {
   water?: WaterRect[];
   /**
    * E23.5.4.6: shallow ponds beside the Keeper's garden. A silted bed while the ground is dead; restored, it is fresh
-   * water (E23.4.1) that waters the planters within reach. Walkable, like the park's pond.
+   * water (E23.4.1) that waters the planters within reach. Walkable, like the park's pond. `wakes`: the pond comes
+   * back with the region's landmark (LandmarkSystem restores its bed as the landmark wakes), because the Keeper
+   * speaks of it then.
    */
-  ponds?: CellRect[];
+  ponds?: (CellRect & { wakes?: boolean })[];
 }
 
 const P = (id: string, x: number, z: number, material: MaterialId, size: PileSize, model: string): PileDef => ({ id, x, z, material, size, model });
@@ -402,6 +411,15 @@ export const REGIONS: RegionDef[] = [
     material: 'seeds',
     landmark: { kind: 'elder', name: 'Elder Tree', x: -20, z: -4 },
     keeper: 'moss',
+    // Moss's little pond at the foot of the Elder Tree, on its east side (the one the old cutting shears went into, as
+    // Moss says when the tree wakes): a silted hollow while the grove is dead, fresh water once its ground is restored,
+    // and at the latest when the tree wakes (`wakes`), so the pond is there when Moss points at it. Nothing solid stands
+    // on its bank (the broken pots that did, eg-e5, went to the grove's north-west corner), so from the tree's south and
+    // north sides the water shows beside the trunk. Whether the landmark scene's camera has it in frame depends on where
+    // Bloombot hands over (story/SceneCamera keeps the tree, not the pond, behind the speakers). Level ground on both
+    // layouts (the island's upper grove, whose terrace ends at the pond's east bank, and the older layout's hill), clear
+    // of the sleeper path and three tiles from the head of the older layout's ramp.
+    ponds: [{ x: -18, z: -3, w: 2, d: 3, wakes: true }],
     seam: { name: 'the Seedbank', x: -28, z: 8 },
     gate: { id: 'g-elderGrove', kind: 'hedge', cells: [[-1, 7], [-1, 8]], needs: { ability: 'prune', alive: HEDGE_ALIVE }, blocked: 'A dead hedge blocks the way.', how: 'Wake the fountain and Bloombot will learn to prune a way through.' },
     patch: { name: 'The ring of stumps', x: -14, z: 2, w: 4, d: 4 },
@@ -430,7 +448,8 @@ export const REGIONS: RegionDef[] = [
       P('eg-e2', -31, 4, 'seeds', 'large', 'stump'),
       P('eg-e3', -15, -14, 'seeds', 'medium', 'stump'),
       P('eg-e4', -1, -15, 'seeds', 'medium', 'broken-pot'),
-      P('eg-e5', -19, -1, 'seeds', 'medium', 'broken-pot'),
+      // off the bank of Moss's pond (it stood at −19, −1, between the tree and the water): Sim.PILES_MOVED
+      P('eg-e5', -25, -7, 'seeds', 'medium', 'broken-pot'),
       P('eg-e6', -21, 9, 'seeds', 'medium', 'broken-pot'),
       P('eg-e7', -5, -5, 'seeds', 'small', 'broken-pot'),
       P('eg-e8', -23, -14, 'seeds', 'small', 'stump'),
@@ -603,7 +622,7 @@ export const REGIONS: RegionDef[] = [
     // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
     ponds: [{ x: 7, z: -40, w: 2, d: 3 }],
     seam: { name: 'the Sunvein', x: -10, z: -60 },
-    gate: { id: 'g-terraces', kind: 'climb', cells: [[8, -33]], needs: { ability: 'climb' }, blocked: 'Only the roofs go on from here.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
+    gate: { id: 'g-terraces', kind: 'climb', cells: [[8, -33]], skybridge: { x: 8.5, z: -32.5, turn: 0, scale: 0.6 }, needs: { ability: 'climb' }, blocked: 'Only the roofs go on from here.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
     patch: { name: 'The roof garden', x: 18, z: -46, w: 4, d: 4 },
     caches: [
       { id: 'c-terraces-1', x: -15, z: -63 },
@@ -653,10 +672,11 @@ export const REGIONS: RegionDef[] = [
     material: 'glass',
     landmark: { kind: 'greenhouse', name: 'Great Greenhouse', x: -50, z: -10 },
     keeper: 'fern',
-    // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
-    ponds: [{ x: -41, z: 2, w: 2, d: 3 }],
+    // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds. #981: it
+    // comes back as the Great Greenhouse wakes, so Fern's friends scene (script 44) is in their garden by the pond
+    ponds: [{ x: -41, z: 2, w: 2, d: 3, wakes: true }],
     seam: { name: 'the Potting Sheds', x: -60, z: -28 },
-    gate: { id: 'g-glasshouse', kind: 'bridge', cells: [[-36, 0], [-35, 0], [-34, 0], [-33, 0], [-36, 1], [-35, 1], [-34, 1], [-33, 1]], needs: { repair: { timber: 30, copper: 20, gears: 10 } }, blocked: 'The bridge is broken.', how: 'Bring 30 Timber, 20 Copper and 10 Gears here to mend it.' },
+    gate: { id: 'g-glasshouse', kind: 'bridge', cells: [[-36, 0], [-35, 0], [-34, 0], [-33, 0], [-36, 1], [-35, 1], [-34, 1], [-33, 1]], needs: { repair: { timber: 30, copper: 20, gears: 10 } }, blocked: 'The maker started this bridge for the hedgehogs and never finished it.', how: 'Bring 30 Timber, 20 Copper and 10 Gears to mend the bridge.' }, // #982: scene 40's prompt, worded so it says why
     patch: { name: 'The nursery beds', x: -46, z: 6, w: 4, d: 4 },
     caches: [
       { id: 'c-glasshouse-1', x: -63, z: 14 },
@@ -798,7 +818,7 @@ export const REGIONS: RegionDef[] = [
     // E23.5.4.6: a small silted pond beside the Keeper's garden: it fills once restored, and waters the beds
     ponds: [{ x: -27, z: -40, w: 2, d: 3 }],
     seam: { name: 'the Foundry Vaults', x: -70, z: -50 },
-    gate: { id: 'g-spireHeights', kind: 'climb', cells: [[-24, -33], [-23, -33]], needs: { ability: 'climb' }, blocked: 'A fallen skybridge blocks the avenue.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
+    gate: { id: 'g-spireHeights', kind: 'climb', cells: [[-24, -33], [-23, -33]], skybridge: { x: -23, z: -33, turn: 90, scale: 0.75 }, needs: { ability: 'climb' }, blocked: 'A fallen skybridge blocks the avenue.', how: 'Bloombot learns to climb at the fountain\'s third step.' },
     patch: { name: 'Spire Square', x: -54, z: -58, w: 8, d: 4 },
     caches: [
       { id: 'c-spireHeights-1', x: -79, z: -90 },
@@ -916,10 +936,15 @@ export const LANDING = {
   /** radians, 0 = +z (south): π faces north, up the beach to the park */
   facing: Math.PI,
   /**
+   * #975: his first page (data/journal FIRST_PAGE) on its post at the foot of the jetty, on the sand just west of the
+   * planks, beside the way off them (the first pile stands straight ahead at 8, 44). It used to stand in the park.
+   */
+  page: { id: 'p-park-1', x: 6, z: 44 } as SpotDef,
+  /**
    * the follow camera's turn (degrees) on a new game's first frame: a little west of straight behind, so Bloombot
    * stands clear beside the first crate with the park ahead, no rope post across it
    */
-  cameraYaw: -15,
+  cameraYaw: -29,
 };
 
 /** The park's set pieces (chunk 0, 0). The first pile stands right in front of bloombot when it wakes. */
@@ -947,11 +972,13 @@ export const PARK_SET = {
   /** broad steps down to the beach through the south gate */
   ramps: [{ x: 6, z: 14, w: 4, d: 2, dir: 's', from: 1, to: 0, kind: 'stair' }] as RampDef[],
   pages: [
-    // E23.9.1: his first note waits at the top of the beach steps, beside the path up (never across the way in)
-    { id: 'p-park-1', x: 4, z: 13 },
+    // #975: his first note no longer waits here at the top of the beach steps (4, 13): it is at the jetty (LANDING.page)
     { id: 'p-park-2', x: 14, z: 9 },
   ] as SpotDef[],
 };
+
+/** The arrival pages' posts: his first note at the jetty, then the park's (all count as the park's for seed finds). */
+export const ARRIVAL_PAGES: SpotDef[] = [LANDING.page, ...PARK_SET.pages];
 
 /**
  * #925: where Bloombot digs Stone and Sand. A dig spot is a pile that never goes away (data/salvage DIG): dug out, it
@@ -1013,10 +1040,11 @@ export const KEEPERS: KeeperDef[] = [
     request1: { seeds: 8 }, landmark: { copper: 20, scrap: 10 }, reward: 'beacons', rewardText: 'Every landmark beacon shows on the minimap',
     say: {
       asleep: ['Slumped against a lamp post. Stand close and press {pulse} to stir them.'],
-      stirred: ['…bzzt. Signal? Is someone there?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 7); the how-to sentence after it stays
+      stirred: ["…bzzt… signal's low… bring me five of the same thing from your backpack… five Scrap, or five Seeds… any one kind will do… and I'm up, I'm up…",'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Pylon, signal keeper of Mast Row! You woke me!'],
       request1: ["Could you bring me 8 Seeds? The broken pots round the fountain have them. I'd like to plant the verges."],
-      request2: ['The old tram stop just here was the busiest spot on the street.', 'Press {pulse} on the ground around it until every bit is green.'],
+      request2: ['The old tram stop up the street was the busiest spot on it.', 'Press {pulse} on the ground around it until every bit is green.'],
       landmark: ['The Signal Mast is ready to sing.', 'Bring 20 Copper and 10 Scrap to the mast to wake it.'],
       settled: ['Every big landmark shows a light on your map now. Go and find them.'],
     },
@@ -1026,24 +1054,29 @@ export const KEEPERS: KeeperDef[] = [
     request1: { timber: 10 }, landmark: { glass: 20, timber: 10 }, reward: 'trade', rewardText: 'Tally trades any 3 of one material for 1 of another',
     say: {
       asleep: ['Asleep behind a broken stall. Stand close and press {pulse} to stir them.'],
-      stirred: ['A customer? Let\'s talk business.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 11); the how-to sentence after it stays
+      stirred: ["…stock's low… the market's low on everything… five of the same thing from your backpack, that's my price… five Scrap, say, or five Seeds… any one kind…", 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Tally, keeper of the Old Market. Everything here had a price.'],
       request1: ["The stalls need mending. 10 Timber, please: the driftwood on the beach will do. I'll put it on your account."],
-      request2: ['Pulse the market square green again, so the stalls have somewhere nice to stand.'],
+      // #981: the script's line when the Timber is handed in (scene 11), in two bubbles' worth of lines
+      request2: ["Thank you. Now, could you bring the market square back to life? Pulse the dead ground until it's green.", "I'd like to count bees there. I counted customers for forty years, so bees should be easy."],
       landmark: ['The Market Hall can open its doors.', 'Bring 20 Glass and 10 Timber to the hall to wake it.'],
-      settled: ["Bring me 3 of anything, and I'll give you 1 of what you need."],
+      // #981: the trade, as the script's Market Hall scene says it (scene 13)
+      settled: ["And if you're ever short of something, come and see me.", "Bring me three of anything, and I'll swap them for one of whatever you need. I still like a trade."],
     },
   },
   {
     id: 'tide', name: 'Tide', region: 'saltwind', x: 10, z: 19, tint: '#5f9ec0', prop: 'barrel',
-    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
+    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The sea comes back into the canal below the lock, and the bridge goes up',
     say: {
-      asleep: ['Half buried in the sand, facing the sea. Stand close and press {pulse} to stir them.'],
-      stirred: ['…the tide? Is it in?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      asleep: ['A robot lies half buried in the sand, facing the sea.'],
+      // #981: the script's stirred line (scene 15); the how-to sentence after it stays
+      stirred: ['…stiff… so stiff… five of the same thing, from your backpack… five Scrap… or five Seeds… any one kind… would loosen my joints…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Tide, keeper of Saltwind Beach. I kept the Sea Lock.'],
       request1: ["The lock's hinges are gone. 10 Copper, please. Try the street with the tall mast."],
       request2: ['Pulse the ground along the boardwalk green again, so the beach can be walked.'],
       landmark: ['The Sea Lock is ready to work again.', 'Bring 20 Timber and 10 Copper to the lock gates to wake it.'],
+      // #981: the bridge, as the script's Sea Lock scene says it (scene 17)
       settled: ['The canals are full and the bridge is up. Cross it to reach the square with the big clock.'],
     },
   },
@@ -1052,7 +1085,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 10 }, landmark: { seeds: 20, biomass: 40 }, reward: 'seedsDouble', rewardText: 'Loose Seeds piles give double',
     say: {
       asleep: ['Curled up in the dead leaves. Stand close and press {pulse} to stir them.'],
-      stirred: ['Mm. Five more minutes…', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ['…five of the same thing, for breakfast… from your backpack… five Seeds would be nice… or five Scrap… any one kind, really… is it breakfast…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Moss, keeper of Elder Grove. Mm. Good morning.'],
       request1: ['The seedlings need cloches. 10 Glass, if you would. The old market stalls have some.'],
       request2: ['Pulse the ring of stumps green again. That\'s where the grove began.'],
@@ -1065,7 +1098,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { gears: 12 }, landmark: { clay: 30, copper: 15 }, reward: 'waterCap', rewardText: 'Water Condensers fill twice as fast',
     say: {
       asleep: ['Asleep on the rim of a dry basin. Stand close and press {pulse} to stir them.'],
-      stirred: ['Water? No… just you.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's stirred line (scene 25); the how-to sentence after it stays
+      stirred: ['…dry… it\'s all dry… could you bring me five of the same thing from your backpack? Five Scrap, or five Seeds? Any one kind… sorry…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Sluice, keeper of Cistern Basin. Is that rain? There’s never any rain.'],
       request1: ['The valves are seized. 12 Gears, please, from the square with the big clock. Sorry. Please.'],
       request2: ['Pulse the spillway green again, so the water has somewhere to go.'],
@@ -1077,8 +1111,9 @@ export const KEEPERS: KeeperDef[] = [
     id: 'tock', name: 'Tock', region: 'clockPlaza', x: 52, z: 8, tint: '#c4a85a', prop: 'vent',
     request1: { glass: 12 }, landmark: { gears: 30, glass: 15 }, reward: 'helpersFast', rewardText: 'Helpers work 25% faster',
     say: {
-      asleep: ['Frozen mid-step at the foot of the stair. Stand close and press {pulse} to stir them.'],
-      stirred: ['Tick… tick… Who\'s there? Promptly, please.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      asleep: ['Frozen mid-step by the bridge. Stand close and press {pulse} to stir them.'],
+      // #981: the script's stirred line (scene 29); the how-to sentence after it stays
+      stirred: ['…tick… wound down… five of the same thing from your backpack, to wind me up… five Scrap, five Seeds, any one kind… promptly, please…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ["Tock, keeper of Clock Plaza. You're late. The clock stopped at twenty past four."],
       request1: ['The clock face is shattered. 12 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the plaza round the tower green again.'],
@@ -1091,7 +1126,8 @@ export const KEEPERS: KeeperDef[] = [
     request1: { clay: 15 }, landmark: { sunstone: 30, gears: 15 }, reward: 'energyCap', rewardText: 'Batteries hold twice as much',
     say: {
       asleep: ['Asleep against a chimney. Stand close and press {pulse} to stir them.'],
-      stirred: ["Up here? Someone climbed all the way up here?", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      // #981: the script's stirred line (scene 33); the how-to sentence after it stays
+      stirred: ["…someone up here?… hand us five of the same thing from your backpack… five Scrap, five Seeds, any one kind… and I'll get up… mind the edge…","Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again."],
       woke: ['Gable, keeper of The Terraces! Mind the edge.'],
       request1: ['The roof beds need clay. 15 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the roof garden green again.'],
@@ -1104,7 +1140,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { sunstone: 15 }, landmark: { glass: 40, seeds: 40, clay: 20 }, reward: 'heartSeed', rewardText: 'The Heart Seed',
     say: {
       asleep: ['Asleep among cracked glass. Stand close and press {pulse} to stir them.'],
-      stirred: ["Oh. Oh! Hello? I can't quite see you.", "Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again."],
+      stirred: ["…oh… cold… could you bring me five of the same thing from your backpack… five Seeds, or five Scrap… any one kind… if you've got them…", "Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again."],
       woke: ['Fern, keeper of the Glasshouse Gardens. Hello. Sorry. Hello.'],
       request1: ['The heaters need light. 15 Sunstone, please. It glints on the beach and up on the roofs.'],
       request2: ['Pulse the nursery beds green again.'],
@@ -1117,7 +1153,7 @@ export const KEEPERS: KeeperDef[] = [
     request1: { glass: 20 }, landmark: { sunstone: 40, copper: 30, gears: 20 }, reward: 'starLens', rewardText: 'The Star Lens; buried boxes show on the map',
     say: {
       asleep: ['Staring at the sky, not moving. Stand close and press {pulse} to stir them.'],
-      stirred: ['Someone down there? I\'ll look down. For once.', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      stirred: ["…is someone down there?… bring me five of the same thing from your backpack… five Scrap… five Glass… any one kind… and I'll wake up and look down…", 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Vega, keeper of Observatory Hill.'],
       request1: ['The telescope needs lenses. 20 Glass, please. The old market stalls have it.'],
       request2: ['Pulse the hilltop green again.'],
@@ -1130,12 +1166,13 @@ export const KEEPERS: KeeperDef[] = [
     request1: { clay: 20 }, landmark: { glass: 40, gears: 30, sunstone: 20 }, reward: 'lifts', rewardText: 'Every tower lift runs; the Spire\'s top becomes a travel point',
     say: {
       asleep: ['Tall, and asleep under a fallen skybridge. Stand close and press {pulse} to stir them.'],
-      stirred: ['Floors… so many floors. Who\'s that?', 'Bring me 5 of any one thing, like Scrap or Seeds, then press {interact} to talk to me again.'],
+      // #981: the script's sleepy line (scene 49); the how-to after it stays
+      stirred: ['…heavy… so heavy… five of the same thing from your backpack… five Scrap, five Stone… any one kind… and I\'ll stand up…', 'Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again.'],
       woke: ['Atlas, keeper of Spire Heights. I ran the lifts.'],
       request1: ['The planters on the terraces are bare. 20 Clay, please, from the dry basin by the water.'],
       request2: ['Pulse the square at the foot of the towers green again.'],
       landmark: ['Bring 40 Glass, 30 Gears and 20 Sunstone to the solar spire to wake it.'],
-      settled: ['Every lift runs again. Step into one to ride right to the top.'],
+      settled: ['Every lift runs again. Step into one to ride to the top.'],
     },
   },
 ];
@@ -1543,7 +1580,7 @@ export const MODEL_NAMES: Record<string, { standIn: string; what: string }> = {
   'cache-box': { standIn: 'crate', what: 'A buried box' },
   'journal-page-post': { standIn: 'procedural', what: 'A journal page on its post' },
   // keepsakes
-  'keepsake-tram-sign': { standIn: 'procedural', what: 'Keepsake: tram sign (Mast Row)' },
+  'keepsake-tram-sign': { standIn: 'procedural', what: 'Keepsake: the old tram stop sign, MAST RO, its W fallen off (Mast Row)' },
   'keepsake-scales': { standIn: 'procedural', what: 'Keepsake: scales (Old Market)' },
   'keepsake-ship-bell': { standIn: 'procedural', what: 'Keepsake: ship\'s bell (Saltwind Beach)' },
   'keepsake-acorn-lamp': { standIn: 'procedural', what: 'Keepsake: acorn lamp (Elder Grove)' },

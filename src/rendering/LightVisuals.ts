@@ -2,11 +2,12 @@ import * as pc from 'playcanvas';
 import type { LitLight } from '../gameplay/Lights';
 import type { PowerNode } from '../gameplay/PowerGrid';
 import type { Sim } from '../gameplay/Sim';
-import { LIGHTING } from '../data/lights';
+import { LIGHTING, PARK_LAMP_LIGHT, PARK_LAMP_SCALE } from '../data/lights';
 import { color, glow, mat, PALETTE } from './Materials';
 import { fairyIvyGeo } from './Flora';
 import { FoliageBuilder, foliageMaterial } from './Foliage';
 import { lampBody, lampOffset, lampShade, podSockets } from './LampArt';
+import { LampPool, type LampSource } from './LampPool';
 import { LampGlow } from './LampGlow';
 import { ball, latheAuto, part } from './MachineParts';
 import { bulbPosition, cablePath, cableY } from './PowerLines';
@@ -28,7 +29,7 @@ interface View {
   step: number;
   /** E23.7.5: where this light really shines from, how high that is above the ground, and a share of its glow (which
    * already includes the lamp's own brightness) */
-  casts: { pos: V3; h: number; power: number }[];
+  casts: (LampSource & { scale: number })[];
 }
 
 interface Insect {
@@ -46,7 +47,7 @@ interface Insect {
  * E23.7.5: lamps cast real light. Each lit lamp is a point light at its bulb (no shadows), so the ground, the
  * plants, machines and bloombot near it are lit from the lamp's side and the light falls off with distance, as a
  * lamp's does. PlayCanvas' clustered lighting draws them all in the one pass, so they add no draw calls; a pool of
- * LIGHTING.cast.max lights goes to the lit lamps nearest the view, and farther lamps keep their glowing bulbs.
+ * LIGHTING.cast.max lights goes to the strongest lamps at the camera, and other lamps keep their glowing bulbs.
  */
 export class LightVisuals {
   private root: pc.Entity;
@@ -54,7 +55,8 @@ export class LightVisuals {
   private sig = '';
   private mats = new Map<string, pc.StandardMaterial>();
   private pool: pc.Entity[] = [];
-  /** E28.W05 (#698): the lamps casting light now (nearest the view first when there are more than the pool): where
+  private bindings = new LampPool(LIGHTING.cast.max);
+  /** E28.W05 (#698): the lamps casting light now: where
    * each shines from, its colour (sRGB hex) and how strongly it glows (0 … 1). The water reflects these. */
   readonly shining: { x: number; y: number; z: number; tone: string; power: number }[] = [];
   private toneCol = new Map<string, pc.Color>();
@@ -86,6 +88,13 @@ export class LightVisuals {
     private batcher?: pc.BatchManager,
   ) {
     this.root = group(parent, 'lights');
+    // PlayCanvas skips zero intensity lights when building clusters.
+    while (this.pool.length < this.bindings.slots.length) {
+      const e = new pc.Entity('lamp-light');
+      e.addComponent('light', { type: 'omni', intensity: 0, castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, affectSpecularity: false, layers: worldLightLayers() });
+      this.root.addChild(e);
+      this.pool.push(e);
+    }
     const device = pc.AppBase.getApplication()?.graphicsDevice;
     if (device && !device.isWebGPU) this.halos = new LampGlow(this.root, device);
     if (batcher) {
@@ -108,7 +117,7 @@ export class LightVisuals {
   stats(): { lights: number; lit: number; insects: number; cast: number } {
     let lit = 0;
     for (const v of this.views.values()) if (v.step > 0) lit++;
-    return { lights: this.views.size, lit, insects: this.insects.filter((i) => i.e.enabled).length, cast: this.pool.filter((e) => e.enabled).length };
+    return { lights: this.views.size, lit, insects: this.insects.filter((i) => i.e.enabled).length, cast: this.shining.length };
   }
 
   /** One shared material per tone and brightness step. `firefly` / `moth` are the insects'. */
@@ -165,7 +174,8 @@ export class LightVisuals {
       mesh.incRefCount();
       this.shades.set(id, mesh);
     }
-    return this.part(parent, mesh, at, 1.018);
+    // (#1086: the park's old posts are drawn a little smaller than a built lamp post, data/lights PARK_LAMP_LIGHT)
+    return this.part(parent, mesh, at, id === PARK_LAMP_LIGHT.id ? 1.018 * PARK_LAMP_SCALE : 1.018);
   }
 
   private part(parent: pc.Entity, mesh: pc.Mesh, pos: V3, scale: V3 | number): pc.Entity {
@@ -215,7 +225,7 @@ export class LightVisuals {
     const g = group(this.root, `light-${l.key}`);
     const def = l.def;
     const parts: pc.Entity[] = [];
-    const casts: View['casts'] = [];
+    const casts: { pos: V3; h: number; power: number }[] = [];
     const C = LIGHTING.cast;
     let at: V3;
     if (l.pole) {
@@ -268,12 +278,23 @@ export class LightVisuals {
       casts.push({ pos: [at[0], base[1] + h, at[2]], h, power: def.id === 'glowpod' ? C.glowPower : 1 });
     }
     for (const e of parts) e.enabled = false;
-    return { root: g, light: l, parts, at, step: -1, casts };
+    const fairy = def.id === 'fairylights';
+    return {
+      root: g, light: l, parts, at, step: -1,
+      // A rerouted cable may still belong to the same pole.
+      casts: casts.map(c => ({
+        ...c, id: `${l.key}:${c.pos.join(',')}`, scale: c.power,
+        tone: fairy ? 'amber' : def.tone, range: fairy ? 2.35 : C.range,
+      })),
+    };
   }
 
-  update(dt: number, cam?: pc.Vec3): void {
+  update(dt: number, cam?: pc.Vec3, viewDt = dt): void {
     this.time += dt;
     const lights = this.sim.lights.all();
+    // No decorations at a fresh landing. Still process the last removal
+    // and any pending light fades before skipping the pool and insects.
+    if (!lights.length && !this.views.size && !this.shining.length) return;
     // Rebuild only when the set of lights (or a pole's lines) changes.
     const sig = lights.map((l) => (l.pole ? `${l.key}:${l.def.id}:${this.sim.relays.linked(l.pole).map((o) => o.id).join('+')}` : `${l.key}:${l.def.id}@${l.rot}`)).join(';');
     if (sig !== this.sig) {
@@ -327,49 +348,40 @@ export class LightVisuals {
     }
     if (this.dirty && this.batcher && this.group >= 0) this.batcher.markGroupDirty(this.group);
     this.dirty = false;
-    this.updateCast(cam);
+    this.updateCast(viewDt, cam);
     this.updateInsects(cam);
   }
 
-  /**
-   * E23.7.5: the real lights. The pool goes to the lit lamps nearest the view; each shines in its lamp's colour
-   * from the bulb, as strong as the lamp glows now (so they fade in at dusk and dim on a short grid), and falls
-   * off with the square of the distance. No shadows: the moon keeps those.
-   */
-  private updateCast(cam?: pc.Vec3) {
+  /** The same faded bulb power drives ground lighting and reflections. */
+  private updateCast(dt: number, cam?: pc.Vec3) {
     const C = LIGHTING.cast;
-    const want: { pos: V3; h: number; power: number; tone: string; range: number; d: number }[] = [];
+    const want: LampSource[] = [];
     for (const v of this.views.values()) {
       const glow = this.glowOf(v.light);
       if (glow < 0.02) continue;
-      const fairy = v.light.def.id === 'fairylights';
-      for (const c of v.casts) want.push({ pos: c.pos, h: c.h, power: c.power * glow, tone: fairy ? 'amber' : v.light.def.tone, range: fairy ? 2.35 : C.range, d: cam ? dist2(c.pos, cam) : 0 });
+      for (const c of v.casts) {
+        c.power = c.scale * glow;
+        want.push(c);
+      }
     }
-    if (want.length > this.maxCast) want.sort((a, b) => a.d - b.d);
-    const n = Math.min(want.length, this.maxCast);
-    while (this.pool.length < n) {
-      const e = new pc.Entity('lamp-light');
-      e.addComponent('light', { type: 'omni', castShadows: false, falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED, affectSpecularity: false, layers: worldLightLayers() });
-      this.root.addChild(e);
-      this.pool.push(e);
-    }
-    // E28.W05 (#698): the lamps shining now, for the water to reflect (WaterSurface.setWaterLamps)
+    this.bindings.update(want, this.maxCast, dt, cam, pc.AppBase.getApplication()?.scene.fog);
     this.shining.length = 0;
-    for (let i = 0; i < n; i++) {
-      const w = want[i];
-      this.shining.push({ x: w.pos[0], y: w.pos[1], z: w.pos[2], tone: L.lamps[w.tone as keyof typeof L.lamps] ?? L.lamps.warm, power: w.power });
-    }
     this.pool.forEach((e, i) => {
-      const w = want[i];
-      e.enabled = i < n;
-      if (i >= n) return;
+      const { source: w, gain } = this.bindings.slots[i];
       const light = e.light!;
-      e.setLocalPosition(w.pos[0], w.pos[1], w.pos[2]);
+      if (!w) {
+        if (light.intensity) light.intensity = 0;
+        return;
+      }
+      const power = w.power * gain * this.share;
+      light.intensity = C.intensity * power;
+      if (gain === 0) e.setLocalPosition(...w.pos);
+      const tone = L.lamps[w.tone as keyof typeof L.lamps] ?? L.lamps.warm;
       let col = this.toneCol.get(w.tone);
-      if (!col) this.toneCol.set(w.tone, (col = color(L.lamps[w.tone as keyof typeof L.lamps])));
+      if (!col) this.toneCol.set(w.tone, (col = color(tone)));
       light.color = col;
       light.range = w.range * (0.6 + 0.4 * Math.min(1, w.power)) + w.h;
-      light.intensity = C.intensity * w.power * this.share;
+      if (power > 0) this.shining.push({ x: w.pos[0], y: w.pos[1], z: w.pos[2], tone, power });
     });
   }
 

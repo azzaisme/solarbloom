@@ -268,3 +268,39 @@ describe('stability: the previous save', () => {
     expect(store.data.has(prevKey(1))).toBe(false);
   });
 });
+
+import { StartupWatch } from '../src/app/StartupWatch';
+import { FlashPool } from '../src/rendering/FlashPool';
+
+it('allows slow progress and backgrounding, then stops a stalled view even if its progress oscillates', () => {
+  const w = new StartupWatch();
+  const check = (now: number, view: number, hidden = false) =>
+    w.check({ models: 1, world: 1, view, shaders: 0 }, now, hidden);
+  check(0, 0);
+  check(80000, 0.1);
+  check(160000, 0.2);
+  check(161000, 0.2, true);
+  check(400000, 0.2);
+  check(480000, 0.1);
+  expect(() => check(490000, 0.2)).toThrow(/view/);
+});
+
+it('reserves marker slots, counts saturation and never replaces a live effect', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const slots = Array.from({ length: 4 }, () => ({ active: false }));
+    const pool = new FlashPool(slots, 1);
+    for (let i = 0; i < 3; i++) pool.take()!.active = true;
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(pool.take()).toBeUndefined();
+    pool.take(true)!.active = true;
+    expect(pool.take(true)).toBeUndefined();
+    expect(pool.skipped).toBe(2);
+    slots[1].active = false;
+    expect(pool.live).toBe(3);
+    expect(pool.peak).toBe(4);
+    expect(pool.take(true)).toBe(slots[1]);
+  } finally {
+    warn.mockRestore();
+  }
+});

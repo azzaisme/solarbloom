@@ -33,10 +33,10 @@ describe('#hedge-line: a hedge lock needs a third of the ground on the near side
     sim.state.salvage!.abilities.push('prune');
     const g = region('oldMarket').gate;
     expect(sim.gates.aliveArea(g)).toBe(PARK);
-    expect(sim.gates.problem(g)).toMatch(/^The hedge won't give yet\. Bring a third of the park back to life first \(\d+% so far\)\.$/);
+    expect(sim.gates.problem(g)).toMatch(/^The hedge's roots reach under the park\. Green a third of the park and the roots will let go \(\d+% so far\)\.$/);
     expect(sim.gates.open(g.id)).toBe(false);
     green(sim, PARK, 0.2);
-    expect(sim.gates.problem(g)).toMatch(/Bring a third of the park/);
+    expect(sim.gates.problem(g)).toMatch(/Green a third of the park/);
     green(sim, PARK, 0.5);
     expect(sim.gates.aliveShare(g)).toBeGreaterThanOrEqual(1 / 3);
     expect(sim.gates.problem(g)).toBeUndefined();
@@ -73,13 +73,13 @@ describe('#990: a hedge says what really holds it shut, at every stage', () => {
   it('the fountain awake but the park not green enough: the park hedge\'s line, with how far along it is', () => {
     const sim = tier1();
     sim.state.salvage!.abilities.push('prune'); // what waking the fountain gives
-    const want = /^The hedge won't give yet\. Bring a third of the park back to life first \((\d+)% so far\)\.$/;
+    const want = /^The hedge's roots reach under the park\. Green a third of the park and the roots will let go \((\d+)% so far\)\.$/;
     expect(sim.gates.problem(elder().gate)).toMatch(want);
     expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. ${sim.gates.problem(elder().gate)}`);
     green(sim, PARK, 0.2);
     const pct = Math.round(sim.gates.aliveShare(elder().gate) * 100);
     expect(pct).toBeGreaterThan(0);
-    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. The hedge won't give yet. Bring a third of the park back to life first (${pct}% so far).`);
+    expect(sim.areas.sealText('elderGrove')).toBe(`Elder Grove is overgrown. The hedge's roots reach under the park. Green a third of the park and the roots will let go (${pct}% so far).`);
   });
 
   it('ready to prune: the hedge says how to prune it, and the prompt and the gate agree', () => {
@@ -166,7 +166,7 @@ describe('E21.5: gates', () => {
   it('the broken bridge is a repair delivery; climb and cliff gates need their abilities', () => {
     const sim = tier1();
     const bridge = region('glasshouse').gate;
-    expect(sim.gates.problem(bridge)).toMatch(/mend it/);
+    expect(sim.gates.problem(bridge)).toMatch(/mend the bridge/);
     sim.bot = { roofId: GROUND, x: -30, z: 0 };
     sim.inventory.add('timber', 30);
     sim.inventory.add('copper', 20);

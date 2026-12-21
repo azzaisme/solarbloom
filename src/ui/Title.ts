@@ -1,3 +1,6 @@
+import { dialogKey } from './DialogFocus';
+import { gardenStamp } from './GardenStamp';
+import { readGamepads } from '../app/Gamepads';
 import { appVersion, updates } from './version';
 import type { Slot, SlotHeader } from '../app/SaveService';
 import { TIERS } from '../data/salvage';
@@ -31,7 +34,9 @@ import { PadFocus } from './PadFocus';
 export interface TitleHost {
   slots(): Promise<(SlotHeader | undefined)[]>;
   /** start a slot (fresh: clear it first) */
-  start(slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock?: boolean): void;
+  start(slot: Slot, fresh: boolean, device: 'keys' | 'pad', realClock?: boolean, intro?: boolean): void;
+  /** #980: the opening story has been seen (or skipped) on this device: a new garden asks before playing it again */
+  introSeen?(): boolean;
   /** E23.1.1: the slot's save is from an earlier version (its header can be current), so loading it starts fresh */
   earlierVersion?(slot: Slot): Promise<boolean>;
   /** E23.7.1.2: Settings' "Follow my clock" on the title: the new-game question offers it first */
@@ -51,6 +56,14 @@ export interface TitleHost {
   quit?: () => void;
   reducedMotion: boolean;
 }
+
+/** #980: what a new garden asks once the opening story has been seen on this device. */
+export const INTRO_QUESTION = {
+  text: 'Skip the opening story?',
+  detail: "You've seen how Bloombot got to the island. Skip it and this garden starts at the jetty. You can watch it later in the Journal.",
+  skip: 'Skip it',
+  play: 'Watch it again',
+};
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -79,11 +92,13 @@ export function factsLine(h: SlotHeader): string {
 const picClass = (h: SlotHeader) => `t-pic p${Math.max(0, Math.min(TIERS.length, h.old ? 0 : (h.steps ?? 0)))}`;
 
 interface Ask {
+  returnTo?: string;
   text: string;
   yes: string;
   then: () => void;
   detail?: string;
-  alt?: { label: string; then: () => void };
+  symbol?: string;
+  alt?: { label: string; symbol: string; then: () => void };
 }
 
 export class Title {
@@ -209,8 +224,15 @@ export class Title {
     if (this.confirm) html += this.askHtml(this.confirm);
     // Keep Settings (if open) where it is: it lives in its own element. So does the are-you-sure dialog.
     const keep = [...this.el.querySelectorAll<HTMLElement>(':scope > #settings, :scope > .cf-veil')];
+    const draft = this.el.querySelector<HTMLInputElement>('.t-rename input');
     this.el.innerHTML = html;
+    if (draft) {
+      const field = this.el.querySelector<HTMLInputElement>('.t-rename input');
+      if (field?.id === draft.id) field.value = draft.value;
+    }
     this.el.dataset.view = this.view;
+    const gardens = this.el.querySelector<HTMLElement>('.t-gardens');
+    if (gardens) gardens.inert = !!this.confirm || !!this.hold?.open;
     for (const k of keep) this.el.appendChild(k);
     if (this.hold?.open) return;
     const target = focusId ? this.el.querySelector<HTMLElement>(`#${focusId}`) : this.confirm ? this.el.querySelector<HTMLElement>(this.confirm.alt ? '#tYes' : '#tNo') : this.el.querySelector<HTMLElement>(this.view === 'play' ? this.slotFocus() : '.t-side button');
@@ -224,8 +246,8 @@ export class Title {
   }
 
   private askHtml(c: Ask): string {
-    const yes = `<button id="tYes" class="t-btn${c.alt ? '' : ' primary'}" data-t="yes">${esc(c.yes)}</button>`;
-    const alt = c.alt ? `<button id="tAlt" class="t-btn" data-t="alt">${esc(c.alt.label)}</button>` : '';
+    const yes = `<button id="tYes" class="t-btn${c.alt ? '' : ' primary'}" data-t="yes">${c.symbol ?? ''}${esc(c.yes)}</button>`;
+    const alt = c.alt ? `<button id="tAlt" class="t-btn" data-t="alt">${c.alt.symbol}${esc(c.alt.label)}</button>` : '';
     return (
       `<div class="t-scrim" aria-hidden="true"></div>` +
       `<section class="t-confirm${c.alt ? ' t-choice' : ''}" role="dialog" aria-modal="true" aria-labelledby="tConfirmText">` +
@@ -244,9 +266,9 @@ export class Title {
         if (!h)
           return (
             `<article class="t-slot empty" data-slot="${slot}" aria-label="Garden ${slot}, empty">` +
-            `<div class="t-badge sun big" aria-hidden="true">${ICON.seed}</div>` +
-            `<h3>Start a new garden</h3><p class="t-soft">You'll pick how the days go before you begin.</p>` +
-            `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}">Start</button></article>`
+            gardenStamp(slot) +
+            `<h3>Garden ${slot}</h3>` +
+            `<button id="tStart${slot}" class="t-btn" data-t="start" data-slot="${slot}" aria-label="Start Garden ${slot}">Start</button></article>`
           );
         if (h.layoutBlocked)
           return (
@@ -294,7 +316,7 @@ export class Title {
     return (
       `<section class="t-gardens" aria-labelledby="tGardensTitle">` +
       `<div class="t-veil" aria-hidden="true"></div>` +
-      `<header class="t-head"><div class="t-badge" aria-hidden="true">${ICON.sprout}</div><div><h2 id="tGardensTitle">Your gardens</h2><p class="t-soft">Pick a garden to carry on, or start a new one.</p></div></header>` +
+      `<header class="t-head"><div class="t-badge" aria-hidden="true">${ICON.sprout}</div><div><h2 id="tGardensTitle">Your gardens</h2><p class="t-soft">${this.heads.some(Boolean) ? 'Pick a garden to carry on, or start a new one.' : 'Start a garden and choose how the days go.'}</p></div></header>` +
       `<div class="t-slot-list">${cards}</div>` +
       `<footer class="t-acts t-gardens-foot">` +
       `<span class="t-act">${this.glyph('Enter', 0)}Choose</span>` +
@@ -353,8 +375,7 @@ export class Title {
         return a?.then();
       }
       case 'no':
-        this.confirm = undefined;
-        return this.render();
+        return this.back();
     }
   }
 
@@ -375,6 +396,7 @@ export class Title {
   private saveName(slot: Slot) {
     const v = this.el.querySelector<HTMLInputElement>(`#tName${slot}`)?.value ?? '';
     this.confirm = {
+      returnTo: `tName${slot}`,
       text: `Rename this garden to "${v.trim() || this.heads[slot - 1]!.name}"?`,
       yes: 'Rename',
       then: () => {
@@ -408,9 +430,12 @@ export class Title {
       parent: this.el,
     });
     const c = this.hold;
+    this.el.querySelector<HTMLElement>('.t-gardens')!.inert = true;
     void c.result.then((go) => {
       if (this.hold === c) this.hold = undefined;
       if (!this.el.isConnected) return;
+      const gardens = this.el.querySelector<HTMLElement>('.t-gardens');
+      if (gardens) gardens.inert = false;
       if (!go) return this.el.querySelector<HTMLElement>(`#${back}`)?.focus({ focusVisible: true } as FocusOptions);
       if (what === 'start') return this.askClock(slot);
       this.host.remove(slot);
@@ -432,15 +457,33 @@ export class Title {
    * (only the sky, the light and solar follow it). Settings can switch it later.
    */
   private askClock(slot: Slot, why?: string) {
-    const own = { label: "The game's own day", then: () => this.host.start(slot, true, this.device, false) };
-    const real = { label: 'Follow my clock', then: () => this.host.start(slot, true, this.device, true) };
+    const own = { symbol: icon('day'), label: "The game's own day", then: () => this.askStory(slot, false) };
+    const real = { symbol: icon('local'), label: 'Follow my clock', then: () => this.askStory(slot, true) };
     const [first, second] = this.host.preferRealClock?.() ? [real, own] : [own, real];
     this.confirm = {
+      returnTo: this.el.querySelector(`#tStart${slot}`) ? `tStart${slot}` : `tLoad${slot}`,
       text: 'How should the days go?',
-      detail: `${why ? `${why} ` : ''}The game's own day lasts 48 minutes of play. Following your clock, the sky and the sun keep your local time. Everything grows at the same pace either way, and Settings can switch it later.`,
+      detail: `${why ? `${why} ` : ''}A day here lasts 48 minutes unless you use local time. Plants grow equally fast either way. Switch anytime in Settings.`,
       yes: first.label,
+      symbol: first.symbol,
       then: first.then,
       alt: second,
+    };
+    this.render();
+  }
+
+  /**
+   * #980: a new garden opens with the story of how Bloombot got to the island. The first one on this device plays
+   * it; after that the title asks, so a second garden can go straight to the jetty.
+   */
+  private askStory(slot: Slot, realClock: boolean) {
+    if (!this.host.introSeen?.()) return this.host.start(slot, true, this.device, realClock, true);
+    this.confirm = {
+      text: INTRO_QUESTION.text,
+      detail: INTRO_QUESTION.detail,
+      yes: INTRO_QUESTION.skip,
+      then: () => this.host.start(slot, true, this.device, realClock, false),
+      alt: { symbol: icon('book'), label: INTRO_QUESTION.play, then: () => this.host.start(slot, true, this.device, realClock, true) },
     };
     this.render();
   }
@@ -455,8 +498,9 @@ export class Title {
     if (this.host.settingsOpen()) return this.host.closeSettings();
     if (this.hold?.open) return this.hold.cancel();
     if (this.confirm) {
+      const target = this.confirm.returnTo;
       this.confirm = undefined;
-      return this.render();
+      return this.render(target);
     }
     if (this.view === 'play' && this.renaming) {
       const s = this.renaming;
@@ -473,6 +517,14 @@ export class Title {
       return this.wake('keys');
     }
     if (this.hold?.open) return; // the dialog reads its own keys
+    const dialog = this.el.querySelector<HTMLElement>('.t-confirm');
+    if (dialog) dialogKey(e, dialog);
+    if (e.defaultPrevented || e.isComposing) return;
+    // One physical press must never open a garden and immediately accept the clock.
+    if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ' && !(e.target instanceof HTMLInputElement))) {
+      e.preventDefault();
+      return;
+    }
     if (this.device !== 'keys' && !e.repeat && e.code !== 'Escape') {
       this.device = 'keys'; // the button pictures follow the device in use (after this key has done its job)
       requestAnimationFrame(() => this.relabel());
@@ -502,17 +554,13 @@ export class Title {
   private relabel() {
     if (this.view === 'press' || this.host.settingsOpen()) return;
     const id = (document.activeElement as HTMLElement | null)?.id;
-    const field = this.el.querySelector<HTMLInputElement>('.t-rename input');
-    const text = field?.value;
     this.render(id && this.el.contains(document.activeElement) ? id : undefined);
-    const again = this.el.querySelector<HTMLInputElement>('.t-rename input');
-    if (again && text !== undefined) again.value = text;
   }
 
   /** The pad: the first press wakes the title; the d-pad and A move and press; B goes back; Y renames; LB / RB change tab. */
   private loop() {
     const tick = () => {
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+      const pads = readGamepads();
       const gp = [...pads].find((p) => p?.connected);
       if (gp)
         gp.buttons.forEach((b, i) => {
@@ -554,6 +602,6 @@ const ICON = { play: icon('play'), gear: icon('gear'), door: icon('door'), seed:
 const BADGE = `<div class="t-badge logo" aria-hidden="true">${lotusSvg()}</div>`;
 
 function anyPadButton(): boolean {
-  const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+  const pads = readGamepads();
   return [...pads].some((p) => p?.connected && p.buttons.some((b) => b.pressed));
 }

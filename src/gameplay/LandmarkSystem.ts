@@ -1,3 +1,5 @@
+import { GROUND } from '../core/GameState';
+import { openTowerRoof } from './TowerRoof';
 import type { MaterialId } from '../core/types';
 import { regionById } from '../core/OldCityLayout';
 import { REGIONS, type RegionDef, type RewardId } from '../data/oldcity';
@@ -88,6 +90,18 @@ export class LandmarkSystem {
   private wake(r: RegionDef) {
     const s = this.sim;
     s.areas.clear(r.id, true);
+    // a pond its Keeper speaks of as the landmark wakes (data/oldcity `wakes`) comes back with it: its silted bed is
+    // restored now if Bloombot hasn't already, so it is water when the Keeper points at it (never a dried one: something
+    // the player built stands there)
+    const dry = s.state.layers.find((l) => l.kind === 'ground')?.dryPonds;
+    for (const q of r.ponds ?? []) {
+      if (!q.wakes || dry?.includes(r.id)) continue;
+      for (let x = q.x; x < q.x + q.w; x++)
+        for (let z = q.z; z < q.z + q.d; z++) {
+          const t = s.grid.get(GROUND, x, z);
+          if (t && t.feature === 'water' && !t.blocked && !t.occupantId && !t.laid && t.ground !== 'restored') s.restoration.complete(t, 'neighbourhood', undefined, true);
+        }
+    }
     s.keepers.settle(r.keeper);
     this.reward(s.keepers.def(r.keeper).reward);
     s.bus.emit('landmark.woken', { region: r.id });
@@ -100,6 +114,8 @@ export class LandmarkSystem {
     sv.rewards.push(id);
     if (id === 'heartSeed' || id === 'starLens') (sv.items ??= []).includes(id) || sv.items.push(id);
     if (id === 'energyCap') this.sim.power.invalidate();
+    // #981: the lifts run: the Glass Tower's roof can be ridden up to
+    if (id === 'lifts') openTowerRoof(this.sim);
   }
 
   /** Clock Plaza's reward: helpers (drones, Cultivators) work 25% faster. */

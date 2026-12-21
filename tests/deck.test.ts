@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readGamepads } from '../src/app/Gamepads';
 import { fileBackedStorage, type StorageLike } from '../src/app/SaveService';
 import { DECK, isDeckGpu } from '../src/rendering/Quality';
 
@@ -46,4 +47,16 @@ describe('Steam Deck build (#243)', () => {
     s.setItem('save', 'a');
     expect(s.getItem('save')).toBe('a');
   });
+});
+
+it('keeps keyboard play available in embeds that deny gamepad access', () => {
+  try {
+    vi.stubGlobal('navigator', { getGamepads() { throw new DOMException('Blocked by host', 'SecurityError'); } });
+    expect(readGamepads()).toEqual([]);
+    const pad = { connected: true };
+    vi.stubGlobal('navigator', { getGamepads: () => [pad, null] });
+    expect(readGamepads()).toEqual([pad, null]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

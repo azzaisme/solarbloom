@@ -63,6 +63,16 @@ interface Field {
  */
 export const HEDGE_SOLID = { half: 0.32, ends: 0.25, over: 1.6, fieldHalf: 0.12, treeR: 0.35, treeTop: 3 };
 
+/**
+ * Whether the hedges round the park carry their green, flowering growth on the park side: only once the fountain
+ * flows (owner, 18 Dec 2026, #980: the intro says the island is "all dry and dead now", and it should be). Clearing
+ * the park as the fountain wakes rebuilds the hedges, so the growth comes in with it; a save whose fountain already
+ * flows keeps it.
+ */
+export function parkHedgeGrows(sim: Sim): boolean {
+  return !!sim.state.progression.coreActivated;
+}
+
 export class HedgeLine {
   private lines = new Map<string, Line>();
   /**
@@ -86,9 +96,18 @@ export class HedgeLine {
     parent.addChild(this.root);
   }
 
+  /** whether the walls standing now were built with the park side's growth (parkHedgeGrows) */
+  private grown = false;
+
+  /** Rebuilds the walls if the park side's growth has come (or gone) since they were built: call as the fountain wakes. */
+  syncGrowth() {
+    if (parkHedgeGrows(this.sim) !== this.grown) this.sync();
+  }
+
   /** Rebuilds every sealed area's wall (call after reveals and gate openings). */
   sync() {
     const s = this.sim;
+    this.grown = parkHedgeGrows(s);
     this.solids.clear();
     const sealed = new Set(s.areas.sealedAreas());
     if (LOOK.hedgeLine.ring) for (const id of this.hiddenNeighbours()) sealed.add(id);
@@ -162,6 +181,7 @@ export class HedgeLine {
     const b = new FoliageBuilder();
     let anchor: [number, number, number] | undefined;
     let entrance: Entrance | undefined;
+    const grows = parkHedgeGrows(s);
     for (const { along, line, inward, start, length, neighbour } of this.edges(id)) {
       const off = line + inward * H.inset;
       // the gate on this edge: how far along it sits and how wide it is (the hedge runs on across it, owner: the
@@ -184,8 +204,9 @@ export class HedgeLine {
         anchor ??= [x, y, z];
         b.add(laidHedge(Math.floor(h * 600)), x - anchor[0], y - anchor[1] - 0.04, z - anchor[2], along === 'z' ? Math.PI / 2 : 0, H.height * (0.94 + 0.14 * hash01(a, line, 3, 5)));
         // Root small clumps in the binding, facing into the park. They
-        // wither with their parent hedge and leave the gate marker clear.
-        if (neighbour === 'park' && (!entrance || entrance.along !== along || entrance.line !== off || Math.abs(a + 0.5 - entrance.at) > entrance.half + 0.3)) {
+        // wither with their parent hedge and leave the gate marker clear. Only once the fountain flows: till then
+        // the park is dead and so is its side of the hedge (owner, 18 Dec 2026).
+        if (grows && neighbour === 'park' && (!entrance || entrance.along !== along || entrance.line !== off || Math.abs(a + 0.5 - entrance.at) > entrance.half + 0.3)) {
           const seed = Math.floor(h * 100);
           const turn = along === 'z';
           const px = x - anchor[0] + (turn ? -inward * 0.14 : 0.5);

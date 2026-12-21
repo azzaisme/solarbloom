@@ -14,6 +14,8 @@ dist-base/
 
 # Phase 8: the raw e2e audio capture (a trimmed 60 s excerpt is committed as .ogg)
 docs/audio/captures/*.webm
+# #984: the story-sound e2e's raw captures (the .ogg copies are committed for listening)
+docs/audio/captures/story/*.webm
 # throwaway local probes
 tests/e2e/tmp-*
 
@@ -24,6 +26,9 @@ dist-*/
 docs/review/e2e/
 # seam-check repeats from assets/tools/klad_*.sh
 .klad-review/
+# #979: full-size PNG exports of the intro panels (the shipped .webp and the .klad sources are committed)
+assets/raw/story/panels/*.png
 # #922: the single review shots (the contact sheets are committed)
 docs/review/922/[0-9]*.jpg
+assets/raw/story/panels/renders/
 .opengame/

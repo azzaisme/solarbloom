@@ -1,0 +1,53 @@
+{
+  "format": "klad/7",
+  "canvas": {
+    "width": 1920,
+    "height": 1200,
+    "background": "#000000"
+  },
+  "timeline": {
+    "fps": 12,
+    "frames": 1
+  },
+  "layers": [
+    {
+      "id": "l1",
+      "name": "paint 1",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c2",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    },
+    {
+      "id": "l3",
+      "name": "painting",
+      "kind": "vector",
+      "cels": [
+        {
+          "id": "c4",
+          "frame": 0,
+          "nodes": [
+            {
+              "id": "n5",
+              "type": "image",
+              "src": "793e05bc291919f2.png",
+              "x": 0.0,
+              "y": 0.0,
+              "w": 1920.0,
+              "h": 1200.0
+            }
+          ]
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
+    }
+  ]
+}

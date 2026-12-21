@@ -23,7 +23,7 @@ function tipKeys(tip: string): string {
 }
 
 /**
- * E22.12 (#350): the loading screen. A painted still of the city, bloombot waddling to and fro (frames rendered from
+ * E22.12 (#350): the loading screen. A still of the dead island from the sea (a capture from the game), Bloombot waddling to and fro (frames rendered from
  * the real model; standing still with reduced motion), a progress bar fed by real steps, and one plain tip. E23.11:
  * Sunlit Glass, the step, the leaf bar and the tip on one paper card with bloombot walking along the top of it. It covers start-up,
  * loading a slot, a new game and quitting to the title, and fades only when the first view is complete (the
@@ -47,17 +47,24 @@ export interface LoadSteps {
  */
 export const WEIGHTS: LoadSteps = { models: 0.4, world: 0.12, view: 0.28, shaders: 0.2 };
 const LINES: [keyof LoadSteps, string][] = [
-  ['models', 'Unpacking the city'],
-  ['world', 'Laying out the streets'],
-  ['view', 'Waking the ground around bloombot'],
+  ['models', 'Unpacking the island'],
+  ['world', 'Laying out the park and the paths'],
+  ['view', 'Waking the ground around Bloombot'],
   ['shaders', 'Letting the light settle'],
 ];
 
 /** The bar's fill (0..1) for a set of steps. */
 export function loadFraction(s: LoadSteps): number {
   let f = 0;
-  for (const k of Object.keys(WEIGHTS) as (keyof LoadSteps)[]) f += WEIGHTS[k] * Math.max(0, Math.min(1, s[k]));
+  for (const [key] of LINES) {
+    if (Number.isFinite(s[key])) f += WEIGHTS[key] * Math.max(0, Math.min(1, s[key]));
+  }
   return f;
+}
+
+/** The last percent is reserved for actual readiness, even when weighted progress rounds up. */
+export function loadComplete(s: LoadSteps): boolean {
+  return LINES.every(([key]) => Number.isFinite(s[key]) && s[key] >= 1);
 }
 
 /** The step under way, in words. */
@@ -67,7 +74,7 @@ export function loadLine(s: LoadSteps): string {
 
 /** Which of the steps is under way (the first not yet done; the last once all are). */
 function loadStepIndex(s: LoadSteps): number {
-  const i = LINES.findIndex(([k]) => s[k] < 1);
+  const i = LINES.findIndex(([k]) => !Number.isFinite(s[k]) || s[k] < 1);
   return i < 0 ? LINES.length - 1 : i;
 }
 
@@ -81,9 +88,9 @@ export class LoadProgress {
   private step = 0;
 
   update(s: LoadSteps): { pct: number; line: string } {
-    this.best = Math.max(this.best, loadFraction(s));
+    this.best = Math.max(this.best, loadComplete(s) ? 100 : Math.min(99, Math.round(loadFraction(s) * 100)));
     this.step = Math.max(this.step, loadStepIndex(s));
-    return { pct: Math.round(this.best * 100), line: LINES[this.step][1] };
+    return { pct: this.best, line: LINES[this.step][1] };
   }
 }
 
@@ -133,7 +140,7 @@ export class Loading {
       `<div class="ld-art" aria-hidden="true"></div>` +
       `<div class="ld-foot">` +
       BLOOMBOT +
-      `<div class="ld-head"><div class="t-badge logo" aria-hidden="true">${lotusSvg()}</div><p class="ld-line">Unpacking the city</p></div>` +
+      `<div class="ld-head"><div class="t-badge logo" aria-hidden="true">${lotusSvg()}</div><p class="ld-line">Unpacking the island</p></div>` +
       `<div class="ld-bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>` +
       `<p class="ld-tip"><b>Tip</b>${tipKeys(tip).replace(/[&<>"]/g, '')}</p></div>`;
     if (!this.el.parentElement) document.body.appendChild(this.el);
@@ -142,7 +149,13 @@ export class Loading {
   }
 
   async show() {
-    const frames = await preloadLoadingBot();
+    // Decoration must never block opening a save or returning to the title.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frames = await Promise.race([
+      preloadLoadingBot(),
+      new Promise<HTMLImageElement[]>(resolve => { timer = setTimeout(() => resolve([]), 500); }),
+    ]);
+    clearTimeout(timer);
     this.el.querySelector('.ld-frame')!.replaceChildren(...frames);
     if (frames.length < 2) this.el.classList.add('still');
     this.shownAt = performance.now();

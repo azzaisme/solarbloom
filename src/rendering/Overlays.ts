@@ -11,7 +11,7 @@ import { pavingOverlayLift } from './PavingSurface';
 import { Hologram, type HoloShape } from './Hologram';
 import { PathPreview } from './PathPreview';
 import type { SurfaceStyle } from './GroundSurface';
-import { faceTileMarker, markerShimmerMesh, tileMarkerMesh, type MarkerView, type TileMarkerKind } from './TileMarker';
+import { faceTileMarker, FLAT_MARKER, markerSlope, markerShimmerMesh, tileMarkerMesh, type MarkerView, type TileMarkerKind } from './TileMarker';
 
 export type OverlayTone = 'hover' | 'ok' | 'bad' | 'info' | 'mega';
 const TONE: Record<OverlayTone, string> = { hover: PALETTE.signal.hover, ok: PALETTE.signal.ok, bad: PALETTE.signal.bad, info: PALETTE.signal.info, mega: PALETTE.gold };
@@ -29,6 +29,7 @@ const footDims = (s: FootSize): [number, number] => (typeof s === 'number' ? [s,
  */
 export class Overlays {
   private frame: pc.Entity;
+  private frameSlope = FLAT_MARKER;
   private frameMi: pc.MeshInstance;
   private frameTone: FrameTone = 'hover';
   private frameAt?: { roofId: string; x: number; z: number };
@@ -128,7 +129,9 @@ export class Overlays {
         lift = Math.max(lift, pavingOverlayLift(this.sim.grid, this.sim.grid.peek(roofId, x + dx, z + dz)));
       }
     }
-    this.frame.setPosition(p.x, p.y + lift + 0.024, p.z);
+    this.frameSlope = w === 1 && d === 1 ? markerSlope(this.sim.grid, roofId, x, z) : FLAT_MARKER;
+    this.frame.setPosition(p.x, p.y + lift + 0.024 + this.frameSlope.lift, p.z);
+    faceTileMarker(this.frame, undefined, this.frameSlope);
     this.frameAt = { roofId, x, z };
     this.shimmer.enabled = tone === 'restore' && !this.reducedMotion;
     this.frame.enabled = true;
@@ -205,7 +208,9 @@ export class Overlays {
         return;
       }
       const [x, y, z] = this.sim.grid.tileWorld(t);
-      e.setPosition(x, y + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.028, z);
+      const slope = markerSlope(this.sim.grid, t.roofId, t.x, t.z);
+      e.setPosition(x, y + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.028 + slope.lift, z);
+      faceTileMarker(e, undefined, slope);
       if (retone || !e.enabled) this.radiusMis[i].material = m;
       e.enabled = true;
     });
@@ -227,7 +232,8 @@ export class Overlays {
     let n = 0;
     for (const t of tiles) {
       const [x, y0, z] = this.sim.grid.tileWorld(t);
-      const y = y0 + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.03;
+      const slope = markerSlope(this.sim.grid, t.roofId, t.x, t.z);
+      const y = y0 + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.03 + slope.lift;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
         if (inside.has(key(t.roofId, t.x + dx, t.z + dz))) continue;
         let e = this.edges[n];
@@ -237,9 +243,9 @@ export class Overlays {
           this.edges.push(e);
         }
         e.render!.meshInstances[0].material = m;
-        e.setPosition(x + dx * 0.5, y, z + dz * 0.5);
+        e.setPosition(x + dx * 0.5, y + (dx * slope.dx + dz * slope.dz) * 0.5, z + dz * 0.5);
         // a little over a tile long, so the corners meet
-        e.setLocalScale(dx ? 0.07 : 1.07, 0.014, dx ? 1.07 : 0.07);
+        faceTileMarker(e, undefined, slope, dx ? 0.07 : 1.07, dx ? 1.07 : 0.07, 0.014);
         e.enabled = true;
         n++;
       }
@@ -277,7 +283,9 @@ export class Overlays {
         return;
       }
       const [x, y, z] = this.sim.grid.tileWorld(t);
-      e.setPosition(x, y + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.03, z);
+      const slope = markerSlope(this.sim.grid, t.roofId, t.x, t.z);
+      e.setPosition(x, y + SLAB_TOP + pavingOverlayLift(this.sim.grid, t) + 0.03 + slope.lift, z);
+      faceTileMarker(e, undefined, slope);
       mi.material = i < ok.length ? this.dragMats.ok : this.dragMats.bad;
       e.enabled = true;
     });
@@ -297,17 +305,21 @@ export class Overlays {
     return this.drag.filter((d) => d.e.enabled).length + this.path.shown;
   }
 
-  update(dt: number, view?: MarkerView) {
+  update(dt: number, view?: MarkerView, night = 0, findingSalvage = false) {
     this.time += dt;
     this.holo.update(dt);
     if (this.frame.enabled) {
-      if (view && this.frameTone === 'restore') faceTileMarker(this.frame, view);
-      this.frameMat.opacity = this.frameTone === 'info' && !this.reducedMotion ? 0.91 + 0.09 * Math.sin(this.time * 3.2) : 1;
+      if (view && this.frameTone === 'restore') faceTileMarker(this.frame, view, this.frameSlope);
+      if (this.frameTone === 'restore') this.frameMat.emissiveIntensity = 2.4 - 1.36 * night;
+      // Keep Pulse available while the gold light leads the eye to salvage.
+      // Never dim placement, refusal or high-contrast feedback.
+      const presence = findingSalvage && this.frameTone === 'restore' ? 1 - .64 * Math.min(1, Math.max(0, night)) : 1;
+      this.frameMat.opacity = this.frameTone === 'info' && !this.reducedMotion ? 0.91 + 0.09 * Math.sin(this.time * 3.2) : presence;
       this.frameMat.update();
       this.shimmer.enabled = this.frameTone === 'restore' && !this.reducedMotion;
       if (this.shimmer.enabled) {
         this.shimmer.setLocalPosition(0, 0.02 + 0.021 * Math.sin(this.time * 2.2), 0);
-        this.shimmerMat.opacity = 0.65 + 0.22 * Math.sin(this.time * 2.2);
+        this.shimmerMat.opacity = presence * (0.65 + 0.22 * Math.sin(this.time * 2.2));
         this.shimmerMat.update();
       }
     }

@@ -100,13 +100,13 @@ describe('#620: Bloombot\'s page', () => {
     expect(WORDS.bloombot.upgraded('Bigger charge', 1, 3)).toBe('Bloombot got better: Bigger charge, level 1 of 3');
   });
 
-  it('the goal card names the move each fountain step teaches, as the page calls it', async () => {
+  it('the goal card names the move each later fountain step teaches, as the page calls it (#983: step 1 says why the park needs it)', async () => {
     const { objectiveSentence } = await import('../src/ui/ObjectiveCard');
     const { TIERS } = await import('../src/data/salvage');
     const sim = fresh();
     const names = moveRows(sim).map((m) => m.name);
-    expect(objectiveSentence(sim)?.why).toBe('Then Bloombot can prune dead hedges and sprint');
-    for (const [i, t] of TIERS.filter((x) => x.ability).entries()) expect(WORDS.objective.why[t.ability!]).toContain(`Bloombot can ${names[i].toLowerCase()} `);
+    expect(objectiveSentence(sim)?.why).toBe(WORDS.objective.why.prune);
+    for (const [i, t] of TIERS.filter((x) => x.ability).entries()) if (i > 0) expect(WORDS.objective.why[t.ability!]).toContain(`Bloombot learns to ${names[i].toLowerCase()}`);
   });
 
   it('each row names the part of Bloombot it changes (E25\'s turntable lights it)', () => {

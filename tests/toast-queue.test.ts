@@ -123,6 +123,36 @@ describe('#662: toasts wait their turn', () => {
     for (const n of ['A', 'B', 'C', 'D', 'E']) t.toast(`Toast ${n}`, '', 3);
     expect(t.waiting()).toEqual(['Toast B', 'Toast C', 'Toast D', 'Toast E']);
   });
+
+  it('#976: a scene holds toasts: the one showing steps aside, new ones wait, and after the scene they show in order', async () => {
+    const { t, showing } = await toasts();
+    t.toast('🔓 Mast Row is open!', 'gold', 4);
+    tick(1000);
+    t.hold(true);
+    expect(showing()).toEqual([]);
+    t.toast('🎁 A gift for the house', 'gold', 4);
+    t.pickup('Copper', 2);
+    tick(60_000); // a long scene: nothing comes up meanwhile
+    expect(showing()).toEqual([]);
+    expect(t.waiting()).toEqual(['🔓 Mast Row is open!', '🎁 A gift for the house', 'pickup:Copper']);
+    t.hold(false);
+    expect(showing()).toEqual(['🔓 Mast Row is open!']); // the one cut off comes back first, with its whole time
+    tick(5000);
+    expect(showing()).toEqual(['🎁 A gift for the house']);
+    tick(5000);
+    expect(showing()).toEqual(['pickup:Copper']);
+    expect(t.waiting()).toEqual([]);
+  });
+
+  it('#976: a toast that had already been read is not shown again after a scene', async () => {
+    const { t, showing } = await toasts();
+    t.toast('🔓 Mast Row is open!', 'gold', 4);
+    tick(6000);
+    t.hold(true);
+    t.hold(false);
+    expect(showing()).toEqual([]);
+    expect(t.waiting()).toEqual([]);
+  });
 });
 
 describe('#662: a Keeper talking holds Bloombot\'s moment', () => {
@@ -152,4 +182,31 @@ describe('#662: a Keeper talking holds Bloombot\'s moment', () => {
     expect(b.speaking(2500)).toBe(true);
     expect(b.speaking(2000 + 4100)).toBe(false);
   });
+});
+
+it('keeps both parts of a conversation readable and recovers from a brief camera turn', async () => {
+  const el = { hidden: true, innerHTML: '', style: {}, offsetWidth: 180, offsetHeight: 90, offsetParent: { clientWidth: 1200 } };
+  const old = globalThis.document;
+  try {
+    (globalThis as { document?: unknown }).document = { createElement: () => el };
+    const { SpeechBubble } = await import('../src/ui/OldCityPanel');
+    const b = new SpeechBubble({ appendChild: () => {} } as unknown as HTMLElement, () => 2);
+    const on = { x: 400, y: 300 };
+    b.place(on, 0);
+    expect(el.hidden).toBe(true);
+    b.say('Tide', ['A sketch.'], undefined, ['For you.'], 0);
+    b.place(undefined, 500);
+    expect(el.hidden).toBe(true);
+    b.place(on, 9000);
+    expect(el.hidden).toBe(false);
+    expect(el.innerHTML).toContain('A sketch.');
+    b.place(on, 10100);
+    b.place(on, 19100);
+    expect(el.hidden).toBe(false);
+    expect(el.innerHTML).toContain('For you.');
+    b.place(on, 20500);
+    expect(el.hidden).toBe(true);
+  } finally {
+    globalThis.document = old;
+  }
 });

@@ -5,7 +5,7 @@ import { REGIONS } from '../data/oldcity';
 import { MATERIALS } from '../data/salvage';
 import { TUNING } from '../data/tuning';
 import type { Sim } from '../gameplay/Sim';
-import { keyInWords, withKeys } from './words';
+import { WORDS, keyInWords, withKeys } from './words';
 
 export interface Objective {
   title: string;
@@ -123,7 +123,7 @@ export function earlyPowerHint(sim: Sim): string | undefined {
   if (sim.charge.share > EARLY_POWER_SHARE && !sim.build.count('solar')) return undefined;
   if (sim.build.count('solar') === 0) {
     return sim.build.affordable('solar')
-      ? 'Open Build with {buildMenu}. Choose Power and place a ☀️ Solar Panel on green ground.'
+      ? WORDS.objective.earlySolar
       : undefined;
   }
   if (sim.build.affordable('charger')) {

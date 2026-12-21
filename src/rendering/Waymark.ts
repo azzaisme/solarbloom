@@ -6,7 +6,7 @@ import type { GoalKind } from '../gameplay/Advisor';
 import type { Sim } from '../gameplay/Sim';
 import { WAYMARK } from '../data/waymark';
 import type { GoalSpot } from '../ui/GoalSpot';
-import { doneHere, type Spot } from './Emblem';
+import { doneHere, pulseFlashing, type Spot } from './Emblem';
 import { setBloomWave } from './Foliage';
 import { PALETTE } from './Materials';
 import { SLAB_TOP } from './SceneBuilder';
@@ -78,6 +78,8 @@ function beamMesh(device: pc.GraphicsDevice): pc.Mesh {
     [0.5, 0.45],
     [1, 0],
   ];
+  // A pool of light at the destination stays visible below the objective card.
+  sheet(B.footWidth * 1.65, 0, PALETTE.signal.waymarkCore, PALETTE.signal.waymarkGlow, [[0, .36], [.012, .55], [.05, 0]], cols);
   sheet(B.footWidth, B.topWidth, PALETTE.signal.waymarkGlow, PALETTE.signal.waymarkGlow, [[0, 0.5], [0.02, 0.62], [0.15, 0.5], [0.45, 0.32], [0.75, 0.14], [1, 0]], cols);
   sheet(B.coreFoot, B.coreTop, PALETTE.signal.waymarkCore, PALETTE.signal.waymarkGlow, [[0, 0.7], [0.02, 1], [0.2, 0.9], [0.5, 0.6], [0.8, 0.25], [1, 0]], cols);
   return lightMesh(device, verts, idx);
@@ -244,7 +246,40 @@ export class Waymark {
     return { shown: this.shown, beam: this.beamShare, kind: this.at?.kind, glows: this.glows.length, pulsing: this.glows.some((g) => g.age < WAYMARK.pulse.waveTime + WAYMARK.pulse.gather) };
   }
 
+  /** #976: a Bloom Pulse is still flashing (a conversation scene waits for it: the speakers' faces would be behind it). */
+  get blooming(): boolean {
+    return this.glows.some((g) => pulseFlashing(g.age));
+  }
+
+  /**
+   * #976: a conversation scene starts. A pulse leaves nothing behind once its wave is done, so there is only something
+   * to clear with reduced motion, where the first line comes straight away: then the pulse and the waymark go at once.
+   */
+  quiet() {
+    if (!this.reducedMotion) return;
+    for (const g of this.glows) this.dropGlow(g);
+    this.glows = [];
+    setBloomWave(0, 0, 0, 0);
+    this.shown = 0;
+    this.root.enabled = false;
+  }
+
   private beamShare = 1;
+  private foot = new pc.Vec3();
+  private tip = new pc.Vec3();
+  private sample = new pc.Vec3();
+  private projection = { base: this.foot, above: this.tip };
+
+  /** Sample the lower shaft only. A distant tip crossing the HUD doesn't need a second cue. */
+  projectBeam(camera: pc.CameraComponent) {
+    if (!this.root.enabled || this.shown * this.beamShare < .35) return;
+    const p = this.root.getPosition();
+    camera.worldToScreen(p, this.foot);
+    this.sample.copy(p);
+    this.sample.y += Math.min(6, WAYMARK.beam.height);
+    camera.worldToScreen(this.sample, this.tip);
+    return this.projection;
+  }
   private bot?: { roofId: string; x: number; z: number };
 
   /**
@@ -314,7 +349,10 @@ export class Waymark {
     this.beam.setLocalEulerAngles(0, yaw, 0);
     const breath = this.reducedMotion ? 1 : 1 - B.breathDepth * (0.5 + 0.5 * Math.sin((this.time * Math.PI * 2) / B.breath));
     const ease = smooth(this.shown);
-    const bs = this.beamShare;
+    // The camera can swing through the shaft while the bot is still several tiles away.
+    // Fade its whole silhouette together before it washes out the foreground.
+    const clearance = Math.hypot(camera.x - w.x, camera.z - w.z);
+    const bs = this.beamShare * smooth((clearance - B.footWidth) / B.far);
     this.beam.enabled = bs > 0.01;
     this.ribbon.enabled = bs > 0.01;
     this.beamMat.opacity = ease * breath * bs;
@@ -362,7 +400,7 @@ export class Waymark {
       const world = this.worldOf(p);
       if (!world) return;
       const amount = primary ? smooth(this.shown) * (1 - this.beamShare) : .67 * smooth((REACH - distance) / 2);
-      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 - .22 * dark), this.reducedMotion, primary);
+      if (amount > .01) this.lights.add(p, left, world, dx, dz, this.time, amount * (1 + (p.pile ? .85 : -.22) * dark), this.reducedMotion, primary, dark);
     };
     for (const p of this.nearby) if (p.keeper) {
       const pose = this.sim.keepers.pose(p.keeper);

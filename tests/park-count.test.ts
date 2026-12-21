@@ -19,7 +19,7 @@ function green(sim: Sim, n: number) {
   }
 }
 
-/** The card's park count ("Park 3 of 60"), if the card has one. */
+/** The card's park count ("Park 3 of 30"), if the card has one. */
 function cardPark(sim: Sim) {
   const p = objectiveSentence(sim).parts?.find((q) => q.icon === '🌿');
   return p && `${p.have} of ${p.need}`;

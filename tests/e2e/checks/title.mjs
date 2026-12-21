@@ -107,6 +107,10 @@ export function titleTopic(dev) {
       await t.settle(1000);
       await page.keyboard.up('KeyW');
     }
+    // #975: a step off the jetty hands Bloombot his first page and the Journal opens at it: put it away first
+    await page.waitForFunction(() => !window.solarbloom.sim.journal.firstPageDue(window.solarbloom.bot.pose.roofId, window.solarbloom.bot.pose.x, window.solarbloom.bot.pose.z), null, { timeout: 5_000 }).catch(() => {});
+    await t.settle(1800);
+    await t.run(() => window.solarbloom.hud.backpack?.isOpen && window.solarbloom.hud.backpack.close());
     const before = await t.run(() => ({ seed: window.solarbloom.sim.state.seed, time: window.solarbloom.sim.state.time }));
     if (pad) await padPress(page, BTN.MENU);
     else await page.keyboard.press('Escape');
@@ -310,7 +314,7 @@ export function titleTopic(dev) {
     // leaving a game saves it (beforeunload); a saved game is kept
     if (await t.run(() => !!window.solarbloom?.saveNow)) await t.run(() => window.solarbloom.saveNow());
     if (!(await saved(t))) t.fail('no garden in slot 1 to work with');
-    await page.goto(`${base}/?title=1`);
+    await page.goto(`${base}/?title=1&intro=0`);
     await page.waitForSelector('#tPress');
     await slowDown(page);
     await anyButton(page);

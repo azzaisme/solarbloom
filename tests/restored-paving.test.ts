@@ -187,7 +187,7 @@ describe('#921 restored paving in the renderer', () => {
   const sim = new Sim(createInitialState(SEED));
   const gen = sim.grid.layer(GROUND)!.gen ?? 1;
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'restored-paving' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
   const market = REGIONS.find((x) => x.id === 'oldMarket')!;
   const open = (): TileData[] => {
     const out: TileData[] = [];

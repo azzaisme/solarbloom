@@ -34,14 +34,18 @@ export const DIVERSITY = {
 /**
  * Where on (or beside) bloombot a visitor settles. The ones on bloombot follow its rig (VISIT_POINTS): head and
  * nest on the head, the shoulders (of its big round head: its own are under it), the lap (the hips, forward),
- * landOn on a forearm.
+ * landOn on a forearm (#981: landOnR on the other one, so a scene's animals can sit apart). #1058: airNear and
+ * airFar, in the air in front of it toward whoever it faces, where a scene's two-shot always sees a butterfly.
  */
-export type Perch = 'passBy' | 'landOn' | 'perchNear' | 'sniff' | 'head' | 'shoulderL' | 'shoulderR' | 'beside' | 'lap' | 'nest';
+export type Perch = 'passBy' | 'landOn' | 'landOnR' | 'airNear' | 'airFar' | 'perchNear' | 'sniff' | 'head' | 'shoulderL' | 'shoulderR' | 'beside' | 'lap' | 'nest';
 
 /** E23.2.4.2: the lowest tier each way of visiting happens at (the table in #374). */
 export const PERCH_FROM: Record<Perch, DiversityTier> = {
   passBy: 'bare', // nothing, or a butterfly passes
   landOn: 'variety', // a butterfly lands on bloombot
+  landOnR: 'variety', // #981: on its other arm (only a story scene puts one there; no animal lists it)
+  airNear: 'variety', // #1058: in the air before it (only a story scene: Tally's butterflies)
+  airFar: 'variety',
   perchNear: 'variety', // a bird perches nearby
   head: 'lively', // birds on head and shoulders
   shoulderL: 'lively',
@@ -53,9 +57,9 @@ export const PERCH_FROM: Record<Perch, DiversityTier> = {
 };
 
 /** Perches that take one visitor at a time (the rest have room for a few, spaced out). */
-export const SINGLE_PERCHES: readonly Perch[] = ['head', 'nest', 'shoulderL', 'shoulderR', 'lap', 'landOn', 'beside'];
+export const SINGLE_PERCHES: readonly Perch[] = ['head', 'nest', 'shoulderL', 'shoulderR', 'lap', 'landOn', 'landOnR', 'beside'];
 /** Perches on bloombot itself (climbing on it). */
-export const ON_BOT: readonly Perch[] = ['landOn', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
+export const ON_BOT: readonly Perch[] = ['landOn', 'landOnR', 'head', 'shoulderL', 'shoulderR', 'lap', 'nest'];
 
 export interface VisitorDef {
   id: string;
@@ -163,6 +167,11 @@ export const VISIT_POINTS: Record<Perch, { bone?: string; offset: [number, numbe
   shoulderR: { bone: 'head_end', offset: [-0.13, -0.06, 0.02], fallback: [-0.13, 0.72, 0.02] },
   lap: { bone: 'Hips', offset: [0, 0.07, 0.15], fallback: [0, 0.32, 0.16] },
   landOn: { bone: 'LeftForeArm', offset: [0, 0.05, 0], fallback: [0.2, 0.38, 0.06] },
+  landOnR: { bone: 'RightForeArm', offset: [0, 0.05, 0], fallback: [-0.2, 0.38, 0.06] },
+  // #1058: hovering in front of it, toward whoever it faces in a scene (one higher and nearer, one lower and further),
+  // where the scene's two-shot sees them side by side between the two speakers
+  airNear: { offset: [0.12, 0.85, 0.5], fallback: [0.12, 0.85, 0.5] },
+  airFar: { offset: [-0.12, 0.5, 0.9], fallback: [-0.12, 0.5, 0.9] },
   // on the ground at bloombot's right, in front of where it sits (on a bench with room, the seat's free end instead:
   // Resting.benchSpot); kept off a charger's pad
   beside: { offset: [-0.42, 0, 0.25], fallback: [-0.42, 0, 0.25] },

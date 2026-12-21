@@ -35,6 +35,8 @@ function reachable(u: Unlock): boolean {
   if ('cat' in u) return CAT_DECOR.includes(u.cat); // E23.12.2: a cat-only decoration (a Lucky Cat leaves it)
   if ('hand' in u) return u.hand in HAND_JOBS; // E23.6.4: a job done by hand
   if ('all' in u) return u.all.every(reachable);
+  if ('any' in u) return u.any.some(reachable); // #981: a moved unlock (its new home, or a save that knew it)
+  if ('kept' in u) return true; // #981: an older save keeps what it knew (SaveMigrations)
   if ('house' in u) return u.house >= 1 && u.house <= HOUSE.length; // #852: a level of Bloombot's house
   return PROJECTS.some((p) => p.id === u.research); // E23.6.2: a real project
 }
@@ -236,7 +238,8 @@ describe('E23.6.1: the crafting table', () => {
       expect(r, l.id).toBeDefined();
       expect(r!.cost, l.id).toEqual(l.cost);
     }
-    expect(DECOR_RECIPES.find((d) => d.id === 'solarlamppost')).toEqual({ id: 'solarlamppost', cost: { scrap: 3, glassPane: 1, sunCell: 1 }, unlock: { find: 'c-mastRow-1' } });
+    // #981: the street lamps are Tally's plans (or kept by a save that knew them before they moved)
+    expect(DECOR_RECIPES.find((d) => d.id === 'solarlamppost')).toEqual({ id: 'solarlamppost', cost: { scrap: 3, glassPane: 1, sunCell: 1 }, unlock: { any: [{ keeper: 'oldMarket' }, { kept: 'solarlamppost' }] } });
     const sim = oldSim();
     const cozy = new Cozy(sim);
     const t = sim.grid.get(GROUND, 12, 12)!;
@@ -247,8 +250,8 @@ describe('E23.6.1: the crafting table', () => {
     // a starting light is known at home, but not placed until it is made
     expect(sim.crafting.decorProblem('solarstake')).toBe('Needs Sun cell');
     expect(open('solarstake')).toBe(false);
-    // a found light: its cache alone no longer opens it (no fallback to the light's own unlock)
-    sim.state.salvage!.caches.push('c-mastRow-1');
+    // a Keeper's light: Tally's waking alone doesn't place it (no fallback to the light's own unlock)
+    sim.state.salvage!.keepers['tally'] = { step: 'request1' } as never;
     expect(open('solarlamppost')).toBe(false);
     expect(cozy.canDecorate('solarlamppost', GROUND, 12, 12)).toBe('Not made yet: it is made at the workbench');
     sim.inventory.add('scrap', 3);

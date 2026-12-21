@@ -185,6 +185,19 @@ describe('E23.5.4.2: fish ponds', () => {
 });
 
 describe('E23.5.4.3: orchards', () => {
+  it('ripens fruit without adding pruning chores while Bloombot rests', () => {
+    const sim = farm();
+    const tree = build(sim, 'orchard', 12, 16);
+    sim.state.cozy = { decor: { [`${GROUND}|2|12`]: 'bench@1' } };
+    expect(sim.rest.sitOnBench(sim.rest.benchAt(2, 12)!)).toBe(true);
+    run(sim, (ORCHARD.pruneDays + 1) * DAY_SECONDS, 'summer');
+    expect(sim.farmExtras.overgrown(tree)).toBe(false);
+    expect(sim.farmExtras.pick(tree)).toBe(ORCHARD.fruit);
+    sim.rest.stand();
+    run(sim, (ORCHARD.pruneDays + 1) * DAY_SECONDS, 'summer');
+    expect(sim.farmExtras.overgrown(tree)).toBe(true);
+  });
+
   it('fruit once a game day in summer (#830: trees fruit in summer and autumn); pruning gives timber; an unpruned tree fruits less, never none', () => {
     const sim = farm();
     const tree = build(sim, 'orchard', 12, 16);
@@ -508,9 +521,11 @@ describe('E23.5.4.6: Keeper gardens', () => {
     for (const k of KEEPERS) {
       const sim = farm();
       const ponds = pondTiles(sim, k.id);
-      if (!ponds.length) {
-        // only Moss's Elder Grove has its own canal close by
-        expect(k.region, `${k.name} needs a pond`).toBe('elderGrove');
+      expect(ponds.length, `${k.name} needs a pond`).toBeGreaterThan(0);
+      // only Moss's garden has no pond of its own beside it: Elder Grove's canal is close by, and Moss's little pond
+      // lies up by the Elder Tree (tests/elder-pond.test.ts)
+      if (k.region === 'elderGrove') {
+        expect(Math.max(...ponds.map((t) => Math.max(Math.abs(t.x - k.x), Math.abs(t.z - k.z))))).toBeGreaterThan(KEEPER_GARDEN.reach);
         continue;
       }
       // a dead, walkable silted bed beside the Keeper: not water to drink yet

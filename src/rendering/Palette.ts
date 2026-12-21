@@ -1046,6 +1046,8 @@ export const PALETTE = {
   islandTones,
   ...families,
   /** E23.7.1.3: night finds: a glowing plant's stems and buds, night salvage's scraps and its glint */
+  /** #984: the maker's notes in the park (the fountain's tag, the workbench, the shed door): old paper, his ink, the string */
+  makerNote: { paper: '#efe3c4', tag: '#d9b878', ink: '#3b352e', string: '#7a5a3a' },
   /**
    * #782: Bloombot's house, level by level (the patched Shed, the Cottage, the two-storey House, the Home) and its
    * inside: warm planks and plaster, a tin, tile or slate roof, painted doors and shutters, glass that glows at dusk.
@@ -1077,6 +1079,41 @@ export const PALETTE = {
     rugGold: '#d9a648', rugTeal: '#3f8a86', shade: '#efe2c2', pot: '#c06b45', potRim: '#d98a5c', potWhite: '#e9e3d6', soil: '#5f4733',
     cushions: ['#c86f5a', '#7fa7c9', '#e1b54a', '#8fae7a'] as string[], clockWood: '#7d5a3e', clockFace: '#f6f0e2',
   },
+  /** The Clock Tower's broken glass (MachineVisuals clockGlass): pale pieces in the rim, dark cracks, bits on the steps. */
+  clockGlass: { pieces: '#bfe0e8', cracks: '#2f2926', fallen: '#cfe8ee' },
+  /** #981: the Great Greenhouse's hinged side panes (GreenhouseVents): cream frames, pale glass, the lit inside through the gap */
+  greenhouseVent: { frame: '#efe4c8', glass: '#a9d3d6', insideTop: '#1c3833', insideFoot: '#27492c', leaf: '#3f7a37', leafLight: '#79b052' },
+  /** #981: the Heart Seed's tin (HeartSeedTin): old brass, a painted green band, a pale leaf on the lid */
+  heartSeedTin: { brass: '#c9a35c', brassDark: '#8f6f37', band: '#4f7f5a', leaf: '#e9e0bd', seed: '#7a5232' },
+  // #981: the Sky Observatory's telescope (rendering/ObservatoryDome): an old brass tube, dark bands, pale glass
+  observatoryScope: { brass: '#c9a35c', dark: '#4a4038', glass: '#a8d4e0' },
+  // #981: Vega's glow-worms in the grass on Observatory Hill (rendering/GlowWorms)
+  glowWorm: '#c8ff6a',
+  // #981: the Star Lens (rendering/StarLens): pale ground glass in a brass ring, wrapped in a cream cloth
+  starLens: { glass: '#b9dde6', glint: '#f4fbff', brass: '#c9a35c', brassDark: '#8f6f37', cloth: '#ece2cc', clothFold: '#cdbf9f' },
+  /**
+   * #981: Spire Heights' towers (SpireTowers): weathered concrete floor bands and piers, dusty blue-grey glass (a few
+   * panes gone dark), a steel lift shaft with a cream-and-brass car whose lamp lights once the lifts run; terracotta
+   * planters on the balconies, dry earth and dead stalks until Atlas has the Clay, then green and in flower; swallows.
+   */
+  spireTower: {
+    concrete: '#b9b2a6', concreteShade: '#948d82', grime: '#7d776d',
+    glass: '#8aa6b4', glassDust: '#a3b1b3', glassDark: '#45535b', mullion: '#a49c90',
+    steel: '#59606a', car: '#efe3c6', carShade: '#c9b68c', brass: '#c9a35c', lamp: '#ffd98a',
+    planter: '#b86a45', planterShade: '#8e4f33', earth: '#6e5640', stalk: '#8c7a58',
+    leaf: '#5f9a48', leafDark: '#467a37', bloom: ['#e8607a', '#f2c94c', '#f4f1e8', '#b98ad6'],
+    swallow: '#24345a', swallowBelly: '#f1ece2', swallowThroat: '#b5473a',
+  },
+  /**
+   * #981: Atlas's yard on the avenue (AtlasYard): a worn granite kerb, the fallen block (a squared stone off the
+   * skybridge, its broken face lighter), an old bench of weathered slats on iron ends
+   */
+  atlasYard: { kerb: '#a8a39a', kerbShade: '#86817a', block: '#b5ad9e', blockShade: '#8e877a', blockBroken: '#d2cabb', slat: '#9a7a55', slatShade: '#7a5f41', iron: '#3f4347' },
+  /**
+   * #981: Fern's cold frame (ColdFrame): white-painted timber gone grey at the edges, misty glass with one cracked pane,
+   * tomato plants inside (yellow flowers, then the fruit: green, ripening red)
+   */
+  coldFrame: { wood: '#a87a4e', woodShade: '#76543a', soil: '#5a4231', glass: '#e8f6f8', crack: '#2e2d2a', leaf: '#4f8a3c', leafLight: '#79ad52', stem: '#5f7d39', flower: '#f2d23e', fruitGreen: '#86ad45', fruitRed: '#d9442c' },
   /**
    * #843: the pieces hung on the house's walls (rendering/WallArt): wooden and brass frames, a cream mount, curtains and
    * pennant felt (their painted textures are tinted these), a trailing plant, warm bulbs.
@@ -1120,7 +1157,7 @@ export const PALETTE = {
   /** #629: the turntable: the part in focus glows warm, and the next level's ghost is pale mint */
   botGlowFocus: '#ffd27a',
   botGhost: '#bff5d8',
-  nightFind: { stem: '#4f7d5a', bud: '#c8ffe6', budGlow: '#7dffd0', scrap: '#8a8f96', glint: '#fff2c8', glintGlow: '#ffd98a', dewStem: '#d9d2c2', dewCap: '#9fb7c9', dewDrop: '#e8f6ff', glass: '#bfe3ef', moth: '#e9e4d8' },
+  nightFind: { stem: '#4f7d5a', bud: '#c8ffe6', budGlow: '#7dffd0', scrap: '#8a8f96', glint: '#fff2c8', glintGlow: '#ffd98a', dewStem: '#d9d2c2', dewCap: '#9fb7c9', dewDrop: '#e8f6ff', glass: '#bfe3ef', moth: '#e9e4d8', mothBody: '#c4b59a' },
   /**
    * P7-E30 (#743, #745, #758): relief and wasteland. Weathered boulders and moss for Saltwind's stepped walls; the
    * showcase fall's rill, lip and wet face; cracked dead earth, broken path pieces and derelict clean-energy debris
@@ -1241,6 +1278,10 @@ export const PALETTE = {
   poleWood: ['#5d4a3a', '#6e5a48'],
   goldDull: '#8f8160',
   lampGlow: '#fff1b8',
+  /** #982: Cistern Basin's fog until the basin fills (rendering/BasinFog): its lit top and its shaded foot */
+  basinFog: { lit: '#d9d6cf', shade: '#9a9a98' },
+  /** #982: the warm halo over a page post the story points at (rendering/PostGlow) */
+  postGlow: '#ffd27a',
   brass: trim.brass,
   paveAlive: paving.slabs,
   paveDead: ground.dead.paving,

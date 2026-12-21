@@ -33,10 +33,17 @@ describe('#960: the loading bar, weighted by how long each step takes', () => {
     expect(loadFraction(steps(2, 2, 2, 2))).toBeCloseTo(1, 6);
   });
 
+  it('reserves 100 for a complete view and can recover after a non-finite sample', () => {
+    const meter = new LoadProgress();
+    expect(meter.update(steps(1, 1, 0.99)).pct).toBe(99);
+    expect(meter.update(steps(1, 1, Number.NaN)).pct).toBe(99);
+    expect(meter.update(steps(1, 1, 1)).pct).toBe(100);
+  });
+
   it('never goes backwards when the ground slips back a ring (cold start went 73% to 66%)', () => {
     const m = new LoadProgress();
     const a = m.update(steps(1, 0.9, 0.5));
-    expect(a.line).toBe('Waking the ground around bloombot');
+    expect(a.line).toBe('Waking the ground around Bloombot');
     const ahead = m.update(steps(1, 1, 0.6));
     expect(ahead.line).toBe('Letting the light settle');
     const slipped = m.update(steps(1, 0.7, 0.6));
@@ -48,6 +55,8 @@ describe('#960: the loading bar, weighted by how long each step takes', () => {
 
 describe('#960: the ground builds in long slices behind the loading screen', () => {
   it('40 ms and up to 64 chunks a frame while loading; 6 ms and 4 once the game is on screen', () => {
+    // Entity creation requires a current app, even in a headless budget test.
+    new pc.AppBase({ id: 'loading-bar' } as HTMLCanvasElement);
     const r = new ChunkRenderer(new Sim(createInitialState(7)), new pc.Entity(), {} as never);
     expect(r.frameBudget()).toEqual({ chunks: 4, ms: 6 });
     r.loading = true;

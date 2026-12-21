@@ -27,7 +27,7 @@ type R = {
 function buildWater(farOf: (cx: number, cz: number) => boolean) {
   const sim = new Sim(createInitialState(7));
   sim.areas.fog = () => 'cleared';
-  const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+  const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'water-seams' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
   r.band = 2;
   r.detail = 'high';
   const out: { cx: number; cz: number; far: boolean; geo: Geo }[] = [];
@@ -71,21 +71,27 @@ describe('the water surface across chunk and tile borders', () => {
   // a checkerboard of near and far chunks: every border is a near-far border somewhere
   const chunks = buildWater((cx, cz) => (cx + cz) % 2 !== 0);
   const pts = byPoint(chunks);
+  // the same chunks all built near, beside the first build (building them is the heavy part: like `chunks`, it is done
+  // as the file loads, not inside a test's 5 s)
+  const near = byPoint(buildWater(() => false));
 
   it('builds water on both near and far chunks, on the same grid (a far chunk has every point a near one has)', () => {
     expect(chunks.some((c) => c.far)).toBe(true);
     expect(chunks.some((c) => !c.far)).toBe(true);
     // (a far chunk's land keeps square corners, so it leaves out the near chunk's fills round rounded ones; every
     // point of its own water matches the near build's exactly)
-    const near = byPoint(buildWater(() => false));
     let checked = 0;
+    const off: string[] = [];
     for (const c of chunks.filter((q) => q.far))
       for (let i = 0; i < c.geo.pos.length / 3; i++) {
-        const n = near.get(`${Math.round(c.geo.pos[i * 3] * 1000)},${Math.round(c.geo.pos[i * 3 + 2] * 1000)}`);
-        expect(n).toBeDefined();
-        expect(n![0].col).toEqual(c.geo.col.slice(i * 4, i * 4 + 4));
+        const key = `${Math.round(c.geo.pos[i * 3] * 1000)},${Math.round(c.geo.pos[i * 3 + 2] * 1000)}`;
+        const n = near.get(key);
+        const col = c.geo.col.slice(i * 4, i * 4 + 4);
+        if (!n) off.push(`${key}: no near point`);
+        else if (n[0].col.some((v, k) => v !== col[k])) off.push(`${key}: near ${n[0].col.join(',')}, far ${col.join(',')}`);
         checked++;
       }
+    expect(off.slice(0, 10)).toEqual([]);
     expect(checked).toBeGreaterThan(5000);
   });
 

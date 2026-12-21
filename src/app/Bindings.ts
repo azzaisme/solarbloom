@@ -80,7 +80,7 @@ export const ACTIONS: readonly ActionDef[] = [
   A('right', 'Move right', 'move', 'world', true, false),
   A('sprint', 'Sprint (hold)', 'move', 'world'),
   A('sprintToggle', 'Toggle sprint', 'move', 'world'),
-  A('look', 'Look around (hold and move)', 'move', 'world', true, false),
+  A('look', 'Look around (Hold to look mode)', 'move', 'world', true, false),
   A('zoomCamera', 'Zoom the camera', 'move', 'world'),
   A('recentre', 'Bring the camera back behind Bloombot', 'move', 'world'),
   A('interact', 'Talk, pick up or use (the prompt says which)', 'act', 'world'),

@@ -283,6 +283,8 @@ async function atBench(t, dev, extra = {}) {
       if (tile) g.chunks.markTile(tile);
     }
     // #783: the workbench stands outside beside the house: Bloombot in front of it, facing it
+    g.sim.journal.readNote('workbench'); // #984: his notes on it and on the shed door read (the story-notes checks read them)
+    g.sim.journal.readNote('shed');
     g.bot.cancelWalk?.();
     g.bot.teleport('g', 6.5, 3.5);
     g.bot.pose.facing = -Math.PI / 2;

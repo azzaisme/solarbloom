@@ -65,14 +65,16 @@ export function setPromptKeys(f: (t: string) => string) {
 /** The prompt's markup (glyph, words, ring, the pulse line). Exported for tests. */
 export function promptHtml(m: PromptModel): string {
   const glyph = `<span class="pr-glyph${m.hold ? ' pr-hold' : ''}">${m.hold ? '<i class="pr-ring" aria-hidden="true"></i>' : ''}${m.glyph}</span>`;
-  const words = `${m.hold ? 'Hold ' : ''}${fill(esc(m.text))}`;
+  const control = m.hold ? `<span>Hold</span>${glyph}` : glyph;
+  const words = fill(esc(m.text));
   // #590: refused, the words keep to one line and the reason wraps under them (side by side, a long reason squeezed
   // the words to one per line)
   const main = m.refused
-    ? `<div class="pr-main pr-refused sg-card">${glyph}<span class="pr-body"><span class="pr-text">${words}</span><span class="pr-why">${fill(esc(m.refused))}</span></span></div>`
-    : `<div class="pr-main sg-card">${glyph}<span class="pr-text">${words}</span></div>`;
+    ? `<div class="pr-main pr-refused sg-card">${control}<span class="pr-body"><span class="pr-text">${words}</span><span class="pr-why">${fill(esc(m.refused))}</span></span></div>`
+    : `<div class="pr-main sg-card">${control}<span class="pr-text">${words}</span></div>`;
   const chips = (m.chips ?? []).map((c) => `<span class="pr-chip ${c.ok ? 'ok' : 'need'}">${esc(c.text)}</span>`).join('');
-  const lead = m.pulse ? `<span class="pr-glyph">${m.pulse.glyph}</span><span class="pr-text">${fill(esc(m.pulse.text))}</span>` : '';
+  // (#985: a line with its key in its words, a sleeping robot's "Stand close and press X to stir them", has no glyph of its own)
+  const lead = m.pulse ? `${m.pulse.glyph ? `<span class="pr-glyph">${m.pulse.glyph}</span>` : ''}<span class="pr-text">${fill(esc(m.pulse.text))}</span>` : '';
   const pulse = lead || chips ? `<div class="pr-sub sg-card">${lead}${chips}</div>` : '';
   return main + pulse;
 }

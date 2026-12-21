@@ -16,6 +16,7 @@ import {
   fallScroll,
   fallTop,
   fishAt,
+  fishGeo,
   foamGeo,
   flowerGeo,
   padGeo,
@@ -166,6 +167,30 @@ describe('the life on a tile', () => {
         expect(p.k).toBeLessThanOrEqual(1);
         expect(bank(p.x)).toBeGreaterThan(0.05);
       }
+  });
+
+  it('keeps a turning shoal aligned with its actual velocity without crossing the bank or reversing in place', () => {
+    const fish = strip(40).find((s) => s.kind === 'fish')!;
+    for (const yaw of [0, .9, 1.8]) {
+      const s = { ...fish, range: .25, yaw };
+      for (let t = 0; t < 20; t += .1) {
+        const p = fishAt(s, t);
+        const a = fishAt(s, t - .001), b = fishAt(s, t + .001);
+        const dx = b.x - a.x, dz = b.z - a.z;
+        expect(Math.hypot(p.x - s.x, p.z - s.z)).toBeLessThan(s.range);
+        expect(Math.hypot(dx, dz)).toBeGreaterThan(.0001);
+        expect((dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw)) / Math.hypot(dx, dz)).toBeCloseTo(1, 7);
+      }
+    }
+  });
+
+  it('keeps both sides of the forked tail and both pectoral fans facing the surface', () => {
+    const { pos, idx } = fishGeo();
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = idx.slice(i, i + 3).map(j => 3 * j);
+      const crossY = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]);
+      expect(crossY).toBeGreaterThan(0);
+    }
   });
 
   it('finds fish in a narrow canal too (its open water runs along a tile edge)', () => {
@@ -338,7 +363,7 @@ describe('the chunks feed it from the real world', () => {
           t.bloom = 4;
           t.pollution = 0;
         }
-    const r = new ChunkRenderer(sim, new pc.Entity(), {} as pc.GraphicsDevice) as unknown as R;
+    const r = new ChunkRenderer(sim, new pc.Entity('root', new pc.AppBase({ id: 'water-life' } as HTMLCanvasElement)), {} as pc.GraphicsDevice) as unknown as R;
     r.band = 2;
     r.detail = 'high';
     r.farFrom = Infinity;

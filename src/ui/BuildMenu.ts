@@ -21,7 +21,7 @@ import {
   shortWords,
 } from './BuildCatalog';
 import { actionGlyph, keyGlyph, padGlyph, type GlyphStyle } from './Glyphs';
-import { ICONS } from './Icons';
+import { ICONS, vectorIcon } from './Icons';
 import { $, esc, HudPart } from './HudPart';
 import type { Tool } from './Hud';
 import { materialIcon } from './MaterialIcons';
@@ -82,7 +82,7 @@ export class BuildMenu extends HudPart {
     el.innerHTML =
       `<div class="bm-veil" data-back></div>` +
       `<div class="bm-stack">` +
-      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${ICONS.build}</span>Build</h2><div class="bm-list" id="bmKinds"></div>${KEYS}</section>` +
+      `<section class="bm-col bm-kinds" aria-labelledby="bmTitle"><h2 id="bmTitle"><span class="bm-badge" aria-hidden="true">${vectorIcon('build')}</span>Build</h2><div class="bm-list" id="bmKinds"></div>${KEYS}</section>` +
       `<section class="bm-col bm-groups" id="bmGroups" aria-label="Kinds of decoration" hidden></section>` +
       `<section class="bm-col bm-pieces" id="bmPieces" hidden></section>` +
       `</div>` +
@@ -363,7 +363,7 @@ export class BuildMenu extends HudPart {
 
   private renderKinds() {
     this.kinds.innerHTML = buildTabs(this.items)
-      .map((k) => this.row('data-kind', k.id, k.label, ICONS[k.icon], k.id === this.kind, this.items.filter((i) => i.tab === k.id && this.isNew(i.tool)).length))
+      .map((k) => this.row('data-kind', k.id, k.label, vectorIcon(k.icon), k.id === this.kind, this.items.filter((i) => i.tab === k.id && this.isNew(i.tool)).length))
       .join('');
   }
 
@@ -397,7 +397,7 @@ export class BuildMenu extends HudPart {
         const fresh = this.isNew(i.tool);
         const label = `${i.name}${i.locked ? `, locked: ${i.lockText}` : ''}${!i.locked && !i.affordable ? ', not enough yet' : ''}${fresh ? ', new' : ''}`;
         const on = i.tool === this.sel;
-        return `${head}<button class="bm-card t-${i.tab}${on ? ' sel' : ''}${i.locked ? ' locked' : ''}${!i.locked && !i.affordable ? ' short' : ''}" id="bm-${esc(i.tool.replace(':', '-'))}" data-tool="${esc(i.tool)}" aria-label="${esc(label)}" aria-current="${on}"${i.locked ? ' aria-disabled="true"' : ''}><span class="bm-ic" aria-hidden="true">${i.locked ? ICONS.lock : i.icon}</span><span class="bm-nm">${esc(i.name)}</span>${i.locked ? `<span class="bm-why">${esc(i.lockText ?? '')}</span>` : ''}${fresh ? '<span class="bm-new">New</span>' : ''}</button>`;
+        return `${head}<button class="bm-card t-${i.tab}${on ? ' sel' : ''}${i.locked ? ' locked' : ''}${!i.locked && !i.affordable ? ' short' : ''}" id="bm-${esc(i.tool.replace(':', '-'))}" data-tool="${esc(i.tool)}" aria-label="${esc(label)}" aria-current="${on}"${i.locked ? ' aria-disabled="true"' : ''}><span class="bm-ic" aria-hidden="true">${i.locked ? ICONS.lock : i.icon}</span><span class="bm-nm">${esc(i.name)}</span>${i.locked ? `<span class="bm-why">${esc(i.lockText ?? '')}</span>` : ''}${i.keeper ? `<span class="bm-why bm-keeper">${esc(i.keeper)}</span>` : ''}${fresh ? '<span class="bm-new">New</span>' : ''}</button>`;
       })
       .join('');
     this.pieces.setAttribute('aria-label', title);
@@ -418,7 +418,9 @@ export class BuildMenu extends HudPart {
       : `<div class="bm-chips"><span class="bm-chip ok">Free to place</span></div>`;
     // #852: a locked decoration says how to get it in a sentence of its own ("A gift when you wake Tock in Clock Plaza.")
     const warn = it.locked ? `<p class="bm-warn">${esc(it.lockText ?? '')}${it.tab === 'decorations' ? '.' : ' to build it.'}</p>` : !it.affordable ? `<p class="bm-warn">${esc(shortWords(it.cost))}</p>` : '';
-    box.innerHTML = `<h4 class="bm-dname">${esc(it.name)}</h4><div class="bm-kind">${esc(it.kind)}</div><p class="bm-line">${esc(it.line)}</p>${chips}${warn}`;
+    // #985: a Keeper waiting on this piece says so, by name
+    const keeper = it.keeper ? `<p class="bm-keeper">${esc(it.keeper)}</p>` : '';
+    box.innerHTML = `<h4 class="bm-dname">${esc(it.name)}</h4><div class="bm-kind">${esc(it.kind)}</div><p class="bm-line">${esc(it.line)}</p>${keeper}${chips}${warn}`;
   }
 
   private click(e: MouseEvent) {

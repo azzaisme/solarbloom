@@ -116,6 +116,11 @@ export interface GameEvents {
   /** `then`: a second bubble once the first has been read (#625: a Keeper's knack and first request, after it wakes) */
   'keeper.said': { keeperId: string; lines: string[]; then?: string[] };
   'keeper.step': { keeperId: string; step: import('../core/types').KeeperStep };
+  /** #976: a Keeper woke from five of `gift` (after its wake lines; `knack`: what it teaches Bloombot, if anything) */
+  'keeper.woke': { keeperId: string; gift: import('../core/types').MaterialId; knack?: string };
+  /** #977: a story scene played for the first time (gameplay/StoryLog); a reply was picked in one */
+  'story.played': { sceneId: string };
+  'story.replied': { sceneId: string; lineId: string; choiceId: string };
   /** E23.9.2: a Keeper took a gift it loves, or bloombot grew its garden */
   'keeper.gift': { keeperId: string; /** a material, or 'garden' for a grown Keeper garden (E23.5.4.6) */ item: string; hearts: number };
   /** E23.9.2: a settled Keeper sets off to tend a tile of its region */
@@ -130,6 +135,8 @@ export interface GameEvents {
   'landmark.woken': { region: string };
   /** #787: a region's works started running (power, water or drones reached them): its landmark can wake */
   'works.running': { region: string; x: number; z: number };
+  /** #981: a Gardener drone poured its water over a region's works (Spire Heights' lift gear) */
+  'works.washed': { region: string };
   'tile.restoring': { tile: TileData; source: RestoreSource };
   'tile.restored': { tile: TileData; source: RestoreSource; chainId: number };
   'tile.decayChanged': { tile: TileData };

@@ -31,10 +31,14 @@ const profiles = [
 
 // Only authored, shallow pools. The Cistern's masked basin, channels and sea
 // have their own shore geometry. The same outline holds silt and fresh water.
-for (const [i, rect] of [park, ...REGIONS.flatMap(r => r.ponds ?? [])].entries()) {
+// Pools that came after the first nine take the last places, so every earlier pool keeps the outline it has
+// always had; from the tenth on a pool is mirrored both ways, which no earlier one is.
+const LATER = ['elderGrove'];
+const gardens = [...REGIONS.filter(r => !LATER.includes(r.id)), ...LATER.flatMap(id => REGIONS.filter(r => r.id === id))].flatMap(r => r.ponds ?? []);
+for (const [i, rect] of [park, ...gardens].entries()) {
   const pond = {
     ...rect, radii: i ? profiles[(i - 1) % profiles.length] : parkLobes,
-    flipX: i > 3 && i <= 6 ? -1 : 1, flipZ: i > 6 ? -1 : 1,
+    flipX: (i > 3 && i <= 6) || i > 9 ? -1 : 1, flipZ: i > 6 ? -1 : 1,
   };
   for (let x = rect.x; x < rect.x + rect.w; x++)
     for (let z = rect.z; z < rect.z + rect.d; z++) ponds.set(`${x},${z}`, pond);

@@ -1,7 +1,12 @@
 import { AudioDirector, type V3 } from './AudioDirector';
 import { variants } from './AudioAssets';
-import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, pickVariant, type Surface } from './AudioMath';
+import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family, type MixSettings, moodFor, TakeBag, type Surface } from './AudioMath';
+import { MakerVoice } from './MakerVoice';
 import { MusicDirector } from './MusicDirector';
+import { chirpNotes, type ChirpHow, type ChirpId } from '../data/storyGestures';
+import { CHIRP_SET, VOICE_LEVEL, VOICE_SETS, type VoiceSet } from '../data/botVoice';
+import { type KeeperMood, keeperVoiceNotes } from '../data/keeperVoices';
+import type { StingId } from '../data/sceneSound';
 import { type Perch, SoundscapeDirector } from './SoundscapeDirector';
 
 export type { V3 };
@@ -26,6 +31,30 @@ const PENTA = [0, 2, 4, 7, 9];
  */
 export const UNPLACED_LIFT_DB = { click: 14, error: 3, coin: 7, build: 6, powerUp: 6, stage: 14, areaOpen: 3, bloomPulse: 1 } as const;
 
+/**
+ * #981 (script 31, the owner's pick B2): the Clock Tower's bell as its hands start to move. A struck tower bell: the
+ * strike note with a bell's own partials over it (the hum an octave down, the minor third that makes a bell sound
+ * like one, the fifth, the octave and two high ones), each dying away at its own rate, the low ones longest. Struck
+ * twice, the second a little softer, over the landmark's own swell.
+ */
+export const CLOCK_BELL = {
+  /** the strike note (Hz): a deep tower bell, low B flat */
+  note: 233,
+  /** each partial: its pitch over the strike note, its level, how long it rings (s) */
+  partials: [
+    { ratio: 0.5, vol: 0.05, ring: 4.2 },
+    { ratio: 1, vol: 0.07, ring: 3.4 },
+    { ratio: 1.2, vol: 0.045, ring: 2.8 },
+    { ratio: 1.5, vol: 0.03, ring: 2.0 },
+    { ratio: 2, vol: 0.04, ring: 2.4 },
+  ],
+  /** when each strike comes (s after the tower wakes), and how loud it is */
+  strikes: [
+    { at: 0.2, vol: 1 },
+    { at: 1.6, vol: 0.8 },
+  ],
+} as const;
+
 /** How many grown trees near the listener may host bird calls. */
 export const BIRD_VOICES = 6;
 
@@ -37,6 +66,8 @@ const SAMPLES = {
   leaf: 'sfx/restoration/leaf',
   meow: 'sfx/events/meow',
   step: (s: Surface) => `sfx/player/step-${s}`,
+  /** Bloombot's voice (data/botVoice): one folder of takes per kind */
+  bot: (set: VoiceSet) => `voice/bloombot/${set}`,
 };
 
 /** The surfaces with recorded footsteps; the rest (water) use the designed step. */
@@ -69,6 +100,8 @@ export class Sfx {
   readonly director = new AudioDirector();
   readonly soundscape = new SoundscapeDirector(this.director);
   readonly music = new MusicDirector(this.director);
+  /** #984: the maker reading his pages and notes aloud */
+  readonly maker = new MakerVoice(this.director);
   /** Legacy fields Game sets every frame: layers 0..3 and the world's life 0..1. */
   layers = 0;
   life = 0;
@@ -111,18 +144,21 @@ export class Sfx {
     this.music.gesture();
     if (!this.director.unlock()) return;
     const ctx = this.director.ctx!;
+    // Confirm the first gesture even before recordings arrive. A same-frame UI click is deduplicated.
+    this.click();
     // one shared noise buffer: every noise voice is a slice of it (no allocation per sound)
-    const n = ctx.sampleRate * 2;
+    const n = ctx.sampleRate * 5;
     this.noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s))), ...VOICE_SETS.flatMap((v) => variants(SAMPLES.bot(v)))]);
     this.soundscape.start();
-    this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s)))]);
   }
 
   /** #673: after the page was hidden, picks the sound up again if the browser put it to sleep. */
   resume() {
     this.director.resume();
+    this.music.gesture();
   }
 
   setMuted(m: boolean) {
@@ -136,11 +172,12 @@ export class Sfx {
   }
 
   /** Volumes 0..1 from Settings (and quiet while the page is hidden, see volumesFor). */
-  setVolumes(v: { sfx: number; music: number; master?: number; ambience?: number; ui?: number }) {
+  setVolumes(v: { sfx: number; music: number; master?: number; ambience?: number; ui?: number; voice?: number }) {
     const m: Partial<MixSettings> = { sfx: v.sfx, music: v.music };
     if (v.master !== undefined) m.master = v.master;
     if (v.ambience !== undefined) m.ambience = v.ambience;
     if (v.ui !== undefined) m.ui = v.ui;
+    if (v.voice !== undefined) m.voice = v.voice;
     // going quiet for a hidden page is quick; coming back is a gentle fade-in
     const back = (v.master ?? 1) > (this.director.mix.master ?? 1);
     this.director.setMix(m, back ? 1.2 : 0.15);
@@ -222,7 +259,7 @@ export class Sfx {
   // ───────────────────────── voices ─────────────────────────
 
   private busFor(fam: Family): BusId {
-    return fam === 'ui' ? 'ui' : 'sfx';
+    return fam === 'ui' ? 'ui' : fam === 'keeper' ? 'voice' : 'sfx';
   }
 
   /** The output for a voice: a 3D panner when at() placed it, else its bus. */
@@ -241,8 +278,6 @@ export class Sfx {
     if (!ctx) return;
     const out = this.out(fam);
     if (!out) return;
-    const lim = this.director.voices;
-    lim.start(fam);
     const t0 = ctx.currentTime + (o.delay ?? 0);
     const osc = new OscillatorNode(ctx, { type: o.type ?? 'sine', frequency: freq });
     if (o.glide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.glide), t0 + dur);
@@ -253,7 +288,8 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(v, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     const lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: o.cutoff ?? Math.min(6000, freq * 4), Q: 0.4 });
-    osc.connect(g).connect(lp).connect(out);
+    if (!this.director.routeVoice(fam, osc, lp, out, g, t0 + dur + 0.05)) return;
+    osc.connect(g).connect(lp);
     osc.start(t0);
     osc.stop(t0 + dur + 0.05);
     let partial: OscillatorNode | undefined;
@@ -268,11 +304,6 @@ export class Sfx {
       partial.start(t0);
       partial.stop(t0 + 0.1);
     }
-    osc.onended = () => {
-      lim.end(fam);
-      lp.disconnect();
-      if (out instanceof PannerNode) out.disconnect();
-    };
   }
 
   /** Shaped noise: a band that moves from `f0` to `f1` (Hz) over `dur`, with a soft attack. */
@@ -282,8 +313,6 @@ export class Sfx {
     if (!ctx || !buf) return;
     const out = this.out(fam);
     if (!out) return;
-    const lim = this.director.voices;
-    lim.start(fam);
     const t0 = ctx.currentTime + (o.delay ?? 0);
     const src = new AudioBufferSourceNode(ctx, { buffer: buf });
     const f = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f0, Q: o.q ?? 0.9 });
@@ -294,13 +323,10 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.exponentialRampToValueAtTime(vol * this.lift, t0 + atk);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    src.connect(f).connect(g).connect(out);
-    src.start(t0, Math.random() * 1.5, dur + 0.05);
-    src.onended = () => {
-      lim.end(fam);
-      g.disconnect();
-      if (out instanceof PannerNode) out.disconnect();
-    };
+    const duration = dur + 0.05;
+    if (!this.director.routeVoice(fam, src, g, out, g, t0 + duration)) return;
+    src.connect(f).connect(g);
+    src.start(t0, Math.random() * Math.max(0, buf.duration - duration), duration);
   }
 
   /**
@@ -309,15 +335,14 @@ export class Sfx {
    * admit (a second admit at the same instant always fails the family's gap). `admit`: the sample is the event's
    * first voice and must be admitted itself (footsteps).
    */
-  private lastVar: Record<string, number> = {};
+  private bags: Record<string, TakeBag> = {};
   private sample(base: string, fam: Family, vol: number, o: { spread?: number; delay?: number; admit?: boolean } = {}): boolean {
-    const ids = variants(base);
+    // Only put decoded takes in the bag. An unavailable last take would block every refill.
+    const ids = variants(base).filter(id => this.director.bufferNow(id));
     if (!ids.length) return false;
-    const i = pickVariant(ids.length, this.lastVar[base] ?? -1);
+    const bag = this.bags[base] ??= new TakeBag();
     const spread = o.spread ?? 0.06;
-    const ok = this.director.play(ids[i], { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: this.refFor(fam), delay: o.delay, preAdmitted: !o.admit });
-    if (ok) this.lastVar[base] = i;
-    return ok;
+    return bag.play(ids, (id) => this.director.play(id, { bus: this.busFor(fam), fam, vol: vol * this.lift * (0.88 + Math.random() * 0.24), rate: 1 - spread + Math.random() * spread * 2, pos: this.pos, ref: this.refFor(fam), delay: o.delay, preAdmitted: !o.admit }));
   }
 
   /** Admits an event of `fam` now (cooldown and caps). */
@@ -342,6 +367,16 @@ export class Sfx {
       this.tone('restore', 196, 0.38, { vol: 0.05, glide: 1.5, attack: 0.12, type: 'triangle', cutoff: 900 });
     } finally {
       this.refOverride = undefined;
+    }
+  }
+
+  /** The held pulse released. An immediate bass note under the same rising figure as a regular pulse. */
+  megaPulse() {
+    if (!this.admit('mega')) return;
+    this.tone('mega', 98, 0.8, { type: 'triangle', vol: 0.1, cutoff: 800, glide: 0.75 });
+    this.hiss('mega', 0.65, 0.08, 450, 1700, { attack: 0.025, q: 0.7 });
+    for (const [i, step] of [0, 3, 5].entries()) {
+      this.tone('mega', this.note(step, 196), 0.9, { vol: 0.08, mallet: true, delay: 0.06 * i });
     }
   }
 
@@ -477,8 +512,12 @@ export class Sfx {
    * A landmark wakes, a fountain tier, the core: the rare big moment. A warm pad chord swells under a rising
    * mallet phrase, the music dips by a few dB and recovers. Distinct from every routine sound.
    */
-  landmark() {
+  landmark(bell = false) {
     if (!this.admit('event', 'landmark', 3)) return;
+    // #981: the Clock Tower's bell, struck as its hands start to move
+    if (bell)
+      for (const s of CLOCK_BELL.strikes)
+        for (const p of CLOCK_BELL.partials) this.tone('event', CLOCK_BELL.note * p.ratio, p.ring, { vol: p.vol * s.vol, mallet: true, delay: s.at, cutoff: 5000 });
     const root = 196;
     for (const st of [0, 4, 7]) this.tone('event', this.note(st, root), 3.6, { vol: 0.06, attack: 0.9, type: 'triangle', cutoff: 1400 });
     this.tone('event', root / 2, 3.8, { vol: 0.07, attack: 0.8, cutoff: 500 });
@@ -489,9 +528,9 @@ export class Sfx {
     this.director.duck(d.db, d.hold);
   }
 
-  /** Legacy name: every old fanfare is a landmark-sized moment. */
-  fanfare() {
-    this.landmark();
+  /** Legacy name: every old fanfare is a landmark-sized moment (`bell`: the Clock Tower's, #981). */
+  fanfare(bell = false) {
+    this.landmark(bell);
   }
 
   // ───────────────────────── the Lucky Cat ─────────────────────────
@@ -520,6 +559,124 @@ export class Sfx {
       this.hiss('event', 2, 0.03, 2000, 4000, { attack: 0.6, delay: 1 });
       this.director.duck(-2.5, 2.5);
     } else this.director.duck(-1.5, 1.6);
+  }
+
+  // ───────────────────────── #978: Bloombot's voice ─────────────────────────
+
+  /**
+   * #978: one of Bloombot's chirps (storyGestures CHIRPS), said `how`: its whole part in a story scene, so it is
+   * never dropped for a busy pool. Play it at Bloombot with `at()`; reduced motion keeps every chirp.
+   */
+  chirp(id: ChirpId, how: ChirpHow = {}) {
+    this.onBotChirp?.();
+    // its recorded voice when the takes are in; the designed notes until then (and if they never arrive)
+    if (this.botVoice(CHIRP_SET[id], { quiet: how.quiet || how.soft, twice: how.twice })) return;
+    if (!this.admit('voice')) return;
+    for (const n of chirpNotes(id, how)) {
+      if (n.breath) this.hiss('voice', n.dur, 0.09 * (n.vol ?? 1), n.f, n.f * (n.glide ?? 1), { attack: n.attack ?? 0.02, delay: n.delay, q: 0.8 });
+      else this.tone('voice', n.f, n.dur, { vol: 0.12 * (n.vol ?? 1), type: n.type, glide: n.glide, delay: n.delay, attack: n.attack ?? 0.008, cutoff: Math.min(4200, n.f * 3.2) });
+    }
+  }
+
+  /** A scene made Bloombot chirp (its everyday chatter keeps quiet a little while: BotVoice.hush). */
+  onBotChirp?: () => void;
+  /** the last of Bloombot's takes that played (the debug HUD and tests read it) */
+  lastBotVoice?: { set: VoiceSet; at: number };
+
+  /**
+   * One of Bloombot's recorded takes of `set` (data/botVoice), at a little pitch and level of its own, never the same
+   * take twice running. `quiet`: softer (tired, a scene's aside). `twice`: a second take just after. False when none
+   * of that kind is loaded yet, or the voice pool is full. Play it at Bloombot with `at()`.
+   */
+  botVoice(set: VoiceSet, o: { quiet?: boolean; twice?: boolean } = {}): boolean {
+    const vol = o.quiet ? VOICE_LEVEL.quiet : VOICE_LEVEL.normal;
+    if (!this.sample(SAMPLES.bot(set), 'voice', vol, { spread: VOICE_LEVEL.pitch, admit: true })) return false;
+    if (o.twice) this.sample(SAMPLES.bot(set), 'voice', vol * 0.85, { spread: VOICE_LEVEL.pitch, delay: 0.32 });
+    this.lastBotVoice = { set, at: this.director.now() };
+    return true;
+  }
+
+  // ───────────────────────── #984: the Keepers' voices, stings, a scene's music ─────────────────────────
+
+  /** the last line a Keeper's sound was played for (the debug HUD and tests read it) */
+  lastKeeperVoice?: { keeper: string; mood: KeeperMood; at: number };
+
+  /**
+   * #984: a Keeper's voice sound (data/keeperVoices), once as its line appears. `soft`: quieter and lower, a Keeper
+   * talking in their sleep. Each time a touch higher or lower, so two lines running never sound stamped out.
+   * Returns whether it played (false: no such Keeper, or sound is locked).
+   */
+  keeperVoice(keeper: string, mood: KeeperMood = 'hello', o: { soft?: boolean } = {}): boolean {
+    const notes = keeperVoiceNotes(keeper, mood, Math.random() * 2 - 1);
+    if (!notes.length || !this.admit('keeper')) return false;
+    const k = o.soft ? 0.55 : 1;
+    for (const n of notes) {
+      const f = o.soft ? n.f * 0.94 : n.f;
+      if (n.breath) this.hiss('keeper', n.dur, 0.055 * (n.vol ?? 1) * k, f, f * (n.glide ?? 1), { attack: n.attack ?? 0.02, delay: n.delay, q: n.q ?? 0.8 });
+      else this.tone('keeper', f, n.dur, { vol: 0.075 * (n.vol ?? 1) * k, type: n.type, glide: n.glide, delay: n.delay, attack: n.attack ?? 0.008, mallet: n.mallet, cutoff: o.soft ? Math.min(n.cutoff ?? 1e9, Math.max(500, f * 2.2)) : n.cutoff });
+    }
+    this.lastKeeperVoice = { keeper, mood, at: this.director.now() };
+    return true;
+  }
+
+  /** the last sting played (tests read it) */
+  lastSting?: StingId;
+  private stingAt: Partial<Record<StingId, number>> = {};
+
+  /**
+   * #984: a story scene's sting (data/sceneSound): a few soft mallet notes and a pad as the scene opens, in the same
+   * palette as every designed sound. They sit under the score, which dips a little for them, never over it.
+   */
+  sting(id: StingId) {
+    // a sting is its scene's opening: another event's cooldown never drops it, only its own (no doubles)
+    const now = this.director.now();
+    if (!this.director.ctx || now - (this.stingAt[id] ?? -9) < 1.5) return;
+    this.stingAt[id] = now;
+    this.lastSting = id;
+    switch (id) {
+      case 'page':
+        // a page turned over: paper, and three notes going gently up
+        this.hiss('event', 0.28, 0.03, 2400, 900, { attack: 0.04, q: 0.7 });
+        [0, 2, 4].forEach((st, i) => this.tone('event', this.note(st), 1.1, { vol: 0.06, mallet: true, delay: 0.18 + i * 0.17 }));
+        break;
+      case 'wake':
+        // a light coming on: a low note, then a small phrase climbing out of it
+        this.tone('event', this.note(0, 196), 1.8, { vol: 0.05, attack: 0.3, type: 'triangle', cutoff: 1200 });
+        [0, 2, 4, 7].forEach((st, i) => this.tone('event', this.note(st), 0.9, { vol: 0.065, mallet: true, delay: 0.25 + i * 0.12 }));
+        this.director.duck(-2, 1.6);
+        break;
+      case 'friends':
+        // a warm chord that settles: three pad notes and the same three, one by one, coming down
+        for (const st of [0, 2, 4]) this.tone('event', this.note(st, 196), 3, { vol: 0.05, attack: 0.7, type: 'triangle', cutoff: 1400 });
+        [7, 4, 2, 0].forEach((st, i) => this.tone('event', this.note(st), 1.5, { vol: 0.06, mallet: true, delay: 0.4 + i * 0.22 }));
+        this.director.duck(-2.5, 2.6);
+        break;
+      case 'wonder':
+        // a phrase that opens upward over a held note, and air
+        this.tone('event', 98, 3, { vol: 0.06, attack: 0.7, cutoff: 500 });
+        for (const st of [0, 4]) this.tone('event', this.note(st, 196), 2.8, { vol: 0.045, attack: 0.8, type: 'triangle', cutoff: 1400 });
+        [0, 2, 4, 7, 9].forEach((st, i) => this.tone('event', this.note(st), 1.3, { vol: 0.07, mallet: true, delay: 0.5 + i * 0.15 }));
+        this.hiss('event', 2.4, 0.025, 500, 2800, { attack: 1 });
+        this.director.duck(-2.5, 2.8);
+        break;
+      case 'hush':
+        // the fog's story: two low notes falling, and a breath of air going down
+        this.tone('event', this.note(4, 98), 2.6, { vol: 0.07, attack: 0.4, cutoff: 600 });
+        this.tone('event', this.note(2, 98), 3, { vol: 0.07, attack: 0.5, delay: 1.1, cutoff: 560 });
+        this.hiss('event', 2.6, 0.03, 900, 300, { attack: 0.9 });
+        this.director.duck(-3, 3);
+        break;
+    }
+  }
+
+  /** #984: a story scene asks for its piece of the score (data/sceneSound SCENE_PIECES); see MusicDirector.cue. */
+  sceneMusic(track: string): boolean {
+    return this.music.cue(track);
+  }
+
+  /** #984: the scene is over: the score goes back to following the world. */
+  sceneMusicEnd() {
+    this.music.releaseCue();
   }
 
   // ───────────────────────── drones and machines ─────────────────────────
@@ -623,6 +780,11 @@ export class Sfx {
       ducking: this.director.ducking,
       wildlife: sc.log,
       restoredOnce: this.sense.restoredOnce,
+      // #984: the story's sound
+      maker: { reading: this.maker.current, started: [...this.maker.started], missing: [...this.maker.missing], under: this.director.voiceOver },
+      keeperVoice: this.lastKeeperVoice,
+      sting: this.lastSting,
+      scenePiece: this.music.cued ? this.music.playing : undefined,
     };
   }
 }

@@ -9,6 +9,7 @@ import { MACHINES } from '../data/machines';
 import { MATERIALS, visibleMaterials } from '../data/salvage';
 import { GROUND_STYLES, GROUND_TYPE_NAME } from '../data/ground';
 import { itemDef } from '../data/items';
+import { NOTE_IDS, noteKey, PARK_NOTES } from '../data/makerVoice';
 
 export { visibleMaterials };
 import type { Sim } from '../gameplay/Sim';
@@ -62,7 +63,11 @@ export function neededNext(sim: Sim, m: MaterialId): string {
   const want = pin ? sim.keepers.wants(pin.id)?.[m] : undefined;
   if (pin && want) return `${sim.keepers.def(pin.id).name} asks for ${want}`;
   const t = sim.fountain.next();
-  if (t && t.delivery[m] && sim.fountain.remaining(m) > 0) return `The fountain still needs ${sim.fountain.remaining(m)}`;
+  if (t && t.delivery[m] && sim.fountain.remaining(m) > 0) {
+    const need = sim.fountain.remaining(m);
+    const missing = Math.max(0, need - sim.inventory.available(m));
+    return missing ? `Fountain delivery of ${need}. Gather ${missing} more` : `Ready to deliver ${need} to the fountain`;
+  }
   // E23.6.1: the first known machine or component recipe that takes it
   for (const r of sim.crafting.machines()) if (r.builds && r.cost[m]) return `A ${MACHINES[r.builds].name} takes ${r.cost[m]}`;
   for (const r of sim.crafting.components()) if (r.cost[m]) return `${itemDef(r.id).name} takes ${r.cost[m]}`;
@@ -170,12 +175,42 @@ export interface PageRow {
   found: boolean;
   title: string;
   text: string;
+  /** #982: the page's picture (his drawing), once found */
+  picture?: string;
 }
 
 /** The journal: every page in book order, the ones not found yet as gaps. */
 export function journalPages(sim: Sim): PageRow[] {
   const found = new Set(sim.state.salvage?.pages ?? []);
-  return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.' }));
+  return Object.entries(PAGES).map(([id, p], i) => ({ id, n: i + 1, found: found.has(id), title: found.has(id) ? p.title : 'A missing page', text: found.has(id) ? p.text : 'Not found yet.', ...(found.has(id) && p.picture ? { picture: p.picture } : {}) }));
+}
+
+/** #984: his notes in the park that have been read, in the order they're met (none listed until one is read). */
+export interface NoteRow {
+  /** the Journal's id for it ("note:workbench") */
+  id: string;
+  title: string;
+  text: string;
+}
+
+export function noteRows(sim: Sim): NoteRow[] {
+  return NOTE_IDS.filter((id) => sim.journal.noteFound(id)).map((id) => ({ id: noteKey(id), title: PARK_NOTES[id].title, text: PARK_NOTES[id].text }));
+}
+
+export interface MomentRow {
+  /** the scene's id (data/storyScenes) */
+  id: string;
+  title: string;
+  /** where and when it happened, in plain words ("On Mast Row, the day you woke Pylon up.") */
+  where: string;
+}
+
+/**
+ * #977: the story's moments that have played (or that an older save had passed), in story order, to watch again from
+ * the journal. Moments not reached yet aren't listed, so nothing ahead is given away.
+ */
+export function momentRows(sim: Sim): MomentRow[] {
+  return sim.storyLog.replayable().map((s) => ({ id: s.id, title: s.title, where: s.where }));
 }
 
 export interface BlueprintRow {
