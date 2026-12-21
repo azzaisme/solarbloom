@@ -1,5 +1,7 @@
 // The same cell generator and coordinate space used by Walker, save packing and the browser renderer.
 // Bake the immutable part at build time. Changes during play come from the live Sim.
+import { MAINLAND } from '../../src/data/mainland';
+import { MAKER_WORKSHOP } from '../../src/data/makerWorkshop';
 import { courses } from '../sim/watershed';
 import { RIVER, MILL, EAST } from '../../src/core/IslandRiver';
 import { JAM } from '../../src/gameplay/IslandFlow';
@@ -75,6 +77,7 @@ const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,na
 writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},
+  crossing:{road:MAINLAND.causeway,broken:MAINLAND.broken,ramps:MAINLAND.rampLength,house:MAKER_WORKSHOP},
   water:{courses,river:RIVER,mill:MILL,east:EAST,jam:JAM},
   journeys:{launches,places:MOVE_LAND,trips:MOVE_TRIPS},jetty:LANDING.jetty,towers:SPIRE_TOWERS,works:WORKS}));
 console.log(`Island · ${cells.length} cells, ${props.length} prop cells, ${regions.length} Keeper districts`);

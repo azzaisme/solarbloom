@@ -133,7 +133,9 @@ func next():
 	facing=node.rotation.y
 	var target:Vector3=brain.place(m.get("at",brain.partner(id)))
 	destination=target
-	if m.has("stand"): destination=brain.place(m.stand)
+	if name=="hop" and bot and brain.id=="great-bloom":
+		destination=Vector3(8.,.389,8.853)
+	elif m.has("stand"): destination=brain.place(m.stand)
 	elif name in ["walkUp","hug","pat","takeHands","climbPost"]:
 		var v:Vector3=(start-target)*Vector3(1,0,1)
 		if v.length()<.01: v=Z
@@ -214,6 +216,7 @@ func play(dt:float):
 	while acting and play_time>m.time:
 		play_time-=m.time
 		if m.name=="look": yaw=origin_yaw
+		if m.name=="hop" and bot and brain.id=="great-bloom": stance=destination
 		if m.name in ["walkUp","walkToward","stepBack","sit"]:
 			stance=destination
 			if m.name=="sit": sitting=true
@@ -268,6 +271,7 @@ func play(dt:float):
 			arms((1.421 if name=="point" else .98+.2*sin(u*TAU*2.))*weight,.086,.26*weight,false)
 			bow+=.173*weight
 		"hop":
+			if brain.id=="great-bloom" and bot: v=stance.lerp(destination,transition)
 			v.y+=.279*size*maxf(.0,4.*u*(1.-u))
 			arms(.14,1.053*arc,.19)
 		"shrug": arms(.26*arc,.734*weight,1.08*weight);roll+=.177*arc
@@ -291,14 +295,14 @@ func play(dt:float):
 		"offerHand","takeHands","hug","holdOut","holdUp","pushAway","heave","lidOff","spin":
 			var offer:float=weight if held=="" else .77+.23*weight
 			var lift:=.832+.456*weight
-			if name=="holdUp": lift+=.646*weight
+			if name=="holdUp": lift+=(.246 if held=="starLens" else .646)*weight
 			if name=="heave": lift+=.434*swing
 			var curl:=.72 if name=="hug" else .35+(1.-weight)*.23
 			arms(lift*offer,.115*offer,curl*offer,name!="offerHand")
 			if name in ["hug","takeHands"] and m.has("at"):
 				v=start.lerp(destination,weight)
 			if name in ["heave","pushAway","hug"]: bow+=.211*weight
-			if name=="lidOff": bend("LeftArm",Basis(X,-.888*weight))
+			if name=="lidOff" and held!="heartSeed": bend("LeftArm",Basis(X,-.888*weight))
 			if name=="spin": bend("RightForeArm",Basis(UP,.619*swing))
 			if held!="": brain.prop_motion(id,name,u)
 		"crouch":

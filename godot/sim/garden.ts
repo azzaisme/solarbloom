@@ -1,4 +1,4 @@
-import { Session, button, line, section, title, itemName, costs, type Row } from './session';
+import { Session, button, line, section, itemName, costs, type Row } from './session';
 import type { ItemId, MaterialId } from '../../src/core/types';
 import { ITEM_IDS } from '../../src/data/items';
 import { JOURNAL, PAGES, JOURNAL_STAGES } from '../../src/data/journal';
@@ -6,6 +6,11 @@ import { NOTE_IDS, PARK_NOTES, makerClips, pageVoice, type ParkNoteId } from '..
 import { CHARGE } from '../../src/data/charge';
 import { PULSE_LOADS } from '../../src/data/pulse';
 import { TIERS } from '../../src/data/salvage';
+import { ITEMS, REGIONS } from '../../src/data/oldcity';
+
+function repairNotes(t:typeof TIERS[number]){
+  return (t.items?.length?['The old road rises out of the bay','The maker’s last page']:t.gives).join('  ·  ');
+}
 
 export function page(g:Session,id:string,note=false) {
   const def=note? PARK_NOTES[id as ParkNoteId]:PAGES[id];
@@ -71,15 +76,20 @@ export function fountain(g:Session,replace=false) {
       },undefined,info));
       else rows.push(line(itemName(m),text,info));
     }
-    if(t.items) for(const key of t.items) rows.push(line(title(key)));
-    rows.push(section('What this will mend'),line(t.name,t.gives.join('  ·  ')));
+    if(t.items)for(const key of t.items){
+      const item=ITEMS[key];
+      const owner=REGIONS.find(r=>r.id===item.from)!;
+      const here=g.sv.items?.includes(key);
+      rows.push(line(item.name,here?'Safe in Bloombot’s pack':owner.landmark.name+'  ·  '+owner.name,{badge:here?'Ready':'Find'}));
+    }
+    rows.push(section('What this will mend'),line(t.name,repairNotes(t)));
   } else rows.push(line('Every pipe is singing.','The water has reached the island again.'));
   if(close) {
     const id=f.tier?'fountainAwake':'fountain';
     rows.push(button('Read the maker’s tag',PARK_NOTES[id].title,()=>page(g,id,true)));
     rows.push(button('Open storage',storageLine(g),()=>storage(g)));
   }
-  rows.push(button('The work so far',f.tier+' of '+TIERS.length+' repairs',()=>g.show({id:'tiers',name:'The park fountain',rows:TIERS.filter(v=>v.tier<=f.tier+1).map(v=>line(v.name,v.gives.join('  ·  '),{badge:v.tier<=f.tier?'Mended':'Next'}))})));
+  rows.push(button('The work so far',f.tier+' of '+TIERS.length+' repairs',()=>g.show({id:'tiers',name:'The park fountain',rows:TIERS.filter(v=>v.tier<=f.tier+1).map(v=>line(v.name,repairNotes(v),{badge:v.tier<=f.tier?'Mended':'Next'}))})));
   g.show({id:'fountain',name:t?.name??'The Great Bloom',info:close?'Supplies for this repair come from your backpack.':'Bring the supplies to the basin in Fountain Park.',rows},replace);
 }
 

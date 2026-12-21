@@ -256,7 +256,7 @@ export class Session {
       if(this.fast && this.moved>.001)
         sim.charge.use('sprint',seconds*(sim.paths.onPath(pose.x,pose.z)?CHARGE.pathSprintShare:1));
       if(this.ground && !back && this.turn.bump(pose.x,pose.z,dx,dz))
-        this.say('The far end of the causeway has slipped beneath the tide.');
+        this.say(sim.mainland.opened?'The road is up. There’s still too much fog to cross safely.':'The middle of the causeway has slipped beneath the tide.');
       if(!same(old,this.here)){ this.refreshRegion(); this.refresh=true; }
       this.stride+=this.moved;
     }

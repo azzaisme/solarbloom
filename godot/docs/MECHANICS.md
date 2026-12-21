@@ -163,6 +163,15 @@ A shared coat shader fixes the grain to each moving surface. Black eyes pick up 
 | Barn swallow | Circles the top floors of the Glass Tower. A forked tail steers through banked turns and the outer wing trails the elbow. | eaves |
 | Pipistrelle | Leaves an occupied bat box at dusk. Each membrane folds at the wrist and stretches from finger to finger as the bat dives. | eaves |
 
+## The Great Bloom
+
+| Mechanic | What changes in this version | Check in test/ |
+| --- | --- | --- |
+| The last offering | The journal names the two missing pieces and who kept them. Fern’s tin opens on a hinge over the pool. Vega’s lens catches the light through its old cloth. | last_page, ending |
+| The gathering | The ten Keepers face the rim. Bloombot hops onto it. A dawn travels across the water and flowers open in the restored beds around them. Independent wingbeats carry two flocks into a heart over the park. | ending |
+| The old road | Both approaches hinge to meet five rising sections of deck. Water runs off the stone and the camera follows the crossing all the way to the window from the opening. The far shore stays beyond the playable island. | ending, last_page |
+| His last page | Bloombot finds the page folded under the lid. When the letter closes, the bird comes down for a drink. Replaying the scene borrows a sunrise and puts the weather, camera, time and road back as they were. | ending |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. District restoration and the complete route need a separate review. The endless city is outside this port.

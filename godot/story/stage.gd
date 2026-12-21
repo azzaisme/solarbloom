@@ -14,6 +14,9 @@ var buoys:=[]
 var petals:=[]
 var ivy:=[]
 var effects:={}
+var finale
+var morning:={}
+
 var amber:Material
 var milk:Material
 
@@ -21,8 +24,15 @@ func begin(owner):
 	story=owner
 	game=story.game
 	game.river.basin.enter(story.id)
+	if story.id=="great-bloom":
+		morning={"day":game.sun.day,"dawn":game.sun.dawn,"rings":game.coast.rings.duplicate(),"next":game.coast.next_ring}
+		game.causeway.enter()
+		sunrise()
 	k=game.k
 	set_root=story.set_pieces
+	if morning:
+		finale=preload("res://story/dawn.gd").new()
+		finale.setup(story)
 	set_root.add_child(visitors)
 	visitors.setup(game,true)
 	amber=k.bright("ffa63c",1.98)
@@ -72,6 +82,9 @@ func animal(kind:String,where:Vector3,group:String,index:int):
 
 func cue(id:String,data:Dictionary={}):
 	effects[id]=story.clock
+	if finale and id in ["lens-light","bloom-light"]:
+		finale.cue(id)
+		return
 	match id:
 		"bee-in": animal("bumblebee",story.place({"spot":"coldframe"}),"bee-in",0)
 		"swallows-down":
@@ -105,9 +118,19 @@ func cue(id:String,data:Dictionary={}):
 					prev=p
 		"basin-fills": game.river.basin.wake(data,story.clock)
 		"causeway":
-			game.story_cue.emit(id,story.replay)
+			game.causeway.raise_road(story.clock)
+
+func sunrise():
+	game.sun.dawn=.754-.312*smoothstep(4.,21.,story.clock)
+	game.sun.day=.731+.244*smoothstep(3.,13.,story.clock)
+	game.sun.update(game.t+story.clock,.0)
+	game.coast.water.set_shader_parameter("time",game.t+story.clock)
 
 func tick(dt:float):
+	if morning:
+		sunrise()
+		game.causeway.seek(story.clock,story.reduced)
+		finale.tick(dt)
 	game.river.basin.seek(story.clock,dt)
 	visitors.tick(story.clock,dt)
 	for i in petals.size():
@@ -161,6 +184,17 @@ func tick(dt:float):
 		node.visible=t<(5. if wide else 2.35)
 		node.scale=Vector3.ONE*(.012+.042*(1.+cos(i*7.81+t*6.54)))*(.56 if story.reduced else 1.)
 func end():
+	if morning:
+		game.sun.day=morning.day
+		game.sun.dawn=morning.dawn
+		game.sun.update(game.t,.0)
+		game.coast.rings=morning.rings
+		game.coast.next_ring=morning.next
+		game.coast.water.set_shader_parameter("ripples",morning.rings)
+		game.coast.water.set_shader_parameter("time",game.t)
+		game.causeway.leave(story.replay)
+		finale.finish()
+		finale=null
 	game.river.basin.leave()
 	story=null
 	game=null

@@ -69,6 +69,9 @@ func sit_by_sea(from:float):
 	side=Vector3(.281*from,.0,.96).normalized()
 
 func frame()->Dictionary:
+	if room.id=="great-bloom":
+		var shot:Dictionary=room.stage_fx.finale.shot(focus)
+		if shot:return shot
 	var bot:Vector3=room.place("bloombot")
 	var other:Vector3=room.place(room.partner("bloombot"))
 	var centre:=bot.lerp(other,.5)+UP*.259
@@ -139,6 +142,8 @@ func frame()->Dictionary:
 				at=Vector3(57.4,-.349,47.76).lerp(Vector3(60.682,-1.67,47.56),f)
 				eye=Vector3(43.283,4.58,41.736).lerp(Vector3(45.142,9.548,35.17),f)
 			return {"at":at,"eye":eye,"fov":48.4,"blur":false,"gift":false}
+		if room.id=="great-bloom" and target.x>112.:
+			return room.game.causeway.shot(target.x>134.,room.clock-change,room.reduced)
 		if target.x>112.:
 			# A sightline from the coast. That shore is beyond the
 			# playable island, and the camera stays on this side.
@@ -176,6 +181,7 @@ func aim():
 		for_item=composition.gift
 	var f:=1. if room.reduced or room.replay and change==.0 else smoothstep(.0,.78 if change==.0 else .53,room.clock-change)
 	if start.at.distance_to(composition.at)>17.: f=1.
+	if room.id=="great-bloom" and (focus.is_empty() or composition.gift):f=1.
 	var follow:=Vector3(composition.at)
 	var eye:=Vector3(composition.eye)
 	if f<1.:

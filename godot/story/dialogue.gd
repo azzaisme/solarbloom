@@ -30,6 +30,7 @@ var view:={}
 var voice:=""
 var set_pieces:Node3D
 var presenting:=""
+var relic
 var gift:Node3D
 var gift_id:=""
 var bearer:=""
@@ -109,6 +110,14 @@ func begin(info:Dictionary):
 		for d in [Z,X,-Z,-X]:
 			lead=contact(place_at+d*dist)
 			if absf(lead.y-place_at.y)<.266: break
+	if id=="great-bloom":
+		lead=contact(Vector3(8.,.0,9.441))
+		# Keep the circle clear for the group. A pile left by the
+		# player is still there as soon as they leave the scene.
+		for pile in game.live.piles.values():
+			if Vector2(pile.p.x-8.,pile.p.z-8.).length()>2.89:continue
+			saved.vis[pile.model]=pile.model.visible
+			pile.model.hide()
 	if not replay and info.people.size()==1:
 		var p:Dictionary=info.people[0]
 		var mate:=contact(Vector3(p.x,.0,p.z))
@@ -121,12 +130,19 @@ func begin(info:Dictionary):
 		if not game.towns.actors.has(data.id): continue
 		var person:=Player.new()
 		var point:=contact(Vector3(data.x,.0,data.z))
+		if id=="great-bloom":
+			# Keep the home-facing order of the ring and stand just
+			# outside the apron, clear of columns, hedges and benches.
+			var a:=atan2(data.x-8.,data.z-8.)
+			var arc:float=TAU/info.people.size()
+			a=(floorf(a/arc)+.5)*arc
+			point=contact(Vector3(8.,.0,8.)+Z.rotated(UP,a)*2.047)
 		if data.asleep: point.y-=.102
 		person.init(self,data.id,point,data.asleep)
 		players[data.id]=person
 		names[data.id]=data.name
-		person.face(lead,true)
-	hero.face(place(partner("bloombot")),true)
+		person.face(Vector3(8.,.0,8.55) if id=="great-bloom" else lead,true)
+	hero.face(Vector3(8.,.0,8.) if id=="great-bloom" else place(partner("bloombot")),true)
 	lens.begin(self)
 	set_pieces=game.k.group(self,"In the scene")
 	stage_fx=load("res://story/stage.gd").new()
@@ -165,6 +181,7 @@ func leave(info:Dictionary):
 	set_pieces.queue_free()
 	set_pieces=null
 	gift=null
+	relic=null
 	gift_id=""
 	presenting=""
 	bearer=""
@@ -185,6 +202,7 @@ func hand_over(item:String,holder:String):
 		if gift: gift.queue_free()
 		gift_id=item
 		gift=game.k.group(set_pieces,"A small gift")
+		relic=null
 		if MODELS.has(item):
 			var model:Node3D=game.towns.model("keepsake-"+MODELS[item],Vector3.ZERO,.366)
 			model.reparent(gift,false)
@@ -197,12 +215,11 @@ func hand_over(item:String,holder:String):
 					mat.metallic=minf(.597,mat.metallic)
 					mat.roughness=maxf(.468,mat.roughness)
 					piece.set_surface_override_material(i,mat)
-		elif item=="page":
-			game.k.box(gift,Vector3.ZERO,Vector3(.258,.171,.013),"ffe6b3")
-			for i in 4:
-				game.k.box(gift,Vector3(-.013,.056-.031*i,.009),Vector3(.175-.019*i,.004,.002),"9f6442")
+		elif item in ["page","heartSeed","starLens"]:
+			relic=preload("res://story/relics.gd").new()
+			relic.build(game,gift,item)
 		else:
-			var colour:Color=Color("a4de69") if item=="heartSeed" else Color("74faff")
+			var colour:=Color("74faff")
 			game.k.ball(gift,Vector3.ZERO,Vector3(.113,.148,.115),game.k.bright(colour.to_html(false),1.5))
 			for i in 3:
 				game.k.ball(gift,X.rotated(UP,i*TAU/3.)*.06+UP*.067,Vector3(.058,.12,.054),"e3b350").rotation.z=.433
@@ -214,6 +231,7 @@ func hand_over(item:String,holder:String):
 
 func prop_motion(who:String,what:String,u:float):
 	if bearer!=who or not gift: return
+	if relic and (id!="great-bloom" or gift_id!="page"): relic.turn(u)
 	if what=="spin": spin=smoothstep(.16,.912,u)*TAU*1.55
 	if what=="lidOff": lift=.04*sin(PI*u)
 	if what in ["holdUp","holdOut","spin","lidOff","hug"] and u>.1: presenting=who
@@ -226,6 +244,19 @@ func offered():
 	var ahead:float=(centre-p.node.global_position).dot(f)
 	gift.global_position=centre+f*maxf(.024,.407-ahead)+UP*(.093+lift)
 	gift.rotation=Vector3(.076,p.node.rotation.y+spin,.0)
+	if relic and bearer=="bloombot":
+		gift.global_position=centre+f*.063+UP*.024
+		if gift_id=="starLens":
+			var left:Vector3=p.joint_position("LeftHand")
+			gift.global_position=left-UP*.006+f*.092+f.cross(UP)*-.042
+			gift.rotation.y+=.868
+		if gift_id=="page": gift.rotation.x=-.377
+	if id=="great-bloom":
+		var plan:Dictionary=p.step()
+		var u:float=clampf(p.play_time/maxf(.01,plan.get("time",1.)),.0,1.)
+		if gift_id=="heartSeed":
+			gift.rotation.x+=.472*smoothstep(.28,.67,u)
+			stage_fx.finale.tip(u)
 	if p.step().is_empty(): presenting=""
 
 func silence():
@@ -272,7 +303,9 @@ func signal_beat(c:Dictionary):
 		"act":
 			if c.has("visitor"): stage_fx.visitors.cue(c.visitor,clock)
 			if players.has(c.actor):
-				if c.actor=="bloombot": lens.last_actor=c.actor
+				if c.actor=="bloombot":
+					lens.last_actor=c.actor
+					if id=="great-bloom":stage_fx.finale.prepare(c)
 				players[c.actor].act(c)
 		"stop":
 			sound.stop()

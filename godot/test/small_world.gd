@@ -25,10 +25,15 @@ func setup(tag:String):
 			height=.025
 			distance=.314
 			slope=.743
+			if tag=="bumblebee":
+				angle=1.561
+				slope=1.21
+				distance=.222
+				height=.007
 		"bat":
 			for rec in game.growing.life.values():
 				if rec.has("bat"): animal=rec.bat.body;break
-			pass_time(.707)
+			pass_time(1.409)
 			distance=.621
 			slope=.276
 			angle=.629
@@ -46,18 +51,23 @@ func setup(tag:String):
 			height=.21
 			angle=.486
 		"moth","glow":
-			pass_time(1.72)
+			pass_time(1.72 if tag=="moth" else .571)
 			for friend in game.habitat.animals.values():
-				if friend.id==tag and (tag=="moth" or friend.glow.scale.x>.146):
+				if friend.id==tag and (tag=="moth" or flashing_soon(friend)):
 					animal=friend.body
 					break
-			distance=.248 if tag=="moth" else .171
+			distance=.248 if tag=="moth" else .132
 			slope=.871 if tag=="moth" else .451
 	expect(is_instance_valid(animal) and animal.visible,"Found "+tag)
 	if not is_instance_valid(animal): return
 	track=animal.global_position
 	start_angle=animal.global_rotation.y+angle
 	print(tag," at ",track)
+
+func flashing_soon(friend:Dictionary)->bool:
+	var p:Vector3=friend.home
+	var cycle:=fposmod(game.t+friend.phase*.43+.244*p.z+.276*p.x+.826,3.726)
+	return cycle>1.226 and cycle<1.734
 
 func observe(tag:String,age:float):
 	if tag in WALKING:

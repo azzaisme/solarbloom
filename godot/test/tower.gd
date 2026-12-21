@@ -74,6 +74,8 @@ func begin():
 	game.plan.cursor=Vector2(-61.5,-58.5)
 	game.plan.check(true)
 	expect(game.plan.success,"Can preview a rooftop machine")
+	var mark:Dictionary=game.plan.sheet.points[0]
+	expect(mark.x< -59. and mark.z< -56.,"Ghost is drawn where the panel will stand")
 	await screen("planning")
 	if game.plan.success:
 		key(KEY_E)

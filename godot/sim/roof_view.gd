@@ -22,6 +22,8 @@ func move(p:Dictionary,sign_x:=1):
 func project(reply:Dictionary):
 	# The camera returns a list of portrait poses. Only play snapshots
 	# carry a single pose measured in the active layer.
+	if on_roof and reply.get("preview") is Dictionary:
+		for plan in reply.preview.points:move(plan)
 	if not reply.get("pose") is Dictionary: return
 	if reply.has("island") and reply.island.has("tower"):
 		var t:Dictionary=reply.island.tower
@@ -46,8 +48,6 @@ func project(reply:Dictionary):
 			q[0]+=origin.x
 			q[1]+=origin.y
 	if reply.get("action") is Dictionary: move(reply.action)
-	if reply.get("preview") is Dictionary:
-		for plan in reply.preview.points: move(plan)
 	if reply.has("air"):
 		for ship in reply.air.ships:
 			move(ship)

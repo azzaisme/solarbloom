@@ -126,6 +126,7 @@ func world(next:Dictionary,loading:bool):
 				actor.anim.play(actor.pose,.0)
 				actor.anim.advance(.0)
 	game.spires.sync(next,loading)
+	game.causeway.sync(next,loading)
 	game.works.sync(next.sites,loading)
 	game.landmarks.sync(next,loading)
 	game.house.sync(known.home,loading)
