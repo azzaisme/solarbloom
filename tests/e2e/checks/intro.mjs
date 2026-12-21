@@ -589,7 +589,9 @@ export default {
               const b = await box();
               seenLines.push(b);
               t.expect(b.lines <= 2 && !b.clipped, `${v}: "${b.text.slice(0, 40)}…" should fit in two lines (${b.lines})`);
-              t.expect(b.left >= 8 && b.right <= b.vw - 8 && b.bottom <= b.vh - 8 && b.top > b.vh * 0.5, `${v}: the subtitle should sit inside the bottom of the screen (${Math.round(b.left)}–${Math.round(b.right)} × ${Math.round(b.top)}–${Math.round(b.bottom)})`);
+              // panel 4 carries its subtitles at the top (Bloombot's face is low in that painting); the rest at the bottom
+              const top = v === 'V04';
+              t.expect(b.left >= 8 && b.right <= b.vw - 8 && b.bottom <= b.vh - 8 && b.top >= 8 && (top ? b.bottom < b.vh * 0.5 : b.top > b.vh * 0.5), `${v}: the subtitle should sit inside the ${top ? 'top' : 'bottom'} of the screen (${Math.round(b.left)}–${Math.round(b.right)} × ${Math.round(b.top)}–${Math.round(b.bottom)})`);
               t.expect(b.bottom <= b.skip.top + 1 || b.right <= b.skip.left + 1, `${v}: the subtitle should not sit over the skip pill`);
               t.expect(b.px >= 28, `${v}: the words should be large at 150% (${b.px.toFixed(0)} px)`);
               if (texts.size === 1 && v === 'V02') await t.shot('intro-deck-150', { still: false });

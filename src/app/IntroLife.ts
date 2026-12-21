@@ -454,7 +454,8 @@ export class IntroLife {
     const first = this.r() < 0.5 ? 1 : -1;
     for (const dist of [6.5, 5, 8, 4]) {
       if (clear(dist, -0.55 * first, 0.55 * first)) return { dist, a0: -0.55 * first, a1: 0.55 * first };
-      for (const side of [first, -first]) if (clear(dist, 0.58 * side, 0.2 * side)) return { dist, a0: 0.58 * side, a1: 0.2 * side };
+      // (inside the picture: the close shots see about 0.45 radians either side at 16:10)
+      for (const side of [first, -first]) if (clear(dist, 0.42 * side, 0.14 * side)) return { dist, a0: 0.42 * side, a1: 0.14 * side };
     }
     return { dist: 6.5, a0: -0.55 * first, a1: 0.55 * first };
   }

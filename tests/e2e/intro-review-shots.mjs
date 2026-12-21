@@ -39,7 +39,7 @@ try {
       if (tag === '16x9' && n !== 4) continue;
       await saying(page, `V0${n}`);
       await page.waitForTimeout(2200); // the cross-fade, and the layers drifting a little
-      await page.screenshot({ path: `${dir}/panel-${n}-${tag}.png` });
+      await page.screenshot({ path: `${dir}/panel-${n}-${tag}.jpg` });
       console.log(`panel ${n} ${tag}`);
       await page.evaluate(() => window.solarbloom.story.intro && document.querySelector('#intro')?.click());
     }
@@ -47,7 +47,7 @@ try {
       // the world shots: wait for the rise, then step the climb to each beat (time slowed to a crawl between)
       await page.waitForFunction(() => window.solarbloom.introWorld.showing === 'rise', null, { timeout: 180_000, polling: 50 });
       await page.waitForTimeout(1800);
-      await page.screenshot({ path: `${dir}/rise-ducks.png` });
+      await page.screenshot({ path: `${dir}/rise-ducks.jpg` });
       console.log('rise');
       await page.waitForFunction(() => window.solarbloom.introWorld.showing === 'climb', null, { timeout: 60_000, polling: 20 });
       for (const [t, name] of [
@@ -65,7 +65,7 @@ try {
           g.app.timeScale = 0.00001;
           await new Promise((r) => setTimeout(r, 250));
         }, t);
-        await page.screenshot({ path: `${dir}/${name}.png` });
+        await page.screenshot({ path: `${dir}/${name}.jpg` });
         console.log(name);
       }
       await page.evaluate(() => (window.solarbloom.app.timeScale = 1));

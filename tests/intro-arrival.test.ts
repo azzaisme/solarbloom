@@ -102,11 +102,11 @@ describe('the climb is filmed where the lantern is not in front of Bloombot', ()
   };
   let aft = climbAft;
   // the lantern blocks the face when it is nearer the camera than the head and within the head's width of it
-  const blocked = (climb: boolean) => {
+  const blocked = () => {
     const hits: number[] = [];
     for (let t = 0; t <= INTRO_CLIMB.land; t += 0.05) {
       const back = 0.5 + 0.35 * Math.min(1, t / INTRO_CLIMB.done);
-      const e = introCloseEye({ x: 0, z: 0 }, 0, back, climb);
+      const e = introCloseEye({ x: 0, z: 0 }, 0, back);
       const hd = head(t);
       const toHead = Math.hypot(hd.x - e.x, hd.z - e.z);
       const toLamp = Math.hypot(lantern.x - e.x, lantern.z - e.z);
@@ -115,12 +115,12 @@ describe('the climb is filmed where the lantern is not in front of Bloombot', ()
     }
     return hits;
   };
-  it('climbing out beside the seat from the bow side (the old camera) it was; astern of it, from the stern, never', () => {
+  it('climbing out beside its seat it was; climbing out astern of it, never', () => {
     expect(lantern.x).toBeGreaterThan(0); // on the jetty side of its post
     aft = () => 0;
-    expect(blocked(false).length).toBeGreaterThan(0);
+    expect(blocked().length).toBeGreaterThan(0);
     aft = climbAft;
-    expect(blocked(true)).toEqual([]);
+    expect(blocked()).toEqual([]);
     // it ends up on its spot all the same
     expect(climbAft(INTRO_CLIMB.walk[1])).toBe(0);
     expect(climbAft(INTRO_CLIMB.slip)).toBeCloseTo(INTRO_CLIMB.aft, 5);
