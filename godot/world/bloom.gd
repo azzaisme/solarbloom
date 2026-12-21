@@ -63,7 +63,7 @@ func changed(cell:Dictionary,k:Vector2i,age:float,loading:bool):
 	var old:Dictionary=years.get(trunk,{})
 	if seed_value!=old.get("stage",0):
 		var age0:float=0. if old.is_empty() else phase(old,when)
-		var target:float=[.0,.191,.504,.719,1.][seed_value]
+		var target:float=[.0,.171,.363,.559,1.][seed_value]
 		var span:=maxf(.87,(target-age0)*5.97)*(1.39 if cell.has("giant") else 1.)
 		var then:=age if loading or seed_value>0 else when
 		years[trunk]={"start":then,"from":age0,"to":target,"stage":seed_value,"span":span}
@@ -94,6 +94,7 @@ func age_tree(body:MeshInstance3D,key:Vector2i,cell:Dictionary):
 	var rate:=maxf(.64,finish*absf(ages.to-ages.from)/ages.span)
 	var then:float=ages.start-ages.from*finish/rate
 	paint.set_shader_parameter("rate",rate)
+	paint.set_shader_parameter("tree_duration",finish)
 	paint.set_shader_parameter("planted",then)
 	paint.set_shader_parameter("growth_stop",finish*ages.to)
 	paint.set_shader_parameter("grew_at",ages.start+ages.span)
@@ -185,6 +186,7 @@ func grow(k:Vector2i,c:Dictionary):
 	var finish:float
 	if not nursery.has(rep):
 		var tree:=Sapling.new(rep.hash()+491)
+		tree.radiant=true
 		tree.grow(Vector3.ZERO,name_of_tree,1.,0.,.0,form)
 		var body:=tree.bake(self,"Grove",null)
 		nursery[rep]=[body.mesh,tree.finish,tree.tips]

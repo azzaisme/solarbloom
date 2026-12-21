@@ -282,7 +282,9 @@ func landfall(dt:float,prev:float):
 			letter.scroll=maxf(letter.scroll,letter.max_scroll*smoothstep(19.,42.,stamp(11)))
 		letter.queue_redraw()
 
-func _exit_tree():
+func _exit_tree(): stop_sound()
+
+func stop_sound():
 	for c in foley+[maker,shore,score]:
 		c.stop()
 		c.stream=null

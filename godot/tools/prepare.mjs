@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
-const sim = await build({entryPoints:['sim/main.ts'], bundle:true, format:'iife', platform:'neutral', target:'es2022',
+// Vite's three thumbnail glob calls don't exist in an embedded engine.
+// Only data helpers are imported. Godot loads the actual images as resources.
+const sim = await build({loader:{'.css':'empty'},define:{'import.meta.glob':'godotArtIndex'},banner:{js:'function godotArtIndex(){return {}}'},entryPoints:['sim/main.ts'], bundle:true, format:'iife', platform:'neutral', target:'es2022',
   outfile:'sim/island.txt', legalComments:'none', metafile:true, minifyWhitespace:true});
 if(Object.keys(sim.metafile.inputs).some(x=>x.includes('node_modules/playcanvas'))) throw Error('Unexpected browser dependency');
 if(process.argv.includes('--sim')) process.exit(0);
@@ -30,6 +32,15 @@ for(const folder of ['final','visitors','fauna','ruins']){
   }
 }
 copy('../assets/raw/drone/drone-base.glb','drone.glb');
+// Ground patterns are small. Copy their colour variants, preserving the game's
+// deterministic tile choice while leaving source height maps out of the build.
+const ground='../assets/raw/textures/ground';
+for(const kind of readdirSync(ground,{withFileTypes:true})){
+  if(!kind.isDirectory())continue;
+  for(const look of readdirSync(ground+'/'+kind.name)){
+    if(/^\d+\.png$/.test(look))copy(ground+'/'+kind.name+'/'+look,'lay-'+kind.name+'-'+look);
+  }
+}
 const voice='../assets/audio/voice/maker';
 for(const name of readdirSync(voice)){
   if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name))copy(voice+'/'+name,name);

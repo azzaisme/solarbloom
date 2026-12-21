@@ -10,6 +10,7 @@ var targets:=[]
 var contact:Node3D
 var ring:MeshInstance3D
 var mouse:=Vector2i(-999,-999)
+var fine:=Vector2(-999.,-999.)
 var hover:=false
 var cache:={}
 var last_cells:=[]
@@ -44,6 +45,7 @@ func intersect(pointer:Vector2,limit:=14.)->Vector2i:
 		var delta:float=p.y-game.surface(p.x,p.z)
 		if delta<=.0:
 			if ray.y<-.001: p-=ray*(delta/ray.y)
+			fine=Vector2(p.x,p.z)
 			return coord(p)
 		age+=clampf(delta*.81,.046,.265)
 		p=start+ray*age

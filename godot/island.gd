@@ -15,6 +15,10 @@ var shelf:=preload("res://ui/shelf.gd").new()
 var ledger:=preload("res://ui/ledger.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
+var plan:=preload("res://play/blueprint.gd").new()
+var gridview:=preload("res://world/utilities.gd").new()
+var factory:=preload("res://world/fabricate.gd").new()
+var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var live:=preload("res://world/response.gd").new()
@@ -96,6 +100,8 @@ func _ready():
 	shelf.setup(self)
 	ledger.world=self
 	add_child(field)
+	add_child(chart)
+	chart.setup(self)
 	add_child(ledger)
 	add_child(paper)
 	add_child(intent)
@@ -103,6 +109,11 @@ func _ready():
 	guide.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
+	factory.setup(self)
+	add_child(gridview)
+	gridview.setup(self)
+	add_child(plan)
+	plan.setup(self)
 	field.world=self
 	field.hide()
 	paper.hide()
@@ -312,6 +323,9 @@ func save_game()->bool:
 func leave(status:int=0):
 	if leaving: return
 	if built and playing and status==0 and not save_game(): return
+	# Release the shore loop with the other ambience. The audio mixer
+	# must have a chance to retire the final voice before teardown.
+	if is_instance_valid(voyage): voyage.stop_sound()
 	super.leave(status)
 
 func notice(value:String,span:=3.6):
@@ -353,7 +367,11 @@ func native_command(cmd:Dictionary):
 		"trip":
 			hero.act("hover",t,.761)
 			sounds.emit("event",-12.,.79)
+		"tool": plan.equip(cmd.data)
+		"stowed": plan.end(false)
 		"map": control("map",true)
+		"chart": chart.show_map(cmd.data)
+		"waypoint": request({"op":"guide","x":cmd.data.x+.5,"z":cmd.data.z+.5,"name":cmd.data.name})
 		"photo": control("photo",true)
 
 func read_letter(data:Dictionary):
@@ -457,6 +475,9 @@ func control(id:String,down:bool):
 		tour.end(cam)
 		cam.close_focus(false)
 		if id in ["pause","cancel","watch"]: return
+	if building:
+		plan.control(id,down)
+		return
 	if id=="use":
 		if down:
 			if use_started>=0.: return
@@ -499,7 +520,9 @@ func control(id:String,down:bool):
 		"help": shelf.controls()
 		"zoom": orbit(Vector2.ZERO,.49 if cam.arm<6.88 else -5.)
 		"sprintToggle": request({"op":"sprint"})
-		"eat","journal","guide": request({"op":id})
+		"build": request({"op":"build"})
+		"map": request({"op":"chart"})
+		"eat","journal","guide","pin": request({"op":id})
 
 func step_controls(dt:float):
 	var axes:=keys.move()
@@ -551,7 +574,9 @@ func world_frame(dt:float):
 	guide.update(t,hidden or tour.showing)
 	vfx.seek(t,field.magic,hero.position,hero.facing(),props)
 	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
-	intent.update(focus_cell,field.magic,t,hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
+	gridview.tick(t,dt)
+	plan.tick(dt)
+	intent.update(focus_cell,field.magic,t,building or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
 	field.gamepad=keys.use_pad
 	field.tick(dt)
@@ -559,6 +584,7 @@ func world_frame(dt:float):
 		if not save_game(): last_save=t-30.
 		elif no_auto: last_save=t
 
+var working_seconds:=.0
 func _process(dt:float):
 	if not built or leaving: return
 	wall_time+=dt
@@ -573,10 +599,20 @@ func _process(dt:float):
 		paper.amount=smoothstep(.0,.37,page_clock)
 		paper.queue_redraw()
 		return
+	if chart.visible:
+		chart.tick(dt)
+		return
 	keys.process(dt)
 	if on_title: title_scene(dt)
 	elif not frozen(): world_frame(minf(.16,dt))
-	elif ledger.content(): ledger.gamepad=keys.use_pad
+	elif ledger.content():
+		ledger.gamepad=keys.use_pad
+		if ledger.book.get("working",false):
+			working_seconds+=dt
+			if working_seconds>.192:
+				request({"op":"work","seconds":working_seconds})
+				working_seconds=.0
+		else: working_seconds=.0
 
 func _input(event:InputEvent):
 	if not built or leaving or not can_input: return
@@ -603,11 +639,17 @@ func _input(event:InputEvent):
 			elif paper.scroll<paper.max_scroll-.5: paper.scroll=minf(paper.max_scroll,paper.scroll+291.)
 			else: close_letter()
 		return
+	if chart.visible:
+		chart.event(event)
+		return
 	if ledger.content():
 		if keys.waiting!="" and key: keys.input(event)
 		else: ledger.event(event)
 		return
 	keys.input(event)
+
+func _exit_tree():
+	factory.dispose()
 
 func _notification(what:int):
 	if not built: return

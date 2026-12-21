@@ -8,6 +8,7 @@ uniform float planted = 1000000.0;
 uniform vec2 pulse_dir = vec2(0.0);
 uniform float rate = 1.0;
 uniform float breeze = 1.0;
+uniform float tree_duration=0.;
 uniform float growth_stop = 1000000.;
 uniform float grew_at = -2000.;
 uniform float parched = 0.;
@@ -43,7 +44,7 @@ void vertex() {
 	from_tip = age;
 	// The baked surface is the mature pose. Skip the hinge and extension
 	// work after it settles, including in the shadow passes.
-	if (kind < .5 && age < .48) {
+	if (kind < .5 && (age < .48 || tree_duration>0.)) {
 		// Swept stem. The end stays soft and narrow until sap reaches the ring.
 		float k = clamp(1.+age/max(.0001,CUSTOM1.w),0.,1.);
 		// During the interval, move the newest tip along the segment at
@@ -52,6 +53,7 @@ void vertex() {
 		// segment. This closes the growing end of a trunk in a low view.
 		vec3 center=mix(CUSTOM1.xyz,pivot,k);
 		float width=smoothstep(.0,.061,age)*(.39+.61*smoothstep(.012,.48,age));
+		if(tree_duration>.0) width*=.193+.807*smoothstep(.145,.773,clock/tree_duration);
 		VERTEX=center+(VERTEX-pivot)*width;
 		from_tip=k>0.?max(.0,age):age;
 	} else if (kind >= .5 && age < max(CUSTOM1.w,.0001)) {

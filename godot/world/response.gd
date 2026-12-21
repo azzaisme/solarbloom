@@ -62,6 +62,8 @@ func stack(id:String,count:int,animate:=false):
 func world(next:Dictionary,loading:bool):
 	var old:Dictionary=known
 	known=next
+	game.chart.reveals(known)
+	game.gridview.refresh(known,loading)
 	for id in known.piles:
 		if loading or old.get("piles",{}).get(id,-1)!=known.piles[id] and known.piles[id]>0: stack(id,int(known.piles[id]))
 	for area in next.sites:
@@ -80,6 +82,8 @@ func patch(cell:Dictionary,loading:bool):
 	var key:=Vector2i(x,z)
 	var prev:Dictionary=beds.get(key,{})
 	beds[key]=cell
+	game.chart.pixel(key)
+	game.gridview.set_floor(key,cell)
 	var live:bool=cell.ground in ["restored","growing"]
 	var scale_value:float=(.58 if cell.wilt else .86 if cell.thirsty else 1.) if live else .0
 	var age:float=game.t-(65. if loading else -.063)
@@ -87,7 +91,7 @@ func patch(cell:Dictionary,loading:bool):
 	var was_green:=restored.has(key)
 	if live: restored[key]=int(cell.bloom)
 	else: restored.erase(key)
-	var path:float={"path":1.,"road":2.,"soil":3.,"grass":4.}.get(cell.get("path",""),0.)
+	var path:float={"paving":1.,"sand":5.,"road":2.,"soil":3.,"grass":4.}.get(cell.get("path",""),0.)
 	land.update_tile(x,z,age,scale_value,path,1. if cell.lush else .0)
 	game.bloom.changed(cell,key,age,loading)
 	if x>=0 and x<16 and z>=0 and z<16:
@@ -110,6 +114,14 @@ func handle(kind:String,body:Dictionary):
 	var bot=game.hero
 	var voice=game.sounds
 	match kind:
+		"bot.built":
+			bot.act("interact",t,.683)
+			voice.emit("event",-14.,1.17)
+			for tile in body.points:
+				var mid:=land.midpoint(tile.x,tile.z)
+				for j in 6:
+					var dir:=Vector3.RIGHT.rotated(UP,1.73*j)
+					game.vfx.spark(mid+dir*.34+UP*.126,t+j*.021,.62,dir*.29+UP*.36,.122,j%3!=2)
 		"bot.act":
 			bot.aim(Vector3(body.x+.5,bot.position.y,body.z+.5))
 			bot.act("interact",t,.54)
@@ -186,6 +198,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 			bot.walk_distance=data.stride
 		game.layer=game.pose.roofId
 	if data.has("island"): world(data.island,loading)
+	if data.has("networks"): game.gridview.power_readings(data.networks)
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()

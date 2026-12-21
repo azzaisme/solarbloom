@@ -1,0 +1,35 @@
+extends "res://test/arrange.gd"
+func begin():
+	await arrive("pumps")
+	game.cam.pitch=1.178
+	game.cam.yaw=.0
+	game.cam.arm=6.4
+	pour(2.25)
+	var grid=game.gridview
+	var forward:=false
+	var backward:=false
+	for bead in grid.moving_drops:
+		if bead[1].z>bead[2].z: backward=true
+		if bead[1].z<bead[2].z: forward=true
+	expect(forward and backward,"Two streams converge")
+	expect(grid.moving_drops.size()==13,"Each flowing section gets a marker")
+	expect(not grid.pipe_water.get(Vector2i(12,4),true),"Unfed branch")
+	expect(game.action.get("name","").to_lower().contains("pump"),"Aim at pump")
+	key(KEY_Q)
+	choose("Power")
+	choose("Solar Panel")
+	game.plan.cursor=Vector2(5.5,11.5)
+	key(KEY_V)
+	pour(.49)
+	expect(grid.current=="water","Water overlay")
+	expect(grid.about(game.plan.point())[0].contains("12 / 12"),"Only this line")
+	await photo("flow")
+	key(KEY_O)
+	pour(.13)
+	expect(grid.current=="power","Grid overlay")
+	expect(grid.about(game.plan.point())[0].contains("3.0 W"),"Only this grid")
+	await photo("watt")
+	key(KEY_ESCAPE)
+	pour(.16)
+	await photo("bank")
+	finish("Water and grid")

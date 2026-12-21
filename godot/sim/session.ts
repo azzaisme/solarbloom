@@ -24,7 +24,7 @@ export type Row = {
   name: string; info?: string; why?: string; badge?: string; bar?: number;
   run?: () => void; focus?: Focus; icon?: string; section?: boolean;
 };
-export type Book = {id:string; name:string; info?:string; rows:Row[]; tab?:string; tabs?:string[]; picture?:string};
+export type Book = {id:string; name:string; info?:string; rows:Row[]; tab?:string; tabs?:string[]; picture?:string; refresh?:()=>Book; working?:boolean};
 export type Action = Candidate & Point & { hint?:string; run:()=>void };
 export type Input = {
   op?:string; x?:number; z?:number; seconds?:number; dx?:number; dz?:number; fast?:boolean; held?:number;
@@ -54,7 +54,7 @@ export class Feedback extends EventBus {
   override emit<K extends keyof GameEvents>(type:K,payload:GameEvents[K]) {
     // Preserve chronology even when a Keeper event fires inside a delivery.
     // Tile events send the id. The client gets the final tile once per frame.
-    const body='tile' in payload ? {...payload,tile:payload.tile.id,x:payload.tile.x,z:payload.tile.z} : payload;
+    const body=payload && typeof payload==='object' && 'tile' in payload && payload.tile && typeof payload.tile==='object' ? {...payload,tile:payload.tile.id,x:payload.tile.x,z:payload.tile.z} : payload;
     if(type!=='tile.transition' && type!=='tile.decayChanged') this.fifo.push({kind:type,body});
     super.emit(type,payload);
   }
@@ -82,6 +82,7 @@ export class Session {
   refresh=true;
   local=0;
   moved=0;
+  lastReading=-10;
   ageOfLastUpdate=-10;
   sinceAdvice=100;
   hint?:ReturnType<Sim['advisor']['suggest']>;
@@ -98,6 +99,10 @@ export class Session {
   presses=false;
   sprintToggle=false;
   progress=0;
+  build?:{tool:import('../../src/ui/Hud').Tool;rot:number;from?:string};
+  preview?:unknown;
+  refreshWorld=false;
+  recentTools:string[]=[];
   constructor(state:GameState=newGarden(SEED)){
     if(state.layers.find(l=>l.id===GROUND)?.gen!==ISLAND_GEN || state.seed!==SEED) throw Error('The island in this file uses a different map.');
     this.sim=new Sim(state,this.bus);
@@ -143,6 +148,7 @@ export class Session {
     this.refreshRegion();
     this.close();
     this.cut='travel';
+    this.refreshWorld=true;
   }
   tile(pt:Point){return this.sim.grid.get(this.layer,pt.x,pt.z);}
   refreshRegion(){
@@ -178,8 +184,16 @@ export class Session {
     this.stack.push(page);
     this.version++;
   }
+  page(render:()=>Book,replace=false){
+    this.show({...render(),refresh:render},replace);
+  }
+  redraw(){
+    const render=this.book?.refresh;
+    if(render) this.page(render,true);
+  }
   back(){
     this.stack.pop();
+    this.redraw();
     this.version++;
     this.refresh=true;
   }
@@ -193,7 +207,10 @@ export class Session {
     const row=this.book?.rows[index];
     if(!row || row.section) return;
     if(row.why) this.say(row.why);
-    else row.run?.();
+    else {
+      row.run?.();
+      if(version===this.version) this.redraw();
+    }
   }
   packBook(){
     const page=this.book;

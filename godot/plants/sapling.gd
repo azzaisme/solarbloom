@@ -4,6 +4,7 @@ extends "res://plants/sprout.gd"
 var tips:=PackedVector3Array()
 var shape:="standard"
 var slender:=false
+var radiant:=false
 var cherry:=false
 var willow:=false
 var hue:Color
@@ -67,10 +68,17 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 	var trunk:=arc(p-UP*.026,p+h*(UP*.33+v*.146),p+h*(UP*.63-v*(.174 if not slender else .056)),p+h*(UP*.93+v*lean),18)
 	stem(trunk,.051*h,.011*h,bark,t0,.63,10,0.,.18)
 	# The small nursery leaves emerge before the first fork.
-	for j in [3,5,7,9]:
+	for j in [2,4,5,6,7,8,10,12]:
 		var time:=t0+length_of(trunk.slice(0,j+1))/.63
-		var dir:=radial(angle+1.2*j)
-		blade(trunk[j],(dir+UP*.44)*.13,.049,hue.lightened(.15),time,.38,1,.13,.29,4,Vector3.ZERO,.18*j/18.)
+		var sway:float=.18*j/18.
+		var dir:=radial(angle+2.4*j)
+		var tip:=trunk[j]+(dir+UP*.74)*(.132 if j>3 else .072)
+		var ready:=stem(arc(trunk[j],trunk[j]+dir*.075,tip-UP*.052,tip,4),.011,.004,bark,time,.997,5,sway,.172)
+		for a in [-1,0,1]:
+			var arm:=dir.rotated(UP,a*1.41)
+			var scale_value:=.16 if a else .248
+			var tone:=hue.lightened(.22 if a==1 else .053)
+			blade(tip,(arm+UP*(.46+.19*a))*scale_value,scale_value*.376,tone,ready,.335,1,.143,.547,5,Vector3.ZERO,.172)
 	for j in 6:
 		var u:=radial(j*2.4)
 		var root:=arc(trunk[1],p+u*.115*h+UP*.046,p+u*.167*h,p+u*.233*h-UP*.024,5)
@@ -102,3 +110,15 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 			var next:=birth+length_of(b.slice(0,joint+1))/.61+.083
 			var ready:=stem(arc(a,a+UP*.066,end-u*.037,end,4),.014*h,.004*h,bark.lightened(.08),next,.47,5,.18+(joint/8.)*.08,.34)
 			canopy(end,ready,rand(.16,.228)*scale_m,i+k*3.1,.34)
+	if radiant:
+		var final_buds:=finish*.714
+		for i in tips.size():
+			var p0:=tips[i]
+			var out:=radial(i*2.415)
+			var point:=p0+UP*.171+out*.163
+			var start:=final_buds+rand(.0,.61)
+			var bud:=stem([p0,point],.005,.002,Color("95aa39"),start,.57,5,.34,.73,.48)
+			for j in 5:
+				var dir:=radial(j*1.257)
+				var tone:=Color("ffe38a") if j%2==0 else Color("ffbd47")
+				blade(point,(dir+UP*.44)*.087,.034,tone,bud,.58,7,-.031,1.,4,Vector3.ZERO,.73,.85)

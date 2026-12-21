@@ -115,7 +115,7 @@ func process(dt:float):
 		return
 	if game.frozen(): return
 	var angle:=stick(Vector2(axis(JOY_AXIS_RIGHT_X),axis(JOY_AXIS_RIGHT_Y)))
-	if angle.length()>.0:
+	if angle.length()>.0 and not game.building:
 		use_pad=true
 		game.orbit(angle*dt*2.611)
 	var trigger:=axis(JOY_AXIS_TRIGGER_RIGHT)>.53
@@ -155,13 +155,16 @@ func input(e:InputEvent):
 		if e.button_index!=MOUSE_BUTTON_LEFT: return
 		if pressed:
 			pending=game.field.region(e.position)
-			if pending=="": pending="use" if game.building else "pulse"
+			if pending=="":
+				if game.building: game.plan.aim(e.position)
+				pending="use" if game.building else "pulse"
 		id=pending
 		if not pressed: pending=""
 	elif e is InputEventMouseMotion:
 		if turning:
 			game.orbit(e.relative*.00426)
 		elif e.relative.length_squared()>1. and not game.frozen():
-			game.intent.mouse=game.intent.intersect(e.position)
+			if game.building: game.plan.aim(e.position)
+			else: game.intent.mouse=game.intent.intersect(e.position)
 			pointer=true
 	if id!="": game.control(id,pressed)

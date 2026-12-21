@@ -60,6 +60,22 @@ void fragment(){
 		// A shallow broken relief has the same world phase on neighbouring spans.
 		NORMAL=normalize(NORMAL+cross(axis,VIEW_MATRIX[1].xyz)*(.084*sin(seam*7.+grain*6.)+.053*sin(seam*22.+p.y)));
 	} else {
+		// Sample the nearest neighbour at the ragged edge, leaving no hard
+		// join when a second patch grows beside the first.
+		if(kind!=2. && kind<9.){
+			vec2 delta=q-UV2;
+			vec2 edge=abs(delta);
+			vec2 side=edge.x>edge.y?vec2(sign(delta.x),0.):vec2(0.,sign(delta.y));
+			float tufts=.56*dry+.27*fleck+.17*noise(q*16.1);
+			float border=max(edge.x,edge.y)-.5;
+			if (border>-.228) {
+				vec4 around=texture(roots,(UV2+side-origin)/span);
+				float there=around.y*smoothstep(.0,.414,time-around.x-length(delta-side)*.64);
+				float join=smoothstep(-.195,.195,border+(tufts-.5)*.376);
+				float scatter=smoothstep(-.195,.195,border-(tufts-.5)*.376);
+				live=mix(live,there,there>live?scatter:join);
+			}
+		}
 		vec3 clay=texture(earth,q*.289).rgb;
 		vec3 worn=texture(brick,q*.263).rgb;
 		vec3 pavement=texture(stone,q*.5).rgb;
@@ -101,7 +117,8 @@ void fragment(){
 			colour=mix(grit,lawn*(.81+.25*large+.078*dry),live);
 		}
 		if(changes.z>0.){
-			if(changes.z>3.5) colour=mix(colour,lawn,.985);
+			if(changes.z>4.5) colour=sand;
+			else if(changes.z>3.5) colour=mix(colour,lawn,.985);
 			else if(changes.z>2.5) colour=mix(colour,clay,.98);
 			else if(changes.z>1.5){
 				float tar=.13+.041*dry+.034*fleck;

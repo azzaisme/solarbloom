@@ -2,11 +2,11 @@ extends "res://test/jetty.gd"
 ## Find the shore birch in a new game, using the same walk and pulse commands
 ## as the player. Only the final growth poses use time-compressed stage events.
 const KEY=Vector2i(11,40)
-const Eye=Vector3(10.45,-1.48,42.54)
-const Focus=Vector3(11.5,-1.617,40.5)
+const Eye=Vector3(11.735,-.36,44.5)
+const Focus=Vector3(11.5,-.947,40.5)
 
 func tray(m:String):
-	game.cam.place(Eye+Vector3(-.4,.33,.4),Focus+Vector3(0,.09,0),42.)
+	game.cam.place(Eye+Vector3(-.4,.33,.4),Focus+Vector3(0,.09,0),48.)
 	game.stage(game.t)
 	game.field.hide()
 	game.intent.hide()

@@ -8,6 +8,7 @@ import { MoveSpots } from '../../src/gameplay/MoveSpots';
 import { machineName } from '../../src/data/machines';
 import { TUNING } from '../../src/data/tuning';
 import { Session, dist, center, title, itemName, costs, type Action, type Point, type Input } from './session';
+import { table } from './workroom';
 import { fountain, page, storage } from './garden';
 
 export type Offer=(kind:TargetKind,id:string,verb:string,name:string,run:()=>void,extra?:Partial<Action>)=>void;
@@ -109,6 +110,8 @@ export function candidates(g:Session) {
       add('door','note:shed','Read','the note on the door',()=>page(g,'shed',true));
     if(sim.bench.isAt(g.layer,x,z)&&!sim.journal.noteFound('workbench'))
       add('machine','note:bench','Read','the workshop note',()=>page(g,'workbench',true));
+    else if(sim.bench.isAt(g.layer,x,z))
+      add('machine','bench:craft','Use','the workbench',()=>table(g));
     const k=sim.keepers.at(x,z);
     if(k&&sim.keepers.visible(k.id)) {
       const asleep=sim.keepers.step(k.id)==='asleep';

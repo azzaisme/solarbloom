@@ -154,7 +154,7 @@ func prompt(info:Dictionary):
 		action_button("pulse","Slow down" if info.fast else "Rest a while",p+Vector2(93.,0.))
 		return
 	if world.building:
-		action_button("use",world.tool_label,p,world.hold_progress())
+		workshop(p)
 		return
 	if action:
 		var verb:String=action.verb+" "+action.name
@@ -173,12 +173,47 @@ func prompt(info:Dictionary):
 	if field_note!="" and memo=="":
 		centered(field_note,size.x*.5,63.,18,LIGHT,true)
 
+func workshop(p:Vector2):
+	var plan=world.plan
+	var tx:String=plan.fact if memo=="" else ""
+	var q:=Vector2(p.x,p.y-54.)
+	var extra:PackedStringArray=[]
+	extra.append(world.glyph("build")+"   Change")
+	if plan.tool.get("rotatable",false): extra.append(world.glyph("rotate")+"   Turn")
+	if plan.tool.get("drag",false): extra.append(world.glyph("fill")+("   Line" if plan.fill else "   Fill"))
+	extra.append(world.glyph("remove")+"   Pick up")
+	var info_text:="     ".join(extra)
+	var w:=clampf(maxf(351.,BODY.get_string_size(info_text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+42.),310.,size.x*.495)
+	var lines:=Paper.wrap_text(tx,BODY,16,w-41.)
+	var cost:String=plan.prices
+	var h:float=47.+(24. if cost!="" else .0)+lines.size()*22.
+	box(q.x-w*.5,q.y-h,w,h,FOREST,14,true)
+	centered(info_text,q.x,q.y-16.,16,STRAW)
+	var at:=q.y-40.
+	for i in lines.size():
+		centered(lines[lines.size()-1-i],q.x,at,16,LIGHT if plan.success else WHEAT,true)
+		at-=22.
+	if cost!="": centered(cost,q.x,at,16,MINT,true)
+	action_button("use",("Place   " if plan.success else "")+world.tool_label,p,.0,MINT if plan.success else WHEAT)
+	var helper:String=world.glyph("view")+"   Networks" if gamepad else world.glyph("water")+"   Water       "+world.glyph("power")+"   Power"
+	var x:=size.x-213.
+	box(x,99.,194.,33.,LIGHT,14)
+	centered(helper,x+97.,121.,16,FOREST,true)
+	hit.append([Rect2(x,99,93,33),"view" if gamepad else "water"])
+	hit.append([Rect2(x+94,99,99,33),"view" if gamepad else "power"])
+	if plan.mode!="":
+		var values:PackedStringArray=world.gridview.about(plan.point())
+		box(x,139,194,values.size()*23+15,FOREST if plan.mode=="power" else SEA,14,true)
+		for j in values.size():
+			centered(values[j],x+97.,162.+j*23,16,MINT if j==0 else LIGHT,j==0)
+
 func footer(info:Dictionary):
 	var x:=size.x-18.
 	for action in ["pause","map","field","build"]:
 		var label:String=({"pause":"Menu","map":"Map","field":"Pack","build":"Build"})[action]
 		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+32.
 		x-=w
+		if world.building and action=="pause": label="Done"
 		box(x,size.y-88,w,37,LIGHT,18,true)
 		centered(label,x+w*.5,size.y-64,16,INK,true)
 		var cap:String=world.glyph(action)
@@ -205,13 +240,14 @@ func _draw():
 		mission(world.info)
 		battery(world.info)
 		prompt(world.info)
+		world.chart.mini(self)
 		footer(world.info)
 	if memo!="":
 		var lines:=Paper.wrap_text(world.caption(memo),BODY,17,minf(482.,size.x*.47))
 		var width:=108.
 		for msg in lines: width=maxf(width,BODY.get_string_size(msg,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+46.)
 		var x:=size.x*.5
-		var y:=size.y-111.
+		var y:=size.y-228. if world.building else size.y-111.
 		box(x-width*.5,y-lines.size()*22.,width,lines.size()*22.+18.,Color("1c3e33f2"),18)
 		for i in lines.size():
 			centered(lines[i],x,y+3.-(lines.size()-i-1)*22.,17,LIGHT)

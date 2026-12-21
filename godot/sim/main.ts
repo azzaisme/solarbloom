@@ -1,8 +1,12 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { workshop } from './workshop';
+import { chart, district, pin, requests } from './regions';
 import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
 import { currentAction, pulse, perform, reach } from './interact';
 import { eat, fountain, notebook, pack, wheel } from './garden';
+import { decorSize } from '../../src/data/cozy';
+import { groundStyle, variantAt } from '../../src/data/ground';
 import { TUNING } from '../../src/data/tuning';
 import type { TileData } from '../../src/core/types';
 import { objectiveSentence } from '../../src/ui/ObjectiveCard';
@@ -31,6 +35,7 @@ function fieldbook(g:Session){
     button('The maker’s pages','Notes, sketches and letters',()=>notebook(g)),
     button('The fountain',g.sim.fountain.next()?.name??'The Great Bloom',()=>fountain(g)),
     button('Pulse loads','Choose what the next pulse grows',()=>wheel(g)),
+    button('Things I promised','Choose a Keeper’s request to follow',()=>requests(g)),
     button('Map',g.label,()=>{g.close();g.signal('map');}),
     button('Point the way','Follow the floating leaves',()=>{g.close();guide(g);})
   ];
@@ -52,6 +57,10 @@ function guide(g:Session,pin?:Focus){
 function act(g:Session,r:Input){
   if(typeof r.on==='boolean'&&r.op==='holds')g.presses=r.on;
   if(g.book) {
+    if(r.op==='work'&&g.book.working) {
+      g.sim.crafting.work(Math.min(.35,Math.max(0,r.seconds??0)));
+      g.redraw();
+    }
     if(r.op==='pick')g.pick(r.row??-1,r.version??-1);
     if(r.op==='back')g.back();
     if(r.op==='close')g.close();
@@ -59,6 +68,10 @@ function act(g:Session,r:Input){
   }
   switch(r.op){
     case 'step': g.step(r);break;
+    case 'build':case 'preview':case 'place':case 'putAway':case 'remove':case 'cycle': workshop(g,r);break;
+    case 'chart': chart(g);break;
+    case 'district': district(g,r.id??'park');break;
+    case 'pin': pin(g);break;
     case 'intro': g.intro();break;
     case 'use': perform(g,r);break;
     case 'pulse': pulse(g,r);break;
@@ -118,16 +131,61 @@ function tileView(g:Session,t:TileData){
   const species=tree==='tree' ? treeSpot(t,'park',w) : undefined;
   const stage=giant ? s.trees.giant(giant).stage : tree ? s.trees.stage(t):undefined;
   return {x:t.x,z:t.z,layer:t.roofId,key:t.id,ground:t.ground,plant:t.plant,bloom:t.bloom,
-    feature:t.feature,prop:t.prop,variant:t.variant,path:t.laid,pattern:t.laidStyle,blocked:t.blocked,
+    feature:t.feature,prop:t.prop,variant:t.variant,path:t.laid,pattern:t.laidStyle,row:t.laid?s.paths.dirAt(t.x,t.z):undefined,
+    look:t.laidStyle?variantAt(groundStyle(t.laidStyle),t.x,t.z):undefined,blocked:t.blocked,
     lush:(t.lushUntil??0)>s.time,thirsty:s.decay.thirsty(t),wilt:s.decay.wilting(t),
     regrow:s.gather.regrowsAt(t),tree:stage,giant,species};
 }
 
+function readings(g:Session){
+  const {sim}=g;
+  const pipes=sim.water.pipes;
+  const flow=pipes.flow();
+  const nodes=sim.power.networks().flatMap(n=>n.members);
+  const tapped=new Set<string>();
+  const lines=pipes.networks().map(n=>{
+    const filled=n.tiles.filter(key=>{const [x,z]=key.split(',').map(Number);return pipes.carries(x,z);}).length;
+    for(const m of [...n.pumps,...n.tanks])tapped.add(m.id);
+    return {tiles:n.tiles,count:n.tiles.length,filled,pumps:n.pumps.filter(m=>pipes.moving(m)).length,
+      total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
+  });
+  return {
+    lines,
+    vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
+      const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
+      const isPump=!!pipes.pumpSpec(m.type);
+      return {id:m.id,linked:tapped.has(m.id),pump:isPump,moving:isPump&&pipes.moving(m),
+        source:isPump&&!!pipes.pumpSource(m),level:body?sim.water.levelOf(body.id):undefined};
+    }),
+    meters:Object.fromEntries(sim.power.networks().map(({id,supply,demand,served,stored,capacity,batteryFlow})=>
+      [id,{supply,demand,served,stored,capacity,batteryFlow}])) ,
+    pipes:pipes.keys().map(key=>{
+      const [x,z]=key.split(',').map(Number);
+      return {x,z,flow:flow.get(key)??[],wet:pipes.carries(x,z),links:pipes.links(x,z),machines:pipes.machineLinks(x,z).map(l=>[l.dx,l.dz])};
+    }),
+    power:nodes.map(m=>({id:m.id,x:m.x,z:m.z,roofId:m.roofId,type:m.type,size:m.size,
+      powered:sim.power.isPowered(m),share:sim.power.servedShare(m),output:sim.power.output(m),draw:sim.power.draw(m),
+      network:sim.power.networkOf(m)?.id,lamp:m.type==='relay'?sim.lights.onPole(sim.machine(m.id)):undefined})),
+    lamps:sim.lights.all().map(l=>({...l})),
+  };
+}
+function utilities(g:Session){
+  const {sim}=g;
+  return {
+    ...readings(g),
+    wires:sim.power.networks().flatMap(n=>[...n.links,...n.feeds,...n.wires].map(([a,b])=>[a.id,b.id])),
+    wiresByHand:sim.wires.all(),
+    edges:sim.edging.all(),
+    rooms:g.cozy.decorations().map(d=>({...d,span:decorSize(d.kind,d.rot)})),
+    walls:g.cozy.wallPieces(),
+  };
+}
 function world(g:Session) {
   const {sim,s,sv}=g;
   return {
     machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
-    mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,decor:s.cozy,oldDrone:sim.drones.oldAsleep,
+    ...utilities(g),
+    mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
     finds:sim.nightFinds.out(),house:sim.house.level,
   };
@@ -154,6 +212,11 @@ function status(g:Session){
 
 function present(g:Session,r:Input){
   const s=g.sim;
+  if(r.op==='preview'){
+    const preview=g.preview;
+    g.preview=undefined;
+    return {preview};
+  }
   const action=r.op!=='step';
   const all=!!r.all||r.op==='new'||r.op==='load';
   const full=action || g.refresh || g.local-g.ageOfLastUpdate>=.22 || g.bus.fifo.length>0;
@@ -172,14 +235,17 @@ function present(g:Session,r:Input){
     g.ageOfLastUpdate=g.local;
   }
   const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|landmark\.|clock\.|cache\.)/.test(e.kind));
+  const redress=all||significant||g.refreshWorld;
+  const update=redress||g.local-g.lastReading>.72;
+  if(update) g.lastReading=g.local;
   const out={
     pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
     tiles:tiles.length?tiles:undefined,menu:action?(g.packBook()??null):undefined,feedback:g.message,cut:g.cut,
     info:full?status(g):undefined,focus:full||r.held?focusInfo(g,r):undefined,action:full?(g.action??null):undefined,
-    island:all||significant?world(g):undefined,events:g.bus.fifo.splice(0),native:g.native,
+    island:redress?world(g):undefined,networks:!redress&&update?readings(g):undefined,events:g.bus.fifo.splice(0),native:g.native,
     intro:all&&!s.journal.found(FIRST_PAGE),
   };
-  g.message=undefined;g.cut=undefined;g.native=undefined;
+  g.message=undefined;g.cut=undefined;g.native=undefined;g.refreshWorld=false;
   return out;
 }
 
