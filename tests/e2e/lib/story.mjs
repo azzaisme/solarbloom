@@ -203,6 +203,34 @@ export async function pointAtCat(t, view, shot) {
   return { ...at, ...read };
 }
 
+/**
+ * Bloombot's prompt beside the hiding cat, read in bloombot's own view (the map's overview shows no world prompts, by
+ * design since 8 Dec 2026): the overview left, bloombot where `view` put it (just beyond the spot) and turned to face
+ * the cat, the camera on the same heading. Waits up to `wait` ms for "Say hello" (the cat is measured after a frame).
+ * Returns the prompt, bloombot's distance from the cat and whether the cat counts as seen.
+ */
+export async function helloBeside(t, wait = 3_000) {
+  await t.page.mouse.move(5, 5);
+  await t.run(() => {
+    const g = window.solarbloom;
+    g.hud.hideTip();
+    g.overviewOn = false;
+    const v = g.cat.targetWorld(g.sim.state.cat.active.id);
+    const b = g.bot.world();
+    g.bot.pose.facing = Math.atan2(v.x - b[0], v.z - b[2]);
+    for (let i = 0; i < 120; i++) g.camera.update(0.05);
+  });
+  await settleCamera(t);
+  await t.page.waitForFunction(() => /Say hello/.test(document.querySelector('#prompt')?.innerText ?? ''), null, { timeout: wait, polling: 100 }).catch(() => {});
+  return t.run(() => {
+    const g = window.solarbloom;
+    const id = g.sim.state.cat.active.id;
+    const v = g.cat.targetWorld(id);
+    const b = g.bot.world();
+    return { prompt: document.querySelector('#prompt')?.innerText ?? '', botDist: Math.hypot(b[0] - v.x, b[2] - v.z), visible: g.catVisible(id), overview: g.overviewOn };
+  });
+}
+
 /** Back to bloombot's own view a few tiles from the cat, the pointer out of the way. */
 export async function backToBloombot(t, c) {
   await t.page.mouse.move(5, 5);

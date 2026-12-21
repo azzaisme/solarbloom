@@ -1,5 +1,6 @@
 // E23.12.3 (#530), part 3 (was tests/e2e/cat-proof.e2e.mjs, section 6): in a new game (no cat found yet) a cat behind
-// something solid is not seen. A building, a grown tree and a landmark each hide a cat. The park has too few
+// something solid is not seen. A grown tree and a landmark each hide a cat (a building and a ruin are retired: see the
+// checks). The park has too few
 // of them close to its hiding spots, so two more areas are grown and cleared and the park blooms in full (so trees
 // are grown). Each view is chosen from the map, not from the sight check: a hiding spot and a tile near it where that
 // thing stands (Game.standingAt), the camera turned so it is on the line to the cat (lower tilts are tried too, as a
@@ -10,7 +11,7 @@ import { CAT_WORD, catHelpers, flat, frames, pointAtCat, settleCamera } from '..
 
 export default {
   topic: 'cat-sight',
-  about: 'Before the first find, a cat behind a building, a tree or a landmark is not seen.',
+  about: 'Before the first find, a cat behind a tree or a landmark is not seen.',
   areas: ['story', 'picking', 'camera'],
   storyPlayed: true,
   setup: async (t) => {
@@ -65,7 +66,9 @@ export default {
     'a new game has found no cat yet': async (t) => {
       t.expect(await t.run(() => window.solarbloom.sim.state.cat.found === 0 && !window.solarbloom.sim.cat.known), 'a new game should have no cat found yet');
     },
-    'a cat behind a building is not seen': (t) => behind(t, 'building'),
+    // (a building is retired, owner 21 Dec 2026: on the island since its redesign the only buildings near a hiding spot
+    // are low one-storey street sheds, and from every view, even tilted past photo mode's limit, the camera looks over
+    // them, so no building stands between the camera and a hiding cat)
     'a cat behind a grown tree is not seen': (t) => behind(t, 'tree'),
     // (a ruin is retired, owner 9 Dec 2026: the camera rises over a ruin Bloombot stands against (#1002), so beside
     // the cat it shows over one, and no spot in the park has a ruin hiding a cat from open ground past it)
@@ -140,7 +143,18 @@ async function behind(t, kind) {
   t.expect(!!seen && !seen.visible && seen.px < 100, `behind the ${kind}: the cat should not be seen (${seen?.px} px of it drawn)`);
   t.expect(cpu < 100, `behind the ${kind}: the CPU fallback (WebGPU's) should not see it either (${cpu.toFixed(0)} px)`);
   t.expect(!!seen && !CAT_WORD.test(seen.tip), `behind the ${kind}: the pointer on its spot should say nothing of a cat (${flat(seen?.tip ?? '')})`);
-  t.expect(!!seen && seen.botDist < 1.6 && !/Say hello/.test(seen.prompt), `behind the ${kind}: bloombot right beside it should not offer "Say hello" (${flat(seen?.prompt ?? '')})`);
+  // what Interact would act on, in this same view, bloombot right beside the cat and facing it: never the hidden cat.
+  // (The overview shows no prompt by design since 8 Dec 2026, so the prompt itself can't be read here; and in
+  // bloombot's own view the camera rises over what bloombot backs into, so there the cat is in plain view.)
+  const greet = await t.run(() => {
+    const g = window.solarbloom;
+    const id = g.sim.state.cat.active.id;
+    const v = g.cat.targetWorld(id);
+    const b = g.bot.world();
+    g.bot.pose.facing = Math.atan2(v.x - b[0], v.z - b[2]);
+    return { botDist: Math.hypot(b[0] - v.x, b[2] - v.z), offered: g.interactCandidates().filter((c) => c.kind === 'cat').map((c) => c.verb) };
+  });
+  t.expect(greet.botDist < 1.6 && !greet.offered.length, `behind the ${kind}: bloombot right beside it should not offer "Say hello" (${greet.offered.join(', ') || 'nothing'}; ${greet.botDist.toFixed(2)} from it)`);
   // put the view back
   await t.page.mouse.move(5, 5);
   await t.run(() => {

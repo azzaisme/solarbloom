@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../src/core/GameState';
 import { Sim } from '../src/gameplay/Sim';
 import { FIRST_STEPS, oldCityHint } from '../src/ui/OldCityGuide';
+// loaded with the file, not inside a test: under a full run's load, loading the UI's modules (BuildCatalog pulls in most
+// of them) took longer than a test's 5 s by itself
+import { BANNED, bannedIn, plainWords, RATE_SLASH, TIPS, WORDS } from '../src/ui/words';
+import { fountainLock } from '../src/gameplay/Crafting';
+import { unlockText } from '../src/ui/BuildCatalog';
+import { gateText, REGIONS } from '../src/data/oldcity';
+import { PARK } from '../src/core/Areas';
+import { MACHINE_RECIPES } from '../src/data/crafting';
+import { OWNER_OK } from './helpers/ownerOk';
 
 /**
  * E20.2 (#285): the game speaks bloombot. Player-facing text never asks to tap or click a tile: bloombot walks up
@@ -64,8 +73,6 @@ describe('E22.10: plain words', () => {
   };
 
   it('words.ts holds no banned word and no rate', async () => {
-    const { OWNER_OK } = await import('./helpers/ownerOk');
-    const { WORDS, TIPS, RATE_SLASH, bannedIn } = await import('../src/ui/words');
     const all = [...strings(WORDS), ...TIPS];
     expect(TIPS.length).toBe(20);
     const bad = all.filter((s) => (bannedIn(s).length && !OWNER_OK.has(s)) || RATE_SLASH.test(s)).map((s) => `${s} (${bannedIn(s).join(', ')})`);
@@ -73,7 +80,6 @@ describe('E22.10: plain words', () => {
   });
 
   it("the new UI pieces (prompt, menu, settings) use none of them either (the objective card's old-city words are in words.ts)", async () => {
-    const { bannedIn } = await import('../src/ui/words');
     const bad: string[] = [];
     for (const f of ['src/ui/Menu.ts', 'src/ui/SettingsRows.ts', 'src/ui/SettingsScreen.ts', 'src/ui/Prompt.ts', 'src/app/Interact.ts'])
       for (const s of literals(stripComments(readFileSync(f, 'utf8')))) {
@@ -85,7 +91,6 @@ describe('E22.10: plain words', () => {
   });
 
   it('rewrites game text into plain words', async () => {
-    const { plainWords, bannedIn } = await import('../src/ui/words');
     expect(plainWords('Spend biomass on machines')).toBe('Spend Greens on machines');
     expect(plainWords('Grow tiles to full bloom')).toBe('Grow tiles to in flower');
     expect(plainWords('Energy +71/min')).toBe('Energy');
@@ -95,9 +100,6 @@ describe('E22.10: plain words', () => {
   });
 
   it('#610: a lock waiting on the fountain names the fountain step, never a tier', async () => {
-    const { bannedIn } = await import('../src/ui/words');
-    const { fountainLock } = await import('../src/gameplay/Crafting');
-    const { unlockText } = await import('../src/ui/BuildCatalog');
     expect(fountainLock(1)).toBe('🔒 Wake the fountain first');
     expect(fountainLock(2)).toBe('🔒 Reach fountain step 2: The pump turns');
     expect(unlockText({ tier: 1 })).toBe('Wake the fountain');
@@ -111,7 +113,6 @@ describe('E22.10: plain words', () => {
   }, 30_000); // the first dynamic import of Crafting and BuildCatalog can take longer than the default 5 s
 
   it('#610: refusals and statuses bloombot shows use none of the banned words', async () => {
-    const { bannedIn } = await import('../src/ui/words');
     const bad: string[] = [];
     const files = ['src/gameplay/BuildSystem.ts', 'src/gameplay/Crafting.ts', 'src/gameplay/RestorationSystem.ts', 'src/gameplay/SalvageSystem.ts', 'src/gameplay/DroneRoles.ts', 'src/gameplay/LandmarkSystem.ts', 'src/gameplay/KeeperSystem.ts', 'src/gameplay/WaterPipes.ts', 'src/gameplay/Cozy.ts', 'src/gameplay/GatherSystem.ts', 'src/gameplay/NightFinds.ts', 'src/ui/BuildCatalog.ts', 'src/ui/AreaPanel.ts', 'src/ui/Hotbar.ts'];
     for (const f of files)
@@ -126,7 +127,6 @@ describe('E22.10: plain words', () => {
   });
 
   it('bannedIn catches every banned word and the rate slash', async () => {
-    const { bannedIn, BANNED } = await import('../src/ui/words');
     expect(bannedIn('Restore tiles 14/130 · reward at 20')).toEqual(['reward at', 'tile']);
     expect(bannedIn('+71/min')).toContain('/min');
     expect(bannedIn('Bloom Frenzy ×3 combo')).toEqual(expect.arrayContaining(['Frenzy', 'combo', '×N']));
@@ -141,9 +141,6 @@ describe('E22.10: plain words', () => {
  */
 describe('#606: plain words when something is blocked', () => {
   it('every gate says what is in the way and what to do, and its clouds say where it is', async () => {
-    const { bannedIn } = await import('../src/ui/words');
-    const { REGIONS, gateText } = await import('../src/data/oldcity');
-    const { PARK } = await import('../src/core/Areas');
     const sim = new Sim(createInitialState(7));
     sim.areas.clear(PARK, true); // the regions beside the park are revealed, each behind its gate
     for (const r of REGIONS) {
@@ -163,15 +160,12 @@ describe('#606: plain words when something is blocked', () => {
   });
 
   it('a pry barricade tells a new player how to get Pry', async () => {
-    const { REGIONS } = await import('../src/data/oldcity');
     const sim = new Sim(createInitialState(7));
     const elder = REGIONS.find((r) => r.id === 'elderGrove')!;
     expect(sim.gates.problem(elder.gate)).toBe('A dead hedge blocks the way. Wake the fountain and Bloombot will learn to prune a way through.');
   });
 
   it('a machine that waits on the fountain says which step, never "tier"', async () => {
-    const { bannedIn } = await import('../src/ui/words');
-    const { MACHINE_RECIPES } = await import('../src/data/crafting');
     const sim = new Sim(createInitialState(7));
     const labels = MACHINE_RECIPES.map((r) => sim.crafting.unlockLabel(r.unlock)).filter(Boolean);
     expect(labels).toContain('🔒 Reach fountain step 2: The pump turns');
@@ -210,8 +204,6 @@ describe('Text pass: plain words everywhere a player reads', () => {
     readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : e.name.endsWith('.ts') ? [`${dir}/${e.name}`] : []));
 
   it('no banned word in any player-facing string in src/ui, src/app, src/data or src/gameplay', async () => {
-    const { bannedIn } = await import('../src/ui/words');
-    const { OWNER_OK } = await import('./helpers/ownerOk');
     const bad: string[] = [];
     for (const f of ['src/ui', 'src/app', 'src/data', 'src/gameplay'].flatMap(files)) {
       if (DEV.test(f)) continue;
