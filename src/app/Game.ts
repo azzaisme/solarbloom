@@ -7595,7 +7595,10 @@ export class Game {
       const f = s.state.stats.firsts;
       if (f.firstGreenBird === undefined && s.bot && s.areas.areaOf(s.bot) === PARK && !this.story?.playing) {
         f.firstGreenBird = Math.round(s.time);
-        this.sceneVisitor('songbird', 'perchNear', 5, 'side'); // (it stays 5 s, then flies off)
+        // on the ground beside Bloombot when that's open ground; with a machine, pile or prop standing there it would
+        // land out of sight inside it, so it comes down on Bloombot's shoulder instead
+        const near = this.bot?.visuals.visitPoint('perchNear', new pc.Vec3());
+        this.sceneVisitor('songbird', near && this.openGround(near.x, near.z) ? 'perchNear' : 'shoulderL', 5, 'side'); // (it stays 5 s, then flies off)
       }
       if (s.charge.share < 0.5) once('chargeHalf', `Pulsing uses Bloombot's Charge, the meter that's running down on screen now.<small>To top it up, press ${this.hudKeys('eat')} to eat Greens from your backpack, or press ${this.hudKeys('interact')} beside a mended bench to sit for a while.</small>`, 8);
     });
@@ -8557,6 +8560,18 @@ export class Game {
    */
   private sceneVisits: Visit[] = [];
   private sceneVisitNow = 0;
+  /** #985: open ground at a world point: nothing built, no pile, prop or set piece on its cell or just round it. */
+  openGround(x: number, z: number): boolean {
+    for (const dx of [-0.4, 0, 0.4])
+      for (const dz of [-0.4, 0, 0.4]) {
+        const cx = Math.floor(x + dx);
+        const cz = Math.floor(z + dz);
+        const t = this.sim.grid.peek(GROUND, cx, cz);
+        if (!t || t.blocked || t.occupantId || t.prop || setPieceAt(cx, cz)) return false;
+      }
+    return true;
+  }
+
   private sceneVisitor(kind: string, perch: Perch, seconds: number, way?: 'side' | 'behind', count = 1, beat?: 'arrive'): number {
     if (!this.sceneVisits.length) this.sceneVisitNow = this.sim.time;
     const now = this.sceneVisitNow;

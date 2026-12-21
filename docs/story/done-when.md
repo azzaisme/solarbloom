@@ -59,17 +59,28 @@ In `docs/review/story-985/`: JPEGs from this branch's e2e runs on 21 Dec 2026.
 | `line-sleeping-prompt.jpg`, `line-tide-caption.jpg` | "Look at the sleeping robot / Stand close and press {pulse} to stir them"; Tide's caption |
 | `line-patch-card.jpg` | "Press {pulse} to bring the market square back to life · 24 patches left" |
 | `line-fountain-panel.jpg` | The fountain's panel: why at the top, the Seeds row's reason, what each thing it brings is |
-| `line-park-1.jpg` to `line-park-3.jpg` | The park's milestone toasts, at 8, 15 and 23 of 30 patches |
 | `line-charge-half.jpg`, `line-charge-empty.jpg` | Charge below half the first time; out of Charge |
-| `line-old-drone.jpg` | The old drone wakes |
+| `line-old-drone.jpg` | The old drone wakes, close on the drone once it has come to Bloombot |
 | `line-dig-spot.jpg`, `line-built-condenser.jpg`, `line-built-planter.jpg`, `line-built-compostBin.jpg`, `line-bench-mended.jpg` | Each first one says why |
-| `line-gifts.jpg`, `line-nimble-hands.jpg`, `line-shed.jpg`, `line-plot-option.jpg`, `line-pulse-choice.jpg` | The first hour's other toasts |
+| `line-gifts.jpg` (beside Tide), `line-nimble-hands.jpg`, `line-shed.jpg`, `line-plot-option.jpg`, `line-pulse-choice.jpg` | The first hour's other toasts |
 | `line-hedge-first-waiting.jpg`, `line-hedge-first-after.jpg` | Nothing else before the first hedge; the shed's toast once it's pruned |
 | `line-hedge-roots.jpg` | "The hedge's roots reach under the park. Green a third of the park and the roots will let go (24% so far)." |
 | `line-card-request.jpg`, `line-card-landmark.jpg`, `line-card-awake.jpg` | Pylon's cards: the ask, the landmark with its works, and the card after the mast wakes |
 | `line-build-menu-note.jpg` | "Tally needs one by the drinking fountain." |
 
-**The staging** (`staged-*.jpg`, from `story-first-hour`): the sparrow on the fountain's rim, moths round the lamps at night, the sparrow on the first green, the fountain's cough at a hand-in, the first stars, and the build menu's Keeper note. The toast in the moths shot is left over from the check before it, which sets the park's stage directly.
+**The staging** (`staged-*.jpg`, from `story-first-hour`), each with its own line on screen and the camera held close on what that line names:
+
+| Shot | What it shows |
+|---|---|
+| `staged-1-sparrow-on-the-rim.jpg` | "A quarter of the way there": the sparrow on the fountain's rim, at 8 of 30 patches |
+| `staged-2-rabbits-by-the-hedge.jpg` | "Halfway there": a rabbit under the hedge, at 15 of 30 |
+| `staged-3-moths-at-the-lamps.jpg` | "Three quarters of the way there": moths round a lit lamp at night, at 23 of 30 |
+| `staged-4-sparrow-on-the-first-green.jpg` | The sparrow that comes down beside Bloombot on its first green patch |
+| `staged-5-fountain-coughs.jpg` | The dry fountain's cough of water at a hand-in |
+| `staged-6-first-stars.jpg` | The first night's stars |
+| `staged-7-build-menu-keeper.jpg` | The build menu's Keeper note |
+
+The park's patches are greened one at a time, as a player does it, so the card's park count and the milestone on screen agree. The quarter, the half and the three quarters are of the fountain's 30 park patches, the same 30 the card counts. The milestone checks in `story-985-lines` still check the words; these shots stand for them.
 
 ## What stays blocked
 

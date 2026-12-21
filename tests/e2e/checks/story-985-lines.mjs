@@ -3,6 +3,7 @@
 // a player's action makes, never a toast written here. The staging (the park's animals, the sparrow on the first
 // green, the fountain's cough, the first stars) has its own shots in story-first-hour.
 import { timeOfDay } from '../lib/house.mjs';
+import { chunksDrawn } from '../lib/world.mjs';
 
 const text = (t, sel) => t.run((sel) => [...document.querySelectorAll(sel)].map((e) => (e.innerText || e.textContent).replace(/\s+/g, ' ').trim()).join(' | '), sel);
 const toasts = (t) => text(t, '#toasts > *');
@@ -20,15 +21,26 @@ async function fresh(t) {
   await t.page.waitForFunction(() => !document.querySelector('#toasts > *') && !window.solarbloom.hud.toasts?.waiting?.()?.length, null, { timeout: 20_000 }).catch(() => {});
   await t.settle(200);
 }
-/** a toast the game raises, then its shot */
-async function toastShot(t, name, raise, want, arg) {
+/** until the toasts on screen and those waiting have all gone */
+const drained = (t) => t.page.waitForFunction(() => !document.querySelector('#toasts > *') && !window.solarbloom.hud.toasts?.waiting?.()?.length, null, { timeout: 30_000 }).catch(() => {});
+/** a toast the game raises, then its shot (`look`: the camera held on what the line names, from the game's own fixed camera) */
+async function toastShot(t, name, raise, want, arg, look) {
   await fresh(t);
   await t.run(raise, arg);
   await t.page.waitForFunction((w) => [...document.querySelectorAll('#toasts > *')].some((e) => e.textContent.replace(/\s+/g, ' ').includes(w)), want, { timeout: 15_000 }).catch(() => {});
   await t.settle(500);
   const seen = await toasts(t);
   t.expect(seen.includes(want), `${name}: the toast should read "${want}" (${seen})`);
+  const at = look ? await t.run(look, arg) : null;
+  if (look) t.expect(!!at, `${name}: what the line names is there to frame`);
+  if (at) {
+    await t.run((at) => window.solarbloom.camera.setRail(at.eye, at.look), at);
+    await t.settle(400);
+    const still = await toasts(t);
+    t.expect(still.includes(want), `${name}: the toast is still up for its shot (${still})`);
+  }
   await t.shot(`story-985-${name}`);
+  if (at) await t.run(() => window.solarbloom.camera.setRail());
 }
 
 export default {
@@ -67,6 +79,13 @@ export default {
         const s = g.sim;
         s.state.progression.ideas = ['salvage', 'pulse', 'park', 'fountain', 'parkDone'];
         s.state.salvage.tier = Math.max(1, s.state.salvage.tier ?? 0);
+        // (the first gift and the house's hint counted as given: opening the hedge here would bring them on top of
+        // this line; the fountain's-minute check below brings them for real)
+        s.state.salvage.decorGift ??= 'given-before-the-shot';
+        s.salvage.see('house:canMend');
+        // (and what the fountain's step opens counted as seen: its news would land on top of this line too)
+        g.cozy.checkUnlocks();
+        g.cozy.checkDecorUnlocks();
         if (!s.state.salvage.opened.includes('g-oldMarket')) s.state.salvage.opened.push('g-oldMarket');
         g.hud.guide.hide?.();
         g.ideaAt = 0;
@@ -74,7 +93,13 @@ export default {
       await t.page.waitForFunction(() => window.solarbloom.hud.guide.lastText.includes("there's water for new things"), null, { timeout: 20_000 }).catch(() => {});
       line = await t.run(() => window.solarbloom.hud.guide.lastText);
       t.expect(/^The fountain's running, so there's water for new things\. Press .+ to see what you can build\.$/.test(line), `the build line (${line})`);
+      await drained(t); // (the news the open hedge brings fades first; the line stays)
       await t.settle(400);
+      const still = await t.run(() => {
+        const e = document.querySelector('#guideText');
+        return !!e && e.getClientRects().length > 0 && e.textContent.includes("there's water for new things");
+      });
+      t.expect(still, 'the build line is still on screen for its shot');
       await t.shot('story-985-guide-build');
     },
     'after the fountain wakes: a new plot option, and the pulse-choice ring': async (t) => {
@@ -112,10 +137,15 @@ export default {
         return { ...p, gift: s.keepers.giftMaterial() ?? null };
       });
       t.expect(k.gift === null, `nothing five-of-a-kind left in the backpack (${k.gift})`);
-      await fresh(t); // (what the emptied backpack said fades first)
-      await t.run(() => window.solarbloom.sim.keepers.interact('tide'));
-      await t.page.waitForFunction(() => document.querySelector('#fail')?.textContent.includes('Waking a robot takes'), null, { timeout: 10_000 }).catch(() => {});
-      await t.settle(600);
+      // (what the emptied backpack said fades first; a toast that lands on top of the moment is waited out, and
+      // Bloombot asks again, so the shot holds this moment's words only)
+      for (let i = 0; i < 3; i++) {
+        await fresh(t);
+        await t.run(() => window.solarbloom.sim.keepers.interact('tide'));
+        await t.page.waitForFunction(() => document.querySelector('#fail')?.textContent.includes('Waking a robot takes'), null, { timeout: 10_000 }).catch(() => {});
+        await t.settle(600);
+        if (!(await toasts(t))) break;
+      }
       const bubble = await text(t, '.oc-bubble');
       const seen = await text(t, '#fail'); // (a "can't do that" note, by Bloombot)
       t.expect(/Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press .+ to talk to me again\./.test(bubble), `the stirred bubble (${bubble})`);
@@ -166,6 +196,7 @@ export default {
       });
       await t.page.waitForFunction(() => !window.solarbloom.sim.keepers.speaker, null, { timeout: 45_000 }).catch(() => {});
       await t.settle(1500);
+      await drained(t); // (Tally's piece for the room, given as her step is set, fades first)
       const card = await text(t, '#obj');
       t.expect(/to bring the market square back to life · \d+ patch(es)? left/.test(card), `the goal card (${card})`);
       await t.shot('story-985-patch-card');
@@ -216,7 +247,20 @@ export default {
         const s = window.solarbloom.sim;
         s.state.oldDroneAwake = false;
         s.drones.wakeOld();
-      }, 'The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby.');
+      }, 'The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby.', undefined, async () => {
+        // close on the drone once it has come to Bloombot (a moment to stretch, then over), Bloombot behind it
+        await new Promise((r) => setTimeout(r, 2500));
+        const g = window.solarbloom;
+        const d = g.sim.state.drones.find((x) => x.old);
+        const p = d && g.drones.worldPos(d.id);
+        if (!p) return null;
+        const [bx, , bz] = g.bot.world();
+        const dx = p.x - bx;
+        const dz = p.z - bz;
+        const n = Math.hypot(dx, dz) || 1;
+        // (from beyond Bloombot, past its shoulder: both in frame, the drone nearer)
+        return { eye: { x: p.x - (dx / n) * 1.6 + (dz / n) * 1.2, y: p.y + 0.6, z: p.z - (dz / n) * 1.6 - (dx / n) * 1.2 }, look: { x: p.x, y: p.y - 0.1, z: p.z } };
+      });
     },
     'the first dig spot, condenser, planter, compost bin and mended bench each say why, once': async (t) => {
       await t.run(() => {
@@ -274,17 +318,51 @@ export default {
       }, 'Sitting on a bench makes the day go by faster, and animals come closer while Bloombot is still.');
     },
     'after the first meeting scene: Keepers like gifts': async (t) => {
+      // beside a Keeper (the nearest one drawn: Pylon's ground is still behind its hedge here), so the line has a
+      // Keeper in frame
+      const kid = await t.run(() => {
+        const g = window.solarbloom;
+        const [bx, , bz] = g.bot.world();
+        const ids = [...(g.keepers?.views?.keys() ?? [])].map((id) => g.sim.keepers.def(id)).filter(Boolean);
+        ids.sort((a, b) => Math.hypot(a.x - bx, a.z - bz) - Math.hypot(b.x - bx, b.z - bz));
+        const k = ids[0];
+        if (!k) return null;
+        g.bot.teleport('g', k.x + 0.5, k.z + 1.8);
+        g.bot.faceToward(k.x + 0.5, k.z + 0.5);
+        return k.id;
+      });
+      t.expect(!!kid, 'a Keeper drawn to stand beside');
+      await chunksDrawn(t);
+      await t.settle(1500);
       await toastShot(t, 'gifts', () => {
         const s = window.solarbloom.sim;
         delete s.state.stats.firsts.gifts;
         s.bus.emit('story.played', { sceneId: 'meet-pylon' });
-      }, 'Keepers like gifts.');
+      }, 'Keepers like gifts.', kid, (kid) => {
+        // the Keeper and Bloombot in one frame, from Bloombot's side
+        const g = window.solarbloom;
+        const h = g.keepers?.headWorld(kid);
+        if (!h) return null;
+        const [bx, by, bz] = g.bot.world();
+        const dx = bx - h.x;
+        const dz = bz - h.z;
+        const n = Math.hypot(dx, dz) || 1;
+        return { eye: { x: bx + (dx / n) * 2 + (dz / n) * 1.4, y: by + 1.6, z: bz + (dz / n) * 2 - (dx / n) * 1.4 }, look: { x: (h.x + bx) / 2, y: (h.y + by) / 2, z: (h.z + bz) / 2 } };
+      });
     },
     'the park grows Bloombot: Nimble hands': async (t) => {
       await toastShot(t, 'nimble-hands', () => window.solarbloom.sim.bus.emit('bloombot.parkGrew', { id: 'quick' }), 'Digging a glinting pile takes a quarter less time.');
     },
     'the shed can be mended now': async (t) => {
-      // the game's own once-only hint: the house open to mend, not mended yet, the hint not seen
+      // the game's own once-only hint: the house open to mend, not mended yet, the hint not seen; Bloombot in the
+      // park by the bench in front of the shed, so the shed is in frame
+      await t.run(() => {
+        const g = window.solarbloom;
+        g.bot.teleport('g', 3.5, 7.5);
+        g.bot.faceToward(3.5, 4.5);
+      });
+      await chunksDrawn(t);
+      await t.settle(1200);
       await toastShot(t, 'shed', () => {
         const g = window.solarbloom;
         const sv = g.sim.state.salvage;
