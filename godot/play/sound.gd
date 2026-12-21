@@ -50,7 +50,7 @@ func setup():
 		add_child(player)
 		voices.append(player)
 	for i in range(1,4):
-		for key in ["leaf-0","step-stone-0","step-grass-0","step-dirt-0","bird-0"]:
+		for key in ["leaf-0","step-stone-0","step-grass-0","step-dirt-0","bird-0","meow-0"]:
 			if key=="step-dirt-0" and i==3: continue
 			tones[key+str(i)]=sample_clip(key+str(i))
 	tones["pulse"]=note(196.,.628,.086,.53,.0)
@@ -90,6 +90,16 @@ func ping(t:float,strong:bool):
 	clocks.append([t+.33,"seed",-15.,.748 if strong else 1.])
 	if strong: clocks.append([t+.512,"seed",-17.,1.187])
 	sounds+=1
+
+func lucky(variant:String,t:float):
+	if not enabled: return
+	emit("meow-0"+str(rng.randi_range(1,3)),-10.,rng.randf_range(.97,1.04))
+	var tune:=[0,2,4,2,4,7]
+	if variant!="standard": tune.append_array([7,9,12])
+	for i in tune.size():
+		clocks.append([t+.34+i*.083,"seed",-18.,pow(2.,(tune[i]-4.)/12.)])
+	if variant=="rainbow":
+		for note_id in [5.,9.,12.]: clocks.append([t+1.11,"event",-21.,pow(2.,note_id/12.)])
 
 func arbor(t:float):
 	for i in 5:

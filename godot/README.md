@@ -33,6 +33,8 @@ Choose **A snow day** on the title screen for a visit to the park in winter. It 
 
 Press **B** in fresh powder. Walk to gather snow, then press **B** again to throw a small ball or shape a big one into a snowbot. A snowbot will wave back when you say hello. A warm pulse clears a patch around the plant.
 
+Repair a bench and sit a while. Press **Space** or **X** to let time pass faster. On a busy day a friend might take the other end of the seat. Small visitors leave their tracks in fresh snow. Your **Wildlife notebook** remembers who stopped by.
+
 Open **Photographs and sketches** in the field book to see your pictures. Tide asks you to take one together on the beach. After that Tide sketches about half the pictures you take. If four shutters pass without a sketch, the next one gets a page.
 
 Ask Tide to show you a sketch to see what he spotted on his walks. Turn the page for another animal or keep the one you like. It goes into the same sketchbook as the drawings he makes from your photos.

@@ -27,7 +27,10 @@ export type Row = {
 };
 export type Book = {id:string; name:string; info?:string; rows:Row[]; tab?:string; tabs?:string[]; picture?:string; refresh?:()=>Book; working?:boolean};
 export type Action = Candidate & Point & { hint?:string; run:()=>void };
+import { Eyes,type Sight } from './whiskers';
+
 export type Input = {
+  sight?:Sight;
   op?:string; x?:number; z?:number; seconds?:number; dx?:number; dz?:number; fast?:boolean; held?:number;
   id?:string; name?:string; value?:string; on?:boolean; row?:number; page?:number; save?:string; all?:boolean;
   tool?:string; face?:number; turn?:number; extent?:Point; target?:string; layer?:string;
@@ -65,6 +68,7 @@ const saves=new SaveService();
 
 export class Session {
   readonly sim:Sim;
+  readonly eyes:Eyes;
   readonly story:Story;
   readonly walker:Walker;
   readonly cozy:Cozy;
@@ -111,6 +115,7 @@ export class Session {
   constructor(state:GameState=newGarden(SEED)){
     if(state.layers.find(l=>l.id===GROUND)?.gen!==ISLAND_GEN || state.seed!==SEED) throw Error('The island in this file uses a different map.');
     this.sim=new Sim(state,this.bus);
+    this.eyes=new Eyes(this);
     this.walker=new Walker(this.sim);
     this.cozy=new Cozy(this.sim);
     const p=state.bot;
@@ -255,6 +260,7 @@ export class Session {
     if(!walker.fits(pose.roofId,pose.x,pose.z)) walker.settle(pose);
   }
   step(input:Input) {
+    this.eyes.tick(input.sight);
     const dt=Math.min(.3,Math.max(0,input.seconds ?? 0));
     this.local+=dt;
     this.walk(input.dx??0,input.dz??0,!!input.fast,dt);

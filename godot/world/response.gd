@@ -65,6 +65,7 @@ func world(next:Dictionary,loading:bool):
 	known=next
 	game.climate.snow.surroundings()
 	game.chart.reveals(known)
+	game.repose.repair(known.get("mended",[]),loading)
 	if loading:
 		if gift:
 			gift.model.queue_free()
@@ -208,8 +209,11 @@ func handle(kind:String,body:Dictionary):
 			voice.speak("worried",t)
 			game.notice("Low battery. A sunny spot or a bite to eat will help.")
 		"charge.eat": bot.act("interact",t,.82)
-		"rest.sat": bot.act("sit-down" if body.kind=="bench" else "meditate",t,.48)
-		"rest.stood": bot.act("stand-up",t,.48)
+		"rest.sat":
+			game.field.flash("",.0)
+			bot.act("sit-down" if body.kind=="bench" else "meditate",t,.834 if body.kind=="bench" else .576)
+		"cat.found": game.whiskers.found(body)
+		"rest.stood": bot.act("stand-up",t,.618)
 		"weather.lightning": game.climate.lightning(body)
 		"season.changed": game.notice(str(body.season).capitalize()+" has arrived.",4.)
 		"clock.dawn":
@@ -262,6 +266,7 @@ func handle(kind:String,body:Dictionary):
 		"restored","charge.full","cache.opened": voice.emit("event",-14.,1.23)
 
 func take(data:Dictionary,loading:bool,dt:float):
+	if loading: game.repose.release()
 	if data.has("time"): game.climate.snow.time=data.time
 	if data.has("action"): game.action=data.action if data.action is Dictionary else {}
 	if data.has("focus"): game.focus_cell=data.focus
@@ -303,7 +308,9 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()
+	game.repose.register(data,loading)
 	for item in data.get("events",[]): handle(item.kind,item.body)
+	if data.has("cats"): game.whiskers.sync(data.cats,loading)
 	if data.has("feedback"): game.notice(data.feedback.text,data.feedback.seconds)
 	if data.has("cut"): game.cam.follow(game.hero.position,.0,true)
 
@@ -322,13 +329,9 @@ func act(dt:float):
 	var info:Dictionary=game.info
 	var until:float=hero.locked_until-game.t
 	var seated=info.get("sleeping")
+	game.repose.position_bot()
 	if seated:
-		if seated.kind=="bench":
-			var b=seated.bench
-			var seat:=land.midpoint(b.x,b.z)+Vector3(0,.112,.085).rotated(UP,b.facing)
-			hero.position=hero.position.lerp(seat,smoothstep(-.48,.0,-until))
-			hero.body.rotation.y=b.facing
-		if until<=0.: hero.play("sit" if seated.kind!="charger" else "meditate",1.)
+		if until<=0.: hero.play("sit" if seated.kind=="bench" else "meditate",1.)
 		hero.idle_since=game.t
 	elif hero.active:
 		hero.body.rotation.y=lerp_angle(hero.body.rotation.y,game.pose.facing,1.-exp(-18.*dt))

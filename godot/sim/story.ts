@@ -1,3 +1,4 @@
+import { preview } from './wildlife';
 import { SCENES, ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, TOCK_FLOWER, TIDE_WATER } from '../../src/data/scenes';
 import { MAIN_SCENE_HINTS, ALL_KEEPERS, MAIN_SPOTS } from '../../src/data/scenesMain';
 import { MATERIALS } from '../../src/data/salvage';
@@ -42,7 +43,8 @@ const duration:Record<string,number>={sit:1.42,holdOut:1.5,offerHand:1.42,hug:1.
 function performance(act:Act){
   const gestures=(act.gestures??[]).map(a=>({...a,time:duration[a.name]??.814}));
   const seconds=Math.max(.61,(act.times??1)*.486,gestures.reduce((n,g)=>n+g.time,0));
-  return {gestures,seconds,eyes:act.eyes,chirp:act.chirp,times:act.times??1};
+  const visitor=preview(act);
+  return {gestures,visitor,seconds:Math.max(seconds,visitor?.beat==='arrive'?1.99:0),eyes:act.eyes,chirp:act.chirp,times:act.times??1};
 }
 
 type Recording=ReturnType<SceneVoice['state']>;

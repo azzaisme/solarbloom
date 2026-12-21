@@ -70,7 +70,7 @@ func remark():
 	var height:=46.+23.*lines.size()
 	var x:=clampf(root.x-width*.5,20.,size.x-width-20.)
 	var y:=clampf(root.y-height-23.,17.,size.y-159.-height)
-	if x<321. and y<262.: x=maxf(324.,size.x*.5-width*.5)
+	if x<321. and y<262. and not world.repose.active: x=maxf(324.,size.x*.5-width*.5)
 	if x+width>size.x-234. and y<95.: y=95.
 	if seen and root.x>x+7. and root.x<x+width-7. and root.y>y+height and root.y<y+height+73.:
 		var a:=Vector2(clampf(root.x,x+29.,x+width-29.),y+height-4.)
@@ -293,11 +293,17 @@ func _draw():
 	hit.clear()
 	if not world or not active: return
 	if not quiet and world.info.has("objective"):
-		mission(world.info)
+		if world.info.has("sleeping"):
+			var clock:="%02d:%02d  ·  %s"%[int(world.info.hour),int(world.info.minute),world.info.sky]
+			var span:=maxf(174.,FACE.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+29.)
+			box(19.,23.,span,38.,LIGHT,19,true)
+			centered(clock,19.+span*.5,49.,16,INK,true)
+		else:
+			mission(world.info)
+			world.chart.mini(self)
+			footer(world.info)
 		battery(world.info)
 		prompt(world.info)
-		world.chart.mini(self)
-		footer(world.info)
 	if not quiet and world.gridview.current!="" and not world.building:
 		var mode:String=world.gridview.current
 		var detail:PackedStringArray=world.gridview.about(Vector2(world.pose.x,world.pose.z))

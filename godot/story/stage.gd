@@ -8,6 +8,7 @@ var game
 var set_root
 var k
 var animals:=[]
+var visitors:=preload("res://world/visits.gd").new()
 var buoys:=[]
 var petals:=[]
 var ivy:=[]
@@ -20,6 +21,8 @@ func begin(owner):
 	game=story.game
 	k=game.k
 	set_root=story.set_pieces
+	set_root.add_child(visitors)
+	visitors.setup(game,true)
 	amber=k.bright("ffa63c",1.98)
 	milk=k.bright("fff5ad",2.44)
 	if story.id=="patch-tock":
@@ -99,6 +102,7 @@ func cue(id:String):
 			game.story_cue.emit(id,story.replay)
 
 func tick(dt:float):
+	visitors.tick(story.clock,dt)
 	for i in petals.size():
 		var t:float=story.clock-effects.get("flower-opens",INF)-.05*i
 		petals[i].rotation.x=lerpf(-1.32,.143,smoothstep(.0,1.13,t))

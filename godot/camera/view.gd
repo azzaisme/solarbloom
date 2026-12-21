@@ -161,6 +161,7 @@ func light(value:Dictionary):
 	game.climate.tick(.0,game.t,moment)
 	game.coast.update_reflections(sun.dawn,sun.day,sun.direction)
 	game.props.update(game.t,sun.day,sun.direction)
+	game.repose.repair_pose()
 	game.fountain.seek(game.t,sun.day,sun.direction)
 	game.pond.seek(game.t,sun.day,sun.direction)
 	game.gridview.tick(game.t,.0)

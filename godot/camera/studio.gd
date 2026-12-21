@@ -113,7 +113,7 @@ func open_camera(tutorial:=false):
 	in_shot=true
 	change("camera")
 
-func study():
+func study(requested:=""):
 	if busy!="" or (active and mode!="study"): return
 	if not active:
 		show_panel()
@@ -125,7 +125,11 @@ func study():
 	message=""
 	photo=null
 	result=null
-	drawings.turn(drawings.subject=="")
+	if drawings.NOTES.has(requested):
+		drawings.subject=requested
+		drawings.order.erase(requested)
+		drawings.line=drawings.rng.randi_range(0,drawings.NOTES[requested].size()-1)
+	else: drawings.turn(drawings.subject=="")
 	id=album.issue()+drawings.tag()
 	if DisplayServer.get_name()=="headless":
 		tell("The sketchbook needs a display.")

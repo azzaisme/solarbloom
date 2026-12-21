@@ -76,6 +76,7 @@ func place(at)->Vector3:
 		if game.towns.actors.has(at): return game.towns.actors[at].model.global_position
 	elif at is Dictionary:
 		if at.has("spot"):
+			if at.spot=="visitors" and stage_fx and stage_fx.visitors.latest!="": return stage_fx.visitors.anchor
 			var spot=spots.get(at.spot)
 			if spot: return contact(Vector3(spot.x,.0,spot.z))
 		elif at.has("x"): return contact(Vector3(at.x+.5,.0,at.z+.5))
@@ -269,6 +270,7 @@ func signal_beat(c:Dictionary):
 		"cue": stage_fx.cue(c.cue)
 		"hush": silence()
 		"act":
+			if c.has("visitor"): stage_fx.visitors.cue(c.visitor,clock)
 			if players.has(c.actor):
 				if c.actor=="bloombot": lens.last_actor=c.actor
 				players[c.actor].act(c)
@@ -319,7 +321,7 @@ func send(cmd:="",value:=0,dt:=.0,scene:=""):
 		screen.queue_redraw()
 
 func offer():
-	if active or game.t<check or game.frozen() or game.tour.showing or game.building or game.charging or game.use_started>=.0 or game.house.inside or game.visiting: return
+	if active or game.t<check or game.frozen() or game.tour.showing or game.building or game.charging or game.use_started>=.0 or game.house.inside or game.visiting or game.info.has("sleeping"): return
 	check=game.t+.154
 	send()
 

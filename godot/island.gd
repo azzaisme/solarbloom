@@ -25,6 +25,8 @@ var factory:=preload("res://world/fabricate.gd").new()
 var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
+var whiskers:=preload("res://world/whiskers.gd").new()
+var repose:=preload("res://world/repose.gd").new()
 var live:=preload("res://world/response.gd").new()
 signal story_cue(id:String,replay:bool)
 var dialogue:=preload("res://story/dialogue.gd").new()
@@ -143,6 +145,11 @@ func _ready():
 	sounds.island(self)
 	add_child(climate)
 	climate.setup(self)
+	add_child(repose)
+	repose.setup(self)
+	towns.powder=climate.snow
+	add_child(whiskers)
+	whiskers.setup(self)
 	add_child(studio)
 	studio.setup(self)
 	add_child(dialogue)
@@ -456,7 +463,7 @@ func native_command(cmd:Dictionary):
 		"photo": studio.open_camera()
 		"album": studio.browse()
 		"sketchbook": studio.browse(false,true)
-		"study": studio.study()
+		"study": studio.study(cmd.get("data",{}).get("id",""))
 		"frame": studio.browse(true)
 		"lesson": studio.lesson_after(.23)
 		"memory": dialogue.replay_scene(cmd.data.id)
@@ -536,6 +543,7 @@ func frozen()->bool:
 func orbit(offset:Vector2,zoom:=.0):
 	if frozen(): return
 	tour.end(cam)
+	if offset.length_squared()>.0000001 or zoom!=.0: repose.manual()
 	cam.orbit(offset*Vector2(1.,-1. if option("invert",false) else 1.)*float(option("look",1.)),zoom)
 
 func release_all():
@@ -629,6 +637,7 @@ func step_controls(dt:float):
 		keys.pointer=false
 		use_started=-1.
 	var command:={"op":"step","seconds":dt,"dx":move.x,"dz":move.z,"fast":keys.fast()}
+	command.sight=whiskers.sight()
 	command.merge(aiming if charging else selected())
 	if charging:
 		var held_for:=t-pulse_started
@@ -647,7 +656,9 @@ func world_frame(dt:float,framing:=false):
 	t+=dt
 	if framing: request({"op":"step","seconds":dt,"dx":.0,"dz":.0},dt)
 	else: step_controls(dt)
+	repose.undo()
 	live.act(dt)
+	repose.settle(dt)
 	coast.sail(t,1.,.0)
 	life.sea_life(t,-1.,12.,hero.position.distance_to(Coast.ARRIVAL)<38.)
 	voyage.sea_sound(hero.position)
@@ -656,7 +667,8 @@ func world_frame(dt:float,framing:=false):
 		cam.close_focus(not compact)
 	else:
 		cam.close_focus(false)
-		cam.follow(hero.position,dt)
+		repose.lens(dt)
+		cam.follow(repose.subject(),dt,false,repose.active)
 	sun.target=clampf(float(info.get("sun",1.)),.0,1.)
 	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
 	sun.update(t,dt)
@@ -666,6 +678,8 @@ func world_frame(dt:float,framing:=false):
 	planting.update(t)
 	bloom.update(t,hero.position)
 	props.update(t,sun.day,sun.direction)
+	repose.repair_pose()
+	whiskers.update(t,dt)
 	fountain.seek(t,sun.day,sun.direction)
 	pond.seek(t,sun.day,sun.direction)
 	visitors.seek(t,dt,sun.day,pond)

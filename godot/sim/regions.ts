@@ -1,3 +1,4 @@
+import { study } from './wildlife';
 import { AREA_SPECIALTY, areaPanelData } from '../../src/ui/AreaPanel';
 import { pinNext, requestRows, pinRequest } from '../../src/ui/BackpackModel';
 import { regionProgress } from '../../src/ui/RegionProgress';
@@ -62,6 +63,7 @@ export function district(g:Session,id:string,replace=false){
       g.close();g.signal('waypoint',{x:shut?x:r.landmark.x,z:shut?z:r.landmark.z,name:label});
     }));
   }
+  rows.push(button('Wildlife notebook','What grows here and who it brings.',()=>study(g,id)));
   const share=sim.areas.shareTarget(id);
   const done=g.s.areas[id]?.byBot??0;
   if(share>0)rows.push(line('Ground I’ve mended myself',sim.areas.shareMet(id)?'My helpers can work here now.':'I’ll need to start the garden before the helpers join in.',

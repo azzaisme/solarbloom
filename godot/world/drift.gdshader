@@ -58,11 +58,16 @@ void fragment(){
 	float glint=grains(floor(b*31.));
 	float sparkle=step(.963,glint)*(1.-smoothstep(.08,.347,length(fract(b*31.)-.5)));
 	sparkle*=pow(max(.0,sin(glint*492.7+VIEW.x*4.+VIEW.y*6.+place.x*2.)),5.);
-	float hole=texture(hollows,(b-sheet.xy)*sheet.z).r;
+	vec2 imprint=texture(hollows,(b-sheet.xy)*sheet.z).rg;
+	float hole=imprint.x;
 	float shade=mounds(b)*.613+.241*cover+.101*print_depth.g-.642*hole;
 	float top=lifted+.002*(tooth-.4);
 	if(top<.0039 || hole>.972 || (cover+.52*print_depth.g)<.043+.091*tooth)discard;
 	vec3 colour=mix(vec3(.301,.433,.612),vec3(.776,.826,.873),smoothstep(-.25,.936,shade));
+	// Compression deepens the blue at the bottom of each individual toe.
+	// Cold reflected light catches the lip nearest the snow surface.
+	colour*=1.-vec3(.427,.326,.212)*smoothstep(.056,.463,hole);
+	colour+=.18*min(.3,imprint.y);
 	ALBEDO=colour*(.946+.041*crystal+.033*tooth);
 	EMISSION=colour*(.024+weather_outside.w*.518*sparkle);
 	ROUGHNESS=.96;

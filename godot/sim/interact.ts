@@ -31,6 +31,7 @@ export function candidates(g:Session) {
     return list;
   }
   if(homeOffers(g,add))return list;
+  g.eyes.offer(add);
   const occ=t?sim.occupant(t):undefined;
   if(g.ground){
     const shot=sim.nightFinds.at(x,z);

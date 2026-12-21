@@ -62,7 +62,7 @@ func clear_to(p:Vector3)->bool:
 		if world.surface_distance(p,b)<.093: return false
 	return true
 
-func follow(player:Vector3,dt:float,snap:=false):
+func follow(player:Vector3,dt:float,snap:=false,on_bench:=false):
 	var center:=player+UP*.435
 	origin=center if snap or center.distance_to(origin)>.93 else origin.lerp(center,1.-exp(-14.*dt))
 	if shot>=0: return
@@ -70,6 +70,7 @@ func follow(player:Vector3,dt:float,snap:=false):
 	var safe:=arm
 	for j in range(3,49):
 		var span:=j*arm/48.
+		if on_bench and span<.599: continue
 		if not clear_to(origin+dir*span):
 			safe=maxf(.81,span-.17)
 			break

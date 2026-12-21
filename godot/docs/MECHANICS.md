@@ -69,6 +69,17 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Conversations and choices | The scene borrows the island and its actors. Turn to the speaker, watch their gestures, sit with them and see choices remembered later. | repertoire, story |
 | Journal and replay | Watch a scene again from your field book. When it ends, turn back to the same view and pick up where you left off. | story |
 
+## Visiting the garden
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Mend a bench and sit down | The wood slots back into place and a pair of brass braces stay on that bench. Rest while the light changes, or pass the time faster. | wildlife |
+| Company and charging pads | A friend can walk over and take the other seat. An animal can curl up on a pad. The camera leaves room for visitors and gives way when you move it. | wildlife |
+| Animal encounters | Fifteen visitors approach, fly off, scramble onto a shoulder, sit or make a nest. The point of contact follows Bloombot’s animated shell. Their appearances in stories use the same models. | wildlife, story |
+| Wildlife notebook | See where each animal stopped and what still needs to grow nearby. When Tide is awake, turn a sighting into a sketch. | wildlife |
+| Trails in the snow | The fawn leaves a split hoof print. Smaller visitors leave pads and toes. Keepers leave boot prints. The same flurries fill them all. | wildlife, winter |
+| Lucky cats | An ivory cat waves silently. After the first discovery, look for prints and listen for meows. Rare finds have a crown or a moving halo and a longer melody. The field book remembers gifts and hiding places. | cats |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, shared benches, wildlife, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, wild habitats, vertical travel and the final bloom. The endless city is outside this port.

@@ -1,5 +1,7 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { catEntry } from './whiskers';
+import { study, company, library } from './wildlife';
 import { camera, pictureLight, shutter, filed, hang } from './photography';
 import { sky, listen, steps, snowyVisit } from './climate';
 import { homeView, travelHome } from './home';
@@ -44,6 +46,8 @@ function fieldbook(g:Session){
       button('Water','Shows direction, pumps and dry pipe.',()=>{g.close();g.signal('network',{type:'water'});}),
     ]})),
     ...travelHome(g),
+    button('Wildlife notebook','Meet the animals and see what thrives nearby.',()=>study(g)),
+    ...catEntry(g),
     button('Photographs and sketches','See the album and pages from Tide.',()=>{g.close();g.signal('album');}),
     button('Take a photograph','Enter the viewfinder.',()=>{g.close();g.signal('photo');}),
     button('Things I promised','Choose a Keeper’s request to follow',()=>requests(g)),
@@ -278,6 +282,7 @@ function present(g:Session,r:Input){
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;
   const out={
+    wildlife:all?library:undefined,company:company(g),cats:full?g.eyes.snapshot():undefined,
     cast:full||s.time!==g.airTime?g.story.cast():undefined,
     air:full||s.time!==g.airTime?fleet(g):undefined,
     pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),

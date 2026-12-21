@@ -4,6 +4,8 @@ extends Node3D
 const Kit=preload("res://garden/kit.gd")
 const Land=preload("res://world/land.gd")
 const UP=Vector3.UP
+const Walk=preload("res://world/stride.gd")
+var powder
 const ARCH={
 	"mast":["signal-mast",1.74], "hall":["market-hall",.93], "sealock":["sea-lock-light",1.12],
 	"elder":["mother-tree-collar",1.17], "cistern":["old-cistern",1.16], "clock":["clock-tower",1.76],
@@ -94,7 +96,9 @@ func setup(land:Land,tools:Kit):
 						if anim.has_animation(a): anim.get_animation(a).loop_mode=Animation.LOOP_LINEAR
 					anim.play("sleep")
 					anim.advance(.17*index)
-				actors[id]={"model":obj,"anim":anim,"base":obj.position,"turn":yaw,"pose":"sleep","woke":INF,"greet":-INF}
+				var gait:=Walk.new()
+				gait.setup(obj)
+				actors[id]={"gait":gait,"model":obj,"anim":anim,"base":obj.position,"turn":yaw,"pose":"sleep","woke":INF,"greet":-INF}
 			"gate":
 				if not gates.has(key): continue
 				var gate=gates[key]
@@ -191,6 +195,7 @@ func track(rows:Array,reset:bool):
 		var who:Dictionary=actors[row.id]
 		var obj:Node3D=who.model
 		if who.get("held",false): continue
+		if reset: who.gait.restart()
 		var point:=Vector3(row.x,ground.foot(row.x,row.z),row.z)
 		if not row.awake and row.id=="tide": point.y-=.102
 		who.go=point
@@ -208,6 +213,7 @@ func update(now:float,eye:Vector3):
 	for actor in actors.values():
 		var obj:Node3D=actor.model
 		if actor.get("held",false): continue
+		actor.gait.reset()
 		var near:bool=obj.position.distance_squared_to(eye)<39.*39.
 		if actor.has("go"):
 			var target:Vector3=actor.go
@@ -217,16 +223,23 @@ func update(now:float,eye:Vector3):
 			else:
 				obj.position=obj.position.lerp(target,1.-exp(-delta*13.))
 				obj.rotation.y=lerp_angle(obj.rotation.y,actor.look,1.-exp(-9.*delta))
-				var bob:float=.019*absf(sin(now*8.78)) if moving else .0
+				var bob:=.0
+				if powder and powder.active and actor.pose!="sleep": bob=powder.at(target)*.46
+				if moving:
+					var face:=atan2(target.x-obj.position.x,target.z-obj.position.z)
+					obj.rotation.y=lerp_angle(obj.rotation.y,face,1.-exp(-16.*delta))
 				var lean:float=.137+.117*cos(now*4.4) if actor.busy=="tend" else .0
 				obj.position.y=target.y+bob
 				var welcome:=clampf((now-actor.greet)/.739,.0,1.)
 				obj.rotation.x=lerpf(obj.rotation.x,lean+.184*sin(welcome*PI),1.-exp(-delta*8.))
-		if not near: continue
+		if not near:
+			actor.gait.restart()
+			continue
 		var v:AnimationPlayer=actor.anim
 		if v and v.is_playing():
 			# seek alone never consumes the blend out of the sleeping pose.
 			v.advance(delta)
+		actor.gait.walk(obj,delta,actor.pose!="sleep",powder)
 		if actor.pose=="sleep":
 			obj.position.y=actor.get("go",actor.base).y+.004*cos(now*2.+actor.base.z)
 			obj.rotation.z=.043+.017*sin(now*1.62)

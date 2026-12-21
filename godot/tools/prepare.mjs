@@ -29,7 +29,7 @@ for(const folder of ['final','visitors','fauna','ruins']){
     if(['art','art/visitors','art/intro'].some(p=>existsSync(p+'/'+name))) continue;
     const lod=name.replace('.glb','.lod1.glb');
     // Keep facial detail on the characters. Repeated small props use their authored LODs.
-    const small=folder==='final'&&!name.startsWith('keeper-')&&!name.startsWith('house-')&&existsSync(dir+'/'+lod);
+    const small=folder==='final'&&name!=='lucky-cat.glb'&&!name.startsWith('keeper-')&&!name.startsWith('house-')&&existsSync(dir+'/'+lod);
     copy(dir+'/'+(small?lod:name),name);
   }
 }

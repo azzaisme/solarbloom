@@ -5,7 +5,7 @@ const Land=preload("res://world/land.gd")
 const Garden=preload("res://garden/terrain.gd")
 const SIZE:=24
 const HALF:=SIZE/2
-const DENSITY:=28
+const DENSITY:=54
 const PIXELS:=SIZE*DENSITY
 const NONE=Vector2i(-999,-999)
 const UP=Vector3.UP
@@ -175,14 +175,26 @@ func draw_dent(hit:Array):
 	var sa:=sin(hit[4])
 	var force:float=hit[5]
 	var life:=weight(hit)
+	var style:int=hit[8] if hit.size()>=9 else 0
 	for j in range(maxi(0,floori(z-radius)),mini(PIXELS,ceili(z+radius)+1)):
 		for i in range(maxi(0,floori(x-radius)),mini(PIXELS,ceili(x+radius)+1)):
 			var a:float=((i-x)*ca-(j-z)*sa)/u
 			var b:float=((i-x)*sa+(j-z)*ca)/v
 			var d:=sqrt(a*a+b*b) if force>.8 else pow(pow(absf(a),2.698)+pow(absf(b),2.698),.371)
+			if style==1:
+				# A heart-shaped pad with two pairs of little toes.
+				var inside:=absf(a)
+				d=2.05*Vector2(a*.736,b+.328).length()
+				d=minf(d,3.43*Vector2(inside-.293,b-.586).length())
+				d=minf(d,3.94*Vector2(inside-.758,b-.23).length())
+			elif style==2:
+				d=Vector2((absf(a)-.472)*2.45,b+.134*absf(a)).length()
+			elif style==3:
+				# The central toe and splayed side toes of a wading bird.
+				d=minf(Vector2(a*6.,b).length(),Vector2((absf(a)-b*.879)*5.,b*1.3).length() if b>.0 else 2.)
 			if d>1.45: continue
 			# Narrow ridges across the sole remain as raised treads.
-			var sole:float=1. if force>.8 else .804+.196*smoothstep(-.29,.61,cos(b*12.36))
+			var sole:float=1. if force>.8 or style!=0 else .804+.196*smoothstep(-.29,.61,cos(b*12.36))
 			var sink:=life*force*sole*(1.-smoothstep(.54,1.,d))
 			var bank:=life*force*(1.-smoothstep(.0,.387,absf(d-1.027)))
 			var old:=film.get_pixel(i,j)
@@ -205,12 +217,47 @@ func rebuild():
 	changed=true
 	next=time+5.
 
-func stamp(point:Vector3,width:float,length:float,turn:float,power:float):
+func stamp(point:Vector3,width:float,length:float,turn:float,power:float,style:=0):
 	if not active: return
 	var hit:=[point.x,point.z,width,length,turn,power,time,level]
+	if style!=0: hit.append(style)
 	strikes.append(hit)
 	if strikes.size()>380: strikes.pop_front()
 	draw_dent(hit)
+
+# Share the depth field between visitors, the animal trails and the player's
+# boots. Measure distance along the route so stride spacing is independent
+# of the frame rate. Lifts, jumps and offscreen teleports leave no tracks.
+func trail(row:Dictionary,p:Vector3,id:String):
+	if not active or level<.087: return
+	var here:=Vector3(p.x,.0,p.z)
+	var prev:Vector3=row.get("paw",here)
+	var travel:=here-prev
+	var dist:=travel.length()
+	if not row.has("paw") or dist>1.383:
+		row.paw=here
+		return
+	var hoof:=id in ["fawn","deer"]
+	var wings:=id in ["owl","heron","songbird","magpie","kingfisher","pigeon"]
+	var stride:=.322 if hoof else .196 if id in ["squirrel","frog","hedgehog","rabbit"] else .235
+	if dist<stride: return
+	var turn:=atan2(travel.x,travel.z)
+	var dir:=travel.normalized()
+	var mode:=2 if hoof else 3 if wings else 1
+	var reach:=.069 if stride<.2 else .092
+	while dist>=stride:
+		prev+=dir*stride
+		dist-=stride
+		var step:float=-row.get("step_side",1.)
+		row.step_side=step
+		row.paw=prev
+		var point:=prev+Vector3.RIGHT.rotated(UP,turn)*step*reach*.714
+		var depth:=at(point)
+		if depth<.014: continue
+		stamp(point,reach,reach*1.168,turn+step*.117,.555 if hoof else .437,mode)
+		if step>.0 and depth>.082:
+			point.y=game.surface(point.x,point.z)+depth
+			pack.burst(point,3,.108,-dir*.089)
 
 func hole(p:Vector3)->float:
 	if not film or not active: return 0.
