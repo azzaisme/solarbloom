@@ -424,4 +424,4 @@ func meter(item:Dictionary,source:Dictionary,game,t:float):
 		var point:=from.bezier_interpolate(from+Y*.46,goal+Y*.311,goal,u)
 		var bead:Node3D=stream.get_child(j)
 		bead.position=point
-		bead.scale=Vector3.ONE*(.01+sin(PI*u))
+		bead.scale=Vector3.ONE*.051*(.01+sin(PI*u))

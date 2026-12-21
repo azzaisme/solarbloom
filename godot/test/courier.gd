@@ -101,6 +101,9 @@ func begin():
 		if row.type=="charger":dock=device
 	expect(gauges==3,"All three gauges")
 	expect(not dock.is_empty() and dock.dock.visible and dock.stream.visible,"Energy travels from the live pad")
+	if not dock.is_empty():
+		for spark in dock.stream.get_children():
+			expect(spark.scale.x<.055,"A spark is smaller than the charging contact")
 	var pad:=Vector3(7.5,.0,11.5)
 	pad.y=game.surface(pad.x,pad.z)
 	game.cam.place(pad+Vector3(-2.28,2.156,4.074),pad+Vector3(.628,.513,.0),45.)
