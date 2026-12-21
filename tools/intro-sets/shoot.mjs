@@ -2,7 +2,7 @@
 // layer as a transparent PNG. The renders are the underpainting for the klad paint-over
 // (assets/tools/klad_intro_panels.sh); they are not shipped themselves.
 //
-//   node tools/intro-sets/shoot.mjs 3 [--layers]
+//   node tools/intro-sets/shoot.mjs <1-4> [--layers]
 //
 // Writes assets/raw/story/panels/renders/panel-<n>.png and panel-<n>-<layer>.png. One heavy job: run it through
 // ~/.solarbloom/heavy.sh. It serves the repo with Vite's dev server and renders in Chromium with the GPU.

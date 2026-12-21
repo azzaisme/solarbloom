@@ -4,6 +4,8 @@
 // tools/intro-sets/shoot.mjs opens it and saves the PNGs; assets/tools/klad_intro_panels.sh paints over them in klad.
 import * as pc from 'playcanvas';
 import { DEPTHS, depthOf, type Depth } from './kit';
+import { buildBoat } from './boat';
+import { buildCity, buildFog } from './city';
 import { buildWorkshop } from './workshop';
 
 export const W = 1920;
@@ -24,7 +26,7 @@ export interface SetInfo {
 
 export type SetBuilder = (app: pc.AppBase, root: pc.Entity, camera: pc.Entity, frame: pc.CameraFrame) => Promise<SetInfo>;
 
-const SETS: Record<string, SetBuilder> = { '3': buildWorkshop };
+const SETS: Record<string, SetBuilder> = { '1': buildCity, '2': buildFog, '3': buildWorkshop, '4': buildBoat };
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 canvas.width = W;
