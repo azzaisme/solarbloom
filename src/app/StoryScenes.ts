@@ -692,9 +692,11 @@ export class StoryScenes {
     this.memoryFrom = { roofId: b.roofId, x: b.x, z: b.z, facing: b.facing };
     h.bot.teleport(GROUND, to.x, to.z);
     h.bot.turner.snap(Math.atan2(kp.x - to.x, kp.z - to.z));
-    // a cut there, not a glide across the island
+    // a cut there, not a glide across the island: the camera behind Bloombot, looking past it at the Keeper, as if it
+    // had walked up to them (the heading a live scene starts from), so the scene's shot finds the Keeper's face
     const [x, y, z] = h.bot.world();
     h.camera.target.set(x, y, z);
+    h.camera.turnTo(nearestTurn(h.camera.heading, (Math.atan2(to.x - kp.x, to.z - kp.z) * 180) / Math.PI), true);
     if (!this.near(s)) this.backFromMemory();
   }
 
