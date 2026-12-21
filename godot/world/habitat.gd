@@ -283,6 +283,9 @@ func orbit(row:Dictionary,t:float,dt:float):
 	var p:Vector3=row.home
 	var ground:float=game.land.level(p.x,p.z)
 	if row.id in ["moth","glow"]:
+		if row.id=="glow":
+			row.body.visible=game.option("fireflies",true)
+			if not row.body.visible: return
 		Night.orbit(row,t,ground)
 		return
 	var a:float=row.phase+t*row.speed

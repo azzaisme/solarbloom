@@ -31,6 +31,13 @@ var live_spring:=false
 var watch:=false
 var crumbs:=0.
 var cache:={}
+var contrast:=false
+
+func set_contrast(on:bool):
+	if on==contrast: return
+	contrast=on
+	cache.clear()
+	queue_redraw()
 
 func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -65,10 +72,16 @@ func box(x:float,y:float,w:float,h:float,c:Color,r:=14,shadow:=false):
 			style.shadow_offset=Vector2(0,4)
 			style.border_color=Color("fffef9")
 			style.set_border_width_all(1)
+		if contrast and shadow:
+			style.shadow_color=Color("0c171d4a")
+			style.border_color=Color("172918") if c.get_luminance()>.43 else LIGHT
+			style.set_border_width_all(2)
 		cache[key]=style
 	draw_style_box(cache[key],Rect2(x,y,w,h))
 
 func text_at(caption:String,x:float,y:float,sz:=17,color:=INK,display:=false):
+	if contrast:
+		color=Color("0d1c16") if color.get_luminance()<.45 else Color.WHITE
 	draw_string(FACE if display else BODY,Vector2(x,y),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,color)
 
 func centered(caption:String,x:float,y:float,sz:int=16,c:=INK,display:=false):
@@ -100,10 +113,14 @@ func gear(p:Vector2):
 func keycap(key:String,x:float,y:float,w:float=31.):
 	if gamepad and key.length()<3:
 		var c:Color={"A":Color("469643"),"B":Color("cf4945"),"X":Color("316bba"),"Y":Color("cf8a27")}.get(key,DIM)
+		if contrast:
+			draw_circle(Vector2(x+w*.5,y+11.),13.,Color("111f19"))
+			c=c.darkened(.41)
 		draw_circle(Vector2(x+w*.5,y+11.),12.,c)
 		centered(key,x+w*.5,y+16,14,LIGHT,true)
 	else:
-		box(x,y+2,w,22,Color("c6bd9d"),6)
+		if contrast: box(x-1,y-1,w+2.,26,INK,7)
+		else: box(x,y+2,w,22,Color("c6bd9d"),6)
 		box(x,y,w,22,Color("fffefd"),6)
 		centered(key,x+w*.5,y+16,14,INK,true)
 

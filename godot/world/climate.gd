@@ -21,6 +21,7 @@ var wet:=.0
 var petals:=.0
 var frost:=.0
 var sight:=1.
+var clearer:=false
 var wind:=.0
 var sunset:=.0
 var flash:=-100.
@@ -165,10 +166,10 @@ func tick(dt:float,t:float,preview:Dictionary={}):
 	var env:Environment=sky_light.env
 	env.ambient_light_color=Color("91a5dd").lerp(Color("cfdbed"),day)
 	env.ambient_light_energy=lerpf(.135,.381,day)+.023*overcast+spark*.149
-	env.fog_depth_begin*=sight
+	env.fog_depth_begin*=sight*(1.21 if clearer else 1.)
 	env.fog_depth_end*=sight*(1.+.71*sight)
 	env.fog_depth_curve=1.19
-	env.fog_density=lerpf(.614,.932,1.-smoothstep(.32,1.,sight))
+	env.fog_density=lerpf(.614,.932,1.-smoothstep(.32,1.,sight))*(.57 if clearer else 1.)
 	env.fog_light_color=Color("242c61").lerp(Color("9daac9"),day)
 	env.fog_light_color=env.fog_light_color.lerp(Color("cf9f99"),golden*day*.679)
 	env.fog_light_color=env.fog_light_color.lerp(Color("414e69").lerp(Color("a9bccd"),day),overcast)
@@ -197,8 +198,9 @@ func show_precipitation(indoors:bool):
 	if not sheet.visible: return
 	var eye:Vector3=game.cam.global_position
 	var here:Vector3=game.hero.position.lerp(eye,.233)
-	if game.compact!=low or first:
-		low=game.compact
+	var sparse:bool=game.compact or game.vfx.sparser
+	if sparse!=low or first:
+		low=sparse
 		sheet.multimesh.visible_instance_count=862 if low else -1
 		last=Vector2i(-333,-444)
 	streaks.set_shader_parameter("origin",here)

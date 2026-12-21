@@ -84,7 +84,7 @@ func manual():
 	follow_until=-INF
 
 func stopped()->bool:
-	return game.voyage.reduced or game.option("still",false)
+	return game.voyage.reduced or game.option("still",false) or game.option("potter",false)
 
 func settle(dt:float)->Vector3:
 	var aim:=Vector3.ZERO

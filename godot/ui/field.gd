@@ -86,7 +86,7 @@ func tick(dt:float):
 	if speech and not quiet:
 		if reading<=.0:
 			var secs:=clampf(1.86+float(speech[0].length())*.057,3.16,11.2)
-			reading=secs*(1.42 if world.option("text_speed","normal")=="slow" else 1.)
+			reading=secs*world.option("reading",1.)*(1.42 if world.option("text_speed","normal")=="slow" else 1.)
 			var voice:=.731+.054*(speaker.hash()%9)
 			world.sounds.emit("seed",-20.,voice)
 			world.sounds.clocks.append([world.t+.133,"seed",-22.,voice*1.144])
@@ -118,9 +118,9 @@ func action_button(code:String,verb:String,pos:Vector2,progress:=.0,c:=LIGHT)->f
 	hit.append([r,code])
 	return width
 
-func mission(info:Dictionary):
+func mission(info:Dictionary)->float:
 	var obj:Dictionary=info.objective
-	var more:String=world.caption(obj.get("next",""))
+	var more:String=world.caption(obj.get("next","")) if world.option("hints",true) else ""
 	var parts:Array=obj.get("parts",[])
 	var top:=Paper.wrap_text(world.caption(obj.text),FACE,20,250.)
 	var follows:=Paper.wrap_text(more,BODY,16,287.) if not more.is_empty() else []
@@ -175,6 +175,7 @@ func mission(info:Dictionary):
 	bind_key(hint_code,30.,a+5.)
 	text_at(end,39.+key_width,a+22.,15,FOREST)
 	hit.append([Rect2(23,a,span,34),hint_code])
+	return a+34.
 
 func battery(info:Dictionary):
 	var x:=size.x-211.
@@ -198,7 +199,7 @@ func battery(info:Dictionary):
 		centered(s,size.x-19.-span*.5,114.,16,FOREST)
 
 	var chain:Dictionary=world.pollen.last
-	if chain.get("until",-1.)>world.t and world.option("chains",false) and not world.building:
+	if chain.get("until",-1.)>world.t and world.option("chains",false) and not world.option("potter",false) and not world.building and world.gridview.current=="" and world.climate.snow.pack.hint()=="":
 		var label:="Bloom chain   × "+str(chain.combo)
 		if chain.areas>1: label+="   ·   "+str(chain.areas)+" districts"
 		elif chain.crossings>0: label+="   ·   "+str(chain.crossings)+" crossings"
@@ -208,7 +209,7 @@ func battery(info:Dictionary):
 		centered(label,size.x-17.-w*.5,y+22.,16,FOREST,true)
 
 func prompt(info:Dictionary):
-	var p:=Vector2(size.x*.5,size.y-53.)
+	var p:=Vector2(size.x*.5-(42. if size.x<995. and not world.building else .0),size.y-53.)
 	var action=world.action
 	if info.has("sleeping"):
 		action_button("use","Stand up",p+Vector2(-77.,0.))
@@ -226,7 +227,7 @@ func prompt(info:Dictionary):
 		var verb:String=action.verb+" "+action.name
 		if action.get("hold",.0)>.0 and not world.presses: verb="Hold to "+verb.to_lower()
 		var span:=action_button("use",verb,p,world.hold_progress(),WHEAT if action.get("refused","")!="" else LIGHT)
-		var extra:String=world.caption(action.get("refused",action.get("hint","")))
+		var extra:String=world.caption(action.get("refused",action.get("hint","") if world.option("hints",true) and not world.option("potter",false) else ""))
 		if extra!="" and memo=="" and not speech:
 			var lines:=Paper.wrap_text(extra,BODY,16,406.)
 			var widest:=span
@@ -275,9 +276,10 @@ func workshop(p:Vector2):
 
 func footer(info:Dictionary):
 	var x:=size.x-18.
+	var small:=size.x<1050.
 	for action in ["pause","map","field","build"]:
 		var label:String=({"pause":"Menu","map":"Map","field":"Pack","build":"Build"})[action]
-		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+32.
+		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+(16. if small else 32.)
 		x-=w
 		if world.building and action=="pause": label="Done"
 		box(x,size.y-88,w,37,LIGHT,18,true)
@@ -287,7 +289,7 @@ func footer(info:Dictionary):
 			var width:=maxf(31.,FACE.get_string_size(cap,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+15.)
 			keycap(cap,x+(w-width)*.5,size.y-42.,width)
 		hit.append([Rect2(x,size.y-88,w,71),action])
-		x-=9.
+		x-=4. if small else 9.
 	var clock:="%02d:%02d  ·  %s"%[int(info.hour),int(info.minute),info.sky]
 	var span:=maxf(174.,FACE.get_string_size(clock,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+27.)
 	var rect:=Rect2(18.,size.y-53,span,35)
@@ -309,8 +311,8 @@ func _draw():
 			box(19.,23.,span,38.,LIGHT,19,true)
 			centered(clock,19.+span*.5,49.,16,INK,true)
 		else:
-			mission(world.info)
-			world.chart.mini(self)
+			var below:=.0 if world.option("potter",false) else mission(world.info)
+			world.chart.mini(self,below)
 			footer(world.info)
 		battery(world.info)
 		prompt(world.info)

@@ -105,7 +105,7 @@ func choices(v:Dictionary):
 func _draw():
 	hot.clear()
 	if not room or not room.active: return
-	gamepad=room.game.keys.use_pad
+	gamepad=room.game.keys.show_pad()
 	var v:Dictionary=room.view
 	hints()
 	if room.page.visible:

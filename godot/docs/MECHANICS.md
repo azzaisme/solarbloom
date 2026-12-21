@@ -22,6 +22,10 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Guidance | Floating leaves start along the route and spiral to the ground. A named pin can redirect the path. | chart |
 | Map and districts | Pan, zoom and pick a destination in the same coordinates as the walkable island. | chart |
 | Bindings and prompts | Keyboard, mouse and controller each keep a separate layout. Preview both sides of a swap. Shoulder buttons can turn a piece, change a pulse load and turn the page without interfering. Trigger presses have a lower release threshold for worn springs. | controls, workshop |
+| Reading and comfort | Change the size of all menus, captions and buttons while the book is open. Contrast, extra reading time and button labels work independently. The map shrinks to fit the available space. | options |
+| Potter about | Leave tasks out of sight, follow the leaves on request and hear what a neighbour has to say. Choose whether to keep the garden running in the background. | options |
+| Free look | The first click picks up the camera without spending a pulse. Esc frees the pointer. Both axes can be reversed separately. | options |
+| Night and weather | Adjust lantern glow, soften sparkles, lift mist or hide fireflies separately. Rain still waters crops and snow still settles. | options, winter, habitat |
 | Saves and options | Slot previews, a previous copy and a recovery path after an interrupted write. Reduced motion and tap actions are independent. | access, nursery, homestead |
 | Maker’s pages and the field book | Switch between handwriting and print. Read, listen and return to where you were standing. | voyage, jetty |
 

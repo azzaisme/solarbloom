@@ -4,6 +4,7 @@ extends "res://play/bindings.gd"
 const ALIASES={"interact":"use","showWhere":"guide","backpack":"field","buildMenu":"build","loadNext":"next","loadPrev":"prev","pinNext":"pin","menu":"pause"}
 var use_pad:=false
 var pointer:=false
+var captured:=false
 var turning:=false
 var pending:={}
 var active:={}
@@ -23,10 +24,16 @@ func bind(to):
 	var devices:=Input.get_connected_joypads()
 	if devices.size(): controller=devices[0]
 
+func show_pad()->bool:
+	match game.option("glyphs","auto"):
+		"controller":return true
+		"keyboard":return false
+		_:return use_pad
+
 func glyph(raw:String)->String:
 	var name_tag:String=ALIASES.get(raw,raw)
 	if game.building and name_tag in ["use","pulse"]:name_tag="place"
-	if use_pad:
+	if show_pad():
 		if name_tag=="cancel" and buttons.get("cancel",EMPTY)==EMPTY:return label(GAMEPAD,"pause")
 		if name_tag=="snow" and not buttons.has("snow"):name_tag="zoom"
 		return label(GAMEPAD,name_tag)
@@ -56,7 +63,13 @@ func resolve(input_type:String,code:int)->String:
 func key_for(key:int)->String:return resolve(KEYBOARD,key)
 func pad_for(code:int)->String:return resolve(GAMEPAD,code)
 
+func release_mouse():
+	if not captured: return
+	captured=false
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+
 func reset():
+	release_mouse()
 	turning=false
 	steer=Vector2.ZERO
 	pending.clear()
@@ -173,7 +186,7 @@ func release_blocked(e:InputEvent):
 
 func input(e:InputEvent):
 	if e is InputEventMouseMotion:
-		if turning:
+		if turning or captured:
 			game.orbit(e.relative*.00426)
 		elif e.relative.length_squared()>1. and not game.frozen():
 			if game.building:game.plan.aim(e.position)
@@ -187,12 +200,22 @@ func input(e:InputEvent):
 		release(kind,code,false)
 		return
 	use_pad=kind==GAMEPAD
-	if use_pad:controller=e.device
+	if use_pad:
+		release_mouse()
+		controller=e.device
 	var id:=resolve(kind,code)
+	if captured and id in ["cancel","pause"]:
+		release_mouse()
+		return
 	if kind==MOUSE:
-		if code==MOUSE_BUTTON_LEFT:
+		if code==MOUSE_BUTTON_LEFT and not captured:
 			var hud:String=game.field.region(e.position)
 			if not hud.is_empty():id=hud
+			elif not game.building and game.option("mouse_look",false) and not game.frozen():
+				pointer=false
+				captured=true
+				Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+				return
 		if game.building and id=="place":game.plan.aim(e.position)
 	if id.is_empty():return
 	if id in HOLD:

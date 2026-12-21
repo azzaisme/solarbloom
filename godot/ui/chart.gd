@@ -289,15 +289,18 @@ func arrow(canvas,p:Vector2,facing:float,w:float):
 		canvas.draw_colored_polygon(points,INK if value>1. else SALMON)
 		if value>1.: canvas.draw_polyline(points+PackedVector2Array([points[0]]),LIGHT,2.,true)
 
-func mini(canvas):
+func mini(canvas,avoid_y:=.0):
 	if world.layer!="g" or world.pose.is_empty(): return
 	upload()
 	var p:=player()
+	var fit:=clampf((canvas.size.y-108.-avoid_y)/169.,.0,1.)
+	if fit<.47: return
 	var c:=Vector2(99,canvas.size.y-178.)
 	var r:=73.
 	var z:=7.54
-	mini_center=c
-	canvas.hit.append([Rect2(c-Vector2.ONE*r,Vector2.ONE*r*2.),"map"])
+	mini_center=Vector2(20.+79.*fit,canvas.size.y-97.-81.*fit)
+	canvas.hit.append([Rect2(mini_center-Vector2.ONE*r*fit,Vector2.ONE*r*2.*fit),"map"])
+	canvas.draw_set_transform(mini_center-c*fit,.0,Vector2.ONE*fit)
 	canvas.draw_circle(c+Vector2(0,4),r+6.,Color("20130955"))
 	canvas.draw_circle(c,r+5.,LIGHT,true,-1.,true)
 	# Clip the tiny square survey to the compass with horizontal strips.
@@ -331,7 +334,7 @@ func mini(canvas):
 		var v:=Vector2(node.x,node.z)-p
 		if v.length()<=9.: route.append(c+v*z)
 	if route.size()>1: canvas.draw_polyline(route,Color("ffcf53"),3.,true)
-	var goal:Dictionary=world.info.get("pin",world.info.get("goal",{}))
+	var goal:Dictionary=world.info.get("pin",{} if world.option("potter",false) else world.info.get("goal",{}))
 	if not goal.is_empty():
 		var dir:=(Vector2(goal.x,goal.z)-p)*z
 		var q:=c+dir.limit_length(r-5.)
@@ -345,6 +348,7 @@ func mini(canvas):
 	var w:=FACE.get_string_size(season,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+23.
 	canvas.box(c.x+15.,c.y-r-14.,w,26.,LIGHT,13)
 	canvas.centered(season,c.x+15.+w*.5,c.y-r+4.,14,PINE,true)
+	canvas.draw_set_transform(Vector2.ZERO,.0,Vector2.ONE)
 
 func chip(id:String,label:String,r:Rect2,solid:=false):
 	var hi:=id==hovering
@@ -473,7 +477,7 @@ func world_markers():
 func _draw():
 	if not world or not visible: return
 	upload()
-	gamepad=world.keys.use_pad
+	gamepad=world.keys.show_pad()
 	hits=[]
 	draw_rect(Rect2(Vector2.ZERO,size),Color("131e19bb"))
 	var big:=Rect2(size*.045,size*.91)

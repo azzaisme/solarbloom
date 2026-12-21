@@ -16,7 +16,7 @@ var btm:=.0
 func _draw():
 	hot.clear()
 	if not desk or not desk.active: return
-	gamepad=desk.game.keys.use_pad
+	gamepad=desk.game.keys.show_pad()
 	btm=size.y-22.
 	match desk.mode:
 		"camera": camera()

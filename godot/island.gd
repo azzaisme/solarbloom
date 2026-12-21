@@ -74,6 +74,7 @@ var last_save:=.0
 var no_auto:=false
 var page_clock:=.0
 var page_pause:=.0
+var paused_by_blur:=false
 var page_watch:=[]
 var memo:=""
 var memo_until:=-1.
@@ -249,6 +250,15 @@ func save_config():
 
 func apply_options():
 	presses=option("press",false)
+	get_window().content_scale_factor=clampf(option("scale",1.),1.,1.5)
+	for card in [ledger,field,chart,dialogue.screen,studio.ui]:
+		card.set_contrast(option("contrast",false))
+	props.glow_scale=clampf(option("glow",1.),.0,1.6)
+	sun.env.glow_enabled=props.glow_scale>.0
+	sun.env.glow_intensity=.43*props.glow_scale
+	climate.clearer=option("clear",false)
+	vfx.sparser=option("still",false)
+	if not option("mouse_look",false): keys.release_mouse()
 	voyage.reduced=option("motion",false)
 	voyage.video.visible_subs=option("captions",true)
 	voyage.volume=option("fx",1.)
@@ -452,6 +462,7 @@ func leave(status:int=0):
 	super.leave(status)
 
 func notice(value:String,span:=3.6):
+	span*=option("reading",1.)
 	memo=caption(value)
 	memo_until=wall_time+span
 	if ledger.content():
@@ -595,7 +606,7 @@ func apply_reply(data:Dictionary,loading:bool,dt:float):
 	if data.has("menu") and not ledger.native:
 		if data.menu is Dictionary:
 			release_all()
-			ledger.gamepad=keys.use_pad
+			ledger.gamepad=keys.show_pad()
 			ledger.open(data.menu)
 		elif ledger.content(): ledger.close()
 	if data.has("native"): native_command(data.native)
@@ -624,7 +635,7 @@ func orbit(offset:Vector2,zoom:=.0):
 	if offset.length_squared()>.0000001 or zoom!=.0:
 		repose.manual()
 		pollen.manual()
-	cam.orbit(offset*Vector2(1.,-1. if option("invert",false) else 1.)*float(option("look",1.)),zoom)
+	cam.orbit(offset*Vector2(-1. if option("invert_x",false) else 1.,-1. if option("invert",false) else 1.)*float(option("look",1.)),zoom)
 
 func release_all():
 	use_started=-1.
@@ -795,7 +806,7 @@ func world_frame(dt:float,framing:=false):
 	plan.tick(dt)
 	intent.update(focus_cell,field.magic,t,flight.active or building or house.inside or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
-	field.gamepad=keys.use_pad
+	field.gamepad=keys.show_pad()
 	field.tick(dt)
 	if t-last_save>45. and not charging and use_started<0.:
 		if not save_game(): last_save=t-30.
@@ -804,6 +815,7 @@ func world_frame(dt:float,framing:=false):
 var working_seconds:=.0
 func _process(dt:float):
 	if not built or leaving: return
+	if keys.captured and (frozen() or building): keys.release_mouse()
 	wall_time+=dt
 	house.veil(wall_time)
 	if ledger.toast!="" and wall_time>memo_until:
@@ -841,7 +853,7 @@ func _process(dt:float):
 	if on_title: title_scene(dt)
 	elif not frozen(): world_frame(minf(.16,dt))
 	elif ledger.content():
-		ledger.gamepad=keys.use_pad
+		ledger.gamepad=keys.show_pad()
 		if ledger.book.get("working",false):
 			working_seconds+=dt
 			if working_seconds>.192:
@@ -903,19 +915,26 @@ func _input(event:InputEvent):
 	keys.input(event)
 
 func _exit_tree():
+	keys.release_mouse()
 	factory.dispose()
 
 func _notification(what:int):
 	if not built: return
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		keys.reset()
+		if not option("pause_blur",true): return
 		if studio.active:
 			studio.pressed.clear()
 			studio.view.settings.freeze=true
 			return
-		if voyage.active: voyage.toggle_pause(true)
+		if voyage.active:
+			if not voyage.paused:
+				paused_by_blur=true
+				voyage.toggle_pause(true)
 		elif not frozen(): control("pause",true)
-	elif what==NOTIFICATION_APPLICATION_FOCUS_IN and voyage.active: voyage.toggle_pause(false)
+	elif what==NOTIFICATION_APPLICATION_FOCUS_IN:
+		if paused_by_blur and voyage.active: voyage.toggle_pause(false)
+		paused_by_blur=false
 
 func test_island():
 	if not link.boot(): leave(1);return

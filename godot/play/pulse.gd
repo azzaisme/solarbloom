@@ -157,7 +157,14 @@ func wave(p:Vector3,t:float,radius:float,speed:float,tint:=Color.TRANSPARENT,pin
 		q.y=(island.surface(q.x,q.z) if island else Ground.level(q.x,q.z))+.034
 		spark(q,t+r/speed,rng.randf_range(.43,1.27),v*.15+UP*rng.randf_range(.117,.68),rng.randf_range(.065,.174),i%2==0)
 
+var sparser:=false
+var mote:=0
+
 func spark(p:Vector3,t:float,duration:float,velocity:Vector3,width:float,gold:=false):
+	if sparser:
+		mote=(mote+1)%4
+		if mote: return
+		width*=.78
 	var n:MeshInstance3D=sparks[current]
 	current=(current+1)%sparks.size()
 	n.material_override=aurora if gold else petal

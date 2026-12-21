@@ -23,6 +23,7 @@ var light:OmniLight3D
 var lantern:StandardMaterial3D
 var glass:MeshInstance3D
 var glow_card:MeshInstance3D
+var glow_scale:=1.
 var wood:StandardMaterial3D
 var clock:=INF
 var pages:=[]
@@ -280,7 +281,7 @@ func update(now:float,day:float,sun:Vector3):
 	lantern.emission_energy_multiplier=lit*2.5
 	lantern.albedo_color=Color("b48858").lerp(Color("fee1a5"),lit+.19*k)
 	glow_card.visible=lit>.01
-	glow_card.material_override.set_shader_parameter("strength",1.87*lit)
+	glow_card.material_override.set_shader_parameter("strength",1.87*lit*glow_scale)
 	wood.albedo_color=Color("634126").lerp(Color("995329"),k)
 	for b in benches:
 		b[0].position=b[1]-UP*.05*(1.-k)
