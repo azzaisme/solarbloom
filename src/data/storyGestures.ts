@@ -141,6 +141,7 @@ export type GestureId =
   | 'point'
   | 'wave'
   | 'hop'
+  | 'leap'
   | 'shrug'
   | 'sit'
   | 'pat'
@@ -267,6 +268,22 @@ export const GESTURES: Record<GestureId, GestureDef> = {
       [0.8, REST],
     ),
     still: 0.32,
+    face: 'happy',
+  },
+  // a real jump across a gap (the intro: out of the boat onto the jetty; the scene moves it along its arc): it winds
+  // up, arms back; springs, arms up; tucks its legs over the top; reaches for the ground and lands in a crouch
+  leap: {
+    says: 'leap',
+    keys: k(
+      [0, REST],
+      [0.32, { knee: 34, lean: 16, lRaise: -20, rRaise: -20, headPitch: 8 }],
+      [0.46, { knee: 0, lean: 6, lRaise: 70, rRaise: 70, lOut: 20, rOut: 20, headPitch: -10 }],
+      [0.72, { lift: 0.14, knee: 56, lean: 20, lRaise: 80, rRaise: 80, lOut: 40, rOut: 40, headPitch: -6 }],
+      [0.98, { knee: 6, lean: 4, lRaise: 30, rRaise: 30, lOut: 45, rOut: 45, headPitch: 6 }],
+      [1.1, { knee: 30, lean: 10, lRaise: 15, rRaise: 15, lOut: 30, rOut: 30 }],
+      [1.5, REST],
+    ),
+    still: 0.72,
     face: 'happy',
   },
   // the shoulders up, palms turned up and out, the head on one side
