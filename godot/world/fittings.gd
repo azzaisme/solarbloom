@@ -2,17 +2,34 @@ extends "res://world/frontage.gd"
 ## Old instruments and roadside furniture stay rooted in their solid cells.
 ## Group the moving parts into the same draw, even while they come to life.
 const Metal=preload("res://world/instruments.gd")
-const TYPES={"mastRow":"Radio","terraces":"Standpipe"}
+const Stool=preload("res://world/stools.gd")
+const TYPES={"mastRow":"Radio","terraces":"Standpipe","elderGrove":"Coppice","glasshouse":"Graft"}
+const LIVING=["Coppice","Graft"]
+const Shoot=preload("res://plants/sprout.gd")
+var shoots:={}
+var districts:={}
+
+func wake(district:String):
+	for key in districts.get(district,[]):dirty[key]=true
 
 func ready_for(district:String)->bool:
 	return TYPES.has(district)
 
 func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
-	var row:=register(key,at)
+	var row:=register(key,at,district)
 	row.type=TYPES[district]
-	var variant:=paint%3
+	row.district=district
+	if not districts.has(district):districts[district]=[]
+	districts[district].append(key)
+	var variant:=paint%6 if row.type in LIVING else paint%3
 	var design:String=row.type+str(variant)
-	if not designs.has(design):designs[design]=Metal.new().build(row.type,variant)
+	if not designs.has(design):
+		if row.type in LIVING:
+			var wood:=Stool.new()
+			designs[design]=wood.log_model(variant,row.type=="Graft")
+			shoots[design]=[game.towns.kerbs.plants(wood.plants)]
+			if not wood.fungi.positions.is_empty():shoots[design].append(game.towns.kerbs.plants(wood.fungi))
+		else:designs[design]=Metal.new().build(row.type,variant)
 	var mat:ShaderMaterial=game.k.shader("world/street",{"seed":fposmod(at.x*.827+at.z*.518,TAU),"instrument":true})
 	var item:MeshInstance3D=game.k.mesh(game.towns,designs[design],at,mat)
 	row.model=item
@@ -21,7 +38,23 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	item.set_layer_mask_value(4,true)
 	item.visibility_range_end=39.
 	item.visibility_range_end_margin=2.
+	if shoots.has(design):
+		row.dress=Shoot.growth(1e6,1.154)
+		row.parts=[]
+		for mesh in shoots[design]:
+			var plant:MeshInstance3D=game.k.mesh(item,mesh,Vector3.ZERO,row.dress,false)
+			plant.visibility_range_end=24. if row.parts.is_empty() else 13.
+			plant.visibility_range_end_margin=1.
+			plant.set_layer_mask_value(4,true)
+			plant.visible=false
+			row.parts.append(plant)
 	return item
+
+func set_changed(row:Dictionary,_loading:bool):
+	if not row.has("dress"):return
+	for part in row.parts:part.visible=row.open
+	row.dress.set_shader_parameter("planted",row.since)
+	game.bloom.dye(row.dress,{})
 
 func chime(row:Dictionary):
 	if row.type=="Radio":

@@ -8,6 +8,8 @@ const VIEWS={
 	"salt":["sealock",-9.5,36.5,.427,Vector3(.617,.596,1.247)],
 	"harbour":["sealock",-8.,40.,1.138,Vector3(-3.123,1.096,4.097)],
 	"wet":["cistern",55.5,33.5,.318,Vector3(.617,.692,1.249)],
+	"toadstools":["elder",-27.5,-.5,.274,Vector3(.572,.421,.967)],
+	"fern":["greenhouse",-51.5,-11.5,.533,Vector3(-.744,.641,1.116)],
 	"ivy":["elder",-28.5,-.5,.42,Vector3(-.64,.392,1.237)],
 	"altar":["elder",-19.,7.8,.58,Vector3(.125,1.476,3.27)],
 	"wood":["elder",-18.29,.4,1.29,Vector3(-1.089,1.117,4.933)],
@@ -80,6 +82,7 @@ func furniture():
 	for row in game.towns.fittings.fixtures.values():
 		population[row.type]=population.get(row.type,0)+1
 		expect(not row.open,"Dormant "+row.type)
+	expect(population.Graft==95 and population.Coppice==52,"Two different traditions of keeping wood alive")
 	expect(population.Radio==13 and population.Standpipe==38,"Telegraph and terrace fixtures")
 	var allotments:={}
 	for row in game.towns.kerbs.rows.values():
@@ -91,6 +94,12 @@ func furniture():
 		if row.doors.any(func(d):return game.live.restored.has(d)):
 			expect(row.open and row.model.material_override.get_shader_parameter("mended")==1.,"An extended mast")
 	reopen("green-greenhouse")
+	var seedlings:=0
+	for row in game.towns.fittings.fixtures.values():
+		if row.type=="Graft" and row.open:
+			seedlings+=1
+			expect(row.parts.size()==1 and row.parts[0].visible,"A cutting grafted above the plant tag")
+	expect(seedlings==95,"Fern takes care of all the cuttings")
 	var count:=0
 	for row in game.towns.kerbs.rows.values():
 		if row.kind!="Nursery" or not row.node.visible:continue
@@ -98,6 +107,15 @@ func furniture():
 		expect(row.awake and row.green.visible,"The nursery flowers")
 		expect(row.glazing.get_shader_parameter("began")==row.finish.get_shader_parameter("began"),"Glass follows its frame")
 	expect(count>19,"Frames clear of tree trunks")
+	reopen("green-elder")
+	var hollows:=0
+	for row in game.towns.fittings.fixtures.values():
+		if row.type=="Coppice" and row.open:
+			hollows+=1
+			expect(row.parts.size()==2 and row.parts[0].visible and row.parts[1].visible,"Fern leaves inside the hollow and fungi outside")
+		if row.type=="Graft":expect(not row.open and not row.parts[0].visible,"Moving between saves resets the nursery")
+	expect(hollows==52,"Old wood returns to life, including the stumps against the cliff")
+	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 
 func begin():

@@ -126,6 +126,22 @@ void fragment(){
 	EMISSION=vec3(1.,.47,.138)*lit*(bulb+fall*fall*.123*c);
 	METALLIC=metal*(1.-snow)*(.57-.236*stain);
 	ROUGHNESS=clamp(.843-.39*metal-.23*fresh-.34*rain+.18*stain+.16*snow,.284,.919);
+	if(tag==21.||tag==22.){
+		float a=UV2.x+seed*.04;
+		float distance_in=UV2.y;
+		float moss=smoothstep(.417,.699,.54*speck+.281*patina+.179*grain+.13*shade);
+		if(tag==21.){
+			float lines=.5+.5*sin(17.*a+sin(8.*a+local.y*5.41)+3.149*local.y+.509*speck);
+			float dark=smoothstep(.769,.959,lines);
+			ALBEDO*=1.06-.46*dark+.19*speck;
+			ALBEDO=mix(ALBEDO,vec3(.14,.25,.035)*(.42+.655*speck),moss*(1.-age)*.93);
+		}else{
+			float rings=distance_in*71.+sin(4.*a+seed)+.192*facing;
+			float line=smoothstep(.56,.997,cos(rings));
+			ALBEDO*=1.174-line*.367;
+			ALBEDO=mix(ALBEDO,vec3(.189,.317,.051)*(.391+.91*speck),moss*live*.86);
+		}
+	}
 	if(tag==19.||tag==20.){
 		vec3 pos=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
 		float level=smoothstep(.0,.928,garden_time-fed_since);

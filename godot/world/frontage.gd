@@ -11,7 +11,7 @@ var dirty:={}
 func setup(root):
 	game=root
 
-func register(key:Vector2i,at:Vector3)->Dictionary:
+func register(key:Vector2i,at:Vector3,district:="")->Dictionary:
 	var row:={"key":key,"doors":[],"open":false,"since":-INF,"previous":.0}
 	var best:=-INF
 	var yaw:=.0
@@ -19,6 +19,7 @@ func register(key:Vector2i,at:Vector3)->Dictionary:
 		var n:Vector2i=key+delta
 		var c:Array=game.land.at(n.x,n.y)
 		if c.size()>4 or int(c[3])&1 or absf(game.land.base(n.x,n.y)-at.y)>.012: continue
+		if district!="" and game.land.region(n.x,n.y)!=district:continue
 		row.doors.append(n)
 		if not aprons.has(n):aprons[n]=[]
 		aprons[n].append(row)
@@ -39,7 +40,7 @@ func sync(loading:bool):
 	var rang:=false
 	for key in (fixtures if loading else dirty):
 		var row:Dictionary=fixtures[key]
-		var awake:=false
+		var awake:=bool(row.has("district") and game.towns.homes.settled.get(row.district,false))
 		for door in row.doors:
 			var cell:Dictionary=game.live.beds.get(door,{})
 			if cell.get("ground","")=="restored" and not cell.blocked:

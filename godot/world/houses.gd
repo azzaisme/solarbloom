@@ -100,11 +100,12 @@ func window_garden(beds:Array,code:Vector3i)->ArrayMesh:
 
 func wake_districts(state:Array):
 	for site in state:
-		if not rows.has(site.id):continue
+		if not rows.has(site.id) and not game.towns.fittings.districts.has(site.id):continue
 		var active:bool=game.landmarks.sites[site.id].awake
 		if settled.get(site.id,false)==active:continue
 		settled[site.id]=active
-		for id in rows[site.id]:dirty[id]=true
+		game.towns.fittings.wake(site.id)
+		for id in rows.get(site.id,[]):dirty[id]=true
 
 func sync(loading:bool):
 	if not loading and dirty.is_empty():return
