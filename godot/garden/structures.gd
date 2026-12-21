@@ -13,6 +13,8 @@ var potting_shed:Node3D
 var benches:=[]
 var crates:={}
 var obstacles:=[]
+var passages:={}
+var briars:ShaderMaterial
 var lintel_bounds:Dictionary
 var shaft_bounds:Dictionary
 var panel:Node3D
@@ -92,12 +94,16 @@ func bank_draw(nodes:Array,material:ShaderMaterial):
 func hedge():
 	var batch:=[]
 	var mat:=kit.shader("garden/heritage")
+	var timber:=[]
+	briars=kit.shader("garden/heritage",{"opening":1e6 if live_island else -100.})
 	for row in ground.plan.hedges:
 		var origin:=Vector3(row[0],-.046,row[1])
 		var yaw:float=row[2]
+		var cell:=Vector2i(int(row[0]),-1 if row[1]<8 else 16) if yaw==.0 else Vector2i(-1 if row[0]<8 else 16,int(row[1]))
+		if passages.has(cell): continue
 		var inward:=Vector3(0,0,1 if row[1]<8 else -1) if yaw==0. else Vector3(1 if row[0]<8 else -1,0,0)
 		var offset:=Vector3.RIGHT.rotated(UP,yaw)
-		batch.append(kit.model(self,"park/thorn"+str(int(row[3])),origin,row[4],yaw))
+		timber.append(kit.model(self,"park/thorn"+str(int(row[3])),origin,row[4],yaw))
 		var mid:=origin+offset*.5
 		var height:float=.55+.45*row[5]
 		var k:=int(row[5]*100.)%4
@@ -111,8 +117,10 @@ func hedge():
 		batch.append(kit.model(self,"park/spray"+str(k),stem+inward*.24+UP*(.24+row[5]*.09),2.2-row[5]*.46,k))
 		batch.append(kit.model(self,"park/spray"+str((k+1)%4),mid+inward*.52+UP*.28,1.7,k+1))
 		ground.stamp(mid,.92,.92,.86)
-		if batch.size()>=32: bank_draw(batch,mat)
-	if batch.size()>0: bank_draw(batch,mat)
+		if timber.size()>=6: bank_draw(timber,mat)
+		if batch.size()>=32: bank_draw(batch,briars)
+	if timber.size()>0: bank_draw(timber,mat)
+	if batch.size()>0: bank_draw(batch,briars)
 
 func solar():
 	var center:=Vector3(5.5,.0,5.5)

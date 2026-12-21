@@ -30,7 +30,9 @@ var heights := PackedFloat32Array()
 var offsets := PackedVector2Array()
 var records: Dictionary = {}
 var beds: Dictionary = {}
+var trenches: Dictionary = {}
 var seen: Dictionary = {}
+var rooftops: Dictionary = {}
 var bodies: Dictionary = {}
 var sky_high := false
 
@@ -51,6 +53,19 @@ func load_plan(kit: Kit):
 		"silt":preload("res://art/park/silt.jpg")})
 	for a in data.props:
 		records[Vector2i(int(a[0]),int(a[1]))]=a[2]
+	for place in data.journeys.places:
+		if place.ground=="sand": continue
+		for x in range(place.x,place.x+place.w):
+			for z in range(place.z,place.z+place.d):
+				rooftops[Vector2i(x,z)]=place.id
+	# Sink a channel below the actual walking plane. Opening a bridge only
+	# moves the deck, so a returning player lands at exactly the road height.
+	for district in data.regions:
+		for perch in district.perches:
+			for i in 2: trenches[Vector2i(perch.x+1,perch.z+i)]=2.276
+		if district.gate.kind not in ["bridge","lockBridge","water"]: continue
+		for cell in district.gate.cells:
+			trenches[Vector2i(cell[0],cell[1])]=.856 if district.gate.kind=="bridge" else .37
 	prepare_heights()
 
 func at(x:int,z:int)->Array:
@@ -85,6 +100,7 @@ func prepare_heights():
 		var x:=lo+i%span
 		var z:=lo+i/span
 		if x>=0 and x<=16 and z>=0 and z<=16: continue
+		if rooftops.has(Vector2i(x,z)) or rooftops.has(Vector2i(x-1,z)) or rooftops.has(Vector2i(x,z-1)) or rooftops.has(Vector2i(x-1,z-1)): continue
 		var a:=base(x-1,z-1)
 		var b:=base(x,z-1)
 		var c:=base(x,z)
@@ -99,6 +115,9 @@ func prepare_heights():
 func base(x:int,z:int)->float:
 	if x<lo or z<lo or x>=hi or z>=hi: return SEA-.62
 	return heights[(z-lo)*span+x-lo]
+
+func bed_level(x:int,z:int)->float:
+	return base(x,z)-trenches.get(Vector2i(x,z),.0)
 
 func edge_point(x:int,z:int,h:float)->Vector3:
 	var delta:=Vector2.ZERO
@@ -137,7 +156,7 @@ func section(cx:int,cz:int):
 			var c:=at(x,z)
 			var id:int=c[1]
 			if id==OCEAN and base(x,z)<SEA-.36 and not near_coast(x,z): continue
-			var h:=base(x,z)
+			var h:=bed_level(x,z)
 			var dx:float=c[4]*.001 if c.size()>4 else 0.
 			var dz:float=c[5]*.001 if c.size()>4 else 0.
 			var center:=Vector2(x+.5,z+.5)
@@ -161,7 +180,7 @@ func section(cx:int,cz:int):
 				var nz:=z+v.y
 				if park and nx>=0 and nx<16 and nz>=0 and nz<16: continue
 				var below:=at(nx,nz)
-				var span_y:=base(nx,nz)
+				var span_y:=bed_level(nx,nz)
 				var ex:float=below[4]*.001 if below.size()>4 else 0.
 				var ez:float=below[5]*.001 if below.size()>4 else 0.
 				var p0:Vector3=corners[j]

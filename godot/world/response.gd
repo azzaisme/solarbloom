@@ -21,18 +21,60 @@ var last_layer:=""
 var gift:Dictionary={}
 var sleeping:=false
 var next_thought:=.0
+var initial_obstacles:=[]
+var initial_piles:={}
 
 func setup(root):
 	game=root
 	land=game.land
 	towns=game.towns
 	seed.seed=74871
+	initial_obstacles=game.props.obstacles.duplicate()
+	initial_piles=game.planting.blocked.duplicate()
 	for id in game.props.crates: piles[id]=game.props.crates[id]
 	for id in towns.crates:
 		var n:Node3D=towns.crates[id]
 		var data:Dictionary=land.data.piles[id]
 		var count:int={"small":6,"medium":12,"large":24}.get(data.size,6)
 		piles[id]={"p":n.position,"model":n,"remaining":count,"total":count,"id":id,"index":-1,"kind":data.material}
+
+# Saves are sparse. A missing tile is the original island, even when the
+# previous garden had a mature tree or a path on that exact cell.
+func reset():
+	if known.is_empty(): return
+	game.release_all()
+	game.tour.end(game.cam)
+	game.awake=false
+	game.ready_count=0
+	game.earliest=INF
+	game.props.clock=INF
+	game.props.briars.set_shader_parameter("opening",1e6)
+	game.props.trellis.reset()
+	game.props.fallen_joinery()
+	game.fountain.reset()
+	game.pond.reset()
+	game.vfx.reset()
+	game.sounds.clocks.clear()
+	game.planting.flowers.clear()
+	for i in 256:
+		if game.terrain.root_times[i]<Ground.NEVER: game.planting.fade(i)
+	game.bloom.reset()
+	land.soil_map.fill(Color(1e6,.0,.0,.0))
+	land.dirty=true
+	restored.clear()
+	beds.clear()
+	game.chart.lookup.clear()
+	for id in piles:
+		var pile:Dictionary=piles[id]
+		if pile.remaining!=pile.total or pile.model.position!=pile.p:
+			pile.model.rotation.z=.0
+			pile.model.position=pile.p
+			stack(id,pile.total)
+	game.props.obstacles=initial_obstacles.duplicate()
+	game.planting.blocked=initial_piles.duplicate()
+	footprints.clear()
+	steps=.0
+	clock_steps=.0
 
 func stack(id:String,count:int,animate:=false):
 	if not piles.has(id): return
@@ -89,12 +131,8 @@ func world(next:Dictionary,loading:bool):
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
 		if loading or old.get("piles",{}).get(id,-1)!=known.piles[id] and known.piles[id]>0: stack(id,int(known.piles[id]))
-	for area in next.sites:
-		if not area.open: continue
-		for r in land.data.regions:
-			if r.id!=area.id: continue
-			for part in towns.screens.get(r.gate.id,[]):
-				if part.start==INF: part.start=game.t-(5. if loading else .0)
+	game.crossings.sync(next,loading)
+	game.veil.sync(next,loading)
 	if game.info.get("tier",0)>0 and not game.awake:
 		game.wake(game.t-(54. if loading else .0),true)
 
@@ -216,9 +254,7 @@ func handle(kind:String,body:Dictionary):
 		"landmark.woken": game.landmarks.wake(body.region)
 		"canopy.burst": game.landmarks.release(body)
 		"works.running": game.works.start(body)
-		"gate.opened":
-			voice.emit("leaf-01",-6.,.59)
-			voice.clocks.append([t+.32,"leaf-03",-7.,.738])
+		"gate.opened": game.crossings.celebrate(body.gateId)
 		"pack.full": game.notice("Your pack is full. There’s storage at the fountain.")
 		"charge.empty":
 			voice.speak("worried",t)
@@ -281,7 +317,9 @@ func handle(kind:String,body:Dictionary):
 		"restored","charge.full": voice.emit("event",-14.,1.23)
 
 func take(data:Dictionary,loading:bool,dt:float):
-	if loading: game.repose.release()
+	if loading:
+		game.repose.release()
+		reset()
 	if data.has("time"): game.climate.snow.time=data.time
 	if data.has("action"): game.action=data.action if data.action is Dictionary else {}
 	if data.has("focus"): game.focus_cell=data.focus
@@ -300,8 +338,11 @@ func take(data:Dictionary,loading:bool,dt:float):
 		var at:=Vector3(game.pose.x,game.surface(game.pose.x,game.pose.z),game.pose.z)
 		if game.layer=="g" and game.climate.snow.active:
 			at.y+=game.climate.snow.at(at)*.487
-		if loading:
+		var landing:bool=game.flight.active and not data.has("journey")
+		at=game.flight.pose(data,at,loading)
+		if loading or game.flight.active or landing:
 			bot.position=at
+			bot.active=false
 			bot.body.rotation.y=game.pose.facing
 			bot.walk_distance=data.stride
 		else:
@@ -314,7 +355,9 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("island"): world(data.island,loading)
 	if data.has("cast"): towns.track(data.cast,loading)
 	if data.has("air"): game.fleet.sync(data.air)
-	if data.has("networks"): game.gridview.power_readings(data.networks)
+	if data.has("networks"):
+		game.gridview.power_readings(data.networks)
+		game.crossings.reading(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
 	game.landmarks.reading(reading)
 	if reading.has("sounds"): game.sounds.hear=reading.sounds
@@ -324,6 +367,10 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()
+	if loading:
+		# Old repairs are already visible on entry. Their original sound
+		# sequence would otherwise play all at once on the first frame.
+		game.sounds.clocks.clear()
 	game.repose.register(data,loading)
 	for item in data.get("events",[]): handle(item.kind,item.body)
 	if data.has("objects"): game.forage.reload(data.objects)
@@ -349,7 +396,9 @@ func act(dt:float):
 	var until:float=hero.locked_until-game.t
 	var seated=info.get("sleeping")
 	game.repose.position_bot()
-	if seated:
+	if game.flight.active:
+		hero.idle_since=game.t
+	elif seated:
 		if until<=0.: hero.play("sit" if seated.kind=="bench" else "meditate",1.)
 		hero.idle_since=game.t
 	elif hero.active:

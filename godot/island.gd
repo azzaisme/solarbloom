@@ -26,6 +26,10 @@ var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var forage:=preload("res://world/forage.gd").new()
+var veil:=preload("res://world/veil.gd").new()
+var crossings:=preload("res://world/crossings.gd").new()
+var roofs:=preload("res://world/roofs.gd").new()
+var flight:=preload("res://play/flight.gd").new()
 var landmarks:=preload("res://world/landmarks.gd").new()
 var works:=preload("res://world/works.gd").new()
 var habitat:=preload("res://world/habitat.gd").new()
@@ -83,9 +87,12 @@ func _ready():
 		splash.label="Finding the island"
 		splash.stage=.07
 		await RenderingServer.frame_post_draw
+	land.load_plan(k)
+	for district in land.data.regions:
+		for cell in district.gate.cells:
+			props.passages[Vector2i(cell[0],cell[1])]=district.gate.id
 	await super._ready()
 	add_child(land)
-	land.load_plan(k)
 	land.build()
 	cam.far=259.
 	if splash:
@@ -126,6 +133,14 @@ func _ready():
 	factory.setup(self)
 	add_child(works)
 	works.setup(self)
+	flight.setup(self)
+	add_child(roofs)
+	roofs.setup(self)
+	add_child(crossings)
+	crossings.setup(self)
+	add_child(veil)
+	veil.setup(self)
+	cam.banks=veil
 	add_child(landmarks)
 	landmarks.setup(self)
 	add_child(house)
@@ -465,8 +480,9 @@ func native_command(cmd:Dictionary):
 				sounds.clocks.append([t+.1,"seed",-15.,1.34])
 			if not no_auto: save_game()
 		"trip":
-			hero.act("hover",t,.761)
+			use_started=-1.
 			sounds.emit("event",-12.,.79)
+			if cmd.data.kind=="glide": sounds.emit("leaf-03",-10.,.738)
 		"tool":
 			gridview.view("")
 			plan.equip(cmd.data)
@@ -586,6 +602,7 @@ func keys_mouse()->Vector2i: return intent.mouse
 func control(id:String,down:bool):
 	if id=="": return
 	if frozen(): return
+	if flight.active and id not in ["pause","cancel","hide"]: return
 	if down and tour.showing:
 		tour.end(cam)
 		cam.close_focus(false)
@@ -672,7 +689,9 @@ func world_frame(dt:float,framing:=false):
 	if framing: request({"op":"step","seconds":dt,"dx":.0,"dz":.0},dt)
 	else: step_controls(dt)
 	repose.undo()
+	flight.joints.reset()
 	live.act(dt)
+	flight.animate(t)
 	repose.settle(dt)
 	coast.sail(t,1.,.0)
 	life.sea_life(t,-1.,12.,hero.position.distance_to(Coast.ARRIVAL)<38.)
@@ -696,6 +715,8 @@ func world_frame(dt:float,framing:=false):
 	repose.repair_pose()
 	works.update(t)
 	landmarks.tick(t)
+	crossings.update(t)
+	veil.update(t)
 	habitat.update(t,dt)
 	visitors.frost=climate.snow.level>.04
 	whiskers.update(t,dt)
@@ -712,7 +733,7 @@ func world_frame(dt:float,framing:=false):
 	growing.tick(t,dt)
 	house.tick(t,dt)
 	plan.tick(dt)
-	intent.update(focus_cell,field.magic,t,building or house.inside or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
+	intent.update(focus_cell,field.magic,t,flight.active or building or house.inside or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
 	field.gamepad=keys.use_pad
 	field.tick(dt)

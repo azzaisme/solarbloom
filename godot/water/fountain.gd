@@ -150,6 +150,12 @@ func falls(n:int,r:float,land:float,high:float,low:float,start:float,duration:fl
 	var node:=kit.mesh(self,st.commit(),Vector3.ZERO,mat,false)
 	streams.append([node,mat,start])
 
+func reset():
+	began=INF
+	for mat in [stone,pale,brass]: mat.set_shader_parameter("repair",1e6)
+	for m in [apron,upper]: m.hide()
+	seek(.0,1.,Vector3.UP)
+
 func start(t:float):
 	if began<INF: return
 	began=t

@@ -160,6 +160,23 @@ func prime_line(from:float,arrival:float):
 		n.hide()
 		feed.append([n,lerpf(from,arrival,f)+rng.randf_range(.01,.29),v,velocity,rng.randf_range(.31,.62)])
 
+func reset():
+	began=INF
+	primed=false
+	terrain.paint.set_shader_parameter("first_drop",1e6)
+	terrain.paint.set_shader_parameter("flood",1e6)
+	for n in [water,roots,bank,frog]: n.hide()
+	for d in feed: d[0].queue_free()
+	feed.clear()
+	for group in [school,air]:
+		for v in group: v[0].hide()
+	for j in ripples.size(): ripples[j]=Vector3(.0,.0,-10.)
+	last_splash=-20.
+	stir_at=-100.
+	launch_at=INF
+	landed=false
+	on_pad=false
+
 func supply(state:Dictionary,now:float,fed:bool,loading:bool):
 	var amount:float=clampf(state.level,.0,1.)
 	if not fed: amount*=smoothstep(-3.,12.,state.wet) if state.wet else .0

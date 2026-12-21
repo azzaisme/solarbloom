@@ -21,8 +21,6 @@ var k:Kit
 var things:={}
 var actors:={}
 var landmarks:={}
-var screens:={}
-var gates:={}
 var glints:=[]
 var homes:={}
 var marks:={}
@@ -68,7 +66,6 @@ func setup(land:Land,tools:Kit):
 		var obj:=model(style[0],p,style[1],.0,228.)
 		landmarks[area.id]=obj
 		glint(p+UP*2.34,area.id,.411)
-		for cell in area.gate.cells: gates[Vector2i(cell[0],cell[1])]=area.gate
 	for tower in ground.data.towers:
 		var p:=ground.midpoint(int(tower.x),int(tower.z))
 		p+=Vector3(.5*(tower.w-1),0,.5*(tower.d-1))
@@ -99,25 +96,7 @@ func setup(land:Land,tools:Kit):
 				var gait:=Walk.new()
 				gait.setup(obj)
 				actors[id]={"gait":gait,"model":obj,"anim":anim,"base":obj.position,"turn":yaw,"pose":"sleep","woke":INF,"greet":-INF}
-			"gate":
-				if not gates.has(key): continue
-				var gate=gates[key]
-				if not screens.has(id): screens[id]=[]
-				var previous:Vector2=Vector2(gate.cells[0][0],gate.cells[0][1])
-				var last:Vector2=Vector2(gate.cells[-1][0],gate.cells[-1][1])
-				var turn:=PI*.5 if previous.x==last.x else .0
-				if gate.kind=="hedge":
-					obj=model("park/thorn"+str(index%12),point-Vector3.RIGHT.rotated(UP,turn)*.5,1.,turn,58.)
-				elif gate.kind in ["bridge","lockBridge","water"]:
-					if not screens[id].is_empty(): continue
-					obj=model("lift-bridge" if gate.kind!="bridge" else "bridge-broken",
-						point+Vector3((last.x-previous.x)*.5,0,(last.y-previous.y)*.5),.519,turn,78.)
-				elif gate.kind=="cliff":
-					obj=model("glide-perch",point,.85,turn,68.)
-				else:
-					if not screens[id].is_empty(): continue
-					obj=model("skybridge-collapsed",point,.68,turn,78.)
-				screens[id].append({"obj":obj,"p":point,"start":INF,"kind":gate.kind,"y":obj.position.y})
+			"gate": continue
 			"pile":
 				if not ground.data.piles.has(id): continue
 				var pile=ground.data.piles[id]
@@ -253,8 +232,3 @@ func update(now:float,eye:Vector3):
 		else:
 			obj.rotation.z=lerpf(obj.rotation.z,.0,1.-exp(-delta*6.))
 	light.set_shader_parameter("time",now)
-	for parts in screens.values():
-		for part in parts:
-			if part.start==INF: continue
-			part.obj.position.y=part.y-1.38*smoothstep(.0,.88,now-part.start)
-			part.obj.visible=now-part.start<.88

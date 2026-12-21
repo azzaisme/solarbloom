@@ -53,6 +53,19 @@ func setup(root):
 	holder.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(holder)
 
+func reset():
+	for group in [trees,meadows]:
+		for n in group.values():
+			n.hide()
+			n.queue_free()
+	for group in [trees,meadows,growing,years,giants,births,stats,snapshot]: group.clear()
+	detached.clear()
+	fallen.visible_instance_count=0
+	fall_clock=.0
+	last_patch=.0
+	latest=Vector2i(999,999)
+	redo=true
+
 func changed(cell:Dictionary,k:Vector2i,age:float,loading:bool):
 	var seed_value:=int(cell.get("tree",0))
 	var trunk:=k

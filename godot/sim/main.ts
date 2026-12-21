@@ -10,6 +10,7 @@ import { sky, listen, steps, snowyVisit } from './climate';
 import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
 import { workshop } from './workshop';
+import { hedges } from './journeys';
 import { chart, district, pin, requests } from './regions';
 import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
 import { currentAction, pulse, perform, reach } from './interact';
@@ -87,6 +88,7 @@ function act(g:Session,r:Input){
     if(r.op==='close')g.close();
     return;
   }
+  if(g.journey&&r.op!=='step'&&r.op!=='pause')return;
   switch(r.op){
     case 'step': g.step(r);break;
     case 'build':case 'preview':case 'place':case 'putAway':case 'remove':case 'cycle': workshop(g,r);break;
@@ -181,6 +183,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
+    hedges:hedges(g),
     elderCharge:sim.areas.landmark('elderGrove')?.charge??0,
     sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
@@ -298,7 +301,7 @@ function present(g:Session,r:Input){
     wildlife:all?library:undefined,company:company(g),cats:full?g.eyes.snapshot():undefined,
     cast:full||s.time!==g.airTime?g.story.cast():undefined,
     air:full||s.time!==g.airTime?fleet(g):undefined,
-    pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
+    pose:g.p,journey:g.journey,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
     tiles:tiles.length?tiles:undefined,menu:action?(g.packBook()??null):undefined,feedback:g.message,cut:g.cut,
     info:full?status(g):undefined,focus:full||r.held?focusInfo(g,r):undefined,action:full?(g.action??null):undefined,
     island:redress?world(g):undefined,networks:!redress&&update?readings(g):undefined,events:g.bus.fifo.splice(0),native:g.native,

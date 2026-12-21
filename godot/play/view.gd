@@ -23,6 +23,7 @@ var yaw:=.337
 var arm:=4.12
 var current_arm:=4.12
 var origin:=Vector3.ZERO
+var banks:Node3D
 var utilities:Node3D
 var world:Props
 var island:Node3D
@@ -50,6 +51,7 @@ func orbit(motion:Vector2,zoom:float=0.):
 	arm=clampf(arm+zoom,1.28,7.)
 
 func clear_to(p:Vector3)->bool:
+	if banks and banks.blocked(p): return false
 	if utilities and p.y<utilities.clearance(p)+.082: return false
 	if island:
 		if p.y<island.foot(p.x,p.z)+.142: return false

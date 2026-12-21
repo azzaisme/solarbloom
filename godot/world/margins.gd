@@ -191,6 +191,7 @@ func setup(land:Land,tools:Kit):
 			var p:=ground.midpoint(x,z)
 			if p.y<Land.SEA+.01: continue
 			var under:=ground.at(x,z)
+			if ground.rooftops.has(Vector2i(x,z)): continue
 			if under.size()>4 or int(under[1])==Land.JETTY: continue
 			for d in Land.CARDINAL:
 				var down:=ground.base(x+d.x,z+d.y)

@@ -98,6 +98,12 @@ func build(tools:Kit):
 			kit.box(rafter,Vector3(0,-.412,z/2.30),Vector3(1.078,.236,.045),bronze,false)
 	seek(0.)
 
+func reset():
+	began=INF
+	for mat in [worn,base]: mat.set_shader_parameter("began",1e6)
+	for c in climbers: c[0].hide()
+	seek(.0)
+
 func restore(time:float,source:=Vector3(5,0,9)):
 	if began<INF: return
 	began=time

@@ -176,6 +176,15 @@ func fired(t:float,p:Vector3,center:Vector3,radius:float):
 		var point:=start.lerp(to,f)+UP*.18*sin(PI*f)
 		spark(point,t+.04+f*.226,.367,UP*.062,.094,true)
 
+func reset():
+	for item in rings: item[0].queue_free()
+	for item in flashes: item[0].hide()
+	rings.clear()
+	flashes.clear()
+	last=-100.
+	next=-100.
+	held_since=INF
+
 func seek(now:float,ratio:float,p:Vector3,facing:Vector3,props:Props):
 	for n in range(rings.size()-1,-1,-1):
 		if now>rings[n][1]:

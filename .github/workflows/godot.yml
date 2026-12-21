@@ -2,10 +2,10 @@ name: Godot desktop downloads
 on:
   workflow_dispatch:
   push:
-    branches: [testing, 'codex/godot-*']
+    branches: [main, testing, 'codex/godot-*']
     paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
   pull_request:
-    branches: [testing]
+    branches: [main, testing]
     paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
 
 permissions:

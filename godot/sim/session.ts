@@ -1,3 +1,4 @@
+import { IslandWalker, fly, type Journey } from './journeys';
 import { Story } from './story';
 import type { MaterialCost } from '../../src/data/salvage';
 import { REST } from '../../src/data/rest';
@@ -103,6 +104,7 @@ export class Session {
   watch?:{x:number;z:number;spacing?:number};
   action?:Action;
   cut?:string;
+  journey?:Journey;
   device='keyboard';
   presses=false;
   sprintToggle=false;
@@ -117,7 +119,7 @@ export class Session {
     if(state.layers.find(l=>l.id===GROUND)?.gen!==ISLAND_GEN || state.seed!==SEED) throw Error('The island in this file uses a different map.');
     this.sim=new Sim(state,this.bus);
     this.eyes=new Eyes(this);
-    this.walker=new Walker(this.sim);
+    this.walker=new IslandWalker(this.sim);
     this.cozy=new Cozy(this.sim);
     const p=state.bot;
     this.pose=p&&[p.x,p.z,p.facing].every(Number.isFinite)&&this.sim.grid.layer(p.roofId)
@@ -264,7 +266,8 @@ export class Session {
     this.eyes.tick(input.sight);
     const dt=Math.min(.3,Math.max(0,input.seconds ?? 0));
     this.local+=dt;
-    this.walk(input.dx??0,input.dz??0,!!input.fast,dt);
+    if(this.journey)fly(this,dt);
+    else this.walk(input.dx??0,input.dz??0,!!input.fast,dt);
     this.subStep+=dt*(this.resting&&this.sim.rest.fast?REST.fastTime:1);
     while(this.subStep>=TUNING.simStep-1e-10){
       this.sim.tick();

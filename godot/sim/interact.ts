@@ -3,7 +3,7 @@ import { visit, prompt } from './keepers';
 import { homeOffers, handleRoomPulse } from './home';
 import { farmOffers } from './horticulture';
 import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
-import { gateThing } from '../../src/data/oldcity';
+import { gateOffer,travelOffer } from './journeys';
 import { setPieceAt } from '../../src/core/OldCityLayout';
 import { GATHER } from '../../src/data/farm';
 import { NIGHT_FIND_GIVES } from '../../src/data/time';
@@ -24,6 +24,7 @@ export function candidates(g:Session) {
   const {x,z}=f;
   const t=g.focus;
   const list:Action[]=[];
+  if(g.journey)return list;
   const add:Offer=(kind,id,verb,name,run,extra={})=>{
     list.push({...f,kind,id,verb,name,distance:dist(center(f),g.p),run,...extra});
   };
@@ -69,14 +70,7 @@ export function candidates(g:Session) {
       const w=piece.works;
       add('gate','works:'+w.region,'Inspect',w.name,()=>mechanism(g,w.region),{hint:sim.works.running(w.region)?w.done:w.needs});
     }
-    const gate=sim.gates.gateAt(x,z);
-    if(gate && !sim.gates.isOpen(gate.id)){
-      const hedge=gate.kind==='hedge';
-      const task=({cliff:'Climb',climb:'Climb',water:'Cross',lockBridge:'Raise',bridge:'Repair',hedge:'Prune'})[gate.kind];
-      add('gate','gate:'+gate.id,task,gateThing(gate),()=>{
-        if(sim.gates.open(gate.id))g.say('The way to '+sim.gates.regionOf(gate).name+' is open.');
-      },{refused:sim.gates.problem(gate),hold:hedge?sim.upgrades.pruneHold:undefined,hint:costs(gate.needs.repair)||sim.gates.wayText(gate)});
-    }
+    const gate=gateOffer(g,add);
     const vault=sim.moves.vaultAt(x,z);
     if(vault)add('gate','vault:'+vault.id,'Pry open','the vault',()=>{
       const loot=sim.moves.openVault(vault.id);
@@ -92,12 +86,7 @@ export function candidates(g:Session) {
       const items=sim.moves.digBox(box.id);
       if(items)g.say('A buried box! '+items.join('  ·  '));
     },{hold:sim.upgrades.salvageHold});
-    const trip=sim.moves.tripFrom([g.here.x,g.here.z],[x,z],(a,b)=>g.walker.walkable(g.layer,a,b));
-    if(trip)add('gate','trip:'+trip.id,trip.verb,trip.name,()=>{
-      if(!sim.moves.takeTrip(trip))return;
-      g.changeLayer(g.layer,trip.to[0]+.5,trip.to[1]+.5);
-      g.signal('trip',trip);
-    },{refused:sim.moves.tripProblem(trip)});
+    if(!gate)travelOffer(g,add);
     const tag=sim.fountain.near();
     if(tag) {
       const m=tag.machine;

@@ -112,7 +112,6 @@ func awaken(i:int,when:float,source:Vector3):
 	var d:=source.direction_to(ground.center(i))
 	if nectar.has(i):
 		for bud in nectar[i]: flowers.append([bud[0],when+bud[1],i])
-		nectar.erase(i)
 	if faded.has(i):
 		faded[i].material_override.set_shader_parameter("retire",when+.03)
 		drying[i]=when+.64
@@ -137,6 +136,8 @@ func update(t:float):
 
 func fade(i:int):
 	if i<0 or i>=256: return
+	if nectar.has(i): flowers=flowers.filter(func(a):return a[2]!=i)
+	native_ages.erase(i)
 	var c:=ground.data.get_pixel(i%16,i/16)
 	ground.data.set_pixel(i%16,i/16,Color(Ground.NEVER,c.g,.0,.0))
 	ground.root_times[i]=Ground.NEVER

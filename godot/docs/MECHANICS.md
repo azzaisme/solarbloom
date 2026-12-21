@@ -100,6 +100,18 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Old City landmarks | A repaired clock face catches up to island time when Tock settles. The Sea Lock swings open. A tap runs in the basin, the antenna follows the sky and the Solar Spire’s calendar turns. Light returns to each site and shoots climb its actual ledges. | landmarks |
 | Elder Grove | A gold seed lights for each stored charge. New growth follows the roots, bark, boughs, twigs and flower clusters in order. A canopy burst scatters light from the branch tips. | landmarks, repairs |
 
+## Getting around
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Sealed neighbourhoods | Thorn banks stand along each real boundary, with protection for the follow camera. An opening travels along the edge into neighbouring streets. The sea wall lights the way to the park stairs. | gates |
+| Prune | Three lights show the share of land tended on the approach. Hold to turn the clasp. The tips withdraw, opening a permanent gap between the flowering roots. | gates |
+| Repairs and the lock bridge | Pay the exact supplies once. The broken timbers fall away and new planks slot in from both banks. The other crossing has working pulleys, lifting tackle and counterweights. | gates |
+| Hover and Hover II | Paired boot jets and buoys mark the crossing. Hover over the moat or leave the end of the jetty for the sandbar. A flat battery still gets you home. | gates, routes |
+| Climb and Climb II | Reach for rungs, pull up onto the landing and fold the pack away. The boathouse and both steps of the market roof have their own level and room to land. | gates, routes |
+| Glide and Glide II | Fold four solar sails out from the backpack. Both ends of the Observatory flight and the return journey via the old pier have safe landing points. The cliff launch follows the new shoreline. | routes |
+| Changing gardens | Loading a save clears the old garden’s trees, wildflower targets, clocked effects and water. Saves mid-flight put Bloombot on land with the correct charge. | gates, routes |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the rooftop gardens and the final bloom. The endless city is outside this port.

@@ -175,6 +175,7 @@ func wake(at:float,preview:bool=false):
 		hero.aim(BASIN)
 		hero.act("cheer",at,1.86)
 		tell("The spring is running again. You can sprint now.",4.)
+	if full_island: props.briars.set_shader_parameter("opening",at+.597)
 	fountain.start(at)
 	sounds.concord(at)
 	pond.start(at+Fountain.RIVER,at+Fountain.SECOND_LAND)
