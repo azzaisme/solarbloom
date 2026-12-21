@@ -185,7 +185,7 @@ func build():
 func backing(x:int,z:int,h:float)->int:
 	var thing:String=records.get(Vector2i(x,z),"")
 	if thing=="stall":return 0
-	if thing not in ["pillar","drain","bollard","stump","post"]:return 6
+	if thing not in ["pillar","drain","bollard","stump","post","barrel"] and not thing.begins_with("pile:"):return 6
 	var votes:={}
 	for i in range(-1,2):
 		for j in range(-1,2):

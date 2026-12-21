@@ -251,8 +251,10 @@ function fleet(g:Session){
 }
 function world(g:Session) {
   const {sim,s,sv}=g;
+  const ground=s.layers.find(layer=>layer.kind==='ground');
   return {
     places:keeperPlaces(g),
+    absentPiles:[...ground?.digLater??[],...ground?.digSkip??[]],
     causeway:{raised:g.sim.mainland.opened,waiting:g.sim.storyLog.pending().some(s=>s.id==='great-bloom')},
     tower:towerState(g),machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
     ...utilities(g),

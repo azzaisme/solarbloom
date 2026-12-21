@@ -87,7 +87,7 @@ func bed(key:Vector2i,kind:String)->Dictionary:
 	return row
 
 func display(row:Dictionary,pair:Array):
-	row.finish=k.shader("world/street",{"mended":.0,"seed":row.node.position.x*.38})
+	row.finish=k.shader("world/street",{"mended":.0,"began":-15.,"seed":row.node.position.x*.38})
 	var container:MeshInstance3D=k.mesh(row.node,pair[0],O,row.finish)
 	container.visibility_range_end=39.
 	container.set_layer_mask_value(4,true)

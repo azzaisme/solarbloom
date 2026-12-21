@@ -29,6 +29,7 @@ var glints:=[]
 var homes:=preload("res://world/houses.gd").new()
 var marks:={}
 var crates:={}
+var depot:=preload("res://world/depot.gd").new()
 var materials:={}
 var channels:=[]
 var light:ShaderMaterial
@@ -105,11 +106,8 @@ func setup(root):
 			"pile":
 				if not ground.data.piles.has(id): continue
 				var pile=ground.data.piles[id]
-				var style:String=pile.model
-				if style=="rubble-pile": style="park/scrap"
-				if style.begins_with("dig-"): style="stone-block"
-				var scale_value:float={"small":.84,"medium":1.09,"large":1.176}.get(pile.size,.97)
-				obj=model(style,point,scale_value,yaw)
+				var scale_value:float={"small":.862,"medium":1.0,"large":1.159}.get(pile.size,.97)
+				obj=depot.place(k,self,pile,point,scale_value,yaw)
 				crates[id]=obj
 				glint(point+UP*.527,prop,.213)
 			"page":
@@ -138,6 +136,18 @@ func setup(root):
 				if parts[0] in ["cache","lookout","stash"]: glint(point+UP*.73,prop,.16)
 		things[prop]=obj
 		index+=1
+	# The starter map is baked while the fountain sleeps. These sites
+	# belong to the live map, including a spot deferred under Bloombot.
+	for row in ground.data.piles.values():
+		if not row.has("dig") or crates.has(row.id):continue
+		var p:=ground.midpoint(row.x,row.z)
+		var obj:=depot.place(k,self,row,p,1.,sin(row.x*1.366+row.z*.884)*.31)
+		crates[row.id]=obj
+		var token:String="pile:"+row.id
+		things[token]=obj
+		glint(p+UP*.317,token,.147)
+		obj.hide()
+		glints.back()[0].hide()
 	shops.fairground()
 
 func glint(p:Vector3,id:String,width:float):

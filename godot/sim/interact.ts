@@ -54,7 +54,9 @@ export function candidates(g:Session) {
       const item=itemName(pile.material);
       add('salvage','pile:'+pile.id,pile.dig?'Dig':'Salvage',pile.model==='crate'?'the crate':item,()=>{
         const take=sim.salvage.salvage(pile.id);
-        if(take>0) g.say('+'+take+' '+item+(take<left?'   ·   '+(left-take)+' left':''),2.24);
+        // Tally's extra unit and the Grove's doubled seeds do not come out of stock.
+        const now=sim.salvage.left(pile.id);
+        if(take>0) g.say('+'+take+' '+item+(now>0?'   ·   '+now+' left':''),2.24);
       },{hint:item+' × '+left,refused:sim.salvage.problem(pile.id),hold:sim.upgrades.salvageHold});
     }
     const maker=sim.journal.pageAt(x,z);

@@ -97,9 +97,62 @@ function waterTheRows(c:Client){
   assert(!s.water.isWatered(wide()),'A dry pipe is no use to tomatoes');
   c.load(g,'terrace-dry');
 }
+function onTheBeach(c:Client){
+  const id='dg-sand1';
+  const fresh=garden();
+  const sleeping=c.load(fresh,'sleeping-sand');
+  assert.equal(sleeping.island.absentPiles.length,7);
+  c.step(4);
+  assert(c.data.island.absentPiles.includes(id));
+  const held=abroad();
+  Object.assign(held.pose,{x:6.5,z:21.5});
+  held.refreshRegion();
+  put(held,'solar',5,18);
+  c.load(held,'reserved-sand');
+  c.step(4);
+  assert.deepEqual([...c.data.island.absentPiles].sort(),['dg-rubble1',id],'Occupied ground and the tile under Bloombot stay free');
+  const away=c.read();
+  face(away,{x:6,z:21},{x:7,z:21});
+  c.load(away,'one-reserved');
+  c.step(4);
+  assert.deepEqual(c.data.island.absentPiles,['dg-rubble1']);
+
+  const g=abroad();
+  g.sv.pack={};
+  face(g,{x:6,z:21},{x:7,z:21});
+  c.load(g,'dig-here');
+  c.step(4);
+  assert.equal(c.data.action?.id,'pile:'+id);
+  assert.equal(c.data.island.absentPiles.length,0);
+  for(let left=10;left>=0;left-=2){
+    const e=c.use().events.find((x:any)=>x.kind==='pile.salvaged');
+    assert.equal(e?.body.left,left);
+    assert.equal(e?.body.material,'sand');
+    if(left===6)c.load(c.read(),'half-sand');
+  }
+  const dug=c.read();
+  assert.equal(dug.sv.pack.sand,12);
+  assert.equal(dug.sv.piles[id],0);
+  assert.equal(dug.sim.salvage.pileAt(6,21)?.id,id,'Empty dig sites stay visible');
+  assert.equal(dug.sim.salvage.digSpots().length,7);
+  const first=dug.sim.salvage.digSpots().find(p=>p.id===id)!;
+  const per=dug.sim.salvage.perUnit(first);
+  dug.s.time=dug.sv.since![id]+per-.65;
+  c.load(dug,'out-of-sand');
+  c.step(24);
+  assert.equal(c.data.island.piles[id],1,'Dig refill clock');
+  const storm=c.read();
+  storm.sim.salvage.blowIn();
+  const filled=c.load(storm,'storm-sand');
+  assert(!(id in filled.island.piles),'A full site leaves the sparse save');
+  assert.equal(storm.sim.salvage.left(id),12);
+  console.log('Reclamation • sleeping fountain, reserved tiles, six digs, half stock, refill and storm passed');
+}
+
 export function repairs(){
   landing();
   const c=new Client();
+  onTheBeach(c);
   waterTheRows(c);
   const square=abroad();
   unlock(square,'oldMarket');

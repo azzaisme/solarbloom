@@ -89,7 +89,7 @@ for(let z=lo+1;z<hi-1;z++)for(let x=lo+1;x<hi-1;x++){
 const railing=Array.from({length:16},(_,i)=>i).filter(x=>!parkFenceGap(x,16)||!rampAt(x,15,ISLAND_GEN));
 const regions=REGIONS.map(({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches})=>
   ({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches}));
-const piles=Object.fromEntries(allPiles().map(p=>[p.id,p]));
+const piles=Object.fromEntries(allPiles().map(p=>[p.id,{...p,units:sim.salvage.size(p)}]));
 const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,name,region}]));
 writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,avenues,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   vents:{...VENT,panels:ventPanes()},

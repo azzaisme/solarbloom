@@ -24,6 +24,8 @@ var sleeping:=false
 var next_thought:=.0
 var initial_obstacles:=[]
 var initial_piles:={}
+var absent:={}
+var markers:={}
 
 func setup(root):
 	game=root
@@ -32,12 +34,14 @@ func setup(root):
 	seed.seed=74871
 	initial_obstacles=game.props.obstacles.duplicate()
 	initial_piles=game.planting.blocked.duplicate()
+	for mark in towns.glints:
+		if mark[2].begins_with("pile:"):markers[mark[2].trim_prefix("pile:")]=mark[0]
 	for id in game.props.crates: piles[id]=game.props.crates[id]
 	for id in towns.crates:
 		var n:Node3D=towns.crates[id]
 		var data:Dictionary=land.data.piles[id]
-		var count:int={"small":6,"medium":12,"large":24}.get(data.size,6)
-		piles[id]={"p":n.position,"model":n,"remaining":count,"total":count,"id":id,"index":-1,"kind":data.material}
+		var count:int=data.units
+		piles[id]={"p":n.position,"model":n,"remaining":count,"total":count,"id":id,"index":-1,"kind":data.material,"dig":data.has("dig")}
 
 # Saves are sparse. A missing tile is the original island, even when the
 # previous garden had a mature tree or a path on that exact cell.
@@ -77,15 +81,18 @@ func reset():
 	steps=.0
 	clock_steps=.0
 
-func stack(id:String,count:int,animate:=false):
+func stack(id:String,count:int,animate:=false,force:=false):
 	if not piles.has(id): return
 	var pile:Dictionary=piles[id]
 	var was:int=pile.remaining
 	pile.remaining=count
-	if was==count and not animate: return
-	var consumed:bool=count<=0 and not land.data.piles.get(id,{}).has("dig")
+	if was==count and not animate and not force: return
+	var consumed:bool=count<=0 and not pile.get("dig",false)
 	var model:Node3D=pile.model
-	model.visible=animate or not consumed
+	model.visible=not absent.has(id) and (animate or not consumed)
+	if markers.has(id):markers[id].visible=model.visible and count>0
+	towns.depot.amount(model,count,pile.total,game.t,animate or (count>was and not force))
+	if not animate:model.rotation.z=.0
 	model.position=pile.p
 	if animate:
 		game.harvest.harvests.append([pile,game.t])
@@ -96,15 +103,8 @@ func stack(id:String,count:int,animate:=false):
 			for j in range(game.props.obstacles.size()-1,-1,-1):
 				if game.props.obstacles[j].name==id: game.props.obstacles.remove_at(j)
 		else: game.planting.blocked[ix]=true
-	if consumed:
-		for mark in towns.glints:
-			if mark[2]=="pile:"+id: mark[0].hide()
-	elif count>0 and was==0:
-		for mark in towns.glints:
-			if mark[2]=="pile:"+id: mark[0].show()
 
 func world(next:Dictionary,loading:bool):
-	var old:Dictionary=known
 	known=next
 	game.climate.snow.surroundings()
 	game.chart.reveals(known)
@@ -134,8 +134,16 @@ func world(next:Dictionary,loading:bool):
 	towns.homes.wake_districts(next.sites)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
-	for id in known.piles:
-		if loading or old.get("piles",{}).get(id,-1)!=known.piles[id] and known.piles[id]>0: stack(id,int(known.piles[id]))
+	var skipped:Dictionary={}
+	for id in known.absentPiles:skipped[id]=true
+	var last_absent:=absent
+	absent=skipped
+	if loading or last_absent!=absent:
+		for id in piles:
+			if loading or last_absent.has(id)!=absent.has(id):
+				stack(id,int(known.piles.get(id,piles[id].total)),false,true)
+	# Live takes and refills arrive below as ordered events. Applying the
+	# snapshot first would lose the old fill level before the burst.
 	game.crossings.sync(next,loading)
 	game.veil.sync(next,loading)
 	if game.info.get("tier",0)>0 and not game.awake:

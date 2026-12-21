@@ -16,7 +16,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Street trees | 640 planting holes replace bare roots on paving. Repair one to grow flowers over the rim. A path lifts out its edging, returning the roots to ground height. | avenues |
 | Dry ground | A day without care has two visible warnings. The map can guide you to the oldest dry spot. A settled Keeper waters the patch you helped mend. | care, campaign |
 | Saving seed | Mature flowers carry dandelion heads. The silks drift away when you gather and a new head grows with the next crop. | care |
-| Harvest, scrap and seeds | Drops spring loose, land and curve into the pack. The stack thins as Bloombot takes from it. | jetty, workshop |
+| Harvest, scrap and seeds | 239 piles lose individual parts as Bloombot salvages them. Broken planters, seed caches, generators, glazed window fragments and coils come apart in layers. Drops spring loose, land and curve into the pack. The count accounts for bonus materials. | reclamation, jetty, workshop |
+| Replenishing dig sites | Seven sites wait for the fountain, respect existing builds and appear once Bloombot steps off. The empty scoop stays visible as sand, rubble, paving, spoil or quarry stone collects. Two Saltwind sites now sit on flat sand in view of the steps. | reclamation, repairs, dig-spots |
 | Charge and meals | Eye colour follows the battery. Recipes tell you what a serving will put back. | jetty, home |
 | Guidance | Floating leaves start along the route and spiral to the ground. A named pin can redirect the path. | chart |
 | Map and districts | Pan, zoom and pick a destination in the same coordinates as the walkable island. | chart |

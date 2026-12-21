@@ -9,6 +9,7 @@ const TILE="efe5cc"
 var kit:Kit
 var ground:Ground
 var trellis:=Arbor.new()
+var depot:=preload("res://world/depot.gd").new()
 var potting_shed:Node3D
 var benches:=[]
 var crates:={}
@@ -171,15 +172,13 @@ func salvage():
 		var p:=ground.center(index)
 		var size:float={"small":.90,"medium":1.15,"large":1.45}[row.size]
 		var units:int={"small":6,"medium":12,"large":24}[row.size]
-		var model:String=row.model
 		var yaw:float=row.yaw
-		if model=="rubble-pile":
-			model="park/scrap"
+		if row.model=="broken-pot":
+			yaw=sin(yaw)*.49
+		if row.model=="rubble-pile":
 			size=minf(1.21,size)
 			yaw=(yaw-PI)*.29
-		var node:=kit.model(self,model,p,size,yaw)
-		if model=="park/scrap":
-			for m in node.find_children("*","MeshInstance3D",true,false): m.material_override=pigment
+		var node:Node3D=depot.place(kit,self,row,p,minf(size,1.21),yaw,pigment)
 		var id:String=row.id
 		node.name=id
 		obstacle(p,.61*size,.55*size,.56,id,.14)

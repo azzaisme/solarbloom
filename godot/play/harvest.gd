@@ -7,6 +7,9 @@ const Pulse=preload("res://play/pulse.gd")
 const Hero=preload("res://play/hero.gd")
 const Seed=preload("res://plants/sprout.gd")
 const UP=Vector3.UP
+const Remnant=preload("res://world/remnants.gd")
+var loose:={}
+var small:ShaderMaterial
 var island:Node3D
 var world:Props
 var terrain:Ground
@@ -38,27 +41,13 @@ func setup(k:Kit,g:Ground,props:Props,vfx:Pulse,planting:Planting):
 	axle=kit.paint("607789").duplicate()
 	axle.metallic=.36
 	made.setup(kit,copper,axle)
+	small=kit.shader("world/recover",{"carried":true})
 
 func item(kind:String)->Node3D:
 	var part:=kit.group(self,kind)
-	if kind in ["scrap","metal","gear","gears"]:
-		# A toothed copper gear with a worn blue sleeve.
-		kit.lathe(part,Vector3.ZERO,[.052,-.014,.057,-.01,.057,.01,.052,.014,.025,.014,.025,-.014,.052,-.014],copper,20)
-		kit.lathe(part,Vector3.ZERO,[.027,-.023,.027,.023,.013,.023,.013,-.023,.027,-.023],axle,12)
-		for j in 8:
-			var tab:=kit.box(part,Seed.radial(j*PI*.25)*.061,Vector3(.02,.023,.023),copper)
-			tab.rotation.y=-j*PI*.25
-	elif kind in ["stone","sand","clay","glass","crystal","brick"]:
-		var m=kit.paint({"sand":"d6af78","clay":"ac5139","stone":"736960","brick":"d78259","crystal":"8bc196","glass":"69c5d1"}[kind])
-		for i in 4:
-			var gem=kit.ball(part,Seed.radial(i*1.8)*.027,Vector3(.051,.096,.048),m)
-			gem.rotation.z=sin(i*2.4)
-	elif kind in ["wood","driftwood","plank","timber"]:
-		for i in 3:
-			var q:=Seed.radial(i*2.1)*.022
-			kit.rod(part,q-UP*.072,q+UP*.065,.034,"a4602f")
-			kit.rod(part,q+UP*.063,q+UP*.067,.032,"f1bb69")
-		kit.rod(part,-UP*.011,UP*.009,.083,"6e4037")
+	if kind in Remnant.LOOSE:
+		if not loose.has(kind):loose[kind]=Remnant.new().made(kind)
+		kit.mesh(part,loose[kind],Vector3.ZERO,small)
 	elif kind=="biomass":
 		var leaves:=Seed.new(44)
 		for j in 8:
@@ -109,6 +98,7 @@ func take(pile:Dictionary,now:float,bot:Hero):
 	if pile.is_empty() or pile.remaining<=0: return
 	var count:=mini(3,pile.remaining)
 	pile.remaining-=count
+	world.depot.amount(pile.model,pile.remaining,pile.total,now,true)
 	found+=count
 	bot.aim(pile.p)
 	bot.act("interact",now,.53)
@@ -151,9 +141,12 @@ func update(t:float,bot:Hero):
 		var wobble:=sin(PI*clampf(age/.45,.0,1.))
 		pile.model.position=pile.p+UP*.046*wobble
 		pile.model.rotation.z=.057*sin(age*29.)*wobble
-		if pile.remaining<=0: pile.model.position.y-=.97*smoothstep(.09,.47,age)
+		var empty:bool=pile.remaining<=0 and not pile.get("dig",false)
+		if empty: pile.model.position.y-=.97*smoothstep(.09,.47,age)
 		if age>.48:
-			pile.model.visible=pile.remaining>0
+			pile.model.visible=not empty
+			pile.model.position=pile.p
+			pile.model.rotation.z=.0
 			harvests.remove_at(i)
 	for i in range(pieces.size()-1,-1,-1):
 		var piece=pieces[i]
