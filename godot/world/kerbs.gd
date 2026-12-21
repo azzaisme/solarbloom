@@ -15,6 +15,8 @@ var designs:={}
 var occupied:={}
 var pending:={}
 var watered:={}
+const SkyBeds=preload("res://world/sky_gardens.gd")
+const CELESTIAL=["Sun rail"]
 const Street=preload("res://world/verges.gd")
 const Forest=preload("res://world/forest_floor.gd")
 const INLAYS=["Clock face"]
@@ -38,13 +40,14 @@ func setup(root):
 
 	for item in game.land.data.avenues:
 		var kind:String=item[2]
-		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD and kind not in GROVE and kind not in INLAYS:continue
+		if kind not in ["Signal","Furrow","Nursery"] and kind not in CELESTIAL and kind not in WILD and kind not in GROVE and kind not in INLAYS:continue
 		var key:=Vector2i(item[0],item[1])
 		var style:=int(item[3])%4
 		var tag:=kind+str(style)
 		if kind in ["Grove bridge","Grove path"] or kind in INLAYS:tag+=str(key)
+		if kind=="Sun rail" and posmod(key.y,3)==0:tag+="-lamp"
 		if not designs.has(tag):
-			var form:=Forest.new() if kind in GROVE else Street.new()
+			var form:Street=Forest.new() if kind in GROVE else SkyBeds.new() if kind in CELESTIAL else Street.new()
 			form.street(kind,key,style)
 			var meshes:=[form.take()]
 			if form.plant:meshes.append(plants(form.plant))
@@ -60,6 +63,8 @@ func setup(root):
 		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
 		display(row,designs[tag])
 		row.finish.set_shader_parameter("instrument",true)
+		if kind=="Sun rail" and posmod(key.y,3)==0:
+			game.towns.pools.mount(row,.764,"ffb958",1.817,1.217)
 		if kind=="Grove bridge" and key.x in [-21,-17]:
 			var p:=Vector3(.376 if key.x==-17 else -.376,.54,.42 if key.y==8 else -.42)
 			var glow:=OmniLight3D.new()
@@ -82,7 +87,7 @@ func setup(root):
 
 func bed(key:Vector2i,kind:String)->Dictionary:
 	var p:Vector3=game.land.midpoint(key.x,key.y)
-	var row:={"key":key,"node":k.group(game.towns,kind,p),"awake":false,"kind":kind}
+	var row:={"key":key,"node":k.group(game.towns,kind,p),"awake":false,"kind":kind,"since":-INF}
 	rows[key]=row
 	return row
 
@@ -224,6 +229,7 @@ func sync(loading:bool):
 					row.ripen.set_shader_parameter("planted",now)
 		if not loading and awake==row.awake:continue
 		row.awake=awake
+		row.since=now
 		row.finish.set_shader_parameter("previous",.0 if awake else 1.)
 		row.finish.set_shader_parameter("mended",1. if awake else .0)
 		row.finish.set_shader_parameter("began",now)

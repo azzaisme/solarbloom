@@ -5,11 +5,13 @@ const Kit=preload("res://garden/kit.gd")
 const Land=preload("res://world/land.gd")
 const UP=Vector3.UP
 const Walk=preload("res://world/stride.gd")
+var pools:=preload("res://world/lamp_pool.gd").new()
 var letters:=preload("res://world/notices.gd").new()
 var shops:=preload("res://world/shops.gd").new()
 var fittings:=preload("res://world/fittings.gd").new()
 var kerbs:=preload("res://world/kerbs.gd").new()
 var powder
+var sun
 const ARCH={
 	"mast":["signal-mast",1.43], "hall":["market-hall",.93], "sealock":["lock-gate",.78],
 	"elder":["mother-tree-collar",1.17], "cistern":["old-cistern",1.16], "clock":["clock-tower",1.36],
@@ -61,6 +63,8 @@ func model(id:String,p:Vector3,size:=1.,yaw:=.0,limit:=33.)->Node3D:
 func setup(root):
 	ground=root.land
 	k=root.k
+	sun=root.sun
+	pools.setup(self)
 	add_child(letters)
 	letters.setup(root)
 	shops.setup(root)
@@ -180,6 +184,7 @@ func track(rows:Array,reset:bool):
 func update(now:float,eye:Vector3):
 	shops.illuminate(now,eye)
 	kerbs.illuminate(now,eye)
+	pools.update(now,eye,sun.day)
 	var delta:=maxf(.0,now-t)
 	t=now
 	for actor in actors.values():

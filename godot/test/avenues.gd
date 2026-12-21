@@ -39,6 +39,14 @@ const VIEWS={
 	"stars":["observatory",61.,-65.,1.52,Vector3(-3.938,6.607,7.222)],
 	"floor":["observatory",61.,-61.53,.223,Vector3(-1.477,1.028,1.409)],
 	"panel":["spire",-44.5,-57.5,.811,Vector3(1.364,.486,2.108)],
+	"array":["spire",-45.5,-62.5,1.218,Vector3(.461,1.428,-.746)],
+	"bud":["spire",-45.5,-62.5,1.037,Vector3(1.181,.394,.816)],
+	"glassline":["spire",-53.5,-61.48,.431,Vector3(.741,.628,1.38)],
+	"bars":["spire",-53.5,-68.127,.69,Vector3(-2.164,.848,-3.4)],
+	"field":["spire",-73.,-55.7,.93,Vector3(3.569,.957,3.327)],
+	"iris":["spire",-45.5,-62.5,.872,Vector3(-.662,1.341,-1.479)],
+	"crown":["spire",-44.5,-57.5,.914,Vector3(.163,1.341,-1.871)],
+	"lantern":["spire",-53.5,-62.576,.497,Vector3(-1.171,.315,-1.206)],
 	"edge":["spire",-45.5,-63.037,.427,Vector3(-1.321,.79,2.006)],
 	"strip":["spire",-50.,-64.,2.188,Vector3(-4.014,4.32,7.46)]
 }
@@ -175,6 +183,52 @@ func clock_street():
 	expect(count==65 and kinds.size()==6 and hours==4,"Two chimes and four clock cases")
 	expect(not all_closed_clocks(),"The plaza is awake")
 
+func sun_avenue():
+	reopen("green-spire")
+	var grove=game.towns.kerbs
+	var designs:={}
+	var slots:=0
+	var boxes:=0
+	for row in game.towns.fittings.fixtures.values():
+		if row.type!="Heliostat":continue
+		expect(row.open and row.parts[0].visible,"Pollen bed beneath a collector")
+		slots+=1
+		if designs.has(row.model.mesh):continue
+		designs[row.model.mesh]=true
+		var shutters:={}
+		for tag in row.model.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+			if tag.y>=13.:shutters[tag.y]=true
+		expect(shutters.size() in [8,10],"Separate hinges on each solar leaf")
+	expect(slots==89 and designs.size()==6,"Six collector patterns across Spire Heights")
+	var rail:={}
+	for row in grove.rows.values():
+		if row.kind=="Sun rail":
+			boxes+=1
+			if row.node.visible and row.awake:
+				expect(row.green.visible,"Growing beside an illuminated rail")
+				rail=row
+	expect(boxes==25 and rail.has("node"),"Both sides of the Spire")
+	if rail.is_empty():return
+	grove.plots({"plots":[{"x":rail.key.x,"z":rail.key.y,"size":1}]})
+	grove.sync(false)
+	expect(not rail.node.visible,"Give way to a kitchen garden")
+	grove.plots({"plots":[]})
+	grove.sync(false)
+	expect(rail.node.visible,"The gutter and plants reappear")
+	reopen("night-spire")
+	expect(game.sun.day<.2 and rail.awake,"Lanterns at night")
+	var lights=game.towns.pools
+	var watch:Vector3=game.towns.fittings.fixtures[Vector2i(-46,-63)].model.position+Vector3.UP
+	lights.update(game.t+.2,watch,game.sun.day)
+	expect(lights.lights.size()==5,"Budget for the whole island")
+	expect(lights.lights[0].visible and lights.lights[0].position.distance_to(watch)<.5,"Warm spill under a lit collector")
+	lights.update(game.t+.4,watch,1.)
+	expect(lights.lights.all(func(l):return not l.visible),"No local lights at noon")
+	lights.update(game.t+.6,watch+Vector3(100.,0,0),.0)
+	expect(lights.lights.all(func(l):return not l.visible),"Lights released outside the avenue")
+	reopen("telescope-mastRow")
+	expect(not rail.awake and not rail.green.visible,"The next garden starts dry")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
@@ -221,6 +275,7 @@ func furniture():
 		if row.type=="Graft":expect(not row.open and not row.parts[0].visible,"Moving between saves resets the nursery")
 	expect(hollows==52,"Old wood returns to life, including the stumps against the cliff")
 	clock_street()
+	sun_avenue()
 	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 

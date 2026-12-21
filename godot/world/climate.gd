@@ -87,6 +87,7 @@ func clear():
 	game.sun.env.fog_sky_affect=.0
 	clear_traces()
 	RenderingServer.global_shader_parameter_set("weather_outside",Vector4(0,0,0,1))
+	RenderingServer.global_shader_parameter_set("sun_bearing",game.sun.direction)
 	RenderingServer.global_shader_parameter_set("season_green",Vector3.ONE)
 	kind=""
 	flash=-100.
@@ -173,6 +174,7 @@ func tick(dt:float,t:float,preview:Dictionary={}):
 	env.fog_light_color=env.fog_light_color.lerp(Color("414e69").lerp(Color("a9bccd"),day),overcast)
 	env.fog_sky_affect=.059+.48*(1.-sight)
 	sky.set_shader_parameter("sunlight",sun)
+	RenderingServer.global_shader_parameter_set("sun_bearing",sun)
 	sky.set_shader_parameter("moon",moon)
 	sky.set_shader_parameter("waxing",.83*(.5+.5*cos(info.day*TAU/12.)))
 	sky.set_shader_parameter("wind",wind)

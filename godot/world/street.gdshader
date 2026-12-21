@@ -4,6 +4,7 @@ render_mode cull_disabled;
 #include "res://water/noise.gdshaderinc"
 #include "res://world/hothouse.gdshaderinc"
 #include "res://world/clockwork.gdshaderinc"
+#include "res://world/skywork.gdshaderinc"
 global uniform float garden_time;
 global uniform vec3 gardener;
 global uniform vec4 weather_outside;
@@ -46,6 +47,9 @@ void vertex(){
 		float high=max(.0,VERTEX.y);
 		VERTEX.x+=.111*k0*high*cos(dye_seed);
 		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>=11.5){
+		vec3 ray=normalize(transpose(mat3(MODEL_MATRIX))*sun_bearing);
+		track_sky(VERTEX,NORMAL,UV.y,ray,live,sun);
 	}else if(instrument&&UV.y>6.5){
 		mechanism(VERTEX,NORMAL,UV.y,live,garden_time);
 	}else if(instrument&&UV.y>=4.5){
@@ -159,6 +163,43 @@ void fragment(){
 			ALBEDO*=1.174-line*.367;
 			ALBEDO=mix(ALBEDO,vec3(.189,.317,.051)*(.391+.91*speck),moss*live*.86);
 		}
+	}
+	if(tag==31.){
+		vec3 pos=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		// Copper gutters carry a light towards the spire from either side.
+		float phase=fract(garden_time*.419+abs(pos.z+65.)*.243);
+		float pulse=smoothstep(.0,.04,phase)*(1.-smoothstep(.057,.436,phase));
+		EMISSION=raw*smoothstep(.38,.817,live)*(.37+lit*.529+pulse*(1.546+.927*sunlight));
+	}
+	if(tag==33.){
+		float dist=length(local.xz);
+		float reflectance=.087+.441*(1.-smoothstep(.071,.356,dist));
+		EMISSION=live*(1.-sunlight)*(raw*.517+reflectance*vec3(1.,.404,.083));
+		ROUGHNESS=.346;
+	}
+	if(tag==32.){
+		// Fine luminous veins on the reverse stay visible when folded.
+		float jump=.253+.107*sin(4.37*local.x+garden_time*1.977+dye_seed);
+		EMISSION=raw*live*(.099+lit*(jump+.07));
+		ROUGHNESS=.359;
+	}
+	if(tag==29.){
+		float distance_out=length(local.xz);
+		float active_cell=live*sunlight*(1.-snow);
+		float sheen=pow(1.-abs(dot(VIEW,NORMAL)),2.4);
+		float film=sin(18.*distance_out+sheen*4.32);
+		vec3 dye=mix(raw,vec3(.019,.231,.459),.2+.14*film);
+		ALBEDO=mix(ALBEDO,dye*(.97+.22*film)+vec3(.17,.63,.87)*sheen,active_cell);
+		ROUGHNESS=.534-.311*active_cell;
+		METALLIC=.387*active_cell;
+		EMISSION=vec3(.033,.239,.577)*(.19+.249*sheen)*active_cell;
+	}
+	if(tag==30.){
+		float high=smoothstep(.413,.849,live);
+		float glitter=1.+.124*sin(2.25*garden_time+dye_seed);
+		EMISSION=raw*high*(.793+.417*lit)*glitter;
+		ALBEDO=mix(ALBEDO,raw,high);
+		ROUGHNESS=.203;
 	}
 	if(tag==28.){
 		float wound=tock_clock.y;
