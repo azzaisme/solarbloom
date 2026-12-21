@@ -543,7 +543,7 @@ func native_command(cmd:Dictionary):
 		"tool":
 			gridview.view("")
 			plan.equip(cmd.data)
-		"network": gridview.view(cmd.data.type)
+		"network": gridview.view(cmd.data.type,cmd.data.get("hub",""))
 		"stowed": plan.end(false)
 		"map": control("map",true)
 		"chart": chart.show_map(cmd.data)
@@ -805,6 +805,7 @@ func world_frame(dt:float,framing:=false):
 	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
 	gridview.tick(t,dt)
 	fleet.tick(t,dt)
+	gridview.watch.tick(t)
 	growing.tick(t,dt)
 	house.tick(t,dt)
 	plan.tick(dt)

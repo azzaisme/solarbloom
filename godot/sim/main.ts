@@ -242,9 +242,13 @@ function fleet(g:Session){
     const hub=sim.machine(d.hubId);
     const state=d.old&&sim.drones.oldAsleep?'asleep':sim.drones.statusOf(d);
     const role=d.role??sim.roles.roleFor(d,hub);
-    const target=(d.targetMachineId?sim.machine(d.targetMachineId):undefined);
-    const tile=d.targetTileId?sim.grid.byTileId(d.targetTileId):undefined;
-    return {id:d.id,old:d.old,state,mode:d.mode,x:d.px,z:d.pz,role,cargo:d.cargo,
+    const comingHome=d.mode==='returning';
+    const target=comingHome?hub:d.targetMachineId?sim.machine(d.targetMachineId):undefined;
+    const tile=!comingHome&&d.targetTileId?sim.grid.byTileId(d.targetTileId):undefined;
+    return {id:d.id,home:d.hubId,old:d.old,state,mode:d.mode,x:d.px,z:d.pz,role,cargo:d.cargo,
+      destination:target?.roofId??tile?.roofId,
+      span:target?.size,place:comingHome?'Home':target?.type,
+      leg:d.route?(d.cargo?.length?'delivery':'pickup'):undefined,
       tx:target?target.x+target.size/2:tile?tile.x+.5:undefined,
       tz:target?target.z+target.size/2:tile?tile.z+.5:undefined};
   });

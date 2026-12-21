@@ -41,7 +41,7 @@ func begin():
 		if post.slip:
 			var focus:Vector3=game.hero.position.lerp(actor.position,.5)+Vector3.UP*.627
 			var v:Vector3=(actor.position-game.hero.position).cross(Vector3.UP).normalized()
-			if id=="moss": v=-v
+			if id=="moss": v=v.rotated(Vector3.UP,-.48)+Vector3.UP*.271
 			game.cam.place(focus+v*2.97+Vector3.UP*.682,focus,43.)
 			game.parcel.tick()
 			await photo(id)

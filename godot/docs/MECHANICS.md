@@ -44,7 +44,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | A cold circuit | Compare actual demand with what the connected sources can do in full sun or a strong wind. A still night and a disconnected pump give different advice. | care |
 | Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |
 | Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Lilies and fish follow the water surface. | mains, scenarios |
-| Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. | buddy, courier |
+| Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. Watch the flights from a hub to see the pick-up, basket contents, landing tile and return trip for that crew. The markers stay still with reduced motion. | buddy, courier |
 | Kitchen gardens and orchards | Fourteen crop forms develop stems, fruit and flowers on the farm clock. Vines follow their supports and beds show moisture. | harvest, farm |
 | Hybrid seed and compost | See both parents in the crop and inspect the digester while it is working. | harvest, farm |
 | Public plots and habitats | Furnishings and growth reflect the plot type and work done. | allotment, farm |

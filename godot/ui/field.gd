@@ -320,10 +320,11 @@ func _draw():
 		var mode:String=world.gridview.current
 		var detail:PackedStringArray=world.gridview.about(Vector2(world.pose.x,world.pose.z))
 		var x:=size.x-222.
-		box(x,98.,203.,detail.size()*22.+53.,SEA if mode=="water" else FOREST,17,true)
-		for j in detail.size(): centered(detail[j],x+101.,125.+22*j,16,MINT if not j else LIGHT,not j)
-		centered(world.glyph("pause")+"    Close",x+101.,131.+detail.size()*22.,15,STRAW,true)
-		hit.append([Rect2(x,98.,203.,detail.size()*22.+53.),"pause"])
+		var y:=152. if charge<.22 else 135. if world.info.get("load","none")!="none" else 98.
+		box(x,y,203.,detail.size()*22.+53.,SEA if mode=="water" else FOREST,17,true)
+		for j in detail.size(): centered(detail[j],x+101.,y+27.+22*j,16,MINT if not j else LIGHT,not j)
+		centered(world.glyph("pause")+"    Close",x+101.,y+33.+detail.size()*22.,15,STRAW,true)
+		hit.append([Rect2(x,y,203.,detail.size()*22.+53.),"pause"])
 	if speech and not quiet: remark()
 	if memo!="":
 		var lines:=Paper.wrap_text(world.caption(memo),BODY,17,minf(482.,size.x*.47))

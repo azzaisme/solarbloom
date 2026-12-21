@@ -126,6 +126,10 @@ function hubRows(g:Session,m:MachineData){
     rows.push(button((slot===2?'Second job':'Choose a job')+'  ·  '+ROLE_INFO[job].name,
       supply(g,m,job),()=>roles(g,m,slot)));
   }
+  rows.push(button('Watch the flights','See which patch needs help and where each basket is going.',()=>{
+    g.close();
+    g.signal('network',{type:'flights',hub:m.id});
+  }));
   const crew=g.s.drones.filter(x=>x.hubId===m.id&&!x.swarm);
   rows.push(line('Service area',fmt(d.radius(m))+' squares from home'+(crew.length?'   ·   '+fmt(d.speedOf(crew[0]))+' squares per second':'')));
   for(const [i,unit] of crew.entries()){

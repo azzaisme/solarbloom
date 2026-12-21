@@ -66,12 +66,20 @@ export function courier(){
   c.use();c.choose(/^Choose a job/);c.choose('Courier');
   c.act('close');
   record('courier',c.act('save').text);
+  c.use();
+  const watch=c.choose('Watch the flights');
+  assert.equal(watch.native.data.type,'flights');
+  assert.equal(watch.native.data.hub,hub.id);
   const prices=c.data.info.pack.biomass;
   let flying=false;
   for(let i=0;i<48;i++){
     c.step(1,.2);
     const peek=c.data.air?.ships??[];
-    if(!peek.some((d:any)=>d.cargo))continue;
+    const drone=peek.find((d:any)=>d.home===hub.id);
+    assert(drone);
+    if(drone.leg==='pickup')assert.deepEqual([drone.tx,drone.tz,drone.destination,drone.span],[a.x+.5,a.z+.5,'g',1]);
+    if(!drone.cargo)continue;
+    assert.deepEqual([drone.tx,drone.tz,drone.place,drone.leg],[b.x+.5,b.z+.5,'crate','delivery']);
     c.use();c.choose(/^Choose a job/);c.choose('Restorer');c.act('close');
     flying=true;break;
   }

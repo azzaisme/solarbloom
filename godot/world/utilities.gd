@@ -24,6 +24,7 @@ var paint:={}
 var power_view:Node3D
 var water_view:Node3D
 var current:=""
+var watch:=preload("res://world/flightwatch.gd").new()
 var pulses:=[]
 var stages:={}
 var came:={}
@@ -62,13 +63,16 @@ func setup(g):
 	pipes=k.group(outdoor,"Irrigation")
 	power_view=k.group(self,"Line loads")
 	water_view=k.group(self,"Water flow")
+	add_child(watch)
+	watch.setup(game)
 	red=k.bright("ff6547",1.5)
 	blue=k.bright("37d9ff",1.74)
 	green=k.bright("9cffaf",1.72)
 	view("")
 
-func view(mode:String):
+func view(mode:String,hub:=""):
 	current=mode
+	watch.select(hub if mode=="flights" else "")
 	power_view.visible=mode=="power"
 	water_view.visible=mode=="water"
 
@@ -178,6 +182,7 @@ func refresh(data:Dictionary,loading:bool):
 	inner.visible=not on_ground
 	outdoor.visible=on_ground
 	var reset:bool=last_layer!=game.layer
+	if reset or loading: view("")
 	last_layer=game.layer
 	var needed:={}
 	var attached:=[]
@@ -415,6 +420,7 @@ func about(pt:Vector2)->PackedStringArray:
 	var close:=4.51
 	var nearest:Dictionary={}
 	var detail:PackedStringArray=[]
+	if current=="flights":return watch.details
 	if current=="power":
 		for item in power.values():
 			if item.roofId!=game.layer: continue
