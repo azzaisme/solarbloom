@@ -139,9 +139,25 @@ export default {
       t.expect(three.stage === 3, `three quarters of the 30 patches (${JSON.stringify(three)})`);
       await t.page.waitForFunction(() => window.solarbloom.fauna.pools.mistMoths.filter((a) => a.used && a.key.startsWith('lamp:')).length >= 3, null, { timeout: 10_000 }).catch(() => {});
       const moths = await cheer(t, 'lamp:');
-      t.expect(moths.mistMoths >= 3, `three quarters: moths round the relit lamps (${JSON.stringify(moths)})`);
-      const moth = await actorAt(t, 'mistMoths', 'lamp:');
-      if (moth) await frame(t, moth, { x: 8, z: 8 }, 1.1, 0.15);
+      t.expect(moths.mistMoths >= 5, `three quarters: several moths round each relit lamp (${JSON.stringify(moths)})`);
+      // #1086: the lamp lights the ground round it at night, its bulb glows, and the moths circle close round the glass
+      const lamp = await t.run(() => {
+        const g = window.solarbloom;
+        const m = g.fauna.pools.mistMoths.find((a) => a.used && a.key.startsWith('lamp:'));
+        if (!m) return null;
+        const p = m.root.getPosition();
+        const near = g.fauna.pools.mistMoths.filter((a) => a.used && a.key.startsWith(m.key.replace(/:\d+$/, ':'))).map((a) => Math.hypot(a.root.getPosition().x - m.home.x, a.root.getPosition().z - m.home.z));
+        return { x: m.home.x, y: p.y, z: m.home.z, near };
+      });
+      t.expect(!!lamp && lamp.near.length >= 5 && lamp.near.every((d) => d < 0.3), `five moths close round the lamp's glass (${JSON.stringify(lamp)})`);
+      await t.page.waitForFunction((l) => window.solarbloom.lightVisuals.shining.some((s) => Math.hypot(s.x - l.x, s.z - l.z) < 0.7 && s.power > 0.3), lamp, { timeout: 10_000 }).catch(() => {});
+      const lit = await t.run((l) => {
+        const lv = window.solarbloom.lightVisuals;
+        return { stats: lv.stats(), here: lv.shining.filter((s) => Math.hypot(s.x - l.x, s.z - l.z) < 0.7).map((s) => +s.power.toFixed(2)) };
+      }, lamp);
+      t.expect(lit.here.length > 0 && lit.here[0] > 0.3 && lit.stats.lit >= 1, `the lamp casts its pool of light at night (${JSON.stringify(lit)})`);
+      // the lantern in the upper part of the frame, the moths round it, its light on the ground below
+      if (lamp) await frame(t, { x: lamp.x, y: lamp.y - 0.3, z: lamp.z }, { x: 8, z: 8 }, 1.5, 0.05);
       seen = await milestone(t, 3);
       t.expect(seen.includes(MILESTONE[3]), `the toast should say the moths have found the lamps (${seen})`);
       await t.settle(600);

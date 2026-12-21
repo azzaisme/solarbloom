@@ -182,7 +182,7 @@ export function fountainPond(sim: Sim): { x: number; z: number } | undefined {
 }
 
 /** #985: where the park's milestone animals sit: the fountain's rim (its top, from the centre), a lamp's lantern. */
-export const PARK_CHEER = { rimR: 0.86, rimY: 0.4, lampY: 0.96, mothsPerLamp: 3, rabbits: 2 };
+export const PARK_CHEER = { rimR: 0.86, rimY: 0.4, lampY: 0.96, mothsPerLamp: 5, rabbits: 2 };
 
 export interface CheerSlot {
   key: string;

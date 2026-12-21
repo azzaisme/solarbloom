@@ -209,7 +209,7 @@ The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026)
 | The first pulse (audit 3) | "Press {pulse} to turn the bare ground around Bloombot green." °, shown on the beach, where a pulse doesn't count | Hold the line until Bloombot is on park ground at the top of the steps, and give it the why: "Press {pulse} to wake the dead ground around Bloombot. Birds and bees only stop where the ground is green." (The owner chose "dead ground" over "bare" on 17 Dec.) A sparrow or a bee lands on the first green patch for a moment. The pulse-choice toast waits until after the fountain wakes, and says what the choice is: "Bloombot can choose what its pulse grows / Press {loadNext} or {loadPrev} to pick a card from the ring on screen: grass, flowers, crops and more. Each pulse uses one card." |
 | The dry fountain, first time Bloombot stands beside it (audit 2, 4) | (nothing) | **His tag on the fountain**, read with {interact}. **Voice: the maker** · V30 · "This is the park's fountain, and it's been dry for years. To mend it, bring Scrap for the broken pipes and Seeds for the flower beds round the rim. You'll dig both out of the glinting piles of rubble and broken flower pots around the park. Press {interact} beside the fountain to see how many it needs and to hand them in. Then wake up the dead ground all around it until it's green, and the water will run again." |
 | Seeds from the broken pots (audit 4) | "Dig Seeds out of a glinting pile: hold E beside one." ° and three seed-packet toasts ("Lettuce seeds / Plant them in a planter or in farm soil.") | The tag (V30) gives the reason. The fountain panel's Seeds row adds: "The fountain carries the seeds out to the park with its water." Seed packets go quietly into the backpack, with no toasts, until the farm opens. |
-| Handing things in: the fountain's panel (audit 5) | "The fountain / Step 1: Water returns / BRING … / THIS BRINGS / Prune / Water Condenser / The house plot" ° | One line at the top of the panel, before Bring: "The fountain's pipes are cracked and its bowl is dry. Once the fountain is mended, water reaches every patch you've woken." "This brings" says what each thing is: "Water for the park", "Prune: Bloombot can cut a way through the dead hedges", "Water Condenser: a machine you can build that pulls water out of the air for your plants", "The house plot: a patch of ground by the park where you can build a home". The fountain coughs a little water with each hand-in. |
+| Handing things in: the fountain's panel (audit 5) | "The fountain / Step 1: Water returns / BRING … / THIS BRINGS / Prune / Water Condenser / The house plot" ° | One line at the top of the panel, before Bring: "The fountain's pipes are cracked and its bowl is dry. Once the fountain is mended, water reaches every patch you've woken." "This brings" says what each thing is: "Water for the park", "Prune: Bloombot can cut a way through the dead hedges", "Water Condenser: a machine you can build that pulls water out of the air for your plants", "The house plot: a patch of ground by the park where you can build a home". The fountain coughs a little water with each hand-in. Under This brings, each thing says what it is, Sprint included: "Sprint: hold {sprint} and Bloombot runs". |
 | Greening the park round the fountain, 30 patches (audit 6) | Card: "Press Left mouse on the bare ground around the fountain to bring it back to life (12 of 60)." ° Milestone toasts: "A quarter of the way there…", "Halfway there… The birds will want to sit here again.", "Three quarters of the way there / The lamps are lit again…" ° | Card: "Press {pulse} to wake the dead ground around the fountain, so the birds and bees have somewhere to land (12 of 30 patches green)." Each milestone names something that came back. A quarter: "A sparrow has landed on the fountain's rim to wait for water." Halfway: "Rabbits have moved in under the hedge, for the clover." Three quarters: "The lamps are lit again and the moths have found them. A little more green and the fountain can wake." The upgrade and new-crop toasts wait until after the fountain wakes, and say what they give: "New plot option: {crop} / You can grow it now in an empty plot on green ground." and "The park helped Bloombot grow: {upgrade}" with the upgrade's own line (for Nimble hands: "Digging a glinting pile takes a quarter less time."). |
 | The old drone on the lamp (audit 7) | "The old drone wakes up! / You have a little buddy! The drone follows Bloombot…" ° | "The old drone wakes up / The maker built this little drone to help in the park. The drone follows Bloombot and greens the ground nearby." |
 | Charge drops below half, the first time | (only the meter) | Once: "Pulsing uses Bloombot's Charge, the meter that's running down on screen now. To top it up, press {eat} to eat Greens from your backpack, or press {interact} beside a mended bench to sit for a while." |
@@ -217,13 +217,13 @@ The first-hour audit (#974, `docs/story/first-hour-audit.md`, played 7 Dec 2026)
 | The optional early Solar Panel and Charger (audit 8) | "Open Build with Q. Choose Power and place a Solar Panel on green ground." ° as the card's main step | Shown as a second line under the fountain's step, never in place of it: "You can build this later: a Solar Panel, with a Charger beside it (a little pad Bloombot sits on to refill its Charge), lets Bloombot recharge anywhere in the sun. Open Build with {buildMenu} and look under Power." |
 | Tide asleep by the beach steps (audit 9) | Prompt "E Talk to Tide", and the bubble "Half buried in the sand, facing the sea. Stand close and press Space to stir them." | Scene 4a: Tide talks in their sleep. Until a Keeper is woken, every Keeper's prompt says "Look at the sleeping robot" (never their name). The asleep line becomes a caption, "A robot lies half buried in the sand, facing the sea.", and "Stand close and press {pulse} to stir them" goes in the prompt. |
 | The fountain wakes (audit 10) | Wakes by itself mid-pulse, with eight messages in about 45 seconds | The player wakes it. Once everything is in, the card's existing line shows, "The fountain has everything now. Walk up and press {interact} to wake it." °, and the fountain waits for that press. Then scene 6, with the messages spaced out. |
-| The Build menu opens up (audit 17) | "You can build things now. Press Q to see what you can make." ° | Shown after the first hedge is pruned, not in the fountain's minute: "The fountain's running, so there's water for new things. Press {buildMenu} to see what you can build." When a Keeper's landmark is waiting on its works, the matching piece in the menu carries a small note with that Keeper's name, for example "Tally needs one by the drinking fountain." |
+| The Build menu opens up (audit 17) | "You can build things now. Press Q to see what you can make." ° | Shown after the first hedge is pruned, not in the fountain's minute: "The fountain's running, so there's water for new things. Press {buildMenu} to see what you can build." When a Keeper's landmark is waiting on its works, the matching piece in the menu carries a small note with that Keeper's name, for example "Tally needs one by the drinking fountain." The notes, each shown only while that Keeper's landmark waits on its works: Pylon, "Pylon needs one by the junction box."; Tally, "Tally needs one by the drinking fountain."; Tide, "Tide needs two side by side, touching the lock's winch." (Solar Panel) and "Tide needs one beside the lock's winch." (Wind turbine); Sluice, "Sluice needs two or three side by side, touching the spring pump." and "Sluice needs one beside the spring pump."; Tock, "Tock needs one near the Clock Tower." (Drone Hub) and "Tock needs one beside the Drone Hub by the Clock Tower." (Solar Panel); Gable, "Gable needs four joined to the core's power feed."; Fern, "Fern needs one on her pond's bank." (Pump) and "Fern needs Pipe from her pond to the watering channel."; Vega, "Vega needs about six joined to the dome's motor."; Atlas, "Atlas needs one near the lift." (Drone Hub). |
 | The Water Condenser | (build card blurb) ° | First one placed: "A Water Condenser pulls water out of the air. Anything planted near it gets a drink." |
 | The old shed (audit 16) | "The old shed can be mended now / Walk up to the front wall, beside the door, and press E to see what the shed needs." ° (in the same minute as the fountain) | Shown after the first hedge is pruned: "The maker's old shed in the park can be mended now / Walk up to the front wall, beside the door, and press {interact} to see what the shed needs." **His note on the shed door:** **Voice: the maker** · V33 · "This is my old shed. I slept in here when I worked late, which was most nights. If you patch it up with Scrap from the rubble piles, and Timber from the driftwood piles down on the beach, you'll have a roof over your head and somewhere to sleep at night." (His workshop is on the mainland, panel 3. The shed is where he stayed on the island.) |
 | The workbench | (bench prompt) | **His note on the workbench:** **Voice: the maker** · V32 · "This is my workbench, for making the things you can't dig up. Once the fountain's running, look for sandy dig spots on the beach. Dig Sand out of them, bring it here, and you can turn it into Glass. Mind your fingers." |
 | Digging Stone and Sand | (dig spot prompt) | Once, on the first dig spot: "Sand becomes Glass at the maker's workbench in the park, and Stone makes paths you can lay from the Build menu. A dig spot fills up again after a while." |
 | Planters, watering can, compost bin | (build card blurbs) | First planter: "Food you grow keeps Bloombot charged, and the Keepers love it as a gift." First compost bin: "Put old Greens and leftover food in the compost bin, and they turn into Compost that helps your planters grow." |
-| The hedge won't give yet (audit 11) | "The hedge won't give yet. Bring a third of the park back to life first (28% so far)." ° | "The hedge's roots reach under the park. Green a third of the park and the roots will let go (28% so far)." The card's why line stays as it is, the best on the card all hour: "Another robot like Bloombot is asleep on the other side" °. |
+| The hedge won't give yet (audit 11) | "The hedge won't give yet. Bring a third of the park back to life first (28% so far)." ° | "The hedge's roots reach under the park. Green a third of the park and the roots will let go (28% so far)." The card's why line stays as it is, the best on the card all hour: "Another robot like Bloombot is asleep on the other side" °. The hedge's goal card: "Green a third of the park, then hold {interact} at the green glow in the hedge." |
 | After the first prune, the card (audit 13) | Card jumps to "The pump turns": "Copper 0 of 30 · Timber 0 of 30 · Glass 0 of 20 · Landmarks awake 0 of 2" ° | Until the first Keeper is awake, the card stays on the Keeper: "Wake the robot past the hedge / Another robot like Bloombot is asleep in the Old Market, past the hedge on the east side of the park" (the region and side named, for whichever hedge was pruned). Step 2's why line, when it does show: "The old pump under the fountain sends water out into the streets. Bloombot learns to hover over deep water." |
 | Stirring a Keeper: the five things (audit 12) | "Bring me 5 of any one thing, like Scrap or Seeds, then press E to talk to me again." °, the failure toast "Waking a robot takes 5 of any one thing, like Scrap or Seeds. The glinting piles have plenty." ° and the prompt "A robot is stirring. Bring 5 of any one thing…" ° | Each Keeper mumbles the whole ask in their own sleepy voice: five of the same thing from the backpack, with two real examples (the **Stirred** line in each meeting scene). The how-to sentence after it says "the same thing" and "backpack" too: "Bring me 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to talk to me again." The toast: "Waking a robot takes 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds. Dig some out of the glinting piles." The prompt: "A robot is stirring. Bring 5 of the same thing from your backpack, like 5 Scrap or 5 Seeds, then press {interact} to say hello." The Keeper's first awake line then names what Bloombot handed over ({gift}). The mechanic doesn't change. |
 | Meeting a Keeper (audit 12) | Name, then what they did for the old city ° | Each meeting adds one line tying the Keeper to the maker and to Bloombot, and the first asks of Tally and Tide are about animals (scenes 11 and 15). |
@@ -531,6 +531,8 @@ Slow and calm, says very little. Learning to let the water come and go. Their la
 
 **Card:** "The lock bridge is up. Cross it to reach Clock Plaza."
 
+**What the Sea Lock brings:** "The sea comes back into the canal below the lock, and the bridge goes up". The canals inland fill only when the Old Cistern wakes (scene 37).
+
 ### 18. Friends with Tide
 
 **Trigger:** the third gift Tide likes (sea kale, timber, lemons, or a tomato).
@@ -713,7 +715,7 @@ Anxious and exact. Learning that water comes back if you let it. Their landmark 
 
 **SLUICE:** Now the Old Cistern itself could wake. That's the little stone house with the dome, out on the basin floor. Bring it 30 Clay and 15 Copper. Clay's the soft red earth in the glinting Clay piles round the basin floor. But the springs under it are stuck and the pump that pushes them is dead, so give the pump power first: two or three Solar Panels side by side, touching it, or a wind turbine right next to it on a windy day. I checked. I checked twice.
 
-**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with two or three Solar Panels side by side touching it, or a wind turbine next to it."
+**Card:** "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, by the basin's edge, with two or three Solar Panels side by side touching it, or a wind turbine next to it."
 
 ### 27. The Old Cistern wakes
 
@@ -863,7 +865,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 **GABLE:** Now, the Rooftop Core, the tall white arch up on the terrace above the garden, has been cold since its power feed broke. It takes a lot of power, four Solar Panels' worth, so build them up here and join them to its feed with Power poles. Then bring it 30 Sunstone and 15 Gears to wake it. Sunstone's the warm yellow stone that glints in piles up here on the roofs and down on the beach, and you'll find Gears in the piles at Clock Plaza. I'd do it myself, but I can't get up there with my knees.
 
-**Card:** "Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles."
+**Card:** "Rooftop Core: bring 30 Sunstone (piles up on the Terraces and on the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles."
 
 ### 35. The Rooftop Core wakes
 
@@ -930,7 +932,7 @@ Cheerful and busy, always building. Learning to leave some roofs to the birds. T
 
 The card's why line for this step (#983): "Its water sends ivy up the lamp posts round the park. Bloombot learns to climb, up ladders and onto the roofs."
 
-Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces' roofs are up the ladder north of Mast Row."
+Hint, once: "Bloombot can climb now. Walk up to a ladder or a climbable wall and press {interact}. The Terraces are up the ladder north of Mast Row."
 
 ## 39. Light on the roofs (the cliff)
 
@@ -992,7 +994,7 @@ Shy and careful. Learning to open the glass and let the world in. Their landmark
 
 **FERN:** The greenhouse heaters run on Sunstone, the yellow stone that glints in the sun, and I need 15 of it. There's some in the sand on Saltwind Beach... and lots up on the Terraces' roofs, if you don't mind heights.
 
-**Card:** "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces' roofs."
+**Card:** "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces."
 
 **FERN:** I've got some plans for you to build: mushroom logs, for growing mushrooms in the shade, and terracotta hexagons, for paving. They're very tidy. ...And the nursery beds, just up the bank to the west, are grey. Could you pulse them green? If it's not... if you've got time.
 
@@ -1362,6 +1364,53 @@ Changed: "Where the road leads after that, I never got to see" now names his wor
 Changed: "with the land and never against it" and "None of this was ever for us. Every bit of it was for them." were mirrored pairs saying the theme out loud. In their place he asks after the sparrow from the intro. "Take your friends" stays, because Pylon quotes it.
 
 ---
+
+# The Keepers' observations
+
+When Bloombot stands near an awake Keeper who has nothing to ask, the Keeper sometimes says what they see, by the time of day and the weather. The owner chose the lines marked in #1086 on 21 Dec 2026; the rest were already in the game. Each one is true on screen when it plays.
+
+| Keeper | When | Line |
+|---|---|---|
+| Pylon | day | I used to pass messages down the wire all day. Now I mostly listen to it hum. |
+| Pylon | night | When the lights come on, I like to imagine each one is somebody saying hello. |
+| Pylon | rain | Hear that hum between the drops? That's the longest wire singing. |
+| Pylon | snow | Snow! Mind the steps, they get slippery. |
+| Tally | day | I counted the pears on the stall this morning. Forty-one. Then I lost count, and I didn't mind. |
+| Tally | night | Market's shut. I still check the stalls twice, out of habit. |
+| Tally | rain | The awning's full of water. Stand on this side with me. |
+| Tally | snow | Two sets of tracks by the stalls. Mine and a very small customer's. |
+| Tide | day | Tide's going out. |
+| Tide | night | Listen. You can hear the lock from here. |
+| Tide | rain | Rain on the sea. Can't tell where one stops. |
+| Tide | snow | Never seen snow on the sand before. ...Nor have the crabs. |
+| Moss | day | There's a root under my foot. Every year I have to stand a little further over. |
+| Moss | night | Sometimes I put my ear to the bark. Little feet, all the way up. |
+| Moss | rain | Wait here a moment. That smell only comes out when the earth gets wet. |
+| Moss | snow | Under all that white, the moss is still green. |
+| Sluice | day | A leaf made it all the way through the sluice. I went round to see it come out. |
+| Sluice | night | I can tell how full the basin is by the sound. Almost. |
+| Sluice | rain | Rain! Sorry. I always get excited. It's going into the basin, look. |
+| Sluice | snow | I keep a little gap in the ice. The water needs to breathe too. |
+| Tock | day | See that shadow by the tower? It's half past something. I've stopped minding which half. |
+| Tock | night | A cricket's keeping time out there. I'm letting it take my shift. |
+| Tock | rain | Listen. The rain keeps changing the beat. |
+| Tock | snow | The snow's muffled the bell. I quite like the softer chime. |
+| Gable | day | I've fixed six roofs this week. The seventh can wait till it stops raining. ...It hasn't rained. |
+| Gable | night | I can see every roof I've fixed from up here. And two I haven't. |
+| Gable | rain | I know which roof slate is loose now. Hear that little plink? |
+| Gable | snow | You can see every little footprint that crossed the roof last night. |
+| Fern | day | I turn the pots a little every morning, so the seedlings don't all lean one way. |
+| Fern | night | I leave the glasshouse door open a crack at night. It's warmer in there than you'd think. |
+| Fern | rain | I opened the roof a crack. The ferns can have a shower. |
+| Fern | snow | Snow on the roof panes. The ferns don't know what to make of it. |
+| Vega | day | The sky's too bright to see anything. I'm looking anyway. |
+| Vega | night | There's a little patch of sky I always come back to. Want to see? |
+| Vega | rain | Clouds all the way across. We could watch the drops race down the lens instead. |
+| Vega | snow | For a second I thought the stars were coming down. |
+| Atlas | day | There are two hundred and twelve steps down to the bay. I counted them again this morning. Two hundred and eleven. |
+| Atlas | night | The dark makes the island sound bigger, doesn't it? |
+| Atlas | rain | The steps down to the bay have turned into a hundred little waterfalls. |
+| Atlas | snow | I used to clear the whole stair. Now I leave one side for footprints. |
 
 # Decided by the owner (7 Dec 2026)
 

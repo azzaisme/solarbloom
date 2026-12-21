@@ -8296,8 +8296,8 @@ export class Game {
   }
 
   /**
-   * #977: Watch again, from the journal's moments. The backpack has closed; the scene plays where Bloombot stands
-   * (its speakers may be anywhere), with the words it filled in the first time. A scene that woke a Keeper before
+   * #977: Watch again, from the journal's moments. The backpack has closed; far from its speakers the scene plays as
+   * a memory (#1086: Bloombot shown beside them where it played, then back where it stood), with the words it filled in the first time. A scene that woke a Keeper before
    * the game kept those words reads "five things". Nothing is saved: a replay never counts as played and never
    * changes a reply (the reply picked the first time plays by itself).
    */

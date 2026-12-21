@@ -83,6 +83,9 @@ const QUICK = [
   // E24: a clear path (the goal card, the guide's lines, the goal spot)
   'clear-path', 'goal-reachable', 'bloombot-levels', 'bloombot-page', 'park-growth', 'knacks', 'charging-order', 'bloombot-new-upgrades', 'bloombot-parts', 'move-levels',
   'first-time-text',
+  'script-observations',
+  // #1086: every lamp the light system builds, the park's old posts too
+  'lamp-art',
   // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
   'scenes',
   // #984: the maker's voice against the pages' words, the Keepers' voice sounds, a scene's sound

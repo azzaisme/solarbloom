@@ -196,7 +196,7 @@ export const WORDS = {
     pruneWhy: 'Another robot like Bloombot is asleep on the other side',
     pruneNext: 'Hold {interact} at the green glow in the hedge to prune a way through.',
     /** #hedge-line: the hedge's lock waits on the ground on Bloombot's side ('a third', 'the park') */
-    pruneGreen: (share: string, place: string) => `Bring ${share} of ${place} back to life, then hold {interact} at the green glow in the hedge.`,
+    pruneGreen: (share: string, place: string) => `Green ${share} of ${place}, then hold {interact} at the green glow in the hedge.`,
     /** #605 / #608: the park's part of a fountain step */
     park: 'Park',
     landmarks: 'Landmarks awake',

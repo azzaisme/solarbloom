@@ -132,7 +132,7 @@ export const KEEPER_CARDS: Record<string, { request: string; landmark: string; w
   },
   sluice: {
     request: 'Sluice wants 12 Gears. Dig them from the glinting piles in Clock Plaza, east past the Old Market.',
-    landmark: 'Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, at the bottom of the basin, with two or three Solar Panels side by side touching it, or a wind turbine next to it.',
+    landmark: "Old Cistern: bring 30 Clay (from the Clay piles in the basin) and 15 Copper. First power its pump, by the basin's edge, with two or three Solar Panels side by side touching it, or a wind turbine next to it.",
     works: true,
     awake: 'The Old Cistern is awake. Water Condensers pull water out of the air twice as fast now.',
   },
@@ -144,12 +144,12 @@ export const KEEPER_CARDS: Record<string, { request: string; landmark: string; w
   },
   gable: {
     request: 'Gable wants 15 Clay. Dig it from the Clay piles in Cistern Basin.',
-    landmark: 'Rooftop Core: bring 30 Sunstone (piles on the roofs and the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles.',
+    landmark: 'Rooftop Core: bring 30 Sunstone (piles up on the Terraces and on the beach) and 15 Gears (Clock Plaza). First power its feed with four Solar Panels, joined up with Power poles.',
     works: true,
     awake: "The Rooftop Core is awake. Batteries, which store your panels' power for later, hold twice as much now.",
   },
   fern: {
-    request: "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces' roofs.",
+    request: "Fern wants 15 Sunstone, from Saltwind Beach or the Terraces.",
     landmark: "Great Greenhouse: bring 40 Glass, 40 Seeds and 20 Clay. First pulse Fern's pond green, put a Pump on its bank with a Solar Panel beside it, and lay Pipe from it to the dry channel.",
     works: true,
   },
@@ -188,10 +188,10 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('pylon', 'listen'), text: "Shh, listen, like you did when I woke up! Hear that squeak? There's no cart! It's a starling copying one!" },
     ],
     observations: {
-      day: "I used to pass messages down the wire. Today I watched a spider walk the whole length of it.",
+      day: "I used to pass messages down the wire all day. Now I mostly listen to it hum.",
       night: "When the lights come on, I like to imagine each one is somebody saying hello.",
       rain: "Hear that hum between the drops? That's the longest wire singing.",
-      snow: "Snow on the wires! Look how neatly it sits.",
+      snow: "Snow! Mind the steps, they get slippery.",
     },
   },
   tally: {
@@ -213,8 +213,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('tally', 'shake'), text: "We shook on a deal, the day I woke up. You still haven't got a single thing out of it. I'll check my book again Thursday." },
     ],
     observations: {
-      day: "I saved the smallest pear for myself. It fits perfectly in my hand.",
-      night: "I leave one stall open for the moths. They're very good company.",
+      day: "I counted the pears on the stall this morning. Forty-one. Then I lost count, and I didn't mind.",
+      night: "Market's shut. I still check the stalls twice, out of habit.",
       rain: "The awning's full of water. Stand on this side with me.",
       snow: "Two sets of tracks by the stalls. Mine and a very small customer's.",
     },
@@ -238,10 +238,10 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('tide', 'point'), text: "You pointed at the sea, the day I woke. ...The tide's come in now, all the way up. It'll go out again by suppertime." },
     ],
     observations: {
-      day: "Hold still a second. I'm trying to get the curl of your leaves right.",
-      night: "I left a strip of blank paper down the middle of the sea. There's my moonlight.",
-      rain: "The rain's putting little rings all over my sketch. I think I'll keep them.",
-      snow: "I brought a white pencil all the way down here. Should've brought dark paper too.",
+      day: "Tide's going out.",
+      night: "Listen. You can hear the lock from here.",
+      rain: "Rain on the sea. Can't tell where one stops.",
+      snow: "Never seen snow on the sand before. ...Nor have the crabs.",
     },
   },
   moss: {
@@ -291,7 +291,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
     observations: {
       day: "A leaf made it all the way through the sluice. I went round to see it come out.",
       night: "I can tell how full the basin is by the sound. Almost.",
-      rain: "I used to count every drop. I got as far as seven today.",
+      rain: "Rain! Sorry. I always get excited. It's going into the basin, look.",
       snow: "I keep a little gap in the ice. The water needs to breathe too.",
     },
   },
@@ -314,7 +314,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('tock', 'hurry'), text: "I timed a snail across the plaza. Forty minutes. Didn't hurry it once. You're the one who asked me what the hurry was." },
     ],
     observations: {
-      day: "See that shadow moving? The first clock I ever met.",
+      day: "See that shadow by the tower? It's half past something. I've stopped minding which half.",
       night: "A cricket's keeping time out there. I'm letting it take my shift.",
       rain: "Listen. The rain keeps changing the beat.",
       snow: "The snow's muffled the bell. I quite like the softer chime.",
@@ -339,8 +339,8 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('gable', 'back'), text: "After you stepped back from the edge that first time, I put a little rail up out of old nails and driftwood, and look, sparrows!" },
     ],
     observations: {
-      day: "A swallow borrowed a strand of my twine. Best use I've found for it.",
-      night: "From up here, every lit window looks like a little room for one.",
+      day: "I've fixed six roofs this week. The seventh can wait till it stops raining. ...It hasn't rained.",
+      night: "I can see every roof I've fixed from up here. And two I haven't.",
       rain: "I know which roof slate is loose now. Hear that little plink?",
       snow: "You can see every little footprint that crossed the roof last night.",
     },
@@ -364,10 +364,10 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('fern', 'tap'), text: "I kept the cracked pane, the one you knocked on when you found me. The bee uses the crack as its door (it's a very small bee)." },
     ],
     observations: {
-      day: "I turn the pots a little each morning. The seedlings turn them back.",
-      night: "A moth landed on my finger once. I stood there till morning.",
+      day: "I turn the pots a little every morning, so the seedlings don't all lean one way.",
+      night: "I leave the glasshouse door open a crack at night. It's warmer in there than you'd think.",
       rain: "I opened the roof a crack. The ferns can have a shower.",
-      snow: "I drew a flower in the mist on the glass. Just till spring.",
+      snow: "Snow on the roof panes. The ferns don't know what to make of it.",
     },
   },
   vega: {
@@ -390,7 +390,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('vega', 'down'), text: "You looked down at the grass when we met. There's a beetle down there with a shell like Jupiter. Browner. Is Jupiter brown?" },
     ],
     observations: {
-      day: "I found a tiny feather in the telescope. Someone else has been looking through it.",
+      day: "The sky's too bright to see anything. I'm looking anyway.",
       night: "There's a little patch of sky I always come back to. Want to see?",
       rain: "Clouds all the way across. We could watch the drops race down the lens instead.",
       snow: "For a second I thought the stars were coming down.",
@@ -415,7 +415,7 @@ export const KEEPER_STORIES: Record<string, KeeperStory> = {
       { when: meetReply('atlas', 'sit'), text: "The kerb's warm from the sun today, so sit with me. You're the one who showed me how to sit down and rest, the day you woke me." },
     ],
     observations: {
-      day: "I know every step down to the bay. I keep finding new things on the way.",
+      day: "There are two hundred and twelve steps down to the bay. I counted them again this morning. Two hundred and eleven.",
       night: "The dark makes the island sound bigger, doesn't it?",
       rain: "The steps down to the bay have turned into a hundred little waterfalls.",
       snow: "I used to clear the whole stair. Now I leave one side for footprints.",

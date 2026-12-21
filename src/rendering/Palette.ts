@@ -1157,7 +1157,7 @@ export const PALETTE = {
   /** #629: the turntable: the part in focus glows warm, and the next level's ghost is pale mint */
   botGlowFocus: '#ffd27a',
   botGhost: '#bff5d8',
-  nightFind: { stem: '#4f7d5a', bud: '#c8ffe6', budGlow: '#7dffd0', scrap: '#8a8f96', glint: '#fff2c8', glintGlow: '#ffd98a', dewStem: '#d9d2c2', dewCap: '#9fb7c9', dewDrop: '#e8f6ff', glass: '#bfe3ef', moth: '#e9e4d8' },
+  nightFind: { stem: '#4f7d5a', bud: '#c8ffe6', budGlow: '#7dffd0', scrap: '#8a8f96', glint: '#fff2c8', glintGlow: '#ffd98a', dewStem: '#d9d2c2', dewCap: '#9fb7c9', dewDrop: '#e8f6ff', glass: '#bfe3ef', moth: '#e9e4d8', mothBody: '#c4b59a' },
   /**
    * P7-E30 (#743, #745, #758): relief and wasteland. Weathered boulders and moss for Saltwind's stepped walls; the
    * showcase fall's rill, lip and wet face; cracked dead earth, broken path pieces and derelict clean-energy debris

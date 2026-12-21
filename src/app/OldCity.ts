@@ -625,7 +625,7 @@ export class OldCityController {
   openFountain() {
     this.host.sound('click');
     this.panel.open(
-      () => fountainHtml(this.sim),
+      () => fountainHtml(this.sim, (t) => this.host.hud.keys(t)),
       (act) => {
         if (act === 'storage') return this.openStorage('Storage at the fountain');
         if (act === 'giveAll' && this.sim.fountain.giveAll() > 0) this.host.sound('deliver');

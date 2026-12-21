@@ -1067,7 +1067,7 @@ export const KEEPERS: KeeperDef[] = [
   },
   {
     id: 'tide', name: 'Tide', region: 'saltwind', x: 10, z: 19, tint: '#5f9ec0', prop: 'barrel',
-    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The lock bridge to Clock Plaza rises; the canals fill',
+    request1: { copper: 10 }, landmark: { timber: 20, copper: 10 }, reward: 'lockBridge', rewardText: 'The sea comes back into the canal below the lock, and the bridge goes up',
     say: {
       asleep: ['A robot lies half buried in the sand, facing the sea.'],
       // #981: the script's stirred line (scene 15); the how-to sentence after it stays

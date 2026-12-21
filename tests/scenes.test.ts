@@ -126,8 +126,11 @@ describe('#976 the scene runner', () => {
   it('words appear at the text speed; a press shows the whole line, the next press moves on', () => {
     const t = rig();
     t.opts.cps = TEXT_SPEEDS.normal;
+    // (typing is with motion on: #1086, reduced motion shows each line whole; the camera's framing comes first)
+    t.opts.rm = false;
     t.runner.queue('meet-test', { gift: 'Seeds' });
     t.runner.update(0);
+    t.runner.update(SCENE_TIMING.frameSeconds);
     settle(t.runner);
     let v = t.runner.view;
     expect(v.kind === 'line' && v.shown).toBe(Math.floor((SCENE_TIMING.startGuard + 0.01) * 50));

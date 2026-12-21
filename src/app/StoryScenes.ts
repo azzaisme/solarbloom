@@ -654,8 +654,11 @@ export class StoryScenes {
     h.hud.toasts.hold(true);
     // and the glow a Bloom Pulse left (the gate waited out its flash) clears off the speakers' faces
     h.quietEffects?.();
+    // a journal replay far from its speakers plays as a memory: Bloombot is shown with them where it played
+    if (replay && !this.near(s)) this.toMemory(s);
     if (!this.near(s)) {
-      // a journal replay far from its speakers: the camera stays with Bloombot, only the box and the bars come in
+      // a journal replay whose speakers can't be shown (one not about): the camera stays with Bloombot, only the box
+      // and the bars come in
       this.box.show(true, rm);
       return;
     }
@@ -666,6 +669,45 @@ export class StoryScenes {
     // the box first: the shot is sized to the room above it
     this.box.show(true, rm);
     this.frameShot(s);
+  }
+
+  /**
+   * #1086 (the owner's pick, 21 Dec 2026): Watch again far from the scene's speakers plays it as a memory. Bloombot
+   * is framed beside them where the scene first played, then put back where it was when the scene ends. Where it
+   * stood before, while the memory plays.
+   */
+  memoryFrom?: { roofId: string; x: number; z: number; facing: number };
+  private toMemory(s: SceneDef) {
+    const h = this.host;
+    const ks = sceneKeepers(s);
+    if (!ks.length || !ks.every((id) => h.sim.keepers.visible(id))) return;
+    const kp = h.sim.keepers.pose(ks[0]);
+    // where it played: round the fountain (a gathering), at its meeting spot, or beside its Keeper
+    const at = s.gather === 'ring' ? FOUNTAIN_MID : (this.meetAt(s) ?? kp);
+    const w = h.bot.walker;
+    const walkable = (cx: number, cz: number) => w.walkable(GROUND, cx, cz) && !h.boxedAt?.(cx, cz);
+    const to = clearSpotNear(h.sim, walkable, at, at);
+    if (!to) return;
+    const b = h.bot.pose;
+    this.memoryFrom = { roofId: b.roofId, x: b.x, z: b.z, facing: b.facing };
+    h.bot.teleport(GROUND, to.x, to.z);
+    h.bot.turner.snap(Math.atan2(kp.x - to.x, kp.z - to.z));
+    // a cut there, not a glide across the island
+    const [x, y, z] = h.bot.world();
+    h.camera.target.set(x, y, z);
+    if (!this.near(s)) this.backFromMemory();
+  }
+
+  /** the memory is over: Bloombot back where it stood, facing the way it faced, and the camera with it at once */
+  private backFromMemory() {
+    const m = this.memoryFrom;
+    if (!m) return;
+    this.memoryFrom = undefined;
+    const h = this.host;
+    h.bot.teleport(m.roofId, m.x, m.z);
+    h.bot.turner.snap(m.facing);
+    const [x, y, z] = h.bot.world();
+    h.camera.target.set(x, y, z);
   }
 
   /** whether the scene playing took the camera (its speakers were near when it started) */
@@ -1004,6 +1046,7 @@ export class StoryScenes {
     this.lens(undefined);
     this.box.show(false, rm);
     h.hud.toasts.hold(false);
+    this.backFromMemory();
     this.giveBack();
     if (s.steps.some((st) => (st.kind === 'act' || st.kind === 'say') && st.cue)) h.settle?.(s);
     // the knack a waking Keeper teaches Bloombot comes after its meeting scene, in its own bubble

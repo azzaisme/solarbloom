@@ -207,13 +207,14 @@ export const FOUNTAIN_WHY = {
   water: 'Water for the park',
   gives: {
     Prune: 'Prune: Bloombot can cut a way through the dead hedges',
+    Sprint: 'Sprint: hold {sprint} and Bloombot runs',
     'Water Condenser': 'Water Condenser: a machine you can build that pulls water out of the air for your plants',
     'The house plot': 'The house plot: a patch of ground by the park where you can build a home',
   } as Record<string, string>,
 };
 
 /** HTML of the fountain panel: the next step's name, each material given of needed ("6 of 10"), what it brings. */
-export function fountainHtml(sim: Sim): string {
+export function fountainHtml(sim: Sim, keys: (text: string) => string = (t) => t): string {
   const f = sim.fountain;
   const t = f.next();
   if (!t)
@@ -244,7 +245,7 @@ export function fountainHtml(sim: Sim): string {
     // #985 (script section 4): the dry fountain's first step opens on why it matters, before what to bring
     `<div class="oc-content">${t.tier === 1 ? `<p class="oc-why">${escHtml(FOUNTAIN_WHY.top)}</p>` : ''}<h3 class="pn-label">Bring</h3><ul class="oc-needs">${rows}` +
     `<li class="oc-need${c.done ? ' done' : ''}">${icon('sprout')}<span class="grow">${escHtml(c.label)}</span><span class="pn-chip ${c.done ? 'ok' : 'need'}">${c.done ? icon('check', 's') : ''}${Math.min(c.have, c.need)} of ${c.need}</span></li></ul>` +
-    `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${gives.map((g) => `<li>${icon('spark', 's')}${escHtml(FOUNTAIN_WHY.gives[g] ?? g)}</li>`).join('')}</ul>` +
+    `<h3 class="pn-label">This brings</h3><ul class="oc-gives">${gives.map((g) => `<li>${icon('spark', 's')}${escHtml(keys(FOUNTAIN_WHY.gives[g] ?? g))}</li>`).join('')}</ul>` +
     (none ? `<p class="oc-nothing" role="status">${escHtml(none)}</p>` : '') +
     `<div class="oc-row"><button class="pn-btn primary" data-act="giveAll" ${canGive ? '' : 'disabled'}>Give all I have</button><button class="pn-btn" data-act="storage">${icon('pack', 's')}Storage</button></div></div>`
   );

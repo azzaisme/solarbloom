@@ -644,7 +644,21 @@ export function storyScenes(o) {
         t.expect(r.kind === 'line', `with reduced motion the first line should show at once, no camera move first (${r.kind})`);
         t.expect(r.yawGap < 0.5, `with reduced motion the camera should cut, not turn (${r.yawGap.toFixed(1)}° still to turn)`);
         t.expect(r.calm, 'the scene box should not slide or fade');
+        // #1086 (the owner's pick): each line appears whole at once, never typed out letter by letter; the first one
+        // the moment it shows, and the next one the moment it comes
+        const whole = () =>
+          t.run(() => {
+            const v = window.solarbloom.story.runner.view;
+            const rest = document.querySelector('#scene .sc-rest')?.textContent ?? '';
+            return { kind: v.kind, shown: v.shown, len: v.text?.length, rest: rest.length };
+          });
+        let w = await whole();
+        t.expect(w.kind === 'line' && w.shown === w.len && w.rest === 0, `with reduced motion the line shows whole at once (${JSON.stringify(w)})`);
         await t.shot(`${o.topic}-6-reduced-motion`);
+        await t.page.keyboard.press('KeyE');
+        await t.page.waitForFunction(() => true);
+        w = await whole();
+        t.expect(w.kind !== 'line' || (w.shown === w.len && w.rest === 0), `and so does the next line, the moment it comes (${JSON.stringify(w)})`);
         await playThrough(t, () => t.page.keyboard.press('KeyE'), () => t.page.keyboard.press('Digit1'), 'reduced motion');
         await releaseGoal(t);
         await backToPlay(t, 'reduced motion');
