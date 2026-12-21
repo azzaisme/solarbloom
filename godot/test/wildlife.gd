@@ -77,7 +77,7 @@ func begin():
 	key(KEY_E)
 	wait_a_moment(4.86)
 	var field=game.climate.snow
-	var paws:Array=field.strikes.filter(func(h):return h.size()==9)
+	var paws:Array=field.strikes.filter(func(h):return h.size()==9 and h[8] in [1,2,3] and Vector2(h[0],h[1]).distance_to(Vector2(rest.seat.x,rest.seat.z))<2.7)
 	print(paws.size()," pawprints")
 	expect(paws.size()>=5,"Visitors leave tracks")
 	if paws:

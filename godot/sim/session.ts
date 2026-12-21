@@ -78,6 +78,7 @@ export class Session {
   readonly changes=new Map<string,TileData>();
   readonly stack:Book[]=[];
   readonly list=new Map<string,()=>void>();
+  natureDue=-1;
   previous?:Point;
   label='';
   version=0;

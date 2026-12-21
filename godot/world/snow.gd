@@ -181,7 +181,12 @@ func draw_dent(hit:Array):
 			var a:float=((i-x)*ca-(j-z)*sa)/u
 			var b:float=((i-x)*sa+(j-z)*ca)/v
 			var d:=sqrt(a*a+b*b) if force>.8 else pow(pow(absf(a),2.698)+pow(absf(b),2.698),.371)
-			if style==1:
+			if style==4:
+				# The long hind feet land ahead of the two smaller forefeet.
+				var rear:=Vector2((absf(a)-.51)*2.96,(b-.31)*1.91)
+				var fore:=Vector2((absf(a)-.292)*4.28,(b+.534+.122*signf(a))*3.75)
+				d=minf(rear.length(),fore.length())
+			elif style==1:
 				# A heart-shaped pad with two pairs of little toes.
 				var inside:=absf(a)
 				d=2.05*Vector2(a*.736,b+.328).length()
@@ -196,7 +201,7 @@ func draw_dent(hit:Array):
 			# Narrow ridges across the sole remain as raised treads.
 			var sole:float=1. if force>.8 or style!=0 else .804+.196*smoothstep(-.29,.61,cos(b*12.36))
 			var sink:=life*force*sole*(1.-smoothstep(.54,1.,d))
-			var bank:=life*force*(1.-smoothstep(.0,.387,absf(d-1.027)))
+			var bank:=life*force*(1.-smoothstep(.0,.387,absf(d-1.027)))*(.34 if style!=0 else 1.)
 			var old:=film.get_pixel(i,j)
 			old.r=maxf(old.r,sink)
 			old.g=maxf(old.g,bank*.779)*(1.-old.r)
@@ -258,6 +263,18 @@ func trail(row:Dictionary,p:Vector3,id:String):
 		if step>.0 and depth>.082:
 			point.y=game.surface(point.x,point.z)+depth
 			pack.burst(point,3,.108,-dir*.089)
+
+func landing(p:Vector3,dir:Vector3,id:String):
+	if not active or level<.057: return
+	var depth:=at(p)
+	if depth<.013: return
+	var turn:=atan2(dir.x,dir.z)
+	var big:=id=="rabbit"
+	var size:=.102 if big else .064
+	stamp(p,size,size*1.18,turn,.217 if big else .161,4 if big or id=="squirrel" else 3 if id=="songbird" else 1)
+	if depth>.08 and big and not game.option("motion",false):
+		p.y=game.surface(p.x,p.z)+depth
+		pack.burst(p,4,.092,-dir*.09)
 
 func hole(p:Vector3)->float:
 	if not film or not active: return 0.

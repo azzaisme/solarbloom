@@ -1,3 +1,4 @@
+import { populations } from './habitat';
 import { DIVERSITY, TIERS, TIER_NAMES, VISIT, VISITORS, VISITOR_LOOK, VISIT_POINTS, type Perch } from '../../src/data/wildlife';
 import { REST } from '../../src/data/rest';
 import { PARK } from '../../src/core/Areas';
@@ -42,6 +43,7 @@ export function study(g:Session,area?:string) {
     if(s.keepers.step('tide')==='asleep')rows.push(line(d.name,where,{badge:count}));
     else rows.push(button(d.name,where+'   ·   See Tide’s drawing',()=>g.signal('study',{id:d.id}),undefined,{badge:count}));
   }
+  rows.push(...populations(g));
   g.show({id:'visitors',name:'Wildlife notebook',info:'Rest on a bench or a charging pad to see who comes over.',rows});
 }
 

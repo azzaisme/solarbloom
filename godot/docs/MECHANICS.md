@@ -77,7 +77,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Company and charging pads | A friend can walk over and take the other seat. An animal can curl up on a pad. The camera leaves room for visitors and gives way when you move it. | wildlife |
 | Animal encounters | Fifteen visitors approach, fly off, scramble onto a shoulder, sit or make a nest. The point of contact follows Bloombot’s animated shell. Their appearances in stories use the same models. | wildlife, story |
 | Wildlife notebook | See where each animal stopped and what still needs to grow nearby. When Tide is awake, turn a sighting into a sketch. | wildlife |
-| Trails in the snow | The fawn leaves a split hoof print. Smaller visitors leave pads and toes. Keepers leave boot prints. The same flurries fill them all. | wildlife, winter |
+| Wild habitats | Wildlife returns to the districts, plots and decorations that suit it. Approach a grazing rabbit and it will hop along a safe path. Evening brings moths to the lamps and fireflies to the meadow. | habitat |
+| Trails in the snow | Each rabbit bounds and leaves four marks at touchdown. The fawn leaves a split hoof print. Smaller visitors leave pads and toes. Keepers leave boot prints. The same flurries fill them all. | wildlife, winter |
 | Lucky cats | An ivory cat waves silently. After the first discovery, look for prints and listen for meows. Rare finds have a crown or a moving halo and a longer melody. The field book remembers gifts and hiding places. | cats |
 
 ## Finding what people left behind
@@ -92,4 +93,4 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, wild habitats, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, vertical travel and the final bloom. The endless city is outside this port.

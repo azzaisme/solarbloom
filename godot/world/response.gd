@@ -322,6 +322,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 	for item in data.get("events",[]): handle(item.kind,item.body)
 	if data.has("objects"): game.forage.reload(data.objects)
 	if data.has("discoveries"): game.forage.update_state(data.discoveries,loading)
+	if data.has("habitats"): game.habitat.sync(data.habitats,loading)
 	if data.has("cats"): game.whiskers.sync(data.cats,loading)
 	if data.has("feedback"): game.notice(data.feedback.text,data.feedback.seconds)
 	if data.has("cut"): game.cam.follow(game.hero.position,.0,true)

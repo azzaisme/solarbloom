@@ -26,6 +26,7 @@ var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var forage:=preload("res://world/forage.gd").new()
+var habitat:=preload("res://world/habitat.gd").new()
 var whiskers:=preload("res://world/whiskers.gd").new()
 var repose:=preload("res://world/repose.gd").new()
 var live:=preload("res://world/response.gd").new()
@@ -149,6 +150,8 @@ func _ready():
 	add_child(repose)
 	repose.setup(self)
 	towns.powder=climate.snow
+	add_child(habitat)
+	habitat.setup(self)
 	add_child(whiskers)
 	whiskers.setup(self)
 	add_child(forage)
@@ -231,6 +234,7 @@ func rebind(code:int): shelf.assign(code)
 
 func title():
 	climate.clear()
+	habitat.clear()
 	sounds.mute(true)
 	house.layer(false)
 	playing=false
@@ -295,6 +299,7 @@ func open_save(slot:int):
 
 func enter(slot:int,state:Dictionary):
 	climate.clear()
+	habitat.clear()
 	if state.has("error"): notice(state.error,9.);return
 	ledger.close()
 	ledger.toast=""
@@ -332,6 +337,7 @@ func enter(slot:int,state:Dictionary):
 
 func begin_voyage(replay:bool):
 	climate.clear()
+	habitat.clear()
 	sounds.mute(true)
 	release_all()
 	cutscene={"pos":hero.position,"body":hero.body.rotation,"clock":t,"arm":cam.arm,"pitch":cam.pitch,"yaw":cam.yaw,"dawn":sun.dawn,"day":sun.day}
@@ -682,6 +688,8 @@ func world_frame(dt:float,framing:=false):
 	bloom.update(t,hero.position)
 	props.update(t,sun.day,sun.direction)
 	repose.repair_pose()
+	habitat.update(t,dt)
+	visitors.frost=climate.snow.level>.04
 	whiskers.update(t,dt)
 	forage.tick(t)
 	fountain.seek(t,sun.day,sun.direction)

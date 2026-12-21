@@ -20,6 +20,9 @@ var dust:=[]
 var spots:=[]
 var timer:=.0
 var daylight:=1.
+var fauna:=[]
+var controlled:=false
+var frost:=false
 var rng:=RandomNumberGenerator.new()
 
 func visitor(id:String,size:float)->Dictionary:
@@ -191,9 +194,20 @@ func flight(v:Dictionary,age:float,dt:float,index:int,water:Pond,t:float):
 
 func seek(t:float,dt:float,day:float,water:Pond):
 	daylight=day
-	for i in insects.size(): forage(insects[i],t,dt,i)
-	flight(birds[0],t-props.clock-10.2,dt,0,water,t)
-	flight(birds[1],t-water.began-3.12,dt,1,water,t)
+	var clear:=day>.18 and (not controlled or not frost)
+	for i in insects.size():
+		var v:Dictionary=insects[i]
+		if clear and (not controlled or "butterflies" in fauna):
+			forage(v,t,dt,i)
+		elif v.since!=INF:
+			v.model.hide()
+			v.since=INF
+	if day>.18 and (not controlled or "birds" in fauna):
+		flight(birds[0],t-props.clock-10.2,dt,0,water,t)
+	else: birds[0].model.hide()
+	if day>.18 and (not controlled or "koi" in fauna):
+		flight(birds[1],t-water.began-3.12,dt,1,water,t)
+	else: birds[1].model.hide()
 	for i in lamps.size():
 		var bulbs=lamps[i]
 		var progress:=smoothstep(.0,.73,t-props.clock-5.6-.15*absf(i-7))

@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { habitats } from './habitat';
 import { groundFinds, findPage, objects, listenForLife } from './discovery';
 import { catEntry } from './whiskers';
 import { study, company, library } from './wildlife';
@@ -283,7 +284,10 @@ function present(g:Session,r:Input){
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;
+  const seasonal=all||g.local>=g.natureDue||g.bus.fifo.some(e=>e.kind==='fauna.unlocked'||e.kind==='cat.found');
+  if(seasonal)g.natureDue=g.local+1.85;
   const out={
+    habitats:seasonal?habitats(g):undefined,
     objects:all?objects:undefined,discoveries:full?groundFinds(g):undefined,
     wildlife:all?library:undefined,company:company(g),cats:full?g.eyes.snapshot():undefined,
     cast:full||s.time!==g.airTime?g.story.cast():undefined,

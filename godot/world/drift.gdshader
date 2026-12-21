@@ -24,7 +24,10 @@ float drift(vec2 v,vec2 uv,vec4 edge,float cold,out float coat,out vec2 mark){
 	coat=lip*fold;
 	// Footsteps compress powder. Shovelling exposes the ground and
 	// transfers a little of the displaced volume to the outer edge.
-	return lip*cold*(fold*(.123+.103*cap)*(1.-mark.r)+mark.g*.099);
+	// A toe often fits between vertices. Keep its depression shallow
+	// and let the continuous gradient supply the small-scale relief.
+	float sink=mark.r*mix(.396,1.,smoothstep(.19,.68,mark.r));
+	return lip*cold*(fold*(.123+.103*cap)*(1.-sink)+mark.g*.099);
 }
 void vertex(){
 	vec3 p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -60,13 +63,21 @@ void fragment(){
 	sparkle*=pow(max(.0,sin(glint*492.7+VIEW.x*4.+VIEW.y*6.+place.x*2.)),5.);
 	vec2 imprint=texture(hollows,(b-sheet.xy)*sheet.z).rg;
 	float hole=imprint.x;
+	if(hole>.001 || imprint.g>.001) {
+		vec2 t=(b-sheet.xy)*sheet.z;
+		vec2 h=vec2(1./float(textureSize(hollows,0).x),0.);
+		vec2 curl=vec2(texture(hollows,t+h).r-texture(hollows,t-h).r,
+			texture(hollows,t+h.yx).r-texture(hollows,t-h.yx).r);
+		float amount=2.25-1.94*smoothstep(.18,.6,hole);
+		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(curl.x,0.,curl.y)*amount);
+	}
 	float shade=mounds(b)*.613+.241*cover+.101*print_depth.g-.642*hole;
 	float top=lifted+.002*(tooth-.4);
 	if(top<.0039 || hole>.972 || (cover+.52*print_depth.g)<.043+.091*tooth)discard;
 	vec3 colour=mix(vec3(.301,.433,.612),vec3(.776,.826,.873),smoothstep(-.25,.936,shade));
 	// Compression deepens the blue at the bottom of each individual toe.
 	// Cold reflected light catches the lip nearest the snow surface.
-	colour*=1.-vec3(.427,.326,.212)*smoothstep(.056,.463,hole);
+	colour*=1.-vec3(.427,.326,.212)*smoothstep(.023,.358,hole);
 	colour+=.18*min(.3,imprint.y);
 	ALBEDO=colour*(.946+.041*crystal+.033*tooth);
 	EMISSION=colour*(.024+weather_outside.w*.518*sparkle);
