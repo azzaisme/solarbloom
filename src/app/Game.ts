@@ -8233,6 +8233,10 @@ export class Game {
       seaY: () => this.chunks?.seaY,
       reducedMotion: () => !!this.settings.reducedMotion,
       knock: () => this.sfx.at(this.introWorld?.boatWorld, (s) => s.stage('thud')),
+      chirp: (id) => {
+        const [x, y, z] = bot.world();
+        this.sfx.at({ x, y: y + 0.6, z }, (s) => s.chirp(id));
+      },
     });
     this.startIntro();
   }

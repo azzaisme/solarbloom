@@ -227,9 +227,12 @@ describe("#978: Bloombot's gestures as poses", () => {
   });
 
   it('every gesture is short enough for a conversation (under 3 seconds before it settles)', () => {
+    // the intro's climb out of the boat is staged by the scene itself (IntroWorld moves Bloombot along it), not a
+    // gesture said in a conversation: it gets the climb's own length
+    const staged: Partial<Record<string, number>> = { clamber: 4 };
     for (const id of GESTURE_IDS) {
-      expect(gestureLength(id), id).toBeLessThan(3);
-      expect(gestureLength(id, 0.6), id).toBeLessThan(5);
+      expect(gestureLength(id), id).toBeLessThan(staged[id] ?? 3);
+      expect(gestureLength(id, 0.6), id).toBeLessThan(staged[id] ? staged[id]! / 0.6 + 0.1 : 5);
     }
   });
 });

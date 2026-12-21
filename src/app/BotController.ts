@@ -53,6 +53,8 @@ export interface Seat {
   z: number;
   facing: number;
   step?: number;
+  /** a seat that moves (the intro carrying Bloombot along the jetty): how fast it goes, so its legs walk */
+  pace?: number;
 }
 
 export class BotController {
@@ -457,6 +459,7 @@ export class BotController {
         // #670: it turns round onto the seat rather than snapping to face out; it comes back onto the seat (and
         // forward off it) only with the clip's hips (seatShare)
         this.turner.face(st.facing);
+        pace = st.pace ?? 0;
         const share = this.visuals.seatShare;
         at = seatFeet(st, st.step ?? 0, share);
         if (this.rising && share <= 0) {

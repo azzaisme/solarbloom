@@ -2,7 +2,8 @@
 // (a wind-up, a spring, a tuck, a landing), and every shot has a crowd of things moving round it.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { INTRO_BOAT, INTRO_HOP } from '../src/app/IntroWorld';
+import { climbPath, INTRO_BOAT, INTRO_CLIMB } from '../src/app/IntroWorld';
+import { INTRO_CUES, INTRO_WORLD } from '../src/data/scenesIntro';
 import { INTRO_LIFE } from '../src/app/IntroLife';
 import { GESTURES, gesturePose } from '../src/data/storyGestures';
 
@@ -42,19 +43,41 @@ describe('the boat arrival', () => {
     expect(game).toMatch(/const shown = exploring && !this\.watching && !this\.cinematic && !this\.introWorld\?\.active/);
   });
 
-  it('jumps rather than floats: a crouch first, then a quick arc', () => {
-    expect(INTRO_HOP.crouch).toBeGreaterThan(0.25);
-    expect(INTRO_HOP.seconds).toBeLessThan(0.8);
-    expect(INTRO_HOP.up).toBeGreaterThan(0.3);
-    // the leap gesture winds up before the spring, tucks over the top and crouches as it lands
-    const leap = GESTURES.leap;
-    const spring = leap.keys.find((k) => (k.pose.lRaise ?? 0) > 60)!;
-    expect(spring.t).toBeGreaterThan(INTRO_HOP.crouch - 0.1);
-    expect(spring.t).toBeLessThan(INTRO_HOP.crouch + 0.1);
-    const mid = gesturePose('leap', INTRO_HOP.crouch + INTRO_HOP.seconds / 2, false);
-    expect(mid.knee).toBeGreaterThan(30);
-    const landing = gesturePose('leap', INTRO_HOP.crouch + INTRO_HOP.seconds + 0.08, false);
-    expect(landing.knee).toBeGreaterThan(15);
+  it('struggles out of the boat: one heave that slides back, a second that gets over the side, a tumble onto the planks', () => {
+    const C = INTRO_CLIMB;
+    const h = (t: number) => climbPath(t).h;
+    const u = (t: number) => climbPath(t).u;
+    // the first try gets a little way up and slides back down
+    expect(h(C.slip - 0.01)).toBeGreaterThan(0.1);
+    expect(h(C.again - 0.01)).toBeLessThan(0.01);
+    expect(u(C.again - 0.01)).toBeLessThan(u(C.slip));
+    // the second clears the rim (the rim is at its hips: rim above its feet, from INTRO_BOAT)
+    const rimAboveFeet = INTRO_BOAT.rim - INTRO_BOAT.sink - INTRO_BOAT.deck;
+    expect(h(C.over)).toBeGreaterThanOrEqual(rimAboveFeet);
+    // it teeters on top, then drops down onto the planks, and ends there
+    expect(h(C.land)).toBeCloseTo(0, 5);
+    expect(u(C.land)).toBeCloseTo(C.landAt, 5);
+    expect(C.landAt).toBeGreaterThan(C.rim);
+    // then it walks along the planks to its spot
+    expect(climbPath(C.walk[1]).u).toBe(1);
+    expect(climbPath(C.done).u).toBe(1);
+    expect(C.done).toBeGreaterThan(C.walk[1]);
+    // never moves backwards on the way over (bar the slide)
+    for (let t = C.again; t < C.done; t += 0.05) expect(u(t + 0.05)).toBeGreaterThanOrEqual(u(t) - 1e-9);
+    // the clamber gesture keeps the same beats: arms up on the rim, tucked heaves, arms out teetering, a crouch landing
+    expect(gesturePose('clamber', 0.6, false).lRaise).toBeGreaterThan(100);
+    expect(gesturePose('clamber', C.try1 + 0.4, false).knee).toBeGreaterThan(35);
+    expect(gesturePose('clamber', C.over + 0.25, false).lOut).toBeGreaterThan(40);
+    expect(gesturePose('clamber', C.land + 0.05, false).knee).toBeGreaterThan(35);
+    // nothing comes apart: a gesture moves the body as a whole or turns its joints, never lifts a part away
+    for (const k of GESTURES.clamber.keys) expect(k.pose.lift ?? 0).toBe(0);
+  });
+
+  it('gives the climb enough time in the scene, and faces the camera once it is up', () => {
+    const act = INTRO_WORLD.steps.find((b) => 'cue' in b && b.cue === INTRO_CUES.climb) as { seconds: number };
+    expect(act.seconds).toBeGreaterThanOrEqual(INTRO_CLIMB.done);
+    expect(INTRO_CLIMB.toCamera).toBeGreaterThan(0.2);
+    expect(readFileSync('src/app/IntroWorld.ts', 'utf8')).toMatch(/angleTo\(climbing, toCam\)/);
   });
 
   it('keeps a crowd moving round every shot, not one thing at a time', () => {

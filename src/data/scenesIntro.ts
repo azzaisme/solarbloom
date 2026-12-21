@@ -175,8 +175,9 @@ export const INTRO_WORLD: SceneDef = {
       id: 'ashore',
       actor: 'bloombot',
       cue: INTRO_CUES.climb,
-      seconds: 2,
-      act: { note: 'Then climbs onto the jetty.' },
+      // long enough for the whole climb out (IntroWorld INTRO_CLIMB: two tries, a tumble, standing up)
+      seconds: 5.6,
+      act: { note: 'Then climbs onto the jetty: slides back once, gets over the side on the second try, tumbles onto the planks, stands up, arms out, and walks along to the middle.' },
     },
     {
       kind: 'act',
