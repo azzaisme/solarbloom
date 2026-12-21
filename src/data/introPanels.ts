@@ -1,10 +1,13 @@
-// Story epic #971, #979: the intro's painted story panels, as data. The pictures are painted in klad from
-// assets/tools/klad_intro_panels.py (build: assets/tools/klad_intro_panels.sh); each .klad bundle next to its
-// image is the source. What each panel shows, and the narration over it, is docs/story/script.md, "1. The painted
-// panels" (approved 7 Dec 2026). #980 shows them in the intro; nothing here loads or shows anything.
+// Story epic #971, #979: the intro's painted story panels, as data. Each panel is rendered from the game's own
+// models (tools/intro-sets), repainted by the owner (assets/raw/intro-panels/restyle-kit), cut into depth layers
+// (assets/tools/intro_panel_layers.py) and shipped from klad (assets/tools/intro_panel_ship.py); each .klad bundle
+// next to its image is the source. What each panel shows, and the narration over it, is docs/story/script.md,
+// "1. The painted panels" (approved 7 Dec 2026). #980 shows them in the intro (src/story/IntroArt.ts, which uses the
+// depth layers where a panel has them); nothing here loads or shows anything.
 //
 // Loading: `url` is only a string. The browser fetches a panel when something sets it as an image's src, so the
-// panels cost nothing at first load. Start fetching all four when the intro begins (about 340 KB together).
+// panels cost nothing at first load. Start fetching all four when the intro begins (the flat panels are about
+// 580 KB together; the depth layers the intro drifts are about 750 KB).
 //
 // Size and fit: every panel is 1920 x 1200 (16:10), the Steam Deck's shape, so the Deck (1280 x 800) shows the
 // whole picture. Show it to cover the screen, centred: a 16:9 screen loses 60 px (at 1920 wide) off the top and the

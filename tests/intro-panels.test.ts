@@ -54,15 +54,22 @@ describe('intro panels (#979)', () => {
     expect(total / 1024).toBeLessThan(BUDGET_KB);
   });
 
-  it('keeps every panel’s klad source next to it', () => {
-    for (const p of INTRO_PANELS) {
-      const bundle = join(ROOT, p.source);
-      expect(existsSync(join(bundle, 'doc.json'))).toBe(true);
-      expect(statSync(join(bundle, 'strokes')).isDirectory()).toBe(true);
-      expect(readdirSync(join(bundle, 'strokes')).length).toBeGreaterThan(0);
-      const doc = JSON.parse(readFileSync(join(bundle, 'doc.json'), 'utf8')) as { width?: number; height?: number; canvas?: { width: number; height: number } };
-      const size = doc.canvas ?? doc;
-      expect([size.width, size.height]).toEqual([INTRO_PANEL_SIZE.width, INTRO_PANEL_SIZE.height]);
+  it('keeps every panel’s klad source next to it, and every depth layer’s', () => {
+    const panels = join(ROOT, 'assets/raw/story/panels');
+    const layerBundles = readdirSync(panels)
+      .filter((f) => /^panel-\d-[a-z]+\.webp$/.test(f))
+      .map((f) => `assets/raw/story/panels/${f.replace(/\.webp$/, '.klad')}`);
+    for (const source of [...INTRO_PANELS.map((p) => p.source), ...layerBundles]) {
+      const bundle = join(ROOT, source);
+      expect(existsSync(join(bundle, 'doc.json')), source).toBe(true);
+      type Node = { type?: string; src?: string };
+      const doc = JSON.parse(readFileSync(join(bundle, 'doc.json'), 'utf8')) as { canvas: { width: number; height: number }; layers: { cels?: { nodes?: Node[] }[] }[] };
+      expect([doc.canvas.width, doc.canvas.height]).toEqual([INTRO_PANEL_SIZE.width, INTRO_PANEL_SIZE.height]);
+      // the picture is in it: painted strokes, or the painting itself on a layer (the restyled panels), its file kept
+      const images = doc.layers.flatMap((l) => (l.cels ?? []).flatMap((c) => c.nodes ?? [])).filter((n) => n.type === 'image' && n.src);
+      const strokes = existsSync(join(bundle, 'strokes')) ? readdirSync(join(bundle, 'strokes')).length : 0;
+      expect(images.length + strokes, source).toBeGreaterThan(0);
+      for (const n of images) expect(existsSync(join(bundle, 'images', n.src!)), `${source}: ${n.src}`).toBe(true);
     }
   });
 
