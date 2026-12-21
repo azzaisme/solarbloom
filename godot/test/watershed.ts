@@ -95,6 +95,17 @@ export function river(){
   render(clean,'sluice',-9,25);
   render(clean,'river-green',-4,19,0,-1);
   render(clean,'east-pond',64,48);
+  function dial(x:number,z:number,region:string,save:string) {
+    const visitor=Session.read(clean.save());
+    face(visitor,{x,z});
+    const state=c.load(visitor,save);
+    assert.equal(state.action?.id,'gauge:'+region);
+    c.use();
+    assert.equal(c.page.id,'water-mark');
+    return c.page.rows[0];
+  }
+  const gauge=dial(55,33,'cistern','read-cistern');
+  assert.equal(gauge.badge,Math.round(clean.sim.water.flow!.depth(EAST.lip,EAST.z)*100)+'%');
   assert.equal(tideFront(clean.sim),RIVER.mouth);
   unlock(clean,'saltwind');
   clean.sim.areas.clear('saltwind',true);
@@ -104,9 +115,13 @@ export function river(){
   clean.s.time=witness+6;
   assert.equal(tideFront(clean.sim),RIVER.lockExit);
   render(clean,'high-tide',-4,39);
+  assert.equal(dial(-10,36,'saltwind','read-high').bar,1);
+  assert.equal(watershed(clean).mark,1);
   clean.s.time=witness+246;
   assert.equal(tideFront(clean.sim),RIVER.lockExit+3);
   render(clean,'low-tide',-4,39);
+  assert.equal(dial(-10,36,'saltwind','read-low').badge,'Low');
+  assert.equal(watershed(clean).mark,.25);
   assert.equal(sea,clean.sim.water.flow!.total(1),'Tide cannot supply a pump');
   mend(clean,'saltwind');
   render(clean,'mill-garden',-4,23,0,-1);

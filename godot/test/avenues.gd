@@ -6,6 +6,20 @@ const VIEWS={
 	"row":["mast",18.76,-25.16,.832,Vector3(4.14,1.765,3.92)],
 	"lane":["mast",21.28,-26.376,.177,Vector3(-1.321,.666,1.154)],
 	"salt":["sealock",-9.5,36.5,.427,Vector3(.617,.596,1.247)],
+	"high":["high",-9.5,36.5,.616,Vector3(.497,.476,-1.584)],
+	"low":["low",-9.5,36.5,.616,Vector3(.497,.476,-1.584)],
+	"tideclock":["sealock",-9.5,36.5,.616,Vector3(.497,.476,-1.584)],
+	"tideward":["sealock",-9.5,36.5,.616,Vector3(.497,.476,1.584)],
+	"sailor":["sealock",1.5,41.5,.649,Vector3(-1.321,.756,-1.785)],
+	"lanterns":["sealock",-7.5,31.5,.61,Vector3(.731,.893,-1.793)],
+	"gauge":["cistern",55.5,33.5,.393,Vector3(.519,.54,-1.213)],
+	"turbine":["cistern",55.5,33.5,.24,Vector3(.497,.831,1.012)],
+	"porcelain":["cistern",55.5,33.5,.389,Vector3(1.399,.609,.686)],
+	"valves":["cistern",55.5,32.5,.361,Vector3(-.539,.617,-1.344)],
+	"dock":["sealock",-9.5,36.5,.673,Vector3(.737,.542,-1.786)],
+	"crest":["cistern",55.5,33.5,.303,Vector3(1.106,1.014,-.152)],
+	"basin":["cistern",55.5,33.5,.498,Vector3(1.382,.325,.044)],
+	"intake":["cistern",55.5,32.5,.24,Vector3(-.757,.72,1.073)],
 	"harbour":["sealock",-8.,40.,1.138,Vector3(-3.123,1.096,4.097)],
 	"wet":["cistern",55.5,33.5,.318,Vector3(.617,.692,1.249)],
 	"toadstools":["elder",-27.5,-.5,.274,Vector3(.572,.421,.967)],
@@ -59,7 +73,7 @@ const VIEWS={
 
 func pictures():
 	if not draw:return
-	for kind in ["bare","green","night","gold"]:
+	for kind in ["bare","green","night","gold","read"]:
 		var last:=""
 		for id in VIEWS:
 			var a:Array=VIEWS[id]
@@ -264,6 +278,25 @@ func vega():
 	reopen("telescope-mastRow")
 	expect(game.forage.star_chart==-1 and game.forage.nearest_star.is_empty(),"No discovery hint before the Star Lens")
 
+func stations():
+	var n:=0
+	for id in ["sealock","cistern"]:
+		reopen("green-"+id)
+		for row in game.towns.fittings.fixtures.values():
+			if row.type!=("Tide gauge" if id=="sealock" else "Flume"):continue
+			n+=1
+			expect(row.open and row.parts[0].visible,"Flowering river fittings")
+			var uv:PackedVector2Array=row.model.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			var moving:={}
+			for v in uv:moving[roundi(v.y)]=true
+			expect(moving.has(17) if id=="sealock" else (moving.has(18) and moving.has(19)),"Driven hands and paddles")
+	expect(n==27,"12 tide gauges and 15 stations on the flume")
+	for id in ["high","low","cistern"]:
+		reopen("read-"+id)
+		expect(game.action.get("id")=="gauge:"+("cistern" if id=="cistern" else "saltwind"),"Panel available")
+		key(KEY_E)
+		expect(game.ledger.book.get("id")=="water-mark","Read by the bank")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
@@ -312,6 +345,7 @@ func furniture():
 	clock_street()
 	sun_avenue()
 	vega()
+	stations()
 	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 

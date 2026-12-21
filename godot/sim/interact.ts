@@ -12,6 +12,7 @@ import { REST } from '../../src/data/rest';
 import { MoveSpots } from '../../src/gameplay/MoveSpots';
 import { machineName } from '../../src/data/machines';
 import { shareTomato } from './avenues';
+import { gauge } from './watershed';
 import { starReading } from './discovery';
 import { clip,seedHeads } from './tending';
 import { TUNING } from '../../src/data/tuning';
@@ -88,6 +89,12 @@ export function candidates(g:Session) {
       const loot=sim.moves.openStash(stash.id);
       if(loot)g.say(MoveSpots.words(loot));
     });
+    if(t?.prop==='post'||t?.prop==='drain'){
+      const sea=t.prop==='post';
+      const region=sea?'saltwind':'cistern';
+      if(sim.areas.map.areaOfCell(x,z)===region&&sim.areas.fog(region)!=='hidden')
+        add('landmark','gauge:'+region,'Read',sea?'the tide gauge':'the cistern gauge',()=>gauge(g,sea));
+    }
     if(t?.prop==='bollard'&&sim.areas.map.areaOfCell(x,z)==='observatory'){
       const lens=starReading(g);
       if(lens.target){

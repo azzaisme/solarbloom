@@ -6,6 +6,7 @@ render_mode cull_disabled;
 #include "res://world/clockwork.gdshaderinc"
 #include "res://world/skywork.gdshaderinc"
 global uniform float garden_time;
+global uniform vec3 water_marks;
 global uniform vec3 gardener;
 global uniform vec4 weather_outside;
 uniform float began=-15.;
@@ -47,6 +48,19 @@ void vertex(){
 		float high=max(.0,VERTEX.y);
 		VERTEX.x+=.111*k0*high*cos(dye_seed);
 		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>18.5){
+		float a=water_marks.z;
+		mat2 turbine=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)));
+		VERTEX.xz=turbine*VERTEX.xz;
+		NORMAL.xz=turbine*NORMAL.xz;
+	}else if(instrument&&UV.y>16.5){
+		bool sea=UV.y<17.5;
+		vec2 pivot=vec2(.0,sea?.607:.544);
+		float fraction=sea?water_marks.x:water_marks.y;
+		float angle=1.942*(1.-2.*fraction);
+		mat2 dial=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)));
+		VERTEX.xy=pivot+dial*(VERTEX.xy-pivot);
+		NORMAL.xy=dial*NORMAL.xy;
 	}else if(instrument&&UV.y>=13.98){
 		orbit(VERTEX,NORMAL,UV.y,live,garden_time,MODEL_MATRIX,seed,began);
 	}else if(instrument&&UV.y>=11.5){
@@ -172,6 +186,18 @@ void fragment(){
 		float phase=fract(garden_time*.419+abs(pos.z+65.)*.243);
 		float pulse=smoothstep(.0,.04,phase)*(1.-smoothstep(.057,.436,phase));
 		EMISSION=raw*smoothstep(.38,.817,live)*(.37+lit*.529+pulse*(1.546+.927*sunlight));
+	}
+	if(tag==36.){
+		float level=smoothstep(.0,.368,water_marks.y);
+		float shimmer=noise(local.xz*14.611+vec2(.0,1.)*garden_time*1.14);
+		float lace=sin(length(local.xz)*105.-garden_time*4.138+shimmer*3.713);
+		vec3 flow=mix(raw,vec3(.173,.816,.849),shimmer);
+		ALBEDO=mix(vec3(.048,.038,.021),flow,level);
+		EMISSION=flow*level*(.176+.476*smoothstep(.644,1.,lace)+lit*.132);
+		ROUGHNESS=.74-.559*level;
+	}
+	if(tag==38.){
+		EMISSION=raw*lit*.494;
 	}
 	if(tag==34.||tag==35.){
 		float glow=smoothstep(.316,.91,live);

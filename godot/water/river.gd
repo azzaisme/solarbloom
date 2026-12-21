@@ -42,6 +42,9 @@ var wheel:=preload("res://water/mill.gd").new()
 var spills:=[]
 var speed:=.0
 var average:=.0
+var tide_height:=.0
+var rotor:=.0
+var gauges:=Vector3.ZERO
 
 func setup(g):
 	game=g
@@ -209,6 +212,9 @@ func sync(data:Dictionary,loading:bool):
 	pending=not changes.is_empty()
 	if loading:
 		values.update(field)
+		tide_height=state.mark
+		rotor=.0
+		instruments(.0)
 		wheel.reset(self)
 		reeds.update(self,game.t,true)
 
@@ -253,10 +259,22 @@ func settle(t:float):
 	values.update(field)
 	if blend>=1.: pending=false
 
+# Each float follows the channel that feeds it. The tide has no effect on
+# the little flume turbines, even during the first surge through the lock.
+func instruments(dt:float):
+	var lip:=Vector2i(channels.east.lip,channels.east.z)
+	var feed:Vector3=current.get(lip+Vector2i.LEFT,O)
+	var pond:Vector3=current.get(lip,O)
+	tide_height=lerpf(tide_height,source.mark,1.-exp(-dt*3.4))
+	rotor=fposmod(rotor+dt*feed.y*smoothstep(.018,.21,feed.x)*2.938,TAU)
+	gauges=Vector3(tide_height,clampf(pond.x,.0,1.),rotor)
+	RenderingServer.global_shader_parameter_set("water_marks",gauges)
+
 func update(t:float,dt:float):
 	if source.is_empty(): return
 	settle(t)
 	basin.settle(dt)
+	instruments(dt)
 	paint.set_shader_parameter("day",game.sun.day)
 	paint.set_shader_parameter("sun_dir",game.sun.direction)
 	contact(game.hero.position,t)

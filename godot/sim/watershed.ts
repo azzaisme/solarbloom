@@ -1,5 +1,5 @@
 import { GROUND } from '../../src/core/GameState';
-import { canal, RIVER, EAST, MILL, lockOpen, tideFront, millRepaired, millCurrent, millSupply } from '../../src/core/IslandRiver';
+import { canal, RIVER, EAST, MILL, TIDE, lockOpen, tideFront, millRepaired, millCurrent, millSupply } from '../../src/core/IslandRiver';
 import { JAM, jammed } from '../../src/gameplay/IslandFlow';
 import { REGIONS } from '../../src/data/oldcity';
 import { button, line, section, type Row, type Session } from './session';
@@ -13,6 +13,15 @@ for(let x=EAST.first;x<=EAST.lip;x++)courses.push([x,EAST.z]);
 
 const gardens=REGIONS.flatMap(area=>(area.ponds??[]).flatMap(p=>
   Array.from({length:p.w*p.d},(_,i)=>({x:p.x+i%p.w,z:p.z+Math.floor(i/p.w),area:area.id}))));
+
+// On the first flood the float can rise as soon as the last stretch
+// starts to fill. Keep one graduation below the lowest ebb for a shut gate.
+function tideMark(g:Session){
+  const {sim}=g;
+  if(!lockOpen(sim))return 0;
+  const rows=tideFront(sim)-RIVER.lockExit;
+  return Math.max(0,1-rows/(TIDE.low+1));
+}
 
 export function watershed(g:Session) {
   const {sim}=g;
@@ -40,7 +49,7 @@ export function watershed(g:Session) {
     if(depth>.001)pools.push([x,z,depth,1-water.bared(t)]);
   }
   // Small moats belong to the crossings. They provide no pump intake.
-  return {levels,stream,pools,coast,haze:sim.areas.fog('cistern')!=='hidden'&&!sim.storyLog.hasPlayed('fog-basin-fills')&&!g.s.water?.cisternSurge,flowing:!!flow,front:flow?.front??-1,
+  return {levels,stream,pools,coast,mark:tideMark(g),haze:sim.areas.fog('cistern')!=='hidden'&&!sim.storyLog.hasPlayed('fog-basin-fills')&&!g.s.water?.cisternSurge,flowing:!!flow,front:flow?.front??-1,
     mill:millRepaired(sim),intake:millSupply(sim),current:millCurrent(sim),
     jam:jammed(sim),tide:lockOpen(sim)};
 }
@@ -66,6 +75,23 @@ export function waterways(g:Session,id:string):Row[] {
   if(mill)rows.push(directions('Follow the mill ditch',millSupply(sim)>0?'The sluice waters four beds near the bend.':'The ditch is waiting for water.',MILL.end,MILL.bend,'Mill garden'));
   if(lockOpen(sim))rows.push(line('Sea Lock',tideFront(sim)<=RIVER.lockExit?'The tide has reached the gates.':'Look for the tide mark along the lower bank.'));
   return rows;
+}
+
+export function gauge(g:Session,sea:boolean) {
+  const id=sea?'saltwind':'cistern';
+  const rows=waterways(g,id);
+  if(!rows.length)return;
+  if(sea){
+    const height=tideMark(g);
+    const reach=tideFront(g.sim)-RIVER.lockExit;
+    const text=!lockOpen(g.sim)?'The doors are shut. The bay is on the other side.':
+      reach===0?'High tide. The bay reaches the lock.':
+      reach>TIDE.low?'Water is running up the channel from the bay.':
+      reach===1?'One row of sand shows below the lock.':reach+' rows of sand show below the lock.';
+    rows.unshift(line('Saltwater',text,{badge:!lockOpen(g.sim)?'Closed':height===1?'High':reach===TIDE.low?'Low':'Between',bar:height}));
+  }
+  g.show({id:'water-mark',name:sea?'Saltwind tide gauge':'Cistern gauge',
+    info:sea?'Salt water stops at the lock. It won’t fill a pump.':'The little wheels turn with the water in the flume.',rows});
 }
 
 // Keep the cinematic compact. The only cells in shot are the eastern
