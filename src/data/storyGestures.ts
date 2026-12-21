@@ -141,6 +141,7 @@ export type GestureId =
   | 'point'
   | 'wave'
   | 'hop'
+  | 'clamber'
   | 'shrug'
   | 'sit'
   | 'pat'
@@ -268,6 +269,30 @@ export const GESTURES: Record<GestureId, GestureDef> = {
     ),
     still: 0.32,
     face: 'happy',
+  },
+  // the intro: a small robot getting over the side of a boat onto the jetty, the hard way (IntroWorld INTRO_CLIMB has
+  // the same beats and moves it along its path): hands up on the rim; a heave, legs tucked; it slides back down; a
+  // shake of the head; a harder heave, twisting, up and over; it teeters on the rim, arms out; tips onto the planks,
+  // lands in a crouch and stands up, arms out: made it
+  clamber: {
+    says: 'clambers out',
+    keys: k(
+      [0, REST],
+      [0.45, { lRaise: 120, rRaise: 120, lElbow: 30, rElbow: 30, lean: 10, knee: 10, headPitch: -10 }],
+      [0.95, { lRaise: 95, rRaise: 95, lElbow: 70, rElbow: 70, lean: 24, knee: 46, headPitch: -4 }],
+      [1.2, { lRaise: 125, rRaise: 125, lElbow: 15, rElbow: 15, lean: 6, knee: 8, headPitch: 8 }],
+      [1.35, { lRaise: 120, rRaise: 120, lElbow: 20, rElbow: 20, lean: 6, knee: 10, headRoll: 14 }],
+      [1.48, { lRaise: 120, rRaise: 120, lElbow: 20, rElbow: 20, lean: 6, knee: 10, headRoll: -14 }],
+      [1.6, { lRaise: 122, rRaise: 122, lElbow: 24, rElbow: 24, lean: 8, knee: 20, headPitch: -10 }],
+      [2.2, { lRaise: 70, rRaise: 70, lElbow: 85, rElbow: 85, lean: 34, knee: 60, twist: 12, headPitch: -2 }],
+      [2.45, { lRaise: 40, rRaise: 40, lOut: 50, rOut: 50, lean: 40, knee: 50, twist: -8 }],
+      [2.6, { lRaise: 40, rRaise: 40, lOut: 62, rOut: 34, lean: 36, knee: 50, twist: 8 }],
+      [2.9, { lRaise: 60, rRaise: 60, lOut: 40, rOut: 40, lean: 20, knee: 30 }],
+      [3.05, { lRaise: 20, rRaise: 20, lOut: 30, rOut: 30, lean: 18, knee: 48 }],
+      [3.4, { lRaise: 50, rRaise: 50, lOut: 34, rOut: 34, knee: 4, headPitch: -6 }],
+      [3.8, REST],
+    ),
+    still: 1.2,
   },
   // the shoulders up, palms turned up and out, the head on one side
   shrug: {

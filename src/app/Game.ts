@@ -16,6 +16,8 @@ import { PARK_GROWTH } from '../data/bloombot';
 import { goalSpot, type GoalSpot } from '../ui/GoalSpot';
 import * as pc from 'playcanvas';
 import { BIRD_VOICES, Sfx } from '../audio/Sfx';
+import { BotVoice } from '../audio/BotVoice';
+import type { VoiceOccasion } from '../data/botVoice';
 import { AudioDebugHUD } from '../audio/AudioDebugHUD';
 import { sampleArea, surfaceOf, type TileSound } from '../audio/AudioMath';
 import { treeSpot, treeStage, treeWorldOf } from '../rendering/TreePlacement';
@@ -406,6 +408,8 @@ export class Game {
   readonly overlays: Overlays;
   readonly hud: Hud;
   readonly sfx: Sfx;
+  /** Bloombot's chirps and noises through the game (audio/BotVoice) */
+  private botVoice?: BotVoice;
   /** Phase 8: the opt-in audio debug overlay (?audiodebug or Shift+F9) */
   private audioHud: AudioDebugHUD;
   settings: Settings;
@@ -854,6 +858,15 @@ export class Game {
       if (firstFrame) this.camera.turnTo(LANDING.cameraYaw, true);
       visuals.onFootfall = (foot) => this.footfall(foot); // Phase 8 A05: footsteps on the foot plants of the walk
       this.bot = bot;
+      // Bloombot's voice: its chirps come from its head
+      this.botVoice = new BotVoice((set, o) => {
+        let ok = false;
+        const [x, y, z] = bot.world();
+        this.sfx.at({ x, y: y + 0.6, z }, (q) => (ok = q.botVoice(set, o)));
+        return ok;
+      });
+      this.sfx.onBotChirp = () => this.botVoice?.hush();
+      bot.onVoice = (o) => this.botSays(o);
       // #629: the Bloombot page's live look at Bloombot
       this.turntable = new Turntable(this.app, () => this.bot?.visuals);
       this.turntable.reducedMotion = !!this.settings.reducedMotion;
@@ -2342,6 +2355,7 @@ export class Game {
     if (typeof r === 'object') {
       this.bot?.visuals.play('interact');
       this.sfx.coin();
+      this.botSays('delivered');
       return;
     }
     if (r === 'full') this.hud.showFail('Fully charged');
@@ -3946,8 +3960,11 @@ export class Game {
         return t ? this.botTileScreen(t) : { x: innerWidth / 2, y: innerHeight / 2 };
       },
       sound: (name: string, material?: string) => {
-        if (name === 'tier' || name === 'wake') this.sfx.fanfare();
-        else if (name === 'deliver') this.sfx.coin();
+        if (name === 'tier' || name === 'wake') this.fanfare();
+        else if (name === 'deliver') {
+          this.sfx.coin();
+          this.botSays('delivered');
+        }
         else if (name === 'pry' || name === 'prune') this.sfx.stage('crack');
         // a sound per material
         else if (name === 'salvage') this.sfx.stage(({ biomass: 'rustle', scrap: 'thud', seeds: 'rustle', copper: 'hum', timber: 'creak', glass: 'crack', clay: 'thud', stone: 'thud', sand: 'rustle', gears: 'grind', sunstone: 'hum' } as const)[material as 'scrap'] ?? 'thud');
@@ -4156,12 +4173,15 @@ export class Game {
       if (this.photo.active) this.photoBar.render(this.photo.state); // its key names follow the device too
       this.hud.setKeyMap(this.glyphs.style, this.bindings);
     }
-    if (this.cinematic || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
+    // #980: while the intro's boat and its shots are in the world (from the panels to the page), whether or not its scene
+    // has the controls this frame, nothing of the game's own pointers shows: no prompt, no outline on the jetty
+    const intro = !!this.introWorld?.active;
+    if (this.cinematic || intro || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
       // #980: the outline on the square in front of Bloombot is for playing, not for a scene's close shots
-      if (this.cinematic) this.overlays.hideFrame();
+      if (this.cinematic || intro) this.overlays.hideFrame();
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
@@ -7271,6 +7291,7 @@ export class Game {
         // Look 6.4: the slab fractures under your tap: a short, punchy shake and a burst of grit.
         this.vfx.burst(p, 8, { up: 1.1, speed: 1.6, size: 0.045, life: 0.6, hex: PALETTE.debris });
         if (!this.settings.reducedMotion) this.camera.shake(0.035);
+        this.botSays('pulse');
         this.sfx.at(p, (q) => q.pulse());
       } else if (source === 'condenser') this.vfx.ring(p, PALETTE.water, 0.8, 0.5);
       else if (source === 'overflow') this.vfx.ring(p, '#a8ecff', 0.9, 0.5);
@@ -7371,6 +7392,7 @@ export class Game {
       }
       if (manual && this.clock - this.lastRestoreSound > 0.06) {
         this.lastRestoreSound = this.clock;
+        this.botSays('restored');
         this.sfx.at(p, (q) => q.restored(this.restoreSoundIdx++));
       }
       for (const n of s.grid.neighbors(tile)) this.grid.refresh(n, true); // neighbours may have softened
@@ -7421,6 +7443,7 @@ export class Game {
       this.vfx.scatter(this.tileVec(tile), level > 1 ? 'petal' : 'leaf', 8 + level * 3);
       this.vfx.ring(this.tileVec(tile), PALETTE.pink, 0.9, 0.5);
       this.sfx.at(p, (q) => q.nurture(level));
+      this.botSays('grown');
     });
     b.on('machine.built', ({ machine }) => {
       const p = new pc.Vec3(...this.machines.worldOf(machine));
@@ -7491,6 +7514,7 @@ export class Game {
       const ft = tileId ? s.grid.byTileId(tileId) : undefined;
       if (ft) this.grid.shake(ft);
       this.hud.showFail(reason, this.pointer.x, this.pointer.y);
+      this.botSays('cantDo');
       this.sfx.error();
     });
     b.on('upgrade.granted', ({ id, level, machineId }) => {
@@ -7515,6 +7539,7 @@ export class Game {
       }
       this.drones.wake(droneId);
       this.sfx.at(p, (q) => q.powerUp());
+      this.botSays('droneWoke');
       this.tweens.add(0.01, () => {}, { delay: 0.45, done: () => this.sfx.at(p, (q) => q.drone('restorer')) });
       this.hud.toast('🛸 The old drone wakes up!<small>You have a little buddy! The drone follows Bloombot and helps turn nearby ground green in the park.</small>', 'gold', 5);
       this.save();
@@ -7548,6 +7573,7 @@ export class Game {
       if (id) this.cat.hide(id, true);
       this.hud.hideTip();
       this.sfx.at(p, (q) => q.catFound(variant === 'golden' || variant === 'rainbow' ? variant : 'plain'));
+      this.botSays('catFound');
       // Rarer cats are named in words (and shaped differently), never told apart by colour alone.
       const label = variant === 'rainbow' ? '🌈 You found a Rainbow Cat!' : variant === 'golden' ? '👑 You found a Golden Cat!' : '🐱 You found a Lucky Cat!';
       this.hud.toast(label, 'cat', 2.4);
@@ -7605,7 +7631,7 @@ export class Game {
       this.vfx.burst(at, 18, { up: 2.6, size: 0.06, life: 1.4, hex, glow: 1 });
       this.vfx.sparkles(at, 12, this.vfx.reducedMotion);
       this.sfx.at(at, (q) => (w.kind === 'power' ? q.powerUp() : w.kind === 'water' ? q.areaOpen() : q.drone('restorer')));
-      this.sfx.fanfare();
+      this.fanfare();
       this.hud.toast(`${w.running}<small>${w.then}</small>`, 'gold', 6);
     });
     // E23.9.2: a Keeper finished tending a tile: a little burst of green where it worked
@@ -7666,7 +7692,7 @@ export class Game {
       const [wx, wy, wz] = s.grid.tileWorld(s.grid.get(GROUND, sh.x + 1, sh.z + 1)!);
       this.vfx.ring(new pc.Vec3(wx, wy + 0.1, wz), PALETTE.gold, 3, 0.9);
       this.vfx.burst(new pc.Vec3(wx, wy + 1.4, wz), 20, { up: 3, speed: 1.6, size: 0.07, life: 1.3 });
-      this.sfx.fanfare();
+      this.fanfare();
       this.save();
     });
     b.on('fountain.tier', ({ tier }) => {
@@ -7681,7 +7707,7 @@ export class Game {
       if (scene) this.holdCauseway(true);
       else if (bloomGetsHeart(t.look)) this.tweens.add(0.01, () => {}, { delay: BIRD_HEART.delay, done: () => this.playBirdHeart() });
       this.hud.toast(`⛲ ${t.name}!<small>${fountainStepNews(t)}</small>`, 'gold', 6);
-      this.sfx.fanfare();
+      this.fanfare();
       this.save();
     });
     // City 10.4: a pulse arcs from one Bloom Relay to the next, landing as a ring.
@@ -7751,6 +7777,7 @@ export class Game {
   private celebrateUpgrade(id: string, text: string, machineId?: string) {
     const s = this.sim;
     this.hud.toast(text, 'gold', 2.6);
+    this.botSays('delivered');
     this.sfx.coin();
     const one = machineId ? s.machine(machineId) : undefined;
     const spots = (one ? [{ roofId: one.roofId, x: one.x + one.size / 2, z: one.z + one.size / 2 }] : upgradeHighlights(s, id))
@@ -7832,6 +7859,7 @@ export class Game {
         if (from && to && ev.cause !== 'motherTree' && ev.cause !== 'canopy' && ev.cause !== 'mega')
           this.vfx.arc(from, to, ev.cause === 'overflow' ? PALETTE.water : ev.cause === 'relay' ? PALETTE.coreGlow : combo >= 5 ? PALETTE.pink : PALETTE.flowerCore, 0.5);
         this.sfx.at(t && this.tileVec(t), (q) => q.bloom(combo));
+        if (combo >= 5) this.botSays('bloom');
         break;
       }
       case 'CORRIDOR':
@@ -7976,7 +8004,7 @@ export class Game {
         },
       });
     this.camera.shake(0.06);
-    this.sfx.fanfare();
+    this.fanfare();
   }
 
   /** #982 scene 53: the old causeway comes up out of the bay (drawn as the road it is, in a spray of water) */
@@ -7992,7 +8020,7 @@ export class Game {
         done: () => this.vfx.burst(new pc.Vec3(wx, wy + 0.1, wz), 10, { up: 2.2, speed: 1.2, size: 0.07, life: 1.2, hex: PALETTE.works.waterHi }),
       });
     });
-    this.sfx.fanfare();
+    this.fanfare();
   }
 
   private playBirdHeart() {
@@ -8034,7 +8062,7 @@ export class Game {
           this.vfx.burst(new pc.Vec3(at.x, at.y + 1, at.z), 16, { up: 4, speed: 2, size: 0.07, life: 1.4 });
         },
       });
-    this.sfx.fanfare();
+    this.fanfare();
   }
 
   private playCoreSequence() {
@@ -8047,7 +8075,7 @@ export class Game {
     this.hud.cinematic(true, 'The fountain flows again!');
     if (park) this.machines.setLandmarkState(park.id, 'awake');
     else this.machines.setCoreState('awake');
-    this.sfx.fanfare();
+    this.fanfare();
     const core = park ? this.machines.coreWorld(GROUND, park.id) : this.machines.coreWorld();
     const cp = core ? new pc.Vec3(core[0], core[1], core[2]) : new pc.Vec3(1, 1.5, 1);
     const base = new pc.Vec3(cp.x, 0.1, cp.z);
@@ -8205,6 +8233,10 @@ export class Game {
       seaY: () => this.chunks?.seaY,
       reducedMotion: () => !!this.settings.reducedMotion,
       knock: () => this.sfx.at(this.introWorld?.boatWorld, (s) => s.stage('thud')),
+      chirp: (id) => {
+        const [x, y, z] = bot.world();
+        this.sfx.at({ x, y: y + 0.6, z }, (s) => s.chirp(id));
+      },
     });
     this.startIntro();
   }
@@ -8286,13 +8318,24 @@ export class Game {
     return id !== PARK && this.sim.areas.ready(id); // E21.6: the fountain wakes by its tiers, at the fountain
   }
 
+  /** Something big: the fanfare, and Bloombot's delight. */
+  private fanfare(bell = false) {
+    this.sfx.fanfare(bell);
+    this.botSays('milestone');
+  }
+
+  /** Something happened that Bloombot may chirp about (data/botVoice: now and then, never over itself). */
+  private botSays(o: VoiceOccasion) {
+    this.botVoice?.react(o);
+  }
+
   private wakeLandmark(m: MachineData) {
     if (this.cinematic) return;
     const id = this.sim.areas.areaOf(m)!;
     // E21.9: a landmark is woken by bloombot's own delivery, by hand (the fountain by its tiers)
     if (id === PARK) this.oc?.openFountain();
     // #981: the Clock Tower rings its bell as its hands start to move (script 31)
-    else if (this.sim.landmarks.interact(id) === 'woke') this.sfx.fanfare(this.sim.gates.regionById(id)?.landmark?.kind === 'clock');
+    else if (this.sim.landmarks.interact(id) === 'woke') this.fanfare(this.sim.gates.regionById(id)?.landmark?.kind === 'clock');
   }
 
   private landmarkHtml(m: MachineData): string {
@@ -8440,7 +8483,7 @@ export class Game {
         this.vfx.burst(new pc.Vec3(w[0], w[1], w[2]), 30, { up: 4, speed: 2.2, size: 0.08, life: 1.4 });
       }
     }
-    this.sfx.fanfare();
+    this.fanfare();
     this.camera.shake(0.06);
     const a = s.areas.info(id);
     const fresh = a.neighbours.filter((n) => s.areas.fog(n) === 'frontier').length;
@@ -8862,6 +8905,13 @@ export class Game {
       this.hud.root.classList.toggle('listening', !!this.sim.keepers.speaker && !this.panelOpen() && !this.building() && !this.settings.highContrast);
       this.keepers?.update(wdt, this.sim.clock.isNight());
       this.actors?.update(wdt);
+      this.botVoice?.update(dt, {
+        moving: this.bot.speed > 0.4,
+        seated: !!this.bot.seat,
+        charge: this.sim.charge.share,
+        night: this.sim.clock.isNight(),
+        hushed: this.pause.paused || this.cinematic || !!this.sim.keepers.speaker || !!this.introWorld?.active || this.sfx.maker.speaking || this.hud.modalOpen || !!this.photo?.active || this.building(),
+      });
       // #981: and only once Meeting Tide has played (the script: photo mode opens after the conversation)
       if (this.tidePhotoIntroQueued && !this.oc?.bubble.speaking() && !this.photo.active && !this.panelOpen() &&
           !this.paused && !this.cinematic && !this.story?.busyWith('meet-tide')) {
@@ -8890,7 +8940,7 @@ export class Game {
       this.waymark.held = this.cineOn;
       const exploring = !this.quietMoment && !this.building();
       // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
-      const shown = exploring && !this.watching && !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && (!this.settings.potter || marked);
+      const shown = exploring && !this.watching && !this.cinematic && !this.introWorld?.active && !this.story?.waitingOnPulse && !this.photo.active && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
       const canSeePatch = shown && patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'

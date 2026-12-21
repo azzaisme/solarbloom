@@ -91,6 +91,18 @@ SPEC += [dict(id=f'voice/maker/{v}', src=f'voice/maker/{v}.mp3', kind='voice', c
 MAKER_TAKES = [f'V{n:02d}' for n in range(8, 24)] + ['V24a', 'V24b'] + [f'V{n:02d}' for n in range(25, 34)]
 SPEC += [dict(id=f'voice/maker/{t}', src=f'voice/maker-take1/{t}.mp3', kind='voice', trim=True, ch=1, sr=32000, q=4, lufs=-19, af='highpass=f=70') for t in MAKER_TAKES]
 
+# ── Bloombot's voice (21 Dec 2026): its chirps and noises, generated with ElevenLabs' sound effects on the owner's
+# plan (tools/audio/bloombot_voice.py has the prompts; src/data/botVoice.ts says when each kind plays). One take per
+# file for each kind; its chatter comes as long takes, cut into single chirps. Mono 32 kHz, rumble and fizz off.
+BOT_VOICE = dict(happy=1.0, trill=1.3, question=0.9, hello=0.9, effort=0.8, gasp=0.7, coo=1.2, sleepy=1.4, worried=1.0, giggle=1.0)
+BOT_RAW = os.path.join(RAW, 'voice', 'bloombot')
+def _bot_takes(name):
+    return sorted(f'voice/bloombot/{f}' for f in (os.listdir(BOT_RAW) if os.path.isdir(BOT_RAW) else []) if f.startswith(name + '-') and f.endswith('.mp3'))
+SPEC += [dict(id=f'voice/bloombot/{k}', kind='set', srcs=_bot_takes(k), max_len=d + 0.15, ch=1, sr=32000, q=4, af='highpass=f=160,lowpass=f=9500', peak=-5)
+         for k, d in BOT_VOICE.items()]
+SPEC += [dict(id='voice/bloombot/chatter', kind='callset', srcs=_bot_takes('chatter'), n=5, band=(900, 7000), min_len=0.25, max_len=1.0, ch=1, sr=32000, q=4,
+              af='highpass=f=160,lowpass=f=9500', peak=-6)]
+
 # footsteps and music are added from tools/audio/sources.json (written once the sources were chosen)
 EXTRA = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sources.json')
 if os.path.exists(EXTRA):
@@ -235,6 +247,8 @@ def normalise(y, sr, e):
 def bake(e, report):
     if e['kind'] == 'set':
         return bake_set(e, report)
+    if e['kind'] == 'callset':
+        return bake_callset(e, report)
     src = os.path.join(RAW, e['src'])
     if not os.path.exists(src):
         print(f"  skip {e['id']}: no master at {e['src']}")
@@ -295,6 +309,23 @@ def bake_set(e, report):
         y = normalise(fades(x[a:b].copy(), sr, 0.003, min(0.12, (b - a) / sr / 3)), sr, e)
         outs.append((f"{e['id']}-{k + 1:02d}", y))
     write_outs(e, outs, sr, ch, report, src_of=lambda i: e['srcs'][i])
+
+
+def bake_callset(e, report):
+    """Several long takes, each cut into its `n` clearest events (as `calls` does), numbered on across the takes."""
+    sr, ch = e.get('sr', 44100), e.get('ch', 1)
+    outs, srcs = [], []
+    for rel in e['srcs']:
+        src = os.path.join(RAW, rel)
+        if not os.path.exists(src):
+            print(f"  skip {rel}")
+            continue
+        x = decode(src, sr, ch, e.get('af'))
+        for a, b in find_calls(x, sr, e['n'], e['band'], e['min_len'], e['max_len']):
+            y = normalise(fades(x[a:b].copy(), sr, 0.004, min(0.2, (b - a) / sr / 3)), sr, e)
+            outs.append((f"{e['id']}-{len(outs) + 1:02d}", y))
+            srcs.append(rel)
+    write_outs(e, outs, sr, ch, report, src_of=lambda i: srcs[i])
 
 
 def write_outs(e, outs, sr, ch, report, src_of=None):

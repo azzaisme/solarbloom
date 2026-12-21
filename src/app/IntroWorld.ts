@@ -21,6 +21,9 @@ import type { Sim } from '../gameplay/Sim';
 import type { CameraController } from '../rendering/CameraController';
 import { playClip, type Critter, type CritterModels } from '../rendering/CritterModels';
 import type { BotController, Seat } from './BotController';
+import { INTRO_LIFE, IntroLife } from './IntroLife';
+import type { ChirpId } from '../data/storyGestures';
+import { jettyDeck, jettyLandEnd } from '../rendering/Bridges';
 
 export interface IntroWorldHost {
   sim: Sim;
@@ -37,6 +40,8 @@ export interface IntroWorldHost {
   reducedMotion(): boolean;
   /** the boat touches the jetty: a soft knock */
   knock?(): void;
+  /** Bloombot says something (its recorded voice), as it climbs out */
+  chirp?(id: ChirpId): void;
 }
 
 type Vec = { x: number; y: number; z: number };
@@ -63,9 +68,17 @@ export const INTRO_BOAT = {
   landSeconds: 3.2,
   /** how deep the hull sits in the water (the model's keel is at its origin), metres */
   sink: 0.16,
-  /** the hull's floor against the waterline, where Bloombot sits (metres), and how far astern of the middle */
-  deck: -0.04,
-  astern: 0.3,
+  /**
+   * where Bloombot's feet ride against the waterline (metres), and how far astern of the middle they are: seated, its
+   * body sits back about 0.4 m behind its feet, so its feet go a little forward of the middle (the body then rides
+   * between the canopy's posts, well inside the stern; at +0.3 its back hung out over the water). It rides high, as
+   * if on a bench: the rim (`rim`, above the keel) must cross it at the hips, never at the neck. Bloombot's neck is
+   * 0.41 m above its feet; at the old -0.04 the rim met it there and its head looked set on the boat's edge, cut off.
+   */
+  deck: 0.1,
+  /** the top of the hull's sides above the keel (metres: boat.glb's wall top, 1.1, at the 0.5 scale) */
+  rim: 0.55,
+  astern: -0.22,
   /**
    * the lantern hanging from the canopy's bow post: the middle of its glass in the model's own metres (bow at −x),
    * measured from boat.glb's vertices (its cage runs y 1.45–2.0 round x −0.82, z −0.47), and the glass's half-width
@@ -84,12 +97,95 @@ export const INTRO_SPARROW = { arrive: 1.6, land: 3.4, leave: 5.6, gone: 7.4, si
 export const INTRO_PARK_SECONDS = 7.2;
 /** Shot D: how long after the cut Bloombot's eyes start to flicker, and the flicker (seconds shut, open, shut, open). */
 export const INTRO_FLICKER = { after: 0.5, steps: [0.09, 0.12, 0.08, 0.2] };
-/** Bloombot's step from the boat to the jetty: seconds, and how high the hop goes (metres). */
-export const INTRO_HOP = { seconds: 1, up: 0.62, after: 0.5 };
+/**
+ * Bloombot climbing out of the boat onto the jetty, the hard way: the rim is at its hips. Seconds from the cue for each
+ * beat (data/storyGestures 'clamber' keeps the same beats): it turns to the jetty side and reaches up onto the rim
+ * (`reach`); heaves (`try1`), gets `first` metres up and slides back down (`slip`, the boat dips); shakes its head and
+ * heaves again (`again`), up `top` metres, over the rim (`over`, a share `rim` of the way from its seat to the
+ * planks); teeters there; tips over (`drop`) onto the edge of the planks (`land`, a share `landAt` of the way); stands
+ * and turns to the camera, arms out (`stand`); walks along the planks to where it belongs (`walk`, start and end); turns
+ * to look up the beach (`done`). While it climbs it faces the jetty turned `toCamera` of the way to the camera, so its
+ * face stays in the shot. The
+ * boat dips under each heave and rocks away as it leaves (`kick`: metres down, degrees of roll, seconds to settle).
+ */
+export const INTRO_CLIMB = {
+  try1: 0.55,
+  slip: 1.0,
+  again: 1.45,
+  over: 2.25,
+  drop: 2.65,
+  land: 3.0,
+  stand: 3.6,
+  walk: [3.7, 5.1] as const,
+  done: 5.4,
+  first: 0.14,
+  top: 0.32,
+  // the boat's side is 0.4 m from its seat and the planks begin about 0.7 m along, of the 2.4 m to its spot ashore
+  rim: 0.17,
+  landAt: 0.3,
+  toCamera: 0.4,
+  // it climbs out this far astern of its seat (metres), clear of the bow lantern, which hangs on the jetty side of
+  // its post just ahead of the seat (climbing out beside the seat, the dark lantern hung in front of its face in the
+  // shot); it shuffles back as it first steps to the side, and the walk ashore takes it in
+  aft: 0.38,
+  kick: { down: 0.05, roll: 7, seconds: 1.6 },
+};
+
+/**
+ * The eye for the close shots on Bloombot in the boat (world), `back` metres eased back: off its port bow, so its face
+ * shows as it wakes and climbs out. (From the stern side its face never showed and the canopy hid the climb.)
+ */
+export function introCloseEye(moor: { x: number; z: number }, sea: number, back: number): Vec {
+  return { x: moor.x - 1.9 - back, y: sea + 0.72 + back * 0.35, z: moor.z - 1.3 - back * 0.4 };
+}
+
+/** Where the climb has got to `t` seconds in: `u` the share of the way from its seat to the planks, `h` metres up. */
+/** How far astern of its seat the climb has taken it `t` seconds in (metres, see INTRO_CLIMB.aft). */
+export function climbAft(t: number): number {
+  const C = INTRO_CLIMB;
+  const walked = Math.max(0, Math.min(1, (t - C.walk[0]) / (C.walk[1] - C.walk[0])));
+  return C.aft * ease(Math.min(1, t / C.try1)) * (1 - ease(walked));
+}
+
+export function climbPath(t: number): { u: number; h: number } {
+  const C = INTRO_CLIMB;
+  const at = (a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  if (t < C.try1) return { u: 0.12 * ease(t / C.try1), h: 0 };
+  if (t < C.slip) {
+    const k = at(C.try1, C.slip);
+    return { u: 0.12 + 0.06 * ease(k), h: C.first * easeOut(k) };
+  }
+  if (t < C.again) {
+    // it slides back down the side (faster at first)
+    const k = easeOut(at(C.slip, C.slip + 0.3));
+    return { u: 0.18 - 0.06 * k, h: C.first * (1 - k) };
+  }
+  if (t < C.over) {
+    // the second heave: slow, a struggle (it sticks twice on the way up)
+    const k = at(C.again, C.over);
+    const up = ease(k) - Math.sin(k * Math.PI * 4) * 0.04 * (1 - k);
+    return { u: 0.12 + (C.rim - 0.12) * ease(k), h: C.top * Math.max(0, up) };
+  }
+  if (t < C.drop) {
+    // on the rim, teetering
+    const k = at(C.over, C.drop);
+    return { u: C.rim + 0.05 * k, h: C.top + Math.sin(k * Math.PI * 3) * 0.02 };
+  }
+  if (t < C.land) {
+    // tips over and drops onto the planks
+    const k = at(C.drop, C.land);
+    return { u: C.rim + 0.05 + (C.landAt - C.rim - 0.05) * ease(k), h: C.top * (1 - k * k) };
+  }
+  // stands up where it landed, then walks along the planks at an even pace
+  const k = at(C.walk[0], C.walk[1]);
+  return { u: C.landAt + (1 - C.landAt) * k, h: 0 };
+}
 
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const easeOut = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) * (1 - t));
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** the shortest turn from one heading to another (radians) */
+const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** A point on the way in (0 out in the bay, 1 moored), and the way the boat heads there (a unit vector). */
 export function boatPath(u: number): { x: number; z: number; hx: number; hz: number } {
@@ -157,11 +253,56 @@ export class IntroWorld {
   private seat: Seat = { x: 0, y: 0, z: 0, facing: 0 };
   /** how far through its step to the jetty Bloombot is, seconds (under 0: not stepping) */
   private hop = -1;
+  /** where the climb started (the seat as it began) */
+  private hopFrom?: { x: number; y: number; z: number; facing: number };
+  /** the push on the boat as Bloombot heaves itself out: seconds since (the boat dips and rocks away) */
+  private kicked = Infinity;
   private flickered = false;
+  /** the gulls, fish, mist, leaves and the rest round the shots */
+  private life: IntroLife;
+  /** the camera's hand-held sway this frame */
+  private sway = { eye: { x: 0, y: 0, z: 0 }, look: { x: 0, y: 0, z: 0 } };
 
   constructor(private host: IntroWorldHost) {
     host.parent.addChild(this.birdRoot);
     this.birdRoot.enabled = false;
+    const o = () => this.off();
+    this.life = new IntroLife(
+      {
+        parent: host.parent,
+        critters: host.critters,
+        reducedMotion: () => host.reducedMotion(),
+        sea: () => this.sea(),
+        groundAt: (x, z) => this.groundY(x - o().x, z - o().z),
+        openWater: (x, z) => {
+          const cx = x - o().x;
+          const cz = z - o().z;
+          const j = jettyDeck(true);
+          const m = INTRO_LIFE.fish.clear;
+          if (cx > j.x0 - m && cx < j.x1 + m && cz > j.z0 - m && cz < j.z1 + m) return false;
+          // and seaward of the jetty's land end, clear of the beach (the ground here is one flat field: no height tells
+          // the sea from the sand)
+          const e = jettyLandEnd(true);
+          return (cx - e.x0) * e.nx + (cz - e.z0) * e.nz < -m;
+        },
+        fountain: () => {
+          const f = this.fountain();
+          return this.at(f, this.groundY(f.x, f.z) + INTRO_RIM.up);
+        },
+        ashore: () => {
+          const a = this.ashore();
+          return this.at(a, this.groundY(a.x, a.z));
+        },
+        camera: () => host.camera.entity.getPosition(),
+        cameraForward: () => host.camera.entity.forward,
+      },
+      host.device,
+    );
+  }
+
+  /** how many things are moving round the shot now (tests and the review shots) */
+  get lifeMoving(): number {
+    return this.life.moving;
   }
 
   /** Is the intro using the world now (a shot is on, or it waits under the panels)? */
@@ -284,7 +425,17 @@ export class IntroWorld {
       shove = Math.sin(k * Math.PI * 3) * (1 - k) * 0.05;
       roll += Math.sin(k * Math.PI * 4) * (1 - k) * 4;
     }
-    const p = this.at({ x: b.x - shove, z: b.z + shove * 0.5 }, this.sea() + bob);
+    // the push as Bloombot heaves itself over the side: the boat dips and rocks away from the jetty, and settles
+    let dip = 0;
+    const K = INTRO_CLIMB.kick;
+    if (this.kicked < K.seconds && !rm) {
+      const k = this.kicked / K.seconds;
+      const die = (1 - k) * (1 - k);
+      dip = Math.max(0, Math.sin(k * Math.PI * 3)) * K.down * die;
+      roll += Math.sin(k * Math.PI * 5) * K.roll * die;
+      shove -= Math.sin(Math.min(1, k * 2) * Math.PI) * 0.06 * die;
+    }
+    const p = this.at({ x: b.x - shove, z: b.z + shove * 0.5 }, this.sea() + bob - dip);
     return { p, hx: b.hx, hz: b.hz, bob, roll };
   }
 
@@ -327,7 +478,7 @@ export class IntroWorld {
       this.light.enabled = lit > 0.02;
       this.light.light.intensity = 2.4 * lit * flick;
     }
-    // Bloombot rides in it, a little astern of the middle, facing the way it goes
+    // Bloombot rides in it, under the canopy, facing the way it goes
     const s = this.seat;
     s.x = p.x - hx * INTRO_BOAT.astern;
     s.z = p.z - hz * INTRO_BOAT.astern;
@@ -427,6 +578,7 @@ export class IntroWorld {
       this.host.bot.visuals.setPose(undefined);
       this.go('climb');
       this.hop = 0;
+      this.hopFrom = undefined;
     } else if (cue === C.page) {
       this.knock();
       this.stepOut();
@@ -448,6 +600,7 @@ export class IntroWorld {
     if (this.host.reducedMotion()) this.lit = 0;
     this.knocked = 0;
     this.host.knock?.();
+    this.life.knock(this.boatAt().p);
   }
 
   /** Bloombot's eyes are on (the flicker is over, or was passed by). */
@@ -462,6 +615,7 @@ export class IntroWorld {
     const b = this.host.bot;
     this.wake();
     this.hop = -1;
+    this.hopFrom = undefined;
     if (b.seat !== this.seat) return;
     b.seat = undefined;
     b.visuals.setPose(undefined);
@@ -480,6 +634,9 @@ export class IntroWorld {
     this.knocked = Infinity;
     this.shot = 'none';
     this.hideBird();
+    this.life.clear();
+    this.kicked = Infinity;
+    this.hopFrom = undefined;
     this.land();
     this.placeBoat();
     if (!was) return;
@@ -542,7 +699,7 @@ export class IntroWorld {
       // it); it eases back a little as it gets up
       const back = shot === 'close' ? 0 : shot === 'rise' ? ease(k) * 0.5 : 0.5 + ease(k) * 0.35;
       const a = this.ashore();
-      const eye: Vec = { x: moor.x - 1.9 - back, y: sea + 0.72 + back * 0.35, z: moor.z - 1.3 - back * 0.4 };
+      const eye = introCloseEye(moor, sea, back);
       const follow = shot === 'climb' ? ease(k) : 0;
       const lx = mix(s.x, mix(moor.x, a.x + o.x, 0.6), follow * 0.6);
       return { eye, look: { x: lx, y: sea + INTRO_BOAT.deck + 0.5 + follow * 0.25, z: mix(s.z, moor.z - 0.3, follow) }, fov: shot === 'close' ? 30 : 34 };
@@ -568,7 +725,7 @@ export class IntroWorld {
 
   /** how far through a shot's camera move it is (reduced motion: its last frame, still) */
   private moved(shot: Shot): number {
-    const len: Record<Shot, number> = { none: 1, sea: 1, park: INTRO_PARK_SECONDS, jetty: INTRO_BOAT.landSeconds + 2, close: 1, rise: 4, climb: INTRO_HOP.seconds + 0.6, page: 2.6 };
+    const len: Record<Shot, number> = { none: 1, sea: 1, park: INTRO_PARK_SECONDS, jetty: INTRO_BOAT.landSeconds + 2, close: 1, rise: 4, climb: INTRO_CLIMB.done + 0.4, page: 2.6 };
     if (this.host.reducedMotion()) return shot === 'park' ? 1 : shot === 'climb' ? 1 : 0;
     return Math.min(1, this.t / len[shot]);
   }
@@ -578,7 +735,9 @@ export class IntroWorld {
     if (!f) return;
     const cam = this.host.camera;
     if (cut && this.lent && !cam.onRail) this.lentCamera = true;
-    cam.setRail(f.eye, f.look, f.fov);
+    // held by hand: it breathes a little (nothing with reduced motion: IntroLife gives no sway then)
+    const w = this.sway;
+    cam.setRail({ x: f.eye.x + w.eye.x, y: f.eye.y + w.eye.y, z: f.eye.z + w.eye.z }, { x: f.look.x + w.look.x, y: f.look.y + w.look.y, z: f.look.z + w.look.z }, f.fov);
   }
 
   // ───────── the sparrow ─────────
@@ -643,6 +802,77 @@ export class IntroWorld {
     return this.at({ x: f.x + 0.25, z: f.z + INTRO_RIM.out }, this.groundY(f.x, f.z) + INTRO_RIM.up);
   }
 
+  /**
+   * Shot D's end: Bloombot climbs out over the boat's side onto the jetty (INTRO_CLIMB, climbPath), two tries and a
+   * tumble, saying so (its recorded effort, gasp and trill), and stands up on the planks facing the camera.
+   */
+  private climb(dt: number, rm: boolean) {
+    const b = this.host.bot;
+    const C = INTRO_CLIMB;
+    const s = this.seat;
+    if (rm) {
+      this.stepOut();
+      return;
+    }
+    const a = this.ashore();
+    const to = this.at(a, this.groundY(a.x, a.z));
+    if (!this.hopFrom) this.hopFrom = { x: s.x, y: s.y, z: s.z, facing: s.facing };
+    const f = this.hopFrom;
+    const was = this.hop;
+    this.hop += dt;
+    const t = this.hop;
+    const crossed = (beat: number) => was < beat && t >= beat;
+    if (was === 0) {
+      b.visuals.gesture('clamber');
+      b.visuals.setFace('content', C.slip);
+    }
+    if (crossed(C.try1)) {
+      this.host.chirp?.('determined');
+      this.kicked = 0.9; // a small dip under the first heave (the late, gentle part of the kick)
+    }
+    if (crossed(C.slip)) {
+      this.host.chirp?.('gasp');
+      b.visuals.setFace('surprised', 0.5);
+    }
+    if (crossed(C.again)) {
+      this.host.chirp?.('determined');
+      this.kicked = 0;
+    }
+    if (crossed(C.drop)) {
+      this.host.chirp?.('puff');
+      this.kicked = 0;
+      this.life.splash(this.boatAt().p, 1.0, 0.8);
+    }
+    if (crossed(C.land + 0.35)) {
+      this.host.chirp?.('trill');
+      b.visuals.setFace('happy', 2.5);
+    }
+    // its path: from the seat over the rim to the planks, up and down as climbPath says
+    const { u, h } = climbPath(t);
+    const { hx, hz } = this.boatAt();
+    const aft = climbAft(t);
+    s.x = mix(f.x, to.x, u) - hx * aft;
+    s.z = mix(f.z, to.z, u) - hz * aft;
+    s.y = mix(f.y, to.y, u) + h;
+    // facing: the jetty, turned toward the camera so its face is in the shot; once down, it turns to the camera itself
+    const cam = this.host.camera.entity.getPosition();
+    const toJetty = Math.atan2(to.x - f.x, to.z - f.z);
+    const toCam = Math.atan2(cam.x - s.x, cam.z - s.z);
+    const climbing = toJetty + angleTo(toJetty, toCam) * C.toCamera;
+    const walking = t >= C.walk[0] && t < C.walk[1];
+    let want = climbing;
+    if (t >= C.land && t < C.walk[0]) want = climbing + angleTo(climbing, toCam) * ease((t - C.land) / (C.stand - C.land));
+    else if (walking) want = toJetty;
+    else if (t >= C.walk[1]) want = LANDING.facing;
+    s.facing = s.facing + angleTo(s.facing, want) * Math.min(1, dt * 8);
+    // its legs walk while the seat carries it along the planks
+    s.pace = walking ? (Math.hypot(to.x - f.x, to.z - f.z) * (1 - C.landAt)) / (C.walk[1] - C.walk[0]) : 0;
+    if (t >= C.done) {
+      s.pace = 0;
+      this.stepOut();
+    }
+  }
+
   // ───────── per frame ─────────
 
   update(dt: number) {
@@ -683,23 +913,10 @@ export class IntroWorld {
         else b.visuals.setFace('blink', 1e9);
       }
     }
-    if (this.shot === 'climb' && this.hop >= 0 && b.seat === this.seat) {
-      // one hop from the boat's floor up onto the planks
-      this.hop += dt;
-      const k = rm ? 1 : Math.min(1, Math.max(0, (this.hop - 0.25) / INTRO_HOP.seconds));
-      const a = this.ashore();
-      const to = this.at(a, this.groundY(a.x, a.z));
-      const s = this.seat;
-      const e = ease(k);
-      s.x = mix(s.x, to.x, e);
-      s.z = mix(s.z, to.z, e);
-      s.y = mix(s.y, to.y, e) + Math.sin(k * Math.PI) * INTRO_HOP.up;
-      s.facing = mix(s.facing, LANDING.facing, e);
-      if (k >= 1) {
-        this.stepOut();
-        if (!rm) b.visuals.land(1);
-      }
-    }
+    if (this.shot === 'climb' && this.hop >= 0 && b.seat === this.seat) this.climb(dt, rm);
+    if (this.kicked < 10) this.kicked += dt;
+    const bp = this.boatAt();
+    this.sway = this.life.update(dt, this.shot, { ...bp.p, hx: bp.hx, hz: bp.hz });
     // the intro keeps the camera (a walk or a move would set it following again)
     if (this.has || this.host.camera.onRail) b.following = false;
     this.rail(this.shot);

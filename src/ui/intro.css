@@ -19,7 +19,7 @@
 #intro .in-layer {
   position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; will-change: transform;
   /* --p: how far through the line he is (0 to 1); --d: the layer's depth (0 stays put, 1 moves the most) */
-  transform: translate3d(calc((var(--p, 0) - .5) * var(--d, 0) * -2.6%), calc((var(--p, 0) - .5) * var(--d, 0) * .8%), 0) scale(calc(1 + var(--p, 0) * (.012 + var(--d, 0) * .03)));
+  transform: translate3d(calc((var(--p, 0) - .5) * var(--d, 0) * -5.2%), calc((var(--p, 0) - .5) * var(--d, 0) * 1.6%), 0) scale(calc(1 + var(--p, 0) * (.012 + var(--d, 0) * .03)));
 }
 #intro.calm .in-layer { transform: none; inset: 0; width: 100%; height: 100%; }
 
@@ -50,6 +50,8 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, .7); transition: opacity .18s;
 }
 #intro .in-sub p:empty { opacity: 0; padding: 0; }
+/* a panel whose bottom holds what matters (data/introPanels `subtitles`) carries them at the top */
+#intro[data-subs="top"] .in-sub { bottom: auto; top: calc(7vh / var(--ui-zoom, 1) + var(--safe-t, 0px)); }
 
 /* hold to skip: a quiet pill in the corner that fills as the press is held */
 #intro .in-skip {

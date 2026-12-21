@@ -83,6 +83,8 @@ const QUICK = [
   'first-time-text',
   // #976: conversation scenes (the runner, the gate, the scene camera, the scene data)
   'scenes',
+  // #979: the intro's painted panels (shipped small, with their klad sources)
+  'intro-panels',
   // #984: the maker's voice against the pages' words, the Keepers' voice sounds, a scene's sound
   'maker-voice',
   // the load wheel takes the arrow keys and the d-pad (the Deck)
@@ -152,6 +154,10 @@ const QUICK = [
   'spire-staging',
   // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
   'story-intro',
+  // Bloombot's chirps and noises: the takes, and when it speaks
+  'bot-voice',
+  // #980 follow-up: the boat arrival: Bloombot rides inside the boat, jumps out in an arc, and the shots are full of life
+  'intro-arrival',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows
   'hedge-growth',
   // #980 follow-up: the jetty's posts and ropes, not its whole bounds, stand in the way of a scene camera

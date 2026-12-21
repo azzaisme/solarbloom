@@ -10,6 +10,7 @@
 import './intro.css';
 import type { SceneView } from '../story/SceneRunner';
 import { panelArt, type PanelArt } from '../story/IntroArt';
+import { INTRO_PANELS } from '../data/introPanels';
 import { splitSubtitles } from '../story/SpeechTiming';
 import { esc } from './HudPart';
 
@@ -133,6 +134,8 @@ export class IntroScreen {
   private setPanel(n: number | undefined, cut = false) {
     if (n === this.panel) return;
     this.panel = n;
+    // the subtitles go where the panel has room for them (data/introPanels `subtitles`)
+    this.el.dataset.subs = INTRO_PANELS.find((p) => p.scriptPanel === n)?.subtitles ?? 'bottom';
     const from = this.slots[this.front];
     if (n === undefined) {
       from.classList.toggle('leaving', !cut);

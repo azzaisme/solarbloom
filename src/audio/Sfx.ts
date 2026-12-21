@@ -4,6 +4,7 @@ import { type AreaSound, type BusId, chainTone, DEAD_AREA, duckFor, type Family,
 import { MakerVoice } from './MakerVoice';
 import { MusicDirector } from './MusicDirector';
 import { chirpNotes, type ChirpHow, type ChirpId } from '../data/storyGestures';
+import { CHIRP_SET, VOICE_LEVEL, VOICE_SETS, type VoiceSet } from '../data/botVoice';
 import { type KeeperMood, keeperVoiceNotes } from '../data/keeperVoices';
 import type { StingId } from '../data/sceneSound';
 import { type Perch, SoundscapeDirector } from './SoundscapeDirector';
@@ -65,6 +66,8 @@ const SAMPLES = {
   leaf: 'sfx/restoration/leaf',
   meow: 'sfx/events/meow',
   step: (s: Surface) => `sfx/player/step-${s}`,
+  /** Bloombot's voice (data/botVoice): one folder of takes per kind */
+  bot: (set: VoiceSet) => `voice/bloombot/${set}`,
 };
 
 /** The surfaces with recorded footsteps; the rest (water) use the designed step. */
@@ -148,7 +151,7 @@ export class Sfx {
     this.noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s)))]);
+    this.director.preload([...variants(SAMPLES.leaf), ...variants(SAMPLES.meow), ...RECORDED_STEPS.flatMap((s) => variants(SAMPLES.step(s))), ...VOICE_SETS.flatMap((v) => variants(SAMPLES.bot(v)))]);
     this.soundscape.start();
   }
 
@@ -565,11 +568,32 @@ export class Sfx {
    * never dropped for a busy pool. Play it at Bloombot with `at()`; reduced motion keeps every chirp.
    */
   chirp(id: ChirpId, how: ChirpHow = {}) {
+    this.onBotChirp?.();
+    // its recorded voice when the takes are in; the designed notes until then (and if they never arrive)
+    if (this.botVoice(CHIRP_SET[id], { quiet: how.quiet || how.soft, twice: how.twice })) return;
     if (!this.admit('voice')) return;
     for (const n of chirpNotes(id, how)) {
       if (n.breath) this.hiss('voice', n.dur, 0.09 * (n.vol ?? 1), n.f, n.f * (n.glide ?? 1), { attack: n.attack ?? 0.02, delay: n.delay, q: 0.8 });
       else this.tone('voice', n.f, n.dur, { vol: 0.12 * (n.vol ?? 1), type: n.type, glide: n.glide, delay: n.delay, attack: n.attack ?? 0.008, cutoff: Math.min(4200, n.f * 3.2) });
     }
+  }
+
+  /** A scene made Bloombot chirp (its everyday chatter keeps quiet a little while: BotVoice.hush). */
+  onBotChirp?: () => void;
+  /** the last of Bloombot's takes that played (the debug HUD and tests read it) */
+  lastBotVoice?: { set: VoiceSet; at: number };
+
+  /**
+   * One of Bloombot's recorded takes of `set` (data/botVoice), at a little pitch and level of its own, never the same
+   * take twice running. `quiet`: softer (tired, a scene's aside). `twice`: a second take just after. False when none
+   * of that kind is loaded yet, or the voice pool is full. Play it at Bloombot with `at()`.
+   */
+  botVoice(set: VoiceSet, o: { quiet?: boolean; twice?: boolean } = {}): boolean {
+    const vol = o.quiet ? VOICE_LEVEL.quiet : VOICE_LEVEL.normal;
+    if (!this.sample(SAMPLES.bot(set), 'voice', vol, { spread: VOICE_LEVEL.pitch, admit: true })) return false;
+    if (o.twice) this.sample(SAMPLES.bot(set), 'voice', vol * 0.85, { spread: VOICE_LEVEL.pitch, delay: 0.32 });
+    this.lastBotVoice = { set, at: this.director.now() };
+    return true;
   }
 
   // ───────────────────────── #984: the Keepers' voices, stings, a scene's music ─────────────────────────
