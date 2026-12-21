@@ -1,14 +1,47 @@
 import * as pc from 'playcanvas';
+import type { Grid } from '../core/Grid';
+import { levelY, rampAt, rampHeight } from '../core/Height';
 import { PALETTE } from './Palette';
 
 export type TileMarkerKind = 'hover' | 'selected' | 'valid' | 'restore' | 'invalid' | 'objective';
 export type MarkerView = Pick<pc.Vec3, 'x' | 'z'>;
 
-/** Keep the stem toward the camera while the four corners stay aligned to the tile. */
-export function faceTileMarker(marker: pc.Entity, view: MarkerView) {
+export const FLAT_MARKER = { dx: 0, dz: 0, lift: 0 };
+
+/** Rise per tile in world X/Z. Use the same two endpoints as the terrain mesh,
+ * including the gentler pitch of the first and last cells of an eased ramp. */
+export function markerSlope(grid: Grid, layer: string, x: number, z: number) {
+  if (!grid.terraced(layer)) return FLAT_MARKER;
+  const hit = rampAt(x, z, grid.layer(layer)!.gen);
+  if (!hit) return FLAT_MARKER;
+  const rise = levelY(rampHeight(hit, 1)) - levelY(rampHeight(hit, 0));
+  const dir = hit.ramp.dir;
+  // Stepped paths have horizontal treads centred on the incline. Clear their upper corners.
+  const lift = hit.blended ? 0 : 0.022 + Math.abs(rise) / (hit.ramp.kind === 'stair' ? 4 : 6);
+  return { dx: dir === 'e' ? rise : dir === 'w' ? -rise : 0, dz: dir === 's' ? rise : dir === 'n' ? -rise : 0, lift };
+}
+
+const incline = new pc.Quat();
+const facing = new pc.Quat();
+
+/** Stretch along the incline so the footprint viewed from above still covers one square.
+ * Turn the artwork in its own plane before tilting it onto the terrain. */
+export function faceTileMarker(marker: pc.Entity, view?: MarkerView, slope = FLAT_MARKER, width = 1, depth = 1, thickness = 1) {
   const p = marker.getPosition();
-  const turn = Math.round(Math.atan2(view.x - p.x, view.z - p.z) / (Math.PI / 2));
-  marker.setLocalEulerAngles(0, turn * 90, 0);
+  const turn = view ? Math.round(Math.atan2(view.x - p.x, view.z - p.z) / (Math.PI / 2)) : 0;
+  const { dx, dz } = slope;
+  if (!dx && !dz) {
+    marker.setLocalEulerAngles(0, turn * 90, 0);
+    marker.setLocalScale(width, thickness, depth);
+    return;
+  }
+  const deg = 180 / Math.PI;
+  incline.setFromEulerAngles(-Math.atan(dz) * deg, 0, Math.atan(dx) * deg);
+  facing.setFromEulerAngles(0, turn * 90, 0);
+  marker.setLocalRotation(incline.mul(facing));
+  const sx = width * Math.hypot(1, dx);
+  const sz = depth * Math.hypot(1, dz);
+  marker.setLocalScale(turn % 2 ? sz : sx, thickness, turn % 2 ? sx : sz);
 }
 type Point = readonly [number, number];
 type Tint = readonly [hex: string, opacity: number];
