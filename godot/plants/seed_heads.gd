@@ -32,6 +32,7 @@ func clear():
 func prepare():
 	if stems: return
 	var seedling:=Sprout.new(772)
+	seedling.levels=true
 	for j in 7:
 		var a:=Sprout.radial(j*2.4)
 		seedling.blade(a*.024,a*seedling.rand(.059,.136)+UP*seedling.rand(.063,.142),.019,Color("89b842"),.02*j,.45,1,.19,.17,5)
@@ -41,6 +42,7 @@ func prepare():
 		seedling.blade(tip,Sprout.radial(j*2.4)*.026-UP*.026,.0069,Color("91a831"),.9,.21,1,-.13,.66,3,Vector3.ZERO,.66)
 	stems=take_mesh(seedling)
 	var flower:=Sprout.new(766)
+	flower.levels=true
 	# Spiralling phyllotaxis leaves a little open space under the head.
 	for j in COUNT:
 		var y:=1.-1.87*(j+.5)/COUNT

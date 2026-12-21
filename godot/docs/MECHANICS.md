@@ -8,7 +8,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 | Mechanic | What changes in this version | Check in test/ |
 |---|---|---|
-| Arrival, wake-up, letter and replay | The cut from the maker’s pages leads to a boat, beach and a climb in the playing world. Replay restores your view. | voyage, jetty |
+| Arrival, wake-up, letter and replay | Bloombot’s little boat crosses the bay as each part of the island loads. The cut from the maker’s pages leads to the actual boat, beach and climb. Replay restores your view. | voyage, jetty |
 | Walk, look, sprint and wade | The chase camera follows the slope, lifts over your sprout against a wall, and finds the open side when you come back to a doorstep. | jetty, sim, sightlines |
 | Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
 | Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |

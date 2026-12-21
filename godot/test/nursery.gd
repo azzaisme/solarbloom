@@ -18,8 +18,17 @@ func first_leaves():
 		for v in 3:
 			var tag:String=look.replace("-","")+str(v)
 			var tree:=preload("res://plants/sapling.gd").new(tag.hash()+491)
+			tree.levels=true
 			tree.radiant=true
 			tree.grow(Vector3.ZERO,look.split("-")[0],1.,.0,.0,look.split("-")[1])
+			expect(tree.far.size()>0 and tree.far.size()<tree.middle.size() and tree.middle.size()<tree.indices.size(),"Three views of "+tag)
+			for lod in [tree.middle,tree.far]:
+				var fits:bool=lod.size()%3==0
+				for idx in lod:
+					if idx<0 or idx>=tree.positions.size():
+						fits=false
+						break
+				expect(fits,"Every triangle refers to a growing vertex in "+tag)
 			var groups:=tree.drop_origins()
 			for i in range(1,5):
 				expect(groups[i].size()>groups[i-1].size(),"More living tips at stage "+str(i)+" for "+tag)

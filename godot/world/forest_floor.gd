@@ -11,6 +11,7 @@ const NAIL="965627"
 
 func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(3673+v*2167)
+	plant.levels=true
 	match kind:
 		"Grove bridge":walkway(key,v,false)
 		"Grove path":walkway(key,v,true)

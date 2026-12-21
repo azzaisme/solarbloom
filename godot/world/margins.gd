@@ -48,7 +48,23 @@ func stone_mesh(i:int)->ArrayMesh:
 			var v:=13*j+a
 			var w:=13*j+(a+1)%13
 			for r in [v-13,w-13,v,v,w-13,w]: painter.add_index(r)
-	return painter.commit()
+	var mesh:=ArrayMesh.new()
+	var lobes:={.005:stone_rows([0,2,3,4,6,7],8),.014:stone_rows([0,3,5,7],5)}
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,painter.commit_to_arrays(),[],lobes)
+	return mesh
+
+# The same coloured strata run across the stones all the way to the bay.
+# Skip alternate rings once a stone is only a few pixels across.
+func stone_rows(bands:Array,segments:int)->PackedInt32Array:
+	var indices:=PackedInt32Array()
+	for j in range(1,bands.size()):
+		for i in segments:
+			var start:=roundi(13.*i/segments)
+			var end:=roundi(13.*(i+1)/segments)%13
+			var lower:int=13*bands[j-1]
+			var upper:int=13*bands[j]
+			indices.append_array(PackedInt32Array([lower+start,lower+end,upper+start,upper+start,lower+end,upper+end]))
+	return indices
 
 func leaf_point(p:Vector3,n:Vector3,c:Color,bend:float):
 	st.set_normal(n.normalized())
@@ -101,7 +117,31 @@ func tuft(i:int)->ArrayMesh:
 		var a:=radial(j*2.43+i)*.04
 		var b:=a+UP*pick(.233,.341)
 		stalk(a,b,b+UP*pick(.06,.13)+X*.137,.005,Color("ce9a5c"),true)
-	return st.commit()
+	var data:=st.commit_to_arrays()
+	var full:=PackedInt32Array()
+	full.resize(data[Mesh.ARRAY_VERTEX].size())
+	for j in full.size():full[j]=j
+	data[Mesh.ARRAY_INDEX]=full
+	var distant:=PackedInt32Array()
+	var middle:=PackedInt32Array()
+	var start:=0
+	for j in range(11+i):
+		# Each bent ribbon has two half blades per segment, each with six
+		# vertices. Keep its root, middle bend, tip and (if present) grains.
+		for idx in [1,7,17,17,7,23,17,23,50]:middle.append(start+idx)
+		for idx in [1,7,50]:distant.append(start+idx)
+		start+=60
+		if j>=8+i:
+			for h in 3:
+				var a:=start+12*h+1
+				var b:=start+12*((h+1)%3)+1
+				middle.append_array(PackedInt32Array([start,a,b,a,b,start+5]))
+				distant.append_array(PackedInt32Array([start,a,b,a,b,start+5]))
+			start+=36
+	assert(full.size()==start)
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,[],{.004:middle,.01:distant})
+	return mesh
 
 func batch(mesh:Mesh,pos:Vector3,scale_value:Vector3,turn:float,tilt:=.0):
 	var dock:=Vector2i(floori(pos.x/24.),floori(pos.z/24.))

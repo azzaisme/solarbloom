@@ -117,6 +117,7 @@ func place(book:Dictionary,showing:bool):
 		return
 	if not book.has("ivy"):
 		var plant:=Ivy.new(883+int(book.n))
+		plant.levels=true
 		plant.run(book.rise,1.,book.n,.0,book.old)
 		plant.run(book.rise,-1.,book.n,.31,book.old)
 		book.steps=plant.tip_track

@@ -80,8 +80,15 @@ func setup(root):
 		var obj:=model(style[0],p,style[1],.0,228.)
 		landmarks[area.id]=obj
 		glint(p+UP*2.34,area.id,.411)
+	await root.loading(.49,"Visiting the high streets")
 	var index:=0
+	var part:=0
+	var slice:=Time.get_ticks_msec()
 	for row in ground.data.props:
+		part+=1
+		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=90:
+			await root.loading(.49+.24*part/ground.data.props.size(),"Visiting the high streets")
+			slice=Time.get_ticks_msec()
 		var x:=int(row[0])
 		var z:=int(row[1])
 		var prop:String=row[2]
@@ -152,6 +159,7 @@ func setup(root):
 		glint(p+UP*.317,token,.147)
 		obj.hide()
 		glints.back()[0].hide()
+	await root.loading(.737,"Opening the market")
 	shops.fairground()
 
 func glint(p:Vector3,id:String,width:float):

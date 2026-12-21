@@ -57,42 +57,53 @@ var can_input:=true
 var leaving:=false
 var full_island:=false
 var mouse_key:Key=KEY_NONE
+var cover:Control
+var trace_boot:=OS.has_environment("GARDEN_BOOT_PROFILE")
+var load_started:=Time.get_ticks_msec()
+
+# Announce actual work, including the section that prepares the first park.
+# Headless tests and the editor never wait for a loading screen.
+func loading(at:float,caption:String):
+	if trace_boot:print("Opening ",Time.get_ticks_msec()-load_started," ms ",caption)
+	if not cover:return
+	cover.label=caption
+	cover.stage=at
+	cover.queue_redraw()
+	await RenderingServer.frame_post_draw
+
+func park_row(completed:int):
+	var extent:=.145 if full_island else .61
+	await loading(.16+extent*completed/256.,"Tracing the vines" if completed<128 else "Sorting seeds")
+
 var compact:=OS.has_feature("web") or "--compact" in OS.get_cmdline_user_args()
 
 func _ready():
 	if get_tree().current_scene==self:
 		get_tree().auto_accept_quit=false
-	var arrival=null
 	var args:=OS.get_cmdline_user_args()
 	if get_tree().current_scene==self and not full_island and not ("--test" in args or "--tour" in args) and DisplayServer.get_name()!="headless":
 		can_input=false
-		arrival=preload("res://ui/arrival.gd").new()
-		add_child(arrival)
-		arrival.stage=.045
-		await RenderingServer.frame_post_draw
+		cover=preload("res://ui/arrival.gd").new()
+		add_child(cover)
+		await loading(.045,"Walking the old paths")
 	for node in [cam,sun,terrain,props,planting,fountain,pond,hero,vfx,harvest,sounds,visitors]:
 		add_child(node)
 	sun.island=full_island
 	sun.setup(k,cam)
 	quality(compact)
-	if arrival: cam.cull_mask=0
+	if cover: cam.cull_mask=0
+	await loading(.049,"Finding the park")
 	terrain.build(k)
+	await loading(.07,"Opening the garden gate")
 	props.live_island=full_island
 	props.setup(terrain,k)
-	if arrival:
-		arrival.stage=.24
-		arrival.label="Tracing the vines"
-		arrival.queue_redraw()
-		await RenderingServer.frame_post_draw
-	planting.setup(terrain,k)
-	if arrival:
-		arrival.stage=.78
-		arrival.label="Finding the spring"
-		arrival.queue_redraw()
-		await RenderingServer.frame_post_draw
+	await loading(.16,"Tracing the vines")
+	await planting.setup(terrain,k,park_row if cover or trace_boot else Callable())
+	await loading(.313 if full_island else .78,"Finding the spring")
 	fountain.build(k)
 	pond.build(k,terrain)
 	pond.surface.set_shader_parameter("reflect_bank",not compact)
+	await loading(.339 if full_island else .84,"Checking Bloombot’s tools")
 	hero.build(k,props,terrain)
 	vfx.build(k,terrain,props)
 	harvest.setup(k,terrain,props,vfx,planting)
@@ -103,15 +114,13 @@ func _ready():
 	visitors.setup(k,terrain,planting,props,vfx)
 	add_child(hud)
 	sync(0.)
-	if arrival:
-		arrival.stage=1.
-		arrival.label="Waking Bloombot"
-		arrival.queue_redraw()
+	if full_island:return
+	if cover:
 		cam.cull_mask=1048575
-		await RenderingServer.frame_post_draw
-		arrival.queue_free()
+		await loading(1.,"Waking Bloombot")
+		cover.queue_free()
+		cover=null
 		can_input=true
-	if full_island: return
 	if "--tour" in OS.get_cmdline_user_args(): guided_view()
 	if "--test" in OS.get_cmdline_user_args():
 		can_input=false

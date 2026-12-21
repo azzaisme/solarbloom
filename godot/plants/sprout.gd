@@ -18,6 +18,11 @@ var origin := PackedFloat32Array()
 var source := PackedFloat32Array()
 var traits := PackedFloat32Array()
 var indices := PackedInt32Array()
+# Reuse the same growing vertices at every distance. All clocks, wind,
+# moisture and seasonal markings stay attached to the same plant.
+var levels:=false
+var middle:=PackedInt32Array()
+var far:=PackedInt32Array()
 var finish := 0.0
 var branches := 0
 var blades := 0
@@ -64,6 +69,42 @@ func quad(a:int,b:int,c:int,d:int):
 	indices.append(c)
 	indices.append(d)
 
+# Keep the same winding as quad(). Sample the rings of a branch or fruit,
+# keeping both ends so limbs still join the trunk and the flowers.
+func rings_at(list:PackedInt32Array,base:int,steps:int,sides:int,rows:int,columns:int):
+	for j in rows:
+		var lo:=base+roundi(j*float(steps)/rows)*sides
+		var hi:=base+roundi((j+1)*float(steps)/rows)*sides
+		for i in columns:
+			var a:=roundi(i*float(sides)/columns)
+			var b:=roundi((i+1)*float(sides)/columns)%sides
+			list.append(lo+a)
+			list.append(hi+a)
+			list.append(lo+b)
+			list.append(hi+a)
+			list.append(hi+b)
+			list.append(lo+b)
+
+# Retain individual petals and leaves at a distance. A distant grass blade
+# uses a broad base and pointed tip. The nearer one keeps its bent spine.
+func blade_at(base:int,rows:int,stride:int,kind:int):
+	var side:=stride-1
+	var root:=base+side/2
+	var tip:=root+rows*stride
+	var center:=base+roundi(.5*rows)*stride
+	if kind==3:
+		far.append_array(PackedInt32Array([base,tip,base+side]))
+		middle.append_array(PackedInt32Array([base,center,base+side,center,center+side,base+side,center,tip,center+side]))
+		return
+	var diamond:=PackedInt32Array([root,center,center+side,center,tip,center+side])
+	far.append_array(diamond)
+	if rows<3:
+		middle.append_array(diamond)
+	else:
+		var a:=base+roundi(rows/3.)*stride
+		var b:=base+roundi(rows*2./3.)*stride
+		middle.append_array(PackedInt32Array([root,a,a+side,a,b,a+side,b,b+side,a+side,b,tip,b+side]))
+
 static func length_of(points:PackedVector3Array)->float:
 	var length:=0.
 	for i in range(1,points.size()): length+=points[i].distance_to(points[i-1])
@@ -79,6 +120,10 @@ func stem(points:PackedVector3Array,r0:float,r1:float,col:Color,birth:float,spee
 	if points.size()<2: return birth
 	branches+=1
 	var start:=positions.size()
+	if levels:
+		var span:=points.size()-1
+		rings_at(middle,start,span,sides,span if r0>.035 else ceili(span*.613),mini(sides,maxi(3,ceili(sides*.55))))
+		rings_at(far,start,span,sides,ceili(span*(.704 if r0>.035 else .36)),mini(sides,5 if r0>.057 else 3))
 	var dist:=0.
 	var total:=maxf(.0001,length_of(points))
 	var tangent:=points[0].direction_to(points[1])
@@ -123,6 +168,7 @@ func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int
 	var stride:=2*half_steps+1
 	if kind==5: rows=8
 	if kind==6: rows=5
+	if levels:blade_at(start,rows,stride,kind)
 	for i in rows+1:
 		var t:=float(i)/rows
 		# Shorter steps at the curved edge keep the silhouette of a bud
@@ -171,6 +217,9 @@ func fruit(p:Vector3,axis:Vector3,width:float,c:Color,birth:float,span:float,swa
 	var sides:=32 if ribs>.0 else 14 if width>.027 else 8
 	var rings:=9 if width>.027 else 5
 	var base:=positions.size()
+	if levels:
+		rings_at(middle,base,rings,sides,5 if width>.027 else 3,8 if width>.027 else 5)
+		rings_at(far,base,rings,sides,3 if width>.027 else 2,5 if width>.027 else 4)
 	for j in rings+1:
 		var f:=float(j)/rings
 		var z:=.5-.5*cos(f*PI)
@@ -202,7 +251,11 @@ func bake(parent:Node3D,label:String,material:ShaderMaterial,casts:=true)->MeshI
 	arrays[Mesh.ARRAY_INDEX]=indices
 	var mesh:=ArrayMesh.new()
 	var format:=(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)|(Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},format)
+	var lods:={}
+	if levels and not middle.is_empty():
+		lods[.0038]=middle
+		lods[.009]=far
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods,format)
 	var node:=MeshInstance3D.new()
 	node.name=label
 	node.mesh=mesh

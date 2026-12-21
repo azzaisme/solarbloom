@@ -60,6 +60,7 @@ func build(tools:Kit):
 				kit.rod(self,p+UP*.009,p+UP*.058,.046,bronze)
 				parts.append([shaft,shaft.position,Vector3(.05,.115,.21),-PI*.5,0.])
 			var c:=Climber.new(41255+i*17+row*141)
+			c.levels=true
 			var side:=1. if row else -1.
 			var gap:float=.23*absf(i-3)+(.42 if row==0 else 0.)+c.rand(.0,.32)
 			c.weave(p,side,i,gap)

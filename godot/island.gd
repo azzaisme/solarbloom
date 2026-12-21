@@ -88,35 +88,32 @@ signal island_ready
 func _ready():
 	full_island=true
 	can_input=false
-	var splash
 	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
-		splash=preload("res://ui/arrival.gd").new()
-		add_child(splash)
-		splash.label="Finding the island"
-		splash.stage=.07
-		await RenderingServer.frame_post_draw
+		cover=preload("res://ui/arrival.gd").new()
+		add_child(cover)
+	await loading(.035,"Finding the island")
 	land.load_plan(k)
 	for district in land.data.regions:
 		for cell in district.gate.cells:
 			props.passages[Vector2i(cell[0],cell[1])]=district.gate.id
 	await super._ready()
+	await loading(.349,"Joining the footpaths")
 	add_child(land)
 	land.build()
 	cam.far=259.
-	if splash:
-		splash.label="Following the tide"
-		splash.stage=.72
-		splash.queue_redraw()
-		await RenderingServer.frame_post_draw
+	await loading(.438,"Following the tide")
 	add_child(coast)
 	coast.setup(k,cam,compact)
 	factory.setup(self)
+	await loading(.45,"Setting out the stalls")
 	add_child(towns)
-	towns.setup(self)
+	await towns.setup(self)
+	await loading(.758,"Combing the shore")
 	add_child(margins)
 	margins.setup(land,k)
 	coast.reflect(hero)
 	cam.island=land
+	await loading(.774,"Watching for gulls")
 	add_child(life)
 	life.setup(k,coast)
 	add_child(voyage)
@@ -150,6 +147,7 @@ func _ready():
 	add_child(works)
 	works.setup(self)
 	flight.setup(self)
+	await loading(.809,"Looking over the rooftops")
 	add_child(roofs)
 	roofs.setup(self)
 	add_child(crossings)
@@ -157,10 +155,12 @@ func _ready():
 	add_child(veil)
 	veil.setup(self)
 	cam.banks=veil
+	await loading(.821,"Following the riverbed")
 	add_child(river)
 	river.setup(self)
 	add_child(landmarks)
-	landmarks.setup(self)
+	await landmarks.setup(self)
+	await loading(.967,"Finding the little house")
 	add_child(house)
 	house.setup(self)
 	add_child(places)
@@ -189,6 +189,7 @@ func _ready():
 	intent.hide()
 	live.setup(self)
 	sounds.island(self)
+	await loading(.986,"Checking the weather")
 	add_child(climate)
 	climate.setup(self)
 	add_child(repose)
@@ -200,6 +201,8 @@ func _ready():
 	whiskers.setup(self)
 	add_child(forage)
 	forage.setup(self)
+	# Restore the play layers before the photo camera reserves its relief pass.
+	if cover:cam.cull_mask=1048575
 	add_child(studio)
 	studio.setup(self)
 	add_child(dialogue)
@@ -212,9 +215,12 @@ func _ready():
 	hud.visible=false
 	vfx.hide()
 	sun.dawn=1.
+	await loading(1.,"Coming ashore")
+	if cover:
+		cover.queue_free()
+		cover=null
 	built=true
 	can_input=true
-	if splash: splash.queue_free()
 	island_ready.emit()
 	if get_tree().current_scene==self:
 		var args=OS.get_cmdline_user_args()

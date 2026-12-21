@@ -141,6 +141,7 @@ func wild(form:String,variant:int)->Mesh:
 	var tag:=form+str(variant)
 	if lawn_mesh.has(tag): return lawn_mesh[tag]
 	var g:=Meadow.new(tag.hash()+14736)
+	g.levels=true
 	var tinge:=Color(g.pick(g.POPPIES))
 	if form=="verge":
 		for j in 3:
@@ -209,6 +210,7 @@ func grow(k:Vector2i,c:Dictionary):
 	var finish:float
 	if not nursery.has(rep):
 		var tree:=Sapling.new(rep.hash()+491)
+		tree.levels=true
 		tree.radiant=true
 		tree.grow(Vector3.ZERO,name_of_tree,1.,0.,.0,form)
 		var body:=tree.bake(self,"Grove",null)

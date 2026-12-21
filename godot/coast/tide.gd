@@ -46,10 +46,13 @@ func setup(k:Kit,view:Camera3D,low:bool):
 	water=k.shader("coast/sea",{"ripples":rings})
 	water.render_priority=-108
 	var plane:=PlaneMesh.new()
-	plane.size=Vector2(464,464)
-	plane.subdivide_width=494
-	plane.subdivide_depth=494
+	# sea.gdshader concentrates these samples around the lens. The far
+	# corners are deliberately beyond the island camera's 259 m far plane.
+	plane.size=Vector2(2,2)
+	plane.subdivide_width=191
+	plane.subdivide_depth=191
 	surface=k.mesh(self,plane,Vector3(8,SEA,8),water,false)
+	surface.custom_aabb=AABB(Vector3(-432.,-.18,-432.),Vector3(864.,.36,864.))
 	pier=k.model(self,"intro/jetty",Vector3(8.5,DECK-.85,47.),.5,-PI*.5)
 	boat=k.model(self,"intro/boat",MOOR,.5,-PI*.5)
 	lamp=k.group(boat,"Keeper light",LAMP)

@@ -25,11 +25,13 @@ var managed:=false
 var growing:={}
 var native_ages:={}
 
-func setup(floor_mesh:Ground,tools:Kit):
+func setup(floor_mesh:Ground,tools:Kit,progress:=Callable()):
 	ground=floor_mesh
 	kit=tools
 	for p in ground.plan.piles: blocked[int(p.z)*16+int(p.x)]=true
 	for i in 256:
+		if progress.is_valid() and i>0 and i%32==0:
+			await progress.call(i)
 		var tile=ground.cells[i]
 		if tile[4]!=null or tile[0]=="water" or tile[7]=="shed" or tile[7]=="bandstand": continue
 		var p:=ground.center(i)
@@ -39,6 +41,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 			dry.desolate(p)
 			faded[i]=dry.bake(self,"Straw%d"%i,Seed.growth(0),false)
 		var meadow:=Meadow.new(tile[2]*439+i)
+		meadow.levels=true
 		var neighbours:=[]
 		if paving:
 			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:
@@ -51,11 +54,13 @@ func setup(floor_mesh:Ground,tools:Kit):
 		if fruit:
 			var info=ground.trees[i]
 			var tree:=Sapling.new(i*21+int(info.variant))
+			tree.levels=true
 			tree.grow(p,info.species,info.scale,info.rot)
 			plant(i,tree,"Grove",.47,true)
 			crowns[i]=tree.tips
 		if tile[7]=="bench":
 			var prunus:=Sapling.new(i+53)
+			prunus.levels=true
 			prunus.grow(p+Vector3(.57,.178,-.04),"cherry",.47,i*2.4)
 			plant(i,prunus,"WindowBox",.58,true)
 	understorey.build(self,kit,ground)
@@ -81,6 +86,7 @@ func shed_sprouts():
 	for side in [-1.,1.]:
 		var plant_x:float=3.5+side*1.337
 		var vine:=Vine.new(int(246+side))
+		vine.levels=true
 		var p:=Vector3(plant_x,.0,4.866)
 		var path:=PackedVector3Array()
 		for j in 31:

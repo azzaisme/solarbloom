@@ -81,6 +81,7 @@ func block(key:Vector2i):
 
 func window_garden(beds:Array,code:Vector3i)->ArrayMesh:
 	var plants:=Meadow.new(code.x*30971+code.y*1925+code.z*341)
+	plants.levels=true
 	for item in beds:
 		var location:Vector3=item[0]
 		var front:Vector3=item[1]

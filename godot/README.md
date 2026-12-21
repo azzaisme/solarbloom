@@ -85,3 +85,15 @@ bash godot/tools/desktop.sh "$PWD/builds"
 ```
 
 The checks exercise the public simulation commands and pass temporary garden saves to native tests. The workflow also launches the exported Linux binary and the downloaded Windows archive. The older park-only experiment is documented in [the park study](docs/PARK-STUDY.md). See [island coverage](docs/MECHANICS.md) for the gameplay checks and ongoing work.
+
+### Measure the island in play
+
+Run the scenarios above to prepare the gardens in `GARDEN_CASES`. The profiler loads a working workshop, a home garden, the glasshouse and a winter save from the last offering. It advances the game in 180 steps and measures the update time on the CPU. With a display it also reports the draw calls and primitives submitted for each view. These counts include shadow passes. Measure actual frame rates on the target hardware.
+
+```sh
+GARDEN_DETAIL=1 godot --path godot --script res://test/frame_cost.gd -- "$GARDEN_CASES/views"
+GARDEN_LAYERS=earned-great-bloom godot --path godot --script res://test/frame_cost.gd
+GARDEN_BOOT_PROFILE=1 godot --path godot -- --island-test
+```
+
+The first command saves the same cameras with full geometry, distance-based geometry and lightweight settings. The second hides each set of objects in turn. The last prints elapsed time as each part of the island loads.

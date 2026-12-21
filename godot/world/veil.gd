@@ -41,6 +41,7 @@ func south():
 	var forms=game.factory
 	var works=game.works
 	var creeper:=Climber.new(7021)
+	creeper.levels=true
 	var last:=-5
 	for xx in land.data.railing:
 		var x:=int(xx)

@@ -6,6 +6,7 @@ const MARIGOLDS=["ffca42","ffa22d","ffdf5b","f78329"]
 
 func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(key.x*1491+key.y*653+13)
+	plant.levels=true
 	match kind:
 		"Sun rail":collector_box(key,v)
 		"Moon flowers":moon_bed(v)

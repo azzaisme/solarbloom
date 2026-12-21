@@ -60,6 +60,7 @@ func setup(g):
 	land=g.land
 	beacons.setup(g)
 	for region in land.data.regions:
+		await g.loading(.842+.119*sites.size()/land.data.regions.size(),"Finding the Keepers")
 		var model:Node3D=game.towns.landmarks[region.id]
 		var bed:Node3D=k.group(self,region.name,model.position)
 		var row:={"area":region,"base":bed,"body":model,"since":INF,"open":false,"lit":false,"awake":false,
@@ -67,6 +68,7 @@ func setup(g):
 		sites[region.id]=row
 		if region.landmark.kind!="elder":
 			var plant:=Ivy.new(747+region.id.hash())
+			plant.levels=true
 			plant.cover(model,region.landmark.kind)
 			if not plant.positions.is_empty():
 				row.foliage=Seed.growth()
@@ -163,6 +165,7 @@ func make_elder(base:Node3D):
 	k.lathe(base,O,[1.104,.054,1.096,.196,1.064,.226,.916,.26,.743,.377,.531,.573,.114,.617],"63442b",54)
 	game.works.lip(base,Y*.149,1.123,.018,Y,f.brass)
 	var plant:=Elder.new(50137)
+	plant.levels=true
 	plant.make()
 	foliage=Seed.growth()
 	elder=plant.bake(base,"Mother of the grove",foliage)

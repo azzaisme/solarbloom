@@ -126,6 +126,7 @@ func orchard(code:int)->Array:
 	# timber when a tree flowers, including the bare pruned branches.
 	var clay:=Timber.new()
 	var green:=Plant.new(51+code*551)
+	green.levels=true
 	var c:String=["ae5030","944223","bf6232","8f3820","ad5632"][code]
 	clay.turn(O,[.0,-.025,.197,-.019,.214,.009,.202,.027,.243,.138,.262,.156,.259,.204,.281,.215,.284,.25,.265,.26,.243,.253,.237,.215,.0,.202],c,Timber.OAK,20)
 	for h in [.033,.178,.207,.24]:

@@ -12,6 +12,7 @@ var plant:Plant
 
 func street(kind:String,key:Vector2i,v:int):
 	plant=Plant.new(177*v+12654)
+	plant.levels=true
 	match kind:
 		"Clock face":clock_herbs(key,v)
 		"Tree pit":street_tree(v)

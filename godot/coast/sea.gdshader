@@ -15,7 +15,7 @@ uniform vec4 wake;
 uniform float speed;
 uniform vec3 ripples[8];
 varying vec3 p;
-varying vec2 rolling;
+
 
 float grain(vec2 x){
 	vec3 a=fract(x.xyx*vec3(.103,.106,.115));
@@ -29,11 +29,16 @@ float soft(vec2 st){
 	return mix(mix(grain(id),grain(id+vec2(1.,0.)),f.x),mix(grain(id+vec2(0.,1.)),grain(id+1.),f.x),f.y);
 }
 void vertex(){
+	// Dense in the shallows, sparse in the haze. The sampling grid travels
+	// with the camera while wave phases stay anchored to the coast.
+	vec2 d=VERTEX.xz;
+	vec2 sq=d*d;
+	VERTEX.xz=CAMERA_POSITION_WORLD.xz-MODEL_MATRIX[3].xz+d*(21.+259.*sq*sq*sq);
 	p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float a=dot(p.xz,vec2(.77,1.53))-time*1.43;
 	float b=dot(p.xz,vec2(2.78,-1.18))+time*1.74;
 	float h=(sin(a)*.023+cos(b)*.012)*(.71+breeze*.6);
-	rolling=vec2(.77,1.53)*cos(a)*.023-vec2(2.78,-1.18)*sin(b)*.012;
+	h*=1.-smoothstep(8.,26.,length(p.xz-CAMERA_POSITION_WORLD.xz));
 	VERTEX.y+=h;
 	p.y+=h;
 }
@@ -51,6 +56,11 @@ void fragment(){
 	float dist=length(CAMERA_POSITION_WORLD-p);
 	float broad=soft(q*vec2(1.74,2.9)+time*.172);
 	float rip=soft(q*vec2(8.,13.)+time*vec2(.41,-1.19)+broad);
+	// Get the normal from the two waves themselves even beyond the last
+	// close ring, so turning the camera never sweeps a highlight along it.
+	vec2 first=vec2(.77,1.53);
+	vec2 second=vec2(2.78,-1.18);
+	vec2 rolling=first*cos(dot(q,first)-time*1.43)*.023-second*sin(dot(q,second)+time*1.74)*.012;
 	vec2 sw=rolling+vec2(
 		sin(q.x*9.+q.y*6.-time*1.92+broad*3.6)+.67*cos(q.y*17.-q.x*8.+time*2.1+4.*rip),
 		cos(q.x*4.-q.y*11.-time*2.25+3.7*broad)+.68*sin(q.y*17.+q.x*9.-time*2.84+4.*rip)
