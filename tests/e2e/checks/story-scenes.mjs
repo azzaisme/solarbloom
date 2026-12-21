@@ -566,9 +566,11 @@ export function storyScenes(o) {
         }
       },
       // #985: quit to the title mid-scene, then Continue: the scene plays again from its first line
-      'quit to the title mid-scene: Continue plays the scene again from its start, then the game is back in play': async (t) => {
+      'quit to the title mid-scene: Continue plays the scene again from its start, then the game is back in play': { timeout: 300_000, run: async (t) => {
         await ready(t);
         await wake(t);
+        // the game's own address (quitting leaves for the title screen's, ?title=1)
+        const game = t.page.url().replace(/[?&]new=1/, '');
         const before = await now(t);
         t.expect(before.playing, 'the meeting should be playing before quitting');
         await t.run(() => window.solarbloom.quitToTitle());
@@ -576,7 +578,7 @@ export function storyScenes(o) {
         await t.page.waitForFunction(() => !window.solarbloom?.onScreen || document.body.classList.contains('loading-on'), null, { timeout: 30_000 }).catch(() => {});
         await t.settle(1500);
         // the same garden opened again, as Continue does
-        await t.page.goto(t.page.url().replace(/[?&]new=1/, ''), { waitUntil: 'domcontentloaded' });
+        await t.page.goto(game, { waitUntil: 'domcontentloaded' });
         await t.page.waitForFunction(() => window.solarbloom?.onScreen && !document.body.classList.contains('loading-on'), null, { timeout: 240_000 });
         await t.page.waitForFunction(() => window.solarbloom.story?.runner.view.kind === 'line', null, { timeout: 20_000 }).catch(() => {});
         await t.settle(400);
@@ -586,7 +588,7 @@ export function storyScenes(o) {
         const r = await t.run(() => ({ played: window.solarbloom.story.memory.hasPlayed('meet-pylon'), waiting: window.solarbloom.story.memory.pending().length, pylon: window.solarbloom.sim.keepers.step('pylon') }));
         t.expect(r.played && r.waiting === 0 && r.pylon === 'request1', `played to its end it counts as played, waits no more, and Pylon stays awake (${JSON.stringify(r)})`);
         await backToPlay(t, 'after quitting');
-      },
+      } },
       'long lines: Pylon\'s plans speech is read in pages, the same again in Watch again': async (t) => {
         await ready(t);
         await wake(t);

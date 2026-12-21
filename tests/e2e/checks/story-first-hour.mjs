@@ -84,29 +84,33 @@ export default {
         s.state.charge = { ...(s.state.charge ?? {}), value: s.charge.max };
         const tile = s.grid.get('g', 12, 12);
         if (tile.ground === 'restored') tile.ground = 'polluted';
-        s.restoration.pulse(tile.id);
-        return g.sceneVisitorsNow().map((v) => `${v.kind}:${v.perch}`);
+        return { pulsed: s.restoration.pulse(tile.id), seen: s.state.stats.firsts.firstGreenBird ?? null };
       });
-      t.expect(first.includes('songbird:perchNear'), `a sparrow should come down to the new green (${first.join(', ')})`);
+      // (the visitor is placed by the next frame's update)
+      await t.page.waitForFunction(() => window.solarbloom.sceneVisitorsNow().length > 0, null, { timeout: 5_000 }).catch(() => {});
+      const came = await t.run(() => window.solarbloom.sceneVisitorsNow().map((v) => `${v.kind}:${v.perch}`));
+      t.expect(came.includes('songbird:perchNear'), `a sparrow should come down to the new green (${came.join(', ')}; ${JSON.stringify(first)})`);
       await t.page.waitForFunction(() => window.solarbloom.sceneVisitorsNow().some((v) => v.landed), null, { timeout: 10_000 }).catch(() => {});
       await t.settle(300);
       await t.shot('story-first-hour-3-sparrow-on-the-first-green');
       await t.page.waitForFunction(() => window.solarbloom.sceneVisitorsNow().length === 0, null, { timeout: 20_000 }).catch(() => {});
-      const later = await t.run(() => {
+      await t.run(() => {
         const g = window.solarbloom;
         const tile = g.sim.grid.get('g', 13, 12);
         if (tile.ground === 'restored') tile.ground = 'polluted';
         g.sim.restoration.pulse(tile.id);
-        return g.sceneVisitorsNow().length;
       });
-      t.expect(later === 0, `only the first pulse brings one (${later} came the second time)`);
+      await t.settle(1500);
+      const later2 = await t.run(() => window.solarbloom.sceneVisitorsNow().length);
+      t.expect(later2 === 0, `only the first pulse brings one (${later2} came the second time)`);
     },
 
     'the dry fountain coughs a little water with each hand-in': async (t) => {
+      await t.run((f) => window.solarbloom.bot.teleport('g', f.x - 0.5, f.z + 1.5), FOUNTAIN);
+      await t.settle(500); // (the game's own idea of where Bloombot stands catches up)
       const r = await t.run((f) => {
         const g = window.solarbloom;
         const s = g.sim;
-        g.bot.teleport('g', f.x - 0.5, f.z + 1.5);
         // the bursts drawn from now on, and their colours
         window.__bursts = [];
         const burst = g.vfx.burst.bind(g.vfx);
