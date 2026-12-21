@@ -9,7 +9,7 @@ import { CHUNK } from '../core/Hash';
 import { POWER } from '../data/power';
 import { HOME } from '../gameplay/ProgressionSystem';
 import { WORDS } from '../ui/words';
-import { BLOOMBOT_PAGE, CLICK, dueIdea, markShown, startIdeas, type Idea } from '../ui/GuideLines';
+import { BLOOMBOT_PAGE, CLICK, dueIdea, hedgeFirst, markShown, startIdeas, type Idea } from '../ui/GuideLines';
 import { CHARGE } from '../data/charge';
 import { RESEARCH, RESEARCH_UPGRADES } from '../data/research';
 import { PARK_GROWTH } from '../data/bloombot';
@@ -2634,7 +2634,10 @@ export class Game {
    * fountain's cinematic, outside panels). The first one also says where its page is; later ones don't.
    */
   private grown: string[] = [];
+  /** #985: what waits for the first hedge to be pruned (see `hedgeFirst`) */
+  private grownLater: string[] = [];
   private showGrowth() {
+    if (this.grownLater.length && !hedgeFirst(this.sim)) this.grown.push(...this.grownLater.splice(0));
     const title = this.grown.shift();
     if (!title) return;
     const p = this.sim.state.progression;
@@ -6605,7 +6608,7 @@ export class Game {
     this.cozyCheckAt = this.clock + 1;
     for (const o of this.cozy.checkUnlocks()) this.gardenNews.push(`${o.icon} New plot option: ${o.name}<small>You can grow it now in an empty plot on green ground.</small>`);
     // #782: the fountain's first step gives the first decoration (a save already past it, once)
-    const gift = this.onScreen ? this.cozy.giveFirstDecor() : undefined;
+    const gift = this.onScreen && !hedgeFirst(this.sim) ? this.cozy.giveFirstDecor() : undefined;
     if (gift) {
       this.decorGift(gift);
       this.houseHintAfter = this.clock + HOUSE_HINT_WAIT; // the gift's toast first, the house's after it
@@ -6617,7 +6620,7 @@ export class Game {
     if (earned.length) this.houseGifts(earned);
     // #782: once, when the house can first be mended: where to go and what to press
     const hs = this.sim.house;
-    if (this.onScreen && !this.quietMoment && !this.settings.potter && this.settings.hints !== false && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
+    if (this.onScreen && !this.quietMoment && !this.settings.potter && this.settings.hints !== false && this.clock >= this.houseHintAfter && hs.open() && hs.level === 0 && !hedgeFirst(this.sim) && !this.sim.state.salvage?.seen?.includes(HOUSE_HINT)) {
       this.sim.salvage.see(HOUSE_HINT);
       this.hud.toast(WORDS.house.canMend, 'gold', 7);
     }
@@ -7600,11 +7603,12 @@ export class Game {
     b.on('pile.salvaged', ({ pileId }) => {
       if (pileById(pileId)?.dig) once('digSpot', "Sand becomes Glass at the maker's workbench in the park, and Stone makes paths you can lay from the Build menu.<small>A dig spot fills up again after a while.</small>");
     });
-    // the first Water Condenser, planter and compost bin placed
+    // the first Water Condenser, planter and compost bin placed (their own keys: Metrics stamps `firsts[type]` as a
+    // machine is built, before this hears it)
     b.on('machine.built', ({ machine }) => {
-      if (machine.type === 'condenser') once('condenser', 'A Water Condenser pulls water out of the air.<small>Anything planted near it gets a drink.</small>');
-      else if (machine.type === 'planter') once('planter', 'Food you grow keeps Bloombot charged, and the Keepers love it as a gift.');
-      else if (machine.type === 'compostBin') once('compostBin', 'Put old Greens and leftover food in the compost bin, and they turn into Compost that helps your planters grow.');
+      if (machine.type === 'condenser') once('whyCondenser', 'A Water Condenser pulls water out of the air.<small>Anything planted near it gets a drink.</small>');
+      else if (machine.type === 'planter') once('whyPlanter', 'Food you grow keeps Bloombot charged, and the Keepers love it as a gift.');
+      else if (machine.type === 'compostBin') once('whyCompostBin', 'Put old Greens and leftover food in the compost bin, and they turn into Compost that helps your planters grow.');
     });
     // the first mended bench
     b.on('bench.mended', () => once('benchMended', 'Sitting on a bench makes the day go by faster, and animals come closer while Bloombot is still.'));
@@ -7681,7 +7685,8 @@ export class Game {
     // #622: the park grew Bloombot
     b.on('bloombot.parkGrew', ({ id }) => {
       const d = PARK_GROWTH.find((x) => x.id === id);
-      if (d) this.grown.push(WORDS.bloombot.park(d.name, d.does));
+      // #985: Nimble hands waits for the first hedge, once the fountain is awake
+      if (d) (id === 'quick' && hedgeFirst(s) ? this.grownLater : this.grown).push(WORDS.bloombot.park(d.name, d.does));
     });
     // E25 (#626): the workshop worked out a move's second level
     b.on('research.done', ({ id }) => {

@@ -4,6 +4,7 @@ import { KEEPERS, REGIONS, gateThing } from '../src/data/oldcity';
 import { TIERS, fountainStepNews } from '../src/data/salvage';
 import { Sim } from '../src/gameplay/Sim';
 import { bannedIn } from '../src/ui/words';
+import { hedgeFirst } from '../src/ui/GuideLines';
 
 /**
  * #610: the owner's rule for every line: the player can see the screen but has no idea what they're doing. So a line
@@ -61,5 +62,17 @@ describe('#610: lines for a first-time player', () => {
     expect(gateThing(REGIONS.find((r) => r.gate.kind === 'hedge')!.gate)).toBe('the hedge');
     for (const r of REGIONS) expect(gateThing(r.gate), r.id).toMatch(/^the /);
     for (const r of REGIONS) for (const p of places) expect(r.gate.how, r.id).not.toContain(p);
+  });
+
+  // #985 (script, "The fountain wakes"): the gift toast, the shed and Nimble hands wait for the first hedge
+  it("from the fountain's waking until the first hedge is pruned, the hedge comes first", () => {
+    const sim = new Sim(createInitialState(7));
+    const sv = sim.state.salvage!;
+    expect(hedgeFirst(sim)).toBe(false); // (before the fountain wakes, nothing waits on the hedge)
+    sv.tier = 1;
+    expect(hedgeFirst(sim)).toBe(true);
+    const hedge = REGIONS.find((r) => r.gate.needs.ability === 'prune')!;
+    sv.opened.push(hedge.gate.id);
+    expect(hedgeFirst(sim)).toBe(false);
   });
 });

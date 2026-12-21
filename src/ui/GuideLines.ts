@@ -38,7 +38,13 @@ export interface Idea {
 const sv = (sim: Sim) => sim.state.salvage;
 const salvaged = (sim: Sim) => Object.keys(sv(sim)?.piles ?? {}).length > 0;
 const handedIn = (sim: Sim) => Object.values(sv(sim)?.delivered ?? {}).some((n) => (n ?? 0) > 0) || (sv(sim)?.tier ?? 0) >= 1;
-const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
+/** A hedge pruned through (the first one ends the fountain's minute). */
+export const pruned = (sim: Sim) => REGIONS.some((r) => r.gate.needs.ability === 'prune' && sv(sim)?.opened.includes(r.gate.id));
+/**
+ * #985 (script, "The fountain wakes"): from the fountain's waking until the first hedge is pruned, the build menu line,
+ * the gift toast, the shed and the "Nimble hands" toast wait (the hedge is the one thing to do in that minute).
+ */
+export const hedgeFirst = (sim: Sim) => (sv(sim)?.tier ?? 0) >= 1 && !pruned(sim);
 const keeperAwake = (sim: Sim) => Object.values(sv(sim)?.keepers ?? {}).some((k) => (k?.step ?? 'asleep') !== 'asleep');
 const built = (sim: Sim) => sim.state.machines.some((m) => !m.starter && m.type !== 'core');
 /**
