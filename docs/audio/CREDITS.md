@@ -24,5 +24,6 @@ by `tools/audio/manifest.py`. Designed interface and reward tones are written by
 | windy ambient noise (windy_ambiance.ogg) by Some Weirdo | https://opengameart.org/content/windy-ambient-noise | CC0 1.0 | `ambience/barren/wind-dry` |
 
 The maker's voice is a generated voice (ElevenLabs), made for Solarbloom from the game's own script.
+Bloombot's chirps and noises are generated sound effects (ElevenLabs), made for Solarbloom.
 
 Music: performances by Ina Zdorovetchi (harp), Paul Pitman (piano) and the Musopen String Quartet, released to the public domain.

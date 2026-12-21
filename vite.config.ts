@@ -154,6 +154,8 @@ const QUICK = [
   'spire-staging',
   // #980: the intro: its words against the script, subtitles on the recording's time, narrated lines, the panel slot
   'story-intro',
+  // Bloombot's chirps and noises: the takes, and when it speaks
+  'bot-voice',
   // #980 follow-up: the boat arrival: Bloombot rides inside the boat, jumps out in an arc, and the shots are full of life
   'intro-arrival',
   // #980 follow-up: the park side of the hedges grows only once the fountain flows

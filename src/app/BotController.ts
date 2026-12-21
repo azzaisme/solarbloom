@@ -133,6 +133,7 @@ export class BotController {
     this.rising = undefined;
     this.drawnOff = undefined;
     this.seat = seat;
+    this.onVoice?.('sat');
     const to = seatFeet(seat, seat.step ?? 0, 0);
     if (!seat.step || Math.hypot(to.x - from.x, to.z - from.z) < 0.02) down();
     else this.seatWalk = { x: from.x, z: from.z, down };
@@ -168,6 +169,8 @@ export class BotController {
   onSeatMove?: () => void;
   /** true while input must not move bloombot (cinematics, open modal, paused) */
   frozen = () => false;
+  /** Something happened to it that it may chirp about (Game's BotVoice): a bump into a wall, a landing, sitting down. */
+  onVoice?: (o: 'bump' | 'landed' | 'sat') => void;
 
   constructor(
     private sim: Sim,
@@ -398,6 +401,7 @@ export class BotController {
         if (tr.back) this.teleport(p.roofId, tr.fx, tr.fz);
         else this.teleport(p.roofId, tr.tx, tr.tz);
         this.visuals.land(1); // #671: a crouch and a little hop as it lands
+        this.onVoice?.('landed');
         tr.done?.();
       }
       return;
@@ -572,7 +576,7 @@ export class BotController {
       // #671: steering head-on into a wall: a small recoil (once while it holds into it), then it stands there facing
       // the wall rather than running in place
       if (want > 0 && !this.walk && !this.stride.pivoting && moved < dist * 0.15) {
-        if (pace > 0.8) this.visuals.bump();
+        if (pace > 0.8 && this.visuals.bump()) this.onVoice?.('bump');
         this.stride.stop();
       }
     }
