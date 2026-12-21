@@ -4173,12 +4173,15 @@ export class Game {
       if (this.photo.active) this.photoBar.render(this.photo.state); // its key names follow the device too
       this.hud.setKeyMap(this.glyphs.style, this.bindings);
     }
-    if (this.cinematic || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
+    // #980: while the intro's boat and its shots are in the world (from the panels to the page), whether or not its scene
+    // has the controls this frame, nothing of the game's own pointers shows: no prompt, no outline on the jetty
+    const intro = !!this.introWorld?.active;
+    if (this.cinematic || intro || this.photo.active || this.panelOpen() || this.wallPicker?.open) {
       this.clearMegaHold();
       this.holding = undefined;
       this.hud.prompt.show(undefined);
       // #980: the outline on the square in front of Bloombot is for playing, not for a scene's close shots
-      if (this.cinematic) this.overlays.hideFrame();
+      if (this.cinematic || intro) this.overlays.hideFrame();
       if (this.wallPicker?.open) this.hud.hideTip(); // #857: the photo picker stands alone, no tooltip behind it
       return;
     }
@@ -8933,7 +8936,7 @@ export class Game {
       this.waymark.held = this.cineOn;
       const exploring = !this.quietMoment && !this.building();
       // #976: and not back on a Keeper who just woke while its meeting scene waits out the pulse to start
-      const shown = exploring && !this.watching && !this.cinematic && !this.story?.waitingOnPulse && !this.photo.active && (!this.settings.potter || marked);
+      const shown = exploring && !this.watching && !this.cinematic && !this.introWorld?.active && !this.story?.waitingOnPulse && !this.photo.active && (!this.settings.potter || marked);
       const patchId = this.goal?.patchKeeperId;
       const canSeePatch = shown && patchId && this.goal && this.bot.pose.roofId === GROUND
         && this.sim.keepers.step(patchId) === 'request2'

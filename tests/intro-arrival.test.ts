@@ -35,6 +35,13 @@ describe('the boat arrival', () => {
     expect(INTRO_LIFE.fish.clear).toBeGreaterThanOrEqual(0.4);
   });
 
+  it("shows none of the game's own pointers while the intro is in the world (no outline on the jetty, no goal light)", () => {
+    const game = readFileSync('src/app/Game.ts', 'utf8');
+    expect(game).toMatch(/const intro = !!this\.introWorld\?\.active;/);
+    expect(game).toMatch(/if \(this\.cinematic \|\| intro\) this\.overlays\.hideFrame\(\);/);
+    expect(game).toMatch(/const shown = exploring && !this\.watching && !this\.cinematic && !this\.introWorld\?\.active/);
+  });
+
   it('jumps rather than floats: a crouch first, then a quick arc', () => {
     expect(INTRO_HOP.crouch).toBeGreaterThan(0.25);
     expect(INTRO_HOP.seconds).toBeLessThan(0.8);
