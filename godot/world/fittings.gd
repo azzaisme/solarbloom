@@ -1,6 +1,7 @@
 extends "res://world/frontage.gd"
 ## Old instruments and roadside furniture stay rooted in their solid cells.
 ## Group the moving parts into the same draw, even while they come to life.
+const Homing=preload("res://world/homing.gd")
 const Meter=preload("res://world/water_meter.gd")
 const Metal=preload("res://world/instruments.gd")
 const Armillary=preload("res://world/star_finder.gd")
@@ -17,11 +18,11 @@ func wake(district:String):
 	for key in districts.get(district,[]):dirty[key]=true
 
 func ready_for(district:String)->bool:
-	return TYPES.has(district)
+	return TYPES.has(district) or district.begins_with("bs_")
 
 func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	var row:=register(key,at,district)
-	row.type=TYPES[district]
+	row.type=TYPES.get(district,"Homing")
 	row.district=district
 	if not districts.has(district):districts[district]=[]
 	districts[district].append(key)
@@ -33,6 +34,10 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 			designs[design]=wood.log_model(variant,row.type=="Graft")
 			shoots[design]=[game.towns.kerbs.plants(wood.plants)]
 			if not wood.fungi.positions.is_empty():shoots[design].append(game.towns.kerbs.plants(wood.fungi))
+		elif row.type=="Homing":
+			var vane:=Homing.new()
+			designs[design]=vane.make(variant)
+			shoots[design]=[game.towns.kerbs.plants(vane.plants)]
 		elif row.type in ["Flume","Tide gauge"]:
 			var meter:=Meter.new()
 			designs[design]=meter.works(row.type=="Tide gauge",variant)
@@ -61,6 +66,12 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	if row.type=="Orrery":
 		item.extra_cull_margin=.241
 		game.towns.pools.mount(row,.894,"8299fc",1.903,1.314)
+	if row.type=="Homing":
+		var door:Array=game.land.data.door
+		item.rotation.y=atan2(door[0]-key.x,door[1]-key.y)
+		item.extra_cull_margin=.242
+		item.visibility_range_end=29.
+		game.towns.pools.mount(row,.571,"ffca64",1.978,1.261)
 	if row.type=="Tide gauge":game.towns.pools.mount(row,.986,"ffbd71",2.179,1.672)
 	if shoots.has(design):
 		row.dress=Shoot.growth(1e6,1.154)
@@ -74,7 +85,17 @@ func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 			row.parts.append(plant)
 	return item
 
-func set_changed(row:Dictionary,_loading:bool):
+func sing(key:Vector2i):
+	var row:Dictionary=fixtures.get(key,{})
+	if row.get("type")!="Homing":return
+	row.model.material_override.set_shader_parameter("first_beat",game.t)
+	game.sounds.clocks.append([game.t+.056,"seed",-17.,1.3])
+	game.sounds.clocks.append([game.t+.234,"seed",-16.,1.734])
+	game.sounds.clocks.append([game.t+.598,"copper",-19.,1.432])
+
+func set_changed(row:Dictionary,loading:bool):
+	if row.type=="Homing":
+		row.model.material_override.set_shader_parameter("first_beat",-15. if loading or not row.open else game.t+.636)
 	if not row.has("dress"):return
 	for part in row.parts:part.visible=row.open
 	row.dress.set_shader_parameter("planted",row.since)

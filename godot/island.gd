@@ -526,7 +526,9 @@ func native_command(cmd:Dictionary):
 		"stowed": plan.end(false)
 		"map": control("map",true)
 		"chart": chart.show_map(cmd.data)
-		"waypoint": request({"op":"guide","x":cmd.data.x+.5,"z":cmd.data.z+.5,"name":cmd.data.name})
+		"waypoint":
+			if cmd.data.has("homing"):towns.fittings.sing(Vector2i(cmd.data.homing[0],cmd.data.homing[1]))
+			request({"op":"guide","x":cmd.data.x+.5,"z":cmd.data.z+.5,"name":cmd.data.name})
 		"photo": studio.open_camera()
 		"album": studio.browse()
 		"sketchbook": studio.browse(false,true)

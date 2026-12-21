@@ -6,6 +6,7 @@ import { farmOffers } from './horticulture';
 import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
 import { gateOffer,travelOffer } from './journeys';
 import { setPieceAt } from '../../src/core/OldCityLayout';
+import { PARK_SET } from '../../src/data/oldcity';
 import { GATHER } from '../../src/data/farm';
 import { NIGHT_FIND_GIVES } from '../../src/data/time';
 import { REST } from '../../src/data/rest';
@@ -94,6 +95,13 @@ export function candidates(g:Session) {
       const region=sea?'saltwind':'cistern';
       if(sim.areas.map.areaOfCell(x,z)===region&&sim.areas.fog(region)!=='hidden')
         add('landmark','gauge:'+region,'Read',sea?'the tide gauge':'the cistern gauge',()=>gauge(g,sea));
+    }
+    if(t?.prop==='bollard'&&sim.areas.map.areaOfCell(x,z).startsWith('bs_')){
+      const [doorX,doorZ]=PARK_SET.shed.door;
+      const name=sim.house.hasInside()?'your front door':'the potting shed';
+      add('landmark','homing','Find the way to',name,()=>{
+        g.signal('waypoint',{x:doorX,z:doorZ,name,homing:[x,z]});
+      },{hint:'The little bird always points home.'});
     }
     if(t?.prop==='bollard'&&sim.areas.map.areaOfCell(x,z)==='observatory'){
       const lens=starReading(g);

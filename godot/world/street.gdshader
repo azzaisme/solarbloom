@@ -13,6 +13,7 @@ uniform float began=-15.;
 uniform float mended=0.;
 uniform float previous=0.;
 uniform float seed=0.;
+uniform float first_beat=-15.;
 uniform bool garland=false;
 uniform bool home=false;
 uniform bool instrument=false;
@@ -48,6 +49,16 @@ void vertex(){
 		float high=max(.0,VERTEX.y);
 		VERTEX.x+=.111*k0*high*cos(dye_seed);
 		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>19.5){
+		float sign_x=UV.y<20.5?-1.:1.;
+		float dt=garden_time-first_beat;
+		float beat=smoothstep(.0,.124,dt)*(1.-smoothstep(.793,1.144,dt));
+		float rise=.67+.759*sin(15.811*dt+sign_x*.16);
+		float angle=sign_x*(mix(-.936,-.043,live)+beat*rise);
+		mat2 hinge=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)));
+		vec2 root=vec2(.093*sign_x,.982);
+		VERTEX.xy=root+hinge*(VERTEX.xy-root);
+		NORMAL.xy=hinge*NORMAL.xy;
 	}else if(instrument&&UV.y>18.5){
 		float a=water_marks.z;
 		mat2 turbine=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)));

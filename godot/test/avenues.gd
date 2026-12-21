@@ -5,6 +5,12 @@ const VIEWS={
 	"poles":["mast",13.42,-13.5,.826,Vector3(-2.907,.592,3.222)],
 	"row":["mast",18.76,-25.16,.832,Vector3(4.14,1.765,3.92)],
 	"lane":["mast",21.28,-26.376,.177,Vector3(-1.321,.666,1.154)],
+	"homebird":["homing",-18.5,25.5,.579,Vector3(1.302,.783,1.028)],
+	"turn":["homing",-18.5,25.5,.768,Vector3(.914,.396,-1.462)],
+	"wing":["homing",-21.5,16.5,.872,Vector3(1.093,.439,.441)],
+	"breast":["homing",-21.5,16.5,.966,Vector3(.42,.52,.818)],
+	"theway":["homing",-26.5,25.5,.623,Vector3(-.431,.744,1.683)],
+	"feather":["homing",-27.5,20.5,.651,Vector3(.399,.641,1.753)],
 	"salt":["sealock",-9.5,36.5,.427,Vector3(.617,.596,1.247)],
 	"high":["high",-9.5,36.5,.616,Vector3(.497,.476,-1.584)],
 	"low":["low",-9.5,36.5,.616,Vector3(.497,.476,-1.584)],
@@ -84,6 +90,12 @@ func pictures():
 				reopen(next)
 				last=next
 			await view(tag,a[1],a[2],a[3],a[4],48.)
+
+	if args.has("lift-off"):
+		reopen("green-homing")
+		key(KEY_E)
+		pour(.131)
+		await view("lift-off",-18.5,25.5,.787,Vector3(.181,.66,-1.376),43.)
 
 func catchment():
 	var gardens=game.towns.kerbs
@@ -297,6 +309,35 @@ func stations():
 		key(KEY_E)
 		expect(game.ledger.book.get("id")=="water-mark","Read by the bank")
 
+func homeward():
+	var fittings=game.towns.fittings
+	var address:Array=game.land.data.door
+	var doorstep:=Vector3(address[0]+.5,.0,address[1]+.5)
+	var vanes:=0
+	for row in fittings.fixtures.values():
+		if row.type!="Homing":continue
+		vanes+=1
+		var p:Vector3=row.model.position
+		p.y=.0
+		expect((doorstep-p).normalized().dot(row.model.basis.z)>.99999,"The arrow keeps its bearing")
+	expect(vanes==175,"One pointer at each backstreet bollard")
+	reopen("green-homing")
+	var row:Dictionary=fittings.fixtures[Vector2i(-19,25)]
+	expect(row.open and row.parts[0].visible,"The bird has a garden")
+	expect(game.action.get("id")=="homing","Find the path home")
+	key(KEY_E)
+	pour(.128)
+	expect(game.t-row.model.material_override.get_shader_parameter("first_beat")<.2,"Wings open in reply")
+	var way:Array=game.info.get("trail",[])
+	expect(way.size()>2,"Leaves lead through the alleys")
+	if way.size()>2:
+		var end:Dictionary=way.back()
+		var q:=Vector3(end.x,.0,end.z)
+		print("Homing ",q," from ",row.key," points ",way.size())
+		expect(q.distance_to(doorstep)<2.1,"The last leaf is by the front door")
+	reopen("telescope-mastRow")
+	expect(not row.open and not row.parts[0].visible and row.model.material_override.get_shader_parameter("first_beat")<.0,"No stray wing beats after loading")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
@@ -346,6 +387,7 @@ func furniture():
 	sun_avenue()
 	vega()
 	stations()
+	homeward()
 	print("Cuttings ",seedlings," hollows ",hollows)
 	print("Appointments ",population," ",allotments)
 

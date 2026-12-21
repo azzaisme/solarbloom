@@ -116,6 +116,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 
 | Mechanic | What changes in this version | Check in test/ |
 |---|---|---|
+| The way home | The enamel bird on each of 175 backstreet lamps looks towards Bloombot’s front step. Ask it for directions and it flaps its wings, sings three notes and sends a stream of leaves along walkable ground. The little windows light up when you mend the street. | avenues, repairs |
 | Saltwind gauges | The lanterns on twelve moorings carry graduated dials. Watch the needle climb as the doors open, then fall on the ebb. Read the dial for the number of exposed rows or to find a jam. The salt water can never feed a pump. | river, avenues |
 | Cistern gauges | The grates protect fifteen little turbines. Their speed follows discharge above the pool, and their hands follow the actual water level below. Read one for the percentage. | river, avenues |
 | Vega’s star chart | Turn on the Star Lens and the 52 armillary spheres point at the nearest box to the dome. Touch an arrow to follow a trail. Each find puts a gold star into the paving. The moonflowers unfold at night. | discovery, avenues |

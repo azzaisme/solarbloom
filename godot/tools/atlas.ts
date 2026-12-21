@@ -19,7 +19,7 @@ import { canal, onSpillway } from '../../src/core/IslandRiver';
 import { onJetty, allPiles, ISLAND_GEN, seaCell, pondCell, regionPond } from '../../src/core/OldCityLayout';
 import { parkFenceGap } from '../../src/core/ParkFence';
 import { skerry } from '../../src/core/IslandShore';
-import { REGIONS, OLD_CITY, KEEPERS, LANDING } from '../../src/data/oldcity';
+import { PARK_SET, REGIONS, OLD_CITY, KEEPERS, LANDING } from '../../src/data/oldcity';
 import { CLOCK_FACE, brokenGlass, fallenGlass, CLOCK_WAKE_SECONDS, STOPPED_CLOCK, LOCK_OPEN_DEG, LOCK_OPEN_SECONDS } from '../../src/rendering/LandmarkPose';
 import { WORKS } from '../../src/data/works';
 import { SPIRE_TOWERS } from '../../src/data/spireTowers';
@@ -91,7 +91,7 @@ const regions=REGIONS.map(({id,name,material,ring,landmark,patch,gate,keeper,sea
   ({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches}));
 const piles=Object.fromEntries(allPiles().map(p=>[p.id,{...p,units:sim.salvage.size(p)}]));
 const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,name,region}]));
-writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,avenues,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
+writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,avenues,door:PARK_SET.shed.door,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   vents:{...VENT,panels:ventPanes()},
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},

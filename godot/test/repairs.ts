@@ -2,7 +2,7 @@ import { equip, workshop, obstruction } from '../sim/workshop';
 import { assert,Session,Client,garden,face,put } from './support';
 import { DAY_SECONDS } from '../../src/data/time';
 import { TIERS } from '../../src/data/salvage';
-import { REGIONS } from '../../src/data/oldcity';
+import { PARK_SET, REGIONS } from '../../src/data/oldcity';
 import { WORKS,type WorksDef } from '../../src/data/works';
 import { BURIED_BOXES } from '../../src/data/buriedBoxes';
 import { PARK } from '../../src/core/Areas';
@@ -253,5 +253,15 @@ export function repairs(){
   const alive=c.load(full,'lit-beacons');
   assert(alive.island.beacons);
   assert(alive.island.sites.every((r:{active:boolean})=>r.active));
+  const street='bs_-2_1';
+  mend(full,street);
+  face(full,{x:-19,z:25});
+  const address=c.load(full,'green-homing');
+  full.s.time=.865*DAY_SECONDS;
+  c.load(full,'night-homing');
+  assert.equal(address.action?.id,'homing');
+  const walk=c.use().native;
+  assert.equal(walk.id,'waypoint');
+  assert.deepEqual([walk.data.x,walk.data.z],PARK_SET.shed.door);
   console.log('Districts • nine inspections, working solar and water systems, ten landmark deliveries, gifts and settlement passed');
 }
