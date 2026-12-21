@@ -1,6 +1,7 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
 import { clockGlassBroken } from '../../src/rendering/LandmarkPose';
+import { seedHeads } from './tending';
 import { inOldCity } from '../../src/core/OldCityLayout';
 import { GROUND } from '../../src/core/GameState';
 import { TOWER_ROOF_ID } from '../../src/data/spireTowers';
@@ -172,6 +173,8 @@ function tileView(g:Session,t:TileData){
     feature:t.feature,prop:t.prop,variant:t.variant,path:t.laid,pattern:t.laidStyle,row:t.laid?s.paths.dirAt(t.x,t.z):undefined,
     look:t.laidStyle?variantAt(groundStyle(t.laidStyle),t.x,t.z):undefined,blocked:t.blocked,
     lush:(t.lushUntil??0)>s.time,thirsty:s.decay.thirsty(t),wilt:s.decay.wilting(t),
+    seeds:t.bloom>=TUNING.restore.fullBloom&&t.feature!=='water'&&!t.ramp&&!tree&&t.roofId===GROUND&&
+      (s.gather.canGather(t)||s.gather.regrowsAt(t))?seedHeads(t):undefined,
     regrow:s.gather.regrowsAt(t),tree:stage,giant,species};
 }
 

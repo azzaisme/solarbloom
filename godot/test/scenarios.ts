@@ -94,6 +94,7 @@ import {river} from './watershed';
 import {ending} from './last_page';
 import {spire} from './spire';
 import { campaign } from './campaign';
-const tests={campaign,ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
+import { care } from './care';
+const tests={care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

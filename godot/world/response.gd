@@ -11,6 +11,7 @@ var piles:={}
 var known:={}
 var beds:={}
 var restored:={}
+var simulation_time:=.0
 var target_pace:=.0
 var steps:=.0
 var clock_steps:=.0
@@ -254,6 +255,9 @@ func handle(kind:String,body:Dictionary):
 			voice.emit("copper",-10.,.87)
 			voice.clocks.append([t+.432,"step-stone-02",-12.,1.431])
 			voice.clocks.append([t+1.128,"seed",-14.,1.16])
+		"heads.saved":
+			game.bloom.heads.pick(Vector2i(int(body.x),int(body.z)),t)
+			game.harvest.scatter("seeds",land.midpoint(int(body.x),int(body.z)),int(body.seeds),t+.14)
 		"planter.harvested","farm.harvested","biomass.gathered","planter.ripe":
 			game.growing.collect(kind,body)
 		"pile.refilled": stack(body.pileId,int(body.left))
@@ -334,7 +338,9 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if loading:
 		game.repose.release()
 		reset()
-	if data.has("time"): game.climate.snow.time=data.time
+	if data.has("time"):
+		simulation_time=data.time
+		game.climate.snow.time=data.time
 	if data.has("action"): game.action=data.action if data.action is Dictionary else {}
 	if data.has("focus"): game.focus_cell=data.focus
 	if data.has("info"):

@@ -1,4 +1,6 @@
 import { distToFootprint } from '../../src/core/Grid';
+import { wider } from './workroom';
+import { supplyHint } from './supply';
 import { waterways } from './watershed';
 import { chartPins } from './discovery';
 import { study } from './wildlife';
@@ -79,6 +81,23 @@ export function district(g:Session,id:string,replace=false){
   }
   rows.push(button('Wildlife notebook','What grows here and who it brings.',()=>study(g,id)));
   rows.push(...waterways(g,id));
+  const bench=sim.bench.at,hint=wider(g);
+  if(hint&&bench&&detail.fog!=='hidden'&&data.restored<data.target){
+    rows.push(button('Find the workbench',hint,()=>{
+      g.close();g.signal('waypoint',{x:bench.x,z:bench.z,name:'Workbench'});
+    }));
+  }
+  if(!sim.decay.cozyMode&&g.s.areas[id]&&detail.fog!=='hidden'){
+    const thirsty=sim.areas.tiles(id).filter(t=>sim.decay.thirsty(t))
+      .sort((a,b)=>(a.drySince??0)-(b.drySince??0));
+    const first=thirsty[0];
+    if(first){
+      const wilt=thirsty.filter(t=>sim.decay.wilting(t)).length;
+      rows.push(button(wilt?'Wilting flowers':'Dry ground','Pulse a dry patch to water it. Run pipes through the beds to keep them green.',()=>{
+        g.close();g.signal('waypoint',{x:first.x,z:first.z,name:'Dry ground'});
+      },undefined,{badge:wilt?wilt+' wilting':thirsty.length+' dry'}));
+    }
+  }
   const share=sim.areas.shareTarget(id);
   const done=g.s.areas[id]?.byBot??0;
   if(share>0)rows.push(line('Ground I’ve mended myself',sim.areas.shareMet(id)?'My helpers can work here now.':'I’ll need to start the garden before the helpers join in.',
@@ -112,9 +131,10 @@ export function mechanism(g:Session,id:string){
       const served=Math.min(1,sim.power.servedShare(node));
       const pct=Math.round(100*served);
       const count=(n:number)=>String(Math.round(10*n)/10);
-      rows.push(line('Power at the machine',!net||!net.supply?'Waiting for a working line.':
-        'Line supply '+count(net.supply)+'   ·   Total demand '+count(net.demand),
+      rows.push(line('Power at the machine',
+        count(net?.supply??0)+' W generated   ·   '+count(net?.demand||sim.power.draw(node))+' W needed',
         {badge:pct+'%',bar:served}));
+      if(served<1)rows.push(line('Getting it started',supplyHint(g,net)));
     }
     if(w.kind==='drones'){
       const hubs=sim.machinesOfType('droneHub').filter(h=>h.roofId==='g'&&(!h.project||h.project.stage>=3))

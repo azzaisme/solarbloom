@@ -20,10 +20,11 @@ import { REGIONS } from '../../src/data/oldcity';
 import { assert, record } from './support';
 import type { TileData, ItemId, BuildableType } from '../../src/core/types';
 
-export function campaign(){
+export function campaign(upkeep=process.argv.includes('--upkeep')){
+  const mark=upkeep?'maintained-':'earned-';
   const fixed=!process.argv.includes('--quick');
   const resume=process.argv.find(t=>t.startsWith('--from='))?.slice(7);
-  let g=resume?Session.read(readFileSync(process.argv[2]+'/earned-'+resume+'.json','utf8')):new Session();
+  let g=resume?Session.read(readFileSync(process.argv[2]+'/'+mark+resume+'.json','utf8')):new Session();
   let s=g.sim;
   const fountain=s.areas.landmark('park')!;
   const piles=allPiles();
@@ -137,7 +138,9 @@ export function campaign(){
       rest();
       if(!s.restoration.checkPulse(tile).ok||!go(tile.x,tile.z))return false;
       if(!s.restoration.checkPulse(tile).ok)continue;
-      input('pulse',{x:tile.x,z:tile.z});
+      const strong=upkeep&&s.restoration.megaReady()&&tile.ground!=='restored';
+      if(strong)pass(1.62);
+      input('pulse',{x:tile.x,z:tile.z,held:strong?1.62:0});
       pulses++;
       pass(3.4);
     }
@@ -163,6 +166,23 @@ export function campaign(){
       const nearby=nearest(piles.filter(p=>p.material===id&&!s.salvage.problem(p.id)));
       const pile=nearby.find(p=>target(p.x,p.z,'pile:'+p.id));
       if(!pile){
+        if(upkeep&&id==='seeds'){
+          if(!s.inventory.room('biomass')){
+            assert(go(fountain.x,fountain.z));
+            input('bag');
+            row('Storage');
+            row('Greens');
+            row('Put away '+s.inventory.count('biomass'));
+            close();
+          }
+          const patch=nearest(s.areas.tiles('park').filter(t=>!t.occupantId&&!t.blocked&&!s.gather.regrowsAt(t)));
+          const picked=patch.find(t=>green(t,4)&&s.gather.canGather(t)&&target(t.x,t.z,'gather:'+t.id));
+          if(picked){
+            use('gather:'+picked.id);
+            pass(1.11);
+            continue;
+          }
+        }
         if(!j){
           checkpoint('wait-'+id);
           console.log('No '+id,nearby.length,'of',piles.filter(p=>p.material===id).length,'at',g.p);
@@ -195,7 +215,7 @@ export function campaign(){
     if(tier.tier===5)checkpoint('last-offering');
     row('Hand over what I have');
     close();
-    if(tier.tier===5)record('earned-great-bloom',g.save());
+    if(tier.tier===5)record(mark+'great-bloom',g.save());
     pass(1.48);
     assert.equal(s.fountain.tier,tier.tier,'Fountain '+JSON.stringify(s.fountain.condition(tier))+' '+status());
     checkpoint('tier-'+tier.tier);
@@ -219,12 +239,10 @@ export function campaign(){
   }
   function checkpoint(name:string){
     const encoded=g.save();
-    record('earned-'+name,encoded);
+    record(mark+name,encoded);
     console.log(name,'walk',walked,'pulse',pulses,'collect',takes,'story',scenes.size,'minutes',(s.time/60).toFixed(1));
   }
-  function craft(id:string){
-    const recipe=s.crafting.component(id)!;
-    need(recipe.cost);
+  function bench(){
     const at=s.bench.at;
     assert(at,'Workbench not found');
     if(!s.journal.noteFound('workbench')){
@@ -233,11 +251,47 @@ export function campaign(){
     }
     assert(target(at.x,at.z,'bench:craft'),'Workbench '+status());
     use('bench:craft');
+  }
+  function craft(id:string){
+    const recipe=s.crafting.component(id)!;
+    need(recipe.cost);
+    bench();
     row('Make supplies');
     row(itemName(id)+'  × '+recipe.makes);
     row('Make '+recipe.makes+' '+itemName(id));
     close();
     pass(recipe.seconds+1);
+  }
+  function research(){
+    const at=s.bench.at!,r=s.research;
+    build('solar',at.x,at.z);
+    build('solar',at.x,at.z);
+    for(const id of ['rb-cells','rb-efficiency','rb-pulse']){
+      const p=r.project(id)!;
+      need(p.cost);
+      bench();
+      row('Reach more ground');
+      if(!r.isOpen(p))row('Copper');
+      row('Bloombot');
+      row(p.name);
+      close();
+      for(let i=0;!r.done(id)&&i<290;i++)pass(15);
+      assert(r.done(id),id+' research at '+status());
+    }
+    checkpoint('ripples');
+  }
+  function widen(to:number){
+    const r=s.research,id='pulseRadius';
+    const u=r.upgradeDef(id)!;
+    while(r.level(id)<to){
+      const level=r.level(id);
+      need(u.levels[level].cost);
+      bench();
+      row('Tune Bloombot');
+      row(u.name);
+      close();
+      assert.equal(r.level(id),level+1);
+    }
   }
   function open(id:string){
     const gate=REGIONS.find(r=>r.id===id)!.gate;
@@ -318,6 +372,10 @@ export function campaign(){
     if(!task)return;
     const {x,z}=task;
     if('power' in task.need){
+      if(upkeep&&['terraces','observatory'].includes(id)){
+        build('relay',x,z);
+        build('windTurbine',x,z);
+      }
       for(let j=0;!s.works.running(id)&&j<8;j++){
         build('solar',x,z);
         sunshine();
@@ -327,7 +385,16 @@ export function campaign(){
       const hub=build('droneHub',x,z,5);
       build('solar',hub.x,hub.z);
       if(task.need.job){
-        need({biomass:s.roles.refitPrice(hub,task.need.job)});
+        const greens=s.roles.refitPrice(hub,task.need.job);
+        need({biomass:greens});
+        const bag=s.inventory;
+        if(bag.count('biomass')<greens&&bag.nearStore()&&bag.stored('biomass')>0){
+          input('bag');
+          row('Storage');
+          row('Greens');
+          row('Take '+Math.min(bag.room('biomass'),bag.stored('biomass')));
+          close();
+        }
         const name='machine:'+hub.id;
         assert(target(hub.x,hub.z,name),'Visit drone hub '+status());
         use(name);
@@ -339,7 +406,7 @@ export function campaign(){
     else irrigate(x,z);
     sunshine();
     pass(10);
-    for(let i=0;!s.works.running(id)&&i<260;i++)pass(18);
+    for(let i=0;!s.works.running(id)&&i<650;i++)pass(18);
     if(!s.works.running(id)){
       checkpoint('idle-'+id);
       for(const m of s.machinesOfType('pump')){
@@ -375,6 +442,11 @@ export function campaign(){
       use(name);
       assert.equal(step(),'request1','Wake '+k.id+' '+status());
     }
+    if(upkeep&&id==='mastRow'){
+      research();
+      widen(2);
+    }
+    if(upkeep&&id==='saltwind')widen(3);
     need(k.request1);
     use(findKeeper(k.id));
     row('Bring what I have');
@@ -384,9 +456,15 @@ export function campaign(){
     for(const tile of s.keepers.patchTiles(k.id)){
       assert(green(tile),'Patch '+tile.id+' '+JSON.stringify(s.restoration.checkPulse(tile))+' '+status());
     }
-    restore(id,s.areas.need(id)+3);
-    works(id);
-    need(k.landmark);
+    if(upkeep){
+      need(k.landmark);
+      works(id);
+      need(k.landmark);
+    }else{
+      restore(id,s.areas.need(id)+3);
+      works(id);
+      need(k.landmark);
+    }
     restore(id,s.areas.need(id));
     const tag='site:'+id;
     assert(target(r.landmark.x,r.landmark.z,tag),'Walk to landmark '+id+' '+status());
@@ -401,11 +479,11 @@ export function campaign(){
       pass(46);
       assert.equal(s.water.flow?.front,48);
       g=Session.read(g.save());s=g.sim;
-      input('cozy',{on:true});
+      if(!upkeep)input('cozy',{on:true});
       assert.equal(s.water.flow?.front,48);
     }
   }
-  input('cozy',{on:true});
+  if(!upkeep)input('cozy',{on:true});
   if(!resume){
     input('intro');
     assert.equal(currentAction(g)?.id,'pile:sw-s1');

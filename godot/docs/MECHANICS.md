@@ -13,6 +13,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
 | Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |
 | Saplings through mature trees | Branch growth, unfurling leaves and a settling bounce play at each stage. | nursery |
+| Dry ground | A day without care has two visible warnings. The map can guide you to the oldest dry spot. A settled Keeper waters the patch you helped mend. | care, campaign |
+| Saving seed | Mature flowers carry dandelion heads. The silks drift away when you gather and a new head grows with the next crop. | care |
 | Harvest, scrap and seeds | Drops spring loose, land and curve into the pack. The stack thins as Bloombot takes from it. | jetty, workshop |
 | Charge and meals | Eye colour follows the battery. Recipes tell you what a serving will put back. | jetty, home |
 | Guidance | Floating leaves start along the route and spiral to the ground. A named pin can redirect the path. | chart |
@@ -29,6 +31,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Craft, batch and cancel | The vice shows cost, progress, time left and the refund for a pending job. | table, scenarios |
 | Research and upgrades | Look at the find or cost while deciding which project to take on. | table, scenarios |
 | Machines and assemblers | Inspect input and output, change plans and collect work in place. | mains, engines |
+| A cold circuit | Compare actual demand with what the connected sources can do in full sun or a strong wind. A still night and a disconnected pump give different advice. | care |
 | Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |
 | Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Lilies and fish follow the water surface. | mains, scenarios |
 | Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. | buddy, courier |
@@ -187,6 +190,6 @@ A shared coat shader fixes the grain to each moving surface. Black eyes pick up 
 
 ## A new garden through the ending
 
-The desktop build runs `test/campaign.ts` from a fresh jetty landing. It turns Cozy Mode on, takes every step along the routes and uses the normal simulation clock. Bloombot gathers and makes supplies, tends the ten patches, builds equipment, wakes the landmarks and brings five offerings to the fountain. The test saves and reloads after the Cistern. It uses Skip for dialogue and tests Tide’s first photo through the camera commands. The story suite separately checks the scenes and choices.
+The desktop build runs `test/campaign.ts` twice from a fresh jetty landing. Each route takes every step along the paths and uses the normal simulation clock. One plays with Cozy Mode, the other leaves decay on and earns Wider pulse through copper research, builds a mixed wind and solar grid, banks clippings and refits a drone. Bloombot gathers and makes supplies, tends the ten patches, builds equipment, wakes the landmarks and brings five offerings to the fountain. The test saves and reloads after the Cistern. Each test uses Skip for dialogue and tests Tide’s first photo through the camera commands. The story suite separately checks the scenes and choices.
 
 `test/earned.gd` opens that run’s own save in Godot. It checks the river, restored ground and landmarks, hands over the last supplies, meets all ten Keepers together and reopens the island after the road rises. The journey ends at the water. Endless City is outside this port.

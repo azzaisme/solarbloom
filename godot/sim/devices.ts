@@ -2,6 +2,7 @@ import type { MachineData, ItemId, DroneRole } from '../../src/core/types';
 import { digesterRows } from './horticulture';
 import { MACHINES, machineName, tierOf } from '../../src/data/machines';
 import { AUTOMATION, HAND_JOBS, type RouteItem } from '../../src/data/automation';
+import { supplyHint } from './supply';
 import { TUNING } from '../../src/data/tuning';
 import { ITEM_IDS } from '../../src/data/items';
 import { ROLE_INFO, ROLES } from '../../src/gameplay/DroneRoles';
@@ -38,9 +39,10 @@ function gridRows(g:Session,m:MachineData):Row[] {
     rows.push(line('Battery',fmt(store.stored)+' / '+fmt(store.capacity)+' watt-seconds',{bar:store.stored/Math.max(1,store.capacity)}));
   }
   if(net){
-    const short=net.demand-net.served;
+    const short=net.demand-net.supply+Math.min(0,net.batteryFlow);
     const summary=watts(net.supply)+' generated   ·   '+watts(net.demand)+' needed';
     rows.push(button('Check the circuit',summary,()=>diagram(g,m),undefined,{badge:short>.01?watts(short)+' short':'Connected'}));
+    if(net.served+.01<net.demand)rows.push(line('Power shortage',supplyHint(g,net)));
     rows.push(button('Trace power lines','See which grid supplies each machine.',()=>trace(g,'power')));
   }
   if(role.pole)rows.push(line('Connections',g.sim.relays.linked(m).length+' links   ·   reaches '+fmt(g.sim.relays.range(m))+' squares'));

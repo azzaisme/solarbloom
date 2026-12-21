@@ -10,6 +10,7 @@ const SEASONS={"Spring":Vector3(1.08,1.04,.98),"Summer":Vector3(.93,.96,.85),"Au
 var game
 var land
 var lawn_mesh:={}
+var heads:=preload("res://plants/seed_heads.gd").new()
 var trees:={}
 var meadows:={}
 var growing:={}
@@ -36,6 +37,8 @@ func setup(root):
 	game=root
 	game.planting.managed=true
 	land=game.land
+	add_child(heads)
+	heads.setup(game)
 	shed.seed=278717
 	var holder:=MultiMeshInstance3D.new()
 	fallen=MultiMesh.new()
@@ -54,6 +57,7 @@ func setup(root):
 	add_child(holder)
 
 func reset():
+	heads.clear()
 	for group in [trees,meadows]:
 		for n in group.values():
 			n.hide()
@@ -67,6 +71,7 @@ func reset():
 	redo=true
 
 func changed(cell:Dictionary,k:Vector2i,age:float,loading:bool):
+	heads.note(k,cell,loading)
 	var seed_value:=int(cell.get("tree",0))
 	var trunk:=k
 	if cell.has("giant"):
@@ -239,6 +244,7 @@ func load_ring():
 		for x in range(latest.x-near_limit,latest.x+near_limit+1):
 			var key:=Vector2i(x,z)
 			if (key-latest).length_squared()<=near_limit*near_limit and births.has(key): fill(key,bed[key])
+	heads.ring(latest)
 	redo=false
 
 func blossom(k:Vector2i,t:float,burst:bool):
@@ -259,6 +265,8 @@ func blossom(k:Vector2i,t:float,burst:bool):
 
 func update(t:float,hero:Vector3):
 	var cell:=Vector2i(floori(hero.x),floori(hero.z))
+	if heads.refill(game.live.simulation_time): redo=true
+	heads.move(t,wind)
 	if cell!=latest or redo:
 		latest=cell
 		load_ring()

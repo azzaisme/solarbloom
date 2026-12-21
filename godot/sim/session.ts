@@ -1,4 +1,5 @@
 import { IslandWalker, fly, type Journey } from './journeys';
+import { tending } from './tending';
 import { Story } from './story';
 import type { MaterialCost } from '../../src/data/salvage';
 import { REST } from '../../src/data/rest';
@@ -118,6 +119,7 @@ export class Session {
   constructor(state:GameState=newGarden(SEED)){
     if(state.layers.find(l=>l.id===GROUND)?.gen!==ISLAND_GEN || state.seed!==SEED) throw Error('The island in this file uses a different map.');
     this.sim=new Sim(state,this.bus);
+    tending(this);
     this.eyes=new Eyes(this);
     this.walker=new IslandWalker(this.sim);
     this.cozy=new Cozy(this.sim);

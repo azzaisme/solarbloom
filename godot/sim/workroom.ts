@@ -13,6 +13,20 @@ function header(g:Session,id:string,name:string,rows:Row[],info?:string):Book {
   return {id,name,rows,working:n>0,info:[info,n?'At work  •  '+n+' left  •  '+secs(remaining(g)):''].filter(Boolean).join('     ')};
 }
 
+// One practical thread through the early research tree. This follows
+// actual discoveries, projects and power, so it also works after a reload.
+export function wider(g:Session){
+  const r=g.sim.research;
+  if(!r.on||r.level('pulseRadius'))return;
+  const project=['rb-cells','rb-efficiency','rb-pulse'].map(id=>r.project(id)!).find(p=>!r.done(p.id));
+  if(!project)return 'Ripples is ready. Fit Wider pulse under Tune Bloombot.';
+  if(!r.isOpen(project))return r.found({material:'copper'})?
+    'Study Copper under Research. That opens Spare cells, the first step towards a wider pulse.':
+    'Find copper near the Signal Mast. Study it at the workbench to start widening your pulse.';
+  if(r.running(project.id))return r.powered()?project.name+' is under way. You can go out while the bench works.':
+    'Work has paused. Put a solar panel beside the workbench or connect a power line.';
+  return 'Choose Bloombot under Research and start '+project.name+'. A wider pulse can tend several squares at once.';
+}
 export function table(g:Session) {
   const {crafting:c,research:r}=g.sim;
   g.page(()=>{
@@ -25,6 +39,10 @@ export function table(g:Session) {
       button('Tune Bloombot','Permanent upgrades to Bloombot and the machines.',()=>tune(g),undefined,{badge:String(r.upgrades().length)}),
       button('Research','Study your finds, then try a new idea.',()=>science(g),r.on?undefined:'Wake your first Keeper.',{badge:r.on?r.finds().length+' finds':undefined}),
     ];
+    const hint=wider(g);
+    if(hint)rows.push(button('Reach more ground',hint,()=>{
+      if(r.done('rb-pulse'))tune(g);else science(g);
+    }));
     return header(g,'table','The workbench',rows,g.sim.inventory.nearStore()?'Using pack and storage':'Using your pack');
   });
 }

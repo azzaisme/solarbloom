@@ -44,6 +44,10 @@ When you wake a Keeper, you can pin their requests and take them supplies a few 
 
 With the camera open, pan with WASD, drag with the right mouse button to turn, scroll to zoom and press Space to take the photo. On a gamepad, use both sticks to frame the shot, the D-pad to adjust the camera and X for the shutter. For a print, choose **Save PNG** before you leave the review. A photo frame made at the workbench can hold either a photograph or a drawing.
 
+Once a Keeper wakes up, try **Reach more ground** at the workbench. Study copper, put a solar panel beside the bench and follow the Bloombot research through to Ripples. Fit **Wider pulse** to tend several squares at once.
+
+Watch for white dandelion heads. Gather them for Greens and seeds. Bloombot can water a patch with a pulse or run a pipe from a pump. The district map points to the driest beds. A dry patch turns pale after a quarter of an island day and wilts before it dies at the end of a full dry day. Once settled, each Keeper tends the patch you helped mend together.
+
 **Cozy mode** keeps plants alive while you are away from a patch. **Follow my clock** lets sunlight follow your local time. Both start off. Find these and the keyboard bindings in Options.
 
 Progress is local to this desktop game. It saves during play and on a normal exit. Use the pause menu to save before copying a garden to another machine. The Godot user data folder contains `gardens/`, `memories/` and `options.cfg`. The original browser game keeps separate saves.
