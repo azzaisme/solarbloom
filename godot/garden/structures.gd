@@ -187,7 +187,7 @@ func salvage():
 		ground.stamp(p,.69*size,.58*size,.58)
 	for p in [Vector3(4.5,0,13.5),Vector3(14.5,0,9.5)]:
 		if live_island and p.z>10: continue
-		pages.append(kit.model(self,"journal-page-post",p,.7,-2.09 if p.z>10 else -2.61))
+		if not live_island:pages.append(kit.model(self,"journal-page-post",p,.7,-2.09 if p.z>10 else -2.61))
 		obstacle(p,.49,.36,.74,"Journal",.1)
 		ground.stamp(p,.63,.66,.53)
 

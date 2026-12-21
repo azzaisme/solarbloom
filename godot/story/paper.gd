@@ -9,6 +9,9 @@ const MARK=preload("res://ui/mark.svg")
 var heading:="Start with the park"
 var words:=""
 var action:="E"
+var picture:=""
+var pencil:=preload("res://story/margins.gd").new()
+var drawing_height:=.0
 var amount:=1.
 var highlight:=-1
 var print_text:=false
@@ -48,21 +51,22 @@ static func wrap_text(line:String,face:Font,pixels:int,span:float)->Array:
 
 func layout():
 	var text:=words.replace("{interact}",action)
-	var key:=heading+text+str(print_text)+"-"+str(size)
+	var key:=heading+text+picture+str(print_text)+"-"+str(size)
 	if key==_cached: return
 	_cached=key
 	_face=BODY if print_text else SCRIPT
 	_width=clampf(size.aspect()*675.,618.,958.)
 	var margin:=120.
+	drawing_height=(_width-margin)*.304 if picture!="" else .0
 	_type=25 if print_text else 36
 	while true:
 		_line=_type*(1.22 if print_text else 1.07)
 		_rows=wrap_text(text,_face,_type,_width-margin)
-		_height=maxf(326.,_line*_rows.size()+148.)
+		_height=maxf(326.,_line*_rows.size()+148.+drawing_height)
 		if _height<=666. or _type<=(23 if print_text else 26): break
 		_type-=1
 	_height=minf(666.,_height)
-	max_scroll=maxf(0.,_line*_rows.size()+148.-_height)
+	max_scroll=maxf(0.,_line*_rows.size()+148.+drawing_height-_height)
 	scroll=clampf(scroll,.0,max_scroll)
 	left_over=max_scroll>0.
 
@@ -101,7 +105,12 @@ func _draw():
 	draw_texture_rect(MARK,Rect2(p.end.x-97.,top-44.,48.,48.),false,Color(1.,1.,1.,.78))
 	draw_string(SCRIPT,Vector2(left,top),heading,HORIZONTAL_ALIGNMENT_LEFT,_width-178.,44,COPPER)
 	draw_line(Vector2(left,top+15.),Vector2(p.end.x-58.,top+12.),Color("dcb782"),1.55,true)
-	var bottom:=_height-131.
+	if drawing_height>0.:
+		var origin:=center+(Vector2(left,top+28.)*xy).rotated(radius)
+		pencil.render(self,picture,origin,radius,xy*(_width-120.)/800.)
+		draw_set_transform(center,radius,xy)
+		top+=drawing_height
+	var bottom:=_height-131.-drawing_height
 	var cursor:=0
 	for i in _rows.size():
 		var row:String=_rows[i]
@@ -115,7 +124,7 @@ func _draw():
 			draw_string(_face,pos,row,HORIZONTAL_ALIGNMENT_LEFT,_width-94.,_type,ink)
 		cursor=next
 	if left_over:
-		var track:=p.size.y-179.
+		var track:=p.size.y-179.-drawing_height
 		draw_line(Vector2(p.end.x-31,top+39.),Vector2(p.end.x-31,top+39.+track),Color("e2cb97"),3.)
 		draw_circle(Vector2(p.end.x-31,top+39.+track*scroll/max_scroll),6.,COPPER)
 	if holds>.02:

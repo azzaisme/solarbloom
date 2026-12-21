@@ -1,5 +1,6 @@
 // The same cell generator and coordinate space used by Walker, save packing and the browser renderer.
 // Bake the immutable part at build time. Changes during play come from the live Sim.
+import { PAGES } from '../../src/data/journal';
 import { MAINLAND } from '../../src/data/mainland';
 import { MAKER_WORKSHOP } from '../../src/data/makerWorkshop';
 import { courses } from '../sim/watershed';
@@ -74,7 +75,7 @@ const regions=REGIONS.map(({id,name,material,ring,landmark,patch,gate,keeper,sea
   ({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches}));
 const piles=Object.fromEntries(allPiles().map(p=>[p.id,p]));
 const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,name,region}]));
-writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
+writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},
   crossing:{road:MAINLAND.causeway,broken:MAINLAND.broken,ramps:MAINLAND.rampLength,house:MAKER_WORKSHOP},

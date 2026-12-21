@@ -14,6 +14,7 @@ import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
 import { workshop } from './workshop';
 import { watershed } from './watershed';
+import { keeperPlaces } from './story';
 import { hedges } from './journeys';
 import { chart, district, pin, requests } from './regions';
 import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
@@ -215,7 +216,7 @@ function readings(g:Session){
     power:nodes.map(m=>({id:m.id,x:m.x,z:m.z,roofId:m.roofId,type:m.type,size:m.size,
       powered:sim.power.isPowered(m),share:sim.power.servedShare(m),output:sim.power.output(m),draw:sim.power.draw(m),
       network:sim.power.networkOf(m)?.id,lamp:m.type==='relay'?sim.lights.onPole(sim.machine(m.id)):undefined})),
-    lamps:sim.lights.all().map(l=>({...l})),
+    lamps:sim.lights.all().map(l=>({...l})),plazaIvy:sim.storyLog.hasPlayed('garden-climbs'),
   };
 }
 function utilities(g:Session){
@@ -246,6 +247,7 @@ function fleet(g:Session){
 function world(g:Session) {
   const {sim,s,sv}=g;
   return {
+    places:keeperPlaces(g),
     causeway:{raised:g.sim.mainland.opened,waiting:g.sim.storyLog.pending().some(s=>s.id==='great-bloom')},
     tower:towerState(g),machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
     ...utilities(g),
@@ -303,7 +305,7 @@ function present(g:Session,r:Input){
     g.refresh=false;
     g.ageOfLastUpdate=g.local;
   }
-  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|canopy\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|journal\.page|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|canopy\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;

@@ -22,6 +22,8 @@ var climate:=preload("res://world/climate.gd").new()
 var house:=preload("res://world/homestead.gd").new()
 var growing:=preload("res://world/kitchen_garden.gd").new()
 var fleet:=preload("res://world/fleet.gd").new()
+var places:=preload("res://world/keeper_places.gd").new()
+var plaza:=preload("res://world/plaza.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
 var factory:=preload("res://world/fabricate.gd").new()
 var chart:=preload("res://ui/chart.gd").new()
@@ -104,8 +106,9 @@ func _ready():
 		await RenderingServer.frame_post_draw
 	add_child(coast)
 	coast.setup(k,cam,compact)
+	factory.setup(self)
 	add_child(towns)
-	towns.setup(land,k)
+	towns.setup(self)
 	add_child(margins)
 	margins.setup(land,k)
 	coast.reflect(hero)
@@ -132,7 +135,6 @@ func _ready():
 	guide.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
-	factory.setup(self)
 	add_child(causeway)
 	causeway.setup(self)
 	add_child(spires)
@@ -153,6 +155,10 @@ func _ready():
 	landmarks.setup(self)
 	add_child(house)
 	house.setup(self)
+	add_child(places)
+	places.setup(self)
+	add_child(plaza)
+	plaza.setup(self)
 	add_child(gridview)
 	gridview.setup(self)
 	cam.utilities=gridview
@@ -525,6 +531,7 @@ func native_command(cmd:Dictionary):
 
 func read_letter(data:Dictionary):
 	paper.heading=data.name
+	paper.picture=data.get("picture","")
 	paper.words=caption(data.text)
 	paper.highlight=-1
 	paper.amount=.06
@@ -738,6 +745,8 @@ func world_frame(dt:float,framing:=false):
 	planting.update(t)
 	bloom.update(t,hero.position)
 	props.update(t,sun.day,sun.direction)
+	plaza.tick(dt)
+	places.tick(t,dt)
 	repose.repair_pose()
 	works.update(t)
 	landmarks.tick(t)

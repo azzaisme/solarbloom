@@ -69,6 +69,11 @@ func sit_by_sea(from:float):
 	side=Vector3(.281*from,.0,.96).normalized()
 
 func frame()->Dictionary:
+	var local:Dictionary=room.game.places.shot(room)
+	if local:return local
+	if room.stage_fx.post:
+		var shot:Dictionary=room.stage_fx.post.aim(room,focus)
+		if shot:return shot
 	if room.id=="great-bloom":
 		var shot:Dictionary=room.stage_fx.finale.shot(focus)
 		if shot:return shot
@@ -182,6 +187,7 @@ func aim():
 	var f:=1. if room.reduced or room.replay and change==.0 else smoothstep(.0,.78 if change==.0 else .53,room.clock-change)
 	if start.at.distance_to(composition.at)>17.: f=1.
 	if room.id=="great-bloom" and (focus.is_empty() or composition.gift):f=1.
+	if room.id=="garden-climbs" and room.stage_fx.post:f=1.
 	var follow:=Vector3(composition.at)
 	var eye:=Vector3(composition.eye)
 	if f<1.:

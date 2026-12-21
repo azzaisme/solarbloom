@@ -99,6 +99,7 @@ func setup(world):
 func begin(again:=false,start:=0.):
 	base=game.t
 	active=true
+	RenderingServer.global_shader_parameter_set("clear_view",false)
 	replay=again
 	at_controls=false
 	paused=false
@@ -162,6 +163,7 @@ func advance(dt:float):
 func finish():
 	if not active: return
 	active=false
+	RenderingServer.global_shader_parameter_set("clear_view",true)
 	rig.reset()
 	video.hide()
 	note.hide()

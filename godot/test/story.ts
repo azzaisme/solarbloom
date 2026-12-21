@@ -1,5 +1,5 @@
 import { garden, Client, face, assert } from './support';
-import { SCENES } from '../../src/data/scenes';
+import { ATLAS_YARD, FERN_FRAME, SCENES } from '../../src/data/scenes';
 import { ALL_KEEPERS } from '../../src/data/scenesMain';
 import type { StoryInput } from '../sim/story';
 import type { Input } from '../sim/session';
@@ -73,7 +73,23 @@ export function repertoire(){
     g.sim.storyLog.markPlayed(s.id);
     g.sim.storyLog.dequeue(s.id);
   }
-  c.load(g,'memories');
+  const loaded=c.load(g,'memories');
+  const {block,bench}=ATLAS_YARD;
+  for(const [x,z] of [[FERN_FRAME.x,FERN_FRAME.z],[block.x,block.z],[bench.x,bench.z0],[bench.x,bench.z1]]){
+    assert(!g.walker.walkable('g',x,z),'Walked through a story fixture at '+[x,z]);
+  }
+  const {places}=loaded.island;
+  assert(places.open&&places.fruit&&places.dial&&places.lamps&&places.page&&!places.read);
+  const updated=c.read();
+  updated.sim.gates.openRegion('cistern');
+  const p={x:Math.floor(places.basinPage.x),z:Math.floor(places.basinPage.z)};
+  face(updated,p);
+  c.load(updated,'before-the-page');
+  assert.equal(c.data.action.id,'page:p-cistern-1');
+  const after=c.use().island.places;
+  assert(after.read&&!after.page,'Reading the page should put out the light this frame');
+  c.load(c.read(),'read-the-page');
+  c.load(g);
   let beats=0;
   const moves=new Set(),cues=new Set(),voices=new Set();
   for(const s of roster){

@@ -135,7 +135,7 @@ func next():
 	destination=target
 	if name=="hop" and bot and brain.id=="great-bloom":
 		destination=Vector3(8.,.389,8.853)
-	elif m.has("stand"): destination=brain.place(m.stand)
+	elif m.has("stand") and name!="sit": destination=brain.place(m.stand)
 	elif name in ["walkUp","hug","pat","takeHands","climbPost"]:
 		var v:Vector3=(start-target)*Vector3(1,0,1)
 		if v.length()<.01: v=Z
@@ -157,6 +157,10 @@ func next():
 		face(target)
 	direction=TAU if name=="turn" and not m.has("at") else angle_difference(facing,yaw)
 	if name=="look": yaw=lerp_angle(origin_yaw,yaw,.415)
+	if name=="sit" and brain.id in ["friends-atlas","meet-atlas"]:
+		yaw=PI*.5+(.119 if bot else -.238)
+		destination.x+=.094
+		destination.y+=.011 if bot else -.067
 	if name=="sit" and bot and m.get("at") is String and m.at=="tide":
 		# The boardwalk is a raised deck to the west. There is a
 		# sheltered strip of sand just east of Tide, facing the sea.
@@ -173,7 +177,8 @@ func next():
 	if name=="sit": clip("sit-down")
 	elif name=="wave" and not bot: wave_hello()
 	elif name in ["float","glideHop","hoverOut"]: clip("hover")
-	elif name in ["walkUp","walkToward","climbPost","stepBack"]: clip("walk")
+	elif name=="climbPost":clip("idle")
+	elif name in ["walkUp","walkToward","stepBack"]: clip("walk")
 	elif name=="hop" and bot and not brain.reduced: clip("cheer")
 	else: clip(seat_clip if sitting else "sleep" if asleep else "idle")
 
@@ -183,6 +188,7 @@ func joint_position(label:String)->Vector3:
 	return rig.global_transform*rig.get_bone_global_pose(n).origin
 
 func undo():
+	if bot and brain.stage_fx and brain.stage_fx.post:brain.stage_fx.post.grip.reset()
 	for i in bended: rig.set_bone_pose_rotation(i,bended[i])
 	bended.clear()
 
@@ -285,6 +291,10 @@ func play(dt:float):
 			twist=.0
 		"sit":
 			v=start.lerp(destination,transition)
+			if m.has("stand") and brain.id!="friends-atlas":
+				var toward:Vector3=brain.place(m.stand)
+				v=start.lerp(toward,smoothstep(.0,.341,u)).lerp(destination,smoothstep(.336,.944,u))
+				v.y+=.071*sin(PI*smoothstep(.271,.934,u))
 			if u>.411: clip(seat_clip,.524)
 		"stepBack","walkUp","walkToward":
 			v=start.lerp(destination,transition)
@@ -297,6 +307,7 @@ func play(dt:float):
 			var lift:=.832+.456*weight
 			if name=="holdUp": lift+=(.246 if held=="starLens" else .646)*weight
 			if name=="heave": lift+=.434*swing
+			if name=="holdOut" and held=="ks-spire":lift-=.331
 			var curl:=.72 if name=="hug" else .35+(1.-weight)*.23
 			arms(lift*offer,.115*offer,curl*offer,name!="offerHand")
 			if name in ["hug","takeHands"] and m.has("at"):
@@ -320,9 +331,12 @@ func play(dt:float):
 				"hoverOut": v=start.lerp(destination,out);height=1.027*out+.044*sin(TAU*3.*u)*arc
 				"glideHop": v=start.lerp(destination,out);height=arc*.924;arms(.17,1.341*arc,.13)
 				"climbPost":
-					v=start.lerp(destination,smoothstep(.0,.174,u)*(1.-smoothstep(.782,1.,u)))
-					height=1.17*out+.053*sin(24.*u)*arc
-					arms((1.281+.19*sin(24.*u))*arc,.18,.462*arc)
+					if brain.stage_fx.post and brain.stage_fx.post.grip.hero:
+						v=brain.stage_fx.post.reach(brain,self,u)
+						var see:=smoothstep(.432,.626,u)*(1.-smoothstep(.68,.849,u))
+						twist-=1.124*see
+						tip-=.227*weight
+						roll-=.137*see
 			v.y+=height
 	var soft:=size if brain.reduced else 1.
 	node.global_position=v

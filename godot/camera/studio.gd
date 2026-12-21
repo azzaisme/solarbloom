@@ -94,6 +94,7 @@ func tell(line:String,duration:=3.9):
 
 func show_panel():
 	active=true
+	RenderingServer.global_shader_parameter_set("clear_view",false)
 	game.release_all()
 	game.keys.reset()
 	ui.show()
@@ -165,6 +166,7 @@ func end():
 		frame_ready=false
 		in_frame=false
 	active=false
+	RenderingServer.global_shader_parameter_set("clear_view",true)
 	lesson=false
 	game.release_all()
 	game.keys.reset()

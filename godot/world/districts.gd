@@ -5,6 +5,7 @@ const Kit=preload("res://garden/kit.gd")
 const Land=preload("res://world/land.gd")
 const UP=Vector3.UP
 const Walk=preload("res://world/stride.gd")
+var letters:=preload("res://world/notices.gd").new()
 var powder
 const ARCH={
 	"mast":["signal-mast",1.43], "hall":["market-hall",.93], "sealock":["lock-gate",.78],
@@ -14,7 +15,7 @@ const ARCH={
 const PROPS={
 	"post":["mooring-post",.87], "stall":["market-stall",.628], "stump":["stump",.93],
 	"barrel":["barrel",.81],"cache":["cache-box",.82],
-	"stash":["storage-chest",.77],"lookout":["lookout-telescope",.76],"page":["journal-page-post",.73],
+	"stash":["storage-chest",.77],"lookout":["lookout-telescope",.76],
 	"bollard":["bollard",.91],"pillar":["cracked-pillar",.86],"drain":["dry-drain",.835]}
 var ground:Land
 var k:Kit
@@ -54,9 +55,11 @@ func model(id:String,p:Vector3,size:=1.,yaw:=.0,limit:=33.)->Node3D:
 				mat.roughness=maxf(.46,mat.roughness)
 	return obj
 
-func setup(land:Land,tools:Kit):
-	ground=land
-	k=tools
+func setup(root):
+	ground=root.land
+	k=root.k
+	add_child(letters)
+	letters.setup(root)
 	light=k.shader("world/glint")
 	light.render_priority=30
 	for area in ground.data.regions:
@@ -71,7 +74,8 @@ func setup(land:Land,tools:Kit):
 		var x:=int(row[0])
 		var z:=int(row[1])
 		var prop:String=row[2]
-		if z>=0 and z<16 and x>=0 and x<16: continue
+		var park:=z>=0 and z<16 and x>=0 and x<16
+		if park and not prop.begins_with("page:"):continue
 		var parts:=prop.split(":")
 		var id:=parts[1] if parts.size()>1 else "%d,%d"%[x,z]
 		var point:=ground.midpoint(x,z)
@@ -102,6 +106,9 @@ func setup(land:Land,tools:Kit):
 				obj=model(style,point,scale_value,yaw)
 				crates[id]=obj
 				glint(point+UP*.527,prop,.213)
+			"page":
+				obj=letters.place(id,point,-2.61 if park else yaw)
+				glint(point+UP*.979,prop,.181)
 			"vault":
 				var hatch:=preload("res://world/vault.gd").new()
 				add_child(hatch)
@@ -116,7 +123,7 @@ func setup(land:Land,tools:Kit):
 				if not PROPS.has(parts[0]): continue
 				var style:Array=PROPS[parts[0]]
 				obj=model(style[0],point,style[1],yaw,52.)
-				if parts[0] in ["cache","lookout","page","stash"]: glint(point+UP*.73,prop,.16)
+				if parts[0] in ["cache","lookout","stash"]: glint(point+UP*.73,prop,.16)
 		things[prop]=obj
 		index+=1
 	for w in groups.values(): k.instance_fittings(w,true)

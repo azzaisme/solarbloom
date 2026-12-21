@@ -69,6 +69,18 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Conversations and choices | The scene borrows the island and its actors. Turn to the speaker, watch their gestures, sit with them and see choices remembered later. | repertoire, story |
 | Journal and replay | Watch a scene again from your field book. When it ends, turn back to the same view and pick up where you left off. | story |
 
+### Places the Keepers remember
+
+| Encounter | What to look for | Check in test/ |
+| --- | --- | --- |
+| Bloombot on the lamps | A hand grips the iron post. The ivy takes a winding path to the lantern and its flowers hang below the lamp. All four keep their leaves. | tending |
+| Tock’s flower | The stem straightens and the two rings of petals curl open at different times. The flower stays in the plaza. | tending |
+| Fern’s cold frame | The bee flies through a missing pane, brushes the blossoms and leaves six ripening tomatoes. | tending |
+| Atlas on the kerb | The dial comes off the workbench and passes between two seated robots. There is a bare patch on the bench when they go home. | repertoire, tending |
+| Vega after dark | The close-up follows one animal on a bent leaf, then pulls back to reveal the rest in the grass. The memory returns you to your own time of day. | tending |
+| Sluice and the page on the rim | Dust floats around a lit page. Once you’ve read it you’ll find the same words there in ordinary daylight. | repertoire, tending, letters |
+| The Maker’s letters | All 22 posts carry his handwriting under a brass clip. Two drawings show how he thought about his little robot and who he was building a bridge for. | letters |
+
 ## Visiting the garden
 
 | Mechanic | What changes in this version | Check in test/ |
@@ -157,6 +169,7 @@ A shared coat shader fixes the grain to each moving surface. Black eyes pick up 
 | Bumblebee | Pollen baskets ride the legs. The antennae reach forward and the abdomen rocks as it feeds. | nature, neighbours |
 | Moon moth | Four hinged wings with crescent markings beat around warm lights and through fog. | nature |
 | Firefly | Paired flashes light the abdomen of a little winged beetle. | nature |
+| Glow-worm | Each one curls its tail and lights two plates near the tip. Footsteps nearby dim its light until Bloombot passes. | tending |
 | Koi | A wave runs from the middle of the body to the tail. One fin brakes while the other fans out. | nature |
 | Golden carp | A quicker tail beat and a regular nose dip set it apart from the koi. | nature |
 | Rainbow minnow | Each follows a loop beneath the surface and breaks the water in sequence before diving back into the shoal. | tidepool |

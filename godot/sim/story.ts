@@ -1,5 +1,6 @@
 import { fillBasin } from './watershed';
 import { preview } from './wildlife';
+import { REGIONS } from '../../src/data/oldcity';
 import { SCENES, ATLAS_YARD, FERN_FRAME, FERN_LAWN, GABLE_OVERLOOK, TOCK_FLOWER, TIDE_WATER } from '../../src/data/scenes';
 import { MAIN_SCENE_HINTS, ALL_KEEPERS, MAIN_SPOTS } from '../../src/data/scenesMain';
 import { MATERIALS } from '../../src/data/salvage';
@@ -26,6 +27,22 @@ const named:Record<string,Point>={
 };
 const door=liftDoor(ROOF_TOWER),normal=faceDir(ROOF_TOWER);
 named.lift={x:door.x+normal.x*.3,z:door.z+normal.z*.3};
+
+const hill=REGIONS.find(r=>r.keeper==='vega')!.patch;
+const basinPage=REGIONS.flatMap(r=>r.pages).find(p=>p.id==='p-cistern-1')!;
+export function keeperPlaces(g:Session){
+  const s=g.sim,log=s.storyLog,k=s.keepers;
+  const progress=k.patch('vega');
+  return {
+    flower:named.flower,coldframe:named.coldframe,yard:ATLAS_YARD,basinPage:middle(basinPage),hill,
+    open:log.hasPlayed('patch-tock')||k.isFriend('tock'),
+    fruit:log.hasPlayed('patch-fern')||k.isFriend('fern'),
+    planters:!['asleep','request1'].includes(k.step('atlas')),dial:log.hasPlayed('friends-atlas')||k.isFriend('atlas'),
+    lamps:log.hasPlayed('patch-vega')||(progress.total>0&&progress.restored>=progress.total),
+    page:log.hasPlayed('fog-dry-basin')&&!s.journal.found(basinPage.id),
+    read:s.journal.found(basinPage.id),
+  };
+}
 
 function scenery(g:Session,s:SceneDef){
   const id=sceneKeepers(s)[0];
@@ -123,6 +140,7 @@ export class Story {
         this.visiting.delete(s.id);
         const hint=MAIN_SCENE_HINTS[s.id];
         const words=(!replay&&how!=='aborted')?(vars.knack||[hint?.title,hint?.body].filter(Boolean).join(' ')):'';
+        if(!replay&&how!=='aborted')g.refreshWorld=true;
         command('end',{id:s.id,how,words,replay,lesson:s.id==='meet-tide'&&!replay&&!!g.s.tidePhoto?.introPending});
         this.watching=false;
       },

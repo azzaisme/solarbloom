@@ -35,6 +35,8 @@ var gift:Node3D
 var gift_id:=""
 var bearer:=""
 var stage_fx
+var passed:Transform3D
+var passing:=-INF
 var spin:=.0
 var lift:=.0
 var props_by_name:={}
@@ -87,6 +89,7 @@ func begin(info:Dictionary):
 	game.release_all()
 	game.keys.reset()
 	active=true
+	RenderingServer.global_shader_parameter_set("clear_view",false)
 	clock=.0
 	id=info.id
 	replay=info.get("replay",false)
@@ -123,6 +126,7 @@ func begin(info:Dictionary):
 		var mate:=contact(Vector3(p.x,.0,p.z))
 		if lead.distance_to(mate)>3.4 and not frame.has("meet"):
 			lead=contact(mate+mate.direction_to(lead)*1.389)
+	lead=game.places.pose(self,"bloombot",lead)
 	var hero:=Player.new()
 	hero.init(self,"bloombot",lead)
 	players.bloombot=hero
@@ -137,6 +141,7 @@ func begin(info:Dictionary):
 			var arc:float=TAU/info.people.size()
 			a=(floorf(a/arc)+.5)*arc
 			point=contact(Vector3(8.,.0,8.)+Z.rotated(UP,a)*2.047)
+		point=game.places.pose(self,data.id,point)
 		if data.asleep: point.y-=.102
 		person.init(self,data.id,point,data.asleep)
 		players[data.id]=person
@@ -149,7 +154,7 @@ func begin(info:Dictionary):
 	stage_fx.begin(self)
 	for p in players.values(): p.play(.001)
 	lens.aim()
-	if players.size()==2:
+	if players.size()==2 and id!="friends-atlas":
 		var eye:Vector3=lens.frame().eye
 		for p in players.values():
 			var direction:float=atan2(eye.x-p.stance.x,eye.z-p.stance.z)
@@ -162,7 +167,7 @@ func leave(info:Dictionary):
 	for p in players.values(): p.end()
 	players.clear()
 	lens.finish()
-	stage_fx.end()
+	stage_fx.end(info.get("how","aborted")!="aborted")
 	stage_fx=null
 	game.hero.face.uv1_offset.x=saved.face
 	game.hero.glow.light_energy=saved.glow
@@ -170,6 +175,7 @@ func leave(info:Dictionary):
 	for node in saved.vis: node.visible=saved.vis[node]
 	saved.clear()
 	active=false
+	RenderingServer.global_shader_parameter_set("clear_view",true)
 	page.hide()
 	screen.hide()
 	screen.hot.clear()
@@ -198,12 +204,24 @@ func leave(info:Dictionary):
 	id=""
 
 func hand_over(item:String,holder:String):
+	passing=-INF
+	if gift_id==item and bearer!=holder and gift and gift.visible:
+		passed=gift.global_transform
+		passing=clock
+	elif id=="friends-atlas" and item=="ks-spire" and holder=="atlas":
+		var seat=game.places.yard
+		passed=Transform3D(seat.dial.global_basis.orthonormalized(),seat.dial.global_position)
+		passing=clock
+		seat.take(true)
+		game.sounds.emit("copper",-18.,1.124)
 	if gift_id!=item:
 		if gift: gift.queue_free()
 		gift_id=item
 		gift=game.k.group(set_pieces,"A small gift")
 		relic=null
-		if MODELS.has(item):
+		if id=="friends-atlas" and item=="ks-spire":
+			game.places.yard.carry(gift)
+		elif MODELS.has(item):
 			var model:Node3D=game.towns.model("keepsake-"+MODELS[item],Vector3.ZERO,.366)
 			model.reparent(gift,false)
 			model.position.y=-.062
@@ -244,6 +262,9 @@ func offered():
 	var ahead:float=(centre-p.node.global_position).dot(f)
 	gift.global_position=centre+f*maxf(.024,.407-ahead)+UP*(.093+lift)
 	gift.rotation=Vector3(.076,p.node.rotation.y+spin,.0)
+	if gift_id=="ks-spire":
+		gift.global_position=centre+f*.088-UP*.013
+		if bearer=="bloombot" and p.sitting:gift.global_position=p.node.global_position+f*.243+UP*.271
 	if relic and bearer=="bloombot":
 		gift.global_position=centre+f*.063+UP*.024
 		if gift_id=="starLens":
@@ -257,6 +278,10 @@ func offered():
 		if gift_id=="heartSeed":
 			gift.rotation.x+=.472*smoothstep(.28,.67,u)
 			stage_fx.finale.tip(u)
+	if is_finite(passing) and clock<passing+.593:
+		var a:=smoothstep(.0,.593,clock-passing)
+		gift.global_transform=passed.interpolate_with(gift.global_transform,a)
+		gift.global_position.y+=.092*sin(a*PI)
 	if p.step().is_empty(): presenting=""
 
 func silence():
@@ -338,6 +363,7 @@ func send(cmd:="",value:=0,dt:=.0,scene:=""):
 			if not page.visible:
 				page.action=game.keys.glyph("use")
 				page.heading=view.title
+				page.picture=game.land.data.letters.get(view.page,{}).get("picture","")
 				page.words=game.caption(view.text)
 				page.scroll=.0
 				page.amount=1.

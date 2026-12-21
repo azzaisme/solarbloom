@@ -1,4 +1,5 @@
 import { arriveByLift, shaftAt } from './spire';
+import { ATLAS_YARD, FERN_FRAME } from '../../src/data/scenes';
 import { Walker, BOT } from '../../src/gameplay/Walker';
 import { GROUND } from '../../src/core/GameState';
 import { ISLAND_GEN, moveLandAt, seaCell } from '../../src/core/OldCityLayout';
@@ -22,6 +23,11 @@ export class IslandWalker extends Walker {
   private omitted:Set<string>;
   constructor(sim:ConstructorParameters<typeof Walker>[0]){
     super(sim);
+    // Keep the underlying plot options and the story fixtures solid.
+    const plot=this.solid;
+    const {block,bench}=ATLAS_YARD;
+    this.solid=(layer,x,z)=>!!plot?.(layer,x,z)||layer===GROUND&&(
+      x===FERN_FRAME.x&&z===FERN_FRAME.z||x===block.x&&z===block.z||x===bench.x&&z>=bench.z0&&z<=bench.z1);
     this.omitted=new Set(sim.grid.layer(GROUND)?.towerSkip);
   }
   walkable(layer:string,x:number,z:number) {

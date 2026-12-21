@@ -127,6 +127,7 @@ func world(next:Dictionary,loading:bool):
 				actor.anim.advance(.0)
 	game.spires.sync(next,loading)
 	game.causeway.sync(next,loading)
+	game.places.sync(next.places,loading)
 	game.works.sync(next.sites,loading)
 	game.landmarks.sync(next,loading)
 	game.house.sync(known.home,loading)
@@ -372,6 +373,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 		game.gridview.power_readings(data.networks)
 		game.crossings.reading(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
+	if reading.has("lamps"): game.plaza.sync(reading,loading)
 	game.landmarks.reading(reading)
 	game.river.sync(reading,loading)
 	if reading.has("sounds"): game.sounds.hear=reading.sounds
