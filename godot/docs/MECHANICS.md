@@ -57,7 +57,18 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Photo mode and lighting | Tap an object to focus on its actual depth. Use a moving wave, a different sky or double-resolution pictures. Leave the weather and crops as they were. | camera, photography |
 | Tide’s first picture and sketchbook | The first shutter captures the two friends. Later, Tide draws from the view and surface angles in two passes on a worker thread. | camera, photography |
 | Album and wall frames | Keep 12 favourites and 48 smaller prints per garden. Prints on the wall travel with the save file. | camera, photography |
+| Tide’s field sketches | Turn through a shuffled set of 16 visitors in new poses. Keep the drawings you like with their field notes. | keepers |
+
+## Keepers and their stories
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| The ten Keepers | Address the actual Keeper as they wander or tend a patch. Pin a promise or give a few supplies on the way past. | friends, keepers |
+| Chat, presents and keepsakes | Give something deliberately, or chat without losing the present. The Keeper takes it from Bloombot and tells you what they think. | friends, keepers |
+| Tally’s trades | Choose what to give first and see how much you’ll have afterwards. Trade again without going back through the whole conversation. | market, keepers |
+| Conversations and choices | The scene borrows the island and its actors. Turn to the speaker, watch their gestures, sit with them and see choices remembered later. | repertoire, story |
+| Journal and replay | Watch a scene again from your field book. When it ends, turn back to the same view and pick up where you left off. | story |
 
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the Keepers, wildlife, story performances, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, shared benches, wildlife, vertical travel and the final bloom. The endless city is outside this port.

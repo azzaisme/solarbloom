@@ -1,3 +1,4 @@
+import { Story } from './story';
 import type { MaterialCost } from '../../src/data/salvage';
 import { REST } from '../../src/data/rest';
 import { Sim } from '../../src/gameplay/Sim';
@@ -64,6 +65,7 @@ const saves=new SaveService();
 
 export class Session {
   readonly sim:Sim;
+  readonly story:Story;
   readonly walker:Walker;
   readonly cozy:Cozy;
   readonly bus=new Feedback();
@@ -127,6 +129,7 @@ export class Session {
       if(keeperId==='tide')this.s.tidePhoto={introPending:true,misses:0};
     });
     this.bus.on('gate.opened',()=>this.sinceAdvice=30);
+    this.story=new Story(this);
     this.bus.fifo.length=0;
   }
 
@@ -170,7 +173,7 @@ export class Session {
     return {...saves.headerFor(this.s),region:this.label,charge:this.sim.charge.share,pages:this.sim.journal.count().found};
   }
   intro(){
-    for(const id of ['intro-panels','intro-world']) this.sim.storyLog.markPlayed(id);
+    for(const id of ['intro-panels','intro-world','first-page']) this.sim.storyLog.markPlayed(id);
     this.sim.journal.read(FIRST_PAGE);
     this.sinceAdvice=20;
   }

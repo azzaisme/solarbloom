@@ -26,6 +26,8 @@ var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var live:=preload("res://world/response.gd").new()
+signal story_cue(id:String,replay:bool)
+var dialogue:=preload("res://story/dialogue.gd").new()
 var studio:=preload("res://camera/studio.gd").new()
 var paper:=preload("res://story/paper.gd").new()
 var keys:=preload("res://play/actions.gd").new()
@@ -143,6 +145,8 @@ func _ready():
 	climate.setup(self)
 	add_child(studio)
 	studio.setup(self)
+	add_child(dialogue)
+	dialogue.setup(self)
 	apply_options()
 	cam.yaw=-.365
 	hero.position=Coast.ARRIVAL
@@ -283,12 +287,18 @@ func enter(slot:int,state:Dictionary):
 	climate.clear()
 	if state.has("error"): notice(state.error,9.);return
 	ledger.close()
+	ledger.toast=""
+	memo=""
+	memo_until=-1.
+	field.flash("",.0)
+	field.speech.clear()
 	on_title=false
 	playing=true
 	save_slot=slot
 	t=1.
 	climate.snow.restore(state.get("snowfield",{}))
 	studio.receive(slot)
+	dialogue.check=.0
 	last_save=t
 	hero.face.emission_energy_multiplier=1.93
 	hero.idle_since=t
@@ -373,6 +383,7 @@ func save_game()->bool:
 
 func leave(status:int=0):
 	if leaving: return
+	if dialogue.active: dialogue.send("abort")
 	if built and playing and status==0 and not save_game(): return
 	# Release the shore loop with the other ambience. The audio mixer
 	# must have a chance to retire the final voice before teardown.
@@ -445,8 +456,10 @@ func native_command(cmd:Dictionary):
 		"photo": studio.open_camera()
 		"album": studio.browse()
 		"sketchbook": studio.browse(false,true)
+		"study": studio.study()
 		"frame": studio.browse(true)
 		"lesson": studio.lesson_after(.23)
+		"memory": dialogue.replay_scene(cmd.data.id)
 
 func read_letter(data:Dictionary):
 	paper.heading=data.name
@@ -518,7 +531,7 @@ func dawn()->float:
 	return clampf(1.-absf(6.8-hour)*.39,.0,1.)*.691
 
 func frozen()->bool:
-	return not playing or studio.active or voyage.active or paper.visible or ledger.content() or modal or not built
+	return not playing or studio.active or dialogue.active or voyage.active or paper.visible or ledger.content() or modal or not built
 
 func orbit(offset:Vector2,zoom:=.0):
 	if frozen(): return
@@ -695,7 +708,13 @@ func _process(dt:float):
 	if chart.visible:
 		chart.tick(dt)
 		return
-	if playing: studio.offer()
+	if dialogue.active:
+		dialogue.tick(minf(.14,dt))
+		return
+	if playing:
+		dialogue.offer()
+		if dialogue.active: return
+		studio.offer()
 	if studio.active: return
 	keys.process(dt)
 	if on_title: title_scene(dt)
@@ -716,6 +735,9 @@ func _input(event:InputEvent):
 	var press:bool=key or button or event is InputEventMouseButton
 	if button: keys.use_pad=true
 	if key: keys.use_pad=false
+	if dialogue.active:
+		dialogue.input(event)
+		return
 	if studio.active:
 		studio.input(event)
 		return

@@ -27,11 +27,12 @@ func group(parent,label:String,p:=Vector3.ZERO)->Node3D:
 
 func model(parent,id:String,pos:Vector3,size:=1.,angle:=0.)->Node3D:
 	var obj:Node3D=put(parent,load("res://art/"+id+".glb").instantiate(),pos)
-	if id.begins_with("park/") or id.begins_with("visitors/"):
+	if id.begins_with("park/") or id.begins_with("visitors/") or id.begins_with("island/"):
 		for piece in obj.find_children("*","MeshInstance3D",true,false):
 			for surface in piece.mesh.get_surface_count():
 				var paint_layer=piece.mesh.surface_get_material(surface)
-				paint_layer.vertex_color_use_as_albedo=bool(piece.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR)
+				if not paint_layer is StandardMaterial3D or not (piece.mesh.surface_get_format(surface)&Mesh.ARRAY_FORMAT_COLOR): continue
+				paint_layer.vertex_color_use_as_albedo=true
 				paint_layer.vertex_color_is_srgb=false
 	obj.scale*=size
 	obj.rotation.y=angle

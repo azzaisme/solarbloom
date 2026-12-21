@@ -183,18 +183,52 @@ func glint(p:Vector3,id:String,width:float):
 	mote.visibility_range_end=17.
 	glints.append([mote,p,id])
 
+# Locomotion and tending use the simulation's path. Keep this transform
+# separate from the temporary walk, bow and prop handoffs in a conversation.
+func track(rows:Array,reset:bool):
+	for row in rows:
+		if not actors.has(row.id): continue
+		var who:Dictionary=actors[row.id]
+		var obj:Node3D=who.model
+		if who.get("held",false): continue
+		var point:=Vector3(row.x,ground.foot(row.x,row.z),row.z)
+		if not row.awake and row.id=="tide": point.y-=.102
+		who.go=point
+		who.look=row.facing if row.awake else who.turn
+		who.busy=row.doing
+		obj.visible=row.visible
+		if reset or obj.position.distance_to(point)>4.:
+			obj.position=point
+			obj.rotation=UP*who.look
+			who.from=point
+
 func update(now:float,eye:Vector3):
 	var delta:=maxf(.0,now-t)
 	t=now
 	for actor in actors.values():
 		var obj:Node3D=actor.model
-		if obj.position.distance_squared_to(eye)>39.*39.: continue
+		if actor.get("held",false): continue
+		var near:bool=obj.position.distance_squared_to(eye)<39.*39.
+		if actor.has("go"):
+			var target:Vector3=actor.go
+			var approach:=obj.position.distance_to(target)
+			var moving:bool=approach>.036 and actor.pose!="sleep"
+			if not near: obj.position=target
+			else:
+				obj.position=obj.position.lerp(target,1.-exp(-delta*13.))
+				obj.rotation.y=lerp_angle(obj.rotation.y,actor.look,1.-exp(-9.*delta))
+				var bob:float=.019*absf(sin(now*8.78)) if moving else .0
+				var lean:float=.137+.117*cos(now*4.4) if actor.busy=="tend" else .0
+				obj.position.y=target.y+bob
+				var welcome:=clampf((now-actor.greet)/.739,.0,1.)
+				obj.rotation.x=lerpf(obj.rotation.x,lean+.184*sin(welcome*PI),1.-exp(-delta*8.))
+		if not near: continue
 		var v:AnimationPlayer=actor.anim
 		if v and v.is_playing():
 			# seek alone never consumes the blend out of the sleeping pose.
 			v.advance(delta)
 		if actor.pose=="sleep":
-			obj.position.y=actor.base.y+.004*cos(now*2.+actor.base.z)
+			obj.position.y=actor.get("go",actor.base).y+.004*cos(now*2.+actor.base.z)
 			obj.rotation.z=.043+.017*sin(now*1.62)
 		else:
 			obj.rotation.z=lerpf(obj.rotation.z,.0,1.-exp(-delta*6.))

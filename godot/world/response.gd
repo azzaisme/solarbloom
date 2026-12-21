@@ -18,6 +18,7 @@ var footprints:=[]
 var seed:=RandomNumberGenerator.new()
 var area_changed:=-100.
 var last_layer:=""
+var gift:Dictionary={}
 var sleeping:=false
 var next_thought:=.0
 
@@ -65,9 +66,16 @@ func world(next:Dictionary,loading:bool):
 	game.climate.snow.surroundings()
 	game.chart.reveals(known)
 	if loading:
+		if gift:
+			gift.model.queue_free()
+			gift={}
+		for piece in game.harvest.pieces: piece[0].queue_free()
+		game.harvest.pieces.clear()
+		game.harvest.harvests.clear()
 		for id in towns.actors:
 			var actor=towns.actors[id]
 			var awake:bool=known.keepers.get(id,"asleep")!="asleep"
+			actor.greet=-INF
 			actor.pose="idle" if awake else "sleep"
 			actor.model.position=actor.base
 			actor.model.rotation=UP*actor.turn
@@ -207,13 +215,48 @@ func handle(kind:String,body:Dictionary):
 		"clock.dawn":
 			voice.speak("sleepy",t)
 			game.notice("Good morning, little one.",3.)
-		"keeper.said": game.notice("\n".join(body.lines),6.2)
+		"tally.trade":
+			var tally:Dictionary=towns.actors.get("tally",{})
+			if tally:
+				game.harvest.scatter(body.item,tally.model.position,1,t)
+				tally.greet=t
+			voice.emit("copper",-12.,1.02)
+			voice.clocks.append([t+.173,"copper",-15.,1.33])
+		"keeper.gift":
+			var actor:Dictionary=towns.actors.get(body.keeperId,{})
+			if actor and body.item!="garden":
+				if gift: gift.model.queue_free()
+				var toes:Vector3=bot.position
+				var go:Vector3=actor.model.position
+				if go.distance_squared_to(toes)<11.:
+					var item:Node3D=game.harvest.item(body.item)
+					var hand:=toes+toes.direction_to(go)*.186+UP*.328
+					item.position=hand
+					gift={"from":hand,"to":go+go.direction_to(toes)*.161+UP*.446,"model":item,"begin":t}
+					bot.aim(go)
+					bot.act("interact",t,.943)
+					actor.greet=t+.338
+					game.dialogue.check=t+1.341
+					voice.emit("seed",-13.,1.037)
+			if actor and actor.model.position.distance_squared_to(bot.position)<36.:
+				for i in 7:
+					game.vfx.spark(actor.model.position+UP*.75,t+.631+i*.077,.88,Vector3.BACK.rotated(UP,2.418*i)*.18+UP*.41,.106,i%2==0)
+				voice.clocks.append([t+.566,"seed",-14.,1.267])
+		"keeper.friend": voice.concord(t)
+		"keeper.tended":
+			var plant:=land.midpoint(body.x,body.z)
+			if plant.distance_squared_to(bot.position)<196.:
+				for i in 13:
+					game.vfx.spark(plant+UP*.13,t+.042*i,.84,seed.randf_range(.11,.37)*Vector3.BACK.rotated(UP,2.412*i)+UP*.58,.107,i%2==0)
+				voice.emit("leaf-03",-16.,1.181)
+		"keeper.said": game.field.reply(body)
 		"keeper.woke":
 			voice.speak("hello",t)
 			var keeper_key:String=body.keeperId
-			if keeper_key=="tide": game.studio.lesson_after(6.3)
+			game.dialogue.check=.0
 			if towns.actors.has(keeper_key):
 				var actor=towns.actors[keeper_key]
+				actor.greet=t
 				actor.pose="idle"
 				if actor.anim: actor.anim.play("idle",.51)
 		"restored","charge.full","cache.opened": voice.emit("event",-14.,1.23)
@@ -249,6 +292,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 			bot.walk_distance=data.stride
 		game.layer=game.pose.roofId
 	if data.has("island"): world(data.island,loading)
+	if data.has("cast"): towns.track(data.cast,loading)
 	if data.has("air"): game.fleet.sync(data.air)
 	if data.has("networks"): game.gridview.power_readings(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
@@ -265,6 +309,16 @@ func take(data:Dictionary,loading:bool,dt:float):
 
 func act(dt:float):
 	var hero=game.hero
+	if gift:
+		var age:float=game.t-gift.begin
+		var p:float=smoothstep(.05,.733,age)
+		var present:Node3D=gift.model
+		present.position=gift.from.lerp(gift.to,p)+UP*(.773*p*(1.-p))
+		present.rotation.z=sin(p*PI)*.192
+		present.scale=Vector3.ONE*(.02+1.27*smoothstep(.0,.155,age)*(1.-smoothstep(.893,1.073,age)))
+		if age>1.073:
+			present.queue_free()
+			gift={}
 	var info:Dictionary=game.info
 	var until:float=hero.locked_until-game.t
 	var seated=info.get("sleeping")

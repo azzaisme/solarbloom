@@ -1,17 +1,16 @@
 extends "res://ui/cards.gd"
 ## The viewfinder is a separate canvas. Its aperture guides never end up
 ## in a saved print or on a drawing.
+const NOTE=preload("res://ui/fonts/caveat.ttf")
 const FOREST=Color("183930")
 const DARK=Color("172f2de8")
 const PAPER=Color("fffaebfa")
-const LABEL=Color("705332")
 const HONEY=Color("ffc669")
 var desk
 var hot:=[]
 var frame:=Rect2()
 var underlay:=Color("0a1f20d6")
 var picture:=Rect2()
-var viewed:={}
 var btm:=.0
 
 func _draw():
@@ -22,7 +21,7 @@ func _draw():
 	match desk.mode:
 		"camera": camera()
 		"trade","collection": gallery()
-		"confirm","review","single": large()
+		"confirm","review","single","study": large()
 	if desk.message!="":
 		var width:=minf(size.x-44.,BODY.get_string_size(desk.message,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+56.)
 		var y:=size.y-114. if desk.mode!="camera" else size.y-109.
@@ -210,8 +209,9 @@ func gallery():
 func large():
 	draw_rect(Rect2(Vector2.ZERO,size),Color("132625f8"))
 	var review:bool=desk.mode=="review"
-	var item:Dictionary={} if review else desk.current()
-	var img:Texture2D=desk.result if review else desk.album.thumbnail(item,true)
+	var fresh:bool=review or desk.mode=="study"
+	var item:Dictionary={} if fresh else desk.current()
+	var img:Texture2D=desk.result if fresh else desk.album.thumbnail(item,true)
 	var pencil:bool=not review and desk.sketches
 	var title:="Keep this picture?" if review else ("Our first picture" if item.get("first",false) else "From Tide’s sketchbook") if pencil else "Photo album"
 	if desk.mode=="confirm": title="Remove this copy?"
@@ -227,6 +227,10 @@ func large():
 		fit(img,region)
 		if pencil:
 			var line:="“My first page since waking. I’m glad you were there.”" if item.get("first",false) else "“I found room for another in the back.”"
-			centered(line,size.x*.5,region.end.y+43.,17,PAPER)
-	else: centered("This picture couldn’t be opened.",size.x*.5,size.y*.5,20,LIGHT)
+			var note:String=desk.study_note(item)
+			if note!="": line="“"+note+"”"
+			var note_size:=25
+			while note_size>16 and NOTE.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,note_size).x>size.x-65.: note_size-=1
+			draw_string(NOTE,Vector2(15.,region.end.y+44.),line,HORIZONTAL_ALIGNMENT_CENTER,size.x-30.,note_size,PAPER)
+	elif desk.busy=="": centered("This picture couldn’t be opened.",size.x*.5,size.y*.5,20,LIGHT)
 	options()

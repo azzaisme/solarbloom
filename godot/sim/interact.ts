@@ -1,3 +1,4 @@
+import { visit, prompt } from './keepers';
 import { homeOffers, handleRoomPulse } from './home';
 import { farmOffers } from './horticulture';
 import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
@@ -115,8 +116,8 @@ export function candidates(g:Session) {
       add('machine','bench:craft','Use','the workbench',()=>table(g));
     const k=sim.keepers.at(x,z);
     if(k&&sim.keepers.visible(k.id)) {
-      const asleep=sim.keepers.step(k.id)==='asleep';
-      add('keeper','keeper:'+k.id,asleep?'Look at':'Talk to',asleep?'the sleeping robot':k.name,()=>sim.keepers.interact(k.id));
+      const {verb,name,hint}=prompt(g,k.id);
+      add('keeper','keeper:'+k.id,verb,name,()=>visit(g,k.id),{hint});
     }
     const lamp=sim.drones.nearSleepingLamp();
     const goal=lamp&&list.some(a=>a.kind==='door')?sim.advisor.suggest()?.action:undefined;
@@ -178,8 +179,12 @@ export function pulse(g:Session,input:Input){
   const t=g.tile(point);
   if(!t||g.resting)return;
   if(handleRoomPulse(g,point.x,point.z))return;
-  if(!a.restoration.pulseReady()){ g.say('Let the coils settle.',.64);return; }
   const who=g.ground?a.keepers.at(t.x,t.z):undefined;
+  if(who&&a.keepers.visible(who.id)&&a.keepers.step(who.id)==='settled'){
+    a.keepers.chat(who.id);
+    return;
+  }
+  if(!a.restoration.pulseReady()){ g.say('Let the coils settle.',.64);return; }
   const full=(input.held??0)>=TUNING.mega.holdSeconds&&a.restoration.megaReady();
   const cone=full?a.restoration.megaTargets(t):undefined;
   const ok=who&&a.keepers.visible(who.id)?a.keepers.pulse(who.id):a.restoration.playerPulse(t.id,cone);

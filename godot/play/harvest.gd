@@ -68,6 +68,12 @@ func item(kind:String)->Node3D:
 		for j in 3:
 			var c:=Seed.radial(j*2.094)*.033
 			kit.lathe(part,c,[.0,-.018,.034,-.018,.034,.013,.026,.025,.0,.024],"f6ac24",6)
+	elif kind=="tomato":
+		for j in 6:
+			kit.ball(part,Seed.radial(j*PI/3.)*.024,Vector3(.086,.112,.086),"e34324")
+			var leaf:=kit.ball(part,Seed.radial(j*PI/3.)*.017+UP*.059,Vector3(.015,.013,.053),"608c26")
+			leaf.rotation.y=PI*.5-j*PI/3.
+		kit.rod(part,UP*.052,UP*.084,.006,"648433")
 	elif kind in ["food","apple","lemon","pear","peach"]:
 		var shade={"food":"db4f63","apple":"cb3026","lemon":"f4c728","pear":"c1d543","peach":"ef7259"}[kind]
 		kit.ball(part,Vector3.ZERO,Vector3(.116,.12,.116),shade)

@@ -89,8 +89,12 @@ func begin():
 	key(KEY_E)
 	pour(.36)
 	expect(game.link.call_sim({"op":"camera"}).lesson,"Tide remembers the lesson")
+	game.dialogue.offer()
+	expect(game.dialogue.id=="meet-tide","Greet Tide before taking a photo")
+	game.dialogue.tick(.125)
+	key(KEY_ESCAPE)
 	expect(studio.pending<INF,"Photo invitation after the greeting")
-	pour(6.5)
+	pour(.57)
 	studio.offer()
 	expect(studio.lesson and studio.mode=="camera","First photo with Tide")
 	if not studio.lesson: finish("Camera");return

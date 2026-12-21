@@ -4,6 +4,8 @@ extends Node
 ## independently of whether the player chooses to keep a print.
 const Album=preload("res://camera/album.gd")
 const Pencil=preload("res://camera/pencil.gd")
+const Studies=preload("res://camera/studies.gd")
+var drawings:=Studies.new()
 const TABS=["View","Focus","Light","Bloombot","Frame"]
 const ROWS=[["lens","roll","pitch","reset"],["dof","focus","pick","blur"],
 	["time","weather","filter","ev","vignette"],["hide","pose","face","look","freeze"],["frame","grid","quality","clean"]]
@@ -64,6 +66,8 @@ func receive(slot:int):
 	in_shot=false
 	message=""
 	album.open(slot)
+	drawings=Studies.new()
+	if album.pages.any(func(p): return p.id.contains("-study-")): drawings.subject="frog"
 	if album.fault!="": game.notice(album.fault,5.)
 
 func lesson_after(delay:float):
@@ -108,6 +112,35 @@ func open_camera(tutorial:=false):
 	view.ready(lesson)
 	in_shot=true
 	change("camera")
+
+func study():
+	if busy!="" or (active and mode!="study"): return
+	if not active:
+		show_panel()
+		lesson=false
+		in_frame=false
+		sketches=true
+	saved=false
+	change("study")
+	message=""
+	photo=null
+	result=null
+	drawings.turn(drawings.subject=="")
+	id=album.issue()+drawings.tag()
+	if DisplayServer.get_name()=="headless":
+		tell("The sketchbook needs a display.")
+		selected=1
+		return
+	busy="Tide’s finding a page…"
+	var pair:=await drawings.expose(game)
+	if not pair[0] or pair[0].is_empty():
+		busy=""
+		tell("I’ve got that page wet. Another one?")
+		return
+	sketch(pair[0],pair[1],drawings.distance)
+
+func study_note(item:Dictionary)->String:
+	return Studies.caption(id if mode=="study" else str(item.get("id","")))
 
 func browse(choose_mount:=false,drawings:=false):
 	if active: return
@@ -166,6 +199,10 @@ func options()->Array:
 		"single":
 			if lesson: return [["back","Back to Tide"]]
 			return [["print","Save PNG"],["remove","Remove"],["back","Back"]]
+		"study":
+			var out:=[["study","Another page"],["back","Back to Tide"]]
+			if not saved and photo and album.pages.size()<Album.BOOK: out.push_front(["keep","Keep this sketch"])
+			return out
 		"confirm": return [["back","Keep this one"],["discard","Remove"]]
 	return []
 
@@ -257,18 +294,31 @@ func record():
 		var relief:=await view.exposure(true,681.)
 		if keep_relief and relief: debug_relief=relief.duplicate()
 		next_page=choice
-		job=Thread.new()
-		artist=Pencil.new()
 		var image:=Album.fit(photo,932)
 		if image==photo: image=photo.duplicate()
-		if job.start(artist.study.bind(image,relief,id.hash(),view.focus_distance()))!=OK:
-			job=null
-			filed(artist.study(image,relief,id.hash(),view.focus_distance()))
+		sketch(image,relief,view.focus_distance())
 		return
 	if view.library.tide: game.save_game()
 	review()
 
+func sketch(image:Image,relief:Image,distance:float):
+	artist=Pencil.new()
+	job=Thread.new()
+	if job.start(artist.study.bind(image,relief,id.hash(),distance))!=OK:
+		job=null
+		filed(artist.study(image,relief,id.hash(),distance))
+
 func filed(image:Image):
+	artist=null
+	if mode=="study":
+		busy=""
+		photo=image
+		if image:
+			result=ImageTexture.create_from_image(image)
+			game.sounds.emit("leaf-01",-16.,.97)
+			if album.pages.size()>=Album.BOOK: tell("Your sketchbook is full. You can still look through Tide’s pages.")
+		else: tell("Couldn’t find that drawing.")
+		return
 	var ok:bool=image and album.sketch(image,id,next_page.first)
 	game.link.call_sim({"op":"filed","on":ok})
 	game.save_game()
@@ -285,7 +335,6 @@ func filed(image:Image):
 		tell("Tide drew this one. It’s in your sketchbook.",5.4)
 	else:
 		tell("Tide couldn’t file this page. The next photo gets another try.",6.)
-	artist=null
 	review()
 
 func review():
@@ -310,6 +359,14 @@ func choose_focus(at:Vector2):
 
 func album_pick(command:String):
 	match command:
+		"study": study()
+		"keep":
+			if mode!="study" or saved or not photo: return
+			if album.sketch(photo,id,false):
+				saved=true
+				selected=0
+				tell("Tucked into your sketchbook.")
+			else: tell(album.fault)
 		"swap":
 			sketches=not sketches
 			index=0

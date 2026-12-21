@@ -35,6 +35,10 @@ Press **B** in fresh powder. Walk to gather snow, then press **B** again to thro
 
 Open **Photographs and sketches** in the field book to see your pictures. Tide asks you to take one together on the beach. After that Tide sketches about half the pictures you take. If four shutters pass without a sketch, the next one gets a page.
 
+Ask Tide to show you a sketch to see what he spotted on his walks. Turn the page for another animal or keep the one you like. It goes into the same sketchbook as the drawings he makes from your photos.
+
+When you wake a Keeper, you can pin their requests and take them supplies a few at a time. After they settle in, you can chat or give them something they love. Visit Tally again once the Market Hall is open to trade materials. In the field book, choose **Island memories** to revisit a scene. A replay leaves your original choices in place.
+
 With the camera open, pan with WASD, drag with the right mouse button to turn, scroll to zoom and press Space to take the photo. On a gamepad, use both sticks to frame the shot, the D-pad to adjust the camera and X for the shutter. For a print, choose **Save PNG** before you leave the review. A photo frame made at the workbench can hold either a photograph or a drawing.
 
 **Cozy mode** keeps plants alive while you are away from a patch. **Follow my clock** lets sunlight follow your local time. Both start off. Find these and the keyboard bindings in Options.

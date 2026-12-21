@@ -278,6 +278,7 @@ function present(g:Session,r:Input){
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;
   const out={
+    cast:full||s.time!==g.airTime?g.story.cast():undefined,
     air:full||s.time!==g.airTime?fleet(g):undefined,
     pose:g.p,time:s.time,stride:g.stride,sprint:g.fast,wade:g.walker.wading(g.p),
     tiles:tiles.length?tiles:undefined,menu:action?(g.packBook()??null):undefined,feedback:g.message,cut:g.cut,
@@ -304,6 +305,7 @@ export function solarRequest(text:string):string{
     else if(input.op==='load')live=Session.read(input.save!);
     else if(input.op==='header')return JSON.stringify(Session.read(input.save!).header());
     else if(!live)throw Error('Open a garden first.');
+    if(input.op==='story')return JSON.stringify(live.story.tick(input));
     if(input.op==='camera')return JSON.stringify(camera(live));
     if(input.op==='photoLight')return JSON.stringify(pictureLight(live,input));
     if(input.op==='shutter')return JSON.stringify(shutter(live,!!input.on));

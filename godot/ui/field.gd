@@ -7,7 +7,9 @@ const COPPER=Color("a4502a")
 const SEA=Color("234e60")
 var world
 var time_left:=0.
-var messages:=[]
+var speech:=[]
+var speaker:=""
+var reading:=.0
 var hit:=[]
 var options:={}
 var journal:=false
@@ -39,8 +41,57 @@ func flash(value:String,seconds:float):
 	time_left=seconds
 	queue_redraw()
 
+func reply(body:Dictionary):
+	var id:String=body.keeperId
+	var next:Array=body.get("lines",[]).duplicate()
+	if body.get("then"): next.append_array(body.then)
+	if not next: return
+	speaker=id
+	speech.clear()
+	for line in next:
+		var text:String=world.caption(str(line))
+		if not text.is_empty(): speech.append(text)
+	reading=.0
+	queue_redraw()
+
+func remark():
+	var actor:Dictionary=world.towns.actors.get(speaker,{})
+	if not actor: return
+	var obj:Node3D=actor.model
+	var near:bool=obj.visible and obj.position.distance_squared_to(world.hero.position)<49.
+	var point:=obj.global_position+Vector3.UP*(.79 if actor.pose=="sleep" else .997)
+	var seen:bool=near and not world.cam.is_position_behind(point)
+	var root:Vector2=world.cam.unproject_position(point) if seen else Vector2(size.x*.5,91.)
+	var border:=minf(size.x*.429,395.)
+	var lines:=Paper.wrap_text(speech[0],BODY,17,border)
+	var who:=speaker.capitalize() if actor.pose!="sleep" else "A sleeping robot"
+	var width:=maxf(161.,BODY.get_string_size(who,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+44.)
+	for line in lines: width=maxf(width,BODY.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+39.)
+	var height:=46.+23.*lines.size()
+	var x:=clampf(root.x-width*.5,20.,size.x-width-20.)
+	var y:=clampf(root.y-height-23.,17.,size.y-159.-height)
+	if x<321. and y<262.: x=maxf(324.,size.x*.5-width*.5)
+	if x+width>size.x-234. and y<95.: y=95.
+	if seen and root.x>x+7. and root.x<x+width-7. and root.y>y+height and root.y<y+height+73.:
+		var a:=Vector2(clampf(root.x,x+29.,x+width-29.),y+height-4.)
+		draw_colored_polygon(PackedVector2Array([a-Vector2(11,0),a+Vector2(11,0),a+Vector2(2,17)]),LIGHT)
+	box(x,y,width,height,LIGHT,16,true)
+	text_at(who,x+18.,y+24.,17,SEA,true)
+	for i in lines.size(): text_at(lines[i],x+18.,y+47.+i*23.,17,INK)
+	if speech.size()>1:
+		for i in 3: draw_circle(Vector2(x+width-32.+i*5.4,y+18.),1.66,COPPER)
+
 func tick(dt:float):
 	if not active: return
+	if speech and not quiet:
+		if reading<=.0:
+			var secs:=clampf(1.86+float(speech[0].length())*.057,3.16,11.2)
+			reading=secs*(1.42 if world.option("text_speed","normal")=="slow" else 1.)
+			var voice:=.731+.054*(speaker.hash()%9)
+			world.sounds.emit("seed",-20.,voice)
+			world.sounds.clocks.append([world.t+.133,"seed",-22.,voice*1.144])
+		reading-=dt
+		if reading<=.0: speech.pop_front()
 	if time_left>.0:
 		time_left-=dt
 		if time_left<=0.: memo=""
@@ -166,7 +217,7 @@ func prompt(info:Dictionary):
 		if action.get("hold",.0)>.0 and not world.presses: verb="Hold to "+verb.to_lower()
 		var span:=action_button("use",verb,p,world.hold_progress(),WHEAT if action.get("refused","")!="" else LIGHT)
 		var extra:String=world.caption(action.get("refused",action.get("hint","")))
-		if extra!="" and memo=="":
+		if extra!="" and memo=="" and not speech:
 			var lines:=Paper.wrap_text(extra,BODY,16,406.)
 			var widest:=span
 			for s in lines: widest=maxf(widest,BODY.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+36.)
@@ -255,6 +306,7 @@ func _draw():
 		for j in detail.size(): centered(detail[j],x+101.,125.+22*j,16,MINT if not j else LIGHT,not j)
 		centered(world.glyph("pause")+"    Close",x+101.,131.+detail.size()*22.,15,STRAW,true)
 		hit.append([Rect2(x,98.,203.,detail.size()*22.+53.),"pause"])
+	if speech and not quiet: remark()
 	if memo!="":
 		var lines:=Paper.wrap_text(world.caption(memo),BODY,17,minf(482.,size.x*.47))
 		var width:=108.

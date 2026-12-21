@@ -87,6 +87,7 @@ func settings():
 		opt("cozy",false,"Cozy mode","Leave a garden for as long as you like. Your plants will keep growing and never die."),
 		opt("real",false,"Follow my clock","Sunrise and sunset follow your local time. The island still grows while you play."),
 		opt("press",false,"Tap to interact","A single press completes a held action such as digging."),
+		item("Conversation speed","How quickly the words appear.",cycle.bind("text_speed",["normal","fast","instant","slow"],"normal"),str(game.option("text_speed","normal")).capitalize()),
 		opt("motion",false,"Gentle camera","Reduce camera moves and flashes."),
 		opt("print",false,"Plain lettering","Print the maker’s notes in a larger, regular hand."),
 		opt("captions",true,"Narration subtitles","Show the maker’s words as he speaks."),

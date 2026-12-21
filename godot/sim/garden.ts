@@ -11,7 +11,11 @@ export function page(g:Session,id:string,note=false) {
   const def=note? PARK_NOTES[id as ParkNoteId]:PAGES[id];
   if(!def) return;
   if(note) g.sim.journal.readNote(id as ParkNoteId);
-  else g.sim.journal.read(id);
+  else {
+    const first=!g.sim.journal.found(id);
+    g.sim.journal.read(id);
+    if(first&&g.sim.storyLog.pending().some(q=>g.story.runner.def(q.id)?.trigger.on==='page.read'))return;
+  }
   const voice=note?PARK_NOTES[id as ParkNoteId].voice:pageVoice(id);
   g.signal('letter',{id,name:def.title,text:def.text,reading:voice?makerClips(voice):undefined,
     picture:note?undefined:PAGES[id]?.picture});
@@ -33,6 +37,7 @@ export function notebook(g:Session) {
     for (const id of NOTE_IDS) if(journal.noteFound(id))
       rows.push(button(PARK_NOTES[id].title,'Read it again',()=>page(g,id,true)));
   }
+  rows.push(button('Island memories','Watch a conversation again.',()=>g.story.library()));
   rows.push(button('The crossing','Watch the boat arrive again',()=>{g.close();g.signal('replay');}));
   const count=journal.count();
   g.show({id:'journal',name:'The maker’s pages',info:count.found+' of '+count.total+' pages tucked away',rows});
