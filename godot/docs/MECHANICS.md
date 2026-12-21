@@ -9,7 +9,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Mechanic | What changes in this version | Check in test/ |
 |---|---|---|
 | Arrival, wake-up, letter and replay | The cut from the maker’s pages leads to a boat, beach and a climb in the playing world. Replay restores your view. | voyage, jetty |
-| Walk, look, sprint and wade | The chase camera adjusts for obstacles and measured terrain height. The first steps out of the boat use the same model. | jetty, sim |
+| Walk, look, sprint and wade | The chase camera follows the slope, lifts over your sprout against a wall, and finds the open side when you come back to a doorstep. | jetty, sim, sightlines |
 | Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
 | Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |
 | Saplings through mature trees | All 27 variants make new leaf clusters at every stage. A gust takes leaves from living twigs. Coastal stems lean inland, orchard cherries set paired fruit and the last pulse opens gold flowers amid new growth. | nursery |
@@ -40,11 +40,11 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | A present for Bloombot | A rolled pattern flies from Moss, Tally or Tock into the pack. The fountain and four house upgrades have their own gifts. Each keeps its note and sender. Build marks a plan as new until it is placed successfully. | presents |
 | New plots and ground coverings | The plot picker remembers which choices you’ve seen. A new surface marks its tab, group and tile until you lay some of it. | presents |
 | One garden helps the next | Petals leave a pollinator and land on the plant it touched. Watch blue water run over, gold sparks reach a panel and pollen travel along the street. An optional camera follows long chains until you move. | pollen |
-| Machines and assemblers | Inspect input and output, change plans and collect work in place. | mains, engines |
+| Machines and assemblers | Inspect input and output, change plans and collect work in place. Follow the flywheel as it drives each stroke. The press stops over the part when a line loses power. | mains, engines, courier |
 | A cold circuit | Compare actual demand with what the connected sources can do in full sun or a strong wind. A still night and a disconnected pump give different advice. | care |
-| Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |
+| Electricity and stored charge | Glass strips on each cell show its own stored energy. Docking brings the charger to life, with sparks leaping into Bloombot and a second gauge for the little robot. Trace a line to check supply and draw. | mains, courier, engines |
 | Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Trace a water line to count the stored units it can reach. Lilies and fish follow the water surface. | mains, scenarios |
-| Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. Watch the flights from a hub to see the pick-up, basket contents, landing tile and return trip for that crew. The markers stay still with reduced motion. | buddy, courier |
+| Drones and delivery | The first drone stays close. Crates open as a courier dips to collect its parcel. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. Watch the flights from a hub to see the pick-up, basket contents, landing tile and return trip for that crew. The markers stay still with reduced motion. | buddy, courier |
 | Kitchen gardens and orchards | Fourteen crop forms develop stems, fruit and flowers on the farm clock. Vines follow their supports and beds show moisture. | harvest, farm |
 | Hybrid seed and compost | See both parents in the crop and inspect the digester while it is working. | harvest, farm |
 | Public plots and habitats | Furnishings and growth reflect the plot type and work done. | allotment, farm |

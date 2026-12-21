@@ -190,11 +190,34 @@ function parkWater(g:Session){
   }
   return {wet,level:wet?total/wet:g.sim.fountain.tier?1:0};
 }
+function dispatch(g:Session){
+  const {sim}=g,a=sim.automation;
+  const stores=a.crates().map(m=>{
+    const entries=Object.entries(a.contents(m.id)).sort(([,l],[,r])=>(r??0)-(l??0));
+    const used=a.load(m.id);
+    return {id:m.id,used,space:used+a.room(m.id),item:entries[0]?.[0]};
+  });
+  const assemblies=a.assemblers().map(m=>{
+    const recipe=a.recipeOf(m);
+    const left=g.sv.assemblers?.[m.id]?.left;
+    const total=recipe?sim.crafting.itemRecipes().find(r=>r.id===recipe)?.seconds:undefined;
+    return {id:m.id,active:a.working(m),recipe,left,total};
+  });
+  return {stores,assemblies};
+}
+
 function readings(g:Session){
   const {sim}=g;
   const pipes=sim.water.pipes;
   const flow=pipes.flow();
   const nodes=sim.power.networks().flatMap(n=>n.members);
+  const dock=sim.chargers.docked()?.id;
+  function meter(m:typeof nodes[number]){
+    if(m.type==='charger')return m.id===dock?sim.charge.share:undefined;
+    if(m.type!=='battery'&&m.type!=='gridBattery')return;
+    const {stored,capacity}=sim.power.stored(m);
+    return capacity>0?stored/capacity:0;
+  }
   const tapped=new Set<string>();
   const lines=pipes.networks().map(n=>{
     const filled=n.tiles.filter(key=>{const [x,z]=key.split(',').map(Number);return pipes.carries(x,z);}).length;
@@ -211,7 +234,7 @@ function readings(g:Session){
     river:watershed(g),hedges:hedges(g),channels:channels(sim),
     elderCharge:sim.areas.landmark('elderGrove')?.charge??0,
     sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
-    assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
+    ...dispatch(g),
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
       const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
       const isPump=!!pipes.pumpSpec(m.type);
@@ -225,7 +248,7 @@ function readings(g:Session){
       return {x,z,flow:flow.get(key)??[],wet:pipes.carries(x,z),links:pipes.links(x,z),machines:pipes.machineLinks(x,z).map(l=>[l.dx,l.dz])};
     }),
     power:nodes.map(m=>({id:m.id,x:m.x,z:m.z,roofId:m.roofId,type:m.type,size:m.size,
-      powered:sim.power.isPowered(m),share:sim.power.servedShare(m),output:sim.power.output(m),draw:sim.power.draw(m),
+      powered:sim.power.isPowered(m),battery:meter(m),share:sim.power.servedShare(m),output:sim.power.output(m),draw:sim.power.draw(m),
       network:sim.power.networkOf(m)?.id,lamp:m.type==='relay'?sim.lights.onPole(sim.machine(m.id)):undefined})),
     lamps:sim.lights.all().map(l=>({...l})),plazaIvy:sim.storyLog.hasPlayed('garden-climbs'),
   };
@@ -333,7 +356,7 @@ function present(g:Session,r:Input){
   }
   const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|journal\.page|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|canopy\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
-  const update=redress||g.local-g.lastReading>.72||g.bus.fifo.some(e=>e.kind==='biomass.gathered');
+  const update=redress||g.local-g.lastReading>.72||g.bus.fifo.some(e=>e.kind==='biomass.gathered'||e.kind==='store.moved');
   if(update) g.lastReading=g.local;
   const seasonal=all||g.local>=g.natureDue||g.bus.fifo.some(e=>e.kind==='fauna.unlocked'||e.kind==='cat.found');
   if(seasonal)g.natureDue=g.local+1.85;

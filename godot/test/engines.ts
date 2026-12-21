@@ -20,6 +20,27 @@ function shop() {
   return {g,a,b,hub};
 }
 
+export function capacitors(){
+  const g=garden(),c=new Client();
+  g.s.time=442;
+  const a=put(g,'battery',6,11);
+  const b=put(g,'gridBattery',9,11,2);
+  const pad=put(g,'charger',7,11);
+  put(g,'solar',7,10);
+  g.s.charge={value:g.sim.charge.max*.28};
+  a.charge=g.sim.power.stored(a).capacity*.47;
+  b.charge=g.sim.power.stored(b).capacity*.81;
+  face(g,pad,{x:7,z:12});
+  const snapshot=c.load(g,'capacitors').island.power;
+  for(const [id,level] of [[a.id,.47],[b.id,.81],[pad.id,.28]] as const){
+    const node=snapshot.find((n:any)=>n.id===id);
+    assert(node && Math.abs(node.battery-level)<.001,JSON.stringify(node)+' '+level);
+  }
+  c.step(8);
+  assert(c.read().sim.charge.share>.28);
+  console.log('Three live gauges • small and large cell levels, nearby charger');
+}
+
 export function assembly(){
   const {g,a,b}=shop();
   const c=new Client();
@@ -39,7 +60,9 @@ export function assembly(){
   c.choose('Send finished pieces to');c.choose('Crate 2');
   c.choose('Choose a recipe');c.choose(/^Pipe /);
   c.act('close');
-  c.step(20);
+  c.step(4);
+  record('pressing',c.act('save').text);
+  c.step(16);
   const result=c.read();
   assert.equal(result.sim.automation.count(b.id,'pipe'),4);
   assert.equal(result.sim.automation.count(a.id,'pipe'),0);

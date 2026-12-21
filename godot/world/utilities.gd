@@ -48,6 +48,7 @@ var relay_bulbs:=[]
 var networks:=[]
 var tank_levels:={}
 var assemblies:={}
+var stores:={}
 var red:Material
 var blue:Material
 var green:Material
@@ -133,7 +134,18 @@ func device(node:Node3D,body:Dictionary,id:String,loading:bool):
 	if sunplate: tracks[id]=sunplate
 	if kind=="clock":
 		motion[id]={"name":"Time","joint":node,"hands":[node.get_node("Time/Hour"),node.get_node("Time/Minute"),node.get_node("Pendulum")]}
-	for part in ["Rotor","Press","Swim","Plunger"]:
+	if kind in ["battery","gridBattery","charger"]:
+		motion[id]={"name":"Cells","joint":node.get_node("Cells"),"lit":-1}
+		if kind=="charger":
+			motion[id].dock=node.get_node("Dock")
+			motion[id].stream=node.get_node("Induction")
+	if kind=="crate":
+		motion[id]={"name":"Lid","joint":node.get_node("Hinge"),"bar":node.get_node("Fullness"),"stock":node.get_node("Stock"),"used":-1,"opened":-INF}
+	if kind=="droneHub":
+		motion[id]={"name":"Wind","joint":node.get_node("Windsock"),"ring":node.get_node("Signal"),"phase":body.get("x",.0)}
+	if kind=="assembler":
+		motion[id]={"name":"Press","joint":node.get_node("Press"),"crank":node.get_node("Crank"),"beacon":node.get_node("Running"),"spin":.0}
+	for part in ["Rotor","Swim","Plunger"]:
 		var joint=node.find_child(part,true,false)
 		if joint: motion[id]={"name":part,"joint":joint,"start":joint.position,"spin":.0}
 	if kind=="relay":
@@ -256,7 +268,11 @@ func power_readings(data:Dictionary):
 	networks=data.lines
 	tank_levels={}
 	assemblies={}
-	for job in data.assemblies: assemblies[job.id]=job
+	stores={}
+	for supply in data.get("stores",[]): stores[supply.id]=supply
+	for job in data.assemblies:
+		job.sampled=game.t
+		assemblies[job.id]=job
 	for tank in data.vessels: tank_levels[tank.id]=tank
 
 func edging():
@@ -387,11 +403,14 @@ func tick(t:float,dt:float):
 				var spin:float=game.info.get("weather",{}).get("wind",.0)
 				item.spin-=dt*spin*3.18
 				n.rotation.z=item.spin
-			"Press","Plunger":
-				var stroke:=.079 if item.name=="Press" else .093
-				var speed:=3.37 if item.name=="Press" else 4.316
+			"Cells": forms.dispatch.meter(item,power.get(id,{}),game,t)
+			"Lid": forms.dispatch.update_crate(item,stores.get(id,{}),game,t,dt)
+			"Wind": forms.dispatch.wind(item,power.get(id,{}),game,t,dt)
+			"Press": forms.dispatch.form(item,assemblies.get(id,{}),game,dt)
+			"Plunger":
+				var stroke:=.093
+				var speed:=4.316
 				var active:bool=power.get(id,{}).get("powered",false)
-				if assemblies.has(id): active=assemblies[id].active
 				if tank_levels.has(id): active=tank_levels[id].moving
 				if active: item.spin+=dt*speed
 				n.position=item.start+UP*stroke*sin(item.spin)

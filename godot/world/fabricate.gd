@@ -18,11 +18,12 @@ const UP=Vector3.UP
 const X=Vector3.RIGHT
 const Z=Vector3.BACK
 const MODELS={
-	"condenser":["water-condenser",1.],"pollinator":["pollinator-garden",.512],"droneHub":["drone-hub",1.],
+	"condenser":["water-condenser",1.],"pollinator":["pollinator-garden",.512],
 	"cultivator":["cultivator",.943],"compostBin":["compost-bin",.936],"bioDigester":["bio-digester",.96],
 	"chest":["storage-chest",.96],"relay":["bloom-relay",.77],
-	"bench":["bench",.846],"barrel":["barrel",1.],"crate":["cache-box",1.08],
+	"bench":["bench",.846],"barrel":["barrel",1.],
 	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
+var dispatch:=preload("res://world/dispatch.gd").new()
 var mementos:=preload("res://world/heirlooms.gd").new()
 var game
 var k:Kit
@@ -50,6 +51,7 @@ func setup(root):
 	timber=k.paint("834629").duplicate()
 	timber.roughness=.79
 	mementos.setup(self)
+	dispatch.setup(self)
 
 func radial(angle:float)->Vector3:
 	return Vector3(cos(angle),.0,sin(angle))
@@ -79,10 +81,12 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 				ref.position=Vector3.ZERO
 			"windTurbine": turbine(node)
 			"planter": cedar_box(node)
-			"charger": charger(node)
-			"battery","gridBattery": accumulator(node,id=="gridBattery")
+			"charger": dispatch.charger(node)
+			"battery","gridBattery": dispatch.accumulator(node,id=="gridBattery")
 			"pump","desalination","reservoir","reservoirGarden": waterworks(node,id)
-			"assembler": fabricator(node)
+			"assembler": dispatch.plate_press(node)
+			"droneHub": dispatch.hub(node)
+			"crate": dispatch.crate(node)
 			"motherTree","orchard","giantTree": orchard(node,id)
 			"beehive","fishPond","mushroomLog","wormBin","birdBox","batBox","hedgehogHouse","butterflyGarden": habitat(node,id)
 			_: furnishing(node,id,d)
@@ -108,6 +112,7 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 
 func dispose():
 	mementos.f=null
+	dispatch.f=null
 	for item in cache.values(): item.free()
 	cache.clear()
 
@@ -235,39 +240,6 @@ func turbine(node):
 		var tip:=k.ball(arm,Vector3(-.112,1.012,-.005),Vector3(.062,.232,.036),TURQUOISE)
 		tip.rotation=Vector3(-.013,-.32,.133)
 
-func charger(node):
-	disc(node,.0,.451,.081,IRON)
-	disc(node,.066,.423,.043,brass)
-	disc(node,.092,.397,.039,WHITE)
-	disc(node,.124,.321,.015,blue)
-	disc(node,.136,.3,.009,TURQUOISE)
-	flower(node,UP*.152,.123,light,UP)
-	for v in [-1.,1.]:
-		var p:Vector3=X*v*.212-Z*.299
-		k.rod(node,p+UP*.08,p+UP*.547,.052,brass)
-		k.ball(node,p+UP*.55,Vector3(.116,.153,.116),blue)
-	rounded_box(node,Vector3(0,.285,-.35),Vector3(.516,.412,.126),IRON,.059)
-	rounded_box(node,Vector3(0,.372,-.281),Vector3(.342,.137,.039),WHITE)
-	for i in 5:
-		k.box(node,Vector3(.056*(i-2),.369,-.254),Vector3(.035,.073,.011),GREEN if i<4 else GOLD)
-
-func accumulator(node,large:bool):
-	var d:=1.75 if large else 1.
-	rounded_box(node,UP*.111*d,Vector3(.89,.203,.81)*d,IRON,.05)
-	rounded_box(node,UP*.215*d,Vector3(.811,.139,.736)*d,WHITE,.039)
-	for v in [-1.,1.]:
-		for s in [-1.,1.]:
-			var p:=Vector3(v*.185,.0,s*.165)*d
-			disc(node,.23*d,.158*d,.52*d,TURQUOISE,p)
-			for y in [.267,.72]: disc(node,y*d,.165*d,.043*d,brass,p)
-			disc(node,.756*d,.094*d,.063*d,GOLD,p)
-			for j in 5:
-				rounded_box(node,p+(UP*(.365+.069*j)+Z*s*.151)*d,Vector3(.12,.041,.019)*d,blue if j<4 else IRON)
-	for v in [-1.,1.]:
-		k.rod(node,Vector3(-.19,.823,v*.165)*d,Vector3(.19,.823,v*.165)*d,.018*d,brass)
-	rounded_box(node,UP*.885*d,Vector3(.827,.083,.748)*d,WHITE,.033)
-	flower(node,Z*.41*d+UP*.179*d,.071*d,light)
-
 func waterworks(node,id:String):
 	var big:=id in ["desalination","reservoir"]
 	var r:=.844 if big else .436
@@ -308,24 +280,6 @@ func waterworks(node,id:String):
 	else:
 		for j in 4: k.ball(node,radial(j*2.38)*(.36+j*.039)+UP*(h+.015),Vector3(.271,.024,.24),GREEN)
 		flower(node,UP*(h+.058)-Z*.255,.162,Color("ff89a5"),UP)
-
-func fabricator(node):
-	rounded_box(node,UP*.152,Vector3(1.79,.293,1.697),IRON,.079)
-	rounded_box(node,UP*.328,Vector3(1.82,.084,1.76),brass,.028)
-	for n in 9:
-		var p:=Z*(n-4)*.171+UP*.416
-		k.rod(node,p-X*.798,p+X*.798,.065,DARK if n%2 else IRON)
-	for side in [-1.,1.]:
-		rounded_box(node,X*side*.746+UP*.81,Vector3(.175,1.14,.371),TURQUOISE,.072)
-		rounded_box(node,X*side*.748+UP*1.151+Z*.205,Vector3(.116,.23,.068),blue)
-		k.rod(node,X*side*.787+UP*.486-Z*.267,X*side*.787+UP*1.344-Z*.267,.028,brass)
-	rounded_box(node,UP*1.329,Vector3(1.744,.238,.736),WHITE,.079)
-	flower(node,Z*.396+UP*1.323,.102,GOLD)
-	var tool:=k.group(node,"Press",UP*.148)
-	disc(tool,.684,.222,.289,brass)
-	disc(tool,.654,.266,.071,IRON)
-	disc(tool,.604,.215,.063,ember)
-	for i in 3: disc(node,1.435+i*.122,.063,.119,[GREEN,ember,HOT][i],X*.653)
 
 func orchard(node,id:String):
 	var small:=id=="orchard"
