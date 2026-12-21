@@ -68,6 +68,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 |---|---|---|
 | The ten Keepers | Address the actual Keeper as they wander or tend a patch. Pin a promise or give a few supplies on the way past. | friends, keepers |
 | Chat, presents and keepsakes | Give something deliberately, or chat without losing the present. The Keeper takes it from Bloombot and tells you what they think. | friends, keepers |
+| The houses in the surrounding streets | 132 buildings use the original 1,069 occupied squares. Tiles, shutters, domes, hanging lamps and skylights vary with the neighbourhood. Repair a doorstep to coax the window boxes into flower and light the rooms at night. A settled Keeper can keep the lights on through dry spells. | borough |
 | Tally’s market | Each of the 65 old stalls opens when Bloombot mends the ground beside it. The cloth pulls taut, stock rises out of the counter and a pair of connected stalls can light their festoons. There are five trades with signs on both faces. | borough |
 | The market orchard | The 23 clay pots bear bare twigs. Watch foliage, blossom and herbs return. Paving and building take precedence on the same tile. | borough |
 | Tally’s trades | Choose what to give first and see how much you’ll have afterwards. Trade again without going back through the whole conversation. | market, keepers |

@@ -131,6 +131,7 @@ func world(next:Dictionary,loading:bool):
 	game.places.sync(next.places,loading)
 	game.works.sync(next.sites,loading)
 	game.landmarks.sync(next,loading)
+	towns.homes.wake_districts(next.sites)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
@@ -159,6 +160,8 @@ func patch(cell:Dictionary,loading:bool):
 	beds[key]=cell
 	if not loading:
 		towns.shops.changed(key)
+		if towns.homes.doors.has(key):
+			for id in towns.homes.doors[key]:towns.homes.dirty[id]=true
 		if towns.kerbs.rows.has(key):towns.kerbs.pending[key]=true
 	game.chart.pixel(key)
 	game.gridview.set_floor(key,cell)
@@ -401,6 +404,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 		if loading: game.ready_count=restored.size()
 	towns.shops.sync(loading)
 	towns.kerbs.sync(loading)
+	towns.homes.sync(loading)
 	if loading:
 		# Old repairs are already visible on entry. Their original sound
 		# sequence would otherwise play all at once on the first frame.

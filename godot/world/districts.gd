@@ -25,11 +25,10 @@ var things:={}
 var actors:={}
 var landmarks:={}
 var glints:=[]
-var homes:={}
+var homes:=preload("res://world/houses.gd").new()
 var marks:={}
 var crates:={}
 var materials:={}
-var groups:={}
 var channels:=[]
 var light:ShaderMaterial
 var last_update:=-INF
@@ -63,6 +62,7 @@ func setup(root):
 	add_child(letters)
 	letters.setup(root)
 	shops.setup(root)
+	homes.setup(root)
 	kerbs.setup(root)
 	light=k.shader("world/glint")
 	light.render_priority=30
@@ -123,7 +123,7 @@ func setup(root):
 			"stall":
 				obj=shops.place(key,point,int(row[3]),yaw)
 			"building":
-				block(key)
+				homes.block(key)
 				continue
 			_:
 				if not PROPS.has(parts[0]): continue
@@ -133,47 +133,6 @@ func setup(root):
 		things[prop]=obj
 		index+=1
 	shops.fairground()
-	for w in groups.values(): k.instance_fittings(w,true)
-
-func block(key:Vector2i):
-	if homes.has(key): return
-	var p:=ground.midpoint(key.x,key.y)
-	var width:=1
-	var depth:=1
-	while width<4 and space(key+Vector2i(width,0),p.y): width+=1
-	while depth<4:
-		var clear:=true
-		for j in width:
-			if not space(key+Vector2i(j,depth),p.y): clear=false
-		if not clear: break
-		depth+=1
-	var v:=Vector2i(floori(p.x/16.),floori(p.z/16.))
-	if not groups.has(v): groups[v]=k.group(self,"Brickwork")
-	var parent:Node3D=groups[v]
-	for i in width:
-		for j in depth: homes[key+Vector2i(i,j)]=true
-	var a:=p+Vector3((width-1)*.5,0,(depth-1)*.5)
-	var h:=.69+.42*minf(width,depth)+.24*(1.+sin(dot_hash(p)))
-	var size:=Vector3(width*.944,h,depth*.944)
-	var tile:=["cc9266","ce9e78","cbb397","d99564","8c6650"][absi(key.x*7+key.y*23)%5] as String
-	k.box(parent,a+UP*(h*.5-.04),size,tile)
-	k.box(parent,a+UP*(h-.191),Vector3(size.x+.064,.066,size.z+.064),"83513a")
-	k.box(parent,a+UP*h,Vector3(size.x+.108,.14,size.z+.108),"edce9d")
-	k.box(parent,a+UP*(h+.09),Vector3(size.x-.053,.064,size.z-.053),"8d624b")
-	for i in width:
-		var w:=a+Vector3(i-(width-1)*.5,h*.541,size.z*.502)
-		k.box(parent,w,Vector3(.384,.56,.044),"644337")
-		k.box(parent,w+UP*.04,Vector3(.31,.406,.05),"374041")
-		k.box(parent,w-UP*.278,Vector3(.495,.074,.184),"edce9d")
-		k.box(parent,w+UP*.053,Vector3(.018,.403,.064),"ce9e78")
-		k.box(parent,w+UP*.046,Vector3(.341,.026,.062),"ce9e78")
-	if (key.x+key.y)%3==0: model("ac-unit",a+UP*(h+.115),.55,dot_hash(a),46.)
-
-func dot_hash(p:Vector3)->float:
-	return p.x*5.132+p.z*9.51
-
-func space(key:Vector2i,h:float)->bool:
-	return ground.records.get(key)=="building" and not homes.has(key) and absf(ground.base(key.x,key.y)-h)<.01
 
 func glint(p:Vector3,id:String,width:float):
 	var card:=QuadMesh.new()

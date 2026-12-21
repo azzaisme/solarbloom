@@ -61,7 +61,7 @@ func stand():
 		bead(mount+Y*.927,Vector3(.072,.114,.072),GOLD,BRASS)
 		pin(mount+Y*.547,mount+Vector3(.0,.676,.355),.021,WOOD)
 		pin(mount+Y*.571,mount+Vector3(-side*.203,.785,.0),.019,HONEY)
-		pin(mount+Vector3(.0,.83,-.027),mount+Vector3(.0,.666,.638),.022,HONEY)
+		pin(mount+Vector3(.0,.797,-.027),mount+Vector3(.0,.62,.638),.022,HONEY)
 		for h in [.16,.36]:
 			for edge in [-1.,1.]:
 				bead(Vector3(x,h,.304*edge),Vector3(.021,.021,.012),GOLD,BRASS)

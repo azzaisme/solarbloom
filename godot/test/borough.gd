@@ -13,6 +13,9 @@ func view(tag:String,x:float,z:float,h:float,v:Vector3,angle:=43.):
 func begin():
 	await arrive("quiet-market")
 	var street=game.towns.shops
+	var facades=game.towns.homes
+	expect(facades.occupied.size()==1069 and facades.homes.size()==132,"Every footprint accounted for")
+	print("House styles ",facades.library.size())
 	var shop:Dictionary=street.stalls[Vector2i(30,12)]
 	var trades:={}
 	var reachable:=0
@@ -57,10 +60,20 @@ func begin():
 	await view("market",32.601,14.372,1.05,Vector3(-6.75,4.853,5.321),50.)
 	await view("alley",39.5,14.5,.724,Vector3(-3.553,1.078,2.26),49.)
 	await view("front",18.123,14.204,1.31,Vector3(3.615,.514,-2.657),53.)
-	if draw and (args.has("dusk") or args.has("night")):
+	var row_house:Dictionary=facades.homes[Vector2i(16,12)]
+	expect(row_house.open and row_house.garden.visible,"Shop houses flower with the lane")
+	await view("sunny",33.,1.5,1.18,Vector3(-1.257,.913,4.37),49.)
+	await view("outside",17.5,14.2,1.21,Vector3(4.341,.911,1.531),46.)
+	if draw and (args.has("dusk") or args.has("night") or args.has("moon")):
 		reopen("night-hall")
 		await view("dusk",39.5,14.5,.724,Vector3(-3.553,1.078,2.26),49.)
+		await view("moon",17.5,14.2,1.21,Vector3(4.341,.911,1.531),46.)
 		await view("night",30.5,12.5,.762,Vector3(-.938,.487,2.013))
+	if not draw:
+		reopen("quiet-market")
+		expect(not row_house.open and not row_house.garden.visible,"Dark windows on returning to the dry market")
+		expect(not shop.open and not tree.green.visible,"Fruit removed from old counters")
+		for line in street.links:expect(not line.on,"The light didn't travel to a different garden")
 	if draw and not args.has("snow"):
 		finish("Neighbourhood")
 		return
