@@ -10,6 +10,7 @@ var anim:AnimationPlayer
 var pose:="idle"
 var idle_since:=0.
 var locked_until:=-1.
+var listening_until:=-1.
 var active:=false
 var anchor:=START
 var bench:=[]
@@ -123,7 +124,7 @@ func update(t:float,dt:float,charge:float,warmth:float):
 	clock=t
 	face.emission=Color("ff4630").lerp(Color("ffe071"),smoothstep(.0,.42,charge)).lerp(Color("86ff79"),smoothstep(.35,.89,charge))
 	var shut:=fposmod(t,4.34)<.12 or fposmod(t,8.68)>.0 and fposmod(t,8.68)<.32 and fposmod(t,8.68)>.235
-	face.uv1_offset.x=(3. if shut or pose=="doze" else (1. if pose in ["pulse","cheer"] else 0.))/7.
+	face.uv1_offset.x=(2. if t<listening_until else 3. if shut or pose=="doze" else (1. if pose in ["pulse","cheer"] else 0.))/7.
 	glow.light_energy=warmth*.94
 	glow.position=facing()*.213+UP*.346
 	RenderingServer.global_shader_parameter_set("gardener",position)

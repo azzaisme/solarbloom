@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { groundFinds, findPage, objects, listenForLife } from './discovery';
 import { catEntry } from './whiskers';
 import { study, company, library } from './wildlife';
 import { camera, pictureLight, shutter, filed, hang } from './photography';
@@ -47,6 +48,7 @@ function fieldbook(g:Session){
     ]})),
     ...travelHome(g),
     button('Wildlife notebook','Meet the animals and see what thrives nearby.',()=>study(g)),
+    button('Underfoot','Things I’ve heard below the soil and seen in the mist.',()=>findPage(g)),
     ...catEntry(g),
     button('Photographs and sketches','See the album and pages from Tide.',()=>{g.close();g.signal('album');}),
     button('Take a photograph','Enter the viewfinder.',()=>{g.close();g.signal('photo');}),
@@ -94,7 +96,7 @@ function act(g:Session,r:Input){
     case 'use': perform(g,r);break;
     case 'pulse': pulse(g,r);break;
     case 'eat': eat(g);break;
-    case 'sniff': if(g.focus)g.sim.pulseLoad.sense(g.focus);break;
+    case 'sniff': listenForLife(g);break;
     case 'sprint': g.sprintToggle=!g.sprintToggle;break;
     case 'stand': g.sim.rest.stand();break;
     case 'fast': if(g.resting)g.sim.rest.fast=!g.sim.rest.fast;break;
@@ -227,10 +229,10 @@ function world(g:Session) {
   return {
     machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
     ...utilities(g),
-    mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
+    bench:sim.bench.at,mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     keepers:Object.fromEntries(Object.entries(sv.keepers).map(([id,k])=>[id,k.step])),
     sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
-    finds:sim.nightFinds.out(),house:sim.house.level,home:homeView(g),
+    house:sim.house.level,home:homeView(g),
   };
 }
 
@@ -282,6 +284,7 @@ function present(g:Session,r:Input){
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;
   const out={
+    objects:all?objects:undefined,discoveries:full?groundFinds(g):undefined,
     wildlife:all?library:undefined,company:company(g),cats:full?g.eyes.snapshot():undefined,
     cast:full||s.time!==g.airTime?g.story.cast():undefined,
     air:full||s.time!==g.airTime?fleet(g):undefined,

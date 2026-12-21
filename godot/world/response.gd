@@ -155,9 +155,15 @@ func handle(kind:String,body:Dictionary):
 			voice.clocks.append([t+.098,"seed",-12.,.97])
 			if game.house.furniture.has("stove"):
 				var q:Vector3=game.house.furniture.stove.global_position
+				if game.house.inside: game.harvest.scatter(body.meal,q,1,t,false,.771)
 				for i in 8: game.vfx.spark(q+UP*1.01,t+i*.047,.743,UP*.234+Vector3.RIGHT.rotated(UP,i*1.658)*.17,.131,true)
 		"craft.done":
 			voice.emit("seed",-14.,1.27)
+			var bench:Dictionary=known.get("bench",{})
+			if bench and game.layer=="g" and body.id in game.forage.defs.get("items",[]):
+				var p:=land.midpoint(int(bench.x),int(bench.z))
+				if p.distance_to(bot.position)<6. and game.harvest.pieces.size()<24:
+					game.harvest.scatter(body.id,p,body.made,t,true,.538)
 		"research.done","research.upgraded":
 			voice.emit("event",-12.,1.24)
 		"bot.built":
@@ -181,7 +187,11 @@ func handle(kind:String,body:Dictionary):
 			game.vfx.fired(t,bot.position,p,2.87 if body.mega else 1.074)
 			game.climate.snow.pulse(p,body.mega)
 			voice.ping(t,body.mega)
-		"pile.salvaged","buried.dug":
+		"pulse.ripple": game.forage.listen(body,t)
+		"cache.opened":
+			game.forage.opened(body)
+			voice.emit("event",-14.,1.23)
+		"pile.salvaged","buried.dug","night.found":
 			var p:=land.midpoint(int(body.x),int(body.z))
 			if body.has("pileId"):
 				stack(body.pileId,int(body.left),true)
@@ -263,7 +273,7 @@ func handle(kind:String,body:Dictionary):
 				actor.greet=t
 				actor.pose="idle"
 				if actor.anim: actor.anim.play("idle",.51)
-		"restored","charge.full","cache.opened": voice.emit("event",-14.,1.23)
+		"restored","charge.full": voice.emit("event",-14.,1.23)
 
 func take(data:Dictionary,loading:bool,dt:float):
 	if loading: game.repose.release()
@@ -310,6 +320,8 @@ func take(data:Dictionary,loading:bool,dt:float):
 		if loading: game.ready_count=restored.size()
 	game.repose.register(data,loading)
 	for item in data.get("events",[]): handle(item.kind,item.body)
+	if data.has("objects"): game.forage.reload(data.objects)
+	if data.has("discoveries"): game.forage.update_state(data.discoveries,loading)
 	if data.has("cats"): game.whiskers.sync(data.cats,loading)
 	if data.has("feedback"): game.notice(data.feedback.text,data.feedback.seconds)
 	if data.has("cut"): game.cam.follow(game.hero.position,.0,true)

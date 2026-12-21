@@ -13,7 +13,7 @@ const ARCH={
 	"observatory":["sky-observatory",.84], "spire":["solar-spire",.92]}
 const PROPS={
 	"post":["mooring-post",.87], "stall":["market-stall",.628], "stump":["stump",.93],
-	"barrel":["barrel",.81],"cache":["cache-box",.82],"vault":["barricade",.235],
+	"barrel":["barrel",.81],"cache":["cache-box",.82],
 	"stash":["storage-chest",.77],"lookout":["lookout-telescope",.76],"page":["journal-page-post",.73],
 	"bollard":["bollard",.91],"pillar":["cracked-pillar",.86],"drain":["dry-drain",.835],
 	"works":["water-condenser",.78]}
@@ -128,6 +128,13 @@ func setup(land:Land,tools:Kit):
 				obj=model(style,point,scale_value,yaw)
 				crates[id]=obj
 				glint(point+UP*.527,prop,.213)
+			"vault":
+				var hatch:=preload("res://world/vault.gd").new()
+				add_child(hatch)
+				hatch.position=point
+				hatch.rotation.y=yaw
+				hatch.construct(k)
+				obj=hatch
 			"building":
 				block(key)
 				continue

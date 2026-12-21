@@ -80,6 +80,16 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Trails in the snow | The fawn leaves a split hoof print. Smaller visitors leave pads and toes. Keepers leave boot prints. The same flurries fill them all. | wildlife, winter |
 | Lucky cats | An ivory cat waves silently. After the first discovery, look for prints and listen for meows. Rare finds have a crown or a moving halo and a longer melody. The field book remembers gifts and hiding places. | cats |
 
+## Finding what people left behind
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Sense | The wave starts under Bloombot and follows the ground and snow. Nearby pages, salvage, boxes and buried items answer in sequence. | discovery |
+| Digging | A copper loop marks disturbed soil until you come back and dig. The Underfoot page lets you follow a trail back to it. | discovery |
+| Night and fog | Moonflowers, dewcaps, sea glass and a glinting gear cluster cast coloured light. Each is available once a day during the right weather or time of night. | discovery |
+| Stashes and buried boxes | Their contents jump out at the opening and the disturbed soil settles. Vega’s finds appear in the field book. | discovery |
+| Pry bar | Hold to turn the iron wheel. Four bolts retract, the hatch swings open and stays open once the supplies are yours. | discovery |
+
 ## Coverage still under review
 
 The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, wild habitats, vertical travel and the final bloom. The endless city is outside this port.

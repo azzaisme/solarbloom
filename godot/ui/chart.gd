@@ -28,6 +28,7 @@ var cursor:=PARK
 var magnification:=1.
 var places:=[]
 var paths:=[]
+var finds:=[]
 var lookup:={}
 var shut:={}
 var hovering:=""
@@ -106,6 +107,7 @@ func show_map(data:Dictionary):
 	world.field.hide()
 	places=data.places
 	paths=data.routes
+	finds=data.get("finds",[])
 	magnification=1.
 	center=Vector2(2.,-12.)
 	focus_at(player())
@@ -148,10 +150,29 @@ func scale_by(steps:float):
 	magnification=clampf(magnification*pow(1.38,steps),1.,8.)
 	center=cursor if magnification>1.08 else Vector2(2.,-12.)
 
+func find_near(p:Vector2)->Dictionary:
+	var best:Dictionary={}
+	var reach:float=9.0
+	for entry in finds:
+		if entry.type=="soil" and magnification<1.13: continue
+		var d:=pos(p).distance_to(pos(Vector2(entry.x,entry.z)))
+		if d<reach:
+			best=entry
+			reach=d
+	return best
+
 func choose(id:String):
+	if id.begins_with("find:"):
+		var pick:Dictionary=finds[int(id.trim_prefix("find:"))]
+		focus_at(Vector2(pick.x,pick.z))
+		queue_redraw()
+		return
 	match id:
 		"close": fold()
-		"walk": mark(cursor,area().get("name","My pin"))
+		"walk":
+			var find:=find_near(cursor)
+			if find: mark(Vector2(find.x,find.z),find.name)
+			else: mark(cursor,area().get("name","My pin"))
 		"details":
 			var name_of_area:=active
 			fold()
@@ -379,6 +400,22 @@ func world_markers():
 			draw_circle(q,9.,LIGHT)
 			draw_circle(q,7.,CLAY)
 			draw_circle(q,3.,WHEAT)
+	for index in finds.size():
+		var marker:Dictionary=finds[index]
+		if marker.type=="soil" and magnification<1.13: continue
+		var p:=pos(Vector2(marker.x,marker.z))
+		if not clear.grow(-7.).has_point(p): continue
+		var rect:=Rect2(p-Vector2(8.,8.),Vector2(16.,16.))
+		hits.push_front([rect,"find:"+str(index)])
+		draw_circle(p,7.1,PINE)
+		draw_circle(p,5.8,CREAM)
+		if marker.type=="box":
+			draw_rect(Rect2(p-Vector2(4.,2.6),Vector2(8.,5.7)),CLAY)
+			draw_line(p-Vector2(3.7,.8),p+Vector2(3.7,-.8),SAND,1.25)
+			draw_circle(p,1.01,WHEAT)
+		else:
+			draw_circle(p,3.54,COAST)
+			draw_arc(p,2.35,.32,3.71,12,CREAM,1.5,true)
 	var bot:=pos(player())
 	if clear.has_point(bot): arrow(self,bot,world.pose.facing,10.)
 	var target:=pos(cursor)
@@ -453,6 +490,8 @@ func _draw():
 	var pad:=["LB","RB","A","X","Y"] if gamepad else ["[","]","Enter","Tab",world.glyph("guide")]
 	chip("prev",pad[0]+"   Previous",Rect2(left,end-199.,w*.49,36.))
 	chip("next","Next   "+pad[1],Rect2(left+w*.51,end-199.,w*.49,36.))
-	chip("walk",pad[2]+"    Set a pin here",Rect2(left,end-151.,w,44.),true)
+	var selected_find:=find_near(cursor)
+	var action:String="Find "+str(selected_find.name).to_lower() if selected_find else "Set a pin here"
+	chip("walk",pad[2]+"    "+action,Rect2(left,end-151.,w,44.),true)
 	if a: chip("details",pad[3]+"    District & helpers",Rect2(left,end-100.,w,44.))
 	chip("goal",pad[4]+"    Guide me to my goal",Rect2(left,end-49.,w,44.))

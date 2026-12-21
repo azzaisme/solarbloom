@@ -125,7 +125,7 @@ func indicate(i:int,ratio:float,now:float,hidden:bool):
 		m.set_shader_parameter("important",1. if ratio>=1. else 0.)
 		tile.show()
 
-func wave(p:Vector3,t:float,radius:float,speed:float):
+func wave(p:Vector3,t:float,radius:float,speed:float,tint:=Color.TRANSPARENT,pings:=1,gap:=.9):
 	var st:=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n:=clampi(ceili(radius*12.),16,105)
@@ -135,15 +135,20 @@ func wave(p:Vector3,t:float,radius:float,speed:float):
 			var q:=p+Vector3(offset.x,0,offset.y)
 			q.y=maxf(-.018,Ground.level(q.x,q.z))+.036
 			if q.x>=8. and q.x<10. and q.z>=13.: q.y=Ground.level(q.x,q.z)+.04
-			if island: q.y=island.surface(q.x,q.z)+.053
+			if island:
+				q.y=island.surface(q.x,q.z)+.053
+				if island.climate.snow.active: q.y+=island.climate.snow.at(q)
 			st.set_uv(offset)
 			st.add_vertex(q)
 			if i and j:
 				var last:=j*(n+1)+i
 				for idx in [last-n-2,last-n-1,last,last,last-1,last-n-2]: st.add_index(idx)
 	var m:=kit.shader("play/ripple",{"birthday":t,"distance_max":radius,"speed":speed})
+	m.set_shader_parameter("colour",tint)
+	m.set_shader_parameter("ping_count",float(pings))
+	m.set_shader_parameter("gap",gap)
 	var ring:=kit.mesh(self,st.commit(),Vector3.ZERO,m,false)
-	rings.append([ring,t+radius/speed+.28])
+	rings.append([ring,t+radius/speed+.28+(pings-1)*gap])
 	for i in mini(96,ceili(18.*radius)):
 		var angle:=i*2.4+rng.randf_range(.0,.18)
 		var r:=radius*sqrt(rng.randf())*.89

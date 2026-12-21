@@ -20,6 +20,7 @@ var target:={}
 var started:=INF
 var copper:StandardMaterial3D
 var axle:StandardMaterial3D
+var made:=preload("res://play/trinkets.gd").new()
 var rng:=RandomNumberGenerator.new()
 var found:=0
 var taken:=0
@@ -36,10 +37,11 @@ func setup(k:Kit,g:Ground,props:Props,vfx:Pulse,planting:Planting):
 	copper.roughness=.49
 	axle=kit.paint("607789").duplicate()
 	axle.metallic=.36
+	made.setup(kit,copper,axle)
 
 func item(kind:String)->Node3D:
 	var part:=kit.group(self,kind)
-	if kind in ["scrap","metal","copper","gear","gears"]:
+	if kind in ["scrap","metal","gear","gears"]:
 		# A toothed copper gear with a worn blue sleeve.
 		kit.lathe(part,Vector3.ZERO,[.052,-.014,.057,-.01,.057,.01,.052,.014,.025,.014,.025,-.014,.052,-.014],copper,20)
 		kit.lathe(part,Vector3.ZERO,[.027,-.023,.027,.023,.013,.023,.013,-.023,.027,-.023],axle,12)
@@ -81,7 +83,7 @@ func item(kind:String)->Node3D:
 		kit.rod(part,UP*.043,UP*.107,.007,"6b472e")
 		var sprig:=kit.ball(part,UP*.081+Vector3.RIGHT*.024,Vector3(.032,.083,.017),"83bb3e")
 		sprig.rotation.z=-1.16
-	else:
+	elif not made.shape(part,kind):
 		kit.ball(part,UP*.004,Vector3(.078,.095,.063),"d8913c")
 		kit.ball(part,UP*.039,Vector3(.065,.038,.061),"75452d")
 		for j in [-1.,1.]:
@@ -160,6 +162,15 @@ func update(t:float,bot:Hero):
 		if age<0: continue
 		node.show()
 		var land:Vector3=piece[3]
+		if island and island.climate.snow.active and land.y<120.:
+			var snow=island.climate.snow
+			var drift:float=snow.at(land)
+			if piece.size()<8 and age>.429:
+				piece.append(true)
+				if drift>.026:
+					snow.stamp(land,.079,.069,piece[6],.243)
+					snow.pack.burst(land+UP*drift,3,.14)
+			land.y+=drift
 		var toss:=clampf(age/.439,0.,1.)
 		if age<.439:
 			node.position=piece[2].lerp(land,toss)+UP*(4.*piece[4]*toss*(1.-toss))
@@ -181,10 +192,11 @@ func update(t:float,bot:Hero):
 
 # Inventory was changed by the simulation before this animation began.
 # Display a handful even when a high-level helper brings in a large stack.
-func scatter(kind:String,at:Vector3,amount:int,now:float,grounded:=true):
+func scatter(kind:String,at:Vector3,amount:int,now:float,grounded:=true,lift:=.0):
 	for j in mini(amount,7):
 		var vec:=Seed.radial(2.41*j+now)
-		var start:=at+UP*.184+vec*.063
+		var start:=at+UP*(.184+lift)+vec*.063
+		if island and island.climate.snow.active: start.y+=island.climate.snow.at(at)
 		var land:=at+vec*rng.randf_range(.214,.631)
 		land.y=island.surface(land.x,land.z)+.063 if grounded else at.y+.083
 		if absf(land.y-at.y)>.52: land=at+UP*.072

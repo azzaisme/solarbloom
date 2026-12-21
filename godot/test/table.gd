@@ -18,6 +18,8 @@ func begin():
 	for i in 10: game._process(.20)
 	expect(game.info.pack.get("pipe",0)==4,"Four pipe lengths")
 	expect(game.t==frozen_time,"World time is paused")
+	expect(game.harvest.pieces.size()==4,"Each new pipe comes off the bench")
+	expect(game.harvest.pieces[0][5]=="pipe","The item on the workbench")
 	game.go_back()
 	game.go_back()
 	game.go_back()

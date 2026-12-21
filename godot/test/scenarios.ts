@@ -86,6 +86,7 @@ import { story,repertoire } from './story';
 import { friends, market } from './keepers';
 import { wildlife } from './wildlife';
 import { cats } from './whiskers';
-const tests={cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
+import { discovery } from './discovery';
+const tests={discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

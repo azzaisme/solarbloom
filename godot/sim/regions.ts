@@ -1,3 +1,4 @@
+import { chartPins } from './discovery';
 import { study } from './wildlife';
 import { AREA_SPECIALTY, areaPanelData } from '../../src/ui/AreaPanel';
 import { pinNext, requestRows, pinRequest } from '../../src/ui/BackpackModel';
@@ -41,7 +42,7 @@ export function chart(g:Session){
       note:r&&sealed ? sim.gates.problem(r.gate)??'Come to the gate to open it.':data.works?.text??AREA_SPECIALTY[detail.type],
       ready:detail.ready,machines:detail.machines};
   });
-  g.signal('chart',{places,routes:islandRoutes(sim)});
+  g.signal('chart',{places,routes:islandRoutes(sim),finds:chartPins(g)});
 }
 export function district(g:Session,id:string,replace=false){
   if(id!==PARK&&!REGIONS.some(r=>r.id===id))return;

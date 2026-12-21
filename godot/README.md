@@ -25,6 +25,7 @@ The **Godot desktop downloads** run on GitHub has a link for each system. Choose
 | Field book | Tab | D-pad up |
 | Map | M | View |
 | Show the way | H | Right trigger |
+| Sense buried finds | R | Press the right stick |
 | Pause and change settings | Esc | Menu |
 
 Look at the ground in front of Bloombot. Hold the pulse when a wider charge is available. Its light marks every square it can reach. Release to watch the stems uncurl. Open the field book for supplies, the maker’s notes and the next repair. Look for the floating leaves if you lose the trail.

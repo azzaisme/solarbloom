@@ -37,7 +37,10 @@ export function candidates(g:Session) {
     const shot=sim.nightFinds.at(x,z);
     if(shot) {
       const def=NIGHT_FIND_GIVES[shot.kind];
-      add('salvage','night:'+shot.id,def.verb,def.name,()=>{sim.nightFinds.take(shot.id);},{refused:sim.nightFinds.problem(shot.id)});
+      add('salvage','night:'+shot.id,def.verb,def.name,()=>{
+        const n=sim.nightFinds.take(shot.id);
+        if(n)g.say('+'+n+' '+itemName(def.material),2.3);
+      },{refused:sim.nightFinds.problem(shot.id)});
     }
     const pile=sim.salvage.pileAt(x,z);
     if(pile) {
@@ -53,7 +56,8 @@ export function candidates(g:Session) {
     const hidden=sim.buried.known(x,z);
     if(hidden) add('cache','dig:'+hidden.id,'Dig up',itemName(hidden.material),()=>{
       const n=sim.buried.dig(x,z);
-      if(n) g.say('+'+n+' '+itemName(hidden.material));
+      if(n)g.say('+'+n+' '+itemName(hidden.material));
+      else g.say('No room to carry that. It’ll keep here.');
     },{hold:sim.upgrades.salvageHold});
     const piece=setPieceAt(x,z);
     if(piece?.kind==='lookout') add('gate','look:'+piece.id,'Look out','over the island',()=>{
