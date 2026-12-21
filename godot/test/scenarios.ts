@@ -41,6 +41,30 @@ function workroom(){
   console.log('Workbench • batch prices, stale button, refund, work while paused, completion and study passed');
 }
 
+function distillation(){
+  const g=garden(),c=new Client();
+  const s=g.sim;
+  g.s.time=435;
+  assert.equal(s.water.placeProblem('desalination','g',10,42),undefined);
+  const plant=put(g,'desalination',10,42,2);
+  const tank=s.water.plantTank(plant.id)!;
+  s.water.fill(tank.id,tank.capacity*.55);
+  face(g,plant,{x:9,z:42});
+  c.load(g,'still-unplugged');
+  c.step(10);
+  const state=()=>c.data.networks.vessels.find((v:any)=>v.id===plant.id);
+  assert(!state().moving);
+  for(let x=9;x<=13;x++)put(g,'solar',x,41);
+  c.load(g,'still-running');
+  c.step(18);
+  assert(state().moving && state().level>.55,JSON.stringify(state()));
+  s.water.fill(tank.id,tank.capacity);
+  c.load(g,'still-filled');
+  c.step(10);
+  assert(!state().moving && state().level===1);
+  console.log('Desalination • disconnected, running, stopped at capacity');
+}
+
 function hydraulics(){
   const g=garden(),c=new Client();
   const s=g.sim;
@@ -74,12 +98,15 @@ function hydraulics(){
   assert.deepEqual(at(9,12).flow,[]);
   assert(!at(12,4).wet);
   assert.deepEqual(at(12,4).flow,[]);
-  const id=put(g,'reservoir',10,12).id;
+  const id=put(g,'reservoir',10,12,2).id;
   const tank=s.water.tank(id)!;
   c.load(g,'reading-tanks');
   c.step(12);
   const display=c.data.networks.lines.find((q:any)=>q.tanks);
   assert(display&&display.capacity===tank.capacity&&display.amount>0,JSON.stringify(display));
+  assert.equal(s.water.amountOf(tank.id),0);
+  s.water.fill(tank.id,.73*tank.capacity);
+  c.load(g,'pond-in-a-pot');
   const charge=s.charge;
   g.s.charge={value:.01};
   const last=c.load(g).info;
@@ -111,6 +138,6 @@ import { campaign } from './campaign';
 import { care } from './care';
 import { pollen } from './pollen';
 import { presents } from './presents';
-const tests={presents,pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,capacitors,assembly,courier,companion};
+const tests={presents,pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,distillation,capacitors,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

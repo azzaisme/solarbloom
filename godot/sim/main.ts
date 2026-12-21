@@ -238,7 +238,7 @@ function readings(g:Session){
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
       const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
       const isPump=!!pipes.pumpSpec(m.type);
-      return {id:m.id,linked:tapped.has(m.id),pump:isPump,moving:isPump&&pipes.moving(m),
+      return {id:m.id,linked:tapped.has(m.id),pump:isPump,moving:isPump?pipes.moving(m):sim.water.desalinating.has(m.id)&&pipes.powered(m),
         source:isPump&&!!pipes.pumpSource(m),level:body?sim.water.levelOf(body.id):undefined};
     }),
     meters:Object.fromEntries(sim.power.networks().map(({id,supply,demand,served,stored,capacity,batteryFlow})=>

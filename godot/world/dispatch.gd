@@ -1,64 +1,7 @@
-extends RefCounted
+extends "res://world/castings.gd"
 ## The blue enamel and turned rails belong to the same workshop.
 ## A crate has a spring lid and a moving sight glass. The machine under
 ## the roof is a small fly press. Its telltale follows the current batch.
-const X:=Vector3.RIGHT
-const Z:=Vector3.BACK
-const Y:=Vector3.UP
-const TEAL="1c6b67"
-const SHADE="143b41"
-const DARK="322d2b"
-const SEAL="b34129"
-const PALE="e9c88e"
-const LIGHT="f7d473"
-const Kit=preload("res://garden/kit.gd")
-var k:Kit
-var f
-var copper:Material
-var casing:Material
-var trim:Material
-var belt:Material
-var lacquer:Material
-var chestnut:Material
-var timber:Material
-var shadow:ShaderMaterial
-var plane:=PlaneMesh.new()
-
-func setup(factory):
-	f=factory
-	k=f.k
-	copper=k.shader("world/patina",{"paint":Color("ba6331"),"brass":.69})
-	casing=k.shader("world/patina",{"paint":Color("25726c")})
-	trim=k.shader("world/patina",{"paint":Color("dca246"),"brass":.53})
-	lacquer=k.shader("world/patina",{"paint":Color("a63524")})
-	belt=k.shader("world/patina",{"paint":Color("2b4950")})
-	chestnut=k.shader("world/oak",{"stain":Color("6d3625")})
-	timber=k.shader("world/oak",{"stain":Color("ad6431")})
-	shadow=k.shader("play/contact")
-
-func block(n:Node3D,p:Vector3,d:Vector3,mat,r:=.014)->MeshInstance3D:
-	return f.rounded_box(n,p,d,mat,r)
-
-func plate(n:Node3D,p:Vector3,r:float,h:float,mat,normal:=Y)->Node3D:
-	var disc:Node3D=f.disc(n,.0,r,h,mat,p)
-	disc.position=p
-	disc.quaternion=Quaternion(Y,normal)
-	return disc
-
-func foot(n:Node3D,rx:float,rz:float):
-	var ring:MeshInstance3D=k.mesh(n,plane,Y*.006,shadow,false)
-	ring.scale=Vector3(rx,1.,rz)
-
-func badge(n:Node3D,p:Vector3,d:Vector3,r:float):
-	var holder:Node3D=k.group(n,"Little wings",p)
-	holder.quaternion=Quaternion(Y,d)
-	holder.scale=Vector3.ONE*r
-	plate(holder,Vector3.ZERO,.91,.091,trim)
-	plate(holder,Y*.086,.746,.063,belt)
-	for side in [-1.,1.]:
-		k.ball(holder,Y*.155+X*.299*side-Z*.035,Vector3(.272,.079,.837),PALE,false).rotation.y=-.724*side
-	k.ball(holder,Y*.148+Z*.271,Vector3(.212,.098,.464),LIGHT,false)
-	k.ball(holder,Y*.148-Z*.092,Vector3(.234,.125,.239),f.ember,false)
 
 func crate(n:Node3D):
 	foot(n,.648,.854)

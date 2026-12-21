@@ -12,7 +12,7 @@ var tracks:={}
 var motion:={}
 var power:={}
 var bounds:={}
-const HEIGHTS={"assembler":1.767,"solar":1.23,"droneHub":1.46,"windTurbine":2.592,"core":.0,"charger":.189,"relay":1.58,"reservoir":1.318,"condenser":1.291,"crate":.67,"chest":.657,"pump":.74,"planter":.488,"gardenLamp":1.12}
+const HEIGHTS={"assembler":1.767,"solar":1.23,"droneHub":1.46,"windTurbine":2.592,"core":.0,"charger":.189,"relay":1.58,"reservoir":.81,"desalination":1.58,"condenser":1.291,"crate":.67,"chest":.657,"pump":1.047,"planter":.488,"gardenLamp":1.12}
 var cables:={}
 var gardens:={}
 var moving_drops:=[]
@@ -145,7 +145,10 @@ func device(node:Node3D,body:Dictionary,id:String,loading:bool):
 		motion[id]={"name":"Wind","joint":node.get_node("Windsock"),"ring":node.get_node("Signal"),"phase":body.get("x",.0)}
 	if kind=="assembler":
 		motion[id]={"name":"Press","joint":node.get_node("Press"),"crank":node.get_node("Crank"),"beacon":node.get_node("Running"),"spin":.0}
-	for part in ["Rotor","Swim","Plunger"]:
+	if kind in ["desalination","reservoir"]:motion[id]=forms.hydraulic.attach(node)
+	if kind=="pump":
+		motion[id]={"name":"Plunger","joint":node.get_node("Plunger"),"dial":node.get_node("Dial/Needle"),"spin":.0}
+	for part in ["Rotor","Swim"]:
 		var joint=node.find_child(part,true,false)
 		if joint: motion[id]={"name":part,"joint":joint,"start":joint.position,"spin":.0}
 	if kind=="relay":
@@ -214,7 +217,10 @@ func refresh(data:Dictionary,loading:bool):
 		var id:String=m.id
 		var stage:=[m.type,m.size,m.get("tier",1.),m.get("project",{}).get("stage",3.),game.layer,m.x,m.z]
 		needed[id]=m
-		if stages.get(id,[])==stage: continue
+		# The same machine id and tile can occur in two independent saves.
+		# Recreate its moving parts on load so a lid or float cannot inherit
+		# the contents of the previous garden.
+		if not loading and stages.get(id,[])==stage: continue
 		dispose(id)
 		var part:Node3D=forms.build(outdoor if on_ground else inner,m.type,position_of(m),Vector2.ONE*m.size,int(stage[2]))
 		device(part,m,id,loading)
@@ -407,13 +413,15 @@ func tick(t:float,dt:float):
 			"Lid": forms.dispatch.update_crate(item,stores.get(id,{}),game,t,dt)
 			"Wind": forms.dispatch.wind(item,power.get(id,{}),game,t,dt)
 			"Press": forms.dispatch.form(item,assemblies.get(id,{}),game,dt)
+			"Waterline": forms.hydraulic.update(item,tank_levels.get(id,{}),t,dt,game.voyage.reduced)
 			"Plunger":
-				var stroke:=.093
+				var stroke:=.076
 				var speed:=4.316
 				var active:bool=power.get(id,{}).get("powered",false)
 				if tank_levels.has(id): active=tank_levels[id].moving
-				if active: item.spin+=dt*speed
-				n.position=item.start+UP*stroke*sin(item.spin)
+				if active and not game.voyage.reduced: item.spin+=dt*speed
+				n.position=UP*stroke*sin(item.spin)
+				item.dial.rotation.z=-1.52+.181*sin(item.spin) if active else 2.3
 			"Swim": n.rotation.y=t*.795
 			"Time": forms.mementos.timepiece(item.hands,game.info,t)
 	for id in came.keys():

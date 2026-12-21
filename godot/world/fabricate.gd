@@ -23,6 +23,7 @@ const MODELS={
 	"chest":["storage-chest",.96],"relay":["bloom-relay",.77],
 	"bench":["bench",.846],"barrel":["barrel",1.],
 	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
+var hydraulic:=preload("res://world/waterworks.gd").new()
 var dispatch:=preload("res://world/dispatch.gd").new()
 var mementos:=preload("res://world/heirlooms.gd").new()
 var game
@@ -52,6 +53,7 @@ func setup(root):
 	timber.roughness=.79
 	mementos.setup(self)
 	dispatch.setup(self)
+	hydraulic.setup(self)
 
 func radial(angle:float)->Vector3:
 	return Vector3(cos(angle),.0,sin(angle))
@@ -83,7 +85,9 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 			"planter": cedar_box(node)
 			"charger": dispatch.charger(node)
 			"battery","gridBattery": dispatch.accumulator(node,id=="gridBattery")
-			"pump","desalination","reservoir","reservoirGarden": waterworks(node,id)
+			"pump":hydraulic.pump(node)
+			"desalination","reservoir":hydraulic.reservoir(node,id=="desalination")
+			"reservoirGarden":small_basin(node)
 			"assembler": dispatch.plate_press(node)
 			"droneHub": dispatch.hub(node)
 			"crate": dispatch.crate(node)
@@ -113,6 +117,7 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 func dispose():
 	mementos.f=null
 	dispatch.f=null
+	hydraulic.f=null
 	for item in cache.values(): item.free()
 	cache.clear()
 
@@ -240,46 +245,18 @@ func turbine(node):
 		var tip:=k.ball(arm,Vector3(-.112,1.012,-.005),Vector3(.062,.232,.036),TURQUOISE)
 		tip.rotation=Vector3(-.013,-.32,.133)
 
-func waterworks(node,id:String):
-	var big:=id in ["desalination","reservoir"]
-	var r:=.844 if big else .436
+func small_basin(node):
+	var r:=.436
+	var h:=.233
 	disc(node,.0,r,.116,IRON)
-	if id=="pump":
-		disc(node,.107,.333,.393,TURQUOISE)
-		disc(node,.498,.368,.075,brass)
-		disc(node,.547,.315,.104,WHITE)
-		var rod:=k.group(node,"Plunger")
-		k.rod(rod,UP*.563,UP*.94,.047,brass)
-		k.rod(rod,UP*.947-Z*.123,UP*.947+Z*.183,.054,IRON)
-		for sign_value in [-1.,1.]:
-			var vec:Vector3=X*sign_value
-			k.rod(node,vec*.16+UP*.357,vec*.4+UP*.357,.064,brass)
-			k.ball(node,vec*.39+UP*.357,Vector3.ONE*.134,brass)
-			k.rod(node,vec*.39+UP*.352,vec*.39,.064,brass)
-		k.ball(node,UP*.38+Z*.322,Vector3(.183,.183,.057),AIR)
-		k.rod(node,UP*.371+Z*.358,UP*.421+Z*.358-X*.034,.012,IRON)
-		return
-	var h:=.72 if big else .233
 	k.lathe(node,Vector3.ZERO,[r*.91,.068,r*.985,.177,r,h,r*.97,h+.061,r*.86,h+.061,r*.841,h-.083],WHITE)
 	disc(node,h-.095,r*.841,.036,"37a597")
 	disc(node,h-.053,r*.842,.06,window)
-	var count:=16 if big else 8
-	for j in count:
-		var v:=radial(TAU*j/count)
+	for j in 8:
+		var v:=radial(TAU*j/8.)
 		k.rod(node,v*r*.925+UP*.11,v*r*.99+UP*(h-.043),.026,brass)
 		k.ball(node,v*r*.925+UP*(h+.052),Vector3.ONE*.074,brass)
-	if id=="desalination":
-		for s in [-1.,1.]:
-			var p:Vector3=X*s*.4
-			disc(node,.695,.246,.741,TURQUOISE,p)
-			disc(node,1.312,.286,.142,brass,p)
-			disc(node,1.45,.242,.064,WHITE,p)
-			for n in 3: k.rod(node,p+Z*.226+X*.069*(n-1)+UP*.83,p+Z*.226+X*.069*(n-1)+UP*1.19,.025,blue)
-		k.rod(node,X*.43+UP*1.181,-X*.43+UP*1.181,.083,brass)
-	elif id=="reservoirGarden": plant(node,UP*.233,.81,"lupines")
-	else:
-		for j in 4: k.ball(node,radial(j*2.38)*(.36+j*.039)+UP*(h+.015),Vector3(.271,.024,.24),GREEN)
-		flower(node,UP*(h+.058)-Z*.255,.162,Color("ff89a5"),UP)
+	plant(node,UP*.233,.81,"lupines")
 
 func orchard(node,id:String):
 	var small:=id=="orchard"
