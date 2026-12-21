@@ -1,5 +1,4 @@
 import { GROUND_STYLES } from '../../src/data/ground';
-import { HOUSE } from '../../src/data/oldcity';
 import { hedgeFirst } from '../../src/ui/GuideLines';
 import type { GameState } from '../../src/core/types';
 import type { Tool } from '../../src/ui/Hud';
@@ -9,6 +8,7 @@ import type { Session } from './session';
 // gardener may find the same pieces in a completely different order.
 type Plan = { tool:Tool; from:string; note:string; fresh:boolean };
 type Keepsakes = NonNullable<GameState['cozy']> & { presents?:Plan[] };
+const homes=['the potting shed','the cottage','the house','your last renovation'];
 const notes:Record<string,string>={
   clock:'I left the chime off. I know how you like to listen to the rain.',
   patternrug:'I started counting the stitches and lost my place. It turned out quite pretty.',
@@ -46,11 +46,11 @@ export class Gifts {
     const plots=g.cozy.checkUnlocks();
     const wrapped:{tool:Tool;name:string;from:string;note:string}[]=[];
     const first=hedgeFirst(g.sim)?undefined:g.cozy.giveFirstDecor();
-    if(first)wrapped.push({tool:`decor:${first.id}`,name:first.name,from:'The fountain',
+    if(first)wrapped.push({tool:`decor:${first.id}`,name:first.name,from:'the fountain',
       note:'Tucked under the rim, just above the water line.'});
     for(const gift of g.cozy.giveEarnedDecor()){
       const {option,keeper,level}=gift;
-      wrapped.push({tool:`decor:${option.id}`,name:option.name,from:keeper??HOUSE[(level??1)-1].name,note:notes[option.id]??option.blurb});
+      wrapped.push({tool:`decor:${option.id}`,name:option.name,from:keeper??homes[(level??1)-1],note:notes[option.id]??option.blurb});
     }
     if(wrapped.length){
       const saved:Keepsakes=g.s.cozy??={};

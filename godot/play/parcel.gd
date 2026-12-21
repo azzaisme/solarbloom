@@ -4,7 +4,7 @@ extends Node3D
 const UP:=Vector3.UP
 const X:=Vector3.RIGHT
 const Z:=Vector3.BACK
-const RIBBON:={"Tally":"bb483b","Tock":"ad5934","Moss":"507b39","The fountain":"167c89"}
+const RIBBON:={"Tally":"bb483b","Tock":"ad5934","Moss":"507b39","the fountain":"167c89"}
 var game
 var waiting:=[]
 var slip:Node3D
@@ -70,7 +70,7 @@ func deliver():
 	var near:bool=game.layer=="g" and who and who.model.position.distance_to(game.hero.position)<3.1
 	var msg:String
 	if waiting.size()>1: msg=str(waiting.size())+" gifts are waiting in {build} Build."
-	elif near: msg=sender+" left you a gift. Look for "+item.name+" in {build} Build."
+	elif near: msg=sender+" made you a "+item.name.to_lower()+".   {build}   Build"
 	else: msg=item.name+" is waiting in {build} Build."
 	waiting.clear()
 	game.notice(msg,4.7)
@@ -101,11 +101,17 @@ func tick():
 		slip.queue_free()
 		slip=null
 		return
-	var f:=smoothstep(.0,1.19,age)
+	var show_gift:=smoothstep(.0,.54,age)
+	var f:=smoothstep(.642,1.225,age)
 	var drift:=smoothstep(1.17,1.81,age)
 	var pack:Vector3=game.hero.position-game.hero.facing()*.188+UP*.369
-	var high:Vector3=game.hero.position+UP*1.212+game.cam.basis.x*.236
-	slip.position=sent.lerp(high,f).lerp(pack,drift)+UP*(.253*sin(f*PI)+.047*sin(age*6.))
+	# Pause between the two friends. When seen over Bloombot's shoulder
+	# the midpoint is directly behind the sprout, so let the bow peek out.
+	var side:Vector3=game.cam.basis.x
+	var across:float=absf(side.dot(sent.direction_to(pack)))
+	var mid:Vector3=sent.lerp(pack,.58)+UP*.471+side*(.387*(1.-across))
+	var high:Vector3=game.hero.position+UP*1.134+side*.196
+	slip.position=sent.lerp(mid,show_gift).lerp(high,f).lerp(pack,drift)+UP*(.106*sin(f*PI)+.021*sin(age*6.))
 	slip.basis=game.cam.basis*Basis.from_euler(Vector3(-.15*sin(3.*age),.47*cos(age*3.7),.27*sin(age*4.1)))
 	slip.scale=Vector3.ONE*(.052+smoothstep(.0,.252,age)*(1.-drift)*1.135)
 	if age>1.31 and not unpacked:

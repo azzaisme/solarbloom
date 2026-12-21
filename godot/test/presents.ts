@@ -39,6 +39,19 @@ export function presents(){
   c.choose('Gifts from the island');
   assert(c.page.rows[c.row('Armchair')].badge!=='New');
   assert(c.page.rows[c.row('Clock')].badge==='New');
+  c.choose('Clock');
+  c.act('place',{x:3.5,z:1.5});
+  assert(c.read().gifts.fresh('decor:clock'),'Picking up an armchair is not placing a clock');
+  c.act('putAway');
+  c.load(after);
+  c.act('build');
+  c.choose('Gifts from the island');
+  c.choose('Clock');
+  c.act('place',{x:4.5,z:1.5});
+  const clock=c.read();
+  assert(!clock.gifts.fresh('decor:clock'));
+  assert(clock.cozy.decorations().some(d=>d.kind==='clock'));
+  c.load(clock,'ticktock');
   // Simulate a visit to each Keeper, with gifts from the earlier walks
   // already in the bag. One new piece should arrive, with its own note.
   for(const id of ['moss','tock','tally']){

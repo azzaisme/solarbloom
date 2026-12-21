@@ -127,6 +127,8 @@ func device(node:Node3D,body:Dictionary,id:String,loading:bool):
 	var sunplate=node.find_child("Sunplate",true,false)
 	if panel: tracks[id]=panel
 	if sunplate: tracks[id]=sunplate
+	if kind=="clock":
+		motion[id]={"name":"Time","joint":node,"hands":[node.get_node("Time/Hour"),node.get_node("Time/Minute"),node.get_node("Pendulum")]}
 	for part in ["Rotor","Press","Swim","Plunger"]:
 		var joint=node.find_child(part,true,false)
 		if joint: motion[id]={"name":part,"joint":joint,"start":joint.position,"spin":.0}
@@ -210,6 +212,7 @@ func refresh(data:Dictionary,loading:bool):
 		var point:=surface_point(d.x+span.x*.5,d.z+span.y*.5,.026)
 		var node:Node3D=forms.build(outdoor if on_ground else inner,d.kind,point,span if int(d.rot)%2==0 else Vector2(span.y,span.x))
 		node.rotation.y=-d.rot*PI*.5
+		forms.mementos.foot(node,d.kind)
 		constructed[id]=node
 		device(node,{"type":d.kind,"size":1.},id,loading)
 	for l in data.lamps:
@@ -388,6 +391,7 @@ func tick(t:float,dt:float):
 				if active: item.spin+=dt*speed
 				n.position=item.start+UP*stroke*sin(item.spin)
 			"Swim": n.rotation.y=t*.795
+			"Time": forms.mementos.timepiece(item.hands,game.info,t)
 	for id in came.keys():
 		var part:Node3D=constructed[id]
 		var age:float=t-came[id][0]

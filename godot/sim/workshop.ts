@@ -306,7 +306,8 @@ export function workshop(g:Session,r:Input){
   }
   if(!done){g.say(obstacle??EMPTY);return;}
   if(g.native?.id==='frame')return;
-  g.gifts.placed(tool);
+  // Picking up a different piece swaps the tool without placing this one.
+  if(build===g.build)g.gifts.placed(tool);
   g.refreshWorld=true;
   const placed=points.filter(p=>!p.reason);
   g.bus.fifo.push({kind:'bot.built',body:{tool,points:placed}});

@@ -23,6 +23,7 @@ const MODELS={
 	"chest":["storage-chest",.96],"relay":["bloom-relay",.77],
 	"bench":["bench",.846],"barrel":["barrel",1.],"crate":["cache-box",1.08],
 	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
+var mementos:=preload("res://world/heirlooms.gd").new()
 var game
 var k:Kit
 var brass:StandardMaterial3D
@@ -48,6 +49,7 @@ func setup(root):
 	window.roughness=.23
 	timber=k.paint("834629").duplicate()
 	timber.roughness=.79
+	mementos.setup(self)
 
 func radial(angle:float)->Vector3:
 	return Vector3(cos(angle),.0,sin(angle))
@@ -105,6 +107,7 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 	return node
 
 func dispose():
+	mementos.f=null
 	for item in cache.values(): item.free()
 	cache.clear()
 
@@ -434,14 +437,15 @@ func bowl(node,p:Vector3,r:float):
 
 func furnishing(node:Node3D,id:String,d:Vector2):
 	match id:
-		"pot","houseplant","pottedtree","topiary","hangingplant":
+		"pot","pottedtree": mementos.pot(node,id)
+		"houseplant","topiary","hangingplant":
 			bowl(node,Vector3.ZERO,.296)
 			if id=="topiary":
 				k.rod(node,UP*.19,UP*.667,.04,OAK)
 				for j in 9:
 					var p:=UP*(.44+.039*j)+radial(2.4*j)*(.206-.015*j)
 					plant(node,p,.653,"fern")
-			else: plant(node,UP*.235,.771 if id=="pottedtree" else 1.166,"oak" if id=="pottedtree" else "fern" if id=="houseplant" else "bush")
+			else: plant(node,UP*.235,1.166,"fern" if id=="houseplant" else "bush")
 		"flowerbed","trough":
 			rounded_box(node,UP*.081,Vector3(d.x-.08,.157,d.y-.09),HOT if id=="trough" else WHITE,.047)
 			rounded_box(node,UP*.154,Vector3(d.x-.15,.043,d.y-.16),OAK)
@@ -470,30 +474,12 @@ func furnishing(node:Node3D,id:String,d:Vector2):
 			if id=="catbench": build(node,"bench");cat(node,Vector3(.244,.291,.11),.661)
 			else: disc(node,.0,.276,.134,WHITE);cat(node,UP*.14,1.)
 		"bunting","rainbowbunting": pennants(node,d.x,id=="rainbowbunting")
-		"rug","roundrug","bigrug","hallrunner","patternrug":
-			var mat:=TURQUOISE if id!="patternrug" else HOT
-			if id=="roundrug":
-				disc(node,.009,.469,.011,mat)
-				disc(node,.018,.391,.007,WHEAT)
-				disc(node,.024,.363,.005,mat)
-				flower(node,UP*.034,.21,WHITE,UP)
-			else:
-				for j in 3: rounded_box(node,UP*(.017+.006*j),Vector3(d.x-.121-.069*j,.009,d.y-.094-.069*j),mat if j%2==0 else "f0b968",.004)
-				for i in range(-3,4):
-					var v:=X*(i*.094*d.x)
-					rounded_box(node,v+UP*.037,Vector3(.057,.007,.057),WHITE,.003).rotation.y=PI*.25
-				for j in ceili(d.y*12.):
-					for v in [-1.,1.]:
-						var p:Vector3=X*v*(d.x*.5-.037)+UP*.021+Z*(j*.077-d.y*.46+.041)
-						k.box(node,p,Vector3(.109,.012,.031),WHEAT)
-		"armchair","cushions":
-			if id=="armchair":
-				rounded_box(node,UP*.227,Vector3(.711,.328,.743),TURQUOISE,.128)
-				rounded_box(node,UP*.562-Z*.246,Vector3(.759,.586,.245),TURQUOISE,.109)
-				for v in [-1.,1.]:
-					rounded_box(node,UP*.398+X*v*.306,Vector3(.162,.341,.694),TURQUOISE,.083)
+		"rug","roundrug","bigrug","hallrunner","patternrug": mementos.rug(node,id,d)
+		"floorlamp": mementos.lamp(node)
+		"armchair": mementos.chair(node)
+		"cushions":
 			for j in 2:
-				var pillow:=k.ball(node,Vector3(.177*(2*j-1),.453 if id=="armchair" else .113,.045),Vector3(.443,.217,.383),GOLD if j else HOT)
+				var pillow:=k.ball(node,Vector3(.177*(2*j-1),.113,.045),Vector3(.443,.217,.383),GOLD if j else HOT)
 				pillow.rotation=Vector3(-.357,.67*j,.154+j*.26)
 		"stool","diningtable","sidetable","table":
 			var stool:=id=="stool"
@@ -529,13 +515,9 @@ func furnishing(node:Node3D,id:String,d:Vector2):
 				k.rod(node,UP*1.084,end,.026,WOOD)
 				k.ball(node,end,Vector3.ONE*.083,brass)
 			k.ball(node,UP*.841+Z*.157,Vector3(.327,.678,.139),TURQUOISE)
-		"clock","wallclock":
-			var off:=.0 if id=="wallclock" else .81
-			if off>0.:
-				rounded_box(node,UP*.453,Vector3(.393,.872,.266),WOOD,.059)
-				rounded_box(node,UP*.326+Z*.139,Vector3(.268,.469,.026),OAK)
-				k.ball(node,UP*.262+Z*.172,Vector3(.17,.174,.066),brass)
-			var clock:=k.group(node,"Face",UP*(off+.193))
+		"clock": mementos.clock(node)
+		"wallclock":
+			var clock:=k.group(node,"Face",UP*.193)
 			clock.rotation.x=PI*.5
 			disc(clock,.0,.264,.113,OAK)
 			disc(clock,.099,.239,.046,brass)
@@ -576,7 +558,7 @@ func cat(node,p:Vector3,size:float):
 	k.ball(sitter,Vector3(.152,.198,-.079),Vector3(.096,.396,.102),brass).rotation.z=-.495
 
 func lamp(node,id:String):
-	var h:float={"lamppost":1.396,"parklamp":1.473,"solarlamppost":1.493,"floorlamp":1.14,"tablelamp":.263,
+	var h:float={"lamppost":1.396,"parklamp":1.473,"solarlamppost":1.493,"tablelamp":.263,
 		"goldlantern":.56,"pathlight":.32,"solarstake":.453,"glowpod":.167,"uplight":.106,"porchlight":.215,"lantern":.23}.get(id,.237)
 	var r:=.109 if h>.5 else .085
 	disc(node,.0,r*1.34,.071,IRON)

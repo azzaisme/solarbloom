@@ -49,7 +49,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Hybrid seed and compost | See both parents in the crop and inspect the digester while it is working. | harvest, farm |
 | Public plots and habitats | Furnishings and growth reflect the plot type and work done. | allotment, farm |
 | Repair and grow the house | Deliver what you have. Each of four steps changes the exterior, the garden or the rooms. | home, homestead |
-| Furniture, rugs and wall pieces | Cut away walls between the camera and the robot. Placement shows orientation. The clock keeps island time. | home, homestead |
+| Furniture, rugs and wall pieces | Cut away walls between the camera and the robot. Placement shows orientation. The paper shade has a pull cord, the cushion has a woven cover and the loom pattern reaches the fringes. Tock’s pendulum swings under clock hands that keep island time. | home, homestead, presents, patterns |
 | Rest, sleep and forecast | The stove steams and the hearth flickers. The curtains frame views into the park at the current time of day. | home |
 | Cook and eat | The stove separates what is in the basket from the backpack and shows which fruit it will use. | home, homestead |
 | Keepsakes and home travel | The objects on the shelf are the actual gifts found on this save. Return to the doorstep via the field book. | home, homestead |
