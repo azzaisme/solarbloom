@@ -7,7 +7,7 @@ import { SLAB_TOP } from './SceneBuilder';
 import { NEON } from './Vfx';
 import { pavingOverlayLift } from './PavingSurface';
 import { PALETTE } from './Palette';
-import { faceTileMarker, markerShimmerMesh, tileMarkerMesh, type MarkerView } from './TileMarker';
+import { faceTileMarker, markerSlope, markerShimmerMesh, tileMarkerMesh, type MarkerView } from './TileMarker';
 
 interface Flash {
   e: pc.Entity;
@@ -235,7 +235,9 @@ export class TileFx {
     f.m.opacity = 0;
     f.m.update();
     const p = this.tilePos(t);
-    f.e.setPosition(p.x, p.y + lift, p.z);
+    const slope = markerSlope(this.sim.grid, t.roofId, t.x, t.z);
+    f.e.setPosition(p.x, p.y + lift + slope.lift, p.z);
+    faceTileMarker(f.e, undefined, slope);
     f.e.enabled = true;
   }
 
@@ -284,9 +286,11 @@ export class TileFx {
         this.root.addChild(frame);
         this.objectiveFrames.set(tile.id, frame);
       }
-      frame.setPosition(this.tilePos(tile));
+      const slope = markerSlope(this.sim.grid, tile.roofId, tile.x, tile.z);
+      const p = this.tilePos(tile);
+      frame.setPosition(p.x, p.y + slope.lift, p.z);
       frame.enabled = !focused?.(tile);
-      if (view && frame.enabled) faceTileMarker(frame, view);
+      if (frame.enabled) faceTileMarker(frame, view, slope);
       const shimmer = frame.children[0];
       shimmer.enabled = !this.reducedMotion;
       if (shimmer.enabled) shimmer.setLocalPosition(0, 0.035 + 0.032 * Math.sin(this.time * 1.8 + tile.variant), 0);

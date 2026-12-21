@@ -1,6 +1,8 @@
-import type * as pc from 'playcanvas';
+import * as pc from 'playcanvas';
 import { expect, it } from 'vitest';
-import { GROUND } from '../src/core/GameState';
+import { ISLAND_GEN } from '../src/core/OldCityLayout';
+import { Sim } from '../src/gameplay/Sim';
+import { createInitialState, GROUND } from '../src/core/GameState';
 import { Overlays } from '../src/rendering/Overlays';
 import { pavingOverlayLift } from '../src/rendering/PavingSurface';
 import { SLAB_TOP } from '../src/rendering/SceneBuilder';
@@ -70,6 +72,38 @@ it('prioritizes the focused marker on a marked objective and shows gold again wh
     expect(marker.findByName('objective-shimmer')?.enabled).toBe(false);
     fx.showObjectiveTiles([]);
     expect(root.findByName('objective-tile')).toBeNull();
+  } finally {
+    destroy();
+  }
+});
+
+it('keeps the whole green square on the terrain through camera turns and a return to flat ground', () => {
+  const { device, root, destroy } = headlessApp();
+  try {
+    initLowPoly(device);
+    const state = createInitialState(7);
+    state.layers[0].gen = ISLAND_GEN;
+    const sim = new Sim(state);
+    const overlays = new Overlays(sim, root);
+    const frame = root.findByName('frame') as pc.Entity;
+    // Both ends and the steep middle of the park approach, rising and falling
+    // eastbound streets, then a flat cell using the same marker.
+    for (const [x, z] of [[8, 15], [8, 14], [8, 13], [38, 7], [-23, 7], [8, 8]]) {
+      const tile = sim.grid.get(GROUND, x, z)!;
+      expect(!!tile.ramp).toBe(z !== 8);
+      overlays.showFrame(GROUND, x, z, 1, 'restore');
+      for (const [vx, vz] of [[0, 2], [2, 0], [0, -2], [-2, 0]]) {
+        overlays.update(.1, { x: x + .5 + vx, z: z + .5 + vz });
+        const world = frame.getWorldTransform();
+        for (const a of [-.415, .415]) for (const b of [-.415, .415]) {
+          const p = world.transformPoint(new pc.Vec3(a, 0, b));
+          expect(Math.abs(p.x - x - .5)).toBeCloseTo(.415, 4);
+          expect(Math.abs(p.z - z - .5)).toBeCloseTo(.415, 4);
+          const ground = sim.grid.surfaceY(GROUND, p.x, p.z);
+          expect(p.y - ground).toBeCloseTo(.044 + pavingOverlayLift(sim.grid, tile), 3);
+        }
+      }
+    }
   } finally {
     destroy();
   }
