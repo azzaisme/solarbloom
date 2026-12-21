@@ -88,6 +88,31 @@ describe('#925: dig spots', () => {
     }
   });
 
+  it('keeps the two Saltwind sites by the steps visible from the path and clear of old builds', () => {
+    const sim = fresh();
+    const sand = spot('dg-sand1');
+    const rubble = spot('dg-rubble1');
+    for (const p of [sand, rubble]) {
+      const level = sim.grid.get(GROUND, p.x, p.z)!.level;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const next = sim.grid.get(GROUND, p.x + dx, p.z + dz)!;
+        expect(next.level).toBe(level);
+        expect(next.ramp).toBeFalsy();
+        expect(next.blocked).toBe(false);
+      }
+    }
+    const state = sim.state;
+    const ground = state.layers.find((l) => l.kind === 'ground')!;
+    ground.pondsChecked = 3;
+    state.machines.push({ ...state.machines[0], id: 'm-shore', roofId: ground.id, x: sand.x, z: sand.z, size: 1, starter: false });
+    state.salvage!.piles[rubble.id] = 0;
+    state.salvage!.since = { [rubble.id]: state.time };
+    const back = new Sim(saver.deserialize(saver.serialize(state))!);
+    expect(back.salvage.skipped(sand)).toBe(true);
+    expect(back.salvage.left(rubble.id)).toBe(0);
+    expect(back.salvage.pileAt(rubble.x, rubble.z)?.id).toBe(rubble.id);
+  });
+
   it('give 2 a dig, and stay where they are when dug out', () => {
     const sim = fresh();
     const p = spot('dg-sand1');

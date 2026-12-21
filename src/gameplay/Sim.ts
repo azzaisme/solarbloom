@@ -465,7 +465,7 @@ export function skipOccupiedDigSpots(state: GameState) {
   ground.digChecked = true;
   const taken = playerCells(state, ground.id);
   const skip = DIG_SPOTS.filter((p) => taken.has(`${p.x},${p.z}`)).map((p) => p.id);
-  if (skip.length) ground.digSkip = [...(ground.digSkip ?? []), ...skip]; // (a moved pile may be listed already)
+  if (skip.length) ground.digSkip = [...new Set([...(ground.digSkip ?? []), ...skip])]; // (a moved pile may be listed already)
 }
 
 /**
@@ -506,7 +506,7 @@ export function holdDigSpots(state: GameState) {
  * The Keeper ponds' layout version (data/oldcity `ponds`), stored in the ground layer's `pondsChecked` once a save has
  * been checked against it. Bump it when a pond moves or a region gets one, and list those regions under the new version.
  */
-export const PONDS_LAYOUT = 3;
+export const PONDS_LAYOUT = 4;
 /**
  * Regions whose pond moved or is new in each layout version (#763: Tide's rock pool left the foot of the park's beach
  * steps; 3: Moss's little pond by the Elder Tree, which Moss's line at the waking tree speaks of).
@@ -516,7 +516,10 @@ export const PONDS_MOVED: Record<number, string[]> = { 2: ['saltwind'], 3: ['eld
  * Salvage piles that moved with a pond layout version (3: the broken pots on the bank of Moss's pond, eg-e5, went to
  * the grove's north-west corner, so nothing stands between the Elder Tree and the water).
  */
-export const PILES_MOVED: Record<number, string[]> = { 3: ['eg-e5'] };
+export const PILES_MOVED: Record<number, string[]> = {
+  3: ['eg-e5'],
+  4: ['dg-rubble1', 'dg-sand1'], // Saltwind's dig sites moved to level ground beside the steps.
+};
 
 /**
  * On a save's first load since a pile moved (the same once-only check as the ponds, so call it before
@@ -539,7 +542,8 @@ export function settleMovedPiles(state: GameState) {
     if (!p) continue;
     const skip = taken.has(`${p.x},${p.z}`);
     if (skip && !ground.digSkip?.includes(id)) (ground.digSkip ??= []).push(id);
-    if (sv && (skip || (sv.piles[id] ?? 1) <= 0)) {
+    if (skip && ground.digLater) ground.digLater = ground.digLater.filter((later) => later !== id);
+    if (sv && (skip || (!p.dig && (sv.piles[id] ?? 1) <= 0))) {
       delete sv.piles[id];
       if (sv.since) delete sv.since[id];
       if (sv.since && !Object.keys(sv.since).length) delete sv.since;
