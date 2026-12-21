@@ -1,6 +1,7 @@
+import { homeOffers, handleRoomPulse } from './home';
 import { farmOffers } from './horticulture';
 import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
-import { gateThing, PARK_SET } from '../../src/data/oldcity';
+import { gateThing } from '../../src/data/oldcity';
 import { setPieceAt } from '../../src/core/OldCityLayout';
 import { GATHER } from '../../src/data/farm';
 import { NIGHT_FIND_GIVES } from '../../src/data/time';
@@ -28,6 +29,7 @@ export function candidates(g:Session) {
     add('bench','stand','Stand up','',()=>sim.rest.stand());
     return list;
   }
+  if(homeOffers(g,add))return list;
   const occ=t?sim.occupant(t):undefined;
   if(g.ground){
     const shot=sim.nightFinds.at(x,z);
@@ -107,9 +109,6 @@ export function candidates(g:Session) {
         else g.say(sim.rest.mend(bench)??'Good as new. Take a seat.');
       },{hint:ready?'Rest and watch the wildlife':costs(REST.mendCost)});
     }
-    const sh=PARK_SET.shed;
-    if(x>=sh.x&&x<sh.x+sh.size&&z>=sh.z&&z<sh.z+sh.size&&!sim.journal.noteFound('shed'))
-      add('door','note:shed','Read','the note on the door',()=>page(g,'shed',true));
     if(sim.bench.isAt(g.layer,x,z)&&!sim.journal.noteFound('workbench'))
       add('machine','note:bench','Read','the workshop note',()=>page(g,'workbench',true));
     else if(sim.bench.isAt(g.layer,x,z))
@@ -120,7 +119,8 @@ export function candidates(g:Session) {
       add('keeper','keeper:'+k.id,asleep?'Look at':'Talk to',asleep?'the sleeping robot':k.name,()=>sim.keepers.interact(k.id));
     }
     const lamp=sim.drones.nearSleepingLamp();
-    if(lamp) {
+    const goal=lamp&&list.some(a=>a.kind==='door')?sim.advisor.suggest()?.action:undefined;
+    if(lamp&&(!list.some(a=>a.kind==='door')||(goal?.kind==='focus'&&goal.x===lamp.machine.x&&goal.z===lamp.machine.z))) {
       const m=lamp.machine;
       add('keeper','wake:'+m.id,'Wake','the old drone',()=>{
         if(sim.drones.wakeOld()){g.say('A little whirr. Someone’s coming with you.');g.refreshWorld=true;}
@@ -177,6 +177,7 @@ export function pulse(g:Session,input:Input){
   const point=reach(g,input.x===undefined||input.z===undefined?undefined:{x:input.x,z:input.z});
   const t=g.tile(point);
   if(!t||g.resting)return;
+  if(handleRoomPulse(g,point.x,point.z))return;
   if(!a.restoration.pulseReady()){ g.say('Let the coils settle.',.64);return; }
   const who=g.ground?a.keepers.at(t.x,t.z):undefined;
   const full=(input.held??0)>=TUNING.mega.holdSeconds&&a.restoration.megaReady();

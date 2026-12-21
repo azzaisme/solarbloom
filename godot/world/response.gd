@@ -63,6 +63,7 @@ func world(next:Dictionary,loading:bool):
 	var old:Dictionary=known
 	known=next
 	game.chart.reveals(known)
+	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
 		if loading or old.get("piles",{}).get(id,-1)!=known.piles[id] and known.piles[id]>0: stack(id,int(known.piles[id]))
@@ -118,6 +119,22 @@ func handle(kind:String,body:Dictionary):
 			voice.emit("event",-11.,1.29)
 			game.fleet.celebrate(body.droneId)
 		"drone.roleWork": game.fleet.celebrate(body.droneId)
+		"house.level":
+			voice.concord(t)
+			bot.act("cheer",t,1.88)
+		"house.delivered": voice.emit("copper",-11.,.942)
+		"house.radio":
+			game.house.tune=t
+			voice.emit("copper",-13.,.62)
+			var code:int=body.tomorrow.hash()%6
+			for i in 3: voice.clocks.append([t+.133+i*.096,"seed",-15.,.73+.081*((i+code)%4)])
+		"meal.cooked":
+			game.house.cooking=t
+			voice.emit("copper",-17.,.78)
+			voice.clocks.append([t+.098,"seed",-12.,.97])
+			if game.house.furniture.has("stove"):
+				var q:Vector3=game.house.furniture.stove.global_position
+				for i in 8: game.vfx.spark(q+UP*1.01,t+i*.047,.743,UP*.234+Vector3.RIGHT.rotated(UP,i*1.658)*.17,.131,true)
 		"craft.done":
 			voice.emit("seed",-14.,1.27)
 		"research.done","research.upgraded":
@@ -126,11 +143,12 @@ func handle(kind:String,body:Dictionary):
 			bot.act("interact",t,.683)
 			voice.emit("event",-14.,1.17)
 			for tile in body.points:
-				var mid:=land.midpoint(tile.x,tile.z)
+				var mid:=Vector3(tile.x+.5,game.surface(tile.x+.5,tile.z+.5),tile.z+.5)
 				for j in 6:
 					var dir:=Vector3.RIGHT.rotated(UP,1.73*j)
 					game.vfx.spark(mid+dir*.34+UP*.126,t+j*.021,.62,dir*.29+UP*.36,.122,j%3!=2)
 		"bot.act":
+			if str(body.id) in ["house:enter","house:exit"]: return
 			bot.aim(Vector3(body.x+.5,bot.position.y,body.z+.5))
 			bot.act("interact",t,.54)
 			voice.emit("copper",-18.,1.12)

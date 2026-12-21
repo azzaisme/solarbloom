@@ -9,6 +9,7 @@ const TILE="efe5cc"
 var kit:Kit
 var ground:Ground
 var trellis:=Arbor.new()
+var potting_shed:Node3D
 var benches:=[]
 var crates:={}
 var obstacles:=[]
@@ -203,8 +204,8 @@ func setup(floor_mesh:Ground,tools:Kit):
 	fallen_joinery()
 	var shed:=Vector3(3.5,0,3.5)
 	pigment=kit.shader("garden/heritage",{"stems":.0})
-	var house:=kit.model(self,"park/potting-shed",shed)
-	for m in house.find_children("*","MeshInstance3D",true,false): m.material_override=pigment
+	potting_shed=kit.model(self,"park/potting-shed",shed)
+	for m in potting_shed.find_children("*","MeshInstance3D",true,false): m.material_override=pigment
 	obstacle(shed,2.85,2.91,1.91,"Shed",.1)
 	ground.stamp(shed,2.47,2.43,.91)
 	kit.model(self,"workbench",Vector3(5.5,0,3.5),.65,PI*.5)

@@ -77,7 +77,8 @@ func equip(data:Dictionary):
 	ghost=null
 	var id:String=data.id
 	if id not in ["wire","pipe","road","remove"] and not id.begins_with("ground:") and not id.begins_with("edging:"):
-		ghost=forms.build(self,id.get_slice(":",1) if id.contains(":") else id)
+		if id.begins_with("furniture:"): ghost=game.house.craft.furniture(self,id.get_slice(":",1),Vector3.ZERO)
+		else: ghost=forms.build(self,id.get_slice(":",1) if id.contains(":") else id)
 		ghost.hide()
 		for n in ghost.find_children("*","GeometryInstance3D",true,false):
 			n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

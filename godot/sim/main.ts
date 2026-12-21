@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
 import { workshop } from './workshop';
 import { chart, district, pin, requests } from './regions';
@@ -40,6 +41,7 @@ function fieldbook(g:Session){
       button('Power','Shows supply, demand and battery charge.',()=>{g.close();g.signal('network',{type:'power'});}),
       button('Water','Shows direction, pumps and dry pipe.',()=>{g.close();g.signal('network',{type:'water'});}),
     ]})),
+    ...travelHome(g),
     button('Things I promised','Choose a Keeper’s request to follow',()=>requests(g)),
     button('Map',g.label,()=>{g.close();g.signal('map');}),
     button('Point the way','Follow the floating leaves',()=>{g.close();guide(g);})
@@ -61,6 +63,8 @@ function guide(g:Session,pin?:Focus){
 
 function act(g:Session,r:Input){
   if(typeof r.on==='boolean'&&r.op==='holds')g.presses=r.on;
+  if(r.op==='cozy'){g.sim.decay.setCozyMode(!!r.on);g.sim.seasons.setCozyMode(!!r.on);return;}
+  if(r.op==='real'){g.sim.clock.real=!!r.on;return;}
   if(g.book) {
     if(r.op==='work'&&g.book.working) {
       g.sim.crafting.work(Math.min(.35,Math.max(0,r.seconds??0)));
@@ -94,7 +98,6 @@ function act(g:Session,r:Input){
     case 'guide':
       if(r.x!==undefined&&r.z!==undefined) guide(g,{x:r.x,z:r.z,label:r.name});
       else if(g.pin)g.resetTrail();else guide(g);break;
-    case 'cozy': g.sim.decay.setCozyMode(!!r.on);g.sim.seasons.setCozyMode(!!r.on);break;
     case 'face': if(Number.isFinite(r.face))g.pose.facing=r.face!;break;
   }
 }
@@ -217,7 +220,7 @@ function world(g:Session) {
     ...utilities(g),
     mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
-    finds:sim.nightFinds.out(),house:sim.house.level,
+    finds:sim.nightFinds.out(),house:sim.house.level,home:homeView(g),
   };
 }
 
@@ -232,7 +235,7 @@ function status(g:Session){
   const objective=objectiveSentence(sim,g.hint);
   const load=sim.pulseLoad.next();
   return {objective,goal:goalSpot(sim,objective),hint:g.hint,label:g.label,charge:sim.charge.share,
-    hour:c.hour(),minute:c.minute(),day:c.gameDay(),night:c.isNight(),sun:c.daylight(),fraction:c.dayFraction(),
+    real:c.real,hour:c.hour(),minute:c.minute(),day:c.gameDay(),night:c.isNight(),sun:c.daylight(),fraction:c.dayFraction(),
     canSprint:sim.upgrades.canSprint,cozy:sim.decay.cozyMode,season:sim.seasons.label(),year:sim.seasons.year(),
     weather:sim.weather.current(),forecast:sim.weather.forecast(),sky:sim.weather.label(),snow:sim.seasons.snowCover(),
     pack:g.sv.pack,tier:sim.fountain.tier,load:load.id,stock:load.item?sim.pulseLoad.carried(load):0,

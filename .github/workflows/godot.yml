@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
   push:
     branches: [testing, 'codex/godot-*']
-    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', '.github/workflows/godot.yml', 'package*.json']
+    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
   pull_request:
     branches: [testing]
-    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', '.github/workflows/godot.yml', 'package*.json']
+    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
 
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
             assets/raw/models/ruins
             assets/raw/drone
             assets/raw/textures/ground
+            assets/raw/textures/house
           persist-credentials: false
       - name: Install verified Godot 4.7.2 and release templates
         shell: bash

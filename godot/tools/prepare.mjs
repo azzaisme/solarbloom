@@ -47,6 +47,14 @@ for(const kind of readdirSync(ground,{withFileTypes:true})){
     if(/^\d+\.png$/.test(look))copy(ground+'/'+kind.name+'/'+look,'lay-'+kind.name+'-'+look);
   }
 }
+const house='../assets/raw/textures/house';
+for(const finish of ['planks','boards','oak']){
+  const folder=house+'/floor/floor-'+finish;
+  for(const name of readdirSync(folder)){
+    if(/^([0-4]|normal)\.png$/.test(name))copy(folder+'/'+name,'floor-'+finish+'-'+name);
+  }
+}
+for(const id of ['plaster','plaster-normal','linen','weave','hearth','hearth-normal','cloth'])copy(house+'/'+id+'.png','room-'+id+'.png');
 const voice='../assets/audio/voice/maker';
 for(const name of readdirSync(voice)){
   if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name))copy(voice+'/'+name,name);

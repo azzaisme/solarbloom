@@ -4,6 +4,7 @@ import { decorType, furnitureType, edgingTool, laidOf, laidTool, machineTool, ty
 import { dragsAsRun } from '../../src/app/BuildDrag';
 import { dragCells, rowDirs } from '../../src/core/BuildShape';
 import { edgeNear, dragEdges, cornerNear, type Edge } from '../../src/gameplay/Edging';
+import { furnitureAt } from '../../src/data/oldcity';
 import { DECOR_GEN, decorSize, decorAnchor } from '../../src/data/cozy';
 import { MACHINES, machineName } from '../../src/data/machines';
 import { LIGHT } from '../../src/data/lights';
@@ -164,7 +165,10 @@ function planCell(g:Session,tool:Tool,p:Point,rot:number,dir:'x'|'z',edge?:Edge)
   const kind=decorType(tool);
   const f=furnitureType(tool);
   if(f){
-    return {...q,reason:s.house.placeProblem(f,x,z,rot,g.here),run:()=>s.house.move(f,x,z,rot,g.here)};
+    const item=s.house.furniture().find(k=>k.id===f);
+    if(!item)return {...q,reason:'This piece is no longer in the room.'};
+    const {w,d}=furnitureAt(item,x,z,rot);
+    return {...q,w,d,reason:s.house.placeProblem(f,x,z,rot,g.here),run:()=>s.house.move(f,x,z,rot,g.here)};
   }
   if(!kind)return {...q,reason:EMPTY};
   const decor=g.cozy.decorOf(t.occupantId);

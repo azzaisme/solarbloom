@@ -16,6 +16,7 @@ var ledger:=preload("res://ui/ledger.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
+var house:=preload("res://world/homestead.gd").new()
 var growing:=preload("res://world/kitchen_garden.gd").new()
 var fleet:=preload("res://world/fleet.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
@@ -112,6 +113,8 @@ func _ready():
 	add_child(bloom)
 	bloom.setup(self)
 	factory.setup(self)
+	add_child(house)
+	house.setup(self)
 	add_child(gridview)
 	gridview.setup(self)
 	cam.utilities=gridview
@@ -170,8 +173,9 @@ func set_option(key:String,value):
 	config.set_value("Play",key,value)
 	save_config()
 	apply_options()
-	if playing and key in ["press","cozy"]:
-		link.call_sim({"op":"holds" if key=="press" else "cozy","on":value})
+	if playing and key in ["press","cozy","real"]:
+		var settings:=link.call_sim({"op":"holds" if key=="press" else key,"on":value})
+		if settings.has("info"): info=settings.info
 
 func save_config():
 	if not no_auto and config.save("user://options.cfg")!=OK: notice("Couldn’t save options.")
@@ -181,6 +185,8 @@ func apply_options():
 	voyage.reduced=option("motion",false)
 	voyage.video.visible_subs=option("captions",true)
 	voyage.volume=option("fx",1.)
+	sounds.fx=voyage.volume
+	sounds.world=option("world",.8)
 	voyage.sea_volume=option("world",.8)
 	voyage.narrator=option("voice",1.)
 	voyage.music=option("music",.8)
@@ -260,11 +266,13 @@ func enter(slot:int,state:Dictionary):
 	hero.play("idle",1.,true)
 	apply_reply(state,true,.0)
 	link.call_sim({"op":"holds","on":presses})
-	if option("cozy",false)!=info.get("cozy",false):
-		var settings:=link.call_sim({"op":"cozy","on":option("cozy",false)})
-		if settings.has("info"): info=settings.info
-	cam.yaw=voyage.FOLLOW_YAW
-	cam.pitch=.414
+	for flag in ["cozy","real"]:
+		if option(flag,false)!=info.get(flag,false):
+			var settings:=link.call_sim({"op":flag,"on":option(flag,false)})
+			if settings.has("info"): info=settings.info
+	if not house.inside:
+		cam.yaw=voyage.FOLLOW_YAW
+		cam.pitch=.414
 	cam.follow(hero.position,.0,true)
 	if state.get("intro",false):
 		begin_voyage(false)
@@ -356,6 +364,7 @@ func go_back():
 
 func layer_changed():
 	layer=pose.roofId
+	house.layer(layer=="house")
 	cam.shot=-1
 
 func native_command(cmd:Dictionary):
@@ -374,6 +383,19 @@ func native_command(cmd:Dictionary):
 		"vista":
 			cam.arm=7.
 			cam.pitch=.93
+		"door","morning":
+			var sleep:=str(cmd.id)=="morning"
+			house.transition(sleep)
+			if sleep:
+				sun.day=info.sun
+				hero.act("doze",t,.935)
+				sounds.emit("event",-11.,.76)
+				sounds.clocks.append([t+.759,"bird-01",-12.,1.])
+			else:
+				hero.body.rotation.y=pose.facing
+				sounds.emit("copper",-11.,.7)
+				sounds.clocks.append([t+.1,"seed",-15.,1.34])
+			if not no_auto: save_game()
 		"trip":
 			hero.act("hover",t,.761)
 			sounds.emit("event",-12.,.79)
@@ -443,6 +465,7 @@ func apply_reply(data:Dictionary,loading:bool,dt:float):
 	if data.has("native"): native_command(data.native)
 
 func surface(x:float,z:float)->float:
+	if layer=="house": return 400.022
 	return land.foot(x,z)
 
 func indicator_lift(x:int,z:int)->float:
@@ -596,8 +619,9 @@ func world_frame(dt:float):
 	gridview.tick(t,dt)
 	fleet.tick(t,dt)
 	growing.tick(t,dt)
+	house.tick(t,dt)
 	plan.tick(dt)
-	intent.update(focus_cell,field.magic,t,building or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
+	intent.update(focus_cell,field.magic,t,building or house.inside or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
 	field.gamepad=keys.use_pad
 	field.tick(dt)
@@ -609,6 +633,7 @@ var working_seconds:=.0
 func _process(dt:float):
 	if not built or leaving: return
 	wall_time+=dt
+	house.veil(wall_time)
 	if ledger.toast!="" and wall_time>memo_until:
 		ledger.toast=""
 		ledger.queue_redraw()

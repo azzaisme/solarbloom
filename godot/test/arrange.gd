@@ -40,3 +40,12 @@ func choose_word(text:String):
 func finish(subject:String):
 	print(passed," ",subject," checks passed. ",failed," failed.")
 	game.leave(1 if failed else 0)
+
+func reopen(id:String):
+	var fixtures:=OS.get_environment("GARDEN_CASES")
+	if fixtures=="": fixtures="/tmp/sb-cases"
+	var path:=fixtures.path_join(id+".json")
+	var reply=game.link.call_sim({"op":"load","save":FileAccess.get_file_as_string(path)})
+	expect(not reply.has("error"),"Reopen "+id+" "+str(reply.get("error","")))
+	game.enter(0,reply)
+	pour(.32)

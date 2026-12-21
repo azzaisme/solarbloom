@@ -1,0 +1,46 @@
+# The island in Godot
+
+Bloombot came here to mend a place. Keep the quiet stretches, the scars on a repair, the friends who helped, and the choice to leave a corner wild. A new system should help the player notice or care for something.
+
+The desktop game shares the browser simulation. A shared rule only counts as playable here once there is a way to use it and see the result in Godot. This log distinguishes developer saves from normal play. A row lists the nearest repeatable check, which may cover several systems together.
+
+## Across the park and island
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Arrival, wake-up, letter and replay | The cut from the maker’s pages leads to a boat, beach and a climb in the playing world. Replay restores your view. | voyage, jetty |
+| Walk, look, sprint and wade | The chase camera adjusts for obstacles and measured terrain height. The first steps out of the boat use the same model. | jetty, sim |
+| Pulse, cooldown and charged area | Hold for the projected reach of the actual charge before releasing. | jetty, nursery |
+| Tile selection and growth | Focus follows the surface. Stem tips travel up the trellis, then the flower opens. The close camera follows the shoot. | nursery, checks |
+| Saplings through mature trees | Branch growth, unfurling leaves and a settling bounce play at each stage. | nursery |
+| Harvest, scrap and seeds | Drops spring loose, land and curve into the pack. The stack thins as Bloombot takes from it. | jetty, workshop |
+| Charge and meals | Eye colour follows the battery. Recipes tell you what a serving will put back. | jetty, home |
+| Guidance | Floating leaves start along the route and spiral to the ground. A named pin can redirect the path. | chart |
+| Map and districts | Pan, zoom and pick a destination in the same coordinates as the walkable island. | chart |
+| Saves and options | Slot previews, a previous copy and a recovery path after an interrupted write. Reduced motion and tap actions are independent. | access, nursery, homestead |
+| Maker’s pages and the field book | Switch between handwriting and print. Read, listen and return to where you were standing. | voyage, jetty |
+
+## Building and tending
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Build, rotate, drag, fill and remove | A model follows placement. Inspect the individual squares and reasons before committing a line. | workshop |
+| Paths, edging and hand wiring | Surface previews and distinct line endpoints show the planned connection. | workshop, mains |
+| Craft, batch and cancel | The vice shows cost, progress, time left and the refund for a pending job. | table, scenarios |
+| Research and upgrades | Look at the find or cost while deciding which project to take on. | table, scenarios |
+| Machines and assemblers | Inspect input and output, change plans and collect work in place. | mains, engines |
+| Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |
+| Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Lilies and fish follow the water surface. | mains, scenarios |
+| Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. | buddy, courier |
+| Kitchen gardens and orchards | Fourteen crop forms develop stems, fruit and flowers on the farm clock. Vines follow their supports and beds show moisture. | harvest, farm |
+| Hybrid seed and compost | See both parents in the crop and inspect the digester while it is working. | harvest, farm |
+| Public plots and habitats | Furnishings and growth reflect the plot type and work done. | allotment, farm |
+| Repair and grow the house | Deliver what you have. Each of four steps changes the exterior, the garden or the rooms. | home, homestead |
+| Furniture, rugs and wall pieces | Cut away walls between the camera and the robot. Placement shows orientation. The clock keeps island time. | home, homestead |
+| Rest, sleep and forecast | The stove steams and the hearth flickers. The curtains frame views into the park at the current time of day. | home |
+| Cook and eat | The stove separates what is in the basket from the backpack and shows which fruit it will use. | home, homestead |
+| Keepsakes and home travel | The objects on the shelf are the actual gifts found on this save. Return to the doorstep via the field book. | home, homestead |
+
+## Coverage still under review
+
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers weather and sound, district restoration, the Keepers, wildlife, story performances, photos and sketches, vertical travel and the final bloom. The endless city is outside this port.

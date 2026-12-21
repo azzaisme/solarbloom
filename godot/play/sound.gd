@@ -12,6 +12,9 @@ var bloom:=0.
 var bird_at:=5.
 var clocks:=[]
 var enabled:=true
+var fx:=1.
+var world:=.8
+var sheltered:=.0
 
 func sample_clip(id:String):
 	return load("res://art/sound/"+id+".ogg")
@@ -62,7 +65,7 @@ func emit(id:String,gain:float=-11.,rate:float=1.):
 	index=(index+1)%voices.size()
 	voice.stream=tones[id]
 	voice.pitch_scale=rate
-	voice.volume_db=gain
+	voice.volume_db=gain+linear_to_db(maxf(.0001,world*(1.-.86*sheltered) if id.begins_with("bird") else fx))
 	voice.play()
 
 func ping(t:float,strong:bool):
@@ -92,19 +95,22 @@ func tick(t:float,dt:float,tiles:int,p:Vector3,walked:float,fountain_age:float,d
 		emit(a[1],a[2],a[3])
 		clocks.remove_at(i)
 	if walked-last_step>.375:
-		var i:=g.index(p)
+		var i:=g.index(p) if p.y<390. else -1
 		var key:="dirt"
 		if i>=0 and (g.cells[i][0]=="paving" or g.cells[i][4]!=null): key="stone"
 		elif i>=0 and g.root_times[i]<t: key="grass"
+		if p.y>390.: key="stone"
 		emit("step-"+key+"-0"+str(1+foot%(2 if key=="dirt" else 3)),-10.,.947+.083*sin(foot*1.3))
 		last_step=walked
 		foot+=1
 	bloom=move_toward(bloom,smoothstep(.0,45.,tiles),dt*.156)
 	var near_water:=1.-smoothstep(1.,8.,minf(p.distance_to(Vector3(8,0,8)),p.distance_to(Vector3(2.5,0,12))+1.7))
-	ambience["wind-dry"].volume_db=linear_to_db(.31*(1.-.85*bloom))
-	ambience["meadow"].volume_db=linear_to_db(maxf(.0001,.51*bloom*day))
-	ambience["night-insects"].volume_db=linear_to_db(maxf(.0001,.352*bloom*(1.-day)))
-	ambience["brook"].volume_db=linear_to_db(maxf(.0001,.84*near_water*smoothstep(1.3,4.6,fountain_age)))
+	sheltered=move_toward(sheltered,1. if p.y>390. else .0,dt*2.54)
+	var bed:float=world*1.25*(1.-.891*sheltered)
+	ambience["wind-dry"].volume_db=linear_to_db(maxf(.0001,bed*.31*(1.-.85*bloom)))
+	ambience["meadow"].volume_db=linear_to_db(maxf(.0001,bed*.51*bloom*day))
+	ambience["night-insects"].volume_db=linear_to_db(maxf(.0001,bed*.352*bloom*(1.-day)))
+	ambience["brook"].volume_db=linear_to_db(maxf(.0001,bed*.84*near_water*smoothstep(1.3,4.6,fountain_age)))
 	if bloom>.28 and t>bird_at and day>.44:
 		emit("bird-0"+str(1+(sounds%3)),-16.,.96+.061*sin(t))
 		bird_at=t+8.45+sin(t*.51)*3.

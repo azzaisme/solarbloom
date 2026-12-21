@@ -84,6 +84,7 @@ func settings():
 	var rows:=[
 		item("Controls","See the keys and change the bindings",controls),
 		opt("cozy",false,"Cozy mode","Leave a garden for as long as you like. Your plants will keep growing and never die."),
+		opt("real",false,"Follow my clock","Sunrise and sunset follow your local time. The island still grows while you play."),
 		opt("press",false,"Tap to interact","A single press completes a held action such as digging."),
 		opt("motion",false,"Gentle camera","Reduce camera moves and flashes."),
 		opt("print",false,"Plain lettering","Print the maker’s notes in a larger, regular hand."),

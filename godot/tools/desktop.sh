@@ -37,7 +37,7 @@ check_island godot
 check_game godot
 run godot --headless -s res://test/access.gd
 if [[ -n ${GARDEN_CASES:-} ]]; then
-  for suite in voyage sim jetty nursery chart workshop mains table buddy courier harvest allotment; do
+  for suite in voyage sim jetty nursery chart workshop mains table buddy courier harvest allotment home; do
     run godot --headless -s "res://test/$suite.gd"
   done
 fi
@@ -54,6 +54,8 @@ for target in Linux Windows; do
   run godot --headless --export-release "$preset" "$folder/$file"
   test -s "$folder/$file" && test -s "$folder/Solarbloom.pck" || exit 1
   cp README.md "$folder/README.md"
+  mkdir -p "$folder/docs"
+  cp docs/MECHANICS.md docs/PARK-STUDY.md "$folder/docs/"
   cp -R licenses "$folder/"
   cp ui/fonts/OFL-*.txt "$folder/licenses/"
   (
