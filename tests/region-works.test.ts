@@ -161,8 +161,9 @@ describe('#787: the landmark waits on its works', () => {
     // #985: the Keeper's hint is the script's card, which gives the works and the delivery together
     expect(sim.keepers.hint(k.id)).toBe(KEEPER_CARDS[k.id].landmark);
     expect(KEEPER_CARDS[k.id].works).toBe(true);
+    // the goal card says the same card, and its arrow still leads to the dark box
     const card = objectiveSentence(sim);
-    expect(card.next).toBe(w.goal);
+    expect(card.next).toBe(KEEPER_CARDS[k.id].landmark);
     expect(card.where).toEqual({ kind: 'focus', x: w.x, z: w.z });
     expect(card.place).toEqual({ kind: 'machine', name: w.name });
     expect(regionProgressHtml(regionProgress(sim, 'mastRow'))).toContain('Needs power');
