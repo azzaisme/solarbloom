@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { clockGlassBroken } from '../../src/rendering/LandmarkPose';
 import { habitats } from './habitat';
 import { groundFinds, findPage, objects, listenForLife } from './discovery';
 import { catEntry } from './whiskers';
@@ -180,6 +181,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
+    elderCharge:sim.areas.landmark('elderGrove')?.charge??0,
     sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
@@ -233,6 +235,8 @@ function world(g:Session) {
     bench:sim.bench.at,mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     keepers:Object.fromEntries(Object.entries(sv.keepers).map(([id,k])=>[id,k.step])),
     beacons:sim.landmarks.has('beacons'),
+    brokenDial:clockGlassBroken(sim.keepers.step('tock'),sim.areas.fog('clockPlaza')==='cleared'?'awake':'dormant'),
+    canopy:TUNING.neighbourhood.canopy,
     sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id),
       active:sim.works.running(r.id),step:sim.keepers.step(r.keeper)})),
     house:sim.house.level,home:homeView(g),
@@ -282,7 +286,7 @@ function present(g:Session,r:Input){
     g.refresh=false;
     g.ageOfLastUpdate=g.local;
   }
-  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|canopy\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;

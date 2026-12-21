@@ -8,11 +8,12 @@ func by_hand(r:Dictionary,powered:bool):
 	game.cam.place(middle+Vector3(.794,.566,1.854),middle,36.)
 	await photo(id)
 
-func by_tower(r:Dictionary,powered:bool):
-	var id:String=("lit-" if powered else "dark-")+r.landmark.kind
+func by_tower(r:Dictionary,powered:bool,series:=""):
+	var id:String=(series if series else "lit-" if powered else "dark-")+r.landmark.kind
 	if not draw or not args.has(id): return
+	if series: reopen(id)
 	var obj:Node3D=game.towns.landmarks[r.id]
-	var height:float={"mast":5.7,"hall":2.7,"sealock":5.5,"elder":5.4,"clock":7.3,"crystal":3.31,"observatory":6.8,"greenhouse":4.6,"spire":7.3,"cistern":3.66}.get(r.landmark.kind,5.)
+	var height:float={"mast":6.76,"hall":3.08,"sealock":2.36,"elder":6.51,"clock":7.24,"crystal":3.31,"observatory":6.8,"greenhouse":4.6,"spire":10.1,"cistern":3.66}.get(r.landmark.kind,5.)
 	var aim:=obj.position+Vector3.UP*height*.439
 	game.field.active=false
 	game.cam.place(aim+Vector3(.534,.418,1.546)*height,aim,42.)
@@ -51,6 +52,9 @@ func begin():
 		expect(piece.clock>start,"Tick even on a saved island")
 	for def in atlas.works: await by_hand(def,true)
 	for r in atlas.regions: await by_tower(r,true)
+	for r in atlas.regions:
+		await by_tower(r,true,"green-")
+		await by_tower(r,true,"night-")
 	if not draw:
 		reopen("broken-junction")
 		for part in shop.pieces.values(): expect(not part.running,"Switch saves")

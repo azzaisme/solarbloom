@@ -84,6 +84,7 @@ func world(next:Dictionary,loading:bool):
 				actor.anim.play(actor.pose,.0)
 				actor.anim.advance(.0)
 	game.works.sync(next.sites,loading)
+	game.landmarks.sync(next,loading)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
@@ -212,6 +213,8 @@ func handle(kind:String,body:Dictionary):
 			bot.act("assemble",t,.82)
 			for j in 12:
 				game.vfx.spark(land.midpoint(body.x,body.z)+UP*.39,t+.036*j,.65,UP*.248+Vector3.FORWARD.rotated(UP,j)*.204,.112,true)
+		"landmark.woken": game.landmarks.wake(body.region)
+		"canopy.burst": game.landmarks.release(body)
 		"works.running": game.works.start(body)
 		"gate.opened":
 			voice.emit("leaf-01",-6.,.59)
@@ -313,6 +316,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("air"): game.fleet.sync(data.air)
 	if data.has("networks"): game.gridview.power_readings(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
+	game.landmarks.reading(reading)
 	if reading.has("sounds"): game.sounds.hear=reading.sounds
 	if reading.has("farm"): game.growing.sync(reading.farm,loading)
 	if reading.has("pond"):

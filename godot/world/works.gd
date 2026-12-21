@@ -434,6 +434,9 @@ func pose(row:Dictionary,t:float,force:=false):
 	for d in row.drives: d[0].quaternion=Quaternion(d[1],clock*d[2]+d[3])
 	if row.has("swing"): row.swing.rotation.z=power*.45*sin(clock*4.32)
 	if row.has("weight"): row.weight.position=Y*(.294-.054*cos(clock*2.14))+Z*.096
+	spout(row,a,power)
+
+func spout(row:Dictionary,a:float,power:float):
 	for drop in row.drops:
 		var u:=fposmod(a*1.713+drop[4],1.)
 		drop[0].visible=power>.016 and u<power*2.

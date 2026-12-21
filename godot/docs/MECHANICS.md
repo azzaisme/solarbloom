@@ -97,6 +97,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 |---|---|---|
 | Regional works | Nine distinct machines show what needs mending. Inspect one to trace its supply, see which drones reach it or find the local Keeper. Gauges, gears, ropes, streams and lights respond when the actual load is met. | repairs |
 | Landmark deliveries | Hand in a partial supply and see what remains. Look up the Keeper’s gift under local progress. A working mast adds distant beacons to the compass. | repairs |
+| Old City landmarks | A repaired clock face catches up to island time when Tock settles. The Sea Lock swings open. A tap runs in the basin, the antenna follows the sky and the Solar Spire’s calendar turns. Light returns to each site and shoots climb its actual ledges. | landmarks |
+| Elder Grove | A gold seed lights for each stored charge. New growth follows the roots, bark, boughs, twigs and flower clusters in order. A canopy burst scatters light from the branch tips. | landmarks, repairs |
 
 ## Coverage still under review
 

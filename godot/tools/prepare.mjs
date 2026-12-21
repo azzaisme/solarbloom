@@ -22,14 +22,19 @@ function copy(src,id){
   const dst=art+'/'+id;
   if(!existsSync(dst)||!readFileSync(dst).equals(readFileSync(src))) copyFileSync(src,dst);
 }
+// The distant tower drops the dial hands and the distant lock drops its
+// hinged leaves. Keep their original pivots and the cast detail at eye level.
+const landmarks=new Set(['signal-mast','market-hall','lock-gate','mother-tree-collar','old-cistern',
+  'clock-tower','rooftop-core','great-greenhouse','sky-observatory','solar-spire','tower-lift',
+  'bridge-repaired','bridge-broken','lift-bridge','causeway-span','causeway-broken','sea-lock-light']);
 for(const folder of ['final','visitors','fauna','ruins']){
   const dir='../assets/raw/models/'+folder;
   for(const name of readdirSync(dir)){
     if(!name.endsWith('.glb')||name.endsWith('.lod1.glb')) continue;
-    if(['art','art/visitors','art/intro'].some(p=>existsSync(p+'/'+name))) continue;
+    if(!landmarks.has(name.slice(0,-4))&&['art','art/visitors','art/intro'].some(p=>existsSync(p+'/'+name))) continue;
     const lod=name.replace('.glb','.lod1.glb');
     // Keep facial detail on the characters. Repeated small props use their authored LODs.
-    const small=folder==='final'&&name!=='lucky-cat.glb'&&!name.startsWith('keeper-')&&!name.startsWith('house-')&&existsSync(dir+'/'+lod);
+    const small=folder==='final'&&!landmarks.has(name.slice(0,-4))&&name!=='lucky-cat.glb'&&!name.startsWith('keeper-')&&!name.startsWith('house-')&&existsSync(dir+'/'+lod);
     copy(dir+'/'+(small?lod:name),name);
   }
 }

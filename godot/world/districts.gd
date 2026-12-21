@@ -7,10 +7,10 @@ const UP=Vector3.UP
 const Walk=preload("res://world/stride.gd")
 var powder
 const ARCH={
-	"mast":["signal-mast",1.74], "hall":["market-hall",.93], "sealock":["sea-lock-light",1.12],
-	"elder":["mother-tree-collar",1.17], "cistern":["old-cistern",1.16], "clock":["clock-tower",1.76],
+	"mast":["signal-mast",1.43], "hall":["market-hall",.93], "sealock":["lock-gate",.78],
+	"elder":["mother-tree-collar",1.17], "cistern":["old-cistern",1.16], "clock":["clock-tower",1.36],
 	"crystal":["rooftop-core",1.38], "greenhouse":["great-greenhouse",.639],
-	"observatory":["sky-observatory",.84], "spire":["solar-spire",.92]}
+	"observatory":["sky-observatory",.84], "spire":["solar-spire",.636]}
 const PROPS={
 	"post":["mooring-post",.87], "stall":["market-stall",.628], "stump":["stump",.93],
 	"barrel":["barrel",.81],"cache":["cache-box",.82],
@@ -36,6 +36,7 @@ var elevations:={}
 var t:=0.
 
 func path(id:String)->String:
+	if ResourceLoader.exists("res://art/island/"+id+".glb"): return "island/"+id
 	if ResourceLoader.exists("res://art/"+id+".glb"): return id
 	if ResourceLoader.exists("res://art/intro/"+id+".glb"): return "intro/"+id
 	if ResourceLoader.exists("res://art/visitors/"+id+".glb"): return "visitors/"+id

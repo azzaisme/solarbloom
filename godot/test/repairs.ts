@@ -90,15 +90,28 @@ export function repairs(){
     }
     assert(!s.landmarks.problem(r.id),s.landmarks.problem(r.id));
     const at=r.landmark;
+    if(r.id==='elderGrove')s.areas.landmark(r.id)!.charge=7;
     face(g,at,{x:at.x,z:at.z-1});
     const info=c.load(g,'repair-'+r.landmark.kind);
+    if(r.id==='clockPlaza')assert(!info.island.brokenDial);
+    if(r.id==='elderGrove')assert.equal(info.island.elderCharge,7);
     assert.equal(info.action?.id,'site:'+r.id);
+    if(r.id==='elderGrove'){
+      const tree=s.areas.landmark(r.id)!;
+      assert(s.chains.isElder(tree));
+      assert.equal(s.chains.canopyBurstRadius(tree),2);
+    }
     const result=c.use();
     assert(result.events.some((e:any)=>e.kind==='landmark.woken'&&e.body.region===r.id),r.id+' '+result.feedback?.text);
     const back=c.read();
     assert.equal(back.sim.areas.fog(r.id),'cleared');
     assert.equal(back.sim.keepers.step(r.keeper),'settled');
     assert(back.sim.landmarks.has(s.keepers.def(r.keeper).reward));
+    c.load(back,'green-'+r.landmark.kind);
+    if(['hall','clock','observatory','crystal','greenhouse','mast','spire'].includes(r.landmark.kind)){
+      back.s.time=.865*DAY_SECONDS;
+      c.load(back,'night-'+r.landmark.kind);
+    }
     unlock(full,r.id);
     full.sim.works.start(r.id);
     full.sim.areas.clear(r.id,true);
