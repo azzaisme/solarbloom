@@ -89,3 +89,15 @@ describe('intro panels (#979)', () => {
     expect(slot).toContain("query: '?url'");
   });
 });
+
+describe('the boat panel keeps Bloombot clear of the subtitles', () => {
+  it('panel 4 carries its subtitles at the top, the others at the bottom', () => {
+    expect(INTRO_PANELS.map((p) => p.subtitles ?? 'bottom')).toEqual(['bottom', 'bottom', 'bottom', 'top']);
+    const css = readFileSync('src/ui/intro.css', 'utf8');
+    expect(css).toMatch(/#intro\[data-subs="top"\] \.in-sub \{ bottom: auto; top:/);
+    expect(readFileSync('src/ui/IntroScreen.ts', 'utf8')).toContain('this.el.dataset.subs');
+  });
+  it('panel 4 has the folded page painted in (a klad touch-up on the flat panel and its subject layer)', () => {
+    for (const b of ['panel-4', 'panel-4-subject']) expect(existsSync(`assets/raw/story/panels/${b}.klad/strokes/touchups`)).toBe(true);
+  });
+});

@@ -10,6 +10,7 @@ For panel N it writes, in assets/raw/story/panels/:
 and removes the layer files of depths the panel no longer has. Run intro_panel_layers.py first.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -35,13 +36,60 @@ def klad(*args):
     return r.stdout
 
 
+# Touch-ups painted in klad over a restyle, on a layer of their own above the painting, by bundle name.
+# Panel 4: the script has a folded page tucked under Bloombot's arm (the maker's note); the restyle left it out.
+# It lies against Bloombot's side, its far end under the arm, left of the canopy post (x 780) that stands in front.
+def _page():
+    """The folded page as klad ops: a sheet 50 x 30 px turned up toward the arm, its far end tucked under it."""
+    import math
+
+    cx, cy, turn = 737, 960, math.radians(-24)
+
+    def at(u, v):  # u along the page (-25 .. 25), v across it (-15 top .. 15 bottom)
+        return [round(cx + u * math.cos(turn) - v * math.sin(turn), 1), round(cy + u * math.sin(turn) + v * math.cos(turn), 1)]
+
+    def line(*uv):
+        return "M" + " L".join(f"{x} {y}" for x, y in (at(u, v) for u, v in uv))
+
+    top = [at(-25, -15), at(25, -15), at(25, 0), at(-25, 0)]
+    low = [at(-25, 0), at(25, 0), at(24, 15), at(-24, 15)]
+    t = "touchups"
+    return [
+        # its shadow on the body
+        {"op": "stroke", "layer": t, "brush": "soft", "size": 24, "color": "#4a3448", "opacity": 0.45, "path": line((-22, 12), (22, 12))},
+        # lamp-warm paper above the fold, the lower half turned away into shade
+        {"op": "fill", "layer": t, "polygon": top, "color": "#f1d3a0"},
+        {"op": "fill", "layer": t, "polygon": low, "color": "#c39b74"},
+        # brushwork along the paper, as the rest of the painting is laid
+        {"op": "stroke", "layer": t, "brush": "flat-bristle", "size": 7, "color": "#fbe4bb", "opacity": 0.8, "path": line((-21, -10), (21, -10)) + " " + line((-21, -4), (21, -4)), "pressure": [0.4, 1, 0.5]},
+        {"op": "stroke", "layer": t, "brush": "flat-bristle", "size": 7, "color": "#a9805f", "opacity": 0.7, "path": line((-21, 8), (21, 8)), "pressure": [0.4, 1, 0.5]},
+        # the maker's pencil lines showing through
+        {"op": "stroke", "layer": t, "brush": "pencil", "size": 1.8, "color": "#6e5560", "opacity": 0.7, "path": line((-19, -9), (8, -9)) + " " + line((-19, -4), (2, -4)), "taper": [3, 5]},
+        # the fold catching the lamp, and the edges, soft as the painting's are
+        {"op": "stroke", "layer": t, "brush": "chalk", "size": 2.6, "color": "#fff0d2", "opacity": 0.9, "path": line((-25, 0), (25, 0))},
+        {"op": "stroke", "layer": t, "brush": "chalk", "size": 2.4, "color": "#7a5a4a", "opacity": 0.75, "path": line((25, -15), (-25, -15), (-24, 15), (24, 15))},
+        # the arm's shadow where the page goes under it
+        {"op": "stroke", "layer": t, "brush": "soft", "size": 12, "color": "#3a2a3a", "opacity": 0.6, "path": line((23, -15), (23, 15))},
+    ]
+
+
+PAGE = _page()
+TOUCHUPS = {"panel-4": PAGE, "panel-4-subject": PAGE}
+
+
 def bundle(name, png, background):
-    """A klad bundle holding the picture on its own layer, and its export."""
+    """A klad bundle holding the picture on its own layer (and any touch-ups above it), and its export."""
     b = OUT / f"{name}.klad"
     if b.exists():
         shutil.rmtree(b)
     klad("new", str(b), "--width", "1920", "--height", "1200", "--background", background)
     klad("add", str(b), "layer", "image", f"src={png}", "name=painting", "x=0", "y=0", "w=1920", "h=1200")
+    if name in TOUCHUPS:
+        klad("add", str(b), "layer", "paint", "name=touchups", "id=touchups")
+        ops = "\n".join(json.dumps(o) for o in TOUCHUPS[name])
+        r = subprocess.run([KLAD, "apply", str(b)], input=ops, capture_output=True, text=True, encoding="utf-8")
+        if r.returncode != 0:
+            raise SystemExit(f"klad apply on {name} failed:\n{r.stdout}\n{r.stderr}")
     exported = CUTS / f"{name}-export.png"
     if background == "none":
         klad("export", str(b), "-o", str(exported))

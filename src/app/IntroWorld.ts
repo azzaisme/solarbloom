@@ -124,10 +124,32 @@ export const INTRO_CLIMB = {
   rim: 0.17,
   landAt: 0.3,
   toCamera: 0.4,
+  // it climbs out this far astern of its seat (metres), clear of the bow lantern, which hangs on the jetty side of
+  // its post just ahead of the seat; it shuffles back as it first steps to the side, and the walk ashore takes it in
+  aft: 0.22,
   kick: { down: 0.05, roll: 7, seconds: 1.6 },
 };
 
+/**
+ * The eye for the close shots on Bloombot in the boat (world), `back` metres eased back. Off its port bow for the
+ * close and the rise, so its face shows as it wakes; the climb cuts round to off the stern, over the open water it
+ * sailed in on. The bow lantern hangs on the jetty side of its post, a little ahead of where Bloombot climbs out, so
+ * from the bow side Bloombot climbed out right behind it (the dark lantern hung in front of its face); from the stern
+ * the lantern is behind Bloombot.
+ */
+export function introCloseEye(moor: { x: number; z: number }, sea: number, back: number, climb: boolean): Vec {
+  const side = climb ? 1 : -1;
+  return { x: moor.x - 1.9 - back, y: sea + 0.72 + back * 0.35, z: moor.z + side * (1.3 + back * 0.4) };
+}
+
 /** Where the climb has got to `t` seconds in: `u` the share of the way from its seat to the planks, `h` metres up. */
+/** How far astern of its seat the climb has taken it `t` seconds in (metres, see INTRO_CLIMB.aft). */
+export function climbAft(t: number): number {
+  const C = INTRO_CLIMB;
+  const walked = Math.max(0, Math.min(1, (t - C.walk[0]) / (C.walk[1] - C.walk[0])));
+  return C.aft * ease(Math.min(1, t / C.try1)) * (1 - ease(walked));
+}
+
 export function climbPath(t: number): { u: number; h: number } {
   const C = INTRO_CLIMB;
   const at = (a: number, b: number) => Math.max(0, Math.min(1, (t - a) / (b - a)));
@@ -680,7 +702,7 @@ export class IntroWorld {
       // it); it eases back a little as it gets up
       const back = shot === 'close' ? 0 : shot === 'rise' ? ease(k) * 0.5 : 0.5 + ease(k) * 0.35;
       const a = this.ashore();
-      const eye: Vec = { x: moor.x - 1.9 - back, y: sea + 0.72 + back * 0.35, z: moor.z - 1.3 - back * 0.4 };
+      const eye = introCloseEye(moor, sea, back, shot === 'climb');
       const follow = shot === 'climb' ? ease(k) : 0;
       const lx = mix(s.x, mix(moor.x, a.x + o.x, 0.6), follow * 0.6);
       return { eye, look: { x: lx, y: sea + INTRO_BOAT.deck + 0.5 + follow * 0.25, z: mix(s.z, moor.z - 0.3, follow) }, fov: shot === 'close' ? 30 : 34 };
@@ -830,8 +852,10 @@ export class IntroWorld {
     }
     // its path: from the seat over the rim to the planks, up and down as climbPath says
     const { u, h } = climbPath(t);
-    s.x = mix(f.x, to.x, u);
-    s.z = mix(f.z, to.z, u);
+    const { hx, hz } = this.boatAt();
+    const aft = climbAft(t);
+    s.x = mix(f.x, to.x, u) - hx * aft;
+    s.z = mix(f.z, to.z, u) - hz * aft;
     s.y = mix(f.y, to.y, u) + h;
     // facing: the jetty, turned toward the camera so its face is in the shot; once down, it turns to the camera itself
     const cam = this.host.camera.entity.getPosition();

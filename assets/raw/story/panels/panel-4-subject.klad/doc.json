@@ -48,6 +48,20 @@
       "opacity": 1.0,
       "blend": "normal",
       "visible": true
+    },
+    {
+      "id": "touchups",
+      "name": "touchups",
+      "kind": "paint",
+      "cels": [
+        {
+          "id": "c6",
+          "frame": 0
+        }
+      ],
+      "opacity": 1.0,
+      "blend": "normal",
+      "visible": true
     }
   ]
 }

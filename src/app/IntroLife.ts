@@ -50,7 +50,7 @@ export const INTRO_LIFE = {
   leaves: { count: 60, size: 0.085, wind: [1.3, 0.25, -0.6] as const, spread: 7 },
   dust: { count: 34, radius: 0.6, height: 1.8, turn: 2.4, opacity: 0.6 },
   sparrows: { count: 3, size: 0.26 },
-  ducks: { count: 3, length: 0.36, speed: 0.32 },
+  ducks: { count: 3, length: 0.36, speed: 0.32, clear: 1.5 },
   /** the camera held by hand: metres of sway at the eye and the look, and how fast it breathes (hertz) */
   hand: { eye: 0.035, look: 0.025, hz: [0.21, 0.33, 0.17] as const },
 };
@@ -206,6 +206,8 @@ export class IntroLife {
   private dust: Card[] = [];
   private hoppers: Hopper[] = [];
   private ducks: Duck[] = [];
+  /** the ducks wait for the next frame's camera to be placed */
+  private ducksDue = false;
   private wakeT = 0;
   private lastBoat?: Vec;
   /** the gulls on the planks have been scared off (the boat knocked) */
@@ -377,6 +379,14 @@ export class IntroLife {
     if (shot !== this.shown) {
       this.enter(shot, boat);
       this.shown = shot;
+    } else if (this.ducksDue) {
+      this.ducksDue = false;
+      const { dist, a0, a1 } = this.duckLine(boat);
+      this.ducks.forEach((d, i) => {
+        d.from = this.ahead(dist + i * 0.4, a0);
+        d.to = this.ahead(dist + 0.5 + i * 0.4, a1);
+        d.k = -i * 0.07;
+      });
     }
     const water = shot !== 'park';
     this.drawRipples(dt);
@@ -420,6 +430,35 @@ export class IntroLife {
     return (dx * f.x + dz * f.z) / (d * l) > Math.cos(cone);
   }
 
+  /**
+   * Where the ducks cross the picture: a distance ahead and the angles (radians off the line of sight) they swim
+   * from and to. Across the whole picture when nothing is in the way; otherwise along one side, clear of the boat
+   * (`boat`, in the world) and on open water, trying the far side first.
+   */
+  duckLine(boat: Vec): { dist: number; a0: number; a1: number } {
+    const c = this.host.camera();
+    const hides = (p: Vec) => {
+      // does the line from the camera to p pass within the boat's reach (its middle, about 1.5 m round)?
+      const dx = p.x - c.x;
+      const dz = p.z - c.z;
+      const t = Math.max(0, Math.min(1, ((boat.x - c.x) * dx + (boat.z - c.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(c.x + dx * t - boat.x, c.z + dz * t - boat.z) < INTRO_LIFE.ducks.clear;
+    };
+    const clear = (dist: number, a0: number, a1: number) => {
+      for (let k = 0; k <= 6; k++) {
+        const p = this.ahead(dist + 0.5 * (k / 6), lerp(a0, a1, k / 6));
+        if (!this.host.openWater(p.x, p.z) || hides(p)) return false;
+      }
+      return true;
+    };
+    const first = this.r() < 0.5 ? 1 : -1;
+    for (const dist of [6.5, 5, 8, 4]) {
+      if (clear(dist, -0.55 * first, 0.55 * first)) return { dist, a0: -0.55 * first, a1: 0.55 * first };
+      for (const side of [first, -first]) if (clear(dist, 0.58 * side, 0.2 * side)) return { dist, a0: 0.58 * side, a1: 0.2 * side };
+    }
+    return { dist: 6.5, a0: -0.55 * first, a1: 0.55 * first };
+  }
+
   /** a new shot: put what belongs in it where it starts */
   private enter(shot: LifeShot, boat: Vec) {
     if (shot === 'sea' || shot === 'jetty') {
@@ -446,13 +485,11 @@ export class IntroLife {
       });
     }
     if (shot !== 'park' && shot !== 'sea') {
-      // the ducks paddle across the water in the picture, one a little behind the other
-      const side = this.r() < 0.5 ? 1 : -1;
-      this.ducks.forEach((d, i) => {
-        d.from = this.ahead(6.5 + i * 0.4, -0.55 * side);
-        d.to = this.ahead(7 + i * 0.4, 0.55 * side);
-        d.k = -i * 0.07;
-      });
+      // the ducks paddle across the water in the picture, one a little behind the other, on a line the boat doesn't
+      // hide (the close shots look straight at it) and that stays on open water
+      // (placed a frame in, once the camera has moved to the new shot)
+      this.ducksDue = true;
+      for (const d of this.ducks) d.k = -1;
     }
     if (shot === 'park') {
       this.hoppers.forEach((h, i) => {

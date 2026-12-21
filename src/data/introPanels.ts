@@ -29,6 +29,9 @@ export interface IntroPanel {
   url: string;
   /** the klad bundle it was painted in, from the repo root */
   source: string;
+  /** where its subtitles go: at the top when the bottom of the painting holds what matters (panel 4: Bloombot's
+   * face is low in the frame, and two lines at the bottom would cover it); the bottom otherwise */
+  subtitles?: 'top';
 }
 
 /** The size every panel is painted and shipped at. */
@@ -66,5 +69,6 @@ export const INTRO_PANELS: readonly IntroPanel[] = [
     voice: 'V04',
     url: new URL('../../assets/raw/story/panels/panel-4.webp', import.meta.url).href,
     source: 'assets/raw/story/panels/panel-4.klad',
+    subtitles: 'top',
   },
 ];

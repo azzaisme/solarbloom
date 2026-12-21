@@ -2,7 +2,7 @@
 // (a wind-up, a spring, a tuck, a landing), and every shot has a crowd of things moving round it.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { climbPath, INTRO_BOAT, INTRO_CLIMB } from '../src/app/IntroWorld';
+import { climbAft, climbPath, INTRO_BOAT, INTRO_CLIMB, introCloseEye } from '../src/app/IntroWorld';
 import { INTRO_CUES, INTRO_WORLD } from '../src/data/scenesIntro';
 import { INTRO_LIFE } from '../src/app/IntroLife';
 import { GESTURES, gesturePose } from '../src/data/storyGestures';
@@ -87,5 +87,42 @@ describe('the boat arrival', () => {
     const jetty = L.gulls.count + L.standing.count + L.ducks.count + L.fish.count;
     for (const n of [sea, park, jetty]) expect(n).toBeGreaterThanOrEqual(14);
     expect(L.ripples.count).toBeGreaterThanOrEqual(24);
+  });
+});
+
+describe('the climb is filmed where the lantern is not in front of Bloombot', () => {
+  // the boat moored (heading north, its bow at -z) at the origin; the lantern in the world, and Bloombot's head as it
+  // climbs out (its seat, then along +x about 2.4 m to its spot ashore)
+  const S = INTRO_BOAT.scale;
+  const L = INTRO_BOAT.lantern;
+  const lantern = { x: -L.z * S, y: L.y * S - INTRO_BOAT.sink, z: L.x * S };
+  const head = (t: number) => {
+    const { u, h } = climbPath(t);
+    return { x: u * 2.38, y: INTRO_BOAT.deck + h + 0.62, z: INTRO_BOAT.astern + aft(t) };
+  };
+  let aft = climbAft;
+  // the lantern blocks the face when it is nearer the camera than the head and within the head's width of it
+  const blocked = (climb: boolean) => {
+    const hits: number[] = [];
+    for (let t = 0; t <= INTRO_CLIMB.land; t += 0.05) {
+      const back = 0.5 + 0.35 * Math.min(1, t / INTRO_CLIMB.done);
+      const e = introCloseEye({ x: 0, z: 0 }, 0, back, climb);
+      const hd = head(t);
+      const toHead = Math.hypot(hd.x - e.x, hd.z - e.z);
+      const toLamp = Math.hypot(lantern.x - e.x, lantern.z - e.z);
+      const across = Math.abs(Math.atan2(hd.z - e.z, hd.x - e.x) - Math.atan2(lantern.z - e.z, lantern.x - e.x));
+      if (toLamp < toHead && across < 0.09 && Math.abs(hd.y - lantern.y) < 0.3) hits.push(t);
+    }
+    return hits;
+  };
+  it('climbing out beside the seat from the bow side (the old camera) it was; astern of it, from the stern, never', () => {
+    expect(lantern.x).toBeGreaterThan(0); // on the jetty side of its post
+    aft = () => 0;
+    expect(blocked(false).length).toBeGreaterThan(0);
+    aft = climbAft;
+    expect(blocked(true)).toEqual([]);
+    // it ends up on its spot all the same
+    expect(climbAft(INTRO_CLIMB.walk[1])).toBe(0);
+    expect(climbAft(INTRO_CLIMB.slip)).toBeCloseTo(INTRO_CLIMB.aft, 5);
   });
 });

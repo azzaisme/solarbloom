@@ -50,6 +50,8 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, .7); transition: opacity .18s;
 }
 #intro .in-sub p:empty { opacity: 0; padding: 0; }
+/* a panel whose bottom holds what matters (data/introPanels `subtitles`) carries them at the top */
+#intro[data-subs="top"] .in-sub { bottom: auto; top: calc(7vh / var(--ui-zoom, 1) + var(--safe-t, 0px)); }
 
 /* hold to skip: a quiet pill in the corner that fills as the press is held */
 #intro .in-skip {
