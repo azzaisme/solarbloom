@@ -181,7 +181,7 @@ func pan(delta:Vector2,height:=.0):
 		center=center.clamp(Vector3(game.land.lo,-4.,game.land.lo),Vector3(game.land.hi,81.,game.land.hi))
 
 func zoom(delta:float):
-	radius=clampf(radius*pow(1.132,delta),.484,15.5)
+	radius=clampf(radius*pow(1.132,delta),.484,maxf(15.5,radius))
 
 func bend(id:String,delta:Basis):
 	if not rig: return
@@ -326,3 +326,14 @@ func pick(at:Vector2)->float:
 	var pixel:=Vector2i((at*Vector2(image.get_size())).floor()).clamp(Vector2i.ZERO,image.get_size()-Vector2i.ONE)
 	var colour:=image.get_pixelv(pixel)
 	return clampf(pow(2.,colour.b/.14)-1.,library.lens.focusMin,library.lens.focusMax)
+
+# Keep the exact lens on a vista when it becomes a photograph. The ordinary
+# photo controls can then orbit around it. Exiting uses the play camera.
+func frame_outlook(eye:Vector3,aim:Vector3,lens:float):
+	center=aim
+	var offset:=eye-aim
+	radius=offset.length()
+	yaw=atan2(offset.x,offset.z)
+	pitch=asin(clampf(offset.normalized().y,-1.,1.))
+	settings.lens=lens
+	draw_view()

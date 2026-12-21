@@ -67,7 +67,7 @@ export function candidates(g:Session) {
     const piece=setPieceAt(x,z);
     if(piece?.kind==='lookout') add('gate','look:'+piece.id,'Look out','over the island',()=>{
       sim.salvage.see('lookout:'+piece.id);
-      g.signal('vista',{x,z});
+      g.signal('vista',{x:x+.5,z:z+.5,region:piece.id.replace(/^l-/,'')});
     });
     if(piece?.kind==='works' && sim.areas.fog(piece.works.region)!=='hidden'){
       const w=piece.works;

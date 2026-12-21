@@ -268,6 +268,7 @@ func handle(kind:String,body:Dictionary):
 			game.growing.collect(kind,body)
 		"pile.refilled": stack(body.pileId,int(body.left))
 		"fountain.tier":
+			if body.tier==1:game.vista.offer("park","",2.461)
 			game.notice("The water’s running! You can sprint now." if body.tier==1 else "The fountain has grown again.",5.)
 			bot.act("cheer",t,1.72)
 			voice.concord(t)
@@ -283,7 +284,10 @@ func handle(kind:String,body:Dictionary):
 				voice.emit("seed",-16.,.729)
 				voice.clocks.append([t+.149,"seed",-18.,.916])
 				voice.clocks.append([t+.321,"seed",-17.,1.086])
-		"gate.opened": game.crossings.celebrate(body.gateId)
+		"gate.opened":
+			game.crossings.celebrate(body.gateId)
+			var gate:Dictionary=game.crossings.gates[body.gateId]
+			game.vista.offer(gate.district,body.gateId,gate.duration+.131)
 		"pack.full": game.notice("Your pack is full. There’s storage at the fountain.")
 		"charge.empty":
 			voice.speak("worried",t)

@@ -15,6 +15,7 @@ var link:=preload("res://sim/engine.gd").new()
 var archive:=preload("res://sim/archive.gd").new()
 var shelf:=preload("res://ui/shelf.gd").new()
 var ledger:=preload("res://ui/ledger.gd").new()
+var vista:=preload("res://camera/vista.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
@@ -195,6 +196,8 @@ func _ready():
 	studio.setup(self)
 	add_child(dialogue)
 	dialogue.setup(self)
+	add_child(vista)
+	vista.setup(self)
 	apply_options()
 	cam.yaw=-.365
 	hero.position=Coast.ARRIVAL
@@ -333,6 +336,7 @@ func open_save(slot:int):
 	enter(slot,archive.reopen(slot,link))
 
 func enter(slot:int,state:Dictionary):
+	vista.reset()
 	climate.clear()
 	habitat.clear()
 	if state.has("error"): notice(state.error,9.);return
@@ -496,8 +500,8 @@ func native_command(cmd:Dictionary):
 		"letter": read_letter(cmd.data)
 		"arrival": arrive_petals(cmd.data.name)
 		"vista":
-			cam.arm=7.
-			cam.pitch=.93
+			var p:=Vector3(cmd.data.x,surface(cmd.data.x,cmd.data.z),cmd.data.z)
+			vista.start_view(cmd.data.region,p,"scope")
 		"door","morning":
 			var sleep:=str(cmd.id)=="morning"
 			house.transition(sleep)
@@ -603,7 +607,7 @@ func dawn()->float:
 	return clampf(1.-absf(6.8-hour)*.39,.0,1.)*.691
 
 func frozen()->bool:
-	return not playing or studio.active or dialogue.active or voyage.active or paper.visible or ledger.content() or modal or not built
+	return not playing or vista.active or studio.active or dialogue.active or voyage.active or paper.visible or ledger.content() or modal or not built
 
 func orbit(offset:Vector2,zoom:=.0):
 	if frozen(): return
@@ -720,7 +724,7 @@ func step_controls(dt:float):
 
 func world_frame(dt:float,framing:=false):
 	t+=dt
-	if framing: request({"op":"step","seconds":dt,"dx":.0,"dz":.0},dt)
+	if framing or vista.active: request({"op":"step","seconds":dt,"dx":.0,"dz":.0},dt)
 	else: step_controls(dt)
 	repose.undo()
 	flight.joints.reset()
@@ -730,7 +734,9 @@ func world_frame(dt:float,framing:=false):
 	coast.sail(t,1.,.0)
 	life.sea_life(t,-1.,12.,hero.position.distance_to(Coast.ARRIVAL)<38.)
 	voyage.sea_sound(hero.position)
-	if tour.showing:
+	if vista.active:
+		vista.advance(dt)
+	elif tour.showing:
 		tour.aim(cam,t-tour.at)
 		cam.close_focus(not compact)
 	else:
@@ -807,6 +813,12 @@ func _process(dt:float):
 	if dialogue.active:
 		dialogue.tick(minf(.14,dt))
 		return
+	if vista.active:
+		world_frame(minf(.16,dt))
+		return
+	if playing and vista.ready_for_view():
+		world_frame(minf(.16,dt))
+		return
 	if playing and not flight.active and layer=="g":
 		dialogue.offer()
 		if dialogue.active: return
@@ -831,6 +843,9 @@ func _input(event:InputEvent):
 	var press:bool=key or button or event is InputEventMouseButton
 	if button: keys.use_pad=true
 	if key: keys.use_pad=false
+	if vista.active:
+		vista.event(event)
+		return
 	if dialogue.active:
 		dialogue.input(event)
 		return

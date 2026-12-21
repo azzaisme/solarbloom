@@ -88,6 +88,7 @@ func settings():
 		opt("real",false,"Follow my clock","Sunrise and sunset follow your local time. The island still grows while you play."),
 		opt("press",false,"Tap to interact","A single press completes a held action such as digging."),
 		item("Conversation speed","How quickly the words appear.",cycle.bind("text_speed",["normal","fast","instant","slow"],"normal"),str(game.option("text_speed","normal")).capitalize()),
+		opt("vistas",true,"Island views","Look out over a new district when a crossing opens. Telescopes work either way."),
 		opt("motion",false,"Gentle camera","Reduce camera moves and flashes."),
 		opt("print",false,"Plain lettering","Print the maker’s notes in a larger, regular hand."),
 		opt("captions",true,"Narration subtitles","Show the maker’s words as he speaks."),

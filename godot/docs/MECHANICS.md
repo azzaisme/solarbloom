@@ -130,6 +130,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Climb and Climb II | Reach for rungs, pull up onto the landing and fold the pack away. The boathouse and both steps of the market roof have their own level and room to land. | gates, routes |
 | Glide and Glide II | Fold four solar sails out from the backpack. Both ends of the Observatory flight and the return journey via the old pier have safe landing points. The cliff launch follows the new shoreline. | routes |
 | Glass Tower | A working outside lift comes to the square. Walk to its doors, watch the counterweight descend and step onto a garden above the other buildings. Each of its sixteen beds can be pulsed and built on. The view stays in the same world. | tower |
+| Ten telescopes | Take a panorama from a lookout, mark the landmarks visible above the roofs and step straight into Photo Mode to keep the view. New paths and the fountain offer a short, skippable view. Gentle camera leaves the telescope still and skips the automatic views. | lookouts |
 | Map travel | Every woken landmark becomes a stop. Open the Glass Tower to travel straight to the roof. From the garden a street pin leads to the lift and picks up again downstairs. | tower |
 | Changing gardens | Loading a save clears the old garden’s trees, wildflower targets, clocked effects and water. Saves mid-flight put Bloombot on land with the correct charge. | gates, routes |
 

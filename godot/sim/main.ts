@@ -354,6 +354,19 @@ export function solarRequest(text:string):string{
     else if(input.op==='header')return JSON.stringify(Session.read(input.save!).header());
     else if(!live)throw Error('Open a garden first.');
     if(input.op==='story')return JSON.stringify(live.story.tick(input));
+    if(input.op==='survey'){
+      const s=live.sim;
+      const nearby=REGIONS.find(r=>r.id===input.id);
+      if(input.mode==='gate'){
+        const show=!!nearby && nearby.gate.opensRegion!==false &&
+          s.gates.isOpen(nearby.gate.id)&&s.salvage.see('vista:'+nearby.id);
+        return JSON.stringify({show});
+      }
+      const seen:string[]=[];
+      const offered=new Set((input.value??'').split(','));
+      for(const r of REGIONS)if(offered.has(r.id)&&s.salvage.see('beacon:'+r.id))seen.push(r.id);
+      return JSON.stringify({seen});
+    }
     if(input.op==='camera')return JSON.stringify(camera(live));
     if(input.op==='photoLight')return JSON.stringify(pictureLight(live,input));
     if(input.op==='shutter')return JSON.stringify(shutter(live,!!input.on));

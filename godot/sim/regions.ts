@@ -111,6 +111,15 @@ export function district(g:Session,id:string,replace=false){
       },undefined,{badge:sim.areas.mode(id)===mode?'Active':''}));
     }
   }
+  if(r&&detail.fog!=='hidden'){
+    const count=REGIONS.filter(place=>g.sv.seen?.includes('lookout:'+place.lookout.id)).length;
+    const again=g.sv.seen?.includes('lookout:'+r.lookout.id);
+    const text=again?'Look through the telescope again.':'See the island through the old telescope.';
+    const stars=REGIONS.filter(place=>g.sv.seen?.includes('beacon:'+place.id)).length;
+    rows.push(button(again?'Back to the lookout':'Find the lookout',text+'   '+count+'/10 lookouts   ·   '+stars+'/10 beacons',()=>{
+      g.close();g.signal('waypoint',{x:r.lookout.x,z:r.lookout.z,name:r.name+' lookout'});
+    }));
+  }
   g.show({id:'district',name:data.name,info:AREA_SPECIALTY[detail.type],rows},replace);
 }
 

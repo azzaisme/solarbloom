@@ -79,6 +79,17 @@ export function repairs(){
   upslope.ground='restored';upslope.bloom=1;
   square.sim.grid.touch(upslope);
   c.load(square,'market-ramp');
+  for(const r of REGIONS){
+    const look=abroad();
+    unlock(look,r.id);
+    face(look,r.lookout);
+    const start=c.load(look,'telescope-'+r.id);
+    assert.equal(start.action?.id,'look:'+r.lookout.id,r.id);
+    const opened=c.use().native;
+    assert.equal(opened?.id,'vista');
+    assert.equal(opened.data.region,r.id);
+    assert(c.read().sv.seen?.includes('lookout:'+r.lookout.id));
+  }
   for(const w of WORKS){
     const g=abroad(),s=g.sim;
     const r=unlock(g,w.region);
