@@ -6,12 +6,40 @@ import { dragsAsRun } from '../../src/app/BuildDrag';
 import { dragCells, rowDirs } from '../../src/core/BuildShape';
 import { edgeNear, dragEdges, cornerNear, type Edge } from '../../src/gameplay/Edging';
 import { furnitureAt } from '../../src/data/oldcity';
-import { DECOR_GEN, decorSize, decorAnchor } from '../../src/data/cozy';
+import { DECOR_OPTION, DECOR_GEN, decorSize, decorAnchor } from '../../src/data/cozy';
 import { MACHINES, machineName } from '../../src/data/machines';
 import { LIGHT } from '../../src/data/lights';
 import { isWallPiece, WALL_PIECE } from '../../src/data/wallDecor';
 import { aimWallFacing, nearestWallSide, curtainSlot, pieceOver, type WallSlot } from '../../src/core/WallDecor';
 import type { TileData, MachineData } from '../../src/core/types';
+
+import { GROUND } from '../../src/core/GameState';
+import { rampAt } from '../../src/core/Height';
+
+// A landing can be a single row between two flights. Preserve at least one
+// exit for every flight, including when placing a multi-cell machine.
+export function obstruction(g:Session,x:number,z:number,w:number,d=w){
+  if(g.layer!==GROUND)return;
+  const a=g.walker;
+  const gen=g.sim.areas.map.gen;
+  const inside=(i:number,j:number)=>i>=x&&i<x+w&&j>=z&&j<z+d;
+  for(let i=x;i<x+w;i++)for(let j=z;j<z+d;j++){
+    if(a.solid?.(GROUND,i,j))return 'Leave room for the garden here.';
+    for(const [dx,dz] of [[1,0],[0,1],[-1,0],[0,-1]]){
+      if(inside(i+dx,j+dz)||!g.tile({x:i+dx,z:j+dz})?.ramp)continue;
+      const steps=rampAt(i+dx,j+dz,gen);
+      if(!steps||!a.stepOk(GROUND,i,j,i+dx,j+dz))continue;
+      const open=(side:number)=>{
+        for(let n=side;;n+=side){
+          const u=i+n*dz,v=j+n*dx;
+          if(rampAt(u+dx,v+dz,gen)?.key!==steps.key)return false;
+          if(!inside(u,v)&&a.walkable(GROUND,u,v)&&a.stepOk(GROUND,u,v,u+dx,v+dz))return true;
+        }
+      };
+      if(!open(-1)&&!open(1))return 'Keep a way on and off the steps.';
+    }
+  }
+}
 
 const TOO_FAR='Come a little closer.';
 const EMPTY='There’s nothing to pick up here.';
@@ -164,7 +192,7 @@ function planCell(g:Session,tool:Tool,p:Point,rot:number,dir:'x'|'z',edge?:Edge)
     const a=s.build.anchorFor(tool,p.x,p.z);
     const n=MACHINES[tool].size;
     const result=s.build.check(tool,layer,a.x,a.z);
-    return {...a,w:n,d:n,reason:!reach(g,a.x,a.z,n)?TOO_FAR:g.cozy.plotUnder(layer,a.x,a.z,n)?'A garden plot is in the way.':result.reason,
+    return {...a,w:n,d:n,reason:!reach(g,a.x,a.z,n)?TOO_FAR:g.cozy.plotUnder(layer,a.x,a.z,n)?'A garden plot is in the way.':result.reason??obstruction(g,a.x,a.z,n),
       run:()=>s.build.place(tool,layer,a.x,a.z)?undefined:'This spot is occupied.'};
   }
   const kind=decorType(tool);
@@ -193,7 +221,7 @@ function planCell(g:Session,tool:Tool,p:Point,rot:number,dir:'x'|'z',edge?:Edge)
   }
   const [ax,az]=decorAnchor(kind,rot,x,z,g.p);
   const [w,d]=decorSize(kind,rot);
-  return {x:ax,z:az,w,d,reason:g.cozy.canDecorate(kind,layer,ax,az,rot),run:()=>g.cozy.placeDecor(kind,rot,layer,ax,az)};
+  return {x:ax,z:az,w,d,reason:g.cozy.canDecorate(kind,layer,ax,az,rot)??(DECOR_OPTION[kind]?.solid===false?undefined:obstruction(g,ax,az,w,d)),run:()=>g.cozy.placeDecor(kind,rot,layer,ax,az)};
 }
 
 export function workshop(g:Session,r:Input){

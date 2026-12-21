@@ -1,4 +1,5 @@
-import { assert,Session,Client,garden,face } from './support';
+import { equip, workshop, obstruction } from '../sim/workshop';
+import { assert,Session,Client,garden,face,put } from './support';
 import { DAY_SECONDS } from '../../src/data/time';
 import { TIERS } from '../../src/data/salvage';
 import { REGIONS } from '../../src/data/oldcity';
@@ -44,7 +45,30 @@ function beside(g:Session,w:WorksDef){
   }
   return out;
 }
+function landing(){
+  const g=abroad(),s=g.sim;
+  unlock(g,'glasshouse');
+  const t=g.tile({x:-42,z:0})!;
+  t.ground='restored';
+  t.bloom=1;
+  s.grid.touch(t);
+  face(g,t,{x:-43,z:0});
+  equip(g,'solar');
+  const goal={x:-41.5,z:.5};
+  workshop(g,{op:'preview',...goal});
+  const result=()=>g.preview as {done:number;reason?:string};
+  assert.equal(result().done,1,result().reason);
+  assert(obstruction(g,-42,0,1,2),'A big machine cannot cover the whole landing');
+  put(g,'pump',-42,1);
+  const before=JSON.stringify([g.sv.pack,g.s.machines]);
+  workshop(g,{op:'preview',...goal});
+  assert.match(result().reason??'',/steps/);
+  workshop(g,{op:'place',...goal});
+  assert.equal(JSON.stringify([g.sv.pack,g.s.machines]),before);
+  assert(g.walker.walkable('g',-42,0));
+}
 export function repairs(){
+  landing();
   const c=new Client();
   for(const w of WORKS){
     const g=abroad(),s=g.sim;

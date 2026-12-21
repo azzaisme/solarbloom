@@ -34,6 +34,9 @@ export class IslandWalker extends Walker {
     const tower=layer===GROUND&&shaftAt(x,z);
     return !(tower&&!this.omitted.has(tower.id))&&super.walkable(layer,x,z);
   }
+  protected terraceStep(ax:number,az:number,bx:number,bz:number){
+    return roofRise(ax,az)===roofRise(bx,bz)&&super.terraceStep(ax,az,bx,bz);
+  }
   stepOk(layer:string,ax:number,az:number,bx:number,bz:number) {
     if(layer===GROUND && roofRise(ax,az)!==roofRise(bx,bz))return false;
     return super.stepOk(layer,ax,az,bx,bz);

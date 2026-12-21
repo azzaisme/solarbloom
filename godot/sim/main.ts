@@ -1,6 +1,7 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
 import { clockGlassBroken } from '../../src/rendering/LandmarkPose';
+import { inOldCity } from '../../src/core/OldCityLayout';
 import { GROUND } from '../../src/core/GameState';
 import { TOWER_ROOF_ID } from '../../src/data/spireTowers';
 import { towerState, travel, shaftAt, landing } from './spire';
@@ -84,7 +85,7 @@ function guide(g:Session,pin?:Focus){
   else g.say('Follow the leaves to '+spot.name+'.');
 }
 
-function act(g:Session,r:Input){
+export function act(g:Session,r:Input){
   if(typeof r.on==='boolean'&&r.op==='holds')g.presses=r.on;
   if(r.op==='cozy'){g.sim.decay.setCozyMode(!!r.on);g.sim.seasons.setCozyMode(!!r.on);return;}
   if(r.op==='real'){g.sim.clock.real=!!r.on;return;}
@@ -293,6 +294,13 @@ function present(g:Session,r:Input){
   const full=action || g.refresh || g.local-g.ageOfLastUpdate>=.22 || g.bus.fifo.length>0;
   const tiles:unknown[]=[];
   if(all) {
+    // The simulation unpacks saved chunks on demand. The terrain texture,
+    // map and vegetation rings need *all* the island's painted cells on
+    // entry, including places the simulation hasn't visited yet this run.
+    for(const key of Object.keys(s.grid.pending)){
+      const [layer,cx,cz]=key.split('|');
+      if(layer===GROUND&&inOldCity(+cx,+cz))s.grid.chunkAt(layer,+cx,+cz);
+    }
     for(const chunk of s.grid.loadedChunks()) for(const t of chunk.tiles) {
       if(t&&(t.ground==='restored'||t.ground==='growing'||t.laid||t.drySince!==undefined||t.unblocked))
         g.changes.set(t.id,t);

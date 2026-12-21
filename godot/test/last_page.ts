@@ -20,8 +20,11 @@ export function ending(){
   mend(g,PARK);
   for(const r of SCENES) {
     s.storyLog.dequeue(r.id);
-    if(r.id!=='great-bloom')s.storyLog.markPlayed(r.id);
+    if(r.id!=='great-bloom'&&r.id!=='landmark-fern')s.storyLog.markPlayed(r.id);
   }
+  // Walk away before Fern reaches the lawn. Her conversation must stay
+  // available there without keeping the island from gathering here.
+  s.storyLog.queue('landmark-fern',{keeper:'fern'});
   g.s.time=.874*DAY_SECONDS;
   g.changeLayer('g',8.5,9.5,Math.PI);
   g.sv.items=[];
@@ -54,6 +57,7 @@ export function ending(){
   const done=c.read();
   assert.equal(done.sim.fountain.tier,5);
   assert(done.sim.storyLog.hasPlayed('great-bloom'));
+  assert(done.sim.storyLog.pending().some(row=>row.id==='landmark-fern'));
   assert(!done.sim.storyLog.pending().some(row=>row.id==='great-bloom'));
   record('homecoming',done.save());
   const road=MAINLAND.causeway;

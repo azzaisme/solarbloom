@@ -7,7 +7,7 @@ import {PARK} from '../../src/core/Areas';
 function stand(g:Session,t:[number,number],by:[number,number]){
   face(g,{x:t[0],z:t[1]},{x:by[0],z:by[1]});
 }
-const approaches:Record<string,[number,number,number,number,string?]>={
+export const approaches:Record<string,[number,number,number,number,string?]>={
   mastRow:[7,-1,7,0],oldMarket:[16,7,15,7],elderGrove:[-1,7,0,7],
   saltwind:[-2,36,-1,36],cistern:[40,32,40,31,'oldMarket'],
   clockPlaza:[48,7,47,7,'oldMarket'],terraces:[8,-33,8,-32,'mastRow'],
@@ -130,6 +130,10 @@ export function routes(){
       assert(info.action.refused,id+' needs research');
       assert(!c.use().journey);
       if(id.startsWith('climb:'))assert(!g.walker.stepOk('g',...by,...t),'Requires climbing');
+      if(id.startsWith('climb:marketRoof')){
+        const route=g.walker.pathOrNearest('g',g.p.x,g.p.z,(x,z)=>x===t[0]&&z===t[1],{x:t[0],z:t[1]},200);
+        assert(!route.reached,'The trail led through the side of the roof');
+      }
     }else g.sim.charge.use('sprint',100000);
     g.sv.research.done=['rb-climb2','rb-glide2','rb-hover2'];
     const info=c.load(g,'travel-'+id.replace(':','-'));

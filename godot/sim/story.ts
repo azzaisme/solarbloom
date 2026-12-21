@@ -87,7 +87,15 @@ export class Story {
     const memory=g.sim.storyLog, k=g.sim.keepers, bus=g.bus;
     const command=(kind:string,data:object={})=>this.commands.push({kind,...data});
     const runner=this.runner=new SceneRunner(SCENES,{
-      memory,
+      memory:{
+        hasPlayed:id=>memory.hasPlayed(id),
+        markPlayed:id=>memory.markPlayed(id),
+        recordReply:(id,key,reply)=>memory.recordReply(id,key,reply),
+        reply:(id,key)=>memory.reply(id,key),
+        queue:(id,vars)=>memory.queue(id,vars),
+        dequeue:id=>memory.dequeue(id),
+        pending:()=>this.nearby(),
+      },
       performer:{
         perform:(actor,act)=>{
           const move=performance(act);
@@ -186,6 +194,34 @@ export class Story {
     }
   }
 
+  // Keep distant conversations in the journal queue. Missing a rendezvous
+  // (Fern on the lawn, for instance) mustn't prevent a local greeting, or
+  // hold the final gathering hostage. Keep each Keeper's dialogue in order.
+  private nearby(){
+    const g=this.g,records=g.sim.storyLog.pending();
+    if(!records.length)return records;
+    const here=dist(g.p,FOUNTAIN_MID)<=SCENE_NEAR_TILES;
+    const waiting=new Set<string>();
+    const eligible=records.filter(row=>{
+      const def=this.runner.def(row.id);
+      if(!def||g.sim.storyLog.hasPlayed(row.id))return true;
+      const scene=castScene(def,row.vars);
+      if(scene.gather)return here;
+      const ids=sceneKeepers(scene);
+      if(ids.some(id=>waiting.has(id)))return false;
+      for(const id of ids)waiting.add(id);
+      const meet=this.point(scene,scene.frame.meet);
+      if(meet&&dist(g.p,meet)>12)return false;
+      if(scene.frame.dusk&&!g.sim.clock.dusky())return false;
+      return true;
+    });
+    if(here){
+      const group=eligible.find(row=>this.runner.def(row.id)?.gather);
+      if(group)return [group];
+    }
+    return eligible;
+  }
+
   // Called when play is free, with the simulation still walking each
   // Keeper. A greeting has to wait for the walk and for the repair to end.
   private check(){
@@ -198,7 +234,21 @@ export class Story {
       const at=t.keeper?k.pose(t.keeper):{x:t.x!+.5,z:t.z!+.5};
       if(nearBy(t,at,g.p))this.runner.trigger(t,t.keeper?{keeper:t.keeper}:{});
     }
-    for(const w of m.pending()){
+    const pending=this.nearby();
+    const first=this.runner.def(pending[0]?.id);
+    // Give visitors the park to themselves. When the player leaves before
+    // everyone arrives, let the group go home and try again on their return.
+    for(const [id,guests] of this.visiting){
+      if(first?.id===id)continue;
+      for(const visitor of guests)k.leave(visitor);
+      this.visiting.delete(id);
+    }
+    for(const id of this.calling){
+      if(first&&!first.gather&&sceneKeepers(castScene(first,pending[0].vars)).includes(id))continue;
+      this.calling.delete(id);
+      k.comeTo(id,undefined);
+    }
+    for(const w of pending.slice(0,1)){
       const def=this.runner.def(w.id);
       if(!def||m.hasPlayed(w.id))continue;
       const s=castScene(def,w.vars);

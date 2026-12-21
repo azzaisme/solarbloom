@@ -185,6 +185,8 @@ A shared coat shader fixes the grain to each moving surface. Black eyes pick up 
 | The old road | Both approaches hinge to meet five rising sections of deck. Water runs off the stone and the camera follows the crossing all the way to the window from the opening. The far shore stays beyond the playable island. | ending, last_page |
 | His last page | Bloombot finds the page folded under the lid. When the letter closes, the bird comes down for a drink. Replaying the scene borrows a sunrise and puts the weather, camera, time and road back as they were. | ending |
 
-## Coverage still under review
+## A new garden through the ending
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. District restoration and the complete route need a separate review. The endless city is outside this port.
+The desktop build runs `test/campaign.ts` from a fresh jetty landing. It turns Cozy Mode on, takes every step along the routes and uses the normal simulation clock. Bloombot gathers and makes supplies, tends the ten patches, builds equipment, wakes the landmarks and brings five offerings to the fountain. The test saves and reloads after the Cistern. It uses Skip for dialogue and tests Tide’s first photo through the camera commands. The story suite separately checks the scenes and choices.
+
+`test/earned.gd` opens that run’s own save in Godot. It checks the river, restored ground and landmarks, hands over the last supplies, meets all ten Keepers together and reopens the island after the road rises. The journey ends at the water. Endless City is outside this port.

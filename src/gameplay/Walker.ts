@@ -130,6 +130,12 @@ export class Walker {
     return !this.sim.grid.terraced(roofId) || connected(ax, az, bx, bz, this.sim.areas.map.gen);
   }
 
+  /** One cardinal edge in a route search. A renderer with additional
+   * walkable levels can apply the same restrictions as its movement code. */
+  protected terraceStep(ax: number, az: number, bx: number, bz: number): boolean {
+    return canStep(ax, az, bx, bz, this.sim.areas.map.gen);
+  }
+
   /**
    * One step of a search, from (x, z) by (dx, dz): over cliff edges' steps on a terrace (#860: and never through the
    * house's walls), a diagonal only when all four of its side steps are open.
@@ -138,7 +144,7 @@ export class Walker {
     const nx = x + dx;
     const nz = z + dz;
     const open = (ax: number, az: number, bx: number, bz: number) =>
-      (!terraced || canStep(ax, az, bx, bz, this.sim.areas.map.gen)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
+      (!terraced || this.terraceStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
     if (!terraced && !house && !edged) return true;
     return dx && dz ? open(x, z, x + dx, z) && open(x + dx, z, nx, nz) && open(x, z, x, z + dz) && open(x, z + dz, nx, nz) : open(x, z, nx, nz);
   }

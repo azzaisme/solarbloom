@@ -6,7 +6,7 @@ var take:=-1
 var stride:=maxi(1,OS.get_environment("FIELD_STRIDE").to_int())
 
 func begin():
-	await arrive("great-bloom")
+	await arrive("earned-great-bloom")
 	room=game.dialogue
 	room.check=-1.
 	room.offer()
