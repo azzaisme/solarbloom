@@ -66,7 +66,7 @@ func create(data:Dictionary,key:String):
 		for id in ["sit","idle","follow","fly"]:
 			if anim.has_animation(id): anim.get_animation(id).loop_mode=Animation.LOOP_LINEAR
 	var row:={"model":obj,"anim":anim,"data":data,"traits":traits,"clip":"","phase":float(key.hash()%100)/14.,
-		"on_body":book.points[data.perch].has("bone"),"landed":false,"start":Vector3.ZERO}
+		"instinct":obj.get_meta("instinct"),"on_body":book.points[data.perch].has("bone"),"landed":false,"start":Vector3.ZERO}
 	if data.perch=="nest" and kind=="songbird":
 		row.nest=make_nest()
 	people[key]=row
@@ -125,6 +125,7 @@ func destination(row:Dictionary,clock:float)->Vector3:
 func act(row:Dictionary,id:String,dt:float,rate:=1.):
 	var anim:AnimationPlayer=row.anim
 	if not anim: return
+	row.instinct.rewind()
 	if not anim.has_animation(id): id="idle"
 	if row.clip!=id:
 		row.clip=id
@@ -185,11 +186,15 @@ func advance(row:Dictionary,now:float,dt:float):
 			clip=fly_clip if remaining>.176 else "climb"
 			speed=1.13
 		else:
-			var climb:bool=body and remaining<book.timing.climbMax
+			# A low bench needs a short bound. Keep paws down through the
+			# approach instead of floating the last metre onto the seat.
+			var ascent:float=book.timing.climbMax
+			if row.get("on_seat",false): ascent*=.546
+			var climb:bool=body and remaining<ascent
 			at=row.start.lerp(goal,f)
 			var y:=floor_at(at)
 			if climb:
-				var lift:=1.-clampf(remaining/float(book.timing.climbMax),.0,1.)
+				var lift:=1.-clampf(remaining/ascent,.0,1.)
 				# Hop from the ground, with a longer arc onto the shoulder.
 				at.y=lerpf(y,goal.y,smoothstep(.073,.82,lift))+.286*sin(PI*lift)
 			else: at.y=y
@@ -219,8 +224,14 @@ func advance(row:Dictionary,now:float,dt:float):
 	if not cameo and not flies and clip=="follow" and absf(at.y-floor_at(at))<.067:
 		game.climate.snow.trail(row,at,d.id)
 	model.position=at
-	model.rotation.y=lerp_angle(model.rotation.y,look,1.-exp(-dt*(11. if remaining>.0 else 3.87)))
+	var steer:=wrapf(look-model.rotation.y,-PI,PI)
+	model.rotation.y+=steer*(1.-exp(-dt*(11. if remaining>.0 else 3.87)))
+	var wing:bool=flies and clip==fly_clip
+	var tilt:=clampf((at.y-here.y)/maxf(.016,dt),-1.,1.)
+	model.rotation.z=lerpf(model.rotation.z,-clampf(steer,-1.,1.)*.416 if wing else .0,1.-exp(-dt*8.1))
+	model.rotation.x=lerpf(model.rotation.x,-.24*tilt if wing else .0,1.-exp(-dt*8.1))
 	act(row,clip,dt,speed)
+	row.instinct.sample(model,now+phase,clip,game.hero.body.global_position+UP*.897,steer,tilt)
 
 func tick(now:float,dt:float):
 	time=now

@@ -4,6 +4,7 @@ global uniform float garden_time;
 global uniform vec4 weather_outside;
 global uniform vec3 season_green;
 global uniform vec3 gardener;
+#include "res://plants/part.gdshaderinc"
 global uniform bool clear_view;
 uniform float retire = 1000000.;
 uniform float planted = 1000000.0;
@@ -133,6 +134,11 @@ void vertex() {
 	vec2 d = w.xz-gardener.xz;
 	vec2 step_aside = d*(1.-smoothstep(.08,.50,length(d)))*.63*(1.-smoothstep(.27,.68,w.y));
 	VERTEX.xz += ((vec2(wind,.48*wind)*breeze*(1.+.913*weather_outside.y)+vec2(.046,.018)*weather_outside.y)+step_aside)*sway;
+	if(!hanging && !lily && tree_duration==.0 && sway>.0){
+		vec3 movement=part_low_plants(w);
+		VERTEX.xz+=movement.xz*sway;
+		VERTEX.y+=.077*movement.y*sway;
+	}
 	if(deciduous>.0 && kind>.5 && kind<1.5) {
 		// Shed complete leaves. Every vertex shares its petiole coordinate.
 		float cold=fract(sin(dot(pivot,vec3(88.377,78.233,34.245)))*43758.545);

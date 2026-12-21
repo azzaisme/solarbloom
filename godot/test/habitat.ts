@@ -1,4 +1,4 @@
-import { assert,garden,Client } from './support';
+import { assert,garden,Client,put } from './support';
 import { DAY_SECONDS } from '../../src/data/time';
 import { PARK } from '../../src/core/Areas';
 import { habitats,populations } from '../sim/habitat';
@@ -37,6 +37,16 @@ export function habitat(){
   assert.equal(populations(g).length,5);
   assert(!start.places.some(x=>x.type==='fireflies'));
   assert(c.load(g,'clover').habitats.places.length);
+  const nest=c.read();
+  const bat=put(nest,'batBox',4,12);
+  const bird=put(nest,'birdBox',5,10);
+  nest.sim.farmExtras.tick(.29*DAY_SECONDS);
+  assert(nest.sim.farmExtras.occupied(bat)&&nest.sim.farmExtras.occupied(bird));
+  assert(!nest.sim.farmExtras.creatureOut(bat));
+  c.load(nest,'eaves');
+  nest.s.time=DAY_SECONDS*.846;
+  assert(nest.sim.farmExtras.creatureOut(bat));
+  c.load(nest,'at-dusk');
   g.s.time=DAY_SECONDS*.845;
   const night=c.load(g,'warm-evening').habitats;
   assert(night.night && night.places.some((x:{type:string})=>x.type==='fireflies'));

@@ -97,7 +97,7 @@ func set_floor(key:Vector2i,row:Dictionary):
 
 func clearance(p:Vector3)->float:
 	var h:float=bounds.get(Vector2i(floori(p.x),floori(p.z)),-INF)
-	return h
+	return maxf(h,game.spires.clearance(p))
 
 func position_of(p:Dictionary)->Vector3:
 	var x:float=p.x+p.get("size",1.)*.5

@@ -77,11 +77,13 @@ func finish_glaze(model:Node3D,variant:String):
 				var glaze:StandardMaterial3D=source.duplicate()
 				glaze.roughness=maxf(.375,glaze.roughness)
 				if "shell" in key:
-					glaze.roughness=.29
+					glaze.roughness=.458
+					glaze.albedo_color=Color("ddcfbe")
+					glaze.metallic_specular=.277
 					if variant=="golden":
 						glaze.metallic=.42
 						glaze.albedo_color=Color("ffbc39")
-					elif variant=="rainbow": glaze.albedo_color=Color("f2dfec")
+					elif variant=="rainbow": glaze.albedo_color=Color("dac7d2")
 				if variant=="rainbow" and "catRed" in key: glaze.albedo_color=Color("269988")
 				layers[key]=glaze
 			piece.set_surface_override_material(i,layers[key])
@@ -217,7 +219,12 @@ func update(t:float,dt:float):
 		root.rotation.y=lerp_angle(root.rotation.y,toward,1.-exp(-dt*3.24))
 		if row.paw:
 			row.paw.transform=row.rest
-			row.paw.rotate_object_local(X,.377+.497*sin(phase+t*4.71))
+			# One long wave and a pair of short ones as the visitor draws near.
+			var u:=fposmod(phase+t,4.39)
+			var wave:=sin(4.71*t+phase)*.163
+			if near:
+				wave=.386*sin(3.83*u)*sin(PI*u/1.64) if u<1.64 else .425*sin((u-1.64)*7.31)*smoothstep(1.64,1.91,u)*(1.-smoothstep(3.172,3.503,u))
+			row.paw.rotate_object_local(X,.364+wave)
 		if row.has("halo"):
 			row.halo.rotation=Vector3(.19,phase+t*.733,.163)
 			row.halo.position.y=.435+.016*sin(t*3.52)

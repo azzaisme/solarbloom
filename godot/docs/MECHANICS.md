@@ -110,6 +110,8 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Hover and Hover II | Paired boot jets and buoys mark the crossing. Hover over the moat or leave the end of the jetty for the sandbar. A flat battery still gets you home. | gates, routes |
 | Climb and Climb II | Reach for rungs, pull up onto the landing and fold the pack away. The boathouse and both steps of the market roof have their own level and room to land. | gates, routes |
 | Glide and Glide II | Fold four solar sails out from the backpack. Both ends of the Observatory flight and the return journey via the old pier have safe landing points. The cliff launch follows the new shoreline. | routes |
+| Glass Tower | A working outside lift comes to the square. Walk to its doors, watch the counterweight descend and step onto a garden above the other buildings. Each of its sixteen beds can be pulsed and built on. The view stays in the same world. | tower |
+| Map travel | Every woken landmark becomes a stop. Open the Glass Tower to travel straight to the roof. From the garden a street pin leads to the lift and picks up again downstairs. | tower |
 | Changing gardens | Loading a save clears the old garden’s trees, wildflower targets, clocked effects and water. Saves mid-flight put Bloombot on land with the correct charge. | gates, routes |
 
 ## Restoring the watershed
@@ -124,6 +126,43 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Tides and the Sea Lock | A closed lock holds the water upstream. After the lock opens, the incoming tide travels up the channel and retreats to uncover the shingle. A tide cannot supply a freshwater pump. | river, watershed |
 | Garden ponds | Mended cells fill from each Keeper’s own pond. Floating leaves nod with the water while shore plants stay anchored on the bank. | river |
 
+## Wildlife in motion
+
+All 15 bench visitors can settle in the district where Bloombot met them. A healthy habitat, season, time of day and access to water affect who comes back. An animal in the distance never gives a free journal entry. Ground animals check their routes for trunks, water and machines and push aside grass at their feet.
+
+A shared coat shader fixes the grain to each moving surface. Black eyes pick up light from the sky. Each animal has its own motion on top of its existing action clips. The bench, camera and field studies use the same models as the island.
+
+| Animal | What to watch for | Godot check |
+| --- | --- | --- |
+| Fox | The ears part as the head tilts. The end of the brush follows the tail a little later. | neighbours |
+| Fawn | The ears turn independently while it grazes. Follow the split prints to its short final hop onto the bench. | neighbours, wildlife |
+| Badger | The muzzle goes down and sweeps from side to side through the grass. | neighbours |
+| Otter | It finds a wet bank, raises its chin and shakes from its head to its tail. | neighbours |
+| Hedgehog | Its nose twitches while it noses along the ground. | neighbours |
+| Rabbit | Ears swivel separately and its long back feet leave a double impression ahead of the front paws. | neighbours, habitat |
+| Squirrel | Paws come up for a nibble. The fan of its tail ripples through to the tip. | neighbours |
+| Sleeping cat | Ear and tail twitches continue through a nap, even with Bloombot nearby. | neighbours |
+| Lucky Cat | Each glaze catches a soft highlight. Come close to get a second wave. | cats |
+| Owl | A still body, a quick head turn past its target and a small correction as it watches you at night. | neighbours |
+| Magpie | It tips its head and cocks its tail the other way to inspect a find. | neighbours |
+| Robin | A lifted chin, swelling breast and flick of the tail accompany the song. | neighbours, nature |
+| Pigeon | The head stays still during part of each step, then darts forward. Look for double pecks. | neighbours |
+| Heron | The neck folds into an S and darts out at the water. | neighbours |
+| Kingfisher | It hovers, tucks in, punches through the water and shakes off spray. The fish scatter. | nature |
+| Gull | Articulated wings unfold from the shoulders and wrists. Webbed feet leave the actual bollard and settle back down. | tidepool |
+| Duck | Chicks draw closer around turns and ride the swell. Watch the dabble and the shake afterwards. | tidepool |
+| Frog | A throat pulse and a startled hop between lily pads disturb the water at landing. | nature, neighbours |
+| Butterfly | Forewings settle against the hindwings in a slow fan while the head tips to drink. | nature, neighbours |
+| Swallowtail | Flexible tips trail behind each stroke. The wings rest at a different angle to the butterfly’s. | neighbours |
+| Bumblebee | Pollen baskets ride the legs. The antennae reach forward and the abdomen rocks as it feeds. | nature, neighbours |
+| Moon moth | Four hinged wings with crescent markings beat around warm lights and through fog. | nature |
+| Firefly | Paired flashes light the abdomen of a little winged beetle. | nature |
+| Koi | A wave runs from the middle of the body to the tail. One fin brakes while the other fans out. | nature |
+| Golden carp | A quicker tail beat and a regular nose dip set it apart from the koi. | nature |
+| Rainbow minnow | Each follows a loop beneath the surface and breaks the water in sequence before diving back into the shoal. | tidepool |
+| Barn swallow | Circles the top floors of the Glass Tower. A forked tail steers through banked turns and the outer wing trails the elbow. | eaves |
+| Pipistrelle | Leaves an occupied bat box at dusk. Each membrane folds at the wrist and stretches from finger to finger as the bat dives. | eaves |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the rooftop gardens and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration and the final bloom. The endless city is outside this port.

@@ -44,7 +44,7 @@ export function study(g:Session,area?:string) {
     else rows.push(button(d.name,where+'   ·   See Tide’s drawing',()=>g.signal('study',{id:d.id}),undefined,{badge:count}));
   }
   rows.push(...populations(g));
-  g.show({id:'visitors',name:'Wildlife notebook',info:'Rest on a bench or a charging pad to see who comes over.',rows});
+  g.show({id:'visitors',name:'Wildlife notebook',info:pages?'You might spot a familiar face near the bench again. Keep their part of the island in bloom.':'Rest on a bench or a charging pad to see who comes over.',rows});
 }
 
 export function preview(act:Act) {

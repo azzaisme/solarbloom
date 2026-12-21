@@ -175,6 +175,7 @@ func fill(k:Vector2i,c:Dictionary):
 	var m:=Seed.growth(births[k],1.19)
 	dye(m,c)
 	var pos:Vector3=land.midpoint(k.x,k.y)
+	if c.layer==game.spires.ID: pos.y=game.spires.top
 	var patch:MeshInstance3D=game.k.mesh(self,wild(form,i%5),pos,m,false)
 	patch.set_meta("form",form)
 	var cell:Array=land.at(k.x,k.y)
@@ -194,6 +195,7 @@ func grow(k:Vector2i,c:Dictionary):
 	var size_value:float=4.23 if giant else clampf(species.get("scale",1.),.71,2.55)
 	var rot:float=c.giant.rot if giant else species.get("rot",.0)
 	var p:Vector3=land.midpoint(k.x,k.y)
+	if c.layer==game.spires.ID: p.y=game.spires.top
 	if giant: p+=Vector3(.5,.0,.5)
 	var mesh:Mesh
 	var finish:float

@@ -125,6 +125,7 @@ func world(next:Dictionary,loading:bool):
 			if actor.anim:
 				actor.anim.play(actor.pose,.0)
 				actor.anim.advance(.0)
+	game.spires.sync(next,loading)
 	game.works.sync(next.sites,loading)
 	game.landmarks.sync(next,loading)
 	game.house.sync(known.home,loading)
@@ -139,8 +140,18 @@ func world(next:Dictionary,loading:bool):
 func patch(cell:Dictionary,loading:bool):
 	var x:=int(cell.x)
 	var z:=int(cell.z)
-	if cell.layer!="g": return
 	var key:=Vector2i(x,z)
+	if cell.layer==game.spires.ID:
+		# The ground here is the solid footprint of this building and
+		# cannot be planted. Its empty space in the foliage map can carry
+		# the garden. Never paint the underlying ground or minimap.
+		beds[key]=cell
+		cell.feature=cell.get("feature","lawn")
+		game.spires.patch(key,cell,loading)
+		game.bloom.changed(cell,key,game.t-(65. if loading else .0),loading)
+		return
+	if cell.layer!="g": return
+	if game.spires.tiles.has(key) and game.spires.glass.base.visible: return
 	var prev:Dictionary=beds.get(key,{})
 	beds[key]=cell
 	game.chart.pixel(key)
@@ -215,6 +226,7 @@ func handle(kind:String,body:Dictionary):
 					var dir:=Vector3.RIGHT.rotated(UP,1.73*j)
 					game.vfx.spark(mid+dir*.34+UP*.126,t+j*.021,.62,dir*.29+UP*.36,.122,j%3!=2)
 		"bot.act":
+			if str(body.id).begins_with("lift:"): return
 			if str(body.id) in ["house:enter","house:exit"]: return
 			bot.aim(Vector3(body.x+.5,bot.position.y,body.z+.5))
 			bot.act("interact",t,.54)
@@ -343,7 +355,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 		if loading or game.flight.active or landing:
 			bot.position=at
 			bot.active=false
-			bot.body.rotation.y=game.pose.facing
+			if not game.spires.active_shot: bot.body.rotation.y=game.pose.facing
 			bot.walk_distance=data.stride
 		else:
 			var gap:=at.distance_to(bot.position)

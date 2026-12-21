@@ -1,3 +1,4 @@
+import { shaftAt } from './spire';
 import { Session, button, section, title, type Row, type Input, type Point } from './session';
 import { buildItems, buildTabs, buildItem, kindGroups, levelItems, costWords, hasGroups, type MenuGroup, type BuildItem, type BuildTabId } from '../../src/ui/BuildCatalog';
 import { decorType, furnitureType, edgingTool, laidOf, laidTool, machineTool, type Tool } from '../../src/ui/Hud';
@@ -226,6 +227,12 @@ export function workshop(g:Session,r:Input){
   for(let i=0;i<inputs.length;i++){
     const a=inputs[i];
     const plan=planCell(g,tool,a,rot,inputs.length===1?(rot%2?'z':'x'):dirs[i],edges[i]);
+    if(g.ground&&tool!=='remove'&&plan.run&&!plan.reason){
+      for(let x=plan.x;x<plan.x+plan.w;x++)for(let z=plan.z;z<plan.z+plan.d;z++){
+        const tower=shaftAt(x,z);
+        if(tower&&!g.sim.grid.layer(g.layer)?.towerSkip?.includes(tower.id))plan.reason='Keep the lift doors clear.';
+      }
+    }
     if(!plan.reason&&available<1&&item?.cost.length&&!edgingTool(tool)&&!plan.info){
       plan.reason='Need more '+item.cost.filter(c=>c.need>0&&(c.have/c.need)<done+1).map(c=>c.name).join(' and ')+'.';
     }

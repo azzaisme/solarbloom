@@ -1,5 +1,8 @@
 extends RefCounted
 
+const Instinct=preload("res://wildlife/instinct.gd")
+const Coat=preload("res://wildlife/coat.gd")
+var pelage:=Coat.new()
 var paints := {}
 var profiles := {}
 var cube := BoxMesh.new()
@@ -27,7 +30,11 @@ func group(parent,label:String,p:=Vector3.ZERO)->Node3D:
 
 func model(parent,id:String,pos:Vector3,size:=1.,angle:=0.)->Node3D:
 	var obj:Node3D=put(parent,load("res://art/"+id+".glb").instantiate(),pos)
-	if id.begins_with("park/") or id.begins_with("visitors/") or id.begins_with("island/"):
+	var tag:=id.get_file()
+	if Coat.animal(tag) and (id.begins_with("visitors/") or id.begins_with("island/")):
+		pelage.dress(obj,tag)
+		obj.set_meta("instinct",Instinct.new(obj,tag))
+	elif id.begins_with("park/") or id.begins_with("visitors/") or id.begins_with("island/"):
 		for piece in obj.find_children("*","MeshInstance3D",true,false):
 			for surface in piece.mesh.get_surface_count():
 				var paint_layer=piece.mesh.surface_get_material(surface)

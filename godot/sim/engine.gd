@@ -1,6 +1,7 @@
 extends RefCounted
 ## A garden is isolated inside its own instance. This adapter does not change
 ## the game state and saves never become code.
+var projection:=preload("res://sim/roof_view.gd").new()
 var instance
 var problem:=""
 var last_us:=0
@@ -22,7 +23,7 @@ func boot()->bool:
 func call_sim(request:Dictionary)->Dictionary:
 	if not instance: return {"error":problem}
 	var start:=Time.get_ticks_usec()
-	var response=instance.request(JSON.stringify(request,"",false,true))
+	var response=instance.request(JSON.stringify(projection.local_request(request),"",false,true))
 	last_us=Time.get_ticks_usec()-start
 	total_us+=last_us
 	calls+=1
@@ -35,4 +36,5 @@ func call_sim(request:Dictionary)->Dictionary:
 	if reply.has("error"):
 		problem=reply.error
 		printerr("Solarbloom  ",problem," ",reply.get("stack",""))
+	else: projection.project(reply)
 	return reply

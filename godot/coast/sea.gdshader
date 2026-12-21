@@ -79,15 +79,16 @@ void fragment(){
 	vec3 ray=reflect(-v,n);
 	float glancing=pow(1.-clamp(dot(n,v),0.,1.),3.6);
 	float depth=max(.0,thickness(SCREEN_UV,INV_PROJECTION_MATRIX)+VERTEX.z);
-	vec2 refract_uv=clamp(SCREEN_UV+sw*vec2(.118,.091)*min(.8,depth),vec2(.002),vec2(.998));
+	vec2 refract_uv=clamp(SCREEN_UV+sw*vec2(.113,.093)*min(.8,depth),vec2(.002),vec2(.998));
 	float column=thickness(refract_uv,INV_PROJECTION_MATRIX)+VERTEX.z;
-	if(column<0.) refract_uv=SCREEN_UV;
+	if(column<0. || (depth<.57 && abs(depth-column)>.31)) refract_uv=SCREEN_UV;
 	vec3 floor_color=textureLod(scene,refract_uv,0.).rgb;
-	float shallows=1.-smoothstep(.13,1.54,depth);
+	float shallows=1.-smoothstep(.17,1.58,depth);
+	float glass=(1.-smoothstep(.23,.91,depth))*(1.-glancing);
 	vec3 night=mix(vec3(.181,.235,.407),vec3(1.),daylight);
 	vec3 body_color=mix(vec3(.06,.334,.461),vec3(.099,.664,.645),.56*shallows+.28*broad);
 	body_color=mix(body_color,vec3(.223,.338,.462)+vec3(.083,.038,.047)*broad,dawn);
-	body_color=mix(body_color*night,floor_color*vec3(.76,.943,1.),.498*shallows);
+	body_color=mix(body_color*night,floor_color*vec3(.866,.987,.992),.511*shallows+.383*glass);
 	vec3 horizon=mix(vec3(.803,.838,.901),dawn_haze,dawn);
 	vec3 sky=mix(horizon,mix(vec3(.215,.586,.865),vec3(.268,.313,.561),dawn),smoothstep(.03,.64,ray.y))*night;
 	vec2 ref_uv=vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+sw*vec2(.11,.209);
@@ -96,7 +97,7 @@ void fragment(){
 		vec3 echoed=texture(mirror,ref_uv).rgb;
 		sky=mix(sky,echoed,smoothstep(.0,.052,edge)*(.84-.206*min(1.,dist/17.)));
 	}
-	vec3 c=mix(body_color,sky,.275+.63*glancing);
+	vec3 c=mix(body_color,sky,.228+.677*glancing-.148*glass);
 	float shine=max(dot(ray,to_sun),0.);
 	float sunbeam=pow(shine,460.)*2.182+pow(shine,35.)*.396;
 	float sparkle=smoothstep(.869,.996,rip)*smoothstep(.46,.95,shine);
@@ -104,8 +105,10 @@ void fragment(){
 	float lamplight=exp(-dot(off,off)*3.42)*beam.y;
 	float glare=lamplight*(.24+pow(max(dot(ray,normalize(vec3(-off.x,.81,-off.y))),0.),36.)*2.);
 	c+=vec3(1.,.672,.324)*(sunbeam*daylight+glare+sparkle);
-	float side=.1+.18*rip+.052*sin(17.*depth+time*1.834);
-	float fringe=(1.-smoothstep(.03,side,depth))*(.47+.46*broad);
+	// Foam needs contact with air. A solid object just below the surface
+	// (a fin or a submerged webbed foot) should retain its colour.
+	float side=.039+.042*rip+.014*sin(27.*depth+time*1.834);
+	float fringe=(1.-smoothstep(.006,side,depth))*(.47+.46*broad);
 	float spray=(lip*.32+crest*.57)*smoothstep(.26,.64,rip);
 	c=mix(c,mix(vec3(.77,.978,.974),vec3(1.,.85,.669),.63*dawn)*night,clamp(spray+fringe+.198*max(0.,ringlets),0.,.94));
 	c=mix(c,horizon*night,smoothstep(8.,56.,dist)*.93);

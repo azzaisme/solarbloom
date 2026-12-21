@@ -29,6 +29,7 @@ var magnification:=1.
 var places:=[]
 var paths:=[]
 var finds:=[]
+var stops:=[]
 var lookup:={}
 var shut:={}
 var hovering:=""
@@ -108,6 +109,7 @@ func show_map(data:Dictionary):
 	places=data.places
 	paths=data.routes
 	finds=data.get("finds",[])
+	stops=data.get("stops",[])
 	magnification=1.
 	center=Vector2(2.,-12.)
 	focus_at(player())
@@ -161,7 +163,18 @@ func find_near(p:Vector2)->Dictionary:
 			reach=d
 	return best
 
+func station(p:Vector2)->Dictionary:
+	for stop in stops:
+		var d:=Vector2(stop.x,stop.z).distance_to(p)
+		if d<maxf(1.65,11./maxf(.1,bounds.size.x)*visible_range.size.x): return stop
+	return {}
+
 func choose(id:String):
+	if id.begins_with("stop:"):
+		var stop:Dictionary=stops[int(id.trim_prefix("stop:"))]
+		focus_at(Vector2(stop.x,stop.z))
+		queue_redraw()
+		return
 	if id.begins_with("find:"):
 		var pick:Dictionary=finds[int(id.trim_prefix("find:"))]
 		focus_at(Vector2(pick.x,pick.z))
@@ -170,6 +183,11 @@ func choose(id:String):
 	match id:
 		"close": fold()
 		"walk":
+			var stop:=station(cursor)
+			if stop:
+				fold()
+				world.request({"op":"travel","id":stop.id})
+				return
 			var find:=find_near(cursor)
 			if find: mark(Vector2(find.x,find.z),find.name)
 			else: mark(cursor,area().get("name","My pin"))
@@ -408,6 +426,18 @@ func world_markers():
 			draw_circle(q,9.,LIGHT)
 			draw_circle(q,7.,CLAY)
 			draw_circle(q,3.,WHEAT)
+	for index in stops.size():
+		var stop:Dictionary=stops[index]
+		var p:=pos(Vector2(stop.x,stop.z))
+		if not clear.grow(-10.).has_point(p): continue
+		var rect:=Rect2(p-Vector2(10.,10.),Vector2(20.,20.))
+		hits.push_front([rect,"stop:"+str(index)])
+		draw_circle(p,9.7,PINE)
+		draw_circle(p,8.4,CREAM)
+		draw_circle(p,7.,WHEAT)
+		var s:=PackedVector2Array([p+Vector2(-3.6,1.6),p+Vector2(.0,-2.2),p+Vector2(3.6,1.6)])
+		draw_polyline(s,PINE,2.1,true)
+		draw_line(p+Vector2(.0,-1.9),p+Vector2(.0,4.),PINE,1.6,true)
 	for index in finds.size():
 		var marker:Dictionary=finds[index]
 		if marker.type=="soil" and magnification<1.13: continue
@@ -499,7 +529,8 @@ func _draw():
 	chip("prev",pad[0]+"   Previous",Rect2(left,end-199.,w*.49,36.))
 	chip("next","Next   "+pad[1],Rect2(left+w*.51,end-199.,w*.49,36.))
 	var selected_find:=find_near(cursor)
-	var action:String="Find "+str(selected_find.name).to_lower() if selected_find else "Set a pin here"
+	var stop:=station(cursor)
+	var action:String="Ride to the roof" if stop and stop.id==world.spires.ID else "Travel here" if stop else "Find "+str(selected_find.name).to_lower() if selected_find else "Set a pin here"
 	chip("walk",pad[2]+"    "+action,Rect2(left,end-151.,w,44.),true)
 	if a: chip("details",pad[3]+"    District & helpers",Rect2(left,end-100.,w,44.))
 	chip("goal",pad[4]+"    Guide me to my goal",Rect2(left,end-49.,w,44.))

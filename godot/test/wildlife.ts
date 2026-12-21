@@ -1,4 +1,5 @@
-import { assert, garden, face, Client } from './support';
+import { habitats } from '../sim/habitat';
+import { assert, garden, face, Client,record,put } from './support';
 import { DIVERSITY, VISITORS, VISIT, TIERS } from '../../src/data/wildlife';
 import { DAY_SECONDS } from '../../src/data/time';
 import { REST } from '../../src/data/rest';
@@ -101,5 +102,45 @@ export function wildlife(){
   c.choose('Wildlife notebook');
   assert.equal(c.page.id,'visitors');
   assert.equal(c.choose(arrivals[0].id==='heron'?'Grey heron':VISITORS.find(v=>v.id===arrivals[0].id)!.name).native.id,'study');
+  assert(habitats(g).places.some(a=>a.type==='visitor'&&a.animal&&result.s.wildlife!.log[a.animal]));
+  // Compare the same terrain with each of the 15 different histories.
+  // Only a visit that the simulation recorded in this area can send a
+  // second guest. An ambient guest never writes a new visit to the book.
+  g.s.time=DAY_SECONDS*.37;
+  g.s.wildlife={sits:0,log:{}};
+  const returning=()=>habitats(g).places.filter(p=>p.type==='visitor');
+  assert.equal(returning().length,0);
+  for(const v of VISITORS){
+    const seen={first:0,count:1,where:[PARK]};
+    g.s.wildlife.log={[v.id]:seen};
+    if(v.night){
+      assert.equal(returning().length,0);
+      g.s.time=DAY_SECONDS*.882;
+    }
+    const previous:string=JSON.stringify(g.s.wildlife);
+    const guests=returning();
+    assert.equal(guests[0]?.animal,v.id,v.id+' finds a home');
+    assert.deepEqual(returning(),guests);
+    assert.equal(JSON.stringify(g.s.wildlife),previous);
+    const p=guests[0].home;
+    assert(!s.nightFinds.at(Math.floor(p.x),Math.floor(p.z)),v.id+' avoids night finds');
+    assert(!s.salvage.pileAt(Math.floor(p.x),Math.floor(p.z)),v.id+' avoids piles');
+    if(['otter','heron','frog','kingfisher'].includes(v.id)){
+      const t=s.grid.get('g',Math.floor(p.x),Math.floor(p.z))!;
+      assert(s.grid.neighbors(t).some(n=>n.feature==='water'&&s.water.covered(n)));
+    }
+    record('met-'+v.id,g.save());
+    g.s.time=DAY_SECONDS*.37;
+  }
+  g.s.wildlife={sits:0,log:{}};
+  g.s.cat.found=1;
+  for(const target of s.areas.tiles(PARK)){
+    if(target.x<4||target.x>=13||target.z<=1||target.z>=13)continue;
+    if(target.feature==='water'||target.occupantId||target.blocked||target.prop||target.ground!=='restored')continue;
+    put(g,'solar',target.x,target.z);
+    if(habitats(g).places.some(p=>p.type==='cats'))break;
+  }
+  assert(habitats(g).places.some(p=>p.type==='cats'),'A sleeping cat near a finished machine');
+  record('sunbeam',g.save());
   console.log('Wildlife •',seeds.size,'visitors,',perches.size,'natural perches, five tiers, seats, log and early departures passed');
 }

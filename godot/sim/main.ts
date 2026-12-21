@@ -1,6 +1,9 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
 import { clockGlassBroken } from '../../src/rendering/LandmarkPose';
+import { GROUND } from '../../src/core/GameState';
+import { TOWER_ROOF_ID } from '../../src/data/spireTowers';
+import { towerState, travel, shaftAt, landing } from './spire';
 import { habitats } from './habitat';
 import { groundFinds, findPage, objects, listenForLife } from './discovery';
 import { catEntry } from './whiskers';
@@ -66,11 +69,16 @@ function fieldbook(g:Session){
 function guide(g:Session,pin?:Focus){
   const spot:GoalSpot|undefined=pin ? {roofId:pin.roofId??g.layer,x:pin.x,z:pin.z,kind:'pile',cell:atCell(pin),name:pin.label??'Your pin'}:goalSpot(g.sim);
   if(!spot){g.say('Open the field book to see what needs your help.');return;}
-  const route=trailRoute(g.sim,g.walker,g.p,spot);
+  // Map pins are always island coordinates. Upstairs point at the
+  // landing without losing the player's actual destination.
+  const down=g.layer===TOWER_ROOF_ID&&spot.roofId===GROUND;
+  const route=trailRoute(g.sim,g.walker,g.p,down?
+    {...spot,...landing,roofId:g.layer,cell:atCell(landing),kind:'pile'}:spot);
   g.pin={x:spot.x,z:spot.z,roofId:spot.roofId,label:spot.name};
   g.trail=smoothWay(route.points,route.open);
   g.guideAt={x:g.p.x,z:g.p.z};
-  if(route.why) g.say(route.why,6.);
+  if(down) g.say('Ride down to follow the leaves to '+spot.name+'.');
+  else if(route.why) g.say(route.why,6.);
   else if(g.trail.length<2) g.say('You’re beside '+spot.name+'.');
   else g.say('Follow the leaves to '+spot.name+'.');
 }
@@ -94,6 +102,7 @@ function act(g:Session,r:Input){
     case 'step': g.step(r);break;
     case 'build':case 'preview':case 'place':case 'putAway':case 'remove':case 'cycle': workshop(g,r);break;
     case 'mount': hang(g,r);break;
+    case 'travel': travel(g,r.id??'');break;
     case 'chart': chart(g);break;
     case 'district': district(g,r.id??'park');break;
     case 'pin': pin(g);break;
@@ -112,15 +121,16 @@ function act(g:Session,r:Input){
     case 'field': fieldbook(g);break;
     case 'pause': pause(g);break;
     case 'guide':
-      if(r.x!==undefined&&r.z!==undefined) guide(g,{x:r.x,z:r.z,label:r.name});
+      if(r.x!==undefined&&r.z!==undefined) guide(g,{x:r.x,z:r.z,label:r.name,roofId:GROUND});
       else if(g.pin)g.resetTrail();else guide(g);break;
     case 'face': if(Number.isFinite(r.face))g.pose.facing=r.face!;break;
   }
 }
 
 function tracking(g:Session){
-  if(!g.pin||!g.trail||!g.guideAt)return;
-  if(dist(g.p,g.pin)<1.24) {g.resetTrail();return;}
+  if(!g.pin||g.journey)return;
+  if(!g.trail||!g.guideAt){guide(g,g.pin);return;}
+  if(g.pin.roofId===g.layer&&dist(g.p,g.pin)<1.24) {g.resetTrail();return;}
   if(dist(g.p,g.guideAt)<1.88)return;
   if(g.trail.every(pt=>dist(g.p,pt)>1.73)){
     const msg=g.message;
@@ -139,6 +149,8 @@ function focusInfo(g:Session,r:Input) {
   const t=g.tile(sel);
   if(!t)return {x:sel.x,z:sel.z,ok:false};
   const s=g.sim;
+  const shaft=g.ground&&shaftAt(sel.x,sel.z);
+  if(shaft&&!s.grid.layer(g.layer)?.towerSkip?.includes(shaft.id))return {x:sel.x,z:sel.z,ok:false};
   const keeper=g.ground&&s.keepers.at(sel.x,sel.z);
   const check=s.restoration.checkPulse(t);
   const strong=s.restoration.megaReady();
@@ -234,7 +246,7 @@ function fleet(g:Session){
 function world(g:Session) {
   const {sim,s,sv}=g;
   return {
-    machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
+    tower:towerState(g),machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
     ...utilities(g),
     bench:sim.bench.at,mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     keepers:Object.fromEntries(Object.entries(sv.keepers).map(([id,k])=>[id,k.step])),

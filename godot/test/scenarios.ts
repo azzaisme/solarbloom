@@ -91,6 +91,7 @@ import { habitat } from './habitat';
 import { discovery } from './discovery';
 import {gates,routes} from './routes';
 import {river} from './watershed';
-const tests={river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
+import {spire} from './spire';
+const tests={spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

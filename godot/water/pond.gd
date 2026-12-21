@@ -25,6 +25,7 @@ var last_splash:=-20.
 var splash_index:=0
 var frog:Node3D
 var croak:AnimationPlayer
+var audience:=Vector3.INF
 var on_pad:=false
 var launch_at:=INF
 var next_pad:=-1
@@ -247,8 +248,11 @@ func swim(i:int,t:float,now:float)->Vector3:
 	return source.lerp(roam,entry)+UP*.053*sin(entry*PI)
 
 func frog_pose(clip:String,s:float):
+	var expression=frog.get_meta("instinct")
+	expression.rewind()
 	if croak.current_animation!=clip: croak.play(clip)
 	croak.seek(fposmod(maxf(s,.0),croak.current_animation_length),true)
+	expression.sample(frog,s,clip,audience)
 
 func visit_pads(now:float):
 	var age:=now-began
@@ -272,9 +276,9 @@ func visit_pads(now:float):
 		frog.rotation.y=lerp_angle(1.053,aim,smoothstep(0.,.124,k))
 		# The original rig has its crouch, takeoff and landing baked into
 		# the follow clip. Move across the pads only while the feet are up.
-		frog.position=a.lerp(b,clampf((k-.115)/.412,0.,1.))+UP*.003
+		frog.position=a.lerp(b,clampf((k-.143)/.323,0.,1.))+UP*.003
 		frog_pose("follow",k)
-		if k>=.519 and not landed:
+		if k>=.466 and not landed:
 			landed=true
 			splash(b,now)
 			roots.material_override.set_shader_parameter("landing",Vector3(b.x,b.z,now))
@@ -325,10 +329,18 @@ func seek(now:float,day:float,sun:Vector3):
 		var entry:=smoothstep(.0,.92,clock)
 		v.y=lerpf(WELL.y-.084,v.y,entry)
 		fish.position=v
-		fish.rotation.y=atan2(d.x,d.z)
+		var target:=atan2(d.x,d.z)
+		var ahead:=v.direction_to(swim(i,clock+.391,now+.391))
+		var bend:=wrapf(atan2(ahead.x,ahead.z)-target,-PI,PI)
+		var flight:=smoothstep(.0,.286,now-stir_at)*(1.-smoothstep(.87,2.12,now-stir_at))
+		fish.rotation.y=target
+		fish.rotation.z=-clampf(bend,-1.,1.)*.318
 		fish.rotation.x=-asin(clampf(d.y,-.55,.55))-.18*(1.-entry)
 		var anim:AnimationPlayer=school[i][1]
+		var motion=fish.get_meta("instinct")
+		motion.rewind()
 		anim.seek(fposmod(clock*(.81+i*.129)+.18*sin(clock*.94),anim.current_animation_length),true)
+		motion.sample(fish,clock+.642*i,"follow",Vector3.INF,bend,flight)
 		if now-last_splash>.56 and v.y<-.120 and v.y>-.19: splash(v+d*.066,now)
 	if roots.visible:
 		visit_pads(now)

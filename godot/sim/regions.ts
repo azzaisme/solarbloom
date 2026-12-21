@@ -2,6 +2,7 @@ import { distToFootprint } from '../../src/core/Grid';
 import { waterways } from './watershed';
 import { chartPins } from './discovery';
 import { study } from './wildlife';
+import { travel, travelStops } from './spire';
 import { AREA_SPECIALTY, areaPanelData } from '../../src/ui/AreaPanel';
 import { pinNext, requestRows, pinRequest } from '../../src/ui/BackpackModel';
 import { regionProgress } from '../../src/ui/RegionProgress';
@@ -44,7 +45,7 @@ export function chart(g:Session){
       note:r&&sealed ? sim.gates.problem(r.gate)??'Come to the gate to open it.':data.works?.text??AREA_SPECIALTY[detail.type],
       ready:detail.ready,machines:detail.machines};
   });
-  g.signal('chart',{places,routes:islandRoutes(sim),finds:chartPins(g)});
+  g.signal('chart',{stops:travelStops(g),places,routes:islandRoutes(sim),finds:chartPins(g)});
 }
 export function district(g:Session,id:string,replace=false){
   if(id!==PARK&&!REGIONS.some(r=>r.id===id))return;
@@ -55,6 +56,10 @@ export function district(g:Session,id:string,replace=false){
     line('Living ground',detail.fog==='cleared'?'Clear skies':detail.fog==='frontier'?'Thick fog':'Look for the landmark.',
       {badge:data.restored+' / '+data.target,bar:data.green/Math.max(1,data.target)})
   ];
+  for(const stop of travelStops(g)){
+    if(stop.id===id||(id==='spireHeights'&&stop.id==='tower-glass-roof'))
+      rows.push(button('Travel to '+stop.name,'Leave a trail of petals as you arrive.',()=>travel(g,stop.id)));
+  }
   if(data.works)rows.push(line('Regional works',data.works.text,{badge:data.works.running?'Running':'Waiting'}));
   const r=REGIONS.find(r=>r.id===id);
   if(r){

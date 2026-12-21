@@ -29,6 +29,7 @@ var intent:=preload("res://play/intent.gd").new()
 var forage:=preload("res://world/forage.gd").new()
 var veil:=preload("res://world/veil.gd").new()
 var crossings:=preload("res://world/crossings.gd").new()
+var spires:=preload("res://world/spires.gd").new()
 var roofs:=preload("res://world/roofs.gd").new()
 var flight:=preload("res://play/flight.gd").new()
 var landmarks:=preload("res://world/landmarks.gd").new()
@@ -132,6 +133,8 @@ func _ready():
 	add_child(bloom)
 	bloom.setup(self)
 	factory.setup(self)
+	add_child(spires)
+	spires.setup(self)
 	add_child(works)
 	works.setup(self)
 	flight.setup(self)
@@ -349,8 +352,8 @@ func enter(slot:int,state:Dictionary):
 			var settings:=link.call_sim({"op":flag,"on":option(flag,false)})
 			if settings.has("info"): info=settings.info
 	if not house.inside:
-		cam.yaw=voyage.FOLLOW_YAW
-		cam.pitch=.414
+		cam.yaw=.184 if layer==spires.ID else voyage.FOLLOW_YAW
+		cam.pitch=.614 if layer==spires.ID else .414
 	cam.follow(hero.position,.0,true)
 	if state.get("intro",false):
 		begin_voyage(false)
@@ -452,6 +455,21 @@ func layer_changed():
 	house.layer(layer=="house")
 	cam.shot=-1
 
+func arrive_petals(label:String):
+	release_all()
+	hero.body.rotation.y=pose.facing
+	hero.act("cheer",t,1.21)
+	cam.yaw=.176 if layer==spires.ID else 2.681
+	cam.pitch=.579
+	cam.follow(hero.position,.0,true)
+	sounds.emit("event",-10.,.976)
+	sounds.clocks.append([t+.291,"seed",-13.,1.246])
+	for i in 33:
+		var d:=Vector3.RIGHT.rotated(Vector3.UP,i*2.396)
+		var angle:=.286+.118*cos(4.36*i)
+		vfx.spark(hero.position+d*angle+Vector3.UP*.093,t+i*.017,.9,d*.238+Vector3.UP*(.509+.213*sin(i)),.143,i%3==0)
+	notice(label,2.76)
+
 func native_command(cmd:Dictionary):
 	match cmd.id:
 		"save":
@@ -466,6 +484,7 @@ func native_command(cmd:Dictionary):
 		"settings": shelf.settings()
 		"replay": begin_voyage(true)
 		"letter": read_letter(cmd.data)
+		"arrival": arrive_petals(cmd.data.name)
 		"vista":
 			cam.arm=7.
 			cam.pitch=.93
@@ -559,6 +578,7 @@ func apply_reply(data:Dictionary,loading:bool,dt:float):
 
 func surface(x:float,z:float)->float:
 	if layer=="house": return 400.022
+	if layer==spires.ID and spires.tiles.has(Vector2i(floori(x),floori(z))): return spires.top
 	return land.foot(x,z)
 
 func indicator_lift(x:int,z:int)->float:
@@ -706,6 +726,7 @@ func world_frame(dt:float,framing:=false):
 		cam.close_focus(false)
 		repose.lens(dt)
 		cam.follow(repose.subject(),dt,false,repose.active)
+		spires.camera(dt)
 	sun.target=clampf(float(info.get("sun",1.)),.0,1.)
 	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
 	sun.update(t,dt)
@@ -718,6 +739,7 @@ func world_frame(dt:float,framing:=false):
 	repose.repair_pose()
 	works.update(t)
 	landmarks.tick(t)
+	spires.tick(t)
 	crossings.update(t)
 	veil.update(t)
 	river.update(t,dt)
@@ -726,6 +748,7 @@ func world_frame(dt:float,framing:=false):
 	whiskers.update(t,dt)
 	forage.tick(t)
 	fountain.seek(t,sun.day,sun.direction)
+	pond.audience=hero.position+Vector3.UP*.814
 	pond.seek(t,sun.day,sun.direction)
 	visitors.seek(t,dt,sun.day,pond)
 	harvest.update(t,hero)
@@ -770,7 +793,7 @@ func _process(dt:float):
 	if dialogue.active:
 		dialogue.tick(minf(.14,dt))
 		return
-	if playing:
+	if playing and not flight.active and layer=="g":
 		dialogue.offer()
 		if dialogue.active: return
 		studio.offer()

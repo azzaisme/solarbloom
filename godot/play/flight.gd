@@ -74,6 +74,14 @@ func pose(data:Dictionary,at:Vector3,loading:bool)->Vector3:
 	if not data.has("journey"):
 		if active: fold(loading)
 		return at
+	if data.journey.has("lift"):
+		var start:=not active
+		if start:
+			fold(true)
+			actor.locked_until=-1.
+		active=true
+		now=data.journey
+		return game.spires.board(now,start)
 	if not active:
 		fold(true)
 		now=data.journey
@@ -112,6 +120,9 @@ func pose(data:Dictionary,at:Vector3,loading:bool)->Vector3:
 
 func animate(t:float):
 	if not active: return
+	if now.has("lift"):
+		joints.look(.0,-.119*sin(now.u*PI),.0)
+		return
 	var u:float=now.u
 	var glide:bool=now.kind=="glide"
 	var climb:bool=now.kind=="climb"
@@ -164,7 +175,10 @@ func fold(silent:bool):
 	joints.reset()
 	for item in wings+boots: item[0].hide()
 	actor.body.rotation.z=.0
-	if not silent:
+	if not silent and now.has("lift"):
+		actor.play("idle",1.)
+		game.spires.land()
+	elif not silent:
 		actor.play("idle",1.)
 		game.sounds.emit("leaf-02",-17.,.874)
 		game.coast.ripple(actor.position,game.t)

@@ -16,6 +16,8 @@ var k:Kit
 var f:Workshop
 var gardens:=PublicGardens.new()
 var life:={}
+const Fliers=preload("res://wildlife/fliers.gd")
+var pipistrelle:=Fliers.new()
 var varnish:StandardMaterial3D
 var fading:=[]
 var blue:StandardMaterial3D
@@ -157,24 +159,15 @@ func occupant(rec:Dictionary,name_tag:String,count:int,size:float):
 		rec.animals.append([a,anim])
 
 func bat(rec:Dictionary):
-	var b:=k.group(rec.node,"Pipistrelle")
-	k.ball(b,Vector3.ZERO,Vector3(.063,.083,.105),"5e3943")
-	k.ball(b,Z*.039,Vector3(.076,.061,.055),"754438")
-	for d in [-1.,1.]:
-		var ear:=k.ball(b,Vector3(d*.027,.031,.042),Vector3(.021,.046,.022),"895149")
-		ear.rotation.z=-.27*d
-		k.ball(b,Vector3(d*.017,.009,.063),Vector3.ONE*.012,"24181c")
-		var sail:=k.group(b,"Wing",X*.021*d)
-		var skin:=Crops.new(3)
-		var bone:=Vector3(d*.117,.034,.068)
-		k.rod(sail,Vector3.ZERO,bone,.005,"724252")
-		for j in 4:
-			var tip:=Vector3(d*(.064+j*.048),.0,-.091+j*.043)
-			k.rod(sail,bone,tip,.003,"704253")
-			var pivot:=tip*.49
-			skin.blade(pivot,bone-pivot,.056,Color("593340"),-88.,.5,2,.09,.0,5)
-		skin.bake(sail,"Membrane",Crops.growth(-83.))
-	rec.animals.append([b,null])
+	rec.bat=pipistrelle.make(k,rec.node,true)
+	rec.animals.append([rec.bat.body,null])
+
+func hunting(t:float)->Vector3:
+	# A fast sweep over the flowers, then a slower climb as the
+	# animal wheels back towards the eaves.
+	var a:=t*1.724+.183*sin(3.728*t)
+	var v:=sin(a+.38)
+	return Vector3(1.17*cos(a)+.13*sin(4.*a),1.326+.466*v+.146*sin(3.36*a),.346+1.136*sin(a))
 
 func habitat(rec:Dictionary,row:Dictionary):
 	var object:Node3D=game.gridview.constructed.get(row.id)
@@ -272,26 +265,51 @@ func flit(rec:Dictionary,t:float,dt:float):
 		var creature:Node3D=pair[0]
 		creature.visible=row.get("out",row.get("humming",false))
 		if not creature.visible: continue
+		if row.type=="batBox":
+			var pt:=hunting(t)
+			var dir:=pt.direction_to(hunting(t+.022))
+			var bank:=-.446-.397*sin(2.15*t)
+			var weight:=.43+.559*smoothstep(-.72,.237,dir.y)
+			creature.position=pt+UP*(.012*sin(39.7*t-2.1)*weight)
+			creature.rotation=Vector3(-asin(dir.y),atan2(dir.x,dir.z),bank)
+			Fliers.beat(rec.bat,t,bank,weight)
+			continue
 		var phase:float=t*(1.91+.112*i)+i*2.411
 		var r:=.33+.18*sin(t*1.46+i*4.11)
 		var y:=.689+.153*sin(2.8*phase)
+		var clip:="follow"
+		var speed:=1.
 		match row.type:
 			"birdBox":
-				creature.position=Z*.32+UP*1.019
-				creature.rotation.y=.45+.62*sin(t)
+				# Land with toes wrapped round the actual dowel. Turn
+				# back towards the hole between bursts of song.
+				clip="idle"
+				creature.position=Z*.32+UP*1.031
+				creature.rotation.y=.45+.223*sin(t)+2.536*smoothstep(.5,.802,cos(t*.737))
 			"hedgehogHouse":
-				creature.position=Crops.radial(t*.81)*.473+UP*.054
-				creature.rotation.y=-t*.81
+				var a:=fposmod(t,8.8)
+				var u:=smoothstep(.0,3.18,a)+smoothstep(4.68,7.49,a)
+				var h:=.736+.446*sin(2.74*u)
+				creature.position=Vector3(.354*sin(PI*u),.01,.317+.173*sin(PI*.5*u))
+				creature.rotation.y=h if u<.5 or u>=1.5 else -h
+				if a>3.18 and a<4.68 or a>7.49: clip="idle"
+				speed=.746
 			_:
-				if row.type=="batBox":
-					r+=.528
-					y+=.83
-					for wing in creature.find_children("*","Node3D",false,false):
-						if wing.position.z==0 and absf(wing.position.x)>.01:
-							wing.rotation.z=sin(t*42.)*.81*signf(wing.position.x)
-				creature.position=Crops.radial(phase)*r+UP*y
-				creature.rotation.y=-phase
-		if pair[1]: pair[1].advance(dt)
+				var feed:=smoothstep(.343,.861,cos(t*1.126+.967*i))
+				var reach:=.191 if row.type=="butterflyGarden" else .463
+				creature.position=(Crops.radial(phase)*r+UP*y).lerp(Crops.radial(i*TAU/3.)*reach+UP*(.367 if row.type=="butterflyGarden" else .356),feed)
+				creature.rotation.y=lerp_angle(-phase,atan2(-creature.position.x,-creature.position.z),feed)
+				creature.rotation.z=.331*sin(phase)*(1.-feed)
+				if feed>.87: clip="idle"
+		var motion=creature.get_meta("instinct",null)
+		if motion: motion.rewind()
+		var anim:AnimationPlayer=pair[1]
+		if anim:
+			if clip!=anim.current_animation and anim.has_animation(clip):
+				anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
+				anim.play(clip,.131)
+			anim.advance(dt*speed)
+		if motion: motion.sample(creature,t+i*2.618,clip,game.hero.position+UP*.812)
 
 func tick(t:float,dt:float):
 	for i in range(fading.size()-1,-1,-1):

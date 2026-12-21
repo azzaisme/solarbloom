@@ -66,11 +66,6 @@ func setup(land:Land,tools:Kit):
 		var obj:=model(style[0],p,style[1],.0,228.)
 		landmarks[area.id]=obj
 		glint(p+UP*2.34,area.id,.411)
-	for tower in ground.data.towers:
-		var p:=ground.midpoint(int(tower.x),int(tower.z))
-		p+=Vector3(.5*(tower.w-1),0,.5*(tower.d-1))
-		var obj:=model("glass-tower" if tower.id=="glass" else "twin-tower",p,1.,.0,186.)
-		things["tower:"+tower.id]=obj
 	var index:=0
 	for row in ground.data.props:
 		var x:=int(row[0])

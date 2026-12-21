@@ -1,3 +1,4 @@
+import { arriveByLift, shaftAt } from './spire';
 import { Walker, BOT } from '../../src/gameplay/Walker';
 import { GROUND } from '../../src/core/GameState';
 import { ISLAND_GEN, moveLandAt, seaCell } from '../../src/core/OldCityLayout';
@@ -6,7 +7,7 @@ import { MOVE_LEVELS, MOVE_TRIPS } from '../../src/data/moveSpots';
 import { REGIONS, gateThing, type GateDef } from '../../src/data/oldcity';
 import type { MoveTrip } from '../../src/gameplay/MoveSpots';
 import type { Offer } from './interact';
-import type { Session } from './session';
+import type { Session, Point } from './session';
 
 // The relief pass flattened both roofs in the market into the paving.
 // Restore the pair of steps above the *new* street, leaving the shared
@@ -18,6 +19,15 @@ export function roofRise(x:number,z:number) {
 }
 function level(x:number,z:number){return levelAt(x,z,ISLAND_GEN)+roofRise(x,z);}
 export class IslandWalker extends Walker {
+  private omitted:Set<string>;
+  constructor(sim:ConstructorParameters<typeof Walker>[0]){
+    super(sim);
+    this.omitted=new Set(sim.grid.layer(GROUND)?.towerSkip);
+  }
+  walkable(layer:string,x:number,z:number) {
+    const tower=layer===GROUND&&shaftAt(x,z);
+    return !(tower&&!this.omitted.has(tower.id))&&super.walkable(layer,x,z);
+  }
   stepOk(layer:string,ax:number,az:number,bx:number,bz:number) {
     if(layer===GROUND && roofRise(ax,az)!==roofRise(bx,bz))return false;
     return super.stepOk(layer,ax,az,bx,bz);
@@ -35,7 +45,8 @@ export class IslandWalker extends Walker {
 // Keep the departure tile authoritative in flight. Saving at any point
 // leaves the player on solid ground, and charging happens once at launch.
 export type Way='glide'|'hover'|'climb';
-export type Journey={id:string;kind:Way;x:number;z:number;dx:number;dz:number;u:number;seconds:number;arc:number;back:boolean};
+export type Journey={id:string;kind:Way|'lift';x:number;z:number;dx:number;dz:number;u:number;seconds:number;arc:number;back:boolean;
+  lift?:{ramp:(Point&{distance:number})[];board:number;ride:number;leave:number;end:Point;exit:Point;dest:string}};
 function launch(g:Session,id:string,kind:Way,to:[number,number],back=false){
   const p=g.pose,dx=to[0]+.5-p.x,dz=to[1]+.5-p.z;
   const distance=Math.hypot(dx,dz);
@@ -50,6 +61,7 @@ export function fly(g:Session,dt:number){
   const a=g.journey!;
   a.u=Math.min(1,a.u+dt/a.seconds);
   if(a.u<1)return;
+  if(a.lift){arriveByLift(g);return;}
   g.pose.x=a.x+a.dx;
   g.pose.z=a.z+a.dz;
   g.walker.settle(g.pose);

@@ -15,6 +15,10 @@ var props:Props
 var insects:=[]
 var birds:=[]
 var fallen:=[]
+var drops:=[]
+var burst_at:=-INF
+var burst_point:=Vector3.ZERO
+var dive_at:=-INF
 var lamps:=[]
 var dust:=[]
 var spots:=[]
@@ -32,7 +36,17 @@ func visitor(id:String,size:float)->Dictionary:
 	for clip in ["idle","fly","follow","sit"]:
 		if anim.has_animation(clip): anim.get_animation(clip).loop_mode=Animation.LOOP_LINEAR
 	creature.hide()
-	return {"model":creature,"anim":anim,"name":id,"angle":rng.randf_range(0.,TAU),"since":INF,"from":Vector3.ZERO,"to":Vector3.ZERO,"land":INF,"next":INF,"action":""}
+	var motion=creature.get_meta("instinct")
+	var packets:=[]
+	if id=="bumblebee":
+		for side in [-1.,1.]:
+			var shin:=BoneAttachment3D.new()
+			motion.rig.add_child(shin)
+			shin.bone_name="legL0" if side<.0 else "legR0"
+			var ball:=tools.ball(shin,Vector3(.014*side,-.011,.002),Vector3(.011,.015,.013),"f49624",false)
+			var seed:=tools.ball(shin,Vector3(.017*side,-.009,.004),Vector3(.008,.01,.009),"ffd960",false)
+			packets.append([ball,ball.scale,seed,seed.scale])
+	return {"instinct":motion,"packets":packets,"pollen":.0,"model":creature,"anim":anim,"name":id,"angle":rng.randf_range(0.,TAU),"since":INF,"from":Vector3.ZERO,"to":Vector3.ZERO,"land":INF,"next":INF,"action":""}
 
 func setup(k:Kit,g:Ground,planting:Planting,world:Props,fx:Pulse):
 	tools=k
@@ -44,6 +58,11 @@ func setup(k:Kit,g:Ground,planting:Planting,world:Props,fx:Pulse):
 		insects.append(visitor("bumblebee" if i%3==1 else "butterfly",.85 if i%3==1 else 1.26))
 	birds.append(visitor("songbird",1.24))
 	birds.append(visitor("kingfisher",1.23))
+	for i in 16:
+		var n:=k.ball(self,Vector3.ZERO,Vector3(.009,.018,.009),k.bright("c4edfa",.34),false)
+		n.hide()
+		var a:=i*2.399963
+		drops.append([n,Vector3(cos(a)*.539-.27,.636+.226*(i%7),sin(a)*.5-.237)])
 	for i in 55:
 		var n:=fx.dot(fx.aurora,.12)
 		var p:=Vector3(rng.randf_range(.8,15.2),rng.randf_range(.11,1.2),rng.randf_range(.79,15.2))
@@ -98,11 +117,13 @@ func particle(mesh:Mesh,p:Vector3,c,index:int):
 	n.hide()
 	fallen.append([n,p,index,rng.randf_range(0.,TAU),rng.randf_range(7.,13.),rng.randf_range(0.,4.6)])
 
-func play(v:Dictionary,name_tag:String,speed:float,dt:float):
+func play(v:Dictionary,name_tag:String,speed:float,dt:float,clock:float,face:=Vector3.INF,turn:=.0,effort:=.0):
+	v.instinct.rewind()
 	if v.action!=name_tag:
 		v.anim.play(name_tag,.12)
 		v.action=name_tag
 	v.anim.advance(speed*dt)
+	v.instinct.sample(v.model,clock,name_tag,face,turn,effort)
 
 func choose(v:Dictionary,t:float,p:Vector3)->Vector3:
 	var best_distance:=INF
@@ -149,48 +170,129 @@ func forage(v:Dictionary,t:float,dt:float,index:int):
 	var across:=heading.cross(UP)
 	var busy:bool=v.name=="bumblebee"
 	var pos:Vector3=v.from.lerp(v.to,flight)
-	pos+=UP*(.013+stretch*(.44+.136*sin(t*4.6+index))+.016*absf(sin(t*3.2)))
+	# Once the feet touch, keep them on that flower. The head and feelers
+	# can move independently of the planted hind legs.
+	pos+=UP*(.009+stretch*(.44+.136*sin(t*4.6+index))+.016*absf(sin(t*3.2))*stretch)
 	pos+=across*stretch*.242*sin(t*2.6+v.angle)
 	if pos.z>6.7 and pos.z<9.28 and pos.x<6.27: pos.y=minf(pos.y,.947)
-	if t>=v.land: pos.y+=.013 if busy else -.015
+	if busy:
+		v.pollen=move_toward(v.pollen,1. if t>=v.land else .63,dt*(1.17 if t>=v.land else .069))
+		for p in v.packets:
+			p[0].scale=p[1]*maxf(.01,v.pollen)
+			p[2].scale=p[3]*maxf(.01,v.pollen*v.pollen)
 	var old:=n.position
 	n.position=pos
 	var d:=pos-old
 	if d.length()>.00016 and phase<.989: n.rotation.y=lerp_angle(n.rotation.y,atan2(d.x,d.z),1.-exp(-7.*dt))
 	n.rotation.z=sin(t*4.5+index)*.199*stretch
-	play(v,"follow" if t<v.land else "idle",1.056 if busy else 1.18,dt)
+	n.rotation.x=stretch*.104*sin(t*5.14+index) if not busy else .076+.202*stretch
+	play(v,"follow" if t<v.land else "idle",1.056 if busy else 1.18,dt,t+v.angle)
+
+# Three short paths share the same water contact. Only the entry moves
+# the school, the exit leaves a second ripple and an arc of spray.
+func plunge(perch:Vector3,hit:Vector3,q:float)->Vector3:
+	var hover:=hit+Vector3(.47,1.397,.147)
+	var under:=hit-Vector3(.076,.073,.038)
+	var back:=hit+Vector3(-.493,.742,-.634)
+	if q<.71:
+		return perch.bezier_interpolate(perch+UP*.261,hover+UP*.075,hover,q/.71)
+	if q<1.357: return hover+UP*(.028*sin((q-.71)*9.71))
+	if q<1.93:
+		var u:=(q-1.357)/.573
+		return hover.bezier_interpolate(hover+Vector3(-.226,.049,-.029),hit+Vector3(.14,.573,.0),under,u)
+	if q<2.529:
+		return under.bezier_interpolate(under+Vector3(-.175,-.026,-.086),back-UP*.471,back,(q-1.93)/.599)
+	var f:=clampf((q-2.529)/1.536,.0,1.)
+	return back.bezier_interpolate(back+Vector3(.145,.88,-.664),perch+Vector3(-.331,.461,-.183),perch,f)
 
 func flight(v:Dictionary,age:float,dt:float,index:int,water:Pond,t:float):
 	var n:Node3D=v.model
-	if age<.0: return
+	if age<.0:
+		n.hide()
+		return
 	var start:=Vector3(.37,3.21,5.93) if index==0 else Vector3(-.93,2.83,10.56)
-	var perch:=Vector3(5.298,.502,9.351) if index==0 else Vector3(4.5,1.166,12.5)
+	var perch:=Vector3(5.298,.502,9.351) if index==0 else Vector3(4.5,1.175,12.5)
 	var beat:=fposmod(maxf(age-3.44,0.),22.5)
 	var old:=n.position
 	var flying:=false
+	var closed:=false
+	var bank:=.0
+	var pitch:=.0
+	var pace:=1.
+	var focus:=water.audience
+	var goal:=perch
+	var turn_goal:=(-1.8 if index else 1.84)+sin(beat*.81)*.29
+	var lean:=.0
 	if age<3.44:
 		var u:=smoothstep(.0,3.44,age)
-		n.position=start.bezier_interpolate(start+UP*.411+Vector3.BACK*5.,perch+UP*.29+Vector3.BACK*1.36,perch,u)
+		goal=start.bezier_interpolate(start+UP*.411+Vector3.BACK*5.,perch+UP*.29+Vector3.BACK*1.36,perch,u)
 		flying=true
-	elif beat>9.5 and beat<17.5:
+		pace=1.26-.34*sin(u*PI)
+	elif index==1 and water.level>.519:
+		var hit:=Vector3(2.78,Pond.SURFACE-(1.-water.level)*.404,11.855)
+		var q:=beat-9.5
+		if q> -2.83 and q<.0:
+			focus=hit
+			var ready:=smoothstep(-1.7,-.31,q)
+			pitch=.432*ready
+			turn_goal=lerp_angle(turn_goal,atan2(hit.x-perch.x,hit.z-perch.z),ready)
+		elif q>=.0 and q<4.065:
+			flying=true
+			goal=plunge(perch,hit,q)
+			closed=q>1.512 and q<2.147
+			if q>1.856 and q<2.427 and t-dive_at>1.:
+				dive_at=t
+				water.splash(hit,t,true)
+				burst_point=hit
+				burst_at=t+maxf(.0,2.081-q)
+			if q>.679 and q<1.414:
+				turn_goal=atan2(hit.x-goal.x,hit.z-goal.z)
+				pitch=.374
+				pace=1.49
+				lean=1.
+			elif q>=1.413 and q<1.985:
+				pitch=.392+.839*smoothstep(1.413,1.763,q)
+			elif q<2.479 and q>=1.985:
+				pitch=-.612
+			else:
+				pace=1.21
+				bank=-.427*sin(clampf(q-2.49,.0,1.576)*2.)
+	elif index==0 and beat>9.5 and beat<17.5:
 		var a:=smoothstep(.0,1.,(beat-9.5)/8.)
-		var goal:=Vector3(2.76,.094,11.7) if index else Vector3(7.5,1.93,7.41)
 		var mid:=sin(a*PI)
-		var center:=perch.lerp(goal,mid)
-		center.x+=sin(a*TAU)*.73
-		center.z+=sin(a*TAU)*1.086
-		center.y+=.52*sin(a*TAU)**2
-		n.position=center
+		goal=perch.lerp(Vector3(7.5,1.93,7.41),mid)
+		goal.x+=sin(a*TAU)*.73
+		goal.z+=sin(a*TAU)*1.086
+		goal.y+=.52*sin(a*TAU)**2
+		bank=.32*mid
 		flying=true
-		if index==1 and absf(a-.5)<.035 and t-water.last_splash>.58: water.splash(center,t)
-	else:
-		n.position=perch
-		n.rotation.y=lerp_angle(n.rotation.y,(-1.8 if index else 1.84)+sin(beat*.81)*.29,1.-exp(-4.*dt))
-	if flying and old.distance_to(n.position)>.00002:
+	n.position=goal
+	if flying and old.distance_to(n.position)>.00002 and lean==.0:
 		var dir:=old.direction_to(n.position)
-		n.rotation.y=atan2(dir.x,dir.z)
+		if Vector2(dir.x,dir.z).length()>.036: turn_goal=atan2(dir.x,dir.z)
+		if is_zero_approx(pitch): pitch=-asin(clampf(dir.y,-.483,.419))*.701
+	var steer:=wrapf(turn_goal-n.rotation.y,-PI,PI)
+	n.rotation.y+=steer*(1.-exp(-(16.24 if flying else 4.6)*dt)) if n.visible else steer
+	n.rotation.z=lerpf(n.rotation.z,bank-.25*clampf(steer,-1.,1.) if flying else .0,1.-exp(-dt*7.59))
+	n.rotation.x=lerpf(n.rotation.x,pitch,1.-exp(-dt*(22. if index else 9.36)))
 	n.visible=true
-	play(v,"fly" if flying else "idle",1.,dt)
+	play(v,"fly" if flying and not closed else "idle",pace,dt,t,focus,steer,lean)
+
+func spray(t:float,water:Pond):
+	var age:=t-burst_at
+	if age==INF: return
+	for i in drops.size():
+		var n:Node3D=drops[i][0]
+		var v:Vector3=drops[i][1]
+		var u:=age-(i%3)*.0341
+		var point:=burst_point+v*u-UP*(4.16*u*u)
+		n.visible=u>=.0 and u<.64 and point.y>=burst_point.y
+		if n.visible:
+			n.position=point
+			n.quaternion=Quaternion(UP,(v-UP*8.32*u).normalized())
+	if age>=.64: burst_at=-INF
+	elif age>=.067 and t-water.last_splash>.258 and t-dive_at<.43:
+		water.splash(burst_point+Vector3(-.217,.0,-.217),t)
 
 func seek(t:float,dt:float,day:float,water:Pond):
 	daylight=day
@@ -205,9 +307,10 @@ func seek(t:float,dt:float,day:float,water:Pond):
 	if day>.18 and (not controlled or "birds" in fauna):
 		flight(birds[0],t-props.clock-10.2,dt,0,water,t)
 	else: birds[0].model.hide()
-	if day>.18 and (not controlled or "koi" in fauna):
+	if day>.18 and (not controlled or ("koi" in fauna and water.level>.431)):
 		flight(birds[1],t-water.began-3.12,dt,1,water,t)
 	else: birds[1].model.hide()
+	spray(t,water)
 	for i in lamps.size():
 		var bulbs=lamps[i]
 		var progress:=smoothstep(.0,.73,t-props.clock-5.6-.15*absf(i-7))

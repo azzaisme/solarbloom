@@ -37,3 +37,19 @@ season_green={
 "type": "vec3",
 "value": Vector3(1, 1, 1)
 }
+footfall_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_d={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

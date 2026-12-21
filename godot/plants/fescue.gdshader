@@ -4,6 +4,7 @@ global uniform float garden_time;
 global uniform vec4 weather_outside;
 global uniform vec3 season_green;
 global uniform vec3 gardener;
+#include "res://plants/part.gdshaderinc"
 uniform sampler2D state : filter_nearest, repeat_disable;
 varying float clock_age;
 varying float roll;
@@ -24,6 +25,9 @@ void vertex(){
 	vec2 step_aside=root.xz-gardener.xz;
 	float near_boot=1.-smoothstep(.091,.39,length(step_aside));
 	d.xz+=k*k*(wind*(1.+1.41*weather_outside.y)+vec2(.061,.033)*weather_outside.y+step_aside*near_boot*.57);
+	vec3 paws=part_low_plants(root);
+	d.xz+=paws.xz*k*k*.709;
+	d.y*=clamp(1.+paws.y*k,.157,1.);
 	d.y-=near_boot*k*k*.018;
 	d.xz*=.34+.66*wave;
 	d.y*=min(1.,wave*1.32);

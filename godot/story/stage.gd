@@ -8,6 +8,7 @@ var game
 var set_root
 var k
 var animals:=[]
+const Fliers=preload("res://wildlife/fliers.gd")
 var visitors:=preload("res://world/visits.gd").new()
 var buoys:=[]
 var petals:=[]
@@ -75,7 +76,10 @@ func cue(id:String,data:Dictionary={}):
 		"bee-in": animal("bumblebee",story.place({"spot":"coldframe"}),"bee-in",0)
 		"swallows-down":
 			var p:Vector3=story.place({"spot":"lift"})
-			for i in 6: animal("songbird",p,id,i)
+			for i in 6:
+				var row:Dictionary=game.spires.birds.make(k,set_root)
+				row.body.position=p+UP*5.
+				animals.append({"obj":row.body,"flier":row,"anim":null,"stage":id,"to":p,"n":i})
 		"bird-heart":
 			var p:=Vector3(8.,6.283,8.)
 			for i in 36: animal("songbird",p,id,i)
@@ -135,7 +139,16 @@ func tick(dt:float):
 				bird.position=p+from.lerp(stop,form)+UP*.056*sin(t*5.+u)
 		var delta:=bird.position-old
 		if delta.length_squared()>.00001: bird.rotation.y=atan2(delta.x,delta.z)
-		if animal_row.anim: animal_row.anim.advance(dt*(1.+cos(i*5.)*.084))
+		if animal_row.has("flier"):
+			var bank:=.413+.19*sin(t*4.16+1.37*i)
+			bird.rotation.x=clampf(-asin(clampf(delta.normalized().y,-.5,.5)),-.263,.261)
+			bird.rotation.z=bank
+			Fliers.beat(animal_row.flier,t+.681*i,bank,.79+.157*sin(t*5.+i))
+		if animal_row.anim:
+			var motion=bird.get_meta("instinct",null)
+			if motion: motion.rewind()
+			animal_row.anim.advance(dt*(1.+cos(i*5.)*.084))
+			if motion: motion.sample(bird,t+i*.436,animal_row.anim.current_animation)
 	for row in buoys:
 		var node:Node3D=row[0]
 		var t:float=story.clock-effects[row[1]]

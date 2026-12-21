@@ -1,3 +1,4 @@
+import { liftOffer, shaftAt } from './spire';
 import { mechanism } from './regions';
 import { visit, prompt } from './keepers';
 import { homeOffers, handleRoomPulse } from './home';
@@ -33,6 +34,7 @@ export function candidates(g:Session) {
     return list;
   }
   if(homeOffers(g,add))return list;
+  if(liftOffer(g,add))return list;
   g.eyes.offer(add);
   const occ=t?sim.occupant(t):undefined;
   if(g.ground){
@@ -175,6 +177,8 @@ export function pulse(g:Session,input:Input){
   const point=reach(g,input.x===undefined||input.z===undefined?undefined:{x:input.x,z:input.z});
   const t=g.tile(point);
   if(!t||g.resting)return;
+  const shaft=g.ground&&shaftAt(t.x,t.z);
+  if(shaft&&!a.grid.layer(g.layer)?.towerSkip?.includes(shaft.id)){g.say('The lift runs through here.');return;}
   if(handleRoomPulse(g,point.x,point.z))return;
   const who=g.ground?a.keepers.at(t.x,t.z):undefined;
   if(who&&a.keepers.visible(who.id)&&a.keepers.step(who.id)==='settled'){
