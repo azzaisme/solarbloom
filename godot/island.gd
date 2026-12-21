@@ -28,6 +28,7 @@ var plaza:=preload("res://world/plaza.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
 var factory:=preload("res://world/fabricate.gd").new()
 var chart:=preload("res://ui/chart.gd").new()
+var pollen:=preload("res://play/pollen.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var forage:=preload("res://world/forage.gd").new()
@@ -134,6 +135,8 @@ func _ready():
 	add_child(intent)
 	add_child(guide)
 	guide.setup(self)
+	add_child(pollen)
+	pollen.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
 	add_child(causeway)
@@ -618,7 +621,9 @@ func frozen()->bool:
 func orbit(offset:Vector2,zoom:=.0):
 	if frozen(): return
 	tour.end(cam)
-	if offset.length_squared()>.0000001 or zoom!=.0: repose.manual()
+	if offset.length_squared()>.0000001 or zoom!=.0:
+		repose.manual()
+		pollen.manual()
 	cam.orbit(offset*Vector2(1.,-1. if option("invert",false) else 1.)*float(option("look",1.)),zoom)
 
 func release_all():
@@ -709,6 +714,7 @@ func step_controls(dt:float):
 	var axes:=keys.move()
 	var move:=Vector3(axes.x,.0,axes.y).rotated(UP,cam.yaw)
 	if axes.length_squared()>.0:
+		pollen.manual()
 		tour.end(cam)
 		keys.pointer=false
 		use_started=-1.
@@ -748,7 +754,7 @@ func world_frame(dt:float,framing:=false):
 	else:
 		cam.close_focus(false)
 		repose.lens(dt)
-		cam.follow(repose.subject(),dt,false,repose.active)
+		cam.follow(repose.subject()+pollen.settle(dt),dt,false,repose.active)
 		spires.camera(dt)
 	sun.target=clampf(float(info.get("sun",1.)),.0,1.)
 	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
@@ -779,6 +785,7 @@ func world_frame(dt:float,framing:=false):
 	visitors.seek(t,dt,sun.day,pond)
 	harvest.update(t,hero)
 	guide.update(t,hidden or tour.showing)
+	pollen.update(t,tour.showing or vista.active)
 	vfx.seek(t,field.magic,hero.position,hero.facing(),props)
 	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
 	gridview.tick(t,dt)

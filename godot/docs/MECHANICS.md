@@ -33,6 +33,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Paths, edging and hand wiring | Surface previews and distinct line endpoints show the planned connection. | workshop, mains |
 | Craft, batch and cancel | The vice shows cost, progress, time left and the refund for a pending job. | table, scenarios |
 | Research and upgrades | Look at the find or cost while deciding which project to take on. | table, scenarios |
+| One garden helps the next | Petals leave a pollinator and land on the plant it touched. Watch blue water run over, gold sparks reach a panel and pollen travel along the street. An optional camera follows long chains until you move. | pollen |
 | Machines and assemblers | Inspect input and output, change plans and collect work in place. | mains, engines |
 | A cold circuit | Compare actual demand with what the connected sources can do in full sun or a strong wind. A still night and a disconnected pump give different advice. | care |
 | Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |

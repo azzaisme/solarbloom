@@ -59,6 +59,7 @@ func reset():
 	game.fountain.reset()
 	game.pond.reset()
 	game.vfx.reset()
+	game.pollen.clear()
 	game.sounds.clocks.clear()
 	game.planting.flowers.clear()
 	for i in 256:
@@ -134,6 +135,7 @@ func world(next:Dictionary,loading:bool):
 	towns.homes.wake_districts(next.sites)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
+	game.pollen.refresh(known)
 	var skipped:Dictionary={}
 	for id in known.absentPiles:skipped[id]=true
 	var last_absent:=absent
@@ -204,6 +206,10 @@ func handle(kind:String,body:Dictionary):
 	var bot=game.hero
 	var voice=game.sounds
 	match kind:
+		"chain.event": game.pollen.step(body.event,int(body.combo))
+		"chain.ended": game.pollen.finished(body)
+		"relay.city":
+			game.pollen.step({"chainId":body.chainId,"source":body.from,"target":body.to,"cause":"relay","type":"RELAY"},0,body.travel)
 		"drone.woken":
 			voice.emit("event",-11.,1.29)
 			game.fleet.celebrate(body.droneId)

@@ -197,6 +197,16 @@ func battery(info:Dictionary):
 		box(size.x-19.-span,92,span,32,MINT,16,true)
 		centered(s,size.x-19.-span*.5,114.,16,FOREST)
 
+	var chain:Dictionary=world.pollen.last
+	if chain.get("until",-1.)>world.t and world.option("chains",false) and not world.building:
+		var label:="Bloom chain   × "+str(chain.combo)
+		if chain.areas>1: label+="   ·   "+str(chain.areas)+" districts"
+		elif chain.crossings>0: label+="   ·   "+str(chain.crossings)+" crossings"
+		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+34.
+		var y:=144. if charge<.22 or info.get("load","none")!="none" else 92.
+		box(size.x-17.-w,y,w,32,MINT,16,true)
+		centered(label,size.x-17.-w*.5,y+22.,16,FOREST,true)
+
 func prompt(info:Dictionary):
 	var p:=Vector2(size.x*.5,size.y-53.)
 	var action=world.action
