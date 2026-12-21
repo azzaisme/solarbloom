@@ -401,6 +401,9 @@ func read_letter(data:Dictionary):
 
 func read_next():
 	if not paper.visible or page_watch.is_empty(): return
+	if not voyage.audible:
+		page_watch=[]
+		return
 	var id:String=page_watch.pop_front()
 	var path:="res://art/intro/"+id+".ogg"
 	if not ResourceLoader.exists(path): path="res://art/island/"+id+".ogg"

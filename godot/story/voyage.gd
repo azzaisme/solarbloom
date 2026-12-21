@@ -37,6 +37,9 @@ var active:=false
 var replay:=false
 var reduced:=false
 var paused:=false
+# As with the park soundscape, a headless simulation has no listener.
+# The movie writer owns its mix, including when rendering offscreen.
+var audible:=DisplayServer.get_name()!="headless" or OS.has_feature("movie")
 var scrubbing:=false
 var hold:=-1.
 var next_press:=-1.
@@ -106,7 +109,7 @@ func begin(again:=false,start:=0.):
 	video.paper.reduced=reduced
 	video.paper.scroll=0.
 	life.quiet=reduced
-	if not scrubbing:
+	if audible and not scrubbing:
 		score.volume_db=-80.
 		score.play()
 		if not shore.playing: shore.play()
@@ -187,13 +190,14 @@ func finish():
 	finished.emit()
 
 func sea_sound(place:Vector3):
+	if not audible: return
 	if not shore.playing: shore.play()
 	var near:=clampf(1.-maxf(0.,place.y+3.4)/6.,0.,1.) if place.z>12. else .0
 	if game.land.kind(place.x,place.z)==12: near=1.
 	shore.volume_db=linear_to_db(maxf(.00001,.41*volume*sea_volume*near))
 
 func cue_audio(prev:float,changed:bool,cut:bool):
-	if scrubbing: return
+	if scrubbing or not audible: return
 	var voice:int=VOICE[phase]
 	if changed or cut:
 		maker.stop()
