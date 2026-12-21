@@ -1,3 +1,4 @@
+import { farmOffers } from './horticulture';
 import { fountainFirst, pickTarget, type TargetKind } from '../../src/app/Interact';
 import { gateThing, PARK_SET } from '../../src/data/oldcity';
 import { setPieceAt } from '../../src/core/OldCityLayout';
@@ -133,11 +134,13 @@ export function candidates(g:Session) {
       else if(r&&sim.inventory.nearStore()) add('storage','core:'+r.id,'Open','storage',()=>storage(g));
     }
     if(occ?.type==='chest') add('storage','chest:'+occ.id,'Open','the chest',()=>storage(g));
+    if(farmOffers(g,add,occ))return fountainFirst(list,sim.fountain.canGive());
     if(t&&!occ&&sim.gather.canGather(t)) add('salvage','gather:'+t.id,'Gather','Greens',()=>{
       const n=sim.gather.gather(t);
       if(n)g.say('+'+n+' Greens');
     },{hold:GATHER.holdSeconds,refused:sim.gather.problem(t)});
   }
+  if(!g.ground&&occ&&farmOffers(g,add,occ))return list;
   if(occ&&occ.type!=='core'&&occ.type!=='chest'&&!sim.bench.isAt(g.layer,x,z)){
     const breaker=sim.power.isTripped(occ);
     const box=occ.type==='crate';

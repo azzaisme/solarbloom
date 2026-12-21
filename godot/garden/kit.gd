@@ -107,11 +107,11 @@ func lathe(parent,p:Vector3,profile:Array,c,segments:=48)->MeshInstance3D:
 
 # Batch fixed fittings with identical geometry and finishes. Relative transforms
 # let the tracker head and fountain assemblies continue moving as units.
-func instance_fittings(parent:Node3D,deep:=false):
+func instance_fittings(parent:Node3D,deep:=false,static_parts:=false):
 	var pieces:=parent.find_children("*","MeshInstance3D",deep,false)
 	var groups:={}
 	for obj in pieces:
-		if obj.mesh!=globe and obj.mesh!=pipe and obj.mesh!=cube and not obj.mesh in profiles.values(): continue
+		if not static_parts and obj.mesh!=globe and obj.mesh!=pipe and obj.mesh!=cube and not obj.mesh in profiles.values(): continue
 		var key:=[obj.mesh,obj.material_override,obj.cast_shadow]
 		if not groups.has(key): groups[key]=[]
 		groups[key].append(obj)

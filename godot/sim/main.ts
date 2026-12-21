@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { horticulture } from './horticulture';
 import { workshop } from './workshop';
 import { chart, district, pin, requests } from './regions';
 import { Session, type Input, type Focus, type Row, button, dist, atCell } from './session';
@@ -164,7 +165,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
-    lines,pond:parkWater(g),
+    lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
       const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
@@ -263,7 +264,7 @@ function present(g:Session,r:Input){
     g.refresh=false;
     g.ageOfLastUpdate=g.local;
   }
-  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|clock\.|cache\.)/.test(e.kind));
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;

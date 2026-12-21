@@ -57,6 +57,24 @@ func item(kind:String)->Node3D:
 			kit.rod(part,q-UP*.072,q+UP*.065,.034,"a4602f")
 			kit.rod(part,q+UP*.063,q+UP*.067,.032,"f1bb69")
 		kit.rod(part,-UP*.011,UP*.009,.083,"6e4037")
+	elif kind=="biomass":
+		var leaves:=Seed.new(44)
+		for j in 8:
+			var d:=Seed.radial(j*2.4)
+			leaves.blade(-UP*.052,UP*leaves.rand(.076,.145)+d*.087,.038,Color("86b834") if j%3 else Color("b7d54b"),-12.,.1,1,.184,.0)
+		leaves.bake(part,"Greens",Seed.growth(-38.))
+		kit.rod(part,-UP*.054,-UP*.03,.021,"cb9728")
+	elif kind=="honey":
+		for j in 3:
+			var c:=Seed.radial(j*2.094)*.033
+			kit.lathe(part,c,[.0,-.018,.034,-.018,.034,.013,.026,.025,.0,.024],"f6ac24",6)
+	elif kind in ["food","apple","lemon","pear","peach"]:
+		var shade={"food":"db4f63","apple":"cb3026","lemon":"f4c728","pear":"c1d543","peach":"ef7259"}[kind]
+		kit.ball(part,Vector3.ZERO,Vector3(.116,.12,.116),shade)
+		if kind=="pear": kit.ball(part,UP*.056,Vector3(.078,.093,.078),shade)
+		kit.rod(part,UP*.043,UP*.107,.007,"6b472e")
+		var sprig:=kit.ball(part,UP*.081+Vector3.RIGHT*.024,Vector3(.032,.083,.017),"83bb3e")
+		sprig.rotation.z=-1.16
 	else:
 		kit.ball(part,UP*.004,Vector3(.078,.095,.063),"d8913c")
 		kit.ball(part,UP*.039,Vector3(.065,.038,.061),"75452d")

@@ -20,7 +20,7 @@ const Z=Vector3.BACK
 const MODELS={
 	"condenser":["water-condenser",1.],"pollinator":["pollinator-garden",.512],"droneHub":["drone-hub",1.],
 	"cultivator":["cultivator",.943],"compostBin":["compost-bin",.936],"bioDigester":["bio-digester",.96],
-	"chest":["storage-chest",.96],"planter":["planter-bed",.954],"relay":["bloom-relay",.77],
+	"chest":["storage-chest",.96],"relay":["bloom-relay",.77],
 	"bench":["bench",.846],"barrel":["barrel",1.],"crate":["cache-box",1.08],
 	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
 var game
@@ -76,6 +76,7 @@ func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->N
 				node.add_child(ref)
 				ref.position=Vector3.ZERO
 			"windTurbine": turbine(node)
+			"planter": cedar_box(node)
 			"charger": charger(node)
 			"battery","gridBattery": accumulator(node,id=="gridBattery")
 			"pump","desalination","reservoir","reservoirGarden": waterworks(node,id)
@@ -168,6 +169,50 @@ func plant(parent:Node3D,p:Vector3,h:float,form:="bush"):
 	var node:=k.mesh(parent,flora[form],p,Plant.growth(-100.))
 	node.scale=Vector3.ONE*h
 	node.extra_cull_margin=.15
+
+# A self-watering cedar box. The copper inlet joins both sight glasses.
+# The wet floats are separate so a pipe can run dry without replanting it.
+func cedar_box(node:Node3D):
+	rounded_box(node,UP*.067,Vector3(.773,.112,.773),IRON,.049)
+	rounded_box(node,UP*.209,Vector3(.81,.31,.81),OAK,.078)
+	for j in 4:
+		var ray:=radial(j*PI*.5)
+		var side:=ray.cross(UP)
+		for i in 3:
+			var y:=.137+.095*i
+			var stave:=rounded_box(node,ray*.389+UP*y,Vector3(.063,.092,.793),[WOOD,"b96a34","ca8047"][i],.014)
+			stave.rotation.y=-j*PI*.5
+		for ring in [[.079,.056,IRON],[.375,.039,brass],[.423,.073,"f4ce94"]]:
+			var cap:=rounded_box(node,ray*.406+UP*ring[0],Vector3(.093,ring[1],.856),ring[2],.019)
+			cap.rotation.y=-j*PI*.5
+		var point:Vector3=(ray+side)*.377
+		var hinge:=rounded_box(node,point+UP*.245,Vector3(.118,.389,.118),TURQUOISE,.03)
+		hinge.rotation.y=PI*.25
+		disc(node,.427,.078,.046,IRON,point)
+		disc(node,.464,.06,.021,brass,point)
+		for index in [0,1]:
+			for d in [ray,side]:
+				var pin:Vector3=point+d*.071+UP*(.149+.163*index)
+				k.rod(node,pin-d*.013,pin+d*.013,.016,brass)
+		if j%2==1:
+			k.rod(node,ray*.412+UP*.241,ray*.434+UP*.241,.114,brass)
+			k.rod(node,ray*.434+UP*.241,ray*.439+UP*.241,.095,IRON)
+			for s in [-1.,1.]:
+				var a:Vector3=side*s*.088+UP*.241+ray*.432
+				var b:Vector3=side*s*.228+UP*.241+ray*.432
+				k.rod(node,a,b,.017,brass)
+				k.rod(node,b,b-ray*.041,.021,brass)
+				k.ball(node,b,Vector3.ONE*.048,brass)
+		else:
+			# Inlaid paired leaves on the two long faces.
+			var medallion:=ray*.428+UP*.235
+			k.rod(node,medallion-ray*.023,medallion,.091,IRON)
+			k.rod(node,medallion,medallion+ray*.008,.073,TURQUOISE)
+			for s in [-1.,1.]:
+				var leaf:=k.ball(node,medallion+ray*.009+side*s*.023,Vector3(.016,.068,.032),brass)
+				leaf.rotation.x=signf(ray.x)*s*.69
+	rounded_box(node,UP*.385,Vector3(.771,.072,.771),"5e3927",.035)
+	k.instance_fittings(node,false,true)
 
 func turbine(node):
 	disc(node,.0,.347,.132,IRON)
@@ -289,7 +334,8 @@ func orchard(node,id:String):
 		var p:=direction*.86*r
 		var log_piece:=rounded_box(node,p+UP*.128,Vector3(.19*r,.161,.437*r),brass if j%3==0 else WOOD)
 		log_piece.rotation.y=-TAU*j/12.
-	plant(node,UP*.106,.972 if small else 2.11 if id=="giantTree" else 1.523,"cherry" if small else "oak")
+	var preview:Node3D=k.group(node,"OrchardPreview") if small else node
+	plant(preview,UP*.106,.972 if small else 2.11 if id=="giantTree" else 1.523,"cherry" if small else "oak")
 	if not small:
 		disc(node,.106,.239,.193,IRON)
 		disc(node,.254,.25,.062,brass)
@@ -300,16 +346,18 @@ func orchard(node,id:String):
 	else:
 		for j in 8:
 			var v:=radial(j*2.412)
-			k.ball(node,v*.346+UP*(.87+.12*sin(j)),Vector3(.102,.123,.109),HOT if j%2 else GOLD)
+			k.ball(preview,v*.346+UP*(.87+.12*sin(j)),Vector3(.102,.123,.109),HOT if j%2 else GOLD)
 
 func habitat(node,id:String):
 	if id=="fishPond":
 		disc(node,.0,.45,.134,"8d966e")
-		disc(node,.107,.393,.045,WATER_BLUE)
+		var fill:=k.group(node,"Basin")
+		disc(node,.097,.393,.032,"7b5946")
+		disc(fill,.123,.393,.03,WATER_BLUE)
 		for j in 14:
 			k.ball(node,radial(j*TAU/14.)*.42+UP*.117,Vector3(.215,.088+.076*absf(sin(j)),.168),"b6977e" if j%3 else "dfc6a2")
-		flower(node,UP*.163-X*.225,.086,Color("f69bb2"),UP)
-		var fish:=k.group(node,"Swim",UP*.154)
+		flower(fill,UP*.163-X*.225,.086,Color("f69bb2"),UP)
+		var fish:=k.group(fill,"Swim",UP*.154)
 		k.ball(fish,X*.173,Vector3(.068,.023,.168),HOT)
 		k.ball(fish,X*.179+Z*.09,Vector3(.088,.014,.052),GOLD)
 		return
@@ -328,11 +376,15 @@ func habitat(node,id:String):
 			var root:=UP*.256+X*.091
 			k.rod(node,root-Z*.363,root+Z*.363,.163,OAK)
 			for i in 3: k.rod(node,root+Z*(.362+.004*i),root+Z*(.366+.004*i),.135-.037*i,WOOD if i%2 else "c99155")
+			var caps:=k.group(node,"Caps",root+UP*.134)
 			for j in 10:
-				var p:=root+Z*(j-5)*.062+X*rand_pattern(j)*.14
+				var p:=-UP*.134+Z*(j-5)*.062+X*rand_pattern(j)*.14
 				var top:=p+UP*(.15+.06*sin(j))
-				k.rod(node,p,top,.021,WHITE)
-				k.ball(node,top,Vector3(.139,.075,.139),HOT if j%3 else "cd7843")
+				k.rod(caps,p,top,.021,WHITE)
+				k.ball(caps,top,Vector3(.139,.075,.139),HOT if j%3 else "cd7843")
+				for dot in 3:
+					k.ball(caps,top+UP*.033+radial(2.094*dot)*.031,Vector3(.018,.011,.018),WHITE)
+			k.instance_fittings(caps)
 		"wormBin":
 			for i in 3: rounded_box(node,UP*(.184+i*.156),Vector3(.687,.175,.67),[WOOD,IRON,WOOD][i])
 			rounded_box(node,UP*.606,Vector3(.776,.066,.753),GREEN)

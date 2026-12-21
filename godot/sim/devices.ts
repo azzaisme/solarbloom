@@ -1,4 +1,5 @@
 import type { MachineData, ItemId, DroneRole } from '../../src/core/types';
+import { digesterRows } from './horticulture';
 import { MACHINES, machineName, tierOf } from '../../src/data/machines';
 import { AUTOMATION, HAND_JOBS, type RouteItem } from '../../src/data/automation';
 import { TUNING } from '../../src/data/tuning';
@@ -98,6 +99,7 @@ export function inspect(g:Session,m:MachineData) {
     },s.chargers.docked()!==m?'Come a little closer.':undefined));
     if(m.type==='droneHub')rows.push(...hubRows(g,m));
     if(m.type==='assembler')rows.push(...assemblyRows(g,m));
+    if(m.type==='bioDigester')rows.push(...digesterRows(g,m));
     if(m.type==='cultivator')rows.push(line('Supplies',supply(g,m,'cultivator')));
     if(m.type==='solar'&&m.starter)rows.push(line('The old drone',s.drones.oldAsleep?'Asleep in the lamp.':'Following Bloombot between jobs.'));
     rows.push(...pipeRows(g,m),...gridRows(g,m));

@@ -150,6 +150,8 @@ func handle(kind:String,body:Dictionary):
 			voice.emit("copper",-10.,.87)
 			voice.clocks.append([t+.432,"step-stone-02",-12.,1.431])
 			voice.clocks.append([t+1.128,"seed",-14.,1.16])
+		"planter.harvested","farm.harvested","biomass.gathered","planter.ripe":
+			game.growing.collect(kind,body)
 		"pile.refilled": stack(body.pileId,int(body.left))
 		"fountain.tier":
 			game.notice("The water’s running! You can sprint now." if body.tier==1 else "The fountain has grown again.",5.)
@@ -209,6 +211,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("air"): game.fleet.sync(data.air)
 	if data.has("networks"): game.gridview.power_readings(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
+	if reading.has("farm"): game.growing.sync(reading.farm,loading)
 	if reading.has("pond"):
 		game.pond.supply(reading.pond,game.t,game.awake,loading)
 	if data.has("tiles"):

@@ -78,6 +78,7 @@ function hydraulics(){
 }
 
 import { assembly, courier, companion } from './engines';
-const tests={workroom,hydraulics,assembly,courier,companion};
+import { vegetables, allotment } from './farm';
+const tests={vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

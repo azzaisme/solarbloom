@@ -21,6 +21,7 @@ uniform vec3 landing = vec3(-1.,-1.,-2.);
 varying float spent;
 varying float from_tip;
 varying float vitality;
+varying float maturity;
 varying float kind;
 varying float translucence;
 varying vec3 plant_pos;
@@ -42,6 +43,7 @@ void vertex() {
 	float sway = CUSTOM2.y;
 	float t = clamp(age/max(.0001,CUSTOM1.w),0.,1.);
 	from_tip = age;
+	maturity=t;
 	// The baked surface is the mature pose. Skip the hinge and extension
 	// work after it settles, including in the shadow passes.
 	if (kind < .5 && (age < .48 || tree_duration>0.)) {
@@ -56,6 +58,12 @@ void vertex() {
 		if(tree_duration>.0) width*=.193+.807*smoothstep(.145,.773,clock/tree_duration);
 		VERTEX=center+(VERTEX-pivot)*width;
 		from_tip=k>0.?max(.0,age):age;
+	} else if(kind > 8.5) {
+		// Fruit swells out from the calyx. Each entire berry shares one
+		// attachment, even on a bending runner or a drooping seed head.
+		float fill=smoothstep(.0,1.,t);
+		vec3 fullness=vec3(fill,sqrt(fill),fill);
+		VERTEX=pivot+(VERTEX-pivot)*fullness;
 	} else if (kind >= .5 && age < max(CUSTOM1.w,.0001)) {
 		// Rotate a furled blade about its petiole. Its base straightens before
 		// the tip, and the two sides unfold about the central vein.
@@ -178,7 +186,10 @@ void fragment(){
 		tint*=.86+.12*smoothstep(.11,.57,UV.y)+.028*sin(vein_angle*3.14);
 		tint=mix(tint,vec3(.75,.93,.27),.44*smoothstep(.976,1.,UV.y));
 	}
-	if(kind>7.5) {
+	if(kind>8.5) {
+		tint=mix(vec3(.19,.47,.053),tint,smoothstep(.26,.97,maturity));
+		tint*=.97+.032*sin(UV.x*43.+2.*UV.y);
+	} else if(kind>7.5) {
 		float striation=cos(24.*UV.x+.6*sin(4.*UV.y));
 		tint*=.78+.22*smoothstep(.0,.71,UV.y)+.036*striation;
 		tint+=vec3(.11,.04,.029)*pow(abs(UV.x),4.);
@@ -200,5 +211,5 @@ void fragment(){
 	NORMAL = normalize(NORMAL+VIEW*.16);
 	float back = 1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.);
 	EMISSION = tint*(.017+.145*translucence+.04*back)+vec3(.44,.31,.024)*vitality*vitality;
-	if(kind>4.5) EMISSION+=tint*(.076+.124*UV.y*UV.y);
+	if(kind>4.5&&kind<8.5) EMISSION+=tint*(.076+.124*UV.y*UV.y);
 }

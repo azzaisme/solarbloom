@@ -16,6 +16,7 @@ var ledger:=preload("res://ui/ledger.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
+var growing:=preload("res://world/kitchen_garden.gd").new()
 var fleet:=preload("res://world/fleet.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
 var factory:=preload("res://world/fabricate.gd").new()
@@ -116,6 +117,8 @@ func _ready():
 	cam.utilities=gridview
 	add_child(fleet)
 	fleet.setup(self)
+	add_child(growing)
+	growing.setup(self)
 	add_child(plan)
 	plan.setup(self)
 	field.world=self
@@ -592,6 +595,7 @@ func world_frame(dt:float):
 	sounds.tick(t,dt,ready_count,hero.position,hero.walk_distance,t-fountain.began,sun.day,terrain)
 	gridview.tick(t,dt)
 	fleet.tick(t,dt)
+	growing.tick(t,dt)
 	plan.tick(dt)
 	intent.update(focus_cell,field.magic,t,building or hidden or tour.showing or info.has("sleeping") or (not action.is_empty() and not charging) or (t-vfx.last<.31))
 	field.quiet=hidden or tour.showing
