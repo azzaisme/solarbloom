@@ -1,0 +1,113 @@
+import { assert,Session,Client,garden,face } from './support';
+import { DAY_SECONDS } from '../../src/data/time';
+import { TIERS } from '../../src/data/salvage';
+import { REGIONS } from '../../src/data/oldcity';
+import { WORKS,type WorksDef } from '../../src/data/works';
+import { PARK } from '../../src/core/Areas';
+
+export function abroad(){
+  const g=garden();
+  const s=g.sim;
+  g.sv.tier=4;
+  g.sv.abilities=TIERS.flatMap(t=>t.ability?[t.ability]:[]);
+  g.s.stats.pulses=119;
+  g.s.clock={offset:0};
+  g.s.time=.32*DAY_SECONDS;
+  s.areas.clear(PARK,true);
+  g.sv.pack={glassPane:80,gears:60,glass:160,scrap:400,copper:200,timber:260,seeds:200,sunstone:130,clay:90,biomass:200,wire:80,pipe:70,motor:20,planks:90};
+  return g;
+}
+export function unlock(g:Session,id:string){
+  const s=g.sim;
+  const r=REGIONS.find(region=>region.id===id)!;
+  s.gates.open(r.gate.id,true);
+  s.gates.openRegion(id);
+  g.sv.keepers[r.keeper]={step:'landmark'};
+  assert(s.areas.landmark(id),'The landmark is on the island');
+  return r;
+}
+export function mend(g:Session,id:string){
+  for(const t of g.sim.areas.tiles(id)){
+    if(t.blocked||t.occupantId)continue;
+    t.ground='restored';t.bloom=2;
+    g.sim.grid.touch(t);
+  }
+  g.s.areas[id].byBot=g.sim.areas.need(id);
+}
+function beside(g:Session,w:WorksDef){
+  const here=g.tile(w)!;
+  const out:{x:number;z:number}[]=[];
+  for(let d=1;d<=3;d++)for(let x=w.x-d;x<=w.x+d;x++)for(let z=w.z-d;z<=w.z+d;z++){
+    if(Math.max(Math.abs(x-w.x),Math.abs(z-w.z))!==d)continue;
+    const t=g.tile({x,z})!;
+    if(!t.blocked&&!t.occupantId&&!t.ramp&&t.feature!=='water'&&t.level===here.level)out.push(t);
+  }
+  return out;
+}
+export function repairs(){
+  const c=new Client();
+  for(const w of WORKS){
+    const g=abroad(),s=g.sim;
+    const r=unlock(g,w.region);
+    face(g,w);
+    const dark=c.load(g,'broken-'+w.look);
+    assert.equal(dark.action?.id,'works:'+w.region);
+    assert(!dark.island.sites.find((x:{id:string})=>x.id===r.id).active);
+    c.use();
+    assert.equal(c.page.id,'mechanism');
+    assert(c.page.rows.some((row:{name:string})=>row.name===w.dark));
+    assert(c.choose(/^Find .*?(Signal Mast|Market Hall|Sea Lock|Old Cistern|Clock Tower|Rooftop Core|Great Greenhouse|Sky Observatory|Solar Spire)/).native.id==='waypoint');
+    if('power' in w.need||'condenser' in w.need){
+      const free=beside(g,w).filter(t=>t.x!==g.here.x||t.z!==g.here.z);
+      for(const p of free){
+        const t=g.tile(p)!;
+        t.ground='restored';t.bloom=1;
+        s.grid.touch(t);
+      }
+      const kind='power' in w.need?'solar':'condenser';
+      for(const p of free){
+        if(s.works.met(w))break;
+        const check=s.build.check(kind,'g',p.x,p.z);
+        if(!check.ok)continue;
+        assert(s.build.place(kind,'g',p.x,p.z),w.region);
+      }
+      assert(s.works.met(w),'Connected '+w.region);
+      c.load(g,'installed-'+w.look);
+      const events=Array.from({length:7},()=>c.step()).flatMap(st=>st.events);
+      assert(events.some(e=>e.kind==='works.running'&&e.body.region===r.id),'Startup '+w.region);
+      assert(c.data.island.sites.find((x:{id:string})=>x.id===r.id).active);
+      assert(c.read().sim.works.running(w.region));
+    }
+  }
+  const full=abroad();
+  for(const r of REGIONS){
+    const g=abroad(),s=g.sim;
+    unlock(g,r.id);
+    mend(g,r.id);
+    if(s.works.gated(r.id)) {
+      assert(s.landmarks.problem(r.id)?.includes(s.works.def(r.id)!.dark));
+      assert(s.works.start(r.id));
+    }
+    assert(!s.landmarks.problem(r.id),s.landmarks.problem(r.id));
+    const at=r.landmark;
+    face(g,at,{x:at.x,z:at.z-1});
+    const info=c.load(g,'repair-'+r.landmark.kind);
+    assert.equal(info.action?.id,'site:'+r.id);
+    const result=c.use();
+    assert(result.events.some((e:any)=>e.kind==='landmark.woken'&&e.body.region===r.id),r.id+' '+result.feedback?.text);
+    const back=c.read();
+    assert.equal(back.sim.areas.fog(r.id),'cleared');
+    assert.equal(back.sim.keepers.step(r.keeper),'settled');
+    assert(back.sim.landmarks.has(s.keepers.def(r.keeper).reward));
+    unlock(full,r.id);
+    full.sim.works.start(r.id);
+    full.sim.areas.clear(r.id,true);
+    full.sim.landmarks.reward(s.keepers.def(r.keeper).reward);
+    full.sv.keepers[r.keeper]={step:'settled'};
+  }
+  Object.assign(full.pose,{x:8.5,z:10.5,facing:Math.PI});
+  const alive=c.load(full,'lit-beacons');
+  assert(alive.island.beacons);
+  assert(alive.island.sites.every((r:{active:boolean})=>r.active));
+  console.log('Districts • nine inspections, working solar and water systems, ten landmark deliveries, gifts and settlement passed');
+}

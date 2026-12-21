@@ -15,8 +15,7 @@ const PROPS={
 	"post":["mooring-post",.87], "stall":["market-stall",.628], "stump":["stump",.93],
 	"barrel":["barrel",.81],"cache":["cache-box",.82],
 	"stash":["storage-chest",.77],"lookout":["lookout-telescope",.76],"page":["journal-page-post",.73],
-	"bollard":["bollard",.91],"pillar":["cracked-pillar",.86],"drain":["dry-drain",.835],
-	"works":["water-condenser",.78]}
+	"bollard":["bollard",.91],"pillar":["cracked-pillar",.86],"drain":["dry-drain",.835]}
 var ground:Land
 var k:Kit
 var things:={}

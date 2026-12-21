@@ -300,6 +300,14 @@ func mini(canvas):
 		var v:=Vector2(obj.x+.5,obj.z+.5)-p
 		if v.length()>8.69: continue
 		canvas.draw_rect(Rect2(c+v*z-Vector2(3,3),Vector2(7,7)),DEEP)
+	if world.live.known.get("beacons",false):
+		for district in land.data.regions:
+			var landmark:Dictionary=district.landmark
+			var q:Vector2=Vector2(landmark.x+1.,landmark.z+1.)-p
+			var beacon:=c+(q*z).limit_length(r-2.)
+			var extent:=3.618 if q.length()<10. else 2.76
+			canvas.draw_circle(beacon,extent+1.4,DEEP)
+			canvas.draw_circle(beacon,extent,Color("9bdb89") if district.id not in shut else WHEAT)
 	var route:PackedVector2Array=[]
 	for node in world.info.get("trail",[]):
 		var v:=Vector2(node.x,node.z)-p

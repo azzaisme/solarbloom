@@ -1,3 +1,4 @@
+import { mechanism } from './regions';
 import { visit, prompt } from './keepers';
 import { homeOffers, handleRoomPulse } from './home';
 import { farmOffers } from './horticulture';
@@ -66,7 +67,7 @@ export function candidates(g:Session) {
     });
     if(piece?.kind==='works' && sim.areas.fog(piece.works.region)!=='hidden'){
       const w=piece.works;
-      add('gate','works:'+w.region,'Inspect',w.name,()=>g.say(sim.works.problem(w.region)??w.name+' is running.',6.8));
+      add('gate','works:'+w.region,'Inspect',w.name,()=>mechanism(g,w.region),{hint:sim.works.running(w.region)?w.done:w.needs});
     }
     const gate=sim.gates.gateAt(x,z);
     if(gate && !sim.gates.isOpen(gate.id)){
@@ -135,8 +136,10 @@ export function candidates(g:Session) {
     if(occ?.type==='core') {
       const r=sim.landmarks.regionAt(occ.x,occ.z);
       if(r&&sim.areas.fog(r.id)!=='cleared') add('landmark','site:'+r.id,'Wake',r.landmark.name,()=>{
-        sim.landmarks.interact(r.id);
-      },{refused:sim.landmarks.problem(r.id)});
+        const done=sim.landmarks.interact(r.id);
+        if(done==='gave')g.say('Still to bring   ·   '+costs(sim.keepers.wants(r.keeper)),5.);
+        if(done==='woke')g.say(sim.keepers.def(r.keeper).rewardText,6.6);
+      },{refused:sim.landmarks.problem(r.id),hint:sim.keepers.step(r.keeper)==='landmark'?costs(sim.keepers.wants(r.keeper)):undefined});
       else if(r&&sim.inventory.nearStore()) add('storage','core:'+r.id,'Open','storage',()=>storage(g));
     }
     if(occ?.type==='chest') add('storage','chest:'+occ.id,'Open','the chest',()=>storage(g));

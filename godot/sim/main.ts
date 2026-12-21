@@ -232,7 +232,9 @@ function world(g:Session) {
     ...utilities(g),
     bench:sim.bench.at,mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
     keepers:Object.fromEntries(Object.entries(sv.keepers).map(([id,k])=>[id,k.step])),
-    sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
+    beacons:sim.landmarks.has('beacons'),
+    sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id),
+      active:sim.works.running(r.id),step:sim.keepers.step(r.keeper)})),
     house:sim.house.level,home:homeView(g),
   };
 }
@@ -280,7 +282,7 @@ function present(g:Session,r:Input){
     g.refresh=false;
     g.ageOfLastUpdate=g.local;
   }
-  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
+  const significant=g.bus.fifo.some(e=>/^(pile\.|bench\.|machine\.|gate\.|area\.|fountain\.|keeper\.|house\.|assembler\.|route\.|drone\.role|landmark\.|works\.|clock\.|cache\.|farm\.|planter\.|plot\.)/.test(e.kind));
   const redress=all||significant||g.refreshWorld;
   const update=redress||g.local-g.lastReading>.72;
   if(update) g.lastReading=g.local;

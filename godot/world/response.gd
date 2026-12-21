@@ -83,6 +83,7 @@ func world(next:Dictionary,loading:bool):
 			if actor.anim:
 				actor.anim.play(actor.pose,.0)
 				actor.anim.advance(.0)
+	game.works.sync(next.sites,loading)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
@@ -211,6 +212,7 @@ func handle(kind:String,body:Dictionary):
 			bot.act("assemble",t,.82)
 			for j in 12:
 				game.vfx.spark(land.midpoint(body.x,body.z)+UP*.39,t+.036*j,.65,UP*.248+Vector3.FORWARD.rotated(UP,j)*.204,.112,true)
+		"works.running": game.works.start(body)
 		"gate.opened":
 			voice.emit("leaf-01",-6.,.59)
 			voice.clocks.append([t+.32,"leaf-03",-7.,.738])

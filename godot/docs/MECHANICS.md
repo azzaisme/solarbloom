@@ -91,6 +91,13 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Stashes and buried boxes | Their contents jump out at the opening and the disturbed soil settles. Vega’s finds appear in the field book. | discovery |
 | Pry bar | Hold to turn the iron wheel. Four bolts retract, the hatch swings open and stays open once the supplies are yours. | discovery |
 
+## Public works
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Regional works | Nine distinct machines show what needs mending. Inspect one to trace its supply, see which drones reach it or find the local Keeper. Gauges, gears, ropes, streams and lights respond when the actual load is met. | repairs |
+| Landmark deliveries | Hand in a partial supply and see what remains. Look up the Keeper’s gift under local progress. A working mast adds distant beacons to the compass. | repairs |
+
 ## Coverage still under review
 
 The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, vertical travel and the final bloom. The endless city is outside this port.

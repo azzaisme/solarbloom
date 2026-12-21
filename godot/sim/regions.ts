@@ -1,3 +1,4 @@
+import { distToFootprint } from '../../src/core/Grid';
 import { chartPins } from './discovery';
 import { study } from './wildlife';
 import { AREA_SPECIALTY, areaPanelData } from '../../src/ui/AreaPanel';
@@ -60,6 +61,12 @@ export function district(g:Session,id:string,replace=false){
     const shut=!sim.gates.isOpen(gate.id);
     const [x,z]=gate.cells[0];
     const label=shut?'Gate to '+r.name:r.landmark.name;
+    const work=sim.works.def(id);
+    if(work&&detail.fog!=='hidden')rows.push(button('Find '+work.name,sim.works.running(id)?work.running:work.goal,()=>{
+      g.close();g.signal('waypoint',{x:work.x,z:work.z,name:work.name});
+    }));
+    const who=sim.keepers.def(r.keeper);
+    if(sim.landmarks.has(who.reward))rows.push(line(who.name+'’s gift',who.rewardText));
     rows.push(button('Find the '+label,shut?sim.gates.problem(gate)??'Open the way here.':r.name,()=>{
       g.close();g.signal('waypoint',{x:shut?x:r.landmark.x,z:shut?z:r.landmark.z,name:label});
     }));
@@ -79,4 +86,54 @@ export function district(g:Session,id:string,replace=false){
     }
   }
   g.show({id:'district',name:data.name,info:AREA_SPECIALTY[detail.type],rows},replace);
+}
+
+/** The same reach and job checks as the works themselves. Retain the
+ * explanation after a repair so a returning player knows what changed. */
+export function mechanism(g:Session,id:string){
+  const {sim}=g;
+  const r=REGIONS.find(region=>region.id===id);
+  const st=sim.works.status(id);
+  if(!r||!st||sim.areas.fog(id)==='hidden')return;
+  const w=st.def;
+  const awake=sim.areas.fog(id)==='cleared';
+  const rows:Row[]=[line(st.running?w.running:w.dark,st.running?w.then:w.how,{badge:st.running?w.done:w.needs})];
+  if(!st.running){
+    if(st.power){
+      const node=sim.works.node(id)!;
+      const net=sim.power.networkOf(node);
+      const served=Math.min(1,sim.power.servedShare(node));
+      const pct=Math.round(100*served);
+      const count=(n:number)=>String(Math.round(10*n)/10);
+      rows.push(line('Power at the machine',!net||!net.supply?'Waiting for a working line.':
+        'Line supply '+count(net.supply)+'   ·   Total demand '+count(net.demand),
+        {badge:pct+'%',bar:served}));
+    }
+    if(w.kind==='drones'){
+      const hubs=sim.machinesOfType('droneHub').filter(h=>h.roofId==='g'&&(!h.project||h.project.stage>=3))
+        .filter(h=>distToFootprint(w.x,w.z,h.x,h.z,h.size)<=sim.drones.radius(h));
+      const jobs=sim.state.drones.filter(d=>hubs.some(h=>h.id===d.hubId&&sim.power.isPowered(h)&&
+        (!('job' in w.need)||!w.need.job||sim.roles.roleFor(d,h)===w.need.job)));
+      rows.push(line('Helpers in reach',!hubs.length?'No hub reaches this spot.':
+        !hubs.some(h=>sim.power.isPowered(h))?'The hub is close enough. Check its power.':
+        jobs.length?'Someone is on the way.':'Check the jobs at the hub.',{badge:String(jobs.length)}));
+    }
+    const water=w.kind==='water';
+    rows.push(button(water?'Trace the water':'Trace the power',undefined,()=>{
+      g.close();g.signal('network',{type:water?'water':'power'});
+    }));
+  }
+  const who=sim.keepers.def(r.keeper);
+  rows.push(section(r.name));
+  if(!awake){
+    const why=sim.landmarks.problem(id);
+    rows.push(button('Find '+r.landmark.name.replace(/^(?!The )/,'the '),why??g.describe(sim.keepers.wants(r.keeper)??{}),()=>{
+      g.close();g.signal('waypoint',{x:r.landmark.x,z:r.landmark.z,name:r.landmark.name});
+    }));
+    if(sim.keepers.step(r.keeper)!=='landmark')rows.push(button('Find '+who.name,undefined,()=>{
+      g.close();g.signal('waypoint',{x:who.x,z:who.z,name:who.name});
+    }));
+  }else rows.push(line(r.landmark.name,who.rewardText));
+  rows.push(button('Local progress',undefined,()=>district(g,id)));
+  g.show({id:'mechanism',name:w.name.replace(/^the /,'').replace(/^./,c=>c.toUpperCase()),info:r.name,rows});
 }
