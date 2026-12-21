@@ -183,10 +183,8 @@ export function repairs(){
     assert.equal(back.sim.keepers.step(r.keeper),'settled');
     assert(back.sim.landmarks.has(s.keepers.def(r.keeper).reward));
     c.load(back,'green-'+r.landmark.kind);
-    if(['hall','clock','observatory','crystal','greenhouse','mast','spire'].includes(r.landmark.kind)){
-      back.s.time=.865*DAY_SECONDS;
-      c.load(back,'night-'+r.landmark.kind);
-    }
+    back.s.time=.865*DAY_SECONDS;
+    c.load(back,'night-'+r.landmark.kind);
     unlock(full,r.id);
     full.sim.works.start(r.id);
     full.sim.areas.clear(r.id,true);

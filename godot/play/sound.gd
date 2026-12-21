@@ -221,6 +221,7 @@ func landscape(t:float,dt:float,p:Vector3,walked:float,day:float):
 	if walked<last_step: last_step=walked
 	if walked-last_step>.375:
 		var material:String=game.info.get("surface","dirt")
+		if not room:material=game.towns.kerbs.surface(p,material)
 		var key:="step-water"
 		if game.climate.snow.at(p)>.006 and not room and not game.running:
 			key="crunch-"+str(rng.randi_range(1,4))

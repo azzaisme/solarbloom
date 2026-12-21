@@ -11,6 +11,10 @@ const VIEWS={
 	"toadstools":["elder",-27.5,-.5,.274,Vector3(.572,.421,.967)],
 	"fern":["greenhouse",-51.5,-11.5,.533,Vector3(-.744,.641,1.116)],
 	"ivy":["elder",-28.5,-.5,.42,Vector3(-.64,.392,1.237)],
+	"nut":["elder",-20.78,7.165,.414,Vector3(1.076,.361,.832)],
+	"across":["elder",-18.67,8.,.39,Vector3(-3.071,1.376,1.162)],
+	"root":["elder",-21.54,4.416,.423,Vector3(-.742,.421,1.343)],
+	"stones":["elder",-19.31,-.487,.337,Vector3(-.643,.842,1.708)],
 	"altar":["elder",-19.,7.8,.58,Vector3(.125,1.476,3.27)],
 	"wood":["elder",-18.29,.4,1.29,Vector3(-1.089,1.117,4.933)],
 	"potted":["clock",46.5,18.5,.396,Vector3(-.62,.297,.977)],
@@ -111,6 +115,38 @@ func roots_on_paving():
 	expect(group.base.visible.size()==count_before and row.growth_slot>=0,"The edging and foliage return")
 	expect(absf(tree.position.y-here.y-.087)<.001,"A trodden path can become a raised bed again")
 
+func moss():
+	var garden=game.towns.kerbs
+	var board:Dictionary=garden.rows[Vector2i(-21,7)]
+	var path:Dictionary=garden.rows[Vector2i(-19,3)]
+	var stone:Dictionary=garden.rows[Vector2i(-20,0)]
+	var p:Vector3=board.node.position
+	expect(garden.surface(p,"dirt")=="wood","The crossing sounds hollow")
+	expect(garden.surface(path.node.position,"dirt")=="wood","Landing planks")
+	expect(garden.surface(stone.node.position,"grass")=="stone","Stepping stones")
+	expect(board.awake and board.green.visible,"A living acorn light")
+	var plot:={"plots":[{"size":1,"x":-21,"z":7}]}
+	garden.plots(plot)
+	garden.sync(false)
+	expect(garden.surface(p,"dirt")=="dirt","The sound follows the ground after building")
+	garden.plots({"plots":[]})
+	garden.sync(false)
+	expect(garden.surface(p,"dirt")=="wood","Planks are back underfoot")
+	var ground:int=0
+	for item in garden.rows.values():
+		if item.kind in ["Roots","Woodland"] and item.awake and item.clear:
+			ground+=1
+			expect(item.growth_slot>=0 and item.slot>=0,"Leaf and earth batches stay in step")
+	expect(ground>400,"There is life on both banks")
+	expect(garden.lights.size()==4,"Four lamps to find the crossing")
+	reopen("night-elder")
+	pour(1.)
+	garden.illuminate(game.t+.26,p)
+	for row in garden.lights:
+		expect(row.awake and row.lamp.visible and row.lamp.light_energy>.36,"A restored lamp casts light on the bridge")
+	garden.illuminate(game.t+.53,p+Vector3(20,4,3))
+	expect(not board.lamp.visible,"Lamps outside the camera range do no lighting work")
+
 func furniture():
 	var population:={}
 	for row in game.towns.fittings.fixtures.values():
@@ -143,7 +179,10 @@ func furniture():
 		expect(row.awake and row.green.visible,"The nursery flowers")
 		expect(row.glazing.get_shader_parameter("began")==row.finish.get_shader_parameter("began"),"Glass follows its frame")
 	expect(count>19,"Frames clear of tree trunks")
+	expect(allotments["Grove bridge"]==10 and allotments["Grove path"]==8 and allotments["Grove steps"]==9,"All the timber and stone routes")
+	expect(allotments.Roots==202 and allotments.Woodland==228,"Coppices, snags and ferns")
 	reopen("green-elder")
+	moss()
 	var hollows:=0
 	for row in game.towns.fittings.fixtures.values():
 		if row.type=="Coppice" and row.open:

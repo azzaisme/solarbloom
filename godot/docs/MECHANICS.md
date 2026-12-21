@@ -117,6 +117,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 |---|---|---|
 | Mast Row | Repair an adjacent tile on the same level and the aerial telescopes up. Porcelain insulators, loops of cable, an answering chime and a pulse underfoot lead to the main mast. | avenues |
 | The Terraces | Water turns a dry channel blue. Once the plants flower, gather a tomato for the kitchen or a friend. Greens and tomatoes regrow together. The pipe still needs a supply. | avenues, repairs.ts |
+| Moss’s crossing | Listen for the change from stone to timber. Four acorn lanterns light the boards one corner at a time. On the upper landings vines trail down between the braces. Repairing the banks sends out new growth among 202 root systems and 228 pockets of woodland. | avenues |
 | Coppicing | Hollow trunks hold ferns and bands of bright mushrooms in Elder Grove. At the nursery, new cuttings shoot from copper-bound stock. A pulse wakes nearby wood on the same terrace, and a Keeper tends even the stumps against the cliff. | avenues |
 | Glasshouse nursery | Frames extend, four glass lids hinge up in sequence and a vine climbs each post. A player’s own paths, machines and plots take priority. | avenues |
 | Fern’s windows | Twenty-two hinged sashes open in sequence around the Great Greenhouse. Bees leave the flowers behind one window, bank outside the glass and carry pollen back through another. | conservatory |

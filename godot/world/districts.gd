@@ -169,6 +169,7 @@ func track(rows:Array,reset:bool):
 
 func update(now:float,eye:Vector3):
 	shops.illuminate(now,eye)
+	kerbs.illuminate(now,eye)
 	var delta:=maxf(.0,now-t)
 	t=now
 	for actor in actors.values():

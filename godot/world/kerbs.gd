@@ -16,8 +16,12 @@ var occupied:={}
 var pending:={}
 var watered:={}
 const Street=preload("res://world/verges.gd")
-const WILD=["Tree pit"]
+const Forest=preload("res://world/forest_floor.gd")
+const GROVE=["Grove bridge","Grove path","Grove steps","Roots","Woodland"]
+const WILD=["Tree pit","Roots","Woodland"]
 var copse:=preload("res://world/copse.gd").new()
+var lights:=[]
+var next_light:=-1.
 
 func setup(root):
 	game=root
@@ -33,12 +37,13 @@ func setup(root):
 
 	for item in game.land.data.avenues:
 		var kind:String=item[2]
-		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD:continue
+		if kind not in ["Signal","Furrow","Nursery"] and kind not in WILD and kind not in GROVE:continue
 		var key:=Vector2i(item[0],item[1])
 		var style:=int(item[3])%4
 		var tag:=kind+str(style)
+		if kind in ["Grove bridge","Grove path"]:tag+=str(key)
 		if not designs.has(tag):
-			var form:=Street.new()
+			var form:=Forest.new() if kind in GROVE else Street.new()
 			form.street(kind,key,style)
 			var meshes:=[form.take()]
 			if form.plant:meshes.append(plants(form.plant))
@@ -54,6 +59,17 @@ func setup(root):
 		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
 		display(row,designs[tag])
 		row.finish.set_shader_parameter("instrument",true)
+		if kind=="Grove bridge" and key.x in [-21,-17]:
+			var p:=Vector3(.376 if key.x==-17 else -.376,.54,.42 if key.y==8 else -.42)
+			var glow:=OmniLight3D.new()
+			glow.light_color=Color("ffba56")
+			glow.omni_range=1.91
+			glow.omni_attenuation=1.329
+			glow.position=p
+			glow.visible=false
+			row.node.add_child(glow)
+			row.lamp=glow
+			lights.append(row)
 		if kind=="Nursery":
 			row.glazing=k.shader("world/panes",{"seed":row.node.position.x*.38})
 			var pane:MeshInstance3D=k.mesh(row.node,designs[tag+"-pane"],O,row.glazing,false)
@@ -152,6 +168,26 @@ func plots(data:Dictionary):
 	for a in occupied:pending[a]=true
 	for a in next:pending[a]=true
 	occupied=next
+
+func illuminate(t:float,eye:Vector3):
+	if t>=next_light-.146 and t<next_light:return
+	next_light=t+.144
+	var dark:=1.-smoothstep(.067,.698,game.sun.day)
+	for row in lights:
+		var bulb:OmniLight3D=row.lamp
+		var near:=1.-smoothstep(36.,107.,eye.distance_squared_to(bulb.global_position))
+		var age:=smoothstep(.329,1.339,t-row.finish.get_shader_parameter("began"))
+		var close:=1.-smoothstep(.47,2.613,game.hero.position.distance_to(bulb.global_position))
+		var intensity:=dark*near*(age if row.awake else 1.-age)*(.873+.661*close)
+		bulb.light_energy=intensity
+		bulb.visible=intensity>.013
+
+func surface(p:Vector3,initial:String)->String:
+	var row:Dictionary=rows.get(Vector2i(floori(p.x),floori(p.z)),{})
+	if row.is_empty() or not row.has("node") or not row.node.visible:return initial
+	if row.kind in ["Grove bridge","Grove path"]:return "wood"
+	if row.kind=="Grove steps":return "stone"
+	return initial
 
 func potted(key:Vector2i)->bool:
 	var row:Dictionary=rows.get(key,{})

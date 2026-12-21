@@ -128,6 +128,7 @@ func park(k:Vector2i)->bool: return k.x>=0 and k.y>=0 and k.x<16 and k.y<16
 
 func type_at(k:Vector2i,cell:Dictionary)->String:
 	var path:String=cell.get("path","")
+	if path=="" and game.towns.kerbs.rows.get(k,{}).get("kind","") in ["Grove bridge","Grove path","Grove steps"]:return ""
 	if path in ["road","path","soil"] or cell.feature=="water": return ""
 	if cell.feature in ["road","paving"] and path!="grass": return "verge"
 	if cell.blocked: return "low"

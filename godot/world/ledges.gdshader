@@ -47,7 +47,10 @@ void fragment(){
 	cut*=1.-.155*dark;
 	float moss=max(water*.93,active);
 	float spray=moss*(.18+.389*crown+.408*upper)+water*(.637*large+.326*beds+.446*down);
-	float coat=smoothstep(.756,.995,spray+.337*edge+.163*grain-.236);
+	float falloff=1.-smoothstep(.02,.393+.196*beds,down);
+	float seam=.41*edge+.24*grain+.202*beds+.148*large;
+	float coat=smoothstep(.62,.966,spray+.17*active*falloff+.504*seam-.184);
+	coat=max(coat,active*smoothstep(.623,.884,seam+.226*falloff+.023*wrinkle));
 	float speckle=sin(123.3*stone.x+4.513*fine+stone.y*62.1)*.038;
 	vec3 greenery=mix(vec3(.194,.277,.124),vec3(.618,.728,.212),.26*large+.332*edge+.128*grain+.211*crown+.18*fine);
 	greenery*=.753+.289*texture(turf,stone*.55).rgb+.213*fine+speckle;

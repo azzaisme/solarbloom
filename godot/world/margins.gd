@@ -42,7 +42,7 @@ func stone_mesh(i:int)->ArrayMesh:
 			var n:=(d*row.x*.87+UP*row.y).normalized()
 			painter.set_normal(n)
 			painter.set_color(Color(COLORS[i]).darkened(.265-.23*row.y+.033*sin(a*3.+i)))
-			painter.set_uv(Vector2(0.,0.))
+			painter.set_uv(Vector2(.0,1.))
 			painter.add_vertex(p)
 			if j==0: continue
 			var v:=13*j+a

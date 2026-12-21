@@ -4,6 +4,7 @@ render_mode cull_disabled;
 #include "res://water/noise.gdshaderinc"
 #include "res://world/hothouse.gdshaderinc"
 global uniform float garden_time;
+global uniform vec3 gardener;
 global uniform vec4 weather_outside;
 uniform float began=-15.;
 uniform float mended=0.;
@@ -39,7 +40,12 @@ void vertex(){
 	float k=UV.x;
 	seam=.0;
 	float kind=round(k);
-	if(instrument&&UV.y>=4.5){
+	if(kind==23.){
+		float k0=smoothstep(.013,.871,live);
+		float high=max(.0,VERTEX.y);
+		VERTEX.x+=.111*k0*high*cos(dye_seed);
+		VERTEX.y-=k0*(high+.226);
+	}else if(instrument&&UV.y>=4.5){
 		vent(VERTEX,NORMAL,UV.y,live,seed);
 	} else if(instrument&&UV.y>3.5&&UV.y<4.5){
 		float turn=6.28318*smoothstep(.017,.882,live);
@@ -149,6 +155,35 @@ void fragment(){
 			float line=smoothstep(.56,.997,cos(rings));
 			ALBEDO*=1.174-line*.367;
 			ALBEDO=mix(ALBEDO,vec3(.189,.317,.051)*(.391+.91*speck),moss*live*.86);
+		}
+	}
+	if(tag==23.){
+		ALBEDO*=.79+.434*speck;
+	}
+	if(tag==24.||tag==27.){
+		float ridge=smoothstep(.49,.88,patina*.64+grain*.36);
+		float glade=top*.38+patina*.46+speck*.16;
+		float moss=smoothstep(.41,.611,glade);
+		if(tag==27.)moss*=smoothstep(.13,.267,length(local.xz));
+		vec3 turf=mix(vec3(.079,.146,.023),vec3(.38,.461,.069),speck);
+		turf+=vec3(.039,.061,.017)*grain;
+		ALBEDO=mix(c*(1.138-.207*ridge),turf,moss*live);
+		ALBEDO=mix(ALBEDO,vec3(.881,.936,.972),snow);
+	}
+	if(tag==25.||tag==26.){
+		vec3 pos=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+		float near=1.-smoothstep(.47,2.613,distance(gardener,pos));
+		float life=smoothstep(.279,.915,live);
+		float heartbeat=.607+.161*sin(3.427*garden_time+2.37*pos.x);
+		if(tag==25.){
+			ALBEDO=mix(vec3(.147,.078,.039),raw,life);
+			EMISSION=vec3(1.,.509,.083)*life*(heartbeat+1.771*near+.939*lit);
+			ROUGHNESS=.232;
+		}else{
+			float carve=noise(vec2(118.*pos.x+speck,9.*pos.z));
+			ALBEDO*=1.148-.242*carve;
+			ALBEDO=mix(ALBEDO,raw*(.917+.132*carve),life*.588*(1.-snow));
+			EMISSION=vec3(.162,.082,.014)*near*life;
 		}
 	}
 	if(tag==19.||tag==20.){
