@@ -1,7 +1,7 @@
 // E23.12.3 (#530), part 1 (was tests/e2e/cat-proof.e2e.mjs, section 1): before the first find, a cat hides long past
 // the time its paw prints would show, and nothing on screen, in the backpack's collection, in Settings or in the sound
 // gives it away. The pointer is no detector: it only finds a cat the player can really see.
-import { CAT_WORD, backToBloombot, catHelpers, flat, frames, lookAround, pointAtCat, settleCamera } from '../lib/story.mjs';
+import { CAT_WORD, backToBloombot, catHelpers, flat, frames, helloBeside, lookAround, pointAtCat, settleCamera } from '../lib/story.mjs';
 
 export default {
   topic: 'cat-secret',
@@ -92,7 +92,9 @@ export default {
       const near = await pointAtCat(t, { x: c.x, z: c.z, yaw: seenYaw, zoom: 2.6 }, '1-pointer-in-view');
       t.expect(!!near && near.visible && near.px >= 100, `close and in plain view, the cat should be drawn (${near?.px} px of it)`);
       t.expect(!!near && /is that a cat/.test(near.tip), `the pointer should ask "…is that a cat?" (${flat(near?.tip ?? '')}; under ${near?.under}, hit ${near?.hit})`);
-      t.expect(!!near && near.botDist < 1.6 && /Say hello/.test(near.prompt), `bloombot beside it should offer "Say hello" (${flat(near?.prompt ?? '')})`);
+      // the prompt in bloombot's own view: the overview the pointer used shows none
+      const hello = await helloBeside(t);
+      t.expect(hello.botDist < 1.6 && /Say hello/.test(hello.prompt), `bloombot beside it should offer "Say hello" (${flat(hello.prompt)}; ${hello.botDist.toFixed(2)} from it, seen ${hello.visible})`);
       await backToBloombot(t, c);
     },
   },
