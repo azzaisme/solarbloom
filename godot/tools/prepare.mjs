@@ -1,4 +1,5 @@
 // Reuse the checked-out Solarbloom art and TypeScript. Vite and PlayCanvas are not needed at runtime.
+import { foley } from './weather.mjs';
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, existsSync, copyFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ const task = spawnSync(process.execPath,['--input-type=module'],{input:bake.outp
 if(task.status!==0) throw Error('Island bake failed');
 const art='art/island';
 mkdirSync(art,{recursive:true});
+foley();
 function copy(src,id){
   const dst=art+'/'+id;
   if(!existsSync(dst)||!readFileSync(dst).equals(readFileSync(src))) copyFileSync(src,dst);
@@ -55,7 +57,11 @@ for(const finish of ['planks','boards','oak']){
   }
 }
 for(const id of ['plaster','plaster-normal','linen','weave','hearth','hearth-normal','cloth'])copy(house+'/'+id+'.png','room-'+id+'.png');
-const voice='../assets/audio/voice/maker';
-for(const name of readdirSync(voice)){
-  if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name))copy(voice+'/'+name,name);
+// Already staged recordings in the park and crossing have the same names.
+for(const group of ['music','voice/maker','voice/bloombot','sfx/events',
+  'sfx/player','sfx/restoration','ambience/restored','ambience/wildlife']){
+  const folder='../assets/audio/'+group;
+  for(const name of readdirSync(folder)){
+    if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name)&&!existsSync('art/sound/'+name))copy(folder+'/'+name,name);
+  }
 }

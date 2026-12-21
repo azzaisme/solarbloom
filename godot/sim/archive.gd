@@ -22,6 +22,13 @@ func read(record:String,preview_only:=false)->Dictionary:
 	if preview_only: return meta
 	var text:=file.get_buffer(int(meta.size)).get_string_from_utf8()
 	if text.sha256_text()!=meta.check: return {}
+	if meta.get("snowfield",false):
+		var cut:=text.rfind("\n")
+		if cut<1: return {}
+		var field=JSON.parse_string(text.substr(cut+1))
+		if not field is Dictionary: return {}
+		meta.field=field
+		text=text.left(cut)
 	meta.text=text
 	return meta
 
@@ -41,6 +48,7 @@ func reopen(slot:int,link)->Dictionary:
 		if entry.is_empty(): continue
 		var result:Dictionary=link.call_sim({"op":"load","save":entry.text})
 		if not result.has("error"):
+			if entry.has("field"): result.snowfield=entry.field
 			recovered=ext!=""
 			return result
 	return {"error":"That garden could not be opened. Its files have been kept."}
@@ -53,13 +61,15 @@ func write(slot:int,record:Dictionary)->bool:
 	if slot<1 or slot>3 or not record.has("text") or not record.has("header"): return false
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))!=OK: return false
 	var text:String=record.text
+	var winter:bool=not record.get("snowfield",{}).is_empty()
+	if winter: text+="\n"+JSON.stringify(record.snowfield)
 	var path_to:=path(slot)
 	var temp:=path_to+".writing"
 	var backup:=path_to+".prev"
 	var file:=FileAccess.open(temp,FileAccess.WRITE)
 	if not file: return false
 	var bytes:=text.to_utf8_buffer()
-	var meta:={"version":VERSION,"size":bytes.size(),"check":text.sha256_text(),"header":record.header}
+	var meta:={"version":VERSION,"size":bytes.size(),"check":text.sha256_text(),"header":record.header,"snowfield":winter}
 	file.store_line(MAGIC)
 	file.store_line(JSON.stringify(meta))
 	file.store_buffer(bytes)

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 global uniform float garden_time;
+global uniform vec4 weather_outside;
+global uniform vec3 season_green;
 global uniform vec3 gardener;
 global uniform bool clear_view;
 uniform float retire = 1000000.;
@@ -130,7 +132,7 @@ void vertex() {
 	wind *= .53+.47*sin(dot(w.xz,vec2(-.5,.8))+garden_time*.63);
 	vec2 d = w.xz-gardener.xz;
 	vec2 step_aside = d*(1.-smoothstep(.08,.50,length(d)))*.63*(1.-smoothstep(.27,.68,w.y));
-	VERTEX.xz += (vec2(wind,.48*wind)*breeze+step_aside)*sway;
+	VERTEX.xz += ((vec2(wind,.48*wind)*breeze*(1.+.913*weather_outside.y)+vec2(.046,.018)*weather_outside.y)+step_aside)*sway;
 	if(deciduous>.0 && kind>.5 && kind<1.5) {
 		// Shed complete leaves. Every vertex shares its petiole coordinate.
 		float cold=fract(sin(dot(pivot,vec3(88.377,78.233,34.245)))*43758.545);
@@ -206,7 +208,13 @@ void fragment(){
 		}
 	}
 	ALBEDO = mix(tint,vec3(.80,.80,.19),.16*vitality);
-	ROUGHNESS=.86;
+	float leaf=smoothstep(.01,.096,tint.g-tint.r);
+	if(plant_pos.y<300.){
+		ALBEDO*=mix(vec3(1.),season_green,leaf);
+		float cap=smoothstep(.06,.67,dot(NORMAL,mat3(VIEW_MATRIX)*vec3(0.,1.,0.)));
+		ALBEDO=mix(ALBEDO,vec3(.862,.913,.96),cap*weather_outside.z*.91);
+	}
+	ROUGHNESS=.86-.29*weather_outside.x;
 	// Backlit leaves stay luminous, but hold the shape of the fold.
 	NORMAL = normalize(NORMAL+VIEW*.16);
 	float back = 1.-clamp(abs(dot(NORMAL,VIEW)),0.,1.);

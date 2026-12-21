@@ -1,0 +1,288 @@
+extends Node3D
+## The simulation is the only clock for sunrise, weather and grid production.
+## Smooth their visual transitions while keeping the sky and panels together.
+const Meadow=preload("res://plants/meadow.gd")
+const Garden=preload("res://garden/terrain.gd")
+const UP=Vector3.UP
+const Z=Vector3.BACK
+const PALETTE={"spring":Vector3(1.027,1.042,.953),"summer":Vector3(.918,.958,.815),
+	"autumn":Vector3(1.642,.828,.648),"winter":Vector3(.801,.906,1.143)}
+var game
+var sky:ShaderMaterial
+var mist:ShaderMaterial
+var sheet:MultiMeshInstance3D
+var beads:MultiMeshInstance3D
+var streaks:ShaderMaterial
+var low:=false
+var kind:=""
+var rain:=.0
+var overcast:=.0
+var wet:=.0
+var petals:=.0
+var frost:=.0
+var sight:=1.
+var wind:=.0
+var sunset:=.0
+var flash:=-100.
+var last:=Vector2i(-333,-444)
+var green:=Vector3.ONE
+var first:=true
+var last_day:=-1
+var soles:MultiMesh
+var into:=.0
+var mark:=0
+var snow:=preload("res://world/snow.gd").new()
+var winter:=false
+var frosting:ShaderMaterial
+var iced:=[]
+var rescan:=-100.
+var rng:=RandomNumberGenerator.new()
+
+func setup(root):
+	game=root
+	sky=game.sun.sky
+	rng.seed=5127653
+	streaks=game.k.shader("world/drizzle")
+	mist=game.k.shader("world/drops")
+	var drop:=QuadMesh.new()
+	drop.size=Vector2.ONE
+	sheet=scatter(drop,2432,streaks)
+	beads=scatter(PlaneMesh.new(),280,mist)
+	frosting=game.k.shader("world/dusting")
+	var shoe:=PlaneMesh.new()
+	shoe.size=Vector2(.163,.216)
+	var imprint=scatter(shoe,48,game.k.shader("world/tracks"))
+	imprint.visible=true
+	soles=imprint.multimesh
+	soles.visible_instance_count=0
+	add_child(snow)
+	snow.setup(game)
+	clear()
+
+func scatter(mesh:Mesh,amount:int,mat:ShaderMaterial)->MultiMeshInstance3D:
+	var holder:=MultiMeshInstance3D.new()
+	var group:=MultiMesh.new()
+	group.mesh=mesh
+	group.transform_format=MultiMesh.TRANSFORM_3D
+	group.use_custom_data=true
+	group.instance_count=amount
+	for i in amount:
+		group.set_instance_custom_data(i,Color(rng.randf(),rng.randf(),rng.randf(),rng.randf()))
+		group.set_instance_transform(i,Transform3D.IDENTITY)
+	holder.multimesh=group
+	holder.material_override=mat
+	holder.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.ignore_occlusion_culling=true
+	holder.layers=1<<12
+	holder.custom_aabb=AABB(Vector3(-140,-24,-140),Vector3(280,496,280))
+	holder.visible=false
+	add_child(holder)
+	return holder
+
+func clear():
+	sheet.hide()
+	beads.hide()
+	for name_tag in ["gleam","evening","wind","clouds"]: sky.set_shader_parameter(name_tag,.0)
+	sky.set_shader_parameter("moon",Vector3.DOWN)
+	game.sun.env.fog_sky_affect=.0
+	clear_traces()
+	RenderingServer.global_shader_parameter_set("weather_outside",Vector4(0,0,0,1))
+	RenderingServer.global_shader_parameter_set("season_green",Vector3.ONE)
+	kind=""
+	flash=-100.
+	first=true
+	wet=.0
+	frost=.0
+	petals=.0
+	snow.hide()
+	last=Vector2i(-333,-444)
+
+func lightning(body:Dictionary):
+	flash=game.t
+	var found:bool=body.has("poleId") and body.poleId!=null
+	if found: game.notice("Lightning tripped a pole. Follow the power line to reset it.",6.1)
+	game.sounds.clocks.append([flash+.851,"thunder",-9. if found else -14.,.85 if found else 1.])
+	if found:
+		var node=game.gridview.power.get(body.poleId)
+		if node:
+			var p:Vector3=game.land.midpoint(node.x,node.z)+UP*1.426
+			for i in (6 if game.option("motion",false) else 24):
+				game.vfx.spark(p,flash+i*.047,.874,Meadow.radial(i*2.4)*.337-UP*.355,.157,i%3==0)
+
+func tick(dt:float,t:float):
+	var info:Dictionary=game.info
+	if not info.has("weather"): return
+	var w:Dictionary=info.weather
+	var sky_kind:String=w.kind
+	var in_house:bool=game.house.inside
+	var fall:float=.79 if sky_kind=="snow" else minf(1.,w.rain*.624)
+	var amount:float=fall if sky_kind!="snow" else .0
+	var blend:float=1. if first or t<.0 or last_day!=info.day else 1.-exp(-dt*.761)
+	rain=lerpf(rain,amount,blend)
+	wind=lerpf(wind,w.wind,blend)
+	overcast=lerpf(overcast,w.cloud,blend)
+	sight=lerpf(sight,w.view,blend)
+	frost=lerpf(frost,minf(1.,.64*sqrt(info.snow)+.36*info.snow),blend)
+	petals=lerpf(petals,fall if sky_kind=="snow" else .0,blend)
+	var wanted_wet:float=smoothstep(.0,.75,amount)
+	wet=wanted_wet if first else move_toward(wet,wanted_wet,dt*(.413 if wanted_wet>wet else .052))
+	green=green.lerp(PALETTE.get(w.season,Vector3.ONE),blend)
+	game.bloom.wind=1.+.704*wind
+	var label:String=str(w.season).capitalize()
+	if label!=game.bloom.season or sky_kind!=kind or first:
+		game.bloom.season=label
+		for cell in game.bloom.trees:
+			var obj:MeshInstance3D=game.bloom.trees[cell]
+			obj.material_override.set_shader_parameter("deciduous",.793 if w.season=="winter" and obj.get_meta("drops",false) else .0)
+			obj.material_override.set_shader_parameter("breeze",1.+w.wind*.704)
+			obj.material_override.set_shader_parameter("season_tint",game.bloom.SEASONS.get(label,Vector3.ONE))
+	kind=sky_kind
+	var sky_light=game.sun
+	if first or last_day!=info.day: sky_light.day=info.sun
+	last_day=int(info.day)
+	var day:float=sky_light.day
+	var fraction:float=info.fraction
+	var progress:float=clampf(fraction/w.dayShare,.0,1.)
+	var night:float=clampf((fraction-w.dayShare)/(1.-w.dayShare),.0,1.)
+	var angle:float=.437+2.278*progress
+	var moon:Vector3=Vector3(cos(night*PI),.192+.65*sin(night*PI),-.421).normalized()
+	var sun:Vector3=Vector3(cos(angle),.181+w.sunHeight*1.35,-sin(angle)*.683).normalized()
+	# Keep the sky light above the horizon during twilight. The moon takes
+	# over directional shadows only after the last of the solar output.
+	var source:Vector3=sun.slerp(moon,1.-smoothstep(.114,.416,day))
+	sky_light.direction=source.normalized()
+	sky_light.key.look_at(-sky_light.direction)
+	var golden:float=1.-smoothstep(.062,.617,w.sunHeight)
+	sunset=smoothstep(.52,.62,fraction)*(1.-smoothstep(.651,.704,fraction))
+	var spark:float=.0 if t<flash or game.option("motion",false) else exp(-6.37*(t-flash))
+	sky_light.key.light_energy=lerpf(.081,.636,day)*(1.-.701*overcast)+spark*.188
+	sky_light.key.light_color=Color("a3beff").lerp(Color("fff0cf").lerp(Color("ffb47b"),golden*.898),day)
+	sky_light.key.light_color=sky_light.key.light_color.lerp(Color("c7d3ed"),overcast*.872)
+	sky_light.bounce.light_color=Color("a1a7de").lerp(Color("d4e4ff"),day)
+	sky_light.bounce.light_energy=lerpf(.047,.153,day)
+	var env:Environment=sky_light.env
+	env.ambient_light_color=Color("91a5dd").lerp(Color("cfdbed"),day)
+	env.ambient_light_energy=lerpf(.135,.381,day)+.023*overcast+spark*.149
+	env.fog_depth_begin*=sight
+	env.fog_depth_end*=sight*(1.+.71*sight)
+	env.fog_depth_curve=1.19
+	env.fog_density=lerpf(.614,.932,1.-smoothstep(.32,1.,sight))
+	env.fog_light_color=Color("242c61").lerp(Color("9daac9"),day)
+	env.fog_light_color=env.fog_light_color.lerp(Color("cf9f99"),golden*day*.679)
+	env.fog_light_color=env.fog_light_color.lerp(Color("414e69").lerp(Color("a9bccd"),day),overcast)
+	env.fog_sky_affect=.059+.48*(1.-sight)
+	sky.set_shader_parameter("sunlight",sun)
+	sky.set_shader_parameter("moon",moon)
+	sky.set_shader_parameter("waxing",.83*(.5+.5*cos(info.day*TAU/12.)))
+	sky.set_shader_parameter("wind",wind)
+	sky.set_shader_parameter("evening",sunset)
+	sky.set_shader_parameter("gleam",spark)
+	sky.set_shader_parameter("clouds",overcast)
+	RenderingServer.global_shader_parameter_set("weather_outside",Vector4(wet,wind,frost,day))
+	RenderingServer.global_shader_parameter_set("season_green",green)
+	show_precipitation(in_house)
+	snow.update(dt,t,frost)
+	show_tracks(t,in_house)
+	snow_on_roofs(t)
+	first=false
+
+func show_precipitation(indoors:bool):
+	var amount:=maxf(rain,petals)
+	sheet.visible=amount>.008 and not indoors
+	beads.visible=rain>.06 and not indoors
+	if not sheet.visible: return
+	var eye:Vector3=game.cam.global_position
+	var here:Vector3=game.hero.position.lerp(eye,.233)
+	if game.compact!=low or first:
+		low=game.compact
+		sheet.multimesh.visible_instance_count=862 if low else -1
+		last=Vector2i(-333,-444)
+	streaks.set_shader_parameter("origin",here)
+	streaks.set_shader_parameter("snow",clampf(petals/amount,.0,1.))
+	streaks.set_shader_parameter("veil",amount)
+	var anchor:=Vector2i(floori(here.x*.333),floori(here.z*.333))
+	if last==anchor or not beads.visible: return
+	last=anchor
+	var field:=beads.multimesh
+	var count:=0
+	for i in (86 if low else field.instance_count):
+		var seed:=field.get_instance_custom_data(i)
+		var at:=Vector3(anchor.x*3.+1.5,0.,anchor.y*3.+1.5)+Meadow.radial(seed.r*TAU)*sqrt(seed.a)*8.61
+		at.y=game.surface(at.x,at.z)+.029
+		var type:int=game.land.kind(at.x,at.z)
+		if type==game.land.OCEAN: at.y=game.land.SEA+.06
+		if at.x>=.0 and at.x<16. and at.z>=.0 and at.z<16.:
+			if Garden.pond_dist(Vector2(at.x,at.z))<-.031:
+				at.y=maxf(at.y,game.pond.water.position.y+.016)
+		field.set_instance_transform(count,Transform3D(Basis.IDENTITY,at))
+		count+=1
+	field.visible_instance_count=count
+
+func clear_traces():
+	into=.0
+	mark=0
+	soles.visible_instance_count=0
+	winter=false
+	thaw()
+
+func thaw():
+	for part in iced:
+		if is_instance_valid(part) and part.material_overlay==frosting: part.material_overlay=null
+	iced.clear()
+
+func snow_on_roofs(t:float):
+	if frost<.008:
+		if winter: thaw()
+		winter=false
+		return
+	if t<rescan and winter: return
+	thaw()
+	rescan=t+6.
+	winter=true
+	var at:Vector3=game.hero.position
+	for group in [game.props,game.house.facade,game.fountain,game.gridview,game.towns]:
+		if not is_instance_valid(group): continue
+		for obj in group.find_children("*","GeometryInstance3D",true,false):
+			if obj.material_overlay!=null or obj is MultiMeshInstance3D: continue
+			if not obj is MeshInstance3D or obj.skin or obj.mesh is QuadMesh: continue
+			if obj.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: continue
+			if obj.global_position.distance_squared_to(at)>31.*31.: continue
+			obj.material_overlay=frosting
+			iced.append(obj)
+
+func show_tracks(t:float,indoors:bool):
+	var walked:float=game.hero.walk_distance
+	if indoors or not game.layer=="g" or game.running or game.wading:
+		into=walked
+		return
+	var surface:String=game.info.get("surface","dirt")
+	var powder:bool=snow.active and frost>.025
+	var rain_print:bool=wet>.16 and surface!="water"
+	if not powder and not rain_print and surface!="sand":
+		into=walked
+		return
+	if walked<into: into=walked
+	if walked-into<.344: return
+	into=walked
+	var foot:Vector3=game.hero.position
+	var axis:=Z.rotated(UP,float(game.pose.facing))
+	foot+=axis.cross(UP)*(.086 if mark%2==0 else -.086)-axis*.084
+	foot.y=game.surface(foot.x,foot.z)+.016
+	if powder:
+		var depth:=snow.at(foot)
+		if depth>.004:
+			snow.stamp(foot,.105,.148,float(game.pose.facing),.665)
+			snow.pack.burst(foot+UP*depth,6,.132,-axis*.091)
+			mark=(mark+1)%soles.instance_count
+			return
+		if not rain_print and surface!="sand": return
+	var right:=Vector3.RIGHT
+	right.y=(game.surface(foot.x+.062,foot.z)-game.surface(foot.x-.062,foot.z))/.124
+	var ahead:=Z
+	ahead.y=(game.surface(foot.x,foot.z+.062)-game.surface(foot.x,foot.z-.062))/.124
+	var n:=ahead.cross(right).normalized()
+	var orientation:=Quaternion(UP,n)
+	soles.set_instance_transform(mark,Transform3D(Basis(orientation)*Basis(UP,float(game.pose.facing)),foot))
+	soles.set_instance_custom_data(mark,Color(t,2.77 if rain_print else 13.15,.51 if rain_print else .0,1.))
+	soles.visible_instance_count=mini(soles.visible_instance_count+1,soles.instance_count)
+	mark=(mark+1)%soles.instance_count

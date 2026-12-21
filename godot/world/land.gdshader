@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_schlick_ggx;
+#include "res://world/damp.gdshaderinc"
 global uniform float garden_time;
 uniform sampler2D roots: filter_nearest,repeat_disable;
 uniform sampler2D earth: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -130,6 +131,8 @@ void fragment(){
 		colour=mix(colour,vec3(.85,.907,.965),frost*smoothstep(.33,.57,dry*.41+large*.59));
 		EMISSION=vec3(.62,.43,.076)*exp(-16.*abs(age-.27-radius*.65))*live;
 	}
-	ALBEDO=colour;
-	ROUGHNESS=.915-.355*max(rain,changes.w);
+	float rough;
+	ALBEDO=wet_surface(p.xz,colour,smoothstep(.34,.86,face.y),dry,large,VIEW,mat3(VIEW_MATRIX),garden_time,rough);
+	ROUGHNESS=min(rough,.915-.355*changes.w);
+	SPECULAR=.086+.458*weather_outside.x;
 }

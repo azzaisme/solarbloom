@@ -156,6 +156,11 @@ func prompt(info:Dictionary):
 	if world.building:
 		workshop(p)
 		return
+	var winter=world.climate.snow.pack
+	var prompt_snow:String=winter.hint()
+	if prompt_snow!="":
+		var btn:=Vector2(size.x-143.,166. if info.get("load","none")!="none" else 121.)
+		action_button("snow",prompt_snow,btn,winter.progress(),Color("edf8ff"))
 	if action:
 		var verb:String=action.verb+" "+action.name
 		if action.get("hold",.0)>.0 and not world.presses: verb="Hold to "+verb.to_lower()

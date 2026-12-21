@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { sky, listen, steps, snowyVisit } from './climate';
 import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
 import { workshop } from './workshop';
@@ -168,7 +169,7 @@ function readings(g:Session){
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
-    lines,pond:parkWater(g),farm:horticulture(g),
+    sounds:listen(g),lines,pond:parkWater(g),farm:horticulture(g),
     assemblies:sim.automation.assemblers().map(m=>({id:m.id,active:sim.automation.working(m),recipe:sim.automation.recipeOf(m)})),
     vessels:g.s.machines.filter(m=>m.type==='reservoir'||m.type==='desalination'||pipes.pumpSpec(m.type)).map(m=>{
       const body=sim.water.tank(m.id)??sim.water.plantTank(m.id);
@@ -237,7 +238,7 @@ function status(g:Session){
   return {objective,goal:goalSpot(sim,objective),hint:g.hint,label:g.label,charge:sim.charge.share,
     real:c.real,hour:c.hour(),minute:c.minute(),day:c.gameDay(),night:c.isNight(),sun:c.daylight(),fraction:c.dayFraction(),
     canSprint:sim.upgrades.canSprint,cozy:sim.decay.cozyMode,season:sim.seasons.label(),year:sim.seasons.year(),
-    weather:sim.weather.current(),forecast:sim.weather.forecast(),sky:sim.weather.label(),snow:sim.seasons.snowCover(),
+    surface:steps(g),weather:sky(g),forecast:sim.weather.forecast(),sky:sim.weather.label(),snow:sim.seasons.snowCover(),
     pack:g.sv.pack,tier:sim.fountain.tier,load:load.id,stock:load.item?sim.pulseLoad.carried(load):0,
     sleeping:g.resting,fast:sim.rest.fast,charging:sim.charge.chargingFrom,eating:sim.charge.eating?.name,
     soak:sim.charge.soaking,pin:g.pin,trail:g.trail};
@@ -288,6 +289,12 @@ let live:Session|undefined;
 export function solarRequest(text:string):string{
   try{
     const input:Input=JSON.parse(text);
+    if(input.op==='snowDay'){
+      const guest=new Session();
+      snowyVisit(guest);
+      live=Session.read(guest.save());
+      return JSON.stringify(present(live,{op:'load'}));
+    }
     if(input.op==='new')live=new Session();
     else if(input.op==='load')live=Session.read(input.save!);
     else if(input.op==='header')return JSON.stringify(Session.read(input.save!).header());

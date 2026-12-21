@@ -19,6 +19,7 @@ The **Godot desktop downloads** run on GitHub has a link for each system. Choose
 | Move and look | WASD and mouse | Left and right sticks |
 | Examine, gather or talk | E | A |
 | Send a pulse | Space | X |
+| Start rolling snow, throw, build or say hello | B | D-pad down in snow |
 | Build | Q | Y |
 | Field book | Tab | D-pad up |
 | Map | M | View |
@@ -26,6 +27,10 @@ The **Godot desktop downloads** run on GitHub has a link for each system. Choose
 | Pause and change settings | Esc | Menu |
 
 Look at the ground in front of Bloombot. Hold the pulse when a wider charge is available. Its light marks every square it can reach. Release to watch the stems uncurl. Open the field book for supplies, the maker’s notes and the next repair. Look for the floating leaves if you lose the trail.
+
+Choose **A snow day** on the title screen for a visit to the park in winter. It leaves the three garden slots untouched. In a regular garden, snow collects with the weather and melts as the season turns. Your recent tracks and snowbots save with the garden.
+
+Press **B** in fresh powder. Walk to gather snow, then press **B** again to throw a small ball or shape a big one into a snowbot. A snowbot will wave back when you say hello. A warm pulse clears a patch around the plant.
 
 **Cozy mode** keeps plants alive while you are away from a patch. **Follow my clock** lets sunlight follow your local time. Both start off. Find these and the keyboard bindings in Options.
 

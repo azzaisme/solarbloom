@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_schlick_ggx;
+#include "res://world/damp.gdshaderinc"
 global uniform float garden_time;
 global uniform vec3 gardener;
 uniform sampler2D state : filter_nearest,repeat_disable;
@@ -135,5 +136,8 @@ void fragment(){
 		ALBEDO*=1.-pool*vec3(.37,.22,.16);
 		EMISSION+=vec3(.21,.65,.61)*(.39*pool+flow)*(.23+lace);
 	}
-	ROUGHNESS=.94;
+	float rough;
+	ALBEDO=wet_surface(p,ALBEDO,1.,patch_noise,noise(p*.766),VIEW,mat3(VIEW_MATRIX),garden_time,rough);
+	ROUGHNESS=rough;
+	SPECULAR=.087+.466*weather_outside.x;
 }

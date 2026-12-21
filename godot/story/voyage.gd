@@ -85,7 +85,7 @@ func setup(world):
 	video.z_index=53
 	add_child(maker)
 	add_child(score)
-	score.stream=preload("res://art/intro/bach-sarabande-harp.ogg")
+	score.stream=preload("res://art/intro/bach-sarabande-harp.ogg").duplicate()
 	score.stream.loop=true
 	add_child(shore)
 	shore.stream=preload("res://art/intro/shore.ogg")
@@ -406,14 +406,22 @@ func camera(dawn:float,park:float,jetty:float,bump:float,rise:float,c:float,page
 		cam.place(pos,gaze+UP*(-.10+.129*open+.007*cos(game.t*1.89)),lerpf(30.6,28.2,pull))
 		macro=true
 	elif page<.0:
-		var ashore:=smoothstep(2.25,5.31,c)
-		var eye_pos:=Vector3(6.413,-2.731,44.322).lerp(Vector3(8.09,-2.25,44.14),ashore)
-		if reduced: eye_pos=Vector3(6.92,-2.746,43.286)
-		var target:=Vector3(6.514,-3.109,47.121).lerp(Vector3(8.327,-3.163,46.5),ashore)
-		cam.place(eye_pos,target,34.)
+		# Hold on the tender until the second foot lifts. Pick up the
+		# stride from the pier side, clear of the post at (7.42, 46).
+		if c<3.937:
+			var reach:=.0 if reduced else smoothstep(2.21,3.554,c)
+			var eye_pos:=Vector3(6.413,-2.731,44.322)+Vector3(.082,.434,.34)*reach
+			cam.place(eye_pos,Vector3(6.537,-3.109,47.121)+Vector3(.492,-.062,-.212)*reach,34.)
+		else:
+			var ashore:=smoothstep(3.69,5.286,c)
+			var follow:=.0 if reduced else ashore
+			var eye_pos:=Vector3(9.215,-1.987,44.714).lerp(Vector3(8.643,-2.416,44.36),follow)
+			var target:=Vector3(7.513,-3.153,46.742).lerp(Vector3(8.432,-3.141,46.51),ashore)
+			if reduced: target=Vector3(7.866,-3.16,46.631)
+			cam.place(eye_pos,target,34.)
 	elif end<.37:
 		var u:=.0 if reduced else smoothstep(.0,2.69,page)
-		var p:=Tide.ASHORE+Vector3(-1.33,.794,-1.015).lerp(Vector3(-.801,1.005,.346),u)
+		var p:=Tide.ASHORE+Vector3(-.717,.835,-1.371).lerp(Vector3(-.675,1.108,.365),u)
 		cam.place(p,Tide.ASHORE+Vector3(-.09,.495,-.092),36.)
 		macro=true
 	else:

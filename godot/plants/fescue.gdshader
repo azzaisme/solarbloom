@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled,specular_disabled;
 global uniform float garden_time;
+global uniform vec4 weather_outside;
+global uniform vec3 season_green;
 global uniform vec3 gardener;
 uniform sampler2D state : filter_nearest, repeat_disable;
 varying float clock_age;
@@ -21,7 +23,7 @@ void vertex(){
 	vec2 wind=vec2(.017,.006)*(.69*sway+.31*ripple);
 	vec2 step_aside=root.xz-gardener.xz;
 	float near_boot=1.-smoothstep(.091,.39,length(step_aside));
-	d.xz+=k*k*(wind+step_aside*near_boot*.57);
+	d.xz+=k*k*(wind*(1.+1.41*weather_outside.y)+vec2(.061,.033)*weather_outside.y+step_aside*near_boot*.57);
 	d.y-=near_boot*k*k*.018;
 	d.xz*=.34+.66*wave;
 	d.y*=min(1.,wave*1.32);
@@ -30,7 +32,7 @@ void vertex(){
 void fragment(){
 	if(clock_age<0.) discard;
 	vec3 leaf=COLOR.rgb;
-	ALBEDO=leaf;
+	ALBEDO=mix(leaf*season_green,vec3(.882,.937,1.),.82*weather_outside.z*UV.y);
 	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,.66));
 	EMISSION=leaf*(.022+.056*UV.y)+vec3(.21,.244,.034)*UV.y*(1.-roll);
 	ROUGHNESS=1.;

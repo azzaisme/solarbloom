@@ -5,7 +5,7 @@ const FRAMES={
 	"cliffs":[5,1.504],"flight":[5,3.83],"peek":[5,5.647],"off":[5,7.317],"alongside":[6,2.75],
 	"bump":[7,.255],"sleep":[7,.931],"blink":[7,2.05],"open":[8,1.47],"look":[8,3.6],
 	"heave":[9,.74],"slip":[9,1.327],"rail":[9,2.42],"tip":[9,2.84],"plank":[9,3.41],
-	"walk":[9,4.83],"tilt":[10,.66],"paper":[10,2.084],"note":[11,8.85],"turn":[12,.97],"end":[12,3.53]}
+	"landing":[9,3.905],"step":[9,3.94],"post":[9,4.196],"walk":[9,4.83],"tilt":[10,.66],"stoop":[10,1.232],"paper":[10,2.084],"note":[11,8.85],"turn":[12,.97],"end":[12,3.53]}
 var game
 var movie
 var args=OS.get_cmdline_user_args()
@@ -52,6 +52,12 @@ func validate():
 		check(pos.is_finite() and game.cam.position.is_finite(),"Actor and camera finite")
 		check(pos.y>=game.land.SEA,"Feet never below the sea")
 		check(game.hero.body.global_transform.basis.determinant()>0.8,"Body retains its proportions")
+		if movie.phase==9 or movie.phase==10:
+			var eye:=Vector2(game.cam.position.x,game.cam.position.z)
+			var head:=Vector2(pos.x,pos.z)
+			var post:=Vector2(7.42,46.)
+			var gap:=Geometry2D.get_closest_point_to_segment(post,eye,head).distance_to(post)
+			check(gap>.229,"Clear the mooring post, "+str(gap)+"m at "+str(movie.clock))
 		if movie.phase==9 and movie.elapsed>5.13: check(pos.distance_to(game.coast.ASHORE)<.001,"On the planks")
 	check(game.voyage.video.paper.visible,"V07 on paper")
 	movie.seek(movie.starts[12]+3.599)

@@ -5,7 +5,7 @@ const KEYS={
 	"sprint":KEY_SHIFT,"recentre":KEY_C,"use":KEY_E,"pulse":KEY_SPACE,
 	"build":KEY_Q,"rotate":KEY_R,"remove":KEY_X,"fill":KEY_F,"water":KEY_V,"power":KEY_O,
 	"field":KEY_TAB,"map":KEY_M,"eat":KEY_F,"next":KEY_V,"prev":KEY_Z,"pin":KEY_G,"guide":KEY_H,
-	"sense":KEY_R,"pause":KEY_ESCAPE,"photo":KEY_P,"journal":KEY_J,"watch":KEY_T,"hide":KEY_F2,"help":KEY_F1}
+	"sense":KEY_R,"pause":KEY_ESCAPE,"snow":KEY_B,"photo":KEY_P,"journal":KEY_J,"watch":KEY_T,"hide":KEY_F2,"help":KEY_F1}
 const PAD={
 	"use":JOY_BUTTON_A,"pulse":JOY_BUTTON_X,"cancel":JOY_BUTTON_B,"build":JOY_BUTTON_Y,
 	"next":JOY_BUTTON_RIGHT_SHOULDER,"prev":JOY_BUTTON_LEFT_SHOULDER,
@@ -15,7 +15,7 @@ const PAD={
 const PRINT={
 	"up":"↑","down":"↓","left":"←","right":"→","sprint":"LT","use":"A","pulse":"X","cancel":"B","build":"Y",
 	"next":"RB","prev":"LB","field":"Up","map":"View","eat":"Left","pin":"Right","guide":"RT","sense":"RS",
-	"pause":"Menu","rotate":"RB","fill":"RS","remove":"RT","water":"Up","power":"Up","zoom":"Down"}
+	"pause":"Menu","rotate":"RB","fill":"RS","remove":"RT","water":"Up","power":"Up","zoom":"Down","snow":"Down"}
 const ALIASES={"interact":"use","showWhere":"guide","backpack":"field","buildMenu":"build","loadNext":"next","loadPrev":"prev","pinNext":"pin","menu":"pause","cancel":"pause"}
 const LABELS={KEY_ESCAPE:"Esc",KEY_SPACE:"Space",KEY_SHIFT:"Shift",KEY_TAB:"Tab",KEY_ENTER:"Enter"}
 var map:=KEYS.duplicate()
@@ -64,6 +64,7 @@ func key_for(key:int)->String:
 	return ""
 
 func pad_for(code:int)->String:
+	if code==JOY_BUTTON_DPAD_DOWN and not game.building and game.climate.snow.pack.hint()!="": return "snow"
 	if game.building:
 		var extra:={"use":JOY_BUTTON_A,"rotate":JOY_BUTTON_RIGHT_SHOULDER,"rotateBack":JOY_BUTTON_LEFT_SHOULDER,
 			"fill":JOY_BUTTON_RIGHT_STICK,"view":JOY_BUTTON_DPAD_UP,"slotPrev":JOY_BUTTON_DPAD_LEFT,"slotNext":JOY_BUTTON_DPAD_RIGHT}

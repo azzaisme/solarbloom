@@ -41,6 +41,15 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Cook and eat | The stove separates what is in the basket from the backpack and shows which fruit it will use. | home, homestead |
 | Keepsakes and home travel | The objects on the shelf are the actual gifts found on this save. Return to the doorstep via the field book. | home, homestead |
 
+## Weather, winter and sound
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Clock, seasons and forecasts | The sun moves with the actual clock and solar panels follow it. Storms, rain on paving, fog and the spillway shower use the same forecast as the plants. | almanac |
+| Snow cover | Drifts have height. Tracks, rolling and pulses displace powder, then more snow fills the hollows. Snowbots wear different scarves and wave back. | winter |
+| Ambient sound | Nearby running water, the state of the garden and the walls of the house shape the mix. Footsteps change with the surface and four separate crunches play in snow. | almanac, winter |
+| Music | The local habitat picks the next piece. There is room for birdsong between pieces. | almanac |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers weather and sound, district restoration, the Keepers, wildlife, story performances, photos and sketches, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the Keepers, wildlife, story performances, photos and sketches, vertical travel and the final bloom. The endless city is outside this port.

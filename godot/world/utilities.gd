@@ -376,7 +376,8 @@ func tick(t:float,dt:float):
 		var n:Node3D=item.joint
 		match item.name:
 			"Rotor":
-				item.spin-=dt*(.72+game.bloom.wind)
+				var spin:float=game.info.get("weather",{}).get("wind",.0)
+				item.spin-=dt*spin*3.18
 				n.rotation.z=item.spin
 			"Press","Plunger":
 				var stroke:=.079 if item.name=="Press" else .093

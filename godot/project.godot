@@ -29,3 +29,11 @@ gardener={
 "type": "vec3",
 "value": Vector3(-10,0,-10)
 }
+weather_outside={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+season_green={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}

@@ -16,6 +16,7 @@ var ledger:=preload("res://ui/ledger.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
+var climate:=preload("res://world/climate.gd").new()
 var house:=preload("res://world/homestead.gd").new()
 var growing:=preload("res://world/kitchen_garden.gd").new()
 var fleet:=preload("res://world/fleet.gd").new()
@@ -29,6 +30,7 @@ var paper:=preload("res://story/paper.gd").new()
 var keys:=preload("res://play/actions.gd").new()
 var config:=ConfigFile.new()
 var save_slot:=0
+var visiting:=false
 var playing:=false
 var building:=false
 var presses:=false
@@ -135,6 +137,9 @@ func _ready():
 	intent.setup(self)
 	intent.hide()
 	live.setup(self)
+	sounds.island(self)
+	add_child(climate)
+	climate.setup(self)
 	apply_options()
 	cam.yaw=-.365
 	hero.position=Coast.ARRIVAL
@@ -187,6 +192,7 @@ func apply_options():
 	voyage.volume=option("fx",1.)
 	sounds.fx=voyage.volume
 	sounds.world=option("world",.8)
+	sounds.score.volume=option("music",.8)
 	voyage.sea_volume=option("world",.8)
 	voyage.narrator=option("voice",1.)
 	voyage.music=option("music",.8)
@@ -207,6 +213,9 @@ func caption(value:String)->String: return keys.caption(value)
 func rebind(code:int): shelf.assign(code)
 
 func title():
+	climate.clear()
+	sounds.mute(true)
+	house.layer(false)
 	playing=false
 	on_title=true
 	intent.hide()
@@ -247,6 +256,20 @@ func new_game(slot:int):
 		return
 	enter(slot,link.call_sim({"op":"new"}))
 
+func snow_day():
+	if not link.instance and not link.boot():
+		notice(link.problem,12.)
+		return
+	var state:=link.call_sim({"op":"snowDay"})
+	if state.has("error"):
+		notice(state.error,6.)
+		return
+	visiting=true
+	enter(0,state)
+	cam.yaw=.0
+	cam.follow(hero.position,.0,true)
+	notice("Press "+glyph("snow")+" in fresh snow and start walking.",4.3)
+
 func open_save(slot:int):
 	if not link.instance and not link.boot():
 		notice(link.problem,12.)
@@ -254,12 +277,14 @@ func open_save(slot:int):
 	enter(slot,archive.reopen(slot,link))
 
 func enter(slot:int,state:Dictionary):
+	climate.clear()
 	if state.has("error"): notice(state.error,9.);return
 	ledger.close()
 	on_title=false
 	playing=true
 	save_slot=slot
 	t=1.
+	climate.snow.restore(state.get("snowfield",{}))
 	last_save=t
 	hero.face.emission_energy_multiplier=1.93
 	hero.idle_since=t
@@ -282,6 +307,8 @@ func enter(slot:int,state:Dictionary):
 		if archive.recovered: notice("I opened the last good copy of this garden.",5.)
 
 func begin_voyage(replay:bool):
+	climate.clear()
+	sounds.mute(true)
 	release_all()
 	cutscene={"pos":hero.position,"body":hero.body.rotation,"clock":t,"arm":cam.arm,"pitch":cam.pitch,"yaw":cam.yaw,"dawn":sun.dawn,"day":sun.day}
 	field.hide()
@@ -313,6 +340,7 @@ func moor():
 	control_ready()
 
 func control_ready():
+	sounds.mute(false)
 	playing=true
 	initial=true
 	hero.active=false
@@ -332,6 +360,7 @@ func save_game()->bool:
 	if data.has("error"):
 		notice(data.error,6.8)
 		return false
+	data.snowfield=climate.snow.state()
 	if not archive.write(save_slot,data):
 		notice(archive.fault,6.8)
 		return false
@@ -344,6 +373,7 @@ func leave(status:int=0):
 	# Release the shore loop with the other ambience. The audio mixer
 	# must have a chance to retire the final voice before teardown.
 	if is_instance_valid(voyage): voyage.stop_sound()
+	sounds.score.stop()
 	super.leave(status)
 
 func notice(value:String,span:=3.6):
@@ -370,7 +400,8 @@ func layer_changed():
 func native_command(cmd:Dictionary):
 	match cmd.id:
 		"save":
-			if save_game(): notice("Garden saved.",2.)
+			if visiting: notice("You’re visiting the snow park. Your gardens are safe at home.",3.)
+			elif save_game(): notice("Garden saved.",2.)
 		"quit": leave()
 		"title":
 			if save_game():
@@ -469,9 +500,10 @@ func surface(x:float,z:float)->float:
 	return land.foot(x,z)
 
 func indicator_lift(x:int,z:int)->float:
-	if x>=0 and x<16 and z>=0 and z<16: return .058
+	var above:=climate.snow.level*.222 if climate.snow.active else .0
+	if x>=0 and x<16 and z>=0 and z<16: return .058+above
 	var a:=land.at(x,z)
-	return .073 if a.size()>4 else .038
+	return above+(.073 if a.size()>4 else .038)
 
 func dawn()->float:
 	var hour:=float(info.get("hour",7))+float(info.get("minute",0))*.016667
@@ -557,6 +589,7 @@ func control(id:String,down:bool):
 			else: notice("Wake a vine by the pergola to follow its growth.")
 		"next","prev": request({"op":"nextLoad","on":id=="next"})
 		"sense": request({"op":"sniff"})
+		"snow": climate.snow.pack.press()
 		"hide": hidden=not hidden
 		"recentre": cam.yaw=hero.body.rotation.y-PI
 		"help": shelf.controls()
@@ -605,6 +638,7 @@ func world_frame(dt:float):
 	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
 	sun.update(t,dt)
 	stage(t)
+	climate.tick(dt,t)
 	land.sync()
 	planting.update(t)
 	bloom.update(t,hero.position)

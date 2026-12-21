@@ -62,6 +62,7 @@ func stack(id:String,count:int,animate:=false):
 func world(next:Dictionary,loading:bool):
 	var old:Dictionary=known
 	known=next
+	game.climate.snow.surroundings()
 	game.chart.reveals(known)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
@@ -120,6 +121,7 @@ func handle(kind:String,body:Dictionary):
 			game.fleet.celebrate(body.droneId)
 		"drone.roleWork": game.fleet.celebrate(body.droneId)
 		"house.level":
+			voice.speak("happy",t)
 			voice.concord(t)
 			bot.act("cheer",t,1.88)
 		"house.delivered": voice.emit("copper",-11.,.942)
@@ -158,6 +160,7 @@ func handle(kind:String,body:Dictionary):
 			bot.aim(p)
 			bot.act("pulse",t,1.14 if body.mega else .624)
 			game.vfx.fired(t,bot.position,p,2.87 if body.mega else 1.074)
+			game.climate.snow.pulse(p,body.mega)
 			voice.ping(t,body.mega)
 		"pile.salvaged","buried.dug":
 			var p:=land.midpoint(int(body.x),int(body.z))
@@ -183,14 +186,20 @@ func handle(kind:String,body:Dictionary):
 			voice.emit("leaf-01",-6.,.59)
 			voice.clocks.append([t+.32,"leaf-03",-7.,.738])
 		"pack.full": game.notice("Your pack is full. There’s storage at the fountain.")
-		"charge.empty": game.notice("Low battery. A sunny spot or a bite to eat will help.")
+		"charge.empty":
+			voice.speak("worried",t)
+			game.notice("Low battery. A sunny spot or a bite to eat will help.")
 		"charge.eat": bot.act("interact",t,.82)
 		"rest.sat": bot.act("sit-down" if body.kind=="bench" else "meditate",t,.48)
 		"rest.stood": bot.act("stand-up",t,.48)
+		"weather.lightning": game.climate.lightning(body)
 		"season.changed": game.notice(str(body.season).capitalize()+" has arrived.",4.)
-		"clock.dawn": game.notice("Good morning, little one.",3.)
+		"clock.dawn":
+			voice.speak("sleepy",t)
+			game.notice("Good morning, little one.",3.)
 		"keeper.said": game.notice("\n".join(body.lines),6.2)
 		"keeper.woke":
+			voice.speak("hello",t)
 			var keeper_key:String=body.keeperId
 			if towns.actors.has(keeper_key):
 				var actor=towns.actors[keeper_key]
@@ -199,6 +208,7 @@ func handle(kind:String,body:Dictionary):
 		"restored","charge.full","cache.opened": voice.emit("event",-14.,1.23)
 
 func take(data:Dictionary,loading:bool,dt:float):
+	if data.has("time"): game.climate.snow.time=data.time
 	if data.has("action"): game.action=data.action if data.action is Dictionary else {}
 	if data.has("focus"): game.focus_cell=data.focus
 	if data.has("info"):
@@ -214,6 +224,8 @@ func take(data:Dictionary,loading:bool,dt:float):
 			game.layer_changed()
 		var bot=game.hero
 		var at:=Vector3(game.pose.x,game.surface(game.pose.x,game.pose.z),game.pose.z)
+		if game.layer=="g" and game.climate.snow.active:
+			at.y+=game.climate.snow.at(at)*.487
 		if loading:
 			bot.position=at
 			bot.body.rotation.y=game.pose.facing
@@ -229,6 +241,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if data.has("air"): game.fleet.sync(data.air)
 	if data.has("networks"): game.gridview.power_readings(data.networks)
 	var reading:Dictionary=data.get("networks",data.get("island",{}))
+	if reading.has("sounds"): game.sounds.hear=reading.sounds
 	if reading.has("farm"): game.growing.sync(reading.farm,loading)
 	if reading.has("pond"):
 		game.pond.supply(reading.pond,game.t,game.awake,loading)

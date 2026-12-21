@@ -25,7 +25,7 @@ jobs:
           sparse-checkout: |
             godot
             src
-            assets/audio/voice
+            assets/audio
             assets/raw/models/final
             assets/raw/models/fauna
             assets/raw/models/visitors

@@ -15,9 +15,23 @@ var enabled:=true
 var fx:=1.
 var world:=.8
 var sheltered:=.0
+var local_world
+var score:=preload("res://play/score.gd").new()
+var hear:={}
+var smooth_beds:={}
+var variants:={}
+var muted:=false
+var last_voice:=-5.
+var sea:=.0
+var rng:=RandomNumberGenerator.new()
+const EXPRESSIONS={"chatter":10,"coo":5,"effort":6,"gasp":4,"giggle":5,"happy":8,"hello":5,"question":6,"sleepy":4,"trill":6,"worried":4}
 
 func sample_clip(id:String):
-	return load("res://art/sound/"+id+".ogg")
+	for prefix in ["sound/","intro/","island/"]:
+		var p:String="res://art/"+prefix+id+".ogg"
+		if ResourceLoader.exists(p): return load(p)
+	push_warning("Recording missing: "+id)
+	return null
 
 func setup():
 	if DisplayServer.get_name()=="headless": enabled=false
@@ -65,7 +79,8 @@ func emit(id:String,gain:float=-11.,rate:float=1.):
 	index=(index+1)%voices.size()
 	voice.stream=tones[id]
 	voice.pitch_scale=rate
-	voice.volume_db=gain+linear_to_db(maxf(.0001,world*(1.-.86*sheltered) if id.begins_with("bird") else fx))
+	var natural:=id.begins_with("bird") or id=="thunder"
+	voice.volume_db=gain+linear_to_db(maxf(.0001,world*(1.-.849*sheltered) if natural else fx))
 	voice.play()
 
 func ping(t:float,strong:bool):
@@ -94,6 +109,9 @@ func tick(t:float,dt:float,tiles:int,p:Vector3,walked:float,fountain_age:float,d
 		if a[0]>t: continue
 		emit(a[1],a[2],a[3])
 		clocks.remove_at(i)
+	if local_world:
+		landscape(t,dt,p,walked,day)
+		return
 	if walked-last_step>.375:
 		var i:=g.index(p) if p.y<390. else -1
 		var key:="dirt"
@@ -126,3 +144,102 @@ func _exit_tree():
 	voices.clear()
 	ambience.clear()
 	tones.clear()
+
+func island(root):
+	local_world=root
+	add_child(score)
+	score.setup()
+	if not enabled: return
+	for tag in ["leaves","shower","hearth"]:
+		var channel:=AudioStreamPlayer.new()
+		add_child(channel)
+		if tag=="leaves":
+			channel.stream=sample_clip(tag)
+			channel.stream.loop=true
+		else:
+			var sample:AudioStreamWAV=load("res://art/island/"+tag+".wav")
+			sample.loop_mode=AudioStreamWAV.LOOP_FORWARD
+			sample.loop_end=roundi(sample.get_length()*sample.mix_rate)
+			channel.stream=sample
+		channel.volume_db=-80.
+		channel.play()
+		ambience[tag]=channel
+	tones["thunder"]=load("res://art/island/thunder.wav")
+	tones["step-water"]=load("res://art/island/wade.wav")
+	for j in range(1,5):
+		tones["crunch-"+str(j)]=load("res://art/island/crunch-"+str(j)+".wav")
+
+func mute(on:bool):
+	muted=on
+	if on:
+		score.stop()
+		clocks.clear()
+		variants.clear()
+		last_voice=-5.
+		last_step=.0
+		smooth_beds.clear()
+		for channel in voices: channel.stop()
+	for channel in ambience.values(): channel.stream_paused=on
+
+func choose(family:String,count:int)->String:
+	var previous:int=variants.get(family,0)
+	var n:=rng.randi_range(1,count-1 if previous>0 else count)
+	if previous>0 and n>=previous: n+=1
+	variants[family]=n
+	var key:="%s-%02d"%[family,n]
+	if enabled and not tones.has(key): tones[key]=sample_clip(key)
+	return key
+
+func speak(kind:String,t:float,gain:=-11.,priority:=false):
+	if not enabled or muted or not EXPRESSIONS.has(kind): return
+	if not priority and (local_world.option("quiet",false) or t-last_voice<5.): return
+	last_voice=t
+	emit(choose(kind,EXPRESSIONS[kind]),gain,1.+rng.randf_range(-.031,.031))
+
+func bed(id:String,level:float,dt:float,fade:=1.7):
+	var was:float=smooth_beds.get(id,.0)
+	var goal:=lerpf(was,level,1.-exp(-dt/fade))
+	smooth_beds[id]=goal
+	ambience[id].volume_db=linear_to_db(maxf(.00001,goal*world))
+
+func landscape(t:float,dt:float,p:Vector3,walked:float,day:float):
+	if muted or hear.is_empty(): return
+	var game=local_world
+	var room:bool=game.house.inside
+	if walked<last_step: last_step=walked
+	if walked-last_step>.375:
+		var material:String=game.info.get("surface","dirt")
+		var key:="step-water"
+		if game.climate.snow.at(p)>.006 and not room and not game.running:
+			key="crunch-"+str(rng.randi_range(1,4))
+		elif material!="water":
+			key=choose("step-"+material,{"grass":4,"dirt":2,"sand":4,"stone":6,"wood":3}.get(material,3))
+		emit(key,-13. if material=="water" else -10.,rng.randf_range(.944,1.079))
+		last_step=walked
+		foot+=1
+	sheltered=move_toward(sheltered,1. if room else .0,dt*2.34)
+	var shade:=1.-.887*sheltered
+	var weather:Dictionary=game.info.weather
+	var wind:float=weather.wind
+	var levels:Dictionary=hear.levels
+	bed("wind-dry",shade*levels.wind*(1.4+.38*wind),dt)
+	bed("leaves",shade*levels.leaves,dt)
+	bed("meadow",shade*levels.meadow*1.368,dt)
+	bed("night-insects",shade*levels.night*1.263,dt)
+	bed("brook",shade*hear.brook*.581,dt,.841)
+	bed("shower",weather.rain*.136*(.68+.32*shade) if weather.kind!="snow" else .0,dt,.684)
+	var glow:=.0
+	if room and is_instance_valid(game.house.fire):
+		glow=1.-smoothstep(.51,6.32,p.distance_to(game.house.fire.global_position))
+	bed("hearth",glow*.296,dt,.494)
+	sea=move_toward(sea,hear.shore*shade,dt*.59)
+	local_world.voyage.shore.volume_db=linear_to_db(maxf(.0001,.714*world*sea*(.45+.55*minf(1.,hear.life/.6))))
+	if t>bird_at:
+		var rate:float=hear.rate*(.5 if game.option("quiet",false) else 1.)
+		if rate>.001:
+			emit(choose("bird",8),-14.,rng.randf_range(.91,1.073))
+			bird_at=t+rng.randf_range(.48,1.51)/rate
+		else: bird_at=t+3.
+	var mood:String=hear.mood
+	if room and mood!="" and mood!="night": mood="quiet"
+	score.tick(dt,mood,hear.world,day,game.voyage.maker.playing or t-last_voice<1.16)

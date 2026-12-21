@@ -36,6 +36,7 @@ func start():
 		rows.append(item(label,description,game.open_save.bind(slot),badge))
 	rows.append(item("New garden","Arrive at Saltwind Beach with the morning tide.",slots if any else game.new_game.bind(1),"Start" if not any else ""))
 	rows.append(item("Options","Sound, picture, controls and accessibility",settings))
+	rows.append(item("A snow day","Visit a snowy park and build a snowbot. This visit won’t save.",game.snow_day))
 	rows.append(item("The park study","Visit the original restoration experiment.",game.study))
 	rows.append(item("Quit","",game.leave))
 	open("title","Solarbloom","A little gardener and an island to mend",rows)
@@ -94,6 +95,7 @@ func settings():
 		opt("invert",false,"Invert vertical look","Reverse the vertical direction of the camera."),
 		item("Look speed","Right stick or mouse",cycle.bind("look",[.55,.78,1.,1.32,1.76],1.),str(roundi(game.option("look",1.)*100.))+"%"),
 		item("Stick dead zone","Ignore small movements from the centre.",cycle.bind("deadzone",[.12,.193,.25,.31],.193),str(roundi(game.option("deadzone",.193)*100.))+"%"),
+		opt("quiet",false,"Fewer repeated sounds","Give Bloombot and the birds longer quiet spells."),
 		slider("master",1.,"All sound",""),
 		slider("music",.8,"Music",""),
 		slider("voice",1.,"The maker",""),
@@ -112,7 +114,7 @@ func controls():
 		"sprint":"Sprint after the first repair","use":"Interact","pulse":"Pulse or hold for a mega pulse",
 		"recentre":"Face the camera forward","build":"Build","rotate":"Rotate while building","remove":"Take down","fill":"Fill a patch","water":"Water overlay","power":"Power overlay",
 		"field":"Field book","journal":"Read the maker’s pages","map":"Map","guide":"Show me where","sense":"Sense nearby finds",
-		"next":"Next load","prev":"Previous load","eat":"Eat","pin":"Next request","photo":"Photo mode","watch":"Follow growing plants or the spring","hide":"Hide the HUD"}
+		"next":"Next load","prev":"Previous load","eat":"Eat","pin":"Next request","photo":"Photo mode","snow":"Roll, throw or sculpt snow","watch":"Follow growing plants or the spring","hide":"Hide the HUD"}
 	rows.append({"name":"Right drag to orbit. Roll the wheel to zoom.","info":"Left click sends a pulse. Hold it to see the area a mega pulse will reach."})
 	for id in names:
 		rows.append(item(names[id],Actions.PRINT.get(id,""),wait_for.bind(id),game.keys.glyph(id)))
