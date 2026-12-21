@@ -1,5 +1,6 @@
 // Plain data crosses the native boundary. Commands re-evaluate targets in the
 // simulation. No saved currency, stats, prices or rolls are accepted from UI.
+import { camera, pictureLight, shutter, filed, hang } from './photography';
 import { sky, listen, steps, snowyVisit } from './climate';
 import { homeView, travelHome } from './home';
 import { horticulture } from './horticulture';
@@ -43,6 +44,8 @@ function fieldbook(g:Session){
       button('Water','Shows direction, pumps and dry pipe.',()=>{g.close();g.signal('network',{type:'water'});}),
     ]})),
     ...travelHome(g),
+    button('Photographs and sketches','See the album and pages from Tide.',()=>{g.close();g.signal('album');}),
+    button('Take a photograph','Enter the viewfinder.',()=>{g.close();g.signal('photo');}),
     button('Things I promised','Choose a Keeper’s request to follow',()=>requests(g)),
     button('Map',g.label,()=>{g.close();g.signal('map');}),
     button('Point the way','Follow the floating leaves',()=>{g.close();guide(g);})
@@ -79,6 +82,7 @@ function act(g:Session,r:Input){
   switch(r.op){
     case 'step': g.step(r);break;
     case 'build':case 'preview':case 'place':case 'putAway':case 'remove':case 'cycle': workshop(g,r);break;
+    case 'mount': hang(g,r);break;
     case 'chart': chart(g);break;
     case 'district': district(g,r.id??'park');break;
     case 'pin': pin(g);break;
@@ -220,6 +224,7 @@ function world(g:Session) {
     machines:s.machines, droids:s.drones, areas:s.areas, piles:sv.piles, gates:sv.opened,
     ...utilities(g),
     mended:s.rest?.mended,notes:sv.notes,pages:sv.pages,oldDrone:sim.drones.oldAsleep,
+    keepers:Object.fromEntries(Object.entries(sv.keepers).map(([id,k])=>[id,k.step])),
     sites:REGIONS.map(r=>({id:r.id,fog:sim.areas.fog(r.id),open:sim.gates.isOpen(r.gate.id)})),
     finds:sim.nightFinds.out(),house:sim.house.level,home:homeView(g),
   };
@@ -299,6 +304,11 @@ export function solarRequest(text:string):string{
     else if(input.op==='load')live=Session.read(input.save!);
     else if(input.op==='header')return JSON.stringify(Session.read(input.save!).header());
     else if(!live)throw Error('Open a garden first.');
+    if(input.op==='camera')return JSON.stringify(camera(live));
+    if(input.op==='photoLight')return JSON.stringify(pictureLight(live,input));
+    if(input.op==='shutter')return JSON.stringify(shutter(live,!!input.on));
+    if(input.op==='filed')return JSON.stringify(filed(live,!!input.on));
+    if(input.op==='pictures')return JSON.stringify({photos:live.s.cozy?.photos??{}});
     if(input.op==='save')return JSON.stringify({text:live.save(),header:live.header()});
     if(input.op!=='new' && input.op!=='load') act(live,input);
     return JSON.stringify(present(live,input));

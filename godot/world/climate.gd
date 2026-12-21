@@ -109,15 +109,16 @@ func lightning(body:Dictionary):
 			for i in (6 if game.option("motion",false) else 24):
 				game.vfx.spark(p,flash+i*.047,.874,Meadow.radial(i*2.4)*.337-UP*.355,.157,i%3==0)
 
-func tick(dt:float,t:float):
-	var info:Dictionary=game.info
+func tick(dt:float,t:float,preview:Dictionary={}):
+	var framing:=not preview.is_empty()
+	var info:Dictionary=preview if framing else game.info
 	if not info.has("weather"): return
 	var w:Dictionary=info.weather
 	var sky_kind:String=w.kind
 	var in_house:bool=game.house.inside
 	var fall:float=.79 if sky_kind=="snow" else minf(1.,w.rain*.624)
 	var amount:float=fall if sky_kind!="snow" else .0
-	var blend:float=1. if first or t<.0 or last_day!=info.day else 1.-exp(-dt*.761)
+	var blend:float=1. if framing or first or t<.0 or last_day!=info.day else 1.-exp(-dt*.761)
 	rain=lerpf(rain,amount,blend)
 	wind=lerpf(wind,w.wind,blend)
 	overcast=lerpf(overcast,w.cloud,blend)
@@ -125,7 +126,7 @@ func tick(dt:float,t:float):
 	frost=lerpf(frost,minf(1.,.64*sqrt(info.snow)+.36*info.snow),blend)
 	petals=lerpf(petals,fall if sky_kind=="snow" else .0,blend)
 	var wanted_wet:float=smoothstep(.0,.75,amount)
-	wet=wanted_wet if first else move_toward(wet,wanted_wet,dt*(.413 if wanted_wet>wet else .052))
+	wet=wanted_wet if framing or first else move_toward(wet,wanted_wet,dt*(.413 if wanted_wet>wet else .052))
 	green=green.lerp(PALETTE.get(w.season,Vector3.ONE),blend)
 	game.bloom.wind=1.+.704*wind
 	var label:String=str(w.season).capitalize()
@@ -181,6 +182,7 @@ func tick(dt:float,t:float):
 	RenderingServer.global_shader_parameter_set("weather_outside",Vector4(wet,wind,frost,day))
 	RenderingServer.global_shader_parameter_set("season_green",green)
 	show_precipitation(in_house)
+	if framing: return
 	snow.update(dt,t,frost)
 	show_tracks(t,in_house)
 	snow_on_roofs(t)

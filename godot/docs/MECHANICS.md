@@ -50,6 +50,14 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Ambient sound | Nearby running water, the state of the garden and the walls of the house shape the mix. Footsteps change with the surface and four separate crunches play in snow. | almanac, winter |
 | Music | The local habitat picks the next piece. There is room for birdsong between pieces. | almanac |
 
+## Memories
+
+| Mechanic | What changes in this version | Check in test/ |
+|---|---|---|
+| Photo mode and lighting | Tap an object to focus on its actual depth. Use a moving wave, a different sky or double-resolution pictures. Leave the weather and crops as they were. | camera, photography |
+| Tide’s first picture and sketchbook | The first shutter captures the two friends. Later, Tide draws from the view and surface angles in two passes on a worker thread. | camera, photography |
+| Album and wall frames | Keep 12 favourites and 48 smaller prints per garden. Prints on the wall travel with the save file. | camera, photography |
+
 ## Coverage still under review
 
-The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the Keepers, wildlife, story performances, photos and sketches, vertical travel and the final bloom. The endless city is outside this port.
+The checks above include developer saves that isolate later mechanics. They do not establish a complete start-to-finish playthrough. Further work covers district restoration, the Keepers, wildlife, story performances, vertical travel and the final bloom. The endless city is outside this port.

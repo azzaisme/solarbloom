@@ -102,6 +102,8 @@ export class Session {
   progress=0;
   build?:{tool:import('../../src/ui/Hud').Tool;rot:number;from?:string};
   preview?:unknown;
+  developing=false;
+  mount?:import('../../src/core/WallDecor').WallSlot;
   refreshWorld=false;
   recentTools:string[]=[];
   constructor(state:GameState=newGarden(SEED)){
@@ -121,6 +123,9 @@ export class Session {
     this.bus.on('action.failed',({reason})=>this.say(reason));
     this.bus.on('pile.salvaged',()=>this.sinceAdvice=30);
     this.bus.on('fountain.tier',()=>this.sinceAdvice=30);
+    this.bus.on('keeper.woke',({keeperId})=>{
+      if(keeperId==='tide')this.s.tidePhoto={introPending:true,misses:0};
+    });
     this.bus.on('gate.opened',()=>this.sinceAdvice=30);
     this.bus.fifo.length=0;
   }

@@ -81,6 +81,7 @@ import { assembly, courier, companion } from './engines';
 import { vegetables, allotment } from './farm';
 import { homestead, rooms } from './homestead';
 import { almanac } from './almanac';
-const tests={almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
+import { photography } from './photography';
+const tests={photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

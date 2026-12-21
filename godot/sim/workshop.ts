@@ -91,7 +91,11 @@ function edgePoint(e:Edge){
 function wall(g:Session,p:Point,kind:string|undefined,rot:number):WallSlot|undefined{
   if(!g.sim.house.isInside(g.layer))return;
   const room=g.cozy.wallRoom();
-  const face=nearestWallSide(room,p.x,p.z,.823)??aimWallFacing(room,g.p.x,g.p.z,Math.sin(g.p.facing),Math.cos(g.p.facing),DECOR_GEN.reach);
+  // Wall keys are in tile coordinates. A floating point ray can point
+  // diagonally at an invalid half-tile, especially near east and west.
+  const dx=Math.sin(g.p.facing), dz=Math.cos(g.p.facing), eastWest=Math.abs(dx)>Math.abs(dz);
+  const face=nearestWallSide(room,p.x,p.z,.823)??aimWallFacing(room,Math.floor(g.p.x),Math.floor(g.p.z),
+    eastWest?Math.sign(dx):0,eastWest?0:Math.sign(dz),DECOR_GEN.reach);
   if(!face)return;
   const slot={...face,roofId:g.layer,high:rot%2===1};
   return kind&&WALL_PIECE[kind].window?curtainSlot(room,slot):slot;
@@ -182,7 +186,7 @@ function planCell(g:Session,tool:Tool,p:Point,rot:number,dir:'x'|'z',edge?:Edge)
     const slot=wall(g,p,kind,rot);
     if(!slot)return {...q,reason:'Stand by the wall where this should hang.'};
     return {...q,slot,reason:g.cozy.canHang(kind,slot),run:()=>{
-      if(WALL_PIECE[kind].photo){g.signal('frame',{kind,slot});return;}
+      if(WALL_PIECE[kind].photo){g.mount=slot;g.signal('frame',{kind,slot});return;}
       return g.cozy.hang(kind,slot);
     }};
   }
@@ -244,6 +248,7 @@ export function workshop(g:Session,r:Input){
     return;
   }
   if(!done){g.say(obstacle??EMPTY);return;}
+  if(g.native?.id==='frame')return;
   g.refreshWorld=true;
   const placed=points.filter(p=>!p.reason);
   g.bus.fifo.push({kind:'bot.built',body:{tool,points:placed}});

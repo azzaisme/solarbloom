@@ -26,6 +26,7 @@ var chart:=preload("res://ui/chart.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
 var live:=preload("res://world/response.gd").new()
+var studio:=preload("res://camera/studio.gd").new()
 var paper:=preload("res://story/paper.gd").new()
 var keys:=preload("res://play/actions.gd").new()
 var config:=ConfigFile.new()
@@ -140,6 +141,8 @@ func _ready():
 	sounds.island(self)
 	add_child(climate)
 	climate.setup(self)
+	add_child(studio)
+	studio.setup(self)
 	apply_options()
 	cam.yaw=-.365
 	hero.position=Coast.ARRIVAL
@@ -285,6 +288,7 @@ func enter(slot:int,state:Dictionary):
 	save_slot=slot
 	t=1.
 	climate.snow.restore(state.get("snowfield",{}))
+	studio.receive(slot)
 	last_save=t
 	hero.face.emission_energy_multiplier=1.93
 	hero.idle_since=t
@@ -438,7 +442,11 @@ func native_command(cmd:Dictionary):
 		"map": control("map",true)
 		"chart": chart.show_map(cmd.data)
 		"waypoint": request({"op":"guide","x":cmd.data.x+.5,"z":cmd.data.z+.5,"name":cmd.data.name})
-		"photo": control("photo",true)
+		"photo": studio.open_camera()
+		"album": studio.browse()
+		"sketchbook": studio.browse(false,true)
+		"frame": studio.browse(true)
+		"lesson": studio.lesson_after(.23)
 
 func read_letter(data:Dictionary):
 	paper.heading=data.name
@@ -510,7 +518,7 @@ func dawn()->float:
 	return clampf(1.-absf(6.8-hour)*.39,.0,1.)*.691
 
 func frozen()->bool:
-	return not playing or voyage.active or paper.visible or ledger.content() or modal or not built
+	return not playing or studio.active or voyage.active or paper.visible or ledger.content() or modal or not built
 
 func orbit(offset:Vector2,zoom:=.0):
 	if frozen(): return
@@ -596,6 +604,7 @@ func control(id:String,down:bool):
 		"zoom": orbit(Vector2.ZERO,.49 if cam.arm<6.88 else -5.)
 		"sprintToggle": request({"op":"sprint"})
 		"build": request({"op":"build"})
+		"photo": studio.open_camera()
 		"map": request({"op":"chart"})
 		"eat","journal","guide","pin": request({"op":id})
 
@@ -621,9 +630,10 @@ func step_controls(dt:float):
 			use_started=-1.
 			request(cmd)
 
-func world_frame(dt:float):
+func world_frame(dt:float,framing:=false):
 	t+=dt
-	step_controls(dt)
+	if framing: request({"op":"step","seconds":dt,"dx":.0,"dz":.0},dt)
+	else: step_controls(dt)
 	live.act(dt)
 	coast.sail(t,1.,.0)
 	life.sea_life(t,-1.,12.,hero.position.distance_to(Coast.ARRIVAL)<38.)
@@ -671,6 +681,9 @@ func _process(dt:float):
 	if ledger.toast!="" and wall_time>memo_until:
 		ledger.toast=""
 		ledger.queue_redraw()
+	if studio.active:
+		studio.tick(minf(.12,dt))
+		return
 	if voyage.active:
 		voyage.advance(dt)
 		return
@@ -682,6 +695,8 @@ func _process(dt:float):
 	if chart.visible:
 		chart.tick(dt)
 		return
+	if playing: studio.offer()
+	if studio.active: return
 	keys.process(dt)
 	if on_title: title_scene(dt)
 	elif not frozen(): world_frame(minf(.16,dt))
@@ -701,6 +716,9 @@ func _input(event:InputEvent):
 	var press:bool=key or button or event is InputEventMouseButton
 	if button: keys.use_pad=true
 	if key: keys.use_pad=false
+	if studio.active:
+		studio.input(event)
+		return
 	if voyage.active:
 		if press and not (key and event.echo):
 			if (key and event.keycode==KEY_ESCAPE) or (button and event.button_index==JOY_BUTTON_START):
@@ -735,6 +753,10 @@ func _notification(what:int):
 	if not built: return
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		keys.reset()
+		if studio.active:
+			studio.pressed.clear()
+			studio.view.settings.freeze=true
+			return
 		if voyage.active: voyage.toggle_pause(true)
 		elif not frozen(): control("pause",true)
 	elif what==NOTIFICATION_APPLICATION_FOCUS_IN and voyage.active: voyage.toggle_pause(false)

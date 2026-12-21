@@ -21,6 +21,7 @@ The **Godot desktop downloads** run on GitHub has a link for each system. Choose
 | Send a pulse | Space | X |
 | Start rolling snow, throw, build or say hello | B | D-pad down in snow |
 | Build | Q | Y |
+| Camera | P | Field book → Take a photograph |
 | Field book | Tab | D-pad up |
 | Map | M | View |
 | Show the way | H | Right trigger |
@@ -32,9 +33,13 @@ Choose **A snow day** on the title screen for a visit to the park in winter. It 
 
 Press **B** in fresh powder. Walk to gather snow, then press **B** again to throw a small ball or shape a big one into a snowbot. A snowbot will wave back when you say hello. A warm pulse clears a patch around the plant.
 
+Open **Photographs and sketches** in the field book to see your pictures. Tide asks you to take one together on the beach. After that Tide sketches about half the pictures you take. If four shutters pass without a sketch, the next one gets a page.
+
+With the camera open, pan with WASD, drag with the right mouse button to turn, scroll to zoom and press Space to take the photo. On a gamepad, use both sticks to frame the shot, the D-pad to adjust the camera and X for the shutter. For a print, choose **Save PNG** before you leave the review. A photo frame made at the workbench can hold either a photograph or a drawing.
+
 **Cozy mode** keeps plants alive while you are away from a patch. **Follow my clock** lets sunlight follow your local time. Both start off. Find these and the keyboard bindings in Options.
 
-Progress is local to this desktop game. It saves during play and on a normal exit. Use the pause menu to save before copying a garden to another machine. The Godot user data folder contains `gardens/` and `options.cfg`. The original browser game keeps separate saves.
+Progress is local to this desktop game. It saves during play and on a normal exit. Use the pause menu to save before copying a garden to another machine. The Godot user data folder contains `gardens/`, `memories/` and `options.cfg`. The original browser game keeps separate saves.
 
 ## Build from source
 

@@ -184,16 +184,20 @@ func glint(p:Vector3,id:String,width:float):
 	glints.append([mote,p,id])
 
 func update(now:float,eye:Vector3):
+	var delta:=maxf(.0,now-t)
 	t=now
 	for actor in actors.values():
 		var obj:Node3D=actor.model
 		if obj.position.distance_squared_to(eye)>39.*39.: continue
 		var v:AnimationPlayer=actor.anim
 		if v and v.is_playing():
-			v.seek(fposmod(now+obj.position.x*.63,v.current_animation_length),true)
+			# seek alone never consumes the blend out of the sleeping pose.
+			v.advance(delta)
 		if actor.pose=="sleep":
 			obj.position.y=actor.base.y+.004*cos(now*2.+actor.base.z)
 			obj.rotation.z=.043+.017*sin(now*1.62)
+		else:
+			obj.rotation.z=lerpf(obj.rotation.z,.0,1.-exp(-delta*6.))
 	light.set_shader_parameter("time",now)
 	for parts in screens.values():
 		for part in parts:

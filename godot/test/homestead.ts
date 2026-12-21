@@ -4,7 +4,7 @@ import { PARK } from '../../src/core/Areas';
 import { DAY_SECONDS } from '../../src/data/time';
 import { MEAL_IDS, RECIPES } from '../../src/data/cooking';
 
-function lodge(level:number,inside=true){
+export function lodge(level:number,inside=true){
   const g=garden();
   g.sv.tier=1;
   g.sv.house=level;

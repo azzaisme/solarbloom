@@ -90,7 +90,10 @@ func write(slot:int,record:Dictionary)->bool:
 
 func put_away(slot:int)->bool:
 	# Starting over moves the old files out of the way; no save is erased.
-	var archive:=path(slot)+".kept-"+str(int(Time.get_unix_time_from_system()))
+	var label:=".kept-"+str(int(Time.get_unix_time_from_system()))
+	var archive:=path(slot)+label
+	var pictures:=folder.get_base_dir().path_join("memories/garden-%d"%slot)
+	if DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(pictures)) and not move_file(pictures,pictures+label): return false
 	for ext in [".prev",".writing",""]:
 		var source:String=path(slot)+ext
 		if FileAccess.file_exists(source) and not move_file(source,archive+ext): return false

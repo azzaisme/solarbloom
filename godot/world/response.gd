@@ -64,6 +64,16 @@ func world(next:Dictionary,loading:bool):
 	known=next
 	game.climate.snow.surroundings()
 	game.chart.reveals(known)
+	if loading:
+		for id in towns.actors:
+			var actor=towns.actors[id]
+			var awake:bool=known.keepers.get(id,"asleep")!="asleep"
+			actor.pose="idle" if awake else "sleep"
+			actor.model.position=actor.base
+			actor.model.rotation=UP*actor.turn
+			if actor.anim:
+				actor.anim.play(actor.pose,.0)
+				actor.anim.advance(.0)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
 	for id in known.piles:
@@ -201,6 +211,7 @@ func handle(kind:String,body:Dictionary):
 		"keeper.woke":
 			voice.speak("hello",t)
 			var keeper_key:String=body.keeperId
+			if keeper_key=="tide": game.studio.lesson_after(6.3)
 			if towns.actors.has(keeper_key):
 				var actor=towns.actors[keeper_key]
 				actor.pose="idle"

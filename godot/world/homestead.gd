@@ -118,6 +118,11 @@ func sync(info:Dictionary,loading:bool):
 		old_state=info
 		data=info
 		install()
+		if not frame_photos.is_empty():
+			var data_urls:Dictionary=game.link.call_sim({"op":"pictures"}).get("photos",{})
+			for piece in data.hung:
+				if piece.has("photo") and frame_photos.has(piece.key):
+					preload("res://camera/album.gd").mount(frame_photos[piece.key],data_urls.get(piece.photo,""))
 
 func exterior(info:Dictionary,loading:bool):
 	if facade: facade.queue_free()
