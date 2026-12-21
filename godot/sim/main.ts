@@ -199,7 +199,12 @@ function readings(g:Session){
   const lines=pipes.networks().map(n=>{
     const filled=n.tiles.filter(key=>{const [x,z]=key.split(',').map(Number);return pipes.carries(x,z);}).length;
     for(const m of [...n.pumps,...n.tanks])tapped.add(m.id);
-    return {tiles:n.tiles,count:n.tiles.length,filled,pumps:n.pumps.filter(m=>pipes.moving(m)).length,
+    let amount=0,capacity=0;
+    for(const tank of n.tanks){
+      const b=sim.water.tank(tank.id)??sim.water.plantTank(tank.id);
+      if(b){amount+=sim.water.amountOf(b.id);capacity+=b.capacity;}
+    }
+    return {tiles:n.tiles,count:n.tiles.length,filled,amount,capacity,pumps:n.pumps.filter(m=>pipes.moving(m)).length,
       total:n.pumps.length,tanks:n.tanks.length,feeding:pipes.filling(n).size};
   });
   return {
@@ -284,7 +289,9 @@ function status(g:Session){
   tracking(g);
   const objective=objectiveSentence(sim,g.hint);
   const load=sim.pulseLoad.next();
-  return {objective,goal:goalSpot(sim,objective),hint:g.hint,label:g.label,charge:sim.charge.share,
+  const cost=sim.charge.cost('pulse');
+  const budget=cost>0?Math.max(0,Math.ceil((sim.charge.value()-1e-6)/cost)):-1;
+  return {budget,cell:sim.charge.max,objective,goal:goalSpot(sim,objective),hint:g.hint,label:g.label,charge:sim.charge.share,
     real:c.real,hour:c.hour(),minute:c.minute(),day:c.gameDay(),night:c.isNight(),sun:c.daylight(),fraction:c.dayFraction(),
     canSprint:sim.upgrades.canSprint,cozy:sim.decay.cozyMode,season:sim.seasons.label(),year:sim.seasons.year(),
     surface:steps(g),weather:sky(g),forecast:sim.weather.forecast(),sky:sim.weather.label(),snow:sim.seasons.snowCover(),

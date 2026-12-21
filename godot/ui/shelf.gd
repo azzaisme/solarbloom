@@ -107,6 +107,7 @@ func garden_options():
 		opt("real",false,"Follow my clock","Sunrise and sunset follow your local time. The island still grows while you play."),
 		opt("potter",false,"Potter about","Hide the task card and quieten bloom chains. You can still ask the leaves for directions."),
 		opt("hints",true,"Helpful hints","Show the next step and tips about the things you find."),
+		opt("numbers",false,"Show readings","Count pulses left and show stored power and water when following a line."),
 		opt("chains",false,"Count linked blooms","Show how far a pulse travelled below the charge gauge."),
 		opt("pause_blur",true,"Pause when I switch windows","Keep the island just as you left it while you’re away."),
 		item("Back","",settings)])

@@ -18,11 +18,11 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Saving seed | Mature flowers carry dandelion heads. The silks drift away when you gather and a new head grows with the next crop. | care |
 | Harvest, scrap and seeds | 239 piles lose individual parts as Bloombot salvages them. Broken planters, seed caches, generators, glazed window fragments and coils come apart in layers. Drops spring loose, land and curve into the pack. The count accounts for bonus materials. | reclamation, jetty, workshop |
 | Replenishing dig sites | Seven sites wait for the fountain, respect existing builds and appear once Bloombot steps off. The empty scoop stays visible as sand, rubble, paving, spoil or quarry stone collects. Two Saltwind sites now sit on flat sand in view of the steps. | reclamation, repairs, dig-spots |
-| Charge and meals | Eye colour follows the battery. Recipes tell you what a serving will put back. | jetty, home |
+| Charge and meals | Eye colour follows the battery. Recipes tell you what a serving will put back. See how many pulses are left, including the last one on a nearly empty battery. | jetty, home, options, scenarios |
 | Guidance | Floating leaves start along the route and spiral to the ground. A named pin can redirect the path. | chart |
 | Map and districts | Pan, zoom and pick a destination in the same coordinates as the walkable island. | chart |
 | Bindings and prompts | Keyboard, mouse and controller each keep a separate layout. Preview both sides of a swap. Shoulder buttons can turn a piece, change a pulse load and turn the page without interfering. Trigger presses have a lower release threshold for worn springs. | controls, workshop |
-| Reading and comfort | Change the size of all menus, captions and buttons while the book is open. Contrast, extra reading time and button labels work independently. The map shrinks to fit the available space. | options |
+| Reading and comfort | Change the size of all menus, captions and buttons while the book is open. Contrast, extra reading time and button labels work independently. The map shrinks to fit the available space. Supply counts stay together on a second or third row at handheld size. | options |
 | Potter about | Leave tasks out of sight, follow the leaves on request and hear what a neighbour has to say. Choose whether to keep the garden running in the background. | options |
 | Free look | The first click picks up the camera without spending a pulse. Esc frees the pointer. Both axes can be reversed separately. | options |
 | Night and weather | Adjust lantern glow, soften sparkles, lift mist or hide fireflies separately. Rain still waters crops and snow still settles. | options, winter, habitat |
@@ -43,7 +43,7 @@ The desktop game shares the browser simulation. A shared rule only counts as pla
 | Machines and assemblers | Inspect input and output, change plans and collect work in place. | mains, engines |
 | A cold circuit | Compare actual demand with what the connected sources can do in full sun or a strong wind. A still night and a disconnected pump give different advice. | care |
 | Electricity and stored charge | Read live supply, draw and battery flow for the connected network. Turn the view on without carrying a machine. | mains |
-| Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Lilies and fish follow the water surface. | mains, scenarios |
+| Water supply and irrigation | Follow pump direction, dry lengths and tank levels. Trace a water line to count the stored units it can reach. Lilies and fish follow the water surface. | mains, scenarios |
 | Drones and delivery | The first drone stays close. Fittings, movement, cargo and perches reflect the job. Approach height adjusts for buildings. Watch the flights from a hub to see the pick-up, basket contents, landing tile and return trip for that crew. The markers stay still with reduced motion. | buddy, courier |
 | Kitchen gardens and orchards | Fourteen crop forms develop stems, fruit and flowers on the farm clock. Vines follow their supports and beds show moisture. | harvest, farm |
 | Hybrid seed and compost | See both parents in the crop and inspect the digester while it is working. | harvest, farm |

@@ -15,6 +15,7 @@ var options:={}
 var journal:=false
 var quiet:=false
 var displayed:=.0
+var under_charge:=98.
 var last:=.0
 var active:=false
 var labels:={}
@@ -118,15 +119,48 @@ func action_button(code:String,verb:String,pos:Vector2,progress:=.0,c:=LIGHT)->f
 	hit.append([r,code])
 	return width
 
+# A requirement can be "Seeds 2/6" or "Landmarks awake 10/10".
+# Keep the text and its count together, then share the space left on the row.
+func supplies(parts:Array)->Array:
+	var rows:=[]
+	var at:=0
+	while at<parts.size():
+		var count:=mini(3,parts.size()-at)
+		var row:=[]
+		while count>0:
+			var sz:=15
+			var width:=.0
+			while sz>=13:
+				row.clear()
+				width=4.*(count-1)
+				for i in count:
+					var part:Dictionary=parts[at+i]
+					var label:String=part.label
+					if label=="Landmarks awake" and count==3:label="Landmarks"
+					var caption:="%s %d/%d"%[label,int(part.have),int(part.need)]
+					var space:=BODY.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x+14.
+					width+=space
+					row.append({"text":caption,"size":sz,"span":space,"done":part.have>=part.need})
+				if width<=290.:break
+				sz-=1
+			if width<=290. or count==1:
+				for entry in row:
+					entry.span+=(290.-width)/count
+				break
+			count-=1
+		rows.append(row)
+		at+=count
+	return rows
+
 func mission(info:Dictionary)->float:
 	var obj:Dictionary=info.objective
 	var more:String=world.caption(obj.get("next","")) if world.option("hints",true) else ""
-	var parts:Array=obj.get("parts",[])
+	var parts:=supplies(obj.get("parts",[]))
 	var top:=Paper.wrap_text(world.caption(obj.text),FACE,20,250.)
 	var follows:=Paper.wrap_text(more,BODY,16,287.) if not more.is_empty() else []
 	var goal_height:=24.*top.size()+31.
 	if follows.size()>0: goal_height+=follows.size()*21.+12.
-	if parts.size(): goal_height+=42.+30.*floorf((parts.size()-1)/3.)
+	if parts.size(): goal_height+=42.+30.*(parts.size()-1)
 	elif obj.has("progress"): goal_height+=17.
 	var width:=324.
 	var rect:=Rect2(17.,17.,width,goal_height)
@@ -141,17 +175,14 @@ func mission(info:Dictionary)->float:
 		y+=24.
 	if parts.size():
 		y+=3.
-		for n in parts.size():
-			var x:=34.+(n%3)*97.
-			var part=parts[n]
-			var done:bool=part.have>=part.need
-			var caption:String=part.label+" "+str(int(part.have))+"/"+str(int(part.need))
-			var sz:=15
-			while BODY.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>87. and sz>11: sz-=1
-			box(x,y-12.,93.,24.,MINT if done else STRAW,12)
-			centered(caption,x+46.5,y+5.,sz,FOREST if done else INK)
-			if n%3==2 and n+1<parts.size(): y+=30.
-		y+=24.
+		for row in parts:
+			var x:=34.
+			for entry in row:
+				box(x,y-12.,entry.span,24.,MINT if entry.done else STRAW,12)
+				centered(entry.text,x+entry.span*.5,y+5.,entry.size,FOREST if entry.done else INK)
+				x+=entry.span+4.
+			y+=30.
+		y-=6.
 	if obj.has("progress"):
 		var ratio:=clampf(obj.progress,.0,1.)
 		var right:=width-34.
@@ -181,7 +212,9 @@ func battery(info:Dictionary):
 	var x:=size.x-211.
 	var c:=LIME if charge>.41 else WHEAT if charge>.178 else Color("f57943")
 	var charging:bool=info.has("charging") or info.get("soak",false)
-	box(x,17,194,66,LIGHT,18,true)
+	var reading_on:bool=world.option("numbers",false) and info.has("budget")
+	var extension:=22. if reading_on else .0
+	box(x,17,194,66+extension,LIGHT,18,true)
 	box(x+14,28,28,25,MINT if charging else Color("ffeab7"),12)
 	draw_rect(Rect2(x+21,37,12,7),GOLD,false,1.76)
 	draw_rect(Rect2(x+34,38,2,4),GOLD)
@@ -190,13 +223,19 @@ func battery(info:Dictionary):
 	text_at(str(roundi(charge*100.))+"%",x+132,46,17,INK)
 	box(x+14,59,166,12,STRAW,6)
 	if displayed>.0: box(x+14,59,maxf(5.,166*displayed),12.,c,6)
-	if charge<.22:
-		action_button("eat","Eat",Vector2(x+129,119),.0,WHEAT)
-	elif info.get("load","none")!="none":
+	if reading_on:
+		var left:="Free pulses" if info.budget<.0 else "%d %s"%[int(info.budget),"pulse" if info.budget==1 else "pulses"]
+		centered("%d / %d   ·   %s"%[roundi(charge*info.cell),int(info.cell),left],x+97.,94.,15,FOREST,true)
+	under_charge=98.+extension
+	if charge<.22 and not world.building:
+		action_button("eat","Eat",Vector2(x+129,119+extension),.0,WHEAT)
+		under_charge+=56.
+	elif info.get("load","none")!="none" and not world.building:
 		var s:String=info.load.capitalize()+"   × "+str(int(info.stock))
 		var span:=BODY.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+36.
-		box(size.x-19.-span,92,span,32,MINT,16,true)
-		centered(s,size.x-19.-span*.5,114.,16,FOREST)
+		box(size.x-19.-span,92+extension,span,32,MINT,16,true)
+		centered(s,size.x-19.-span*.5,114.+extension,16,FOREST)
+		under_charge+=38.
 
 	var chain:Dictionary=world.pollen.last
 	if chain.get("until",-1.)>world.t and world.option("chains",false) and not world.option("potter",false) and not world.building and world.gridview.current=="" and world.climate.snow.pack.hint()=="":
@@ -204,7 +243,7 @@ func battery(info:Dictionary):
 		if chain.areas>1: label+="   ·   "+str(chain.areas)+" districts"
 		elif chain.crossings>0: label+="   ·   "+str(chain.crossings)+" crossings"
 		var w:=FACE.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+34.
-		var y:=144. if charge<.22 or info.get("load","none")!="none" else 92.
+		var y:=under_charge-4.
 		box(size.x-17.-w,y,w,32,MINT,16,true)
 		centered(label,size.x-17.-w*.5,y+22.,16,FOREST,true)
 
@@ -220,8 +259,8 @@ func prompt(info:Dictionary):
 		return
 	var winter=world.climate.snow.pack
 	var prompt_snow:String=winter.hint()
-	if prompt_snow!="":
-		var btn:=Vector2(size.x-143.,166. if info.get("load","none")!="none" else 121.)
+	if prompt_snow!="" and world.gridview.current=="":
+		var btn:=Vector2(size.x-143.,under_charge+24.)
 		action_button("snow",prompt_snow,btn,winter.progress(),Color("edf8ff"))
 	if action:
 		var verb:String=action.verb+" "+action.name
@@ -233,7 +272,7 @@ func prompt(info:Dictionary):
 			var widest:=span
 			for s in lines: widest=maxf(widest,BODY.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+36.)
 			box(p.x-widest*.5,p.y-44.-lines.size()*21.,widest,lines.size()*21.+13.,FOREST,15)
-			for i in lines.size(): centered(lines[i],p.x,p.y-32.-(lines.size()-i-1)*21.,16,LIGHT)
+			for i in lines.size(): centered(lines[i],p.x,p.y-43.-(lines.size()-i-1)*21.,16,LIGHT)
 	elif world.focus_cell.get("ok",false):
 		var strong:bool=world.focus_cell.get("strong",false) and magic>.075
 		action_button("pulse","Mega pulse" if strong else "Pulse",p,magic,WHEAT if strong else LIGHT)
@@ -264,15 +303,15 @@ func workshop(p:Vector2):
 	action_button("use",("Place   " if plan.success else "")+world.tool_label,p,.0,MINT if plan.success else WHEAT)
 	var helper:String=world.glyph("view")+"   Networks" if gamepad else world.glyph("water")+"   Water       "+world.glyph("power")+"   Power"
 	var x:=size.x-213.
-	box(x,99.,194.,33.,LIGHT,14)
-	centered(helper,x+97.,121.,16,FOREST,true)
-	hit.append([Rect2(x,99,93,33),"view" if gamepad else "water"])
-	hit.append([Rect2(x+94,99,99,33),"view" if gamepad else "power"])
+	box(x,under_charge,194.,33.,LIGHT,14)
+	centered(helper,x+97.,under_charge+22.,16,FOREST,true)
+	hit.append([Rect2(x,under_charge,93,33),"view" if gamepad else "water"])
+	hit.append([Rect2(x+94,under_charge,99,33),"view" if gamepad else "power"])
 	if plan.mode!="":
 		var values:PackedStringArray=world.gridview.about(plan.point())
-		box(x,139,194,values.size()*23+15,FOREST if plan.mode=="power" else SEA,14,true)
+		box(x,under_charge+40.,194,values.size()*23+15,FOREST if plan.mode=="power" else SEA,14,true)
 		for j in values.size():
-			centered(values[j],x+97.,162.+j*23,16,MINT if j==0 else LIGHT,j==0)
+			centered(values[j],x+97.,under_charge+63.+j*23,16,MINT if j==0 else LIGHT,j==0)
 
 func footer(info:Dictionary):
 	var x:=size.x-18.
@@ -320,7 +359,7 @@ func _draw():
 		var mode:String=world.gridview.current
 		var detail:PackedStringArray=world.gridview.about(Vector2(world.pose.x,world.pose.z))
 		var x:=size.x-222.
-		var y:=152. if charge<.22 else 135. if world.info.get("load","none")!="none" else 98.
+		var y:=under_charge
 		box(x,y,203.,detail.size()*22.+53.,SEA if mode=="water" else FOREST,17,true)
 		for j in detail.size(): centered(detail[j],x+101.,y+27.+22*j,16,MINT if not j else LIGHT,not j)
 		centered(world.glyph("pause")+"    Close",x+101.,y+33.+detail.size()*22.,15,STRAW,true)

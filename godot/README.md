@@ -34,6 +34,8 @@ Use **Q / E** or **LB / RB** to flip through Build categories and controls pages
 
 Look at the ground in front of Bloombot. Hold the pulse when a wider charge is available. Its light marks every square it can reach. Release to watch the stems uncurl. Open the field book for supplies, the maker’s notes and the next repair. Look for the floating leaves if you lose the trail.
 
+Turn on **Options → The garden → Show readings** to see how many pulses the current charge will buy. Follow a pipe or a circuit to see tank levels or an estimate of how long the battery has at the present rate. Inspect a drone hub and choose **Watch the flights** to see where each helper is heading. Esc or Menu closes the view.
+
 Choose **A snow day** on the title screen for a visit to the park in winter. It leaves the three garden slots untouched. In a regular garden, snow collects with the weather and melts as the season turns. Your recent tracks and snowbots save with the garden.
 
 Press **B** in fresh powder. Walk to gather snow, then press **B** again to throw a small ball or shape a big one into a snowbot. A snowbot will wave back when you say hello. A warm pulse clears a patch around the plant.

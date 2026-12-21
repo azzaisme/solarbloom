@@ -435,6 +435,14 @@ func about(pt:Vector2)->PackedStringArray:
 		detail.append("Grid  ·  %.1f / %.1f W"%[supply,demand])
 		if meter.capacity>0.:
 			detail.append("Battery  ·  %d%%  %s"%[roundi(meter.stored*100./meter.capacity),"charging" if meter.batteryFlow>.01 else "in use" if meter.batteryFlow<-.01 else ""])
+		if game.option("numbers",false):
+			var flow:float=meter.batteryFlow
+			if meter.capacity>.0:
+				detail.append("%d / %d W·s"%[roundi(meter.stored),roundi(meter.capacity)])
+				if absf(flow)>.01:
+					var seconds:=ceili((meter.capacity-meter.stored)/flow if flow>.0 else -meter.stored/flow)
+					detail.append("%s ~%d s"%["Full in" if flow>.0 else "Empty in",maxi(1,seconds)])
+			if supply>demand+.05: detail.append("%.1f W surplus"%(supply-demand))
 		detail.append("%.1f W short"%(demand-meter.served) if meter.served+.05<demand else "All needs met" if demand>.01 else "No power requested")
 	elif current=="water":
 		for net in networks:
@@ -448,5 +456,7 @@ func about(pt:Vector2)->PackedStringArray:
 		detail.append("Flow  ·  %d / %d wet"%[nearest.filled,nearest.count])
 		if nearest.total: detail.append("%d / %d pumps working"%[nearest.pumps,nearest.total])
 		if nearest.tanks: detail.append("%d / %d tanks filling"%[nearest.feeding,nearest.tanks])
+		if game.option("numbers",false) and nearest.get("capacity",.0)>.0:
+			detail.append("%d / %d stored"%[roundi(nearest.amount),roundi(nearest.capacity)])
 		if not nearest.total and not nearest.tanks: detail.append("Add a pump or tank.")
 	return detail

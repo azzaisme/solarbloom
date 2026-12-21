@@ -74,7 +74,21 @@ function hydraulics(){
   assert.deepEqual(at(9,12).flow,[]);
   assert(!at(12,4).wet);
   assert.deepEqual(at(12,4).flow,[]);
-  console.log('Water • opposing inlets, stagnation and dry pipe passed');
+  const id=put(g,'reservoir',10,12).id;
+  const tank=s.water.tank(id)!;
+  c.load(g,'reading-tanks');
+  c.step(12);
+  const display=c.data.networks.lines.find((q:any)=>q.tanks);
+  assert(display&&display.capacity===tank.capacity&&display.amount>0,JSON.stringify(display));
+  const charge=s.charge;
+  g.s.charge={value:.01};
+  const last=c.load(g).info;
+  assert.equal(last.budget,1);
+  g.s.charge.value=charge.cost('pulse')*6;
+  assert.equal(c.load(g).info.budget,6);
+  g.s.charge.value=0;
+  assert.equal(c.load(g).info.budget,0);
+  console.log('Water • opposing inlets, stagnation, stored amounts and last pulse passed');
 }
 
 import { assembly, courier, companion } from './engines';

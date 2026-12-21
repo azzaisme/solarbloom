@@ -33,6 +33,8 @@ func begin():
 	choose("The garden")
 	choose("Potter about")
 	choose("Helpful hints")
+	choose("Show readings")
+	expect(game.option("numbers",false) and game.info.get("budget",0)>0,"Remaining pulses from the live pack")
 	choose("Pause when I switch windows")
 	key(KEY_ESCAPE)
 	choose("Picture")
@@ -71,6 +73,16 @@ func begin():
 	game.set_option("potter",false)
 	game.set_option("hints",true)
 	pour(.1)
+	var chips:=0
+	for row in game.field.supplies(game.info.objective.parts):
+		var span:float=-4.
+		for part in row:
+			span+=part.span+4.
+			chips+=1
+			var measured:float=game.field.BODY.get_string_size(part.text,HORIZONTAL_ALIGNMENT_LEFT,-1,part.size).x
+			expect(measured+11.<=part.span,"Room to read "+part.text)
+		expect(is_equal_approx(span,290.),"Supply labels stay on the card")
+	expect(chips==game.info.objective.parts.size(),"Keep every item and count")
 	await photo("big")
 	key(KEY_M)
 	await photo("map")
