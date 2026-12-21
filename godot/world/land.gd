@@ -200,6 +200,7 @@ func section(cx:int,cz:int):
 			var park:=x>=0 and x<16 and z>=0 and z<16
 			var on_sand:=z>=16 and z<49 and x>=-16 and x<16
 			var under:float=SAND if on_sand and (id==6 or id==5) else id
+			if id==6 and records.get(Vector2i(x,z))=="stall":under=.0
 			if not park:
 				st.set_uv2(center)
 				st.set_uv(Vector2(under,-1.))

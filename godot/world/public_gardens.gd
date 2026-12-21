@@ -224,8 +224,8 @@ func make(rec:Dictionary,row:Dictionary,loading:bool):
 				k.ball(node,Vector3(.611,.249,d*.418),Vector3(.279,.036,.128),WOOD)
 		"stalls":
 			for j in [-1.,1.]:
-				var stand:Node3D=game.towns.model("market-stall",Vector3(.451*j,.0,.218*j),.539,.17*j)
-				stand.reparent(node,false)
+				var stand:Node3D=game.towns.shops.model(node,Vector3(.451*j,.0,.218*j),0 if j>0. else 3,.17*j,true)
+				stand.scale*=.824
 		"picnic":
 			small(node,"patternrug",UP*.025,1.22)
 			for j in [-1.,1.]:

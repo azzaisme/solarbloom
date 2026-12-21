@@ -81,7 +81,12 @@ void fragment(){
 		}
 		vec3 clay=texture(earth,q*.289).rgb;
 		vec3 worn=texture(brick,q*.263).rgb;
+		// Glazed limestone, with warm patches left by the old seals.
 		vec3 pavement=texture(stone,q*.5).rgb;
+		float wash=.914+.046*dry+.106*large;
+		vec3 tone=mix(vec3(.728,.587,.49),vec3(.84,.755,.67),noise(q*.477));
+		pavement*=tone*wash;
+		pavement=mix(pavement,pavement*vec3(.739,.68,.602),.538*smoothstep(.36,.61,dry*.536+.464*large));
 		vec3 lawn=texture(turf,q*.627).rgb*grass_hue;
 		vec3 bed=texture(silt,q*.256).rgb;
 		vec3 grit=mix(clay,worn,.12)*vec3(1.06,.93,.87);

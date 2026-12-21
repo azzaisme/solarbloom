@@ -6,6 +6,8 @@ const Land=preload("res://world/land.gd")
 const UP=Vector3.UP
 const Walk=preload("res://world/stride.gd")
 var letters:=preload("res://world/notices.gd").new()
+var shops:=preload("res://world/shops.gd").new()
+var kerbs:=preload("res://world/kerbs.gd").new()
 var powder
 const ARCH={
 	"mast":["signal-mast",1.43], "hall":["market-hall",.93], "sealock":["lock-gate",.78],
@@ -13,7 +15,7 @@ const ARCH={
 	"crystal":["rooftop-core",1.38], "greenhouse":["great-greenhouse",.639],
 	"observatory":["sky-observatory",.84], "spire":["solar-spire",.636]}
 const PROPS={
-	"post":["mooring-post",.87], "stall":["market-stall",.628], "stump":["stump",.93],
+	"post":["mooring-post",.87], "stump":["stump",.93],
 	"barrel":["barrel",.81],"cache":["cache-box",.82],
 	"stash":["storage-chest",.77],"lookout":["lookout-telescope",.76],
 	"bollard":["bollard",.91],"pillar":["cracked-pillar",.86],"drain":["dry-drain",.835]}
@@ -60,6 +62,8 @@ func setup(root):
 	k=root.k
 	add_child(letters)
 	letters.setup(root)
+	shops.setup(root)
+	kerbs.setup(root)
 	light=k.shader("world/glint")
 	light.render_priority=30
 	for area in ground.data.regions:
@@ -116,6 +120,8 @@ func setup(root):
 				hatch.rotation.y=yaw
 				hatch.construct(k)
 				obj=hatch
+			"stall":
+				obj=shops.place(key,point,int(row[3]),yaw)
 			"building":
 				block(key)
 				continue
@@ -126,6 +132,7 @@ func setup(root):
 				if parts[0] in ["cache","lookout","stash"]: glint(point+UP*.73,prop,.16)
 		things[prop]=obj
 		index+=1
+	shops.fairground()
 	for w in groups.values(): k.instance_fittings(w,true)
 
 func block(key:Vector2i):
@@ -196,6 +203,7 @@ func track(rows:Array,reset:bool):
 			who.from=point
 
 func update(now:float,eye:Vector3):
+	shops.illuminate(now,eye)
 	var delta:=maxf(.0,now-t)
 	t=now
 	for actor in actors.values():

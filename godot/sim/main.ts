@@ -170,7 +170,7 @@ function tileView(g:Session,t:TileData){
   const species=tree==='tree' ? treeSpot(t,'park',w) : undefined;
   const stage=giant ? s.trees.giant(giant).stage : tree ? s.trees.stage(t):undefined;
   return {x:t.x,z:t.z,layer:t.roofId,key:t.id,ground:t.ground,plant:t.plant,bloom:t.bloom,
-    feature:t.feature,prop:t.prop,variant:t.variant,path:t.laid,pattern:t.laidStyle,row:t.laid?s.paths.dirAt(t.x,t.z):undefined,
+    feature:t.feature,prop:t.prop,occupied:t.occupantId?true:undefined,variant:t.variant,path:t.laid,pattern:t.laidStyle,row:t.laid?s.paths.dirAt(t.x,t.z):undefined,
     look:t.laidStyle?variantAt(groundStyle(t.laidStyle),t.x,t.z):undefined,blocked:t.blocked,
     lush:(t.lushUntil??0)>s.time,thirsty:s.decay.thirsty(t),wilt:s.decay.wilting(t),
     seeds:t.bloom>=TUNING.restore.fullBloom&&t.feature!=='water'&&!t.ramp&&!tree&&t.roofId===GROUND&&

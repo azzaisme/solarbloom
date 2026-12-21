@@ -157,6 +157,9 @@ func patch(cell:Dictionary,loading:bool):
 	if game.spires.tiles.has(key) and game.spires.glass.base.visible: return
 	var prev:Dictionary=beds.get(key,{})
 	beds[key]=cell
+	if not loading:
+		towns.shops.changed(key)
+		if towns.kerbs.rows.has(key):towns.kerbs.pending[key]=true
 	game.chart.pixel(key)
 	game.gridview.set_floor(key,cell)
 	var live:bool=cell.ground in ["restored","growing"]
@@ -388,12 +391,16 @@ func take(data:Dictionary,loading:bool,dt:float):
 	game.landmarks.reading(reading)
 	game.river.sync(reading,loading)
 	if reading.has("sounds"): game.sounds.hear=reading.sounds
-	if reading.has("farm"): game.growing.sync(reading.farm,loading)
+	if reading.has("farm"):
+		game.growing.sync(reading.farm,loading)
+		towns.kerbs.plots(reading.farm)
 	if reading.has("pond"):
 		game.pond.supply(reading.pond,game.t,game.awake,loading)
 	if data.has("tiles"):
 		for tile in data.tiles: patch(tile,loading)
 		if loading: game.ready_count=restored.size()
+	towns.shops.sync(loading)
+	towns.kerbs.sync(loading)
 	if loading:
 		# Old repairs are already visible on entry. Their original sound
 		# sequence would otherwise play all at once on the first frame.

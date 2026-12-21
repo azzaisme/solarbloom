@@ -70,6 +70,15 @@ function landing(){
 export function repairs(){
   landing();
   const c=new Client();
+  const square=abroad();
+  unlock(square,'oldMarket');
+  face(square,{x:30,z:13},{x:30,z:14});
+  c.load(square,'quiet-market');
+  const upslope=square.tile({x:31,z:12})!;
+  assert(upslope.ramp);
+  upslope.ground='restored';upslope.bloom=1;
+  square.sim.grid.touch(upslope);
+  c.load(square,'market-ramp');
   for(const w of WORKS){
     const g=abroad(),s=g.sim;
     const r=unlock(g,w.region);
