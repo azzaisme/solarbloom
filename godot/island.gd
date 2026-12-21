@@ -28,6 +28,7 @@ var plaza:=preload("res://world/plaza.gd").new()
 var gridview:=preload("res://world/utilities.gd").new()
 var factory:=preload("res://world/fabricate.gd").new()
 var chart:=preload("res://ui/chart.gd").new()
+var parcel:=preload("res://play/parcel.gd").new()
 var pollen:=preload("res://play/pollen.gd").new()
 var guide:=preload("res://play/guide.gd").new()
 var intent:=preload("res://play/intent.gd").new()
@@ -138,6 +139,8 @@ func _ready():
 	guide.setup(self)
 	add_child(pollen)
 	pollen.setup(self)
+	add_child(parcel)
+	parcel.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
 	add_child(causeway)
@@ -251,7 +254,7 @@ func save_config():
 func apply_options():
 	presses=option("press",false)
 	get_window().content_scale_factor=clampf(option("scale",1.),1.,1.5)
-	for card in [ledger,field,chart,dialogue.screen,studio.ui]:
+	for card in [ledger,ledger.leaf,field,chart,dialogue.screen,studio.ui]:
 		card.set_contrast(option("contrast",false))
 	props.glow_scale=clampf(option("glow",1.),.0,1.6)
 	sun.env.glow_enabled=props.glow_scale>.0
@@ -752,6 +755,7 @@ func world_frame(dt:float,framing:=false):
 	repose.undo()
 	flight.joints.reset()
 	live.act(dt)
+	parcel.tick()
 	flight.animate(t)
 	repose.settle(dt)
 	coast.sail(t,1.,.0)

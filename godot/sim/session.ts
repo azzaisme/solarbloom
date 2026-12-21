@@ -6,6 +6,7 @@ import { REST } from '../../src/data/rest';
 import { Sim } from '../../src/gameplay/Sim';
 import { Walker, BOT, spawnPose, type BotPose } from '../../src/gameplay/Walker';
 import { TurnBack } from '../../src/gameplay/TurnBack';
+import { Gifts } from './gifts';
 import { Cozy } from '../../src/gameplay/Cozy';
 import { CHARGE } from '../../src/data/charge';
 import { RESEARCH } from '../../src/data/research';
@@ -74,6 +75,7 @@ export class Session {
   readonly story:Story;
   readonly walker:Walker;
   readonly cozy:Cozy;
+  readonly gifts:Gifts;
   readonly bus=new Feedback();
   readonly pose:BotPose;
   readonly turn=new TurnBack();
@@ -123,6 +125,7 @@ export class Session {
     this.eyes=new Eyes(this);
     this.walker=new IslandWalker(this.sim);
     this.cozy=new Cozy(this.sim);
+    this.gifts=new Gifts(this);
     const p=state.bot;
     this.pose=p&&[p.x,p.z,p.facing].every(Number.isFinite)&&this.sim.grid.layer(p.roofId)
       ? {...p} : spawnPose(this.sim,this.walker);
@@ -275,6 +278,7 @@ export class Session {
       this.sim.tick();
       this.subStep-=TUNING.simStep;
     }
+    this.gifts.check();
     this.sinceAdvice+=dt;
     if(!this.previous||!same(this.previous,this.front)) this.refresh=true;
     this.previous=this.front;

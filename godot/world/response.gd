@@ -60,6 +60,7 @@ func reset():
 	game.pond.reset()
 	game.vfx.reset()
 	game.pollen.clear()
+	game.parcel.reset()
 	game.sounds.clocks.clear()
 	game.planting.flowers.clear()
 	for i in 256:
@@ -206,6 +207,7 @@ func handle(kind:String,body:Dictionary):
 	var bot=game.hero
 	var voice=game.sounds
 	match kind:
+		"garden.present":game.parcel.receive(body.pieces)
 		"chain.event": game.pollen.step(body.event,int(body.combo))
 		"chain.ended": game.pollen.finished(body)
 		"relay.city":

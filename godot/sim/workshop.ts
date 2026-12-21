@@ -49,22 +49,35 @@ function affordable(i:BuildItem){
 }
 
 export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup,replace=false){
+  g.gifts.check(true);
   const list=buildItems(g.sim,g.sim.house.isInside(g.layer));
   const rows:Row[]=[];
   const tabs=buildTabs(list);
   const entry=(it:BuildItem)=>{
     const own=affordable(it);
     const price=it.cost.map(costWords).join('   ·   ');
-    const facts=[it.line,it.keeper,price].filter(Boolean).join('  ');
+    const plan=g.gifts.plans.find(p=>p.tool===it.tool);
+    const facts=[plan?'From '+plan.from+'. '+plan.note:it.line,it.keeper,price].filter(Boolean).join('  ');
     return button(it.name,facts,()=>equip(g,it.tool),it.locked?it.lockText??'Still locked':undefined,
-      {badge:it.locked?'':Number.isFinite(own)?'× '+own:'',icon:it.tool});
+      {badge:it.locked?'':g.gifts.fresh(it.tool)?'New':Number.isFinite(own)?'× '+own:'',icon:it.tool});
   };
   let name='Build';
   if(!tab){
-    for(const recent of g.recentTools.slice(0,3)){
+    const gifts=g.gifts.plans.map(p=>list.find(i=>i.tool===p.tool)).filter((i):i is BuildItem=>!!i&&!i.locked).reverse();
+    const known=new Set<string>(gifts.map(i=>i.tool));
+    const fresh=gifts.filter(i=>g.gifts.fresh(i.tool));
+    if(fresh.length){
+      rows.push(section('Something for you'));
+      rows.push(...fresh.slice(0,2).map(entry));
+    }
+    if(gifts.length)rows.push(button('Gifts from the island','See who left each piece and put it in Bloombot’s hands.',
+      ()=>g.show({id:'presents',name:'Gifts from the island',info:'Place as many as you like. Each gift stays with this garden.',rows:gifts.map(entry)}),
+      undefined,{badge:fresh.length?fresh.length+' new':String(gifts.length)}));
+    const history=g.recentTools.filter(t=>!known.has(t)).slice(0,3);
+    if(history.length)rows.push(section('Last used'));
+    for(const recent of history){
       const it=list.find(i=>i.tool===recent);
       if(it){
-        if(!rows.length)rows.push(section('Last used'));
         rows.push(entry(it));
       }
     }
@@ -74,7 +87,7 @@ export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup,replace=fal
       const ready=all.filter(i=>!i.locked);
       const n=ready.filter(i=>i.affordable).length;
       const sample=(ready.length?ready:all).slice(0,3).map(i=>i.short).join('  ·  ');
-      rows.push(button(t.label,sample,()=>buildBook(g,t.id),undefined,{badge:n?n+' ready':ready.length?'Open':'Locked'}));
+      rows.push(button(t.label,sample,()=>buildBook(g,t.id),undefined,{badge:ready.some(i=>g.gifts.fresh(i.tool))?'New':n?n+' ready':ready.length?'Open':'Locked'}));
     }
     rows.push(button('Pick up','Tidy a path, take down a fence or move a decoration',()=>equip(g,'remove')));
   }else if(!group&&hasGroups(tab)){
@@ -83,7 +96,7 @@ export function buildBook(g:Session,tab?:BuildTabId,group?:MenuGroup,replace=fal
       const pieces=levelItems(list,tab,sub.id);
       const unlocked=pieces.filter(i=>!i.locked);
       rows.push(button(sub.label,(unlocked.length?unlocked:pieces).slice(0,2).map(i=>i.short).join('  ·  '),
-        ()=>buildBook(g,tab,sub.id),undefined,{badge:unlocked.length+' / '+pieces.length}));
+        ()=>buildBook(g,tab,sub.id),undefined,{badge:unlocked.some(i=>g.gifts.fresh(i.tool))?'New':unlocked.length+' / '+pieces.length}));
     }
   }else{
     name=kindGroups(list,tab).find(t=>t.id===group)?.label??tabs.find(t=>t.id===tab)?.label??'Build';
@@ -293,6 +306,7 @@ export function workshop(g:Session,r:Input){
   }
   if(!done){g.say(obstacle??EMPTY);return;}
   if(g.native?.id==='frame')return;
+  g.gifts.placed(tool);
   g.refreshWorld=true;
   const placed=points.filter(p=>!p.reason);
   g.bus.fifo.push({kind:'bot.built',body:{tool,points:placed}});

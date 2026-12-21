@@ -96,6 +96,7 @@ import {spire} from './spire';
 import { campaign } from './campaign';
 import { care } from './care';
 import { pollen } from './pollen';
-const tests={pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
+import { presents } from './presents';
+const tests={presents,pollen,care,campaign,upkeep:()=>campaign(true),ending,spire,river,gates,routes,repairs,habitat,discovery,cats,wildlife,friends,market,story,repertoire,photography,almanac,homestead,rooms,vegetables,allotment,workroom,hydraulics,assembly,courier,companion};
 const requested=process.argv.slice(3);
 for(const [name,run] of Object.entries(tests))if(!requested.length||requested.includes(name))run();

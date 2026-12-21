@@ -56,6 +56,7 @@ export function hang(g:Session,r:Input) {
   const why=g.cozy.hang('photoframe',slot,{id:r.id,data:r.value});
   if(why){g.say(why);return;}
   g.refreshWorld=true;
+  g.gifts.placed(g.build.tool);
   g.bus.fifo.push({kind:'bot.built',body:{tool:g.build.tool,points:[slot]}});
   g.say('There it is. You can take it down and move it whenever you like.');
 }
