@@ -234,6 +234,28 @@ export default {
       });
       t.expect(memory.memory && memory.fromTally < 3, `as a memory, Bloombot is beside Tally (${JSON.stringify(memory)})`);
       t.expect(!memory.following && memory.shotFromTally !== null && memory.shotFromTally < 3, `the scene's camera frames them there (${JSON.stringify(memory)})`);
+      // the owner's rule: a Keeper always faces Bloombot when they talk, and the shot shows both faces (each turned
+      // toward the camera's side, never its back to it)
+      const faces = await t.run(() => {
+        const g = window.solarbloom;
+        const kv = g.keepers;
+        const turn = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+        const kh = kv.headWorld('tally');
+        const [bx, , bz] = g.bot.world();
+        const c = g.camera.entity.getPosition();
+        const kf = kv.faceOf('tally');
+        const bf = g.bot.pose.facing;
+        const deg = (r) => Math.round((r * 180) / Math.PI);
+        return {
+          keeperOffBot: deg(turn(kf - Math.atan2(bx - kh.x, bz - kh.z))),
+          botOffKeeper: deg(turn(bf - Math.atan2(kh.x - bx, kh.z - bz))),
+          keeperOffCam: deg(turn(kv.facingOf('tally') - Math.atan2(c.x - kh.x, c.z - kh.z))),
+          botOffCam: deg(turn(bf - Math.atan2(c.x - bx, c.z - bz))),
+        };
+      });
+      t.expect(faces.keeperOffBot <= 25 && faces.botOffKeeper <= 25, `Tally and Bloombot face each other (${JSON.stringify(faces)})`);
+      // (facing each other, the two turns from the camera add up to about 180°: both in profile or better is each within 105°)
+      t.expect(faces.keeperOffCam <= 105 && faces.botOffCam <= 105, `the shot sees both their faces, neither from behind (${JSON.stringify(faces)})`);
       await t.shot('story-saves-5-older-garden-watch-again');
       await playThrough(t, 0, 'Watch again (older garden)');
       await t.settle(600);
