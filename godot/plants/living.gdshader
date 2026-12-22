@@ -241,10 +241,13 @@ void vertex() {
 	bool lens_view=clear_view && PROJECTION_MATRIX[3][3]<.5;
 	if(lens_view && kind<.5) {
 		vec3 heart=(MODEL_MATRIX*vec4(pivot,1.)).xyz;
-		float lens=1.-smoothstep(.4,.8,length(heart-CAMERA_POSITION_WORLD));
-		if(timber || length(VERTEX-pivot)>.02) VERTEX=mix(VERTEX,pivot,lens);
+		float lens=1.-smoothstep(.2,.5,length(heart-CAMERA_POSITION_WORLD));
+		VERTEX=mix(VERTEX,pivot,lens);
 	}
-	if(lens_view && !timber && !(kind<.5 && length(VERTEX-pivot)>.02)) {
+	if(lens_view && !timber) {
+		// The thick end of a twig stays, and thins to nothing along its length.
+		// If it were cut at one size it would leave a loose spike in the air.
+		float thick=kind<.5 ? smoothstep(.017,.034,length(VERTEX-pivot)) : 0.;
 		// A blossom spur folds back onto its twig as one.
 		if(cluster) pivot=vec3(0.);
 		vec3 root=(MODEL_MATRIX*vec4(pivot,1.)).xyz;
@@ -258,8 +261,8 @@ void vertex() {
 			float room=mix(.3,.95,smoothstep(.3,.85,u));
 			float part=(1.-smoothstep(room,room+.32,gap))*smoothstep(.0,.17,u*length(ray))*(1.-step(1.,u));
 			part=max(part,1.-smoothstep(.75,1.25,length(root-CAMERA_POSITION_WORLD)));
-			VERTEX=mix(VERTEX,pivot,part);
-			if(part>.985) from_tip=-1.;
+			VERTEX=mix(VERTEX,pivot,part*(1.-thick));
+			if(part>.985 && thick<.015) from_tip=-1.;
 		}
 	}
 	// A leaf that has gone, or has not come yet, folds to a point. Throwing its

@@ -104,7 +104,8 @@ void fragment(){
 	vec3 moon=vec3(.048,.101,.18)*(.25+.75*up);
 	EMISSION=soft*(.084+.049*edge+blue)+to_paint(sheen)*glitter*.092;
 	if(kind==1){
-		EMISSION+=(sqrt(max(vec3(.0),soft))*(vec3(.092,.132,.211)+moon)+edge*moon)*night;
+		// Moonlight picks a bird out from the ground. Its feathers keep their own colour.
+		EMISSION+=(soft*vec3(.1,.115,.15)+(.22+.3*edge)*moon)*night;
 	}
 	ALBEDO=to_light(ALBEDO);
 	EMISSION=to_glow(EMISSION);
