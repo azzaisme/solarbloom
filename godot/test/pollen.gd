@@ -1,0 +1,61 @@
+extends "res://test/arrange.gd"
+func track():
+	game.cam.place(Vector3(11.893,3.936,18.154),Vector3(8.104,.451,12.47),48.)
+
+func begin():
+	await arrive("chain")
+	pour(.35)
+	var links=game.pollen
+	var p=links.point("g:7:14")
+	expect(p.is_finite() and p.z==14.5 and p.x==7.5,"Resolve a real tile")
+	expect(not links.point("other:7:14").is_finite() and not links.point("missing").is_finite(),"Ignore another roof and a removed machine")
+	expect(links.anchors.size()>=19 and links.flights.is_empty(),"No replay on load")
+	game.set_option("follow",true)
+	game.set_option("chains",true)
+	game.field.hide()
+	track()
+	await photo("quiet")
+	game.request({"op":"pulse","x":7,"z":14})
+	pour(.75)
+	track()
+	await photo("first")
+	pour(.355)
+	track()
+	await photo("pollen")
+	expect(links.serial>0 and links.visible and links.multimesh.visible_instance_count>0,"A tap sent pollen along the paths")
+	pour(.315)
+	game.field.show()
+	await photo("links")
+	var inclined:=false
+	for i in 14:
+		pour(.1)
+		if links.lean.length()>.028: inclined=true
+	expect(links.last.get("combo",0)==29,"One summary for all the linked blooms")
+	expect(inclined and links.lean.length()<.82,"Gentle, bounded lean")
+	game.orbit(Vector2(.231,.0))
+	pour(.835)
+	expect(links.lean.length()<.01 and links.manual_until>game.t,"Manual look wins")
+	pour(3.)
+	expect(not links.visible and links.flights.is_empty(),"Arc and dust retire")
+	var q:={"type":"POLLINATE","chainId":31,"source":"g:7:14","target":"g:7:13","cause":"pollinate"}
+	for i in 120:
+		links.step(q,21)
+	expect(links.flights.size()<=12 and links.flights.size()>0,"Per frame limit")
+	for j in 7:
+		links.update(game.t,false)
+		for i in 15: links.step(q,21)
+	expect(links.flights.size()<=links.LIMIT,"No unbounded accumulation")
+	game.set_option("motion",true)
+	links.update(game.t,false)
+	links.step(q,21)
+	expect(links.flights.is_empty() and not links.visible,"Gentle mode skips movement")
+	game.set_option("motion",false)
+	game.set_option("still",true)
+	links.step(q,30)
+	expect(links.flights.is_empty(),"Low effect setting skips trails")
+	game.set_option("still",false)
+	game.set_option("chains",false)
+	game.set_option("follow",false)
+	reopen("chain")
+	expect(links.last.is_empty() and links.most.is_empty() and links.flights.is_empty(),"No feedback leaks into another save")
+	finish("linked gardens")

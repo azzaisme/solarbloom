@@ -1,0 +1,90 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Solarbloom • Island"
+run/main_scene="res://gate.tscn"
+config/features=PackedStringArray("4.7")
+boot_splash/bg_color=Color(0.094, 0.216, 0.192, 1)
+boot_splash/show_image=false
+config/icon="res://ui/mark.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+
+renderer/rendering_method.mobile="forward_plus"
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=5
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=4
+
+[shader_globals]
+
+grain_map={
+"type": "sampler2D",
+"value": "res://garden/grain.png"
+}
+water_marks={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+vega_chart={
+"type": "vec3",
+"value": Vector3(-1, 0, 0)
+}
+sun_bearing={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+tock_clock={
+"type": "vec2",
+"value": Vector2(260, 0)
+}
+clear_view={
+"type": "bool",
+"value": false
+}
+garden_time={
+"type": "float",
+"value": 0.0
+}
+gardener={
+"type": "vec3",
+"value": Vector3(-10, 0, -10)
+}
+weather_outside={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+season_green={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+footfall_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+footfall_d={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

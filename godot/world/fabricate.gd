@@ -1,0 +1,571 @@
+extends RefCounted
+## The island workshop. Powder-coated enamel, turned hardwood and spun brass.
+## Each mechanism has a separate moving assembly, labelled for the live driver.
+const Kit=preload("res://garden/kit.gd")
+const Plant=preload("res://plants/meadow.gd")
+const Sapling=preload("res://plants/sapling.gd")
+const WHITE="f7e6bb"
+const DARK="3a3834"
+const IRON="194a51"
+const TURQUOISE="32847a"
+const HOT="be5032"
+const GREEN="698b38"
+const GOLD="e3ae4d"
+const WOOD="a25b2d"
+const OAK="77412d"
+const AIR="53c5cb"
+const UP=Vector3.UP
+const X=Vector3.RIGHT
+const Z=Vector3.BACK
+const MODELS={
+	"condenser":["water-condenser",1.],"pollinator":["pollinator-garden",.512],
+	"cultivator":["cultivator",.943],"compostBin":["compost-bin",.936],
+	"chest":["storage-chest",.96],
+	"bench":["bench",.846],"barrel":["barrel",1.],
+	"bed":["bed",.92],"stump":["stump",.72],"desk":["journal-desk",.749],"chestHouse":["storage-chest",.92]}
+var electrical:=preload("res://world/powerhouse.gd").new()
+var hydraulic:=preload("res://world/waterworks.gd").new()
+var dispatch:=preload("res://world/dispatch.gd").new()
+var mementos:=preload("res://world/heirlooms.gd").new()
+var game
+var k:Kit
+var brass:StandardMaterial3D
+var light:StandardMaterial3D
+var ember:StandardMaterial3D
+var blue:StandardMaterial3D
+var window:StandardMaterial3D
+var timber:StandardMaterial3D
+var cache:={}
+var rounded:={}
+var flora:={}
+
+func setup(root):
+	game=root
+	k=game.k
+	brass=k.paint("d39b42").duplicate()
+	brass.roughness=.43
+	brass.metallic=.54
+	light=k.bright("ffe795",1.72)
+	ember=k.bright("ffab4c",.61)
+	blue=k.bright("50e3dc",.727)
+	window=k.paint(Color("7adbe29a")).duplicate()
+	window.roughness=.23
+	timber=k.paint("834629").duplicate()
+	timber.roughness=.79
+	mementos.setup(self)
+	dispatch.setup(self)
+	hydraulic.setup(self)
+	electrical.setup(self)
+
+func radial(angle:float)->Vector3:
+	return Vector3(cos(angle),.0,sin(angle))
+
+func disc(parent:Node3D,y:float,r:float,height:float,mat,at:=Vector3.ZERO):
+	var b:=minf(.022,minf(height*.23,r*.27))
+	return k.lathe(parent,at+UP*y,[0.,.0,r-b,0.,r,.81*b,r,height-b,r-b,height,0.,height],mat,24)
+
+func build(parent:Node3D,id:String,p:=Vector3.ZERO,span:=Vector2.ONE,tier:=1)->Node3D:
+	var tag:=id+":"+str(span)+":"+str(tier)
+	if cache.has(tag):
+		var twin:Node3D=cache[tag].duplicate(0)
+		parent.add_child(twin)
+		twin.position=p
+		return twin
+	var node:=k.group(parent,id,p)
+	var d:=span
+	if MODELS.has(id):
+		var pair:Array=MODELS[id]
+		var model:Node3D=game.towns.model(pair[0],Vector3.ZERO,pair[1])
+		model.reparent(node,false)
+	else:
+		match id:
+			"solar":
+				var ref:Node3D=game.props.panel.get_parent().duplicate(0)
+				node.add_child(ref)
+				ref.position=Vector3.ZERO
+			"windTurbine": electrical.mill(node)
+			"relay": electrical.flower(node)
+			"bioDigester": electrical.digester(node)
+			"planter": cedar_box(node)
+			"charger": dispatch.charger(node)
+			"battery","gridBattery": dispatch.accumulator(node,id=="gridBattery")
+			"pump":hydraulic.pump(node)
+			"desalination","reservoir":hydraulic.reservoir(node,id=="desalination")
+			"reservoirGarden":small_basin(node)
+			"assembler": dispatch.plate_press(node)
+			"droneHub": dispatch.hub(node)
+			"crate": dispatch.crate(node)
+			"motherTree","orchard","giantTree": orchard(node,id)
+			"beehive","fishPond","mushroomLog","wormBin","birdBox","batBox","hedgehogHouse","butterflyGarden": habitat(node,id)
+			_: furnishing(node,id,d)
+	if tier>1:
+		disc(node,.031,d.x*.5,.046,brass)
+		for i in (3 if tier==2 else 8):
+			var v:=radial(TAU*i/(3. if tier==2 else 8.))
+			var base:=v*d.x*.416+UP*.053
+			var tip:=base+v*.14+UP*.23
+			k.rod(node,base,tip,.023,brass)
+			k.ball(node,tip,Vector3(.086,.124,.086),blue)
+	k.instance_fittings(node)
+	for child in node.find_children("*","GeometryInstance3D",true,false):
+		child.visibility_range_end=46. if not id in ["giantTree","motherTree","windTurbine"] else 93.
+		child.visibility_range_end_margin=1.4
+		child.set_layer_mask_value(4,true)
+	# Keep the unlit, untransformed master away from the scene. A ghost with
+	# its own material can never tint a real machine already in the world.
+	var master:Node3D=node.duplicate(0)
+	master.position=Vector3.ZERO
+	cache[tag]=master
+	return node
+
+func dispose():
+	mementos.f=null
+	dispatch.f=null
+	hydraulic.f=null
+	electrical.f=null
+	for item in cache.values(): item.free()
+	cache.clear()
+
+func rounded_box(parent:Node3D,p:Vector3,dims:Vector3,mat,bevel:=.027)->MeshInstance3D:
+	var r:=clampf(bevel,.0001,minf(dims.x,minf(dims.y,dims.z))*.478)
+	var key:=[dims,r]
+	if not rounded.has(key):
+		var mesh:=SurfaceTool.new()
+		mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var half:=dims*.5
+		var core:=half-Vector3.ONE*r
+		for face in 6:
+			var n:=Vector3(0,0,0)
+			var a:=face%3
+			n[a]=1. if face<3 else -1.
+			var b:=(a+1)%3
+			var c:=(a+2)%3
+			var u:=[-half[b],-core[b]-.55*r,-core[b],core[b],core[b]+.55*r,half[b]]
+			var v:=[-half[c],-core[c]-.55*r,-core[c],core[c],core[c]+.55*r,half[c]]
+			for i in 6:
+				for j in 6:
+					var q:=n*half[a]
+					q[b]=u[j]
+					q[c]=v[i]*n[a]
+					var center:=q.clamp(-core,core)
+					var dir:=(q-center).normalized()
+					mesh.set_normal(dir)
+					mesh.add_vertex(center+dir*r)
+					if i and j:
+						var ix:=face*36+i*6+j
+						for t in [-7,-1,-6,-6,-1,0]: mesh.add_index(ix+t)
+		rounded[key]=k.keep(mesh)
+	return k.mesh(parent,rounded[key],p,mat)
+
+func flower(parent:Node3D,p:Vector3,s:float,c,normal:=Z):
+	var mount:=k.group(parent,"Enamel flower",p)
+	mount.quaternion=Quaternion(Z,normal.normalized())
+	for j in 6:
+		var a:=j*PI/3.
+		var l:=k.ball(mount,Vector3(-sin(a),cos(a),.0)*s*.551,Vector3(.42,.89,.227)*s,c)
+		l.rotation.z=a
+	k.ball(mount,Z*s*.093,Vector3(.61,.61,.37)*s,brass)
+	k.instance_fittings(mount)
+
+func plant(parent:Node3D,p:Vector3,h:float,form:="bush"):
+	if not flora.has(form):
+		var g
+		if form in ["oak","cherry","willow","pine"]:
+			g=Sapling.new(45831+form.hash())
+			g.grow(Vector3.ZERO,form,1.,.73)
+		else:
+			g=Plant.new(form.hash())
+			g.thicket(Vector3.ZERO,.07,.27)
+			for j in 6:
+				var q:=radial(j*2.412)*.198
+				g.grass(q,.08,.16,7)
+				if form=="lupines": g.spire(q,.26,g.rand(.27,.58))
+				elif form!="fern": g.rose(q,.25,g.rand(.15,.43),Color(g.pick(g.POPPIES)))
+		var n=g.bake(parent,"Flowering",null)
+		flora[form]=n.mesh
+		n.free()
+	var node:=k.mesh(parent,flora[form],p,Plant.growth(-100.))
+	node.scale=Vector3.ONE*h
+	node.extra_cull_margin=.15
+
+# A self-watering cedar box. The copper inlet joins both sight glasses.
+# The wet floats are separate so a pipe can run dry without replanting it.
+func cedar_box(node:Node3D):
+	rounded_box(node,UP*.067,Vector3(.773,.112,.773),IRON,.049)
+	rounded_box(node,UP*.209,Vector3(.81,.31,.81),OAK,.078)
+	for j in 4:
+		var ray:=radial(j*PI*.5)
+		var side:=ray.cross(UP)
+		for i in 3:
+			var y:=.137+.095*i
+			var stave:=rounded_box(node,ray*.389+UP*y,Vector3(.063,.092,.793),[WOOD,"b96a34","ca8047"][i],.014)
+			stave.rotation.y=-j*PI*.5
+		for ring in [[.079,.056,IRON],[.375,.039,brass],[.423,.073,"f4ce94"]]:
+			var cap:=rounded_box(node,ray*.406+UP*ring[0],Vector3(.093,ring[1],.856),ring[2],.019)
+			cap.rotation.y=-j*PI*.5
+		var point:Vector3=(ray+side)*.377
+		var hinge:=rounded_box(node,point+UP*.245,Vector3(.118,.389,.118),TURQUOISE,.03)
+		hinge.rotation.y=PI*.25
+		disc(node,.427,.078,.046,IRON,point)
+		disc(node,.464,.06,.021,brass,point)
+		for index in [0,1]:
+			for d in [ray,side]:
+				var pin:Vector3=point+d*.071+UP*(.149+.163*index)
+				k.rod(node,pin-d*.013,pin+d*.013,.016,brass)
+		if j%2==1:
+			k.rod(node,ray*.412+UP*.241,ray*.434+UP*.241,.114,brass)
+			k.rod(node,ray*.434+UP*.241,ray*.439+UP*.241,.095,IRON)
+			for s in [-1.,1.]:
+				var a:Vector3=side*s*.088+UP*.241+ray*.432
+				var b:Vector3=side*s*.228+UP*.241+ray*.432
+				k.rod(node,a,b,.017,brass)
+				k.rod(node,b,b-ray*.041,.021,brass)
+				k.ball(node,b,Vector3.ONE*.048,brass)
+		else:
+			# Inlaid paired leaves on the two long faces.
+			var medallion:=ray*.428+UP*.235
+			k.rod(node,medallion-ray*.023,medallion,.091,IRON)
+			k.rod(node,medallion,medallion+ray*.008,.073,TURQUOISE)
+			for s in [-1.,1.]:
+				var leaf:=k.ball(node,medallion+ray*.009+side*s*.023,Vector3(.016,.068,.032),brass)
+				leaf.rotation.x=signf(ray.x)*s*.69
+	rounded_box(node,UP*.385,Vector3(.771,.072,.771),"5e3927",.035)
+	k.instance_fittings(node,false,true)
+
+func small_basin(node):
+	var r:=.436
+	var h:=.233
+	disc(node,.0,r,.116,IRON)
+	k.lathe(node,Vector3.ZERO,[r*.91,.068,r*.985,.177,r,h,r*.97,h+.061,r*.86,h+.061,r*.841,h-.083],WHITE)
+	disc(node,h-.095,r*.841,.036,"37a597")
+	disc(node,h-.053,r*.842,.06,window)
+	for j in 8:
+		var v:=radial(TAU*j/8.)
+		k.rod(node,v*r*.925+UP*.11,v*r*.99+UP*(h-.043),.026,brass)
+		k.ball(node,v*r*.925+UP*(h+.052),Vector3.ONE*.074,brass)
+	plant(node,UP*.233,.81,"lupines")
+
+func orchard(node,id:String):
+	var small:=id=="orchard"
+	var r:=.476 if small else .92
+	disc(node,.0,r,.076,OAK)
+	disc(node,.052,r*.862,.067,GREEN)
+	for j in 12:
+		var direction:=radial(TAU*j/12.)
+		var p:=direction*.86*r
+		var log_piece:=rounded_box(node,p+UP*.128,Vector3(.19*r,.161,.437*r),brass if j%3==0 else WOOD)
+		log_piece.rotation.y=-TAU*j/12.
+	var preview:Node3D=k.group(node,"OrchardPreview") if small else node
+	plant(preview,UP*.106,.972 if small else 2.11 if id=="giantTree" else 1.523,"cherry" if small else "oak")
+	if not small:
+		disc(node,.106,.239,.193,IRON)
+		disc(node,.254,.25,.062,brass)
+		for j in 5:
+			var p:=radial(j*1.257)*.49
+			k.ball(node,p+UP*.233,Vector3(.112,.329,.112),blue)
+			plant(node,p+UP*.12,.674)
+	else:
+		for j in 8:
+			var v:=radial(j*2.412)
+			k.ball(preview,v*.346+UP*(.87+.12*sin(j)),Vector3(.102,.123,.109),HOT if j%2 else GOLD)
+
+func habitat(node,id:String):
+	if id=="fishPond":
+		disc(node,.0,.45,.134,"8d966e")
+		var fill:=k.group(node,"Basin")
+		disc(node,.097,.393,.032,"7b5946")
+		disc(fill,.123,.393,.03,WATER_BLUE)
+		for j in 14:
+			k.ball(node,radial(j*TAU/14.)*.42+UP*.117,Vector3(.215,.088+.076*absf(sin(j)),.168),"b6977e" if j%3 else "dfc6a2")
+		flower(fill,UP*.163-X*.225,.086,Color("f69bb2"),UP)
+		var fish:=k.group(fill,"Swim",UP*.154)
+		k.ball(fish,X*.173,Vector3(.068,.023,.168),HOT)
+		k.ball(fish,X*.179+Z*.09,Vector3(.088,.014,.052),GOLD)
+		return
+	disc(node,.001,.443,.076,"775339")
+	disc(node,.069,.43,.031,GREEN)
+	match id:
+		"beehive":
+			for j in 3:
+				var y:=.106+j*.165
+				rounded_box(node,UP*(y+.078),Vector3(.583,.157,.534),[GOLD,WHITE,GOLD][j])
+				k.box(node,UP*(y+.078)+Z*.263,Vector3(.123,.046,.027),OAK)
+			rounded_box(node,UP*.63,Vector3(.73,.106,.655),TURQUOISE)
+			k.box(node,UP*.164+Z*.314,Vector3(.434,.042,.162),WOOD)
+			flower(node,UP*.46+Z*.28,.062,WHITE)
+		"mushroomLog":
+			var root:=UP*.256+X*.091
+			k.rod(node,root-Z*.363,root+Z*.363,.163,OAK)
+			for i in 3: k.rod(node,root+Z*(.362+.004*i),root+Z*(.366+.004*i),.135-.037*i,WOOD if i%2 else "c99155")
+			var caps:=k.group(node,"Caps",root+UP*.134)
+			for j in 10:
+				var p:=-UP*.134+Z*(j-5)*.062+X*rand_pattern(j)*.14
+				var top:=p+UP*(.15+.06*sin(j))
+				k.rod(caps,p,top,.021,WHITE)
+				k.ball(caps,top,Vector3(.139,.075,.139),HOT if j%3 else "cd7843")
+				for dot in 3:
+					k.ball(caps,top+UP*.033+radial(2.094*dot)*.031,Vector3(.018,.011,.018),WHITE)
+			k.instance_fittings(caps)
+		"wormBin":
+			for i in 3: rounded_box(node,UP*(.184+i*.156),Vector3(.687,.175,.67),[WOOD,IRON,WOOD][i])
+			rounded_box(node,UP*.606,Vector3(.776,.066,.753),GREEN)
+			k.box(node,UP*.686,Vector3(.206,.088,.079),OAK)
+			plant(node,X*.291+UP*.084,.488,"fern")
+		"butterflyGarden":
+			for j in 5: plant(node,radial(j*2.412)*.24+UP*.079,.838,"lupines" if j%2 else "bush")
+		_:
+			var y:=.133 if id=="hedgehogHouse" else .884
+			if y>.2:
+				k.rod(node,UP*.085,UP*(y+.06),.067,WOOD)
+				plant(node,-X*.124+UP*.076,.921,"fern")
+			var home:=k.group(node,"Nest",UP*y)
+			rounded_box(home,UP*.214,Vector3(.457,.46,.397),WHITE if id=="birdBox" else WOOD)
+			for j in [-1.,1.]:
+				var roof:=rounded_box(home,X*j*.153+UP*.476,Vector3(.39,.074,.54),HOT if id=="birdBox" else IRON)
+				roof.rotation.z=-j*.43
+			var face:=UP*(.132 if y<.2 else .271)+Z*.203
+			var d:=Vector3(.24,.24,.033) if y<.2 else Vector3(.207,.063,.033) if id=="batBox" else Vector3(.163,.163,.037)
+			k.ball(home,face,d,DARK)
+			if id=="birdBox": k.rod(home,face-UP*.138,face-UP*.138+Z*.138,.026,brass)
+			if y<.2: plant(node,UP*.12+X*.279,.777,"fern")
+
+const WATER_BLUE="51bcc2"
+func rand_pattern(i:int)->float: return sin(float(i*312+10)*.39474)
+
+func pennants(parent:Node3D,w:float,fancy:bool):
+	for s in [-1.,1.]:
+		var v:Vector3=X*s*(w*.5-.067)
+		k.rod(parent,v,v+UP, .027,WOOD)
+		k.ball(parent,v+UP,Vector3.ONE*.098,brass)
+	var last:=-X*(w*.5-.067)+UP*.967
+	var n:=maxi(5,int(7.*w))
+	for i in range(1,n+1):
+		var t:=float(i)/n
+		var p:=X*(t-.5)*(w-.134)+UP*(.967-.113*sin(t*PI))
+		k.rod(parent,last,p,.007,OAK)
+		var c:String=[HOT,GOLD,GREEN,AIR,"6372b4","9c599a"][i%6] if fancy else [HOT,WHITE,TURQUOISE][i%3]
+		var flag:=rounded_box(parent,(p+last)*.5-UP*.078,Vector3(.113,.158,.015),c,.006)
+		flag.rotation.z=(p-last).angle_to(X)*signf(p.y-last.y)
+		k.ball(parent,(p+last)*.5-UP*.157,Vector3(.111,.082,.015),c)
+		last=p
+
+func bowl(node,p:Vector3,r:float):
+	k.lathe(node,p,[.0,.0,r*.677,.0,r*.729,r*.21,r*.911,r*.79,r,r*.81,r,r*.97,r*.883,r*.97,r*.842,r*.771,r*.701,r*.16,.0,r*.16],HOT,24)
+	disc(node,r*.719,r*.873,r*.072,"54432d",p)
+
+func furnishing(node:Node3D,id:String,d:Vector2):
+	match id:
+		"pot","pottedtree": mementos.pot(node,id)
+		"houseplant","topiary","hangingplant":
+			bowl(node,Vector3.ZERO,.296)
+			if id=="topiary":
+				k.rod(node,UP*.19,UP*.667,.04,OAK)
+				for j in 9:
+					var p:=UP*(.44+.039*j)+radial(2.4*j)*(.206-.015*j)
+					plant(node,p,.653,"fern")
+			else: plant(node,UP*.235,1.166,"fern" if id=="houseplant" else "bush")
+		"flowerbed","trough":
+			rounded_box(node,UP*.081,Vector3(d.x-.08,.157,d.y-.09),HOT if id=="trough" else WHITE,.047)
+			rounded_box(node,UP*.154,Vector3(d.x-.15,.043,d.y-.16),OAK)
+			for j in ceili(d.x*4.):
+				plant(node,X*(j*.218-.44*d.x+.11)+UP*.164,.863,"lupines" if j%2 else "bush")
+		"cratestack":
+			for n in 3:
+				var p:=Vector3(-.13+.026*n,.274+n*.39,.132-.172*n)
+				var c:=k.model(node,"crate",p-UP*.203,.454,n*.843)
+				c.rotation.z=.023*rand_pattern(n)
+		"birdbath","catfountain":
+			k.lathe(node,Vector3.ZERO,[.0,.0,.289,.0,.29,.039,.19,.103,.111,.12,.057,.39,.141,.45,.389,.519,.421,.593,.379,.616,.329,.578,.0,.49],WHITE,36)
+			disc(node,.539,.365,.049,brass)
+			disc(node,.584,.35,.021,AIR)
+			if id=="catfountain": cat(node,UP*.61,.58)
+			else: flower(node,UP*.615+X*.181,.104,Color("ef7088"),UP)
+		"stones","pawstones":
+			for i in 3:
+				var p:=X*(i-1)*.298+Z*.169*cos(i*3.143)
+				var stone:=k.ball(node,p,Vector3(.427,.112,.459),"d1b491")
+				stone.rotation.y=i*2.412
+				if id=="pawstones":
+					k.ball(node,p+UP*.05,Vector3(.132,.031,.115),OAK)
+					for j in 3:k.ball(node,p+UP*.047+X*(j-1)*.065-Z*.089,Vector3(.05,.026,.064),OAK)
+		"catstatue","catbench":
+			if id=="catbench": build(node,"bench");cat(node,Vector3(.244,.291,.11),.661)
+			else: disc(node,.0,.276,.134,WHITE);cat(node,UP*.14,1.)
+		"bunting","rainbowbunting": pennants(node,d.x,id=="rainbowbunting")
+		"rug","roundrug","bigrug","hallrunner","patternrug": mementos.rug(node,id,d)
+		"floorlamp": mementos.lamp(node)
+		"armchair": mementos.chair(node)
+		"cushions":
+			for j in 2:
+				var pillow:=k.ball(node,Vector3(.177*(2*j-1),.113,.045),Vector3(.443,.217,.383),GOLD if j else HOT)
+				pillow.rotation=Vector3(-.357,.67*j,.154+j*.26)
+		"stool","diningtable","sidetable","table":
+			var stool:=id=="stool"
+			var h:=.353 if stool else .551
+			var round_top:=stool or id=="sidetable"
+			var w:=.412 if round_top else d.x-.19
+			for j in 4:
+				var p:=Vector3(.36*w*(1-2*(j%2)),0,(.15 if round_top else .28)*(1-2*int(j/2)))
+				k.rod(node,p*1.13,p+UP*h,.032,timber)
+			if round_top: disc(node,h,.296 if stool else .383,.079,WOOD)
+			else: rounded_box(node,UP*h,Vector3(d.x-.08,.097,d.y-.089),WOOD)
+			if not stool:
+				bowl(node,UP*(h+.059),.1)
+				plant(node,UP*(h+.137),.458)
+		"bookshelf","wallshelf":
+			var w:=d.x-.146
+			var count:=1 if id=="wallshelf" else 4
+			for i in count:
+				var p:=UP*(.063+i*.31)
+				rounded_box(node,p,Vector3(w,.052,.294),WOOD)
+				for j in floori(w/.08)-1:
+					var a:float=.163+.043*rand_pattern(j+i*40)
+					var color:String=[WHITE,HOT,IRON,TURQUOISE,GOLD][(j*2+i)%5]
+					rounded_box(node,p+X*(j*.081-w*.5+.107)+UP*(a*.5+.025),Vector3(.076,a,.16),color,.012)
+			if count>1:
+				for j in [-1.,1.]: rounded_box(node,X*w*.48*j+UP*.639,Vector3(.067,1.271,.303),timber)
+				rounded_box(node,UP*1.263,Vector3(w+.042,.087,.341),WOOD)
+		"coatstand":
+			disc(node,.0,.278,.069,OAK)
+			k.rod(node,UP*.066,UP*1.3,.04,WOOD)
+			for j in 5:
+				var end:=radial(j*2.413)*.218+UP*1.239
+				k.rod(node,UP*1.084,end,.026,WOOD)
+				k.ball(node,end,Vector3.ONE*.083,brass)
+			k.ball(node,UP*.841+Z*.157,Vector3(.327,.678,.139),TURQUOISE)
+		"clock": mementos.clock(node)
+		"wallclock":
+			var clock:=k.group(node,"Face",UP*.193)
+			clock.rotation.x=PI*.5
+			disc(clock,.0,.264,.113,OAK)
+			disc(clock,.099,.239,.046,brass)
+			disc(clock,.13,.213,.023,WHITE)
+			k.rod(clock,UP*.16,UP*.16-Z*.177,.016,IRON)
+			k.rod(clock,UP*.16,UP*.16+X*.092+Z*.039,.013,IRON)
+		"picture","photoframe","mirror","curtains","pennant":
+			if id=="curtains":
+				k.rod(node,X*-.627+UP*.42,X*.627+UP*.42,.021,brass)
+				for s in [-1.,1.]:
+					for j in 5:
+						k.ball(node,X*(.263+.053*j)*s,Vector3(.112,.858,.112),TURQUOISE if j%2 else "49948b")
+			elif id=="pennant":
+				rounded_box(node,Vector3.ZERO,Vector3(.398,.568,.036),HOT)
+				flower(node,Z*.041,.135,brass)
+			else:
+				rounded_box(node,Vector3.ZERO,Vector3(.767,.549,.083),WOOD)
+				rounded_box(node,Z*.043,Vector3(.694,.48,.03),brass)
+				rounded_box(node,Z*.06,Vector3(.641,.424,.016),"a2c9c3" if id=="mirror" else WHITE)
+				if id!="mirror": flower(node,Z*.086,.146,GREEN)
+		"festoon","fairylights","paperlanterns","glasslanterns","stringlights":
+			pennants(node,1.,true)
+		_: lamp(node,id)
+
+const WHEAT="e8b976"
+
+func cat(node,p:Vector3,size:float):
+	var sitter:=k.group(node,"Sun cat",p)
+	sitter.scale=Vector3.ONE*size
+	k.ball(sitter,UP*.196,Vector3(.323,.448,.327),brass)
+	k.ball(sitter,UP*.487,Vector3(.437,.373,.362),brass)
+	for s in [-1.,1.]:
+		var ear:=k.ball(sitter,Vector3(.129*s,.621,.0),Vector3(.112,.215,.142),brass)
+		ear.rotation.z=-s*.269
+		k.ball(sitter,Vector3(s*.084,.5,.161),Vector3(.035,.049,.034),DARK)
+		k.ball(sitter,Vector3(s*.086,.053,.126),Vector3(.14,.12,.174),brass)
+	k.ball(sitter,Vector3(0,.45,.18),Vector3(.05,.029,.02),OAK)
+	k.ball(sitter,Vector3(.152,.198,-.079),Vector3(.096,.396,.102),brass).rotation.z=-.495
+
+func lamp(node,id:String):
+	var h:float={"lamppost":1.396,"parklamp":1.473,"solarlamppost":1.493,"tablelamp":.263,
+		"goldlantern":.56,"pathlight":.32,"solarstake":.453,"glowpod":.167,"uplight":.106,"porchlight":.215,"lantern":.23}.get(id,.237)
+	var r:=.109 if h>.5 else .085
+	disc(node,.0,r*1.34,.071,IRON)
+	k.lathe(node,Vector3.ZERO,[r,.054,r,.138,r*.76,.182,.027,.21,.023,h,r*.81,h+.057],brass,20)
+	var p:=UP*h
+	var element:=k.group(node,"Glass",p)
+	k.ball(element,UP*.159,Vector3(1.76,2.316,1.76)*r,light)
+	for j in 5:
+		var dir:=radial(j*1.256)
+		k.rod(element,dir*r*.782+UP*.039,dir*r*1.12+UP*.284,.009,brass)
+	k.lathe(element,Vector3.ZERO,[r*1.35,.262,r*1.38,.29,.033,.38,.0,.41],IRON if id!="goldlantern" else brass,20)
+	k.ball(element,UP*.415,Vector3.ONE*.053,brass)
+	if id.begins_with("solar"):
+		rounded_box(element,UP*.435,Vector3(.286,.028,.243),"294485").name="Sunplate"
+
+func bulb(parent:Node3D,id:String,top:Vector3,lit:Material,index:int):
+	var size:=.026 if id=="fairylights" else .067 if id=="festoon" else .081
+	var s:=size*1.97
+	var p:=top-UP*(s+.025*sin(index*1.563))
+	k.rod(parent,top,p+UP*s*.38,.007,IRON,false)
+	k.rod(parent,p+UP*s*.283,p+UP*s*.507,.024,brass,false)
+	if id=="paperlanterns":
+		k.ball(parent,p,Vector3(s*1.3,s*1.45,s*1.3),lit,false)
+		for j in 5:
+			var y:=(j-2)*.247
+			var r:=sqrt(1.-pow(y/.731,2.))*s*.65
+			disc(parent,p.y+y*s,r,.007,HOT,Vector3(p.x,0,p.z))
+		k.rod(parent,p-UP*s*.66,p-UP*s*1.084,.013,HOT,false)
+	elif id=="glasslanterns":
+		rounded_box(parent,p,Vector3(.132,.189,.132),lit,.025)
+		for j in 4:
+			var corner:=radial(.785+PI*.5*j)*.086
+			k.rod(parent,p+corner-UP*.105,p+corner+UP*.105,.006,IRON,false)
+		disc(parent,-.107,.107,.029,IRON,p)
+		disc(parent,.092,.116,.031,brass,p)
+	else: k.ball(parent,p,Vector3(s,1.136*s,s),lit,false)
+
+# Combine an assembly of opaque pieces under one moving joint. The shader
+# can work in the joint's space, so wood grain turns with the blades.
+# This accepts only plain solid finishes. Materials on complex models stay
+# intact, as do lights and other nodes outside this mount.
+func forge(mount:Node3D,paint:ShaderMaterial,radius:=48.)->MeshInstance3D:
+	var points:=PackedVector3Array()
+	var facing:=PackedVector3Array()
+	var hues:=PackedColorArray()
+	var feel:=PackedVector2Array()
+	var order:=PackedInt32Array()
+	var inverse:=mount.global_transform.affine_inverse()
+	for part in mount.find_children("*","MeshInstance3D",true,false):
+		var mat:Material=part.material_override
+		if mat is ShaderMaterial and mat.has_meta("plain"): mat=mat.get_meta("plain")
+		if not mat is StandardMaterial3D or mat.albedo_color.a<.999: continue
+		var xf:Transform3D=inverse*part.global_transform
+		var n:=xf.basis.inverse().transposed()
+		for s in part.mesh.get_surface_count():
+			var a:Array=k.mould(part.mesh,s)
+			var base:=points.size()
+			points.append_array(xf*a[Mesh.ARRAY_VERTEX])
+			facing.append_array(Transform3D(n,Vector3.ZERO)*a[Mesh.ARRAY_NORMAL])
+			var tint:=PackedColorArray()
+			tint.resize(points.size()-base)
+			tint.fill(mat.albedo_color)
+			hues.append_array(tint)
+			var touch:=PackedVector2Array()
+			touch.resize(points.size()-base)
+			touch.fill(Vector2(mat.roughness,mat.metallic))
+			feel.append_array(touch)
+			var indices:PackedInt32Array=a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			var at:=order.size()
+			if indices.is_empty():
+				order.resize(at+points.size()-base)
+				for i in points.size()-base: order[at+i]=base+i
+			else:
+				order.append_array(indices)
+				if base:
+					for i in range(at,order.size()): order[i]+=base
+		part.free()
+	if points.is_empty(): return null
+	for i in facing.size(): facing[i]=facing[i].normalized()
+	var lists:=[]
+	lists.resize(Mesh.ARRAY_MAX)
+	lists[Mesh.ARRAY_VERTEX]=points
+	lists[Mesh.ARRAY_NORMAL]=facing
+	lists[Mesh.ARRAY_COLOR]=hues
+	lists[Mesh.ARRAY_TEX_UV]=feel
+	lists[Mesh.ARRAY_INDEX]=order
+	var whole:=ArrayMesh.new()
+	whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,lists)
+	var fixed:=k.mesh(mount,whole,Vector3.ZERO,paint)
+	fixed.set_layer_mask_value(4,true)
+	fixed.visibility_range_end=radius
+	return fixed

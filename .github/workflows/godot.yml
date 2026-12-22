@@ -1,0 +1,130 @@
+name: Godot desktop downloads
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, testing, 'codex/godot-*']
+    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
+  pull_request:
+    branches: [main, testing]
+    paths: ['godot/**', 'src/**', 'assets/audio/**', 'assets/raw/models/**', 'assets/raw/drone/**', 'assets/raw/textures/ground/**', 'assets/raw/textures/house/**', '.github/workflows/godot.yml', 'package*.json']
+
+permissions:
+  contents: read
+concurrency:
+  group: godot-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: Export and test portable builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: |
+            godot
+            src
+            assets/audio
+            assets/raw/models/final
+            assets/raw/models/fauna
+            assets/raw/models/visitors
+            assets/raw/models/ruins
+            assets/raw/drone
+            assets/raw/textures/ground
+            assets/raw/textures/house
+          persist-credentials: false
+      - name: Install verified Godot 4.7.2 and release templates
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          url=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable
+          curl --fail --location --silent --show-error --retry 3 "${url}_linux.x86_64.zip" -o editor.zip
+          curl --fail --location --silent --show-error --retry 3 "${url}_export_templates.tpz" -o templates.zip
+          # Values from this release's SHA512-SUMS.txt.
+          sha512sum --check <<'SUMS'
+          9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65  editor.zip
+          ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079  templates.zip
+          SUMS
+          unzip -q editor.zip
+          install -Dm755 Godot_v4.7.2-stable_linux.x86_64 "$RUNNER_TEMP/bin/godot"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          dest="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$dest"
+          unzip -qj templates.zip templates/{version.txt,windows_release_x86_64.exe,linux_release.x86_64} -d "$dest"
+      - name: Compile shared island rules and art
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          npm ci --ignore-scripts --no-audit --no-fund
+          node godot/tools/prepare.mjs
+          node_modules/.bin/tsc -p godot/tsconfig.json
+          bash godot/tools/native.sh --windows
+      - name: Exercise island commands, native controls and exports
+        run: |
+          export GARDEN_CASES="$RUNNER_TEMP/gardens"
+          node godot/tools/check.mjs "$GARDEN_CASES"
+          bash godot/tools/desktop.sh "$RUNNER_TEMP/builds"
+      - name: Windows x64
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: windows
+        with:
+          path: ${{ runner.temp }}/builds/Solarbloom-Windows-x86_64.zip
+          # Preserve the exact zip, including the Linux executable bit.
+          archive: false
+          if-no-files-found: error
+      - name: Linux x64
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: linux
+        with:
+          path: ${{ runner.temp }}/builds/Solarbloom-Linux-x86_64.zip
+          archive: false
+          if-no-files-found: error
+      - name: Write download links
+        env:
+          WIN: ${{ steps.windows.outputs.artifact-url }}
+          LINUX: ${{ steps.linux.outputs.artifact-url }}
+        run: |
+          test -n "$WIN" && test -n "$LINUX"
+          {
+            echo '## Solarbloom · Godot island'
+            echo "[Download for Windows x64]($WIN) · [Download for Linux x64]($LINUX)"
+            echo
+            echo 'Sign in to GitHub to download. Extract the entire folder and keep the game and its .pck and library files together.'
+            echo
+            echo 'Run `Solarbloom.exe` on Windows or `./Solarbloom.x86_64` on Linux. These builds are unsigned.'
+            echo
+            echo '### SHA-256'
+            echo '```'
+            cd "$RUNNER_TEMP/builds"
+            sha256sum Solarbloom-*.zip
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Run the downloaded Windows executable
+    needs: desktop
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Solarbloom-Windows-x86_64.zip
+          skip-decompress: true
+      - name: Extract and run the same tests on Windows
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath Solarbloom-Windows-x86_64.zip -DestinationPath .
+          Set-Location Solarbloom
+          if (!(Test-Path -LiteralPath island.dll)) { throw 'Missing island simulation library.' }
+          $check = Start-Process -FilePath .\Solarbloom.exe -Wait -PassThru -ArgumentList '--headless --quit-after 240 --log-file island.log -- --island-test'
+          Get-Content island.log
+          if ($check.ExitCode -ne 0 -or !(Select-String -Path island.log -Pattern 'Island ready at .*pile:sw-s1') -or (Select-String -Path island.log -Pattern 'ERROR:')) {
+            throw 'Windows could not start the island, run the simulation or reopen a save.'
+          }
+          $game = Start-Process -FilePath .\Solarbloom.exe -Wait -PassThru -ArgumentList '--headless --quit-after 240 --log-file smoke.log -- --test'
+          Get-Content smoke.log
+          if ($game.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern '[1-9][0-9]* checks passed\. 0 failed\.') -or (Select-String -Path smoke.log -Pattern 'ERROR:')) {
+            throw 'The Windows build did not pass the garden checks.'
+          }

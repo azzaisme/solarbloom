@@ -17,6 +17,10 @@ export class DecaySystem {
     return this.sim.time - (this.sim.state.rest?.seatedSeconds ?? 0);
   }
   private cozy = false;
+  /** Different front ends can pace a dry spell to the distance the player
+   * travels. Keep the original cadence unless one opts in. */
+  pace = { thirsty: 0, wilt: WILT_SECONDS, death: DEATH_SECONDS };
+  caretaker?: (t: TileData) => boolean;
 
   constructor(private sim: Sim) {
     sim.grid.touchListeners.push((t) => this.track(t));
@@ -52,11 +56,11 @@ export class DecaySystem {
   }
 
   thirsty(t: TileData): boolean {
-    return !this.cozy && t.drySince !== undefined;
+    return !this.cozy && this.dryFor(t, this.pace.thirsty);
   }
 
   wilting(t: TileData): boolean {
-    return !this.cozy && this.dryFor(t, WILT_SECONDS);
+    return !this.cozy && this.dryFor(t, this.pace.wilt);
   }
 
   private dryFor(t: TileData, seconds: number): boolean {
@@ -69,7 +73,7 @@ export class DecaySystem {
 
   tend(t: TileData): boolean {
     if (t.drySince === undefined) return false;
-    const changedLook = this.dryFor(t, WILT_SECONDS);
+    const changedLook = this.dryFor(t, this.pace.wilt);
     t.drySince = undefined;
     this.sim.grid.touch(t);
     if (changedLook) this.sim.bus.emit('tile.decayChanged', { tile: t });
@@ -86,7 +90,7 @@ export class DecaySystem {
     this.lastCheck = sim.time;
     const raining = sim.weather.rain() > 0;
     for (const t of this.restored.values()) {
-      if (!sim.grid.isPlayable(t.roofId) || t.occupantId || raining || sim.water.isWatered(t)) {
+      if (!sim.grid.isPlayable(t.roofId) || t.occupantId || raining || this.caretaker?.(t) || sim.water.isWatered(t)) {
         this.tend(t);
         continue;
       }
@@ -96,7 +100,7 @@ export class DecaySystem {
         sim.grid.touch(t);
         continue;
       }
-      if (now - t.drySince >= DEATH_SECONDS) {
+      if (now - t.drySince >= this.pace.death) {
         t.ground = 'polluted';
         t.pollution = 25;
         t.bloom = 0;
@@ -106,7 +110,8 @@ export class DecaySystem {
         t.lushUntil = undefined;
         t.lushAt = undefined;
         this.tend(t);
-      } else if (previous - t.drySince < WILT_SECONDS && this.wilting(t)) {
+      } else if ((previous - t.drySince < this.pace.wilt && this.wilting(t))
+        || (this.pace.thirsty > 0 && previous - t.drySince < this.pace.thirsty && this.thirsty(t))) {
         sim.bus.emit('tile.decayChanged', { tile: t });
       }
     }

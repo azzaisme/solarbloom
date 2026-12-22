@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createInitialState, GROUND } from '../src/core/GameState';
 import { allPiles, ISLAND_GEN } from '../src/core/OldCityLayout';
 import { LANDING } from '../src/data/oldcity';
@@ -119,5 +119,51 @@ describe('#644: Show me where picks a goal bloombot can walk to', () => {
     expect(costs.size).toBeLessThanOrEqual(500);
     const near = new Walker(sim).costsFrom(GROUND, sim.bot!.x, sim.bot!.z, 1e6, 6);
     expect(Math.max(...near.values())).toBeLessThanOrEqual(6);
+  });
+});
+
+/** The goal card asks four times a second. In the Godot game, asking about every square again each time froze the walk. */
+describe('the walk to the nearest goal is cheap to keep asking for', () => {
+  const crates = () => allPiles();
+  const at = (p: { x: number; z: number }) => ({ x: p.x, z: p.z });
+
+  it('picks what a full search picks, from any square on the way', () => {
+    const sim = freshAtSpawn();
+    const all = new Walker(sim).costsFrom(GROUND, sim.bot!.x, sim.bot!.z);
+    const spots = [...all.keys()].filter((_, i) => i % 97 === 0).slice(0, 12).map((k) => k.split(',').map(Number));
+    for (const [x, z] of spots) {
+      sim.bot = { roofId: GROUND, x: x + 0.5, z: z + 0.5 };
+      const walker = new Walker(sim);
+      const costs = walker.costsFrom(GROUND, x, z);
+      const cost = (p: { x: number; z: number }) => {
+        let best = Infinity;
+        for (let cz = p.z - 1; cz <= p.z + 1; cz++)
+          for (let cx = p.x - 1; cx <= p.x + 1; cx++)
+            if (sim.gates.gateAt(p.x, p.z) || walker.stepOk(GROUND, cx, cz, p.x, p.z)) best = Math.min(best, costs.get(`${cx},${cz}`) ?? Infinity);
+        return best;
+      };
+      const list = crates();
+      const least = Math.min(...list.map(cost));
+      expect(least).toBeLessThan(Infinity);
+      expect(nearestByFoot(sim, list, at)).toBe(list.find((p) => cost(p) === least));
+      expect(walkCost(sim, list[0].x, list[0].z) ?? Infinity).toBe(cost(list[0]));
+    }
+  });
+
+  it('remembers the ground: a step along the beach asks about almost no square twice', () => {
+    const sim = freshAtSpawn();
+    const asked = vi.spyOn(Walker.prototype, 'walkable');
+    const far = { x: 9999, z: 9999 }; // nowhere: the longest search there is
+    nearestByFoot(sim, [far], at);
+    const first = asked.mock.calls.length;
+    expect(first).toBeGreaterThan(100);
+    sim.bot = { ...sim.bot!, x: sim.bot!.x + 1 };
+    nearestByFoot(sim, [far], at);
+    expect(asked.mock.calls.length - first).toBeLessThan(first / 10);
+    // building something changes where bloombot can walk, so then it looks again
+    sim.grid.footprintVersion++;
+    nearestByFoot(sim, [far], at);
+    expect(asked.mock.calls.length).toBeGreaterThan(first * 1.8);
+    asked.mockRestore();
   });
 });

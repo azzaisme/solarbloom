@@ -991,8 +991,9 @@ const D = (id: string, x: number, z: number, material: 'stone' | 'sand', dig: Di
 export const DIG_SPOTS: PileDef[] = [
   // Saltwind Beach, open from the start: rubble from the old sea wall at the top of the beach, west of the steps,
   // and soft sand to either side of the walk up from the jetty (kept off it)
-  D('dg-rubble1', 3, 18, 'stone', 'rubble'),
-  D('dg-sand1', 3, 21, 'sand', 'shore'),
+  // Stay on the flat shoulder. At x=3 the beach falls between two cliffs.
+  D('dg-rubble1', 5, 18, 'stone', 'rubble'),
+  D('dg-sand1', 6, 21, 'sand', 'shore'),
   D('dg-sand2', -5, 21, 'sand', 'shore'),
   D('dg-sand3', 12, 28, 'sand', 'shore'),
   // past the first hedges (open once the fountain wakes): an old quarry face in Mast Row, broken paving in the
