@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## A sunken cistern with a cast-iron hatch. Keep the hinged plate in the
 ## world when the stores below have gone. The dial responds during a hold.
 const UP=Vector3.UP
@@ -119,4 +120,4 @@ func pose(age:float,hold:float):
 		var home:Vector3=(bolt.get_child(0) as Node3D).position
 		home.z=.234-.106*smoothstep(.62,.971,lock)
 		bolt.get_child(0).position=home
-	glow.light_energy=.884*sin(PI*smoothstep(.046,1.236,age))
+	glow.light_energy=Light.LAMP*.884*sin(PI*smoothstep(.046,1.236,age))

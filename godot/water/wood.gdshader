@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 uniform float sealed=.0;
 uniform float level=-4.1;
 varying vec3 local;
@@ -23,4 +25,12 @@ void fragment(){
 	ALBEDO=c*(.836+.162*saw+.117*grain+.058*stripe*(1.-steel))*(1.-.231*wet);
 	ROUGHNESS=clamp(UV.x-.258*wet+.124*(1.-sealed),.265,1.);
 	METALLIC=UV.y;
+	vec3 c2=ALBEDO;
+	float r2=ROUGHNESS;
+	vec3 n2=NORMAL;
+	weathered(c2,r2,n2,VERTEX,local,vec3(1.,.0,.0),.41,1.);
+	ALBEDO=c2;
+	ROUGHNESS=r2;
+	NORMAL=n2;
+	ALBEDO=to_light(ALBEDO);
 }

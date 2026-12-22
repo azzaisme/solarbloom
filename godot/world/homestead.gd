@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## An open-backed miniature of Bloombot's home. Every section that can hide
 ## the player has a full-height and skirting part. Only the former cuts away.
 const Lighting=preload("res://world/houselight.gd")
@@ -90,7 +91,7 @@ func layer(active:bool):
 		game.cam.pitch=.678
 		game.cam.arm=4.828
 		sun.env.background_mode=Environment.BG_COLOR
-		sun.env.background_color=Color("0c1016")
+		sun.env.background_color=Color("17292f")
 		sun.env.fog_enabled=false
 	else:
 		game.cam.yaw=previous_view.get("yaw",.0)
@@ -203,8 +204,9 @@ func lantern(root,p:Vector3,power:float,r:float)->OmniLight3D:
 	root.add_child(lamp)
 	lamp.position=p
 	lamp.light_color=Color("ffbd71")
-	lamp.light_energy=power
+	lamp.light_energy=Light.LAMP*power
 	lamp.omni_range=r
+	lamp.add_to_group("lamplight")
 	return lamp
 
 func install():
@@ -438,22 +440,24 @@ func tick(t:float,dt:float):
 	var day:float=game.sun.day
 	views.tick(t,day)
 	game.sun.env.ambient_light_color=Color("ffe5cb")
-	game.sun.env.ambient_light_energy=.232+day*.199
-	game.sun.env.background_energy_multiplier=.61+.37*day
+	game.sun.env.ambient_light_energy=.302+day*.259
+	game.sun.backdrop=.61+.37*day
 	game.sun.key.light_energy=.049+day*.413
-	game.sun.bounce.light_energy=.039+day*.093
+	game.sun.bounce.light_energy=.051+day*.121
 	game.sun.bounce.light_color=Color("ffceb4")
+	game.sun.glow.light_energy=.0
+	game.sun.physical()
 	casement.emission=Color("5788ba").lerp(Color("fff4c1"),day)
 	casement.albedo_color=casement.emission
 	casement.emission_energy_multiplier=.12+day*1.431
-	festoon.emission_energy_multiplier=lerpf(2.56,.16,day)
-	for lamp in lit: lamp.light_energy=.498-.366*day
+	festoon.emission_energy_multiplier=lerpf(Light.GLASS*2.56,.16,day)
+	for lamp in lit: lamp.light_energy=Light.LAMP*(.498-.366*day)
 	if is_instance_valid(fire):
 		for j in fire.get_child_count():
 			var flame:=fire.get_child(j)
 			flame.material_override.set_shader_parameter("time",t)
 			flame.rotation.y=.294*sin(.713*t+1.76*j)
-		warmth.light_energy=.487+.102*sin(8.234*t)+.032*cos(t*17.01)
+		warmth.light_energy=Light.LAMP*(.487+.102*sin(8.234*t)+.032*cos(t*17.01))
 	if furniture.has("radio"): dial(furniture.radio,t)
 	for i in steam.size():
 		var age:=fposmod(t*.757+i*.129,1.)
@@ -566,3 +570,4 @@ func sconce(parent:Node3D,at:Vector3):
 	k.ball(node,shade-UP*.141,Vector3.ONE*.063,f.brass)
 	lit.append(lantern(node,shade+Z*.13,.34,1.796))
 	k.instance_fittings(node)
+	Light.fitting(node)

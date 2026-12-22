@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform float brightness;
 uniform bool reduce;
 uniform vec3 steps = vec3(-200.);
@@ -21,4 +22,5 @@ void fragment(){
 	float heart=pow(max(.0,1.-r),4.);
 	ALBEDO=vec3(.895,1.,.396);
 	ALPHA=power*(heart*.697+exp(-r*16.)*.428);
+	ALBEDO=to_light(ALBEDO);
 }

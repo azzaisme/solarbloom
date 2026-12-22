@@ -2,6 +2,7 @@ import { isMainlandArea } from '../core/Mainland';
 import { areaMapFor, AreaMap, PARK, SEA, type AreaInfo } from '../core/Areas';
 import { regionById } from '../core/OldCityLayout';
 import { GROUND, isRestorable } from '../core/GameState';
+import { CHUNK } from '../core/Hash';
 import type { AreaMode, FogState, TileData } from '../core/types';
 import { TUNING } from '../data/tuning';
 import type { Sim } from './Sim';
@@ -104,6 +105,18 @@ export class AreaSystem {
       if (c) for (const t of c.tiles) if (t && (!mixed || this.map.contains(id, t.x, t.z))) out.push(t);
     }
     return out;
+  }
+
+  /** Where a cell comes in an area's `tiles` (or -1 outside it), without listing them. */
+  order(id: string): (x: number, z: number) => number {
+    const at = new Map(this.info(id).chunks.map(([cx, cz], i) => [cx * 4096 + cz, { i, mixed: this.map.areasInChunk(cx, cz).length > 1 }]));
+    return (x, z) => {
+      const cx = Math.floor(x / CHUNK);
+      const cz = Math.floor(z / CHUNK);
+      const c = at.get(cx * 4096 + cz);
+      if (!c || (c.mixed && !this.map.contains(id, x, z))) return -1;
+      return (c.i * CHUNK + z - cz * CHUNK) * CHUNK + x - cx * CHUNK;
+    };
   }
 
   /** Clear ground: a cleared area, or any restored tile. Off the ground layer everything is clear. */

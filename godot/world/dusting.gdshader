@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode depth_draw_never, blend_mix, cull_disabled, specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform vec4 weather_outside;
 varying vec3 p;
 varying float slope;
@@ -14,4 +15,5 @@ void fragment(){
 	float coat=smoothstep(.89-cold*.573,1.22-cold*.51,slope+scatter);
 	ALBEDO=mix(vec3(.563,.637,.742),vec3(.801,.858,.927),clamp(.293+cold+scatter,.0,1.));
 	ALPHA=coat*smoothstep(.0,.217,cold);
+	ALBEDO=to_light(ALBEDO);
 }

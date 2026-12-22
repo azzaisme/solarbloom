@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform float size = 12.;
 uniform float daylight = 1.;
 varying vec2 floor_pos;
@@ -13,4 +14,5 @@ void fragment(){
 	float dots=dot(floor_pos,vec2(.5,.866));
 	float weave=sin(135.*dots)*sin(178.*floor_pos.y);
 	ALBEDO=(paper + glow)*(.22+.78*smoothstep(.0,1.42,edge))+.008*weave;
+	ALBEDO=to_light(ALBEDO);
 }

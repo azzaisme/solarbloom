@@ -1,16 +1,19 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
+#include "res://garden/grain.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 #include "res://world/damp.gdshaderinc"
 #include "res://world/orbits.gdshaderinc"
 global uniform float garden_time;
 #include "res://water/light.gdshaderinc"
 uniform sampler2D supply: filter_nearest,repeat_disable;
 uniform sampler2D roots: filter_nearest,repeat_disable;
-uniform sampler2D earth: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D brick: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D stone: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D turf: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
-uniform sampler2D silt: source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D earth: filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D brick: filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D stone: filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D turf: filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D silt: filter_linear_mipmap_anisotropic,repeat_enable;
 uniform float origin=-96.;
 uniform float span=208.;
 uniform float green=0.;
@@ -25,10 +28,7 @@ float hash(vec2 a){
 	b+=dot(b,b.yzx+33.33);
 	return fract((b.x+b.y)*b.z);
 }
-float noise(vec2 a){
-	vec2 i=floor(a), f=fract(a); f=f*f*(3.-2.*f);
-	return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-}
+float noise(vec2 a){ return grain_flat(a); }
 void vertex(){
 	p=VERTEX;
 	face=NORMAL;
@@ -89,11 +89,15 @@ void fragment(){
 		vec3 tone=mix(vec3(.728,.587,.49),vec3(.84,.755,.67),noise(q*.477));
 		pavement*=tone*wash;
 		pavement=mix(pavement,pavement*vec3(.739,.68,.602),.538*smoothstep(.36,.61,dry*.536+.464*large));
-		vec3 lawn=texture(turf,q*.627).rgb*grass_hue;
+		// The same turf as the park: dark at the roots, warmer where it is worn,
+		// and clumped, so the far lawn matches the blades that grow near by.
+		float clump=noise(q*5.3+dry);
+		vec3 lawn=texture(turf,q*.627).rgb*mix(vec3(.55,.66,.42),vec3(.84,.8,.5),smoothstep(.2,.8,.6*large+.4*dry));
+		lawn*=(.74+.36*clump+.16*fleck)*grass_hue;
 		vec3 bed=texture(silt,q*.256).rgb;
 		vec3 grit=mix(clay,worn,.12)*vec3(1.06,.93,.87);
 		float line=sin(q.y*23.+q.x*7.+sin(q.x*6.)*.98+3.*large)*.5+.5;
-		vec3 sand=mix(vec3(.893,.649,.406),vec3(1.15,.923,.67),large*.63+dry*.27+line*.096);
+		vec3 sand=mix(vec3(.79,.575,.36),vec3(.95,.765,.555),large*.63+dry*.27+line*.096);
 		sand*=.843+.138*bed+.08*clay+.161*fleck;
 		if(kind==3. || kind==14. || kind==12. || kind==8. || (kind==11. && p.y< -3.4)){
 			vec3 wet=vec3(.56,.62,.71)*sand;
@@ -131,6 +135,12 @@ void fragment(){
 		} else {
 			colour=mix(grit,lawn*(.81+.25*large+.078*dry),live);
 		}
+		// Clods and grit in bare ground, tufts in the lawn. Both catch the sun.
+		float close=1.-smoothstep(.006,.03,length(fwidth(q)));
+		// Slabs and boards are flat, with only a fine grain of their own.
+		float loose=(kind==0.||kind==2.||kind==7.||(changes.z>.5&&changes.z<2.5))?0.:1.;
+		if(face.y>.5) NORMAL=sf_relief(NORMAL,VERTEX,(mix(dry*.012+fleck*.005,clump*.014+fleck*.009,live)*loose+sf_noise(p*95.)*mix(.0004,.0016,loose))*close);
+		if(face.y>.5) NORMAL=sf_dark(NORMAL,VERTEX,colour,.0055);
 		if(changes.z>0.){
 			if(changes.z>4.5) colour=sand;
 			else if(changes.z>3.5) colour=mix(colour,lawn,.985);
@@ -160,4 +170,6 @@ void fragment(){
 	ALBEDO=wet_surface(p.xz,colour,smoothstep(.34,.86,face.y),dry,large,VIEW,mat3(VIEW_MATRIX),garden_time,rough);
 	ROUGHNESS=min(rough,.915-.355*changes.w);
 	SPECULAR=.086+.458*weather_outside.x;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

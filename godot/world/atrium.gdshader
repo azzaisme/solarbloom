@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform float power=0.;
-uniform vec3 tint:source_color=vec3(.18,.55,.55);
+uniform vec3 tint : source_color =vec3(.18,.55,.55);
 varying vec3 pos;
 varying vec3 front;
 
@@ -31,7 +32,7 @@ void fragment(){
 	float panes=min(UV.x,min(1.-UV.x,min(1.-UV.y,UV.y)));
 	float margin=smoothstep(.0,.054,panes);
 	vec3 glow=vec3(1.,.524,.149)*light*smoothstep(.27,.59,COLOR.r);
-	vec3 ambient=mix(tint*vec3(.172,.25,.382),tint,.18+.49*room+.162*COLOR.g);
+	vec3 ambient=mix(to_paint(tint)*vec3(.172,.25,.382),to_paint(tint),.18+.49*room+.162*COLOR.g);
 	ambient=mix(ambient,vec3(.58,.472,.255),room*(curtain*.62+shutter)*(.36+power*.51));
 	float cloud=noise(r.xz*8.1+r.yy*4.7);
 	float haze=smoothstep(-.153,.38,r.y+cloud*.161);
@@ -45,4 +46,6 @@ void fragment(){
 	ROUGHNESS=clamp(.421+.256*grime-.28*power-wet*.06,.17,.77);
 	METALLIC=.18;
 	SPECULAR=.368;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

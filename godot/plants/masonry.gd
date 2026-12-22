@@ -13,6 +13,7 @@ var petal:=Color("f6aa7f")
 func sample(body:Node3D):
 	# Exclude independent mechanics (lock leaves, clock hands).
 	var size:=.0
+	var chosen:Mesh
 	for part in body.find_children("*","MeshInstance3D",true,false):
 		var estimate:float=part.get_aabb().get_volume()
 		if estimate<=size: continue
@@ -20,21 +21,47 @@ func sample(body:Node3D):
 		space=body.get_parent().global_transform.affine_inverse()*part.global_transform
 		space.origin-=body.position
 		undo=space.affine_inverse()
-		triangles=part.mesh.generate_triangle_mesh()
+		chosen=part.mesh
 	# Two solid pieces surround the leaf emblem. Follow both without
 	# attaching to the moving leaf.
+	if chosen: stones=[[Transform3D.IDENTITY,read(chosen)]]
 	var arch:=body.find_child("arch",true,false) as MeshInstance3D
 	var dais:=body.find_child("dais",true,false) as MeshInstance3D
 	if arch and dais:
-		var faces:=PackedVector3Array()
+		stones.clear()
 		var into_parent:Transform3D=body.get_parent().global_transform.affine_inverse()
 		into_parent.origin-=body.position
 		for part in [dais,arch]:
-			faces.append_array((into_parent*part.global_transform)*part.mesh.get_faces())
-		triangles=TriangleMesh.new()
-		triangles.create_from_faces(faces)
+			stones.append([into_parent*part.global_transform,read(part.mesh)])
 		space=Transform3D.IDENTITY
 		undo=Transform3D.IDENTITY
+
+var stones:=[]
+func read(mesh:Mesh)->Array:
+	var out:=[]
+	for s in mesh.get_surface_count():
+		var a:Array=mesh.surface_get_arrays(s)
+		out.append([a[Mesh.ARRAY_VERTEX],a[Mesh.ARRAY_INDEX]])
+	return out
+
+# Everything after this only does sums, so another core can take it from here.
+func lay():
+	if stones.is_empty(): return
+	var faces:=PackedVector3Array()
+	for stone in stones:
+		for s in stone[1]:
+			var points:PackedVector3Array=stone[0]*s[0]
+			if s[1]==null or s[1].is_empty():
+				faces.append_array(points)
+				continue
+			var at:=faces.size()
+			faces.resize(at+s[1].size())
+			for i in s[1]:
+				faces[at]=points[i]
+				at+=1
+	stones.clear()
+	triangles=TriangleMesh.new()
+	triangles.create_from_faces(faces)
 
 func support(origin:Vector3,normal:Vector3)->Vector3:
 	if triangles:
@@ -144,6 +171,10 @@ func arch(s:float):
 
 func cover(body:Node3D,kind:String):
 	sample(body)
+	climb(kind)
+
+func climb(kind:String):
+	lay()
 	match kind:
 		"hall":
 			petal=Color("ed7360")

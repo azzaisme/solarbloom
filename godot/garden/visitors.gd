@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## Visitors follow the plants, not a list of waypoints in empty space.
 const Kit=preload("res://garden/kit.gd")
 const Ground=preload("res://garden/terrain.gd")
@@ -320,7 +321,7 @@ func seek(t:float,dt:float,day:float,water:Pond):
 		bulbs[1].emission_energy_multiplier=lit*3.2
 		bulbs[2].visible=lit>.023
 		bulbs[2].scale=Vector3.ONE*(.21+.69*lit)
-		if bulbs.size()==4: bulbs[3].light_energy=lit*.51
+		if bulbs.size()==4: bulbs[3].light_energy=Light.LAMP*lit*.51
 	for item in dust:
 		var now:=t-terrain.root_times[item[3]]
 		var n:MeshInstance3D=item[0]

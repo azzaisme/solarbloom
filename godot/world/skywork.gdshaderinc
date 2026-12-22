@@ -31,15 +31,15 @@ void track_sky(inout vec3 p,inout vec3 normal,float part,vec3 sun,float life,flo
 }
 
 global uniform vec3 vega_chart;
-void orbit(inout vec3 p,inout vec3 normal,float part,float life,float time,mat4 model,float seed,float began){
+void orbit(inout vec3 p,inout vec3 normal,float part,float life,float time,mat4 model,float luck,float since){
 	float start=smoothstep(.08,.818,life);
-	float theta=.39*sin(time*.359+seed);
+	float theta=.39*sin(time*.359+luck);
 	if(part<15.5){
 		float speed=part<14.5?.331:-.673;
 		// Take the short way out of the parked pose. Wrap the initial
 		// phase once so the hoops do not spin faster late in the day.
-		float zero=began*speed+seed;
-		theta=atan(sin(zero),cos(zero))+(time-began)*speed;
+		float zero=since*speed+luck;
+		theta=atan(sin(zero),cos(zero))+(time-since)*speed;
 	}else if(vega_chart.x>=0. && dot(vega_chart.yz,vega_chart.yz)>.01){
 		vec2 target=vega_chart.yz-model[3].xz;
 		vec3 sight=transpose(mat3(model))*vec3(target.x,.0,target.y);

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 varying vec3 grain;
 float random_at(vec3 v){
 	vec3 u=fract(v*vec3(.1031,.103,.0973));
@@ -19,4 +20,6 @@ void fragment(){
 	ALBEDO=c*(.945+.054*sugar+.033*g);
 	EMISSION=c*.049+vec3(.28)*smoothstep(.967,1.,g)*sugar;
 	ROUGHNESS=.927;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

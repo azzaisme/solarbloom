@@ -69,8 +69,14 @@ func tuft(g,p:Vector3,v:Vector3,when:float,weight:float):
 		var a:=axis.rotated(v,j*TAU/7.)
 		g.blade(hub,a*.02+v*.016,.0032,c,when+.22,.38,9,-.146,weight,2,v.cross(a),weight)
 
+# Paths stay clear. Paved squares still give their seeds, without a plant.
+func paved(c:Dictionary)->bool:
+	var laid=c.get("path")
+	if laid in ["paving","road","sand"]: return true
+	return c.get("feature","") in ["paving","road"] and laid!="grass"
+
 func note(key:Vector2i,c:Dictionary,loaded:bool):
-	if c.get("seeds",0)<1:
+	if c.get("seeds",0)<1 or paved(c):
 		ripe.erase(key)
 		spent.erase(key)
 		return
@@ -114,7 +120,7 @@ func ring(cell:Vector2i):
 			var m:=Sprout.growth(ripe[key])
 			var node:MeshInstance3D=game.k.mesh(self,stems,spot,m,false)
 			node.rotation.y=axis.z*4.
-			node.scale=Vector3.ONE*(.81+float(n%523)*.001)
+			node.scale=Vector3.ONE*(.5+float(n%523)*.0006)
 			var down:MeshInstance3D=game.k.mesh(node,silk,Vector3.ZERO,m,false)
 			bodies[key]={"node":node,"silk":down}
 

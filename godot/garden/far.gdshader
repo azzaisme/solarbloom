@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,fog_disabled,cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform float day = 1.;
 varying vec3 world;
@@ -19,4 +20,5 @@ void fragment(){
 	vec3 light_mist=mix(vec3(.783,.772,.716),vec3(.764,.82,.886),smoothstep(.0,18.,world.y)*.91);
 	vec3 color=mix(far_tone,light_mist,fog)+.034*grain;
 	ALBEDO=mix(color*vec3(.156,.173,.283),color,day);
+	ALBEDO=to_light(ALBEDO);
 }

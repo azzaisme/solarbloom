@@ -20,38 +20,44 @@ func wake(district:String):
 func ready_for(district:String)->bool:
 	return TYPES.has(district) or district.begins_with("bs_")
 
+func pattern(type:String,paint:int)->int:
+	return paint%6 if type in LIVING or type in ["Timepiece","Heliostat","Orrery"] else paint%3
+
+# One fitting and the plants that grow on it. The crew may call this.
+func cast(type:String,variant:int)->Array:
+	if type in LIVING:
+		var wood:=Stool.new()
+		var whole:Array=[wood.log_model(variant,type=="Graft"),wood.plants.sheet()]
+		if not wood.fungi.positions.is_empty(): whole.append(wood.fungi.sheet())
+		return whole
+	if type=="Homing":
+		var vane:=Homing.new()
+		return [vane.make(variant),vane.plants.sheet()]
+	if type in ["Flume","Tide gauge"]:
+		var meter:=Meter.new()
+		return [meter.works(type=="Tide gauge",variant),meter.plants.sheet()]
+	if type=="Orrery":
+		var star:=Armillary.new()
+		return [star.make(variant),star.plants.sheet()]
+	if type=="Heliostat":
+		var sun:=Collector.new()
+		return [sun.flower(variant),sun.plants.sheet()]
+	if type=="Timepiece": return [Horology.new().casework(variant)]
+	return [Metal.new().build(type,variant)]
+
+func keep(design:String,made:Array):
+	designs[design]=made[0]
+	if made.size()>1: shoots[design]=made.slice(1)
+
 func place(key:Vector2i,at:Vector3,district:String,paint:int,yaw:float)->Node3D:
 	var row:=register(key,at,district)
 	row.type=TYPES.get(district,"Homing")
 	row.district=district
 	if not districts.has(district):districts[district]=[]
 	districts[district].append(key)
-	var variant:=paint%6 if row.type in LIVING or row.type in ["Timepiece","Heliostat","Orrery"] else paint%3
+	var variant:=pattern(row.type,paint)
 	var design:String=row.type+str(variant)
-	if not designs.has(design):
-		if row.type in LIVING:
-			var wood:=Stool.new()
-			designs[design]=wood.log_model(variant,row.type=="Graft")
-			shoots[design]=[game.towns.kerbs.plants(wood.plants)]
-			if not wood.fungi.positions.is_empty():shoots[design].append(game.towns.kerbs.plants(wood.fungi))
-		elif row.type=="Homing":
-			var vane:=Homing.new()
-			designs[design]=vane.make(variant)
-			shoots[design]=[game.towns.kerbs.plants(vane.plants)]
-		elif row.type in ["Flume","Tide gauge"]:
-			var meter:=Meter.new()
-			designs[design]=meter.works(row.type=="Tide gauge",variant)
-			shoots[design]=[game.towns.kerbs.plants(meter.plants)]
-		elif row.type=="Orrery":
-			var star:=Armillary.new()
-			designs[design]=star.make(variant)
-			shoots[design]=[game.towns.kerbs.plants(star.plants)]
-		elif row.type=="Heliostat":
-			var sun:=Collector.new()
-			designs[design]=sun.flower(variant)
-			shoots[design]=[game.towns.kerbs.plants(sun.plants)]
-		elif row.type=="Timepiece":designs[design]=Horology.new().casework(variant)
-		else:designs[design]=Metal.new().build(row.type,variant)
+	if not designs.has(design): keep(design,cast(row.type,variant))
 	var mat:ShaderMaterial=game.k.shader("world/street",{"seed":fposmod(at.x*.827+at.z*.518,TAU),"instrument":true})
 	var item:MeshInstance3D=game.k.mesh(game.towns,designs[design],at,mat)
 	row.model=item

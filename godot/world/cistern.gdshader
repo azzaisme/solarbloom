@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec3 sun_bearing;
 #include "res://water/noise.gdshaderinc"
@@ -26,4 +27,6 @@ void fragment(){
 	ROUGHNESS=.221;
 	NORMAL=(VIEW_MATRIX*vec4(n,0.)).xyz;
 	EMISSION=jade*(.08+.069*ring)+sun*vec3(1.,.91,.62);
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

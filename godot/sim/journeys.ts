@@ -94,7 +94,7 @@ export function gateOffer(g:Session,add:Offer) {
   const hedge=gate.kind==='hedge';
   const task=({cliff:'Glide to',climb:'Climb',water:'Cross',lockBridge:'Raise',bridge:'Repair',hedge:'Prune'})[gate.kind];
   const r=sim.gates.regionOf(gate);
-  const name=gate.kind==='cliff'?r.name:gateThing(gate);
+  const name=gate.kind==='cliff'?r.name:gate.kind==='climb'?'up to the roofs':gateThing(gate);
   const cost=gate.needs.repair;
   const hint=cost?g.describe(cost):sim.gates.wayText(gate);
   add('gate','gate:'+gate.id,task,name,()=>{

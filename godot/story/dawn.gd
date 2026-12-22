@@ -1,4 +1,5 @@
 extends RefCounted
+const Light:=preload("res://garden/light.gd")
 ## The old seed tin, reflected sunlight and the small return from the
 ## last letter. Time and plants here belong to the memory alone.
 const Meadow=preload("res://plants/meadow.gd")
@@ -67,6 +68,7 @@ func setup(owner):
 	halo.multimesh=motes
 	halo.material_override=k.bright("ffe58d",1.752)
 	halo.material_override.vertex_color_use_as_albedo=true
+	halo.material_override.vertex_color_is_srgb=true
 	halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	here.add_child(halo)
 	var mesh:=PlaneMesh.new()
@@ -192,7 +194,7 @@ func tick(dt:float):
 		flare.visible=height>.01
 		flare.position=POOL.lerp(origin,1.-smoothstep(.218,.924,duration))
 		flare.scale=Vector3.ONE*(.01+.077*height)
-		point.light_energy=.5*height
+		point.light_energy=Light.LAMP*.5*height
 		story.relic.glass.emission_energy_multiplier=.09+height*1.94
 	elif duration>1.895:
 		shaft.hide()
@@ -201,7 +203,7 @@ func tick(dt:float):
 	var age:=t-wave
 	if age>=.0 and age<6.5:
 		var v:=smoothstep(.0,.33,age)*(1.-smoothstep(.68,2.318,age))
-		point.light_energy=(.47 if story.reduced else 2.17)*v
+		point.light_energy=Light.LAMP*(.47 if story.reduced else 2.17)*v
 		point.omni_range=2.341+7.722*minf(1.,age)
 		surge.visible=age<4.33
 		surge.material_override.set_shader_parameter("radius",.38+age*3.047)

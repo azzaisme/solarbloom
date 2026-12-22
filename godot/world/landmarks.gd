@@ -1,4 +1,5 @@
 extends Node3D
+const Crew:=preload("res://garden/crew.gd")
 ## A landmark keeps the consequences of the repairs made here. The clock can
 ## have new glass while the hands are still stuck. The Elder Tree can gather
 ## charge before Moss has enough resources to get the grove growing again.
@@ -53,23 +54,45 @@ const FIT:={
 	"observatory":Vector3(.39,.516,.34),
 	"spire":Vector3(.518,.768,.514)}
 const ABOVE:={"mast":6.04,"hall":2.45,"sealock":1.94,"elder":4.3,"cistern":3.48,"clock":6.8,"crystal":2.71,"greenhouse":4.18,"observatory":6.2,"spire":9.58}
-func setup(g):
+var orders:={}
+# The ivy and the old tree grow on other cores while the rest goes up.
+func sow(g):
 	game=g
 	k=g.k
 	f=g.factory
 	land=g.land
-	beacons.setup(g)
+	var jobs:={}
 	for region in land.data.regions:
-		await g.loading(.842+.119*sites.size()/land.data.regions.size(),"Finding the Keepers")
+		if region.landmark.kind=="elder":
+			jobs[region.id]=func():
+				var tree:=Elder.new(50137)
+				tree.levels=true
+				tree.make()
+				tree.press()
+				return tree
+			continue
+		var ivy:=Ivy.new(747+region.id.hash())
+		ivy.levels=true
+		ivy.sample(game.towns.landmarks[region.id])
+		var kind:String=region.landmark.kind
+		jobs[region.id]=func():
+			ivy.climb(kind)
+			ivy.press()
+			return ivy
+	orders=Crew.begin(jobs)
+
+func setup(g):
+	beacons.setup(g)
+	var grown:Dictionary=await Crew.finish(orders,func(part:float): await g.loading(.842+.012*part,"Finding the Keepers"))
+	for region in land.data.regions:
+		await g.loading(.854+.024*sites.size()/land.data.regions.size(),"Finding the Keepers")
 		var model:Node3D=game.towns.landmarks[region.id]
 		var bed:Node3D=k.group(self,region.name,model.position)
 		var row:={"area":region,"base":bed,"body":model,"since":INF,"open":false,"lit":false,"awake":false,
 			"last":-1.}
 		sites[region.id]=row
 		if region.landmark.kind!="elder":
-			var plant:=Ivy.new(747+region.id.hash())
-			plant.levels=true
-			plant.cover(model,region.landmark.kind)
+			var plant:Ivy=grown[region.id]
 			if not plant.positions.is_empty():
 				row.foliage=Seed.growth()
 				row.vines=plant.bake(bed,"Masonry climbers",row.foliage)
@@ -85,7 +108,7 @@ func setup(g):
 			"elder":
 				# The roots have split the collar and grown over its lip.
 				model.scale=Vector3(1.506,.255,1.506)
-				make_elder(bed)
+				make_elder(bed,grown[region.id])
 			"mast":
 				gust=model.find_child("vane",true,false)
 				collectors(row,1.112,1.06)
@@ -161,12 +184,9 @@ func make_clock(body:Node3D):
 	k.instance_fittings(shards)
 	k.instance_fittings(body)
 
-func make_elder(base:Node3D):
+func make_elder(base:Node3D,plant:Elder):
 	k.lathe(base,O,[1.104,.054,1.096,.196,1.064,.226,.916,.26,.743,.377,.531,.573,.114,.617],"63442b",54)
 	game.works.lip(base,Y*.149,1.123,.018,Y,f.brass)
-	var plant:=Elder.new(50137)
-	plant.levels=true
-	plant.make()
 	foliage=Seed.growth()
 	elder=plant.bake(base,"Mother of the grove",foliage)
 	leaf_tips=plant.flowers

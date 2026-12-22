@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never,skip_vertex_transform;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float fog_amount;
@@ -30,7 +31,7 @@ void fragment(){
 	#endif
 	vec4 view=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
 	float gap=-view.z/view.w+VERTEX.z;
-	float soft=smoothstep(.0,1.88,gap)*smoothstep(1.,5.,-VERTEX.z);
+	float soft=smoothstep(.0,1.88,gap)*smoothstep(4.,12.,-VERTEX.z);
 	vec2 q=UV-.5;
 	float t=garden_time;
 	float n=noise(seed+q*vec2(4.3,2.47)-vec2(t*.291,t*.04));
@@ -40,4 +41,5 @@ void fragment(){
 	vec3 morning=mix(vec3(.473,.572,.73),vec3(.988,.931,.896),b);
 	ALBEDO=mix(vec3(.137,.183,.371),morning,day);
 	ALPHA=fog_amount*soft*shape*(.141+.32*n+.231*m)*(.597+.52*puff);
+	ALBEDO=to_light(ALBEDO);
 }

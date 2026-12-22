@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform float time=0.;
 varying float age;
 void vertex(){
@@ -15,4 +16,5 @@ void fragment(){
 	float halo=exp(-4.*length(p));
 	ALBEDO=vec3(1.,.753,.362)*(1.038+star);
 	ALPHA=(star+halo*.86)*pulse;
+	ALBEDO=to_light(ALBEDO);
 }

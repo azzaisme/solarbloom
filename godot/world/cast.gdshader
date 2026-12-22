@@ -1,5 +1,7 @@
 shader_type spatial;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 // Opaque castings batched by Fabricate. UV holds roughness and metal.
 // Age and dirt follow the fitting, snow and rain follow the sky.
 global uniform vec4 weather_outside;
@@ -27,6 +29,11 @@ void fragment(){
 	vec3 c=mix(worn,oxide,rust)*(1.-age*depth*.67);
 	c*=1.-rain*(.1+.24*max(.0,slope));
 	ALBEDO=mix(c,vec3(.87,.92,.99),frost*.97);
+	float aged=.0;
+	vec3 facing=NORMAL;
+	weathered(ALBEDO,aged,facing,VERTEX,p,vec3(0.,1.,0.),.37,1.);
+	NORMAL=facing;
 	ROUGHNESS=clamp(UV.x-.287*rain+.116*grain+.19*rust-.12*metal+.49*frost,.28,.91);
 	METALLIC=UV.y*(1.-frost)*(1.-.944*rust);
+	ALBEDO=to_light(ALBEDO);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add, world_vertex_coords;
+#include "res://garden/pigment.gdshaderinc"
 varying float light;
 varying float fleck;
 varying float core;
@@ -54,4 +55,5 @@ void fragment(){
 	}
 	ALBEDO = mix(COLOR.rgb,vec3(1.,1.,.79),.343*smoothstep(.52,1.26,power))*(1.22+.19*core);
 	ALPHA = light*power;
+	ALBEDO=to_light(ALBEDO);
 }

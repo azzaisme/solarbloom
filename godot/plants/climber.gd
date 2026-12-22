@@ -78,13 +78,9 @@ func raceme(p:Vector3,birth:float,size:float,dx:float):
 	seed_offset=saved
 
 func daisy(p:Vector3,at:float,size:float,color:Color,sway:float=.5):
+	size*=bloom()
 	first_flower=minf(first_flower,at)
-	var start:=rand(0,TAU)
-	for j in 8:
-		var v:=radial(j*TAU/8.+start)
-		blade(p,(v+UP*rand(.22,.46))*size,size*.31,color,at+rand(.03,.14),.54,2,-.08,sway+.05,3,Vector3.ZERO,sway,.62)
-	for j in 4:
-		blade(p+UP*.002,(radial(j*PI*.5)+UP*.56)*size*.32,size*.20,GOLD,at,.41,2,.21,sway+.05,2,Vector3.ZERO,sway,.65)
+	rays(p,radial(rand(0.,TAU))*.35+UP,size*.95,rng.randi_range(7,8),.23,.25,color,Color("ffb91f"),.24,at+.03,sway)
 
 # Winding path around a round post. The path swells around the plinth,
 # bronze collars and capital. It ends on the OUTSIDE face of the lintel.

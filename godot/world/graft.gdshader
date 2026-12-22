@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform float live=.0;
 uniform float cut=.0;
@@ -19,4 +20,5 @@ void fragment(){
 	float peeled=smoothstep(.0,.067,abs(p.x)-loosen*.493);
 	ALBEDO=mix(vec3(.98,.41,.135),vec3(.531,1.,.229),live);
 	ALPHA=(.033+fill*(.086+.091*lattice+.15*cut))*opened*flicker*peeled;
+	ALBEDO=to_light(ALBEDO);
 }

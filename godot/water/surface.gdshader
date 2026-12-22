@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, fog_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
@@ -66,7 +67,7 @@ void fragment(){
 	vec2 shift=distort*.11*smoothstep(.0,.07,path)*min(2.,5./max(.1,-VERTEX.z));
 	vec2 uv=SCREEN_UV+shift;
 	if(distance_below(uv,INV_PROJECTION_MATRIX)+VERTEX.z<0.) uv=SCREEN_UV;
-	vec3 bed=textureLod(scene,uv,0.).rgb;
+	vec3 bed=to_paint(textureLod(scene,uv,0.).rgb);
 	float rim=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
 	float sun=max(0.,dot(ray,sun_dir));
 	float key_sparkle=pow(sun,167.)*.18+pow(sun,912.)*1.52;
@@ -77,8 +78,8 @@ void fragment(){
 	// need a much shorter optical distance than the pond.
 	float wet=clamp(path*(pond>.5?1.05:2.85),0.,1.);
 	vec3 absorption=exp(-wet*vec3(3.25,1.37,.91));
-	vec3 ambient=mix(vec3(.075,.139,.268),vec3(1.),day);
-	vec3 shallows=mix(vec3(.066,.55,.52),vec3(.015,.25,.32),wet);
+	vec3 ambient=mix(vec3(.114,.307,.51),vec3(1.),day);
+	vec3 shallows=mix(vec3(.048,.81,.75),vec3(.011,.44,.55),wet);
 	vec3 body=bed*absorption+shallows*ambient*(1.-absorption);
 	vec3 reflected=sky*ambient;
 	float coverage=.0;
@@ -94,7 +95,17 @@ void fragment(){
 	// Subtle capillary line laps the bank, broken by ripples and the pebbles.
 	float edge=(1.-smoothstep(.0,.034+.011*sin(9.*p.x+6.*p.y+t),path))*(.25+.17*fine.y);
 	vec3 glitter=(vec3(1.,.93,.67)*(key_sparkle+caustic*.42)+sheen+edge)*ambient;
+	// Ripple-broken reflections of the fixed lamps on the bank.
+	if(pond>.5){
+		vec3 lamp=vec3(4.5,.965,12.5)-point;
+		vec3 path_lamp=vec3(2.67,.45,9.79)-point;
+		float glint=pow(max(0.,dot(ray,normalize(lamp))),81.)+pow(max(0.,dot(ray,normalize(path_lamp))),123.);
+		glitter+=vec3(1.,.57,.19)*glint*(1.-day)*(.74+.45*fine.x+.37*chop.y);
+	} else {
+		glitter+=vec3(.04,.42,.54)*(1.-day);
+	}
 	float splashes=max(0.,foam*(.19+.34*sin(45.*p.x+7.*t)*cos(33.*p.y-9.*t)));
 	ALBEDO=body+glitter+vec3(.54,.95,1.)*(.31+.69*day)*(splashes+.05*(1.-pond)+max(abs(ripple_n.x),abs(ripple_n.y))*.74);
 	ALPHA=.982;
+	ALBEDO=to_light(ALBEDO);
 }

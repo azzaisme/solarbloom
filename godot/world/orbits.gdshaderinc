@@ -57,7 +57,7 @@ global uniform vec3 vega_chart;
 
 // Keep the complete ring on the summit. The eastern cliff cuts through
 // a circle of radius 3.35 so the dial narrows gently under that cornice.
-vec3 star_map(vec3 stone,vec2 q,float alive,float grit,float pixel,float time,out vec3 rays){
+vec3 star_map(vec3 slab,vec2 q,float alive,float grit,float pixel,float time,out vec3 rays){
 	q.x+=.247*max(.0,q.x);
 	float r=length(q);
 	vec2 unit=q/max(.001,r);
@@ -102,6 +102,6 @@ vec3 star_map(vec3 stone,vec2 q,float alive,float grit,float pixel,float time,ou
 	float twinkle=1.-smoothstep(.0,.143,abs(fract(time*.056-a+.5)-.5));
 	rays=lit*(.43+.961*night)*glimmer*signet;
 	rays+=bright*night*(gold*.241*(surround+.5*fine)+lit_star*.331*track*twinkle);
-	tile=mix(tile,stone,.091+.184*grit);
-	return mix(stone,tile*(.88+.23*grit),edge*(.587+.413*bright));
+	tile=mix(tile,slab,.091+.184*grit);
+	return mix(slab,tile*(.88+.23*grit),edge*(.587+.413*bright));
 }

@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## The jetty and the boat remain here through control, saving and replay.
 const Kit=preload("res://garden/kit.gd")
 const Land=preload("res://world/land.gd")
@@ -107,12 +108,17 @@ func sail(clock:float,arrival:float,lit:float,kick:=.0):
 	boat.position=keel-UP*.16-Vector3.RIGHT*.089*kick
 	boat.rotation=Vector3(.023*sin(clock*1.89)+kick*.096,atan2(bow.z,-bow.x),.018*sin(clock*1.46))
 	lamp.visible=lit>.001
-	lantern.light_energy=lit*(.775+.17*sin(clock*13.)+.074*sin(clock*7.3))
-	flame.emission_energy_multiplier=lit*2.8
+	lantern.light_energy=Light.LAMP*lit*(.775+.17*sin(clock*13.)+.074*sin(clock*7.3))
+	flame.emission_energy_multiplier=Light.GLASS*lit*2.8
 	water.set_shader_parameter("beam",Vector3(lamp.global_position.x,lit,lamp.global_position.z))
 	water.set_shader_parameter("wake",Vector4(keel.x,keel.z,bow.x,bow.z))
 	water.set_shader_parameter("speed",1.-smoothstep(.907,1.,progress))
 	water.set_shader_parameter("time",clock)
+
+# Draws the reflection once behind the loading screen, so its materials are
+# ready before anyone walks down to the water.
+func rehearse():
+	if mirror: mirror.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func update_reflections(dawn:float,day:float,sun:Vector3):
 	daylight=day
@@ -121,7 +127,9 @@ func update_reflections(dawn:float,day:float,sun:Vector3):
 	water.set_shader_parameter("to_sun",sun)
 	if not mirror: return
 	var p:=camera.global_position
-	var near_water:bool=p.y>SEA and (p.y<SEA+5.2 or p.z>34.) and camera.cull_mask!=0 and not lite
+	# The sea is never in sight from inside the park, however low the lens goes.
+	var in_park:=absf(p.x-8.)<9. and absf(p.z-8.)<9.
+	var near_water:bool=p.y>SEA and (p.y<SEA+5.2 or p.z>34.) and not in_park and camera.cull_mask!=0 and not lite
 	if near_water!=was_active:
 		mirror.render_target_update_mode=SubViewport.UPDATE_ALWAYS if near_water else SubViewport.UPDATE_DISABLED
 		water.set_shader_parameter("reflected",near_water)

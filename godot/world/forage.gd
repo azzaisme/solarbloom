@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## A plant flowering in the dark, a piece of beach glass and an excavated
 ## seed should all invite different kinds of curiosity. Their availability
 ## belongs to the island clock and inventory. This node only draws them.
@@ -92,6 +93,7 @@ func petal(parent:Node3D,p:Vector3,length:float,width:float,tilt:float,turn:floa
 	if not palette.has(key):
 		var mat:=StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo=true
+		mat.vertex_color_is_srgb=true
 		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 		mat.roughness=.693
 		if palette.has(tip):
@@ -176,7 +178,7 @@ func faint(parent:Node3D,tone:String,height:float):
 	light.omni_range=1.19
 	light.shadow_enabled=false
 	light.omni_attenuation=1.62
-	light.light_energy=.42
+	light.light_energy=Light.LAMP*.42
 	light.position=UP*height
 	parent.add_child(light)
 	var mark:MeshInstance3D=k.mesh(parent,plane,UP*(height+.23),glitter,false)

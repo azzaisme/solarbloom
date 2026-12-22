@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley,specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
 global uniform vec3 gardener;
 uniform vec3 clay : source_color;
 uniform float metal;
@@ -17,11 +18,13 @@ void fragment(){
 	float undersides=1.-smoothstep(.0,.46,sky);
 	float boots=1.-smoothstep(.0,.117,y);
 	float albedo=.78+sky*.064-.096*undersides-.13*boots;
-	vec3 glaze=mix(clay,clay*vec3(1.,.86,.734),clamp(.49*undersides+.5*boots,.0,1.));
+	vec3 glaze=mix(to_paint(clay),to_paint(clay)*vec3(1.,.86,.734),clamp(.49*undersides+.5*boots,.0,1.));
 	ALBEDO=glaze*albedo;
 	float edge=1.-max(0.,dot(NORMAL,VIEW));
 	EMISSION=vec3(.036,.059,.069)*pow(edge,3.)*sky;
 	ROUGHNESS=mix(.59,.39,metal);
 	METALLIC=.067+metal*.45;
 	SPECULAR=.26;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

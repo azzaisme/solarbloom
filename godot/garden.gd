@@ -1,4 +1,5 @@
 extends Node3D
+const Crew:=preload("res://garden/crew.gd")
 ## Standalone opening-park study. All game and photo views use the same world.
 const Kit=preload("res://garden/kit.gd")
 const Terrain=preload("res://garden/terrain.gd")
@@ -69,12 +70,22 @@ func loading(at:float,caption:String):
 	cover.label=caption
 	cover.stage=at
 	cover.queue_redraw()
+	var since:=Time.get_ticks_msec()
 	await RenderingServer.frame_post_draw
+	if trace_boot and Time.get_ticks_msec()-since>150: print("Opening ... the picture took ",Time.get_ticks_msec()-since," ms")
+
+# The island plans its streets here, once the park is growing.
+func begun(): pass
+
+# Waits for the models that are still being read.
+func models_ready():
+	await Crew.finish(Crew.reading,func(part:float): await loading(.055+.01*part,"Finding the park"))
 
 func park_row(completed:int):
 	var extent:=.145 if full_island else .61
 	await loading(.16+extent*completed/256.,"Tracing the vines" if completed<128 else "Sorting seeds")
 
+var pace:=preload("res://garden/pace.gd").new()
 var compact:=OS.has_feature("web") or "--compact" in OS.get_cmdline_user_args()
 
 func _ready():
@@ -86,19 +97,26 @@ func _ready():
 		cover=preload("res://ui/arrival.gd").new()
 		add_child(cover)
 		await loading(.045,"Walking the old paths")
-	for node in [cam,sun,terrain,props,planting,fountain,pond,hero,vfx,harvest,sounds,visitors]:
+	for node in [pace,cam,sun,terrain,props,planting,fountain,pond,hero,vfx,harvest,sounds,visitors]:
 		add_child(node)
 	sun.island=full_island
 	sun.setup(k,cam)
 	quality(compact)
 	if cover: cam.cull_mask=0
-	await loading(.049,"Finding the park")
 	terrain.build(k)
+	# The plants grow on other cores from here, while this one sets out
+	# everything that stands around them.
+	planting.managed=full_island
+	planting.begin(terrain,k)
+	begun()
+	await loading(.055,"Finding the park")
+	await models_ready()
+	if cover: await Crew.inks(func(part:float): await loading(.065+.005*part,"Finding the park"))
 	await loading(.07,"Opening the garden gate")
 	props.live_island=full_island
 	props.setup(terrain,k)
 	await loading(.16,"Tracing the vines")
-	await planting.setup(terrain,k,park_row if cover or trace_boot else Callable())
+	await planting.finish(park_row if cover or trace_boot else Callable())
 	await loading(.313 if full_island else .78,"Finding the spring")
 	fountain.build(k)
 	pond.build(k,terrain)
@@ -109,6 +127,7 @@ func _ready():
 	harvest.setup(k,terrain,props,vfx,planting)
 	terrain.finish_ao()
 	cam.world=props
+	cam.garden=planting
 	cam.follow(hero.position,0.,true)
 	sounds.setup()
 	visitors.setup(k,terrain,planting,props,vfx)
@@ -133,9 +152,11 @@ func test():
 
 func quality(lightweight:bool):
 	compact=lightweight
-	var viewport:=get_viewport()
-	viewport.msaa_3d=Viewport.MSAA_DISABLED if compact else Viewport.MSAA_4X
+	pace.lite=compact
+	pace.apply()
 	sun.key.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if compact else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.env.ssil_enabled=not compact
+	sun.casters=0 if compact else 3
 	sun.key.directional_shadow_split_1=.31 if compact else .18
 	sun.key.directional_shadow_blend_splits=not compact
 	RenderingServer.directional_shadow_atlas_set_size(2048 if compact else 4096,true)
@@ -184,7 +205,7 @@ func wake(at:float,preview:bool=false):
 		hero.aim(BASIN)
 		hero.act("cheer",at,1.86)
 		tell("The spring is running again. You can sprint now.",4.)
-	if full_island: props.briars.set_shader_parameter("opening",at+.597)
+	if full_island: props.briars.set_shader_parameter("planted",at+.597)
 	fountain.start(at)
 	sounds.concord(at)
 	pond.start(at+Fountain.RIVER,at+Fountain.SECOND_LAND)
@@ -335,6 +356,7 @@ func sync(dt:float):
 	var warmth:=maxf(strength(),1.-smoothstep(.0,.83,t-vfx.last))
 	hero.update(t,dt,charge,warmth)
 	sun.update(t,dt)
+	sun.physical()
 	planting.update(t)
 	props.update(t,sun.day,sun.direction)
 	fountain.seek(t,sun.day,sun.direction)

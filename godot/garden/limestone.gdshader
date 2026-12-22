@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
+#include "res://garden/grain.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 global uniform float garden_time;
 uniform float began=1000000.;
 uniform float plinth=.0;
@@ -14,12 +17,7 @@ float hash(vec2 x){
 	v+=dot(v,v.yzx+33.33);
 	return fract((v.x+v.y)*v.z);
 }
-float fleck(vec2 xy){
-	vec2 a=floor(xy);
-	vec2 f=fract(xy);
-	f=f*f*(3.-2.*f);
-	return mix(mix(hash(a),hash(a+vec2(1.,0.)),f.x),mix(hash(a+vec2(0.,1.)),hash(a+vec2(1.)),f.x),f.y);
-}
+float fleck(vec2 xy){ return grain_flat(xy); }
 void fragment(){
 	float y=world.y;
 	vec2 q=world.xz+vec2(.9,1.4)*y;
@@ -33,5 +31,11 @@ void fragment(){
 	float band=exp(-18.*abs(age-.69));
 	ALBEDO=rock;
 	EMISSION=vec3(1.,.685,.227)*band;
+	float aged=.7;
+	vec3 facing=NORMAL;
+	weathered(ALBEDO,aged,facing,VERTEX,world,vec3(0.,1.,0.),.23,1.);
+	NORMAL=facing;
 	ROUGHNESS=.83;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

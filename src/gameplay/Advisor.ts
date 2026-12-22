@@ -9,7 +9,7 @@ import { AREA_TYPES, PARK_LAYOUT } from '../data/city';
 import { machineName } from '../data/machines';
 import { GROUND } from '../core/GameState';
 import type { Sim } from './Sim';
-import { Walker } from './Walker';
+import { cellKey, Flood, Walker, type Steps } from './Walker';
 import { WORDS } from '../ui/words';
 
 /** "Scrap", "Scrap and Seeds", "Scrap, Copper and Seeds" */
@@ -70,8 +70,11 @@ interface LoopHandles {
   water?: { isLow(areaId: string): boolean };
 }
 
-/** #644: the last flood from bloombot, per sim (worked out again when bloombot moves to another cell or a way opens). */
-const reachCache = new WeakMap<Sim, { key: string; walker: Walker; costs: Map<string, number> }>();
+/**
+ * #644: the last flood from bloombot, per sim: started again when bloombot moves to another cell. The steps it may
+ * take carry over from one flood to the next until something is built, cleared or opened.
+ */
+const reachCache = new WeakMap<Sim, { ways: string; walker: Walker; steps: Steps; from: string; flood: Flood }>();
 
 /** Where bloombot is (its cell), or the fountain with no bot yet. */
 function botCell(sim: Sim): { x: number; z: number } {
@@ -86,29 +89,116 @@ function botCell(sim: Sim): { x: number; z: number } {
  * would do.
  */
 export function walkCost(sim: Sim, x: number, z: number, size = 1): number | undefined {
+  return soonest(sim, [{ x, z, size }])?.cost;
+}
+
+/** The flood from where bloombot stands now (none off the ground layer). */
+function floodFrom(sim: Sim): { walker: Walker; flood: Flood } | undefined {
+  if ((sim.bot?.roofId ?? sim.state.bot?.roofId ?? GROUND) !== GROUND) return undefined;
   const b = botCell(sim);
-  const roof = sim.bot?.roofId ?? sim.state.bot?.roofId ?? GROUND;
-  if (roof !== GROUND) return undefined;
   const sv = sim.state.salvage;
-  const key = `${b.x},${b.z}|${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}|${sim.grid.footprintVersion}`;
+  const ways = `${sv?.opened.length ?? 0}|${sv?.abilities.length ?? 0}|${Object.values(sim.state.areas).filter((a) => !a.sealed).length}|${sim.edging?.version ?? 0}|${sim.grid.footprintVersion}`;
+  const from = `${b.x},${b.z}`;
   let c = reachCache.get(sim);
-  if (!c || c.key !== key) {
+  if (!c || c.ways !== ways) {
     const walker = new Walker(sim);
-    c = { key, walker, costs: walker.costsFrom(GROUND, b.x + 0.5, b.z + 0.5) };
+    const steps = walker.steps(GROUND);
+    c = { ways, walker, steps, from, flood: new Flood(steps, b.x, b.z) };
     reachCache.set(sim, c);
+  } else if (c.from !== from) {
+    c.from = from;
+    c.flood = new Flood(c.steps, b.x, b.z);
   }
-  // A goal just across a drop needs the long way round. Count adjacent
-  // approaches on its own terrace, including for solid piles. The gates
-  // themselves must still be approachable from the locked side.
-  const checkStep = size === 1 && !sim.gates.gateAt(x, z);
-  let best: number | undefined;
-  for (let cz = z - 1; cz <= z + size; cz++)
-    for (let cx = x - 1; cx <= x + size; cx++) {
-      const v = c.costs.get(`${cx},${cz}`);
-      if (v === undefined || (best !== undefined && v >= best)) continue;
-      if (checkStep && !c.walker.stepOk(GROUND, cx, cz, x, z)) continue;
-      best = v;
+  return c;
+}
+
+/**
+ * Can a one-cell goal be reached from the cell beside it? A goal just across a drop needs the long way round. Count
+ * adjacent approaches on its own terrace, including for solid piles. The gates themselves must still be approachable
+ * from the locked side.
+ */
+const reaches = (sim: Sim, walker: Walker, cx: number, cz: number, x: number, z: number) => !!sim.gates.gateAt(x, z) || walker.stepOk(GROUND, cx, cz, x, z);
+
+/** The first of these footprints bloombot would reach on foot, and how far that is. */
+function soonest(sim: Sim, spots: readonly { x: number; z: number; size?: number }[]): { i: number; cost: number } | undefined {
+  const c = spots.length ? floodFrom(sim) : undefined;
+  if (!c) return undefined;
+  const { walker, flood } = c;
+  let at = -1;
+  let least = Infinity;
+  const arrive = (i: number, cx: number, cz: number, cost: number) => {
+    if (cost > least || (cost === least && i >= at)) return;
+    const { x, z, size = 1 } = spots[i];
+    if (size === 1 && !reaches(sim, walker, cx, cz, x, z)) return;
+    at = i;
+    least = cost;
+  };
+  const around = (visit: (i: number, cx: number, cz: number) => void) =>
+    spots.forEach(({ x, z, size = 1 }, i) => {
+      for (let cz = z - 1; cz <= z + size; cz++) for (let cx = x - 1; cx <= x + size; cx++) visit(i, cx, cz);
+    });
+  // the ground the flood has covered already
+  around((i, cx, cz) => {
+    const cost = flood.at(cx, cz);
+    if (cost !== undefined) arrive(i, cx, cz, cost);
+  });
+  if (flood.reach <= least) {
+    // Cells come nearest first, so after the first arrival nothing can be nearer (one just as near may stand earlier in the list).
+    const beside = new Map<number, number[]>();
+    around((i, cx, cz) => {
+      const k = cellKey(cx, cz);
+      const list = beside.get(k);
+      if (list) list.push(i);
+      else beside.set(k, [i]);
+    });
+    while (flood.reach <= least) {
+      const n = flood.next();
+      if (!n) break;
+      const list = beside.get(cellKey(n.x, n.z));
+      if (list) for (const i of list) arrive(i, n.x, n.z, n.cost);
     }
+  }
+  return at < 0 ? undefined : { i: at, cost: least };
+}
+
+/**
+ * The tile of these areas that bloombot would reach first on foot, of those `wanted` accepts (the earliest in
+ * `areas.tiles` order when two are just as near). It looks outward from bloombot, so a whole region is never listed.
+ */
+function soonestTile(sim: Sim, ids: readonly string[], wanted: (t: TileData) => boolean): TileData | undefined {
+  const c = floodFrom(sim);
+  if (!c) return undefined;
+  const rank = ids.map((id) => sim.areas.order(id));
+  // each tile near the way: where it comes in the list, or null when it isn’t wanted
+  const asked = new Map<number, { place: number; tile?: TileData } | null>();
+  let best: TileData | undefined;
+  let least = Infinity;
+  let first = Infinity;
+  c.flood.each((cx, cz, cost) => {
+    if (cost > least) return true;
+    for (let z = cz - 1; z <= cz + 1; z++)
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        const k = cellKey(x, z);
+        let near = asked.get(k);
+        if (near === null) continue;
+        if (!near) {
+          for (let i = 0; i < rank.length && !near; i++) {
+            const at = rank[i](x, z);
+            if (at >= 0) near = { place: i * 1e7 + at };
+          }
+          const tile = near && sim.grid.get(GROUND, x, z);
+          if (!near || !tile || !wanted(tile)) {
+            asked.set(k, null);
+            continue;
+          }
+          near.tile = tile;
+          asked.set(k, near);
+        }
+        if ((cost === least && near.place >= first) || !reaches(sim, c.walker, cx, cz, x, z)) continue;
+        [best, least, first] = [near.tile, cost, near.place];
+      }
+    return false;
+  });
   return best;
 }
 
@@ -117,15 +207,10 @@ export function walkCost(sim: Sim, x: number, z: number, size = 1): number | und
  * line (Show me where then leads as far as it can and says why it stops).
  */
 export function nearestByFoot<T>(sim: Sim, list: readonly T[], at: (t: T) => { x: number; z: number; size?: number }): T | undefined {
-  let best: T | undefined;
-  let bc = Infinity;
-  for (const t of list) {
-    const p = at(t);
-    const c = walkCost(sim, p.x, p.z, p.size ?? 1);
-    if (c !== undefined && c < bc) [best, bc] = [t, c];
-  }
-  if (best !== undefined) return best;
+  const near = soonest(sim, list.map(at));
+  if (near) return list[near.i];
   const b = botCell(sim);
+  let best: T | undefined;
   let bd = Infinity;
   for (const t of list) {
     const p = at(t);
@@ -311,9 +396,8 @@ export class Advisor {
     if (landmark) {
       const left = s.areas.need(r.id) - s.areas.counts(r.id).restored;
       if (left > 0) {
-        const candidates = s.areas.tiles(r.id).filter(t => s.restoration.isEligible(t) && s.restoration.checkPulse(t).ok);
-        const tile = nearestByFoot(s, candidates, t => t);
-        if (tile && walkCost(s, tile.x, tile.z) !== undefined)
+        const tile = soonestTile(s, [r.id], t => s.restoration.isEligible(t) && s.restoration.checkPulse(t).ok);
+        if (tile)
           return { topic: 'keeper', text: `Press {pulse} to restore ${r.name} · ${left} ${left === 1 ? 'tile' : 'tiles'} left`,
             label: 'Show me where', action: { kind: 'focus', x: tile.x, z: tile.z }, place: { kind: 'spot', name: r.name } };
       }
@@ -324,9 +408,8 @@ export class Advisor {
     if (pile && walkCost(s, pile.x, pile.z) !== undefined)
       return this.supplyStep(pile, wants[pile.material]! - s.inventory.count(pile.material), landmark ? r.landmark.name : k.name);
     if (missing.includes('biomass')) {
-      const flowers = [...s.areas.tiles(r.id), ...s.areas.tiles(PARK)].filter(t => s.gather.canGather(t));
-      const t = nearestByFoot(s, flowers, t => t);
-      if (t && walkCost(s, t.x, t.z) !== undefined)
+      const t = soonestTile(s, [r.id, PARK], t => s.gather.canGather(t));
+      if (t)
         return { topic: 'keeper', text: `Hold {interact} to gather Greens for ${r.landmark.name}.`,
           label: 'Show me where', action: { kind: 'focus', x: t.x, z: t.z }, place: { kind: 'spot', name: 'flowering ground' } };
     }

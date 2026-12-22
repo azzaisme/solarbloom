@@ -1,5 +1,5 @@
 extends "res://garden.gd"
-
+const Seed:=preload("res://plants/sprout.gd")
 const Coast=preload("res://coast/tide.gd")
 const Land=preload("res://world/land.gd")
 const Districts=preload("res://world/districts.gd")
@@ -91,7 +91,10 @@ func _ready():
 	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
 		cover=preload("res://ui/arrival.gd").new()
 		add_child(cover)
-	await loading(.035,"Finding the island")
+	if cover: await Crew.peep()
+	Crew.fetch()
+	Seed.opening=cover!=null
+	if cover: cover.stage=.05
 	land.load_plan(k)
 	for district in land.data.regions:
 		for cell in district.gate.cells:
@@ -108,11 +111,13 @@ func _ready():
 	await loading(.45,"Setting out the stalls")
 	add_child(towns)
 	await towns.setup(self)
+	landmarks.sow(self)
 	await loading(.758,"Combing the shore")
 	add_child(margins)
 	margins.setup(land,k)
 	coast.reflect(hero)
 	cam.island=land
+	cam.grove=bloom
 	await loading(.774,"Watching for gulls")
 	add_child(life)
 	life.setup(k,coast)
@@ -160,7 +165,7 @@ func _ready():
 	river.setup(self)
 	add_child(landmarks)
 	await landmarks.setup(self)
-	await loading(.967,"Finding the little house")
+	await loading(.88,"Finding the little house")
 	add_child(house)
 	house.setup(self)
 	add_child(places)
@@ -189,7 +194,7 @@ func _ready():
 	intent.hide()
 	live.setup(self)
 	sounds.island(self)
-	await loading(.986,"Checking the weather")
+	await loading(.895,"Checking the weather")
 	add_child(climate)
 	climate.setup(self)
 	add_child(repose)
@@ -215,13 +220,18 @@ func _ready():
 	hud.visible=false
 	vfx.hide()
 	sun.dawn=1.
+	Seed.settle()
+	await rehearse()
+	Crew.reading={}
 	await loading(1.,"Coming ashore")
 	if cover:
 		cover.queue_free()
 		cover=null
+	if trace_boot: print("READY built at ",Time.get_ticks_msec())
 	built=true
 	can_input=true
 	island_ready.emit()
+	if OS.get_environment("GARDEN_BOOT_PROFILE")=="quit": get_tree().create_timer(1.).timeout.connect(get_tree().quit)
 	if get_tree().current_scene==self:
 		var args=OS.get_cmdline_user_args()
 		if "--test" in args or "--park" in args or "--tour" in args:
@@ -280,6 +290,11 @@ func apply_options():
 	voyage.video.paper.print_text=option("print",false)
 	paper.print_text=option("print",false)
 	paper.reduced=voyage.reduced
+	# Start at the sharpness this computer settled on last time.
+	if pace.settled.get_connections().is_empty():
+		pace.step=clampi(option("sharpness",pace.step),0,pace.STEPS.size()-1)
+		pace.apply()
+		pace.settled.connect(func(step:int): config.set_value("Play","sharpness",step); save_config())
 	var low:bool=option("lite",false) or "--compact" in OS.get_cmdline_user_args()
 	if low!=compact: quality(low)
 	coast.lite=low
@@ -318,7 +333,7 @@ func title_scene(dt:float):
 	hero.body.rotation.y=PI+.057
 	hero.play("doze",.6)
 	hero.update(t,dt,1.,.0)
-	hero.face.emission_energy_multiplier=.071
+	hero.face.emission_energy_multiplier=.135
 	cam.place(Vector3(5.934+.086*warm,-2.99,44.222),Vector3(6.766,-3.174,46.923),31.)
 	stage(t+dt)
 
@@ -376,7 +391,7 @@ func enter(slot:int,state:Dictionary):
 	studio.receive(slot)
 	dialogue.check=.0
 	last_save=t
-	hero.face.emission_energy_multiplier=1.93
+	hero.face.emission_energy_multiplier=hero.LIT
 	hero.idle_since=t
 	hero.smile_until=-1.
 	hero.listening_until=-1.
@@ -777,6 +792,7 @@ func world_frame(dt:float,framing:=false):
 		repose.lens(dt)
 		cam.follow(repose.subject()+pollen.settle(dt),dt,false,repose.active)
 		spires.camera(dt)
+	if playing: pace.watch(dt)
 	parcel.tick()
 	sun.target=clampf(float(info.get("sun",1.)),.0,1.)
 	sun.dawn=move_toward(sun.dawn,dawn(),dt*.118)
@@ -823,6 +839,93 @@ func world_frame(dt:float,framing:=false):
 	if t-last_save>45. and not charging and use_started<0.:
 		if not save_game(): last_save=t-30.
 		elif no_auto: last_save=t
+
+# The graphics driver prepares each material the first time it is drawn, which
+# can take more than a second in all. That wait belongs behind the cover and not
+# in the middle of a walk, so this draws the island from above with one small
+# sample of every material held up to the lens.
+const LATER:=["play/dew","play/contact","play/macro","play/ripple","play/focus","world/thicket","world/oak","world/room_shadow","world/embers","world/twill","water/surface","water/froth","water/cascade","water/basin","wildlife/dusk","coast/road"]
+func recipe(paint:Material):
+	if paint is ShaderMaterial: return paint.shader
+	if paint is BaseMaterial3D: return hash([paint.transparency,paint.shading_mode,paint.cull_mode,paint.blend_mode,paint.billboard_mode,paint.emission_enabled,paint.normal_enabled,paint.vertex_color_use_as_albedo,paint.vertex_color_is_srgb,paint.no_depth_test,paint.rim_enabled,paint.clearcoat_enabled])
+	return null
+
+func rehearse():
+	if not cover: return
+	var above:=Camera3D.new()
+	above.projection=Camera3D.PROJECTION_ORTHOGONAL
+	above.size=260.
+	above.far=240.
+	above.environment=cam.environment
+	above.attributes=cam.attributes
+	add_child(above)
+	above.look_at_from_position(Vector3(8.,160.,8.),Vector3(8.,0.,8.),Vector3.FORWARD)
+	# One of each kind of shape in each kind of paint. The graphics chip needs a
+	# recipe for every pair, so these have to be the garden's own shapes.
+	var samples:={}
+	var known:={}
+	for node in find_children("*","GeometryInstance3D",true,false):
+		var crowd:=node is MultiMeshInstance3D
+		if not crowd and not node is MeshInstance3D: continue
+		var mesh:Mesh=node.mesh if not crowd else (node.multimesh.mesh if node.multimesh else null)
+		if mesh==null: continue
+		var kind:=[node.multimesh.use_colors,node.multimesh.use_custom_data] if crowd else [node.skin!=null]
+		for j in mesh.get_surface_count():
+			var paint:Material=node.material_override if node.material_override else mesh.surface_get_material(j)
+			if not crowd and node.material_override==null and node.get_surface_override_material(j): paint=node.get_surface_override_material(j)
+			if paint is ShaderMaterial and paint.shader: known[paint.shader]=true
+			kind.append(mesh.surface_get_format(j) if mesh is ArrayMesh else 0)
+			kind.append(recipe(paint))
+		kind.append(recipe(node.material_overlay))
+		if not samples.has(kind): samples[kind]=[mesh,node]
+	var chip:=BoxMesh.new()
+	for path in LATER:
+		var shader:Shader=load("res://%s.gdshader"%path)
+		if known.has(shader): continue
+		var paint:=ShaderMaterial.new()
+		paint.shader=shader
+		samples[shader]=[chip,paint]
+	var spot:=Vector3(-60.,-60.,-8.)
+	var done:=0
+	above.cull_mask=1<<19
+	above.make_current()
+	for sample in samples.values():
+		var node=sample[1]
+		var piece:GeometryInstance3D
+		if node is MultiMeshInstance3D:
+			var row:=MultiMesh.new()
+			row.transform_format=MultiMesh.TRANSFORM_3D
+			row.use_colors=node.multimesh.use_colors
+			row.use_custom_data=node.multimesh.use_custom_data
+			row.mesh=sample[0]
+			row.instance_count=1
+			piece=MultiMeshInstance3D.new()
+			piece.multimesh=row
+		else:
+			piece=MeshInstance3D.new()
+			piece.mesh=sample[0]
+		if node is Material: piece.material_override=node
+		else:
+			piece.material_override=node.material_override
+			piece.material_overlay=node.material_overlay
+			if node is MeshInstance3D:
+				for j in sample[0].get_surface_count(): piece.set_surface_override_material(j,node.get_surface_override_material(j))
+		piece.layers=1<<19
+		piece.position=spot
+		above.add_child(piece)
+		spot.x+=3.
+		if spot.x>60.: spot=Vector3(-60.,spot.y+3.,-8.)
+		done+=1
+		if done%4==0: await loading(lerpf(.9,.99,done/float(samples.size())),"Mixing the paints. This is only slow the first time")
+	if trace_boot:
+		var counts:=[]
+		for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: counts.append(RenderingServer.get_rendering_info(k))
+		print("READY ",samples.size()," kinds of paint and shape, recipes made ",counts)
+	coast.rehearse()
+	above.cull_mask=1048575
+	for j in 2: await RenderingServer.frame_post_draw
+	cam.make_current()
+	above.queue_free()
 
 var working_seconds:=.0
 func _process(dt:float):
@@ -959,3 +1062,5 @@ func test_island():
 	if restored.get("action",{}).get("id","")!="pile:sw-s1": leave(1);return
 	print("Island ready at ",pose,"   ",action.id)
 	leave()
+
+func begun(): towns.draw_up(self)

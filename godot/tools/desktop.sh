@@ -21,6 +21,19 @@ run() {
   fi
   tail -3 "$work/log"
 }
+check_suite() {
+  local log="$work/$1.log" home="$work/home/$1"
+  mkdir -p "$home"
+  if ! XDG_DATA_HOME="$home" godot --headless -s "res://test/$1.gd" >"$log" 2>&1 || grep -qEa 'SCRIPT ERROR|ERROR:' "$log"; then
+    echo "FAILED $1"
+    grep -Ea 'SCRIPT ERROR|ERROR:' "$log" || true
+    tail -80 "$log"
+    return 1
+  fi
+  echo "$1: $(tail -3 "$log")"
+}
+export work
+export -f check_suite
 check_game() {
   run "$@" --headless --quit-after 240 -- --test
   grep -Eq '[1-9][0-9]* checks passed\. 0 failed\.' "$work/log"
@@ -37,9 +50,11 @@ check_island godot
 check_game godot
 run godot --headless -s res://test/access.gd
 if [[ -n ${GARDEN_CASES:-} ]]; then
-  for suite in voyage sim jetty controls options pollen presents parts nursery chart workshop mains generators table buddy courier harvest allotment home almanac winter camera sightlines story keepers wildlife cats discovery habitat repairs landmarks routes gates river nature neighbours tidepool tower eaves ending tending letters earned care boardwalk borough lookouts avenues conservatory reclamation; do
-    run godot --headless -s "res://test/$suite.gd"
-  done
+  suites=(voyage sim jetty controls options pollen presents parts nursery chart workshop mains generators table buddy courier harvest allotment home almanac winter camera sightlines story keepers wildlife cats discovery habitat repairs landmarks routes gates river nature neighbours tidepool tower eaves ending tending letters earned care boardwalk borough lookouts avenues conservatory reclamation reshape)
+  # Every suite opens the whole game, so three run at a time. Each has its own
+  # user folder, so none can read another's saves. All of them run, and any
+  # failure fails the build.
+  printf '%s\n' "${suites[@]}" | xargs -P 3 -I{} bash -c 'check_suite {}'
 fi
 
 for target in Linux Windows; do

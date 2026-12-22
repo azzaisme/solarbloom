@@ -1,4 +1,5 @@
 extends RefCounted
+const Light:=preload("res://garden/light.gd")
 ## Public plantings stand on the actual tiles. They get out of the way
 ## when you build, change the paving or choose a garden plot.
 const Timber=preload("res://world/joinery.gd")
@@ -26,34 +27,61 @@ var copse:=preload("res://world/copse.gd").new()
 var lights:=[]
 var next_light:=-1.
 
-func setup(root):
+# Every different bed. The crew builds them before any is planted.
+func drawings(root)->Dictionary:
+	game=root
+	var jobs:={}
+	for item in game.land.data.orchards:
+		var code:=int(item[2])%5
+		jobs[["bed","orchard-"+str(code)]]=orchard.bind(code)
+	for item in game.land.data.avenues:
+		var kind:String=item[2]
+		if not planted(kind): continue
+		var key:=Vector2i(item[0],item[1])
+		var tag:=drawing(kind,key,int(item[3])%4)
+		if not jobs.has(["bed",tag]): jobs[["bed",tag]]=verge.bind(kind,key,int(item[3])%4)
+	return jobs
+
+func planted(kind:String)->bool:
+	return kind in ["Signal","Furrow","Nursery"] or kind in CELESTIAL or kind in WILD or kind in GROVE or kind in INLAYS
+
+func drawing(kind:String,key:Vector2i,style:int)->String:
+	var tag:=kind+str(style)
+	if kind in ["Grove bridge","Grove path"] or kind in INLAYS:tag+=str(key)
+	if kind=="Sun rail" and posmod(key.y,3)==0:tag+="-lamp"
+	return tag
+
+func verge(kind:String,key:Vector2i,style:int)->Array:
+	var form:Street=Forest.new() if kind in GROVE else SkyBeds.new() if kind in CELESTIAL else Street.new()
+	form.street(kind,key,style)
+	var meshes:=[form.take()]
+	if form.plant:meshes.append(plants(form.plant))
+	if form.produce:meshes.append(plants(form.produce))
+	return [meshes,form.glass.take() if form.glass else null]
+
+func setup(root,made:Dictionary):
 	game=root
 	k=game.k
+	for id in made:
+		if id[0]!="bed": continue
+		if id[1].begins_with("orchard-"): designs[id[1]]=made[id]
+		else:
+			designs[id[1]]=made[id][0]
+			if made[id][1]: designs[id[1]+"-pane"]=made[id][1]
 	for item in game.land.data.orchards:
 		var key:=Vector2i(item[0],item[1])
 		var code:=int(item[2])%5
 		var row:=bed(key,"Orchard")
 		row.node.rotation.y=item[2]*1.68
 		var tag:="orchard-"+str(code)
-		if not designs.has(tag):designs[tag]=orchard(code)
 		display(row,designs[tag])
 
 	for item in game.land.data.avenues:
 		var kind:String=item[2]
-		if kind not in ["Signal","Furrow","Nursery"] and kind not in CELESTIAL and kind not in WILD and kind not in GROVE and kind not in INLAYS:continue
+		if not planted(kind):continue
 		var key:=Vector2i(item[0],item[1])
 		var style:=int(item[3])%4
-		var tag:=kind+str(style)
-		if kind in ["Grove bridge","Grove path"] or kind in INLAYS:tag+=str(key)
-		if kind=="Sun rail" and posmod(key.y,3)==0:tag+="-lamp"
-		if not designs.has(tag):
-			var form:Street=Forest.new() if kind in GROVE else SkyBeds.new() if kind in CELESTIAL else Street.new()
-			form.street(kind,key,style)
-			var meshes:=[form.take()]
-			if form.plant:meshes.append(plants(form.plant))
-			if form.produce:meshes.append(plants(form.produce))
-			if form.glass:designs[tag+"-pane"]=form.glass.take()
-			designs[tag]=meshes
+		var tag:=drawing(kind,key,style)
 		if kind in WILD:
 			var p:Vector3=game.land.midpoint(key.x,key.y)
 			var spin:float=.0 if kind=="Tree pit" else item[3]*2.4
@@ -116,10 +144,7 @@ func display(row:Dictionary,pair:Array):
 	row.fruit.visible=false
 
 func plants(g:Shoot)->ArrayMesh:
-	var sample:=g.bake(game.towns,"Nurse bed",null)
-	var built:ArrayMesh=sample.mesh
-	sample.free()
-	return built
+	return g.sheet()
 
 func orchard(code:int)->Array:
 	# An unglazed clay belly and a slip-painted lip. Retain the old
@@ -189,7 +214,7 @@ func illuminate(t:float,eye:Vector3):
 		var age:=smoothstep(.329,1.339,t-row.finish.get_shader_parameter("began"))
 		var close:=1.-smoothstep(.47,2.613,game.hero.position.distance_to(bulb.global_position))
 		var intensity:=dark*near*(age if row.awake else 1.-age)*(.873+.661*close)
-		bulb.light_energy=intensity
+		bulb.light_energy=Light.LAMP*intensity
 		bulb.visible=intensity>.013
 
 func surface(p:Vector3,initial:String)->String:

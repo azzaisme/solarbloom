@@ -10,6 +10,7 @@ func setup(factory):
 	ivory=k.shader("world/patina",{"paint":Color("f3ddac"),"running":.937})
 	var wing:=StandardMaterial3D.new()
 	wing.vertex_color_use_as_albedo=true
+	wing.vertex_color_is_srgb=true
 	wing.roughness=.518
 	silk=wing
 	sail=airfoil()

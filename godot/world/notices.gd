@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## A family of letter stands. The unpainted spots below the clips mark
 ## every year the Maker came back to pin a new sheet to the same board.
 const UP=Vector3.UP
@@ -200,7 +201,7 @@ func tick(t:float,reduce:bool):
 		draw_attention(staged or seen)
 	if not glow or not lantern.visible:return
 	var wake:=smoothstep(.0,.69,t-since)
-	lantern.light_energy=wake*(.863 if quiet else .937+.146*sin(3.*t))
+	lantern.light_energy=Light.LAMP*wake*(.863 if quiet else .937+.146*sin(3.*t))
 	if quiet or game.cam.position.distance_squared_to(letter.global_position)>441.:return
 	glint.set_shader_parameter("time",t)
 	for i in glow.get_child_count():

@@ -75,7 +75,7 @@ func south():
 				if j in [10,12,15,16,19]:
 					creeper.daisy(steps[j]+Y*.07,birth+.17,.069,Color("ffb5c0") if j%2 else Color("fff2c2"))
 	blossom=Climber.growth()
-	creeper.bake(wall,"Sea wall wild roses",blossom)
+	creeper.bake_later(wall,"Sea wall wild roses",blossom)
 	k.instance_fittings(wall,true,true)
 	glow=k.bright("ffcb61",.0)
 	for x in [8.,10.]:

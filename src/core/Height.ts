@@ -149,7 +149,21 @@ export function canStep(ax: number, az: number, bx: number, bz: number, gen = 5)
   const dx = bx - ax;
   const dz = bz - az;
   if (Math.abs(dx) + Math.abs(dz) !== 1) return ax === bx && az === bz;
-  return edgeHeight(ax, az, dx, dz, gen) === edgeHeight(bx, bz, -dx, -dz, gen);
+  return edgeOf(ax, az, dx, dz, gen) === edgeOf(bx, bz, -dx, -dz, gen);
+}
+
+/** The land never changes, so each cell's edges are worked out once: one height, or four on a ramp (e, w, s, n). */
+const edges = new Map<number, Map<number, number | (number | string)[]>>();
+function edgeOf(x: number, z: number, dx: number, dz: number, gen: number): number | string {
+  let known = edges.get(gen);
+  if (!known) edges.set(gen, (known = new Map()));
+  const k = x * 65536 + z;
+  let e = known.get(k);
+  if (e === undefined) {
+    e = rampAt(x, z, gen) ? [edgeHeight(x, z, 1, 0, gen), edgeHeight(x, z, -1, 0, gen), edgeHeight(x, z, 0, 1, gen), edgeHeight(x, z, 0, -1, gen)] : levelAt(x, z, gen);
+    known.set(k, e);
+  }
+  return typeof e === 'number' ? e : e[dx > 0 ? 0 : dx < 0 ? 1 : dz > 0 ? 2 : 3];
 }
 
 /** Between two cells that touch (orthogonally or diagonally): a step, or a diagonal both of whose corners are steps. */

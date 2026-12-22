@@ -1,12 +1,16 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
+#include "res://garden/surface.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform float release=1e6;
 uniform vec2 start;
 varying float recede;
 varying float woody;
+varying vec3 cane;
 void vertex(){
+	cane=VERTEX;
 	vec3 root=MODEL_MATRIX[3].xyz;
 	float rank=length(root.xz-start);
 	float phase=fract(dot(root.xz,vec2(.733,.277)));
@@ -23,8 +27,13 @@ void vertex(){
 void fragment(){
 	if(recede>.86)discard;
 	vec3 c=COLOR.rgb;
-	if(OUTPUT_IS_SRGB)c=pow(max(c,vec3(.0)),vec3(.45455));
+	if(true)c=pow(max(c,vec3(.0)),vec3(.45455));
+	float close=1.-smoothstep(.003,.013,length(fwidth(cane)));
+	float furrow=sf_noise(cane*vec3(90.,13.,90.));
+	c*=mix(1.,.72+.5*furrow,max(close,.3));
+	NORMAL=sf_relief(NORMAL,VERTEX,furrow*.0022*close);
 	ALBEDO=c*mix(.61,1.21,woody)+recede*vec3(.145,.071,.014);
 	ALBEDO=mix(ALBEDO,vec3(.876,.924,.985),weather_outside.z*smoothstep(.21,.786,dot(NORMAL,mat3(VIEW_MATRIX)*vec3(0.,1.,0.))));
 	ROUGHNESS=.937;
+	ALBEDO=to_light(ALBEDO);
 }

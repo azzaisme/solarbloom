@@ -79,7 +79,7 @@ func frame(game)->SubViewport:
 	var plate:=SubViewport.new()
 	plate.own_world_3d=true
 	plate.size=Vector2i(910,635)
-	plate.msaa_3d=Viewport.MSAA_2X
+	plate.screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
 	plate.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	game.add_child(plate)
 	var sky:=Environment.new()
@@ -87,7 +87,7 @@ func frame(game)->SubViewport:
 	sky.background_color=Color.WHITE
 	sky.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	sky.ambient_light_color=Color("e4e1ed")
-	sky.ambient_light_energy=.377
+	sky.ambient_light_energy=.456
 	var lens:=Camera3D.new()
 	lens.name="Paper"
 	plate.add_child(lens)
@@ -99,7 +99,7 @@ func frame(game)->SubViewport:
 	var sun:=DirectionalLight3D.new()
 	plate.add_child(sun)
 	sun.rotation_degrees=Vector3(-44.,38.,0)
-	sun.light_energy=.74
+	sun.light_energy=2.61
 	var body:Node3D=k.group(plate,"By the bank")
 	var length:float=SIZE[subject][0]
 	var h:float=SIZE[subject][1]/length
@@ -147,7 +147,7 @@ func expose(game)->Array:
 	shader.render_priority=127
 	var cover:MeshInstance3D=game.k.mesh(plate.get_node("Paper"),quad,Vector3.FORWARD,shader,false)
 	cover.extra_cull_margin=2.
-	plate.msaa_3d=Viewport.MSAA_DISABLED
+	plate.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED
 	plate.render_target_update_mode=SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var depth:=plate.get_texture().get_image()

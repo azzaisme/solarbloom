@@ -1,5 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
+#include "res://garden/grain.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 uniform vec3 stain : source_color = vec3(.392,.156,.048);
 uniform vec3 along = vec3(1,0,0);
 uniform float grain = 1.;
@@ -12,12 +15,7 @@ float hash(vec2 p){
 	d+=dot(d,d.yzx+33.33);
 	return fract((d.x+d.y)*d.z);
 }
-float soft(vec2 p){
-	vec2 f=fract(p);
-	vec2 b=f*f*(3.-2.*f);
-	vec2 a=floor(p);
-	return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
-}
+float soft(vec2 p){ return grain_flat(p); }
 void vertex(){
 	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	norm=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -45,6 +43,14 @@ void fragment(){
 		hue*=1.-.32*(1.-smoothstep(.002,.009,pin));
 		varnish+=rim*.26;
 	}
-	ALBEDO=stain*mix(1.,hue,grain);
+	ALBEDO=to_paint(stain)*mix(1.,hue,grain);
 	ROUGHNESS=varnish+.141*(1.-fine);
+	vec3 c2=ALBEDO;
+	float r2=ROUGHNESS;
+	vec3 n2=NORMAL;
+	weathered(c2,r2,n2,VERTEX,pos,along,.37,.7*grain);
+	ALBEDO=c2;
+	ROUGHNESS=r2;
+	NORMAL=n2;
+	ALBEDO=to_light(ALBEDO);
 }

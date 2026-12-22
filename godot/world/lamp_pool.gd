@@ -1,4 +1,5 @@
 extends RefCounted
+const Light:=preload("res://garden/light.gd")
 ## All of the gold and glass stays visible. Only lamps within a few
 ## paces of the eye need to throw real light onto their surroundings.
 const STEP=12
@@ -15,12 +16,14 @@ func setup(parent:Node3D):
 	for i in COUNT:
 		var bulb:=OmniLight3D.new()
 		bulb.omni_attenuation=1.26
+		bulb.add_to_group("lamplight")
 		bulb.visible=false
 		parent.add_child(bulb)
 		lights.append(bulb)
 
 func mount(row:Dictionary,h:float,colour:String,reach:float,power:float):
 	var support:Node3D=row.get("node",row.get("model"))
+	Light.fitting(support)
 	var pos:=support.position+Vector3.UP*h
 	var key:=at(pos)
 	if not blocks.has(key):blocks[key]=[]
@@ -59,5 +62,5 @@ func update(t:float,eye:Vector3,day:float):
 		bulb.position=lamp.position
 		bulb.light_color=lamp.colour
 		bulb.omni_range=lamp.reach
-		bulb.light_energy=lamp.energy*smoothstep(.0,minf(9.,bound*.322),bound-lamp.distance)
+		bulb.light_energy=Light.LAMP*lamp.energy*smoothstep(.0,minf(9.,bound*.322),bound-lamp.distance)
 		bulb.visible=bulb.light_energy>.01

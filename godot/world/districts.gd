@@ -1,4 +1,7 @@
 extends Node3D
+const Crew:=preload("res://garden/crew.gd")
+const STREET:=["bollard","pillar","post","drain","stump"]
+const Form:=preload("res://world/market_stall.gd")
 ## Every pile, gate, Keeper and patch comes from the island atlas. The fixed
 ## scenery is grouped by neighbourhood so a view from the beach stays cheap.
 const Kit=preload("res://garden/kit.gd")
@@ -56,21 +59,47 @@ func model(id:String,p:Vector3,size:=1.,yaw:=.0,limit:=33.)->Node3D:
 			var mat=m.mesh.surface_get_material(s)
 			if mat is StandardMaterial3D and (m.mesh.surface_get_format(s)&Mesh.ARRAY_FORMAT_COLOR):
 				mat.vertex_color_use_as_albedo=true
-				mat.vertex_color_is_srgb=false
+				mat.vertex_color_is_srgb=true
 				mat.roughness=maxf(.46,mat.roughness)
 	return obj
 
-func setup(root):
+var orders:={}
+
+# Plans the streets. Each different house, bed, stall and fitting is built
+# once, by the crew, long before the first of them is set down.
+func draw_up(root):
 	ground=root.land
 	k=root.k
 	sun=root.sun
-	pools.setup(self)
-	add_child(letters)
-	letters.setup(root)
 	shops.setup(root)
 	fittings.setup(root)
 	homes.setup(root)
-	kerbs.setup(root)
+	var jobs:Dictionary=kerbs.drawings(root)
+	for row in ground.data.props:
+		var spot:=Vector2i(int(row[0]),int(row[1]))
+		if spot.y>=0 and spot.y<16 and spot.x>=0 and spot.x<16: continue
+		var what:String=row[2].get_slice(":",0)
+		if what=="building": homes.block(spot)
+		elif what=="stall":
+			var trade:int=int(row[3])%Form.TRADES.size()
+			jobs[["stall",trade]]=func(): return Form.new().make(trade)
+		elif what in STREET and fittings.ready_for(ground.region(spot.x,spot.y)):
+			var type:String=fittings.TYPES.get(ground.region(spot.x,spot.y),"Homing")
+			var variant:int=fittings.pattern(type,int(row[3]))
+			jobs[["fitting",type+str(variant)]]=fittings.cast.bind(type,variant)
+	jobs.merge(homes.drawings())
+	orders=Crew.begin(jobs)
+
+func setup(root):
+	pools.setup(self)
+	add_child(letters)
+	letters.setup(root)
+	var made:Dictionary=await Crew.finish(orders,func(part:float): await root.loading(.45+.04*part,"Setting out the stalls"))
+	for id in made:
+		if id[0]=="stall": shops.designs[id[1]]=made[id]
+		if id[0]=="fitting": fittings.keep(id[1],made[id])
+	kerbs.setup(root,made)
+	homes.stand(made)
 	light=k.shader("world/glint")
 	light.render_priority=30
 	for area in ground.data.regions:
@@ -86,7 +115,7 @@ func setup(root):
 	var slice:=Time.get_ticks_msec()
 	for row in ground.data.props:
 		part+=1
-		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=90:
+		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=180:
 			await root.loading(.49+.24*part/ground.data.props.size(),"Visiting the high streets")
 			slice=Time.get_ticks_msec()
 		var x:=int(row[0])
@@ -133,13 +162,11 @@ func setup(root):
 				obj=hatch
 			"stall":
 				obj=shops.place(key,point,int(row[3]),yaw)
-			"building":
-				homes.block(key)
-				continue
+			"building": continue
 			_:
 				if not PROPS.has(parts[0]): continue
 				var district:=ground.region(x,z)
-				if parts[0] in ["bollard","pillar","post","drain","stump"] and fittings.ready_for(district):
+				if parts[0] in STREET and fittings.ready_for(district):
 					obj=fittings.place(key,point,district,int(row[3]),yaw)
 				else:
 					var style:Array=PROPS[parts[0]]

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 
 global uniform float garden_time;
 global uniform vec4 weather_outside;
@@ -53,6 +55,12 @@ void fragment(){
 		base=mix(base,vec3(.728,.529,.319),wear*.327);
 	}
 	float shine=tag==8.||tag==17.?1.:.0;
+	if(shine<.5){
+		float r2=.8;
+		vec3 n2=NORMAL;
+		weathered(base,r2,n2,VERTEX,p,vec3(1.,.0,.0),fract(hue*.37),1.);
+		NORMAL=n2;
+	}
 	float contact=carried?1.12:.613+.387*smoothstep(-.01,.197,p.y);
 	vec3 c=base*(.729+.212*dust+.166*grit+.141*patina)*contact*(1.-wet*.159);
 	float frost=carried?0.:smoothstep(.27,.8,up)*smoothstep(.27,.967,weather_outside.z*.819+.311*grit);
@@ -66,4 +74,6 @@ void fragment(){
 		float sweep=smoothstep(.43,.48,glimmer)*(1.-smoothstep(.48,.515,glimmer));
 		EMISSION+=mix(base,vec3(1.),.347)*(.737*edge+.736*sweep+(tag==17.?.55:.134))*(1.-frost);
 	}
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

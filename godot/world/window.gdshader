@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled;
+#include "res://garden/pigment.gdshaderinc"
 // Each side of the room looks into a different strip of the live park.
 // Use the local eye vector so the opposite bank drifts behind the mullions.
-uniform sampler2D view_out : source_color, filter_linear, repeat_disable;
+uniform sampler2D view_out : filter_linear, repeat_disable;
 uniform float offset = .5;
 uniform float daylight = 1.;
 varying vec3 viewer;
@@ -19,4 +20,5 @@ void fragment(){
 	float softness=.35*(1.-smoothstep(.02,.129,low))+.132*streak+.105;
 	vec3 glass=mix(vec3(.21,.27,.416),vec3(1.,.968,.806),daylight);
 	ALBEDO=mix(outside*vec3(1.,1.026,1.049),glass,softness);
+	ALBEDO=to_light(ALBEDO);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 uniform float snow;
@@ -42,4 +43,5 @@ void fragment(){
 	float bead=(1.-smoothstep(.093,.49,abs(p.x)))*smoothstep(.03,.34,UV.y)*(1.-smoothstep(.73,1.,UV.y));
 	ALBEDO=mix(vec3(.367,.506,.777),vec3(.829,.911,.979),.224+.776*dusk);
 	ALPHA=attenuation*mix(.36*bead,.924*dotflake,snow);
+	ALBEDO=to_light(ALBEDO);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
@@ -111,7 +112,7 @@ void fragment(){
 	float path=clamp(distance_below(SCREEN_UV,INV_PROJECTION_MATRIX)+VERTEX.z,.0,1.812);
 	vec2 uv=SCREEN_UV+(VIEW_MATRIX*vec4(n.x,0.,n.y,0.)).xy*.157*smoothstep(.0,.093,path)*min(1.66,5./max(.1,-VERTEX.z));
 	if(distance_below(uv,INV_PROJECTION_MATRIX)+VERTEX.z<0.)uv=SCREEN_UV;
-	vec3 bed=textureLod(scene,uv,.0).rgb;
+	vec3 bed=to_paint(textureLod(scene,uv,.0).rgb);
 	float rim=pow(1.-clamp(dot(eye,normal),0.,1.),3.);
 	vec3 sun=normalize(sun_dir);
 	float sparkle=max(0.,dot(ray,sun));
@@ -142,4 +143,5 @@ void fragment(){
 	ALBEDO=mix(water,sunlit+ambient*vec3(.884,.996,.986),clamp(foam,.0,1.))+
 		ambient*(sunlit+vec3(.74,.941,1.)*(abs(rain_ring)*.139+sheen*.104+length(waves)*.044));
 	ALPHA=wet*.992;
+	ALBEDO=to_light(ALBEDO);
 }

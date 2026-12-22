@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled,depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://world/hothouse.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 global uniform float garden_time;
@@ -29,4 +30,5 @@ void fragment(){
 	ROUGHNESS=.121+(1.-fresh)*.34*dust;
 	ALPHA=clamp(.171+rim*.53+dust*(.04+.47*(1.-fresh))+.24*ribbon+.464*weather_outside.z, .09,.89);
 	if(!FRONT_FACING)NORMAL=-NORMAL;
+	ALBEDO=to_light(ALBEDO);
 }

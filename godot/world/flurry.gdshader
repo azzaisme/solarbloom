@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 varying float alpha;
@@ -21,4 +22,5 @@ void vertex(){
 void fragment(){
 	ALBEDO=mix(vec3(.62,.786,1.),vec3(1.),grey)*(.393+weather_outside.w*.666);
 	ALPHA=alpha*(1.-smoothstep(.077,.497,length(UV-.5)));
+	ALBEDO=to_light(ALBEDO);
 }

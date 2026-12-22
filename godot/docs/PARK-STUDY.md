@@ -65,12 +65,4 @@ godot --fixed-fps 24 --write-movie /tmp/water.avi -s res://test/spring.gd
 
 The checks walk the playable route, exercise tap and hold, visit the spring, and test stems, foliage, layers, controls, ramps, camera exits and collisions. The access check explores reachable positions using the same obstacle and slope tests as walking. The film scripts advance the game at 24 fixed steps per second. They need a working display and enough disk space for the large intermediate recordings. Leave out the movie flags to play normally.
 
-For a fresh web export, install the matching Godot export templates. Run the following with Node.js 20 or newer. The optional last command packs the single-file browser version from the exported files.
-
-```sh
-mkdir -p ../garden-web
-godot --headless --export-release Web ../garden-web/index.html
-node tools/standalone.mjs ../garden-web ../Solarbloom-Park.html
-```
-
 Godot and its third-party credits are in `licenses/Godot.txt`. Sound credits are in `art/sound/Credits.txt`. Nunito and Fredoka include their OFL notices in `ui/fonts/`. Original game assets remain part of Solarbloom.

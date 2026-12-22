@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
 // The very small inset black cabochons keep their painted catchlights.
 // A softer moving reflection below gives the glass some depth as we orbit.
 void fragment(){
@@ -14,4 +15,6 @@ void fragment(){
 	EMISSION=mix(vec3(.014,.012,.022)*sky+vec3(.054,.026,.008)*rim*rim,silk*.178,mark);
 	ROUGHNESS=.255;
 	SPECULAR=.28;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

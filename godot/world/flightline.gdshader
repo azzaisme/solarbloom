@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, world_vertex_coords;
+#include "res://garden/pigment.gdshaderinc"
 
 uniform vec3 thread : source_color;
 uniform vec3 start;
@@ -42,6 +43,7 @@ void fragment() {
 		line=max(.59*(1.-smoothstep(.041,.144,across)),head*(1.-smoothstep(.48,.64,across)))*fade;
 		glow=.25*exp(-4.9*across*across)*fade;
 	}
-	ALBEDO=mix(thread,vec3(1.,.969,.77),line*.253)*(1.13+line*.22);
+	ALBEDO=mix(to_paint(thread),vec3(1.,.969,.77),line*.253)*(1.13+line*.22);
 	ALPHA=min(1.,line+glow);
+	ALBEDO=to_light(ALBEDO);
 }

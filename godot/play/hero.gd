@@ -1,4 +1,6 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
+const LIT:=1.93*Light.GLASS
 const Kit=preload("res://garden/kit.gd")
 const Ground=preload("res://garden/terrain.gd")
 const Props=preload("res://garden/structures.gd")
@@ -41,7 +43,7 @@ func build(k:Kit,props:Props,ground:Ground):
 	face.emission_enabled=true
 	face.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
 	face.emission=Color("97ff76")
-	face.emission_energy_multiplier=1.93
+	face.emission_energy_multiplier=LIT
 	face.emission_texture=preload("res://art/bloombot-faces.png")
 	face.uv1_scale.x=1./7.
 	for item in body.find_children("*","MeshInstance3D",true,false):
@@ -126,6 +128,6 @@ func update(t:float,dt:float,charge:float,warmth:float):
 	face.emission=Color("ff4630").lerp(Color("ffe071"),smoothstep(.0,.42,charge)).lerp(Color("86ff79"),smoothstep(.35,.89,charge))
 	var shut:=fposmod(t,4.34)<.12 or fposmod(t,8.68)>.0 and fposmod(t,8.68)<.32 and fposmod(t,8.68)>.235
 	face.uv1_offset.x=(2. if t<listening_until else 3. if shut or pose=="doze" else (1. if t<smile_until or pose in ["pulse","cheer"] else 0.))/7.
-	glow.light_energy=warmth*.94
+	glow.light_energy=Light.LAMP*warmth*.94
 	glow.position=facing()*.213+UP*.346
 	RenderingServer.global_shader_parameter_set("gardener",position)

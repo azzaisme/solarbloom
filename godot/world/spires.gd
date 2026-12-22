@@ -130,8 +130,8 @@ func make(t:Dictionary):
 	var whole:MeshInstance3D=f.forge(pier,front,202.)
 	whole.name="Galleries"
 	row.plant=Seed.growth()
-	row.flowers=ivy.bake(body,"Balcony gardens",row.plant)
-	row.flowers.visibility_range_end=53.
+	row.flowers=ivy.bake_later(body,"Balcony gardens",row.plant)
+	row.flowers.visibility_range_end=202.
 	row.flowers.hide()
 
 func glazing(st:SurfaceTool,point:Vector3,normal:Vector3,axis:Vector3,h:float,i:int):
@@ -178,9 +178,10 @@ func garden(base:Vector3):
 	for x in 4:
 		for z in 4:
 			var key:=roof_origin+Vector2i(x,z)
-			var soil:ShaderMaterial=k.shader("world/seedbed")
+			var soil:ShaderMaterial=k.shader("world/seedbed",{"turf":preload("res://art/meadow-grass.png")})
 			var p:=Vector3(x-1.5,-.018,z-1.5)
-			var bed:MeshInstance3D=f.rounded_box(deck,p,Vector3(1.,.041,1.),soil,.014)
+			# Plain blocks butt together, so no line shows between two squares.
+			var bed:MeshInstance3D=k.shape(deck,k.cube,p,Vector3(1.,.041,1.),soil)
 			bed.visibility_range_end=94.
 			tiles[key]={"soil":soil,"green":false,"birth":INF,"damp":1.}
 

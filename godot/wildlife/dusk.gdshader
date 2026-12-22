@@ -1,10 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://garden/pigment.gdshaderinc"
 uniform bool moth=true;
 uniform bool fore=true;
 varying vec3 pigment;
 void vertex(){
-	pigment=OUTPUT_IS_SRGB?pow(max(COLOR.rgb,vec3(.0)),vec3(.45455)):COLOR.rgb;
+	pigment=true?pow(max(COLOR.rgb,vec3(.0)),vec3(.45455)):COLOR.rgb;
 }
 void fragment(){
 	vec3 c=pigment*.809;
@@ -38,4 +39,6 @@ void fragment(){
 	EMISSION=c*(moth?.231:.086)+lustre*.181*edge;
 	ROUGHNESS=moth?.729:.513;
 	SPECULAR=.319;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }
