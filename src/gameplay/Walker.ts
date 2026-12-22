@@ -131,22 +131,79 @@ export class Walker {
   }
 
   /** One cardinal edge in a route search. A renderer with additional
-   * walkable levels can apply the same restrictions as its movement code. */
+   * walkable levels can apply the same restrictions as its movement code.
+   * It may only depend on the land, because `land` remembers the answer. */
   protected terraceStep(ax: number, az: number, bx: number, bz: number): boolean {
     return canStep(ax, az, bx, bz, this.sim.areas.map.gen);
   }
 
   /**
-   * One step of a search, from (x, z) by (dx, dz): over cliff edges' steps on a terrace (#860: and never through the
-   * house's walls), a diagonal only when all four of its side steps are open.
+   * What the land itself allows out of a ground cell, one bit each: the four side steps over cliff edges, then all
+   * eight steps past the park's fence. The land never changes, so each kind of walker works a cell out once.
    */
-  private edgesOk(terraced: boolean, house: boolean, x: number, z: number, dx: number, dz: number, edged = false): boolean {
-    const nx = x + dx;
-    const nz = z + dz;
-    const open = (ax: number, az: number, bx: number, bz: number) =>
-      (!terraced || this.terraceStep(ax, az, bx, bz)) && (!house || !this.sim.house.wallBetween(ax, az, bx, bz)) && (!edged || !this.sim.edging.blocks(ax, az, bx, bz));
-    if (!terraced && !house && !edged) return true;
-    return dx && dz ? open(x, z, x + dx, z) && open(x + dx, z, nx, nz) && open(x, z, x, z + dz) && open(x, z + dz, nx, nz) : open(x, z, nx, nz);
+  private land(x: number, z: number): number {
+    const k = cellKey(x, z);
+    const known = landOf(this.constructor, this.sim.areas.map.gen);
+    let bits = known.get(k);
+    if (bits === undefined) {
+      bits = 0;
+      for (let i = 0; i < 8; i++) {
+        const [dx, dz] = STEPS[i];
+        if (i < 4 && this.terraceStep(x, z, x + dx, z + dz)) bits |= 1 << i;
+        if (!hitsParkFence(x + 0.5 + dx * 0.5, z + 0.5 + dz * 0.5, BOT.radius)) bits |= 16 << i;
+      }
+      known.set(k, bits);
+    }
+    return bits;
+  }
+
+  /**
+   * The steps a search may take out of a cell, one bit per entry of STEPS: onto walkable cells, over cliff edges'
+   * steps on a terrace (#860: and never through the house's walls), a diagonal only when all four of its side steps
+   * are open. It asks about each cell once and remembers the answer, so it is only good until something is built,
+   * cleared or opened.
+   */
+  steps(roofId: string): Steps {
+    const ground = roofId === GROUND;
+    const terraced = this.sim.grid.terraced(roofId);
+    const house = this.walled(roofId);
+    const edged = this.edged(roofId);
+    const seen = new Map<number, boolean>();
+    const known = new Map<number, number>();
+    const stand = (x: number, z: number) => {
+      const k = cellKey(x, z);
+      let ok = seen.get(k);
+      if (ok === undefined) seen.set(k, (ok = this.walkable(roofId, x, z)));
+      return ok;
+    };
+    const side = (x: number, z: number, i: number) => {
+      if (terraced && !(this.land(x, z) & (1 << i))) return false;
+      if (!house && !edged) return true;
+      const [dx, dz] = STEPS[i];
+      return (!house || !this.sim.house.wallBetween(x, z, x + dx, z + dz)) && (!edged || !this.sim.edging.blocks(x, z, x + dx, z + dz));
+    };
+    return (x, z) => {
+      const k = cellKey(x, z);
+      const before = known.get(k);
+      if (before !== undefined) return before;
+      const land = ground ? this.land(x, z) : 0xfff;
+      let near = 0;
+      if (stand(x + 1, z) && side(x, z, 0)) near |= 1;
+      if (stand(x - 1, z) && side(x, z, 1)) near |= 2;
+      if (stand(x, z + 1) && side(x, z, 2)) near |= 4;
+      if (stand(x, z - 1) && side(x, z, 3)) near |= 8;
+      let open = near;
+      for (let i = 4; i < 8; i++) {
+        const a = i < 6 ? 0 : 1;
+        const b = i & 1 ? 3 : 2;
+        if (!(near & (1 << a)) || !(near & (1 << b))) continue;
+        const [dx, dz] = STEPS[i];
+        if (stand(x + dx, z + dz) && side(x + dx, z, b) && side(x, z + dz, a)) open |= 1 << i;
+      }
+      open &= land >> 4;
+      known.set(k, open);
+      return open;
+    };
   }
 
   /** In water (bloombot wades: slower, with a splash)? */
@@ -276,74 +333,47 @@ export class Walker {
    * Keys are `x,z`.
    */
   costsFrom(roofId: string, fx: number, fz: number, budget: number = BOT.goalSearch, maxCost: number = BOT.goalCost): Map<string, number> {
-    const sx = Math.floor(fx);
-    const sz = Math.floor(fz);
-    const key = (x: number, z: number) => `${x},${z}`;
-    const g = new Map<string, number>([[key(sx, sz), 0]]);
-    const done = new Map<string, number>();
-    const heap = new MinHeap<[number, number, string]>();
-    heap.push(0, [sx, sz, key(sx, sz)]);
-    const terraced = this.sim.grid.terraced(roofId);
-    const house = this.walled(roofId);
-    const edged = this.edged(roofId);
-    while (heap.size && done.size < budget) {
-      const [x, z, k] = heap.pop()!;
-      if (done.has(k)) continue;
-      const gk = g.get(k)!;
-      done.set(k, gk);
-      for (const [dx, dz] of STEPS) {
-        const nx = x + dx;
-        const nz = z + dz;
-        if (!this.walkable(roofId, nx, nz)) continue;
-        if (dx && dz && (!this.walkable(roofId, x + dx, z) || !this.walkable(roofId, x, z + dz))) continue;
-        if (roofId === GROUND && hitsParkFence(x + 0.5 + dx * 0.5, z + 0.5 + dz * 0.5, BOT.radius)) continue;
-        if (!this.edgesOk(terraced, house, x, z, dx, dz, edged)) continue;
-        const nk = key(nx, nz);
-        const ng = gk + (dx && dz ? Math.SQRT2 : 1);
-        if (ng > maxCost || ng >= (g.get(nk) ?? Infinity)) continue;
-        g.set(nk, ng);
-        heap.push(ng, [nx, nz, nk]);
-      }
-    }
-    return done;
+    const flood = new Flood(this.steps(roofId), Math.floor(fx), Math.floor(fz), budget, maxCost);
+    const out = new Map<string, number>();
+    for (let c = flood.next(); c; c = flood.next()) out.set(`${c.x},${c.z}`, c.cost);
+    return out;
   }
 
   private search(roofId: string, fx: number, fz: number, goal: (x: number, z: number) => boolean, hint: { x: number; z: number }, budget: number): { path: { x: number; z: number }[]; reached: boolean } {
     const sx = Math.floor(fx);
     const sz = Math.floor(fz);
     if (goal(sx, sz)) return { path: [], reached: true };
-    const key = (x: number, z: number) => `${x},${z}`;
+    const start = cellKey(sx, sz);
     const h = (x: number, z: number) => {
       const ax = Math.abs(x - hint.x);
       const az = Math.abs(z - hint.z);
       return Math.max(ax, az) + (Math.SQRT2 - 1) * Math.min(ax, az);
     };
-    const g = new Map<string, number>([[key(sx, sz), 0]]);
-    const from = new Map<string, string>();
-    const heap = new MinHeap<[number, number, string]>();
-    heap.push(h(sx, sz), [sx, sz, key(sx, sz)]);
-    const closed = new Set<string>();
-    const terraced = this.sim.grid.terraced(roofId);
-    const house = this.walled(roofId);
-    const edged = this.edged(roofId);
-    const back = (end: string) => {
+    const g = new Map<number, number>([[start, 0]]);
+    const from = new Map<number, number>();
+    const heap = new MinHeap<number>();
+    heap.push(h(sx, sz), start);
+    const closed = new Set<number>();
+    const steps = this.steps(roofId);
+    const back = (end: number) => {
       const out: { x: number; z: number }[] = [];
-      let c: string | undefined = end;
-      while (c && c !== key(sx, sz)) {
-        const [px, pz] = c.split(',').map(Number);
-        out.push({ x: px + 0.5, z: pz + 0.5 });
+      let c: number | undefined = end;
+      while (c !== undefined && c !== start) {
+        out.push({ x: cellX(c) + 0.5, z: cellZ(c) + 0.5 });
         c = from.get(c);
       }
       return out.reverse();
     };
     // the closest cell to the hint seen so far (straight-line distance), for when the goal can't be reached
-    let best = key(sx, sz);
+    let best = start;
     let bestD = Math.hypot(sx - hint.x, sz - hint.z);
     let expanded = 0;
     while (heap.size) {
-      const [x, z, k] = heap.pop()!;
+      const k = heap.pop()!;
       if (closed.has(k)) continue;
       closed.add(k);
+      const x = cellX(k);
+      const z = cellZ(k);
       if (goal(x, z)) return { path: back(k), reached: true };
       const d = Math.hypot(x - hint.x, z - hint.z);
       if (d < bestD) {
@@ -352,23 +382,90 @@ export class Walker {
       }
       if (++expanded > budget) break;
       const gk = g.get(k)!;
-      for (const [dx, dz] of STEPS) {
+      const open = steps(x, z);
+      for (let i = 0; i < 8; i++) {
+        if (!(open & (1 << i))) continue;
+        const [dx, dz] = STEPS[i];
         const nx = x + dx;
         const nz = z + dz;
-        if (!this.walkable(roofId, nx, nz)) continue;
-        if (dx && dz && (!this.walkable(roofId, x + dx, z) || !this.walkable(roofId, x, z + dz))) continue;
-        if (roofId === GROUND && hitsParkFence(x + 0.5 + dx * 0.5, z + 0.5 + dz * 0.5, BOT.radius)) continue;
-        if (!this.edgesOk(terraced, house, x, z, dx, dz, edged)) continue;
-        const nk = key(nx, nz);
+        const nk = cellKey(nx, nz);
         const ng = gk + (dx && dz ? Math.SQRT2 : 1);
         if (ng >= (g.get(nk) ?? Infinity)) continue;
         g.set(nk, ng);
         from.set(nk, k);
-        heap.push(ng + h(nx, nz), [nx, nz, nk]);
+        heap.push(ng + h(nx, nz), nk);
       }
     }
     return { path: back(best), reached: false };
   }
+}
+
+/** Which of STEPS are open out of a cell, one bit each. */
+export type Steps = (x: number, z: number) => number;
+
+/** How far each cell lies from where bloombot stands, nearest first, worked out only as far as it's asked. */
+export class Flood {
+  private costs = new Map<number, number>();
+  private done = new Map<number, number>();
+  private heap = new MinHeap<number>();
+  constructor(private steps: Steps, x: number, z: number, private budget: number = BOT.goalSearch, private maxCost: number = BOT.goalCost) {
+    this.costs.set(cellKey(x, z), 0);
+    this.heap.push(0, cellKey(x, z));
+  }
+
+  /** The distance to a cell the flood has already reached. */
+  at(x: number, z: number): number | undefined {
+    return this.done.get(cellKey(x, z));
+  }
+
+  /** Goes through the cells nearest first, until `visit` says that's enough. */
+  each(visit: (x: number, z: number, cost: number) => boolean): void {
+    for (const [k, cost] of this.done) if (visit(cellX(k), cellZ(k), cost)) return;
+    for (let n = this.next(); n; n = this.next()) if (visit(n.x, n.z, n.cost)) return;
+  }
+
+  /** How far the nearest cell still to come lies, at least. */
+  get reach(): number {
+    return this.heap.least;
+  }
+
+  /** The next nearest cell, or undefined when there's nowhere left to go. */
+  next(): { x: number; z: number; cost: number } | undefined {
+    const { costs, done, heap } = this;
+    while (heap.size && done.size < this.budget) {
+      const k = heap.pop()!;
+      if (done.has(k)) continue;
+      const cost = costs.get(k)!;
+      const x = cellX(k);
+      const z = cellZ(k);
+      done.set(k, cost);
+      const open = this.steps(x, z);
+      for (let i = 0; i < 8; i++) {
+        if (!(open & (1 << i))) continue;
+        const nk = cellKey(x + STEPS[i][0], z + STEPS[i][1]);
+        const ng = cost + (i > 3 ? Math.SQRT2 : 1);
+        if (ng > this.maxCost || ng >= (costs.get(nk) ?? Infinity)) continue;
+        costs.set(nk, ng);
+        heap.push(ng, nk);
+      }
+      return { x, z, cost };
+    }
+    return undefined;
+  }
+}
+
+/** A cell as one whole number (the island and the mainland lie well inside 2048 cells of the park). */
+export const cellKey = (x: number, z: number) => ((x + 2048) << 12) | (z + 2048);
+const cellX = (k: number) => (k >> 12) - 2048;
+const cellZ = (k: number) => (k & 4095) - 2048;
+
+const lands = new Map<unknown, Map<number | undefined, Map<number, number>>>();
+function landOf(kind: unknown, gen: number | undefined): Map<number, number> {
+  let byGen = lands.get(kind);
+  if (!byGen) lands.set(kind, (byGen = new Map()));
+  let cells = byGen.get(gen);
+  if (!cells) byGen.set(gen, (cells = new Map()));
+  return cells;
 }
 
 /** A small binary min-heap keyed by number. */
@@ -377,6 +474,10 @@ class MinHeap<T> {
   private vals: T[] = [];
   get size() {
     return this.keys.length;
+  }
+  /** The smallest key waiting. */
+  get least() {
+    return this.keys[0] ?? Infinity;
   }
   push(k: number, v: T) {
     const ks = this.keys;
