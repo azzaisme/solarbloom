@@ -57,7 +57,7 @@ func setup(g,site:Dictionary):
 	var surround:=part(body,bays.take(),O,trim)
 	surround.name="Window seats"
 	leaves=Plant.growth(1e6,1.717)
-	var plants:=seeds.bake(body,"Summer inside",leaves,false)
+	var plants:=seeds.bake_later(body,"Summer inside",leaves,false)
 	plants.set_layer_mask_value(4,true)
 	plants.visibility_range_end=19.
 	pose(-INF)

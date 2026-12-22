@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
@@ -63,4 +64,6 @@ void fragment(){
 	ALBEDO=mix(vellum,lead,clamp(ink,.0,1.));
 	ROUGHNESS=.91;
 	EMISSION=glow*(vec3(.79,.49,.147)*(.254+.891*seal+.567*border));
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## React to actual machines, networks and decorations. A utility view adds
 ## travelling charge and hydraulic flow markers on the same physical lines.
 const UP=Vector3.UP
@@ -77,6 +78,10 @@ func view(mode:String,hub:=""):
 	power_view.visible=mode=="power"
 	water_view.visible=mode=="water"
 
+func lift_floors():
+	for sheet in paint.values(): sheet.queue_free()
+	paint.clear()
+
 func set_floor(key:Vector2i,row:Dictionary):
 	if not row.has("path") or not row.has("pattern"):
 		if paint.has(key):
@@ -89,12 +94,18 @@ func set_floor(key:Vector2i,row:Dictionary):
 	if paint.has(key):
 		if paint[key].get_meta("file")==name_tag: return
 		paint[key].queue_free()
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_texture=load(file)
-	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mat.roughness=.891
+	var inside:bool=game.bloom.park(key)
+	var mat:Material
+	if inside:
+		mat=k.shader("garden/laid",{"pattern":load(file),"state":game.terrain.map,"verge":game.terrain.shape,
+			"bed":1. if row.path in ["grass","soil"] else 0.,"living":1. if row.path=="grass" else 0.})
+	else:
+		mat=StandardMaterial3D.new()
+		mat.albedo_texture=load(file)
+		mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mat.roughness=.891
 	var sheet:MeshInstance3D=k.mesh(outdoor,PlaneMesh.new(),Vector3.ZERO,mat,false)
-	game.intent.align_mark(sheet,key.x+.5,key.y+.5,.042 if not game.bloom.park(key) else .066,1.)
+	game.intent.align_mark(sheet,key.x+.5,key.y+.5,.042 if not inside else .009,1.)
 	sheet.scale*=.5
 	if row.get("row","x")=="z": sheet.rotate_object_local(UP,PI*.5)
 	sheet.set_meta("file",name_tag)
@@ -178,17 +189,18 @@ func lamp(node:Node3D,id:String,glow:float,color:Color):
 	point.distance_fade_enabled=true
 	point.distance_fade_begin=9.
 	point.distance_fade_length=5.39
-	point.shadow_enabled=false
+	point.add_to_group("lamplight")
+	Light.fitting(mount)
 	mount.add_child(point)
-	point.light_energy=glow*1.26
+	point.light_energy=Light.LAMP*glow*1.26
 	lamp_sources[id]={"light":point,"paint":lamp_mat}
 	lamps_at(id,glow)
 
 func lamps_at(id:String,glow:float):
 	glows[id]=glow
 	if not lamp_sources.has(id): return
-	lamp_sources[id].light.light_energy=glow*1.481
-	lamp_sources[id].paint.emission_energy_multiplier=glow*3.491
+	lamp_sources[id].light.light_energy=Light.LAMP*glow*1.481
+	lamp_sources[id].paint.emission_energy_multiplier=Light.GLASS*glow*3.491
 
 func bloom_link(body:Dictionary):
 	for id in [body.from,body.to]:
@@ -448,7 +460,7 @@ func tick(t:float,dt:float):
 			part.position.y=came[id][1]
 			came.erase(id)
 	for bulb in relay_bulbs:
-		bulb[1].emission_energy_multiplier=glows.get(bulb[0],.0)*2.416
+		bulb[1].emission_energy_multiplier=Light.GLASS*glows.get(bulb[0],.0)*2.416
 	if current=="water":
 		for item in moving_drops:
 			item[0].position=item[1].lerp(item[2],fposmod(t*1.658,1.))

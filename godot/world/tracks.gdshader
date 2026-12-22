@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 varying float fade;
@@ -18,4 +19,5 @@ void fragment(){
 	vec3 brown=mix(vec3(.202,.087,.043),vec3(.167,.24,.391),hue);
 	ALBEDO=mix(brown,vec3(.746,.763,.772)*(.533+.41*hue),edge*smoothstep(.18,.824,p.y));
 	ALPHA=fade*silhouette*outsole*depth*(.461+.27*hue);
+	ALBEDO=to_light(ALBEDO);
 }

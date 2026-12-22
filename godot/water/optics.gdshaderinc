@@ -42,8 +42,8 @@ vec4 bank_echo(vec3 start, vec3 dir, mat4 proj,mat4 inv) {
 	// A patch of rippled water sees a small cone of light, especially from
 	// distant leaves. This keeps their silhouettes without a glittery fringe.
 	vec2 cone=vec2(.0007+.0008*high,0.);
-	vec3 tint=textureLod(scene,uv,0.).rgb*.4;
-	tint+=.15*(textureLod(scene,uv+cone,.0).rgb+textureLod(scene,uv-cone,.0).rgb+
-		textureLod(scene,uv+cone.yx,.0).rgb+textureLod(scene,uv-cone.yx,.0).rgb);
+	vec3 tint=to_paint(textureLod(scene,uv,0.).rgb)*.4;
+	tint+=.15*(to_paint(textureLod(scene,uv+cone,.0).rgb)+to_paint(textureLod(scene,uv-cone,.0).rgb)+
+		to_paint(textureLod(scene,uv+cone.yx,.0).rgb)+to_paint(textureLod(scene,uv-cone.yx,.0).rgb));
 	return vec4(tint,weight);
 }

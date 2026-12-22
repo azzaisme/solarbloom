@@ -39,9 +39,65 @@ const OUTLET=Vector3(7.13,0.,9.02)
 const BEND=.65
 var feed:=[]
 
+# Boulders are split along a few weathered planes with worn, rounded
+# arrises. The crown is sun-bleached and moss darkens the waterline.
+var rocks:=[]
+var stones:=Node3D.new()
+var stone_paint:={}
+func boulder(p:Vector3,dims:Vector3,tone:String,which:int)->MeshInstance3D:
+	if rocks.is_empty():
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=4409
+		for n in 5: rocks.append(carve(rng))
+	if not stone_paint.has(tone):
+		var m:=StandardMaterial3D.new()
+		m.albedo_color=Color(tone)
+		m.vertex_color_use_as_albedo=true
+		m.vertex_color_is_srgb=true
+		m.roughness=.9
+		stone_paint[tone]=m
+	return kit.shape(stones,rocks[which%rocks.size()],p,dims,stone_paint[tone])
+
+func carve(rng:RandomNumberGenerator)->ArrayMesh:
+	var planes:=[]
+	for n in 13:
+		var y:=lerpf(-.9,.95,(n+.5)/13.)
+		var a:=n*2.4+rng.randf_range(-.5,.5)
+		var r:=sqrt(1.-y*y)
+		planes.append([Vector3(cos(a)*r,y,sin(a)*r).normalized(),rng.randf_range(.74,.98)])
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows:=12
+	var sides:=20
+	for j in rows:
+		for i in sides:
+			var a:=facet(planes,i,j,sides,rows)
+			var b:=facet(planes,(i+1)%sides,j,sides,rows)
+			var c:=facet(planes,(i+1)%sides,j+1,sides,rows)
+			var d:=facet(planes,i,j+1,sides,rows)
+			for v in ([a,b,c,a,c,d] if j>0 and j<rows-1 else ([a,c,d] if j==0 else [a,b,c])):
+				var lift:=clampf(v.y*.62+.5,.0,1.)
+				var grain:=.93+.07*sin(v.x*31.+v.z*23.+v.y*17.)
+				st.set_color((Color("8f9c66").lerp(Color("ead9c6"),smoothstep(.12,.5,lift)).lerp(Color("fffaf0"),smoothstep(.55,1.,lift)))*grain)
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+func facet(planes:Array,i:int,j:int,sides:int,rows:int)->Vector3:
+	var u:=i*TAU/sides
+	var w:=j*PI/rows
+	var dir:=Vector3(sin(w)*cos(u),cos(w),sin(w)*sin(u))
+	var total:=.0
+	for q in planes:
+		var facing:float=dir.dot(q[0])
+		if facing>.04: total+=pow(facing/q[1],15.)
+	return dir*pow(maxf(total,.000001),-1./15.)
+
 func build(k:Kit,g:Ground):
 	terrain=g
 	kit=k
+	stones.name="Stones"
+	add_child(stones)
 	var pool:=PlaneMesh.new()
 	pool.subdivide_width=84
 	pool.subdivide_depth=107
@@ -53,7 +109,7 @@ func build(k:Kit,g:Ground):
 	water.hide()
 	var reeds:=Bank.new(75)
 	var lilies:=Bank.new(1087)
-	var rock_palette:=["917663","d2b695","857676","bd977b","d7b68f","ada896"]
+	var rock_palette:=["a99a90","d2bfa8","9d9391","c2ab98","d8c3a8","b9b3a6"]
 	# Cluster stones in existing hollows. Sample the exact same bank curve
 	# as the walk surface so even the partially submerged stones have roots.
 	for i in 134:
@@ -75,16 +131,27 @@ func build(k:Kit,g:Ground):
 				bloom.y=Ground.level(bloom.x,bloom.z)-.017
 				reeds.rose(bloom,1.36+reeds.rand(.0,.54),reeds.rand(.124,.212),Color("ffebb3"))
 		if sin(a*9.)<-.6 and i%4: continue
-		var p:=edge+v*reeds.rand(-.075,.078)
-		var diam:=reeds.rand(.061,.155)*(1.+.27*sin(a*9.))
-		p.y=Ground.level(p.x,p.z)+.006
-		var rock:=k.ball(self,p,Vector3(diam*1.36,diam*.81,diam*.93),reeds.pick(rock_palette))
+		var p:=edge+v*reeds.rand(.015,.096)
+		var diam:=reeds.rand(.08,.215)*(1.+.51*sin(a*9.))
+		p.y=Ground.level(p.x,p.z)-.002-diam*.105
+		var rock:=boulder(p,Vector3(diam*.86,diam*.6,diam*.66),reeds.pick(rock_palette),i)
 		rock.rotation=Vector3(reeds.rand(-.43,.43),a+reeds.rand(-1.,1.),reeds.rand(-.19,.19))
 		g.stamp(p,diam*1.16,diam,.624)
+		if i%19==7:
+			# A few larger stones hold the bank and break its outline.
+			var big:=p+v*.13
+			var size:=.17+.07*absf(sin(i*1.7))
+			if Vector2(big.x-4.5,big.z-12.5).length()>.55 and Ground.pond_dist(Vector2(big.x,big.z))>.02:
+				big.y=Ground.level(big.x,big.z)+size*.1
+				var mass:=boulder(big,Vector3(size*1.35,size*.92,size),rock_palette[(i/19)%3+2],i+2)
+				mass.rotation.y=i*1.9
+				g.stamp(big,size*.95,size*.85,.6)
 		if i%5==0:
 			var gravel:=p-v*reeds.rand(.18,.54)
 			gravel.y=Ground.level(gravel.x,gravel.z)
 			k.ball(self,gravel,Vector3(diam,diam*.53,diam*.94),reeds.pick(rock_palette))
+	# Stones of one shape and tone are drawn together.
+	kit.instance_fittings(stones,false,true)
 	for c in [Vector2(1.58,10.68),Vector2(3.27,11.19),Vector2(1.68,12.54),Vector2(3.22,13.26)]:
 		var begin:=RISE-.77+lilies.rand(.0,.52)
 		for i in 5:
@@ -119,9 +186,9 @@ func build(k:Kit,g:Ground):
 		bubble.scale=Vector3.ONE*creek.rand(.032,.088)
 		bubble.hide()
 		air.append([bubble,creek.rand(.0,.83),creek.rand(.43,.91),Bank.radial(i*2.4)*creek.rand(.047,.20)])
-	bank=reeds.bake(self,"Bulrushes",Bank.growth())
+	bank=reeds.bake_later(self,"Bulrushes",Bank.growth())
 	bank.hide()
-	roots=lilies.bake(self,"Lily bed",Bank.growth())
+	roots=lilies.bake_later(self,"Lily bed",Bank.growth())
 	roots.hide()
 	for i in 4:
 		var n:=k.model(self,"visitors/"+("golden-carp" if i==2 else "koi"),POND,1.37-.119*i)

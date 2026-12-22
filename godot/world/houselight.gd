@@ -5,6 +5,7 @@ const Kit=preload("res://garden/kit.gd")
 const X=Vector3.RIGHT
 const UP=Vector3.UP
 const Z=Vector3.BACK
+const Light:=preload("res://garden/light.gd")
 const MASK=1<<13
 var game
 var k:Kit
@@ -87,7 +88,7 @@ func picture(node:Node3D,win:Dictionary):
 		viewport.use_occlusion_culling=false
 		add_child(viewport)
 		var camera:=Camera3D.new()
-		camera.cull_mask=1
+		camera.cull_mask=1|Light.FITTING
 		camera.fov=61.
 		camera.near=.112
 		camera.far=56.
@@ -118,7 +119,7 @@ func tick(t:float,day:float):
 	for photo in vistas.values():
 		var env:Environment=photo.env
 		env.ambient_light_color=Color("cfdeeb")
-		env.ambient_light_energy=lerpf(.161,.456,day)
-		env.background_energy_multiplier=lerpf(.34,.943,day)
+		env.ambient_light_energy=1.59*lerpf(.161,.456,day)
+		env.background_energy_multiplier=1.54*pow(lerpf(.34,.943,day),2.)
 		env.fog_light_color=game.sun.env.fog_light_color
 		photo.view.render_target_update_mode=SubViewport.UPDATE_ONCE

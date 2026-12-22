@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, fog_disabled, shadows_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform sampler2D zbuffer: hint_depth_texture, filter_nearest,repeat_disable;
 
 void vertex(){ POSITION=vec4(VERTEX.xy,1.,1.); }
@@ -26,4 +27,5 @@ void fragment(){
 	vec3 n=normalize(cross(abs(l.z)<abs(r.z)?l:r,abs(t.z)<abs(b.z)?t:b));
 	ALBEDO=vec3(n.xy*.5+.5,clamp(log2(1.+abs(c.z))*.14,0.,1.));
 	ALPHA=1.;
+	ALBEDO=to_light(ALBEDO);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec3 gardener;
 uniform float head=0.;
@@ -30,4 +31,5 @@ void fragment(){
 	+.37*exp(-143.*echo*echo)+.8*lamp*exp(-14.*line*line);
 	ALBEDO=mix(vec3(1.,.46,.016),vec3(1.,.839,.241),smoothstep(.16,1.2,glow))*1.85;
 	ALPHA=glow*veil;
+	ALBEDO=to_light(ALBEDO);
 }

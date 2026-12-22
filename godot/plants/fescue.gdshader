@@ -1,11 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled,specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 global uniform vec3 season_green;
 global uniform vec3 gardener;
 #include "res://plants/part.gdshaderinc"
 uniform sampler2D state : filter_nearest, repeat_disable;
+uniform sampler2D verge : filter_linear, repeat_disable;
 varying float clock_age;
 varying float roll;
 
@@ -31,7 +33,9 @@ void vertex(){
 	d.y-=near_boot*k*k*.018;
 	d.xz*=.34+.66*wave;
 	d.y*=min(1.,wave*1.32);
-	VERTEX=root+d*wave;
+	// Nothing grows on a path, a kerb or dug soil.
+	float bed=smoothstep(.57,.63,textureLod(verge,root.xz/16.,0.).r)*step(.1,abs(planted.g-.25));
+	VERTEX=root+d*wave*bed;
 }
 void fragment(){
 	if(clock_age<0.) discard;
@@ -40,4 +44,6 @@ void fragment(){
 	NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz,.66));
 	EMISSION=leaf*(.022+.056*UV.y)+vec3(.21,.244,.034)*UV.y*(1.-roll);
 	ROUGHNESS=1.;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

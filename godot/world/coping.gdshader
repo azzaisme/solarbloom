@@ -1,5 +1,7 @@
 shader_type spatial;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform float repaired=.0;
 varying vec3 p;
@@ -22,6 +24,11 @@ void fragment(){
 	c=mix(c,vec3(.289,.205,.155),dark*(.94+.41*salt)*(1.-metal*.76));
 	c*=1.-(1.-repaired)*.381*smoothstep(.512,.87,salt);
 	ALBEDO=mix(c*(1.-.154*rain),vec3(.82,.89,.95),snow*.91);
+	float aged=.0;
+	vec3 facing=NORMAL;
+	weathered(ALBEDO,aged,facing,VERTEX,p,vec3(0.,1.,0.),.61,1.);
+	NORMAL=facing;
 	ROUGHNESS=clamp(UV.x-.23*rain+.029*grain-.07*metal,.25,.89);
 	METALLIC=UV.y;
+	ALBEDO=to_light(ALBEDO);
 }

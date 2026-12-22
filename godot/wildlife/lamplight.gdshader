@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
 // A passing foot startles the animal. Its light fades before its body
 // lowers onto the blade, and returns a segment at a time as it lifts.
 uniform float brightness;
@@ -32,4 +33,6 @@ void fragment(){
 	EMISSION=vec3(.739,1.,.14)*UV.x*(.343+signal_gain*4.24)+vec3(.044,.019,.006)*COLOR.r;
 	ROUGHNESS=.641;
 	METALLIC=.03;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

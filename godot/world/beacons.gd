@@ -1,4 +1,5 @@
 extends RefCounted
+const Light:=preload("res://garden/light.gd")
 ## Light, water and small reversible movements at the restored landmarks.
 ## Metalwork around each light stays in the world before the repair.
 const Parts=preload("res://world/articulate.gd")
@@ -158,7 +159,7 @@ func step(row:Dictionary,t:float,force:=false):
 		row.last=u
 		row.lamp.albedo_color=Color("806747").lerp(row.led,u)
 	row.lamp.emission_energy_multiplier=u*(.821+dark*.611+.084*sin(2.617*t))
-	row.light.light_energy=dark*u*1.062
+	row.light.light_energy=Light.LAMP*dark*u*1.062
 	row.light.visible=row.light.light_energy>.018
 	if row.has("pool"):
 		row.pool.position.y=lerpf(.097,.201,u)

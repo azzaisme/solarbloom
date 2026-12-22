@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded,blend_add,depth_draw_never,cull_disabled;
-uniform vec3 tint : source_color=vec3(1.,.82,.34);
+#include "res://garden/pigment.gdshaderinc"
+uniform vec3 tint : source_color =vec3(1.,.82,.34);
 uniform float soft=0.;
 uniform float strength=1.;
 void vertex(){
@@ -12,6 +13,7 @@ void fragment(){
 	float core=pow(max(0.,1.-r),2.7);
 	float spokes=pow(max(.0,1.-min(d.x,d.y)*8.-r),2.);
 	float heart=pow(max(0.,1.-r*4.),2.);
-	ALBEDO=mix(tint,vec3(1.),heart);
+	ALBEDO=mix(to_paint(tint),vec3(1.),heart);
 	ALPHA=clamp((core*.42+(heart+spokes*.82)*(1.-soft))*strength,.0,1.);
+	ALBEDO=to_light(ALBEDO);
 }

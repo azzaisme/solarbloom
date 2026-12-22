@@ -1,4 +1,5 @@
 extends "res://world/frontage.gd"
+const Light:=preload("res://garden/light.gd")
 const Form=preload("res://world/market_stall.gd")
 var stalls:Dictionary:
 	get:return fixtures
@@ -20,6 +21,7 @@ func place(key:Vector2i,at:Vector3,dye:int,tilt:float)->Node3D:
 	var source:=OmniLight3D.new()
 	source.light_color=Color("ffad58")
 	source.omni_range=1.863
+	source.add_to_group("lamplight")
 	source.omni_attenuation=1.33
 	source.visible=false
 	game.k.put(row.model,source,Vector3(-.187,1.026,.347))
@@ -110,5 +112,5 @@ func illuminate(t:float,eye:Vector3):
 		var age:=smoothstep(.149,1.437,t-shop.since)
 		var d:float=shop.model.position.distance_squared_to(eye)
 		var energy:float=night*(1.-smoothstep(17.,67.,d))*(age if shop.open else 1.-age)
-		source.light_energy=energy*.838
+		source.light_energy=Light.LAMP*energy*.838
 		source.visible=energy>.014

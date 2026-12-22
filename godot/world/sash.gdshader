@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled,depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform bool restored=false;
@@ -17,4 +18,5 @@ void fragment(){
 	METALLIC=.18;
 	ALPHA=clamp((restored?.096:.507)+.32*rim+.181*shine+.243*mist+.21*weather_outside.z,.065,.94);
 	if(!FRONT_FACING)NORMAL=-NORMAL;
+	ALBEDO=to_light(ALBEDO);
 }

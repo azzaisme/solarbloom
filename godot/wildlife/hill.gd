@@ -107,7 +107,7 @@ func setup(owner,patch:Dictionary):
 			var xf:=Transform3D(basis,p)
 			buf.set_instance_transform(i,xf)
 			buf.set_instance_custom_data(i,data)
-	nest=moss.bake(self,"Cradles",Meadow.growth(-69.))
+	nest=moss.bake_later(self,"Cradles",Meadow.growth(-69.))
 	nest.visibility_range_end=19.
 	hide()
 

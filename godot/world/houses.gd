@@ -56,14 +56,30 @@ func block(key:Vector2i):
 	var across:=mini(width,depth)
 	var along:=maxi(width,depth)
 	var code:=Vector3i(across,along,region)
-	if not library.has(code):
-		var house:=Station.new().design(region,across,along)
-		var far:=Station.new().design(region,across,along,false)
-		var set:={"near":house[0],"distant":far[0],"height":house[2]}
-		if not house[1].is_empty():set.flowers=window_garden(house[1],code)
-		library[code]=set
-	var parts:Dictionary=library[code]
+	row.code=code
 	row.paint=game.k.shader("world/street",{"seed":seed_value,"home":true})
+
+# Every different house, near and far, with its window boxes. The crew builds them.
+func drawings()->Dictionary:
+	var jobs:={}
+	for row in homes.values(): jobs[["house",row.code]]=design.bind(row.code)
+	return jobs
+
+func design(code:Vector3i)->Dictionary:
+	var house:=Station.new().design(code.z,code.x,code.y)
+	var far:=Station.new().design(code.z,code.x,code.y,false)
+	var set:={"near":house[0],"distant":far[0],"height":house[2]}
+	if not house[1].is_empty():set.flowers=window_garden(house[1],code)
+	return set
+
+func stand(made:Dictionary):
+	for row in homes.values():
+		library[row.code]=made[["house",row.code]]
+		furnish(row)
+
+func furnish(row:Dictionary):
+	var node:Node3D=row.node
+	var parts:Dictionary=library[row.code]
 	var close:MeshInstance3D=game.k.mesh(node,parts.near,Vector3.ZERO,row.paint)
 	close.set_layer_mask_value(4,true)
 	close.visibility_range_end=34.
@@ -94,10 +110,7 @@ func window_garden(beds:Array,code:Vector3i)->ArrayMesh:
 			plants.rose(at,delay+.362,plants.rand(.161,.244),c if i else Color("fff5ca"))
 		plants.fringe(location+side*.103,delay,front,side)
 		if plants.rand(.0,1.)<.583:plants.fringe(location-side*.164,delay+.115,front,-side)
-	var node:=plants.bake(game.towns,"Window garden",null)
-	var mesh:ArrayMesh=node.mesh
-	node.free()
-	return mesh
+	return plants.sheet()
 
 func wake_districts(state:Array):
 	for site in state:

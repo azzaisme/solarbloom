@@ -50,6 +50,7 @@ func items(shape:Mesh,n:int,light:float)->MultiMesh:
 	var coat:=StandardMaterial3D.new()
 	coat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	coat.vertex_color_use_as_albedo=true
+	coat.vertex_color_is_srgb=true
 	coat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	coat.emission_enabled=true
 	coat.emission=Color("ffae1a")

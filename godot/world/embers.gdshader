@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform float time;
 uniform float layer;
 float seed(vec2 p){
@@ -33,4 +34,6 @@ void fragment(){
 	ALBEDO=flame;
 	EMISSION=(.54+.618*core)*flame+vec3(1.,.646,.25)*gold;
 	ALPHA=clamp(flicker+gold+.57*fog,.0,1.)*smoothstep(.0,.13,p.y);
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

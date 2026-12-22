@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled,specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 global uniform vec4 weather_outside;
 global uniform vec3 season_green;
 uniform sampler2D roots:filter_nearest,repeat_disable;
@@ -31,7 +33,7 @@ void fragment(){
 		float upper=smoothstep(.07,.947,facing.y);
 		float green=smoothstep(.287,.497,.354*upper+.386*broad+.218*ragged+.062*speck-.063)*live;
 		vec3 rock=COLOR.rgb*(.792+.204*speck+.214*broad+.171*ragged+.047*seam);
-		vec3 cover=mix(vec3(.107,.188,.046),vec3(.494,.581,.127),.529*ragged+.411*speck+.06*broad);
+		vec3 cover=mix(vec3(.082,.14,.037),vec3(.32,.41,.105),.529*ragged+.411*speck+.06*broad);
 		cover*=mix(vec3(1.),season_green,.613);
 		vec3 weathered=mix(rock,cover,green);
 		weathered*=1.-weather_outside.x*.166;
@@ -39,7 +41,8 @@ void fragment(){
 		ALBEDO=mix(weathered,vec3(.892,.916,.961),.947*powder);
 		ROUGHNESS=.962-.31*weather_outside.x;
 		vec3 n=normalize(facing+vec3(.199*(ragged-.5),.137*(speck-.5),.114*(broad-.5)));
-		NORMAL=normalize(mat3(VIEW_MATRIX)*n);
+		float close=1.-smoothstep(.005,.02,length(fwidth(p)));
+		NORMAL=sf_relief(normalize(mat3(VIEW_MATRIX)*n),VERTEX,(sf_noise(p*9.)*.012+sf_noise(p*41.)*.004+green*sf_noise(p*66.)*.006)*close+sf_depth(ALBEDO,VERTEX,.01));
 	}else{
 	float grit=.021*sin(18.*p.y+4.*sin(p.x*7.)+3.*sin(11.*p.z));
 	vec3 shade=COLOR.rgb*(1.+grit);
@@ -49,4 +52,5 @@ void fragment(){
 	ROUGHNESS=.943;
 	}
 	if(!FRONT_FACING) NORMAL=-NORMAL;
+	ALBEDO=to_light(ALBEDO);
 }

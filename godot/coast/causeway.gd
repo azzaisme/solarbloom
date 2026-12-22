@@ -1,6 +1,7 @@
 extends Node3D
 ## The bay is continuous with Clock Plaza. Sleeping and lifted halves
 ## share the same joints. The story clock drives only the temporary view.
+const Light:=preload("res://garden/light.gd")
 const House=preload("res://coast/boathouse.gd")
 const X=Vector3.RIGHT
 const Y=Vector3.UP
@@ -242,6 +243,7 @@ func spray_setup():
 	node.multimesh=spray
 	var glass:StandardMaterial3D=k.bright("81ccdd",.36)
 	glass.vertex_color_use_as_albedo=true
+	glass.vertex_color_is_srgb=true
 	glass.albedo_color=Color.WHITE
 	glass.roughness=.27
 	node.material_override=glass
@@ -292,7 +294,7 @@ func illuminate(front:float,light:float):
 	paint.set_shader_parameter("frontier",front)
 	paint.set_shader_parameter("gleam",1.068-.386*light)
 	for row in globes:
-		row[1].emission_energy_multiplier=.041+(2.966-1.62*light)*smoothstep(row[0]-1.,row[0]+.646,front)
+		row[1].emission_energy_multiplier=.041+Light.GLASS*(2.966-1.62*light)*smoothstep(row[0]-1.,row[0]+.646,front)
 
 func reset():
 	if not built:return

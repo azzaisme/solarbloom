@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://garden/pigment.gdshaderinc"
 
 #include "res://water/noise.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 #include "res://world/hothouse.gdshaderinc"
 #include "res://world/clockwork.gdshaderinc"
 #include "res://world/skywork.gdshaderinc"
@@ -141,30 +143,54 @@ void fragment(){
 	float brass=tag==2.?1.:0.;
 	float shade=copse?(.647*(1.-smoothstep(.0,.098,local.y))):1.-smoothstep(.0,.277,local.y);
 	float stain=(.167+age*.86)*worn;
-	float wash=age*.661;
+	float wash=age*.5;
 	vec3 c=raw;
+	// Texture in depth, so it never smears across a wall or a slope.
+	float px=length(fwidth(local));
+	float near=1.-smoothstep(.006,.026,px);
+	float mid=1.-smoothstep(.03,.12,px);
+	vec3 seat=local+dye_seed*vec3(3.1,.0,1.7);
+	float cloud=sf_noise(seat*3.7)*.6+sf_noise(seat*9.7)*.4;
+	float grit=sf_noise(seat*92.);
+	float height=.0;
 	if(tag<1.5){
 		float fibre=noise(wood*vec2(17.,153.)+patina*.249);
 		c*=.772+.319*fibre;
+		float knot=smoothstep(.66,.8,sf_noise(seat*vec3(9.,5.,9.)));
+		c*=(.88+.24*cloud)*(1.-.22*knot*near);
+		height=(fibre*.0024+grit*.0006)*near;
 		if(tag==1.)c=mix(c,vec3(.36,.151,.064),stain*.733);
 	} else if(cloth>.5){
 		c*=.896+.139*grain;
+		// Threads cross over one another, and the cloth has faded in patches.
+		vec2 warp=sin(vec2(local.x+local.z,local.y+.3*local.z)*560.);
+		float woven=1.-smoothstep(.0015,.005,px);
+		c*=(.9+.2*cloud)*(1.+.07*warp.x*warp.y*woven);
+		height=(cloud*.004+.0004*warp.x*warp.y*woven)*near;
 		c=mix(c,vec3(.191,.065,.039),.24*seam);
 		c=mix(c,vec3(.263,.123,.065),stain*.57);
 	} else if(metal>.5){
 		c=mix(c,mix(vec3(.283,.076,.03),vec3(.023,.227,.144),brass),stain*.87);
 	}
 	if(tag==9.||tag==10.||tag==15.){
-		float chip=smoothstep(.54,.763,.35*speck+.413*patina+.237*grain);
-		float streak=smoothstep(.39,.677,noise(local.xz*17.+vec2(local.y*.657))*.48+.52*patina);
-		vec3 patina_colour=tag==9.?vec3(.42,.269,.161):vec3(.223,.27,.161);
-		c=mix(c,patina_colour,chip*(.183+age*.631)+.31*age*streak);
+		// Rain draws dust and rust straight down from sills and eaves, and old
+		// render comes away in patches with a pale broken rim.
+		float drip=smoothstep(.5,.78,sf_noise(vec3(seat.x*13.,seat.y*.9,seat.z*13.))*.62+cloud*.38);
+		float lost=sf_noise(seat*2.3)*.58+sf_noise(seat*7.1)*.3+sf_noise(seat*21.)*.12;
+		float bare=smoothstep(.575,.6,lost)*age;
+		float rim=smoothstep(.545,.575,lost)*(1.-smoothstep(.575,.605,lost))*age;
+		vec3 dust=tag==9.?vec3(.5,.3,.18):vec3(.47,.31,.19);
+		c*=.88+.22*cloud+.07*(grit-.5)*near;
+		c=mix(c,dust,drip*(.06+.34*age));
+		c=mix(c,vec3(.55,.36,.24)*(.8+.4*sf_noise(seat*33.)),bare*.62);
+		c=mix(c,c*1.18+.03,rim*.8);
+		height=(cloud*.004-bare*.009+grit*.0011)*near;
 		c*=.973-.085*speck;
 	}
 	float grey=dot(c,vec3(.299,.587,.114));
-	c=mix(c,vec3(1.09,.908,.736)*grey,wash);
+	c=mix(c,vec3(1.17,.92,.7)*grey,wash);
 	c*=.834+.114*grain+.078*speck+.114*patina;
-	c*=1.-.27*age-.509*shade;
+	c*=1.-.1*age-.509*shade;
 	float rain=weather_outside.x;
 	float top=max(.0,facing);
 	float snow=smoothstep(.18,.79,top)*smoothstep(.31,.958,weather_outside.z*.859+.319*patina);
@@ -332,4 +358,8 @@ void fragment(){
 		ROUGHNESS=.229;
 	}
 	if(!FRONT_FACING)NORMAL=-NORMAL;
+	if(metal+bulb<.5&&tag!=17.&&tag!=18.)height+=sf_depth(ALBEDO,VERTEX,.0035);
+	if(height!=.0)NORMAL=sf_relief(NORMAL,VERTEX,height);
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

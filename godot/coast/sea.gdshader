@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never,fog_disabled;
+#include "res://garden/pigment.gdshaderinc"
 uniform sampler2D scene: hint_screen_texture,repeat_disable,filter_linear;
 uniform sampler2D z_buffer: hint_depth_texture,repeat_disable,filter_nearest;
 uniform sampler2D mirror: repeat_disable,filter_linear;
@@ -92,7 +93,7 @@ void fragment(){
 	vec2 refract_uv=clamp(SCREEN_UV+sw*vec2(.113,.093)*min(.8,depth),vec2(.002),vec2(.998));
 	float column=thickness(refract_uv,INV_PROJECTION_MATRIX)+VERTEX.z;
 	if(column<0. || (depth<.57 && abs(depth-column)>.31)) refract_uv=SCREEN_UV;
-	vec3 floor_color=textureLod(scene,refract_uv,0.).rgb;
+	vec3 floor_color=to_paint(textureLod(scene,refract_uv,0.).rgb);
 	float shallows=1.-smoothstep(.17,1.58,depth);
 	float glass=(1.-smoothstep(.23,.91,depth))*(1.-glancing);
 	vec3 night=mix(vec3(.181,.235,.407),vec3(1.),daylight);
@@ -124,4 +125,5 @@ void fragment(){
 	c=mix(c,horizon*night,smoothstep(8.,56.,dist)*.93);
 	ALBEDO=c;
 	ALPHA=1.;
+	ALBEDO=to_light(ALBEDO);
 }

@@ -154,7 +154,7 @@ func rounded_box(parent:Node3D,p:Vector3,dims:Vector3,mat,bevel:=.027)->MeshInst
 					if i and j:
 						var ix:=face*36+i*6+j
 						for t in [-7,-1,-6,-6,-1,0]: mesh.add_index(ix+t)
-		rounded[key]=mesh.commit()
+		rounded[key]=k.keep(mesh)
 	return k.mesh(parent,rounded[key],p,mat)
 
 func flower(parent:Node3D,p:Vector3,s:float,c,normal:=Z):
@@ -519,33 +519,53 @@ func bulb(parent:Node3D,id:String,top:Vector3,lit:Material,index:int):
 # This accepts only plain solid finishes. Materials on complex models stay
 # intact, as do lights and other nodes outside this mount.
 func forge(mount:Node3D,paint:ShaderMaterial,radius:=48.)->MeshInstance3D:
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var count:=0
+	var points:=PackedVector3Array()
+	var facing:=PackedVector3Array()
+	var hues:=PackedColorArray()
+	var feel:=PackedVector2Array()
+	var order:=PackedInt32Array()
 	var inverse:=mount.global_transform.affine_inverse()
 	for part in mount.find_children("*","MeshInstance3D",true,false):
 		var mat:Material=part.material_override
+		if mat is ShaderMaterial and mat.has_meta("plain"): mat=mat.get_meta("plain")
 		if not mat is StandardMaterial3D or mat.albedo_color.a<.999: continue
 		var xf:Transform3D=inverse*part.global_transform
 		var n:=xf.basis.inverse().transposed()
-		st.set_color(mat.albedo_color)
-		st.set_uv(Vector2(mat.roughness,mat.metallic))
 		for s in part.mesh.get_surface_count():
-			var a:Array=part.mesh.surface_get_arrays(s)
-			var vertices:PackedVector3Array=xf*a[Mesh.ARRAY_VERTEX]
-			var normals:PackedVector3Array=a[Mesh.ARRAY_NORMAL]
-			for i in vertices.size():
-				st.set_normal((n*normals[i]).normalized())
-				st.add_vertex(vertices[i])
-			var indices:PackedInt32Array=a[Mesh.ARRAY_INDEX]
+			var a:Array=k.mould(part.mesh,s)
+			var base:=points.size()
+			points.append_array(xf*a[Mesh.ARRAY_VERTEX])
+			facing.append_array(Transform3D(n,Vector3.ZERO)*a[Mesh.ARRAY_NORMAL])
+			var tint:=PackedColorArray()
+			tint.resize(points.size()-base)
+			tint.fill(mat.albedo_color)
+			hues.append_array(tint)
+			var touch:=PackedVector2Array()
+			touch.resize(points.size()-base)
+			touch.fill(Vector2(mat.roughness,mat.metallic))
+			feel.append_array(touch)
+			var indices:PackedInt32Array=a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			var at:=order.size()
 			if indices.is_empty():
-				for i in vertices.size(): st.add_index(i+count)
+				order.resize(at+points.size()-base)
+				for i in points.size()-base: order[at+i]=base+i
 			else:
-				for index in indices: st.add_index(index+count)
-			count+=vertices.size()
+				order.append_array(indices)
+				if base:
+					for i in range(at,order.size()): order[i]+=base
 		part.free()
-	if count==0: return null
-	var fixed:=k.mesh(mount,st.commit(),Vector3.ZERO,paint)
+	if points.is_empty(): return null
+	for i in facing.size(): facing[i]=facing[i].normalized()
+	var lists:=[]
+	lists.resize(Mesh.ARRAY_MAX)
+	lists[Mesh.ARRAY_VERTEX]=points
+	lists[Mesh.ARRAY_NORMAL]=facing
+	lists[Mesh.ARRAY_COLOR]=hues
+	lists[Mesh.ARRAY_TEX_UV]=feel
+	lists[Mesh.ARRAY_INDEX]=order
+	var whole:=ArrayMesh.new()
+	whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,lists)
+	var fixed:=k.mesh(mount,whole,Vector3.ZERO,paint)
 	fixed.set_layer_mask_value(4,true)
 	fixed.visibility_range_end=radius
 	return fixed

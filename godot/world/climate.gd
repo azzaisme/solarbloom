@@ -7,6 +7,8 @@ const UP=Vector3.UP
 const Z=Vector3.BACK
 const PALETTE={"spring":Vector3(1.027,1.042,.953),"summer":Vector3(.918,.958,.815),
 	"autumn":Vector3(1.642,.828,.648),"winter":Vector3(.801,.906,1.143)}
+const Daylight=preload("res://garden/daylight.gd")
+var veil:=.0
 var game
 var sky:ShaderMaterial
 var mist:ShaderMaterial
@@ -149,33 +151,84 @@ func tick(dt:float,t:float,preview:Dictionary={}):
 	var night:float=clampf((fraction-w.dayShare)/(1.-w.dayShare),.0,1.)
 	var angle:float=.437+2.278*progress
 	var moon:Vector3=Vector3(cos(night*PI),.192+.65*sin(night*PI),-.421).normalized()
-	var sun:Vector3=Vector3(cos(angle),.181+w.sunHeight*1.35,-sin(angle)*.683).normalized()
+	# At noon the sun stands about halfway up. It still lights the sides of
+	# things, and trees drop their shade beside them.
+	var sun:Vector3=Vector3(cos(angle),.181+w.sunHeight*.7,-sin(angle)*.683).normalized()
 	# Keep the sky light above the horizon during twilight. The moon takes
 	# over directional shadows only after the last of the solar output.
-	var source:Vector3=sun.slerp(moon,1.-smoothstep(.114,.416,day))
+	sunset=smoothstep(.52,.62,fraction)*(1.-smoothstep(.651,.704,fraction))
+	# The sun in the sky casts the shadows, and the air it crosses colours them.
+	var seen:Vector3=Daylight.bearing(sun,day,sunset,sky_light.dawn)
+	var air=sky_light.air
+	air.update(seen)
+	var hidden:float=sky_light.vault.veil(seen) if sky_light.vault else .0
+	veil=hidden if framing or first else lerpf(veil,hidden,1.-exp(-dt*.7))
+	var source:Vector3=Vector3(seen.x,maxf(seen.y,.16),seen.z).normalized().slerp(moon,1.-smoothstep(.114,.416,day))
 	sky_light.direction=source.normalized()
 	sky_light.key.look_at(-sky_light.direction)
 	var golden:float=1.-smoothstep(.062,.617,w.sunHeight)
-	sunset=smoothstep(.52,.62,fraction)*(1.-smoothstep(.651,.704,fraction))
 	var spark:float=.0 if t<flash or game.option("motion",false) else exp(-6.37*(t-flash))
 	sky_light.key.light_energy=lerpf(.081,.636,day)*(1.-.701*overcast)+spark*.188
-	sky_light.key.light_color=Color("a3beff").lerp(Color("fff0cf").lerp(Color("ffb47b"),golden*.898),day)
+	sky_light.key.light_color=Color("a3beff").lerp(air.sun,day)
 	sky_light.key.light_color=sky_light.key.light_color.lerp(Color("c7d3ed"),overcast*.872)
-	sky_light.bounce.light_color=Color("a1a7de").lerp(Color("d4e4ff"),day)
+	sky_light.bounce.light_color=Color("a1a7de").lerp(air.shade.lerp(Color("c3ccd8"),overcast),day)
 	sky_light.bounce.light_energy=lerpf(.047,.153,day)
 	var env:Environment=sky_light.env
-	env.ambient_light_color=Color("91a5dd").lerp(Color("cfdbed"),day)
+	env.ambient_light_color=Color("91a5dd").lerp(air.shade.lerp(Color("cfdbed"),overcast),day)
 	env.ambient_light_energy=lerpf(.135,.381,day)+.023*overcast+spark*.149
 	env.fog_depth_begin*=sight*(1.21 if clearer else 1.)
 	env.fog_depth_end*=sight*(1.+.71*sight)
 	env.fog_depth_curve=1.19
-	env.fog_density=lerpf(.614,.932,1.-smoothstep(.32,1.,sight))*(.57 if clearer else 1.)
+	# The brambles mark a closed district. Clear days keep a trace of blue
+	# beyond the park. Fog, rain and storms still close in with the forecast.
+	var thick:=1.-smoothstep(.32,1.,sight)
+	env.fog_depth_begin+=14.*(1.-thick)
+	env.fog_depth_end+=34.*(1.-thick)
+	env.fog_density=lerpf(.4,.932,thick)*(.57 if clearer else 1.)
 	env.fog_light_color=Color("242c61").lerp(Color("9daac9"),day)
 	env.fog_light_color=env.fog_light_color.lerp(Color("cf9f99"),golden*day*.679)
 	env.fog_light_color=env.fog_light_color.lerp(Color("414e69").lerp(Color("a9bccd"),day),overcast)
 	env.fog_sky_affect=.059+.48*(1.-sight)
+	# Blend out at the garden gates so other districts retain their lighting.
+	var garden:float=sky_light.park_weight()
+	var clear:float=garden*(1.-overcast)
+	sky_light.key.light_energy*=(1.+clear*.46)*lerpf(1.,air.strength,day)
+	env.ambient_light_energy*=1.+clear*(.23-.36*day)
+	# The last hour turns the garden gold before the lamps take over.
+	var ember:=garden*sunset*(1.-overcast)
+	env.fog_light_color=env.fog_light_color.lerp(Color("e8a98a"),.7*ember)
+	# Moonlight fills the garden in blue, so the lamps have something to warm.
+	var moonlit:=garden*(1.-day)*(1.-.5*overcast)
+	env.ambient_light_energy*=1.+.5*moonlit
+	env.ambient_light_color=env.ambient_light_color.lerp(Color("8ea4f2"),.7*moonlit)
+	sky_light.key.light_energy*=1.+1.4*moonlit
+	# A cloud across the sun takes the edge off its light and its shadows.
+	var dim:=veil*day*(1.-overcast)*(1.-.5*sunset)
+	sky_light.key.light_energy*=1.-.5*dim
+	sky_light.key.shadow_opacity=1.-.3*dim
+	env.ambient_light_energy*=1.+.16*dim
+	env.fog_light_color=env.fog_light_color.lerp(Color("273d76").lerp(air.horizon*Color(.74,.74,.74),day),clear*.82)
+	env.fog_depth_end*=1.+.23*clear
+	# Fair weather in the garden: honey sunlight, and shade about half as bright
+	# that stays warm, because pale paving throws the sun back up into it.
+	var fair:=clear*day*(1.-sunset)
+	sky_light.key.light_color=sky_light.key.light_color.lerp(Color("ffdca6"),.75*fair)
+	sky_light.key.light_energy*=1.+.2*fair
+	env.ambient_light_color=env.ambient_light_color.lerp(Color("f0dcd6"),.8*fair)
+	# Beyond the park the old paving is warm too, only not as pale.
+	var streets:=(1.-garden)*(1.-overcast)*day
+	env.ambient_light_color=env.ambient_light_color.lerp(Color("f0dcd6"),.4*streets)
+	# Under cloud the whole sky gives light, so shade is never far behind the sun.
+	env.ambient_light_energy*=1.+.55*fair+.26*overcast*day+.64*clear*day*(1.-day)+.2*streets
+	env.fog_light_energy=lerpf(1.,1.6,thick*day)
+	sky_light.glow.light_color=sky_light.key.light_color.lerp(Color("ffc9a0"),.6)
+	sky_light.glow.light_energy=.3*fair+.12*ember
+	env.fog_light_color=env.fog_light_color.lerp(Color("c9d3e2"),.6*fair)
+	env.adjustment_contrast=lerpf(1.09,1.1,fair)
+	env.adjustment_saturation=lerpf(1.085,1.15,fair)
+	sky_light.physical(lerpf(.92,.93,fair))
 	sky.set_shader_parameter("sunlight",sun)
-	RenderingServer.global_shader_parameter_set("sun_bearing",sun)
+	RenderingServer.global_shader_parameter_set("sun_bearing",sky_light.direction)
 	sky.set_shader_parameter("moon",moon)
 	sky.set_shader_parameter("waxing",.83*(.5+.5*cos(info.day*TAU/12.)))
 	sky.set_shader_parameter("wind",wind)
@@ -251,7 +304,8 @@ func snow_on_roofs(t:float):
 		for obj in group.find_children("*","GeometryInstance3D",true,false):
 			if obj.material_overlay!=null or obj is MultiMeshInstance3D: continue
 			if not obj is MeshInstance3D or obj.skin or obj.mesh is QuadMesh: continue
-			if obj.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: continue
+			if obj.name=="Shade": continue
+			if obj.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and not obj.has_node("Shade"): continue
 			if obj.global_position.distance_squared_to(at)>31.*31.: continue
 			obj.material_overlay=frosting
 			iced.append(obj)

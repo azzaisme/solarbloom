@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled,unshaded,depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform sampler2D scene : hint_screen_texture, filter_linear, repeat_disable;
 uniform float day;
@@ -77,7 +78,7 @@ void fragment(){
 	float rim=pow(max(0.,1.-abs(dot(slant,eye))),2.92);
 	vec3 sky=mix(vec3(.146,.218,.317),vec3(1.),day);
 	vec2 uv=SCREEN_UV+(.012+.017*w)*vec2(v-.5,(ridge-.53)*.24+fine*.21);
-	vec3 behind=textureLod(scene,uv,0.).rgb;
+	vec3 behind=to_paint(textureLod(scene,uv,0.).rgb);
 	vec3 glass=mix(vec3(.013,.298,.331),vec3(.067,.652,.601),.26+.753*l);
 	vec3 body=mix(behind,sky*glass,.763+.21*rim);
 	body+=sky*vec3(.311,.502,.583)*(.341*rim+.248*fluting);
@@ -89,4 +90,5 @@ void fragment(){
 	float split=1.-smoothstep(.781,.978,clear*(1.-v))*(1.-fringe*.547)*w;
 	ALBEDO=col;
 	ALPHA=clamp(edge*split*(.838+.322*foam)*smoothstep(.001,.41,volume),.0,1.);
+	ALBEDO=to_light(ALBEDO);
 }

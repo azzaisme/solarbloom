@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
+#include "res://garden/pigment.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform sampler2D hollows : filter_linear, repeat_disable;
 uniform vec3 sheet = vec3(0.);
@@ -82,4 +83,6 @@ void fragment(){
 	ALBEDO=colour*(.946+.041*crystal+.033*tooth);
 	EMISSION=colour*(.024+weather_outside.w*.518*sparkle);
 	ROUGHNESS=.96;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

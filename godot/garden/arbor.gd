@@ -25,6 +25,23 @@ var base:ShaderMaterial
 var south_lintel:MeshInstance3D
 var loose_post:Node3D
 
+func column(i:int,row:int)->Vector3:
+	return Vector3(clampf(i+2.,2.06,5.94),.002,7.06 if row==0 else 8.94)
+
+# The wisteria grows on other cores while its columns are being built.
+var vines:=[]
+func sow():
+	for row in 2:
+		for i in 5:
+			var c:=Climber.new(41255+i*17+row*141)
+			c.levels=true
+			var side:=1. if row else -1.
+			var gap:float=.23*absf(i-3)+(.42 if row==0 else 0.)+c.rand(.0,.32)
+			var p:=column(i,row)
+			vines.append([c,gap,Climber.hire(func():
+				c.weave(p,side,i,gap)
+				c.press())])
+
 func build(tools:Kit):
 	kit=tools
 	worn=kit.shader("garden/limestone")
@@ -37,10 +54,12 @@ func build(tools:Kit):
 	for row in 2:
 		var z:=7.06 if row==0 else 8.94
 		for i in 5:
-			var p:=Vector3(clampf(i+2.,2.06,5.94),.002,z)
+			var p:=column(i,row)
 			posts.append(p)
 			var loose:=row==1 and i==1
 			var shaft:=kit.group(self if loose else standing,"Column%d"%(i+5*row),p)
+			# Stout enough to look as if it carries the beams.
+			shaft.scale=Vector3(1.32,1.,1.32)
 			kit.box(shaft,UP*.063,Vector3(.2,.126,.2),base)
 			kit.box(shaft,UP*.018,Vector3(.216,.036,.216),base)
 			kit.box(shaft,UP*.117,Vector3(.211,.015,.211),worn)
@@ -59,11 +78,9 @@ func build(tools:Kit):
 				kit.box(self,p+UP*.009,Vector3(.186,.018,.186),base)
 				kit.rod(self,p+UP*.009,p+UP*.058,.046,bronze)
 				parts.append([shaft,shaft.position,Vector3(.05,.115,.21),-PI*.5,0.])
-			var c:=Climber.new(41255+i*17+row*141)
-			c.levels=true
-			var side:=1. if row else -1.
-			var gap:float=.23*absf(i-3)+(.42 if row==0 else 0.)+c.rand(.0,.32)
-			c.weave(p,side,i,gap)
+			WorkerThreadPool.wait_for_task_completion(vines[i+5*row][2])
+			var c:Climber=vines[i+5*row][0]
+			var gap:float=vines[i+5*row][1]
 			var m:=Climber.growth()
 			var n:=c.bake(self,"Wisteria_%d"%(i+5*row),m)
 			n.hide()

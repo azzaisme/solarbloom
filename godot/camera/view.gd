@@ -285,7 +285,12 @@ func exposure(depth:bool,limit:=.0)->Image:
 	plate.size=size
 	plate.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS
 	plate.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	if not depth: plate.msaa_3d=game.get_viewport().msaa_3d
+	if not depth:
+		# Several pictures of the same moment, each a hair apart, add up to one
+		# with clean edges. The shaders for this are already in use on screen.
+		game.pace.smooth(plate,1.)
+		plate.fsr_sharpness=.6
+		plate.mesh_lod_threshold=.5
 	game.add_child(plate)
 	var lens:=Camera3D.new()
 	plate.add_child(lens)
@@ -313,8 +318,8 @@ func exposure(depth:bool,limit:=.0)->Image:
 		coat.size=Vector2(size)
 		coat.material=game.k.shader("camera/film")
 		grade(coat.material,size)
-	plate.render_target_update_mode=SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
+	plate.render_target_update_mode=SubViewport.UPDATE_ONCE if depth else SubViewport.UPDATE_ALWAYS
+	for i in 1 if depth else 12: await RenderingServer.frame_post_draw
 	var image:Image=plate.get_texture().get_image()
 	plate.queue_free()
 	if not image or image.is_empty(): return null

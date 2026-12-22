@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
+#include "res://garden/surface.gdshaderinc"
 global uniform float garden_time;
 uniform float repair = 1000000.;
 uniform vec3 tone : source_color;
@@ -26,8 +28,14 @@ void fragment(){
 	float gold=smoothstep(.26,1.74,age);
 	vec3 grime=mix(vec3(.52,.41,.27),vec3(.93,.86,.76),dirt);
 	float speckle=.977+.045*grain(q*121.);
-	ALBEDO=tone*mix(grime,vec3(.885+.153*dirt),gold)*speckle;
+	ALBEDO=to_paint(tone)*mix(grime,vec3(.885+.153*dirt),gold)*speckle;
+	float aged=.0;
+	vec3 facing=NORMAL;
+	weathered(ALBEDO,aged,facing,VERTEX,p,vec3(0.,1.,0.),.19,1.);
+	NORMAL=facing;
 	METALLIC=metal*mix(.35,1.,gold);
 	ROUGHNESS=mix(.91,.73-.41*metal,gold);
-	EMISSION=vec3(.59,.33,.04)*.88*(1.-smoothstep(.0,.57,abs(age-.88)))+tone*.064*gold*metal;
+	EMISSION=vec3(.59,.33,.04)*.88*(1.-smoothstep(.0,.57,abs(age-.88)))+to_paint(tone)*.064*gold*metal;
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

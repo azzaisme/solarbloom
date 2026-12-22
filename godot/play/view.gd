@@ -29,6 +29,89 @@ var world:Props
 var island:Node3D
 var focus:=Vector3.ZERO
 var walls:={}
+var garden
+var grove
+# The camera leans this far around a trunk. The player's own aim, and the
+# direction they walk, stay as they left them.
+var swerve:=.0
+var swerve_speed:=.0
+var swerve_aim:=.0
+
+func trunks(from_point:Vector3,to_point:Vector3)->Array:
+	var out:=[]
+	var seen:={}
+	var steps:=ceili(from_point.distance_to(to_point)/.6)
+	for i in steps+1:
+		var p:=from_point.lerp(to_point,float(i)/steps)
+		for x in [floori(p.x-.35),floori(p.x+.35)]:
+			for z in [floori(p.z-.35),floori(p.z+.35)]:
+				var key:=Vector2i(x,z)
+				if seen.has(key): continue
+				seen[key]=true
+				if garden and garden.is_visible_in_tree() and garden.timber.has(key): out.append_array(garden.timber[key])
+				if grove and grove.is_visible_in_tree() and grove.trees.has(key):
+					var tree:Node3D=grove.trees[key]
+					var foot:=tree.global_position
+					var girth:float=tree.scale.x*tree.get_meta("stature",1.)
+					out.append([foot,foot+UP*.72*girth,.055*girth])
+	for b in world.obstacles:
+		if not slim(b): continue
+		var foot:=Vector3(b.p.x,b.get("bottom",.0),b.p.z)
+		if Vector2(foot.x-from_point.x,foot.z-from_point.z).length()>7.6: continue
+		out.append([foot,Vector3(foot.x,b.h,foot.z),maxf(b.r.x,b.r.y)])
+	return out
+
+# A lamp post or a column covers little of the view. The camera moves around
+# it and keeps its distance.
+func slim(b:Dictionary)->bool:
+	return maxf(b.r.x,b.r.y)<.24
+
+# The hedges between districts are solid, but there is usually a clear side.
+func hedged(at:Vector3,eye:Vector3)->bool:
+	if not banks: return false
+	for i in range(1,15):
+		if banks.blocked(at.lerp(eye,i/14.)): return true
+	return false
+
+# Clear space between the line of sight and the nearest trunk.
+func daylight(from_point:Vector3,to_point:Vector3)->float:
+	var gap:=INF
+	var near:=from_point.move_toward(to_point,.24)
+	if hedged(near,to_point): return .0
+	for bar in trunks(near,to_point):
+		var pair:=Geometry3D.get_closest_points_between_segments(near,to_point,bar[0],bar[1])
+		gap=minf(gap,pair[0].distance_to(pair[1])-bar[2])
+	return gap
+
+func lean(at:Vector3,dt:float,snap:bool):
+	var stance:=Vector3(0,sin(pitch),cos(pitch))*minf(arm,maxf(current_arm,1.3))
+	var open:=daylight(at,at+stance.rotated(UP,yaw))
+	# Once it has moved aside, wait for a clear margin before coming back.
+	if open>(.2 if swerve_aim==.0 else .33): swerve_aim=.0
+	elif swerve_aim==.0 or daylight(at,at+stance.rotated(UP,yaw+swerve_aim))<.18:
+		var best:=INF
+		var turn:=swerve_aim
+		for i in range(1,9):
+			for hand in [-1.,1.]:
+				var angle:float=hand*i*.105
+				var cost:=absf(angle)+(.0 if angle*swerve>=.0 else .3)
+				if cost>=best: continue
+				var eye:=at+stance.rotated(UP,yaw+angle)
+				if daylight(at,eye)<.26 or not clear_to(eye): continue
+				best=cost
+				turn=angle
+		swerve_aim=turn
+	if snap:
+		swerve=swerve_aim
+		swerve_speed=.0
+		return
+	# A critically damped spring: it starts and stops gently at any frame rate.
+	var w:=5.2
+	var x:=swerve-swerve_aim
+	var drift:=(swerve_speed+w*x)*dt
+	var fade:=exp(-w*dt)
+	swerve_speed=(swerve_speed-w*drift)*fade
+	swerve=swerve_aim+(x+drift)*fade
 
 # Cache just the occupied cells. A camera ray never needs to visit the
 # hundreds of houses on the far side of the island.
@@ -93,7 +176,7 @@ func orbit(motion:Vector2,zoom:float=0.):
 	pitch=clampf(pitch+motion.y,.103,1.29)
 	arm=clampf(arm+zoom,1.28,7.)
 
-func clear_to(p:Vector3)->bool:
+func clear_to(p:Vector3,passing:=false)->bool:
 	if inside_wall(p):return false
 	if banks and banks.blocked(p): return false
 	if utilities and p.y<utilities.clearance(p)+.082: return false
@@ -102,7 +185,7 @@ func clear_to(p:Vector3)->bool:
 	elif p.y<Ground.level(p.x,p.z)+.142: return false
 	if not island and p.y<1.94 and (p.x<.5 or p.x>15.5 or p.z<.5): return false
 	for b in world.obstacles:
-		if p.y>b.h+.064: continue
+		if p.y>b.h+.064 or passing and slim(b): continue
 		if b.has("bottom") and p.y<b.bottom-.064: continue
 		if b.name=="Rafters" and p.y<1.078: continue
 		if world.surface_distance(p,b)<.093: return false
@@ -112,17 +195,23 @@ func follow(player:Vector3,dt:float,snap:=false,on_bench:=false):
 	var center:=player+UP*.435
 	origin=center if snap or center.distance_to(origin)>.93 else origin.lerp(center,1.-exp(-14.*dt))
 	if shot>=0: return
-	var dir:=Vector3(0,sin(pitch),cos(pitch)).rotated(UP,yaw)
+	if on_bench: swerve=lerpf(swerve,.0,1.-exp(-4.*dt))
+	else: lean(origin,dt,snap)
+	var dir:=Vector3(0,sin(pitch),cos(pitch)).rotated(UP,yaw+swerve)
 	var safe:=arm
 	var wall_safe:=INF
 	for j in range(1,49):
 		var span:=j*arm/48.
 		if on_bench and span<.599: continue
-		if not clear_to(origin+dir*span):
+		if not clear_to(origin+dir*span,j<46):
 			if inside_wall(origin+dir*span):wall_safe=maxf(.034,span-.155)
 			safe=maxf(.81,span-.17)
 			break
-	current_arm=safe if snap or current_arm>safe else lerpf(current_arm,safe,1.-exp(-5.7*dt))
+	# House walls stop the lens at once. Anything else draws it in quickly but
+	# smoothly, so passing an object is never a cut.
+	if snap: current_arm=safe
+	elif wall_safe<current_arm: current_arm=minf(current_arm,safe)
+	else: current_arm=lerpf(current_arm,safe,1.-exp(-(11. if current_arm>safe else 3.4)*dt))
 	var pos:=origin+dir*current_arm
 	if wall_safe<current_arm:
 		# Keep the lens outside the wall even when the player backs up

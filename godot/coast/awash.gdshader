@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 uniform float lead=.0;
 uniform float age=.0;
@@ -21,4 +22,5 @@ void fragment(){
 	float strength=max(wake,foam)*smoothstep(.17,.736,t)*(1.-smoothstep(1.266,3.39,t));
 	ALBEDO=mix(vec3(.24,.788,.832),vec3(1.,.968,.89),min(1.,.32+strength));
 	ALPHA=strength*trim*.904;
+	ALBEDO=to_light(ALBEDO);
 }

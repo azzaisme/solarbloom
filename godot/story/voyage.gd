@@ -11,15 +11,12 @@ const UP=Vector3.UP
 const TITLES=["City","Fog","Workshop","Tide","Bay","Island","Jetty","Wake","Rise","Clamber","Discover","Read","Look up"]
 const VOICE=[0,1,2,3,-1,4,-1,5,-1,-1,-1,6,-1]
 const LENGTHS=[11.6564,17.1828,19.737,10.356,4.,9.009,3.4,4.319,4.4,5.6,2.6,51.966,3.6]
-const VOICES=[
-	preload("res://art/intro/V01.ogg"),preload("res://art/intro/V02.ogg"),preload("res://art/intro/V03.ogg"),
-	preload("res://art/intro/V04.ogg"),preload("res://art/intro/V05.ogg"),preload("res://art/intro/V06.ogg"),preload("res://art/intro/V07.ogg")]
-const SOUND={
-	"sleepy":preload("res://art/intro/sleepy-01.ogg"), "effort1":preload("res://art/intro/effort-01.ogg"),
-	"effort2":preload("res://art/intro/effort-03.ogg"),"gasp":preload("res://art/intro/gasp-01.ogg"),
-	"ask":preload("res://art/intro/question-01.ogg"),"coo":preload("res://art/intro/coo-01.ogg"),
-	"wood":preload("res://art/intro/step-wood-01.ogg"), "hull":preload("res://art/intro/step-wood-02.ogg"),
-	"fold":preload("res://art/sound/leaf-02.ogg"), "wing":preload("res://art/sound/bird-02.ogg")}
+const LINES=7
+const SOUND={"sleepy":"intro/sleepy-01","effort1":"intro/effort-01","effort2":"intro/effort-03","gasp":"intro/gasp-01",
+	"ask":"intro/question-01","coo":"intro/coo-01","wood":"intro/step-wood-01","hull":"intro/step-wood-02",
+	"fold":"sound/leaf-02","wing":"sound/bird-02"}
+var lines:=[]
+var effects:={}
 const SOUNDS=[
 	[5,4.65,"wing",-15.,1.09],[7,.063,"hull",-1.,.588],[7,.227,"wood",-9.,.916],
 	[8,.048,"sleepy",-3.,1.],[9,.52,"effort1",-3.,1.],[9,1.11,"wood",-6.,.73],[9,1.56,"effort2",-4.,.97],
@@ -77,6 +74,8 @@ func setup(world):
 		p+=length
 	starts.append(p)
 	rig.bind(bot)
+	for i in LINES: lines.append(load("res://art/intro/V%02d.ogg"%(i+1)))
+	for id in SOUND: effects[id]=load("res://art/"+SOUND[id]+".ogg")
 	add_child(video)
 	video.hide()
 	game.add_child(note)
@@ -85,10 +84,10 @@ func setup(world):
 	video.z_index=53
 	add_child(maker)
 	add_child(score)
-	score.stream=preload("res://art/intro/bach-sarabande-harp.ogg").duplicate()
+	score.stream=load("res://art/intro/bach-sarabande-harp.ogg").duplicate()
 	score.stream.loop=true
 	add_child(shore)
-	shore.stream=preload("res://art/intro/shore.ogg")
+	shore.stream=load("res://art/intro/shore.ogg")
 	shore.stream.loop=true
 	shore.volume_db=-80.
 	for j in 4:
@@ -175,7 +174,7 @@ func finish():
 	bot.body.rotation=Vector3(0,PI,0)
 	bot.body.position=Vector3.ZERO
 	bot.rotation=Vector3.ZERO
-	bot.face.emission_energy_multiplier=1.93
+	bot.face.emission_energy_multiplier=bot.LIT
 	bot.play("idle",1.,true)
 	bot.update(game.t,.23,game.charge,.0)
 	bot.idle_since=game.t
@@ -204,7 +203,7 @@ func cue_audio(prev:float,changed:bool,cut:bool):
 	if changed or cut:
 		maker.stop()
 		if voice>=0 and elapsed<LENGTHS[phase]-.025:
-			maker.stream=VOICES[voice]
+			maker.stream=lines[voice]
 			maker.play(elapsed)
 	maker.volume_db=linear_to_db(maxf(.0001,.976*narrator))
 	var harp:=.19 if voice>=0 else .277
@@ -218,7 +217,7 @@ func cue_audio(prev:float,changed:bool,cut:bool):
 		if prev>=when or clock<when or clock-when>.35: continue
 		var channel:AudioStreamPlayer=foley[pointer]
 		pointer=(pointer+1)%foley.size()
-		channel.stream=SOUND[cue[2]]
+		channel.stream=effects[cue[2]]
 		channel.volume_db=cue[3]+linear_to_db(maxf(.0001,volume))
 		channel.pitch_scale=cue[4]
 		channel.play()
@@ -351,7 +350,7 @@ func actor(dt:float,rise:float,c:float,page:float,end:float,bump:float):
 	var f:=bump-1.32
 	eye=1. if (f>.09 and f<.21) or f>.29 else .0
 	if reduced: eye=smoothstep(.0,.74,f)
-	bot.face.emission_energy_multiplier=1.93*eye
+	bot.face.emission_energy_multiplier=bot.LIT*eye
 	if rise<1.4: bot.face.uv1_offset.x=(3. if rise<.34 else 5.)/7.
 	elif rise<3.41: bot.face.uv1_offset.x=1./7.
 	elif c>.43 and c<2.17: bot.face.uv1_offset.x=(6. if c<1.31 else 3.)/7.

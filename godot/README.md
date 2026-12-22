@@ -60,7 +60,7 @@ Progress is local to this desktop game. It saves during play and on a normal exi
 
 ## Build from source
 
-The island is a native Godot 4.7.2 project using the Compatibility renderer. The shared simulation in `src/` runs in an embedded QuickJS runtime. Godot owns the scene, controls, sound, presentation and files. The desktop build requires neither a web server nor Node at runtime.
+The island is a native Godot 4.7.2 project using the Forward+ renderer. It needs a graphics card with Vulkan, and it has no browser build. The shared simulation in `src/` runs in an embedded QuickJS runtime. Godot owns the scene, controls, sound, presentation and files. The desktop build requires neither a web server nor Node at runtime.
 
 From the repository root on Linux, install the standard Godot editor as `godot`, Node.js with npm, GCC, curl and unzip. To build both platforms also install the matching export templates, zip and the x86_64 MinGW-w64 cross compiler.
 

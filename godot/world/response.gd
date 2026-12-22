@@ -53,7 +53,7 @@ func reset():
 	game.ready_count=0
 	game.earliest=INF
 	game.props.clock=INF
-	game.props.briars.set_shader_parameter("opening",1e6)
+	game.props.briars.set_shader_parameter("planted",1e6)
 	game.props.trellis.reset()
 	game.props.fallen_joinery()
 	game.fountain.reset()
@@ -63,6 +63,8 @@ func reset():
 	game.parcel.reset()
 	game.sounds.clocks.clear()
 	game.planting.flowers.clear()
+	for i in game.terrain.laid.keys(): game.terrain.relay(i,"")
+	game.gridview.lift_floors()
 	for i in 256:
 		if game.terrain.root_times[i]<Ground.NEVER: game.planting.fade(i)
 	game.bloom.reset()
@@ -189,6 +191,7 @@ func patch(cell:Dictionary,loading:bool):
 	game.bloom.changed(cell,key,age,loading)
 	if x>=0 and x<16 and z>=0 and z<16:
 		var index:=x+z*16
+		game.terrain.relay(index,str(cell.get("path","")))
 		if new_life:
 			if not cell.blocked: game.planting.blocked.erase(index)
 			game.restore(index,age,game.hero.position)

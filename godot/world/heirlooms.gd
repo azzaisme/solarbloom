@@ -210,6 +210,7 @@ func lamp(n:Node3D):
 	var silk:StandardMaterial3D=k.bright("f3bc70",.16)
 	silk.cull_mode=BaseMaterial3D.CULL_DISABLED
 	silk.vertex_color_use_as_albedo=true
+	silk.vertex_color_is_srgb=true
 	var paper:=SurfaceTool.new()
 	paper.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Each alternate pleat folds towards the bulb. A row of embroidered

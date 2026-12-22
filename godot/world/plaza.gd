@@ -1,4 +1,5 @@
 extends Node3D
+const Light:=preload("res://garden/light.gd")
 ## The lamp at the pond already has a fishing perch. The other three are
 ## castings from the same foundry, each with a different flower lantern.
 const Ivy=preload("res://plants/garland.gd")
@@ -104,6 +105,8 @@ func lantern(book:Dictionary):
 	var source:OmniLight3D=k.put(base,OmniLight3D.new(),centre)
 	source.light_color=Color("ffbd72")
 	source.omni_range=3.984
+	source.add_to_group("lamplight")
+	Light.fitting(post)
 	source.omni_attenuation=1.173
 	source.light_energy=.0
 	source.distance_fade_enabled=true
@@ -151,11 +154,11 @@ func tick(dt:float):
 		if book.old:continue
 		book.light=lerpf(book.light,book.level,1.-exp(-dt*3.54))
 		var power:float=book.light
-		book.source.light_energy=power*1.616
+		book.source.light_energy=Light.LAMP*power*1.616
 		book.halo.visible=power>.011
 		if power>.011:book.halo.material_override.set_shader_parameter("strength",power*1.784)
 		book.bulb.albedo_color=Color("cbad76").lerp(Color("fff6d6"),power)
-		book.bulb.emission_energy_multiplier=power*2.531
+		book.bulb.emission_energy_multiplier=Light.GLASS*power*2.531
 
 func closest()->Dictionary:
 	var best:={}

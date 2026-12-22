@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://garden/pigment.gdshaderinc"
 global uniform vec4 weather_outside;
-uniform sampler2D markings : source_color, hint_default_white, filter_linear_mipmap;
+uniform sampler2D markings : hint_default_white, filter_linear_mipmap;
 uniform vec3 dye : source_color = vec3(1.);
 uniform vec3 sheen : source_color = vec3(.796,.569,.325);
 uniform float chestnut=0.;
@@ -34,7 +35,7 @@ float shingle(vec2 p,float blur){
 }
 void vertex(){
 	// The GLBs store linear paint. In Compatibility lighting is in display space.
-	painted=OUTPUT_IS_SRGB?pow(max(COLOR.rgb,vec3(0.)),vec3(.45455)):COLOR.rgb;
+	painted=true?pow(max(COLOR.rgb,vec3(0.)),vec3(.45455)):COLOR.rgb;
 }
 void fragment(){
 	vec3 col=painted;
@@ -57,7 +58,7 @@ void fragment(){
 	soft=mix(soft,vec3(.134,.102,.118),.21*(1.-smoothstep(.0,.37,value)));
 	soft*=mix(.921,.625,smoothstep(.31,1.,value));
 	soft*=mix(vec3(1.),vec3(1.,.638,.611),chestnut*smoothstep(.05,.465,col.r-col.b));
-	soft*=dye;
+	soft*=to_paint(dye);
 	if(kind==2){
 		// Pearlescent arcs overlap towards the tail. The glint moves with
 		// the observer, the individual scales stay on the bending fish.
@@ -90,7 +91,7 @@ void fragment(){
 		if(kind==5)soft+=vec3(.053,.031,.006)*smoothstep(.166,.57,col.r-col.b);
 	}
 	float tilt=sin(5.*turn+3.1*up);
-	vec3 iridescent=mix(sheen,sheen.brg,.253+.158*tilt);
+	vec3 iridescent=mix(to_paint(sheen),to_paint(sheen).brg,.253+.158*tilt);
 	float gloss=f*silk*(.066+.289*edge+.103*tilt*tilt)+.247*glitter;
 	soft=mix(soft,iridescent,gloss);
 	soft*=.921+.095*up+grain*detail;
@@ -101,8 +102,10 @@ void fragment(){
 	vec3 blue=vec3(.176,.231,.319)*(1.-weather_outside.w)*(.583+.462*up);
 	float night=1.-smoothstep(.05,.58,weather_outside.w);
 	vec3 moon=vec3(.048,.101,.18)*(.25+.75*up);
-	EMISSION=soft*(.084+.049*edge+blue)+sheen*glitter*.092;
+	EMISSION=soft*(.084+.049*edge+blue)+to_paint(sheen)*glitter*.092;
 	if(kind==1){
 		EMISSION+=(sqrt(max(vec3(.0),soft))*(vec3(.092,.132,.211)+moon)+edge*moon)*night;
 	}
+	ALBEDO=to_light(ALBEDO);
+	EMISSION=to_glow(EMISSION);
 }

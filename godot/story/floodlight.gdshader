@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled,depth_draw_never,blend_add;
+#include "res://garden/pigment.gdshaderinc"
 #include "res://water/noise.gdshaderinc"
 uniform float radius=0.;
 uniform float strength=1.;
@@ -22,4 +23,5 @@ void fragment(){
 	float glow=clamp(body+edge+veil*(.17*rays+.42*sun+.1*roil),.0,1.);
 	ALBEDO=mix(vec3(.983,.364,.027),vec3(1.,1.,.593),glow);
 	ALPHA=glow*strength*(1.-smoothstep(9.,12.,r));
+	ALBEDO=to_light(ALBEDO);
 }

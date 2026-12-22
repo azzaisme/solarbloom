@@ -244,7 +244,7 @@ func animate(unit:Dictionary,t:float,dt:float):
 	if unit.last_face!=face:
 		unit.eyes.uv1_offset=Vector3(face/8.,.0,.0)
 		unit.last_face=face
-	unit.eyes.emission_energy_multiplier=.42 if asleep else 1.51 if beat>1.2 else 2.162
+	unit.eyes.emission_energy_multiplier=.8 if asleep else 2.87 if beat>1.2 else 4.108
 	var gear:Dictionary=unit.equipment
 	if gear.has("courier-parcel"):
 		var bag:Node3D=gear["courier-parcel"]

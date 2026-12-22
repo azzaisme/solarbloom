@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+#include "res://garden/pigment.gdshaderinc"
 // Close focus in the Compatibility renderer. Only the two vine cameras use
 // this pass. Sampling inverse depth prevents a flower or a shaft from smearing
 // across the background. The HUD, sparkles and glass are drawn afterwards.
@@ -29,7 +30,7 @@ void fragment(){
 	float radius=max(0.,abs(d-f)-.117*f);
 	float blur=clamp(radius*7.32*aperture,.0,6.63)*VIEWPORT_SIZE.y/720.;
 	if(blur<.32) discard;
-	vec3 c=textureLod(captured,uv,0.).rgb;
+	vec3 c=to_paint(textureLod(captured,uv,0.).rgb);
 	vec3 sum=c*c;
 	float mass=1.;
 	vec2 unit=vec2(1.,0.);
@@ -44,7 +45,7 @@ void fragment(){
 		float weight=smoothstep(radius*.17,radius*.84,other);
 		// An in-focus leaf must contribute neither its shape nor its tint.
 		if((tap-f)*(d-f)<.0) weight=0.;
-		vec3 sample_color=textureLod(captured,p,lod).rgb;
+		vec3 sample_color=to_paint(textureLod(captured,p,lod).rgb);
 		float sheen=max(max(sample_color.r,sample_color.g),sample_color.b);
 		weight*=1.+smoothstep(.76,.99,sheen)*.56;
 		sum+=weight*sample_color*sample_color;
@@ -52,4 +53,5 @@ void fragment(){
 	}
 	ALBEDO=sqrt(sum/mass);
 	ALPHA=.99*smoothstep(.32,1.56,blur);
+	ALBEDO=to_light(ALBEDO);
 }

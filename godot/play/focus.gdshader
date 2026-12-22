@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 uniform float fraction=1.;
 uniform float cost=0.;
@@ -41,4 +42,5 @@ void fragment(){
 	vec3 fill=mix(mint,mix(vec3(.73,.86,.45),vec3(1.,.95,.37),important),clamp(bracket+icon,.0,1.)*.55);
 	ALBEDO=fill*(.91+bracket*.72+icon*.79+.54*gleam+.67*cost);
 	ALPHA=clamp((glow+edge+icon+inside*(.117+cost*.138))*fraction*(1.-cool*.52),0.,.94);
+	ALBEDO=to_light(ALBEDO);
 }

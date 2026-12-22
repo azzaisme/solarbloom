@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+#include "res://garden/pigment.gdshaderinc"
 global uniform float garden_time;
 global uniform vec4 weather_outside;
 varying float age;
@@ -14,4 +15,5 @@ void fragment(){
 	ripple+=.56*(1.-smoothstep(.006,.074,abs(length(p)-.219)));
 	ALBEDO=mix(vec3(.39,.53,.81),vec3(.85,.96,.992),weather_outside.w);
 	ALPHA=ripple*(1.-age)*weather_outside.x*.683;
+	ALBEDO=to_light(ALBEDO);
 }
