@@ -42,7 +42,7 @@ function beside(g:Session,w:WorksDef){
   for(let d=1;d<=3;d++)for(let x=w.x-d;x<=w.x+d;x++)for(let z=w.z-d;z<=w.z+d;z++){
     if(Math.max(Math.abs(x-w.x),Math.abs(z-w.z))!==d)continue;
     const t=g.tile({x,z})!;
-    if(!t.blocked&&!t.occupantId&&!t.ramp&&t.feature!=='water'&&Math.abs(t.level-here.level)<1)out.push(t);
+    if(!t.blocked&&!t.occupantId&&!t.ramp&&t.feature!=='water'&&Math.abs(t.level!-here.level!)<1)out.push(t);
   }
   return out;
 }
