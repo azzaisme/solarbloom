@@ -14,7 +14,7 @@ import { roofRise, launches } from '../sim/journeys';
 import { MOVE_LAND, MOVE_TRIPS } from '../../src/data/moveSpots';
 import { Sim } from '../../src/gameplay/Sim';
 import { newGarden } from '../../src/app/NewGarden';
-import { heightAt, levelY, rampAt } from '../../src/core/Height';
+import { heightAt, hillCorners, levelY, onHill, rampAt } from '../../src/core/Height';
 import { canal, onSpillway } from '../../src/core/IslandRiver';
 import { onJetty, allPiles, ISLAND_GEN, seaCell, pondCell, regionPond } from '../../src/core/OldCityLayout';
 import { parkFenceGap } from '../../src/core/ParkFence';
@@ -23,6 +23,7 @@ import { PARK_SET, REGIONS, OLD_CITY, KEEPERS, LANDING } from '../../src/data/ol
 import { CLOCK_FACE, brokenGlass, fallenGlass, CLOCK_WAKE_SECONDS, STOPPED_CLOCK, LOCK_OPEN_DEG, LOCK_OPEN_SECONDS } from '../../src/rendering/LandmarkPose';
 import { WORKS } from '../../src/data/works';
 import { SPIRE_TOWERS } from '../../src/data/spireTowers';
+import { HOUSES, ROADS, STOREYS } from '../../src/data/streets';
 import { writeFileSync } from 'node:fs';
 
 const seed = 4176460351;
@@ -34,9 +35,21 @@ const features = ['paving', 'lawn', 'road', 'sand', 'clay', 'litter', 'obstacle'
 const cells: number[][] = [];
 const avenues:[number,number,string,number][]=[];
 const orchards: number[][] = [];
+const hills: number[][] = []; // squares on a slope: where, then the height of each corner
 const props: [number,number,string,number][] = [];
 const terrain = (x:number,z:number) => Math.round(1000 * (levelY(heightAt(x,z,ISLAND_GEN)) - 2.4));
 const lo = OLD_CITY.min*16, hi=(OLD_CITY.max+1)*16;
+// Where paving, clay and sand meet, the line wanders instead of following the edge of a district. Only the picture changes.
+const wave=(x:number,z:number,s:number)=>2.2*Math.sin(x*.19+z*.11+s)+1.5*Math.sin(z*.27-x*.09+s*2.3)+.8*Math.sin(x*.83+z*.71+s*.7);
+const loose=['paving','clay','sand','lawn'];
+function wander(x:number,z:number,kind:string|undefined){
+  if(!loose.includes(kind??'')||x>=-1&&x<17&&z>=-1&&z<17)return kind;
+  const u=Math.round(x+1.25*wave(x,z,1.3)),v=Math.round(z+1.25*wave(x,z,4.1));
+  if(u<lo||v<lo||u>=hi||v>=hi||u>=-1&&u<17&&v>=-1&&v<17)return kind;
+  const o=g.get('g',u,v)!;
+  return loose.includes(o.feature??'')&&!seaCell(u,v,ISLAND_GEN)&&!onJetty(u,v)&&!t0Water(u,v)?o.feature:kind;
+}
+const t0Water=(x:number,z:number)=>!!(canal(x,z)||onSpillway(x,z)||pondCell(x,z)||regionPond(x,z)||skerry(x,z));
 for(let z=lo; z<hi; ++z) for(let x=lo; x<hi; ++x){
   const t = g.get('g', x, z)!;
   const area = sim.areas.map.areaOfCell(x,z);
@@ -44,13 +57,17 @@ for(let z=lo; z<hi; ++z) for(let x=lo; x<hi; ++x){
   const island = skerry(x,z);
   const water = onJetty(x,z) ? 'jetty' : canal(x,z) || onSpillway(x,z) ? 'river' :
     pondCell(x,z) || regionPond(x,z) ? 'fresh' : seaCell(x,z,ISLAND_GEN) ? 'sea' : t.feature==='water' ? 'canal' : undefined;
-  const kind = island ? 'sand' : (water ?? t.feature);
+  const kind = island ? 'sand' : (water ?? (t.blocked||t.prop?t.feature:wander(x,z,t.feature)));
   const h = terrain(x+.5,z+.5)+1200*roofRise(x,z);
   const ramp = rampAt(x,z,ISLAND_GEN);
   const id = features.indexOf(kind ?? "unknown");
   if (id<0) throw new Error('Unmapped tile '+kind);
   const cell = [island ? -3270 : h, id, areas.indexOf(area), Number(t.blocked) | (island?2:0)];
   if (ramp) cell.push(terrain(x+.99999,z+.5)-terrain(x+.00001,z+.5),terrain(x+.5,z+.99999)-terrain(x+.5,z+.00001), Number(ramp.ramp.kind==='stair'));
+  if(!island&&onHill(x,z,ISLAND_GEN)){
+    const c=hillCorners(x,z).map(v=>Math.round(1000*(levelY(v)-2.4)));
+    if(Math.max(...c)-Math.min(...c)>1)hills.push([cells.length,...c]);
+  }
   cells.push(cell);
   if (area==='oldMarket'&&orchardBox(t)) orchards.push([x,z,t.variant]);
   const detail=verge(t,area,area==='elderGrove'&&!!sim.trees.hasTree(t));
@@ -91,7 +108,7 @@ const regions=REGIONS.map(({id,name,material,ring,landmark,patch,gate,keeper,sea
   ({id,name,material,ring,landmark,patch,gate,keeper,seam,ponds,ladders,perches}));
 const piles=Object.fromEntries(allPiles().map(p=>[p.id,{...p,units:sim.salvage.size(p)}]));
 const keepers=Object.fromEntries(KEEPERS.map(({id,x,z,name,region})=>[id,{x,z,name,region}]));
-writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,props,orchards,avenues,door:PARK_SET.shed.door,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
+writeFileSync('sim/atlas.json', JSON.stringify({seed,lo,hi,cells,hills,streets:ROADS,storeys:HOUSES.map(([x,z],k)=>[x,z,...STOREYS[k]]),props,orchards,avenues,door:PARK_SET.shed.door,letters:PAGES,areas,features,piles,keepers,regions,borders:Object.values(borders),railing,
   vents:{...VENT,panels:ventPanes()},
   clock:{face:CLOCK_FACE,broken:[0,1,2,3].map(brokenGlass),fallen:fallenGlass(),duration:CLOCK_WAKE_SECONDS,
     stopped:STOPPED_CLOCK.hour*60+STOPPED_CLOCK.minute},lock:{duration:LOCK_OPEN_SECONDS,degrees:LOCK_OPEN_DEG},

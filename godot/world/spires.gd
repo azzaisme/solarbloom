@@ -134,6 +134,67 @@ func make(t:Dictionary):
 	row.flowers.visibility_range_end=202.
 	row.flowers.hide()
 
+# Gardens hang from every gallery, on the same plants as the houses.
+var draped:=[]
+var healed:=.0
+# The gardens come back with the ground around a tower, as they do on the houses.
+func wake(loading:bool):
+	var all:=0
+	for tower in towers.values():
+		var near:=0
+		for d in [Vector2i(-3,0),Vector2i(3,0),Vector2i(0,-3),Vector2i(0,3)]:
+			var key:Vector2i=Vector2i(floori(tower.base.position.x),floori(tower.base.position.z))+d
+			if game.live.beds.get(key,{}).get("ground","")=="restored": near+=1
+		tower.green=near>=2
+		if tower.green: all+=1
+	healing=float(all)/maxf(1.,towers.size())
+	if loading: healed=healing
+var healing:=.0
+func drape(homes):
+	for tower in towers.values():
+		var sets:={}
+		var rng:=RandomNumberGenerator.new()
+		rng.seed=hash(tower.id)
+		for j in range(1,tower.levels+1):
+			var y:float=tower.height*j/tower.levels
+			for side in 4:
+				var wall:=Basis(Y,PI*.5*side)
+				for b in 6:
+					if side==0 and b in [2,3] and j<tower.levels: continue
+					if rng.randf()>.72: continue
+					var tag:=["blossom" if rng.randf()<.3 else "curtain",rng.randi()%2]
+					if not sets.has(tag): sets[tag]=[]
+					sets[tag].append(Transform3D(wall*Basis.from_scale(Vector3.ONE*rng.randf_range(.85,1.3)),wall*Vector3((b-2.5)*.66,.0,2.09)+Y*(y+.02)))
+		for side in 4:
+			for s in [-1.,1.]:
+				var wall:=Basis(Y,PI*.5*side)
+				var tag:=["climber",rng.randi()%2]
+				if not sets.has(tag): sets[tag]=[]
+				sets[tag].append(Transform3D(wall*Basis.from_scale(Vector3(1.2,tower.height*rng.randf_range(.35,.8),1.)),wall*Vector3(1.6*s,.05,2.08)))
+		if tower.id!="glass":
+			for i in 9:
+				var tag:=["shrub",i%2]
+				if not sets.has(tag): sets[tag]=[]
+				var a:=i*TAU/9.
+				sets[tag].append(Transform3D(Basis(Y,a).scaled(Vector3.ONE*rng.randf_range(.8,1.4)),Vector3(sin(a)*1.55,tower.height+.02,cos(a)*1.55)))
+		for tag in sets:
+			var many:=MultiMesh.new()
+			many.transform_format=MultiMesh.TRANSFORM_3D
+			many.use_custom_data=true
+			many.mesh=homes.sprigs[tag][0]
+			many.instance_count=sets[tag].size()
+			for i in many.instance_count:
+				many.set_instance_transform(i,sets[tag][i])
+				many.set_instance_custom_data(i,Color(-10.,.0,1.,.0))
+			var leaves:=MultiMeshInstance3D.new()
+			leaves.multimesh=many
+			leaves.material_override=homes.paints[tag]
+			leaves.set_layer_mask_value(4,true)
+			leaves.visibility_range_end=90.
+			leaves.visible=planted
+			tower.base.add_child(leaves)
+			draped.append([tower,leaves])
+
 func glazing(st:SurfaceTool,point:Vector3,normal:Vector3,axis:Vector3,h:float,i:int):
 	var lit:=.5+.5*sin(i*52.149)
 	var color:=Color(lit,.5+.5*cos(i*13.327),.0)
@@ -263,7 +324,11 @@ func camera(dt:float):
 
 func tick(t:float):
 	var power:=smoothstep(.0,2.11,t-woken)
-	front.set_shader_parameter("repaired",smoothstep(.14,4.67,t-brought))
+	var mended:=smoothstep(.14,4.67,t-brought)
+	healed=move_toward(healed,healing,.008)
+	front.set_shader_parameter("repaired",mended)
+	front.set_shader_parameter("derelict",1.-maxf(mended,healed))
+	for pair in draped: pair[1].visible=planted or pair[0].get("green",false)
 	var i:=0
 	for tower in towers.values():
 		if not tower.base.visible: continue

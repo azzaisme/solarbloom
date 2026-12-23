@@ -7,6 +7,8 @@ global uniform vec4 weather_outside;
 global uniform vec3 season_green;
 uniform float stems=1.;
 uniform float opening=-100.;
+// How far strong orange has weathered to brown.
+uniform float weathering=0.;
 varying float growing;
 varying float leaf;
 varying float backlight;
@@ -28,6 +30,8 @@ void fragment(){
 	// Solarbloom's generator writes linear light into its colour attributes.
 	vec3 col=COLOR.rgb;
 	if(true) col=pow(max(col,vec3(.0)),vec3(.45455));
+	float raw=smoothstep(.16,.4,col.r-col.b)*weathering;
+	col=mix(col,vec3(.52,.36,.26)*(.55+dot(col,vec3(.35,.45,.2))),raw*.8);
 	col*=mix(.86,1.,backlight);
 	col+=vec3(.333,.17,.046)*(1.-growing);
 	ALBEDO=col*mix(vec3(1.),season_green,leaf);

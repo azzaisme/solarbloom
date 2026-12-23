@@ -32,6 +32,7 @@ describe.each([OLD_CITY_GEN, ISLAND_GEN])('E23.9.2: every Keeper, from waking to
       const story = KEEPER_STORIES[k.id];
       const initial = createInitialState(7);
       initial.layers[0].gen = generation;
+      if (generation === ISLAND_GEN) initial.streets = 1; // as a new garden has (app/NewGarden)
       let sim = new Sim(initial);
       const sv = sim.state.salvage!;
       sv.tier = 4;

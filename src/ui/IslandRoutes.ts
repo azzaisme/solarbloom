@@ -10,9 +10,9 @@ export function uphill(r: RampDef) {
   return (start + (r.to < r.from ? 2 : 0)) % 4;
 }
 
-// Keep the overview sparse. Use the same ramp definitions as walking and the
+// Only the walk down to the beach still has ramps; the rest of the island is open hill. Use the same ramp definitions as walking and the
 // minimap so a descending run is labelled from its lower end.
-const approaches = [[8,42], [4,34], [-15,7], [24,13], [37,7], [10,-13], [57,-50]];
+const approaches = [[8,42], [4,34]];
 export function islandRoutes(sim: Sim) {
   const marks: {x:number; z:number; text:string; bridge:boolean}[] = [];
   if (sim.areas.map.gen !== ISLAND_GEN) return marks;

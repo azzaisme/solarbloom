@@ -160,7 +160,7 @@ it('keeps gate markings, open bridges and uphill bearings consistent with the ro
   const marks = islandRoutes(openIsland(sim));
   expect(marks.filter(m => m.bridge)).toHaveLength(4);
   expect(marks.some(m => m.text.includes('closed'))).toBe(false);
-  for (const [x,z,bearing] of [[24,13,0],[-15,7,3],[37,7,1],[8,42,0]]) {
+  for (const [x,z,bearing] of [[8,42,0],[4,34,0]]) {
     const r = rampAt(x,z,ISLAND_GEN)!.ramp;
     expect(uphill(r)).toBe(bearing);
     expect(marks.some(m => m.x === r.x+r.w/2 && m.z === r.z+r.d/2)).toBe(true);
@@ -213,8 +213,8 @@ it('guides around a cliff even when the goal is one tile across the drop', async
   const { trailRoute } = await import('../src/gameplay/TrailRoute');
   const sim = openIsland(island());
   const walker = new Walker(sim);
-  const route = trailRoute(sim, walker, { roofId: GROUND, x: 57.5, z: -58.5, facing: 0 },
-    { roofId: GROUND, x: 58.5, z: -58.5, cell: { x: 58, z: -59 }, kind: 'spot', name: 'Lower terrace' });
+  const route = trailRoute(sim, walker, { roofId: GROUND, x: -37.5, z: -19.5, facing: 0 },
+    { roofId: GROUND, x: -37.5, z: -18.5, cell: { x: -38, z: -19 }, kind: 'spot', name: 'Below the cliff' });
   expect(route.reached).toBe(true);
   expect(route.points.length).toBeGreaterThan(10);
 });

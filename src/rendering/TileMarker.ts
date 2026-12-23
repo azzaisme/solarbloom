@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 import type { Grid } from '../core/Grid';
-import { levelY, rampAt, rampHeight } from '../core/Height';
+import { hillCorners, levelY, onHill, rampAt, rampHeight } from '../core/Height';
 import { PALETTE } from './Palette';
 
 export type TileMarkerKind = 'hover' | 'selected' | 'valid' | 'restore' | 'invalid' | 'objective';
@@ -12,7 +12,13 @@ export const FLAT_MARKER = { dx: 0, dz: 0, lift: 0 };
  * including the gentler pitch of the first and last cells of an eased ramp. */
 export function markerSlope(grid: Grid, layer: string, x: number, z: number) {
   if (!grid.terraced(layer)) return FLAT_MARKER;
-  const hit = rampAt(x, z, grid.layer(layer)!.gen);
+  const gen = grid.layer(layer)!.gen;
+  if (onHill(x, z, gen)) {
+    const [a, b, c, d] = hillCorners(x, z).map(levelY);
+    // A twisted square is two triangles: clear the corners that stand above the even slope.
+    return { dx: (b + c - a - d) / 2, dz: (c + d - a - b) / 2, lift: Math.abs(a + c - b - d) / 4 };
+  }
+  const hit = rampAt(x, z, gen);
   if (!hit) return FLAT_MARKER;
   const rise = levelY(rampHeight(hit, 1)) - levelY(rampHeight(hit, 0));
   const dir = hit.ramp.dir;

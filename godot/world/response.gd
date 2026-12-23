@@ -138,6 +138,7 @@ func world(next:Dictionary,loading:bool):
 	towns.homes.wake_districts(next.sites)
 	game.house.sync(known.home,loading)
 	game.gridview.refresh(known,loading)
+	game.estate.sails(known.machines)
 	game.pollen.refresh(known)
 	var skipped:Dictionary={}
 	for id in known.absentPiles:skipped[id]=true
@@ -177,6 +178,7 @@ func patch(cell:Dictionary,loading:bool):
 		if towns.homes.doors.has(key):
 			for id in towns.homes.doors[key]:towns.homes.dirty[id]=true
 		if towns.kerbs.rows.has(key):towns.kerbs.pending[key]=true
+		game.estate.changed(key)
 	game.chart.pixel(key)
 	game.gridview.set_floor(key,cell)
 	var live:bool=cell.ground in ["restored","growing"]
@@ -424,6 +426,7 @@ func take(data:Dictionary,loading:bool,dt:float):
 	if reading.has("farm"):
 		game.growing.sync(reading.farm,loading)
 		towns.kerbs.plots(reading.farm)
+		game.estate.plots(reading.farm)
 	if reading.has("channels"):towns.kerbs.irrigate(reading.channels)
 	if reading.has("pond"):
 		game.pond.supply(reading.pond,game.t,game.awake,loading)
@@ -433,6 +436,10 @@ func take(data:Dictionary,loading:bool,dt:float):
 	towns.shops.sync(loading)
 	towns.fittings.sync(loading)
 	towns.kerbs.sync(loading)
+	game.estate.sync(loading)
+	if data.has("tiles") or loading: 
+		game.margins.wake(game.live.beds)
+		game.spires.wake(loading)
 	towns.homes.sync(loading)
 	if loading:
 		# Old repairs are already visible on entry. Their original sound

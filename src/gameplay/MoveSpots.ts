@@ -120,9 +120,9 @@ export class MoveSpots {
     const here = levelAt(ax, az, this.sim.areas.map.gen);
     const there = levelAt(fx, fz, this.sim.areas.map.gen);
     const up = moveLandAt(fx, fz);
-    if (up?.ground === 'roof' && there === here + 1) return { id: `climb:${up.id}`, move: 'climb', verb: 'Climb up onto', name: up.name, to: [fx, fz] };
+    if (up?.ground === 'roof' && Math.abs(there - here - 1) <= 0.5) return { id: `climb:${up.id}`, move: 'climb', verb: 'Climb up onto', name: up.name, to: [fx, fz] };
     const on = moveLandAt(ax, az);
-    if (on?.ground === 'roof' && there === here - 1 && moveLandAt(fx, fz) !== on) return { id: `down:${on.id}:${fx},${fz}`, move: 'climb', verb: 'Climb down', name: '', to: [fx, fz], back: true };
+    if (on?.ground === 'roof' && Math.abs(here - there - 1) <= 0.5 && moveLandAt(fx, fz) !== on) return { id: `down:${on.id}:${fx},${fz}`, move: 'climb', verb: 'Climb down', name: '', to: [fx, fz], back: true };
     return undefined;
   }
 

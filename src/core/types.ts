@@ -635,6 +635,8 @@ export interface GameState {
   version: number;
   /** Generation and seed used to pack this settlement. Absent on earlier v8 saves. */
   layoutKey?: string;
+  /** The island's hand-drawn streets. Unset only in a save from before them (core/StreetMigration). */
+  streets?: 1;
   /** E21: the Old City's own state (E23.1.1: every game has it: one rule set). */
   salvage: SalvageState;
   seed: number;

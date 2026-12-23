@@ -4,6 +4,8 @@ shader_type spatial;
 #include "res://garden/surface.gdshaderinc"
 global uniform vec4 weather_outside;
 uniform float repaired=.0;
+// How far a tower has gone to ruin: soot, rust runs and lost render.
+uniform float derelict=.0;
 varying vec3 p;
 varying vec3 up;
 
@@ -24,6 +26,14 @@ void fragment(){
 	c=mix(c,vec3(.289,.205,.155),dark*(.94+.41*salt)*(1.-metal*.76));
 	c*=1.-(1.-repaired)*.381*smoothstep(.512,.87,salt);
 	ALBEDO=mix(c*(1.-.154*rain),vec3(.82,.89,.95),snow*.91);
+	if(derelict>.0){
+		float cloud=sf_noise(p*3.1)*.6+sf_noise(p*8.3)*.4;
+		float runs=smoothstep(.42,.72,sf_noise(vec3(p.x*9.,p.y*.7,p.z*9.))*.6+cloud*.4);
+		float lost=smoothstep(.57,.59,sf_noise(p*1.7)*.6+sf_noise(p*6.1)*.4);
+		vec3 ruin=ALBEDO*mix(vec3(.62,.58,.54),vec3(.3,.27,.25),.6*cloud+.4*runs);
+		ruin=mix(ruin,vec3(.42,.2,.1)*(.6+.6*cloud),max(runs*.55,lost*.7));
+		ALBEDO=mix(ALBEDO,ruin,derelict);
+	}
 	float aged=.0;
 	vec3 facing=NORMAL;
 	weathered(ALBEDO,aged,facing,VERTEX,p,vec3(0.,1.,0.),.61,1.);

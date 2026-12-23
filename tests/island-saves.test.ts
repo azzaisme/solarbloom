@@ -1,3 +1,4 @@
+import { heightAt } from '../src/core/Height';
 import { newGarden } from '../src/app/NewGarden';
 import { describe, expect, it } from 'vitest';
 import { SaveService, slotKey, prevKey, headerKey, type StorageLike } from '../src/app/SaveService';
@@ -113,9 +114,9 @@ describe('#1021 settlement compatibility', () => {
     expect(await save.saveCompressed(s.state)).toBe(true);
     const again = new Sim((await save.loadResultAsync()).state!);
     expect(again.areas.map.gen).toBe(ISLAND_GEN);
-    expect(again.grid.get(GROUND, 57, -63)?.level).toBe(16);
-    // Replaying the late save's reservoir coordinates here would put it across two stair treads.
-    expect(again.build.footprintProblem(GROUND, 56, -61, 2, ['restored'])).toBe('Needs level ground');
+    expect(again.grid.get(GROUND, 57, -63)?.level).toBeCloseTo(heightAt(57.5, -62.5, ISLAND_GEN), 5);
+    // A thing may not stand half on and half off a drop.
+    expect(again.build.footprintProblem(GROUND, 4, -35, 2, ['restored'])).toBe('Needs level ground');
   });
   it('rejects changing the seed or generator of a running world before packing any chunks', async () => {
     const { save, data } = slot(mid);

@@ -20,6 +20,7 @@ func set_out(kind:String,p:Vector3,t:float,size:float,tone:Color):
 		"lily": lily(p,t,size,tone)
 		"buttons": buttons(p,t,size,tone)
 		"daisy": daisies(p,t,size,tone)
+		"moon": moons(p,t,size,tone)
 		"sunflower": sunflowers(p,t,size)
 		"hosta": rosette(p,t,.26*size,16,.34)
 		"fern": fern(p,t,size)
@@ -35,7 +36,7 @@ func rosette(p:Vector3,t:float,long:float,count:int,broad:=.3,lift:=.0):
 		blade(p+v*.012+UP*lift,(v+UP*rise).normalized()*reach,reach*broad*rand(.42,.52),tint,t+rand(.0,.3),.8,1,rand(.17,.3),.34,7,Vector3.ZERO,.02,.62+.38*inner)
 
 func hydrangea(p:Vector3,t:float,size:float,tone:Color):
-	rosette(p,t,.25*size,13,.42)
+	rosette(p,t,.35*size,15,.5)
 	var turn:=rand(0.,TAU)
 	var heads:=rng.randi_range(3,5)
 	for h in heads:
@@ -43,14 +44,14 @@ func hydrangea(p:Vector3,t:float,size:float,tone:Color):
 		var head:float=[1.28,.98,.74,.6,.5][h]*rand(.92,1.08)
 		var heart:=p+v*size*(.05+.13*head if h else .03)+UP*size*(.13+.13*head)
 		var ready:=stem(arc(p,p+UP*.12*size,heart-UP*.08*size,heart,5),.007,.0045,Color("5f8a3a"),t,.5,5,.0,.3)
-		for j in 3: blade(p.lerp(heart,.6),(v.rotated(UP,j*2.1)+UP*.5).normalized()*.15*size,.034*size,Color(pick(LEAVES)),t+.2,.7,1,.2,.35,7,Vector3.ZERO,.18)
+		for j in 3: blade(p.lerp(heart,.6),(v.rotated(UP,j*2.1)+UP*.5).normalized()*.2*size,.056*size,Color(pick(LEAVES)),t+.2,.7,1,.2,.35,7,Vector3.ZERO,.18)
 		mophead(heart,(UP+v*.35).normalized(),.1*size*head,tone,ready)
 		blossoms.append([heart+UP*.1*size,ready+.9])
 
 # A dome of small four-petalled flowers around a soft core.
 func mophead(heart:Vector3,out:Vector3,r:float,tone:Color,birth:float):
 	var first:=positions.size()
-	fruit(heart-out*r*.66,out*r*1.5,r*.86,tone.lerp(Color("6f8f45"),.55).darkened(.25),birth,.6,.3)
+	fruit(heart-out*r*.66,out*r*1.5,r*.86,tone.lerp(Color("5c7f38"),.75).darkened(.35),birth,.6,.3)
 	# The whole dome swells, sways and draws back from one point.
 	for v in range(first,positions.size()):
 		var reach:=heart-positions[v]
@@ -59,13 +60,13 @@ func mophead(heart:Vector3,out:Vector3,r:float,tone:Color,birth:float):
 		origin[v*4+2]=reach.z
 	var side:=out.cross(Vector3.RIGHT if absf(out.x)<.8 else Vector3.BACK).normalized()
 	var fore:=out.cross(side)
-	const N=38
+	const N=32
 	for i in N:
 		var y:=1.-1.5*(i+.5)/N
 		var ring:=sqrt(maxf(.0,1.-y*y))
 		var a:=i*2.39996
 		var v:=(side*cos(a)*ring+fore*sin(a)*ring+out*y).normalized()
-		floret(heart+v*r*rand(.9,1.04),(v+radial(rand(0.,TAU))*.2).normalized(),r*rand(.34,.44),tone.darkened(rand(.0,.1)+.12*maxf(.0,-y)),birth+rand(.05,.5),heart)
+		floret(heart+v*r*rand(.9,1.04),(v+radial(rand(0.,TAU))*.2).normalized(),r*rand(.38,.47),tone.darkened(rand(.0,.17)+.16*maxf(.0,-y)),birth+rand(.05,.5),heart)
 
 # Four round petals, nearly flat, with a dimple in the middle.
 func floret(heart:Vector3,out:Vector3,size:float,tone:Color,birth:float,dome:Vector3):
@@ -77,11 +78,11 @@ func floret(heart:Vector3,out:Vector3,size:float,tone:Color,birth:float,dome:Vec
 		var start:=positions.size()
 		for i in 5:
 			var s:float=[.0,.3,.62,.88,1.][i]
-			var wide:float=[.08,.36,.5,.4,.16][i]
+			var wide:float=[.07,.25,.41,.36,.13][i]
 			for step in 3:
 				var j:=step-1.
 				var at:=heart+(ray*s+side*wide*j+out*(.3*sin(s*2.)-.26*absf(j)*wide-.04*m))*size
-				var c:=tone.lerp(Color("a8b85a"),.6*(1.-smoothstep(.0,.42,s)))
+				var c:=tone.lerp(Color("b9b23f"),.85*(1.-smoothstep(.0,.38,s)))
 				add(at,(out+ray*(s-.45)*1.1+side*j*.62).normalized(),c,Vector2(j,s),dome,birth,Vector3.ZERO,.5,2.,.3,.95,1.)
 			if i:
 				for c in 2:
@@ -139,6 +140,23 @@ func buttons(p:Vector3,t:float,size:float,tone:Color):
 		var ready:=stem(arc(p+v*.02,p+v*.03+UP*.08*size,top-UP*.04*size,top,4),.0042,.0028,Color("6d973e"),t,.5,4,.0,.5)
 		flower(top,(UP+v*.55).normalized(),.044*size*wide,tone.lightened(rand(.0,.14)),ready+rand(.0,.25),.22,.5,.4,true)
 		if k%2==0: blossoms.append([top,ready+.9])
+
+# Shut like buds by day. After dark they open flat and shine.
+func moons(p:Vector3,t:float,size:float,tone:Color):
+	rosette(p,t,.19*size,13,.34)
+	for k in rng.randi_range(6,9):
+		var wide:=bloom()
+		var v:=radial(k*2.4+.7)
+		var top:=p+v*size*.2*sqrt(k/8.)+UP*size*(.2-.05*k/8.+rand(-.02,.03))
+		var ready:=stem(arc(p+v*.02,p+v*.03+UP*.09*size,top-UP*.05*size,top,5),.0052,.0032,Color("4f7f4c"),t,.5,5,.0,.5)
+		var lean:=(UP+v*.5).normalized()
+		var across:=lean.cross(Vector3.RIGHT).normalized()
+		for ring in 2:
+			for i in 6:
+				var ray:=across.rotated(lean,i*TAU/6.+.52*ring+k)
+				blade(top,(ray*(.115-.034*ring)+lean*(.04+.03*ring))*size*wide,(.036-.009*ring)*size*wide,tone.lightened(.25*ring),ready+.07*ring,.67,MOON,-.11,.5,6,Vector3.ZERO,.5)
+		for i in 4: blade(top,(across.rotated(lean,i*1.57)*.014+lean*.055)*size*wide,.012*size,Color("ffcf44"),ready+.15,.42,1,-.1,.5,3,Vector3.ZERO,.5)
+		blossoms.append([top,ready+.9])
 
 func daisies(p:Vector3,t:float,size:float,tone:Color):
 	rosette(p,t,.12*size,11,.3)

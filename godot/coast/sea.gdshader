@@ -103,7 +103,10 @@ void fragment(){
 	vec3 horizon=mix(vec3(.803,.838,.901),dawn_haze,dawn);
 	vec3 sky=mix(horizon,mix(vec3(.215,.586,.865),vec3(.268,.313,.561),dawn),smoothstep(.03,.64,ray.y))*night;
 	vec2 ref_uv=vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+sw*vec2(.11,.209);
-	float edge=min(min(ref_uv.x,ref_uv.y),min(1.-ref_uv.x,1.-ref_uv.y));
+	// The mirror is as wide as the view. Past its sides, use its last column, or
+	// the sea turns pale down both edges of the screen.
+	ref_uv.x=clamp(ref_uv.x,.002,.998);
+	float edge=min(ref_uv.y,1.-ref_uv.y);
 	if(reflected && edge>0.){
 		vec3 echoed=texture(mirror,ref_uv).rgb;
 		sky=mix(sky,echoed,smoothstep(.0,.052,edge)*(.84-.206*min(1.,dist/17.)));
@@ -122,8 +125,15 @@ void fragment(){
 	float fringe=(1.-smoothstep(.006,side,depth))*(.47+.46*broad);
 	float spray=(lip*.32+crest*.57)*smoothstep(.26,.64,rip);
 	c=mix(c,mix(vec3(.77,.978,.974),vec3(1.,.85,.669),.63*dawn)*night,clamp(spray+fringe+.198*max(0.,ringlets),0.,.94));
-	c=mix(c,horizon*night,smoothstep(8.,56.,dist)*.93);
+	// Far water is a deeper blue with long swells in it, and only its last
+	// stretch dissolves, so the sky itself makes the horizon.
+	float swell=soft(q*vec2(.09,.16)+time*.03)*.6+soft(q*vec2(.31,.47)-time*.06)*.4;
+	vec3 deep=mix(vec3(.125,.41,.6),vec3(.23,.54,.7),swell);
+	deep=mix(deep,vec3(.47,.44,.56),dawn);
+	float away=smoothstep(14.,95.,dist);
+	float low=smoothstep(.22,.02,v.y);
+	c=mix(c,mix(deep,horizon,.12+.3*low)*night+vec3(1.,.8,.55)*pow(shine,60.)*.35*daylight,away*.86);
 	ALBEDO=c;
-	ALPHA=1.;
+	ALPHA=1.-smoothstep(120.,240.,dist);
 	ALBEDO=to_light(ALBEDO);
 }

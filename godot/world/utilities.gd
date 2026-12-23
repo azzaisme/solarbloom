@@ -245,6 +245,7 @@ func refresh(data:Dictionary,loading:bool):
 		dispose(id)
 		var part:Node3D=forms.build(outdoor if on_ground else inner,m.type,position_of(m),Vector2.ONE*m.size,int(stage[2]))
 		device(part,m,id,loading)
+		if on_ground: game.land.plinth(part,int(m.x),int(m.z),int(m.size),int(m.size),part.position.y)
 		constructed[id]=part
 		stages[id]=stage
 	# Fold in the tips if another mill is built close alongside this one.
@@ -264,6 +265,7 @@ func refresh(data:Dictionary,loading:bool):
 		var point:=surface_point(d.x+span.x*.5,d.z+span.y*.5,.026)
 		var node:Node3D=forms.build(outdoor if on_ground else inner,d.kind,point,span if int(d.rot)%2==0 else Vector2(span.y,span.x))
 		node.rotation.y=-d.rot*PI*.5
+		if on_ground and int(d.rot)%2==0: game.land.plinth(node,int(d.x),int(d.z),int(span.x),int(span.y),point.y)
 		forms.mementos.foot(node,d.kind)
 		constructed[id]=node
 		device(node,{"type":d.kind,"size":1.},id,loading)

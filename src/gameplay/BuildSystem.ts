@@ -5,6 +5,7 @@ import { AREA_TYPES, type AreaType } from '../data/city';
 import { GROUND, machinesRemoved } from '../core/GameState';
 import { MATERIALS, STORE, type MaterialCost } from '../data/salvage';
 import { ISLAND_GEN, regionById, regionPond } from '../core/OldCityLayout';
+import { levelEnough } from '../core/Height';
 import { isMainlandCell } from '../core/Mainland';
 import type { ItemId, MaterialId } from '../core/types';
 import { isMaterial, itemDef } from '../data/items';
@@ -28,6 +29,15 @@ export interface PlacementCheck {
   reason?: string;
   /** true when the spot is fine and only materials are missing */
   spotOk: boolean;
+}
+
+/** What fills a blocked square, in the player's words. */
+function inTheWay(c: { roofId: string; feature?: string; prop?: string }): string {
+  if (c.roofId !== GROUND && !c.prop) return 'A rusty vent';
+  if (c.feature === 'building' || c.prop === 'building' || c.prop?.startsWith('tower:')) return 'A building';
+  if (c.feature === 'water') return 'Water';
+  const name = c.prop && Object.values(AREA_TYPES).find((a) => a.prop === c.prop)?.obstacleName;
+  return name ? `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}` : 'Something';
 }
 
 export class BuildSystem {
@@ -87,12 +97,12 @@ export class BuildSystem {
     const cells = s.grid.footprint(roofId, x, z, size);
     if (cells.some((c) => !c)) return 'Too close to the edge';
     if (roofId === GROUND && s.areas.map.gen === ISLAND_GEN && cells.some(c => c && underArch(c.x, c.z))) return 'Keep the sea cave clear';
-    // E21.24: every tile of a footprint on one terrace, none on a ramp or stair
-    if (cells.some((c) => c!.ramp || c!.level !== cells[0]!.level)) return 'Needs level ground';
+    // E21.24: every tile of a footprint on one terrace (or a gentle slope), none on a ramp or stair
+    if (cells.some((c) => c!.ramp) || !levelEnough(cells.map((c) => c!.level))) return 'Needs level ground';
     for (const c of cells) {
       if (!c) continue;
       if (!s.areas.isClear(c) && !s.areas.canTouch(c)) return 'Stop building with {cancel}. Press {pulse} beside the fog to push it back, then reopen Build with {buildMenu}.';
-      if (c.blocked) return 'A rusty vent is in the way';
+      if (c.blocked) return `${inTheWay(c)} is in the way`;
       // E23.5.4.6: a Keeper's pond is water (silted or restored): build beside it, never in it
       if (c.roofId === GROUND && regionPond(c.x, c.z, s.state.layers.find((l) => l.kind === 'ground')?.dryPonds)) return 'That’s a Keeper’s pond: build beside it';
       if (c.occupantId) {

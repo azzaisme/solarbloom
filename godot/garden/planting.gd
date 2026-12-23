@@ -89,6 +89,7 @@ func finish(progress:=Callable()):
 	understorey.build(self,kit,ground)
 	counts[1]+=understorey.total
 	shed_sprouts()
+	bandstand_ivy()
 	loaded=true
 
 # Grows everything on one square. Runs on a worker thread, so it only reads the map.
@@ -176,6 +177,41 @@ func shed_sprouts():
 		var i:=5*16+(2 if side<0 else 4)
 		plant(i,vine,"Eaves",.52)
 		walls[i]=arrival
+
+# Ivy climbs two of the bandstand's columns, follows its eaves and hangs
+# down in trails. It belongs to the bed beside it, so it waits for that.
+func bandstand_ivy():
+	var heart:=Vector3(12,0,3)
+	var vine:=Vine.new(903)
+	vine.levels=true
+	for n in 2:
+		var turn:float=[2.,3.][n]*PI/3.
+		var out:=Vector3(cos(turn),0,sin(turn))
+		var foot:=heart+out*.81
+		var side:=out.cross(UP)
+		var path:=PackedVector3Array()
+		for j in 25:
+			var u:=j/24.
+			path.append(foot+UP*lerpf(.25,1.26,u)+side*.07*sin(u*13.+n)+out*.05*absf(cos(u*13.+n)))
+		var at:=vine.stem(path,.011,.004,Color("6a762f"),.1*n,.5,6)
+		for j in range(1,25):
+			for m in 2: vine.leaflet(path[j],(out+side*(1. if (j+m)%2 else -1.)+UP*vine.rand(-.5,.4)).normalized(),.1*n+.05*j+.04*m,vine.rand(.09,.15))
+		var rail:=PackedVector3Array()
+		for j in 15:
+			var a:=turn+(j-7)*.075
+			rail.append(heart+Vector3(cos(a),0,sin(a))*.93+UP*(1.45+.02*sin(j*1.7)))
+		vine.stem(rail,.009,.004,Color("819328"),at,.5,6)
+		for j in 15:
+			var v:Vector3=(rail[j]-heart)*Vector3(1,0,1)
+			v=v.normalized()
+			for m in 2+j%2: vine.leaflet(rail[j]+v*.02*m,(v+UP*vine.rand(-.9,.15)+side*vine.rand(-.7,.7)).normalized(),at+.03*j+.05*m,vine.rand(.08,.14))
+			if j%2: continue
+			var drop:=vine.rand(.12,.42)
+			var trail:=PackedVector3Array()
+			for m in 6: trail.append(rail[j]+v*(.035+.02*sin(m*1.2))-UP*drop*m/5.+side*.02*sin(m*1.9+j))
+			vine.stem(trail,.005,.002,Color("819328"),at+.2,.5,5)
+			for m in range(1,6): vine.leaflet(trail[m],(v+side*(.8 if m%2 else -.8)-UP*.5).normalized(),at+.25+.08*m,vine.rand(.08,.13))
+	plant(4*16+11,vine,"Eaves",.5)
 
 func awaken(i:int,when:float,source:Vector3):
 	if blocked.has(i): return

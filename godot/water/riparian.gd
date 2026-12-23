@@ -156,7 +156,7 @@ func setup(parent):
 		elif p.y>land.SEA+.44 and not entry[5] and rng.randf()<.164:
 			# Only restored ledges in the dry districts support a hanging vine.
 			var soil:Vector2i=entry[0]
-			if land.records.has(soil): continue
+			if land.records.has(soil) or parent.game.estate.code(soil)==7: continue
 			spawn(soil,p-Y*.017,slope,rand(.639,.98),"lace" if entry[4]>.893 else "maidenhair",false,true)
 	for row in groups.values():
 		if row.soil: dry_plants.append(row)

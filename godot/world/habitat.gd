@@ -56,7 +56,13 @@ func sync(data:Dictionary,loading:bool):
 	births.clear()
 	var keep:={}
 	var counts:={}
-	for plan in data.places:
+	for found in data.places:
+		var plan:Dictionary=found
+		# Where streets have turned back into wood, its own animals replace the
+		# pigeons.
+		if plan.type=="pigeons" and game.estate.code(Vector2i(floori(plan.home.x),floori(plan.home.z))) in [1,2,3,5] and posmod(str(plan.key).hash(),7)>0:
+			plan=plan.duplicate()
+			plan.type="squirrels" if posmod(str(plan.key).hash(),5)<3 else "rabbits"
 		if not KINDS.has(plan.type) and (plan.type!="visitor" or not Guide.SIZE.has(plan.animal)): continue
 		var n:int=counts.get(plan.type,0)
 		if game.compact and n>=COMPACT[plan.type]: continue

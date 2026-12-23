@@ -301,7 +301,7 @@ describe('Moss’s pond in older saves', () => {
         const sim = garden(gen);
         const t = sim.grid.get(GROUND, E5.x, E5.z)!;
         expect(t.prop).toBe('pile:eg-e5');
-        expect(t.level).toBe(sim.grid.get(GROUND, E5.x + 1, E5.z)!.level);
+        expect(Math.abs(t.level! - sim.grid.get(GROUND, E5.x + 1, E5.z)!.level!)).toBeLessThan(0.3);
         expect(sim.grid.get(GROUND, OLD.x, OLD.z)!.blocked).toBe(false);
         expect(sim.grid.get(GROUND, OLD.x, OLD.z)!.prop).toBeUndefined();
       }

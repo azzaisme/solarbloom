@@ -132,7 +132,7 @@ static func arc(a:Vector3,b:Vector3,c:Vector3,d:Vector3,segments:int)->PackedVec
 	return out
 
 # Parallel transport keeps the seam of a tube from flipping at a bend.
-func stem(points:PackedVector3Array,r0:float,r1:float,col:Color,birth:float,speed:float,sides:int=6,sway:float=0.,end_sway:float=0.,light:float=1.)->float:
+func stem(points:PackedVector3Array,r0:float,r1:float,col:Color,birth:float,speed:float,sides:int=6,sway:float=0.,end_sway:float=0.,light:float=1.,flare:float=0.)->float:
 	if points.size()<2: return birth
 	branches+=1
 	var start:=positions.size()
@@ -153,7 +153,8 @@ func stem(points:PackedVector3Array,r0:float,r1:float,col:Color,birth:float,spee
 		var dir:=points[maxi(0,i-1)].direction_to(points[mini(i+1,points.size()-1)])
 		across=(across-dir*dir.dot(across)).normalized()
 		var ortho:=dir.cross(across)
-		var radius:=lerpf(r0,r1,k)
+		# A branch starts narrow, hidden inside its parent, so no cut end shows.
+		var radius:=lerpf(r0,r1,k)+flare*exp(-18.*k)
 		var c:=col.lightened(.08*k) if birth>STILL else col
 		for j in sides:
 			var angle:=j*TAU/sides
@@ -270,7 +271,10 @@ func bough_rings(list:PackedInt32Array,base:int,steps:int,ring:int,rows:int,colu
 
 # Shape 1 is a leaf, 2 a rounded petal, 3 grass. Pads are built by Bank.
 # Shapes 5–7 are the standard, wings and keel of a pea flower.
-func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int=1,bend:float=.16,sway:float=1.,rows:int=4,axis:=Vector3.ZERO,base_sway:float=0.,light:float=1.):
+const MOON:=10
+func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,made:int=1,bend:float=.16,sway:float=1.,rows:int=4,axis:=Vector3.ZERO,base_sway:float=0.,light:float=1.):
+	# A moon flower's petal has a petal's shape and its own light.
+	var kind:=2 if made==MOON else made
 	var dir:=v.normalized()
 	var side:Vector3=dir.cross(UP) if axis==Vector3.ZERO else axis
 	if side.length_squared()<.00001: side=dir.cross(Vector3.RIGHT)
@@ -327,7 +331,7 @@ func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int
 				tip+=n*.079*w*sin(5.*j)*breadth*t
 			var normal:=(ridge+side*j*(.34 if leaf else 1.18 if plump else curl)+UP*.22).normalized()
 			if plump and step==0: tip+=ridge*w*breadth*(-.05 if leaf else .13)
-			add(tip,normal,c if step!=0 else c.lightened(.038),Vector2(j,t),p,birth,side,span,kind,lerpf(base_sway,sway,t),light,1. if kind!=3 else .4)
+			add(tip,normal,c if step!=0 else c.lightened(.038),Vector2(j,t),p,birth,side,span,made,lerpf(base_sway,sway,t),light,1. if kind!=3 else .4)
 		if i:
 			for section in stride-1:
 				var a:=start+(i-1)*stride+section
@@ -347,7 +351,7 @@ func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int
 				for q in 3:
 					var at:=start+i*3+q
 					var spot:=positions[at] if q!=1 else spine[i]
-					add(spot,keel[i],shade,Vector2(q-1.,t),p,birth,side,span,kind,lerpf(base_sway,sway,t),light,1.)
+					add(spot,keel[i],shade,Vector2(q-1.,t),p,birth,side,span,made,lerpf(base_sway,sway,t),light,1.)
 					if i and q:
 						var j:=under+i*3+q
 						quad(j-4,j-1,j,j-3)
@@ -355,7 +359,7 @@ func blade(p:Vector3,v:Vector3,w:float,col:Color,birth:float,span:float,kind:int
 			return
 		for i in rows+1:
 			var t:=float(i)/rows
-			add(spine[i],keel[i],shade,Vector2(0.,t),p,birth,side,span,kind,lerpf(base_sway,sway,t),light,1.)
+			add(spine[i],keel[i],shade,Vector2(0.,t),p,birth,side,span,made,lerpf(base_sway,sway,t),light,1.)
 			if i:
 				var left:=start+i*stride
 				var right:=left+stride-1

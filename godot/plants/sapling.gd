@@ -138,7 +138,10 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 	var v:=radial(angle)
 	var lean:=.346 if shape=="coastal" else .063
 	var trunk:=arc(p-UP*.026,p+h*(UP*.33+v*.146),p+h*(UP*.63-v*(.174 if not slender else .056)),p+h*(UP*.93+v*lean),18)
-	stem(trunk,(.072 if willow else .051)*h,.011*h,bark,t0,pace,10,0.,.18)
+	# Wood never leaves a joint thicker than the wood it grows from.
+	var butt:=(.072 if willow else .051)*h
+	var crest:=.016*h
+	stem(trunk,butt,crest,bark,t0,pace,12,0.,.18)
 	# The small nursery leaves emerge before the first fork.
 	for j in [2,4,5,6,7,8,10,12]:
 		if tall and j<12: continue
@@ -166,6 +169,9 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 	if radiant and tall: canopy(trunk[15],t0+length_of(trunk.slice(0,16))/pace,rand(.15,.19)*scale_m*pow(stature,.8),angle+1.1,.16)
 	for i in 9:
 		var j:=mini(18,8+int(i*1.18)) if not tall else 10+int(i*.98)
+		# The last bough is the trunk itself, carrying on past its other forks.
+		var top:=i==8
+		if top: j=18
 		# The coastal and orchard forms share a stool, with three leaders
 		# separating near the ground and reaching one shared crown.
 		var leader:=shape in ["fruit","coastal"] and i%3==0
@@ -190,24 +196,27 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 			rise*=.17
 			reach*=1.32-i*.128
 		var tip:=trunk[j]+side*reach+UP*rise
-		var b:=arc(trunk[j],trunk[j]+(UP*.18+side*.07)*h,tip-UP*.21*h,tip,8)
-		stem(b,(.038 if leader else .021)*h,.004*h,bark,birth,limb,7,.18*j/18.,.26)
+		var along:=trunk[maxi(0,j-1)].direction_to(trunk[mini(j+1,18)])
+		var b:=arc(trunk[j],trunk[j]+(along*.17+side*(.0 if top else .03))*h,tip-UP*.21*h,tip,16)
+		var thick:=minf((.038 if leader else .021)*h,.84*lerpf(butt,crest,j/18.))
+		if top: thick=crest
+		stem(b,thick,.005*h,bark,birth,limb,12 if top else 9,.18*j/18.,.26,1.,.0 if top else -.34*thick)
 		for joint in [2,4,6,8]:
 			var v0:=lerpf(.18*j/18.,.26,joint/8.)
-			unfurl(b[joint],side,birth+length_of(b.slice(0,joint+1))/limb,v0,i*11+joint,joint==8)
+			unfurl(b[joint*2],side,birth+length_of(b.slice(0,joint*2+1))/limb,v0,i*11+joint,joint==8)
 		if radiant: canopy(tip,birth+length_of(b)/limb,rand(.17,.23)*scale_m*pow(stature,.8),i*1.7,.26)
 		for k in 3:
 			# Later steps bring their boughs with them, leaves and all.
 			if radiant and k!=1:
-				later.append([i,k,j,b,side])
+				later.append([i,k,j,b,side,thick])
 				continue
 			var joint:=4+k*2
-			var a:=b[joint]
+			var a:=b[joint*2]
 			var u:=side.rotated(UP,(k-1)*1.19)
 			var end:=a+h*(u*rand(.069,.157)+UP*rand(.06,.151))
-			var next:=birth+length_of(b.slice(0,joint+1))/limb+.083
+			var next:=birth+length_of(b.slice(0,joint*2+1))/limb+.083
 			var w:=lerpf(.18*j/18.,.26,joint/8.)
-			var ready:=stem(arc(a,a+UP*.066,end-u*.037,end,4),.014*h,.004*h,bark.lightened(.08),next,.47*stature,5,w,.34)
+			var ready:=stem(arc(a,a+UP*.066,end-u*.037,end,6),minf(.014*h,.86*lerpf(thick,.005*h,joint/8.)),.003*h,bark.lightened(.08),next,.47*stature,6,w,.34)
 			unfurl(end,u,ready,.34,i*3+k,true)
 			canopy(end,ready,rand(.16,.228)*scale_m*pow(stature,.8),i+k*3.1,.34)
 	var whole:=maxf(finish,3.5)/STAGES[1]
@@ -219,11 +228,11 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 		var step:=1 if k==0 else 2
 		curfew=t0+whole*STAGES[step+1]
 		var joint:=4+k*2
-		var a:=b[joint]
+		var a:=b[joint*2]
 		var u:=side.rotated(UP,(k-1)*1.19)
 		var end:=a+h*(u*rand(.09,.18)+UP*rand(.05,.15))
 		var w:=lerpf(.18*row[2]/18.,.26,joint/8.)
-		var ready:=stem(arc(a,a+UP*.066,end-u*.037,end,4),.014*h,.004*h,bark.lightened(.08),t0+whole*STAGES[step]+rand(.0,.12),1.3*stature,5,w,.34)
+		var ready:=stem(arc(a,a+UP*.066,end-u*.037,end,6),minf(.014*h,.86*lerpf(row[5],.005*h,joint/8.)),.003*h,bark.lightened(.08),t0+whole*STAGES[step]+rand(.0,.12),1.3*stature,6,w,.34)
 		unfurl(end,u,ready,.34,i*3+k,true)
 		canopy(end,ready,rand(.17,.235)*scale_m*pow(stature,.8),i+k*3.1,.34)
 	curfew=INF
@@ -252,6 +261,6 @@ func grow(p:Vector3,species:String,size:float,angle:float,t0:=.0,form:="standard
 				var dir:Vector3=out.rotated(UP,hand*1.123)
 				blade(point,(dir-UP*.34)*.08,.024,hue.lightened(.12),bud,.366,1,.118,.868,3,Vector3.ZERO,.73,.765)
 			var tone:=Color(pick(["fdd0d9","fbe3e6","f9aabd"] if cherry else ["ffd65c","ffc93d","ffe38a"]))
-			flower(point,(UP+out*.6).normalized(),rand(.04,.062),tone,bud,.45,.73,.42,true)
+			if not slender: flower(point,(UP+out*.6).normalized(),rand(.04,.062),tone,bud,.45,.73,.42,true)
 		# The steps are shares of the whole, so the whole has to be exact.
 		finish=whole

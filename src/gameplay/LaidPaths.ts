@@ -305,7 +305,13 @@ export class LaidPaths {
     // the rules): the words follow what is on screen, not the tile under it. Only restored ground is drawn green
     // (courtyard() does not check the ground itself; a dead court is drawn as parking or a dead orchard)
     const grassy = t.ground === 'restored' && (f === 'paving' || f === 'road') && restoredGreen(t, (px, pz) => s.grid.peek(GROUND, px, pz))?.type === 'grass';
-    if (green) {
+    // The island with hand-drawn streets is planted square by square, so what a square was no longer says what is seen
+    // there. Once it is restored the player may lay anything on it.
+    const anything = !!s.state.streets && t.ground === 'restored';
+    if (anything) {
+      if (onJetty(x, z)) return 'Not on the jetty';
+      if (t.blocked) return 'Something is in the way';
+    } else if (green) {
       if (f === 'lawn') return 'Grass already grows here';
       if (f === 'road') return grassy ? 'Grass already grows here' : 'The city’s roads stay';
       if (onJetty(x, z)) return 'Not on the jetty';

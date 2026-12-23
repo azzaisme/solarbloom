@@ -36,6 +36,8 @@ varying float from_tip;
 varying float vitality;
 varying float maturity;
 varying float kind;
+// Petals that shut by day and shine at night, among plants that do not.
+varying float moon;
 varying float translucence;
 varying vec3 plant_pos;
 // Where a point sits on the plant itself, and its place around its stem.
@@ -51,9 +53,11 @@ void vertex() {
 	// and falls with the plant, and leaves out everything a shadow cannot show.
 	float code=-CUSTOM1.w-1.;
 	kind=mod(code,16.);
+	moon=step(9.5,kind);
+	if(moon>.5) kind=2.;
 	float sway=floor(code/16.)/63.5;
 	bool hanging=CUSTOM1.x>=7.9;
-	float born=cluster ? planted+INSTANCE_CUSTOM.x : planted;
+	float born=copse ? INSTANCE_CUSTOM.x*16.+INSTANCE_CUSTOM.y : (cluster ? planted+INSTANCE_CUSTOM.x : planted);
 	float clock=(garden_time-born-(hanging ? 0. : .41*dot(CUSTOM1.xy,pulse_dir)))*rate;
 	clock=min(clock,growth_stop);
 	float age=clock-CUSTOM0.w;
@@ -101,6 +105,8 @@ void vertex() {
 	// Four small traits share one number (Seed.add).
 	float code = CUSTOM2.x;
 	kind = mod(code,16.);
+	moon=step(9.5,kind);
+	if(moon>.5) kind=2.;
 	code = floor(code/16.);
 	float sway = mod(code,128.)/63.5;
 	code = floor(code/128.);
@@ -173,7 +179,7 @@ void vertex() {
 		VERTEX = pivot+turn(unfold,hinge,roll)*grow;
 		NORMAL = turn(NORMAL,hinge,roll);
 	}
-	if(moonflowers && kind>1.5 && kind<2.5){
+	if((moonflowers || moon>.5) && kind>1.5 && kind<2.5){
 		// Each cup closes on its own hinge at dawn. UV.y follows the blade
 		// out of the calyx so the six tips curl back towards one another.
 		vec3 delta=VERTEX-pivot;
@@ -400,8 +406,12 @@ void fragment(){
 		float skin2=sf_noise(q*170.);
 		float scuff=smoothstep(.55,.72,sf_noise(rest*13.+4.));
 		float cleft=smoothstep(.2,.52,furrow);
-		float pale=smoothstep(.3,.42,dot(tint,vec3(.3,.59,.11)));
+		float pale=smoothstep(.56,.64,dot(tint,vec3(.3,.59,.11)));
 		vec3 rough_skin=mix(vec3(.62,.57,.54),vec3(1.12),cleft)*(.9+.2*skin2)*(1.+.2*scuff);
+		// A palm's fibres are fine and even, with no furrows in them.
+		float palm=smoothstep(.44,.5,dot(tint,vec3(.3,.59,.11)))*(1.-pale);
+		rough_skin=mix(rough_skin,vec3(.93+.16*skin2),palm*.88);
+		cleft=mix(cleft,1.,palm*.85);
 		// Birch peels in thin pale sheets, with short dark dashes across them.
 		float dash=smoothstep(.66,.73,sf_noise(rest*vec3(13.,74.,13.)+2.))*smoothstep(.35,.5,sf_noise(rest*5.));
 		vec3 sheet=vec3(1.3,1.32,1.34)*(.9+.2*sf_noise(rest*vec3(7.,38.,7.)))*mix(vec3(1.),vec3(.2,.17,.16),dash);
@@ -446,9 +456,9 @@ void fragment(){
 		BACKLIGHT=dye*translucence*(blossom?mix(.86,1.05,UV.y):mix(1.,.62,midrib));
 	}
 	if(kind>4.5&&kind<8.5) EMISSION+=tint*(.076+.124*UV.y*UV.y);
-	if(moonflowers && kind>1.5 && kind<2.5){
+	if((moonflowers || moon>.5) && kind>1.5 && kind<2.5){
 		float fringe=smoothstep(.74,1.,UV.y)+.27*abs(UV.x);
-		EMISSION+=tint*(.294+.381*fringe+midrib*.236)*(1.-smoothstep(.036,.447,weather_outside.w));
+		EMISSION+=mix(tint,tint*vec3(1.35,1.5,2.1),moon)*(.294+.381*fringe+midrib*.236)*(1.-smoothstep(.036,.447,weather_outside.w));
 	}
 	ALBEDO=to_light(ALBEDO);
 	EMISSION=to_glow(EMISSION);

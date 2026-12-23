@@ -1,6 +1,6 @@
 import { islandTones as tones } from './Palette';
 import type { TileData } from '../core/types';
-import { islandPatch } from '../core/IslandRelief';
+import { islandLane } from '../core/Height';
 import type { MeshBuilder } from './ChunkRenderer';
 import type { FoliageBuilder } from './Foliage';
 import { flowerGeo, grassGeo, leafyShrubGeo, snagGeo, turfGeo } from './Flora';
@@ -75,7 +75,7 @@ export function elderGrove(b: Batch, fb: Pick<FoliageBuilder, 'add'>, t: TileDat
         [cx, y + 0.018, z + i * 0.2 + 0.1], [0.997, 0.052, 0.192]);
     return;
   }
-  if (islandPatch(x, z)?.lane || t.feature === 'road') return;
+  if (islandLane(x, z) || t.feature === 'road') return;
   const bend = -19 + 1.2 * Math.sin(z * 0.76);
   if (!treeScale && z >= -2 && z <= 3 && Math.abs(cx - bend) <= 0.8) {
     for (let j = 0; j < 3; j++) {
