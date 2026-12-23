@@ -1,3 +1,4 @@
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import { GROUND, machinesStamp } from '../core/GameState';
 import type { MachineData, TileData } from '../core/types';
 import { WATER_NET } from '../data/water';
@@ -304,14 +305,15 @@ export class WaterPipes {
   /** Pipe tiles a reservoir feeds by gravity: from the tiles touching it, through tiles no higher than it. */
   gravityTiles(m: MachineData, net: PipeNet): string[] {
     if (!this.water.unlocked('gravityFeed')) return []; // E23.8.2: handed over with the reservoirs in Cistern Basin
-    const h = this.height(m);
+    // on the island's hills a pipe may rise by up to half a level, the height of the tank's own legs
+    const h = this.height(m) + (this.sim.areas.map.gen === ISLAND_GEN ? 0.5 : 1e-6);
     const inNet = new Set(net.tiles);
     const start: string[] = [];
     for (const t of this.sim.grid.footprint(m.roofId, m.x, m.z, m.size)) {
       if (!t) continue;
       for (const [dx, dz] of SIDES) {
         const k = pipeKey(t.x + dx, t.z + dz);
-        if (inNet.has(k) && this.tileLevel(k) <= h + 1e-6 && !start.includes(k)) start.push(k);
+        if (inNet.has(k) && this.tileLevel(k) <= h && !start.includes(k)) start.push(k);
       }
     }
     const seen = new Set(start);
@@ -320,7 +322,7 @@ export class WaterPipes {
       const [x, z] = parse(queue[i]);
       for (const [dx, dz] of SIDES) {
         const k = pipeKey(x + dx, z + dz);
-        if (!inNet.has(k) || seen.has(k) || this.tileLevel(k) > h + 1e-6) continue;
+        if (!inNet.has(k) || seen.has(k) || this.tileLevel(k) > h) continue;
         seen.add(k);
         queue.push(k);
       }

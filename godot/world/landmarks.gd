@@ -20,6 +20,10 @@ var beacons:=preload("res://world/beacons.gd").new()
 var house:=preload("res://world/conservatory.gd").new()
 var hands:=[]
 var unbroken:Node3D
+# The four dials are lit from behind after dark, once the clock is mended.
+var dial:StandardMaterial3D
+var dial_lamps:=[]
+var dial_glow:=-1.
 var shards:Node3D
 var pieces:Node3D
 var door:=[]
@@ -152,6 +156,13 @@ func glass_layer(parent:Node3D,st:SurfaceTool):
 
 func make_clock(body:Node3D):
 	unbroken=k.group(body,"Mended glass")
+	dial=StandardMaterial3D.new()
+	dial.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	dial.albedo_color=Color("accfd925")
+	dial.emission_enabled=true
+	dial.emission=Color("ffc36b")
+	dial.emission_energy_multiplier=.0
+	dial.roughness=.2
 	shards=k.group(body,"Broken pane")
 	pieces=k.group(body,"Fallen glass")
 	var face:Dictionary=land.data.clock.face
@@ -170,7 +181,15 @@ func make_clock(body:Node3D):
 			for j in range(1,line.size()):
 				k.rod(shards,face_point(line[j-1],normal)+normal*.003,face_point(line[j],normal)+normal*.003,.0061,"bfe7ef",false)
 		var centre:Vector3=normal*face.glassOut+Y*face.centreY
-		var cover:MeshInstance3D=k.ball(unbroken,centre,Vector3(.831,.831,.019),"accfd925",false)
+		var cover:MeshInstance3D=k.ball(unbroken,centre,Vector3(.831,.831,.019),dial,false)
+		var lamp:=OmniLight3D.new()
+		lamp.light_color=Color("ffbe6a")
+		lamp.omni_range=4.6
+		lamp.omni_attenuation=1.25
+		lamp.position=centre+normal*.62
+		lamp.visible=false
+		unbroken.add_child(lamp)
+		dial_lamps.append(lamp)
 		cover.quaternion=Quaternion(Z,normal)
 		for j in 12:
 			var d:=Y.rotated(normal,TAU*j/12.)
@@ -295,6 +314,13 @@ func tick(t:float):
 	dial_minutes=cfg.stopped+fposmod(time-cfg.stopped,720.)*wound
 	RenderingServer.global_shader_parameter_set("tock_clock",Vector2(dial_minutes,wound))
 	toll(t,floori(time),wound)
+	var shine:float=snappedf((1.-smoothstep(.12,.77,game.sun.day))*wound,.01)
+	if dial and shine!=dial_glow:
+		dial_glow=shine
+		dial.emission_energy_multiplier=2.3*shine
+		for lamp in dial_lamps:
+			lamp.visible=shine>.0
+			lamp.light_energy=1.35*shine
 	for hand in hands:
 		var angle:=60.-dial_minutes*6. if hand[2] else -55.-dial_minutes*.5
 		hand[0].quaternion=Quaternion(hand[1],deg_to_rad(angle))

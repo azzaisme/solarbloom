@@ -151,6 +151,7 @@ func batch(mesh:Mesh,pos:Vector3,scale_value:Vector3,turn:float,tilt:=.0):
 
 func stone(pos:Vector3,w:float,tall:float,depth:float,turn:=.0):
 	var mesh:Mesh=stone_forms[rng.randi_range(0,4)]
+	if ground.stairs.cells.has(Vector2i(floori(pos.x),floori(pos.z))): return
 	batch(mesh,pos,Vector3(w,tall,depth),turn,pick(-.15,.15))
 
 func grass(p:Vector3,width:=1.):
@@ -170,15 +171,22 @@ func scrub(group:Node3D,start:Vector3,direction:Vector3,w:float,order:int):
 		d=(d+direction.normalized()*.38+X*.32).normalized()*direction.length()*pick(.46,.748)
 		scrub(group,end if i!=1 else mid,d,w*.585,order-1)
 
+# Dead tamarisks on the ruined beach, by the square they stand on. Palms and
+# clean sand take their place.
+var husks:={}
+func wake(beds:Dictionary):
+	for key in husks: husks[key].visible=beds.get(key,{}).get("ground","")!="restored"
+
 func beach():
-	var trees:=k.group(self,"Tamarisks")
-	for p in [Vector2(4.23,42.55),Vector2(11.67,41.54),Vector2(14.38,35.11),Vector2(4.74,25.7),Vector2(13.64,29.43),Vector2(3.1,19.7),Vector2(11.34,18.02)]:
+	for p in [Vector2(4.23,42.55),Vector2(11.67,41.54),Vector2(14.38,35.11),Vector2(4.74,25.7),Vector2(13.64,29.43),Vector2(3.1,19.7)]:
+		var trees:=k.group(self,"Tamarisk")
+		husks[Vector2i(floori(p.x),floori(p.y))]=trees
 		var root:=Vector3(p.x,ground.level(p.x,p.y)-.09,p.y)
 		var w:=pick(.58,1.32)
 		scrub(trees,root,(X*pick(-.246,.06)+UP*.941)*w,.141*w,3)
 		for i in 6:
 			stone(root+UP*.026+radial(2.4*i)*pick(.14,.34),.18,pick(.097,.24),.13,i)
-	k.instance_fittings(trees,true)
+		k.instance_fittings(trees,true)
 	# Low bars of windblown shells, stones and dry marram above the surf line.
 	for z in range(16,48):
 		for x in range(-16,16):
@@ -186,14 +194,14 @@ func beach():
 			if kind!=Land.SAND: continue
 			var p:=ground.midpoint(x,z)
 			var s:=sin(x*.81+cos(z*.979))+cos(z*1.853+x*.167)
-			if s>-.566:
-				for i in 3:
+			if s>1.05:
+				for i in 2:
 					var pt:=p+radial(i*2.4+z)*pick(.073,.357)
 					pt.y=ground.level(pt.x,pt.z)
 					var w:=pick(.025,.138)
 					stone(pt,w,w*pick(.49,.93),w*.731,i)
-			if s<.116: continue
-			for j in 1+int(s*2.1):
+			if s<.92: continue
+			for j in 1+int((s-.6)*1.8):
 				var pt:=p+radial(j*2.42+x)*pick(.103,.424)
 				pt.y=ground.level(pt.x,pt.z)
 				grass(pt,pick(.381,1.02))

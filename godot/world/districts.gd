@@ -100,6 +100,7 @@ func setup(root):
 		if id[0]=="fitting": fittings.keep(id[1],made[id])
 	kerbs.setup(root,made)
 	homes.stand(made)
+	root.spires.drape(homes)
 	light=k.shader("world/glint")
 	light.render_priority=30
 	for area in ground.data.regions:
@@ -110,6 +111,7 @@ func setup(root):
 		landmarks[area.id]=obj
 		glint(p+UP*2.34,area.id,.411)
 	await root.loading(.49,"Visiting the high streets")
+	var footings:Node3D=k.group(self,"Footings",Vector3.ZERO)
 	var index:=0
 	var part:=0
 	var slice:=Time.get_ticks_msec()
@@ -172,6 +174,9 @@ func setup(root):
 					var style:Array=PROPS[parts[0]]
 					obj=model(style[0],point,style[1],yaw,52.)
 				if parts[0] in ["cache","lookout","stash"]: glint(point+UP*.73,prop,.16)
+		if parts[0]=="stall": base_for(x,z,point)
+		elif parts[0] in ["pile","page"]: obj.basis=ground.settle(x,z)*obj.basis
+		elif not parts[0] in ["keeper","vault"]: obj.position.y+=ground.footing(footings,x,z,.31)
 		things[prop]=obj
 		index+=1
 	# The starter map is baked while the fountain sleeps. These sites
@@ -186,8 +191,12 @@ func setup(root):
 		glint(p+UP*.317,token,.147)
 		obj.hide()
 		glints.back()[0].hide()
+	k.instance_fittings(footings,true,true)
 	await root.loading(.737,"Opening the market")
 	shops.fairground()
+
+func base_for(x:int,z:int,point:Vector3):
+	ground.plinth(k.group(self,"Stall base",point),x,z,1,1,point.y)
 
 func glint(p:Vector3,id:String,width:float):
 	var card:=QuadMesh.new()

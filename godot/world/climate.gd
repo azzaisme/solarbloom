@@ -136,6 +136,7 @@ func tick(dt:float,t:float,preview:Dictionary={}):
 	var label:String=str(w.season).capitalize()
 	if label!=game.bloom.season or sky_kind!=kind or first:
 		game.bloom.season=label
+		game.estate.dress(game.bloom.SEASONS.get(label,Vector3.ONE),game.bloom.wind)
 		for cell in game.bloom.trees:
 			var obj:MeshInstance3D=game.bloom.trees[cell]
 			obj.material_override.set_shader_parameter("deciduous",.793 if w.season=="winter" and obj.get_meta("drops",false) else .0)

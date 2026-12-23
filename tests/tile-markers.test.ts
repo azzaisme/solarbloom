@@ -1,5 +1,6 @@
 import * as pc from 'playcanvas';
 import { expect, it } from 'vitest';
+import { hillCorners, onHill } from '../src/core/Height';
 import { ISLAND_GEN } from '../src/core/OldCityLayout';
 import { Sim } from '../src/gameplay/Sim';
 import { createInitialState, GROUND } from '../src/core/GameState';
@@ -77,6 +78,23 @@ it('prioritizes the focused marker on a marked objective and shows gold again wh
   }
 });
 
+/** One steep, even square falling each way: north, south, east and west. */
+function hillsides(): [number, number][] {
+  const found = new Map<string, [number, number]>();
+  for (let z = -90; z < 105 && found.size < 4; z++)
+    for (let x = -90; x < 105; x++) {
+      if (!onHill(x, z, ISLAND_GEN)) continue;
+      const [a, b, c, d] = hillCorners(x, z);
+      const east = b - a;
+      const south = d - a;
+      if (Math.abs(a + c - b - d) > 0.001) continue;
+      const way = Math.abs(east) > 0.3 && Math.abs(south) < 0.01 ? (east > 0 ? 'w' : 'e') : Math.abs(south) > 0.3 && Math.abs(east) < 0.01 ? (south > 0 ? 'n' : 's') : '';
+      if (way && !found.has(way)) found.set(way, [x, z]);
+    }
+  expect(found.size).toBe(4);
+  return [...found.values()];
+}
+
 it('keeps the whole green square on the terrain through camera turns and a return to flat ground', () => {
   const { device, root, destroy } = headlessApp();
   try {
@@ -86,11 +104,9 @@ it('keeps the whole green square on the terrain through camera turns and a retur
     const sim = new Sim(state);
     const overlays = new Overlays(sim, root);
     const frame = root.findByName('frame') as pc.Entity;
-    // Both ends and the steep middle of the park approach, rising and falling
-    // eastbound streets, then a flat cell using the same marker.
-    for (const [x, z] of [[8, 15], [8, 14], [8, 13], [38, 7], [-23, 7], [8, 8]]) {
+    // Steep hillsides falling to each side, then a flat cell using the same marker.
+    for (const [x, z] of [...hillsides(), [8, 8]]) {
       const tile = sim.grid.get(GROUND, x, z)!;
-      expect(!!tile.ramp).toBe(z !== 8);
       overlays.showFrame(GROUND, x, z, 1, 'restore');
       for (const [vx, vz] of [[0, 2], [2, 0], [0, -2], [-2, 0]]) {
         overlays.update(.1, { x: x + .5 + vx, z: z + .5 + vz });

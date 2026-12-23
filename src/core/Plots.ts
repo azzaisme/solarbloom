@@ -1,3 +1,4 @@
+import { ISLAND_PLOTS, ISLAND_SEED } from '../data/streets';
 import { ISLAND_GEN } from './OldCityLayout';
 import { islandPlotFits } from './Height';
 import { CITY_GEN, PARK_LAYOUT } from '../data/city';
@@ -76,6 +77,11 @@ export function plotSpots(seed: number, areaId: string, gen = 2): PlotSpot[] {
   const key = `${seed}|${genKey(gen)}|${gen}|${areaId}`;
   const hit = CACHE.get(key);
   if (hit) return hit;
+  if (gen === ISLAND_GEN && seed === ISLAND_SEED) {
+    const drawn = (ISLAND_PLOTS[areaId] ?? []).map(([x, z, size, water]) => ({ id: plotId(x, z), areaId, x, z, size, water: !!water }));
+    CACHE.set(key, drawn);
+    return drawn;
+  }
   const map = areaMapFor(seed, gen);
   const info = map.info(areaId);
   const layer = groundLayer(gen);

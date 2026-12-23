@@ -43,6 +43,14 @@ void fragment(){
 	vec3 glass=mix(face,vec3(.278,.219,.149),(.292+.277*grime)*(1.-power));
 	ALBEDO=glass*mix(.752,1.,margin)*(.812+.223*grime+.14*power);
 	EMISSION=(sky*.14*day+.036*sky+glow*(.253+room*(.6-curtain*.4-shutter*.34)))*margin;
+	// From across the island the glass is a pale mirror of the sky.
+	float afar=smoothstep(38.,85.,distance(CAMERA_POSITION_WORLD,pos))*day;
+	vec3 bright=mix(vec3(.4,.66,.72),vec3(.72,.9,.92),clamp(.25+.5*q.y+.45*(COLOR.r-.5)+.3*(cloud-.5),0.,1.));
+	ALBEDO=mix(ALBEDO,bright*mix(.7,1.,margin),afar*.8*(.2+.8*power));
+	// Years of soot, and panes that are simply gone.
+	float gone=step(.68,fract(COLOR.r*7.31+COLOR.g*3.17));
+	vec3 filth=mix(vec3(.24,.21,.18),vec3(.4,.31,.23),noise(pos.xz*2.3+pos.y*vec2(1.7,.6)));
+	ALBEDO=mix(ALBEDO,mix(filth,vec3(.035,.032,.03),gone),(1.-power)*.86);
 	ROUGHNESS=clamp(.421+.256*grime-.28*power-wet*.06,.17,.77);
 	METALLIC=.18;
 	SPECULAR=.368;

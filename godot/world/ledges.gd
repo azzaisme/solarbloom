@@ -19,6 +19,7 @@ func start(ground):
 	land=ground
 	material=land.k.shader("world/ledges",{"roots":land.soil,"span":float(land.span),"origin":float(land.lo),
 		"turf":preload("res://art/meadow-grass.png"),"earth":preload("res://art/park/soil.jpg")})
+	if land.has_meta("plan"): material.set_shader_parameter("plan",land.get_meta("plan"))
 
 func reset():
 	st=SurfaceTool.new()
@@ -70,6 +71,8 @@ func form(cell:Vector2i,j:int,a:Vector3,b:Vector3,hw:float,he:float):
 	var spilling:=rim and bath and rise>.66
 	var top:Array=land.at(cell.x,cell.y)
 	if not shore and rise<.66: return
+	# The map stops halfway along the pier. The pier does not.
+	if other.x>=land.hi: return
 	if land.rooftops.has(cell) or land.rooftops.has(other): return
 	if int(top[1])==land.JETTY or int(top[1])==land.OCEAN: return
 	if cell.x>=0 and cell.y>=0 and cell.x<16 and cell.y<16 and other.x>=0 and other.x<16 and other.y>=0 and other.y<16: return
@@ -152,7 +155,7 @@ func form(cell:Vector2i,j:int,a:Vector3,b:Vector3,hw:float,he:float):
 			plane.append(point)
 			var coverage:=clampf(-y/maxf(.1,drop),.0,1.)
 			var ridge:=clampf(.43+broad*.246+wave*.31,.0,1.)
-			tags.append(Color(coverage,ridge,1. if shore else .0,1. if ocean else .0))
+			tags.append(Color(coverage,ridge,1. if shore else .0,1.-smoothstep(.9,1.9,rise)))
 			if i==3 and col==h_steps/2 and not spilling and not path:
 				seeds.append([cell,supply,point,n,drop,shore])
 	for col in h_steps+1:

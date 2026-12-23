@@ -3,7 +3,7 @@ const Light:=preload("res://garden/light.gd")
 ## All of the gold and glass stays visible. Only lamps within a few
 ## paces of the eye need to throw real light onto their surroundings.
 const STEP=12
-const COUNT=5
+const COUNT=14
 var blocks:={}
 var lights:Array[OmniLight3D]=[]
 var next:=-INF
@@ -37,22 +37,22 @@ func update(t:float,eye:Vector3,day:float):
 	var group:=[]
 	if dark>.012:
 		var centre:=at(eye)
-		for i in range(-1,2):
-			for j in range(-1,2):
+		for i in range(-2,3):
+			for j in range(-2,3):
 				var key:=centre+Vector2i(i,j)
 				if not blocks.has(key):continue
 				for lamp in blocks[key]:
 					if not lamp.support.visible or not lamp.row.get("awake",lamp.row.get("open",false)):continue
 					var d:=eye.distance_squared_to(lamp.position)
-					if d>=128.:continue
-					var strength:float=dark*(1.-smoothstep(56.,128.,d))*smoothstep(.414,1.57,t-lamp.row.since)
+					if d>=361.:continue
+					var strength:float=dark*(1.-smoothstep(150.,361.,d))*smoothstep(.414,1.57,t-lamp.row.since)
 					if strength<.012:continue
 					lamp.energy=strength*lamp.power
 					lamp.distance=d
 					group.append(lamp)
 		group.sort_custom(func(a,b):return a.distance<b.distance)
 	# Fade the last lights out as a closer fitting comes into view.
-	var bound:float=group[COUNT].distance if group.size()>COUNT else 144.
+	var bound:float=group[COUNT].distance if group.size()>COUNT else 380.
 	for i in lights.size():
 		var bulb:=lights[i]
 		if i>=group.size():

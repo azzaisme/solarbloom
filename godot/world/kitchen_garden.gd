@@ -75,17 +75,38 @@ func carpentry(node:Node3D,row:Dictionary):
 			k.ball(node,p+UP*.022,Vector3(.021,.013,.015),"ceb688" if j%3 else "f1cf80")
 	k.instance_fittings(node)
 
+# Another plant of a shape that has already been grown.
+func again(parent:Node3D,label:String,mesh:Mesh,material:ShaderMaterial)->MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	node.name=label
+	node.mesh=mesh
+	node.material_override=material
+	node.extra_cull_margin=.25
+	node.set_meta("leaves",mesh.get_meta("leaves",0))
+	if mesh.has_meta("shade"): Sapling.shade(node)
+	parent.add_child(node)
+	return node
+
+var plantings:={}
 func cultivate(rec:Dictionary,row:Dictionary,loading:bool):
 	var node:Node3D=rec.node
 	if row.parents.is_empty(): return
-	var shoot:=Crops.new(5183+str(row.id).hash())
-	shoot.bed(row)
+	# Six plantings of each crop are grown once. A big farm shares them out.
+	var form:int=posmod(str(row.id).hash(),6)
+	var sort:=str([row.parents,row.trellis,form])
 	var material:=Crops.growth(game.t-(14. if loading else .0),1.42)
-	var mesh:=shoot.bake(node,"Leaves",material)
+	var mesh:MeshInstance3D
+	if not plantings.has(sort):
+		var shoot:=Crops.new(5183+form*31)
+		shoot.bed(row)
+		mesh=shoot.bake(node,"Leaves",material)
+		mesh.mesh.set_meta("leaves",mesh.get_meta("leaves"))
+		plantings[sort]={"mesh":mesh.mesh,"fruit":shoot.fruit_count}
+	else: mesh=again(node,"Leaves",plantings[sort].mesh,material)
 	mesh.visibility_range_end=32.
 	mesh.set_layer_mask_value(4,true)
 	rec.mesh=mesh
-	rec.crop_count=shoot.fruit_count
+	rec.crop_count=plantings[sort].fruit
 	rec.material=material
 	rec.clock=1.68+float(row.progress)*8.76
 	rec.wilt=.718 if row.wilt else .0
@@ -94,11 +115,24 @@ func cultivate(rec:Dictionary,row:Dictionary,loading:bool):
 	material.set_shader_parameter("breeze",.647)
 	rec.pulse=game.t if not loading else -100.
 
+# Growing a fruit tree takes a tenth of a second, so an old orchard would hold
+# the game up for a long while. Eight are grown once, and each one planted is
+# one of those, turned its own way.
+var nursery:={}
 func orchard(rec:Dictionary,row:Dictionary):
-	var plant:=Sapling.new(947+str(row.id).hash()%127)
-	plant.grow(UP*.116,"oak",1.089,1.08,.0,"fruit")
+	var luck:int=posmod(str(row.id).hash(),4096)
+	var form:=luck%8
 	var material:=Sapling.growth(-200.)
-	var tree:=plant.bake(rec.node,"Fruit tree",material)
+	var tree:MeshInstance3D
+	if not nursery.has(form):
+		var grown:=Sapling.new(947+form*13)
+		grown.grow(UP*.116,"oak",1.089,1.08,.0,"fruit")
+		tree=grown.bake(rec.node,"Fruit tree",material)
+		nursery[form]={"mesh":tree.mesh,"finish":grown.finish,"tips":grown.tips}
+	else:
+		tree=again(rec.node,"Fruit tree",nursery[form].mesh,material)
+	var plant:Dictionary=nursery[form]
+	rec.node.rotation.y=floorf(luck/8.)*.37
 	tree.visibility_range_end=46.
 	tree.set_layer_mask_value(4,true)
 	rec.material=material

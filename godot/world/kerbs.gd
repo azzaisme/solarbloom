@@ -22,6 +22,8 @@ const Street=preload("res://world/verges.gd")
 const Forest=preload("res://world/forest_floor.gd")
 const INLAYS=["Clock face","Star chart"]
 const GROVE=["Grove bridge","Grove path","Grove steps","Roots","Woodland"]
+# Built things stand straight on a hillside. Beds and paving lie along it.
+const STANDING=["Signal","Nursery","Sun rail","Grove bridge"]
 const WILD=["Tree pit","Roots","Woodland"]
 var copse:=preload("res://world/copse.gd").new()
 var lights:=[]
@@ -80,12 +82,15 @@ func setup(root,made:Dictionary):
 		var kind:String=item[2]
 		if not planted(kind):continue
 		var key:=Vector2i(item[0],item[1])
+		# A stone ring needs level ground. On a hillside the tree stands in the grass.
+		if kind=="Tree pit" and game.land.slope_of(key.x,key.y).length()>.09:continue
 		var style:=int(item[3])%4
 		var tag:=drawing(kind,key,style)
 		if kind in WILD:
 			var p:Vector3=game.land.midpoint(key.x,key.y)
 			var spin:float=.0 if kind=="Tree pit" else item[3]*2.4
 			rows[key]=copse.register(key,kind,style,p,spin)
+			rows[key].transform.basis=game.land.lean(key.x,key.y)*rows[key].transform.basis
 			continue
 		var row:=bed(key,kind)
 		if kind=="Signal" and key.y==-24:row.node.rotation.y=PI
@@ -114,6 +119,12 @@ func setup(root,made:Dictionary):
 			pane.visibility_range_end=26.
 			pane.set_layer_mask_value(4,true)
 
+	var footings:Node3D=k.group(game.towns,"Footings",O)
+	for key in rows:
+		if not rows[key].has("node"): continue
+		if rows[key].kind in STANDING: rows[key].node.position.y+=game.land.footing(footings,key.x,key.y,.44)
+		else: rows[key].node.basis=game.land.lean(key.x,key.y)*rows[key].node.basis
+	k.instance_fittings(footings,true,true)
 	copse.assemble(game,designs)
 
 func bed(key:Vector2i,kind:String)->Dictionary:

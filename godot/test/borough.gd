@@ -14,7 +14,7 @@ func begin():
 	await arrive("quiet-market")
 	var street=game.towns.shops
 	var facades=game.towns.homes
-	expect(facades.occupied.size()==1069 and facades.homes.size()==132,"Every footprint accounted for")
+	expect(facades.occupied.size()==2379 and facades.homes.size()==223,"Every footprint accounted for")
 	print("House styles ",facades.library.size())
 	var shop:Dictionary=street.stalls[Vector2i(30,12)]
 	var trades:={}
@@ -26,8 +26,8 @@ func begin():
 	expect(not street.links.is_empty(),"Pairs within reach of the same wire")
 	for line in street.links:expect(not line.on,"No festoons on a dead lane")
 	print(street.stalls.size()," stalls, ",reachable," with an apron, ",trades.size()," trades")
-	expect(street.stalls.size()==65 and trades.size()==5,"Five sets of wares")
-	expect(shop.doors.size()==3 and not shop.doors.has(Vector2i(31,12)),"A ramp is not an apron")
+	expect(street.stalls.size()==38 and trades.size()==5,"Five sets of wares")
+	expect(shop.doors.size()==2 and not shop.doors.has(Vector2i(31,13)),"A corner is not an apron")
 	var trees:Dictionary=game.towns.kerbs.rows
 	var tree:Dictionary=trees[Vector2i(27,16)]
 	expect(not tree.green.visible,"Dormant fruit trees")
@@ -41,7 +41,7 @@ func begin():
 	await view("open",30.5,12.5,.762,Vector3(-.938,.487,2.013))
 	pour(2.7)
 	expect(shop.open and shop.since>.0,"Repair the lane to bring its counter back")
-	expect(not street.stalls[Vector2i(28,15)].open,"Another stand still closed")
+	expect(not street.stalls[Vector2i(23,10)].open,"Another stand still closed")
 	if not shop.open:print("Front ",game.live.beds.get(Vector2i(30,13),{})," ",game.memo)
 	await view("first",30.5,12.5,.762,Vector3(-.938,.487,2.013))
 	reopen("green-hall")
@@ -50,7 +50,7 @@ func begin():
 		if row.open:awake+=1
 	print("Trading ",awake)
 	for line in street.links:expect(line.on,"Light between open stalls")
-	expect(awake==65 and awake==reachable and shop.since<.0,"Reload without repeating the opening")
+	expect(awake==38 and awake==reachable and shop.since<.0,"Reload without repeating the opening")
 	expect(tree.green.visible,"Orchard blooms")
 	await view("blossom",27.5,16.5,.434,Vector3(-1.093,.365,.952))
 	await view("flowers",23.5,3.5,.769,Vector3(.768,.406,1.539))
@@ -60,7 +60,7 @@ func begin():
 	await view("market",32.601,14.372,1.05,Vector3(-6.75,4.853,5.321),50.)
 	await view("alley",39.5,14.5,.724,Vector3(-3.553,1.078,2.26),49.)
 	await view("front",18.123,14.204,1.31,Vector3(3.615,.514,-2.657),53.)
-	var row_house:Dictionary=facades.homes[Vector2i(16,12)]
+	var row_house:Dictionary=facades.homes[Vector2i(38,13)]
 	expect(row_house.open and row_house.garden.visible,"Shop houses flower with the lane")
 	await view("sunny",33.,1.5,1.18,Vector3(-1.257,.913,4.37),49.)
 	await view("outside",17.5,14.2,1.21,Vector3(4.341,.911,1.531),46.)

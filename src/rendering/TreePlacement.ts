@@ -1,3 +1,5 @@
+import { inGlade } from '../data/glades';
+import { ISLAND_GEN } from '../core/OldCityLayout';
 import { areaMapFor } from '../core/Areas';
 import { LANDING } from '../data/oldcity';
 import { regionOfCell } from '../core/OldCityLayout';
@@ -426,7 +428,7 @@ export function treeSpot(t: Pick<TileData, 'x' | 'z' | 'blocked' | 'laid'> & { r
     }
   }
   if (roof) z = hash01(t.x, t.z, 1) < (RULES[areaType] ?? RULES.park).share ? { role: 'fallback', mix: (RULES[areaType] ?? RULES.park).grove } : null;
-  if (!z) return undefined;
+  if (!z || (!roof && w.gen === ISLAND_GEN && inGlade(t.x, t.z))) return undefined;
   const [s0, s1] = TREES.scale[z.role];
   let scale = s0 + (s1 - s0) * hash01(t.x, t.z, 5);
   // Phase 6: without zones, about a third of the trees are big specimens; the rest stay ornamental

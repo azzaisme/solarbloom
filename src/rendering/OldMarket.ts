@@ -6,7 +6,7 @@ import { Rng } from '../core/Rng';
 import type { TileData } from '../core/types';
 import type { Sink, GeoSink } from './transitions/TransitionRenderer';
 import { flowerGeo, leafyShrubGeo, snagGeo } from './Flora';
-import { islandPatch } from '../core/IslandRelief';
+import { islandLane } from '../core/Height';
 
 // Obstacles cannot be pulsed. Repair the canopy from an adjacent apron on
 // the same shelf. A neighbour above a retaining wall belongs to another row.
@@ -209,7 +209,7 @@ export function tradingBooth(b: BoothSink, t: TileData, y: number, open: boolean
 /** #1058 review: an orchard box stands on this Old Market tile (walkable, but a box round a tree: no place to stand). */
 export function orchardBox(t: TileData): boolean {
   const { x, z } = t;
-  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandPatch(x, z)?.lane) return false;
+  if (t.blocked || t.occupantId || t.ramp || t.laid || t.prop || t.feature !== 'paving' || islandLane(x, z)) return false;
   return ((x === 27 || x === 34) && z >= 14 && z <= 17) || ((z === 22 || z === 13) && x >= 26 && x <= 35 && x !== 30 && x !== 31);
 }
 

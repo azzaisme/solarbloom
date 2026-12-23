@@ -96,14 +96,14 @@ func cherry(base:Vector3,wood,scale_m:float):
 			var twig:=arc(joint,joint+(aim*.1+UP*.02)*scale_m,q-(UP*.11+aim*.05)*scale_m,q,8)
 			wood.stem(twig,.019*scale_m,.006*scale_m,bark.darkened(.16),STILL,1.,6)
 			for n in [8,6,4,7,5,3]: spur(twig,n,scale_m,base,fork)
-			for n in 3:
+			for n in 4:
 				# Side shoots fill the crown. Each one leaves from the twig.
-				var from:=twig[2+n*2]
+				var from:=twig[[2,4,6,7][n]]
 				var lie:=aim.rotated(UP,(1. if n%2 else -1.)*rand(.6,1.25))
 				var end:=from+(lie*rand(.1,.21)+UP*rand(-.03,.14))*scale_m
 				var shoot:=arc(from,from+lie*.05*scale_m,end-UP*.04*scale_m,end,4)
 				wood.stem(shoot,.0075*scale_m,.0035*scale_m,bark.darkened(.24),STILL,1.,5)
-				for m in [4,3,2]: spur(shoot,m,scale_m,base,fork)
+				for m in [4,3,2,1]: spur(shoot,m,scale_m,base,fork)
 		for n in [12,10,8,11,9,7]: spur(limb,n,scale_m,base,fork)
 
 # Everything on a tree keeps its own room. Each flower and leaf is a ball of
@@ -136,7 +136,7 @@ func clash(at:Transform3D,list:Array,size:float)->bool:
 				for z in range(-1,2):
 					for other in taken.get(c+Vector3i(x,y,z),[]):
 						# Petals may lap over petals, but a leaf needs clear air.
-						var gap:float=(r+other[1])*(1.05 if spot[2] or other[2] else .7)
+						var gap:float=(r+other[1])*(1.05 if spot[2] or other[2] else .5)
 						if p.distance_squared_to(other[0])<gap*gap: return true
 	return false
 
@@ -153,7 +153,7 @@ func spur(twig:PackedVector3Array,at:int,scale_m:float,base:Vector3,fork:Vector3
 		# Bunches spill outwards, and many of them hang.
 		out=(out+away*.55+UP*rand(-.75,.4)).normalized()
 		var axis:=out.cross(radial(rand(0.,TAU))).normalized()
-		var size:=scale_m*rand(.8,1.1)
+		var size:=scale_m*rand(.9,1.24)
 		var place:=Transform3D(Basis(axis,out,axis.cross(out)).scaled_local(Vector3.ONE*size),spot)
 		var list:Array=patterns()[kind]
 		if clash(place,list,size): continue

@@ -209,10 +209,10 @@ func update(t:float,dt:float):
 	if day<.7 or casting: lamp_shadows(t,dt)
 	direction=SUN.rotated(UP,.071*sin(t*.036) if drift else 0)
 	key.look_at(-direction)
-	key.light_energy=lerpf(.087,.624,day)
+	key.light_energy=lerpf(.135,.624,day)
 	bounce.light_energy=lerpf(.049,.147,day)
 	key.light_color=Color("9ebcfa").lerp(Color("ffe7c1"),day)
-	env.ambient_light_energy=lerpf(.144,.387,day)
+	env.ambient_light_energy=lerpf(.215,.387,day)
 	env.fog_light_color=Color("263561").lerp(Color("d5d4d1"),day)
 	backdrop=lerpf(.34,.93,day)
 	env.fog_light_energy=1.

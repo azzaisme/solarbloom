@@ -18,7 +18,7 @@ func register(key:Vector2i,at:Vector3,district:="")->Dictionary:
 	for delta in NEIGHBOURS:
 		var n:Vector2i=key+delta
 		var c:Array=game.land.at(n.x,n.y)
-		if c.size()>4 or int(c[3])&1 or absf(game.land.base(n.x,n.y)-at.y)>.012: continue
+		if c.size()>4 or int(c[3])&1 or absf(game.land.base(n.x,n.y)-at.y)>.32: continue
 		if district!="" and game.land.region(n.x,n.y)!=district:continue
 		row.doors.append(n)
 		if not aprons.has(n):aprons[n]=[]
