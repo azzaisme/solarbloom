@@ -8,9 +8,9 @@ Extract the **whole archive**. Keep the executable, Solarbloom.pck and the islan
 
 - **Windows x64** — Open `Solarbloom.exe`.
 - **Linux x64** — Run `./Solarbloom.x86_64` from the extracted folder. If your archive manager dropped the execute permission, run `chmod +x Solarbloom.x86_64` first.
-- **Steam Deck** — Add the Linux executable to Steam as a non-Steam game and choose the gamepad layout.
+- **Steam Deck** — Extract the Linux archive in Desktop Mode, run `bash add-to-steam.sh` in its folder, then choose the gamepad layout in Steam.
 
-Choose a successful `main` build under [Godot desktop downloads](https://github.com/azzaisme/solarbloom/actions/workflows/godot.yml?query=branch%3Amain). The run summary has a link for each system. You need to be signed in to GitHub to download its artifacts. GitHub removes them when their retention period ends.
+Download the latest version from the [releases page](https://github.com/azzaisme/solarbloom/releases/latest).
 
 ## First steps
 
@@ -73,6 +73,10 @@ godot --path godot
 ```
 
 Rebuild the simulation after a rules change with `node godot/tools/prepare.mjs --sim`. Use the full prepare step after changing the island plan, art or recordings. The generated library, world index, JavaScript bundle and staged assets stay out of Git. The build script downloads and verifies the pinned QuickJS amalgamation.
+
+### Release
+
+Merge `testing` into `main`. If the merge touches the game, the [workflow](https://github.com/azzaisme/solarbloom/actions/workflows/godot.yml) builds and tests both archives, starts each on its own system, then publishes those same files as release `v0.2.<run>` on GitHub and on itch.io (channels `windows` and `linux-steamdeck`). Every pull request rehearses the release without publishing. For a build of any other branch, sign in to GitHub and open its run summary.
 
 ### Test and package
 
