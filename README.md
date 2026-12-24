@@ -6,6 +6,9 @@ Bloombot is a little robot bringing a forgotten island back to life. The first f
 
 Let players find their own pace. Offer directions when they want them. Give each bloom time to be seen and heard. Let machines take care of a garden so its gardener can wander. When a higher score in an audit would cost one of those small pleasures, keep the pleasure.
 
+> **The game now runs in Godot.** Start at [`godot/README.md`](godot/README.md). It uses the rules in `src/`. The rest of
+> this page describes the older PlayCanvas version, retired on 24 December 2026.
+
 Built for the browser with **PlayCanvas Engine 2 + TypeScript + Vite**, using procedural scenery and authored models on a 3D tile grid.
 
 **Direction (E23, Nov 2026):** Solarbloom is becoming a cozy sandbox with the idle layer gone: bloombot restores a foggy island with power, water, a small farm, crafting and research, for its wildlife. The design is [docs/E23_LIVING_WORLD.md](docs/E23_LIVING_WORLD.md); it overrides E21 where they disagree.
@@ -94,7 +97,11 @@ On the dev server only (`npm run dev`), the browser console has `sbDev`: `sbDev.
 
 - **`testing`** is where work lands: branch from it and open pull requests into it.
 - **`main`** is what has been released. Merge `testing` into `main` to release.
-- Every push to `main` runs the **Desktop release** workflow (`.github/workflows/release-steamdeck.yml`): it builds
+- **The game is the Godot version in [`godot/`](godot/README.md).** Each push to `testing` or `main` that changes it
+  builds Windows and Linux downloads in the **Godot desktop downloads** workflow. They are not on itch.io yet.
+- The older PlayCanvas game was retired on 24 December 2026. Its last release is `v0.1.42`. The two workflows below
+  belong to it and now run only by hand. It cannot draw the hills of the new island, so don't publish it from `main`.
+- The **Desktop release** workflow (`.github/workflows/release-steamdeck.yml`): it builds
   the game and wraps it with Electron as a Linux AppImage (Steam Deck), a Windows installer and a universal Mac
   app, publishes all three as one GitHub release named `v0.1.<run>`, and pushes the same files to itch.io
   (channels `linux-steamdeck`, `windows`, `mac`). It can also be run by hand from the Actions tab.

@@ -1,5 +1,7 @@
 name: Desktop release
-# Runs when `testing` is merged into `main` (any push to main), or by hand from the Actions tab.
+# The older PlayCanvas game is retired (24 Dec 2026): the game is the Godot one, in godot/. This runs only by hand,
+# from the Actions tab, and installed copies update themselves to whatever it publishes. The older game cannot draw
+# the hills of the new island, so what this builds from main now looks broken.
 # Builds the game and wraps it with Electron three ways: a Linux AppImage (what a Steam Deck runs), a Windows
 # installer and a universal Mac app. All three go into one GitHub release, which is where installed games look for
 # updates (electron-updater reads latest-linux.yml, latest.yml and latest-mac.yml there), and to itch.io.
@@ -19,8 +21,6 @@ name: Desktop release
 #   - Azure Trusted Signing: variables AZURE_SIGN_PUBLISHER, AZURE_SIGN_ENDPOINT, AZURE_SIGN_ACCOUNT and
 #     AZURE_SIGN_PROFILE, and secrets AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
