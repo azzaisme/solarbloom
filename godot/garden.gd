@@ -64,14 +64,22 @@ var load_started:=Time.get_ticks_msec()
 
 # Announce actual work, including the section that prepares the first park.
 # Headless tests and the editor never wait for a loading screen.
-func loading(at:float,caption:String):
+# While a shader is being mixed the picture has to wait its turn, so a step that
+# comes close behind the last one is only drawn if it asks to be.
+const BEAT:=300
+var drawn:=-BEAT
+func loading(at:float,caption:String,always:=false):
 	if trace_boot:print("Opening ",Time.get_ticks_msec()-load_started," ms ",caption)
+	# Once the game is closing, nothing more is built.
+	while leaving: await get_tree().process_frame
 	if not cover:return
 	cover.label=caption
-	cover.stage=at
+	cover.stage=Crew.bar(at)
 	cover.queue_redraw()
 	var since:=Time.get_ticks_msec()
+	if not always and since-drawn<BEAT: return
 	await RenderingServer.frame_post_draw
+	drawn=Time.get_ticks_msec()
 	if trace_boot and Time.get_ticks_msec()-since>150: print("Opening ... the picture took ",Time.get_ticks_msec()-since," ms")
 
 # The island plans its streets here, once the park is growing.
@@ -79,11 +87,11 @@ func begun(): pass
 
 # Waits for the models that are still being read.
 func models_ready():
-	await Crew.finish(Crew.reading,func(part:float): await loading(.055+.01*part,"Finding the park"))
+	await Crew.finish(Crew.reading,func(part:float): await loading(.15+.25*part,"Finding the park"))
 
 func park_row(completed:int):
-	var extent:=.145 if full_island else .61
-	await loading(.16+extent*completed/256.,"Tracing the vines" if completed<128 else "Sorting seeds")
+	var extent:=.085 if full_island else .33
+	await loading(.445+extent*completed/256.,"Tracing the vines" if completed<128 else "Sorting seeds")
 
 var pace:=preload("res://garden/pace.gd").new()
 var compact:=OS.has_feature("web") or "--compact" in OS.get_cmdline_user_args()
@@ -96,7 +104,7 @@ func _ready():
 		can_input=false
 		cover=preload("res://ui/arrival.gd").new()
 		add_child(cover)
-		await loading(.045,"Walking the old paths")
+		await loading(.0,"Walking the old paths")
 	for node in [pace,cam,sun,terrain,props,planting,fountain,pond,hero,vfx,harvest,sounds,visitors]:
 		add_child(node)
 	sun.island=full_island
@@ -108,20 +116,19 @@ func _ready():
 	# everything that stands around them.
 	planting.managed=full_island
 	planting.begin(terrain,k)
-	begun()
-	await loading(.055,"Finding the park")
+	await begun()
+	await loading((.15 if full_island else .0)+.25*Crew.read(),"Finding the park")
 	await models_ready()
-	if cover: await Crew.inks(func(part:float): await loading(.065+.005*part,"Finding the park"))
-	await loading(.07,"Opening the garden gate")
+	await loading(.4,"Opening the garden gate")
 	props.live_island=full_island
 	props.setup(terrain,k)
-	await loading(.16,"Tracing the vines")
+	await loading(.445,"Tracing the vines")
 	await planting.finish(park_row if cover or trace_boot else Callable())
-	await loading(.313 if full_island else .78,"Finding the spring")
+	await loading(.53 if full_island else .78,"Finding the spring")
 	fountain.build(k)
 	pond.build(k,terrain)
 	pond.surface.set_shader_parameter("reflect_bank",not compact)
-	await loading(.339 if full_island else .84,"Checking Bloombot’s tools")
+	await loading(.565 if full_island else .84,"Checking Bloombot’s tools")
 	hero.build(k,props,terrain)
 	vfx.build(k,terrain,props)
 	harvest.setup(k,terrain,props,vfx,planting)
@@ -506,6 +513,9 @@ func leave(status:int=0):
 	if leaving: return
 	leaving=true
 	can_input=false
+	if cover:
+		Crew.halt()
+		return
 	# Four Ogg loops are owned by the mixer. Let the audio thread tick
 	# between stopping those players and tearing down the scene tree.
 	if is_instance_valid(sounds) and sounds.is_inside_tree() and not sounds.ambience.is_empty():

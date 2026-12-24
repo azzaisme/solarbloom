@@ -94,7 +94,7 @@ func setup(root):
 	pools.setup(self)
 	add_child(letters)
 	letters.setup(root)
-	var made:Dictionary=await Crew.finish(orders,func(part:float): await root.loading(.45+.04*part,"Setting out the stalls"))
+	var made:Dictionary=await Crew.finish(orders,func(part:float): await root.loading(.59+.01*part,"Setting out the stalls"))
 	for id in made:
 		if id[0]=="stall": shops.designs[id[1]]=made[id]
 		if id[0]=="fitting": fittings.keep(id[1],made[id])
@@ -110,7 +110,7 @@ func setup(root):
 		var obj:=model(style[0],p,style[1],.0,228.)
 		landmarks[area.id]=obj
 		glint(p+UP*2.34,area.id,.411)
-	await root.loading(.49,"Visiting the high streets")
+	await root.loading(.6,"Visiting the high streets")
 	var footings:Node3D=k.group(self,"Footings",Vector3.ZERO)
 	var index:=0
 	var part:=0
@@ -118,7 +118,7 @@ func setup(root):
 	for row in ground.data.props:
 		part+=1
 		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=180:
-			await root.loading(.49+.24*part/ground.data.props.size(),"Visiting the high streets")
+			await root.loading(.6+.038*part/ground.data.props.size(),"Visiting the high streets")
 			slice=Time.get_ticks_msec()
 		var x:=int(row[0])
 		var z:=int(row[1])
@@ -192,7 +192,7 @@ func setup(root):
 		obj.hide()
 		glints.back()[0].hide()
 	k.instance_fittings(footings,true,true)
-	await root.loading(.737,"Opening the market")
+	await root.loading(.64,"Opening the market")
 	shops.fairground()
 
 func base_for(x:int,z:int,point:Vector3):

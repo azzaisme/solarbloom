@@ -87,9 +87,9 @@ func sow(g):
 
 func setup(g):
 	beacons.setup(g)
-	var grown:Dictionary=await Crew.finish(orders,func(part:float): await g.loading(.842+.012*part,"Finding the Keepers"))
+	var grown:Dictionary=await Crew.finish(orders,func(part:float): await g.loading(.825+.01*part,"Finding the Keepers"))
 	for region in land.data.regions:
-		await g.loading(.854+.024*sites.size()/land.data.regions.size(),"Finding the Keepers")
+		await g.loading(.835+.015*sites.size()/land.data.regions.size(),"Finding the Keepers")
 		var model:Node3D=game.towns.landmarks[region.id]
 		var bed:Node3D=k.group(self,region.name,model.position)
 		var row:={"area":region,"base":bed,"body":model,"since":INF,"open":false,"lit":false,"awake":false,

@@ -93,34 +93,34 @@ func _ready():
 	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
 		cover=preload("res://ui/arrival.gd").new()
 		add_child(cover)
-	if cover: await Crew.peep()
+	if cover:
+		get_tree().root.disable_3d=not Crew.fresh
+		await Crew.peep()
+		Crew.mix()
 	Crew.fetch()
 	Seed.opening=cover!=null
-	if cover: cover.stage=.05
+	if cover: cover.stage=Crew.bar(.25*Crew.read())
 	land.load_plan(k)
 	for district in land.data.regions:
 		for cell in district.gate.cells:
 			props.passages[Vector2i(cell[0],cell[1])]=district.gate.id
 	await super._ready()
-	await loading(.349,"Joining the footpaths")
-	add_child(land)
-	land.build()
+	await loading(.58,"Joining the footpaths")
 	cam.far=259.
-	await loading(.438,"Following the tide")
+	await loading(.585,"Following the tide")
 	add_child(coast)
 	coast.setup(k,cam,compact)
-	factory.setup(self)
-	await loading(.45,"Setting out the stalls")
+	await loading(.59,"Setting out the stalls")
 	add_child(towns)
 	await towns.setup(self)
 	landmarks.sow(self)
-	await loading(.758,"Combing the shore")
+	await loading(.645,"Combing the shore")
 	add_child(margins)
 	margins.setup(land,k)
 	coast.reflect(hero)
 	cam.island=land
 	cam.grove=bloom
-	await loading(.774,"Watching for gulls")
+	await loading(.68,"Watching for gulls")
 	add_child(life)
 	life.setup(k,coast)
 	add_child(voyage)
@@ -151,12 +151,10 @@ func _ready():
 	estate.setup()
 	add_child(causeway)
 	causeway.setup(self)
-	add_child(spires)
-	spires.setup(self)
 	add_child(works)
 	works.setup(self)
 	flight.setup(self)
-	await loading(.809,"Looking over the rooftops")
+	await loading(.76,"Looking over the rooftops")
 	add_child(roofs)
 	roofs.setup(self)
 	add_child(crossings)
@@ -164,12 +162,12 @@ func _ready():
 	add_child(veil)
 	veil.setup(self)
 	cam.banks=veil
-	await loading(.821,"Following the riverbed")
+	await loading(.785,"Following the riverbed")
 	add_child(river)
 	river.setup(self)
 	add_child(landmarks)
 	await landmarks.setup(self)
-	await loading(.88,"Finding the little house")
+	await loading(.85,"Finding the little house")
 	add_child(house)
 	house.setup(self)
 	add_child(places)
@@ -198,7 +196,7 @@ func _ready():
 	intent.hide()
 	live.setup(self)
 	sounds.island(self)
-	await loading(.895,"Checking the weather")
+	await loading(.855,"Checking the weather")
 	add_child(climate)
 	climate.setup(self)
 	add_child(repose)
@@ -227,9 +225,11 @@ func _ready():
 	vfx.hide()
 	sun.dawn=1.
 	Seed.settle()
+	await Crew.mixed(func(part:float): await loading(.855+.015*part,"Checking the weather"))
+	if cover: get_tree().root.disable_3d=false
 	await rehearse()
 	Crew.reading={}
-	await loading(1.,"Coming ashore")
+	await loading(1.,"Coming ashore",true)
 	if cover:
 		cover.queue_free()
 		cover=null
@@ -926,7 +926,7 @@ func rehearse():
 		spot.x+=3.
 		if spot.x>60.: spot=Vector3(-60.,spot.y+3.,-8.)
 		done+=1
-		if done%4==0: await loading(lerpf(.9,.99,done/float(samples.size())),"Mixing the paints. This is only slow the first time")
+		if done%4==0 or Crew.fresh: await loading(lerpf(.87,.99,done/float(samples.size())),"Mixing the paints. This is only slow the first time",true)
 	if trace_boot:
 		var counts:=[]
 		for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: counts.append(RenderingServer.get_rendering_info(k))
@@ -1074,5 +1074,22 @@ func test_island():
 	leave()
 
 func begun():
-	estate.draw_up(self)
+	# The models reach the graphics chip between pictures, so one is drawn often.
+	var rows:=ceili(land.span/16.)
+	var steps:=float(rows*rows+rows+land.data.towers.size()+4)
+	var taken:=[0.]
+	var beat:=func():
+		taken[0]+=1.
+		await loading(.15*minf(1.,taken[0]/steps)+.25*Crew.read(),"Finding the park",Time.get_ticks_msec()-drawn>120)
+	await estate.draw_up(self,beat)
+	await beat.call()
 	towns.draw_up(self)
+	await beat.call()
+	# The ground and the towers need no models, so they go up while those are
+	# still being read. The towers have to stand before the town hangs its
+	# climbing plants on them.
+	add_child(land)
+	await land.build(beat)
+	factory.setup(self)
+	add_child(spires)
+	await spires.setup(self,beat)
