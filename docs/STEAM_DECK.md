@@ -1,5 +1,8 @@
 # Solarbloom on a Steam Deck
 
+> The older PlayCanvas game was retired on 24 December 2026. `v0.1.42` is its last release, and merging into `main` no
+> longer publishes one. The game is now the Godot version in [`godot/`](../godot/README.md).
+
 The Steam Deck build (#243) is the web game wrapped with Electron as a Linux AppImage. Every merge of `testing`
 into `main` publishes one in a GitHub release (`.github/workflows/release-steamdeck.yml`), next to the Windows and
 Mac builds.

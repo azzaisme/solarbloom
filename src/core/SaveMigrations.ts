@@ -2,6 +2,7 @@ import type { GameState, MaterialId } from './types';
 import { LEGACY_RECLAIMER } from '../data/salvage';
 import { CAT_DECOR } from '../data/cozy';
 import { migrateStory } from './StoryMigration';
+import { migrateStreets } from './StreetMigration';
 
 /**
  * E23.7.4 (#398): saves from before the Reclaimer was dropped. Every placed Reclaimer is taken down and its recipe
@@ -40,5 +41,6 @@ export function migrateSave(state: GameState): GameState {
   }
   // #977: the story's memory (a save from before the story epic: what it has passed counts as played)
   migrateStory(state);
+  migrateStreets(state);
   return state;
 }

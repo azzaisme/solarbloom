@@ -8,8 +8,9 @@ import { canalRow } from './Arterials';
 import { distToFootprintRaw } from './Footprint';
 import { roadPlanFor } from './RoadPlan';
 import { ISLAND_GEN, tideShelf, coastSand, inRect, inSurfBand, moveLandAt, onJetty, regionById, regionPond, regionWater, seaCell, setPieceAt } from './OldCityLayout';
-import { islandPatch } from './IslandRelief';
-import { islandPlotFits, rampAt, tileLevel } from './Height';
+import { HOUSES } from '../data/streets';
+import { houseAt } from './Streets';
+import { islandLane, islandPlotFits, rampAt, tileLevel } from './Height';
 import { causewayBroken, mainlandWater, onCauseway } from './Mainland';
 import { CHUNK, hashString, tileId, tileRandom } from './Hash';
 import type { GroundState, LayerData, TileData } from './types';
@@ -156,6 +157,13 @@ export function buildingPlots(seed: number, cx: number, cz: number, gen = 4): Bu
   const hit = plotCache.get(key);
   if (hit) return hit;
   const out: BuildingPlot[] = [];
+  if (gen === ISLAND_GEN) {
+    HOUSES.forEach(([x, z], k) => {
+      if (Math.floor(x / CHUNK) === cx && Math.floor(z / CHUNK) === cz) out.push(islandHouse(k));
+    });
+    plotCache.set(key, out);
+    return out;
+  }
   const map = areaMapFor(seed, gen);
   for (const id of map.areasInChunk(cx, cz)) {
     const area = map.info(id);
@@ -224,8 +232,26 @@ function roadPlots(seed: number, cx: number, cz: number, area: AreaInfo): Buildi
   return out;
 }
 
+/** One building of the island's street plan. */
+function islandHouse(k: number): BuildingPlot {
+  const [x, z, w, d] = HOUSES[k];
+  const lh = hashString('buildings');
+  const [lo, hi] = CITY_GEN.buildings.storeys.oldtown;
+  return { x, z, w, d, storeys: lo + Math.floor(tileRandom(OC_SEED, lh, x, z, 4) * (hi - lo + 1)), style: Math.floor(tileRandom(OC_SEED, lh, x, z, 5) * 10) };
+}
+
+/** The buildings one chunk of the island had before its streets were drawn by hand: only old saves need them. */
+export function formerIslandPlots(cx: number, cz: number): BuildingPlot[] {
+  const map = areaMapFor(OC_SEED, ISLAND_GEN);
+  return map.areasInChunk(cx, cz).flatMap((id) => oldCityPlots(map, cx, cz, map.info(id)));
+}
+
 /** The building standing on a tile (generation 2), if any. */
 export function buildingAt(seed: number, x: number, z: number, gen = 2): BuildingPlot | undefined {
+  if (gen === ISLAND_GEN) {
+    const k = houseAt(x, z);
+    return k === undefined ? undefined : islandHouse(k);
+  }
   const cx = Math.floor(x / CHUNK);
   const cz = Math.floor(z / CHUNK);
   return buildingPlots(seed, cx, cz, gen).find((b) => x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.d);
@@ -378,13 +404,14 @@ function generateOldCity(seed: number, layer: LayerData, lh: number, x: number, 
   }
   const def = AREA_TYPES[area.type];
   let feature: TileFeature = area.noLandmark ? 'paving' : def.ground;
-  const road = oldCityRoad(x, z, area) || (layer.gen === ISLAND_GEN && islandPatch(x, z)?.lane);
+  const island = layer.gen === ISLAND_GEN;
+  const road = island ? islandLane(x, z) : oldCityRoad(x, z, area);
   if (road) feature = 'road';
   // the beach: shallow surf (wadable) in the rows before the sea
   if (area.type === 'beach' && inSurfBand(x, z)) feature = 'water'; // E23.13: a ragged band (surfDepth)
   if (coastSand(x, z, layer.gen) && !road) feature = 'sand';
-  const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && (islandPatch(x, z)?.lane || (x >= 2 && x <= 7 && z >= 38 && z <= 42)));
-  const building = !road && !clear && !!buildingAt(seed, x, z, layer.gen ?? 5);
+  const clear = oldCityKeepClear(x, z, area) || (layer.gen === ISLAND_GEN && (islandLane(x, z) || (x >= 2 && x <= 7 && z >= 38 && z <= 42)));
+  const building = !road && (island || !clear) && !!buildingAt(seed, x, z, layer.gen ?? 5);
   const blocked = building || (!road && !clear && feature !== 'water' && tileRandom(OC_SEED, lh, x, z, 5) < def.obstacles);
   if (building) feature = 'building';
   else if (blocked) feature = 'obstacle';

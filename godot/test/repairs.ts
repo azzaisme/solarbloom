@@ -42,31 +42,32 @@ function beside(g:Session,w:WorksDef){
   for(let d=1;d<=3;d++)for(let x=w.x-d;x<=w.x+d;x++)for(let z=w.z-d;z<=w.z+d;z++){
     if(Math.max(Math.abs(x-w.x),Math.abs(z-w.z))!==d)continue;
     const t=g.tile({x,z})!;
-    if(!t.blocked&&!t.occupantId&&!t.ramp&&t.feature!=='water'&&t.level===here.level)out.push(t);
+    if(!t.blocked&&!t.occupantId&&!t.ramp&&t.feature!=='water'&&Math.abs(t.level!-here.level!)<1)out.push(t);
   }
   return out;
 }
 function landing(){
   const g=abroad(),s=g.sim;
   unlock(g,'glasshouse');
-  const t=g.tile({x:-42,z:0})!;
+  // The row between the two flights down the beach is one square deep.
+  const t=g.tile({x:4,z:32})!;
   t.ground='restored';
   t.bloom=1;
   s.grid.touch(t);
-  face(g,t,{x:-43,z:0});
+  face(g,t,{x:4,z:31});
   equip(g,'solar');
-  const goal={x:-41.5,z:.5};
+  const goal={x:4.5,z:32.5};
   workshop(g,{op:'preview',...goal});
   const result=()=>g.preview as {done:number;reason?:string};
   assert.equal(result().done,1,result().reason);
-  assert(obstruction(g,-42,0,1,2),'A big machine cannot cover the whole landing');
-  put(g,'pump',-42,1);
+  assert(obstruction(g,4,32,2,1),'A big machine cannot cover the whole landing');
+  put(g,'pump',5,32);
   const before=JSON.stringify([g.sv.pack,g.s.machines]);
   workshop(g,{op:'preview',...goal});
   assert.match(result().reason??'',/steps/);
   workshop(g,{op:'place',...goal});
   assert.equal(JSON.stringify([g.sv.pack,g.s.machines]),before);
-  assert(g.walker.walkable('g',-42,0));
+  assert(g.walker.walkable('g',4,32));
 }
 function waterTheRows(c:Client){
   const g=abroad();
@@ -159,10 +160,10 @@ export function repairs(){
   unlock(square,'oldMarket');
   face(square,{x:30,z:13},{x:30,z:14});
   c.load(square,'quiet-market');
-  const upslope=square.tile({x:31,z:12})!;
-  assert(upslope.ramp);
-  upslope.ground='restored';upslope.bloom=1;
-  square.sim.grid.touch(upslope);
+  // The corner beside the counter is not one of the squares it opens on to.
+  const corner=square.tile({x:31,z:13})!;
+  corner.ground='restored';corner.bloom=1;
+  square.sim.grid.touch(corner);
   c.load(square,'market-ramp');
   for(const r of REGIONS){
     const look=abroad();

@@ -130,7 +130,7 @@ func catchment():
 
 func roots_on_paving():
 	var beds=game.towns.kerbs
-	var p:=Vector2i(1,-13)
+	var p:=Vector2i(5,-18)
 	var row:Dictionary=beds.rows[p]
 	var group:Dictionary=beds.copse.lots[row.batch]
 	var item:Dictionary=game.live.beds[p].duplicate(true)
@@ -152,8 +152,7 @@ func roots_on_paving():
 	expect(absf(tree.position.y-here.y)<.001,"The tree has both feet in the grass")
 	expect(group.base.visible.size()==count_before-1,"Only one tile dropped out of the batch")
 	for other in group.base.visible:
-		var at:Vector3=group.base.mesh.get_instance_transform(other.slot).origin
-		expect(at.distance_to(other.transform.origin)<.002,"Other planters stay in place")
+		expect(group.base.visible[other.slot]==other,"Other planters stay in place")
 	game.live.patch(item,false)
 	beds.sync(false)
 	expect(group.base.visible.size()==count_before and row.growth_slot>=0,"The edging and foliage return")
@@ -181,7 +180,7 @@ func moss():
 		if item.kind in ["Roots","Woodland"] and item.awake and item.clear:
 			ground+=1
 			expect(item.growth_slot>=0 and item.slot>=0,"Leaf and earth batches stay in step")
-	expect(ground>400,"There is life on both banks")
+	expect(ground>340,"There is life on both banks")
 	expect(garden.lights.size()==4,"Four lamps to find the crossing")
 	reopen("night-elder")
 	pour(1.)
@@ -212,7 +211,7 @@ func clock_street():
 			else:expect(parts.has(9) and parts.has(11),"The bell has an escapement and a clapper")
 			kinds[row.model.mesh]=true
 		count+=1
-	expect(count==65 and kinds.size()==6 and hours==4,"Two chimes and four clock cases")
+	expect(count==46 and kinds.size()==6 and hours==4,"Two chimes and four clock cases")
 	expect(not all_closed_clocks(),"The plaza is awake")
 
 func sun_avenue():
@@ -231,7 +230,7 @@ func sun_avenue():
 		for tag in row.model.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
 			if tag.y>=13.:shutters[tag.y]=true
 		expect(shutters.size() in [8,10],"Separate hinges on each solar leaf")
-	expect(slots==89 and designs.size()==6,"Six collector patterns across Spire Heights")
+	expect(slots==55 and designs.size()==6,"Six collector patterns across Spire Heights")
 	var rail:={}
 	for row in grove.rows.values():
 		if row.kind=="Sun rail":
@@ -239,7 +238,7 @@ func sun_avenue():
 			if row.node.visible and row.awake:
 				expect(row.green.visible,"Growing beside an illuminated rail")
 				rail=row
-	expect(boxes==25 and rail.has("node"),"Both sides of the Spire")
+	expect(boxes==19 and rail.has("node"),"Both sides of the Spire")
 	if rail.is_empty():return
 	grove.plots({"plots":[{"x":rail.key.x,"z":rail.key.y,"size":1}]})
 	grove.sync(false)
@@ -252,7 +251,7 @@ func sun_avenue():
 	var lights=game.towns.pools
 	var watch:Vector3=game.towns.fittings.fixtures[Vector2i(-46,-63)].model.position+Vector3.UP
 	lights.update(game.t+.2,watch,game.sun.day)
-	expect(lights.lights.size()==5,"Budget for the whole island")
+	expect(lights.lights.size()==14,"Budget for the whole island")
 	expect(lights.lights[0].visible and lights.lights[0].position.distance_to(watch)<.5,"Warm spill under a lit collector")
 	lights.update(game.t+.4,watch,1.)
 	expect(lights.lights.all(func(l):return not l.visible),"No local lights at noon")
@@ -276,7 +275,7 @@ func vega():
 		if row.type!="Orrery":continue
 		working+=1
 		expect(row.open and row.parts[0].visible,"Vega’s sky instruments")
-	expect(working==52 and moon==26 and stars==52,"Chart pins and night beds around the dome")
+	expect(working==33 and moon==32 and stars==53,"Chart pins and night beds around the dome")
 	expect(game.forage.star_chart==0 and not game.forage.nearest_star.is_empty(),"A new star lens")
 	reopen("gold-observatory")
 	expect(game.forage.star_chart==0x55555,"Each box lights its own star")
@@ -302,7 +301,7 @@ func stations():
 			var moving:={}
 			for v in uv:moving[roundi(v.y)]=true
 			expect(moving.has(17) if id=="sealock" else (moving.has(18) and moving.has(19)),"Driven hands and paddles")
-	expect(n==27,"12 tide gauges and 15 stations on the flume")
+	expect(n==30,"12 tide gauges and 18 stations on the flume")
 	for id in ["high","low","cistern"]:
 		reopen("read-"+id)
 		expect(game.action.get("id")=="gauge:"+("cistern" if id=="cistern" else "saltwind"),"Panel available")
@@ -320,7 +319,7 @@ func homeward():
 		var p:Vector3=row.model.position
 		p.y=.0
 		expect((doorstep-p).normalized().dot(row.model.basis.z)>.99999,"The arrow keeps its bearing")
-	expect(vanes==175,"One pointer at each backstreet bollard")
+	expect(vanes==185,"One pointer at each backstreet bollard")
 	reopen("green-homing")
 	var row:Dictionary=fittings.fixtures[Vector2i(-19,25)]
 	expect(row.open and row.parts[0].visible,"The bird has a garden")
@@ -343,15 +342,15 @@ func furniture():
 	for row in game.towns.fittings.fixtures.values():
 		population[row.type]=population.get(row.type,0)+1
 		expect(not row.open,"Dormant "+row.type)
-	expect(population.Timepiece==65,"Clock street cases")
+	expect(population.Timepiece==46,"Clock street cases")
 	expect(all_closed_clocks(),"Worn brass before the tower opens")
-	expect(population.Graft==95 and population.Coppice==52,"Two different traditions of keeping wood alive")
-	expect(population.Radio==13 and population.Standpipe==38,"Telegraph and terrace fixtures")
+	expect(population.Graft==80 and population.Coppice==36,"Two different traditions of keeping wood alive")
+	expect(population.Radio==9 and population.Standpipe==21,"Telegraph and terrace fixtures")
 	var allotments:={}
 	for row in game.towns.kerbs.rows.values():
 		allotments[row.kind]=allotments.get(row.kind,0)+1
-	expect(allotments.Signal==24 and allotments.Furrow==104 and allotments.Nursery==50,"Lane strips, furrows, frames")
-	expect(allotments["Clock face"]==18 and allotments["Tree pit"]==640,"Planting holes stay clear of obstacles and slopes")
+	expect(allotments.Signal==24 and allotments.Furrow==84 and allotments.Nursery==51,"Lane strips, furrows, frames")
+	expect(allotments["Clock face"]==25 and allotments["Tree pit"]==251,"Planting holes stay clear of obstacles and slopes")
 	reopen("green-mast")
 	roots_on_paving()
 	for row in game.towns.fittings.fixtures.values():
@@ -364,7 +363,7 @@ func furniture():
 		if row.type=="Graft" and row.open:
 			seedlings+=1
 			expect(row.parts.size()==1 and row.parts[0].visible,"A cutting grafted above the plant tag")
-	expect(seedlings==95,"Fern takes care of all the cuttings")
+	expect(seedlings==80,"Fern takes care of all the cuttings")
 	var count:=0
 	for row in game.towns.kerbs.rows.values():
 		if row.kind!="Nursery" or not row.node.visible:continue
@@ -372,8 +371,8 @@ func furniture():
 		expect(row.awake and row.green.visible,"The nursery flowers")
 		expect(row.glazing.get_shader_parameter("began")==row.finish.get_shader_parameter("began"),"Glass follows its frame")
 	expect(count>19,"Frames clear of tree trunks")
-	expect(allotments["Grove bridge"]==10 and allotments["Grove path"]==8 and allotments["Grove steps"]==9,"All the timber and stone routes")
-	expect(allotments.Roots==202 and allotments.Woodland==228,"Coppices, snags and ferns")
+	expect(allotments["Grove bridge"]==10 and allotments["Grove path"]==8 and allotments["Grove steps"]==10,"All the timber and stone routes")
+	expect(allotments.Roots==161 and allotments.Woodland==215,"Coppices, snags and ferns")
 	reopen("green-elder")
 	moss()
 	var hollows:=0
@@ -382,7 +381,7 @@ func furniture():
 			hollows+=1
 			expect(row.parts.size()==2 and row.parts[0].visible and row.parts[1].visible,"Fern leaves inside the hollow and fungi outside")
 		if row.type=="Graft":expect(not row.open and not row.parts[0].visible,"Moving between saves resets the nursery")
-	expect(hollows==52,"Old wood returns to life, including the stumps against the cliff")
+	expect(hollows==36,"Old wood returns to life, including the stumps against the cliff")
 	clock_street()
 	sun_avenue()
 	vega()

@@ -1,5 +1,7 @@
 name: Release (itch.io)
-# Runs when testing is merged into main. Builds the game, zips dist/ for itch.io's HTML player
+# The older PlayCanvas game is retired (24 Dec 2026): the game is the Godot one, in godot/. This runs only by hand,
+# from the Actions tab. The older game cannot draw the hills of the new island, so what this builds from main now
+# looks broken. Builds the game, zips dist/ for itch.io's HTML player
 # (index.html at the zip root) and keeps the zip as a workflow artifact.
 # The desktop builds (Steam Deck, Windows, Mac) go to itch.io from release-steamdeck.yml, the same files as the
 # GitHub release, so a copy from either place has the same version and updates itself the same way.
@@ -8,8 +10,6 @@ name: Release (itch.io)
 # (itch.io → Settings → API keys) and ITCH_TARGET (a repository variable or secret) set to "user/game",
 # for example "yourname/solar-bloom". Without them the zip is still built; upload it by hand.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 concurrency:
   group: release

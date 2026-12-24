@@ -236,7 +236,7 @@ func landscape(t:float,dt:float,p:Vector3,walked:float,day:float):
 	var wind:float=weather.wind
 	var levels:Dictionary=hear.levels
 	bed("wind-dry",shade*levels.wind*(1.4+.38*wind),dt)
-	bed("leaves",shade*levels.leaves,dt)
+	bed("leaves",shade*maxf(levels.leaves,.3*game.woods.canopy*(.6+.4*wind)),dt)
 	bed("meadow",shade*levels.meadow*1.368,dt)
 	bed("night-insects",shade*levels.night*1.263,dt)
 	var wash:=.0

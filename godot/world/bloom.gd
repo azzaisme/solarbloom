@@ -3,6 +3,7 @@ extends Node3D
 ## The taller crowns have a longer sightline and keep one trunk for all four
 ## stages. A giant belongs to the whole square of four cells at its roots.
 const Meadow=preload("res://plants/meadow.gd")
+const Palm=preload("res://plants/palm.gd")
 const Sapling=preload("res://plants/sapling.gd")
 const Seed=preload("res://plants/sprout.gd")
 const Ground=preload("res://garden/terrain.gd")
@@ -140,7 +141,9 @@ func age_tree(body:MeshInstance3D,key:Vector2i,cell:Dictionary):
 	paint.set_shader_parameter("rate",rate)
 	paint.set_shader_parameter("tree_duration",finish)
 	paint.set_shader_parameter("planted",then)
-	paint.set_shader_parameter("growth_stop",finish*ages.to)
+	# A young palm is a small whole palm, never a bare pole.
+	var whole:bool=str(body.get_meta("type","")).begins_with("palm")
+	paint.set_shader_parameter("growth_stop",finish*(1. if whole else ages.to))
 	paint.set_shader_parameter("grew_at",ages.start+ages.span)
 	# A tree is larger at each step. It swells out of its last size as it grows.
 	var now:float=1. if cell.has("giant") else Sapling.GROWN[ages.stage]
@@ -154,12 +157,17 @@ func dye(paint:ShaderMaterial,cell:Dictionary,drops:=false):
 	paint.set_shader_parameter("parched",.925 if cell.get("wilt",false) else .46 if cell.get("thirsty",false) else .0)
 	paint.set_shader_parameter("breeze",wind)
 
-func park(k:Vector2i)->bool: return k.x>=0 and k.y>=0 and k.x<16 and k.y<16
+static func in_park(k:Vector2i)->bool: return k.x>=0 and k.y>=0 and k.x<16 and k.y<16
+func park(k:Vector2i)->bool: return in_park(k)
 
 func type_at(k:Vector2i,cell:Dictionary)->String:
+	if cell.layer=="g" and land.stairs.covers(k): return ""
 	var path:String=cell.get("path","")
 	if path=="" and game.towns.kerbs.rows.get(k,{}).get("kind","") in ["Grove bridge","Grove path","Grove steps"]:return ""
 	if path in ["road","path","soil"] or cell.feature=="water": return ""
+	if path=="" and cell.layer=="g":
+		var planned:int=game.estate.code(k)
+		if planned: return ["","low","meadow","shrub" if hash(k)%4==0 else "low","","","",""][planned]
 	if cell.feature in ["road","paving"] and path!="grass": return "verge"
 	if cell.blocked: return "low"
 	if cell.get("plant","")=="rare": return "rare"
@@ -227,11 +235,19 @@ func fill(k:Vector2i,c:Dictionary):
 	if c.layer==game.spires.ID: pos.y=game.spires.top
 	var patch:MeshInstance3D=game.k.mesh(self,wild(form,i%5),pos,m,false)
 	patch.set_meta("form",form)
-	var cell:Array=land.at(k.x,k.y)
-	var norm:=UP if cell.size()<6 else Vector3(-.001*cell[4],1.,-.001*cell[5]).normalized()
+	var norm:Vector3=land.tilt(k.x,k.y)
 	patch.basis=Basis(Quaternion(UP,norm))*Basis(UP,PI*.5*float((i/7)%4))
 	patch.extra_cull_margin=.22
 	meadows[k]=patch
+
+# A tree right beside a willow stays young, or its crown would stand up out of
+# the middle of the willow's.
+func under_willow(k:Vector2i)->bool:
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var c:Dictionary=game.live.beds.get(k+Vector2i(x,z),{})
+			if c.get("species",{}).get("species","")=="willow": return true
+	return false
 
 func grow(k:Vector2i,c:Dictionary):
 	if trees.has(k) or years[k].stage==0: return
@@ -240,9 +256,14 @@ func grow(k:Vector2i,c:Dictionary):
 	var variant:int=c.giant.variant if giant else species.get("variant",0)
 	var name_of_tree:String=species.get("species","oak")
 	var form:String=species.get("form","standard")
+	# Trees standing in clean sand are palms.
+	if not giant and c.layer=="g" and game.estate.code(k)==7:
+		name_of_tree="palm"
+		form="standard"
 	var stature:=1. if giant or form=="fruit" or game.towns.kerbs.potted(k) else 1.7
 	var rep:=name_of_tree+form+str(variant%3)+("" if stature==1. else "tall")
 	var size_value:float=4.23 if giant else clampf(species.get("scale",1.),.71,2.55)
+	if not giant and name_of_tree!="willow" and under_willow(k): size_value*=.5
 	var rot:float=c.giant.rot if giant else species.get("rot",.0)
 	var p:Vector3=land.midpoint(k.x,k.y)
 	if c.layer==game.spires.ID: p.y=game.spires.top
@@ -271,7 +292,7 @@ func grow(k:Vector2i,c:Dictionary):
 	n.set_meta("size",size_value)
 	n.set_meta("stature",stature)
 	n.set_meta("type",rep)
-	n.set_meta("drops",name_of_tree!="pine")
+	n.set_meta("drops",not name_of_tree in ["pine","palm"])
 	n.set_meta("flowering",name_of_tree=="cherry")
 	trees[k]=n
 	age_tree(n,k,c)
@@ -282,6 +303,12 @@ func remove(data:Dictionary,key:Vector2i):
 
 # Runs on a worker thread. It must not touch the scene.
 static func raise(kin:int,stature:float,species:String,form:String)->Array:
+	if species=="palm":
+		var palm:=Palm.new(kin)
+		palm.levels=true
+		palm.raise()
+		var none:=PackedVector3Array()
+		return [palm.sheet(),palm.finish,[none,none,none,none,none]]
 	var tree:=Sapling.new(kin)
 	tree.stature=stature
 	tree.levels=true

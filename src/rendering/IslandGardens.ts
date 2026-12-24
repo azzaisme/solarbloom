@@ -3,7 +3,7 @@ import { outcrop } from './WeatheredStone';
 import { pathCourse } from './IslandPaths';
 import { islandTones as tones } from './Palette';
 import type { TileData } from '../core/types';
-import { islandPatch } from '../core/IslandRelief';
+import { islandLane } from '../core/Height';
 import type { MeshBuilder } from './ChunkRenderer';
 
 // Petals and blades are folded triangles in the existing chunk batch. Keep
@@ -25,7 +25,7 @@ export function islandGarden(b: MeshBuilder, t: TileData, y: number, area: strin
   if (t.blocked || t.ramp || t.occupantId || t.prop || t.feature === 'water' || !flowers[area]) return;
   if (onJetty(x, z)) return;
   const alive = t.ground === 'restored';
-  const lane = islandPatch(x, z)?.lane;
+  const lane = islandLane(x, z);
   if (area === 'saltwind' && lane && z >= 16 && z < 45 && (z < 36 || z > 37)) {
     for (let j = 0; j < 5; j++) {
       const plank = alive ? [tones.oak31, tones.oak50, tones.oak28] : [tones.oak22, tones.slate20, tones.oak19];

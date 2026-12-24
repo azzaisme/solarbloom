@@ -67,7 +67,42 @@ func design(face:int,across:int,along:int,detail:=true)->Array:
 	if style in [CLOCK,STAR,SPIRE,WELL] and across>=2:lantern_roof(across)
 	else:pitch(across,along)
 	frame=old
+	workshop(across,along)
 	return [take(),flowers,h]
+
+# Small houses were works too. Rusted sheet, pipes and a flue hang on them
+# until the lane wakes, when they draw back inside.
+func workshop(across:int,along:int):
+	var home:=frame
+	var sheets:=["8a4526","74381f","9c5a30","5b4338"]
+	delay=-1.
+	for i in 4:
+		var wall:=Basis(Y,PI*.5*i)
+		var count:=across if i%2==0 else along
+		frame=home*Transform3D(wall,wall.z*(d if i%2==0 else w)*.5)
+		for j in count:
+			if i==0 and j==count/2: continue
+			var x:float=(j+.5-count*.5)*(.845 if count==2 else .928)
+			var luck:=rng.randf()
+			var c:=Color(sheets[rng.randi()%4])
+			if luck<.55:
+				var tilt:=Basis(Z,rng.randf_range(-.07,.07))
+				var tall:=minf(h-.5,.86)*rng.randf_range(.6,1.)
+				board(Vector3(x,.36+tall*.5,.135),Vector3(.66,tall,.026),c,IRON,tilt)
+				if full:
+					for k in 6: board(Vector3(x+(k-2.5)*.112,.36+tall*.5,.155),Vector3(.042,tall,.026),c.lightened(.06),IRON,tilt)
+			elif luck<.75 and across>1:
+				pin(Vector3(x+.36,.04,.13),Vector3(x+.36,h-.1,.13),.04,c,IRON)
+				if full:
+					for k in 3: turn(Vector3(x+.36,.25+k*.48,.13),[.04,.0,.066,.0,.066,.045,.04,.045],IRONWORK,IRON,8)
+	frame=home
+	var stack:=Vector3(w*.2,h*.7,-d*.18)
+	var high:=h*.3+(1.5 if across>1 else .9)
+	var thick:=.13 if across>1 else .075
+	turn(stack,[thick*1.2,.0,thick,.1,thick*.9,high,thick*1.15,high+.02,thick*1.15,high+.09,thick*.75,high+.09,thick*.7,high-.2],"5e4a40",IRON,14 if full else 7)
+	turn(stack+Y*(high*.8),[thick*.97,.0,thick*.95,.12],"8f3326",IRON,14 if full else 7)
+	delay=.0
+	frame=home
 
 func cellar():
 	board(Y*(h*.5-.07),Vector3(w,h+.088,d),pigment,LIME)
@@ -255,6 +290,17 @@ func pitch(across:int,along:int):
 				var p:Vector3=edge+Z*(j+.5-along*.5)-Y*.048
 				board(p,Vector3(.178,.117,.113),WOOD,OAK,rot)
 				pin(p-X*s*.157-Y*.181,p,.027,WOOD)
+		# Sun panels slide out over the south slope of a woken house.
+		if across>1 and s>.0:
+			delay=1.
+			for j in along:
+				var at:Vector3=centre+rot.y*.105+Z*((j+.5-along*.5)*.86)
+				board(at,Vector3(extent*.66,.03,.74),"e8edf0",IRON,rot)
+				board(at+rot.y*.018,Vector3(extent*.63,.02,.7),"1d3f66",ENAMEL,rot)
+				if full:
+					for k in range(1,4): board(at+rot.y*.03+rot.x*(k/4.-.5)*extent*.63,Vector3(.012,.006,.7),"9fc4dc",IRON,rot)
+					board(at+rot.y*.03,Vector3(extent*.63,.006,.012),"9fc4dc",IRON,rot)
+			delay=.0
 		var facade:Vector3=Z*.5*s*d+Y*(h-.079)
 		paint(pigment,LIME)
 		var corner:Vector3=X*s*w*.5

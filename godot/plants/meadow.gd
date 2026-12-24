@@ -133,7 +133,7 @@ func carpet(tile:Vector3,path:bool,obstacle:bool,neighbours:Array,tree:bool):
 		return
 	if edged:
 		# Short turf between the clumps. The clumps come from the bed plan.
-		for j in 30:
+		for j in 46:
 			seed_offset=Vector2(rand(-.49,.49),rand(-.49,.49))
 			grass(tile+Vector3(seed_offset.x,0,seed_offset.y),rand(.01,.21),rand(.035,.07),rng.randi_range(4,6))
 		return

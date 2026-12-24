@@ -1,7 +1,7 @@
 import { FRIENDSHIP } from '../../src/data/keepers';
 import type { TileData } from '../../src/core/types';
 import type { Sim } from '../../src/gameplay/Sim';
-import { islandPatch } from '../../src/core/IslandRelief';
+import { islandLane } from '../../src/core/Height';
 
 // A furrow and its water reading use the same address. A player's own
 // equipment, paved path or plot can take over a bed and later leave it bare.
@@ -45,7 +45,7 @@ export function verge(t:TileData,area:string,tree:boolean){
   if(area==='elderGrove'){
     if(x>=-21&&x<=-17&&(z===7||z===8))return 'Grove bridge';
     if((x===-19||x===-18)&&[3,6,9,12].includes(z))return 'Grove path';
-    if(islandPatch(x,z)?.lane||t.feature==='road')return;
+    if(islandLane(x,z)||t.feature==='road')return;
     if(!tree&&z>=-2&&z<=3&&Math.abs(u+19-1.2*Math.sin(z*.76))<=.8)return 'Grove steps';
     if(tree)return 'Roots';
     if(Math.abs(x+19)<=4&&Math.abs(z-7)<=5||t.variant%3===0)return 'Woodland';

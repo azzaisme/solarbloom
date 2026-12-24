@@ -255,7 +255,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 	shaft_bounds=obstacles.back()
 	fallen_joinery()
 	var shed:=Vector3(3.5,0,3.5)
-	pigment=kit.shader("garden/heritage",{"stems":.0})
+	pigment=kit.shader("garden/heritage",{"stems":.0,"weathering":1.})
 	potting_shed=kit.model(self,"park/potting-shed",shed)
 	for m in potting_shed.find_children("*","MeshInstance3D",true,false): m.material_override=pigment
 	obstacle(shed,2.85,2.91,1.91,"Shed",.1)
@@ -263,6 +263,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 	kit.model(self,"workbench",Vector3(5.5,0,3.5),.65,PI*.5)
 	obstacle(Vector3(5.5,0,3.5),.57,.82,.82,"Workbench",.065)
 	kit.model(self,"bandstand",Vector3(12,0,3),.58)
+	gild(Vector3(12,0,3),.58)
 	obstacle(Vector3(12,0,3),1.87,1.87,2.08,"Bandstand",.915)
 	ground.stamp(Vector3(12,0,3),1.69,1.69,.9)
 	kit.model(self,"barrel",Vector3(1.5,0,1.5),.62)
@@ -574,3 +575,22 @@ func bed(i:int)->bool:
 
 func walkway(i:int)->bool:
 	return walks[i]>0
+
+# Gold ribs run down the bandstand's dome from the finial to a ring at the eaves.
+const DOME:=[[.14,3.235],[.36,3.215],[.6,3.165],[.83,3.09],[1.05,2.99],[1.24,2.885],[1.37,2.79],[1.455,2.68],[1.5,2.55]]
+func gild(at:Vector3,scale_m:float):
+	var ribs:=kit.group(self,"Gilding",at)
+	var gold:=kit.paint("d8982c").duplicate()
+	gold.metallic=.3
+	gold.roughness=.36
+	for i in 8:
+		var v:=Vector3.RIGHT.rotated(Vector3.UP,(i+.5)*TAU/8.)
+		for j in DOME.size()-1:
+			var a:Vector3=(v*DOME[j][0]+Vector3.UP*DOME[j][1])*scale_m
+			var b:Vector3=(v*DOME[j+1][0]+Vector3.UP*DOME[j+1][1])*scale_m
+			kit.rod(ribs,a,b,.021,gold)
+	for i in 48:
+		var a:=Vector3.RIGHT.rotated(Vector3.UP,i*TAU/48.)*1.585
+		var b:=Vector3.RIGHT.rotated(Vector3.UP,(i+1)*TAU/48.)*1.585
+		kit.rod(ribs,(a+Vector3.UP*2.47)*scale_m,(b+Vector3.UP*2.47)*scale_m,.018,gold)
+	kit.instance_fittings(ribs,true)

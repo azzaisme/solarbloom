@@ -18,6 +18,7 @@ var ledger:=preload("res://ui/ledger.gd").new()
 var vista:=preload("res://camera/vista.gd").new()
 var field:=preload("res://ui/field.gd").new()
 var bloom:=preload("res://world/bloom.gd").new()
+var estate:=preload("res://world/estate.gd").new()
 var plan:=preload("res://play/blueprint.gd").new()
 var climate:=preload("res://world/climate.gd").new()
 var house:=preload("res://world/homestead.gd").new()
@@ -41,6 +42,7 @@ var flight:=preload("res://play/flight.gd").new()
 var landmarks:=preload("res://world/landmarks.gd").new()
 var works:=preload("res://world/works.gd").new()
 var habitat:=preload("res://world/habitat.gd").new()
+var woods:=preload("res://world/woods.gd").new()
 var whiskers:=preload("res://world/whiskers.gd").new()
 var repose:=preload("res://world/repose.gd").new()
 var live:=preload("res://world/response.gd").new()
@@ -145,6 +147,8 @@ func _ready():
 	parcel.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
+	add_child(estate)
+	estate.setup()
 	add_child(causeway)
 	causeway.setup(self)
 	add_child(spires)
@@ -202,6 +206,8 @@ func _ready():
 	towns.powder=climate.snow
 	add_child(habitat)
 	habitat.setup(self)
+	add_child(woods)
+	woods.setup(self)
 	add_child(whiskers)
 	whiskers.setup(self)
 	add_child(forage)
@@ -310,6 +316,7 @@ func caption(value:String)->String: return keys.caption(value)
 func title():
 	climate.clear()
 	habitat.clear()
+	woods.clear()
 	sounds.mute(true)
 	house.layer(false)
 	playing=false
@@ -376,6 +383,7 @@ func enter(slot:int,state:Dictionary):
 	vista.reset()
 	climate.clear()
 	habitat.clear()
+	woods.clear()
 	if state.has("error"): notice(state.error,9.);return
 	ledger.close()
 	ledger.toast=""
@@ -417,6 +425,7 @@ func enter(slot:int,state:Dictionary):
 func begin_voyage(replay:bool):
 	climate.clear()
 	habitat.clear()
+	woods.clear()
 	sounds.mute(true)
 	release_all()
 	cutscene={"pos":hero.position,"body":hero.body.rotation,"clock":t,"arm":cam.arm,"pitch":cam.pitch,"yaw":cam.yaw,"dawn":sun.dawn,"day":sun.day}
@@ -814,6 +823,7 @@ func world_frame(dt:float,framing:=false):
 	veil.update(t)
 	river.update(t,dt)
 	habitat.update(t,dt)
+	woods.update(t,dt)
 	visitors.frost=climate.snow.level>.04
 	whiskers.update(t,dt)
 	forage.tick(t)
@@ -1063,4 +1073,6 @@ func test_island():
 	print("Island ready at ",pose,"   ",action.id)
 	leave()
 
-func begun(): towns.draw_up(self)
+func begun():
+	estate.draw_up(self)
+	towns.draw_up(self)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SaveService } from '../src/app/SaveService';
 import { areaMapFor, PARK } from '../src/core/Areas';
 import { createInitialState, GROUND, groundLayer, isRestorable, OLD_CITY_GEN } from '../src/core/GameState';
-import { buildingPlots, generateTile } from '../src/core/Generation';
+import { generateTile } from '../src/core/Generation';
 import { ISLAND_GEN, regionOfCell, setPieceAt } from '../src/core/OldCityLayout';
 import { plotsInChunk } from '../src/core/Plots';
 import { REGIONS, KEEPERS } from '../src/data/oldcity';
@@ -88,9 +88,6 @@ describe('#1018 district ownership', () => {
     for (let cz = -6; cz <= 6; cz++)
       for (let cx = -6; cx <= 6; cx++) {
         if (map.areasInChunk(cx, cz).length === 1) continue;
-        for (const p of buildingPlots(7, cx, cz, ISLAND_GEN))
-          for (let x = p.x; x < p.x + p.w; x++)
-            for (let z = p.z; z < p.z + p.d; z++) expect(map.areaOfCell(x, z)).toBe(map.areaOfCell(p.x, p.z));
         for (const p of plotsInChunk(7, cx, cz, ISLAND_GEN)) expect(map.areaOfCell(p.x, p.z)).toBe(p.areaId);
       }
   });

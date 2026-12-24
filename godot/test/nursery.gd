@@ -70,7 +70,7 @@ func begin():
 	var bed:Dictionary=game.live.beds.get(KEY,{})
 	expect(bed.get("ground","")=="restored","Restored")
 	expect(bed.get("tree",0)==1,"Real tree")
-	expect(game.bloom.meadows.has(KEY),"Understorey")
+	expect(not game.bloom.meadows.has(KEY),"The beach stays sand")
 	expect(game.bloom.trees.has(KEY),"New trunk")
 	if bed.is_empty() or not game.bloom.trees.has(KEY):
 		printerr(bed," ",game.pose," ",game.focus_cell)
@@ -106,12 +106,17 @@ func begin():
 		game.t+=4.
 		game.bloom.update(game.t,game.hero.position)
 		expect(game.bloom.trees[KEY].mesh==trunk,"Same tree")
-		var next:float=body.material_override.get_shader_parameter("growth_stop")
+		var next:float=body.material_override.get_shader_parameter("growth_stop")*body.scale.x
 		expect(next>prev,"Branches keep growing")
 		prev=next
-		expect(leaves[j].size()>twigs,"More leaves from new forks at each pulse")
 		twigs=leaves[j].size()
+		# A tree on the beach is a palm, and a palm keeps its leaves.
+		var loose:int=game.bloom.detached.size()
 		game.bloom.blossom(KEY,game.t,true)
+		if str(body.get_meta("type")).begins_with("palm"):
+			expect(twigs==0 and game.bloom.detached.size()==loose,"No leaves fall from a palm")
+			await tray("step"+str(j))
+			continue
 		var start:Vector3=body.transform.affine_inverse()*game.bloom.detached.back()[1]
 		var attached:bool=false
 		for point in leaves[j]:

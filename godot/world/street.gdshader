@@ -28,6 +28,50 @@ varying float facing;
 varying vec3 local;
 varying float sunlight;
 varying float seam;
+varying vec3 square_on;
+varying vec2 lay;
+
+// A furnished room behind a pane, worked out from where the eye looks in, so
+// a wall of glass has real depth without a single piece of furniture.
+// along: distance along the wall and height above the floor.
+vec3 room_behind(vec2 along,vec3 ray,float dead,out float lamp){
+	const vec3 size=vec3(1.12,.92,1.05);
+	vec2 cell=floor(along/size.xy);
+	vec2 p=along-cell*size.xy;
+	float luck=fract(sin(dot(cell,vec2(12.99,78.23))+dye_seed*3.7)*43758.55);
+	vec3 d=ray+vec3(1e-4);
+	vec3 far=vec3(d.x>0.?size.x-p.x:-p.x,d.y>0.?size.y-p.y:-p.y,size.z)/vec3(d.x,d.y,max(d.z,.02));
+	float hit=min(far.x,min(far.y,far.z));
+	vec3 q=vec3(p,0.)+d*hit;
+	vec3 tint=mix(vec3(.86,.72,.55),mix(vec3(.62,.75,.66),vec3(.8,.62,.5),step(.66,luck)),step(.33,luck));
+	vec3 c=tint;
+	if(hit==far.y) c=d.y>0.?vec3(.93,.88,.79):vec3(.5,.31,.18)*(.85+.2*step(.5,fract(q.x*7.)));
+	else if(hit==far.z){
+		// Shelves with books or a big leafy plant against the back wall.
+		float shelf=step(.18,q.x)*step(q.x,.62)*step(q.y,.62);
+		float book=fract(sin(floor(q.x*22.)*7.1+floor(q.y*5.)*3.3+luck*9.)*917.);
+		vec3 row=mix(vec3(.55,.2,.13),vec3(.16,.36,.4),step(.5,book))*(.6+.7*book);
+		c=mix(c,mix(row,vec3(.34,.2,.11),step(.84,fract(q.y*5.))),shelf*step(luck,.6));
+		vec2 leaf=vec2(q.x-.84,q.y-.36);
+		// Long leaves that spring from a pot.
+		float bush=0.;
+		for(int i=0;i<7;i++){
+			float lean=(float(i)-3.)*.36;
+			vec2 stalk=vec2(sin(lean),cos(lean));
+			vec2 from_pot=leaf+vec2(.0,.16);
+			float up=dot(from_pot,stalk);
+			float off=abs(dot(from_pot,vec2(stalk.y,-stalk.x))+.25*up*up*sign(lean));
+			bush=max(bush,step(0.,up)*step(up,.42)*smoothstep(.0,.012,.034*sin(clamp(up/.42,0.,1.)*3.1416)-off+.006)*(.7+.3*cos(float(i)*2.)));
+		}
+		c=mix(c,vec3(.33,.58,.2)*(.7+.5*bush),step(.02,bush));
+		c=mix(c,vec3(.72,.38,.22),step(abs(leaf.x),.075)*step(leaf.y,-.15)*step(-.3,leaf.y));
+	}
+	else c*=.8;
+	lamp=step(.22,luck)*(1.-.55*length((q-vec3(size.x*.5,size.y*.9,size.z*.4))/size));
+	lamp=max(lamp,.12);
+	c*=.62+.5*(1.-q.z/size.z);
+	return c*mix(1.,.16,dead);
+}
 
 // Each repair moves along the warp and weft of one piece of cloth.
 // The ragged, slumped ends pull up to their old positions on the rail.
@@ -40,6 +84,18 @@ void vertex(){
 		float elapsed=garden_time-(INSTANCE_CUSTOM.x*16.+INSTANCE_CUSTOM.y);
 		float step_up=clamp(elapsed/1.583,0.,1.);
 		live=INSTANCE_CUSTOM.z>.001?step_up:1.-step_up;
+	}
+	square_on=NORMAL;
+	lay=UV2;
+	// Two sets of parts share a tower. Factory gear draws back into the shell
+	// as the building wakes, and terraces and domes come out of it.
+	if(home&&abs(UV.y)>.5){
+		float lag=clamp(fract(VERTEX.y*.13+seed)*.3,.0,.3);
+		float out_far=smoothstep(.0,1.,clamp((live-lag)/.68,0.,1.));
+		if(UV.y<0.) out_far=1.-smoothstep(.0,1.,clamp((live-lag)/.5,0.,1.));
+		VERTEX.xz*=mix(.62,1.,out_far);
+		VERTEX.y=mix(round(UV.x)==43.?VERTEX.y:UV2.x-.1,VERTEX.y,out_far);
+		if(out_far<.002) VERTEX=vec3(0.,.4,0.);
 	}
 	local=VERTEX;
 	float sun=weather_outside.w;
@@ -126,15 +182,23 @@ void vertex(){
 	facing=(MODEL_NORMAL_MATRIX*normalize(NORMAL)).y;
 }
 
+float chip(vec2 v){ return fract(sin(dot(v,vec2(27.17,61.31)))*8317.3); }
+// Straight-edged splinters: a line between random heights.
+float jag(float x){
+	float n=floor(x);
+	float a=fract(sin(n*41.7+3.1)*913.7);
+	float b=fract(sin((n+1.)*41.7+3.1)*913.7);
+	return mix(a,b,x-n);
+}
 void fragment(){
 	float tag=round(UV.x);
 	float age=1.-smoothstep(.019,.672,live);
 	vec3 raw=COLOR.rgb;
 	vec2 coord=local.xz+vec2(.476,-.86)*local.y;
 	vec2 wood=local.xz+vec2(.014,.537)*local.y;
-	float grain=noise(coord*118.);
-	float speck=noise(coord*23.7+dye_seed);
-	float patina=noise(coord*3.94+dye_seed);
+	float grain=sf_noise(local*118.);
+	float speck=sf_noise(local*23.7+dye_seed);
+	float patina=sf_noise(local*3.94+dye_seed);
 	float worn=smoothstep(.515,.661,.278*grain+.39*speck+.332*patina);
 	float metal=(tag==2.||tag==7.)?1.:0.;
 	float cloth=(tag==3.||tag==4.)?1.:0.;
@@ -353,12 +417,175 @@ void fragment(){
 		float hot=.247+.192*curtains+.073*grain+.317*rim;
 		float lit_side=.69+.31*smoothstep(.15,.429,patina);
 		float power=lit*hot*lit_side;
+		// Years of dust on the glass, wiped clean when the building wakes.
+		if(home) ALBEDO=mix(ALBEDO,vec3(.33,.29,.25)*(.55+.7*cloud),age*(.55+.4*smoothstep(.35,.6,cloud)));
 		ALBEDO=mix(ALBEDO,vec3(.49,.72,.913),(.094+rim*.781)*sunlight);
 		EMISSION=vec3(1.,.475,.119)*power;
 		ROUGHNESS=.229;
 	}
+	if(tag==41.||home&&tag==9.){
+		// Poured walls. Soot, rust runs and broken render at first; then clean
+		// pale plaster with a little moss where water stands.
+		float runs=smoothstep(.44,.74,sf_noise(vec3(seat.x*11.,seat.y*.7,seat.z*11.))*.6+cloud*.4);
+		float lost=sf_noise(seat*1.9)*.55+sf_noise(seat*6.3)*.32+sf_noise(seat*19.)*.13;
+		float open_wall=smoothstep(.61,.625,lost);
+		float lip=smoothstep(.585,.61,lost)*(1.-smoothstep(.61,.635,lost));
+		vec3 soot=mix(vec3(.5,.44,.39),vec3(.23,.2,.185),.65*cloud+.45*runs);
+		soot*=.62+.5*dot(raw,vec3(.333));
+		// Each ruin weathered its own way: pale concrete, rust, coal or clay, over what paint is left.
+		float fate=fract(dye_seed*2.37);
+		vec3 cast=fate<.28?vec3(1.24,1.22,1.16):fate<.5?vec3(1.22,.93,.7):fate<.72?vec3(.66,.67,.72):vec3(1.2,1.06,.84);
+		soot*=cast*mix(vec3(1.),raw/max(dot(raw,vec3(.299,.587,.114)),.1),.5);
+		soot=mix(soot,vec3(.47,.2,.08),runs*smoothstep(.46,.66,sf_noise(seat*2.7+4.))*.75);
+		vec3 brick=mix(vec3(.4,.17,.11),vec3(.29,.13,.1),speck);
+		vec2 bond=vec2(local.x+local.z,local.y)*vec2(5.4,13.);
+		bond.x+=.5*mod(floor(bond.y),2.);
+		vec2 gap=min(fract(bond),1.-fract(bond));
+		float joint=1.-smoothstep(.03,.09,min(gap.x*.55,gap.y));
+		brick=mix(brick,vec3(.3,.27,.24),joint*mid);
+		soot=mix(soot,brick,open_wall*.92);
+		soot+=.12*lip;
+		vec3 clean=raw*(.93+.09*cloud+.05*(grit-.5)*near);
+		clean=mix(clean,raw*vec3(.8,.76,.66),.28*runs);
+		clean=mix(clean,vec3(.36,.45,.2),.55*smoothstep(.6,.76,lost*.6+.4*max(0.,facing)));
+		// Flat roofs turn to moss and meadow.
+		float turf=smoothstep(.93,.99,facing)*smoothstep(.25,.5,lost*.7+.3*cloud);
+		clean=mix(clean,mix(vec3(.25,.4,.1),vec3(.5,.6,.2),cloud)*(.8+.4*speck),turf*step(1.8,local.y));
+		ALBEDO=mix(clean,soot,age)*(1.-.35*shade*age);
+		ALBEDO=mix(ALBEDO*(1.-rain*.16),vec3(.913,.962,1.),.931*snow);
+		height=mix(cloud*.003+grit*.0009,cloud*.006-open_wall*.014-joint*open_wall*.005+grit*.002,age)*near;
+		ROUGHNESS=mix(.78,.95,age)-.25*rain;
+		METALLIC=0.;
+		EMISSION=vec3(0.);
+	}
+	if(tag>43.5&&tag<46.5){
+		// Brick, boards and copper: sooty and stained at first, then their own colour.
+		vec3 flat_n=normalize(square_on);
+		float along_wall=abs(flat_n.x)>abs(flat_n.z)?local.z:local.x;
+		float up_wall=abs(flat_n.y)>.75?(abs(flat_n.x)>abs(flat_n.z)?local.x:local.z):local.y;
+		float runs=smoothstep(.44,.74,sf_noise(vec3(seat.x*11.,seat.y*.7,seat.z*11.))*.6+cloud*.4);
+		vec3 clean=raw;
+		float deep=0.;
+		if(tag==44.){
+			vec2 bond=vec2(along_wall*7.,up_wall*19.);
+			bond.x+=.5*mod(floor(bond.y),2.);
+			vec2 cell=floor(bond);
+			float luck=fract(sin(dot(cell,vec2(12.99,78.23)))*43758.55);
+			vec2 gap=min(fract(bond),1.-fract(bond));
+			float joint=1.-smoothstep(.03,.1,min(gap.x*.42,gap.y));
+			clean=raw*mix(1.,.84+.3*luck,mid)*(.9+.18*cloud);
+			clean=mix(clean,mix(vec3(.79,.7,.58),raw,.35),joint*mid*.8);
+			deep=-joint*.006*near+grit*.001*near;
+		}else if(tag==45.){
+			float plank=up_wall*9.;
+			float luck=fract(sin(floor(plank)*37.7+floor(along_wall*.8)*9.1)*917.);
+			float gap=min(fract(plank),1.-fract(plank));
+			float line=1.-smoothstep(.03,.09,gap);
+			float fibre=sf_noise(vec3(along_wall*5.,up_wall*90.,luck*20.));
+			clean=raw*mix(1.,.8+.38*luck,mid)*(.86+.28*fibre*near+.14*cloud);
+			clean*=1.-.55*line*mid;
+			deep=(-line*.006+fibre*.001)*near;
+		}else{
+			// Sheet copper in long trays, gone green.
+			float tray=fract((abs(flat_n.y)<.4?atan(local.x,local.z)*2.4:along_wall*3.2));
+			float ridge=1.-smoothstep(.02,.07,min(tray,1.-tray));
+			clean=mix(raw,vec3(.44,.68,.6),.32+.3*cloud)*(.86+.22*sf_noise(seat*vec3(9.,1.5,9.)));
+			clean*=1.+.16*ridge*mid;
+			deep=ridge*.004*near;
+		}
+		clean=mix(clean,clean*vec3(.8,.78,.7),.3*runs);
+		float tone=dot(raw,vec3(.299,.587,.114));
+		vec3 dead=mix(raw,vec3(tone),.3)*mix(.74,.38,.6*cloud+.4*runs);
+		dead=mix(dead,vec3(.33,.16,.08)*(.6+.5*cloud),runs*smoothstep(.44,.64,sf_noise(seat*2.7+4.))*(tag==46.?.95:.6));
+		dead*=clean/max(raw,vec3(.05));
+		ALBEDO=mix(clean,dead,age)*(1.-.35*shade*age);
+		ALBEDO=mix(ALBEDO*(1.-rain*.16),vec3(.913,.962,1.),.931*snow);
+		height=deep+(cloud*.003+age*grit*.002)*near;
+		ROUGHNESS=mix(tag==46.?.52:.82,.95,age)-.25*rain;
+		METALLIC=0.;
+		EMISSION=vec3(0.);
+	}
+	// Upright panes on the small houses look into the same rooms.
+	bool pane=home&&tag==8.&&abs(square_on.y)<.02;
+	if(tag==42.||pane){
+		vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+		vec3 sight=normalize(local-eye);
+		vec3 n=normalize(square_on);
+		vec3 side=normalize(cross(vec3(0.,1.,0.),n));
+		vec3 ray=vec3(dot(sight,side),sight.y,max(.02,-dot(sight,n)));
+		vec2 along=pane?vec2(dot(local,side)+20.16,local.y-.05):vec2(lay.y,local.y-lay.x);
+		float lamp;
+		vec3 inside=room_behind(along,ray,age,lamp);
+		vec2 pane=floor(along*vec2(3.57,2.2));
+		float luck=fract(sin(dot(pane,vec2(41.3,17.7))+dye_seed)*9137.1);
+		// Every dead pane went its own way: fallen out, slid down, struck once,
+		// only cracked, or boarded over. Two in three are just filthy.
+		float fate=fract(luck*57.31+.137*pane.x);
+		float hit=step(luck,.36)*age;
+		vec2 within=fract(along*vec2(3.57,2.2))-.5;
+		float hole=0.;
+		float scratch=0.;
+		float board=0.;
+		float fine=clamp(1.6*length(fwidth(along))*3.,.006,.2);
+		if(hit>.0){
+			float roll=luck*83.;
+			if(fate<.27){
+				// Fallen out, with a few long splinters still in the frame.
+				vec2 off=.5-abs(within);
+				float side_of=off.x<off.y?within.y*5.+sign(within.x)*13.:within.x*6.+sign(within.y)*29.;
+				float left=jag(side_of+roll);
+				hole=smoothstep(-fine,fine,min(off.x,off.y)-.03-.36*left*left*left);
+			}else if(fate<.5){
+				// Snapped across, and the upper part gone.
+				vec2 lean=vec2(sin(roll),1.6);
+				hole=smoothstep(-fine,fine,dot(within,normalize(lean))+.12*sin(roll*3.)-.3*(jag(within.x*4.7+roll)-.5));
+			}else if(fate<.85){
+				// Struck once: a small hole, if any, and cracks running from it.
+				vec2 heart=within-.3*vec2(sin(luck*131.),cos(luck*247.));
+				float r=length(heart);
+				float turn_at=atan(heart.y,heart.x)/6.2832;
+				float spokes=5.+floor(fract(luck*991.)*5.);
+				float bend=turn_at*spokes+.35*jag(r*9.+roll)+.8*jag(turn_at*spokes+roll);
+				float away=abs(fract(bend)-.5)/spokes*6.2832*r;
+				float reach_of=.3+.6*chip(vec2(floor(bend),roll));
+				scratch=(1.-smoothstep(.004,.004+fine,away))*(1.-smoothstep(reach_of*.8,reach_of,r));
+				if(fate<.7) hole=1.-smoothstep(-fine,fine,r-.05-.13*jag(turn_at*spokes*1.5+roll*2.));
+			}else board=1.;
+		}
+		vec3 filth=vec3(.36,.31,.25)*(.6+.8*cloud);
+		float dirt=age*(.5+.42*smoothstep(.35,.6,cloud))*(1.-hole);
+		float rim=pow(1.-abs(dot(VIEW,normalize(NORMAL))),3.);
+		vec3 bounce=reflect(sight,n);
+		vec3 sky=mix(vec3(.75,.86,.9),vec3(.3,.56,.86),smoothstep(-.05,.6,bounce.y))*sunlight;
+		float shine=(.13+.72*rim)*(1.-dirt)*(1.-hole);
+		ALBEDO=mix(mix(inside,filth,dirt),sky,shine);
+		ALBEDO=mix(ALBEDO,vec3(.7,.72,.68)*(.5+.5*sunlight),scratch*.55*(1.-hole));
+		if(board>.0){
+			// Old planks, nailed across a little crooked, with gaps to see through.
+			float slat=(within.y+.09*within.x*sin(luck*71.))*4.2+luck*7.;
+			float gap=smoothstep(.02,.02+fine*4.,min(fract(slat),1.-fract(slat))-.05*chip(vec2(floor(slat),luck*9.)));
+			vec3 wood=mix(vec3(.3,.21,.14),vec3(.47,.37,.27),chip(vec2(floor(slat),luck*53.)))*(.72+.5*sf_noise(vec3(along.x*7.,along.y*60.,luck*9.)));
+			ALBEDO=mix(ALBEDO*.45,wood,gap*age);
+			dirt=max(dirt,gap*age);
+			hole=max(hole,gap*age);
+		}
+		EMISSION=inside*vec3(1.,.72,.42)*lit*lamp*.95*(1.-dirt);
+		ROUGHNESS=mix(.14,.8,max(dirt,hole));
+		METALLIC=0.;
+		height=.0;
+	}
+	if(tag==43.){
+		// Water, wherever a high garden spills over.
+		float run=noise(vec2(lay.x*9.,lay.y*1.7-garden_time*1.5))*.6+noise(vec2(lay.x*23.,lay.y*4.-garden_time*2.6))*.4;
+		float froth=smoothstep(.42,.72,run);
+		ALBEDO=mix(vec3(.33,.74,.83),vec3(.95,.99,1.),froth);
+		EMISSION=ALBEDO*(.05*sunlight+.03*lit);
+		ROUGHNESS=.22+.4*froth;
+		METALLIC=0.;
+		height=froth*.004;
+	}
 	if(!FRONT_FACING)NORMAL=-NORMAL;
-	if(metal+bulb<.5&&tag!=17.&&tag!=18.)height+=sf_depth(ALBEDO,VERTEX,.0035);
+	if(metal+bulb<.5&&(tag<42.||tag>43.5)&&tag!=17.&&tag!=18.)height+=sf_depth(ALBEDO,VERTEX,.0035);
 	if(height!=.0)NORMAL=sf_relief(NORMAL,VERTEX,height);
 	ALBEDO=to_light(ALBEDO);
 	EMISSION=to_glow(EMISSION);
