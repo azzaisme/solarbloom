@@ -22,6 +22,10 @@ func begin():
 	expect(game.hero.position.distance_to(DOOR+Vector3(1.5,.0,.5))<.118,"In the square")
 	expect(game.action.get("id")=="lift:glass" and game.action.has("refused"),"Sleeping")
 	expect(not tower.glass.flowers.visible and tower.towers.size()==4,"Four bare buildings")
+	for building in tower.towers.values():
+		var hung:Array=tower.draped.filter(func(pair)->bool: return pair[0]==building)
+		expect(not hung.is_empty(),"Climbing plants wait on "+building.id)
+		expect(hung.all(func(pair)->bool: return not pair[1].visible),"And stay hidden on "+building.id)
 	await outside()
 	reopen("balconies")
 	expect(tower.glass.flowers.visible and lift.lights.emission_energy_multiplier<.01,"After giving the clay")

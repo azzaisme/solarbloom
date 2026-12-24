@@ -32,6 +32,15 @@ check_suite() {
   fi
   echo "$1: $(tail -3 "$log")"
 }
+# Shaders are prepared here, so a player's first launch does not have to. Godot
+# only does that with a real graphics driver, never with --headless. On a build
+# machine that is a software one behind a pretend screen.
+export_game() {
+  local screen=()
+  if [[ -z ${DISPLAY:-} ]]; then screen=(xvfb-run -a -s '-screen 0 1280x720x24'); fi
+  run "${screen[@]}" godot --rendering-driver vulkan --audio-driver Dummy --export-release "$1" "$2"
+  grep -q 'baking_shaders' "$work/log" || { echo "No shaders were prepared for $1" >&2; exit 1; }
+}
 export work
 export -f check_suite
 check_game() {
@@ -66,7 +75,7 @@ for target in Linux Windows; do
   fi
   folder="$work/$target/Solarbloom"
   mkdir -p "$folder"
-  run godot --headless --export-release "$preset" "$folder/$file"
+  export_game "$preset" "$folder/$file"
   test -s "$folder/$file" && test -s "$folder/Solarbloom.pck" || exit 1
   cp README.md "$folder/README.md"
   mkdir -p "$folder/docs"

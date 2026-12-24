@@ -298,10 +298,12 @@ func foot(x:float,z:float)->float:
 func midpoint(x:int,z:int)->Vector3:
 	return Vector3(x+.5,level(x+.5,z+.5),z+.5)
 
-func build():
+func build(beat:Callable):
 	ledges.start(self)
 	for z in range(lo,hi,16):
-		for x in range(lo,hi,16): section(x,z)
+		for x in range(lo,hi,16):
+			section(x,z)
+			await beat.call()
 	ledges.finish()
 	stairs.build(k)
 	dirty=true
