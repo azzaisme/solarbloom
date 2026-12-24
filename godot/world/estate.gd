@@ -43,7 +43,7 @@ func code(k:Vector2i)->int:
 	return codes[z*span+x] if x>=0 and z>=0 and x<span and z<span else 0
 
 # Read every plan, then send each different plant to another core to be made.
-func draw_up(root):
+func draw_up(root,beat:Callable):
 	game=root
 	land=root.land
 	codes.resize(land.span*land.span)
@@ -53,9 +53,11 @@ func draw_up(root):
 	for file in names:
 		if file.get_extension()!="json": continue
 		read(JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(file))))
+	await beat.call()
 	meadow()
-	cliffs()
+	await cliffs(beat)
 	light_the_way()
+	await beat.call()
 	var both:=PackedByteArray()
 	both.resize(codes.size()*2)
 	for i in codes.size():
@@ -190,8 +192,9 @@ func add(design:Array,x:float,z:float,spin:float,size:float):
 
 # Every tall face greens over: curtains fall from the lip once the ground above
 # is restored, and climbers go up from the foot once the ground below is.
-func cliffs():
+func cliffs(beat:Callable):
 	for z in range(land.lo+1,land.hi-1):
+		if z%16==0: await beat.call()
 		for x in range(land.lo+1,land.hi-1):
 			var key:=Vector2i(x,z)
 			var high:Array=land.at(x,z)

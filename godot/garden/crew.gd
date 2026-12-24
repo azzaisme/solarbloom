@@ -81,25 +81,48 @@ static func peep():
 	view.queue_free()
 
 # Every shader is made ready early, and stays ready if the garden is opened
-# again. The sharpened picture needs to know how things move, and for that
-# Godot makes a second version of each one, which only the main core can do.
+# again. The sharpened picture needs to know how things move, so Godot makes
+# two versions of each, one after another. That takes several seconds even when
+# the game has been played before, so it is spread out behind everything else
+# from the first picture on. Left until last, it would freeze the picture.
+# Anything that needs a shader before its turn makes it there and then.
 static var paints:=[]
 static var pots:=[]
-static func inks(beat:=Callable(),until:=Callable()):
-	if DisplayServer.get_name()=="headless" or (pots.is_empty() and not paints.is_empty()): return
-	if paints.is_empty():
-		for folder in ["garden/","plants/","water/","world/","play/","coast/","wildlife/","story/"]:
-			for file in ResourceLoader.list_directory("res://"+folder):
-				if file.ends_with(".gdshader"): pots.append("res://"+folder+file)
-	var since:=Time.get_ticks_msec()
-	while not pots.is_empty():
-		if until.is_valid() and until.call(): return
-		var m:=ShaderMaterial.new()
-		m.shader=load(pots.pop_front())
-		paints.append(m)
-		if beat.is_valid() and Time.get_ticks_msec()-since>90:
-			await beat.call(float(paints.size())/(paints.size()+pots.size()))
-			since=Time.get_ticks_msec()
+# Two finish sooner than one. A third only gets in the way.
+const HANDS:=2
+static var mixers:=[]
+static var halted:=false
+static func mix():
+	if DisplayServer.get_name()=="headless" or not mixers.is_empty() or not paints.is_empty(): return
+	for folder in ["garden/","plants/","water/","world/","play/","coast/","wildlife/","story/"]:
+		for file in ResourceLoader.list_directory("res://"+folder):
+			if file.ends_with(".gdshader"): pots.append("res://"+folder+file)
+	paints.resize(pots.size())
+	for turn in HANDS:
+		var mixer:=Thread.new()
+		mixer.start(func():
+			for i in range(turn,pots.size(),HANDS):
+				if halted: return
+				var shader:Shader=load(pots[i])
+				shader.get_rid()
+				paints[i]=shader)
+		mixers.append(mixer)
+
+# Closing the game while it opens. There is nothing to save yet, and other cores
+# are still handing shapes to the graphics chip, which can crash or hang a tidy
+# goodbye. So the shaders in hand are finished and the game simply stops.
+static func halt():
+	halted=true
+	await mixed()
+	OS.kill(OS.get_process_id())
+
+# Waits for the last of them. Beat keeps the opening picture moving.
+static func mixed(beat:=Callable()):
+	while mixers.any(func(mixer:Thread)->bool: return mixer.is_alive()):
+		if beat.is_valid(): await beat.call(1.-float(paints.count(null))/paints.size())
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	for mixer in mixers: mixer.wait_to_finish()
+	mixers.clear()
 
 # Reads models and sounds from disk, several at a time, before anything needs
 # them. Whoever keeps the list keeps them ready.
@@ -112,3 +135,18 @@ static func fetch():
 			var path:String="res://art/"+place[0]+file
 			if file.ends_with(place[1]): jobs[path]=func()->Resource: return load(path)
 	reading=begin(jobs)
+
+# The first time the game is opened, the graphics driver has a recipe to prepare
+# for everything it will draw. It starts on them as the island goes up, if the
+# 3D is switched on behind the cover. Left until the end, they froze the picture
+# for over ten seconds. Later launches have them on disk and skip the 3D, which
+# is quicker. The bar leaves room for the last of the recipes.
+static var fresh:=DirAccess.get_files_at("user://vulkan").is_empty()
+static func bar(at:float)->float:
+	if not fresh: return at
+	return at*.9 if at<.87 else remap(at,.87,1.,.783,1.)
+
+# How far along the reading is. It fills the first part of the opening bar.
+static func read()->float:
+	if reading.get("task",-1)<0: return 1.
+	return float(WorkerThreadPool.get_group_processed_element_count(reading.task))/reading.names.size()

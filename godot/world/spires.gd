@@ -46,13 +46,14 @@ var camera_pose:=Vector3.ZERO
 var exit_eye:=Vector3.ZERO
 var exit_at:=Vector3.ZERO
 
-func setup(root):
+func setup(root,beat:Callable):
 	game=root
 	k=root.k
 	f=root.factory
 	front=k.shader("world/coping")
 	for tower in game.land.data.towers:
 		make(tower)
+		await beat.call()
 
 func make(t:Dictionary):
 	var h:float=t.height

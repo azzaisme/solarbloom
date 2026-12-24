@@ -59,7 +59,7 @@ jobs:
       - name: Compile shared island rules and art
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix mesa-vulkan-drivers libvulkan1 xvfb xauth libxcursor1 libxinerama1 libxrandr2 libxi6
           npm ci --ignore-scripts --no-audit --no-fund
           node godot/tools/prepare.mjs
           node_modules/.bin/tsc -p godot/tsconfig.json
