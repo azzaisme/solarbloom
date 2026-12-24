@@ -1,4 +1,6 @@
 name: Godot desktop downloads
+# Every push and pull request builds and tests both archives. A push to `main` then publishes those same files as a
+# GitHub release and on itch.io (secrets BUTLER_API_KEY and ITCH_TARGET, "user/game").
 on:
   workflow_dispatch:
   push:
@@ -12,7 +14,8 @@ permissions:
   contents: read
 concurrency:
   group: godot-desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # Never stop a release halfway.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   desktop:
@@ -66,6 +69,10 @@ jobs:
           export GARDEN_CASES="$RUNNER_TEMP/gardens"
           node godot/tools/check.mjs "$GARDEN_CASES"
           bash godot/tools/desktop.sh "$RUNNER_TEMP/builds"
+      - name: Rehearse the release
+        run: |
+          bash godot/tools/release.sh "$RUNNER_TEMP/builds" "0.2.$GITHUB_RUN_NUMBER" "$GITHUB_SHA" "$RUNNER_TEMP/rehearsal"
+          rm -rf "$RUNNER_TEMP/rehearsal"
       - name: Windows x64
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         id: windows
@@ -128,3 +135,58 @@ jobs:
           if ($game.ExitCode -ne 0 -or !(Select-String -Path smoke.log -Pattern '[1-9][0-9]* checks passed\. 0 failed\.') -or (Select-String -Path smoke.log -Pattern 'ERROR:')) {
             throw 'The Windows build did not pass the garden checks.'
           }
+
+  publish:
+    name: Publish the release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only after both archives were built, tested and started on their own system.
+    needs: [desktop, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      # Follows the 0.1 releases of the older game.
+      VERSION: 0.2.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: godot/tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Solarbloom-Windows-x86_64.zip
+          path: builds
+          skip-decompress: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Solarbloom-Linux-x86_64.zip
+          path: builds
+          skip-decompress: true
+      - run: bash godot/tools/release.sh builds "$VERSION" "$GITHUB_SHA" release
+      - name: Publish on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Running a failed job again must not trip over a release it already made.
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" release/github/* --clobber
+          else
+            gh release create "v$VERSION" release/github/* --target "$GITHUB_SHA" --latest \
+              --title "Solarbloom $VERSION" --notes-file release/notes.md
+          fi
+      - name: Publish on itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET || secrets.ITCH_TARGET }}
+        run: |
+          if [[ -z "$BUTLER_API_KEY" || -z "$ITCH_TARGET" ]]; then
+            echo '::warning::BUTLER_API_KEY or ITCH_TARGET is not set, so itch.io was not updated.'
+            exit 0
+          fi
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          # The same channels as the older game, so these replace its downloads.
+          ./butler/butler push release/itch/Windows "$ITCH_TARGET:windows" --userversion "$VERSION"
+          ./butler/butler push release/itch/Linux "$ITCH_TARGET:linux-steamdeck" --userversion "$VERSION"

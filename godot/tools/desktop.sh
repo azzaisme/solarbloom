@@ -78,6 +78,7 @@ for target in Linux Windows; do
     if [[ "$target" == Linux ]]; then
       test -s libisland.so
       chmod +x "$file"
+      cp "$root/tools/add-to-steam.sh" .
       check_island "./$file"
       check_game "./$file"
     else
