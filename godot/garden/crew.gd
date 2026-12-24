@@ -141,7 +141,7 @@ static func fetch():
 # 3D is switched on behind the cover. Left until the end, they froze the picture
 # for over ten seconds. Later launches have them on disk and skip the 3D, which
 # is quicker. The bar leaves room for the last of the recipes.
-static var fresh:=DirAccess.get_files_at("user://vulkan").is_empty()
+static var fresh:=not DirAccess.dir_exists_absolute("user://vulkan") or DirAccess.get_files_at("user://vulkan").is_empty()
 static func bar(at:float)->float:
 	if not fresh: return at
 	return at*.9 if at<.87 else remap(at,.87,1.,.783,1.)
