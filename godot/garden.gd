@@ -542,7 +542,9 @@ func leave(status:int=0):
 		await get_tree().process_frame
 		await get_tree().process_frame
 		await get_tree().process_frame
-	get_tree().quit(status)
+	# The garden is saved by now, so the game can simply stop.
+	if status==0 and Crew.played(): Crew.halt()
+	else: get_tree().quit(status)
 
 func _notification(what:int):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST:

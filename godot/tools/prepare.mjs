@@ -83,3 +83,22 @@ for(const group of ['music','voice/maker','voice/bloombot','sfx/events',
     if(name.endsWith('.ogg')&&!existsSync('art/intro/'+name)&&!existsSync('art/sound/'+name))copy(folder+'/'+name,name);
   }
 }
+// The exporter prepares shaders ahead of a player's first launch, but only those
+// it finds on a material, and this game makes nearly all of its materials as it
+// opens. This list, which nothing in the game reads, shows it every one of them.
+const shaders=[];
+for(const folder of readdirSync('.',{withFileTypes:true})){
+  if(!folder.isDirectory()||folder.name.startsWith('.'))continue;
+  for(const name of readdirSync(folder.name).sort())if(name.endsWith('.gdshader'))shaders.push(folder.name+'/'+name);
+}
+// garden/kit.gd makes this one for models that show both sides.
+const both='"'+readFileSync('garden/finish.gdshader','utf8').replaceAll('\r','')
+  .replaceAll('render_mode ','render_mode cull_disabled,').replaceAll('\\','\\\\').replaceAll('"','\\"')+'"';
+const coats=[...shaders.map((_,i)=>`ExtResource("${i+1}")`),'SubResource("both")'];
+writeFileSync(art+'/paints.tres',[
+  '[gd_resource type="Resource" format=3]',
+  ...shaders.map((path,i)=>`[ext_resource type="Shader" path="res://${path}" id="${i+1}"]`),
+  `[sub_resource type="Shader" id="both"]\ncode = ${both}`,
+  ...coats.map((coat,i)=>`[sub_resource type="ShaderMaterial" id="coat${i+1}"]\nshader = ${coat}`),
+  `[resource]\nmetadata/coats = [${coats.map((_,i)=>`SubResource("coat${i+1}")`).join(', ')}]`,
+].join('\n\n')+'\n');
