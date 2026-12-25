@@ -108,13 +108,18 @@ static func mix():
 				paints[i]=shader)
 		mixers.append(mixer)
 
-# Closing the game while it opens. There is nothing to save yet, and other cores
-# are still handing shapes to the graphics chip, which can crash or hang a tidy
-# goodbye. So the shaders in hand are finished and the game simply stops.
+# Closes the game at once. Everything a player keeps is written before this. The
+# engine's own goodbye waits for the graphics driver, which goes on preparing
+# itself well after the island appears. That froze the window for up to a minute,
+# and while the island is being built it could crash.
 static func halt():
 	halted=true
 	await mixed()
 	OS.kill(OS.get_process_id())
+
+# Tests and film need the engine's goodbye, for their result and last pictures.
+static func played()->bool:
+	return DisplayServer.get_name()!="headless" and not OS.has_feature("movie")
 
 # Waits for the last of them. Beat keeps the opening picture moving.
 static func mixed(beat:=Callable()):

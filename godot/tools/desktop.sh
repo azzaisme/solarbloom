@@ -38,8 +38,11 @@ check_suite() {
 export_game() {
   local screen=()
   if [[ -z ${DISPLAY:-} ]]; then screen=(xvfb-run -a -s '-screen 0 1280x720x24'); fi
+  # Godot skips what an earlier export went through, even one for another
+  # system, and would leave its shaders out of this one.
+  rm -rf .godot/exported
   run "${screen[@]}" godot --rendering-driver vulkan --audio-driver Dummy --export-release "$1" "$2"
-  grep -q 'baking_shaders' "$work/log" || { echo "No shaders were prepared for $1" >&2; exit 1; }
+  python3 tools/pack.py "$(dirname "$2")/Solarbloom.pck" --shaders
 }
 export work
 export -f check_suite
