@@ -67,16 +67,20 @@ func setup(g):
 		stream[Vector2i(q[0],q[1])]=i
 	for z in range(channels.river.spring,channels.river.lip):
 		for x in [-3,-2]: land.beds[Vector2i(x,z)]=.0
+	await game.rest()
 	bake()
+	await game.rest()
 	for i in 3:
 		var spill:=preload("res://water/fall.gd").new()
 		add_child(spill)
 		spill.setup(k,i,game.compact)
 		spills.append(spill)
+	await game.rest()
 	add_child(wheel)
 	wheel.setup(game)
 	add_child(reeds)
 	reeds.setup(self)
+	await game.rest()
 	add_child(basin)
 	basin.setup(self)
 

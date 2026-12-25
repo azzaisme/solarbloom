@@ -40,7 +40,7 @@ func grass(p:Vector3,degree:float,c:Color,delay:float,size:float):
 var skin:ShaderMaterial
 var extras:={}
 
-func build(parent:Node3D,k:Kit,g:Ground):
+func build(parent:Node3D,k:Kit,g:Ground,progress:=Callable()):
 	skin=k.shader("plants/fescue",{"state":g.map,"verge":g.shape})
 	for block in 16:
 		for off in 16:
@@ -49,6 +49,7 @@ func build(parent:Node3D,k:Kit,g:Ground):
 			if tile[0]!="lawn" or (tile[4]!=null and tile[7]!="bench"): continue
 			sow(g,i)
 		lay(parent,k,"Meadow%02d"%block)
+		if block%2 and progress.is_valid(): await progress.call(256)
 
 # A square of path that has been turned into a bed gets its own turf.
 func cover(parent:Node3D,k:Kit,g:Ground,i:int,wanted:bool):

@@ -234,7 +234,8 @@ func salvage():
 		obstacle(p,.49,.36,.74,"Journal",.1)
 		ground.stamp(p,.63,.66,.53)
 
-func setup(floor_mesh:Ground,tools:Kit):
+# Rest is called between the longer pieces of work, so the title can be drawn.
+func setup(floor_mesh:Ground,tools:Kit,rest:=func(): pass):
 	kit=tools
 	ground=floor_mesh
 	trim=kit.paint("ecc875").duplicate()
@@ -242,6 +243,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 	trim.roughness=.33
 	trellis.sow()
 	hedge()
+	await rest.call()
 	add_child(trellis)
 	trellis.name="Pergola"
 	trellis.build(kit)
@@ -253,7 +255,9 @@ func setup(floor_mesh:Ground,tools:Kit):
 	lintel_bounds=obstacles.back()
 	obstacle(trellis.loose_post.position,1.25,.165,.2,"Broken post",.07)
 	shaft_bounds=obstacles.back()
+	await rest.call()
 	fallen_joinery()
+	await rest.call()
 	var shed:=Vector3(3.5,0,3.5)
 	pigment=kit.shader("garden/heritage",{"stems":.0,"weathering":1.})
 	potting_shed=kit.model(self,"park/potting-shed",shed)
@@ -262,6 +266,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 	ground.stamp(shed,2.47,2.43,.91)
 	kit.model(self,"workbench",Vector3(5.5,0,3.5),.65,PI*.5)
 	obstacle(Vector3(5.5,0,3.5),.57,.82,.82,"Workbench",.065)
+	await rest.call()
 	kit.model(self,"bandstand",Vector3(12,0,3),.58)
 	gild(Vector3(12,0,3),.58)
 	obstacle(Vector3(12,0,3),1.87,1.87,2.08,"Bandstand",.915)
@@ -269,6 +274,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 	kit.model(self,"barrel",Vector3(1.5,0,1.5),.62)
 	obstacle(Vector3(1.5,0,1.5),.48,.48,.72,"Barrel",.23)
 	ground.stamp(Vector3(1.5,0,1.5),.55,.54,.79)
+	await rest.call()
 	wood=kit.finish(kit.paint("875029"),false,Vector3(1.,.3,.4)).duplicate()
 	for row in ground.plan.props:
 		if row.prop!="bench": continue
@@ -287,6 +293,7 @@ func setup(floor_mesh:Ground,tools:Kit):
 		kit.lathe(self,pot,[.126,.176,.06,.186,.0,.189],"4c3423",24)
 		obstacle(pot,.23,.23,.31,"Planter")
 		ground.stamp(pot,.29,.29,.68)
+	await rest.call()
 	var post:=Vector3(4.5,0,12.5)
 	var lamp:=kit.model(self,"lamp-post",post,.44)
 	# A little rail across the old finial, just wide enough for two feet.
@@ -308,7 +315,9 @@ func setup(floor_mesh:Ground,tools:Kit):
 	light.omni_range=4.6
 	light.add_to_group("lamplight")
 	light.light_energy=0
+	await rest.call()
 	path_lights()
+	await rest.call()
 	solar()
 	salvage()
 	obstacle(Vector3(8,0,8),2.38,2.38,1.51,"Fountain",1.19)

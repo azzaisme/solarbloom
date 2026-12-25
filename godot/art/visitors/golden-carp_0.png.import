@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n1a8xcwubjm6"
-path="res://.godot/imported/golden-carp_0.png-f2aab3f8e60c8551ccf3933179faf67c.ctex"
+path.bptc="res://.godot/imported/golden-carp_0.png-f2aab3f8e60c8551ccf3933179faf67c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8eb83a026652bc30271dbedaf8a27c18"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/visitors/golden-carp_0.png"
-dest_files=["res://.godot/imported/golden-carp_0.png-f2aab3f8e60c8551ccf3933179faf67c.ctex"]
+dest_files=["res://.godot/imported/golden-carp_0.png-f2aab3f8e60c8551ccf3933179faf67c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

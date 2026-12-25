@@ -68,6 +68,13 @@ for(const finish of ['planks','boards','oak']){
   }
 }
 for(const id of ['plaster','plaster-normal','linen','weave','hearth','hearth-normal','cloth'])copy(house+'/'+id+'.png','room-'+id+'.png');
+// Pictures that come out of a model are packed for the graphics chip (see
+// importer_defaults in project.godot), which reads them without unpacking.
+// These flat ones are drawn on pages and small floors, where every pixel shows.
+for(const name of readdirSync(art)){
+  if(name.endsWith('.png')&&!existsSync(art+'/'+name.replace(/_.*/,'')+'.glb')&&!existsSync(art+'/'+name+'.import'))
+    writeFileSync(art+'/'+name+'.import','[remap]\n\nimporter="texture"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=false\n');
+}
 // Already staged recordings in the park and crossing have the same names.
 for(const group of ['music','voice/maker','voice/bloombot','sfx/events',
   'sfx/player','sfx/restoration','ambience/restored','ambience/wildlife']){

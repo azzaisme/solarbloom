@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0j2ohmdydxgx"
-path="res://.godot/imported/rainbow-minnow_0.png-00b66eb82f1b00221a31f8f68a31c720.ctex"
+path.bptc="res://.godot/imported/rainbow-minnow_0.png-00b66eb82f1b00221a31f8f68a31c720.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2344db5e16fbcac011aca186f19f4c12"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/visitors/rainbow-minnow_0.png"
-dest_files=["res://.godot/imported/rainbow-minnow_0.png-00b66eb82f1b00221a31f8f68a31c720.ctex"]
+dest_files=["res://.godot/imported/rainbow-minnow_0.png-00b66eb82f1b00221a31f8f68a31c720.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

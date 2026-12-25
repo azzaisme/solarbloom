@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnmg0ijvjt3ll"
-path="res://.godot/imported/crate_crate_albedo.jpg-991df8461e3c6268bcd4807fb034420d.ctex"
+path.bptc="res://.godot/imported/crate_crate_albedo.jpg-991df8461e3c6268bcd4807fb034420d.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "85d571d4a74b5cfe95f2402fdf5a0ddf"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/crate_crate_albedo.jpg"
-dest_files=["res://.godot/imported/crate_crate_albedo.jpg-991df8461e3c6268bcd4807fb034420d.ctex"]
+dest_files=["res://.godot/imported/crate_crate_albedo.jpg-991df8461e3c6268bcd4807fb034420d.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
