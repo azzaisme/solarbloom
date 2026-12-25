@@ -91,8 +91,12 @@ func _ready():
 	full_island=true
 	can_input=false
 	if get_tree().current_scene==self and DisplayServer.get_name()!="headless":
-		cover=preload("res://ui/arrival.gd").new()
-		add_child(cover)
+		if Porch.up:
+			cover=Porch.up.boat
+			config=Porch.up.config
+		else:
+			cover=preload("res://ui/arrival.gd").new()
+			add_child(cover)
 	if cover:
 		get_tree().root.disable_3d=not Crew.fresh
 		await Crew.peep()
@@ -100,10 +104,11 @@ func _ready():
 	Crew.fetch()
 	Seed.opening=cover!=null
 	if cover: cover.stage=Crew.bar(.25*Crew.read())
-	land.load_plan(k)
+	if land.k==null: land.load_plan(k)
 	for district in land.data.regions:
 		for cell in district.gate.cells:
 			props.passages[Vector2i(cell[0],cell[1])]=district.gate.id
+	reached=.25*Crew.read()
 	await super._ready()
 	await loading(.58,"Joining the footpaths")
 	cam.far=259.
@@ -114,28 +119,33 @@ func _ready():
 	add_child(towns)
 	await towns.setup(self)
 	landmarks.sow(self)
+	await rest()
 	await loading(.645,"Combing the shore")
 	add_child(margins)
 	margins.setup(land,k)
+	await rest()
 	coast.reflect(hero)
 	cam.island=land
 	cam.grove=bloom
 	await loading(.68,"Watching for gulls")
 	add_child(life)
 	life.setup(k,coast)
+	await rest()
 	add_child(voyage)
 	voyage.setup(self)
+	await rest()
 	voyage.finished.connect(moor)
 	voyage.maker.finished.connect(read_next)
 	vfx.island=self
 	harvest.island=self
-	config.load("user://options.cfg")
+	if Porch.up==null: config.load("user://options.cfg")
 	keys.bind(self)
 	shelf.setup(self)
 	ledger.world=self
 	add_child(field)
 	add_child(chart)
 	chart.setup(self)
+	await rest()
 	add_child(ledger)
 	add_child(paper)
 	add_child(intent)
@@ -147,40 +157,53 @@ func _ready():
 	parcel.setup(self)
 	add_child(bloom)
 	bloom.setup(self)
+	await rest()
 	add_child(estate)
 	estate.setup()
+	await rest()
 	add_child(causeway)
 	causeway.setup(self)
+	await rest()
 	add_child(works)
 	works.setup(self)
+	await rest()
 	flight.setup(self)
+	await rest()
 	await loading(.76,"Looking over the rooftops")
 	add_child(roofs)
 	roofs.setup(self)
+	await rest()
 	add_child(crossings)
 	crossings.setup(self)
+	await rest()
 	add_child(veil)
 	veil.setup(self)
+	await rest()
 	cam.banks=veil
 	await loading(.785,"Following the riverbed")
 	add_child(river)
-	river.setup(self)
+	await river.setup(self)
+	await rest()
 	add_child(landmarks)
 	await landmarks.setup(self)
 	await loading(.85,"Finding the little house")
 	add_child(house)
 	house.setup(self)
+	await rest()
 	add_child(places)
 	places.setup(self)
 	add_child(plaza)
 	plaza.setup(self)
+	await rest()
 	add_child(gridview)
 	gridview.setup(self)
 	cam.utilities=gridview
 	add_child(fleet)
 	fleet.setup(self)
+	await rest()
 	add_child(growing)
 	growing.setup(self)
+	await rest()
 	add_child(plan)
 	plan.setup(self)
 	field.world=self
@@ -199,21 +222,26 @@ func _ready():
 	await loading(.855,"Checking the weather")
 	add_child(climate)
 	climate.setup(self)
+	await rest()
 	add_child(repose)
 	repose.setup(self)
 	towns.powder=climate.snow
 	add_child(habitat)
 	habitat.setup(self)
+	await rest()
 	add_child(woods)
 	woods.setup(self)
+	await rest()
 	add_child(whiskers)
 	whiskers.setup(self)
 	add_child(forage)
 	forage.setup(self)
+	await rest()
 	# Restore the play layers before the photo camera reserves its relief pass.
 	if cover:cam.cull_mask=1048575
 	add_child(studio)
 	studio.setup(self)
+	await rest()
 	add_child(dialogue)
 	dialogue.setup(self)
 	add_child(vista)
@@ -230,7 +258,15 @@ func _ready():
 	await rehearse()
 	Crew.reading={}
 	await loading(1.,"Coming ashore",true)
-	if cover:
+	var porch=Porch.up if cover else null
+	if porch:
+		await porch.settled()
+		if leaving: return
+		# The options and controls may have changed since the island read them.
+		keys.bind(self)
+		apply_options()
+		cover=null
+	elif cover:
 		cover.queue_free()
 		cover=null
 	if trace_boot: print("READY built at ",Time.get_ticks_msec())
@@ -248,7 +284,14 @@ func _ready():
 		elif "--start" in args:
 			no_auto=true
 			new_game(0)
-		else: title()
+		else:
+			if porch:
+				ledger.positions=porch.ledger.positions
+				porch.ledger.close()
+			title()
+			if porch:
+				same_moment()
+				porch.hand_over(self)
 
 func stage(age:float):
 	t=age
@@ -343,6 +386,14 @@ func title_scene(dt:float):
 	hero.face.emission_energy_multiplier=.135
 	cam.place(Vector3(5.934+.086*warm,-2.99,44.222),Vector3(6.766,-3.174,46.923),31.)
 	stage(t+dt)
+
+# The bay as the opening picture shows it, with Bloombot already asleep.
+func same_moment():
+	for i in 60:
+		t=Porch.MOMENT
+		title_scene(.05)
+	t=Porch.MOMENT
+	title_scene(0.)
 
 func study():
 	if playing and not save_game(): return
@@ -546,7 +597,7 @@ func native_command(cmd:Dictionary):
 			if save_game():
 				playing=false
 				can_input=false
-				get_tree().call_deferred("reload_current_scene")
+				get_tree().call_deferred("change_scene_to_file","res://gate.tscn")
 		"settings": shelf.settings()
 		"replay": begin_voyage(true)
 		"letter": read_letter(cmd.data)

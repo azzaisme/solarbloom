@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bj3fn170mgbrg"
-path="res://.godot/imported/stump_stump_albedo.jpg-95a6c415423f91c2d344aded514510b2.ctex"
+path.bptc="res://.godot/imported/stump_stump_albedo.jpg-95a6c415423f91c2d344aded514510b2.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f6f46e43389ff4cb5f94ad266b13ad91"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/stump_stump_albedo.jpg"
-dest_files=["res://.godot/imported/stump_stump_albedo.jpg-95a6c415423f91c2d344aded514510b2.ctex"]
+dest_files=["res://.godot/imported/stump_stump_albedo.jpg-95a6c415423f91c2d344aded514510b2.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

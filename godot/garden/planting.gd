@@ -68,6 +68,7 @@ func finish(progress:=Callable()):
 		await get_tree().process_frame
 	if not headless: WorkerThreadPool.wait_for_group_task_completion(crew)
 	for i in 256:
+		if i%16==15 and progress.is_valid(): await progress.call(256)
 		var job:Dictionary=sprouting[i]
 		if job.is_empty(): continue
 		var p:=ground.center(i)
@@ -86,7 +87,8 @@ func finish(progress:=Callable()):
 			plant(i,job.prunus,"WindowBox",.58,true)
 	for n in SITES.size(): landscape(SITES[n],sprouting[256+n])
 	sprouting.clear()
-	understorey.build(self,kit,ground)
+	if progress.is_valid(): await progress.call(256)
+	await understorey.build(self,kit,ground,progress)
 	counts[1]+=understorey.total
 	shed_sprouts()
 	bandstand_ivy()

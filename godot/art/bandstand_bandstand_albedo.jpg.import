@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cfiquwujufule"
-path="res://.godot/imported/bandstand_bandstand_albedo.jpg-b19f7df97cef3621bb1574ab8369fb9a.ctex"
+path.bptc="res://.godot/imported/bandstand_bandstand_albedo.jpg-b19f7df97cef3621bb1574ab8369fb9a.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "05f2b0f285909c54f3d0b13407c7fea4"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/bandstand_bandstand_albedo.jpg"
-dest_files=["res://.godot/imported/bandstand_bandstand_albedo.jpg-b19f7df97cef3621bb1574ab8369fb9a.ctex"]
+dest_files=["res://.godot/imported/bandstand_bandstand_albedo.jpg-b19f7df97cef3621bb1574ab8369fb9a.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -67,20 +67,29 @@ var load_started:=Time.get_ticks_msec()
 # While a shader is being mixed the picture has to wait its turn, so a step that
 # comes close behind the last one is only drawn if it asks to be.
 const BEAT:=300
+const Porch:=preload("res://ui/porch.gd")
 var drawn:=-BEAT
+var reached:=0.
 func loading(at:float,caption:String,always:=false):
 	if trace_boot:print("Opening ",Time.get_ticks_msec()-load_started," ms ",caption)
 	# Once the game is closing, nothing more is built.
 	while leaving: await get_tree().process_frame
 	if not cover:return
+	reached=at
 	cover.label=caption
 	cover.stage=Crew.bar(at)
-	cover.queue_redraw()
 	var since:=Time.get_ticks_msec()
-	if not always and since-drawn<BEAT: return
+	# With the title up, the menu has to answer, so it is drawn at every chance.
+	var menu:bool=Porch.up!=null and Porch.up.wish.is_empty()
+	if not menu: cover.queue_redraw()
+	if not always and since-drawn<(16 if menu else BEAT): return
 	await RenderingServer.frame_post_draw
 	drawn=Time.get_ticks_msec()
 	if trace_boot and Time.get_ticks_msec()-since>150: print("Opening ... the picture took ",Time.get_ticks_msec()-since," ms")
+
+# Lets the title draw and answer between two long steps.
+func rest():
+	if cover: await loading(reached,cover.label)
 
 # The island plans its streets here, once the park is growing.
 func begun(): pass
@@ -107,29 +116,36 @@ func _ready():
 		await loading(.0,"Walking the old paths")
 	for node in [pace,cam,sun,terrain,props,planting,fountain,pond,hero,vfx,harvest,sounds,visitors]:
 		add_child(node)
+	await rest()
 	sun.island=full_island
 	sun.setup(k,cam)
 	quality(compact)
 	if cover: cam.cull_mask=0
+	await rest()
 	terrain.build(k)
+	await rest()
 	# The plants grow on other cores from here, while this one sets out
 	# everything that stands around them.
 	planting.managed=full_island
 	planting.begin(terrain,k)
+	await rest()
 	await begun()
 	await loading((.15 if full_island else .0)+.25*Crew.read(),"Finding the park")
 	await models_ready()
 	await loading(.4,"Opening the garden gate")
 	props.live_island=full_island
-	props.setup(terrain,k)
+	await props.setup(terrain,k,rest)
 	await loading(.445,"Tracing the vines")
 	await planting.finish(park_row if cover or trace_boot else Callable())
 	await loading(.53 if full_island else .78,"Finding the spring")
+	await rest()
 	fountain.build(k)
+	await rest()
 	pond.build(k,terrain)
 	pond.surface.set_shader_parameter("reflect_bank",not compact)
 	await loading(.565 if full_island else .84,"Checking Bloombot’s tools")
 	hero.build(k,props,terrain)
+	await rest()
 	vfx.build(k,terrain,props)
 	harvest.setup(k,terrain,props,vfx,planting)
 	terrain.finish_ao()
@@ -137,7 +153,9 @@ func _ready():
 	cam.garden=planting
 	cam.follow(hero.position,0.,true)
 	sounds.setup()
+	await rest()
 	visitors.setup(k,terrain,planting,props,vfx)
+	await rest()
 	add_child(hud)
 	sync(0.)
 	if full_island:return

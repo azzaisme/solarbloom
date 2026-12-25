@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cspgphtb3olo3"
-path="res://.godot/imported/boat_Image_0.jpg-2933cdc79a336d27eb6100eb50d1ef1c.ctex"
+path.bptc="res://.godot/imported/boat_Image_0.jpg-2933cdc79a336d27eb6100eb50d1ef1c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "021f0a882ecb20225bf1c9c6a0a8ecb5"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/intro/boat_Image_0.jpg"
-dest_files=["res://.godot/imported/boat_Image_0.jpg-2933cdc79a336d27eb6100eb50d1ef1c.ctex"]
+dest_files=["res://.godot/imported/boat_Image_0.jpg-2933cdc79a336d27eb6100eb50d1ef1c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

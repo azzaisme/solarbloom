@@ -52,7 +52,7 @@ func setup(root,beat:Callable):
 	f=root.factory
 	front=k.shader("world/coping")
 	for tower in game.land.data.towers:
-		make(tower)
+		await make(tower)
 		await beat.call()
 
 func make(t:Dictionary):
@@ -77,6 +77,7 @@ func make(t:Dictionary):
 		garden(base)
 	cab.setup(body,game,h,n,front)
 	for j in n+1:
+		await game.rest()
 		var y:=h*j/n
 		var edge:=j==0 or j==n
 		# Galleries wrap the corners. The top is kept level with the beds.
