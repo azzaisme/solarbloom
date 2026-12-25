@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://762yf1xvkg54"
-path="res://.godot/imported/lamp-post_lamp-post_albedo.jpg-7ee92a9ba5010d6f2f76dc14a5630cb5.ctex"
+path.bptc="res://.godot/imported/lamp-post_lamp-post_albedo.jpg-7ee92a9ba5010d6f2f76dc14a5630cb5.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8fcc187baa798cfbaf6a4fae9290d3f7"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/lamp-post_lamp-post_albedo.jpg"
-dest_files=["res://.godot/imported/lamp-post_lamp-post_albedo.jpg-7ee92a9ba5010d6f2f76dc14a5630cb5.ctex"]
+dest_files=["res://.godot/imported/lamp-post_lamp-post_albedo.jpg-7ee92a9ba5010d6f2f76dc14a5630cb5.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

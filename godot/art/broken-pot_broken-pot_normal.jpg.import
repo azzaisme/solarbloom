@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d6cvvxgtvqbh"
-path="res://.godot/imported/broken-pot_broken-pot_normal.jpg-55fd29fec1844b5fde5dac53e5c7e624.ctex"
+path.bptc="res://.godot/imported/broken-pot_broken-pot_normal.jpg-55fd29fec1844b5fde5dac53e5c7e624.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6db86c9be89f8d3946cf59aa8c7f9aa7"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/broken-pot_broken-pot_normal.jpg"
-dest_files=["res://.godot/imported/broken-pot_broken-pot_normal.jpg-55fd29fec1844b5fde5dac53e5c7e624.ctex"]
+dest_files=["res://.godot/imported/broken-pot_broken-pot_normal.jpg-55fd29fec1844b5fde5dac53e5c7e624.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

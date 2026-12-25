@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dowpiqbcjxfvc"
-path="res://.godot/imported/jetty_Image_0.jpg-61b3efd35bf048800946af8f9c811202.ctex"
+path.bptc="res://.godot/imported/jetty_Image_0.jpg-61b3efd35bf048800946af8f9c811202.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "723d44b59b0b4d3b9ed5f8f0d2a1bbff"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/intro/jetty_Image_0.jpg"
-dest_files=["res://.godot/imported/jetty_Image_0.jpg-61b3efd35bf048800946af8f9c811202.ctex"]
+dest_files=["res://.godot/imported/jetty_Image_0.jpg-61b3efd35bf048800946af8f9c811202.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

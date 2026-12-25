@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ct8blqb6643o"
-path="res://.godot/imported/lamp-post_lamp-post_normal.jpg-53c5a3c60333b60360e0a4f1b8ce6a45.ctex"
+path.bptc="res://.godot/imported/lamp-post_lamp-post_normal.jpg-53c5a3c60333b60360e0a4f1b8ce6a45.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3654c78e5da1cfc50d81c3fe82083270"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://art/lamp-post_lamp-post_normal.jpg"
-dest_files=["res://.godot/imported/lamp-post_lamp-post_normal.jpg-53c5a3c60333b60360e0a4f1b8ce6a45.ctex"]
+dest_files=["res://.godot/imported/lamp-post_lamp-post_normal.jpg-53c5a3c60333b60360e0a4f1b8ce6a45.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

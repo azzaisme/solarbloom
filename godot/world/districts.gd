@@ -98,9 +98,12 @@ func setup(root):
 	for id in made:
 		if id[0]=="stall": shops.designs[id[1]]=made[id]
 		if id[0]=="fitting": fittings.keep(id[1],made[id])
+	await root.rest()
 	kerbs.setup(root,made)
+	await root.rest()
 	homes.stand(made)
 	root.spires.drape(homes)
+	await root.rest()
 	light=k.shader("world/glint")
 	light.render_priority=30
 	for area in ground.data.regions:
@@ -117,7 +120,7 @@ func setup(root):
 	var slice:=Time.get_ticks_msec()
 	for row in ground.data.props:
 		part+=1
-		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=180:
+		if (root.cover or root.trace_boot) and Time.get_ticks_msec()-slice>=40:
 			await root.loading(.6+.038*part/ground.data.props.size(),"Visiting the high streets")
 			slice=Time.get_ticks_msec()
 		var x:=int(row[0])

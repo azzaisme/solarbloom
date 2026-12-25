@@ -59,7 +59,7 @@ check_island godot
 check_game godot
 run godot --headless -s res://test/access.gd
 if [[ -n ${GARDEN_CASES:-} ]]; then
-  suites=(voyage sim jetty controls options pollen presents parts nursery chart workshop mains generators table buddy courier harvest allotment home almanac winter camera sightlines story keepers wildlife cats discovery habitat repairs landmarks routes gates river nature neighbours tidepool tower eaves ending tending letters earned care boardwalk borough lookouts avenues conservatory reclamation reshape)
+  suites=(porch voyage sim jetty controls options pollen presents parts nursery chart workshop mains generators table buddy courier harvest allotment home almanac winter camera sightlines story keepers wildlife cats discovery habitat repairs landmarks routes gates river nature neighbours tidepool tower eaves ending tending letters earned care boardwalk borough lookouts avenues conservatory reclamation reshape)
   # Every suite opens the whole game, so three run at a time. Each has its own
   # user folder, so none can read another's saves. All of them run, and any
   # failure fails the build.
